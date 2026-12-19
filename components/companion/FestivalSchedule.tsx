@@ -8,11 +8,11 @@ import { Button } from '@/components/ui/button'
 import { ChipGroup, FilterChip } from '@/components/ui/chip'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { ArtistArt } from '@/components/companion/ArtistArt'
-import { layoutGrid, layoutTallGrid, PX_PER_MINUTE } from '@/lib/companion/grid'
+import { layoutGrid, layoutTallGrid, PX_PER_MINUTE, TALL_PX_PER_MINUTE } from '@/lib/companion/grid'
 import { useMediaQuery } from '@/lib/hooks/browser-state'
 import { artworkOf, showsTimelineNow } from '@/lib/companion/live'
 import { plannerText, type SchedulePlanning } from '@/lib/companion/planning'
-import { clockOf, nowAndNext, overlapsOf, sortSchedule, stageChanges, stagesOf, type ScheduleItem } from '@/lib/companion/schedule'
+import { clockOf, nowAndNext, overlapsOf, performanceEnd, sortSchedule, stageChanges, stagesOf, type ScheduleItem } from '@/lib/companion/schedule'
 import type { ShowArtist } from '@/lib/types'
 
 /*
@@ -30,6 +30,21 @@ const NO_STAGE = 'Schedule'
 const FIT_MIN = 1.8
 const FIT_MAX = 3.6
 const GRID_CHROME = 110
+const FIT_NEEDED_MAX = 6
+// The phone grid scrolls sideways, so a stage column is as wide as its own content needs and nothing is ever cut: the widest word, the
+// longest name over two lines (with the thumbnail) and a time range such as "11:30 PM–1:00 AM". Measured in characters, not pixels, so
+// it holds for any theme and any name; a name that still needs a third line wraps, it is never clipped.
+const NAME_CHAR = 7.6
+const TIME_CHARS = 17
+/** The width one tile needs for this name (with its thumbnail) and a time range, in pixels. */
+function tileNeed(label: string): number {
+  const word = Math.max(6, ...label.split(/\s+/).map((part) => part.length))
+  const text = Math.max(word * NAME_CHAR + 28, Math.ceil(Math.max(6, label.length) / 2) * NAME_CHAR * 1.45 + 28, TIME_CHARS * 6.6)
+  return Math.min(260, Math.ceil(text + 24))
+}
+function columnMinWidth(labels: readonly string[], columns: number): number {
+  return Math.max(...labels.map(tileNeed), tileNeed('')) * columns
+}
 
 export function FestivalSchedule({ items, now, live, showStart, lineup, planning, labelledBy }: {
   items: readonly ScheduleItem[]
@@ -73,7 +88,15 @@ export function FestivalSchedule({ items, now, live, showStart, lineup, planning
   // day keeps its minimum scale and scrolls sideways instead of squeezing the sets.
   const natural = wide ? layoutGrid(shown, visibleLanes) : null
   const minutes = natural ? natural.width / PX_PER_MINUTE : 0
-  const fitted = minutes > 0 && gridWidth > 0 ? Math.min(FIT_MAX, Math.max(FIT_MIN, (gridWidth - GRID_CHROME) / minutes)) : PX_PER_MINUTE
+  const fitToPage = minutes > 0 && gridWidth > 0 ? Math.min(FIT_MAX, Math.max(FIT_MIN, (gridWidth - GRID_CHROME) / minutes)) : PX_PER_MINUTE
+  // ...but never narrower than a name needs: the scale rises until every set of 40 minutes or more is wide enough for its own name and
+  // time, and a day wider than the screen scrolls sideways. (A shorter set is drawn at the minimum width instead.)
+  const needed = natural ? Math.max(0, ...natural.lanes.flatMap((lane) => lane.cells).map((cell) => {
+    const start = Date.parse(cell.item.starts_at)
+    const minutesLong = (performanceEnd(shown, cell.item) - start) / 60_000
+    return minutesLong >= 40 ? tileNeed(cell.item.label) / minutesLong : 0
+  })) : 0
+  const fitted = Math.min(FIT_NEEDED_MAX, Math.max(fitToPage, needed))
   const grid = natural ? layoutGrid(shown, visibleLanes, fitted) : null
   const tall = wide ? null : layoutTallGrid(shown, visibleLanes)
   const clashNames = [...overlaps.entries()].flatMap(([id, others]) => others.map((other) => [id, other] as const))
@@ -135,8 +158,8 @@ export function FestivalSchedule({ items, now, live, showStart, lineup, planning
               </div>
             </div>
           ) : tall ? (
-            <div className="companion-grid-scroll" role="region" aria-label="Stage grid, scrolls sideways" tabIndex={0}>
-              <div className="companion-tall-grid" style={{ gridTemplateColumns: `var(--hours-col) ${tall.lanes.map((lane) => `minmax(${lane.columns * 128}px, ${lane.columns}fr)`).join(' ')}` }}>
+            <div className="companion-grid-scroll companion-tall-scroll" role="region" aria-label="Stage grid, scrolls sideways" tabIndex={0}>
+              <div className="companion-tall-grid" data-stages={tall.lanes.length} style={{ ['--px-min' as string]: TALL_PX_PER_MINUTE, gridTemplateColumns: `var(--hours-col) ${tall.lanes.map((lane) => `minmax(${columnMinWidth(lane.cells.map((cell) => cell.item.label), lane.columns)}px, ${lane.columns}fr)`).join(' ')}` }}>
                 <span className="companion-tall-grid-corner" />
                 {tall.lanes.map((lane) => (
                   <div key={`head-${lane.stage ?? NO_STAGE}`} className="companion-tall-lane-label" aria-hidden="true">
@@ -154,7 +177,7 @@ export function FestivalSchedule({ items, now, live, showStart, lineup, planning
                 {tall.lanes.map((lane) => (
                   <ol key={lane.stage ?? NO_STAGE} className="companion-tall-lane-track" aria-label={lane.stage ?? NO_STAGE} style={{ height: tall.height }}>
                     {lane.cells.map((cell) => (
-                      <li key={cell.item.id} style={{ top: cell.top, height: cell.height, left: `${(cell.column / lane.columns) * 100}%`, width: `${100 / lane.columns}%` }} className="companion-tall-cell">
+                      <li key={cell.item.id} style={{ top: cell.top, height: cell.height, left: `${(cell.column / lane.columns) * 100}%`, width: `${100 / lane.columns}%` }} className="companion-tall-cell" data-short={cell.short ? '' : undefined}>
                         <Tile cell={cell} lineup={lineup} isNow={currentIds.has(cell.item.id)} isNext={nextIds.has(cell.item.id)} planning={planning}
                           clash={overlaps.get(cell.item.id)?.map((id) => labelOf.get(id)).filter(Boolean).join(', ') ?? null} />
                       </li>

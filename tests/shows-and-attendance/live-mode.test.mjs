@@ -68,9 +68,18 @@ test('no schedule never produces the farewell', () => {
   assert.equal(live.liveStateOf([doors], [], at('2027-06-13T09:00:00Z')).kind, 'noschedule')
 })
 
-test('a set without an end is on until the next set on its stage, and has no remaining minutes', () => {
+test('a set without an end is on until the next set on its stage, and counts down to it (a start-times-only timetable)', () => {
   const open = item('o', 'Open', '2027-06-13T00:30:00.000Z', null)
   const state = live.liveStateOf([open, middle], [], at('2027-06-13T01:00:00Z'))
+  assert.equal(state.kind, 'live')
+  assert.equal(state.current[0].minutesRemaining, 45)
+  assert.equal(state.current[0].progress, 30 / 75)
+  assert.equal(state.current[0].endsAt, middle.starts_at, 'the end shown is the next set\'s start')
+})
+
+test('the last set of a stage with no end is not guessed at: no countdown, no progress', () => {
+  const last = item('z', 'Last', '2027-06-13T03:00:00.000Z', null)
+  const state = live.liveStateOf([last], [], at('2027-06-13T03:20:00Z'))
   assert.equal(state.kind, 'live')
   assert.equal(state.current[0].minutesRemaining, null)
   assert.equal(state.current[0].progress, null)
