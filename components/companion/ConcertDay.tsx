@@ -12,6 +12,8 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
 import { GettingThere } from '@/components/companion/GettingThere'
+import { CopySchedule } from '@/components/companion/CopySchedule'
+import { formatScheduleText } from '@/lib/companion/copy'
 import { CompanionBoard, CompanionHero } from '@/components/companion/CompanionHero'
 import { DayOfDetailsDialog } from '@/components/companion/DayOfDetailsDialog'
 import { ReadinessChecklist } from '@/components/companion/ReadinessChecklist'
@@ -182,7 +184,10 @@ export function ConcertDay({ showId, saved }: {
           <section className="show-detail-section companion-area-schedule" aria-labelledby="companion-schedule-title">
             <div className="show-detail-section-head">
               <h2 id="companion-schedule-title" className="text-base font-bold">Schedule</h2>
-              {editTimes}
+              <div className="flex flex-wrap items-center gap-2">
+                <CopySchedule choices={[{ label: 'Copy times', what: 'Set times', text: formatScheduleText({ title: show.title, start: show.date_time, items: data.schedule }) }]} />
+                {editTimes}
+              </div>
             </div>
             {data.schedule.length > 0 ? (
               <>

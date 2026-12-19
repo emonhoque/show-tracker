@@ -5,7 +5,7 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Music, Pencil, Trash2 } from 'lucide-react'
+import { Music, Pencil, Share2, Trash2 } from 'lucide-react'
 import { ActionButton } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
@@ -29,7 +29,8 @@ import { useIsClient } from '@/lib/hooks/browser-state'
 import { useAdminStatus } from '@/lib/hooks/use-admin-status'
 import { isAppleMusicArtistUrl } from '@/lib/apple-music'
 import { isSoundCloudProfileUrl } from '@/lib/soundcloud'
-import { artistShowBilling, isSpotifyArtistUrl, isTrustedArtworkUrl, type ArtistIdentity } from '@/lib/entities'
+import { useShareLink } from '@/lib/hooks/use-share-link'
+import { artistPath, artistShowBilling, isSpotifyArtistUrl, isTrustedArtworkUrl, type ArtistIdentity } from '@/lib/entities'
 import type { Release } from '@/lib/types'
 
 interface ArtistPayload {
@@ -45,6 +46,7 @@ export function ArtistDetail({ artistId }: { artistId: string }) {
   const mounted = useIsClient()
   const router = useRouter()
   const { showToast } = useToast()
+  const share = useShareLink()
   const { profile, loadFailed, retry: retryProfile } = useAdminStatus()
   const page = useEntityPage<ArtistPayload>(`/api/artists/${artistId}`)
   const [editing, setEditing] = useState(false)
@@ -126,6 +128,7 @@ export function ArtistDetail({ artistId }: { artistId: string }) {
               )}
               menu={[
                 { label: 'Edit artist', icon: <Pencil aria-hidden="true" />, onSelect: () => setEditing(true) },
+                { label: 'Share artist', icon: <Share2 aria-hidden="true" />, onSelect: () => void share({ title: artist.artist_name, path: artistPath(artist) }) },
                 profile?.is_admin && {
                   label: artist.spotify_id ? 'Spotify profile…' : 'Find on Spotify…',
                   icon: <SpotifyIcon />,

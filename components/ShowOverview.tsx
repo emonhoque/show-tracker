@@ -17,6 +17,7 @@ import { ShowActions } from '@/components/ShowActions'
 import { ShowAttendance } from '@/components/ShowAttendance'
 import { ShowGuests } from '@/components/ShowGuests'
 import { ShowLineup } from '@/components/ShowLineup'
+import { CopyButton } from '@/components/ui/copy-button'
 import { ShowPoster } from '@/components/ShowPoster'
 import { ShowRsvp } from '@/components/ShowRsvp'
 import { TicketEditorDialog } from '@/components/TicketEditorDialog'
@@ -26,7 +27,7 @@ import { useCompanionAccent } from '@/components/companion/useCompanionAccent'
 import { festivalCompanionPath, hasCompanionOpened, offersCompanionLink, showCompanionPath } from '@/lib/companion/navigation'
 import { venuePath } from '@/lib/entities'
 import { useShowInteractions } from '@/lib/hooks/use-show-interactions'
-import { seriesPath } from '@/lib/show-share'
+import { formatLineupAsText, seriesPath } from '@/lib/show-share'
 import { formatDaysUntilShow, formatShowClock, formatUserTime } from '@/lib/time'
 
 interface ShowOverviewProps {
@@ -50,7 +51,7 @@ export function ShowOverview({
 }: ShowOverviewProps) {
   const {
     loading, userStatus, ticket, showQuestion, guests, showGuestQuestion, answerGuestQuestion, saveGuestQuestion, communityRef,
-    handleRSVP, answerTicketQuestion, handleCopyShowInfo, handleCopyLink, handleDuplicate,
+    handleRSVP, answerTicketQuestion, handleCopyShowInfo, handleCopyLineup, handleCopyLink, handleDuplicate,
     ticketEditorOpen, setTicketEditorOpen, openTicketEditor, restoreTicketFocus,
   } = useShowInteractions({ show, isPast, onRSVPUpdate, onTicketUpdate, onGuestsUpdate, onDuplicate })
   const accent = useCompanionAccent(show.poster_url, show.id)
@@ -69,6 +70,7 @@ export function ShowOverview({
   const menu = {
     show, isPast, isAdmin, loading,
     onCopyInfo: handleCopyShowInfo,
+    onCopyLineup: (show.show_artists?.length ?? 0) > 0 ? handleCopyLineup : undefined,
     onCopyLink: handleCopyLink,
     onEdit,
     onDuplicate: onDuplicate ? handleDuplicate : undefined,
@@ -113,7 +115,10 @@ export function ShowOverview({
         <div className="show-main">
           {(hasLineup || show.notes) && (
             <section className="show-detail-section" aria-labelledby={lineupId}>
-              <h2 id={lineupId} className="show-panel-title">{hasLineup ? 'Lineup' : 'Notes'}</h2>
+              <div className="flex items-center justify-between gap-2">
+                <h2 id={lineupId} className="show-panel-title">{hasLineup ? 'Lineup' : 'Notes'}</h2>
+                {hasLineup && <CopyButton what="Lineup" getText={() => formatLineupAsText(show) ?? ''} variant="ghost" size="sm" />}
+              </div>
               {hasLineup && <ShowLineup artists={artists} />}
               {show.notes && <p className={`${hasLineup ? 'mt-3 ' : ''}whitespace-pre-wrap break-words text-sm text-muted-foreground`}>{show.notes}</p>}
             </section>

@@ -12,6 +12,7 @@ import type { CompanionNavEvent } from '@/lib/companion/navigation'
 import { isLegalPath, isUiKitPath } from '@/lib/supabase/public-paths'
 import { DEMO_REPOSITORY_URL, DEMO_UI } from '@/lib/demo/presentation'
 import { cn } from '@/lib/utils'
+import { BackToTop } from '@/components/BackToTop'
 
 type Destination = { href: string; label: string; icon: LucideIcon; companion?: boolean }
 
@@ -77,6 +78,7 @@ export function AppNavigation({ member, companion = [], renderedAt = 0, copyrigh
           )}
         </footer>
         <MobileNavigation pathname={pathname} entry={entry} />
+        <BackToTop />
       </div>
     </GlobalSearchProvider>
   )

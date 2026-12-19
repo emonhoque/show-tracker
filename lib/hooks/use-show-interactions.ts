@@ -8,10 +8,11 @@
 
 import { useRef, useState } from 'react'
 import { useToast } from '@/components/ui/toast'
+import { useCopy } from '@/lib/hooks/use-copy'
 import { announceCompanionChange } from '@/lib/companion/navigation'
 import { saveMyGuests } from '@/lib/show-client'
 import { browserStorage, canEditGuests, guestQuestionSettled, settleGuestQuestion } from '@/lib/show-guests'
-import { formatShowAsText, showUrl } from '@/lib/show-share'
+import { formatLineupAsText, formatShowAsText, showUrl } from '@/lib/show-share'
 import { noTicket, type MyTicket } from '@/lib/tickets'
 import type { Show } from '@/lib/types'
 import type { TicketAnswer } from '@/components/TicketQuestion'
@@ -44,6 +45,7 @@ export function useShowInteractions({ show, isPast, onRSVPUpdate, onTicketUpdate
   // The element that holds the RSVP controls: focus returns to its Going button after an answer.
   const communityRef = useRef<HTMLDivElement>(null)
   const { showToast } = useToast()
+  const copy = useCopy()
 
   const userStatus = show.myStatus ?? null
   const ticket = show.myTicket ?? noTicket
@@ -55,25 +57,12 @@ export function useShowInteractions({ show, isPast, onRSVPUpdate, onTicketUpdate
   } : undefined
   const showGuestQuestion = guestAsk && !showQuestion && !!guests && (show.myGuests ?? 0) === 0 && userStatus === 'going' && !isPast
 
-  const handleCopyShowInfo = async () => {
-    try {
-      await navigator.clipboard.writeText(formatShowAsText(show, window.location.origin))
-      showToast({ title: 'Show info copied', type: 'success' })
-    } catch (error) {
-      console.error('Failed to copy text:', error)
-      showToast({ title: 'Copy failed', description: 'Could not copy show info', type: 'error', duration: 3000 })
-    }
+  const handleCopyShowInfo = () => { void copy(formatShowAsText(show, window.location.origin), 'Show info') }
+  const handleCopyLineup = () => {
+    const text = formatLineupAsText(show)
+    if (text) void copy(text, 'Lineup')
   }
-
-  const handleCopyLink = async () => {
-    try {
-      await navigator.clipboard.writeText(showUrl(window.location.origin, show))
-      showToast({ title: 'Link copied', type: 'success', duration: 3000 })
-    } catch (error) {
-      console.error('Failed to copy link:', error)
-      showToast({ title: 'Copy failed', description: 'Could not copy show link', type: 'error', duration: 3000 })
-    }
-  }
+  const handleCopyLink = () => { void copy(showUrl(window.location.origin, show), 'Link') }
 
   const handleDuplicate = async () => {
     if (!onDuplicate) return
@@ -199,7 +188,7 @@ export function useShowInteractions({ show, isPast, onRSVPUpdate, onTicketUpdate
     loading, userStatus, ticket, showQuestion,
     guests, showGuestQuestion, answerGuestQuestion, saveGuestQuestion,
     communityRef,
-    handleRSVP, answerTicketQuestion, handleCopyShowInfo, handleCopyLink, handleDuplicate,
+    handleRSVP, answerTicketQuestion, handleCopyShowInfo, handleCopyLineup, handleCopyLink, handleDuplicate,
     ticketEditorOpen, setTicketEditorOpen, openTicketEditor, restoreTicketFocus,
   }
 }
