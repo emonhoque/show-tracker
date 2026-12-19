@@ -85,6 +85,10 @@ const PINNED_INCREMENTAL = {
   // Show reminder timing default (MIG-084): applied to V2 Production 2026-12-19 by the owner (check, apply, verify). Not applied to hosted development.
   // The file's own header still says queued: it predates the apply and is not edited, because the applied bytes are pinned.
 '20261225110000_reminder_timing_default.sql': '44fe4c25d6f00de2070bf485779a8cde62a8a7d6b8c674ee9a3d5e5172a91e90',
+  // Performance pass (2026-12-19): the recycled-show policies check the recycling bin once per query (MIG-085), and Recap's year list in one
+  // read (MIG-086); applied to hosted development only, never to production before the owner's acceptance.
+'20261226100000_recycled_show_check_once_per_query.sql': '14e954b8e5df5f06378df1f5dd2705c663bbd5aa5aa99408af31a6beeae02a62',
+'20261226110000_recap_started_show_years.sql': '47033a8f4f57cfeacf60db9d6c54827b654cd362acec52d496b3f4e581045906',
 }
 
 test('incremental migrations: every pinned file is as pinned, and nothing is inserted before an applied one', () => {
