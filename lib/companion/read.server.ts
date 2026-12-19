@@ -6,7 +6,7 @@ import { idChunks } from '@/lib/statistics-read'
 import { readShow, shapeShows, SHOW_WITH_MEMBER_DATA, type ShowWithMemberData } from '@/lib/show-read'
 import type { MemberIdentity, SeriesRef } from '@/lib/types'
 import type { ChecklistRow } from '@/lib/companion/checklist'
-import { candidateStartRange, combinedWindow, FESTIVAL_REACH_DAYS, currentEdition, festivalEditions, isWindowOpen, showWindow, type CompanionWindow } from '@/lib/companion/lifecycle'
+import { candidateStartRange, combinedWindow, FESTIVAL_REACH_DAYS, currentEdition, festivalEditions, isWindowOpen, launchWindow, showWindow, type CompanionWindow } from '@/lib/companion/lifecycle'
 import { sortSchedule, type LineupEntry, type ScheduleItem } from '@/lib/companion/schedule'
 import { festivalCompanionPath, showCompanionPath, type CompanionNavEvent } from '@/lib/companion/navigation'
 
@@ -175,7 +175,8 @@ export async function readCompanionNav(supabase: SupabaseClient, viewerId: strin
     if (allIds.length === 0) return []
 
     const [items, companions] = await Promise.all([readSchedules(supabase, allIds), readCompanionRows(supabase, allIds)])
-    const windowOf = (show: ShowRow) => showWindow(show.date_time, items.filter((item) => item.show_id === show.id))
+    const entriesOf = (show: ShowRow) => items.filter((item) => item.show_id === show.id)
+    const windowOf = (show: ShowRow) => showWindow(show.date_time, entriesOf(show))
     const relevant = (window: CompanionWindow | null) => !!window
       && new Date(window.closesAt).getTime() > now.getTime() && new Date(window.opensAt).getTime() <= now.getTime() + 24 * 3_600_000
 
@@ -183,14 +184,16 @@ export async function readCompanionNav(supabase: SupabaseClient, viewerId: strin
     for (const show of concerts) {
       if (!planning.has(show.id) || companions.get(show.id)?.hidden) continue
       const window = windowOf(show)
-      if (relevant(window)) events.push({ kind: 'show', id: show.id, title: show.title, href: showCompanionPath(show), ...window })
+      if (relevant(window)) events.push({ kind: 'show', id: show.id, title: show.title, href: showCompanionPath(show), ...window, launch: [launchWindow(show.date_time, entriesOf(show))] })
     }
     for (const group of festivals) {
       // One edition at a time: last year's days never stretch this year's window (lib/companion/lifecycle.ts).
       for (const days of festivalEditions(festivalDays.filter((day) => day.series_id === group.id))) {
         if (!days.some((day) => planning.has(day.id))) continue
         const window = combinedWindow(days.filter((day) => !companions.get(day.id)?.hidden).map(windowOf))
-        if (window && relevant(window)) { events.push({ kind: 'festival', id: group.id, title: group.name, href: festivalCompanionPath(group), ...window }); break }
+        // Opening the app lands on the festival only on a day the member is Going to (FT-0331), though any Going day opens the tab.
+        const launch = days.filter((day) => planning.has(day.id) && !companions.get(day.id)?.hidden).map((day) => launchWindow(day.date_time, entriesOf(day)))
+        if (window && relevant(window)) { events.push({ kind: 'festival', id: group.id, title: group.name, href: festivalCompanionPath(group), ...window, launch }); break }
       }
     }
     return events.sort((a, b) => a.opensAt.localeCompare(b.opensAt))

@@ -1,4 +1,4 @@
-import { showWindow, type CompanionWindow } from '@/lib/companion/lifecycle'
+import { showWindow, type CompanionWindow, type LaunchWindow } from '@/lib/companion/lifecycle'
 
 /** One companion the navigation may offer (FT-0172, FT-0174): a show, or a festival group with all its days. */
 export interface CompanionNavEvent extends CompanionWindow {
@@ -6,6 +6,11 @@ export interface CompanionNavEvent extends CompanionWindow {
   id: string
   title: string
   href: string
+  /**
+   * When opening the installed app goes straight here (FT-0331): one window for a show, one for each Going day of a festival.
+   * Absent from a copy saved before V2.1.3, which then simply never launches.
+   */
+  launch?: LaunchWindow[]
 }
 
 export const showCompanionPath = (show: { id: string; slug?: string | null }) => `/shows/${show.slug || show.id}/day`

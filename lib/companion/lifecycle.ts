@@ -62,6 +62,28 @@ export function showWindow(start: string, entries: readonly TimedEntry[] = []): 
   return { opensAt: new Date(opens).toISOString(), closesAt: new Date(end + COMPANION_GRACE_HOURS * HOUR).toISOString() }
 }
 
+/** When opening the installed app lands on the concert: from the doors until an hour after the show is over (V2.1.3). */
+export interface LaunchWindow {
+  from: string
+  until: string
+}
+
+export const LAUNCH_AFTER_END_HOURS = 1
+
+/**
+ * The span in which opening the installed app goes straight to this show (FT-0331). It starts at the doors (the earliest
+ * doors entry, or the start when none is published or the entry sits after the start) and ends an hour after the show is
+ * over, which is inside the companion window: the companion's own grace is two hours. Never before the companion opens.
+ */
+export function launchWindow(start: string, entries: readonly TimedEntry[] = []): LaunchWindow {
+  const window = showWindow(start, entries)
+  const startAt = time(start)
+  const doors = entries.filter((entry) => entry.kind === 'doors').map((entry) => time(entry.starts_at)).filter((at) => Number.isFinite(at) && at <= startAt)
+  const from = Math.max(doors.length ? Math.min(...doors) : startAt, time(window.opensAt))
+  const until = time(window.closesAt) - (COMPANION_GRACE_HOURS - LAUNCH_AFTER_END_HOURS) * HOUR
+  return { from: new Date(from).toISOString(), until: new Date(until).toISOString() }
+}
+
 /** The window spanning several days (a festival): first opening to last closing. Null for no days. */
 export function combinedWindow(windows: readonly CompanionWindow[]): CompanionWindow | null {
   if (windows.length === 0) return null
