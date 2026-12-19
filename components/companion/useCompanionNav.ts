@@ -1,15 +1,15 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { isWindowOpen } from '@/lib/companion/lifecycle'
-import { COMPANION_REFRESH, type CompanionNavEvent } from '@/lib/companion/navigation'
+import { COMPANION_REFRESH, openCompanions, type CompanionNavEvent } from '@/lib/companion/navigation'
 
 /*
  * The conditional fifth navigation entry (FT-0172, FT-0174; DEC-624). The shell renders the member's companion windows from
  * the server; this hook decides on the browser's clock whether one is open, and asks the server again when the page regains
  * focus, every ten minutes while it is visible, and when something announces COMPANION_REFRESH (a saved RSVP: Going adds
  * the entry, any other answer removes it; nothing navigates). Several open companions share one entry that leads to the
- * companion hub: the bar never gains more than one tab.
+ * leading event: the bar never gains more than one tab. The tab is named for that event ("Concert" or "Festival"): the one on
+ * now, else the one that starts next (V2.1.3); the other open events are one tap away on its page (AlsoOn).
  */
 
 const MINUTE = 60_000
@@ -45,14 +45,12 @@ export function useNow(): Date {
 export interface CompanionEntry {
   href: string
   label: string
-  kind: 'show' | 'festival' | 'several'
+  kind: 'show' | 'festival'
 }
 
 export function companionEntry(events: readonly CompanionNavEvent[], now: Date): CompanionEntry | null {
-  const open = events.filter((event) => isWindowOpen(event, now))
-  if (open.length === 0) return null
-  if (open.length > 1) return { href: '/companion', label: 'Today', kind: 'several' }
-  const [event] = open
+  const [event] = openCompanions(events, now)
+  if (!event) return null
   return { href: event.href, label: event.kind === 'festival' ? 'Festival' : 'Concert', kind: event.kind }
 }
 
@@ -61,6 +59,11 @@ export const isCompanionPath = (pathname: string) =>
   pathname === '/companion' || pathname.startsWith('/companion/') || /^\/shows\/[^/]+\/day\/?$/.test(pathname) || /^\/series\/[^/]+\/festival\/?$/.test(pathname)
 
 export function useCompanionNav(initial: readonly CompanionNavEvent[], renderedAt: number, signedIn: boolean): CompanionEntry | null {
+  return useCompanionNavState(initial, renderedAt, signedIn).entry
+}
+
+/** The tab and every open companion (leading one first), for the pages that offer the others. */
+export function useCompanionNavState(initial: readonly CompanionNavEvent[], renderedAt: number, signedIn: boolean): { entry: CompanionEntry | null; open: readonly CompanionNavEvent[] } {
   const [events, setEvents] = useState<readonly CompanionNavEvent[]>(initial)
   // Only the newest read is applied: after quick RSVP changes an older, slower answer never brings back a stale entry.
   const latest = useRef(0)
@@ -92,5 +95,6 @@ export function useCompanionNav(initial: readonly CompanionNavEvent[], renderedA
     }
   }, [refresh, signedIn])
 
-  return signedIn ? companionEntry(events, new Date(currentMinute * MINUTE)) : null
+  const now = new Date(currentMinute * MINUTE)
+  return signedIn ? { entry: companionEntry(events, now), open: openCompanions(events, now) } : { entry: null, open: [] }
 }

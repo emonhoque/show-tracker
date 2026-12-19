@@ -38,19 +38,21 @@ test('with no timetable the window ends an hour before the companion closes (sta
 const event = (id, href, ...windows) => ({ kind: 'show', id, title: id, href, opensAt: '2027-06-12T10:00:00.000Z', closesAt: '2027-06-13T08:00:00.000Z', launch: windows })
 const WINDOW = { from: '2027-06-12T23:00:00.000Z', until: '2027-06-13T06:00:00.000Z' }
 
-test('the target is the show that is on; none before the doors or after the end; two at once go to the Today page', () => {
+test('the target is the show that is on; none before the doors or after the end; two at once open the one that started most recently', () => {
   const one = event('a', '/shows/a/day', WINDOW)
   assert.equal(launch.launchTarget([one], at('2027-06-12T22:59:00.000Z')), null)
   assert.equal(launch.launchTarget([one], at('2027-06-12T23:00:00.000Z')), '/shows/a/day')
   assert.equal(launch.launchTarget([one], at('2027-06-13T05:59:00.000Z')), '/shows/a/day')
   assert.equal(launch.launchTarget([one], at('2027-06-13T06:00:00.000Z')), null)
-  assert.equal(launch.launchTarget([one, event('b', '/shows/b/day', WINDOW)], at('2027-06-13T01:00:00.000Z')), '/companion')
+  const later = { from: '2027-06-13T00:30:00.000Z', until: '2027-06-13T06:00:00.000Z' }
+  assert.equal(launch.launchTarget([one, event('b', '/shows/b/day', later)], at('2027-06-13T01:00:00.000Z')), '/shows/b/day', 'the one that started most recently')
+  assert.equal(launch.launchTarget([event('b', '/shows/b/day', later), one], at('2027-06-13T01:00:00.000Z')), '/shows/b/day')
 })
 
 test('a festival launches only on a day the member is Going to: each Going day has its own window', () => {
   const saturday = WINDOW
   const sunday = { from: '2027-06-13T23:00:00.000Z', until: '2027-06-14T06:00:00.000Z' }
-  const festival = { ...event('f', '/series/f/festival', saturday, sunday), kind: 'festival' }
+  const festival = { ...event('f', '/series/f/festival', saturday, sunday), kind: 'festival', closesAt: '2027-06-14T08:00:00.000Z' } // a festival's window spans its days
   assert.equal(launch.launchTarget([festival], at('2027-06-13T01:00:00.000Z')), '/series/f/festival')
   assert.equal(launch.launchTarget([festival], at('2027-06-13T14:00:00.000Z')), null, 'the morning between the two days stays on Home')
   assert.equal(launch.launchTarget([festival], at('2027-06-14T01:00:00.000Z')), '/series/f/festival')
@@ -78,4 +80,19 @@ test('the switch is on unless turned off', () => {
   assert.equal(launch.launchEnabled(null), true)
   assert.equal(launch.launchEnabled('on'), true)
   assert.equal(launch.launchEnabled('off'), false)
+})
+
+const navigation = await load('lib/companion/navigation.ts')
+
+test('the leading event: on now (the latest started) first, then the one that starts next, then the rest; closed ones are left out', () => {
+  const win = (from, until) => ({ from, until })
+  const mk = (id, kind, opensAt, closesAt, ...launch) => ({ kind, id, title: id, href: `/${id}`, opensAt, closesAt, launch })
+  const day = mk('festival', 'festival', '2027-06-12T10:00:00.000Z', '2027-06-13T08:00:00.000Z', win('2027-06-12T16:00:00.000Z', '2027-06-13T02:00:00.000Z'))
+  const night = mk('concert', 'show', '2027-06-12T10:00:00.000Z', '2027-06-13T08:00:00.000Z', win('2027-06-12T23:00:00.000Z', '2027-06-13T06:00:00.000Z'))
+  const names = (now) => navigation.openCompanions([day, night], at(now)).map((e) => e.id)
+  assert.deepEqual(names('2027-06-12T12:00:00.000Z'), ['festival', 'concert'], 'neither on yet: the one that starts next')
+  assert.deepEqual(names('2027-06-12T18:00:00.000Z'), ['festival', 'concert'], 'the festival is on, the concert is next')
+  assert.deepEqual(names('2027-06-13T00:30:00.000Z'), ['concert', 'festival'], 'both on: the concert started most recently')
+  assert.deepEqual(names('2027-06-13T03:00:00.000Z'), ['concert', 'festival'], 'the festival is over for the night, the concert is on')
+  assert.deepEqual(names('2027-06-13T09:00:00.000Z'), [], 'both closed')
 })
