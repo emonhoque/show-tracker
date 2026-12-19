@@ -63,6 +63,11 @@ function session({ user = { id: OTHER }, slugs = {}, current = {}, rpcError = nu
           maybeSingle: async () => {
             calls.push(['read', table, columns, column, value])
             if (readError) return { data: null, error: readError }
+            if (column === 'slug') {
+              // A read by the current slug: the row whose stored slug it is, if this session can read one.
+              const key = Object.keys(current).find((entry) => entry.startsWith(`${table}|`) && current[entry] === value)
+              return { data: key ? { id: key.slice(table.length + 1), slug: value } : null, error: null }
+            }
             const slug = current[`${table}|${value}`]
             return { data: slug === undefined ? null : { slug }, error: null }
           },
@@ -88,7 +93,9 @@ test('a UUID or an earlier slug redirects to the current slug, keeping the query
   assert.deepEqual(await outcome(resolveEntityPage('artist', ID, { history: 'mine' })), { redirect: '/artists/the-sample-act?history=mine' })
   assert.deepEqual(await outcome(resolveEntityPage('artist', 'the-old-name')), { redirect: '/artists/the-sample-act' })
   assert.deepEqual(await outcome(resolveEntityPage('artist', 'The-Sample-Act')), { redirect: '/artists/the-sample-act' }, 'one canonical spelling')
+  let calls = session({ slugs: { 'artist|the-sample-act': ID }, current: { [`artists|${ID}`]: 'the-sample-act' } })
   assert.deepEqual(await outcome(resolveEntityPage('artist', 'the-sample-act')), { id: ID })
+  assert.deepEqual(calls, [['read', 'artists', 'id, slug, artist_name', 'slug', 'the-sample-act']], 'the current slug costs one read')
 
   for (const [type, table, base] of [['venue', 'venues', '/venues'], ['show', 'shows', '/shows'], ['group', 'show_series', '/series']]) {
     session({ current: { [`${table}|${ID}`]: 'readable' } })
@@ -99,7 +106,10 @@ test('a UUID or an earlier slug redirects to the current slug, keeping the query
 test('unknown, malformed and unreadable addresses are not found, and a slug is never a capability', async () => {
   let calls = session()
   assert.deepEqual(await outcome(resolveEntityPage('venue', 'no-such-venue')), { notFound: true })
-  assert.deepEqual(calls[0], ['rpc', 'resolve_entity_slug', { p_type: 'venue', p_slug: 'no-such-venue' }])
+  assert.deepEqual(calls.slice(0, 2), [
+    ['read', 'venues', 'id, slug, name', 'slug', 'no-such-venue'],
+    ['rpc', 'resolve_entity_slug', { p_type: 'venue', p_slug: 'no-such-venue' }],
+  ], 'not the current slug of a readable venue, so the resolver is asked')
   calls = session()
   for (const bad of ['bad slug', 'x'.repeat(101), '--', 'a_b', '%2e%2e']) {
     assert.deepEqual(await outcome(resolveEntityPage('show', bad)), { notFound: true }, bad)
