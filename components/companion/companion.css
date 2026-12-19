@@ -435,3 +435,7 @@
 .companion-tall-lane-track { position: relative; list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--border); background-image: linear-gradient(to bottom, var(--border) 1px, transparent 1px); background-size: 100% calc(60px * 1.6); /* one hour at PX_PER_MINUTE (lib/companion/grid.ts) */ }
 .companion-tall-cell { position: absolute; padding: 3px; }
 .companion-tall-grid-now { position: absolute; left: var(--hours-col); right: 0; z-index: 3; height: 2px; background: var(--show-2); pointer-events: none; }
+/* V2.1.3 · a festival day's editor can work one stage at a time: the switch, the stage chips and the new-stage row. */
+.companion-editor-view { display: grid; gap: 10px; margin-bottom: 12px; min-width: 0; }
+.companion-editor-newstage { display: flex; gap: 8px; align-items: center; }
+.companion-editor-newstage > :first-child { flex: 1; min-width: 0; }
