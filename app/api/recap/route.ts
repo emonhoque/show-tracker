@@ -16,6 +16,18 @@ import {
 
 export type { RecapData } from '@/lib/recap-stats'
 
+type MemberClient = Awaited<ReturnType<typeof getActiveMember>>['supabase']
+
+/** The Eastern years with a show that started before `now`, as the member's session sees the shows (MIG-086). */
+async function readStartedYears(supabase: MemberClient, now: Date): Promise<number[]> {
+  const { data, error } = await supabase.rpc('started_show_years', { p_before: now.toISOString() })
+  if (error || !Array.isArray(data)) throw new Error('Could not read the Recap years', { cause: error ?? undefined })
+  return data.map(Number).filter(Number.isInteger)
+}
+
+/** The period list: the started years and the current one, newest first (as availableYears). */
+const withCurrentYear = (years: readonly number[], now: Date) => [...new Set([showYear(now), ...years])].sort((a, b) => b - a)
+
 /**
  * GET /api/recap?year=YYYY|all — the signed-in member's Recap for one Eastern calendar year (Phase 8), or for every
  * show recorded (MAINT-14).
@@ -23,7 +35,7 @@ export type { RecapData } from '@/lib/recap-stats'
  * Reads only through the member's session (RLS applies): the period's started shows with their RSVPs, then, for the
  * shows someone attended, their normalized lineup, the artist and venue identities those reference and the attendees'
  * profiles (display name, username, avatar). Every read is paged and batched (no per-show query). `availableYears`
- * lists the years that have a started show, plus the current one. Statistics are computed in lib/recap-stats.ts.
+ * lists the years that have a started show, plus the current one (MIG-086 for one year). Statistics are computed in lib/recap-stats.ts.
  * Nothing financial, ticket- or badge-related is read or returned: spending comes from the owner-only
  * /api/costs/summary and badges from the owner-only /api/badges.
  */
@@ -48,18 +60,16 @@ export async function GET(request: NextRequest) {
     const bounds = year === 'all' ? null : showYearBounds(year)
     const windowEnd = bounds && bounds.end < now ? bounds.end : now
 
-    const shows = await readAll<RecapShowRow>((from, to) => {
-      const query = supabase.from('shows')
-        .select('id, title, date_time, venue, city, venue_id, show_artists, poster_url, series:show_series(type)', { count: 'exact' })
-      const bounded = bounds ? query.gte('date_time', bounds.start.toISOString()) : query
-      return bounded.lt('date_time', windowEnd.toISOString()).order('date_time').order('id').range(from, to)
-    }, (row) => row.id)
-    // The dates alone of every started show, for the period list. All time has them already.
-    const dated = bounds
-      ? await readAll<{ id: string; date_time: string }>((from, to) => supabase.from('shows')
-        .select('id, date_time', { count: 'exact' }).lt('date_time', now.toISOString())
-        .order('date_time').order('id').range(from, to), (row) => row.id)
-      : shows
+    const [shows, startedYears] = await Promise.all([
+      readAll<RecapShowRow>((from, to) => {
+        const query = supabase.from('shows')
+          .select('id, title, date_time, venue, city, venue_id, show_artists, poster_url, series:show_series(type)', { count: 'exact' })
+        const bounded = bounds ? query.gte('date_time', bounds.start.toISOString()) : query
+        return bounded.lt('date_time', windowEnd.toISOString()).order('date_time').order('id').range(from, to)
+      }, (row) => row.id),
+      // The years of every started show, for the period list, as one small read (MIG-086). All time has the shows already.
+      bounds ? readStartedYears(supabase, now) : null,
+    ])
     const showIds = shows.map((show) => show.id)
     const rsvps = await readShowRsvps(supabase, showIds)
     const byShow = rsvpsByShow(rsvps)
@@ -113,7 +123,7 @@ export async function GET(request: NextRequest) {
       )
     }
 
-    const response = NextResponse.json({ ...recap, availableYears: availableYears(dated, now) })
+    const response = NextResponse.json({ ...recap, availableYears: startedYears ? withCurrentYear(startedYears, now) : availableYears(shows, now) })
     response.headers.set('Cache-Control', 'private, no-store')
     return response
   } catch (error) {
