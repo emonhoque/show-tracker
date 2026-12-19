@@ -1,6 +1,7 @@
 // Live Mode (FT-0320, V2.1.3) on Concert Day: "I'm Here" switches to the compact live layout, is remembered across a reload, shows the
 // green mark to other members, never touches the RSVP, undoes in one press with no question, works offline without sending anything,
-// and keeps the schedule above who is going. Rendered with the shared jsdom harness: the real page, a stubbed fetch.
+// and keeps the schedule above who is going. Once arrived, "I'm Here" is not a control on the screen: it is a checked item in the
+// header's overflow menu (a menuitemcheckbox, announced as checked), and choosing it undoes the check-in. Rendered with the shared jsdom harness: the real page, a stubbed fetch.
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { act, createElement } from 'react'
@@ -32,6 +33,22 @@ const companion = (arrivals = [FRIEND]) => ({
 const page = () => import(new URL('components/companion/ConcertDay.tsx', root).href).then((module) => ({ default: () => createElement(module.ConcertDay, { showId: SHOW_ID }) }))
 const key = `st-live-mode:${SHOW_ID}`
 
+const menuTrigger = (view) => view.container.querySelector('.companion-hero-menu')
+const menuItem = () => globalThis.document.querySelector('[role="menuitemcheckbox"]')
+async function openMenu(view) {
+  const trigger = menuTrigger(view)
+  assert.ok(trigger, 'the overflow menu is in the header')
+  await act(async () => { trigger.dispatchEvent(new view.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })) })
+  await view.settle()
+  const item = menuItem()
+  assert.ok(item, 'the menu holds the I’m Here item')
+  return item
+}
+async function choose(view, item) {
+  await act(async () => { item.dispatchEvent(new view.window.MouseEvent('click', { bubbles: true })) })
+  await view.settle()
+}
+
 function routes(data, writes) {
   return {
     [`/api/shows/${SHOW_ID}/companion`]: () => json(data),
@@ -45,19 +62,30 @@ test('before arriving: a large "I’m Here" with its explanation; no live board;
     assert.match(view.text(), /Let your friends know you’ve arrived and switch to live view\./)
     assert.ok(view.has('.companion-arrive-button'))
     assert.ok(!view.has('.companion-live'), 'Live Mode is never started by the clock')
-    assert.ok(!view.has('.companion-pill'))
+    assert.ok(!view.has('.companion-hero-menu'), 'no overflow menu before arriving')
     const headings = [...view.container.querySelectorAll('h2')].map((h) => h.textContent)
     assert.ok(headings.indexOf('Schedule') >= 0 && headings.indexOf('Schedule') < headings.findIndex((text) => /Who/.test(text)), headings.join('|'))
   })
 })
 
-test('pressing "I’m Here" shows the live board and the green pill, shares the arrival, and keeps the RSVP untouched', async (t) => {
+test('pressing "I’m Here" shows the live board and moves "I’m Here" into the overflow menu as a checked item, shares the arrival, and keeps the RSVP untouched', async (t) => {
   const writes = []
   await mount(t, page, routes(companion(), writes), async (view) => {
     await view.click('I’m Here')
     assert.deepEqual(writes, [{ arrived: true }])
-    assert.ok(view.has('.companion-pill[aria-pressed="true"]'))
+    assert.ok(!view.has('.companion-pill'), 'the pill is gone')
     assert.ok(!view.has('.companion-arrive-button'))
+    assert.ok(!view.container.querySelector('.companion-hero-top')?.textContent.includes('I’m Here'), 'nothing named I’m Here stays active on the screen')
+    const trigger = menuTrigger(view)
+    assert.equal(trigger.getAttribute('aria-label'), 'More options')
+    assert.equal(trigger.getAttribute('aria-haspopup'), 'menu')
+    const item = await openMenu(view)
+    assert.equal(item.getAttribute('aria-checked'), 'true', 'announced as checked')
+    assert.match(item.textContent, /I’m Here/)
+    assert.match(item.textContent, /You’re checked in\. Select to undo\./)
+    assert.equal(writes.length, 1, 'opening the menu sends nothing')
+    await act(async () => { globalThis.document.dispatchEvent(new view.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) })
+    await view.settle()
     assert.ok(view.has('.companion-hero[data-compact]'))
     const board = view.container.querySelector('.companion-live')?.textContent.replace(/\s+/g, ' ') ?? ''
     assert.match(board, /On now/)
@@ -90,14 +118,13 @@ test('who is going: a friend who arrived has the green mark, the member who did 
   })
 })
 
-test('live mode is remembered when the page is opened again, and one press on the pill undoes it with no question', async (t) => {
+test('live mode is remembered when the page is opened again, and choosing the checked I’m Here in the menu undoes it with no question', async (t) => {
   const writes = []
   const stored = JSON.stringify({ showId: SHOW_ID, since: minutes(-5), until: minutes(300) })
   await mount(t, page, routes(companion([ME, FRIEND]), writes), async (view) => {
-    assert.ok(view.has('.companion-pill'), 'opened live again')
+    assert.ok(view.has('.companion-hero-menu'), 'opened live again')
     assert.ok(view.has('.companion-live'))
-    await act(async () => { view.container.querySelector('.companion-pill').dispatchEvent(new view.window.MouseEvent('click', { bubbles: true })) })
-    await view.settle()
+    await choose(view, await openMenu(view))
     assert.deepEqual(writes, [{ arrived: false }])
     assert.ok(view.has('.companion-arrive-button'), 'the original layout is back')
     assert.ok(!view.has('.companion-live'))
@@ -109,7 +136,7 @@ test('live mode is remembered when the page is opened again, and one press on th
 test('a remembered check-in whose event is over is forgotten, and the clock alone never starts live mode', async (t) => {
   const expired = JSON.stringify({ showId: SHOW_ID, since: minutes(-900), until: minutes(-10) })
   await mount(t, page, routes(companion([]), []), async (view) => {
-    assert.ok(!view.has('.companion-pill'))
+    assert.ok(!view.has('.companion-hero-menu'))
     assert.ok(view.has('.companion-arrive-button'))
   }, { [key]: expired })
 })
@@ -170,7 +197,7 @@ test('festival: simultaneous stages are both on, and a check-in belongs to one d
     assert.ok(view.has('.companion-arrive-button'), 'day two is not live')
     assert.ok(!view.has('.companion-live'))
     await tapDay(view, 0)
-    assert.ok(view.has('.companion-pill'), 'day one is still live')
+    assert.ok(view.has('.companion-hero-menu'), 'day one is still live')
   })
 })
 
@@ -212,7 +239,7 @@ test('offline (the saved copy): the compact live layout works locally, says the 
   const writes = []
   await mount(t, savedPage, routes(companion([]), writes), async (view) => {
     await view.click('I’m Here')
-    assert.ok(view.has('.companion-pill'))
+    assert.ok(view.has('.companion-hero-menu'))
     assert.ok(view.has('.companion-hero[data-compact]'))
     assert.match(view.container.querySelector('.companion-arrive-note')?.textContent ?? '', /Offline\. Friends can’t see you’ve arrived\./)
     assert.match(view.container.querySelector('.companion-live')?.textContent ?? '', /Opener Act/, 'the saved schedule drives the board')
@@ -220,8 +247,7 @@ test('offline (the saved copy): the compact live layout works locally, says the 
     assert.ok(!view.requests.some((path) => path.endsWith('/arrival')), 'nothing is sent')
     assert.ok(view.window.localStorage.getItem(key), 'remembered on this device only')
     // Undo is local too.
-    await act(async () => { view.container.querySelector('.companion-pill').dispatchEvent(new view.window.MouseEvent('click', { bubbles: true })) })
-    await view.settle()
+    await choose(view, await openMenu(view))
     assert.ok(view.has('.companion-arrive-button'))
     assert.deepEqual(writes, [])
   })
