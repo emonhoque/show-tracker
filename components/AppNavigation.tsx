@@ -16,6 +16,7 @@ import { isLegalPath, isUiKitPath } from '@/lib/supabase/public-paths'
 import { DEMO_REPOSITORY_URL, DEMO_UI } from '@/lib/demo/presentation'
 import { cn } from '@/lib/utils'
 import { BackToTop } from '@/components/BackToTop'
+import { RecentlyViewedProvider } from '@/components/search/RecentlyViewed'
 
 type Destination = { href: string; label: string; icon: LucideIcon; companion?: boolean }
 
@@ -74,6 +75,7 @@ export function AppNavigation({ member, companion = [], renderedAt = 0, copyrigh
   if (isLegalPath(pathname)) return children
 
   return (
+    <RecentlyViewedProvider accountId={member?.id ?? null}>
     <GlobalSearchProvider>
       <div className="app-shell flex flex-col">
         {/* First stop for keyboard and screen-reader users (WCAG 2.4.1). Every page's <main> carries id="main-content". */}
@@ -98,6 +100,7 @@ export function AppNavigation({ member, companion = [], renderedAt = 0, copyrigh
         <BackToTop />
       </div>
     </GlobalSearchProvider>
+    </RecentlyViewedProvider>
   )
 }
 

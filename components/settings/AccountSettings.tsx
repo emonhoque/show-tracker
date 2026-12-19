@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation'
 import { ChevronRight, LogOut, RotateCcw } from 'lucide-react'
 import { signOut } from '@/app/auth/actions'
 import { clearOfflineCopy } from '@/lib/offline/store'
+import { clearAllRecentlyViewed } from '@/components/search/RecentlyViewed'
 import { EditProfileDialog, type EditableProfile } from '@/components/EditProfileDialog'
 import { InstallSettings } from '@/components/install/InstallSettings'
 import { ReplayIntroduction } from '@/components/introduction/ReplayIntroduction'
@@ -32,6 +33,7 @@ export function AccountSettings({ profile, onSaved, children, unsaved = false, o
   const [signOutError, signOutAction, signingOut] = useActionState(async () => {
     // FT-0275: the next person on this device must not see this member's saved shows. Local, so it works offline too.
     await clearOfflineCopy()
+    clearAllRecentlyViewed()
     return signOut()
   }, '')
   const [confirmSignOut, setConfirmSignOut] = useState(false)
