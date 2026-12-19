@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { ArrowRight, Copy, Edit, Ellipsis, ExternalLink, Link2, ShoppingBag, Ticket, Trash2, Unlink } from 'lucide-react'
+import { ArrowRight, Copy, Edit, Ellipsis, ExternalLink, Link2, ListMusic, ShoppingBag, Ticket, Trash2, Unlink } from 'lucide-react'
 import { ActionButton } from '@/components/ui/button'
 import * as DropdownMenu from '@/components/ui/dropdown-menu'
 import { AppleMusicIcon } from '@/components/AppleMusicIcon'
@@ -24,6 +24,8 @@ interface ShowActionsProps {
   onArtistsSeenSaved?: () => void
   loading?: boolean
   onCopyInfo: () => void
+  /** Copies the lineup as text; omitted for a show with no lineup. */
+  onCopyLineup?: () => void
   onCopyLink: () => void
   onEdit?: (show: Show) => void
   onDuplicate?: () => void
@@ -50,7 +52,7 @@ type ShowMenuProps = Omit<ShowActionsProps, 'hasLineup' | 'canRecordArtists' | '
  */
 export function ShowActionsMenu({
   show, isPast, isAdmin = false, loading = false, placement = 'row',
-  onCopyInfo, onCopyLink, onEdit, onDuplicate, onAddMerch, onDelete, onEditTicket, detailHref, onRemoveFromSeries,
+  onCopyInfo, onCopyLineup, onCopyLink, onEdit, onDuplicate, onAddMerch, onDelete, onEditTicket, detailHref, onRemoveFromSeries,
 }: ShowMenuProps) {
   return (
     <DropdownMenu.DropdownMenu>
@@ -65,6 +67,7 @@ export function ShowActionsMenu({
           <DropdownMenu.DropdownMenuItem asChild><Link href={detailHref}><ArrowRight />Open show page</Link></DropdownMenu.DropdownMenuItem>
         )}
         <DropdownMenu.DropdownMenuItem onSelect={onCopyInfo}><Copy />Copy info</DropdownMenu.DropdownMenuItem>
+        {onCopyLineup && <DropdownMenu.DropdownMenuItem onSelect={onCopyLineup}><ListMusic />Copy lineup</DropdownMenu.DropdownMenuItem>}
         <DropdownMenu.DropdownMenuItem onSelect={onCopyLink}><Link2 />Copy link</DropdownMenu.DropdownMenuItem>
         {onEditTicket && !isPast && <DropdownMenu.DropdownMenuItem onSelect={onEditTicket}><Ticket />Your ticket</DropdownMenu.DropdownMenuItem>}
         {onEdit && <DropdownMenu.DropdownMenuItem onSelect={() => onEdit(show)}><Edit />Edit</DropdownMenu.DropdownMenuItem>}

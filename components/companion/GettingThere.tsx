@@ -2,7 +2,8 @@
 
 import { Map as MapIcon, Navigation } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { appleMapsUrl, mapsSearchUrl } from '@/lib/maps'
+import { CopyButton } from '@/components/ui/copy-button'
+import { appleMapsUrl, mapsSearchUrl, placeText } from '@/lib/maps'
 
 /**
  * Directions to the venue (FT-0172): its address and one-tap links to Google Maps and Apple Maps, built from the venue's own
@@ -32,6 +33,7 @@ export function GettingThere({ venue, fallback }: {
             <MapIcon aria-hidden="true" />Apple Maps<span className="sr-only"> (opens in a new tab)</span>
           </a>
         </Button>
+        {place.address && <CopyButton what="Address" text={placeText(place)} variant="outline">Copy address</CopyButton>}
       </div>
       {!place.address && <p className="text-sm text-muted-foreground">No street address is saved for this venue, so the maps search by its name.</p>}
     </div>

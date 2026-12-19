@@ -26,6 +26,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { NativeSelect } from '@/components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
+import { useCopy } from '@/lib/hooks/use-copy'
 import './recap.css'
 
 interface Profile {
@@ -70,6 +71,7 @@ export default function RecapPage() {
   const [recapLoad, setRecapLoad] = useState<PeriodLoad<AnyRecap>>({ state: 'loading', period: currentYear })
   const [spendingLoad, setSpendingLoad] = useState<PeriodLoad<CostsSummary>>({ state: 'loading', period: currentYear })
   const [badges, setBadges] = useState<Load<OwnBadges>>({ state: 'loading' })
+  const copy = useCopy()
   const [copySuccess, setCopySuccess] = useState(false)
   const [showStoryPlayer, setShowStoryPlayer] = useState(false)
   const [showArtwork, setShowArtwork] = useState(false)
@@ -192,13 +194,9 @@ export default function RecapPage() {
 
   const handleCopySummary = async () => {
     if (!storyRecap) return
-    try {
-      await navigator.clipboard.writeText(generateCopySummary(storyRecap))
-      setCopySuccess(true)
-      setTimeout(() => setCopySuccess(false), 2000)
-    } catch (error) {
-      console.error('Failed to copy text:', error)
-    }
+    if (!(await copy(generateCopySummary(storyRecap), 'Summary'))) return
+    setCopySuccess(true)
+    setTimeout(() => setCopySuccess(false), 2000)
   }
 
   if (profileFailed) return <ProfileLoadError onRetry={retryProfile} />

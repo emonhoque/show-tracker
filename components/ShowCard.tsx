@@ -56,7 +56,7 @@ interface ShowCardProps {
 export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelete, onRSVPUpdate, onDuplicate, onAddMerch, onTicketUpdate, compact, detailHref, headingLevel = 'h2', hideSeries = false, billing = null, attendanceSummary = false, onRemoveFromSeries, onArtistsSeenSaved, onGuestsUpdate }: ShowCardProps) {
   const {
     loading, userStatus, ticket, showQuestion, guests, showGuestQuestion, answerGuestQuestion, saveGuestQuestion, communityRef,
-    handleRSVP, answerTicketQuestion, handleCopyShowInfo, handleCopyLink, handleDuplicate,
+    handleRSVP, answerTicketQuestion, handleCopyShowInfo, handleCopyLineup, handleCopyLink, handleDuplicate,
     ticketEditorOpen, setTicketEditorOpen, openTicketEditor, restoreTicketFocus,
   } = useShowInteractions({ show, isPast, onRSVPUpdate, onTicketUpdate, onGuestsUpdate, onDuplicate })
   const [isHighlighted, setIsHighlighted] = useState(false)
@@ -107,6 +107,7 @@ export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelet
   const menu = {
     show, isPast, isAdmin, loading,
     onCopyInfo: handleCopyShowInfo,
+    onCopyLineup: (show.show_artists?.length ?? 0) > 0 ? handleCopyLineup : undefined,
     onCopyLink: handleCopyLink,
     onEdit,
     onDuplicate: onDuplicate ? handleDuplicate : undefined,

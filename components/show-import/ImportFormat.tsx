@@ -3,23 +3,20 @@
 import { useState } from 'react'
 import { Check, ClipboardCopy, Download, FileArchive, FileJson } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { useCopy } from '@/lib/hooks/use-copy'
 import { EXAMPLE_MANIFEST, IMPORT_LIMITS, IMPORT_SCHEMA_VERSION, importJsonSchema } from '@/lib/show-import/contract'
 import { IMPORT_REFERENCE, aiImportInstructions } from '@/lib/show-import/instructions'
 import { downloadFile, exampleZip } from '@/lib/show-import/client'
 
 /** The import format: downloads, the AI instructions and the field reference. All generated from the one contract. */
 export function ImportFormat() {
-  const [copied, setCopied] = useState<'done' | 'failed' | null>(null)
+  const copy = useCopy()
+  const [copied, setCopied] = useState(false)
   const [building, setBuilding] = useState(false)
 
   const copyInstructions = async () => {
-    try {
-      await navigator.clipboard.writeText(aiImportInstructions())
-      setCopied('done')
-    } catch {
-      setCopied('failed')
-    }
-    setTimeout(() => setCopied(null), 4000)
+    setCopied(await copy(aiImportInstructions(), 'Instructions'))
+    setTimeout(() => setCopied(false), 4000)
   }
 
   const downloadExample = async () => {
@@ -41,8 +38,8 @@ export function ImportFormat() {
       </p>
       <div className="import-actions">
         <Button variant="outline" size="sm" onClick={copyInstructions}>
-          {copied === 'done' ? <Check aria-hidden="true" /> : <ClipboardCopy aria-hidden="true" />}
-          {copied === 'done' ? 'Instructions copied' : 'Copy AI import instructions'}
+          {copied ? <Check aria-hidden="true" /> : <ClipboardCopy aria-hidden="true" />}
+          {copied ? 'Instructions copied' : 'Copy AI import instructions'}
         </Button>
         <Button variant="outline" size="sm" loading={building} onClick={downloadExample}>
           <FileArchive aria-hidden="true" />Example package
@@ -57,9 +54,6 @@ export function ImportFormat() {
           <a href="/api/show-import/admin/venues" download="show-tracker-venues.json"><Download aria-hidden="true" />Venue directory (JSON)</a>
         </Button>
       </div>
-      <p className="import-muted" role="status">
-        {copied === 'failed' ? 'The browser did not allow copying. Download the JSON Schema and example instead.' : ''}
-      </p>
       <details className="import-reference">
         <summary>Field reference</summary>
         <div className="import-table-wrap">

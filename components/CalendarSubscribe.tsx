@@ -14,7 +14,7 @@ import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, Dia
 import { FieldError } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { Spinner } from '@/components/ui/spinner'
-import { useToast } from '@/components/ui/toast'
+import { useCopy } from '@/lib/hooks/use-copy'
 import { calendarAppLinks } from '@/lib/calendar-subscription'
 import type { CalendarSubscription } from '@/lib/hooks/use-calendar-subscription'
 import './calendar-subscribe.css'
@@ -59,7 +59,7 @@ export function CalendarSyncCard({ subscription, onOpen }: { subscription: Calen
 
 export function CalendarSubscribeDialog({ subscription, open, onOpenChange }: { subscription: CalendarSubscription; open: boolean; onOpenChange: (open: boolean) => void }) {
   const { state, busy, error, clearError, run } = subscription
-  const { showToast } = useToast()
+  const copyLink = useCopy()
   const [confirm, setConfirm] = useState<'replace' | 'turn-off' | null>(null)
   const linkField = useRef<HTMLInputElement>(null)
   const issuedUrl = state.kind === 'ready' ? state.status.url : undefined
@@ -68,13 +68,9 @@ export function CalendarSubscribeDialog({ subscription, open, onOpenChange }: { 
   useEffect(() => { if (open && issuedUrl) linkField.current?.focus() }, [open, issuedUrl])
 
   const copy = async (url: string) => {
-    try {
-      await navigator.clipboard.writeText(url)
-      showToast({ title: 'Link copied', description: 'Paste it into your calendar app. Keep it private.', type: 'success', duration: 3000 })
-    } catch {
-      linkField.current?.select()
-      showToast({ title: 'Press Ctrl+C or long-press to copy', description: 'The link is selected.', type: 'info', duration: 4000 })
-    }
+    if (await copyLink(url, 'Calendar link', { description: 'Paste it into your calendar app. Keep it private.' })) return
+    // The shared failure message says to copy it by hand: leave the link selected so that is one gesture.
+    linkField.current?.select()
   }
   const change = async (method: 'POST' | 'DELETE') => { if (await run(method)) setConfirm(null) }
   const close = (next: boolean) => { if (!next) clearError(); onOpenChange(next) }
