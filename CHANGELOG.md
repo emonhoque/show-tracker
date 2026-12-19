@@ -9,6 +9,13 @@ All notable changes to Show Tracker will be documented in this file.
 ### Fixed
 - **Show reminders default to the morning of the show for everyone who never chose a timing** (applied to V2 Production on 2026-12-19 by the owner, checked and read back; the repair found no row to change there) — Production sent a reminder at 6:00 PM the evening before a show to a member who had never picked a timing. The database default was still the evening before, and any save of another notification setting stored it, which then overrode the 9:00 AM default of 2.1.1. MIG-084 (`20261225110000_reminder_timing_default.sql`) sets the database default to the morning of the show and, once, moves rows still on the evening before that were last saved before the new default existed (2026-12-18 13:34 Eastern). A timing chosen after that is kept; a member who chose the evening before earlier picks it again in Settings > Notifications. Reminders already created keep their time. It was applied with `apply-hosted-incremental.sh` and the precheck and readback `mig-091-*.sql`; this change brings the file into `main`. Hosted development has not had it.
 
+### Changed
+- **Recap, My Shows and the Shows list are much faster** — Each row a page read paid a separate recycling-bin check in the database; it is now checked once per request. Measured on a test copy with about 260 shows: Recap 25.9 s to 0.7 s, My Shows 7.6 s to 0.5 s, the Shows list 3.0 s to 0.9 s. Nothing anyone can see changes.
+- **Fewer requests on every page** — Show, artist, venue, group and festival pages no longer ask the server separately whether you are an administrator or which appearance you saved; a page address resolves in one read; Music loads its releases in at most two requests instead of seven; the Achievements page reads your records once instead of twice; Recap reads its list of years in one small request.
+
+### Technical
+- Two migrations, required in this order before the application deploy: `20261226100000_recycled_show_check_once_per_query.sql` (the thirteen `*_hide_recycled_show` policies read the recycled-show ids once per statement through `private.recycled_show_ids()`; same visibility for every caller) and `20261226110000_recap_started_show_years.sql` (`public.started_show_years(timestamptz)`, security invoker, which the new Recap code calls). Applied to hosted development only.
+
 ---
 
 ## [2.1.2] - 2026-12-18
