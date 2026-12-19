@@ -375,3 +375,10 @@
   .companion-hero-board > .companion-collapse > div { display: flex; }
   .companion-hero-board > .companion-collapse > div > .companion-board { flex: 1; }
 }
+
+/* V2.1.3 · a line of dot-separated facts that never leaves a dot hanging when it wraps. The row is pulled left by the width of one
+   dot slot and clipped, so the slot of whichever piece begins a line (where its dot would be) falls outside and is cut off. */
+.companion-metaline { display: block; overflow: hidden; }
+.companion-metaline-in { display: flex; flex-wrap: wrap; margin-left: -1em; }
+.companion-metaline-in > span { position: relative; min-width: 0; padding-left: 1em; overflow-wrap: anywhere; }
+.companion-metaline-in > span::before { content: '·'; content: '·' / ''; position: absolute; left: 0.35em; }
