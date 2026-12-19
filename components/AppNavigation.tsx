@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation'
 import { CalendarDays, House, MicVocal, Music, Sparkles, Tent, User, type LucideIcon } from 'lucide-react'
 import { AccountMenu } from '@/components/AccountMenu'
 import { isCompanionPath, useCompanionNav, type CompanionEntry } from '@/components/companion/useCompanionNav'
+import { LaunchLanding } from '@/components/companion/LaunchLanding'
 import { BrandMark } from '@/components/BrandMark'
 import { GlobalSearchButton, GlobalSearchProvider } from '@/components/GlobalSearch'
 import type { AccountIdentity } from '@/lib/auth/account'
@@ -66,6 +67,7 @@ export function AppNavigation({ member, companion = [], renderedAt = 0, copyrigh
         >
           Skip to content
         </a>
+        <LaunchLanding events={companion} signedIn={member !== null} />
         <GlobalHeader pathname={pathname} member={member} entry={entry} />
         <div className="min-w-0 flex-1">{children}</div>
         <footer className="shrink-0 border-t border-border px-4 py-3 text-center text-xs/4 text-muted-foreground">

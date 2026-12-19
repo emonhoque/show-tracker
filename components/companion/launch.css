@@ -1,0 +1,6 @@
+/* V2.1.3 · the cover shown while the installed app opens on the concert instead of Home (FT-0331). */
+.launch-cover { position: fixed; inset: 0; z-index: 60; display: grid; place-content: center; justify-items: center; gap: 12px; background: var(--background); color: var(--foreground); font-weight: 600; padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+.launch-cover p { margin: 0; }
+.launch-cover-dot { width: 14px; height: 14px; border-radius: 50%; background: var(--color-success); animation: launch-pulse 1.1s ease-in-out infinite; }
+@keyframes launch-pulse { 0%, 100% { transform: scale(0.8); opacity: 0.6; } 50% { transform: scale(1.15); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .launch-cover-dot { animation: none; } }
