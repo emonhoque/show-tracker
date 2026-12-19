@@ -5,7 +5,9 @@ import { ChevronDown, DoorOpen, Mic, Plus, Trash2, TriangleAlert } from 'lucide-
 import { Button, IconButton } from '@/components/ui/button'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Field } from '@/components/ui/form'
+import { ChipGroup, FilterChip } from '@/components/ui/chip'
 import { Input } from '@/components/ui/input'
+import { SegmentedControl } from '@/components/ui/segmented-control'
 import { NativeSelect } from '@/components/ui/select'
 import {
   SCHEDULE_KIND_LABELS, SCHEDULE_LABEL_MAX, SCHEDULE_MAX_ITEMS, SCHEDULE_STAGE_MAX, clockOf, editorDays, stagesOf, toEditorTime,
@@ -59,6 +61,29 @@ function ScheduleEditor({ open, onOpenChange, showId: openedShowId, showTitle, s
   const [freshKey, setFreshKey] = useState<string | null>(null)
   const warnings = rowWarnings(rows)
   const stages = stagesOf(rows.map((row) => ({ kind: row.kind, starts_at: rowInstants(row).start ?? showStart, stage: row.stage.trim() || null, label: row.label })))
+  // A festival day can be filled in one stage at a time: pick a stage, add its sets (they take that stage), and the Stage field and the
+  // suggested start both follow it. A stage named here exists only for this session until a set is saved on it.
+  const [view, setView] = useState<'all' | 'stage'>(() => (festival && stages.length > 0 ? 'stage' : 'all'))
+  const [extraStages, setExtraStages] = useState<readonly string[]>([])
+  const [pickedStage, setPickedStage] = useState<string | null>(null)
+  const [namingStage, setNamingStage] = useState(false)
+  const [stageDraft, setStageDraft] = useState('')
+  const hasUnstaged = rows.some((row) => row.kind !== 'doors' && !row.stage.trim() && !isEmptyRow(row))
+  const stageTabs = [...stages, ...extraStages.filter((name) => !stages.includes(name))]
+  const NO_STAGE = ''
+  const tabs = hasUnstaged ? [...stageTabs, NO_STAGE] : stageTabs
+  const byStage = festival && view === 'stage'
+  const activeStage = pickedStage !== null && tabs.includes(pickedStage) ? pickedStage : (tabs[0] ?? NO_STAGE)
+  const visible = byStage ? rows.filter((row) => row.kind === 'doors' || row.stage.trim() === activeStage) : rows
+  const stageCount = (name: string) => rows.filter((row) => row.kind === 'set' && row.stage.trim() === name && !isEmptyRow(row)).length
+  const addStage = () => {
+    const name = stageDraft.trim().slice(0, SCHEDULE_STAGE_MAX)
+    if (!name) return
+    if (!tabs.includes(name)) setExtraStages((current) => [...current, name])
+    setPickedStage(name)
+    setStageDraft('')
+    setNamingStage(false)
+  }
 
   /** A name typed: it keeps the row's artist link unless it now names another lineup artist exactly. */
   const setName = (row: EditorRow, label: string) => {
@@ -74,7 +99,7 @@ function ScheduleEditor({ open, onOpenChange, showId: openedShowId, showTitle, s
     const key = newRowKey()
     setFreshKey(kind === 'doors' ? null : key)
     setRows((current) => [...current, {
-      ...blankSet(showStart), key, kind, label: kind === 'doors' ? 'Doors' : '', stage: current.at(-1)?.stage ?? '',
+      ...blankSet(showStart), key, kind, label: kind === 'doors' ? 'Doors' : '', stage: kind === 'doors' ? '' : byStage ? activeStage : (current.at(-1)?.stage ?? ''),
       day: doors?.day ?? days[1], start: doors?.clock ?? '', dayAuto: !doors,
     }])
   }
@@ -127,22 +152,48 @@ function ScheduleEditor({ open, onOpenChange, showId: openedShowId, showTitle, s
         <DialogHeader>
           <DialogTitle>Edit schedule</DialogTitle>
           <DialogDescription>
-            Set times for {showTitle}, Eastern time, to the minute. Add the acts in running order, top to bottom. Everyone in the group sees them.
+            Set times for {showTitle}, Eastern time, to the minute. Add the acts in running order, top to bottom{byStage ? ', one stage at a time' : ''}. Everyone in the group sees them.
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={save} className="contents" noValidate>
           <DialogBody>
             <datalist id={artistListId}>{lineup.map((entry) => <option key={entry.id} value={entry.billed_name} />)}</datalist>
             <datalist id={stageListId}>{stages.map((stage) => <option key={stage} value={stage} />)}</datalist>
+            {festival && (
+              <div className="companion-editor-view">
+                <SegmentedControl<'all' | 'stage'> label="Edit the schedule" value={view} onValueChange={setView}
+                  options={[{ value: 'stage', label: 'By stage' }, { value: 'all', label: 'All sets' }]} />
+                {byStage && (
+                  <ChipGroup label="Stage" scroll>
+                    {tabs.map((name) => (
+                      <FilterChip key={name || 'none'} selected={name === activeStage} count={stageCount(name)} onClick={() => setPickedStage(name)}>
+                        {name || 'No stage'}
+                      </FilterChip>
+                    ))}
+                    <FilterChip selected={false} onClick={() => setNamingStage(true)}><Plus aria-hidden="true" />New stage</FilterChip>
+                  </ChipGroup>
+                )}
+                {byStage && (namingStage || tabs.length === 0) && (
+                  <div className="companion-editor-newstage">
+                    <Input value={stageDraft} maxLength={SCHEDULE_STAGE_MAX} aria-label="New stage name" placeholder="Stage name, for example Main Stage" autoFocus={namingStage}
+                      onChange={(event) => setStageDraft(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); addStage() } }} />
+                    <Button type="button" variant="outline" onClick={addStage} disabled={!stageDraft.trim()}>Add stage</Button>
+                  </div>
+                )}
+              </div>
+            )}
             {rows.length === 0 && <p className="text-sm text-muted-foreground">No entries yet. Add the doors time or a set.</p>}
+            {byStage && tabs.length > 0 && !visible.some((row) => row.kind !== 'doors') && (
+              <p className="text-sm text-muted-foreground">Nothing on {activeStage || 'this stage'} yet. Add its first set below.</p>
+            )}
             <ol className="companion-editor-list">
-              {rows.map((row, index) => {
+              {visible.map((row, index) => {
                 const title = row.label
                 const minutes = rowMinutes(row)
                 const note = dayNote(showStart, row.day)
                 const endInstant = rowInstants(row).end
                 const endsNextDay = endInstant !== null && toEditorTime(endInstant).day !== row.day
-                const suggestion = !row.start ? suggestedStart(rows, index) : null
+                const suggestion = !row.start ? suggestedStart(visible, index) : null
                 const rowWarningList = warnings.get(row.key) ?? []
                 const opened = more.has(row.key)
                 const detailsId = `${row.key}-more`
@@ -202,7 +253,7 @@ function ScheduleEditor({ open, onOpenChange, showId: openedShowId, showTitle, s
                         </p>
                       )}
                       {rowWarningList.map((text) => <p key={text} className="companion-editor-warning" role="status"><TriangleAlert aria-hidden="true" />{text}</p>)}
-                      {festival && row.kind !== 'doors' && stageField}
+                      {festival && !byStage && row.kind !== 'doors' && stageField}
                       <button type="button" className="companion-editor-more" aria-expanded={opened} aria-controls={detailsId} onClick={() => toggleMore(row.key)}>
                         More<ChevronDown aria-hidden="true" />
                       </button>
@@ -218,7 +269,7 @@ function ScheduleEditor({ open, onOpenChange, showId: openedShowId, showTitle, s
                               </NativeSelect>
                             </Field>
                           )}
-                          {!festival && stageField}
+                          {(!festival || byStage) && row.kind !== 'doors' && stageField}
                           <Field label="Day" description="Follows the start time unless you choose one.">
                             <NativeSelect value={row.day} onChange={(event) => update(row.key, { day: event.target.value, dayAuto: false })}>
                               {days.map((day) => <option key={day} value={day}>{dayLabel(day)}</option>)}
@@ -232,7 +283,7 @@ function ScheduleEditor({ open, onOpenChange, showId: openedShowId, showTitle, s
               })}
             </ol>
             <div className="companion-editor-add">
-              <Button type="button" variant="outline" onClick={() => add('set')}><Mic aria-hidden="true" />Add set</Button>
+              <Button type="button" variant="outline" onClick={() => add('set')} disabled={byStage && tabs.length === 0}><Mic aria-hidden="true" />Add set{byStage && activeStage ? ` on ${activeStage}` : ''}</Button>
               <Button type="button" variant="outline" onClick={() => add('doors')} disabled={rows.some((row) => row.kind === 'doors')}><DoorOpen aria-hidden="true" />Add doors</Button>
               <Button type="button" variant="ghost" onClick={() => add('other')}><Plus aria-hidden="true" />Add other</Button>
             </div>
