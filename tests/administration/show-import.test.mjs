@@ -27,11 +27,13 @@ globalThis.importTest = {
 }
 const stubs = {
   'server-only': '',
-  '@/lib/admin': `export async function requireAdmin() {
+  '@/lib/admin': `import { getAuthenticatedUser } from '@/lib/supabase/server'
+  // requireAdmin hands back the session it checked (adminSession reuses it); here, the fixture session.
+  export async function requireAdmin() {
     const t = globalThis.importTest
     if (t.admin === 'anonymous') return { ok: false, response: new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401 }) }
     if (t.admin === 'member') return { ok: false, response: new Response(JSON.stringify({ error: 'Forbidden' }), { status: 403 }) }
-    return { ok: true, userId: '${ADMIN}' }
+    return { ok: true, userId: '${ADMIN}', supabase: (await getAuthenticatedUser()).supabase }
   }`,
   // The membership probe is covered in tests/administration/active-member.test.mjs; here the session stands for an active member.
   '@/lib/active-member.server': "import { getAuthenticatedUser } from '@/lib/supabase/server'; export const getActiveMember = () => getAuthenticatedUser()",

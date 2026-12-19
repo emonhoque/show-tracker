@@ -1,19 +1,21 @@
 import 'server-only'
 import { NextResponse } from 'next/server'
+import type { SupabaseClient } from '@supabase/supabase-js'
 import { getActiveMember } from '@/lib/active-member.server'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 
 export type AdminCheckResult =
-  | { ok: true; userId: string }
+  | { ok: true; userId: string; supabase: SupabaseClient }
   | { ok: false; response: NextResponse }
 
 /**
  * Verifies the session and that the account is an active member (SEC-041 (c)), then checks `app_admins` (service-role-only, no
  * `authenticated` grant) with the admin client (DEC-017). Shared by every
- * admin-only API route: badges/admin, invitations/admin.
+ * admin-only API route: badges/admin, invitations/admin. The administrator's own session client comes back with the answer,
+ * so a caller that works through it (lib/admin-session.server.ts) never verifies the same session a second time.
  */
 export async function requireAdmin(): Promise<AdminCheckResult> {
-  const { user } = await getActiveMember()
+  const { supabase, user } = await getActiveMember()
   if (!user) {
     return { ok: false, response: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }) }
   }
@@ -26,5 +28,5 @@ export async function requireAdmin(): Promise<AdminCheckResult> {
   if (!adminRow) {
     return { ok: false, response: NextResponse.json({ error: 'Forbidden' }, { status: 403 }) }
   }
-  return { ok: true, userId: user.id }
+  return { ok: true, userId: user.id, supabase }
 }
