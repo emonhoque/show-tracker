@@ -116,7 +116,7 @@ test('the administrator gate also refuses an inactive account before it looks at
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const files = (dir) => readdirSync(join(root, dir), { withFileTypes: true }).flatMap((entry) =>
   entry.isDirectory() ? files(join(dir, entry.name)) : entry.name === 'route.ts' ? [join(dir, entry.name)] : [])
-const ELEVATED_LIBRARY = /\b(evaluateAndUnlockBadges|saveSelection|previewSelection|reconcileHistoricalAchievements|getOwnAchievements)\(/
+const ELEVATED_LIBRARY = /\b(evaluateAndUnlockBadges|evaluateAllForOwnAchievements|saveSelection|previewSelection|reconcileHistoricalAchievements|getOwnAchievements)\(/
 // The calendar feed is the one handler with no sign-in: a bearer credential (digest-checked in the database) and the gateway kill switch gate it.
 const CREDENTIAL_GATED = new Set(['app\\api\\calendar\\feed\\route.ts', 'app/api/calendar/feed/route.ts'])
 const GATES = /\b(getActiveMember|requireAdmin|adminSession|isAuthorizedCronRequest)\(/

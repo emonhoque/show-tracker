@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { getActiveMember } from '@/lib/active-member.server'
 import { logStatisticsError } from '@/lib/statistics-read'
-import { evaluateAndUnlockBadges, getOwnAchievements } from '@/lib/badges'
+import { evaluateAllForOwnAchievements, getOwnAchievements } from '@/lib/badges'
 import { reconcileHistoricalAchievements } from '@/lib/achievements/reconcile'
 import { collectionTotals, conceptViews, recentAwards } from '@/lib/achievements/present'
 import { claimNotifications } from '@/lib/achievements/notify'
@@ -27,8 +27,9 @@ export async function GET(request: NextRequest) {
     // Completes any historical reconciliation still pending for this member (a failed or interrupted sign-in step). It never
     // throws and costs one read when nothing is pending.
     await reconcileHistoricalAchievements(user.id, now)
-    await evaluateAndUnlockBadges(user.id, undefined, now, acknowledge ? 'badges' : 'recap')
-    const { awards, secretsHidden, details } = await getOwnAchievements(supabase, user.id, acknowledge ? now : undefined)
+    const { inputs } = await evaluateAllForOwnAchievements(user.id, now, acknowledge ? 'badges' : 'recap')
+    // The progress details describe the same moment the evaluation read, so its records are reused, not read again.
+    const { awards, secretsHidden, details } = await getOwnAchievements(supabase, user.id, acknowledge ? now : undefined, inputs)
     if (!details) {
       return NextResponse.json({ awards: awards.map((award) => ({ ...award, evidence: null })) },
         { headers: { 'Cache-Control': 'private, no-store' } })

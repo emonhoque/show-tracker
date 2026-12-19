@@ -450,7 +450,20 @@ export interface EvaluateOptions {
   archiveDoubleCounts?: boolean
 }
 
-async function evaluateOnce(userId: string, years: number[] | undefined, now: Date, origin: AwardOrigin, options: EvaluateOptions = {}): Promise<string[] | null> {
+/**
+ * The member's records an evaluation read, at its `now`. getOwnAchievements reuses them for the progress details of the same
+ * moment instead of reading them again; they never change by recording an award.
+ */
+export interface EvaluatedInputs {
+  now: Date
+  attendance: Attendance
+  selections: Awaited<ReturnType<typeof readSelections>>
+  merch: OwnedMerch[]
+}
+
+interface Evaluation { granted: string[]; inputs: EvaluatedInputs }
+
+async function evaluateOnce(userId: string, years: number[] | undefined, now: Date, origin: AwardOrigin, options: EvaluateOptions = {}): Promise<Evaluation | null> {
   const epoch = await readBadgeInputEpoch()
   const [attendance, selections, held, secrets, merch] = await Promise.all([
     fetchAttendance(userId, now),
@@ -496,11 +509,11 @@ async function evaluateOnce(userId: string, years: number[] | undefined, now: Da
     return { badge_key: q.key, scope_year: q.scopeYear, metadata: metadataFor(q, awardOrigin, secret, secret ? artistNames.get(secret.spotify_id) ?? null : null) }
   })
   if (!await persist(userId, awardEpoch, rows)) return null
-  return awards.map((q) => (q.scopeYear ? `${q.key}:${q.scopeYear}` : q.key))
+  return { granted: awards.map((q) => (q.scopeYear ? `${q.key}:${q.scopeYear}` : q.key)), inputs: { now, attendance, selections, merch } }
 }
 
 /** Concurrent evaluations of one member on this server instance share one run when it covers what they ask for. */
-const running = new Map<string, Array<{ years: number[] | undefined; origin: AwardOrigin; reconcile: boolean; promise: Promise<string[]> }>>()
+const running = new Map<string, Array<{ years: number[] | undefined; origin: AwardOrigin; reconcile: boolean; promise: Promise<Evaluation> }>>()
 
 const covers = (run: number[] | undefined, asked: number[] | undefined) =>
   run === undefined || (asked !== undefined && asked.every((year) => run.includes(year)))
@@ -520,6 +533,18 @@ const covers = (run: number[] | undefined, asked: number[] | undefined) =>
 export function evaluateAndUnlockBadges(
   userId: string, years?: number[], now: Date = new Date(), origin: AwardOrigin = 'badges', options: EvaluateOptions = {},
 ): Promise<string[]> {
+  return evaluate(userId, years, now, origin, options).then((run) => run.granted)
+}
+
+/**
+ * evaluateAndUnlockBadges for every year, also returning the records it read, so the Achievements page can describe progress
+ * at the same moment without reading them a second time (getOwnAchievements `inputs`).
+ */
+export function evaluateAllForOwnAchievements(userId: string, now: Date, origin: AwardOrigin): Promise<Evaluation> {
+  return evaluate(userId, undefined, now, origin, {})
+}
+
+function evaluate(userId: string, years: number[] | undefined, now: Date, origin: AwardOrigin, options: EvaluateOptions): Promise<Evaluation> {
   const runs = running.get(userId) ?? []
   const reconcile = !!options.archiveDoubleCounts
   // A backfill never joins, and is never joined by, an evaluation whose awards may be celebrated. A reconciliation run
@@ -530,8 +555,8 @@ export function evaluateAndUnlockBadges(
   const promise = (async () => {
     try {
       for (let attempt = 0; attempt < 3; attempt++) {
-        const granted = await evaluateOnce(userId, years, now, origin, options)
-        if (granted) return granted
+        const result = await evaluateOnce(userId, years, now, origin, options)
+        if (result) return result
       }
       throw new Error('Badge eligibility kept changing during evaluation')
     } catch (err) {
@@ -623,11 +648,18 @@ export interface OwnAchievements {
 /**
  * The member's stored awards, earned secret display fields, and the anonymous count of undiscovered secrets.
  */
-export async function getOwnAchievements(supabase: SupabaseClient, userId: string, detailTime?: Date): Promise<OwnAchievements> {
+export async function getOwnAchievements(
+  supabase: SupabaseClient, userId: string, detailTime?: Date, evaluated?: EvaluatedInputs,
+): Promise<OwnAchievements> {
+  // An evaluation that just read the member's records at this same moment answers for them (a joined run started at another
+  // moment does not, and they are read again).
+  const reuse = detailTime && evaluated && evaluated.now.getTime() === detailTime.getTime() ? evaluated : null
   const [held, secrets, inputs] = await Promise.all([
     fetchUnlockedBadges(userId),
     fetchSecretArtistBadges(),
-    detailTime ? Promise.all([fetchAttendance(userId, detailTime), readSelections(db(), userId), fetchMerch(userId)]) : null,
+    !detailTime ? null
+      : reuse ? [reuse.attendance, reuse.selections, reuse.merch] as const
+        : Promise.all([fetchAttendance(userId, detailTime), readSelections(db(), userId), fetchMerch(userId)]),
   ])
   const heldKeys = new Set(held.map((row) => row.badge_key))
   const earnedDefinitions = secrets.filter((definition) => heldKeys.has(definition.key) || heldKeys.has(secretTwinKey(definition.key)))
