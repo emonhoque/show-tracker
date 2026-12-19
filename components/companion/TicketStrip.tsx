@@ -1,7 +1,7 @@
 'use client'
 
 import { useRef } from 'react'
-import { Check, ExternalLink, Plus, Ticket, TicketCheck } from 'lucide-react'
+import { ExternalLink, Plus, Ticket, TicketCheck } from 'lucide-react'
 import { GuestQuestion } from '@/components/GuestQuestion'
 import { ShowGuests } from '@/components/ShowGuests'
 import { TicketEditorDialog } from '@/components/TicketEditorDialog'
@@ -53,13 +53,15 @@ export function TicketStrip({ show, isPast, ended, readOnly = false, onRsvp, onT
     controls = <ActionButton type="button" className="companion-big-button" data-accent disabled={loading} onClick={() => void handleRSVP('going')}>I’m going</ActionButton>
   } else if (isPast) {
     // V2.1.3: no "Thanks for coming" confirmation block. A member who was marked Going sees only their ticket (while it is of any
-    // use) and a compact "Went" status control; one who was not is asked once, in a few words, with a compact "I went".
+    // use) and a no Went button (it only repeated what the page already says); one who was not is asked once, with a compact "I went".
     info = going ? null : { title: 'Were you there?', detail: '' }
     controls = (
       <>
         {going && !ended && action && <TicketLink action={action} />}
-        <ActionButton type="button" variant="outline" className="companion-went" aria-label="I went" aria-pressed={going} disabled={loading}
-          onClick={() => void handleRSVP(going ? null : 'going')}>{going && <Check aria-hidden="true" />}{going ? 'Went' : 'I went'}</ActionButton>
+        {!going && (
+          <ActionButton type="button" variant="outline" className="companion-went" aria-label="I went" aria-pressed={false} disabled={loading}
+            onClick={() => void handleRSVP('going')}>I went</ActionButton>
+        )}
       </>
     )
   } else {
