@@ -18,6 +18,16 @@ import type { ShowArtist } from '@/lib/types'
 const MINUTE = 60_000
 const time = (value: string) => Date.parse(value)
 
+/**
+ * How tall a set's card is. A longer set is taller than a short one, but only gently (V2.1.3): up to an hour keeps the
+ * old 1.2 px a minute, past it each extra minute adds 0.4 px, and no card is taller than 132 px, so a three-hour set is
+ * clearly the long one without pushing the next act off a phone screen.
+ */
+function slotHeight(minutes: number): number {
+  const base = Math.max(64, Math.min(minutes, 60) * 1.2)
+  return Math.min(132, base + Math.max(0, minutes - 60) * 0.4)
+}
+
 export function ScheduleRail({ items, now, live, showStart, lineup, labelledBy }: {
   items: readonly ScheduleItem[]
   now: Date
@@ -93,7 +103,7 @@ export function ScheduleRail({ items, now, live, showStart, lineup, labelledBy }
         const { start, end, previousEnd } = spans[index]
         const gap = previousEnd === null ? 0 : Math.max(0, start - previousEnd) / MINUTE
         const marginTop = previousEnd === null ? 0 : Math.min(60, Math.max(10, gap * 0.7))
-        const height = doors ? 44 : Math.max(64, (end === null ? 30 : (end - start) / MINUTE) * 1.2)
+        const height = doors ? 44 : slotHeight(end === null ? 30 : (end - start) / MINUTE)
         const isNow = currentIds.has(item.id)
         const isNext = nextIds.has(item.id)
         const over = !doors && !isNow && (end ?? start) <= at
