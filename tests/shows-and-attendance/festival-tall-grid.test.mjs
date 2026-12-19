@@ -41,3 +41,47 @@ test('doors are not drawn, a set without an end is open-ended, and the clock map
   assert.equal(g.at(Date.parse(at('20:30'))), 30 * grid.TALL_PX_PER_MINUTE)
   assert.equal(g.at(Date.parse(at('03:00'))), null)
 })
+
+// A real festival day (found by pushing the editor with a three-stage, thirty-set timetable): sets run back to back, each stage is
+// busy all day, and most posters print start times only.
+const dayOf = (stage, starts, last, withEnds = true) => starts.map((start, i) => item(`${stage}${i}`, start, withEnds ? (starts[i + 1] ?? last) : null, stage))
+const BACK_TO_BACK = ['15:00', '15:50', '16:35', '17:20', '18:10', '19:00', '19:50', '20:40', '21:30', '22:30']
+
+test('back-to-back sets of any ordinary length stay in one column on both grids, entered with ends or start times only', () => {
+  for (const withEnds of [true, false]) {
+    const items = [...dayOf('Canyon', BACK_TO_BACK, '23:30', withEnds), ...dayOf('Hilltop', BACK_TO_BACK, '23:30', withEnds)]
+    const tall = grid.layoutTallGrid(items, ['Canyon', 'Hilltop'])
+    assert.deepEqual(tall.lanes.map((lane) => lane.columns), [1, 1], `tall, ends ${withEnds}`)
+    const wide = grid.layoutGrid(items, ['Canyon', 'Hilltop'], 1.8)
+    assert.deepEqual(wide.lanes.map((lane) => lane.rows), [1, 1], `wide at a fitted scale, ends ${withEnds}`)
+    for (const lane of tall.lanes) for (const [i, cell] of lane.cells.entries()) {
+      const next = lane.cells[i + 1]
+      if (next) assert.ok(cell.top + cell.height <= next.top + 0.001, `${cell.item.label} never draws over ${next.item.label}`)
+    }
+  }
+})
+
+test('a set shorter than the minimum height grows only into free space, so a short set before another is squeezed, not overlapped', () => {
+  const g = grid.layoutTallGrid([item('a', '20:00', '20:15', 'Main'), item('b', '20:15', '21:30', 'Main'), item('c', '22:00', '22:15', 'Main')], ['Main'])
+  const [a, b, c] = g.lanes[0].cells
+  assert.equal(a.height, 15 * grid.TALL_PX_PER_MINUTE, 'capped at the next set\'s start')
+  assert.equal(a.short, true)
+  assert.equal(b.short, false)
+  assert.equal(c.height, grid.MIN_CELL_HEIGHT, 'with free space after it, a short set is drawn at the minimum')
+  assert.equal(g.lanes[0].columns, 1)
+})
+
+test('a set with no end runs to the next set on its stage on both grids; the last one is an hour', () => {
+  const items = [item('a', '20:00', null, 'Main'), item('b', '20:50', null, 'Main')]
+  const tall = grid.layoutTallGrid(items, ['Main'])
+  assert.equal(tall.lanes[0].cells[0].height, 50 * grid.TALL_PX_PER_MINUTE)
+  assert.equal(tall.lanes[0].cells[1].height, 60 * grid.TALL_PX_PER_MINUTE)
+  const wide = grid.layoutGrid(items, ['Main'])
+  assert.equal(wide.lanes[0].cells[0].width, 50 * grid.PX_PER_MINUTE)
+  assert.equal(wide.lanes[0].cells[1].width, 60 * grid.PX_PER_MINUTE)
+})
+
+test('sets that truly overlap on one stage still take two tracks on the wide grid', () => {
+  const wide = grid.layoutGrid([item('a', '20:00', '21:30', 'Main'), item('b', '21:00', '22:00', 'Main')], ['Main'])
+  assert.deepEqual(wide.lanes[0].cells.map((cell) => cell.row), [0, 1])
+})

@@ -1,4 +1,4 @@
-import { clockOf, performanceEnd, sortSchedule, type ScheduleItem } from '@/lib/companion/schedule'
+import { clockOf, knownEnd, performanceEnd, sortSchedule, type ScheduleItem } from '@/lib/companion/schedule'
 import type { ShowArtist } from '@/lib/types'
 
 /*
@@ -65,10 +65,11 @@ export function artworkOf(item: Pick<ScheduleItem, 'label' | 'entry_id'>, lineup
 
 function shape(item: ScheduleItem, performances: readonly ScheduleItem[], lineup: readonly ShowArtist[] | undefined, at: number): LivePerformance {
   const start = Date.parse(item.starts_at)
-  const end = item.ends_at ? Date.parse(item.ends_at) : null
+  // A set with no published end ends where the next set on its stage begins (a start-times-only timetable).
+  const end = knownEnd(performances, item)
   const known = end !== null && end > start
   return {
-    id: item.id, label: item.label, stage: item.stage, startsAt: item.starts_at, endsAt: item.ends_at,
+    id: item.id, label: item.label, stage: item.stage, startsAt: item.starts_at, endsAt: known ? new Date(end).toISOString() : item.ends_at,
     minutesRemaining: known ? Math.max(0, Math.ceil((end - at) / MINUTE)) : null,
     progress: known ? Math.min(1, Math.max(0, (at - start) / (end - start))) : null,
     artwork: artworkOf(item, lineup),

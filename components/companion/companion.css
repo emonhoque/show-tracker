@@ -43,9 +43,13 @@
   text-wrap: balance;
 }
 .companion-when { display: flex; flex-wrap: wrap; gap: 0 14px; margin-top: 4px; font-size: 0.875rem; font-weight: 700; }
-.companion-when span { white-space: nowrap; }
+.companion-when span { overflow-wrap: anywhere; }
 .companion-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
-.companion-days { max-width: 100%; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.companion-days { display: flex; width: 100%; max-width: 100%; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+/* The day switcher spans the whole header: each day takes an equal share, and the labels get smaller as a festival gets more days. */
+.companion-days > label { flex: 1 1 0; padding-inline: 8px; }
+.companion-days-three > label { padding-inline: 4px; font-size: 0.78rem; }
+.companion-days-many > label { padding-inline: 2px; font-size: 0.72rem; letter-spacing: -0.01em; }
 .companion-days::-webkit-scrollbar { display: none; }
 @media (min-width: 760px) {
   .companion-hero-top { gap: 28px; padding: 28px 32px; }
@@ -263,7 +267,7 @@
 @media (prefers-reduced-motion: reduce) {
   .companion-hero, .companion-tickets, .companion-tickets-icon, .companion-big-button, .companion-meter i,
   .companion-rail-fill, .companion-rail-now, .companion-tile, .companion-collapse, .companion-collapse > div, .companion-hero-poster,
-  .companion-meter i, .companion-pill { transition: none; }
+  .companion-meter i { transition: none; }
 }
 
 /* =====================================================================================================================
@@ -277,11 +281,13 @@
 .companion-collapse[data-open] { grid-template-rows: 1fr; }
 .companion-collapse > div { min-height: 0; overflow: hidden; }
 
-/* The hero contracts in Live Mode: a small poster, a one-line title that opens the rest, the green pill. */
+/* The hero contracts in Live Mode: a small poster, a one-line title that opens the rest, an overflow menu. */
 .companion-hero-poster { transition: width 300ms ease, height 300ms ease; }
 .companion-hero-board, .companion-hero-arrive, .companion-hero-tickets { min-width: 0; }
 .companion-hero[data-compact] .companion-hero-top { align-items: start; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; padding: 10px 12px 10px 14px; transition: padding 300ms ease, gap 300ms ease; }
 .companion-hero[data-compact] .companion-hero-poster { width: 40px !important; height: 50px !important; }
+/* The overflow menu's trigger is one 44px icon button at the end of the row, so even at 320px the name keeps the room beside the poster. */
+.companion-hero-menu { flex: none; align-self: start; color: var(--muted-foreground); }
 .companion-hero[data-compact] .companion-title { font-size: 1.0625rem; line-height: 1.2; letter-spacing: 0; }
 .companion-hero[data-compact] .companion-hero-days { padding: 0 14px 10px; }
 .companion-hero[data-compact] .companion-hero-board, .companion-hero[data-compact] .companion-hero-arrive { border: 0; }
@@ -298,7 +304,7 @@
   .companion-hero[data-compact] { grid-template-columns: minmax(0, 1fr); grid-template-areas: "top" "days" "board" "arrive" "tickets"; }
 }
 
-/* "I'm Here": one large button and a line, then a compact green pill. */
+/* "I'm Here": one large button and a line; once arrived it is a checked item in the header's overflow menu. */
 .companion-hero-arrive { grid-area: arrive; }
 .companion-hero { grid-template-areas: "top" "days" "board" "arrive" "tickets"; }
 @media (min-width: 1024px) { .companion-hero { grid-template-areas: "top board" "days board" "arrive arrive" "tickets tickets"; } }
@@ -309,10 +315,6 @@
 .companion-arrive-button svg { width: 20px; height: 20px; }
 @media (min-width: 760px) { .companion-arrive-button { width: auto; min-width: 260px; justify-self: start; } }
 .companion-arrive-hint { font-size: 0.875rem; color: var(--muted-foreground); }
-.companion-pill { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 12px; border: 1.5px solid var(--color-success); border-radius: 999px; background: color-mix(in srgb, var(--color-success) 20%, var(--card)); color: var(--color-success); font-size: 0.9375rem; font-weight: 800; cursor: pointer; white-space: nowrap; transition: filter 150ms ease, opacity 150ms ease; }
-.companion-pill:hover { background: color-mix(in srgb, var(--color-success) 30%, var(--card)); }
-.companion-pill:disabled { opacity: 0.6; }
-.companion-pill svg { width: 18px; height: 18px; }
 .companion-arrive-note { padding: 8px 12px; border-radius: var(--radius-control); background: var(--muted); font-size: 0.875rem; font-weight: 600; color: var(--muted-foreground); }
 
 /* The green mark on a profile picture: a small dot, with the name saying "arrived" for assistive technology. */
@@ -423,7 +425,7 @@
 .companion-also-link svg { flex: none; width: 1.125rem; height: 1.125rem; color: var(--muted-foreground); }
 
 /* V2.1.3 · on a phone the grid is turned: time runs down, every stage is a column (lib/companion/grid.ts layoutTallGrid). */
-.companion-tall-grid { --hours-col: 48px; --head: 52px; position: relative; display: grid; grid-template-rows: var(--head) auto; min-width: 100%; }
+.companion-tall-grid { --hours-col: 44px; --head: 52px; position: relative; display: grid; grid-template-rows: var(--head) auto; min-width: 100%; }
 .companion-tall-grid-corner, .companion-tall-grid-hours { position: sticky; left: 0; z-index: 4; background: var(--card); border-right: 1px solid var(--border); }
 .companion-tall-grid-corner { border-bottom: 1px solid var(--border); }
 .companion-tall-grid-hours { position: sticky; }
@@ -432,8 +434,20 @@
 .companion-tall-lane-label { display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 0 8px; border-bottom: 1px solid var(--border); border-left: 1px solid var(--border); font-size: 0.875rem; min-width: 0; }
 .companion-tall-lane-label b { overflow-wrap: anywhere; line-height: 1.2; }
 .companion-tall-lane-label span { font-size: 0.75rem; color: var(--muted-foreground); }
-.companion-tall-lane-track { position: relative; list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--border); background-image: linear-gradient(to bottom, var(--border) 1px, transparent 1px); background-size: 100% calc(60px * 1.6); /* one hour at PX_PER_MINUTE (lib/companion/grid.ts) */ }
+.companion-tall-lane-track { position: relative; list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--border); background-image: linear-gradient(to bottom, var(--border) 1px, transparent 1px); background-size: 100% calc(60px * var(--px-min, 1.8)); /* one hour at PX_PER_MINUTE (lib/companion/grid.ts) */ }
 .companion-tall-cell { position: absolute; padding: 3px; }
+/* A phone's stage column is narrow: a tighter tile, and a squeezed short set shows its name and time only. */
+.companion-tall-cell { padding: 2px; }
+.companion-tall-cell .companion-tile { padding: 6px 7px; gap: 1px; }
+.companion-tall-cell .companion-tile-name { font-size: 0.78rem; line-height: 1.15; }
+.companion-tall-cell .companion-tile-foot { padding-right: 20px; }
+.companion-tall-cell[data-short] .companion-tile-foot { display: none; }
+/* The phone grid runs edge to edge inside its card and scrolls sideways under a sticky hour column. */
+@media (max-width: 1023px) { .companion-tall-scroll { max-width: none; margin-inline: -20px; border-inline: 0; border-radius: 0; } }
+/* A name on a stage grid wraps and is never truncated; a time range stays on one line. */
+.companion-grid .companion-tile-name { display: block; -webkit-line-clamp: unset; overflow: visible; overflow-wrap: break-word; }
+.companion-tall-cell .companion-tile-name { display: block; -webkit-line-clamp: unset; overflow: visible; overflow-wrap: break-word; }
+.companion-tall-cell .companion-tile { overflow: visible; }
 .companion-tall-grid-now { position: absolute; left: var(--hours-col); right: 0; z-index: 3; height: 2px; background: var(--show-2); pointer-events: none; }
 /* V2.1.3 · a festival day's editor can work one stage at a time: the switch, the stage chips and the new-stage row. */
 .companion-editor-view { display: grid; gap: 10px; margin-bottom: 12px; min-width: 0; }

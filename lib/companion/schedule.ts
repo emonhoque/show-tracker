@@ -53,9 +53,19 @@ export function stagesOf(items: readonly Pick<ScheduleItem, 'kind' | 'starts_at'
  * (V2.1.3: shared by the live board and the timeline indicator so every surface agrees on when a set is over).
  */
 export function performanceEnd<T extends Pick<ScheduleItem, 'kind' | 'starts_at' | 'ends_at' | 'stage'>>(performances: readonly T[], item: T): number {
+  return knownEnd(performances, item) ?? time(item.starts_at) + 3_600_000
+}
+
+/**
+ * When a performance is known to end: its published end, else the start of the next entry on its stage (a timetable printed with
+ * start times only), else null: the last set of a stage with no end is not guessed at, so no countdown is shown for it.
+ */
+export function knownEnd<T extends Pick<ScheduleItem, 'kind' | 'starts_at' | 'ends_at' | 'stage'>>(performances: readonly T[], item: T): number | null {
   if (item.ends_at) return time(item.ends_at)
-  const following = performances.find((other) => other !== item && other.kind !== 'doors' && (other.stage ?? '') === (item.stage ?? '') && time(other.starts_at) > time(item.starts_at))
-  return following ? time(following.starts_at) : time(item.starts_at) + 3_600_000
+  const following = performances
+    .filter((other) => other !== item && other.kind !== 'doors' && (other.stage ?? '') === (item.stage ?? '') && time(other.starts_at) > time(item.starts_at))
+    .sort((a, b) => time(a.starts_at) - time(b.starts_at))[0]
+  return following ? time(following.starts_at) : null
 }
 
 /**
