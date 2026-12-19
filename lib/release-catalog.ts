@@ -65,7 +65,8 @@ export async function readReleaseCatalog(
   { days, weeks }: { days: number; weeks: number },
   signal: AbortSignal
 ) {
-  const params = new URLSearchParams({ limit: '100' })
+  // The route's largest page: every page rebuilds and counts the feed, so fewer, larger pages cost less (same releases).
+  const params = new URLSearchParams({ limit: '500' })
   if (weeks > 0) params.set('weeks', String(weeks))
   else params.set('days', String(days))
 
