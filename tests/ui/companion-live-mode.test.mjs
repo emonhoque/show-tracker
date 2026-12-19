@@ -62,7 +62,7 @@ test('pressing "I’m Here" shows the live board and the green pill, shares the 
     const board = view.container.querySelector('.companion-live')?.textContent.replace(/\s+/g, ' ') ?? ''
     assert.match(board, /On now/)
     assert.match(board, /Opener Act/)
-    assert.match(board, /\d+ min remaining · Ends /)
+    assert.match(board, /\d+ min remaining\s+Ends /)
     assert.doesNotMatch(board, /of \d+ min/)
     assert.match(board, /The Headliner/)
     assert.ok(view.container.querySelector('.companion-meter'), 'the horizontal progress bar stays')
