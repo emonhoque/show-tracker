@@ -1,7 +1,7 @@
 'use client'
 
 import { useRef } from 'react'
-import { ExternalLink, Plus, Ticket, TicketCheck } from 'lucide-react'
+import { Check, ExternalLink, Plus, Ticket, TicketCheck } from 'lucide-react'
 import { GuestQuestion } from '@/components/GuestQuestion'
 import { ShowGuests } from '@/components/ShowGuests'
 import { TicketEditorDialog } from '@/components/TicketEditorDialog'
@@ -43,7 +43,7 @@ export function TicketStrip({ show, isPast, ended, readOnly = false, onRsvp, onT
   const action = going ? ticketAction(show, ticket, { mobile }) : null
   const holding = ticket.status ? ticketHolding(show, ticket) : null
 
-  let info: { title: string; detail: string }
+  let info: { title: string; detail: string } | null
   let controls: React.ReactNode
   if (!going && !isPast) {
     info = {
@@ -52,15 +52,14 @@ export function TicketStrip({ show, isPast, ended, readOnly = false, onRsvp, onT
     }
     controls = <ActionButton type="button" className="companion-big-button" data-accent disabled={loading} onClick={() => void handleRSVP('going')}>I’m going</ActionButton>
   } else if (isPast) {
-    info = {
-      title: going ? 'Thanks for coming' : 'Were you there?',
-      detail: going ? 'It counts in your history.' : 'Mark “I went” and it counts in your history.',
-    }
+    // V2.1.3: no "Thanks for coming" confirmation block. A member who was marked Going sees only their ticket (while it is of any
+    // use) and a compact "Went" status control; one who was not is asked once, in a few words, with a compact "I went".
+    info = going ? null : { title: 'Were you there?', detail: '' }
     controls = (
       <>
-        <ActionButton type="button" variant="outline" className="companion-big-button" aria-label="I went" aria-pressed={going} disabled={loading}
-          onClick={() => void handleRSVP(going ? null : 'going')}>{going ? 'Went' : 'I went'}</ActionButton>
         {going && !ended && action && <TicketLink action={action} />}
+        <ActionButton type="button" variant="outline" className="companion-went" aria-label="I went" aria-pressed={going} disabled={loading}
+          onClick={() => void handleRSVP(going ? null : 'going')}>{going && <Check aria-hidden="true" />}{going ? 'Went' : 'I went'}</ActionButton>
       </>
     )
   } else {
@@ -87,21 +86,24 @@ export function TicketStrip({ show, isPast, ended, readOnly = false, onRsvp, onT
   if (readOnly) {
     if (!going && !isPast) info = { title: userStatus === 'maybe' ? 'You are marked Maybe' : 'You are not marked Going', detail: READ_ONLY_MESSAGE }
     else if (!ticket.status && !isPast) info = { title: 'No ticket added yet', detail: READ_ONLY_MESSAGE }
+    else if (isPast) info = null
     controls = going && !ended && action ? <TicketLink action={action} /> : null
   }
 
   const Icon = ticket.status === 'secured' && going && !isPast ? TicketCheck : Ticket
   return (
     <div className="companion-tickets" ref={communityRef}>
-      <div className="companion-tickets-bar">
-        <div className="companion-tickets-info">
-          <span className="companion-tickets-icon"><Icon aria-hidden="true" /></span>
-          <div className="min-w-0">
-            <p className="companion-tickets-title">{info.title}</p>
-            <p className="companion-tickets-detail">{info.detail}</p>
+      <div className="companion-tickets-bar" data-bare={info ? undefined : ''}>
+        {info && (
+          <div className="companion-tickets-info">
+            <span className="companion-tickets-icon"><Icon aria-hidden="true" /></span>
+            <div className="min-w-0">
+              <p className="companion-tickets-title">{info.title}</p>
+              {info.detail && <p className="companion-tickets-detail">{info.detail}</p>}
+            </div>
           </div>
-        </div>
-        <div className="companion-tickets-actions">{controls}</div>
+        )}
+        {controls && <div className="companion-tickets-actions">{controls}</div>}
       </div>
       {!readOnly && going && !isPast && (showQuestion || showGuestQuestion || (guests && !showGuestQuestion)) && (
         <div className="companion-tickets-extra" aria-live="polite">

@@ -9,10 +9,12 @@ import { cn } from '@/lib/utils'
  * Who is going (or went). `summary` is one line of counts (history lists, MAINT-15 part B): the card's expand control
  * shows the names, as it does for `compact`.
  */
-export function ShowAttendance({ rsvps, isPast, variant }: {
+export function ShowAttendance({ rsvps, isPast, variant, arrivedIds }: {
   rsvps: RSVPSummary
   isPast: boolean
   variant: 'summary' | 'compact' | 'detailed'
+  /** Live Mode (FT-0320): members who pressed "I'm Here", marked in Going only. Display only: the order and the counts are untouched. */
+  arrivedIds?: ReadonlySet<string>
 }) {
   const id = useId()
   const groups = rsvpStatusOptions.filter(({ value }) => rsvps[value].length > 0)
@@ -56,7 +58,8 @@ export function ShowAttendance({ rsvps, isPast, variant }: {
               {members.map((member, index) => (
                 <li key={`${memberIdentityKey(member)}:${index}`}>
                   {/* Ticket status is a plan for an upcoming show: Going and Maybe only, never on past shows. */}
-                  <MemberIdentity member={member} size={variant} showTicket={!isPast && value !== 'not_going'} link={variant === 'detailed'} />
+                  <MemberIdentity member={member} size={variant} showTicket={!isPast && value !== 'not_going'} link={variant === 'detailed'}
+                    arrived={value === 'going' && !!member.userId && !!arrivedIds?.has(member.userId)} />
                 </li>
               ))}
             </ul>
