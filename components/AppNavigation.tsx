@@ -2,9 +2,10 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { CalendarDays, House, MicVocal, Music, Sparkles, Tent, User, type LucideIcon } from 'lucide-react'
+import { CalendarDays, House, MicVocal, Music, Tent, User, type LucideIcon } from 'lucide-react'
 import { AccountMenu } from '@/components/AccountMenu'
-import { isCompanionPath, useCompanionNav, type CompanionEntry } from '@/components/companion/useCompanionNav'
+import { OpenCompanions } from '@/components/companion/AlsoOn'
+import { isCompanionPath, useCompanionNavState, type CompanionEntry } from '@/components/companion/useCompanionNav'
 import { LaunchLanding } from '@/components/companion/LaunchLanding'
 import { BrandMark } from '@/components/BrandMark'
 import { GlobalSearchButton, GlobalSearchProvider } from '@/components/GlobalSearch'
@@ -23,7 +24,7 @@ const destinations: readonly Destination[] = [
   { href: '/profile', label: 'Profile', icon: User },
 ]
 
-const companionIcons: Record<CompanionEntry['kind'], LucideIcon> = { show: MicVocal, festival: Tent, several: Sparkles }
+const companionIcons: Record<CompanionEntry['kind'], LucideIcon> = { show: MicVocal, festival: Tent }
 
 /**
  * The four permanent destinations, and the conditional companion entry (FT-0172, FT-0174) as a fifth while a show or festival
@@ -51,7 +52,7 @@ export function AppNavigation({ member, companion = [], renderedAt = 0, copyrigh
   children: React.ReactNode
 }) {
   const pathname = usePathname()
-  const entry = useCompanionNav(companion, renderedAt, member !== null)
+  const { entry, open } = useCompanionNavState(companion, renderedAt, member !== null)
   if (pathname === '/auth' || pathname.startsWith('/auth/')) return children
   if (isUiKitPath(pathname)) return children
   // The privacy policy and terms of service are public pages with their own frame (app/(legal)/layout.tsx).
@@ -69,7 +70,7 @@ export function AppNavigation({ member, companion = [], renderedAt = 0, copyrigh
         </a>
         <LaunchLanding events={companion} signedIn={member !== null} />
         <GlobalHeader pathname={pathname} member={member} entry={entry} />
-        <div className="min-w-0 flex-1">{children}</div>
+        <div className="min-w-0 flex-1"><OpenCompanions.Provider value={open}>{children}</OpenCompanions.Provider></div>
         <footer className="shrink-0 border-t border-border px-4 py-3 text-center text-xs/4 text-muted-foreground">
           <p className="font-semibold">Show Tracker</p>
           {DEMO_UI ? (
@@ -168,17 +169,17 @@ function MobileNavigation({ pathname, entry = null }: { pathname: string; entry?
             {destination.companion ? (
               // The same element in both states, so the change between them is an animation: on the companion page the entry is
               // the member's own accent as a solid circle with the accent's contrast colour for the icon, slightly larger than
-              // the other tabs and raised above the bar (a negative top margin, so the bar keeps its height); anywhere else it
+              // the other tabs and raised above the bar (a negative top margin, so the bar keeps its height; a small bottom margin keeps the ring clear of the label); anywhere else it
               // is a plain icon like the other tabs. The ring is the bar's own colour, a gap between the circle and the bar's
               // edge. Reduced motion changes it at once.
               <span
                 aria-hidden="true"
                 data-companion-circle={isActive ? 'active' : 'idle'}
                 className={cn(
-                  'box-border grid shrink-0 place-items-center rounded-full transition-[width,height,padding,margin-top,background-color,color,box-shadow] duration-300 ease-[cubic-bezier(0.34,1.4,0.64,1)] motion-reduce:transition-none',
+                  'box-border grid shrink-0 place-items-center rounded-full transition-[width,height,padding,margin-top,margin-bottom,background-color,color,box-shadow] duration-300 ease-[cubic-bezier(0.34,1.4,0.64,1)] motion-reduce:transition-none',
                   isActive
-                    ? '-mt-5 size-12 bg-primary-fill p-3 text-primary-foreground shadow-[0_0_0_2px_var(--card),0_0_0_4px_var(--primary),0_0_0_6px_var(--card),0_6px_14px_-4px_rgb(0_0_0/0.35)]'
-                    : 'mt-0 size-5 bg-transparent p-0 text-inherit shadow-[0_0_0_0_var(--card),0_0_0_0_var(--primary),0_0_0_0_var(--card),0_0_0_0_rgb(0_0_0/0)]',
+                    ? '-mt-5 mb-2 size-12 bg-primary-fill p-3 text-primary-foreground shadow-[0_0_0_2px_var(--card),0_0_0_4px_var(--primary),0_0_0_6px_var(--card),0_6px_14px_-4px_rgb(0_0_0/0.35)]'
+                    : 'mt-0 mb-0 size-5 bg-transparent p-0 text-inherit shadow-[0_0_0_0_var(--card),0_0_0_0_var(--primary),0_0_0_0_var(--card),0_0_0_0_rgb(0_0_0/0)]',
                 )}
               >
                 <Icon className="size-full" strokeWidth={isActive ? 2 : 1.6} />

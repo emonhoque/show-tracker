@@ -30,9 +30,9 @@ test('installed, Going and on, first look at Home: replaces Home with the concer
   })
 })
 
-test('two shows on at once open the Today page', async (t) => {
-  await launched(t, [event('a', '/shows/a/day'), event('b', '/shows/b/day')], {}, async () => {
-    assert.deepEqual(globalThis.routeStatesReplaced, ['/companion'])
+test('two shows on at once open the one that started most recently', async (t) => {
+  await launched(t, [event('a', '/shows/a/day', { from: minutes(-60), until: minutes(240) }), event('b', '/shows/b/day', { from: minutes(-10), until: minutes(240) })], {}, async () => {
+    assert.deepEqual(globalThis.routeStatesReplaced, ['/shows/b/day'])
   })
 })
 

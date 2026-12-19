@@ -250,14 +250,17 @@ test('the checklist requests accept a built-in tick or an own reminder for one s
 
 // ---- Navigation ------------------------------------------------------------------------------------------------------
 
-test('the navigation offers one entry: the open show, the open festival, or the hub when several are open', async () => {
+test('the navigation offers one entry: the open show or festival, and with several open the one that is on now or starts next', async () => {
   const { companionEntry, isCompanionPath } = await import('../../components/companion/useCompanionNav.ts')
   const show = { kind: 'show', id: SHOW, title: 'Night', href: '/shows/night/day', ...lifecycle.showWindow(START) }
   const festival = { kind: 'festival', id: SERIES, title: 'Fest', href: '/series/fest/festival', ...lifecycle.showWindow('2027-06-12T18:00:00.000Z') }
   assert.equal(companionEntry([show, festival], at('2027-06-12T09:00:00Z')), null)
   assert.deepEqual(companionEntry([show], at('2027-06-12T12:00:00Z')), { href: '/shows/night/day', label: 'Concert', kind: 'show' })
   assert.deepEqual(companionEntry([festival], at('2027-06-12T12:00:00Z')), { href: '/series/fest/festival', label: 'Festival', kind: 'festival' })
-  assert.deepEqual(companionEntry([show, festival], at('2027-06-12T12:00:00Z')), { href: '/companion', label: 'Today', kind: 'several' })
+  // Both open: one tab, named for the leading event (no launch windows here, so the one whose companion opened first).
+  const both = companionEntry([show, festival], at('2027-06-12T12:00:00Z'))
+  assert.ok(both.label === 'Concert' || both.label === 'Festival', 'never "Today": a name for the event')
+  assert.equal(both.href, both.kind === 'show' ? '/shows/night/day' : '/series/fest/festival')
   assert.equal(companionEntry([show], at('2027-06-13T08:00:00Z')), null)
   for (const path of ['/companion', '/shows/night/day', '/series/fest/festival']) assert.equal(isCompanionPath(path), true, path)
   for (const path of ['/shows', '/shows/night', '/shows/night/day/extra', '/series/fest']) assert.equal(isCompanionPath(path), false, path)

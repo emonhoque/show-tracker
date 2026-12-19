@@ -45,7 +45,8 @@
 .companion-when { display: flex; flex-wrap: wrap; gap: 0 14px; margin-top: 4px; font-size: 0.875rem; font-weight: 700; }
 .companion-when span { white-space: nowrap; }
 .companion-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
-.companion-days { max-width: 100%; overflow-x: auto; }
+.companion-days { max-width: 100%; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.companion-days::-webkit-scrollbar { display: none; }
 @media (min-width: 760px) {
   .companion-hero-top { gap: 28px; padding: 28px 32px; }
   .companion-hero-days { padding: 0 32px 22px; }
@@ -344,11 +345,14 @@
 @media (min-width: 760px) { .companion-live { padding: 22px 28px; } .companion-live-card { gap: 20px; } }
 @media (min-width: 1024px) {
   /* Desktop: the live block spans the page; the schedule sits beside who is going, the secondary sections run across below. */
-  .companion-live-stack { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+  /* V2.1.3 · the schedule is the main thing in Live Mode: it gets twice the width of who is going. */
+  .companion-live-stack { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 20px; align-items: start; }
   .companion-live-stack > .companion-live, .companion-live-stack > .companion-arrive-note { grid-column: 1 / -1; }
   .companion-live-stack > .companion-area-schedule { grid-column: 1; }
   .companion-live-stack > .companion-area-people { grid-column: 2; }
   .companion-live-stack > .companion-secondary { grid-column: 1 / -1; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); align-items: start; }
+  /* A festival's schedule is a wide time grid: on desktop it spans the whole page and who is going sits below it, never beside it. */
+  .companion-live-stack[data-layout="festival"] > .companion-area-schedule, .companion-live-stack[data-layout="festival"] > .companion-area-people { grid-column: 1 / -1; }
   .companion-live-current[data-several] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
@@ -382,3 +386,52 @@
 .companion-metaline-in { display: flex; flex-wrap: wrap; margin-left: -1em; }
 .companion-metaline-in > span { position: relative; min-width: 0; padding-left: 1em; overflow-wrap: anywhere; }
 .companion-metaline-in > span::before { content: '·'; content: '·' / ''; position: absolute; left: 0.35em; }
+
+/* V2.1.3 · the timetable editor (FT-0330): one card per entry, a name and two times; the rest under More. Phone first. */
+.companion-editor-list { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.companion-editor-card { display: grid; gap: 10px; min-width: 0; margin: 0; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-control); }
+.companion-editor-card[data-empty] { border-style: dashed; background: color-mix(in srgb, var(--muted) 35%, transparent); }
+.companion-editor-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.companion-editor-head > :first-child { flex: 1 1 auto; min-width: 0; }
+.companion-editor-title { margin: 0; font-weight: 700; font-size: 1.0625rem; overflow-wrap: anywhere; }
+.companion-editor-card .companion-editor-remove { position: static; flex: none; }
+.companion-editor-card .companion-editor-times { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.companion-editor-card input[type="time"] { min-height: 48px; font-size: 1.0625rem; font-variant-numeric: tabular-nums; }
+.companion-editor-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 0; font-size: 0.875rem; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--muted-foreground); }
+.companion-editor-suggest { min-height: 44px; padding: 0 12px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--card); color: var(--foreground); font: inherit; font-weight: 600; text-align: left; }
+.companion-editor-warning { display: flex; align-items: flex-start; gap: 6px; margin: 0; font-size: 0.875rem; color: var(--foreground); }
+.companion-editor-warning svg { flex: none; width: 1em; height: 1em; margin-top: 0.2em; color: var(--color-warning, var(--muted-foreground)); }
+.companion-editor-more { display: inline-flex; align-items: center; gap: 4px; justify-self: start; min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--muted-foreground); font: inherit; font-size: 0.875rem; font-weight: 600; }
+.companion-editor-more svg { width: 1em; height: 1em; transition: transform 160ms ease; }
+.companion-editor-more[aria-expanded="true"] svg { transform: rotate(180deg); }
+.companion-editor-extra { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.companion-editor-hint { margin: 10px 2px 0; font-size: 0.875rem; color: var(--muted-foreground); }
+.companion-editor-add { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+@media (min-width: 640px) {
+  .companion-editor-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (prefers-reduced-motion: reduce) { .companion-editor-more svg { transition: none; } }
+
+.companion-editor-artists { display: flex; flex-wrap: wrap; gap: 6px; }
+.companion-editor-artist { min-height: 44px; padding: 0 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--card); color: var(--foreground); font: inherit; font-size: 0.9375rem; font-weight: 600; }
+
+/* V2.1.3 · the other open event, one tap away (components/companion/AlsoOn.tsx). */
+.companion-also { display: grid; gap: 6px; }
+.companion-also-link { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--card); color: var(--foreground); text-decoration: none; }
+.companion-also-link b { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.companion-also-kind { flex: none; font-size: 0.75rem; font-weight: 600; color: var(--muted-foreground); }
+.companion-also-link svg { flex: none; width: 1.125rem; height: 1.125rem; color: var(--muted-foreground); }
+
+/* V2.1.3 · on a phone the grid is turned: time runs down, every stage is a column (lib/companion/grid.ts layoutTallGrid). */
+.companion-tall-grid { --hours-col: 48px; --head: 52px; position: relative; display: grid; grid-template-rows: var(--head) auto; min-width: 100%; }
+.companion-tall-grid-corner, .companion-tall-grid-hours { position: sticky; left: 0; z-index: 4; background: var(--card); border-right: 1px solid var(--border); }
+.companion-tall-grid-corner { border-bottom: 1px solid var(--border); }
+.companion-tall-grid-hours { position: sticky; }
+.companion-tall-grid-hours > span { position: absolute; left: 0; right: 0; padding: 4px 4px 0 6px; border-top: 1px solid var(--border); font-size: 0.75rem; font-weight: 700; color: var(--muted-foreground); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.companion-tall-grid-hours .companion-tall-grid-now-tag { left: 2px; right: 2px; padding: 2px 4px; border: 0; border-radius: 999px; background: var(--show-fill); color: var(--show-ink); text-align: center; transform: translateY(-50%); z-index: 3; }
+.companion-tall-lane-label { display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 0 8px; border-bottom: 1px solid var(--border); border-left: 1px solid var(--border); font-size: 0.875rem; min-width: 0; }
+.companion-tall-lane-label b { overflow-wrap: anywhere; line-height: 1.2; }
+.companion-tall-lane-label span { font-size: 0.75rem; color: var(--muted-foreground); }
+.companion-tall-lane-track { position: relative; list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--border); background-image: linear-gradient(to bottom, var(--border) 1px, transparent 1px); background-size: 100% calc(60px * 1.6); /* one hour at PX_PER_MINUTE (lib/companion/grid.ts) */ }
+.companion-tall-cell { position: absolute; padding: 3px; }
+.companion-tall-grid-now { position: absolute; left: var(--hours-col); right: 0; z-index: 3; height: 2px; background: var(--show-2); pointer-events: none; }
