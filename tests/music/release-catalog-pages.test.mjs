@@ -1,4 +1,4 @@
-// FT-0298: the Music page reads the catalogue page by page; after the first, the pages are fetched together.
+// FT-0298: the Music page reads the catalogue page by page; after the first, the pages are fetched together. Pages are 500 releases (perf pass 2026-12-19).
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { registerHooks } from 'node:module'
@@ -40,9 +40,9 @@ function serve(t, total, { status = {}, grow = 0 } = {}) {
 const read = () => readReleaseCatalog({ days: 30, weeks: 0 }, new AbortController().signal)
 
 test('every page is read once, several at a time, and the releases keep the server order', async (t) => {
-  const seen = serve(t, 650)
+  const seen = serve(t, 3250)
   const result = await read()
-  assert.deepEqual(result.releases.map((release) => release.id), Array.from({ length: 650 }, (_, index) => `r${index}`))
+  assert.deepEqual(result.releases.map((release) => release.id), Array.from({ length: 3250 }, (_, index) => `r${index}`))
   assert.deepEqual([...seen.pages].sort((a, b) => a - b), [1, 2, 3, 4, 5, 6, 7])
   assert.equal(seen.most, 4)
 })
@@ -54,14 +54,14 @@ test('one page, or none, is a single request', async (t) => {
 })
 
 test('a page added while reading is still read', async (t) => {
-  serve(t, 200, { grow: 5 })
-  assert.equal((await read()).releases.length, 205)
+  serve(t, 1000, { grow: 5 })
+  assert.equal((await read()).releases.length, 1005)
 })
 
 test('a later page that is unavailable or fails is reported like the first', async (t) => {
-  serve(t, 250, { status: { 3: 503 } })
+  serve(t, 1250, { status: { 3: 503 } })
   assert.deepEqual(await read(), { releases: [], unavailable: true })
   t.mock.restoreAll()
-  serve(t, 250, { status: { 2: 500 } })
+  serve(t, 1250, { status: { 2: 500 } })
   await assert.rejects(read(), /Could not load releases/)
 })
