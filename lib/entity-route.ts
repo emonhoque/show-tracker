@@ -61,16 +61,28 @@ export async function resolveNamedEntityPage(type: EntityRouteType, param: strin
   }
 
   let id: string
+  let direct: Record<string, unknown> | null = null
   if (uuid.success) {
     id = uuid.data
   } else {
-    const { data, error } = await supabase.rpc('resolve_entity_slug', { p_type: type, p_slug: slug })
-    if (error) throw new Error('Could not resolve the address', { cause: error })
-    if (typeof data !== 'string') notFound()
-    id = data
+    // The usual address is the entity's current slug: one read, through the member's session, gives the id, the slug
+    // and the name. Only an earlier slug, or one this read cannot see, goes on to the resolver and the read by id.
+    const bySlug = await supabase.from(route.table).select(`id, slug, ${route.name}`).eq('slug', slug).maybeSingle()
+    const found = bySlug.data as Record<string, unknown> | null
+    if (!bySlug.error && typeof found?.id === 'string') {
+      direct = found
+      id = found.id
+    } else {
+      const { data, error } = await supabase.rpc('resolve_entity_slug', { p_type: type, p_slug: slug })
+      if (error) throw new Error('Could not resolve the address', { cause: error })
+      if (typeof data !== 'string') notFound()
+      id = data
+    }
   }
 
-  const { data, error } = await supabase.from(route.table).select(`slug, ${route.name}`).eq('id', id).maybeSingle()
+  const { data, error } = direct
+    ? { data: direct, error: null }
+    : await supabase.from(route.table).select(`slug, ${route.name}`).eq('id', id).maybeSingle()
   const row = data as Record<string, unknown> | null
   if (!error && !row) notFound()
   const current = !error && typeof row?.slug === 'string' && isEntitySlug(row.slug) ? row.slug : null

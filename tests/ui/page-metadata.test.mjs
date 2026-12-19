@@ -260,7 +260,10 @@ function session({ user = { id: USER }, slug = ID, row = null, rpcError = null, 
           eq: (column, value) => ({
             maybeSingle: async () => {
               calls.push(['read', table, columns, column, value])
-              return readError ? { data: null, error: readError } : { data: row, error: null }
+              if (readError) return { data: null, error: readError }
+              // A read by slug finds the row only when it is that row's current slug.
+              if (column === 'slug') return { data: row && row.slug === value ? { id: ID, ...row } : null, error: null }
+              return { data: row, error: null }
             },
           }),
         }),
@@ -280,11 +283,11 @@ const outcome = async (work) => {
 }
 const ENTITIES = [['show', 'shows', 'title'], ['artist', 'artists', 'artist_name'], ['venue', 'venues', 'name'], ['group', 'show_series', 'name']]
 
-test('a detail page gets its record\'s name from the read that finds its slug: one query, as before', async () => {
+test('a detail page gets its record\'s name from the read that finds its slug: one query', async () => {
   for (const [type, table, column] of ENTITIES) {
     const calls = session({ row: { slug: 'readable', [column]: '  Sample Name ' } })
     assert.deepEqual(await resolveNamedEntityPage(type, 'readable'), { id: ID, name: 'Sample Name' }, type)
-    assert.deepEqual(calls, [['rpc', 'resolve_entity_slug', { p_type: type, p_slug: 'readable' }], ['read', table, `slug, ${column}`, 'id', ID]], type)
+    assert.deepEqual(calls, [['read', table, `id, slug, ${column}`, 'slug', 'readable']], type)
     session({ row: { slug: 'readable', [column]: 'Sample Name' } })
     assert.equal(await resolveEntityPage(type, 'readable'), ID, `${type}: resolveEntityPage still returns the UUID`)
     for (const [label, setup, param] of [['blank', { row: { slug: 'readable', [column]: '  ' } }, 'readable'], ['missing', { row: { slug: 'readable' } }, 'readable'], ['failed read', { readError: { message: 'unavailable' } }, ID]]) {
