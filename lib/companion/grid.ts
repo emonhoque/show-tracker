@@ -1,4 +1,4 @@
-import { sortSchedule, type ScheduleItem } from '@/lib/companion/schedule'
+import { performanceEnd, sortSchedule, type ScheduleItem } from '@/lib/companion/schedule'
 
 /*
  * The geometry of a festival day's stage grid (FT-0174). On a wide screen (layoutGrid) time runs left to right, every stage is a lane, and a set is as wide
@@ -43,7 +43,28 @@ export interface Grid {
 export const PX_PER_MINUTE = 2.4
 export const MIN_CELL_WIDTH = 96
 
-const endOf = (item: ScheduleItem) => (item.ends_at ? Date.parse(item.ends_at) : Date.parse(item.starts_at) + OPEN_ENDED_MINUTES * MINUTE)
+/**
+ * Packs one stage's sets along the time axis. A track (a row on a wide screen, a side-by-side column on a phone) is shared by sets
+ * that do not truly overlap in time; two sets that run into each other take two tracks. A set shorter than `minSize` is drawn
+ * larger so its name stays readable, but only into free space: it never grows past the start of the next set on its track, so back-to-back
+ * sets are never pushed apart or sideways just because one is short.
+ */
+function pack(spans: ReadonlyArray<{ start: number; end: number }>, minSize: number): Array<{ track: number; size: number }> {
+  const trackEnds: number[] = []
+  const tracks = spans.map(({ start, end }) => {
+    let track = trackEnds.findIndex((trackEnd) => trackEnd <= start)
+    if (track === -1) track = trackEnds.length
+    trackEnds[track] = end
+    return track
+  })
+  return spans.map((span, index) => {
+    const actual = span.end - span.start
+    let size = Math.max(minSize, actual)
+    const next = spans.findIndex((other, at) => at > index && tracks[at] === tracks[index])
+    if (next !== -1) size = Math.min(size, Math.max(actual, spans[next].start - span.start))
+    return { track: tracks[index], size }
+  })
+}
 
 /**
  * @param items  the day's sets and other entries (doors are not drawn in a lane: they are a moment, not a performance)
@@ -51,6 +72,8 @@ const endOf = (item: ScheduleItem) => (item.ends_at ? Date.parse(item.ends_at) :
  */
 export function layoutGrid(items: readonly ScheduleItem[], stages: ReadonlyArray<string | null>, pxPerMinute = PX_PER_MINUTE): Grid {
   const timed = items.filter((item) => item.kind !== 'doors')
+  // A set with no published end runs to the next set on its stage (an hour when it is the last), as the live board does.
+  const endOf = (item: ScheduleItem) => performanceEnd(timed, item)
   const starts = timed.map((item) => Date.parse(item.starts_at))
   const ends = timed.map(endOf)
   const from = starts.length ? Math.floor(Math.min(...starts) / HOUR) * HOUR : 0
@@ -61,17 +84,9 @@ export function layoutGrid(items: readonly ScheduleItem[], stages: ReadonlyArray
 
   const lanes: GridLane[] = stages.map((stage) => {
     const own = sortSchedule(timed.filter((item) => (item.stage ?? null) === stage))
-    const rowEnds: number[] = []
-    const cells = own.map((item): GridCell => {
-      const start = px(Date.parse(item.starts_at))
-      const width = Math.max(MIN_CELL_WIDTH, px(endOf(item)) - start)
-      // The first row whose last cell has finished by this left edge; otherwise a new row.
-      let row = rowEnds.findIndex((right) => right <= start)
-      if (row === -1) row = rowEnds.length
-      rowEnds[row] = start + width
-      return { item, left: start, width, row, openEnded: !item.ends_at }
-    })
-    return { stage, rows: Math.max(1, rowEnds.length), cells }
+    const placed = pack(own.map((item) => ({ start: px(Date.parse(item.starts_at)), end: px(endOf(item)) })), MIN_CELL_WIDTH)
+    const cells = own.map((item, index): GridCell => ({ item, left: px(Date.parse(item.starts_at)), width: placed[index].size, row: placed[index].track, openEnded: !item.ends_at }))
+    return { stage, rows: Math.max(1, ...placed.map((cell) => cell.track + 1)), cells }
   })
 
   const width = Math.max(px(to), lanes.reduce((widest, lane) => Math.max(widest, ...lane.cells.map((cell) => cell.left + cell.width)), 0))
@@ -89,6 +104,8 @@ export interface TallCell {
   column: number
   /** The set has no published end. */
   openEnded: boolean
+  /** Too short for the plan and who-is-going row: the tile shows its name and time only. */
+  short: boolean
 }
 
 export interface TallLane {
@@ -111,9 +128,11 @@ export interface TallGrid {
 }
 
 /** Time running down the page (a phone): one stage per column, a set as tall as it is long. */
-export const TALL_PX_PER_MINUTE = 1.6
-/** Tall enough for a name on two lines, the time and the plan mark. */
-export const MIN_CELL_HEIGHT = 102
+export const TALL_PX_PER_MINUTE = 1.8
+/** Tall enough for a name on two lines, the time and who is going. */
+export const MIN_CELL_HEIGHT = 84
+/** A set squeezed below this (a short set with another right after it) shows its name and time only. */
+export const SHORT_CELL_HEIGHT = 76
 
 
 /**
@@ -122,6 +141,7 @@ export const MIN_CELL_HEIGHT = 102
  */
 export function layoutTallGrid(items: readonly ScheduleItem[], stages: ReadonlyArray<string | null>, pxPerMinute = TALL_PX_PER_MINUTE): TallGrid {
   const timed = items.filter((item) => item.kind !== 'doors')
+  const endOf = (item: ScheduleItem) => performanceEnd(timed, item)
   const starts = timed.map((item) => Date.parse(item.starts_at))
   const ends = timed.map(endOf)
   const from = starts.length ? Math.floor(Math.min(...starts) / HOUR) * HOUR : 0
@@ -132,17 +152,11 @@ export function layoutTallGrid(items: readonly ScheduleItem[], stages: ReadonlyA
 
   const lanes: TallLane[] = stages.map((stage) => {
     const own = sortSchedule(timed.filter((item) => (item.stage ?? null) === stage))
-    const columnEnds: number[] = []
-    const cells = own.map((item): TallCell => {
-      const top = px(Date.parse(item.starts_at))
-      const height = Math.max(MIN_CELL_HEIGHT, px(endOf(item)) - top)
-      // The first column whose last cell has finished by this top edge; otherwise a new column.
-      let column = columnEnds.findIndex((bottom) => bottom <= top)
-      if (column === -1) column = columnEnds.length
-      columnEnds[column] = top + height
-      return { item, top, height, column, openEnded: !item.ends_at }
-    })
-    return { stage, columns: Math.max(1, columnEnds.length), cells }
+    const placed = pack(own.map((item) => ({ start: px(Date.parse(item.starts_at)), end: px(endOf(item)) })), MIN_CELL_HEIGHT)
+    const cells = own.map((item, index): TallCell => ({
+      item, top: px(Date.parse(item.starts_at)), height: placed[index].size, column: placed[index].track, openEnded: !item.ends_at, short: placed[index].size < SHORT_CELL_HEIGHT,
+    }))
+    return { stage, columns: Math.max(1, ...placed.map((cell) => cell.track + 1)), cells }
   })
 
   const height = Math.max(px(to), lanes.reduce((tallest, lane) => Math.max(tallest, ...lane.cells.map((cell) => cell.top + cell.height)), 0))

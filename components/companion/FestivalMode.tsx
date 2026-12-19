@@ -15,7 +15,7 @@ import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
 import { useToast } from '@/components/ui/toast'
-import { ArrivalCall, ArrivalPill } from '@/components/companion/ArrivalControl'
+import { ArrivalCall, ArrivalMenu } from '@/components/companion/ArrivalControl'
 import { GettingThere } from '@/components/companion/GettingThere'
 import { LiveBoard } from '@/components/companion/LiveBoard'
 import { useArrival } from '@/components/companion/useArrival'
@@ -329,14 +329,14 @@ export function FestivalMode({ seriesId, saved, initialDay = null }: {
           when={[span, `${data.days.length} ${data.days.length === 1 ? 'day' : 'days'}`]}
           compact={live}
           arrive={going && windowOpen && !live ? <ArrivalCall onCheckIn={arrival.checkIn} busy={arrival.busy} /> : undefined}
-          pill={live ? <ArrivalPill onUndo={arrival.undo} busy={arrival.busy} /> : undefined}
+          menu={live ? <ArrivalMenu onUndo={arrival.undo} busy={arrival.busy} /> : undefined}
           links={readOnly ? null : (
             <Button asChild variant="outline" size="sm">
               <Link href={seriesPath(data.festival)}>Festival details<ChevronRight aria-hidden="true" /></Link>
             </Button>
           )}
           days={data.days.length > 1 ? (
-            <SegmentedControl label="Festival day" className="companion-days" value={show.id}
+            <SegmentedControl label="Festival day" className={`companion-days${data.days.length >= 5 ? ' companion-days-many' : data.days.length >= 3 ? ' companion-days-three' : ''}`} value={show.id}
               onValueChange={(id) => setChosenDay(id)}
               options={data.days.map((festivalDay) => ({ value: festivalDay.show.id, label: dayLabel(festivalDay.show.date_time) }))} />
           ) : null}
