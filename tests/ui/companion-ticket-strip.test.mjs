@@ -39,7 +39,8 @@ test('after the start the strip says "I went" for a member who was not marked, a
   })
   const marked = listShow(SHOW_ID, 'Strip Night', '15', { myStatus: 'going', myTicket: resolved })
   await mount(t, strip(marked, { isPast: true, ended: true }), routes, async (view) => {
-    assert.match(view.container.textContent, /Thanks for coming/)
+    // V2.1.3: no confirmation block, only the compact status control.
+    assert.doesNotMatch(view.container.textContent, /Thanks for coming|counts in your history/)
     assert.equal(view.container.querySelector('[aria-pressed="true"]')?.textContent.trim(), 'Went')
   })
 })

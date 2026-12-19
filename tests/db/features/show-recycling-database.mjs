@@ -23,7 +23,10 @@ const PEOPLE = [{ id: ADA, email: 'ft304-0@example.test', name: 'Ada Admin' }, {
 const SHOW_TABLES = {
   rsvps: 'hidden', rsvp_guests: 'hidden', show_lineup: 'hidden', show_costs: 'hidden', show_ticket_status: 'hidden', show_ticket_private: 'hidden',
   show_attendance_selections: 'hidden', show_attendance_entries: 'hidden', show_companion: 'hidden', show_schedule_items: 'hidden', companion_checklist_items: 'hidden', attendance_reviews: 'hidden',
+  // Live Mode arrivals (MIG-087): hidden and refused like any show record. Not in show_dependency_counts on purpose: an arrival is a momentary
+  // signal that expires with the show's window, never a record an administrator needs counted before recycling.
   // Kept with the show; not hidden by policy because they are reached through the show or a service-only function:
+  companion_arrivals: 'hidden',
   presales: 'cancelled', merch_items: 'kept', show_announcement_jobs: 'cancelled', discord_rsvps: 'retired',
   // A view, read by the bot service and by show_attendee_summary: filtered to live shows.
   show_attendance_public_summary: 'view',

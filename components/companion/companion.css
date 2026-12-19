@@ -12,7 +12,7 @@
   --show-2: var(--muted-foreground);
   --show-2-fill: var(--muted-foreground);
   --show-2-ink: var(--background);
-  padding-bottom: 32px;
+  padding-bottom: max(32px, env(safe-area-inset-bottom));
 }
 .companion-body { display: grid; gap: 16px; }
 .companion-body > * { min-width: 0; }
@@ -107,8 +107,9 @@
    schedule | checklist, then details across; a festival's schedule runs across, with checklist | details below. ---- */
 .companion-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .companion-layout > * { min-width: 0; }
-.companion-area-people { order: 1; }
-.companion-area-schedule { order: 2; }
+/* V2.1.3: the schedule comes before who is going on a phone, whether or not Live Mode is on. */
+.companion-area-schedule { order: 1; }
+.companion-area-people { order: 2; }
 .companion-area-checklist { order: 3; }
 .companion-area-details { order: 4; }
 .companion-area-where { order: 5; }
@@ -260,5 +261,117 @@
 
 @media (prefers-reduced-motion: reduce) {
   .companion-hero, .companion-tickets, .companion-tickets-icon, .companion-big-button, .companion-meter i,
-  .companion-rail-fill, .companion-rail-now, .companion-tile { transition: none; }
+  .companion-rail-fill, .companion-rail-now, .companion-tile, .companion-collapse, .companion-collapse > div, .companion-hero-poster,
+  .companion-meter i, .companion-pill { transition: none; }
+}
+
+/* =====================================================================================================================
+   V2.1.3 · Live Mode (FT-0320). Phone first: everything below is written for one thumb on a narrow screen, then widened.
+   Touch targets are at least 44px; type is large and contrasts through theme tokens, so it reads in the dark; motion is short
+   and switched off for people who ask (the reduced-motion block above). Safe areas are respected at the bottom edge.
+   ===================================================================================================================== */
+
+/* A block that opens and closes smoothly; closed it is inert (no focus, no assistive technology). */
+.companion-collapse { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 300ms ease; }
+.companion-collapse[data-open] { grid-template-rows: 1fr; }
+.companion-collapse > div { min-height: 0; overflow: hidden; }
+
+/* The hero contracts in Live Mode: a small poster, a one-line title that opens the rest, the green pill. */
+.companion-hero-poster { transition: width 300ms ease, height 300ms ease; }
+.companion-hero-board, .companion-hero-arrive, .companion-hero-tickets { min-width: 0; }
+.companion-hero[data-compact] .companion-hero-top { align-items: start; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; padding: 10px 12px 10px 14px; transition: padding 300ms ease, gap 300ms ease; }
+.companion-hero[data-compact] .companion-hero-poster { width: 40px !important; height: 50px !important; }
+.companion-hero[data-compact] .companion-title { font-size: 1.0625rem; line-height: 1.2; letter-spacing: 0; }
+.companion-hero[data-compact] .companion-hero-days { padding: 0 14px 10px; }
+.companion-hero[data-compact] .companion-hero-board, .companion-hero[data-compact] .companion-hero-arrive { border: 0; }
+.companion-title-toggle { max-width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 44px; padding: 0; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.companion-hero-info > * { min-width: 0; }
+.companion-title-toggle > span { min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.companion-title-toggle svg { flex: none; width: 18px; height: 18px; color: var(--muted-foreground); transition: transform 200ms ease; }
+.companion-title-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
+.companion-hero-extra { display: grid; gap: 3px; padding-bottom: 8px; }
+.companion-hero[data-compact] .companion-hero-extra { padding-bottom: 12px; }
+@media (min-width: 760px) { .companion-hero[data-compact] .companion-hero-top { padding: 12px 24px; gap: 16px; } .companion-hero[data-compact] .companion-hero-days { padding: 0 24px 12px; } }
+@media (min-width: 1024px) {
+  /* Compact on a desktop is one wide row: the board column is gone, so the hero is a single column again. */
+  .companion-hero[data-compact] { grid-template-columns: minmax(0, 1fr); grid-template-areas: "top" "days" "board" "arrive" "tickets"; }
+}
+
+/* "I'm Here": one large button and a line, then a compact green pill. */
+.companion-hero-arrive { grid-area: arrive; }
+.companion-hero { grid-template-areas: "top" "days" "board" "arrive" "tickets"; }
+@media (min-width: 1024px) { .companion-hero { grid-template-areas: "top board" "days board" "arrive arrive" "tickets tickets"; } }
+.companion-arrive { display: grid; gap: 8px; padding: 14px 20px 18px; border-top: 1px solid color-mix(in srgb, var(--show-fill) 28%, var(--border)); }
+@media (min-width: 760px) { .companion-arrive { padding: 18px 32px 22px; } }
+.companion-arrive-button { min-height: 56px; width: 100%; border-radius: 12px; font-size: 1.0625rem; font-weight: 700; background: var(--show-fill); color: var(--show-ink); }
+.companion-arrive-button:hover { filter: brightness(1.08); }
+.companion-arrive-button svg { width: 20px; height: 20px; }
+@media (min-width: 760px) { .companion-arrive-button { width: auto; min-width: 260px; justify-self: start; } }
+.companion-arrive-hint { font-size: 0.875rem; color: var(--muted-foreground); }
+.companion-pill { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 12px; border: 1.5px solid var(--color-success); border-radius: 999px; background: color-mix(in srgb, var(--color-success) 20%, var(--card)); color: var(--color-success); font-size: 0.9375rem; font-weight: 800; cursor: pointer; white-space: nowrap; transition: filter 150ms ease, opacity 150ms ease; }
+.companion-pill:hover { background: color-mix(in srgb, var(--color-success) 30%, var(--card)); }
+.companion-pill:disabled { opacity: 0.6; }
+.companion-pill svg { width: 18px; height: 18px; }
+.companion-arrive-note { padding: 8px 12px; border-radius: var(--radius-control); background: var(--muted); font-size: 0.875rem; font-weight: 600; color: var(--muted-foreground); }
+
+/* The green mark on a profile picture: a small dot, with the name saying "arrived" for assistive technology. */
+.member-arrived { position: relative; display: inline-flex; flex: none; }
+.member-arrived-dot { position: absolute; right: -2px; bottom: -2px; width: 9px; height: 9px; border-radius: 50%; background: var(--color-success); box-shadow: 0 0 0 2px var(--card); }
+
+/* The live performance block: first on the page under the compact header. */
+.companion-live-stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.companion-live-stack > * { min-width: 0; }
+.companion-secondary { display: grid; gap: 8px; }
+/* The shared `order` of the preparation layout must not reorder the live stack: DOM order is the live order. */
+.companion-live-stack > .companion-area-schedule, .companion-live-stack > .companion-area-people { order: 0; }
+.companion-disclosure .disclosure-trigger { min-height: 52px; }
+.companion-live { display: grid; gap: 12px; padding: 16px; border: 1px solid color-mix(in srgb, var(--show-fill) 32%, var(--border)); border-radius: var(--radius-card); background: color-mix(in srgb, var(--show-fill) 10%, var(--card)); }
+.companion-live-current { display: grid; gap: 12px; }
+.companion-live-card { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 14px; align-items: center; }
+.companion-live-body { display: grid; gap: 4px; min-width: 0; }
+.companion-live-name { font-size: clamp(1.5rem, 7vw, 2.25rem); font-weight: 800; line-height: 1.05; letter-spacing: -0.03em; text-wrap: balance; overflow-wrap: anywhere; }
+.companion-live-card[data-compact] .companion-live-name { font-size: 1.25rem; line-height: 1.15; letter-spacing: -0.01em; }
+.companion-live-meta { font-size: 0.9375rem; font-weight: 600; color: var(--muted-foreground); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.companion-live-card .companion-meter { height: 10px; margin-top: 4px; }
+.companion-live-next { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: center; padding-top: 12px; border-top: 1px solid color-mix(in srgb, var(--show-fill) 24%, var(--border)); }
+.companion-live-lead { font-size: 0.8125rem; font-weight: 700; color: var(--muted-foreground); text-transform: uppercase; letter-spacing: 0.04em; }
+.companion-live-next-name { font-size: 1.125rem; font-weight: 800; line-height: 1.2; overflow-wrap: anywhere; }
+.companion-live[data-state="before"] .companion-live-next, .companion-live[data-state="between"] .companion-live-next { padding-top: 0; border-top: 0; }
+.companion-live[data-state="before"] .companion-live-next-name, .companion-live[data-state="between"] .companion-live-next-name { font-size: clamp(1.5rem, 7vw, 2.25rem); letter-spacing: -0.03em; line-height: 1.05; }
+.companion-live-farewell { font-size: clamp(1.375rem, 6vw, 2rem); font-weight: 800; line-height: 1.15; text-wrap: balance; }
+.companion-live-empty { display: grid; gap: 10px; justify-items: start; }
+.companion-live-notice { font-size: 0.875rem; font-weight: 600; color: var(--muted-foreground); }
+@media (min-width: 760px) { .companion-live { padding: 22px 28px; } .companion-live-card { gap: 20px; } }
+@media (min-width: 1024px) {
+  /* Desktop: the live block spans the page; the schedule sits beside who is going, the secondary sections run across below. */
+  .companion-live-stack { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+  .companion-live-stack > .companion-live, .companion-live-stack > .companion-arrive-note { grid-column: 1 / -1; }
+  .companion-live-stack > .companion-area-schedule { grid-column: 1; }
+  .companion-live-stack > .companion-area-people { grid-column: 2; }
+  .companion-live-stack > .companion-secondary { grid-column: 1 / -1; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); align-items: start; }
+  .companion-live-current[data-several] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* Artwork: one picture, or an overlapping row for a back-to-back set; a missing picture keeps its place with the fallback icon. */
+.companion-art { display: inline-flex; flex: none; align-items: center; }
+.companion-art .identity-thumb { border-radius: 999px; }
+.companion-art-item { display: inline-flex; border-radius: 999px; }
+.companion-art-item + .companion-art-item { margin-left: calc(var(--art-size, 40px) * -0.32); }
+.companion-art[data-count="2"] .companion-art-item, .companion-art[data-count="3"] .companion-art-item { box-shadow: 0 0 0 2px var(--card); }
+.companion-art-more { margin-left: 4px; font-size: 0.75rem; font-weight: 700; color: var(--muted-foreground); }
+.companion-slot-body:has(> .companion-art) { grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 10px; }
+.companion-slot-text, .companion-itinerary-body > .companion-slot-text { display: grid; gap: 2px; min-width: 0; }
+.companion-itinerary-body { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 10px; min-width: 0; }
+.companion-tile-head { display: flex; align-items: center; gap: 6px; min-width: 0; }
+
+/* The ticket strip after the show starts: a bare row (no confirmation block) with a compact "Went" status control. */
+.companion-tickets-bar[data-bare] { padding-block: 12px; justify-content: flex-end; }
+.companion-went { min-height: 44px; padding-inline: 18px; border-radius: 999px; font-size: 0.9375rem; font-weight: 700; flex: 0 0 auto; }
+.companion-went[aria-pressed="true"] { color: var(--color-success); border-color: var(--color-success); background: color-mix(in srgb, var(--color-success) 12%, transparent); }
+.companion-went svg { width: 16px; height: 16px; }
+
+@media (min-width: 1024px) {
+  .companion-hero-board > .companion-collapse { flex: 1; }
+  .companion-hero-board > .companion-collapse > div { display: flex; }
+  .companion-hero-board > .companion-collapse > div > .companion-board { flex: 1; }
 }

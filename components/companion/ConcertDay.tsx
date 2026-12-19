@@ -9,9 +9,13 @@ import { PWAFeatures } from '@/components/PWAFeatures'
 import { ProfileLoadError } from '@/components/ProfileLoadError'
 import { ShowAttendance } from '@/components/ShowAttendance'
 import { Button } from '@/components/ui/button'
+import { Disclosure } from '@/components/ui/disclosure'
 import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
+import { ArrivalCall, ArrivalPill } from '@/components/companion/ArrivalControl'
 import { GettingThere } from '@/components/companion/GettingThere'
+import { LiveBoard } from '@/components/companion/LiveBoard'
+import { useArrival } from '@/components/companion/useArrival'
 import { CompanionBoard, CompanionHero } from '@/components/companion/CompanionHero'
 import { DayOfDetailsDialog } from '@/components/companion/DayOfDetailsDialog'
 import { ReadinessChecklist } from '@/components/companion/ReadinessChecklist'
@@ -25,6 +29,7 @@ import { editedText } from '@/lib/companion/edited'
 import { festivalCompanionPath } from '@/lib/companion/navigation'
 import type { ShowCompanion } from '@/lib/companion/read.server'
 import { companionPhase, isWindowOpen } from '@/lib/companion/lifecycle'
+import { liveStateOf } from '@/lib/companion/live'
 import { dayWord } from '@/lib/companion/status'
 import { clockOf, detailLines } from '@/lib/companion/schedule'
 import { useIsClient } from '@/lib/hooks/browser-state'
@@ -107,6 +112,16 @@ export function ConcertDay({ showId, saved }: {
     storeAttendance: (_id, rsvps) => patch((data) => ({ ...data, show: { ...data.show, rsvps } })),
   })
 
+  // Live Mode and the shared arrival (FT-0320). Hooks run before any early return; until the page is read they stand idle.
+  const ready = state.phase === 'ready' ? state.data : null
+  const arrival = useArrival({
+    showId, viewerId: ready?.viewerId ?? '', arrivals: ready?.arrivals ?? [], closesAt: ready?.window.closesAt ?? '', now, offline: readOnly,
+    onArrivals: (arrived) => patch((data) => {
+      const others = (data.arrivals ?? []).filter((id) => id !== data.viewerId)
+      return { ...data, arrivals: arrived ? [...others, data.viewerId] : others }
+    }),
+  })
+
   if (profileFailed) return <ProfileLoadError onRetry={retryProfile} />
 
   let content: React.ReactNode
@@ -138,18 +153,71 @@ export function ConcertDay({ showId, saved }: {
     const { show } = data
     const doors = data.schedule.find((item) => item.kind === 'doors')
     const isPast = hasShowStarted(show.date_time, now)
+    const windowOpen = isWindowOpen(data.window, now)
     const ended = companionPhase(show.date_time, data.window, now) === 'ended'
     const lines = detailLines(data.details)
+    const going = show.myStatus === 'going'
+    // Live Mode is the member's own choice ("I'm Here"), never the clock's, and only for a show that is on now.
+    const live = going && windowOpen && arrival.live
+    const today = dayWord(show.date_time, now, isPast && windowOpen)
+    const arrivedIds = new Set(data.arrivals ?? [])
     const editTimes = readOnly ? null : (
       <Button type="button" variant="outline" size="sm" onClick={() => setEditing('schedule')}>
         {data.schedule.length ? <Pencil aria-hidden="true" /> : <Plus aria-hidden="true" />}{data.schedule.length ? 'Edit times' : 'Add times'}
       </Button>
     )
+    const noTimes = (
+      <p className="flex items-start gap-2 text-sm text-muted-foreground">
+        <CalendarClock aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+        <span>No times yet. The show starts at {clockOf(show.date_time)}.{readOnly ? '' : ' If you know the set times, add them for everyone.'}</span>
+      </p>
+    )
+
+    const people = (
+      <section className="show-detail-section companion-area-people" aria-labelledby="companion-going-title">
+        <h2 id="companion-going-title" className="mb-3 text-base font-bold">{isPast ? 'Who went' : 'Who’s going'}</h2>
+        <ShowAttendance rsvps={show.rsvps} isPast={isPast} variant="detailed" arrivedIds={arrivedIds} />
+      </section>
+    )
+    const schedule = (
+      <section className="show-detail-section companion-area-schedule" aria-labelledby="companion-schedule-title">
+        <div className="show-detail-section-head">
+          <h2 id="companion-schedule-title" className="text-base font-bold">Schedule</h2>
+          {!live && editTimes}
+        </div>
+        {data.schedule.length > 0 ? (
+          <>
+            <ScheduleRail items={data.schedule} now={now} live={windowOpen} showStart={show.date_time} lineup={show.show_artists} labelledBy="companion-schedule-title" />
+            {data.scheduleEdit && <p className="companion-edited">{editedText(data.scheduleEdit, now)}</p>}
+            {live && editTimes && <div className="mt-3">{editTimes}</div>}
+          </>
+        ) : noTimes}
+      </section>
+    )
+    const checklistBody = (
+      <ReadinessChecklist target={{ show_id: show.id }} rows={data.checklist} headingId="companion-checklist-title" readOnly={readOnly}
+        tickets={ticketLine(show.myStatus, show.myTicket)}
+        onChanged={(update) => patch((current) => ({ ...current, checklist: update(current.checklist) }))} />
+    )
+    const detailsBody = (
+      <>
+        {lines.length > 0
+          ? <ul className="companion-know">{lines.map((line, index) => <li key={`${index}-${line}`}>{line}</li>)}</ul>
+          : <p className="text-sm text-muted-foreground">No day-of information yet. Check the venue’s bag and ID policy before you leave.</p>}
+        {show.notes && <p className="companion-note">{show.notes}</p>}
+        {live && isAdmin && !readOnly && <Button type="button" variant="outline" size="sm" className="mt-3" onClick={() => setEditing('details')}><Pencil aria-hidden="true" />Edit</Button>}
+      </>
+    )
+    const whereBody = <GettingThere venue={data.venue} fallback={{ name: show.venue, city: show.city }} />
+
     content = (
       <>
         <CompanionHero
           poster={show.poster_url} title={show.title} venue={`${show.venue}${show.city ? ` · ${show.city}` : ''}`}
-          when={[dayWord(show.date_time, now), ...(doors ? [`Doors ${clockOf(doors.starts_at)}`] : []), `Show ${clockOf(show.date_time)}`]}
+          when={[today, ...(doors ? [`Doors ${clockOf(doors.starts_at)}`] : []), `Show ${clockOf(show.date_time)}`]}
+          compact={live}
+          arrive={going && windowOpen && !live ? <ArrivalCall onCheckIn={arrival.checkIn} busy={arrival.busy} /> : undefined}
+          pill={live ? <ArrivalPill onUndo={arrival.undo} busy={arrival.busy} /> : undefined}
           links={(
             <>
               {!readOnly && (
@@ -166,62 +234,48 @@ export function ConcertDay({ showId, saved }: {
               )}
             </>
           )}
-          board={<CompanionBoard start={show.date_time} window={data.window} schedule={data.schedule} now={now} dayText={dayWord(show.date_time, now)} />}
+          board={<CompanionBoard start={show.date_time} window={data.window} schedule={data.schedule} now={now} dayText={today} />}
           tickets={(
             <TicketStrip show={show} isPast={isPast} ended={ended} readOnly={readOnly}
               onRsvp={(status) => updates.updateRsvp(show.id, status)} onTicket={(ticket) => updates.updateTicket(show.id, ticket)}
               onGuests={(guests) => updates.updateGuests(show.id, guests)} />
           )} />
 
-        <div className="companion-layout" data-layout="concert">
-          <section className="show-detail-section companion-area-people" aria-labelledby="companion-going-title">
-            <h2 id="companion-going-title" className="mb-3 text-base font-bold">{isPast ? 'Who went' : 'Who’s going'}</h2>
-            <ShowAttendance rsvps={show.rsvps} isPast={isPast} variant="detailed" />
-          </section>
-
-          <section className="show-detail-section companion-area-schedule" aria-labelledby="companion-schedule-title">
-            <div className="show-detail-section-head">
-              <h2 id="companion-schedule-title" className="text-base font-bold">Schedule</h2>
-              {editTimes}
+        {live ? (
+          <div className="companion-live-stack" data-layout="concert">
+            {arrival.note && <p className="companion-arrive-note" role="status">{arrival.note}</p>}
+            <LiveBoard state={liveStateOf(data.schedule, show.show_artists, now)} empty={<>{noTimes}{editTimes}</>} />
+            {schedule}
+            {people}
+            <div className="companion-secondary">
+              {!isPast && <Disclosure as="h2" title="Checklist" className="companion-disclosure">{checklistBody}</Disclosure>}
+              <Disclosure as="h2" title="Know before you go" className="companion-disclosure">{detailsBody}</Disclosure>
+              <Disclosure as="h2" title="Getting there" className="companion-disclosure">{whereBody}</Disclosure>
             </div>
-            {data.schedule.length > 0 ? (
-              <>
-                <ScheduleRail items={data.schedule} now={now} live={isWindowOpen(data.window, now)} labelledBy="companion-schedule-title" />
-                {data.scheduleEdit && <p className="companion-edited">{editedText(data.scheduleEdit, now)}</p>}
-              </>
-            ) : (
-              <p className="flex items-start gap-2 text-sm text-muted-foreground">
-                <CalendarClock aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-                <span>No times yet. The show starts at {clockOf(show.date_time)}.{readOnly ? '' : ' If you know the set times, add them for everyone.'}</span>
-              </p>
+          </div>
+        ) : (
+          <div className="companion-layout" data-layout="concert">
+            {schedule}
+            {people}
+            {!isPast && (
+              <section className="show-detail-section companion-area-checklist" aria-labelledby="companion-checklist-title">
+                <h2 id="companion-checklist-title" className="mb-3 text-base font-bold">Checklist</h2>
+                {checklistBody}
+              </section>
             )}
-          </section>
-
-          {!isPast && (
-            <section className="show-detail-section companion-area-checklist" aria-labelledby="companion-checklist-title">
-              <h2 id="companion-checklist-title" className="mb-3 text-base font-bold">Checklist</h2>
-              <ReadinessChecklist target={{ show_id: show.id }} rows={data.checklist} headingId="companion-checklist-title" readOnly={readOnly}
-                tickets={ticketLine(show.myStatus, show.myTicket)}
-                onChanged={(update) => patch((current) => ({ ...current, checklist: update(current.checklist) }))} />
+            <section className="show-detail-section companion-area-details" aria-labelledby="companion-details-title">
+              <div className="show-detail-section-head">
+                <h2 id="companion-details-title" className="text-base font-bold">Know before you go</h2>
+                {isAdmin && !readOnly && <Button type="button" variant="outline" size="sm" onClick={() => setEditing('details')}><Pencil aria-hidden="true" />Edit</Button>}
+              </div>
+              {detailsBody}
             </section>
-          )}
-
-          <section className="show-detail-section companion-area-details" aria-labelledby="companion-details-title">
-            <div className="show-detail-section-head">
-              <h2 id="companion-details-title" className="text-base font-bold">Know before you go</h2>
-              {isAdmin && !readOnly && <Button type="button" variant="outline" size="sm" onClick={() => setEditing('details')}><Pencil aria-hidden="true" />Edit</Button>}
-            </div>
-            {lines.length > 0
-              ? <ul className="companion-know">{lines.map((line, index) => <li key={`${index}-${line}`}>{line}</li>)}</ul>
-              : <p className="text-sm text-muted-foreground">No day-of information yet. Check the venue’s bag and ID policy before you leave.</p>}
-            {show.notes && <p className="companion-note">{show.notes}</p>}
-          </section>
-
-          <section className="show-detail-section companion-area-where" aria-labelledby="companion-getting-there-title">
-            <h2 id="companion-getting-there-title" className="mb-3 text-base font-bold">Getting there</h2>
-            <GettingThere venue={data.venue} fallback={{ name: show.venue, city: show.city }} />
-          </section>
-        </div>
+            <section className="show-detail-section companion-area-where" aria-labelledby="companion-getting-there-title">
+              <h2 id="companion-getting-there-title" className="mb-3 text-base font-bold">Getting there</h2>
+              {whereBody}
+            </section>
+          </div>
+        )}
 
         {!readOnly && <ScheduleEditorDialog open={editing === 'schedule'} onOpenChange={(open) => setEditing(open ? 'schedule' : null)}
           showId={show.id} showTitle={show.title} showStart={show.date_time} lineup={data.lineup} items={data.schedule} onSaved={reload} />}
