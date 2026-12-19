@@ -116,6 +116,12 @@ const handler = async (url, init) => {
   // MIG-035 functions, in the shape the database returns them. The database suite tests the real ones.
   if (table === 'rpc/claimed_duplicate_rsvps' || table === 'rpc/attendance_review_shows') return respond([], 200, '', 0)
   if (table === 'rpc/read_badge_input_epoch') return Response.json('0')
+  // MIG-086: Recap's year list, the distinct Eastern years of the shows started before p_before, newest first.
+  if (table === 'rpc/started_show_years') {
+    const before = Date.parse(JSON.parse(init.body).p_before)
+    const year = (iso) => Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric' }).format(new Date(iso)))
+    return Response.json([...new Set(store.shows.filter((show) => Date.parse(show.date_time) < before).map((show) => year(show.date_time)))].sort((x, y) => y - x))
+  }
   // MIG-040: the backfill's audit summary (counts only).
   if (table === 'rpc/record_badge_backfill') {
     calls.push({ method: 'POST', table, params: url.searchParams, body: JSON.parse(init.body) })
