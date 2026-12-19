@@ -16,11 +16,13 @@ globalThis.fx = { who: 'admin', artists: [], rpcCalls: [], fetches: [], rpcError
 const t = () => globalThis.fx
 const stubs = {
   'server-only': '',
-  '@/lib/admin': `export async function requireAdmin() {
+  '@/lib/admin': `import { getAuthenticatedUser } from '@/lib/supabase/server'
+  // requireAdmin hands back the session it checked (adminSession reuses it); here, the fixture session.
+  export async function requireAdmin() {
     const t = globalThis.fx
     if (t.who === 'anonymous') return { ok: false, response: new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401 }) }
     if (t.who === 'member') return { ok: false, response: new Response(JSON.stringify({ error: 'Forbidden' }), { status: 403 }) }
-    return { ok: true, userId: '${ADMIN}' }
+    return { ok: true, userId: '${ADMIN}', supabase: (await getAuthenticatedUser()).supabase }
   }`,
   '@/lib/active-member.server': "import { getAuthenticatedUser } from '@/lib/supabase/server'; export const getActiveMember = () => getAuthenticatedUser()",
   '@/lib/supabase/server': `export async function getAuthenticatedUser() {
