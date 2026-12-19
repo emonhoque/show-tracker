@@ -30,6 +30,7 @@ registerHooks({
 })
 
 const { ShowPresales } = await import('../../components/ShowPresales.tsx')
+const { ToastProvider } = await import('../../components/ui/toast.tsx')
 
 const presale = (over = {}) => ({
   id: '3140d000-0000-4000-8000-0000000000b1', show_id: SHOW, presale_type: 'fan_club', starts_at: '2027-02-12T15:00:00.000Z', time_zone: 'America/New_York',
@@ -48,7 +49,7 @@ async function mount(presales, run) {
   const { createRoot } = await import('react-dom/client')
   const reactRoot = createRoot(window.document.getElementById('root'))
   try {
-    await act(async () => { reactRoot.render(createElement(ShowPresales, { showId: SHOW })) })
+    await act(async () => { reactRoot.render(createElement(ToastProvider, null, createElement(ShowPresales, { showId: SHOW }))) })
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
     await run({ window, act, document: window.document, requests })
   } finally {

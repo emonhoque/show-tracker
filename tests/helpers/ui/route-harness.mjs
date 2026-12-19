@@ -5,7 +5,7 @@
 // module-loader hooks (stubs for Next.js and server-only modules, TypeScript transpilation) for the importing test file;
 // each suite is its own process, so the hooks never cross suites. Only helpers that more than one suite uses live here.
 import assert from 'node:assert/strict'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { registerHooks } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { act, createElement } from 'react'
@@ -97,6 +97,12 @@ registerHooks({
     return next(specifier === 'next/server' ? 'next/server.js' : specifier, context)
   },
   load(url, context, next) {
+    // A component may read a repository JSON file (the version in package.json); the bundler handles it, so the harness does too.
+    if (inRepo(url) && url.endsWith('.json')) {
+      const data = JSON.parse(readFileSync(fileURLToPath(url), 'utf8'))
+      const named = Object.keys(data).filter((key) => /^[A-Za-z_$][\w$]*$/.test(key) && !/^(?:private|public|package|interface|implements|protected|static|let|yield|await|enum|default|class|const|export|import|new|null|true|false|this|var|void|with|function|return|delete|in|of|if|do|for|try|case|else|switch|typeof|throw|super|while|break|catch|finally|continue|debugger|extends|instanceof)$/.test(key)).map((key) => `export const ${key} = data[${JSON.stringify(key)}]`)
+      return { format: 'module', shortCircuit: true, source: `const data = ${JSON.stringify(data)}\nexport default data\n${named.join('\n')}\n` }
+    }
     if (!inRepo(url) || !/[.]tsx?$/.test(url)) return next(url, context)
     return transpileTsx(url, { es2022: true })
   },

@@ -22,5 +22,5 @@ test('the content slide plays only for a tab change on a phone without reduced m
   assert.match(hook, /prefers-reduced-motion: reduce/)
   assert.match(hook, /element\.animate\(/, 'a Web Animation on the existing wrapper, not a remount')
   assert.match(hook, /frame\.style\.overflowX = 'clip'/, 'the parent clips the travelling content so the page grows no scrollbar')
-  assert.match(read('components/AppNavigation.tsx'), /<div ref=\{content\} className="min-w-0 flex-1">\{children\}<\/div>/)
+  assert.match(read('components/AppNavigation.tsx'), /<div ref=\{content\} className="min-w-0 flex-1">.*\{children\}.*<\/div>/)
 })

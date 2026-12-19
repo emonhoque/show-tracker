@@ -613,6 +613,6 @@ test('Show image names (FT-0305) and Copy info (FT-0207) in the share window', a
   assert.equal(state.toasts.at(-1).title, 'Show info copied')
   window.document.execCommand = () => false
   await click(button('Copy info'))
-  assert.equal(state.toasts.at(-1).title, 'Could not copy')
+  assert.equal(state.toasts.at(-1).title, 'Couldn’t copy')
   assert.equal(document.querySelector('[role="dialog"] textarea'), null, 'the fallback field is removed')
 })
