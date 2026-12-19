@@ -20,6 +20,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { ErrorState } from '@/components/ui/state-panel'
 import { NotificationSettings } from '@/components/notifications/NotificationSettings'
 import { OfflineSettings } from '@/components/offline/OfflineSettings'
+import { AppInfoSettings } from '@/components/settings/AppInfoSettings'
 import { useIsClient } from '@/lib/hooks/browser-state'
 import { useOwnProfile } from '@/lib/hooks/use-own-profile'
 import { defaultSettingsSection, isAdministrationSection, type SettingsSection } from '@/lib/settings-sections'
@@ -70,6 +71,7 @@ export default function SettingsWorkspace({ children }: { children?: ReactNode }
                   onSaved={(change) => setProfile((previous) => previous ? { ...previous, ...change } : previous)} />
               </AccountSettings>
             ))}
+            <AppInfoSettings />
           </SettingsPanel>
         )
       case 'appearance':
