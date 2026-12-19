@@ -13,6 +13,7 @@ import { DetailBackLink } from '@/components/DetailBackLink'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
 import { useToast } from '@/components/ui/toast'
 import { PWAFeatures } from '@/components/PWAFeatures'
+import { recentOf, useRecordRecentlyViewed } from '@/components/search/RecentlyViewed'
 import { ProfileLoadError } from '@/components/ProfileLoadError'
 import { ShowOverview } from '@/components/ShowOverview'
 import { ShowCardSkeleton } from '@/components/ShowCardSkeleton'
@@ -69,6 +70,8 @@ export function ShowDetail({ showId }: { showId: string }) {
     patchShow: (_showId, change) => patchShow(change),
     storeAttendance: (_showId, rsvps) => patchShow(show => ({ ...show, rsvps })),
   })
+
+  useRecordRecentlyViewed(state.phase === 'ready' ? recentOf.show(state.show) : null)
 
   if (profileFailed) return <ProfileLoadError onRetry={retryProfile} />
 
