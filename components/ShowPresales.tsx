@@ -12,6 +12,7 @@ import { PresaleDialog } from '@/components/PresaleDialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
+import { CopyButton } from '@/components/ui/copy-button'
 import { DEMO_UI } from '@/lib/demo/presentation'
 import {
   ANNOUNCEMENT_STATE_LABELS, PRESALE_REMINDER_LEAD_MINUTES, PRESALE_TYPE_LABELS, REMINDER_STATE_LABELS, formatPresaleStart,
@@ -113,7 +114,10 @@ export function ShowPresales({ showId }: { showId: string }) {
                   <p className="text-sm text-muted-foreground">{ANNOUNCEMENT_STATE_LABELS[presale.announcement_state]}</p>
                 )}
                 {presale.shareable_code && !cancelled && (
-                  <p className="text-sm">Code <code className="rounded-chip bg-surface-raised px-1.5 py-0.5 font-mono font-semibold">{presale.shareable_code}</code></p>
+                  <p className="flex flex-wrap items-center gap-2 text-sm">
+                    <span>Code <code className="rounded-chip bg-surface-raised px-1.5 py-0.5 font-mono font-semibold">{presale.shareable_code}</code></span>
+                    <CopyButton what="Presale code" text={presale.shareable_code} variant="ghost" size="sm" />
+                  </p>
                 )}
                 {presale.link && !cancelled && (
                   <a className="inline-flex w-fit items-center gap-1 text-sm underline underline-offset-2" href={presale.link} target="_blank" rel="noopener noreferrer">

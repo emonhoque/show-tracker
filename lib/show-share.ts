@@ -27,6 +27,24 @@ export const showUrl = (origin: string, show: EntityRef) => origin + showPath(sh
 export type ShowTextSource = Pick<Show, 'id' | 'title' | 'date_time' | 'time_local' | 'venue' | 'city' | 'show_artists'> &
   Partial<Pick<Show, 'slug' | 'notes' | 'ticket_url'>>
 
+/**
+ * The lineup as plain text for a message (FT-0334): the show and when, then Headliners, Support and Local support, one act a line.
+ * A back-to-back set is one line and a set label stays with its act, as everywhere else. Null when there is no lineup.
+ */
+export function formatLineupAsText(show: Pick<ShowTextSource, 'title' | 'date_time' | 'time_local' | 'venue' | 'city' | 'show_artists'>): string | null {
+  const performances = displayPerformances(show.show_artists ?? [])
+  if (performances.length === 0) return null
+  const lines = [show.title, `${formatUserTime(show.date_time, show.time_local)} · ${show.venue}, ${show.city}`]
+  const groups = [['Headliner', 'Headliner', 'Headliners'], ['Support', 'Support', 'Support'], ['Local', 'Local support', 'Local support']] as const
+  for (const [position, one, many] of groups) {
+    const group = performances.filter((performance) => performance.position === position)
+    if (group.length === 0) continue
+    lines.push('', `${group.length === 1 ? one : many}:`)
+    group.forEach((performance) => lines.push(`  • ${performanceText(performance)}`))
+  }
+  return lines.join('\n')
+}
+
 /** The text "Copy info" puts on the clipboard, from the actions menu and from the share window alike. */
 export function formatShowAsText(show: ShowTextSource, origin: string): string {
   const lines = [

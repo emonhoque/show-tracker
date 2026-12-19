@@ -523,7 +523,7 @@ function ThemeWorkshopContent() {
   const posterShow = { ...syntheticShow, poster_url: '/dev-ui-kit/poster.svg' }
   return (
     <>
-      <PrimaryNavigation pathname="/shows" member={{ displayName: 'Sample Member', avatarUrl: null }} />
+      <PrimaryNavigation pathname="/shows" member={{ id: 'kit-member', displayName: 'Sample Member', avatarUrl: null }} />
       <main className="show-page grid gap-4 pb-6">
         <PageTitleBar title="Shows" actions={<Button type="button"><Plus aria-hidden="true" />Add Show</Button>} />
         <div className="flex flex-wrap items-center gap-3">

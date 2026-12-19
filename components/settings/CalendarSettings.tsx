@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { FieldError } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
-import { useToast } from '@/components/ui/toast'
+import { useCopy } from '@/lib/hooks/use-copy'
 import { calendarAppLinks } from '@/lib/calendar-subscription'
 import { useCalendarSubscription } from '@/lib/hooks/use-calendar-subscription'
 
@@ -20,7 +20,7 @@ import { useCalendarSubscription } from '@/lib/hooks/use-calendar-subscription'
 const when = (iso: string) => new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso))
 
 export function CalendarSettings() {
-  const { showToast } = useToast()
+  const copyLink = useCopy()
   const { state, busy, error, run: runRequest } = useCalendarSubscription()
   const [confirm, setConfirm] = useState<'replace' | 'turn-off' | null>(null)
   const linkField = useRef<HTMLInputElement>(null)
@@ -30,13 +30,9 @@ export function CalendarSettings() {
   }
 
   const copy = async (url: string) => {
-    try {
-      await navigator.clipboard.writeText(url)
-      showToast({ title: 'Link copied', description: 'Paste it into your calendar app. Keep it private.', type: 'success', duration: 3000 })
-    } catch {
-      linkField.current?.select()
-      showToast({ title: 'Press Ctrl+C or long-press to copy', description: 'The link is selected.', type: 'info', duration: 4000 })
-    }
+    if (await copyLink(url, 'Calendar link', { description: 'Paste it into your calendar app. Keep it private.' })) return
+    // The shared failure message says to copy it by hand: leave the link selected so that is one gesture.
+    linkField.current?.select()
   }
 
   // The link was just issued: put the keyboard and screen reader on it so it can be copied at once.

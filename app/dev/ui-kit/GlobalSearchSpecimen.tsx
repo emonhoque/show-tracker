@@ -2,6 +2,9 @@
 
 // Global search with a made-up index, so the kit makes no request. "none" and "error" reach those states.
 
+import { useEffect } from 'react'
+import { RecentlyViewedProvider } from '@/components/search/RecentlyViewed'
+import { recentStorageKey, type RecentItem } from '@/lib/recent-search'
 import { GlobalSearchButton, GlobalSearchProvider, type SearchLoader } from '@/components/GlobalSearch'
 import type { SearchGroup } from '@/lib/global-search'
 
@@ -23,13 +26,31 @@ const load: SearchLoader = async (query) => {
   return query.toLowerCase() === 'none' ? [] : groups
 }
 
+// Made-up recently viewed pages (FT-0336), written to this browser under a made-up account so the empty-field state shows them.
+const recent: RecentItem[] = [
+  { type: 'shows', id: 's1', name: 'Tiësto: Prismatic', context: 'Mar 7, 2026 · Café Étoile, Montréal', imageUrl: null, href: '/shows/example' },
+  { type: 'artists', id: 'a1', name: 'Tiësto', context: 'Artist', imageUrl: null, href: '/artists/example' },
+  { type: 'venues', id: 'v1', name: 'Café Étoile', context: 'Montréal', imageUrl: null, href: '/venues/example' },
+]
+const KIT_ACCOUNT = 'ui-kit-specimen'
+
+function SeedRecent() {
+  useEffect(() => {
+    try { window.localStorage.setItem(recentStorageKey(KIT_ACCOUNT), JSON.stringify(recent)); window.dispatchEvent(new Event('st:recently-viewed-changed')) } catch { /* the kit still works without it */ }
+  }, [])
+  return null
+}
+
 export function GlobalSearchSpecimen() {
   return (
-    <GlobalSearchProvider load={load}>
-      <div className="flex items-center gap-2">
-        <GlobalSearchButton />
-        <p className="text-sm text-muted-foreground">Global search with a made-up index. Search “none” or “error” for those states.</p>
-      </div>
-    </GlobalSearchProvider>
+    <RecentlyViewedProvider accountId={KIT_ACCOUNT}>
+      <SeedRecent />
+      <GlobalSearchProvider load={load}>
+        <div className="flex items-center gap-2">
+          <GlobalSearchButton />
+          <p className="text-sm text-muted-foreground">Global search with a made-up index and made-up recently viewed pages. Search “none” or “error” for those states.</p>
+        </div>
+      </GlobalSearchProvider>
+    </RecentlyViewedProvider>
   )
 }

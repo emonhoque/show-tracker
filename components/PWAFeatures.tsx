@@ -1,15 +1,14 @@
 'use client'
 
 import { usePWAFeatures } from '@/lib/usePWAFeatures'
-import { ArrowUp, RefreshCw } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { RefreshCw } from 'lucide-react'
 
 interface PWAFeaturesProps {
   onRefresh?: () => void
 }
 
 export function PWAFeatures({ onRefresh }: PWAFeaturesProps) {
-  const { isPWA, pullToRefreshState, scrollToTop } = usePWAFeatures(onRefresh)
+  const { isPWA, pullToRefreshState } = usePWAFeatures(onRefresh)
 
   if (!isPWA) return null
 
@@ -35,16 +34,6 @@ export function PWAFeatures({ onRefresh }: PWAFeaturesProps) {
           />
         </div>
       </div>
-
-      {/* Scroll to top button */}
-      <Button
-        onClick={scrollToTop}
-        className="fixed bottom-[calc(1.5rem+var(--app-nav-bottom,0px))] right-6 z-40 rounded-full w-12 h-12 p-0 shadow-lg"
-        size="sm"
-        aria-label="Scroll to top"
-      >
-        <ArrowUp className="w-5 h-5" />
-      </Button>
     </>
   )
 }

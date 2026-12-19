@@ -43,6 +43,8 @@
 .audit-record h4 { margin-bottom: 4px; font-size: 0.8125rem; font-weight: 700; overflow-wrap: anywhere; }
 .audit-record h4:not(:first-child) { margin-top: 14px; }
 .audit-history { min-height: var(--control-height); text-decoration: underline; }
+.audit-record-links { display: flex; flex-wrap: wrap; align-items: center; column-gap: 16px; }
+.audit-gone { color: var(--muted-foreground); font-size: 0.875rem; }
 
 /* Comparisons: field, before, after. Long values stack on narrow screens instead of wrapping into thin columns. */
 .audit-field { display: grid; grid-template-columns: 5.5rem repeat(2, minmax(0, 1fr)); gap: 2px 8px; padding: 6px 0; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }

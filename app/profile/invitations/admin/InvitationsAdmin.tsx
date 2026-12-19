@@ -17,6 +17,7 @@ import { SearchField } from '@/components/ui/search-field'
 import { NativeSelect } from '@/components/ui/select'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
 import { useToast } from '@/components/ui/toast'
+import { useCopy } from '@/lib/hooks/use-copy'
 import { formatAdminDate, formatAdminTimestamp } from '@/lib/admin-time'
 import {
   allowanceLabel, describeEmailResult, lastEmailLabel, validityLabel, DEFAULT_INVITATION_VALIDITY, INVITATION_VALIDITY_DAYS,
@@ -323,15 +324,10 @@ function EmailOutcome({ outcome }: { outcome: EmailOutcomeMessage }) {
 }
 
 function SignupLinkPanel({ link, onDismiss }: { link: IssuedLink; onDismiss?: () => void }) {
-  const { showToast } = useToast()
+  const copy = useCopy()
   const [copied, setCopied] = useState(false)
   async function copyLink() {
-    try {
-      await navigator.clipboard.writeText(link.url)
-      setCopied(true)
-    } catch {
-      showToast({ title: 'Could not copy link', description: 'Select the link to copy it manually.', type: 'error' })
-    }
+    if (await copy(link.url, 'Signup link')) setCopied(true)
   }
   return (
     <div className="invitation-link-panel">
@@ -356,7 +352,6 @@ function SignupLinkPanel({ link, onDismiss }: { link: IssuedLink; onDismiss?: ()
           {copied ? 'Copied' : 'Copy link'}
         </Button>
       </div>
-      <span role="status" className="sr-only">{copied ? 'Copied to clipboard.' : ''}</span>
     </div>
   )
 }

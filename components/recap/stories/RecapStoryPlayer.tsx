@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, 
 import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { Check, ChevronLeft, ChevronRight, Copy, Pause, Play, RotateCcw, Share2, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { useCopy } from '@/lib/hooks/use-copy'
 import { useCanShare, useMediaQuery } from '@/lib/hooks/browser-state'
 import type { RecapStoryPlayerProps } from './types'
 import { buildRecapSlides, formatRecapSummary } from './buildRecapSlides'
@@ -31,6 +32,7 @@ export function RecapStoryPlayer({ recap, onClose, initialSlideIndex = 0 }: Reca
   const [userPaused, setUserPaused] = useState(reducedMotion)
   const [holding, setHolding] = useState(false)
   const [hidden, setHidden] = useState(false)
+  const copy = useCopy()
   const [copied, setCopied] = useState(false)
   const nextRef = useRef<HTMLButtonElement>(null)
   const opener = useRef<HTMLElement | null>(null)
@@ -102,12 +104,7 @@ export function RecapStoryPlayer({ recap, onClose, initialSlideIndex = 0 }: Reca
   const onPointerCancel = () => { pointer.current = null; setHolding(false) }
 
   const handleCopy = async () => {
-    try {
-      await navigator.clipboard.writeText(formatRecapSummary(recap))
-      setCopied(true)
-    } catch (error) {
-      console.error('Failed to copy:', error)
-    }
+    if (await copy(formatRecapSummary(recap), 'Summary')) setCopied(true)
   }
   const handleShare = async () => {
     try {

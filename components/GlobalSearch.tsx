@@ -14,6 +14,7 @@ import { Avatar } from '@/components/ui/avatar'
 import { Button, IconButton } from '@/components/ui/button'
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { SearchField } from '@/components/ui/search-field'
+import { useRecentlyViewed } from '@/components/search/RecentlyViewed'
 import { Spinner } from '@/components/ui/spinner'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
 import type { SearchGroup, SearchGroupType, SearchResult } from '@/lib/global-search'
@@ -45,6 +46,41 @@ function Thumbnail({ type, result }: { type: SearchGroupType; result: SearchResu
         ? <Image src={result.imageUrl} alt="" width={40} height={40} className="size-full object-cover" onError={() => setFailed(true)} />
         : <Icon className="size-4" />}
     </span>
+  )
+}
+
+const RECENT_LABELS = { shows: 'Show', artists: 'Artist', venues: 'Venue' } as const
+
+/** What the member opened last (FT-0336): up to five shows, artists and venues, kept on this device for this account. */
+function RecentList({ onResultClick }: { onResultClick?: (event: React.MouseEvent<HTMLAnchorElement>, href: string) => void }) {
+  const { items, clear } = useRecentlyViewed()
+  if (items.length === 0) return null
+  return (
+    <section aria-labelledby="search-recent">
+      <div className="flex items-center justify-between gap-2 px-2 pb-1">
+        <h3 id="search-recent" className="text-xs font-semibold text-muted-foreground">Recently viewed</h3>
+        <Button type="button" variant="link" className="text-xs" onClick={clear}>Clear<span className="sr-only"> recently viewed</span></Button>
+      </div>
+      <ul>
+        {items.map((item) => (
+          <li key={`${item.type}-${item.id}`}>
+            <Link
+              href={item.href}
+              prefetch={false}
+              data-search-result=""
+              onClick={(event) => onResultClick?.(event, item.href)}
+              className="flex min-h-[var(--control-height)] items-center gap-3 rounded-control px-2 py-1.5 hover:bg-accent"
+            >
+              <Thumbnail type={item.type} result={item} />
+              <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                <span className="block text-sm font-medium">{item.name}</span>
+                <span className="block text-xs text-muted-foreground">{RECENT_LABELS[item.type]}{item.context && item.context !== RECENT_LABELS[item.type] ? ` · ${item.context}` : ''}</span>
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }
 
@@ -115,9 +151,12 @@ export function SearchPanel({ load = fetchGroups, onResultClick }: {
       </p>
       <DialogBody aria-busy={ready && !current} className="py-1">
         {!ready ? (
-          <p className="px-2 py-3 text-sm text-muted-foreground">
-            Type at least {SEARCH_MIN} characters to find shows, artists, venues, groups and members.
-          </p>
+          <>
+            {!query && <RecentList onResultClick={onResultClick} />}
+            <p className="px-2 py-3 text-sm text-muted-foreground">
+              Type at least {SEARCH_MIN} characters to find shows, artists, venues, groups and members.
+            </p>
+          </>
         ) : current && current.groups === null ? (
           <ErrorState title="Search didn’t work" description="Check your connection and try again." onRetry={() => setAttempt((value) => value + 1)} />
         ) : current?.groups?.length === 0 ? (
