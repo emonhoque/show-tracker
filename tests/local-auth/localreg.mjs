@@ -295,7 +295,10 @@ const ROUTINES = {
     'public.recycle_shows(uuid[], text)', 'public.restore_recycled_shows(uuid[])', 'public.purge_recycled_shows(uuid[])',
     'public.admin_recycled_shows(jsonb)', 'public.admin_show_recycle_preview(uuid[])', 'private.show_is_recycled(uuid)',
     // V2.1 Task 7 (FT-0138): manual artist consolidation. SECURITY DEFINER; both require an administrator inside.
-    'public.admin_artist_merge_preview(uuid, uuid)', 'public.admin_merge_artists(uuid, uuid, text, jsonb)'],
+    'public.admin_artist_merge_preview(uuid, uuid)', 'public.admin_merge_artists(uuid, uuid, text, jsonb)',
+    // MIG-085: the recycling bin as one array, which the restrictive row-level policies read once per query (members only, like
+    // show_is_recycled beside it). MIG-086: Recap's year list, SECURITY INVOKER, so the shows policies decide what it sees.
+    'private.recycled_show_ids()', 'public.started_show_years(timestamp with time zone)'],
   service_role: [
     // FT-0053: the calendar feed route's one function: a stored credential digest in, that member's Going shows (restricted fields) out, null for any other digest.
     'public.calendar_feed_events(text)',
