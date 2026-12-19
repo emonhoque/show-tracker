@@ -15,7 +15,7 @@ import { useToast } from '@/components/ui/toast'
 import { hasShowStarted } from '@/lib/attendance'
 import { unnamedCountLabel, type AttendeeNames } from '@/lib/attendee-names'
 import { createArtwork } from '@/lib/artwork/create'
-import { copyText } from '@/lib/artwork/details'
+import { useCopy } from '@/lib/hooks/use-copy'
 import { formatShowAsText } from '@/lib/show-share'
 import { ARTWORK_FORMATS, DEFAULT_ARTWORK_FORMAT, type ArtworkFormatId } from '@/lib/artwork/formats'
 import { artworkFileName, artworkInput, type ArtworkSource } from '@/lib/artwork/input'
@@ -60,6 +60,7 @@ type Made = { blob: Blob; url: string; flyerFailed: boolean }
 
 function ShowArtworkPreview({ show, shareable, onDone }: { show: ArtworkSource; shareable: boolean; onDone: () => void }) {
   const { showToast } = useToast()
+  const copy = useCopy()
   // Who is going or went is off until the member switches it on; the names then come from the server, which has already
   // left out every member who opted out (FT-0305).
   const [includeNames, setIncludeNames] = useState(false)
@@ -122,10 +123,7 @@ function ShowArtworkPreview({ show, shareable, onDone }: { show: ArtworkSource; 
 
   const copyDetails = async () => {
     // The same text as Copy info in the show's menu: one function writes both.
-    const copied = await copyText(formatShowAsText(show, window.location.origin))
-    showToast(copied
-      ? { title: 'Show info copied', description: 'The show info is on your clipboard.', type: 'success', duration: 3000 }
-      : { title: 'Could not copy', description: 'Your browser did not allow copying. Try again, or use the image.', type: 'error', duration: 4000 })
+    await copy(formatShowAsText(show, window.location.origin), 'Show info')
   }
 
   const deliver = async () => {

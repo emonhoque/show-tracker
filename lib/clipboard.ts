@@ -1,5 +1,5 @@
-// The clipboard helper behind "Copy info" in the share window (FT-0207). The text itself is `formatShowAsText` in
-// lib/show-share.ts, the same words the show's actions menu copies, so the two never drift apart.
+// The one clipboard helper (FT-0207, FT-0334). The texts members copy are built in pure modules (formatShowAsText in
+// lib/show-share.ts, lib/copy-text.ts); the feedback after a copy is one place too: lib/hooks/use-copy.ts.
 
 /**
  * Puts text on the clipboard. The asynchronous clipboard needs a secure page and a permitted request; where it is missing

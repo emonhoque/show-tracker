@@ -1,11 +1,12 @@
 'use client'
 
-import { useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { ListChecks, Plus, TicketCheck, X } from 'lucide-react'
 import { Button, IconButton } from '@/components/ui/button'
 import { CheckboxField } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { ProgressBar } from '@/components/ui/progress'
+import { fireConfetti } from '@/lib/confetti'
 import { READ_ONLY_MESSAGE } from '@/lib/offline/mode'
 import {
   CHECKLIST_CUSTOM_MAX, CHECKLIST_LABEL_MAX, checklistLines, checklistProgress, type ChecklistBuiltin, type ChecklistRow,
@@ -36,6 +37,14 @@ export function ReadinessChecklist({ target, rows, tickets, onChanged, headingId
   const lines = checklistLines(rows, tickets)
   const progress = checklistProgress(lines)
   const customCount = rows.filter((row) => row.builtin === null).length
+  const panel = useRef<HTMLDivElement>(null)
+  // The checklist is complete as the page last drew it. Read after a tick is saved, never during the first render: opening or
+  // reloading an already complete checklist therefore never celebrates (FT-0322).
+  const complete = useRef(false)
+  useEffect(() => { complete.current = progress.total > 0 && progress.done === progress.total }, [progress.done, progress.total])
+  const celebrateWhenComplete = async (saved: Promise<boolean>, ticked: boolean) => {
+    if (await saved && ticked && complete.current) fireConfetti(panel.current)
+  }
 
   /**
    * Sends one change. A tick (`revert` given) shows at once and is put back if the save fails; adding and removing wait for
@@ -70,12 +79,12 @@ export function ReadinessChecklist({ target, rows, tickets, onChanged, headingId
       ? current.map((row) => (row === existing ? { ...row, done } : row))
       : [...current, { id: `local-${builtin}`, builtin, label: null, done, created_at: new Date().toISOString() }]
   }
-  const tickBuiltin = (builtin: ChecklistBuiltin, done: boolean) => send(`builtin:${builtin}`,
-    () => fetch('/api/companion/checklist', json('POST', { target, builtin, done })), setBuiltin(builtin, done), setBuiltin(builtin, !done))
+  const tickBuiltin = (builtin: ChecklistBuiltin, done: boolean) => celebrateWhenComplete(send(`builtin:${builtin}`,
+    () => fetch('/api/companion/checklist', json('POST', { target, builtin, done })), setBuiltin(builtin, done), setBuiltin(builtin, !done)), done)
 
   const setCustom = (id: string, done: boolean) => (current: ChecklistRow[]) => current.map((row) => (row.id === id ? { ...row, done } : row))
-  const tickCustom = (id: string, done: boolean) => send(`custom:${id}`,
-    () => fetch('/api/companion/checklist', json('PATCH', { id, done })), setCustom(id, done), setCustom(id, !done))
+  const tickCustom = (id: string, done: boolean) => celebrateWhenComplete(send(`custom:${id}`,
+    () => fetch('/api/companion/checklist', json('PATCH', { id, done })), setCustom(id, done), setCustom(id, !done)), done)
 
   const remove = (id: string) => send(`custom:${id}`,
     () => fetch(`/api/companion/checklist?id=${encodeURIComponent(id)}`, { method: 'DELETE' }),
@@ -91,7 +100,7 @@ export function ReadinessChecklist({ target, rows, tickets, onChanged, headingId
   }
 
   return (
-    <div className="grid gap-3">
+    <div ref={panel} className="grid gap-3">
       <div className="grid gap-1.5">
         <p className="text-sm text-muted-foreground" aria-live="polite">{progress.done} of {progress.total} ready</p>
         <ProgressBar value={progress.done} max={progress.total} decorative size="sm" />

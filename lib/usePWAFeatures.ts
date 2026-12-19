@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 interface PullToRefreshState {
   isPulling: boolean
@@ -38,7 +38,7 @@ function insideOwnVerticalScroller(target: EventTarget | null) {
 }
 
 /**
- * Installed-app behaviour: a pull-to-refresh gesture and a scroll-to-top button.
+ * Installed-app behaviour: a pull-to-refresh gesture. (Back to top is the shell's own control for every browser: components/BackToTop.tsx.)
  *
  * The gesture is listened for on `document`, because the page content (not an overlay) receives the touches, and the
  * touchmove listener is non-passive so a pull from the very top can suppress the browser's own overscroll.
@@ -191,9 +191,5 @@ export function usePWAFeatures(onRefresh?: () => void) {
     }
   }, [isPWA])
 
-  const scrollToTop = useCallback(() => {
-    window.scrollTo({ top: 0, behavior: 'smooth' })
-  }, [])
-
-  return { isPWA, pullToRefreshState, scrollToTop }
+  return { isPWA, pullToRefreshState }
 }

@@ -3,6 +3,9 @@
 
 type Place = { name: string; address?: string | null; city?: string | null }
 
+/** A venue as one line to paste into a message or a maps app: name, street address and city, each once. */
+export const placeText = (venue: Place): string => placeQuery(venue)
+
 const placeQuery = (venue: Place) => [venue.name, venue.address, venue.city]
   .map((part) => (part ?? '').replace(/\s+/g, ' ').trim())
   .filter((part, index, all) => part.length > 0 && all.indexOf(part) === index)

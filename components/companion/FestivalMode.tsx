@@ -19,6 +19,8 @@ import { ArrivalCall, ArrivalToggle } from '@/components/companion/ArrivalContro
 import { GettingThere } from '@/components/companion/GettingThere'
 import { LiveBoard } from '@/components/companion/LiveBoard'
 import { useArrival } from '@/components/companion/useArrival'
+import { CopySchedule } from '@/components/companion/CopySchedule'
+import { formatPlanText, formatScheduleText } from '@/lib/companion/copy'
 import { CompanionBoard, CompanionHero } from '@/components/companion/CompanionHero'
 import { DayOfDetailsDialog } from '@/components/companion/DayOfDetailsDialog'
 import { ReadinessChecklist } from '@/components/companion/ReadinessChecklist'
@@ -292,7 +294,15 @@ export function FestivalMode({ seriesId, saved, initialDay = null }: {
       <section className="show-detail-section companion-area-schedule" aria-labelledby="festival-schedule-title">
         <div className="show-detail-section-head">
           <h2 id="festival-schedule-title" className="text-base font-bold">Schedule · {dayLabel(show.date_time)}{doors ? ` · Gates ${clockOf(doors.starts_at)}` : ''}</h2>
-          {!live && editTimes}
+          <div className="flex flex-wrap items-center gap-2">
+            {day.schedule.length > 0 && (
+              <CopySchedule choices={[
+                { label: 'Copy times', what: 'Set times', text: formatScheduleText({ title: data.festival.name, start: show.date_time, items: day.schedule }) },
+                { label: 'My plan', what: 'Plan', text: formatPlanText({ festival: data.festival.name, days: data.days.map((festivalDay) => ({ start: festivalDay.show.date_time, items: festivalDay.schedule })), picks: mine }) },
+              ]} />
+            )}
+            {!live && editTimes}
+          </div>
         </div>
         {day.schedule.length > 0 ? (
           <>
