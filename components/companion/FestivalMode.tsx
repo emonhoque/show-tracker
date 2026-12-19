@@ -22,6 +22,7 @@ import { useArrival } from '@/components/companion/useArrival'
 import { CompanionBoard, CompanionHero } from '@/components/companion/CompanionHero'
 import { DayOfDetailsDialog } from '@/components/companion/DayOfDetailsDialog'
 import { ReadinessChecklist } from '@/components/companion/ReadinessChecklist'
+import { AlsoOn } from '@/components/companion/AlsoOn'
 import { ScheduleEditorDialog } from '@/components/companion/ScheduleEditorDialog'
 import { FestivalSchedule } from '@/components/companion/FestivalSchedule'
 import { TicketStrip } from '@/components/companion/TicketStrip'
@@ -321,6 +322,7 @@ export function FestivalMode({ seriesId, saved, initialDay = null }: {
 
     content = (
       <>
+        <AlsoOn />
         <CompanionHero
           poster={show.poster_url ?? data.festival.artwork_url} posterKind={show.poster_url ? 'show' : 'group'}
           title={data.festival.name} venue={`${show.venue}${show.city ? ` · ${show.city}` : ''}`}
@@ -381,7 +383,7 @@ export function FestivalMode({ seriesId, saved, initialDay = null }: {
 
         {!readOnly && editing?.kind === 'schedule' && (
           <ScheduleEditorDialog open onOpenChange={(open) => { if (!open) setEditing(null) }}
-            showId={editing.day.show.id} showTitle={editing.day.show.title} showStart={editing.day.show.date_time} lineup={editing.lineup} items={editing.day.schedule} onSaved={reload} />
+            showId={editing.day.show.id} showTitle={editing.day.show.title} showStart={editing.day.show.date_time} lineup={editing.lineup} items={editing.day.schedule} festival onSaved={reload} />
         )}
         {isAdmin && !readOnly && editing?.kind === 'details' && (
           <DayOfDetailsDialog open onOpenChange={(open) => { if (!open) setEditing(null) }}

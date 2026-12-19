@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { ArrowRightLeft, Check, Plus, TriangleAlert } from 'lucide-react'
 import { Avatar } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
@@ -8,7 +8,8 @@ import { Button } from '@/components/ui/button'
 import { ChipGroup, FilterChip } from '@/components/ui/chip'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { ArtistArt } from '@/components/companion/ArtistArt'
-import { layoutGrid, type GridCell } from '@/lib/companion/grid'
+import { layoutGrid, layoutTallGrid, PX_PER_MINUTE } from '@/lib/companion/grid'
+import { useMediaQuery } from '@/lib/hooks/browser-state'
 import { artworkOf, showsTimelineNow } from '@/lib/companion/live'
 import { plannerText, type SchedulePlanning } from '@/lib/companion/planning'
 import { clockOf, nowAndNext, overlapsOf, sortSchedule, stageChanges, stagesOf, type ScheduleItem } from '@/lib/companion/schedule'
@@ -25,6 +26,10 @@ import type { ShowArtist } from '@/lib/types'
 type View = 'grid' | 'day'
 type Filter = 'all' | 'mine' | `stage:${string}`
 const NO_STAGE = 'Schedule'
+// The wide grid's time scale stretches to the page within these limits (pixels per minute); GRID_CHROME is the lane label and borders.
+const FIT_MIN = 1.8
+const FIT_MAX = 3.6
+const GRID_CHROME = 110
 
 export function FestivalSchedule({ items, now, live, showStart, lineup, planning, labelledBy }: {
   items: readonly ScheduleItem[]
@@ -54,11 +59,29 @@ export function FestivalSchedule({ items, now, live, showStart, lineup, planning
       : items.filter((item) => item.stage === filter.slice('stage:'.length))
   const lanes: Array<string | null> = stages.length ? stages : [null]
   const visibleLanes = filter.startsWith('stage:') ? lanes.filter((lane) => lane === filter.slice('stage:'.length)) : lanes
-  const grid = layoutGrid(shown, visibleLanes)
+  // A wide screen keeps time running left to right with a row per stage; a phone turns it, time down the page and a column per stage.
+  const wide = useMediaQuery('(min-width: 1024px)')
+  const [gridWidth, setGridWidth] = useState(0)
+  const watchGrid = useCallback((node: HTMLDivElement | null) => {
+    if (!node) return
+    setGridWidth(node.clientWidth)
+    const observer = new ResizeObserver(() => setGridWidth(node.clientWidth))
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [])
+  // On a wide screen the time axis stretches to the width it is given (a normal day fills the page), within limits; a very long
+  // day keeps its minimum scale and scrolls sideways instead of squeezing the sets.
+  const natural = wide ? layoutGrid(shown, visibleLanes) : null
+  const minutes = natural ? natural.width / PX_PER_MINUTE : 0
+  const fitted = minutes > 0 && gridWidth > 0 ? Math.min(FIT_MAX, Math.max(FIT_MIN, (gridWidth - GRID_CHROME) / minutes)) : PX_PER_MINUTE
+  const grid = natural ? layoutGrid(shown, visibleLanes, fitted) : null
+  const tall = wide ? null : layoutTallGrid(shown, visibleLanes)
   const clashNames = [...overlaps.entries()].flatMap(([id, others]) => others.map((other) => [id, other] as const))
     .filter(([a, b]) => a < b)
     .map(([a, b]) => `${labelOf.get(a)} and ${labelOf.get(b)}`)
-  const nowX = live && showsTimelineNow(items, showStart, now) ? grid.at(now.getTime()) : null
+  const clockOn = live && showsTimelineNow(items, showStart, now)
+  const nowX = clockOn && grid ? grid.at(now.getTime()) : null
+  const nowY = clockOn && tall ? tall.at(now.getTime()) : null
 
   return (
     <div className="companion-festival">
@@ -80,36 +103,68 @@ export function FestivalSchedule({ items, now, live, showStart, lineup, planning
             {filter === 'mine' ? 'Nothing planned for this day yet. Choose the sets you want to see.' : 'Nothing on this stage.'}
           </p>
         ) : (
-          <div className="companion-grid-scroll" role="region" aria-label="Stage grid, scrolls sideways" tabIndex={0}>
-            <div className="companion-grid" style={{ ['--grid-width' as string]: `${grid.width}px` }}>
-              <div className="companion-grid-axis">
-                <span className="companion-grid-corner" />
-                <div className="companion-grid-hours" aria-hidden="true">
-                  {grid.hours.map((hour) => (
-                    <span key={hour} style={{ left: grid.at(hour) ?? 0 }}>{clockOf(new Date(hour).toISOString()).replace(':00', '')}</span>
-                  ))}
-                  {nowX !== null && <span className="companion-grid-now-tag" style={{ left: nowX }}>{clockOf(now.toISOString())}</span>}
+          wide && grid ? (
+            <div ref={watchGrid} className="companion-grid-scroll" role="region" aria-label="Stage grid, scrolls sideways" tabIndex={0}>
+              <div className="companion-grid" style={{ ['--grid-width' as string]: `${grid.width}px` }}>
+                <div className="companion-grid-axis">
+                  <span className="companion-grid-corner" />
+                  <div className="companion-grid-hours" aria-hidden="true">
+                    {grid.hours.map((hour) => (
+                      <span key={hour} style={{ left: grid.at(hour) ?? 0 }}>{clockOf(new Date(hour).toISOString()).replace(':00', '')}</span>
+                    ))}
+                    {nowX !== null && <span className="companion-grid-now-tag" style={{ left: nowX }}>{clockOf(now.toISOString())}</span>}
+                  </div>
                 </div>
+                {grid.lanes.map((lane) => (
+                  <div key={lane.stage ?? NO_STAGE} className="companion-lane" role="group" aria-label={lane.stage ?? NO_STAGE}>
+                    <div className="companion-lane-label">
+                      <b>{lane.stage ?? NO_STAGE}</b>
+                      <span>{lane.cells.length} {lane.cells.length === 1 ? 'set' : 'sets'}</span>
+                    </div>
+                    <ol className="companion-lane-track" style={{ ['--rows' as string]: lane.rows }}>
+                      {lane.cells.map((cell) => (
+                        <li key={cell.item.id} style={{ left: cell.left, width: cell.width, top: `calc(${cell.row} * var(--row-height) + 6px)` }} className="companion-cell">
+                          <Tile cell={cell} lineup={lineup} isNow={currentIds.has(cell.item.id)} isNext={nextIds.has(cell.item.id)} planning={planning}
+                            clash={overlaps.get(cell.item.id)?.map((id) => labelOf.get(id)).filter(Boolean).join(', ') ?? null} />
+                        </li>
+                      ))}
+                    </ol>
+                  </div>
+                ))}
+                {nowX !== null && <div className="companion-grid-now" style={{ left: `calc(var(--lane-label) + ${nowX}px)` }} aria-hidden="true" />}
               </div>
-              {grid.lanes.map((lane) => (
-                <div key={lane.stage ?? NO_STAGE} className="companion-lane" role="group" aria-label={lane.stage ?? NO_STAGE}>
-                  <div className="companion-lane-label">
+            </div>
+          ) : tall ? (
+            <div className="companion-grid-scroll" role="region" aria-label="Stage grid, scrolls sideways" tabIndex={0}>
+              <div className="companion-tall-grid" style={{ gridTemplateColumns: `var(--hours-col) ${tall.lanes.map((lane) => `minmax(${lane.columns * 128}px, ${lane.columns}fr)`).join(' ')}` }}>
+                <span className="companion-tall-grid-corner" />
+                {tall.lanes.map((lane) => (
+                  <div key={`head-${lane.stage ?? NO_STAGE}`} className="companion-tall-lane-label" aria-hidden="true">
                     <b>{lane.stage ?? NO_STAGE}</b>
                     <span>{lane.cells.length} {lane.cells.length === 1 ? 'set' : 'sets'}</span>
                   </div>
-                  <ol className="companion-lane-track" style={{ ['--rows' as string]: lane.rows }}>
+                ))}
+                <div className="companion-tall-grid-hours" aria-hidden="true" style={{ height: tall.height }}>
+                  {/* An hour label that would sit under the now tag is left out: the tag says the time. */}
+                  {tall.hours.filter((hour) => nowY === null || Math.abs((tall.at(hour) ?? 0) - nowY) >= 24).map((hour) => (
+                    <span key={hour} style={{ top: tall.at(hour) ?? 0 }}>{clockOf(new Date(hour).toISOString()).replace(':00', '')}</span>
+                  ))}
+                  {nowY !== null && <span className="companion-tall-grid-now-tag" style={{ top: nowY }}>{clockOf(now.toISOString())}</span>}
+                </div>
+                {tall.lanes.map((lane) => (
+                  <ol key={lane.stage ?? NO_STAGE} className="companion-tall-lane-track" aria-label={lane.stage ?? NO_STAGE} style={{ height: tall.height }}>
                     {lane.cells.map((cell) => (
-                      <li key={cell.item.id} style={{ left: cell.left, width: cell.width, top: `calc(${cell.row} * var(--row-height) + 6px)` }} className="companion-cell">
+                      <li key={cell.item.id} style={{ top: cell.top, height: cell.height, left: `${(cell.column / lane.columns) * 100}%`, width: `${100 / lane.columns}%` }} className="companion-tall-cell">
                         <Tile cell={cell} lineup={lineup} isNow={currentIds.has(cell.item.id)} isNext={nextIds.has(cell.item.id)} planning={planning}
                           clash={overlaps.get(cell.item.id)?.map((id) => labelOf.get(id)).filter(Boolean).join(', ') ?? null} />
                       </li>
                     ))}
                   </ol>
-                </div>
-              ))}
-              {nowX !== null && <div className="companion-grid-now" style={{ left: `calc(var(--lane-label) + ${nowX}px)` }} aria-hidden="true" />}
+                ))}
+                {nowY !== null && <div className="companion-tall-grid-now" style={{ top: `calc(var(--head) + ${nowY}px)` }} aria-hidden="true" />}
+              </div>
             </div>
-          </div>
+          ) : null
         )
       ) : (
         <MyDay planned={planned} lineup={lineup} overlaps={overlaps} labelOf={labelOf} planning={planning} currentIds={currentIds} nextIds={nextIds} onOpenGrid={() => setView('grid')} labelledBy={labelledBy} />
@@ -126,7 +181,7 @@ export function FestivalSchedule({ items, now, live, showStart, lineup, planning
   )
 }
 
-function Tile({ cell, lineup, isNow, isNext, planning, clash }: { cell: GridCell; lineup?: readonly ShowArtist[]; isNow: boolean; isNext: boolean; planning: SchedulePlanning; clash: string | null }) {
+function Tile({ cell, lineup, isNow, isNext, planning, clash }: { cell: { item: ScheduleItem }; lineup?: readonly ShowArtist[]; isNow: boolean; isNext: boolean; planning: SchedulePlanning; clash: string | null }) {
   const { item } = cell
   const from = clockOf(item.starts_at)
   const until = item.ends_at ? clockOf(item.ends_at) : null

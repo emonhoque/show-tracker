@@ -19,6 +19,7 @@ import { useArrival } from '@/components/companion/useArrival'
 import { CompanionBoard, CompanionHero } from '@/components/companion/CompanionHero'
 import { DayOfDetailsDialog } from '@/components/companion/DayOfDetailsDialog'
 import { ReadinessChecklist } from '@/components/companion/ReadinessChecklist'
+import { AlsoOn } from '@/components/companion/AlsoOn'
 import { ScheduleEditorDialog } from '@/components/companion/ScheduleEditorDialog'
 import { ScheduleRail } from '@/components/companion/ScheduleRail'
 import { TicketStrip } from '@/components/companion/TicketStrip'
@@ -212,6 +213,7 @@ export function ConcertDay({ showId, saved }: {
 
     content = (
       <>
+        <AlsoOn />
         <CompanionHero
           poster={show.poster_url} title={show.title} venue={`${show.venue}${show.city ? ` · ${show.city}` : ''}`}
           when={[today, ...(doors ? [`Doors ${clockOf(doors.starts_at)}`] : []), `Show ${clockOf(show.date_time)}`]}
