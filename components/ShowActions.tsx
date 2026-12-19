@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { ArrowRight, Copy, Edit, Ellipsis, ExternalLink, Link2, ListMusic, ShoppingBag, Ticket, Trash2, Unlink } from 'lucide-react'
+import { ArrowRight, Copy, Edit, Ellipsis, ExternalLink, FileJson, Link2, ListMusic, ShoppingBag, Ticket, Trash2, Unlink } from 'lucide-react'
 import { ActionButton } from '@/components/ui/button'
 import * as DropdownMenu from '@/components/ui/dropdown-menu'
 import { AppleMusicIcon } from '@/components/AppleMusicIcon'
@@ -79,6 +79,11 @@ export function ShowActionsMenu({
         )}
         {onRemoveFromSeries && (
           <DropdownMenu.DropdownMenuItem onSelect={() => onRemoveFromSeries(show)}><Unlink />Remove from group</DropdownMenu.DropdownMenuItem>
+        )}
+        {isAdmin && (
+          <DropdownMenu.DropdownMenuItem asChild>
+            <a href={`/api/shows/${show.id}/export`} download><FileJson />Export JSON</a>
+          </DropdownMenu.DropdownMenuItem>
         )}
         {isAdmin && onDelete && (
           <>
