@@ -168,7 +168,9 @@ export async function GET(request: NextRequest) {
     }
 
     const { searchParams } = new URL(request.url)
-    const pagination = parsePagination(searchParams, { defaultLimit: 50, maxLimit: 100 })
+    // The Music page reads the whole window (lib/release-catalog.ts): a large page keeps that to one or two requests, each of which
+    // builds and counts the feed once.
+    const pagination = parsePagination(searchParams, { defaultLimit: 50, maxLimit: 500 })
     if (!pagination.success) {
       return NextResponse.json({ error: pagination.error }, { status: 400 })
     }
