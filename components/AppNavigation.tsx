@@ -8,6 +8,7 @@ import { OpenCompanions } from '@/components/companion/AlsoOn'
 import { isCompanionPath, useCompanionNavState, type CompanionEntry } from '@/components/companion/useCompanionNav'
 import { LaunchLanding } from '@/components/companion/LaunchLanding'
 import { BrandMark } from '@/components/BrandMark'
+import { useTabSlide, type ActiveTab } from '@/components/useTabSlide'
 import { GlobalSearchButton, GlobalSearchProvider } from '@/components/GlobalSearch'
 import type { AccountIdentity } from '@/lib/auth/account'
 import type { CompanionNavEvent } from '@/lib/companion/navigation'
@@ -35,6 +36,18 @@ export function destinationsWith(entry: CompanionEntry | null): readonly Destina
   return [...destinations.slice(0, 2), { href: entry.href, label: entry.label, icon: companionIcons[entry.kind], companion: true }, ...destinations.slice(2)]
 }
 
+/** The bar's active tab, or -1 on a page that belongs to none of them (a group, the admin area). */
+function activeIndex(pathname: string, entry: CompanionEntry | null) {
+  return destinationsWith(entry).findIndex((destination) => activeState(pathname, destination, entry !== null).isActive)
+}
+
+function activeTab(pathname: string, entry: CompanionEntry | null): ActiveTab | null {
+  const index = activeIndex(pathname, entry)
+  if (index < 0) return null
+  const destination = destinationsWith(entry)[index]
+  return { key: destination.companion ? 'companion' : destination.href, index }
+}
+
 function activeState(pathname: string, destination: Destination, hasEntry: boolean) {
   const onCompanion = hasEntry && isCompanionPath(pathname)
   if (destination.companion) return { isCurrent: pathname === destination.href, isActive: onCompanion }
@@ -53,6 +66,7 @@ export function AppNavigation({ member, companion = [], renderedAt = 0, copyrigh
 }) {
   const pathname = usePathname()
   const { entry, open } = useCompanionNavState(companion, renderedAt, member !== null)
+  const content = useTabSlide<HTMLDivElement>(activeTab(pathname, entry))
   if (pathname === '/auth' || pathname.startsWith('/auth/')) return children
   if (isUiKitPath(pathname)) return children
   // The privacy policy and terms of service are public pages with their own frame (app/(legal)/layout.tsx).
@@ -70,7 +84,7 @@ export function AppNavigation({ member, companion = [], renderedAt = 0, copyrigh
         </a>
         <LaunchLanding events={companion} signedIn={member !== null} />
         <GlobalHeader pathname={pathname} member={member} entry={entry} />
-        <div className="min-w-0 flex-1"><OpenCompanions.Provider value={open}>{children}</OpenCompanions.Provider></div>
+        <div ref={content} className="min-w-0 flex-1"><OpenCompanions.Provider value={open}>{children}</OpenCompanions.Provider></div>
         <footer className="shrink-0 border-t border-border px-4 py-3 text-center text-xs/4 text-muted-foreground">
           <p className="font-semibold">Show Tracker</p>
           {DEMO_UI ? (
@@ -147,13 +161,30 @@ function GlobalHeader({ pathname, member, entry = null }: { pathname: string; me
 }
 
 function MobileNavigation({ pathname, entry = null }: { pathname: string; entry?: CompanionEntry | null }) {
+  const items = destinationsWith(entry)
+  const current = activeIndex(pathname, entry)
+  // The companion entry marks itself with its raised circle, so the indicator only fades out when it arrives there.
+  const showIndicator = current >= 0 && !items[current].companion
   return (
     <nav
       aria-label="Primary"
       data-slot="app-navigation"
       className="fixed inset-x-0 bottom-0 z-40 flex border-t bg-card pb-[env(safe-area-inset-bottom,0px)] pl-[env(safe-area-inset-left,0px)] pr-[env(safe-area-inset-right,0px)] lg:hidden"
     >
-      {destinationsWith(entry).map((destination) => {
+      {/* One indicator for the whole bar: it glides to the active tab, straight across any tabs in between (Home to Profile),
+          instead of each tab switching its own mark on and off. Reduced motion moves it at once. */}
+      <span aria-hidden="true" data-nav-indicator className="pointer-events-none absolute left-[env(safe-area-inset-left,0px)] right-[env(safe-area-inset-right,0px)] top-0 h-[3px]">
+        <span
+          className={cn(
+            'block h-full transition-[transform,opacity] duration-[420ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none',
+            showIndicator ? 'opacity-100' : 'opacity-0',
+          )}
+          style={{ width: `${100 / items.length}%`, transform: `translateX(${Math.max(current, 0) * 100}%)` }}
+        >
+          <span className="mx-auto block h-full w-9 rounded-b-full bg-primary-fill" />
+        </span>
+      </span>
+      {items.map((destination) => {
         const { href, label, icon: Icon } = destination
         const { isCurrent, isActive } = activeState(pathname, destination, entry !== null)
         return (
@@ -162,7 +193,7 @@ function MobileNavigation({ pathname, entry = null }: { pathname: string; entry?
             href={href}
             aria-current={isCurrent ? 'page' : isActive ? 'location' : undefined}
             className={cn(
-              'focus-inset flex min-h-[52px] min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-1 text-[0.6875rem] leading-[1.15]',
+              'focus-inset flex min-h-[52px] min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-1 text-[0.6875rem] leading-[1.15] transition-colors duration-200 motion-reduce:transition-none',
               isActive ? 'font-extrabold text-primary' : 'font-medium text-text-subtle hover:text-foreground',
             )}
           >
@@ -185,7 +216,14 @@ function MobileNavigation({ pathname, entry = null }: { pathname: string; entry?
                 <Icon className="size-full" strokeWidth={isActive ? 2 : 1.6} />
               </span>
             ) : (
-              <Icon aria-hidden="true" className="size-5 shrink-0" strokeWidth={isActive ? 2.4 : 1.6} />
+              <Icon
+                aria-hidden="true"
+                className={cn(
+                  'size-5 shrink-0 transition-transform duration-300 ease-[cubic-bezier(0.34,1.4,0.64,1)] motion-reduce:transition-none',
+                  isActive ? 'scale-110' : 'scale-100',
+                )}
+                strokeWidth={isActive ? 2.4 : 1.6}
+              />
             )}
             {label}
           </Link>
