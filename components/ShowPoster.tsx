@@ -2,8 +2,8 @@
 
 import { useState, type CSSProperties } from 'react'
 import Image from 'next/image'
-import { Music2, X } from 'lucide-react'
-import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
+import { Music2 } from 'lucide-react'
+import { PosterViewer } from '@/components/PosterViewer'
 
 interface PosterProps {
   src?: string | null
@@ -18,6 +18,7 @@ export function ShowPoster(props: PosterProps) {
 function PosterArtwork({ src, title }: PosterProps) {
   const [ratio, setRatio] = useState(0.75)
   const [failed, setFailed] = useState(false)
+  const [open, setOpen] = useState(false)
   const style = { '--show-poster-ratio': ratio } as CSSProperties
 
   if (!src || failed) {
@@ -29,9 +30,8 @@ function PosterArtwork({ src, title }: PosterProps) {
   }
 
   return (
-    <Dialog>
-      <DialogTrigger asChild>
-        <button type="button" className="show-poster" style={style} aria-label={'View full-size poster for ' + title}>
+    <>
+      <button type="button" className="show-poster" style={style} aria-label={'View full-size poster for ' + title} aria-haspopup="dialog" onClick={() => setOpen(true)}>
           <Image
             src={src}
             alt=""
@@ -44,17 +44,8 @@ function PosterArtwork({ src, title }: PosterProps) {
             }}
             onError={() => setFailed(true)}
           />
-        </button>
-      </DialogTrigger>
-      <DialogContent className="show-poster-dialog" style={style} showCloseButton={false} aria-describedby={undefined}>
-        <DialogTitle className="sr-only">{title} poster</DialogTitle>
-        <div className="show-poster-full">
-          <Image src={src} alt={title + ' poster'} fill sizes="(max-width: 620px) 90vw, 560px" className="object-contain" />
-        </div>
-        <DialogClose className="show-poster-close" aria-label="Close full-size poster">
-          <X aria-hidden="true" className="size-4" />
-        </DialogClose>
-      </DialogContent>
-    </Dialog>
+      </button>
+      <PosterViewer open={open} onOpenChange={setOpen} src={src} title={title} />
+    </>
   )
 }
