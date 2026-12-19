@@ -2,13 +2,15 @@
 
 import { Fragment, useId, useState } from 'react'
 import Image from 'next/image'
-import { ChevronDown } from 'lucide-react'
+import Link from 'next/link'
+import { ArrowUpRight, ChevronDown } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
   auditActorName, auditFieldRows, auditHeadline, auditImportRows, auditLineupLines, auditTimetableLines, formatAuditClock, recordKey,
   type AuditChange, type AuditEvent, type AuditKind, type AuditValue,
 } from '@/lib/audit'
+import { auditEntityGone, auditEntityLink } from '@/lib/audit-links'
 import './audit.css'
 
 // One audit event: a sentence that opens into before-and-after values. Everything stored is rendered as plain text;
@@ -114,6 +116,9 @@ function Detail({ event, onShowRecord }: { event: AuditEvent; onShowRecord?: (re
       {[...records.entries()].map(([key, changes]) => {
         const first = changes[0]
         const noun = RECORD_NOUN[first.entity_type]
+        // The record's current page, or a plain note when it is gone. Any change of the record may say so: the read marks them all alike.
+        const link = changes.map(auditEntityLink).find(Boolean) ?? null
+        const gone = !link && changes.some(auditEntityGone)
         return (
           <section key={key} className="audit-record">
             {changes.map((change) => (
@@ -125,6 +130,16 @@ function Detail({ event, onShowRecord }: { event: AuditEvent; onShowRecord?: (re
                 {change.entity_type === 'lineup' || change.entity_type === 'timetable' ? <Lineup change={change} /> : <Fields change={change} />}
               </Fragment>
             ))}
+            {(link || gone) && (
+              <div className="audit-record-links">
+                {link && (
+                  <Button asChild variant="link" className="audit-history justify-self-start px-0">
+                    <Link href={link.href}>{link.label}<ArrowUpRight aria-hidden="true" /></Link>
+                  </Button>
+                )}
+                {gone && <p className="audit-gone">This {noun} is no longer available. What changed stays in this log.</p>}
+              </div>
+            )}
             {onShowRecord && first.entity_type !== 'badge_backfill' && first.entity_type !== 'show_import' && (
               <Button variant="link" className="audit-history justify-self-start px-0" onClick={() => onShowRecord({ id: first.entity_id, label: first.entity_label })}>
                 All changes to this {noun}
