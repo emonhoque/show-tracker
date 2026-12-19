@@ -13,6 +13,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
 import { badgePermissionChecks } from './features/badge-permissions.mjs'
+import { withRecapYears } from '../helpers/database/recap-years.mjs'
 import { identityDiagnosticChecks } from './features/identity-diagnostics.mjs'
 import { attendanceDatabaseChecks, attendanceUpgradeChecks } from './features/attendance-database.mjs'
 import { attendanceApplicationChecks } from './features/attendance-application.mjs'
@@ -2501,7 +2502,7 @@ for (const file of chainFiles.filter((f) => f !== BADGE_READ)) await fresh.exec(
 // before the incremental files (which add them properly) are applied below.
 await fresh.exec('alter table public.shows add column recycled_at timestamptz')
 await fresh.exec('alter table public.profiles add column pronouns text')
-await badgePermissionChecks(fresh, readFileSync(join(chain, BADGE_READ), 'utf8'), ok)
+await withRecapYears(fresh, () => badgePermissionChecks(fresh, readFileSync(join(chain, BADGE_READ), 'utf8'), ok))
 await fresh.exec('alter table public.profiles drop column pronouns')
 await fresh.exec('alter table public.shows drop column recycled_at')
 // The one intentional difference between the historical chain and the consolidated baseline (DEC-379, supabase/README.md):
@@ -2534,7 +2535,7 @@ console.log('Artist attendance through the application (MAINT-09)')
 const applied = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
 await applied.exec(STUBS)
 for (const file of files) await applied.exec(readFileSync(join(dir, file), 'utf8'))
-await attendanceApplicationChecks(applied, ok)
+await withRecapYears(applied, () => attendanceApplicationChecks(applied, ok))
 await applied.close()
 
 console.log('Global search (MIG-036)')
@@ -2843,7 +2844,7 @@ const performances = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } 
 await performances.exec(STUBS)
 for (const file of files) await performances.exec(readFileSync(join(dir, file), 'utf8'))
 await performanceChecks(performances, ok)
-await performanceApplicationChecks(performances, ok)
+await withRecapYears(performances, () => performanceApplicationChecks(performances, ok))
 await performances.close()
 console.log('Show recycling bin and bulk removal (FT-0304, FT-0310)')
 const showRecycling = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })

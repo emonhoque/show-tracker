@@ -173,6 +173,8 @@ test('only the attendee lists and the member\'s own control touch the guest tabl
     'supabase/migrations/20261222100000_show_recycling_bin.sql', 'tests/db/features/show-recycling-database.mjs',
     // V2.1 Task 8 replaces private.consolidate_accounts with the latest definition plus the pronouns statement, so it repeats the guest handling.
     'supabase/migrations/20261223100000_profile_pronouns.sql',
+    // MIG-085 (performance pass) rewrites the USING of the guest table's recycled-show policy with the same expression as the other twelve tables.
+    'supabase/migrations/20261226100000_recycled_show_check_once_per_query.sql',
   ])
   const hits = walk(appRoot)
     .filter((file) => /\.(ts|tsx|mjs|sql)$/.test(file) && !file.includes(`${sep}docs${sep}`))
