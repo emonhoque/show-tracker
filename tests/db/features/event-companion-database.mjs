@@ -15,6 +15,9 @@ const GROUP = 'f1712000-0000-4000-8000-000000000001'
 const ENTRY = 'f1713000-0000-4000-8000-000000000001'
 const OTHER_ENTRY = 'f1713000-0000-4000-8000-000000000002'
 const MISSING = 'f1711000-0000-4000-8000-0000000000ff'
+const NIGHT = 'f1711000-0000-4000-8000-0000000000a1' // on now: arrivals are accepted
+const NIGHT_TWO = 'f1711000-0000-4000-8000-0000000000a2' // the next festival day, 20 hours ahead: accepted, and independent
+const OLD_NIGHT = 'f1711000-0000-4000-8000-0000000000a3' // four days ago: refused
 const PEOPLE = [{ id: ADA, email: 'ft171-0@example.test', name: 'Ada Admin' }, { id: BEN, email: 'ft171-1@example.test', name: 'Ben Member' }, { id: CAL, email: 'ft171-2@example.test', name: 'Cal Member' }]
 
 export async function eventCompanionChecks(db, ok) {
@@ -63,7 +66,7 @@ export async function eventCompanionChecks(db, ok) {
   })
   await step('anon has no access to any companion table or function', async () => {
     const failures = []
-    for (const sql of ['select 1 from public.show_schedule_items', 'select 1 from public.show_companion', 'select 1 from public.companion_set_picks', 'select 1 from public.companion_checklist_items',
+    for (const sql of ['select 1 from public.show_schedule_items', 'select 1 from public.show_companion', 'select 1 from public.companion_set_picks', 'select 1 from public.companion_checklist_items', 'select 1 from public.companion_arrivals',
       `select public.save_show_schedule('${SHOW}', '[]'::jsonb, '{}')`, `select public.save_show_companion('${SHOW}', null, false)`]) {
       failures.push(code(await failure(() => as('anon', null, () => q(sql)))))
     }
@@ -220,6 +223,51 @@ export async function eventCompanionChecks(db, ok) {
       || JSON.stringify([code(over), over?.hint, builtin.length, elsewhere.length, code(relabel)])
   })
 
+  // -- Arrivals (Live Mode, MIG-087) ------------------------------------------------------------------------------------
+  await db.query(`insert into public.shows (id, title, date_time, time_local, venue, city, series_id) values
+    ($1, 'Night One', now() - interval '1 hour', '20:00', 'Hall', 'City', $4),
+    ($2, 'Night Two', now() + interval '20 hours', '20:00', 'Hall', 'City', $4),
+    ($3, 'Long Ago', now() - interval '4 days', '20:00', 'Hall', 'City', null)`, [NIGHT, NIGHT_TWO, OLD_NIGHT, GROUP])
+  await step('a member checks in for themselves; every member reads who has arrived; undoing deletes only their own row', async () => {
+    await member(BEN, () => q('insert into public.companion_arrivals (user_id, show_id) values ($1, $2)', [BEN, NIGHT]))
+    await member(CAL, () => q('insert into public.companion_arrivals (user_id, show_id) values ($1, $2)', [CAL, NIGHT]))
+    const seen = await member(CAL, () => q('select user_id from public.companion_arrivals where show_id = $1 order by user_id', [NIGHT]))
+    const foreign = await member(CAL, () => q('delete from public.companion_arrivals where user_id = $1 returning user_id', [BEN]))
+    const own = await member(CAL, () => q('delete from public.companion_arrivals where user_id = $1 and show_id = $2 returning user_id', [CAL, NIGHT]))
+    const left = await member(BEN, () => q('select user_id from public.companion_arrivals where show_id = $1', [NIGHT]))
+    return (seen.length === 2 && foreign.length === 0 && own.length === 1 && left.length === 1 && left[0].user_id === BEN) || JSON.stringify([seen.length, foreign.length, own.length, left])
+  })
+  await step('a member cannot check in for another member, twice, or with an arrival time of their own', async () => {
+    const other = await failure(() => member(CAL, () => q('insert into public.companion_arrivals (user_id, show_id) values ($1, $2)', [BEN, NIGHT_TWO])))
+    const twice = await failure(() => member(BEN, () => q('insert into public.companion_arrivals (user_id, show_id) values ($1, $2)', [BEN, NIGHT])))
+    const stamped = await failure(() => member(CAL, () => q("insert into public.companion_arrivals (user_id, show_id, arrived_at) values ($1, $2, now() - interval '5 hours')", [CAL, NIGHT])))
+    const edit = await failure(() => member(BEN, () => q("update public.companion_arrivals set arrived_at = now() where user_id = $1", [BEN])))
+    return (code(other) === '42501' && code(twice) === '23505' && code(stamped) === '42501' && code(edit) === '42501') || JSON.stringify([code(other), code(twice), code(stamped), code(edit)])
+  })
+  await step('a check-in far from the show is refused: a past show and a show nine days away', async () => {
+    const past = await failure(() => member(CAL, () => q('insert into public.companion_arrivals (user_id, show_id) values ($1, $2)', [CAL, OLD_NIGHT])))
+    const far = await failure(() => member(CAL, () => q('insert into public.companion_arrivals (user_id, show_id) values ($1, $2)', [CAL, OTHER_SHOW])))
+    return (code(past) === '42501' && code(far) === '42501') || JSON.stringify([code(past), code(far)])
+  })
+  await step('festival days are independent: a check-in on one day says nothing about the next', async () => {
+    await member(BEN, () => q('insert into public.companion_arrivals (user_id, show_id) values ($1, $2)', [BEN, NIGHT_TWO]))
+    await member(BEN, () => q('delete from public.companion_arrivals where user_id = $1 and show_id = $2', [BEN, NIGHT]))
+    const rows = await q('select show_id from public.companion_arrivals where user_id = $1', [BEN])
+    return (rows.length === 1 && rows[0].show_id === NIGHT_TWO) || JSON.stringify(rows)
+  })
+  await step('an Auth account without a profile reads and writes no arrivals', async () => {
+    const read = await member(OUTSIDER, () => q('select user_id from public.companion_arrivals'))
+    const write = await failure(() => member(OUTSIDER, () => q('insert into public.companion_arrivals (user_id, show_id) values ($1, $2)', [OUTSIDER, NIGHT])))
+    return (read.length === 0 && code(write) === '42501') || JSON.stringify([read.length, code(write)])
+  })
+  await step('checking in creates no RSVP, attendance, ticket or artist selection row, and a show deletion removes the arrivals', async () => {
+    const rows = await one(`select (select count(*) from public.rsvps where show_id in ($1, $2))::int r, (select count(*) from public.show_attendance_entries where show_id in ($1, $2))::int e,
+      (select count(*) from public.show_attendance_selections where show_id in ($1, $2))::int s, (select count(*) from public.show_ticket_status where show_id in ($1, $2))::int t`, [NIGHT, NIGHT_TWO])
+    await db.query('delete from public.shows where id = $1', [NIGHT_TWO])
+    const left = await one('select count(*)::int n from public.companion_arrivals where show_id = $1', [NIGHT_TWO])
+    return (rows.r === 0 && rows.e === 0 && rows.s === 0 && rows.t === 0 && left.n === 0) || JSON.stringify([rows, left])
+  })
+
   // -- Isolation from attendance and cleanup ----------------------------------------------------------------------------
   await step('planning sets and keeping a checklist create no RSVP, artist selection or attendance row', async () => {
     const rows = await one(`select (select count(*) from public.rsvps where show_id = $1)::int r,
@@ -235,7 +283,7 @@ export async function eventCompanionChecks(db, ok) {
   })
   await step('the API roles hold no TRUNCATE, REFERENCES or TRIGGER on the companion tables', async () => {
     const rows = await q(`select table_name, grantee, privilege_type from information_schema.role_table_grants
-      where table_schema = 'public' and table_name in ('show_schedule_items', 'show_companion', 'companion_set_picks', 'companion_checklist_items')
+      where table_schema = 'public' and table_name in ('show_schedule_items', 'show_companion', 'companion_set_picks', 'companion_checklist_items', 'companion_arrivals')
         and grantee in ('anon', 'authenticated', 'service_role', 'PUBLIC') and privilege_type in ('TRUNCATE', 'REFERENCES', 'TRIGGER')`)
     return rows.length === 0 || JSON.stringify(rows)
   })

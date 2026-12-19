@@ -169,7 +169,7 @@ for (const [t, p] of Object.entries({ profiles: 'r', artists: 'r', releases: 'r'
   // FT-0171 (event companion): the timetable and day-of information are member-readable under RLS; any member writes the timetable
   // (MIG-082) and only administrators write day-of information; planned sets are member-readable, the checklist owner-only; each member
   // writes only their own rows. The timetable's "last edited by" stamp (MIG-082) is member-readable and written only by a trigger.
-  show_schedule_items: 'rd', show_schedule_edits: 'r', show_companion: 'r', companion_set_picks: 'rd', companion_checklist_items: 'rd',
+  show_schedule_items: 'rd', show_schedule_edits: 'r', show_companion: 'r', companion_set_picks: 'rd', companion_arrivals: 'rd', companion_checklist_items: 'rd',
   // FT-0315: guest counts are member-readable; the member's own count is written only through set_my_guests.
   rsvp_guests: 'r',
   // FT-0226, FT-0227: a member reads, marks and deletes their own notifications and chooses their own preferences and settings;
@@ -219,6 +219,7 @@ for (const [t, [ins, upd]] of Object.entries({
   show_schedule_items: [['show_id', 'kind', 'label', 'entry_id', 'stage', 'starts_at', 'ends_at'], ['kind', 'label', 'entry_id', 'stage', 'starts_at', 'ends_at']],
   show_companion: [['show_id', 'details', 'hidden'], ['details', 'hidden']],
   companion_set_picks: [['user_id', 'item_id'], []],
+  companion_arrivals: [['user_id', 'show_id'], []],
   companion_checklist_items: [['user_id', 'show_id', 'builtin', 'label', 'done'], ['done']],
   attendance_reviews: [['user_id', 'show_id', 'status', 'reviewed_at'], ['status', 'reviewed_at']],
 })) {

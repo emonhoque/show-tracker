@@ -24,12 +24,17 @@ export function untilText(ms: number): string {
   return rest ? `in ${hours} h ${rest} min` : `in ${hours} h`
 }
 
-/** "Tonight", "Today", "Tomorrow", "Yesterday" or "Fri, Dec 18", in the show time zone. */
-export function dayWord(start: string, now: Date = new Date()): string {
+/**
+ * "Tonight", "Today", "Tomorrow", "Yesterday" or "Fri, Dec 18", in the show time zone. `active` is true while the event is on
+ * (the companion window is open and the show has started): a concert that runs past midnight is then still "Tonight", never
+ * "Yesterday" (V2.1.3). The show's real date is untouched; only the word changes.
+ */
+export function dayWord(start: string, now: Date = new Date(), active = false): string {
   const day = showDay(start)
   const today = showDay(now)
   const offset = (Date.parse(`${day}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000
-  if (offset === 0) return Number(formatInTimeZone(start, SHOW_TIME_ZONE, 'H')) >= 17 ? 'Tonight' : 'Today'
+  const evening = Number(formatInTimeZone(start, SHOW_TIME_ZONE, 'H')) >= 17
+  if (offset === 0 || (active && offset === -1)) return evening ? 'Tonight' : 'Today'
   if (offset === 1) return 'Tomorrow'
   if (offset === -1) return 'Yesterday'
   return formatInTimeZone(start, SHOW_TIME_ZONE, 'EEE, MMM d')

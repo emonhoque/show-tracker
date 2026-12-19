@@ -7,9 +7,12 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { ChipGroup, FilterChip } from '@/components/ui/chip'
 import { SegmentedControl } from '@/components/ui/segmented-control'
+import { ArtistArt } from '@/components/companion/ArtistArt'
 import { layoutGrid, type GridCell } from '@/lib/companion/grid'
+import { artworkOf, showsTimelineNow } from '@/lib/companion/live'
 import { plannerText, type SchedulePlanning } from '@/lib/companion/planning'
 import { clockOf, nowAndNext, overlapsOf, sortSchedule, stageChanges, stagesOf, type ScheduleItem } from '@/lib/companion/schedule'
+import type { ShowArtist } from '@/lib/types'
 
 /*
  * A festival day's timetable (FT-0174): the stage grid, and the member's own "My day". Members plan the sets they want to
@@ -23,11 +26,15 @@ type View = 'grid' | 'day'
 type Filter = 'all' | 'mine' | `stage:${string}`
 const NO_STAGE = 'Schedule'
 
-export function FestivalSchedule({ items, now, live, planning, labelledBy }: {
+export function FestivalSchedule({ items, now, live, showStart, lineup, planning, labelledBy }: {
   items: readonly ScheduleItem[]
   now: Date
   /** Whether the day's companion is open: On now and Next only mean something on the day. */
   live: boolean
+  /** The day's start: the clock line is drawn from then until the day's last set ends, never before (V2.1.3). */
+  showStart: string
+  /** The day's lineup, for each set's artwork. */
+  lineup?: readonly ShowArtist[]
   planning: SchedulePlanning
   labelledBy: string
 }) {
@@ -51,7 +58,7 @@ export function FestivalSchedule({ items, now, live, planning, labelledBy }: {
   const clashNames = [...overlaps.entries()].flatMap(([id, others]) => others.map((other) => [id, other] as const))
     .filter(([a, b]) => a < b)
     .map(([a, b]) => `${labelOf.get(a)} and ${labelOf.get(b)}`)
-  const nowX = live ? grid.at(now.getTime()) : null
+  const nowX = live && showsTimelineNow(items, showStart, now) ? grid.at(now.getTime()) : null
 
   return (
     <div className="companion-festival">
@@ -93,7 +100,7 @@ export function FestivalSchedule({ items, now, live, planning, labelledBy }: {
                   <ol className="companion-lane-track" style={{ ['--rows' as string]: lane.rows }}>
                     {lane.cells.map((cell) => (
                       <li key={cell.item.id} style={{ left: cell.left, width: cell.width, top: `calc(${cell.row} * var(--row-height) + 6px)` }} className="companion-cell">
-                        <Tile cell={cell} isNow={currentIds.has(cell.item.id)} isNext={nextIds.has(cell.item.id)} planning={planning}
+                        <Tile cell={cell} lineup={lineup} isNow={currentIds.has(cell.item.id)} isNext={nextIds.has(cell.item.id)} planning={planning}
                           clash={overlaps.get(cell.item.id)?.map((id) => labelOf.get(id)).filter(Boolean).join(', ') ?? null} />
                       </li>
                     ))}
@@ -105,7 +112,7 @@ export function FestivalSchedule({ items, now, live, planning, labelledBy }: {
           </div>
         )
       ) : (
-        <MyDay planned={planned} overlaps={overlaps} labelOf={labelOf} planning={planning} currentIds={currentIds} nextIds={nextIds} onOpenGrid={() => setView('grid')} labelledBy={labelledBy} />
+        <MyDay planned={planned} lineup={lineup} overlaps={overlaps} labelOf={labelOf} planning={planning} currentIds={currentIds} nextIds={nextIds} onOpenGrid={() => setView('grid')} labelledBy={labelledBy} />
       )}
 
       {view === 'grid' && clashNames.length > 0 && (
@@ -119,7 +126,7 @@ export function FestivalSchedule({ items, now, live, planning, labelledBy }: {
   )
 }
 
-function Tile({ cell, isNow, isNext, planning, clash }: { cell: GridCell; isNow: boolean; isNext: boolean; planning: SchedulePlanning; clash: string | null }) {
+function Tile({ cell, lineup, isNow, isNext, planning, clash }: { cell: GridCell; lineup?: readonly ShowArtist[]; isNow: boolean; isNext: boolean; planning: SchedulePlanning; clash: string | null }) {
   const { item } = cell
   const from = clockOf(item.starts_at)
   const until = item.ends_at ? clockOf(item.ends_at) : null
@@ -130,7 +137,10 @@ function Tile({ cell, isNow, isNext, planning, clash }: { cell: GridCell; isNow:
   const text = plannerText(planners, planning.viewerId)
   const body = (
     <>
-      <span className="companion-tile-name">{item.label}</span>
+      <span className="companion-tile-head">
+        {item.kind === 'set' && <ArtistArt artwork={artworkOf(item, lineup)} size={22} />}
+        <span className="companion-tile-name">{item.label}</span>
+      </span>
       <span className="companion-tile-time">{range}</span>
       <span className="companion-tile-foot">
         <span className="companion-tile-people" aria-hidden="true">
@@ -173,8 +183,9 @@ function Tile({ cell, isNow, isNext, planning, clash }: { cell: GridCell; isNow:
   )
 }
 
-function MyDay({ planned, overlaps, labelOf, planning, currentIds, nextIds, onOpenGrid, labelledBy }: {
+function MyDay({ planned, lineup, overlaps, labelOf, planning, currentIds, nextIds, onOpenGrid, labelledBy }: {
   planned: ScheduleItem[]
+  lineup?: readonly ShowArtist[]
   overlaps: Map<string, string[]>
   labelOf: Map<string, string>
   planning: SchedulePlanning
@@ -213,7 +224,9 @@ function MyDay({ planned, overlaps, labelOf, planning, currentIds, nextIds, onOp
             )}
             <div className="companion-itinerary-set">
               <span className="companion-slot-time"><span>{clockOf(item.starts_at)}</span>{item.ends_at && <span className="companion-slot-until">to {clockOf(item.ends_at)}</span>}</span>
-              <div className="min-w-0">
+              <div className="companion-itinerary-body">
+                <ArtistArt artwork={artworkOf(item, lineup)} size={32} />
+                <div className="companion-slot-text">
                 <p className="companion-slot-name"><span>{item.label}</span>
                   {currentIds.has(item.id) && <Badge variant="success">On now</Badge>}
                   {nextIds.has(item.id) && <Badge variant="outline">Next</Badge>}
@@ -225,6 +238,7 @@ function MyDay({ planned, overlaps, labelOf, planning, currentIds, nextIds, onOp
                     <span>Overlaps {clash.map((id) => labelOf.get(id)).filter(Boolean).join(', ')}</span>
                   </p>
                 )}
+                </div>
               </div>
               {!planning.readOnly && (
                 <Button type="button" variant="ghost" size="sm" disabled={planning.busy.has(item.id)} onClick={() => planning.onToggle(item, false)}>

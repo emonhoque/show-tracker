@@ -6,7 +6,7 @@ import { idChunks } from '@/lib/statistics-read'
 import { readShow, shapeShows, SHOW_WITH_MEMBER_DATA, type ShowWithMemberData } from '@/lib/show-read'
 import type { MemberIdentity, SeriesRef } from '@/lib/types'
 import type { ChecklistRow } from '@/lib/companion/checklist'
-import { candidateStartRange, combinedWindow, FESTIVAL_REACH_DAYS, currentEdition, festivalEditions, showWindow, type CompanionWindow } from '@/lib/companion/lifecycle'
+import { candidateStartRange, combinedWindow, FESTIVAL_REACH_DAYS, currentEdition, festivalEditions, isWindowOpen, showWindow, type CompanionWindow } from '@/lib/companion/lifecycle'
 import { sortSchedule, type LineupEntry, type ScheduleItem } from '@/lib/companion/schedule'
 import { festivalCompanionPath, showCompanionPath, type CompanionNavEvent } from '@/lib/companion/navigation'
 
@@ -71,6 +71,27 @@ async function readScheduleEdits(supabase: SupabaseClient, showIds: readonly str
     console.error('Timetable edit read failed:', error instanceof Error ? error.message : 'unknown')
   }
   return edits
+}
+
+/**
+ * Who has pressed "I'm Here" on each show (Live Mode, FT-0320). A mark exists only while the show's companion window is open: the
+ * caller passes the windows, so an arrival expires the moment the event is over without anything having to delete the row. It is a
+ * momentary signal, never attendance, and nothing else reads this table. An unreadable table (a database without MIG-087) leaves
+ * the marks out and says so in the log; it never loses the page.
+ */
+async function readArrivals(supabase: SupabaseClient, windows: ReadonlyMap<string, CompanionWindow>, now: Date = new Date()): Promise<Map<string, string[]>> {
+  const arrivals = new Map<string, string[]>()
+  const open = [...windows].filter(([, window]) => isWindowOpen(window, now)).map(([id]) => id)
+  try {
+    for (const ids of idChunks(open)) {
+      const { data, error } = await supabase.from('companion_arrivals').select('show_id, user_id').in('show_id', ids)
+      if (error) throw error
+      for (const row of data as Array<{ show_id: string; user_id: string }>) arrivals.set(row.show_id, [...(arrivals.get(row.show_id) ?? []), row.user_id])
+    }
+  } catch (error) {
+    console.error('Arrival read failed:', error instanceof Error ? error.message : 'unknown')
+  }
+  return arrivals
 }
 
 /** Who plans each set: member identities by schedule item, the viewer's own picks among them. */
@@ -207,6 +228,8 @@ export interface ShowCompanion {
   festival: Pick<SeriesRef, 'id' | 'slug' | 'name'> | null
   /** Who last changed the times and when; null when no change has been recorded (MIG-082). */
   scheduleEdit?: ScheduleEdit | null
+  /** Members who pressed "I'm Here" (MIG-087); empty once the companion window has closed. Absent in a copy saved before V2.1.3. */
+  arrivals?: string[]
 }
 
 export type CompanionRead<T> = { status: 'ok'; data: T } | { status: 'missing' } | { status: 'error' }
@@ -281,6 +304,8 @@ async function assembleShowCompanions(supabase: SupabaseClient, viewerId: string
   ])
   // Plans count only on sets (an entry an administrator turned into doors or another entry keeps no plans).
   const { planners, mine } = await readPicks(supabase, schedule.filter((item) => item.kind === 'set').map((item) => item.id), viewerId)
+  const windows = new Map(shows.map((show) => [show.id, showWindow(show.date_time, schedule.filter((item) => item.show_id === show.id))] as const))
+  const arrivals = await readArrivals(supabase, windows)
   return shows.map((show) => {
     const items = schedule.filter((item) => item.show_id === show.id)
     const itemIds = new Set(items.map((item) => item.id))
@@ -297,6 +322,7 @@ async function assembleShowCompanions(supabase: SupabaseClient, viewerId: string
       window: showWindow(show.date_time, items),
       festival: series && series.type === 'festival' ? { id: series.id, slug: series.slug ?? null, name: series.name } : null,
       scheduleEdit: scheduleEdits.get(show.id) ?? null,
+      arrivals: arrivals.get(show.id) ?? [],
     }
   })
 }
@@ -312,6 +338,8 @@ export interface FestivalDay {
   window: CompanionWindow
   /** Who last changed this day's times and when; null when no change has been recorded (MIG-082). */
   scheduleEdit?: ScheduleEdit | null
+  /** Members who pressed "I'm Here" for this day (MIG-087): each festival day has its own, and it expires with the day's window. */
+  arrivals?: string[]
 }
 
 export interface FestivalCompanion {
@@ -351,6 +379,7 @@ export async function readFestivalCompanion(supabase: SupabaseClient, viewerId: 
     ])
     // Plans count only on sets (an entry an administrator turned into doors or another entry keeps no plans).
     const { planners, mine } = await readPicks(supabase, schedule.filter((item) => item.kind === 'set').map((item) => item.id), viewerId)
+    const arrivals = await readArrivals(supabase, new Map(shows.map((show) => [show.id, showWindow(show.date_time, schedule.filter((item) => item.show_id === show.id))] as const)), now)
     const days = shows.map((show) => {
       const items = schedule.filter((item) => item.show_id === show.id)
       return {
@@ -358,6 +387,7 @@ export async function readFestivalCompanion(supabase: SupabaseClient, viewerId: 
         details: companions.get(show.id)?.details ?? null, autoTab: !(companions.get(show.id)?.hidden ?? false),
         window: showWindow(show.date_time, items),
         scheduleEdit: scheduleEdits.get(show.id) ?? null,
+        arrivals: arrivals.get(show.id) ?? [],
       }
     })
     return {
