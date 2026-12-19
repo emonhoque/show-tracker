@@ -15,7 +15,7 @@ import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
 import { useToast } from '@/components/ui/toast'
-import { ArrivalCall, ArrivalMenu } from '@/components/companion/ArrivalControl'
+import { ArrivalCall, ArrivalToggle } from '@/components/companion/ArrivalControl'
 import { GettingThere } from '@/components/companion/GettingThere'
 import { LiveBoard } from '@/components/companion/LiveBoard'
 import { useArrival } from '@/components/companion/useArrival'
@@ -329,7 +329,7 @@ export function FestivalMode({ seriesId, saved, initialDay = null }: {
           when={[span, `${data.days.length} ${data.days.length === 1 ? 'day' : 'days'}`]}
           compact={live}
           arrive={going && windowOpen && !live ? <ArrivalCall onCheckIn={arrival.checkIn} busy={arrival.busy} /> : undefined}
-          menu={live ? <ArrivalMenu onUndo={arrival.undo} busy={arrival.busy} /> : undefined}
+          arrived={live ? <ArrivalToggle onUndo={arrival.undo} busy={arrival.busy} /> : undefined}
           links={readOnly ? null : (
             <Button asChild variant="outline" size="sm">
               <Link href={seriesPath(data.festival)}>Festival details<ChevronRight aria-hidden="true" /></Link>

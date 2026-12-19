@@ -24,13 +24,13 @@ function Collapse({ open, children }: { open: boolean; children: React.ReactNode
 
 /**
  * Live Mode (FT-0320): `compact` contracts the header to one 44px-tall row (a thumbnail, the title as the button that opens the
- * rest, and the overflow menu in `menu`, where "I'm Here" is a checked item). The venue, times, links and the member's ticket strip stay one tap away in
+ * rest, and, inside the details it opens, the checked "I'm Here" toggle in `arrived`). The venue, times, links and the member's ticket strip stay one tap away in
  * the same header, so the ticket never needs leaving Live Mode; the pre-arrival board and the arrival button fold away.
  */
 /** A date or time stays on one line, but a range ("Sat, Dec 19 – Sun, Dec 20") may break at its dash, so a narrow phone column never clips it. */
 const keepTogether = (fact: string) => fact.split(' – ').map((part) => part.replace(/ /g, '\u00a0')).join(' – ')
 
-export function CompanionHero({ poster, posterKind = 'show', title, venue, when, links, days, board, tickets, arrive, menu, compact = false }: {
+export function CompanionHero({ poster, posterKind = 'show', title, venue, when, links, days, board, tickets, arrive, arrived, compact = false }: {
   poster: string | null | undefined
   posterKind?: 'show' | 'group'
   title: string
@@ -44,8 +44,8 @@ export function CompanionHero({ poster, posterKind = 'show', title, venue, when,
   tickets: React.ReactNode
   /** The "I'm Here" call, between the board and the ticket strip, before the member has arrived. */
   arrive?: React.ReactNode
-  /** The overflow menu at the end of the header row once the member has arrived (it holds the checked "I'm Here"). */
-  menu?: React.ReactNode
+  /** Once the member has arrived: the checked "I'm Here" toggle, inside the details the title opens. */
+  arrived?: React.ReactNode
   compact?: boolean
 }) {
   const [expanded, setExpanded] = useState(false)
@@ -70,10 +70,10 @@ export function CompanionHero({ poster, posterKind = 'show', title, venue, when,
               <p className="text-sm text-muted-foreground">{venue}</p>
               <p className="companion-when">{when.map((fact) => <span key={fact}>{keepTogether(fact)}</span>)}</p>
               <p className="companion-links">{links}</p>
+              {compact && arrived}
             </div>
           </Collapse>
         </div>
-        {compact && menu}
       </div>
       {days && <div className="companion-hero-days">{days}</div>}
       <div className="companion-hero-board"><Collapse open={!compact}>{board}</Collapse></div>
