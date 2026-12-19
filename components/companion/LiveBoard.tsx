@@ -3,7 +3,8 @@
 import { Badge } from '@/components/ui/badge'
 import { ArtistArt } from '@/components/companion/ArtistArt'
 import { clockOf } from '@/lib/companion/schedule'
-import { countdownText, keepEndTogether, remainingText, type LivePerformance, type LiveState } from '@/lib/companion/live'
+import { MetaLine } from '@/components/companion/MetaLine'
+import { countdownText, keepEndTogether, remainingParts, type LivePerformance, type LiveState } from '@/lib/companion/live'
 
 /*
  * The live performance block (Live Mode, FT-0320): what is on, how long is left and what comes next, at the top of the page
@@ -15,17 +16,16 @@ import { countdownText, keepEndTogether, remainingText, type LivePerformance, ty
  * own compact card instead of picking one.
  */
 
-const stageOf = (stage: string | null) => (stage ? ` · ${stage}` : '')
 
 function Current({ performance, compact }: { performance: LivePerformance; compact: boolean }) {
-  const remaining = keepEndTogether(remainingText(performance))
+  const remaining = remainingParts(performance).map(keepEndTogether)
   return (
     <div className="companion-live-card" data-compact={compact ? '' : undefined}>
       <ArtistArt artwork={performance.artwork} size={compact ? 48 : 72} />
       <div className="companion-live-body">
         <p className="companion-live-name">{performance.label}</p>
         <p className="companion-live-meta">
-          {remaining || 'On now'}{stageOf(performance.stage)}
+          <MetaLine parts={remaining.length ? [...remaining, performance.stage] : ['On now', performance.stage]} />
         </p>
         {performance.progress !== null && (
           <div className="companion-meter" role="progressbar" aria-label={`${performance.label} progress`} aria-valuemin={0} aria-valuemax={100}
@@ -46,7 +46,7 @@ function Upcoming({ performance, minutes, lead }: { performance: LivePerformance
         <p className="companion-live-lead">{lead}</p>
         <p className="companion-live-next-name">{performance.label}</p>
         <p className="companion-live-meta">
-          {clockOf(performance.startsAt)}{stageOf(performance.stage)}{minutes !== undefined ? ` · ${countdownText(minutes)}` : ''}
+          <MetaLine parts={[clockOf(performance.startsAt), performance.stage, minutes !== undefined && countdownText(minutes)]} />
         </p>
       </div>
     </div>

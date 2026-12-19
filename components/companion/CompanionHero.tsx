@@ -5,7 +5,8 @@ import { ChevronDown } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { IdentityThumb } from '@/components/ui/identity-row'
 import { boardOf, clockParts, type Board } from '@/lib/companion/board'
-import { keepEndTogether, remainingText } from '@/lib/companion/live'
+import { keepEndTogether, remainingParts } from '@/lib/companion/live'
+import { MetaLine } from '@/components/companion/MetaLine'
 import { clockOf } from '@/lib/companion/schedule'
 import type { CompanionWindow } from '@/lib/companion/lifecycle'
 import type { ScheduleItem } from '@/lib/companion/schedule'
@@ -168,10 +169,12 @@ export function CompanionBoard({ start, window, schedule, now, dayText }: {
             <>
               <div className="companion-meter" aria-hidden="true"><i style={{ width: `${(first.elapsed / first.total) * 100}%` }} /></div>
               <p className="companion-meter-caption">
-                {first.endsAt
-                  ? keepEndTogether(remainingText({ minutesRemaining: Math.max(0, Math.ceil((Date.parse(first.endsAt) - now.getTime()) / 60_000)), endsAt: first.endsAt }))
-                  : `${first.elapsed} of ${first.total} min`}
-                {board.next ? ` · Next: ${board.next.label}${stageOf(board.next.stage)} at ${clockOf(board.next.startsAt)}` : ''}
+                <MetaLine parts={[
+                  ...(first.endsAt
+                    ? remainingParts({ minutesRemaining: Math.max(0, Math.ceil((Date.parse(first.endsAt) - now.getTime()) / 60_000)), endsAt: first.endsAt }).map(keepEndTogether)
+                    : [`${first.elapsed} of ${first.total} min`]),
+                  board.next && `Next: ${board.next.label}${stageOf(board.next.stage)} at ${clockOf(board.next.startsAt)}`,
+                ]} />
               </p>
             </>
           )}
