@@ -1,4 +1,5 @@
 import { hasShowStarted } from '@/lib/attendance'
+import { displayPerformances, tagLabel } from '@/lib/lineup-display'
 import { showDay } from '@/lib/show-calendar'
 import { type SeriesRef, type SeriesType, type Show, type ShowArtist } from '@/lib/types'
 
@@ -187,28 +188,57 @@ export type FestivalLineupEntry = ShowArtist & { days: string[] }
 const BILLING_RANK = { Headliner: 0, Support: 1, Local: 2 } as const
 
 /**
- * Every act across a festival's days, each once. Acts are the same only by canonical artist identity (`artist_id`):
- * an entry linked to one is merged across days and keeps its best billing; an unresolved entry (DR-158) is never
- * matched by name, so it stays its own entry on its own day. Entries come out in first-appearance order, which the
+ * Every set across a festival's days, each once. A festival lineup is built from SETS, not artists, because one artist
+ * can play several differently shaped sets: Excision solo on Friday, Excision b2b Slander and a separate Excision (Detox)
+ * set on Sunday are three entries, each with its own days.
+ *
+ * Each day's lineup is first read the way the day's own card reads it (displayPerformances), so a back-to-back set stays
+ * together. Sets are the same across days only by canonical artist identity (`artist_id`): the same artists with the same
+ * set labels are one entry carrying every day they play, with its best billing. A set with any unresolved entry (DR-158)
+ * is never matched by name; it stays its own entry on its own day. A back-to-back number only means something inside one
+ * show, so it is rewritten here: entries of one joint set share a fresh number and every other entry has none, which
+ * keeps sets from different days from merging into each other. Entries come out in first-appearance order, which the
  * lineup component then groups by billing. The shows' own lineups are not changed.
  */
 export function festivalLineup(shows: readonly Pick<Show, 'id' | 'date_time' | 'show_artists'>[]): FestivalLineupEntry[] {
-  const entries = new Map<string, FestivalLineupEntry>()
+  const sets = new Map<string, { entries: ShowArtist[]; days: string[] }>()
   const ordered = [...shows].sort((a, b) => Date.parse(a.date_time) - Date.parse(b.date_time) || a.id.localeCompare(b.id))
   for (const show of ordered) {
     const day = showDay(show.date_time)
-    ;(show.show_artists ?? []).forEach((artist, index) => {
-      const key = artist.artist_id ? `artist:${artist.artist_id}` : `entry:${show.id}:${index}`
-      const known = entries.get(key)
+    displayPerformances(show.show_artists ?? []).forEach((performance, index) => {
+      const linked = performance.entries.every((entry) => entry.artist_id)
+      const key = linked
+        ? `set:${performance.entries.map((entry) => `${entry.artist_id}|${tagLabel(entry.set_tag).toLowerCase()}`).sort().join('+')}`
+        : `entry:${show.id}:${index}`
+      const known = sets.get(key)
       if (!known) {
-        entries.set(key, { ...artist, days: [day] })
+        sets.set(key, { entries: performance.entries.map((entry) => ({ ...entry })), days: [day] })
         return
       }
       if (!known.days.includes(day)) known.days.push(day)
-      if (BILLING_RANK[artist.position] < BILLING_RANK[known.position]) known.position = artist.position
-      known.image_url ??= artist.image_url
-      known.artist_slug ??= artist.artist_slug
+      for (const entry of performance.entries) {
+        const same = known.entries.find((other) => other.artist_id === entry.artist_id)
+        if (!same) continue
+        if (BILLING_RANK[entry.position] < BILLING_RANK[same.position]) same.position = entry.position
+        same.image_url ??= entry.image_url
+        same.artist_slug ??= entry.artist_slug
+      }
     })
   }
-  return [...entries.values()]
+  let group = 0
+  return [...sets.values()].flatMap(({ entries, days }) => {
+    const joint = entries.length > 1 ? ++group : null
+    return entries.map((entry): FestivalLineupEntry => ({ ...entry, b2b_group: joint, days: [...days] }))
+  })
+}
+
+/** How many different artists a lineup names: an artist with several sets counts once; an unlinked entry counts on its own. */
+export function distinctArtistCount(artists: readonly Pick<ShowArtist, 'artist_id'>[]): number {
+  let unlinked = 0
+  const linked = new Set<string>()
+  for (const artist of artists) {
+    if (artist.artist_id) linked.add(artist.artist_id)
+    else unlinked++
+  }
+  return linked.size + unlinked
 }

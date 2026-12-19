@@ -7,6 +7,7 @@ import { Music } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import type { ShowArtist } from '@/lib/types'
 import { artistPath, isSpotifyArtistUrl, isTrustedArtworkUrl } from '@/lib/entities'
+import { distinctArtistCount } from '@/lib/series'
 import { displayPerformances, performanceText, tagLabel, type DisplayPerformance } from '@/lib/lineup-display'
 
 const roles = [
@@ -101,7 +102,7 @@ export function ShowLineup({ artists, note }: {
     </dl>
     {long && (
       <Button type="button" variant="ghost" size="sm" className="-ms-3" aria-expanded={all} onClick={() => setAll(!all)}>
-        {all ? 'Show fewer' : `Show all ${names(billed)} artists`}
+        {all ? 'Show fewer' : `Show all ${distinctArtistCount(artists)} artists`}
       </Button>
     )}
     </div>
