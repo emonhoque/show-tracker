@@ -468,6 +468,10 @@ test('E3: secret-key use is confined to the documented files', () => {
     // and as the member's own test send after the active-member check (app/api/notifications/push/test); lib/notifications/runtime.server.ts
     // is the one place the client is created for them.
     'lib/notifications/runtime.server.ts',
+    // Performance (2026-12-19): the root layout's account shell reads the verified account's own app_admins row (no authenticated
+    // grant, as in app/api/profile/route.ts), so detail pages no longer request /api/profile for the flag. Display only; every
+    // administrator action is still checked on the server.
+    'lib/auth/account.ts',
   ])
   const walk = (dir, prefix) => readdirSync(dir).flatMap((name) => {
     const path = new URL(name, dir)

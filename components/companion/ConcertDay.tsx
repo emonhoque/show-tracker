@@ -30,7 +30,7 @@ import { clockOf, detailLines } from '@/lib/companion/schedule'
 import { useIsClient } from '@/lib/hooks/browser-state'
 import { useOfflineMode } from '@/lib/offline/mode'
 import { rememberOnlineShow } from '@/lib/offline/write-through'
-import { useOwnProfile } from '@/lib/hooks/use-own-profile'
+import { useAdminStatus } from '@/lib/hooks/use-admin-status'
 import { showUpdates } from '@/lib/show-client'
 import { showPath } from '@/lib/show-share'
 
@@ -62,7 +62,7 @@ export function ConcertDay({ showId, saved }: {
   const now = useNow()
   const offline = useOfflineMode()
   const readOnly = Boolean(saved || offline)
-  const { profile, loadFailed: profileFailed, retry: retryProfile } = useOwnProfile<{ is_admin: boolean }>({ noCache: true, enabled: !readOnly })
+  const { profile, loadFailed: profileFailed, retry: retryProfile } = useAdminStatus({ enabled: !readOnly })
   const [state, setState] = useState<State>(saved ? { phase: 'ready', data: saved } : { phase: 'loading' })
   const [attempt, setAttempt] = useState(0)
   const [editing, setEditing] = useState<'schedule' | 'details' | null>(null)

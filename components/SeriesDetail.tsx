@@ -31,7 +31,7 @@ import { useShowManagement } from '@/components/ShowManagement'
 import { hasShowStarted } from '@/lib/attendance'
 import { festivalCompanionPath, offersCompanionLink } from '@/lib/companion/navigation'
 import { useIsClient } from '@/lib/hooks/browser-state'
-import { useOwnProfile } from '@/lib/hooks/use-own-profile'
+import { useAdminStatus } from '@/lib/hooks/use-admin-status'
 import { useShowDensity } from '@/lib/hooks/use-show-density'
 import { festivalLineup, seriesArtwork, seriesCountLabel, seriesTicketFigure, seriesTypeLabel, summarizeSeries } from '@/lib/series'
 import { showDay } from '@/lib/show-calendar'
@@ -130,7 +130,7 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
   const mounted = useIsClient()
   const router = useRouter()
   const { showToast } = useToast()
-  const { profile, loadFailed: profileFailed, retry: retryProfile } = useOwnProfile<{ is_admin: boolean }>({ noCache: true })
+  const { profile, loadFailed: profileFailed, retry: retryProfile } = useAdminStatus()
   const [isCompact] = useShowDensity()
   const [state, setState] = useState<State>({ phase: 'loading' })
   const [attempt, setAttempt] = useState(0)

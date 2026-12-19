@@ -26,7 +26,7 @@ import { ProfileLoadError } from '@/components/ProfileLoadError'
 import { ArtistReleases } from '@/components/ArtistReleases'
 import { SpotifyIcon } from '@/components/SpotifyIcon'
 import { useIsClient } from '@/lib/hooks/browser-state'
-import { useOwnProfile } from '@/lib/hooks/use-own-profile'
+import { useAdminStatus } from '@/lib/hooks/use-admin-status'
 import { isAppleMusicArtistUrl } from '@/lib/apple-music'
 import { isSoundCloudProfileUrl } from '@/lib/soundcloud'
 import { artistShowBilling, isSpotifyArtistUrl, isTrustedArtworkUrl, type ArtistIdentity } from '@/lib/entities'
@@ -45,7 +45,7 @@ export function ArtistDetail({ artistId }: { artistId: string }) {
   const mounted = useIsClient()
   const router = useRouter()
   const { showToast } = useToast()
-  const { profile, loadFailed, retry: retryProfile } = useOwnProfile<{ is_admin: boolean }>({ noCache: true })
+  const { profile, loadFailed, retry: retryProfile } = useAdminStatus()
   const page = useEntityPage<ArtistPayload>(`/api/artists/${artistId}`)
   const [editing, setEditing] = useState(false)
   const [spotifyOpen, setSpotifyOpen] = useState(false)

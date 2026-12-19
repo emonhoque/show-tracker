@@ -72,6 +72,12 @@ function pinnedPreview(search: string): ThemePreferences | null {
 }
 
 type AccountStatus = 'loading' | 'ready' | 'unavailable'
+
+// The root layout can confirm the account's preferences itself: it reads them with the account's own profile row on every full
+// load (lib/auth/account.ts). When that read matches the cookie the document was rendered from, the confirmation request below is
+// unnecessary. It is trusted only for the first account mount of this page load: a later remount (after a legal or sign-in page)
+// may follow a change saved since, which the layout did not see, so it asks the server as before.
+let layoutConfirmationUsed = false
 type ThemeContextValue = {
   theme: 'light' | 'dark'
   preferences: ThemePreferences
@@ -86,10 +92,12 @@ const ThemeContext = createContext<ThemeContextValue>({
   savePreferences: async () => false,
 })
 
-export function ThemeProvider({ children, initialPreferences }: {
+export function ThemeProvider({ children, initialPreferences, accountConfirmed = false }: {
   children: React.ReactNode
   /** The signed-in member's preferences as rendered by the server, or null when there is no account cache. */
   initialPreferences: ThemePreferences | null
+  /** The server read these preferences from the account itself on this load, and the cookie already says the same. */
+  accountConfirmed?: boolean
 }) {
   const path = usePathname()
   const preview = isUiKitPath(path)
@@ -99,17 +107,19 @@ export function ThemeProvider({ children, initialPreferences }: {
   const accountPage = path === '/auth/setup-profile' || path === '/auth/username'
     || (path !== '/auth' && !path.startsWith('/auth/') && !path.startsWith('/dev/') && !isLegalPath(path))
   return (
-    <PreferencesProvider key={preview ? 'preview' : accountPage ? 'account' : 'auth'} accountPage={accountPage} preview={preview} initialPreferences={initialPreferences}>
+    <PreferencesProvider key={preview ? 'preview' : accountPage ? 'account' : 'auth'} accountPage={accountPage} preview={preview}
+      initialPreferences={initialPreferences} accountConfirmed={accountConfirmed}>
       {children}
     </PreferencesProvider>
   )
 }
 
-function PreferencesProvider({ children, accountPage, preview, initialPreferences }: {
+function PreferencesProvider({ children, accountPage, preview, initialPreferences, accountConfirmed }: {
   children: React.ReactNode
   accountPage: boolean
   preview: boolean
   initialPreferences: ThemePreferences | null
+  accountConfirmed: boolean
 }) {
   const storedAppearance = useSyncExternalStore(subscribePreview, () => readPreview(appearanceStorageKey), () => '')
   const storedColorTheme = useSyncExternalStore(subscribePreview, () => readPreview(themeStorageKey), () => '')
@@ -140,6 +150,18 @@ function PreferencesProvider({ children, accountPage, preview, initialPreference
   // Confirm with the account (other devices may have changed it). The response also refreshes the cookie.
   useEffect(() => {
     if (!accountPage) return
+    // The layout already read these preferences from the account on this load: no request needed. Marked ready
+    // after the first render, like the answer of the request it replaces, so that render matches the server's.
+    if (accountConfirmed && initialPreferences && !layoutConfirmationUsed) {
+      layoutConfirmationUsed = true
+      let cancelled = false
+      void Promise.resolve().then(() => {
+        if (cancelled) return
+        setAccount(initialPreferences)
+        setAccountStatus('ready')
+      })
+      return () => { cancelled = true }
+    }
     const abort = new AbortController()
     fetch(preferencesPath, { signal: abort.signal })
       .then(async (response) => {
@@ -153,7 +175,8 @@ function PreferencesProvider({ children, accountPage, preview, initialPreference
         if (!abort.signal.aborted) setAccountStatus('unavailable')
       })
     return () => abort.abort()
-  }, [accountPage])
+    // A new layout render (sign-in, refresh) comes with new props; the confirmation is used once, so it then asks the server.
+  }, [accountPage, accountConfirmed, initialPreferences])
 
   // Server-rendered values already match on first render; this only applies later, client-side changes.
   useLayoutEffect(() => {
