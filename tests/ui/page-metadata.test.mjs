@@ -38,6 +38,7 @@ const stubs = {
   '@/components/ServiceWorkerRegistration': 'export const ServiceWorkerRegistration = () => null',
   '@/lib/navigation-history': 'export const NavigationHistory = () => null',
   '@/components/ThemeProvider': 'export const ThemeProvider = ({ children }) => children',
+  '@/components/account/AccountStatus': 'export const AdminStatusProvider = ({ children }) => children',
   '@/components/ui/toast': 'export const ToastProvider = ({ children }) => children',
   '@/components/achievements/UnlockToast': 'export const UnlockToast = () => null',
   '@/components/notifications/NotificationsProvider': 'export const NotificationsProvider = ({ children }) => children; export const NotificationToasts = () => null',

@@ -15,6 +15,7 @@ import { InstallCapture } from "@/components/install/InstallCapture";
 import { OfflineNotice } from "@/components/offline/OfflineNotice";
 import { OfflineSync } from "@/components/offline/OfflineSync";
 import { getAccountShell } from "@/lib/auth/account";
+import { AdminStatusProvider } from "@/components/account/AccountStatus";
 import { BRAND_ICONS, STARTUP_IMAGES } from "@/lib/brand/assets";
 import { TALLY_TILE } from "@/lib/brand/tally";
 import { DEMO_PUBLIC_ORIGIN } from "@/lib/demo/public-site";
@@ -121,9 +122,13 @@ export default async function RootLayout({
 }>) {
   // The proxy keeps this cookie consistent with the session (lib/supabase/proxy.ts), so the document is
   // rendered with the signed-in member's appearance: no script, no hidden body, no theme change after paint.
-  const [cookieStore, { member, introduction, companion, readAt }] = await Promise.all([cookies(), getAccountShell()])
+  const [cookieStore, { member, introduction, companion, readAt, isAdmin }] = await Promise.all([cookies(), getAccountShell()])
   const account = parseAppearanceCookie(cookieStore.get(appearanceCookieName)?.value)
   const { theme_id, appearance_mode } = account?.preferences ?? defaultThemePreferences
+  // The shell read the account's saved appearance itself; when the cookie agrees, the browser need not confirm it again.
+  const saved = member?.preferences
+  const accountConfirmed = Boolean(saved && account?.preferences
+    && saved.theme_id === account.preferences.theme_id && saved.appearance_mode === account.preferences.appearance_mode)
   return (
     <html lang="en" data-color-theme={theme_id ?? defaultThemeId} data-appearance={appearance_mode}>
       <head>
@@ -132,7 +137,8 @@ export default async function RootLayout({
         <script src="/install-capture.js" async />
       </head>
       <body className={`${satoshi.variable} font-sans antialiased`}>
-        <ThemeProvider initialPreferences={account?.preferences ?? null}>
+        <ThemeProvider initialPreferences={account?.preferences ?? null} accountConfirmed={accountConfirmed}>
+          <AdminStatusProvider isAdmin={isAdmin}>
           {/* FT-0227: the unread count for the account menu. Off for a signed-out visitor and in Demo Mode (no notifications there). */}
           <NotificationsProvider enabled={Boolean(member) && !demo}>
           <AppNavigation member={member} companion={companion} renderedAt={readAt} copyrightYear={new Date().getFullYear()}>
@@ -147,6 +153,7 @@ export default async function RootLayout({
             </ToastProvider>
           </AppNavigation>
           </NotificationsProvider>
+          </AdminStatusProvider>
         </ThemeProvider>
         <ServiceWorkerRegistration />
         {/* FT-0275: keeps this device's read-only offline copy current, and says so when the connection drops. */}

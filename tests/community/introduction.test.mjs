@@ -24,6 +24,8 @@ registerHooks({
         export const createSupabaseServerClient = async () => globalThis.introServerClient`,
       // The companion read (FT-0171) is covered in tests/companion/; here it stands for a read with nothing open.
       '@/lib/companion/read.server': 'export const readCompanionNav = async () => []',
+      // app_admins is read with the secret-key client for the verified account only; here it answers from a fixture.
+      '@/lib/supabase/admin': 'export const createSupabaseAdminClient = () => globalThis.introAdminClient',
       'next/navigation': `export const usePathname = () => globalThis.introPath ?? '/'
         export const useRouter = () => ({ push() {}, refresh() {}, replace() {} })
         export const useSearchParams = () => new URLSearchParams()`,
@@ -168,13 +170,28 @@ test('the shell: one verified session; identity and status fail independently; n
     return rest
   }
   globalThis.introServerClient = shellClient(null, { data: null, error: null }, sample)
-  assert.deepEqual(await getShell(), { member: null, introduction: null, companion: [] })
+  assert.deepEqual(await getShell(), { member: null, introduction: null, companion: [], isAdmin: null })
   globalThis.introServerClient = shellClient({ sub: USER, is_anonymous: true }, { data: null, error: null }, sample)
-  assert.deepEqual(await getShell(), { member: null, introduction: null, companion: [] })
+  assert.deepEqual(await getShell(), { member: null, introduction: null, companion: [], isAdmin: null })
+  // The administrator flag (the detail pages' admin controls) comes with the member's row, from the verified account only.
+  const adminClient = (answer) => ({ from: (table) => {
+    assert.equal(table, 'app_admins')
+    const chain = { select: () => chain, eq: (column, value) => { assert.deepEqual([column, value], ['user_id', USER]); return chain },
+      maybeSingle: async () => answer }
+    return chain
+  } })
+  const preferences = { theme_id: null, appearance_mode: 'system' }
+  const member = { displayName: 'Sample Member', avatarUrl: null, profileHref: '/member/sample', preferences }
   globalThis.introServerClient = shellClient({ sub: USER }, { data: null, error: null }, sample)
-  assert.deepEqual(await getShell(), { member: { displayName: 'Sample Member', avatarUrl: null, profileHref: '/member/sample' }, introduction: 'pending', companion: [] })
+  globalThis.introAdminClient = adminClient({ data: null, error: null })
+  assert.deepEqual(await getShell(), { member, introduction: 'pending', companion: [], isAdmin: false })
+  globalThis.introAdminClient = adminClient({ data: { user_id: USER }, error: null })
+  assert.deepEqual(await getShell(), { member, introduction: 'pending', companion: [], isAdmin: true })
+  // A failed check is not an answer: the page asks for itself.
+  globalThis.introAdminClient = adminClient({ data: null, error: { message: 'unavailable' } })
+  assert.deepEqual(await getShell(), { member, introduction: 'pending', companion: [], isAdmin: null })
   globalThis.introServerClient = shellClient({ sub: USER }, { data: { introduction_claimed_at: '2026-12-08T12:00:00Z' }, error: null }, new Error('profile read failed'))
-  assert.deepEqual(await getShell(), { member: null, introduction: 'consumed', companion: [] })
+  assert.deepEqual(await getShell(), { member: null, introduction: 'consumed', companion: [], isAdmin: null })
 })
 
 // ---- The browser claim ----------------------------------------------------------------------------------------------

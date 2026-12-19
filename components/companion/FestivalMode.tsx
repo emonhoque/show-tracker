@@ -29,7 +29,7 @@ import type { FestivalCompanion, FestivalDay } from '@/lib/companion/read.server
 import { clockOf, detailLines, type LineupEntry, type ScheduleItem } from '@/lib/companion/schedule'
 import { dayWord } from '@/lib/companion/status'
 import { useIsClient } from '@/lib/hooks/browser-state'
-import { useOwnProfile } from '@/lib/hooks/use-own-profile'
+import { useAdminStatus } from '@/lib/hooks/use-admin-status'
 import { useOfflineMode } from '@/lib/offline/mode'
 import { rememberOnlineFestival } from '@/lib/offline/write-through'
 import { seriesPath } from '@/lib/show-share'
@@ -71,7 +71,7 @@ export function FestivalMode({ seriesId, saved, initialDay = null }: {
   const { showToast } = useToast()
   const offline = useOfflineMode()
   const readOnly = Boolean(saved || offline)
-  const { profile, loadFailed: profileFailed, retry: retryProfile } = useOwnProfile<{ is_admin: boolean }>({ noCache: true, enabled: !readOnly })
+  const { profile, loadFailed: profileFailed, retry: retryProfile } = useAdminStatus({ enabled: !readOnly })
   const [state, setState] = useState<State>(saved ? { phase: 'ready', data: saved } : { phase: 'loading' })
   const [attempt, setAttempt] = useState(0)
   const [chosenDay, setChosenDay] = useState<string | null>(initialDay)

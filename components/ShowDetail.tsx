@@ -21,7 +21,7 @@ import { ShowPresales } from '@/components/ShowPresales'
 import { useShowManagement } from '@/components/ShowManagement'
 import { hasShowStarted } from '@/lib/attendance'
 import { useIsClient } from '@/lib/hooks/browser-state'
-import { useOwnProfile } from '@/lib/hooks/use-own-profile'
+import { useAdminStatus } from '@/lib/hooks/use-admin-status'
 import { showUpdates } from '@/lib/show-client'
 import { showPath } from '@/lib/show-share'
 import type { RSVPSummary, Show } from '@/lib/types'
@@ -33,7 +33,7 @@ export function ShowDetail({ showId }: { showId: string }) {
   const mounted = useIsClient()
   const router = useRouter()
   const { showToast } = useToast()
-  const { profile, loadFailed: profileFailed, retry: retryProfile } = useOwnProfile<{ is_admin: boolean }>({ noCache: true })
+  const { profile, loadFailed: profileFailed, retry: retryProfile } = useAdminStatus()
   const [state, setState] = useState<State>({ phase: 'loading' })
   const [attempt, setAttempt] = useState(0)
 

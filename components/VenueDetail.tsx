@@ -18,7 +18,7 @@ import {
 } from '@/components/EntityPage'
 import { ProfileLoadError } from '@/components/ProfileLoadError'
 import { useIsClient } from '@/lib/hooks/browser-state'
-import { useOwnProfile } from '@/lib/hooks/use-own-profile'
+import { useAdminStatus } from '@/lib/hooks/use-admin-status'
 import { isTrustedArtworkUrl, type VenueIdentity } from '@/lib/entities'
 import { mapsSearchUrl } from '@/lib/maps'
 
@@ -28,7 +28,7 @@ export function VenueDetail({ venueId }: { venueId: string }) {
   const mounted = useIsClient()
   const router = useRouter()
   const { showToast } = useToast()
-  const { profile, loadFailed, retry: retryProfile } = useOwnProfile<{ is_admin: boolean }>({ noCache: true })
+  const { profile, loadFailed, retry: retryProfile } = useAdminStatus()
   const page = useEntityPage<VenuePayload>(`/api/venues/${venueId}?view=page`)
   const [editing, setEditing] = useState(false)
   const [deleting, setDeleting] = useState(false)

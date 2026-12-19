@@ -4,6 +4,8 @@ import { memberPath } from '@/lib/entities'
 import { readIntroductionStatus, type IntroductionStatus } from '@/lib/introduction'
 import { hasPrimaryCredential } from '@/lib/auth/session-kind'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
+import { createSupabaseAdminClient } from '@/lib/supabase/admin'
+import { normalizeThemePreferences, type ThemePreferences } from '@/lib/theme-registry'
 import { readCompanionNav } from '@/lib/companion/read.server'
 import type { CompanionNavEvent } from '@/lib/companion/navigation'
 
@@ -12,6 +14,8 @@ export interface AccountIdentity {
   avatarUrl: string | null
   /** The member's own community profile (what other members see), by username when set. Null when it could not be read. */
   profileHref?: string | null
+  /** The account's saved appearance, from the same profile read (so the browser need not ask again on every load). */
+  preferences?: ThemePreferences
 }
 
 export interface AccountShell {
@@ -22,6 +26,8 @@ export interface AccountShell {
   companion: CompanionNavEvent[]
   /** When the shell was read (epoch ms): the server's clock for the first, hydration-safe companion decision. */
   readAt: number
+  /** Whether the account is an administrator, for drawing controls only (components/account/AccountStatus.tsx); null when unknown. */
+  isAdmin: boolean | null
 }
 
 async function signedInMember(): Promise<{ supabase: SupabaseClient; userId: string } | null> {
@@ -34,12 +40,13 @@ async function signedInMember(): Promise<{ supabase: SupabaseClient; userId: str
 
 /** The member's own profile row under RLS: name, photo and the address of their community profile. A failed read throws. */
 async function readAccountIdentity(supabase: SupabaseClient, userId: string): Promise<AccountIdentity> {
-  const { data, error } = await supabase.from('profiles').select('display_name, avatar_url, username').eq('id', userId).maybeSingle()
+  const { data, error } = await supabase.from('profiles').select('display_name, avatar_url, username, theme_id, appearance_mode').eq('id', userId).maybeSingle()
   if (error) throw new Error(error.message)
   return {
     displayName: typeof data?.display_name === 'string' && data.display_name.trim() ? data.display_name.trim() : null,
     avatarUrl: typeof data?.avatar_url === 'string' && data.avatar_url ? data.avatar_url : null,
     profileHref: data ? memberPath({ userId, username: typeof data.username === 'string' ? data.username : null }) : null,
+    ...(data ? { preferences: normalizeThemePreferences(data) } : {}),
   }
 }
 
@@ -58,22 +65,38 @@ export async function getAccountIdentity(): Promise<AccountIdentity | null> {
 }
 
 /**
+ * Whether the account is an administrator. app_admins has no authenticated grant, so it is read with the admin client, for this
+ * one verified account and this one column (as GET /api/profile does). It only decides which controls are drawn; every
+ * administrator route checks again on the server. Any failure is "unknown" (null), and the page then asks the server itself.
+ */
+async function readAdminStatus(userId: string): Promise<boolean | null> {
+  try {
+    const { data, error } = await createSupabaseAdminClient().from('app_admins').select('user_id').eq('user_id', userId).maybeSingle()
+    return error ? null : Boolean(data)
+  } catch {
+    return null
+  }
+}
+
+/**
  * Everything the application shell needs about the signed-in account, from one verified session: the identity above,
- * the one-time introduction status and the companions for the conditional navigation entry, read in parallel. Each read
+ * the one-time introduction status, the companions for the conditional navigation entry and the administrator status, read in parallel. Each read
  * fails on its own (identity null, status unknown, no companion).
  */
 export async function getAccountShell(): Promise<AccountShell> {
   const readAt = Date.now()
   try {
     const session = await signedInMember()
-    if (!session) return { member: null, introduction: null, companion: [], readAt }
-    const [member, introduction, companion] = await Promise.all([
+    if (!session) return { member: null, introduction: null, companion: [], readAt, isAdmin: null }
+    const [member, introduction, companion, admin] = await Promise.all([
       readAccountIdentity(session.supabase, session.userId).catch(() => null),
       readIntroductionStatus(session.supabase, session.userId),
       readCompanionNav(session.supabase, session.userId, new Date(readAt)),
+      readAdminStatus(session.userId),
     ])
-    return { member, introduction, companion, readAt }
+    // Row-level security answers the profile read only for an active member (SEC-041 (c)): without that row the status is not used.
+    return { member, introduction, companion, readAt, isAdmin: member?.preferences ? admin : null }
   } catch {
-    return { member: null, introduction: null, companion: [], readAt }
+    return { member: null, introduction: null, companion: [], readAt, isAdmin: null }
   }
 }
