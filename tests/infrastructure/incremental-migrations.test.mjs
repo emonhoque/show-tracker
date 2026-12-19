@@ -89,6 +89,8 @@ const PINNED_INCREMENTAL = {
   // read (MIG-086); applied to hosted development only, never to production before the owner's acceptance.
 '20261226100000_recycled_show_check_once_per_query.sql': '14e954b8e5df5f06378df1f5dd2705c663bbd5aa5aa99408af31a6beeae02a62',
 '20261226110000_recap_started_show_years.sql': '47033a8f4f57cfeacf60db9d6c54827b654cd362acec52d496b3f4e581045906',
+  // Event Companion arrivals (MIG-087, FT-0320, DEC-683): applied to hosted development and registered 2026-12-19; never to production before the owner's acceptance.
+'20261227100000_companion_arrivals.sql': '3ee63a566dadeedb8d442573b612866b42d6d5924616464c88b4b7294d3a683a',
 }
 
 test('incremental migrations: every pinned file is as pinned, and nothing is inserted before an applied one', () => {
