@@ -6,6 +6,18 @@ All notable changes to Show Tracker will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **Back to Top** appears only after you have scrolled a real distance on a page that scrolls, sits above the mobile bar and the phone's safe area, and moves focus to the page's main content.
+- **Copy actions with one confirmation** — Copy a venue's address, a show's lineup (headliners and support apart), a Concert Day or festival-day schedule, your own festival plan, and a presale code. Every copy in the app now says "<What> copied", or "Couldn't copy" with what to do instead.
+- **Share artists and venues** — Both profiles have a Share item in their menu: your device's share sheet where there is one, otherwise the link is copied.
+- **Show countdown labels** — Upcoming shows say Tonight, Today, Tomorrow or In N days next to the date; a show that starts after midnight counts with the night before.
+- **Recently viewed in search** — Opening the search field shows the five shows, artists and venues you opened last. They stay on this device, are kept apart for each account, and can be cleared.
+- **Fullscreen poster viewer** — The poster opens fullscreen with pinch, double-tap and wheel zoom, panning, keyboard zoom, Download, and swipe-down, tap-beside or Esc to close.
+- **Audit log links** — An entry opens the show, group, artist or venue it changed, or says plainly that the record no longer exists.
+- **Export one show as JSON** (administrators) — A show's menu has Export JSON, a file the Bulk Importer accepts: details, lineup, venue and a poster reference, with no member data.
+- **Confetti** when a Concert Day or Festival Mode checklist becomes complete (not on reload, not with reduced motion).
+- **About this app** in Settings — version, whether it is running as the installed app, the last offline save, Check for updates, and Copy diagnostics (no names, emails, addresses or tokens).
+
 ### Fixed
 - **Show reminders default to the morning of the show for everyone who never chose a timing** (applied to V2 Production on 2026-12-19 by the owner, checked and read back; the repair found no row to change there) — Production sent a reminder at 6:00 PM the evening before a show to a member who had never picked a timing. The database default was still the evening before, and any save of another notification setting stored it, which then overrode the 9:00 AM default of 2.1.1. MIG-084 (`20261225110000_reminder_timing_default.sql`) sets the database default to the morning of the show and, once, moves rows still on the evening before that were last saved before the new default existed (2026-12-18 13:34 Eastern). A timing chosen after that is kept; a member who chose the evening before earlier picks it again in Settings > Notifications. Reminders already created keep their time. It was applied with `apply-hosted-incremental.sh` and the precheck and readback `mig-091-*.sql`; this change brings the file into `main`. Hosted development has not had it.
 
