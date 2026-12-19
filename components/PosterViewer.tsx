@@ -27,7 +27,7 @@ export function PosterViewer({ open, onOpenChange, src, title }: { open: boolean
       <DialogContent
         showCloseButton={false}
         aria-describedby={undefined}
-        className="top-0 left-0 h-[100dvh] w-screen max-w-none translate-x-0 translate-y-0 gap-0 overflow-hidden rounded-none border-0 bg-black/95 p-0 text-white [--ring:#fff] sm:max-w-none"
+        className="show-poster-dialog top-0 left-0 h-[100dvh] w-screen translate-x-0 translate-y-0 overflow-hidden rounded-none [--ring:#fff] sm:max-w-none"
       >
         <DialogTitle className="sr-only">{title} poster</DialogTitle>
         <DialogDescription className="sr-only">

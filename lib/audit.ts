@@ -42,6 +42,8 @@ export interface AuditChange {
   operation: AuditOperation
   changes: Record<string, unknown>
   replaced: { from: string; to: string }[] | null
+  /** Set by the read route (FT-0326): whether the record still exists and can be opened by this administrator. Unset when not checked. */
+  entity_present?: boolean
 }
 export interface AuditEvent {
   id: number

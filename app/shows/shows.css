@@ -97,25 +97,16 @@
   color: var(--muted-foreground);
 }
 
+/* The fullscreen poster viewer (components/PosterViewer.tsx). Named so the Prism theme leaves its fixed treatment alone. */
 .show-poster-dialog {
-  width: min(90vw, 560px, calc(84dvh * var(--show-poster-ratio)));
   max-width: none;
   border: 0;
   padding: 0;
   gap: 0;
-  background: transparent;
+  background: rgb(0 0 0 / 0.95);
+  color: #fff;
 }
 
-.show-poster-full {
-  position: relative;
-  width: 100%;
-  aspect-ratio: var(--show-poster-ratio);
-  overflow: hidden;
-  border-radius: 14px;
-  background: var(--card);
-}
-
-.show-poster-close,
 .show-expand {
   display: grid;
   place-items: center;
@@ -123,14 +114,6 @@
   border: 1px solid var(--border);
   color: var(--foreground);
   background: var(--muted);
-}
-
-.show-poster-close {
-  top: -10px;
-  right: -10px;
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
 }
 
 .show-expand {
@@ -268,7 +251,7 @@
   font-weight: 650;
 }
 
-.show-rsvp-button:hover, .show-expand:hover, .show-poster-close:hover { background: var(--accent); color: var(--foreground); }
+.show-rsvp-button:hover, .show-expand:hover { background: var(--accent); color: var(--foreground); }
 .show-rsvp-button[aria-pressed="true"] { color: var(--foreground); background: var(--accent); }
 .show-rsvp-button[data-status="going"][aria-pressed="true"] { --rsvp-active: var(--palette-success); }
 .show-rsvp-button[data-status="maybe"][aria-pressed="true"] { --rsvp-active: var(--palette-warning); }
