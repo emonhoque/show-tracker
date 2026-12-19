@@ -82,6 +82,9 @@ const PINNED_INCREMENTAL = {
 '20261224110000_member_timetable_editing.sql': 'dde368dd9be0c81b015e08864d8e1c8355f799e06fe9f2981c93a816f3d9ba7e',
   // Apple Music automatic matching repair (scheduler heartbeat; MIG-083, DEC-675); applied to hosted development only, never to production before the owner's acceptance.
 '20261225100000_apple_music_scheduler_heartbeat.sql': '66f2d2a05654a21b0c3123f3c872d7801cbbf243b4654699d2154ae78206eb22',
+  // Show reminder timing default (MIG-084): QUEUED, NOT PUSHED and NOT APPLIED to any hosted database; local branch fix/reminder-timing-default only.
+  // Applied to V2 Production only by the owner, after a verified backup (DEC-472). If the cut-off literal in the file changes, the pin changes with it.
+'20261225110000_reminder_timing_default.sql': '44fe4c25d6f00de2070bf485779a8cde62a8a7d6b8c674ee9a3d5e5172a91e90',
 }
 
 test('incremental migrations: every pinned file is as pinned, and nothing is inserted before an applied one', () => {

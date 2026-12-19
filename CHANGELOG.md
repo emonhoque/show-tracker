@@ -4,6 +4,13 @@ All notable changes to Show Tracker will be documented in this file.
 
 ---
 
+## [Unreleased]
+
+### Fixed
+- **Show reminders default to the morning of the show for everyone who never chose a timing** (queued, **not pushed and not applied to any database**) — Production sent a reminder at 6:00 PM the evening before a show to a member who had never picked a timing. The database default was still the evening before, and any save of another notification setting stored it, which then overrode the 9:00 AM default of 2.1.1. MIG-084 (`20261225110000_reminder_timing_default.sql`) sets the database default to the morning of the show and, once, moves rows still on the evening before that were last saved before the new default existed (2026-12-18 13:34 Eastern). A timing chosen after that is kept; a member who chose the evening before earlier picks it again in Settings > Notifications. Reminders already created keep their time. It exists only on the local branch `fix/reminder-timing-default`: the owner applies it to V2 Production after a verified backup, with the precheck and readback `mig-091-*.sql`.
+
+---
+
 ## [2.1.2] - 2026-12-18
 
 ### Added

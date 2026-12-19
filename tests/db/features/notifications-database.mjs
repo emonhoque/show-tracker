@@ -1,4 +1,7 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { dbSession } from '../../helpers/database/db-session.mjs'
+import { ACTIVE_DIR } from '../../helpers/database/migration-source.mjs'
 import { seedMembers } from '../../helpers/database/synthetic-members.mjs'
 // FT-0226, FT-0227, FT-0295: the notification engine's tables and job functions. Synthetic data only. The rules under test:
 // a member reads and marks only their own visible notifications and can create none except their own achievement unlock;
@@ -387,6 +390,25 @@ export async function notificationChecks(db, ok) {
       (select count(*) from public.notification_deliveries where user_id = $1)::int l, (select count(*) from public.notification_preferences where user_id = $1)::int p,
       (select count(*) from public.notification_settings where user_id = $1)::int s`, [GONE])
     return Object.values(left).every((n) => n === 0) || JSON.stringify(left)
+  })
+
+  // -- MIG-084: the stored default reminder timing ----------------------------------------------------------------------
+  await step('MIG-084: the column defaults to the morning of the show; a stale evening-before row is repaired once, a later choice and every other timing are kept', async () => {
+    const file = readFileSync(join(ACTIVE_DIR, '20261225110000_reminder_timing_default.sql'), 'utf8')
+    await q('delete from public.notification_settings where user_id = any($1::uuid[])', [[ADA, BEN, CAL]])
+    // Saved before the 9:00 AM default existed (pre-selected, never chosen), saved after it (a choice), and a timing that is not in question.
+    await q(`insert into public.notification_settings (user_id, reminder_lead, updated_at) values
+      ($1, 'evening_before', '2026-12-17 10:00:00-05'), ($2, 'evening_before', '2026-12-19 10:00:00-05'), ($3, 'off', '2026-12-17 10:00:00-05')`, [ADA, BEN, CAL])
+    await db.exec(file)
+    const lead = async (id) => (await one('select reminder_lead from public.notification_settings where user_id = $1', [id])).reminder_lead
+    const repaired = [await lead(ADA), await lead(BEN), await lead(CAL)]
+    await db.exec(file) // a second application changes nothing further
+    const again = [await lead(ADA), await lead(BEN), await lead(CAL)]
+    await q('delete from public.notification_settings where user_id = $1', [CAL])
+    await q('insert into public.notification_settings (user_id) values ($1)', [CAL])
+    const created = await lead(CAL)
+    return (repaired.join() === 'morning_of,evening_before,off' && again.join() === repaired.join() && created === 'morning_of')
+      || JSON.stringify({ repaired, again, created })
   })
 
   // -- Administrator summary --------------------------------------------------------------------------------------------
