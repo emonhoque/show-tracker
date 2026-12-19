@@ -3,7 +3,10 @@
 import { useLayoutEffect, useRef } from 'react'
 import { DoorOpen } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
+import { ArtistArt } from '@/components/companion/ArtistArt'
+import { artworkOf, showsTimelineNow } from '@/lib/companion/live'
 import { clockOf, nowAndNext, sortSchedule, type ScheduleItem } from '@/lib/companion/schedule'
+import type { ShowArtist } from '@/lib/types'
 
 /*
  * A concert's published timetable as a rail (FT-0171): each set is as tall as it is long, the gaps between sets are gaps on
@@ -15,11 +18,15 @@ import { clockOf, nowAndNext, sortSchedule, type ScheduleItem } from '@/lib/comp
 const MINUTE = 60_000
 const time = (value: string) => Date.parse(value)
 
-export function ScheduleRail({ items, now, live, labelledBy }: {
+export function ScheduleRail({ items, now, live, showStart, lineup, labelledBy }: {
   items: readonly ScheduleItem[]
   now: Date
-  /** Whether the companion is open: the line, On now and Next only mean something on the day. */
+  /** Whether the companion is open: On now and Next only mean something on the day. */
   live: boolean
+  /** The show's start: the clock line is drawn from then until the last set ends, never before (V2.1.3). */
+  showStart: string
+  /** The lineup, for each set's artwork. */
+  lineup?: readonly ShowArtist[]
   labelledBy?: string
 }) {
   const list = useRef<HTMLDivElement>(null)
@@ -30,8 +37,7 @@ export function ScheduleRail({ items, now, live, labelledBy }: {
   const currentIds = new Set(current.map((item) => item.id))
   const nextIds = new Set(next.map((item) => item.id))
   const at = now.getTime()
-  const last = sorted[sorted.length - 1]
-  const finished = live && last && time(last.ends_at ?? last.starts_at) <= at
+  const clockLine = live && showsTimelineNow(items, showStart, now)
 
   // Positions are measured, not computed: a long name that wraps makes its row taller, and the line must follow the rows.
   useLayoutEffect(() => {
@@ -40,7 +46,7 @@ export function ScheduleRail({ items, now, live, labelledBy }: {
     const place = () => {
       const slots = [...element.querySelectorAll<HTMLElement>('[data-slot-start]')]
       let y = 0
-      if (live && slots.length) {
+      if (clockLine && slots.length) {
         const starts = slots.map((slot) => Number(slot.dataset.slotStart))
         const ends = slots.map((slot, i) => Number(slot.dataset.slotEnd) || starts[i])
         if (at < starts[0]) y = 0
@@ -62,7 +68,7 @@ export function ScheduleRail({ items, now, live, labelledBy }: {
         }
       }
       if (line.current) line.current.style.top = `${y}px`
-      if (fill.current) fill.current.style.height = `${live ? y : 0}px`
+      if (fill.current) fill.current.style.height = `${clockLine ? y : 0}px`
     }
     place()
     const observer = new ResizeObserver(place)
@@ -101,23 +107,26 @@ export function ScheduleRail({ items, now, live, labelledBy }: {
             </span>
             <span className="companion-slot-dot" aria-hidden="true" />
             <div className="companion-slot-body">
-              <p className="companion-slot-name">
-                {doors && <DoorOpen aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />}
-                <span>{item.label}</span>
-                {isNow && <Badge variant="success">On now</Badge>}
-                {isNext && <Badge variant="outline">Next</Badge>}
-              </p>
-              {!doors && (end !== null || item.stage) && (
-                <p className="companion-slot-meta">
-                  {end !== null ? `${Math.round((end - start) / MINUTE)} min` : ''}{end !== null && item.stage ? ' · ' : ''}{item.stage ?? ''}
+              {!doors && <ArtistArt artwork={artworkOf(item, lineup)} size={36} />}
+              <div className="companion-slot-text">
+                <p className="companion-slot-name">
+                  {doors && <DoorOpen aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />}
+                  <span>{item.label}</span>
+                  {isNow && <Badge variant="success">On now</Badge>}
+                  {isNext && <Badge variant="outline">Next</Badge>}
                 </p>
-              )}
+                {!doors && (end !== null || item.stage) && (
+                  <p className="companion-slot-meta">
+                    {end !== null ? `${Math.round((end - start) / MINUTE)} min` : ''}{end !== null && item.stage ? ' · ' : ''}{item.stage ?? ''}
+                  </p>
+                )}
+              </div>
             </div>
           </li>
         )
       })}
       </ol>
-      {live && !finished && sorted.length > 0 && (
+      {clockLine && (
         <div className="companion-rail-now" ref={line} aria-hidden="true"><span>{clockOf(now.toISOString())}</span></div>
       )}
     </div>

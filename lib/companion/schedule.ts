@@ -49,17 +49,23 @@ export function stagesOf(items: readonly Pick<ScheduleItem, 'kind' | 'starts_at'
 }
 
 /**
+ * When a performance ends: its published end, else the start of the next entry on its stage, else an hour after its start
+ * (V2.1.3: shared by the live board and the timeline indicator so every surface agrees on when a set is over).
+ */
+export function performanceEnd<T extends Pick<ScheduleItem, 'kind' | 'starts_at' | 'ends_at' | 'stage'>>(performances: readonly T[], item: T): number {
+  if (item.ends_at) return time(item.ends_at)
+  const following = performances.find((other) => other !== item && other.kind !== 'doors' && (other.stage ?? '') === (item.stage ?? '') && time(other.starts_at) > time(item.starts_at))
+  return following ? time(following.starts_at) : time(item.starts_at) + 3_600_000
+}
+
+/**
  * What is on now and what comes next, among sets and other entries (doors are a moment, not a performance). An entry
  * without an end is "on" until the next entry on its stage starts; without one, it is never shown as on after an hour.
  */
 export function nowAndNext<T extends ScheduleItem>(items: readonly T[], now: Date = new Date()): { current: T[]; next: T[] } {
   const at = now.getTime()
   const performances = sortSchedule(items.filter((item) => item.kind !== 'doors'))
-  const endOf = (item: T) => {
-    if (item.ends_at) return time(item.ends_at)
-    const following = performances.find((other) => other !== item && (other.stage ?? '') === (item.stage ?? '') && time(other.starts_at) > time(item.starts_at))
-    return following ? time(following.starts_at) : time(item.starts_at) + 3_600_000
-  }
+  const endOf = (item: T) => performanceEnd(performances, item)
   const current = performances.filter((item) => time(item.starts_at) <= at && at < endOf(item))
   const upcoming = performances.filter((item) => time(item.starts_at) > at)
   const firstStart = upcoming.length ? time(upcoming[0].starts_at) : null

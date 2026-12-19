@@ -1,8 +1,11 @@
 'use client'
 
+import { useId, useState } from 'react'
+import { ChevronDown } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { IdentityThumb } from '@/components/ui/identity-row'
 import { boardOf, clockParts, type Board } from '@/lib/companion/board'
+import { keepEndTogether, remainingText } from '@/lib/companion/live'
 import { clockOf } from '@/lib/companion/schedule'
 import type { CompanionWindow } from '@/lib/companion/lifecycle'
 import type { ScheduleItem } from '@/lib/companion/schedule'
@@ -13,7 +16,17 @@ import type { ScheduleItem } from '@/lib/companion/schedule'
  * (lib/companion/accent.ts); every surface, radius and control is the application's own.
  */
 
-export function CompanionHero({ poster, posterKind = 'show', title, venue, when, links, days, board, tickets }: {
+/** A block that opens and closes smoothly (grid rows 0fr to 1fr) and, while closed, takes no focus and is hidden from assistive technology. */
+function Collapse({ open, children }: { open: boolean; children: React.ReactNode }) {
+  return <div className="companion-collapse" data-open={open ? '' : undefined} inert={!open}><div>{children}</div></div>
+}
+
+/**
+ * Live Mode (FT-0320): `compact` contracts the header to one 44px-tall row (a thumbnail, the title as the button that opens the
+ * rest, and the green "I'm Here" pill in `pill`). The venue, times, links and the member's ticket strip stay one tap away in
+ * the same header, so the ticket never needs leaving Live Mode; the pre-arrival board and the arrival button fold away.
+ */
+export function CompanionHero({ poster, posterKind = 'show', title, venue, when, links, days, board, tickets, arrive, pill, compact = false }: {
   poster: string | null | undefined
   posterKind?: 'show' | 'group'
   title: string
@@ -25,21 +38,43 @@ export function CompanionHero({ poster, posterKind = 'show', title, venue, when,
   days?: React.ReactNode
   board: React.ReactNode
   tickets: React.ReactNode
+  /** The "I'm Here" call, between the board and the ticket strip, before the member has arrived. */
+  arrive?: React.ReactNode
+  /** The compact green pill, in the header row, once the member has arrived. */
+  pill?: React.ReactNode
+  compact?: boolean
 }) {
+  const [expanded, setExpanded] = useState(false)
+  const detailsId = useId()
+  const open = !compact || expanded
   return (
-    <header className="companion-hero">
+    <header className="companion-hero" data-compact={compact ? '' : undefined}>
       <div className="companion-hero-top">
         <IdentityThumb src={poster} kind={posterKind} size={96} className="companion-hero-poster" />
         <div className="companion-hero-info">
-          <h1 className="companion-title">{title}</h1>
-          <p className="text-sm text-muted-foreground">{venue}</p>
-          <p className="companion-when">{when.map((fact) => <span key={fact}>{fact}</span>)}</p>
-          <p className="companion-links">{links}</p>
+          <h1 className="companion-title">
+            {compact
+              ? (
+                <button type="button" className="companion-title-toggle" aria-expanded={expanded} aria-controls={detailsId} onClick={() => setExpanded((value) => !value)}>
+                  <span>{title}</span><ChevronDown aria-hidden="true" />
+                </button>
+              )
+              : title}
+          </h1>
+          <Collapse open={open}>
+            <div id={detailsId} className="companion-hero-extra">
+              <p className="text-sm text-muted-foreground">{venue}</p>
+              <p className="companion-when">{when.map((fact) => <span key={fact}>{fact}</span>)}</p>
+              <p className="companion-links">{links}</p>
+            </div>
+          </Collapse>
         </div>
+        {compact && pill}
       </div>
       {days && <div className="companion-hero-days">{days}</div>}
-      <div className="companion-hero-board">{board}</div>
-      <div className="companion-hero-tickets">{tickets}</div>
+      <div className="companion-hero-board"><Collapse open={!compact}>{board}</Collapse></div>
+      {arrive && <div className="companion-hero-arrive"><Collapse open={!compact}>{arrive}</Collapse></div>}
+      <div className="companion-hero-tickets"><Collapse open={open}>{tickets}</Collapse></div>
     </header>
   )
 }
@@ -133,7 +168,9 @@ export function CompanionBoard({ start, window, schedule, now, dayText }: {
             <>
               <div className="companion-meter" aria-hidden="true"><i style={{ width: `${(first.elapsed / first.total) * 100}%` }} /></div>
               <p className="companion-meter-caption">
-                {first.elapsed} of {first.total} min{first.endsAt ? ` · ends ${clockOf(first.endsAt)}` : ''}
+                {first.endsAt
+                  ? keepEndTogether(remainingText({ minutesRemaining: Math.max(0, Math.ceil((Date.parse(first.endsAt) - now.getTime()) / 60_000)), endsAt: first.endsAt }))
+                  : `${first.elapsed} of ${first.total} min`}
                 {board.next ? ` · Next: ${board.next.label}${stageOf(board.next.stage)} at ${clockOf(board.next.startsAt)}` : ''}
               </p>
             </>
