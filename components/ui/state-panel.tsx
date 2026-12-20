@@ -19,6 +19,7 @@ function StatePanel({
   role,
   children,
   className,
+  plain = false,
 }: {
   icon: LucideIcon
   title: React.ReactNode
@@ -26,6 +27,8 @@ function StatePanel({
   description?: React.ReactNode
   tone?: "neutral" | "danger"
   role?: "alert" | "status"
+  /** V2.1.6: no icon tile and no dashed frame. For a result list that simply has nothing to show (a filter with no match). */
+  plain?: boolean
   /** Actions, rendered below the text. */
   children?: React.ReactNode
   className?: string
@@ -35,19 +38,22 @@ function StatePanel({
       data-slot="state-panel"
       role={role}
       className={cn(
-        "grid justify-items-center gap-2.5 rounded-card border border-dashed border-border px-4 py-10 text-center",
+        "grid justify-items-center gap-2.5 px-4 text-center",
+        plain ? "py-8" : "rounded-card border border-dashed border-border py-10",
         className,
       )}
     >
-      <span
-        aria-hidden="true"
-        className={cn(
-          "grid size-13 place-items-center rounded-full bg-muted",
-          tone === "danger" ? "text-danger" : "text-muted-foreground",
-        )}
-      >
-        <Icon className="size-6" />
-      </span>
+      {!plain && (
+        <span
+          aria-hidden="true"
+          className={cn(
+            "grid size-13 place-items-center rounded-full bg-muted",
+            tone === "danger" ? "text-danger" : "text-muted-foreground",
+          )}
+        >
+          <Icon className="size-6" />
+        </span>
+      )}
       <Title className="text-[1.0625rem] font-bold text-foreground">{title}</Title>
       {description && <p className="max-w-md text-sm text-muted-foreground">{description}</p>}
       {children && <div className="mt-1 flex flex-wrap justify-center gap-2">{children}</div>}
@@ -64,6 +70,7 @@ function EmptyState({
   secondaryLabel,
   onSecondary,
   className,
+  plain,
 }: {
   icon: LucideIcon
   title: React.ReactNode
@@ -73,9 +80,10 @@ function EmptyState({
   secondaryLabel?: string
   onSecondary?: () => void
   className?: string
+  plain?: boolean
 }) {
   return (
-    <StatePanel icon={icon} title={title} description={description} className={className}>
+    <StatePanel icon={icon} title={title} description={description} className={className} plain={plain}>
       {actionLabel && onAction && <Button onClick={onAction}>{actionLabel}</Button>}
       {secondaryLabel && onSecondary && <Button variant="outline" onClick={onSecondary}>{secondaryLabel}</Button>}
     </StatePanel>

@@ -125,7 +125,7 @@ export function RecyclingBin() {
       {load.phase === 'error' && <ErrorState title="Could not load the recycling bin" description="Check your connection and try again." onRetry={() => { setLoad({ phase: 'loading' }); reload() }} />}
       {page && page.shows.length === 0 && (
         query.trim()
-          ? <EmptyState icon={CalendarDays} title="No recycled shows match" description="Try a different search." actionLabel="Clear search" onAction={() => { setText(''); setQuery('') }} />
+          ? <EmptyState plain icon={CalendarDays} title="No recycled shows match" description="Try a different search." actionLabel="Clear search" onAction={() => { setText(''); setQuery('') }} />
           : <EmptyState icon={ArchiveRestore} title="The recycling bin is empty" description="Shows an administrator deletes wait here until they are restored or deleted for good." />
       )}
       {page && page.shows.length > 0 && (

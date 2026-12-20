@@ -237,7 +237,7 @@ export function AppleMusicMatcher({ artists, duplicates, onBack, onLinked }: {
           </div>
 
           {rows.length === 0 ? (
-            <EmptyState icon={Music} title="Nothing matches this filter" description={snapshot.searched === 0 ? 'Start matching to see results.' : 'Try another filter.'}
+            <EmptyState plain icon={Music} title="Nothing matches this filter" description={snapshot.searched === 0 ? 'Start matching to see results.' : 'Try another filter.'}
               actionLabel={filter ? 'Show all' : undefined} onAction={filter ? () => setFilter(null) : undefined} />
           ) : (
             <>

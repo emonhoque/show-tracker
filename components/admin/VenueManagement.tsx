@@ -191,7 +191,7 @@ function Directory({ onAdd, onMerge }: { onAdd: () => void; onMerge: (venue: Mer
       {load.phase === 'error' && <ErrorState title="Could not load venues" description="Check your connection and try again." onRetry={() => { setLoad({ phase: 'loading' }); reload() }} />}
       {page && page.venues.length === 0 && (
         filtered
-          ? <EmptyState icon={MapPin} title="No venues match" description="Try a different search or filter." actionLabel="Clear search and filters" onAction={clearAll} />
+          ? <EmptyState plain icon={MapPin} title="No venues match" description="Try a different search or filter." actionLabel="Clear search and filters" onAction={clearAll} />
           : <EmptyState icon={MapPin} title="No venues yet" description="Venues are added from a show or with Add venue." actionLabel="Add venue" onAction={onAdd} />
       )}
       {page && page.venues.length > 0 && (

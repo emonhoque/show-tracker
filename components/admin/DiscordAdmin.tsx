@@ -415,7 +415,7 @@ function DeliveryHistory({ reloadKey }: { reloadKey: number }) {
       {history.phase === 'error' && <ErrorState title="Could not load the delivery history" description="Check your connection and try again." onRetry={reload} />}
       {history.phase === 'ready' && (history.data.rows.length === 0
         ? (
-          <EmptyState icon={Inbox} title={filtered ? 'No deliveries match these filters' : 'No deliveries yet'}
+          <EmptyState plain icon={Inbox} title={filtered ? 'No deliveries match these filters' : 'No deliveries yet'}
             description={filtered ? 'Try another kind or status.' : 'Announcements appear here once a server and a channel are set and something is due.'}
             actionLabel={filtered ? undefined : 'Check again'} onAction={filtered ? undefined : reload} />
         )
