@@ -6,17 +6,18 @@ import '../helpers/app/load-app-typescript.mjs'
 const art = await import('../../lib/artwork/generated-show-art.ts')
 const splash = await import('../../lib/launch-splash/launch-splash.ts')
 
-test('generated art is stable per show, differs between shows, and keeps its text short', () => {
-  const a = art.generatedShowArt({ id: 'show-1', title: 'A Very Long Festival Title That Must Wrap', venue: 'Somewhere', city: 'Boston' })
-  assert.deepEqual(a, art.generatedShowArt({ id: 'show-1', title: 'A Very Long Festival Title That Must Wrap', venue: 'Somewhere', city: 'Boston' }))
-  assert.ok(a.titleLines.length <= 2)
+test('the placeholder gets one of eight named gradients, the same each time, and keeps its text short', () => {
+  const a = art.generatedShowArt({ id: 'show-1', title: 'A Very Long Festival Title That Must Wrap Across Lines', venue: 'Somewhere', city: 'Boston' })
+  assert.deepEqual(a, art.generatedShowArt({ id: 'show-1', title: 'A Very Long Festival Title That Must Wrap Across Lines', venue: 'Somewhere', city: 'Boston' }))
+  assert.ok(a.titleLines.length <= 3)
   assert.ok(a.titleLines.every((line) => line.length <= art.ART_TITLE_CHARS + 1))
-  assert.ok(art.ART_GROUNDS.includes(a.ground))
-  const seeds = new Set(['a', 'b', 'c', 'd', 'e', 'f'].map((id) => art.generatedShowArt({ id, title: 'T' }).seed))
-  assert.ok(seeds.size > 1)
+  assert.equal(art.ART_GRADIENTS.length, 8)
+  assert.ok(art.ART_GRADIENTS.includes(a.gradient))
+  const names = new Set(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l'].map((id) => art.generatedShowArt({ id, title: 'T' }).gradient.name))
+  assert.ok(names.size > 3, 'shows spread over the gradients')
 })
 
-test('the screen reader label says it is not a real poster', () => {
+test('the screen reader label says there is no poster', () => {
   assert.match(art.generatedArtLabel('Show'), /No poster available/)
   assert.match(art.generatedArtLabel('  '), /No poster available/)
 })
