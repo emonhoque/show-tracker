@@ -164,6 +164,7 @@ function MyShowsContent() {
         <div className="my-shows-masthead">
           <EntityHeader
             headingLevel={2}
+            variant="mine"
             art={<Avatar name={profile.display_name} url={profile.avatar_url} size={128} />}
             title={profile.display_name}
             accentSrc={profile.avatar_url}

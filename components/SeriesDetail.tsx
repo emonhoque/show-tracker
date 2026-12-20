@@ -271,6 +271,7 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
     content = (
       <>
         <EntityHeader
+          variant="tour"
           art={<EntityArt src={seriesArtwork(series, orderedShows)} name={series.name} shape="poster" />}
           title={series.name}
           meta={(

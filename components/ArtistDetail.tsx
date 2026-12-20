@@ -91,6 +91,7 @@ export function ArtistDetail({ artistId }: { artistId: string }) {
     content = (
       <>
         <EntityHeader
+          variant="artist"
           art={<EntityArt src={trustedArt} name={artist.artist_name} shape="round" />}
           title={artist.artist_name}
           accentSrc={trustedArt}

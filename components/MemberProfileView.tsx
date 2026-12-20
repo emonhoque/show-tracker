@@ -135,6 +135,7 @@ export function MemberProfileView({ data, isOwner }: { data: MemberProfileData; 
       <DetailBackLink />
       <div className="show-detail detail-flow">
         <EntityHeader
+          variant="member"
           art={<Avatar name={profile.displayName} url={profile.avatarUrl} size={128} />}
           title={profile.displayName}
           accentSrc={profile.avatarUrl}
