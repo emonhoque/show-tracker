@@ -17,15 +17,17 @@ import { useIsClient } from '@/lib/hooks/browser-state'
  * plans to attend are on at once. It lists what is on now, then what opens within the next day, and says plainly when
  * nothing is on.
  */
-export function CompanionHub() {
+export function CompanionHub({ initialEvents }: { initialEvents: CompanionNavEvent[] }) {
   const mounted = useIsClient()
   const router = useRouter()
   const now = useNow()
-  const [events, setEvents] = useState<CompanionNavEvent[] | null>(null)
+  const [events, setEvents] = useState<CompanionNavEvent[] | null>(initialEvents)
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
+    // The first answer came with the page; only a retry asks the server again.
+    if (attempt === 0) return
     const request = new AbortController()
     queueMicrotask(async () => {
       try {
