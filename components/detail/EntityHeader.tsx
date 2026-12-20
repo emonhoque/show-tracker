@@ -39,7 +39,7 @@ function EntityArtInner({
           src={src}
           alt=""
           fill
-          sizes="(max-width: 759px) 72px, 160px"
+          sizes="(max-width: 759px) 144px, 240px"
           className="object-cover"
           onError={() => setFailed(true)}
         />

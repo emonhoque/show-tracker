@@ -629,3 +629,12 @@
 }
 .settings-card-flat .notification-card { padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
 .settings-card-flat .notification-section { gap: 8px; }
+
+/* ---- V2.1.6 consistency: the Administration index reads like the Settings directory ----
+   Names with their descriptions in plain hairline rows; no icon tiles on the index (the sidebar keeps its icons). */
+.settings-admin-directory .settings-row-icon,
+.settings-card:not(.settings-card-flat) > .settings-header .settings-header-icon { display: none; }
+.settings-admin-directory .settings-row { padding-inline: 16px; }
+.settings-admin-directory .settings-row-label { font-weight: 700; }
+.settings-admin-directory .settings-row-desc { color: var(--muted-foreground); font-size: 0.8125rem; }
+@media (min-width: 760px) { .settings-admin-directory .settings-row { padding-inline: 24px; } }

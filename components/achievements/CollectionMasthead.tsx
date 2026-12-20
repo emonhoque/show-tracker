@@ -49,8 +49,16 @@ export function CollectionMasthead({ totals, latest, newCount, fallbackArtKey }:
           )}
           {newCount > 0 && <p><span className="ach-new">{newCount} new</span></p>}
           {totals.conceptTotal > 0 && (
-            <div className="ach-progress" role="img" aria-label={`${totals.discovered} of ${totals.conceptTotal} achievements discovered`}>
-              <span style={{ width: `${Math.min(100, (totals.discovered / totals.conceptTotal) * 100)}%` }} />
+            <div className="ach-masthead-progress">
+              <p className="ach-masthead-progress-label" id="ach-progress-label">
+                <span>Achievements discovered</span>
+                <b>{totals.discovered} of {totals.conceptTotal}</b>
+              </p>
+              <div className="ach-masthead-bar" role="progressbar" aria-labelledby="ach-progress-label"
+                aria-valuemin={0} aria-valuemax={totals.conceptTotal} aria-valuenow={totals.discovered}
+                aria-valuetext={`${totals.discovered} of ${totals.conceptTotal}`}>
+                <span style={{ width: `${Math.min(100, (totals.discovered / totals.conceptTotal) * 100)}%` }} />
+              </div>
             </div>
           )}
         </div>

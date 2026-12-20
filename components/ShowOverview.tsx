@@ -7,11 +7,10 @@
 
 import { useId } from 'react'
 import Link from 'next/link'
-import { CalendarDays, ChevronRight, MapPin, MicVocal, Tent, Users } from 'lucide-react'
+import { CalendarDays, MapPin, Users } from 'lucide-react'
 import type { MyTicket } from '@/lib/tickets'
 import type { RSVPSummary, Show } from '@/lib/types'
 import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
 import { GuestQuestion } from '@/components/GuestQuestion'
 import { ShowActions } from '@/components/ShowActions'
 import { ShowAttendance } from '@/components/ShowAttendance'
@@ -23,6 +22,7 @@ import { ShowRsvp } from '@/components/ShowRsvp'
 import { TicketEditorDialog } from '@/components/TicketEditorDialog'
 import { TicketQuestion } from '@/components/TicketQuestion'
 import { TicketStatusLine } from '@/components/TicketStatusLine'
+import { CompanionEntry } from '@/components/companion/CompanionEntry'
 import { useCompanionAccent } from '@/components/companion/useCompanionAccent'
 import { festivalCompanionPath, hasCompanionOpened, offersCompanionLink, showCompanionPath } from '@/lib/companion/navigation'
 import { venuePath } from '@/lib/entities'
@@ -162,23 +162,9 @@ export function ShowOverview({
 function DayDoor({ show }: { show: Show }) {
   const festival = show.series?.type === 'festival'
   const open = hasCompanionOpened(show.date_time)
-  const Icon = festival ? Tent : MicVocal
-  const name = festival ? 'Festival Mode' : 'Concert Day'
   const href = festival && show.series ? festivalCompanionPath(show.series) : showCompanionPath(show)
-  return (
-    <div className="show-door" data-open={open ? '' : undefined}>
-      <span className="show-door-icon"><Icon aria-hidden="true" /></span>
-      <div className="show-door-text">
-        <p className="show-door-title">{name}{open && <Badge variant="success" dot>Open</Badge>}</p>
-        <p className="show-door-note">
-          {festival
-            ? 'The whole festival’s timetable, and your plan for every day.'
-            : open ? 'Countdown, set times, your ticket and the way there.' : 'Opens on the morning of the show: set times, your ticket and the way there.'}
-        </p>
-      </div>
-      <Button asChild variant={open ? 'default' : 'outline'} className="show-door-button">
-        <Link href={href}>Open {name}<ChevronRight aria-hidden="true" /></Link>
-      </Button>
-    </div>
-  )
+  const note = festival
+    ? 'The whole festival’s timetable, and your plan for every day.'
+    : open ? 'Countdown, set times, your ticket and the way there.' : 'Opens on the morning of the show: set times, your ticket and the way there.'
+  return <CompanionEntry kind={festival ? 'festival' : 'concert'} href={href} open={open} note={note} flush />
 }

@@ -126,8 +126,12 @@
 }
 
 /* How far through the catalogue the member is: a count of a total, drawn (never a percentage). */
-.ach-progress { height: 6px; margin-top: 6px; overflow: hidden; border-radius: 999px; background: color-mix(in srgb, var(--foreground) 14%, transparent); }
-.ach-progress > span { display: block; height: 100%; border-radius: inherit; background: color-mix(in srgb, var(--show) 85%, var(--foreground)); }
+.ach-masthead-bar { height: 8px; margin-top: 6px; overflow: hidden; border-radius: 999px; background: color-mix(in srgb, var(--foreground) 14%, transparent); }
+.ach-masthead-bar > span { display: block; height: 100%; border-radius: inherit; background: color-mix(in srgb, var(--show) 85%, var(--foreground)); }
+.ach-masthead-progress { margin-top: 10px; max-width: 28rem; }
+.ach-masthead-progress-label { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
+.ach-masthead-progress-label span { color: var(--muted-foreground); font-weight: 650; }
+.ach-masthead-progress-label b { font-weight: 800; }
 
 @media (min-width: 640px) {
   .ach-masthead-main {
