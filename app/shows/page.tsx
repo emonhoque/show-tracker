@@ -2,6 +2,7 @@
 
 // The Shows page only composes (DR-376): `useShowsFilters` holds the tab, searches and filters, `useShowLists` loads the
 // lists and pages the past one, `useShowsView` derives what is displayed, `useShowsReturn` saves and restores the page on Back.
+import { ShowsLoading } from '@/components/PageLoading'
 import { useState } from 'react'
 import { Plus } from 'lucide-react'
 import { Alert } from '@/components/ui/alert'
@@ -34,7 +35,6 @@ import { useShowLists } from '@/lib/hooks/use-show-lists'
 import { useShowsView } from '@/lib/hooks/use-shows-view'
 import { useShowsReturn } from '@/lib/hooks/use-shows-return'
 import { useShowLinkTarget } from '@/lib/hooks/use-show-link-target'
-import { Spinner } from '@/components/ui/spinner'
 import './shows.css'
 
 interface Profile {
@@ -119,7 +119,7 @@ export default function ShowsPage() {
   const shownItems = viewingPast ? view.items : view.items.slice(0, revealed)
   // The page renders once mounted (proxy.ts already gates unauthenticated requests to this route before it's served).
   // A tab's cards wait for their own list and for the profile, which decides the administrator controls on each card.
-  if (profileFailed) return <ProfileLoadError onRetry={retryProfile} />
+  if (profileFailed) return <ProfileLoadError page="Shows" onRetry={retryProfile} />
 
   const showLoading = !mounted
   const { searchQuery, sort, items, countText, otherTabSeries, hasGroupFilters, filtersActive, availableAttendees, emptyRsvps } = view
@@ -148,12 +148,7 @@ export default function ShowsPage() {
       {showLoading ? (
         <>
           <PageTitleBar title="Shows" />
-          <div className="grid min-h-[50dvh] place-items-center py-8" role="status">
-            <div className="text-center">
-              <Spinner size="lg" className="mx-auto" />
-              <p className="mt-2 text-muted-foreground">Loading…</p>
-            </div>
-          </div>
+          <ShowsLoading />
         </>
       ) : (
         <>

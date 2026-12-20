@@ -60,7 +60,7 @@ export function ArtistDetail({ artistId }: { artistId: string }) {
 
   useRecordRecentlyViewed(page.state.phase === 'ready' ? recentOf.artist(page.state.data.artist) : null)
 
-  if (loadFailed) return <ProfileLoadError onRetry={retryProfile} />
+  if (loadFailed) return <ProfileLoadError page="This artist" onRetry={retryProfile} />
 
   const deleteArtist = async () => {
     setDeleteError('')

@@ -1,5 +1,6 @@
 'use client'
 
+import { BadgesLoading } from '@/components/PageLoading'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useOwnProfile } from '@/lib/hooks/use-own-profile'
 import { useIsClient } from '@/lib/hooks/browser-state'
@@ -17,7 +18,6 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { ChipGroup, FilterChip } from '@/components/ui/chip'
 import { SearchField } from '@/components/ui/search-field'
 import { SegmentedControl } from '@/components/ui/segmented-control'
-import { Spinner } from '@/components/ui/spinner'
 import { ErrorState } from '@/components/ui/state-panel'
 import { CATEGORY_LABELS, CATEGORY_ORDER, DEFINITIONS, type AchievementCategory } from '@/lib/achievements/catalogue'
 import { artworkKeyOf, accomplishment, closestToEarning, type Award, type CollectionTotals, type ConceptView } from '@/lib/achievements/present'
@@ -143,17 +143,12 @@ export default function BadgesPage() {
     return [...byKey.values()].sort((a, b) => a[0].name.localeCompare(b[0].name))
   }, [data])
 
-  if (profileFailed) return <ProfileLoadError onRetry={retryProfile} />
+  if (profileFailed) return <ProfileLoadError page="Badges" onRetry={retryProfile} />
 
   if (!mounted || !profile) {
     return (
       <ProfileShell title="Badges">
-        <div className="grid min-h-[50dvh] place-items-center py-8" role="status">
-          <div className="text-center">
-            <Spinner size="lg" className="mx-auto" />
-            <p className="mt-2 text-muted-foreground">Loading…</p>
-          </div>
-        </div>
+        <BadgesLoading />
       </ProfileShell>
     )
   }

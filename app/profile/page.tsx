@@ -1,5 +1,6 @@
 'use client'
 
+import { MyShowsLoading } from '@/components/PageLoading'
 import { Fragment, useState, useEffect, useCallback, useRef, type ReactNode } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -34,7 +35,6 @@ import { EntityHeader } from '@/components/detail/EntityHeader'
 import { CostCategoryIcon } from '@/components/CategoryIcon'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
 import { useIsClient } from '@/lib/hooks/browser-state'
-import { Spinner } from '@/components/ui/spinner'
 import { cameBackHere, listState, restoreScroll, useSaveOnLeave } from '@/lib/navigation-history'
 import '@/components/detail/detail.css'
 import './my-shows.css'
@@ -140,17 +140,12 @@ function MyShowsContent() {
     return years
   }
 
-  if (profileFailed) return <ProfileLoadError onRetry={retryProfile} />
+  if (profileFailed) return <ProfileLoadError page="My Shows" onRetry={retryProfile} />
 
   if (!mounted || !profile) {
     return (
       <ProfileShell title="My Shows">
-        <div className="grid min-h-dvh content-start justify-items-center py-24" role="status">
-          <div className="text-center">
-            <Spinner size="lg" className="mx-auto" />
-            <p className="mt-2 text-muted-foreground">Loading…</p>
-          </div>
-        </div>
+        <MyShowsLoading />
       </ProfileShell>
     )
   }

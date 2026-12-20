@@ -4,6 +4,7 @@
 // calendar year) over two tabs, Personal (default) and Community. The page loads the period's Recap, the owner's
 // spending summary and the owner's badges; switching tabs changes only which already-loaded view is shown. Rapid
 // period changes abort prior in-flight requests and ignore any stale response (B-82). Components: components/recap/.
+import { RecapLoading } from '@/components/PageLoading'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { CalendarDays } from 'lucide-react'
@@ -22,7 +23,6 @@ import { BadgeGallery, PersonalTab, RecapHero, SpendingPanel, type Load, type Ye
 import { LifetimePersonalTab } from '@/components/recap/RecapAllTime'
 import dynamic from 'next/dynamic'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Spinner } from '@/components/ui/spinner'
 import { NativeSelect } from '@/components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
@@ -204,17 +204,12 @@ export default function RecapPage() {
     setTimeout(() => setCopySuccess(false), 2000)
   }
 
-  if (profileFailed) return <ProfileLoadError onRetry={retryProfile} />
+  if (profileFailed) return <ProfileLoadError page="Recap" onRetry={retryProfile} />
 
   if (!mounted || !profile) {
     return (
       <ProfileShell title="Recap">
-        <div className="grid min-h-[50dvh] place-items-center py-8" role="status">
-          <div className="text-center">
-            <Spinner size="lg" className="mx-auto" />
-            <p className="mt-2 text-muted-foreground">Loading…</p>
-          </div>
-        </div>
+        <RecapLoading />
       </ProfileShell>
     )
   }

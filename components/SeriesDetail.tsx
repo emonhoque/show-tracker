@@ -210,7 +210,7 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
     }
   }
 
-  if (profileFailed) return <ProfileLoadError onRetry={retryProfile} />
+  if (profileFailed) return <ProfileLoadError page="This group" onRetry={retryProfile} />
 
   let content
   let dialogs = null

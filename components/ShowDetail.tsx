@@ -73,7 +73,7 @@ export function ShowDetail({ showId }: { showId: string }) {
 
   useRecordRecentlyViewed(state.phase === 'ready' ? recentOf.show(state.show) : null)
 
-  if (profileFailed) return <ProfileLoadError onRetry={retryProfile} />
+  if (profileFailed) return <ProfileLoadError page="This show" onRetry={retryProfile} />
 
   let content
   if (!mounted || state.phase === 'loading') {
