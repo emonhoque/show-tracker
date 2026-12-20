@@ -24,10 +24,10 @@ export function MerchStatsBar({ stats, loading }: MerchStatsBarProps) {
   if (loading && !stats) {
     return (
       <div className="merch-stats" aria-hidden="true">
-        {/* The shape of a typical row: three figures and the one-line top artist beneath them, so the bar keeps its height when the figures arrive. */}
-        {Array.from({ length: 4 }).map((_, i) => (
-          <div key={i} className="merch-stat space-y-1.5" data-text={i === 3 ? '' : undefined}>
-            <Skeleton className={i === 3 ? 'h-5 w-32 rounded-chip' : 'h-6 w-14 rounded-chip'} />
+        {/* The shape of a typical row: four figures and the one-line top artist beneath them, so the bar keeps its height when the figures arrive. */}
+        {Array.from({ length: 5 }).map((_, i) => (
+          <div key={i} className="merch-stat space-y-1.5" data-text={i === 4 ? '' : undefined}>
+            <Skeleton className={i === 4 ? 'h-5 w-32 rounded-chip' : 'h-6 w-14 rounded-chip'} />
             <Skeleton className="h-3.5 w-20 rounded-chip" />
           </div>
         ))}
