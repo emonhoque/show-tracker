@@ -202,7 +202,7 @@ function planIn(repo, ...flags) {
 test('changed --plan names the cumulative and the incremental classification, trusts a verified checkpoint, and says why it measured from main otherwise', () => {
   const repo = repository()
   try {
-    for (const file of ['scripts/test.mjs', 'scripts/lib/ci-checks.mjs', 'scripts/lib/test-selection.mjs', 'scripts/lib/test-weights.json', 'scripts/lib/verification.mjs', 'scripts/lib/file-seconds-reporter.mjs']) {
+    for (const file of ['scripts/test.mjs', 'scripts/lib/ci-checks.mjs', 'scripts/lib/test-selection.mjs', 'scripts/lib/test-weights.json', 'scripts/lib/verification.mjs', 'scripts/lib/file-seconds-reporter.mjs', 'scripts/lib/lint-batches.mjs']) {
       mkdirSync(dirname(join(repo.folder, file)), { recursive: true }); copyFileSync(join(root, file), join(repo.folder, file))
     }
     git(repo.folder, 'checkout', '-q', '-b', 'work')
@@ -247,7 +247,7 @@ test('changed --plan names the cumulative and the incremental classification, tr
 test('a rerun of one step is recorded as partial, names the files that failed, and completes nothing', () => {
   const repo = repository()
   try {
-    for (const file of ['scripts/test.mjs', 'scripts/lib/ci-checks.mjs', 'scripts/lib/test-selection.mjs', 'scripts/lib/test-weights.json', 'scripts/lib/verification.mjs', 'scripts/lib/file-seconds-reporter.mjs']) {
+    for (const file of ['scripts/test.mjs', 'scripts/lib/ci-checks.mjs', 'scripts/lib/test-selection.mjs', 'scripts/lib/test-weights.json', 'scripts/lib/verification.mjs', 'scripts/lib/file-seconds-reporter.mjs', 'scripts/lib/lint-batches.mjs']) {
       mkdirSync(dirname(join(repo.folder, file)), { recursive: true }); copyFileSync(join(root, file), join(repo.folder, file))
     }
     git(repo.folder, 'checkout', '-q', '-b', 'work')
@@ -307,7 +307,7 @@ test('a CI run is trusted only when it is the CI workflow, on exactly this commi
 test('trust-ci records a CI run only after checking it, and the recorded run becomes a checkpoint that still leaves the demo check owed', { skip: process.platform === 'win32' }, () => {
   const repo = repository()
   try {
-    for (const file of ['scripts/test.mjs', 'scripts/lib/ci-checks.mjs', 'scripts/lib/test-selection.mjs', 'scripts/lib/test-weights.json', 'scripts/lib/verification.mjs', 'scripts/lib/file-seconds-reporter.mjs']) {
+    for (const file of ['scripts/test.mjs', 'scripts/lib/ci-checks.mjs', 'scripts/lib/test-selection.mjs', 'scripts/lib/test-weights.json', 'scripts/lib/verification.mjs', 'scripts/lib/file-seconds-reporter.mjs', 'scripts/lib/lint-batches.mjs']) {
       mkdirSync(dirname(join(repo.folder, file)), { recursive: true }); copyFileSync(join(root, file), join(repo.folder, file))
     }
     const mainCommit = git(repo.folder, 'rev-parse', 'HEAD')
