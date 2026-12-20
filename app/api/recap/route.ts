@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getActiveMember } from '@/lib/active-member.server'
-import { evaluateAndUnlockBadges } from '@/lib/badges'
+import { evaluateAndUnlockBadges, recentEvaluations } from '@/lib/badges'
 import { idChunks as chunks, readAll, readLineups, readShowRsvps, readAttendanceMembers, readOverrides, rsvpsByShow, logStatisticsError } from '@/lib/statistics-read'
 import { showYear, showYearBounds } from '@/lib/show-calendar'
 import {
@@ -116,8 +116,10 @@ export async function GET(request: NextRequest) {
     const recap = year === 'all' ? buildLifetimeRecap(input) : buildRecap({ ...input, year })
 
     // Fire-and-forget badge evaluation scoped to the recap year (insert-only; never revokes, B-47). All time starts
-    // none: the page's own /api/badges load already evaluates every year (MAINT-14, DEC-260).
-    if (year !== 'all') {
+    // none: the page's own /api/badges load already evaluates every year (MAINT-14, DEC-260). Switching between years repeats
+    // this request: a year an evaluation on this instance covered a minute ago is not evaluated again (every real change
+    // evaluates by itself).
+    if (year !== 'all' && !recentEvaluations.covered(user.id, year)) {
       evaluateAndUnlockBadges(user.id, [year], now, 'recap').catch((err) =>
         console.error('[badges] async eval in recap failed:', err),
       )
