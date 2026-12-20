@@ -10,8 +10,10 @@ import {
 import { Field } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { PronounsField } from '@/components/PronounsField'
+import { RestoredDraftNotice } from '@/components/settings/RestoredDraftNotice'
 import { pronounsSchema } from '@/lib/member-profile'
 import { displayNameSchema } from '@/lib/profile'
+import { discardSettingsDraft, readSettingsDraft, saveSettingsDraft } from '@/lib/settings-drafts-browser'
 
 export type EditableProfile = { display_name: string; avatar_url: string | null; pronouns?: string | null }
 /** `pronouns` is the trimmed value to store; null clears it; undefined leaves what is saved alone (V2.1 Task 8). */
@@ -29,8 +31,24 @@ async function saveProfile(name: string, photo: File | null | undefined, pronoun
   return data
 }
 
-export function EditProfileDialog({ profile, onSaved, save = saveProfile }: {
+type ProfileDraft = { displayName: string; pronouns: string }
+
+const sameProfile = (profile: EditableProfile, name: string, pronouns: string) => name === profile.display_name && pronouns.trim() === (profile.pronouns ?? '')
+
+/** Name and pronouns typed and never saved (FT-0263), or null when there are none or they equal what is saved. A staged photo is never kept. */
+function restoredProfile(accountId: string | null | undefined, profile: EditableProfile): ProfileDraft | null {
+  const draft = readSettingsDraft(accountId, 'profile')
+  return draft && !sameProfile(profile, draft.displayName, draft.pronouns) ? draft : null
+}
+
+/**
+ * `accountId` turns on temporary recovery of the typed name and pronouns (lib/settings-drafts.ts): after a Back/Forward, reload or accidental
+ * leave the dialog is offered again with a notice, and every save, discard or sign-out removes the draft. Without it nothing is kept.
+ * Mounted only after the profile has loaded in the browser, so reading storage in the initializer cannot disagree with the server render.
+ */
+export function EditProfileDialog({ profile, accountId, onSaved, save = saveProfile }: {
   profile: EditableProfile
+  accountId?: string | null
   onSaved: (profile: EditableProfile) => void
   save?: SaveProfile
 }) {
@@ -38,17 +56,19 @@ export function EditProfileDialog({ profile, onSaved, save = saveProfile }: {
   const [saving, setSaving] = useState(false)
   const [dirty, setDirty] = useState(false)
   const [discardOpen, setDiscardOpen] = useState(false)
+  const [restored, setRestored] = useState(() => restoredProfile(accountId, profile))
 
   const requestClose = () => {
     if (saving) return
     if (dirty) setDiscardOpen(true)
-    else setOpen(false)
+    else { setOpen(false); setRestored(null) } // nothing unsaved is left: a draft typed back to the saved values was already removed
   }
+  const forget = () => { discardSettingsDraft(accountId, 'profile'); setRestored(null) }
 
   return (
     <>
       <Dialog open={open} onOpenChange={(next) => {
-        if (next) { setDirty(false); setOpen(true) }
+        if (next) { setDirty(restored !== null); setOpen(true) }
         else requestClose()
       }}>
         <DialogTrigger asChild><Button type="button" variant="outline">Edit profile</Button></DialogTrigger>
@@ -62,19 +82,26 @@ export function EditProfileDialog({ profile, onSaved, save = saveProfile }: {
             <DialogTitle>Edit profile</DialogTitle>
             <DialogDescription>Update the name, photo and pronouns your group sees.</DialogDescription>
           </DialogHeader>
-          {open && <ProfileEditor profile={profile} saving={saving} setSaving={setSaving} save={save}
+          {open && <ProfileEditor profile={profile} accountId={accountId} initial={restored} saving={saving} setSaving={setSaving} save={save}
             onDirtyChange={setDirty}
             onCancel={requestClose}
-            onSaved={(updated) => { setDirty(false); onSaved(updated); setOpen(false) }} />}
+            onSaved={(updated) => { setDirty(false); forget(); onSaved(updated); setOpen(false) }} />}
         </DialogContent>
       </Dialog>
-      <DiscardConfirmDialog open={discardOpen} onOpenChange={setDiscardOpen} subject="profile" onDiscard={() => { setDirty(false); setOpen(false) }} />
+      <DiscardConfirmDialog open={discardOpen} onOpenChange={setDiscardOpen} subject="profile" onDiscard={() => { setDirty(false); forget(); setOpen(false) }} />
+      {restored && !open && (
+        // The dialog is not reopened by itself: a modal that appears on its own would take focus from a page that has only just loaded.
+        <RestoredDraftNotice subject="profile" onDiscard={forget} onContinue={() => { setDirty(true); setOpen(true) }} />
+      )}
     </>
   )
 }
 
-function ProfileEditor({ profile, saving, setSaving, save, onDirtyChange, onCancel, onSaved }: {
+function ProfileEditor({ profile, accountId, initial, saving, setSaving, save, onDirtyChange, onCancel, onSaved }: {
   profile: EditableProfile
+  accountId?: string | null
+  /** Restored, unsaved text to start from (FT-0263), or null. */
+  initial: ProfileDraft | null
   saving: boolean
   setSaving: (saving: boolean) => void
   save: SaveProfile
@@ -82,10 +109,11 @@ function ProfileEditor({ profile, saving, setSaving, save, onDirtyChange, onCanc
   onCancel: () => void
   onSaved: (profile: EditableProfile) => void
 }) {
-  const [name, setName] = useState(profile.display_name)
+  const [name, setName] = useState(initial?.displayName ?? profile.display_name)
   // undefined keeps the saved photo, null removes it, and File replaces it.
   const [photo, setPhoto] = useState<File | null>()
-  const [pronouns, setPronouns] = useState(profile.pronouns ?? '')
+  const [pronouns, setPronouns] = useState(initial?.pronouns ?? profile.pronouns ?? '')
+  const [restored, setRestored] = useState(initial !== null)
   const [nameError, setNameError] = useState('')
   const [saveError, setSaveError] = useState('')
   const nameRef = useRef<HTMLInputElement>(null)
@@ -93,6 +121,22 @@ function ProfileEditor({ profile, saving, setSaving, save, onDirtyChange, onCanc
 
   const updateDirty = (nextName: string, nextPhoto: File | null | undefined, nextPronouns: string = pronouns) => {
     onDirtyChange(nextName !== profile.display_name || nextPhoto !== undefined || nextPronouns.trim() !== (profile.pronouns ?? ''))
+  }
+
+  // Typed text is kept for recovery; typed back to what is saved, there is nothing to recover. A staged photo is never kept.
+  const keep = (nextName: string, nextPronouns: string) => {
+    if (sameProfile(profile, nextName, nextPronouns)) discardSettingsDraft(accountId, 'profile')
+    else saveSettingsDraft(accountId, 'profile', { displayName: nextName, pronouns: nextPronouns })
+  }
+
+  const discardRestored = () => {
+    setName(profile.display_name)
+    setPronouns(profile.pronouns ?? '')
+    setNameError('')
+    setRestored(false)
+    discardSettingsDraft(accountId, 'profile')
+    updateDirty(profile.display_name, photo, profile.pronouns ?? '')
+    nameRef.current?.focus()
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -124,6 +168,7 @@ function ProfileEditor({ profile, saving, setSaving, save, onDirtyChange, onCanc
   return (
     <form onSubmit={submit} aria-busy={saving || undefined}>
       <DialogBody>
+        {restored && <RestoredDraftNotice subject="profile" onDiscard={discardRestored} />}
         <ProfileAvatar name={name} url={photo === null ? null : profile.avatar_url} disabled={saving}
           onStage={(next) => { setPhoto(next); updateDirty(name, next) }} />
         <Field label="Display name" required error={nameError}>
@@ -133,11 +178,12 @@ function ProfileEditor({ profile, saving, setSaving, save, onDirtyChange, onCanc
               setName(next)
               setNameError('')
               updateDirty(next, photo)
+              keep(next, pronouns)
             }} />
         </Field>
         <PronounsField ref={pronounsRef} name="pronouns" value={pronouns} disabled={saving}
           description="How you’d like others to refer to you. Anyone who can view your profile can see this. Leave it empty to show nothing."
-          onChange={(next) => { setPronouns(next); updateDirty(name, photo, next) }} />
+          onChange={(next) => { setPronouns(next); updateDirty(name, photo, next); keep(name, next) }} />
       </DialogBody>
       <DialogFooter error={saveError}>
         <Button type="button" variant="outline" disabled={saving} onClick={onCancel}>Cancel</Button>

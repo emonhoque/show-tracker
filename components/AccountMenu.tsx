@@ -20,6 +20,7 @@ import { settingsHref } from '@/lib/settings-sections'
 import { requestUnsavedExitDecision } from '@/lib/confirm-unsaved-exit'
 import { clearOfflineCopy } from '@/lib/offline/store'
 import { clearAllRecentlyViewed } from '@/components/search/RecentlyViewed'
+import { discardAllSettingsDrafts } from '@/lib/settings-drafts-browser'
 import { cn } from '@/lib/utils'
 
 const itemClass = 'min-h-[var(--control-height)] px-3'
@@ -53,6 +54,7 @@ export function AccountMenu({ displayName, avatarUrl, profileHref = null, avatar
     // FT-0275: nor see this member's saved shows. Local, so it works offline too.
     await clearOfflineCopy()
     clearAllRecentlyViewed()
+    discardAllSettingsDrafts() // FT-0263: unsaved Settings text goes with the session
     const error = await signOut()
     if (error) setOpen(true)
     return error
