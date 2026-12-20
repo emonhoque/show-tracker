@@ -11,8 +11,6 @@ import { ErrorState } from '@/components/ui/state-panel'
 import { useToast } from '@/components/ui/toast'
 import type { ReminderLead } from '@/lib/notifications/categories'
 import { PUSH_COPY, type PushState } from '@/lib/notifications/push-support'
-import { SCHEDULED_CATEGORIES } from '@/lib/notifications/availability'
-import { Badge } from '@/components/ui/badge'
 import { Disclosure } from '@/components/ui/disclosure'
 import { deviceLabel, enablePush, forgetThisDevice, readPushState } from '@/lib/notifications/push-client'
 import './notifications.css'
@@ -139,18 +137,10 @@ export function NotificationSettings() {
   const demo = choices.demo === true
   const copy = PUSH_COPY[state.state]
   const own = choices.settings
-  const scheduled = choices.scheduled === true
   const deviceCount = push.devices.length
 
   return (
     <div className="notification-settings">
-      {!scheduled && (
-        <p className="notification-soon">
-          <Badge variant="warning">Coming soon</Badge>
-          Show changes, reminders and after-show prompts will start soon. Your choices below are saved and will apply then. Badges you earn already appear in your Notification Center.
-        </p>
-      )}
-
       <section className="notification-section" aria-labelledby="notification-categories-heading">
         <h3 id="notification-categories-heading" className="notification-section-title">What you hear about</h3>
         <p className="notification-section-lead">“In the app” adds it to your Notification Center. “Push” also sends it to your devices.</p>
@@ -160,10 +150,7 @@ export function NotificationSettings() {
             {choices.categories.map((category) => (
               <li key={category.id} className="notification-category-row">
                 <div>
-                  <p className="notification-category-name">
-                    {category.label}
-                    {!scheduled && SCHEDULED_CATEGORIES.includes(category.id) && <Badge variant="warning" className="notification-soon-badge">Soon</Badge>}
-                  </p>
+                  <p className="notification-category-name">{category.label}</p>
                   <p className="notification-category-description">{category.description}</p>
                 </div>
                 <div className="notification-switch">
