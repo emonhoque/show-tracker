@@ -593,7 +593,11 @@
 .show-side { order: -1; }
 .show-panel-title { margin-bottom: 12px; font-size: 0.9375rem; font-weight: 700; }
 .show-side .show-attendance { border: 0; padding: 0; }
+.show-plan { min-width: 0; }
 .show-plan .show-rsvp { gap: 10px; }
+/* SH-05: at 320px the ticket line's single unbroken label made the page scroll sideways; it now wraps inside the plan. */
+.show-plan .show-ticket-status { height: auto; min-height: var(--control-height-compact, 36px); padding-block: 6px; white-space: normal; text-align: start; }
+.show-plan .show-ticket-status-text { overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
 .show-plan .show-rsvp-main { flex: 1 0 100%; }
 .show-plan .show-rsvp-options { flex: 1; }
 
