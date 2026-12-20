@@ -9,9 +9,10 @@ import '@/components/detail/detail.css'
  * one short message, and each is about as tall as the finished page's first screen so nothing below it jumps.
  */
 
-function Region({ label, children }: { label: string; children: React.ReactNode }) {
+/** `tall` holds a screen's height (V2.1.5 layout stability): the footer stays below the fold until the page arrives. */
+function Region({ label, tall = false, children }: { label: string; tall?: boolean; children: React.ReactNode }) {
   return (
-    <div role="status" className="detail-flow">
+    <div role="status" className={tall ? 'detail-flow content-start min-h-dvh' : 'detail-flow content-start min-h-[50dvh]'}>
       <span className="sr-only">{label}…</span>
       <div aria-hidden="true" className="detail-flow">{children}</div>
     </div>
@@ -38,7 +39,7 @@ function MastheadSkeleton({ figures = 3 }: { figures?: number }) {
 
 export function MyShowsLoading() {
   return (
-    <Region label="Loading your shows">
+    <Region label="Loading your shows" tall>
       <MastheadSkeleton />
       <Skeleton className="h-14 rounded-card" />
       <ShowCardSkeleton compact />
@@ -71,7 +72,7 @@ export function RecapLoading() {
 
 export function MerchLoading() {
   return (
-    <Region label="Loading your merch">
+    <Region label="Loading your merch" tall>
       <Skeleton className="h-24 rounded-card" />
       <Skeleton className="h-11 rounded-control" />
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
