@@ -542,12 +542,14 @@
 
 .detail-figures .figure-group-list {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(4.5rem, 1fr));
-  gap: 10px 12px;
+  /* Columns are as wide as the widest value needs (a full date fits whole); what does not fit wraps to another row. */
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 7rem), 1fr));
+  gap: 14px 12px;
 }
 .detail-figures .figure-group-list > div { flex: none; max-width: none; min-width: 0; }
 .detail-figures .figure-group-list dd { font-size: 1.375rem; }
-.detail-figures .figure-group-list > [data-text] dd { font-size: 1rem; line-height: 1.7; }
+.detail-figures .figure-group-list > [data-text] dd { font-size: 1rem; line-height: 1.7; white-space: nowrap; }
+.detail-figures .figure-group-list dt { overflow-wrap: break-word; }
 .detail-figures .figure-group-title {
   margin-bottom: 6px;
   font-size: 0.6875rem;
