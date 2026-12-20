@@ -60,9 +60,14 @@ export async function GET(
         { status: 400 }
       )
     }
-    // Older links may still supply a timezone. UTC serialization preserves the
-    // show instant in every client regardless of the requested display zone.
-    const icsContent = serializeCalendar([showToCalendarEvent(show, duration)])
+    // The venue's own time zone, when an administrator has set one (FT-0321). Without it the file stays in UTC, which preserves the
+    // show instant in every client; the `timezone` parameter of older links is validated above and has never changed the file.
+    let venueZone: string | null = null
+    if (show.venue_id) {
+      const { data: venue } = await supabase.from('venues').select('time_zone').eq('id', show.venue_id).maybeSingle()
+      venueZone = venue?.time_zone ?? null
+    }
+    const icsContent = serializeCalendar([showToCalendarEvent(show, duration, venueZone)])
 
     // Create filename
     const dateStr = show.date_time.split('T')[0]
