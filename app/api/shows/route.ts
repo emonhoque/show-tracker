@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
-import { bostonToUTC } from '@/lib/time'
+import { showLocalToUTC } from '@/lib/time'
 import { showProviderSchema } from '@/lib/ticket-schemas'
 import { showSeriesIdSchema } from '@/lib/series-schemas'
 import { discordService, ShowData } from '@/lib/discord'
-import { parseShowLineup, resolveShowVenue, saveShow } from '@/lib/show-entities'
+import { parseShowLineup, readVenueTimeZone, resolveShowVenue, saveShow } from '@/lib/show-entities'
 import { readJsonObject } from '@/lib/request-input'
 import {
   validateTitle,
@@ -92,8 +92,9 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: notesValidation.error }, { status: 400 })
     }
 
-    // Convert Boston local date and time to UTC
-    const utcDateTime = bostonToUTC(dateValidation.sanitizedValue!, timeValidation.sanitizedValue!)
+    // Read the typed date and clock in the venue's own zone when it has one, otherwise in the show zone (FT-0321), and store the instant
+    const venueZone = await readVenueTimeZone(supabase, venueLink.present ? venueLink.venueId : null)
+    const utcDateTime = showLocalToUTC(dateValidation.sanitizedValue!, timeValidation.sanitizedValue!, venueZone)
 
     // The show and its lineup are created in one transaction (public.save_show, B-54): if any part is refused (a
     // deleted artist, venue or series, an invalid value), nothing is created.

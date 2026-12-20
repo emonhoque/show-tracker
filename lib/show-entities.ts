@@ -111,3 +111,13 @@ export async function saveShow(supabase: SupabaseClient, showId: string | null, 
   }
   return { ok: true as const, show: data as Record<string, unknown> & { id: string; title: string; date_time: string; venue: string; city: string } }
 }
+
+/**
+ * The time zone a show's typed date and clock are read in (FT-0321): that of the venue the show will be linked to, or null when the venue
+ * is unlinked or has no zone, which means the one show zone, as before. A failed read also answers null, so a show is never refused for it.
+ */
+export async function readVenueTimeZone(supabase: SupabaseClient, venueId: string | null | undefined): Promise<string | null> {
+  if (!venueId) return null
+  const { data } = await supabase.from('venues').select('time_zone').eq('id', venueId).maybeSingle()
+  return typeof data?.time_zone === 'string' ? data.time_zone : null
+}

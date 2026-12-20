@@ -1,5 +1,6 @@
 'use client'
 
+import { isCalendarTimeZone } from '@/lib/calendar-time-zone'
 import { useState } from 'react'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -65,7 +66,8 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
   const [lastShow, setLastShow] = useState<Show | null>(null)
   if (show && show !== lastShow) {
     setLastShow(show)
-    const bostonDate = formatInTimeZone(show.date_time, 'America/New_York', 'yyyy-MM-dd')
+    // The date is the venue's own local day when it has a zone (FT-0321), so saving without a change never moves the show
+    const bostonDate = formatInTimeZone(show.date_time, isCalendarTimeZone(show.venue_time_zone) ? show.venue_time_zone : 'America/New_York', 'yyyy-MM-dd')
 
     const initial = {
       title: show.title,

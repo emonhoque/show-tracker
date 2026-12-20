@@ -2,13 +2,13 @@
 // removal as a draft and saves them together (PUT /api/shows/[id]/costs, MIG-047). Pure functions only, so the session
 // rules are tested without a browser (tests/shows-and-attendance/expense-editing.test.mjs).
 
-import { formatMinorToDecimal, parseAmountToMinorUnits, type CostCategory, type ShowCost } from '@/lib/costs'
+import { formatMinorToDecimal, parseAmountToMinorUnits, type CostCategory, type CostRecord } from '@/lib/costs'
 
 export interface ExpenseDraft {
   /** Stable key for React and focus: the expense id, or a local key for a new item. */
   key: string
   /** The saved expense this draft edits; absent for a new item. */
-  original?: ShowCost
+  original?: CostRecord
   category: CostCategory
   /** What the member typed, in dollars. */
   amount: string
@@ -26,7 +26,7 @@ export interface ExpenseChanges {
   deletes: string[]
 }
 
-export const draftsFrom = (costs: readonly ShowCost[]): ExpenseDraft[] => costs.map((cost) => ({
+export const draftsFrom = (costs: readonly CostRecord[]): ExpenseDraft[] => costs.map((cost) => ({
   key: cost.id,
   original: cost,
   category: cost.category,
@@ -91,7 +91,7 @@ export function changeSummary(drafts: readonly ExpenseDraft[]): string {
 }
 
 /** The save request for a session, or the keys of the drafts that must be fixed first. */
-export function buildChanges(loaded: readonly ShowCost[], drafts: readonly ExpenseDraft[]):
+export function buildChanges(loaded: readonly CostRecord[], drafts: readonly ExpenseDraft[]):
   { ok: true; changes: ExpenseChanges } | { ok: false; invalid: string[] } {
   const invalid = drafts.filter((draft) => draftError(draft) !== null).map((draft) => draft.key)
   if (invalid.length) return { ok: false, invalid }

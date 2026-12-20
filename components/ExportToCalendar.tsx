@@ -43,7 +43,9 @@ export function ExportToCalendar({ show }: ExportToCalendarProps) {
         const url = generateGoogleCalendarUrl(event)
         window.open(url, '_blank')
       } else {
-        const icsContent = serializeCalendar([event])
+        // The file comes from the server so it carries the venue's time zone when one is set; this device builds it only if that fails.
+        const served = await fetch(`/api/calendar/export/${show.id}?duration=${duration}`).then((response) => (response.ok ? response.text() : null)).catch(() => null)
+        const icsContent = served ?? serializeCalendar([event])
         const filename = `${show.title.replace(/[^a-z0-9]/gi, '_').toLowerCase()}_${show.date_time.split('T')[0]}.ics`
         downloadICSFile(icsContent, filename)
       }

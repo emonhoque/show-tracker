@@ -96,8 +96,8 @@ export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelet
   const titleId = useId()
   const collapsed = compact && !inlineExpanded
   const toggleExpanded = () => setInlineExpanded(expanded => !expanded)
-  const dateLabel = formatUserTime(show.date_time, '')
-  const time = formatShowClock(show.date_time, show.time_local)
+  const dateLabel = formatUserTime(show.date_time, '', show.venue_time_zone)
+  const time = formatShowClock(show.date_time, show.time_local, show.venue_time_zone)
   const countdown = isPast ? null : formatDaysUntilShow(show.date_time)
   const artists = show.show_artists ?? []
   const openers = artists.filter(artist => artist.position !== 'Headliner').map(artist => artist.artist)

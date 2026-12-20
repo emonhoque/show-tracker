@@ -5,7 +5,7 @@ import { hasShowStarted } from '@/lib/attendance'
 import { fetchMemberYear, requestedYear } from '@/lib/member-spending'
 import { withCurrentLineupArtists } from '@/lib/show-read'
 import { idChunks, readAll } from '@/lib/statistics-read'
-import { type MyShowStatus, type ShowCost, type ShowMemberRef, type ShowWithCosts } from '@/lib/costs'
+import { type FestivalWithCosts, type MyShowStatus, type ShowCost, type ShowMemberRef, type ShowWithCosts } from '@/lib/costs'
 
 export async function GET(request: NextRequest) {
   try {
@@ -30,10 +30,23 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: data.message }, { status: 500 })
     }
     const { statusByShow, costs } = data
+    // The member's festival-wide expenses (FT-0097), one entry per festival whose first day is in the period. They are listed
+    // beside the shows, never inside a day, and a festival never adds a show to the list.
+    const festivals: FestivalWithCosts[] = data.festivals.map((festival) => ({
+      series_id: festival.series.id,
+      slug: festival.series.slug,
+      name: festival.series.name,
+      first_day: festival.days.length ? festival.days.reduce((first, day) => (Date.parse(day.date_time) < Date.parse(first) ? day.date_time : first), festival.days[0].date_time) : null,
+      day_count: festival.days.length,
+      costs: festival.costs,
+      total_cents: festival.costs.reduce((sum, cost) => sum + cost.amount_minor, 0),
+    }))
     // Show each linked artist's current artwork without rewriting any saved lineup (MAINT-18).
     const shows = await withCurrentLineupArtists(supabase, data.shows)
     if (shows.length === 0) {
-      return NextResponse.json({ upcoming: [], past: [] })
+      const empty = NextResponse.json({ upcoming: [], past: [], festivals })
+      empty.headers.set('Cache-Control', 'private, no-store')
+      return empty
     }
 
     // Read in pages and in chunks of show ids: a whole history is more shows than one query string or one response can carry.
@@ -107,7 +120,7 @@ export async function GET(request: NextRequest) {
     const upcoming = allShows.filter(s => !hasShowStarted(s.date_time, now))
     const past = allShows.filter(s => hasShowStarted(s.date_time, now)).reverse()
 
-    const response = NextResponse.json({ upcoming, past })
+    const response = NextResponse.json({ upcoming, past, festivals })
     response.headers.set('Cache-Control', 'private, no-store')
     return response
   } catch (error) {

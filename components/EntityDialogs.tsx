@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import { knownTimeZones, normalizeTimeZoneInput, suggestTimeZone } from '@/lib/venue-time-zone'
 import { Button } from '@/components/ui/button'
 import { DiscardConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Input } from '@/components/ui/input'
@@ -211,11 +212,11 @@ function ArtistEditForm({ open, onOpenChange, value, onSaved }: DialogProps<Arti
 }
 
 /** Edits a venue; with an empty `id` it adds one instead (Venue Management, MAINT-22), through the same form and checks. */
-export function VenueEditDialog(props: DialogProps<VenueIdentity>) {
+export function VenueEditDialog(props: DialogProps<VenueIdentity> & { canSetTimeZone?: boolean }) {
   return <VenueEditForm key={`${props.open}-${props.value.id}`} {...props} />
 }
 
-function VenueEditForm({ open, onOpenChange, value, onSaved }: DialogProps<VenueIdentity>) {
+function VenueEditForm({ open, onOpenChange, value, onSaved, canSetTimeZone = false }: DialogProps<VenueIdentity> & { canSetTimeZone?: boolean }) {
   const [name, setName] = useState(value.name)
   const [city, setCity] = useState(value.city)
   const [address, setAddress] = useState(value.address ?? '')
@@ -226,12 +227,29 @@ function VenueEditForm({ open, onOpenChange, value, onSaved }: DialogProps<Venue
   const nameRef = useRef<HTMLInputElement>(null)
   const cityRef = useRef<HTMLInputElement>(null)
   const creating = value.id === ''
+  // The venue's time zone (FT-0321): administrators only. The directory does not carry it, so the current value is read when the form opens.
+  const [savedZone, setSavedZone] = useState<string | null | undefined>(creating ? null : value.time_zone)
+  const [zone, setZone] = useState(value.time_zone ?? '')
+  const zoneTouched = useRef(false)
+  useEffect(() => {
+    if (!canSetTimeZone || creating || value.time_zone !== undefined) return
+    let live = true
+    fetch(`/api/venues/${value.id}`).then((response) => (response.ok ? response.json() : null)).then((data) => {
+      if (!live || !data?.venue) return
+      setSavedZone(data.venue.time_zone ?? null)
+      if (!zoneTouched.current) setZone(data.venue.time_zone ?? '')
+    }).catch(() => {})
+    return () => { live = false }
+  }, [canSetTimeZone, creating, value.id, value.time_zone])
+  const zoneValue = normalizeTimeZoneInput(zone)
+  const zoneChanged = canSetTimeZone && savedZone !== undefined && zoneValue !== undefined && zoneValue !== savedZone
 
   const isDirty =
     name.trim() !== value.name ||
     city.trim() !== value.city ||
     (address.trim() || null) !== value.address ||
-    artwork.changed
+    artwork.changed ||
+    zoneChanged
 
   const requestClose = () => {
     if (saving) return
@@ -249,6 +267,10 @@ function VenueEditForm({ open, onOpenChange, value, onSaved }: DialogProps<Venue
       else cityRef.current?.focus()
       return
     }
+    if (canSetTimeZone && zoneValue === undefined) {
+      setError('Choose a time zone from the list, or leave it empty.')
+      return
+    }
     setSaving(true)
     try {
       const image = await artwork.resolve()
@@ -259,6 +281,11 @@ function VenueEditForm({ open, onOpenChange, value, onSaved }: DialogProps<Venue
         })
         const data = await response.json().catch(() => ({}))
         if (!response.ok || !data.venue) throw new Error(data.error || 'Could not add the venue.')
+        if (canSetTimeZone && zoneValue) {
+          const zoneResponse = await fetch(`/api/venues/${data.venue.id}/time-zone`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ time_zone: zoneValue }) })
+          if (!zoneResponse.ok) throw new Error('The venue was added, but its time zone could not be saved. Edit the venue to set it.')
+          data.venue.time_zone = zoneValue
+        }
         onSaved(data.venue)
         onOpenChange(false)
         return
@@ -268,13 +295,23 @@ function VenueEditForm({ open, onOpenChange, value, onSaved }: DialogProps<Venue
       if (city.trim() !== value.city) body.city = city.trim()
       if ((address.trim() || null) !== value.address) body.address = address.trim() || null
       if (image !== undefined) body.image_url = image
-      if (Object.keys(body).length === 0) { onOpenChange(false); return }
-      const response = await fetch(`/api/venues/${value.id}`, {
-        method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-      })
-      const data = await response.json().catch(() => ({}))
-      if (!response.ok || !data.venue) throw new Error(data.error || 'Could not save the venue.')
-      onSaved(data.venue)
+      if (Object.keys(body).length === 0 && !zoneChanged) { onOpenChange(false); return }
+      let venue: VenueIdentity = value
+      if (Object.keys(body).length > 0) {
+        const response = await fetch(`/api/venues/${value.id}`, {
+          method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+        })
+        const data = await response.json().catch(() => ({}))
+        if (!response.ok || !data.venue) throw new Error(data.error || 'Could not save the venue.')
+        venue = data.venue
+      }
+      if (zoneChanged) {
+        const zoneResponse = await fetch(`/api/venues/${value.id}/time-zone`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ time_zone: zoneValue }) })
+        const zoneData = await zoneResponse.json().catch(() => ({}))
+        if (!zoneResponse.ok) throw new Error(zoneData.error || 'Could not save the time zone.')
+        venue = { ...venue, time_zone: zoneValue ?? null }
+      }
+      onSaved(venue)
       onOpenChange(false)
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Could not save the venue.')
@@ -311,6 +348,19 @@ function VenueEditForm({ open, onOpenChange, value, onSaved }: DialogProps<Venue
               <Field label="Street address" description="Optional. Used for Open in Maps.">
                 <Input value={address} maxLength={200} onChange={(event) => setAddress(event.target.value)} />
               </Field>
+              {canSetTimeZone && (
+                <Field label="Time zone" description="Optional. Calendar files then show the show in this zone, and a show’s time is read in it. Empty means unknown.">
+                  <div className="flex gap-2">
+                    <Input list="venue-time-zones" value={zone} maxLength={64} placeholder="For example America/Chicago"
+                      onChange={(event) => { zoneTouched.current = true; setZone(event.target.value) }} />
+                    <Button type="button" variant="outline" disabled={saving}
+                      onClick={() => { const suggestion = suggestTimeZone(city); zoneTouched.current = true; if (suggestion) setZone(suggestion); else setError('No time zone suggestion for that city. Choose one from the list.') }}>
+                      Suggest from city
+                    </Button>
+                    <datalist id="venue-time-zones">{knownTimeZones().map((name) => <option key={name} value={name} />)}</datalist>
+                  </div>
+                </Field>
+              )}
               {artwork.dropzone('venue-artwork-upload', 'Artwork', `Optional. ${UPLOAD_HINT}.`)}
             </DialogBody>
             <DialogFooter error={error || artwork.error}>

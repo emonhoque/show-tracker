@@ -1,4 +1,5 @@
 import type { Show } from './types'
+import { isCalendarTimeZone, localCalendarStamp, vtimezoneLines } from './calendar-time-zone'
 
 export interface CalendarEvent {
   uid: string
@@ -8,13 +9,15 @@ export interface CalendarEvent {
   location: string
   description?: string
   url?: string
+  /** The venue's IANA time zone when it is known (FT-0321). Without a valid one the event is written in UTC, as before. */
+  timeZone?: string | null
 }
 
 /** The identifier of a show in every calendar file, so an event is replaced, not duplicated, when it is imported or refreshed again. */
 export const showEventUid = (showId: string) => 'show-' + showId
 
 /** The individual export keeps its existing links and duration. */
-export function showToCalendarEvent(show: Show, duration = getDefaultDuration(show)): CalendarEvent & { end: Date } {
+export function showToCalendarEvent(show: Show, duration = getDefaultDuration(show), timeZone?: string | null): CalendarEvent & { end: Date } {
   const start = new Date(show.date_time)
   const links = [
     show.ticket_url && 'Tickets: ' + show.ticket_url,
@@ -32,6 +35,7 @@ export function showToCalendarEvent(show: Show, duration = getDefaultDuration(sh
     location: [show.venue, show.city].filter(Boolean).join(', '),
     description,
     url: show.ticket_url || undefined,
+    timeZone: timeZone ?? null,
   }
 }
 
@@ -103,14 +107,25 @@ export function serializeCalendar(events: CalendarEvent[], now = new Date(), fee
     lines.push('CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'X-WR-CALNAME:' + escapeText(feed.name),
       'REFRESH-INTERVAL;VALUE=DURATION:PT' + feed.refreshHours + 'H', 'X-PUBLISHED-TTL:PT' + feed.refreshHours + 'H')
   }
+  // One VTIMEZONE per zone used, covering the years of the events that use it. An event without a valid zone stays in UTC.
+  const zoneYears = new Map<string, [number, number]>()
+  for (const event of events) {
+    if (!isCalendarTimeZone(event.timeZone)) continue
+    const years = [event.start, event.end ?? event.start].map((date) => date.getUTCFullYear())
+    const known = zoneYears.get(event.timeZone)
+    zoneYears.set(event.timeZone, [Math.min(known?.[0] ?? Infinity, ...years), Math.max(known?.[1] ?? -Infinity, ...years)])
+  }
+  for (const zone of [...zoneYears.keys()].sort()) lines.push(...vtimezoneLines(zone, zoneYears.get(zone)![0], zoneYears.get(zone)![1]))
+  const stamp = (date: Date, zone: string | null | undefined, name: 'DTSTART' | 'DTEND') =>
+    isCalendarTimeZone(zone) ? name + ';TZID=' + zone + ':' + localCalendarStamp(zone, date) : name + ':' + utcDate(date)
   for (const event of events) {
     const url = webUrl(event.url)
     lines.push(
       'BEGIN:VEVENT',
       'UID:' + escapeText(event.uid),
       'DTSTAMP:' + utcDate(now),
-      'DTSTART:' + utcDate(event.start),
-      ...(event.end ? ['DTEND:' + utcDate(event.end)] : []),
+      stamp(event.start, event.timeZone, 'DTSTART'),
+      ...(event.end ? [stamp(event.end, event.timeZone, 'DTEND')] : []),
       'SUMMARY:' + escapeText(event.title),
       'LOCATION:' + escapeText(event.location),
       ...(event.description ? ['DESCRIPTION:' + escapeText(event.description)] : []),
