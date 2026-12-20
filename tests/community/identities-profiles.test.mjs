@@ -448,7 +448,7 @@ test('E3: secret-key use is confined to the documented files', () => {
     // WP-02 (MIG-053): a member can no longer write a Spotify id, so creating an identity from a Spotify profile uses the
     // secret-key client after the session check and the identity guard (a member's choice is recorded with it).
     'app/api/artists/identities/route.ts',
-    'app/api/artists/[id]/tracking/route.ts', 'app/api/badges/admin/route.ts', 'app/api/profile/route.ts',
+    'app/api/artists/[id]/tracking/route.ts', 'app/api/artists/[id]/spotify/unlink/route.ts' /* FT-0324: administrator only; clears is_active with the actor named */, 'app/api/badges/admin/route.ts', 'app/api/profile/route.ts',
     'app/api/shows/[id]/route.ts', 'app/api/badges/admin/revocation/route.ts', 'app/api/badges/admin/reactivation/route.ts', 'app/api/invitations/admin/route.ts', 'app/api/invitations/admin/[id]/route.ts',
     'app/api/invitations/admin/[id]/legacy-identities/route.ts',
     'app/api/invitations/admin/[id]/legacy-identities/[legacyIdentityId]/route.ts', 'app/api/legacy-identities/admin/route.ts',
