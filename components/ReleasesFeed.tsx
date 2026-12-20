@@ -153,7 +153,6 @@ export function ReleasesFeed({ limit = 50, days = 30, weeks = 0, rangeLabel }: R
     queueMicrotask(() => {
       if (!disposed) {
         void loadCatalog()
-        void loadArtists()
       }
     })
     return () => {
@@ -163,7 +162,14 @@ export function ReleasesFeed({ limit = 50, days = 30, weeks = 0, rangeLabel }: R
       artistsRequestRef.current?.abort()
       artistsRequestRef.current = null
     }
-  }, [loadCatalog, loadArtists])
+  }, [loadCatalog])
+
+  // The artist list is read when the Artists tab is first shown (not for every visit to Music); adding an artist reloads it.
+  useEffect(() => {
+    if (view !== 'artists' || artistsLoaded) return
+    const timer = window.setTimeout(() => { void loadArtists() }, 0)
+    return () => window.clearTimeout(timer)
+  }, [view, artistsLoaded, loadArtists])
 
   const refreshFromSpotify = async (announce: boolean) => {
     setActiveRefreshes(count => count + 1)

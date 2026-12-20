@@ -390,12 +390,12 @@ test('My Shows links to community profile, labels private spending, and shows mo
   })
   await mount(t, page('app/profile/page.tsx'), {
     '/api/profile': json(memberProfile),
-    '/api/costs/summary': json({
-      year: 2026, total_spend: 50, total_shows_with_costs: 1, total_attended_shows: 1,
-      attended_shows_with_costs: 1, attended_spend: 50, average_per_show: 50,
-      spend_by_category: [], most_expensive_show: null, cheapest_show: null, cost_per_artist: null,
-    }),
     '/api/costs/shows': json({
+      summary: {
+        year: 2026, total_spend: 50, total_shows_with_costs: 1, total_attended_shows: 1,
+        attended_shows_with_costs: 1, attended_spend: 50, average_per_show: 50,
+        spend_by_category: [], most_expensive_show: null, cheapest_show: null, cost_per_artist: null,
+      },
       upcoming: [costShow('10000000-0000-4000-8000-0000000000c1', 'Next Night', '2099-04-10T01:00:00Z')],
       past: [
         costShow('10000000-0000-4000-8000-0000000000c2', 'March Two', '2026-03-20T01:00:00Z'),
@@ -434,8 +434,8 @@ test('My Shows opens on the latest year and offers All time: the same lists for 
   const record = (body) => (_init, url) => { asked.push(url.searchParams.get('year')); return json(body) }
   await mount(t, page('app/profile/page.tsx'), {
     '/api/profile': json({ ...profile, username: 'fixture_user' }),
-    '/api/costs/summary': record(summary),
     '/api/costs/shows': record({
+      summary,
       upcoming: [],
       past: [
         costShow('10000000-0000-4000-8000-0000000000d1', 'March 2026 Night', '2026-03-20T01:00:00Z'),
@@ -826,7 +826,9 @@ test('Music Artists tab reads count, confirms Stop tracking, moves focus cleanly
     '/api/artists/a1/tracking': (init) => { if (init?.method === 'DELETE') deletes.push('a1'); return json({ ok: true }) },
   }, async (view) => {
     const doc = view.window.document
-    await selectTab(view, 'Artists (2)')
+    // The artist list is read when the tab is first opened (not for every visit to Music), so the count appears then.
+    assert.ok([...doc.querySelectorAll('[role="tab"]')].some((tab) => tab.textContent.trim() === 'Artists'), 'no count before the tab is opened')
+    await selectTab(view, 'Artists')
     assert.match(view.text(), /First Act.*1,000 followers.*Popularity: 40/)
     // FC-048 (QA-016): no red X per row; Stop tracking is in the row's overflow menu, then confirmed.
     assert.equal(doc.querySelector('[aria-label="Stop tracking First Act"]'), null)
