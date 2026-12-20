@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { SHOW_WITH_MEMBER_DATA, shapeShows } from '@/lib/show-read'
+import { readAll } from '@/lib/statistics-read'
 
 export async function GET() {
   try {
@@ -11,15 +12,23 @@ export async function GET() {
 
     // Get shows where date_time >= now (using current timestamp)
     const now = new Date()
-    const { data: shows, error: showsError } = await supabase
-      .from('shows')
-      .select(SHOW_WITH_MEMBER_DATA)
-      // The private relation is owner-only by RLS; the filter states the same intent.
-      .eq('show_ticket_private.user_id', user.id)
-      .gte('date_time', now.toISOString())
-      .order('date_time', { ascending: true })
-
-    if (showsError) {
+    // Read in verified pages of 500 (exact counts): a server row limit, a changed total or an overlapping page fails the read
+    // instead of silently dropping shows. Order is by start, then id, so the pages are stable.
+    let shows: Awaited<ReturnType<typeof readAll<Record<string, unknown> & { id: string }>>>
+    try {
+      shows = await readAll<Record<string, unknown> & { id: string }>(
+        (from, to) => supabase
+          .from('shows')
+          .select(SHOW_WITH_MEMBER_DATA, { count: 'exact' })
+          // The private relation is owner-only by RLS; the filter states the same intent.
+          .eq('show_ticket_private.user_id', user.id)
+          .gte('date_time', now.toISOString())
+          .order('date_time', { ascending: true })
+          .order('id', { ascending: true })
+          .range(from, to) as unknown as PromiseLike<{ data: (Record<string, unknown> & { id: string })[] | null; error: { message: string } | null; count: number | null }>,
+        (row) => row.id,
+      )
+    } catch (showsError) {
       console.error('Database error:', showsError)
       return NextResponse.json(
         { error: 'Could not load upcoming shows' },
@@ -27,7 +36,7 @@ export async function GET() {
       )
     }
 
-    const processedShows = await shapeShows(supabase, (shows ?? []) as unknown as Parameters<typeof shapeShows>[1], user.id)
+    const processedShows = await shapeShows(supabase, shows as unknown as Parameters<typeof shapeShows>[1], user.id)
 
     const response = NextResponse.json(processedShows)
 

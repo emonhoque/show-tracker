@@ -448,7 +448,7 @@ test('attendance feeds resolve every member identity with one restricted profile
       return Response.json([
         { id: show, title: 'One' }, { id: showTwo, title: 'Two' },
         { id: '10000000-0000-4000-8000-000000000010', title: 'Empty' },
-      ])
+      ], { headers: { 'Content-Range': '0-2/3' } }) // the upcoming list is read in verified pages (an exact count)
     }
     if (url.pathname === '/rest/v1/rsvps') {
       const rows = [
@@ -519,7 +519,7 @@ test('UI Kit attendance fixtures are synthetic and cover each presentation case'
 
 test('attendance feeds skip the profile lookup when no response belongs to a member', async () => {
   handleRequest = (url) => {
-    if (url.pathname === '/rest/v1/shows') return Response.json([{ id: show }])
+    if (url.pathname === '/rest/v1/shows') return Response.json([{ id: show }], { headers: { 'Content-Range': '0-0/1' } })
     if (url.pathname === '/rest/v1/rpc/claimed_duplicate_rsvps') return Response.json([], { headers: { 'Content-Range': '*/0' } })
     assert.equal(url.pathname, '/rest/v1/rsvps')
     return Response.json([{ id: uuid(80), show_id: show, user_id: null, name: 'legacy member', status: 'going' }],

@@ -29,6 +29,7 @@ import { useIsClient, useIsOnline } from '@/lib/hooks/browser-state'
 import { useShowDensity } from '@/lib/hooks/use-show-density'
 import { useShowGrouping } from '@/lib/hooks/use-show-grouping'
 import { useShowsFilters } from '@/lib/hooks/use-shows-filters'
+import { useProgressiveReveal } from '@/lib/hooks/use-progressive-reveal'
 import { useShowLists } from '@/lib/hooks/use-show-lists'
 import { useShowsView } from '@/lib/hooks/use-shows-view'
 import { useShowsReturn } from '@/lib/hooks/use-shows-return'
@@ -112,6 +113,10 @@ export default function ShowsPage() {
     if (calendarView) router.replace('/shows', { scroll: false })
   }
 
+  // The upcoming tab shows its cards in batches (nothing is left out: the rest follows the scroll, or the button). Past shows
+  // are already paged, and a list returned to with Back is shown whole so the saved position exists.
+  const { count: revealed, remaining: hiddenCount, all: revealAll, sentinelRef: revealRef } = useProgressiveReveal(view.items.length, Boolean(filters.restored))
+  const shownItems = viewingPast ? view.items : view.items.slice(0, revealed)
   // The page renders once mounted (proxy.ts already gates unauthenticated requests to this route before it's served).
   // A tab's cards wait for their own list and for the profile, which decides the administrator controls on each card.
   if (profileFailed) return <ProfileLoadError onRetry={retryProfile} />
@@ -217,7 +222,7 @@ export default function ShowsPage() {
               )}
               <PageMemoryContext value={cardMemory}>
                 <div className="show-list">
-                  {items.map(item => item.kind === 'series' ? (
+                  {shownItems.map(item => item.kind === 'series' ? (
                     <SeriesCard key={`series-${item.series.id}`} series={item.series} shows={item.shows} isPast={viewingPast}
                       filtered={filtersActive || searchQuery.trim().length > 0}
                       split={otherTabSeries.has(item.series.id)}
@@ -227,6 +232,13 @@ export default function ShowsPage() {
                   ) : renderCard(item.show, false))}
                 </div>
               </PageMemoryContext>
+              {!viewingPast && hiddenCount > 0 && (
+                <div ref={revealRef} className="my-4 flex justify-center">
+                  <Button type="button" variant="outline" onClick={revealAll}>
+                    Show all {items.length} upcoming ({hiddenCount} more)
+                  </Button>
+                </div>
+              )}
               {viewingPast && (
                 <div ref={sentinelRef} className="my-4 flex justify-center">
                   {pastShowsPagination.hasNext && (
