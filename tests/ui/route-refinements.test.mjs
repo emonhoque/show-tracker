@@ -316,6 +316,7 @@ test('splitEntityActions promotes the first non-destructive menu action only whe
   assert.deepEqual(splitEntityActions(false, [edit]), { promoted: edit, menuItems: [] })
   assert.deepEqual(splitEntityActions(false, [del]), { promoted: null, menuItems: [del] })
   assert.deepEqual(splitEntityActions(false, [false, null, edit]), { promoted: edit, menuItems: [] })
+  assert.deepEqual(splitEntityActions(false, [edit, del], false), { promoted: null, menuItems: [edit, del] })
 })
 
 test('MemberProfileView shows visible badge count, omits 0 on unavailable read, limits history to 12 and updates period figures', async (t) => {

@@ -21,9 +21,10 @@ export interface EntityActionItem {
 export function splitEntityActions<T extends { danger?: boolean }>(
   hasPrimary: boolean,
   items: ReadonlyArray<T | null | false | undefined>,
+  promote = true,
 ): { promoted: T | null; menuItems: T[] } {
   const all = items.filter(Boolean) as T[]
-  const promoted = !hasPrimary && all.length > 0 && !all[0].danger ? all[0] : null
+  const promoted = promote && !hasPrimary && all.length > 0 && !all[0].danger ? all[0] : null
   const menuItems = promoted ? all.slice(1) : all
   return { promoted, menuItems }
 }
@@ -36,12 +37,15 @@ export function EntityActions({
   label,
   primary,
   menu,
+  promote = true,
 }: {
   label: string
   primary?: ReactNode
+  /** false keeps every menu action in the overflow menu (administrative actions such as Edit artist). */
+  promote?: boolean
   menu: ReadonlyArray<EntityActionItem | null | false | undefined>
 }) {
-  const { promoted, menuItems } = splitEntityActions(Boolean(primary), menu)
+  const { promoted, menuItems } = splitEntityActions(Boolean(primary), menu, promote)
   if (!primary && !promoted && menuItems.length === 0) return null
 
   return (
