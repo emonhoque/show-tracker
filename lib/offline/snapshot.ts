@@ -23,6 +23,27 @@ export const OFFLINE_MAX_AGE_DAYS = 30
 
 /** How often an open application refreshes the copy by itself, at most. */
 export const OFFLINE_REFRESH_MS = 15 * 60_000
+/** The longer waits after a copy has been confirmed unchanged several times and no event is close (see offlineRefreshInterval). */
+export const OFFLINE_REFRESH_RELAXED_MS = 30 * 60_000
+export const OFFLINE_REFRESH_QUIET_MS = 60 * 60_000
+/** An event this close keeps the 15-minute rhythm: schedules and plans change most around the day. */
+const EVENT_NEAR_MS = 36 * 3_600_000
+
+/**
+ * How long the application waits before it checks for a newer copy by itself. A check the server answers "unchanged" costs it
+ * a full read, so after several in a row, and only while nothing saved starts within a day and a half (or ended less than that
+ * ago), the wait grows to 30 and then 60 minutes. Anything that changes the member's plans, coming back online or asking
+ * for a refresh checks at once regardless; changes by other members to a show far away wait at most the longer interval.
+ */
+export function offlineRefreshInterval(unchangedStreak: number, snapshot: OfflineSnapshot | null, now: number = Date.now()): number {
+  if (!snapshot || unchangedStreak < 2) return OFFLINE_REFRESH_MS
+  const times = [
+    ...snapshot.shows.map((show) => Date.parse(show.show.date_time)),
+    ...snapshot.festivals.flatMap((festival) => festival.days.map((day) => Date.parse(day.show.date_time))),
+  ]
+  if (times.some((time) => !Number.isFinite(time) || Math.abs(time - now) <= EVENT_NEAR_MS)) return OFFLINE_REFRESH_MS
+  return unchangedStreak >= 4 ? OFFLINE_REFRESH_QUIET_MS : OFFLINE_REFRESH_RELAXED_MS
+}
 
 export interface OfflineSnapshot {
   schema: typeof OFFLINE_SCHEMA

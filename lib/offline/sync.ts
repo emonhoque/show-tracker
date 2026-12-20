@@ -1,7 +1,7 @@
 'use client'
 
 import { offlineEnvironment } from '@/lib/offline/environment'
-import { OFFLINE_REFRESH_MS, isOfflineSnapshot, offlineArtwork, pruneFinished, type OfflineRecord } from '@/lib/offline/snapshot'
+import { OFFLINE_REFRESH_MS, OFFLINE_REFRESH_QUIET_MS, isOfflineSnapshot, offlineArtwork, offlineRefreshInterval, pruneFinished, type OfflineRecord } from '@/lib/offline/snapshot'
 import { clearOfflineCopy, keepOfflineArtwork, readEpoch, readOfflineCopy, readOfflinePaused, readSyncState, saveOfflineCopy, writeSyncState, type SyncState } from '@/lib/offline/store'
 
 /*
@@ -47,7 +47,13 @@ async function attempt(force: boolean): Promise<SyncOutcome> {
   // After a refresh that could not reach the server (no signal, a timeout, a server error) the next one is due much sooner,
   // so reopening the application with a connection again brings the latest at once.
   const failedLast = state.lastOutcome === 'offline' || state.lastOutcome === 'failed'
-  if (!force && Date.now() - last < (failedLast ? RETRY_AFTER_FAILURE_MS : OFFLINE_REFRESH_MS)) return 'skipped'
+  const since = Date.now() - last
+  if (!force && since < (failedLast ? RETRY_AFTER_FAILURE_MS : OFFLINE_REFRESH_MS)) return 'skipped'
+  // Confirmed unchanged several times and nothing saved is near: wait longer between the timed checks (a forced refresh never does).
+  if (!force && !failedLast && state.lastOutcome === 'unchanged' && state.unchangedStreak >= 2 && since < OFFLINE_REFRESH_QUIET_MS) {
+    const saved = await readOfflineCopy()
+    if (saved.status === 'ok' && since < offlineRefreshInterval(state.unchangedStreak, saved.record.snapshot)) return 'skipped'
+  }
   const startedAt = new Date().toISOString()
   await writeSyncState({ lastAttemptAt: startedAt })
 
@@ -82,23 +88,23 @@ async function attempt(force: boolean): Promise<SyncOutcome> {
   if (response.status === 304 && current) {
     const result = await saveOfflineCopy({ ...current, syncedAt: new Date().toISOString() }, epoch)
     if (result !== 'saved') return result === 'stale' ? 'skipped' : 'failed'
-    await writeSyncState({ lastOutcome: 'unchanged', lastSuccessAt: new Date().toISOString() })
+    await writeSyncState({ lastOutcome: 'unchanged', lastSuccessAt: new Date().toISOString(), unchangedStreak: state.unchangedStreak + 1 })
     return 'unchanged'
   }
   if (!response.ok) {
     const offline = response.status === 503 && (await response.json().catch(() => null) as { offline?: boolean } | null)?.offline === true
-    await writeSyncState({ lastOutcome: offline ? 'offline' : 'failed' })
+    await writeSyncState({ lastOutcome: offline ? 'offline' : 'failed', unchangedStreak: 0 })
     return offline ? 'offline' : 'failed'
   }
   let body: unknown
   try {
     body = await response.json()
   } catch {
-    await writeSyncState({ lastOutcome: 'failed' })
+    await writeSyncState({ lastOutcome: 'failed', unchangedStreak: 0 })
     return 'failed'
   }
   if (!isOfflineSnapshot(body, { environment: offlineEnvironment() })) {
-    await writeSyncState({ lastOutcome: 'failed' })
+    await writeSyncState({ lastOutcome: 'failed', unchangedStreak: 0 })
     return 'failed'
   }
   // Another member's copy on this device is replaced whole by this one in the same transaction (one member's copy at a time),
@@ -111,10 +117,10 @@ async function attempt(force: boolean): Promise<SyncOutcome> {
   const result = await saveOfflineCopy(record, epoch)
   if (result === 'stale') return 'skipped'
   if (result !== 'saved') {
-    await writeSyncState({ lastOutcome: result === 'storage-full' ? 'storage-full' : 'failed' })
+    await writeSyncState({ lastOutcome: result === 'storage-full' ? 'storage-full' : 'failed', unchangedStreak: 0 })
     return result === 'storage-full' ? 'storage-full' : 'failed'
   }
-  await writeSyncState({ lastOutcome: 'saved', lastSuccessAt: record.syncedAt })
+  await writeSyncState({ lastOutcome: 'saved', lastSuccessAt: record.syncedAt, unchangedStreak: 0 })
   // Artwork last: the schedule and the plans matter more than posters, and a slow poster never delays them.
   void keepOfflineArtwork(offlineArtwork(record.snapshot))
   return 'saved'
