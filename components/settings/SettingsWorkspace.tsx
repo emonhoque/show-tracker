@@ -52,11 +52,12 @@ export default function SettingsWorkspace({ children }: { children?: ReactNode }
   const [opened, setOpened] = useState<readonly SettingsSection[]>(administration ? [] : [shown])
   if (!administration && !opened.includes(shown)) setOpened([...opened, shown])
 
-  const needsProfile = (content: (profile: Profile) => ReactNode) => {
+  /** `tall` holds a screen's height while the profile loads, so what follows the section is not pushed down when it arrives. */
+  const needsProfile = (content: (profile: Profile) => ReactNode, tall = false) => {
     if (ready) return content(ready)
     if (loadFailed) return <ErrorState title="Your profile could not be loaded" description="Check your connection and try again." onRetry={retry} />
     return (
-      <div className="settings-skeleton" role="status" aria-label="Loading your profile">
+      <div className={tall ? 'settings-skeleton settings-skeleton-tall' : 'settings-skeleton'} role="status" aria-label="Loading your profile">
         <Skeleton className="h-14 rounded-card" />
         <Skeleton className="h-10 rounded-control" />
       </div>
@@ -75,8 +76,8 @@ export default function SettingsWorkspace({ children }: { children?: ReactNode }
                 <CommunityProfileSettings username={own.username} bio={own.bio} accountId={own.id} onDirtyChange={setCommunityUnsaved}
                   onSaved={(change) => setProfile((previous) => previous ? { ...previous, ...change } : previous)} />
               </AccountSettings>
-            ))}
-            <AppInfoSettings />
+            ), true)}
+            {(ready || loadFailed) && <AppInfoSettings />}
           </SettingsPanel>
         )
       case 'appearance':
