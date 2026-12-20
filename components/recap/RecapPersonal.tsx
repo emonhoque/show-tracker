@@ -7,8 +7,8 @@
 import { useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import {
-  CalendarDays, CalendarRange, Check, Copy, Download, Equal, Flame, Hourglass, MapPin, Mic, Moon, Music, Play,
-  RefreshCw, Repeat, ShoppingBag, Sparkles, Tent, Ticket, User, Wallet, type LucideIcon,
+  CalendarDays, CalendarRange, Check, Copy, Download, Flame, MapPin, Mic, Music, Play,
+  RefreshCw, ShoppingBag, Tent, Ticket, Wallet, type LucideIcon,
 } from 'lucide-react'
 import { formatInTimeZone } from 'date-fns-tz'
 import { formatMinorUnits, hasRecordedSpending, type CostsSummary } from '@/lib/costs'
@@ -24,7 +24,7 @@ import { EmptyState } from '@/components/ui/state-panel'
 import { RecapMonthChart } from './RecapMonthChart'
 import { ArtistRanking, VenueRanking } from './RecapRanking'
 import {
-  ArtistName, artistLabel, calendarDay, day, Highlight, HighlightGrid, plural, ShowLink, SectionHead, Thumb, tieNote, VenueName,
+  ArtistName, artistLabel, calendarDay, day, Fact, Lead, Moment, plural, ShowLink, SectionHead, Thumb, tieNote, VenueName,
 } from './RecapParts'
 
 export type Load<T> = { state: 'loading' } | { state: 'error' } | { state: 'ready'; data: T }
@@ -147,55 +147,54 @@ function PersonalHighlights({ data }: { data: RecapData }) {
     : []
   const steady = me.equalMonthRun ? describeEqualMonthRun(me.equalMonthRun) : null
   const join = (...parts: string[]) => parts.filter(Boolean).join(' · ')
+  const soloNote = me.solos === 0 ? 'Every show had another member going' : 'You were the only member going'
   return (
     <section className="recap-block" aria-labelledby="recap-highlights">
       <SectionHead id="recap-highlights" title="Highlights" />
-      <HighlightGrid label="Your highlights">
-        {me.firstShow && (
-          <Highlight icon={Sparkles} label="First show" note={day(me.firstShow.dateTime)}><ShowLink show={me.firstShow} /></Highlight>
+      <div className="recap-report" role="group" aria-label="Your highlights">
+        {(me.artists.mostSeen || me.venues.topVenue) && (
+          <div className="recap-leads">
+            {me.artists.mostSeen && (
+              <Lead label="Most seen artist" art={{ src: me.artists.mostSeen.imageUrl, round: true }} fallback={<Mic />}
+                note={join(show(me.artists.mostSeen.count), tieNote(artistTies))}>
+                <ArtistName artist={me.artists.mostSeen} />
+              </Lead>
+            )}
+            {me.venues.topVenue && (
+              <Lead label="Top venue" art={{ src: me.venues.topVenue.imageUrl }} fallback={<MapPin />}
+                note={join(plural(me.venues.topVenue.count, 'visit'), tieNote(venueTies))}>
+                <VenueName venue={me.venues.topVenue} />
+              </Lead>
+            )}
+          </div>
         )}
-        {me.lastShow && me.lastShow.id !== me.firstShow?.id && (
-          <Highlight icon={Ticket} label="Latest show" note={day(me.lastShow.dateTime)}><ShowLink show={me.lastShow} /></Highlight>
+        {(me.firstShow || me.lastShow) && (
+          <div className="recap-moments">
+            {me.firstShow && <Moment label="First show" date={day(me.firstShow.dateTime)}><ShowLink show={me.firstShow} /></Moment>}
+            {me.lastShow && me.lastShow.id !== me.firstShow?.id && <Moment label="Latest show" date={day(me.lastShow.dateTime)}><ShowLink show={me.lastShow} /></Moment>}
+          </div>
         )}
-        {me.artists.mostSeen && (
-          <Highlight icon={Mic} art={{ src: me.artists.mostSeen.imageUrl, round: true }} label="Most seen artist"
-            note={join(show(me.artists.mostSeen.count), tieNote(artistTies))}>
-            <ArtistName artist={me.artists.mostSeen} />
-          </Highlight>
-        )}
-        {me.venues.topVenue && (
-          <Highlight icon={MapPin} art={{ src: me.venues.topVenue.imageUrl }} label="Top venue"
-            note={join(plural(me.venues.topVenue.count, 'visit'), tieNote(venueTies))}>
-            <VenueName venue={me.venues.topVenue} />
-          </Highlight>
-        )}
-        {me.busiestMonth && (
-          <Highlight icon={Flame} label="Busiest month" note={join(show(me.busiestMonth.count), tieNote(monthTies))}>
-            {me.busiestMonth.month}
-          </Highlight>
-        )}
-        {steady && (
-          <Highlight icon={Equal} label="Steady months" note={join(steady.range, steady.length, steady.others)}>
-            {steady.figure}
-          </Highlight>
-        )}
-        {me.mostCommonDay && (
-          <Highlight icon={Moon} label="Favorite night"
-            note={join(show(me.mostCommonDay.count), me.mostCommonDay.tiedWith > 0 ? `Tied with ${plural(me.mostCommonDay.tiedWith, 'other night')}` : '')}>
-            {me.mostCommonDay.day}
-          </Highlight>
-        )}
-        <Highlight icon={User} label="Solo shows" note="You were the only member going">{me.solos}</Highlight>
-        <Highlight icon={Repeat} label="Back-to-back nights"
-          note={me.backToBack.runs.length > 0 ? me.backToBack.runs.slice(0, 2).map((run) => run.map(calendarDay).join(', ')).join(' · ') : 'Shows on consecutive days'}>
-          {me.backToBack.count}
-        </Highlight>
-        {me.longestGap && (
-          <Highlight icon={Hourglass} label="Longest break" note={`${day(me.longestGap.from.dateTime)} to ${day(me.longestGap.to.dateTime)}`}>
-            {plural(me.longestGap.days, 'day')}
-          </Highlight>
-        )}
-      </HighlightGrid>
+        <dl className="recap-facts">
+          {me.busiestMonth && <Fact label="Busiest month" note={join(show(me.busiestMonth.count), tieNote(monthTies))}>{me.busiestMonth.month}</Fact>}
+          {steady && <Fact label="Steady months" note={join(steady.range, steady.length, steady.others)}>{steady.figure}</Fact>}
+          {me.mostCommonDay && (
+            <Fact label="Favorite night"
+              note={join(show(me.mostCommonDay.count), me.mostCommonDay.tiedWith > 0 ? `Tied with ${plural(me.mostCommonDay.tiedWith, 'other night')}` : '')}>
+              {me.mostCommonDay.day}
+            </Fact>
+          )}
+          <Fact label="Solo shows" note={soloNote}>{me.solos === 0 ? 'None' : me.solos}</Fact>
+          <Fact label="Back-to-back nights"
+            note={me.backToBack.runs.length > 0 ? me.backToBack.runs.slice(0, 2).map((run) => run.map(calendarDay).join(', ')).join(' · ') : me.backToBack.count === 0 ? 'No shows on consecutive days' : 'Shows on consecutive days'}>
+            {me.backToBack.count === 0 ? 'None' : me.backToBack.count}
+          </Fact>
+          {me.longestGap && (
+            <Fact label="Longest break" note={`${day(me.longestGap.from.dateTime)} to ${day(me.longestGap.to.dateTime)}`}>
+              {plural(me.longestGap.days, 'day')}
+            </Fact>
+          )}
+        </dl>
+      </div>
     </section>
   )
 }
