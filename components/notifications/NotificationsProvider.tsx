@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useToast } from '@/components/ui/toast'
 import type { FeedItem } from '@/lib/notifications/feed'
+import { nextPollDelay, WAKE_GAP_MS } from '@/lib/notifications/poll-schedule'
 
 /*
  * The signed-in member's unread count, kept fresh for the account menu, and the in-app toast for a notification that arrives
@@ -26,7 +27,6 @@ const NotificationsContext = createContext<NotificationsContextValue>({ unread: 
 
 export const useNotifications = () => useContext(NotificationsContext)
 
-const POLL_MS = 60_000
 const MAX_TOASTS = 3
 
 export function NotificationsProvider({ enabled, children }: { enabled: boolean; children: ReactNode }) {
@@ -34,16 +34,21 @@ export function NotificationsProvider({ enabled, children }: { enabled: boolean;
   const [announce, setAnnounce] = useState<FeedItem[]>([])
   const seenAt = useRef(new Date().toISOString())
   const inFlight = useRef(false)
+  const lastInput = useRef(0)
+  const lastCheck = useRef(0)
+  const emptyChecks = useRef(0)
 
   const refresh = useCallback(async () => {
     if (!enabled || inFlight.current || document.visibilityState === 'hidden') return
     inFlight.current = true
+    lastCheck.current = Date.now()
     try {
       const since = seenAt.current
       const response = await fetch(`/api/notifications?filter=unread&limit=10&since=${encodeURIComponent(since)}`, { cache: 'no-store' })
       if (!response.ok) return
       const body = await response.json() as { items: FeedItem[]; unread: number }
       setUnread(body.unread)
+      emptyChecks.current = body.items.length ? 0 : emptyChecks.current + 1
       if (body.items.length) {
         seenAt.current = body.items.reduce((latest, item) => (item.at > latest ? item.at : latest), since)
         setAnnounce((current) => [...current, ...body.items.filter((item) => item.category !== 'achievements')])
@@ -57,16 +62,31 @@ export function NotificationsProvider({ enabled, children }: { enabled: boolean;
 
   useEffect(() => {
     if (!enabled) return
-    const first = window.setTimeout(() => { void refresh() }, 0)
-    const timer = window.setInterval(() => { void refresh() }, POLL_MS)
-    const wake = () => { if (document.visibilityState === 'visible') void refresh() }
+    lastInput.current = Date.now()
+    let timer: number | undefined
+    const schedule = () => {
+      window.clearTimeout(timer)
+      timer = window.setTimeout(() => { void refresh().finally(schedule) }, nextPollDelay(Date.now() - lastInput.current, emptyChecks.current))
+    }
+    const first = window.setTimeout(() => { void refresh(); schedule() }, 0)
+    const wake = () => {
+      if (document.visibilityState !== 'visible') return
+      lastInput.current = Date.now()
+      if (Date.now() - lastCheck.current < WAKE_GAP_MS) return
+      emptyChecks.current = 0
+      void refresh()
+      schedule()
+    }
+    const touched = () => { lastInput.current = Date.now() }
     document.addEventListener('visibilitychange', wake)
     window.addEventListener('focus', wake)
+    for (const type of ['pointerdown', 'keydown', 'touchstart', 'scroll'] as const) window.addEventListener(type, touched, { passive: true })
     return () => {
       window.clearTimeout(first)
-      window.clearInterval(timer)
+      window.clearTimeout(timer)
       document.removeEventListener('visibilitychange', wake)
       window.removeEventListener('focus', wake)
+      for (const type of ['pointerdown', 'keydown', 'touchstart', 'scroll'] as const) window.removeEventListener(type, touched)
     }
   }, [enabled, refresh])
 
