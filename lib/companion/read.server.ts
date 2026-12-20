@@ -306,9 +306,11 @@ async function assembleShowCompanions(supabase: SupabaseClient, viewerId: string
     readScheduleEdits(supabase, ids),
   ])
   // Plans count only on sets (an entry an administrator turned into doors or another entry keeps no plans).
-  const { planners, mine } = await readPicks(supabase, schedule.filter((item) => item.kind === 'set').map((item) => item.id), viewerId)
   const windows = new Map(shows.map((show) => [show.id, showWindow(show.date_time, schedule.filter((item) => item.show_id === show.id))] as const))
-  const arrivals = await readArrivals(supabase, windows)
+  const [{ planners, mine }, arrivals] = await Promise.all([
+    readPicks(supabase, schedule.filter((item) => item.kind === 'set').map((item) => item.id), viewerId),
+    readArrivals(supabase, windows),
+  ])
   return shows.map((show) => {
     const items = schedule.filter((item) => item.show_id === show.id)
     const itemIds = new Set(items.map((item) => item.id))
@@ -357,11 +359,14 @@ export interface FestivalCompanion {
 
 export async function readFestivalCompanion(supabase: SupabaseClient, viewerId: string, seriesId: string, now: Date = new Date()): Promise<CompanionRead<FestivalCompanion>> {
   try {
-    const { data: group, error } = await supabase.from('show_series').select(SERIES_COLUMNS).eq('id', seriesId).maybeSingle()
+    // The group and its day starts are independent reads: one round trip of waiting, not two.
+    const [{ data: group, error }, { data: starts, error: startError }] = await Promise.all([
+      supabase.from('show_series').select(SERIES_COLUMNS).eq('id', seriesId).maybeSingle(),
+      // The days of the current edition only (this year's, not every year's): chosen from the start instants alone.
+      supabase.from('shows').select('id, date_time').eq('series_id', seriesId).order('date_time'),
+    ])
     if (error) throw new Error('Could not read the festival', { cause: error })
     if (!group || (group as SeriesRef).type !== 'festival') return { status: 'missing' }
-    // The days of the current edition only (this year's, not every year's): chosen from the start instants alone.
-    const { data: starts, error: startError } = await supabase.from('shows').select('id, date_time').eq('series_id', seriesId).order('date_time')
     if (startError) throw new Error('Could not read the festival days', { cause: startError })
     const edition = currentEdition((starts ?? []) as Array<{ id: string; date_time: string }>, now)
     const shows: ShowWithMemberData[] = []
@@ -381,8 +386,10 @@ export async function readFestivalCompanion(supabase: SupabaseClient, viewerId: 
       readScheduleEdits(supabase, ids),
     ])
     // Plans count only on sets (an entry an administrator turned into doors or another entry keeps no plans).
-    const { planners, mine } = await readPicks(supabase, schedule.filter((item) => item.kind === 'set').map((item) => item.id), viewerId)
-    const arrivals = await readArrivals(supabase, new Map(shows.map((show) => [show.id, showWindow(show.date_time, schedule.filter((item) => item.show_id === show.id))] as const)), now)
+    const [{ planners, mine }, arrivals] = await Promise.all([
+      readPicks(supabase, schedule.filter((item) => item.kind === 'set').map((item) => item.id), viewerId),
+      readArrivals(supabase, new Map(shows.map((show) => [show.id, showWindow(show.date_time, schedule.filter((item) => item.show_id === show.id))] as const)), now),
+    ])
     const days = shows.map((show) => {
       const items = schedule.filter((item) => item.show_id === show.id)
       return {

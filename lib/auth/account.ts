@@ -1,4 +1,5 @@
 import 'server-only'
+import { cache } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { memberPath } from '@/lib/entities'
 import { readIntroductionStatus, type IntroductionStatus } from '@/lib/introduction'
@@ -82,6 +83,19 @@ async function readAdminStatus(userId: string): Promise<boolean | null> {
 }
 
 /**
+ * The member's companion navigation entries, read once per request: the shell and the companion hub page ask for the same
+ * list in the same render, and this answers both with one read. Without a session, or on a failed read, the list is empty.
+ */
+export const readSharedCompanionNav = cache(async (): Promise<CompanionNavEvent[]> => {
+  try {
+    const session = await signedInMember()
+    return session ? await readCompanionNav(session.supabase, session.userId, new Date()) : []
+  } catch {
+    return []
+  }
+})
+
+/**
  * Everything the application shell needs about the signed-in account, from one verified session: the identity above,
  * the one-time introduction status, the companions for the conditional navigation entry and the administrator status, read in parallel. Each read
  * fails on its own (identity null, status unknown, no companion).
@@ -94,7 +108,7 @@ export async function getAccountShell(): Promise<AccountShell> {
     const [member, introduction, companion, admin] = await Promise.all([
       readAccountIdentity(session.supabase, session.userId).catch(() => null),
       readIntroductionStatus(session.supabase, session.userId),
-      readCompanionNav(session.supabase, session.userId, new Date(readAt)),
+      readSharedCompanionNav(),
       readAdminStatus(session.userId),
     ])
     // Row-level security answers the profile read only for an active member (SEC-041 (c)): without that row the status is not used.
