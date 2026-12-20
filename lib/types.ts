@@ -1,4 +1,5 @@
 import type { MyTicket, TicketStatus } from '@/lib/tickets'
+import type { ShowSelfDelete } from '@/lib/show-self-delete'
 
 export interface ShowArtist {
   artist: string
@@ -72,6 +73,8 @@ export interface Show {
   myTicket?: MyTicket
   /** The member's own guest count for this show (FT-0315); absent or 0 for none. */
   myGuests?: number
+  /** Present only for a show the session member added and may still delete themselves (FT-0058); see lib/show-self-delete.ts. */
+  selfDelete?: ShowSelfDelete
 }
 
 export interface RSVP {

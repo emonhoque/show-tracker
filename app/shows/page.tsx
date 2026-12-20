@@ -75,7 +75,7 @@ export default function ShowsPage() {
   const [showAddModal, setShowAddModal] = useState(false)
   const isOffline = !useIsOnline()
   const { showToast } = useToast()
-  const management = useShowManagement({ onChanged: lists.invalidate })
+  const management = useShowManagement({ onChanged: lists.invalidate, isAdmin: profile?.is_admin ?? false })
 
   const handleShowAdded = async () => {
     showToast({ title: 'Show added', type: 'success', duration: 4000 })
@@ -126,7 +126,7 @@ export default function ShowsPage() {
       rsvps={lists.rsvpsData[show.id] ?? emptyRsvps}
       isAdmin={profile?.is_admin ?? false}
       onEdit={management.editShow}
-      onDelete={(showId) => management.requestDelete({ id: showId, title: show.title })}
+      onDelete={(showId) => management.requestDelete({ ...show, id: showId })}
       onRSVPUpdate={(status) => lists.updates.updateRsvp(show.id, status)}
       onTicketUpdate={(ticket) => lists.updates.updateTicket(show.id, ticket)}
       onGuestsUpdate={(guests) => lists.updates.updateGuests(show.id, guests)}

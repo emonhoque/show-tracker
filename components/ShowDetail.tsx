@@ -61,7 +61,7 @@ export function ShowDetail({ showId }: { showId: string }) {
   }, [load, attempt])
 
   // Changing the show reloads it; deleting it leaves the page for the list.
-  const management = useShowManagement({ onChanged: () => setAttempt(count => count + 1), onDeleted: () => router.replace('/shows') })
+  const management = useShowManagement({ onChanged: () => setAttempt(count => count + 1), onDeleted: () => router.replace('/shows'), isAdmin: profile?.is_admin ?? false })
 
   const patchShow = (change: (show: LoadedShow) => LoadedShow) =>
     setState(current => current.phase === 'ready' ? { phase: 'ready', show: change(current.show) } : current)
