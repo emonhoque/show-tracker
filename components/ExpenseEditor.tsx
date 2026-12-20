@@ -17,22 +17,27 @@ import { Field } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { NativeSelect } from '@/components/ui/select'
 import { useToast } from '@/components/ui/toast'
-import { COST_CATEGORIES, formatMinorUnits, getCategoryLabel, type CostCategory, type ShowCost } from '@/lib/costs'
+import { COST_CATEGORIES, formatMinorUnits, getCategoryLabel, type CostCategory, type CostRecord } from '@/lib/costs'
 import {
   buildChanges, changeCounts, changeSummary, draftError, draftState, draftTotal, draftsFrom, hasChanges, newDraft,
   type ExpenseDraft,
 } from '@/lib/expense-editor'
 import './expense-editor.css'
 
-export function ExpenseList({ showId, costs, onChange }: {
-  showId: string
-  costs: ShowCost[]
+export function ExpenseList<T extends CostRecord>({ showId, costs, onChange, endpoint = `/api/shows/${showId}/costs`, subject = 'show' }: {
+  /** The show the expenses belong to; ignored when `endpoint` is given. */
+  showId?: string
+  costs: T[]
   /** The saved list after a save or a reload. */
-  onChange: (costs: ShowCost[]) => void
+  onChange: (costs: T[]) => void
+  /** Where the list is read and saved: a show's expenses by default, or a festival's (/api/series/[id]/costs, FT-0097). */
+  endpoint?: string
+  /** What the expenses are for in wording: "show" or "festival". */
+  subject?: 'show' | 'festival'
 }) {
   const { showToast } = useToast()
   const [drafts, setDrafts] = useState<ExpenseDraft[] | null>(null)
-  const [loaded, setLoaded] = useState<ShowCost[]>([])
+  const [loaded, setLoaded] = useState<CostRecord[]>([])
   const [showErrors, setShowErrors] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<{ message: string; stale?: boolean } | null>(null)
@@ -105,7 +110,7 @@ export function ExpenseList({ showId, costs, onChange }: {
 
   const reload = async () => {
     try {
-      const response = await fetch(`/api/shows/${showId}/costs`, { headers: { 'Cache-Control': 'no-cache' } })
+      const response = await fetch(endpoint, { headers: { 'Cache-Control': 'no-cache' } })
       if (!response.ok) throw new Error()
       const fresh = await response.json()
       onChange(Array.isArray(fresh) ? fresh : [])
@@ -135,7 +140,7 @@ export function ExpenseList({ showId, costs, onChange }: {
     setSaving(true)
     setError(null)
     try {
-      const response = await fetch(`/api/shows/${showId}/costs`, {
+      const response = await fetch(endpoint, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(built.changes),
@@ -257,7 +262,7 @@ export function ExpenseList({ showId, costs, onChange }: {
         </div>
       </div>
       <ConfirmDialog open={discardOpen} onOpenChange={setDiscardOpen}
-        title="Discard changes?" description="Your expense changes for this show have not been saved."
+        title="Discard changes?" description={`Your expense changes for this ${subject} have not been saved.`}
         cancelLabel="Keep editing" confirmLabel="Discard" onConfirm={finish} />
     </div>
   )

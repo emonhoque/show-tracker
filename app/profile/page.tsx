@@ -9,10 +9,13 @@ import { ProfileShell } from '@/components/ProfileShell'
 import { DollarSign, ChevronDown, CalendarDays, Users } from 'lucide-react'
 import {
   type CostsSummary,
+  type FestivalWithCosts,
   type ShowWithCosts,
+  hasRecordedSpending,
   yearFigures,
 } from '@/lib/costs'
 import { ShowCostsCard } from '@/components/CostsComponents'
+import { FestivalCostsCard } from '@/components/FestivalExpenses'
 import { memberPath } from '@/lib/entities'
 import { showYear } from '@/lib/show-calendar'
 import {
@@ -72,6 +75,7 @@ function MyShowsContent() {
   const [summary, setSummary] = useState<CostsSummary | null>(null)
   const [upcoming, setUpcoming] = useState<ShowWithCosts[]>([])
   const [past, setPast] = useState<ShowWithCosts[]>([])
+  const [festivals, setFestivals] = useState<FestivalWithCosts[]>([])
   const [loading, setLoading] = useState(false)
   const [loadError, setLoadError] = useState(false)
   const [spendingOpen, setSpendingOpen] = useState(restored?.open ?? false)
@@ -95,6 +99,7 @@ function MyShowsContent() {
       const data = await showsRes.json()
       setUpcoming(data.upcoming || [])
       setPast(data.past || [])
+      setFestivals(data.festivals || [])
     } catch (error) {
       console.error('Error fetching data:', error)
       setLoadError(true)
@@ -198,7 +203,7 @@ function MyShowsContent() {
             sits right under the year selector, not buried below the list;
             on desktop it's the 35% sidebar alongside concert history. */}
         {summary && (summary.total_attended_shows > 0 || summary.total_spend > 0) && (
-          <SpendingPrivacyScope empty={summary.total_shows_with_costs === 0}>
+          <SpendingPrivacyScope empty={!hasRecordedSpending(summary)}>
           <div className="my-shows-sidebar">
             <div className="spending-panel">
               <div className="spending-panel-header">
@@ -341,7 +346,7 @@ function MyShowsContent() {
             </div>
           ) : loadError ? (
             <ErrorState title="Your shows could not be loaded" description="Check your connection and try again." onRetry={() => void fetchData()} />
-          ) : upcoming.length === 0 && past.length === 0 ? (
+          ) : upcoming.length === 0 && past.length === 0 && festivals.length === 0 ? (
             <EmptyState
               icon={CalendarDays}
               title="No shows yet"
@@ -351,6 +356,21 @@ function MyShowsContent() {
             />
           ) : (
             <>
+              {/* Whole-festival expenses (FT-0097): by festival, apart from the days' own expenses and counted once. */}
+              {festivals.length > 0 && (
+                <section className="detail-section" aria-labelledby="my-shows-festivals">
+                  <div className="detail-section-head">
+                    <h2 id="my-shows-festivals">Festival-wide expenses</h2>
+                    <span className="detail-count">{festivals.length}</span>
+                  </div>
+                  <div className="grid gap-3">
+                    {festivals.map(festival => (
+                      <FestivalCostsCard key={festival.series_id} festival={festival} onCostsChanged={fetchData} />
+                    ))}
+                  </div>
+                </section>
+              )}
+
               {/* Upcoming Shows */}
               {upcoming.length > 0 && (
                 <section className="detail-section" aria-labelledby="my-shows-upcoming">
