@@ -1,5 +1,6 @@
 'use client'
 
+import { MerchLoading } from '@/components/PageLoading'
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import { useOwnProfile } from '@/lib/hooks/use-own-profile'
 import { ProfileLoadError } from '@/components/ProfileLoadError'
@@ -16,7 +17,6 @@ import { EditMerchModal } from '@/components/EditMerchModal'
 import { DeleteMerchDialog } from '@/components/DeleteMerchDialog'
 import { useToast } from '@/components/ui/toast'
 import { ActionButton } from '@/components/ui/button'
-import { Spinner } from '@/components/ui/spinner'
 import { FinancialPrivacyProvider, PrivacyToggle, useFinancialPrivacy } from '@/components/FinancialPrivacy'
 import { Plus } from 'lucide-react'
 import { MerchItem, MerchStats } from '@/lib/types'
@@ -197,17 +197,12 @@ function MerchContent() {
     setShowLinkedOnly(false)
   }
 
-  if (profileFailed) return <ProfileLoadError onRetry={retryProfile} />
+  if (profileFailed) return <ProfileLoadError page="Merch" onRetry={retryProfile} />
 
   if (!mounted || !profile) {
     return (
       <ProfileShell title="Merch">
-        <div className="grid min-h-dvh content-start justify-items-center py-24" role="status">
-          <div className="text-center">
-            <Spinner size="lg" className="mx-auto" />
-            <p className="mt-2 text-muted-foreground">Loading…</p>
-          </div>
-        </div>
+        <MerchLoading />
       </ProfileShell>
     )
   }

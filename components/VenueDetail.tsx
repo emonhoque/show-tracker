@@ -43,7 +43,7 @@ export function VenueDetail({ venueId }: { venueId: string }) {
 
   useRecordRecentlyViewed(page.state.phase === 'ready' ? recentOf.venue(page.state.data.venue) : null)
 
-  if (loadFailed) return <ProfileLoadError onRetry={retryProfile} />
+  if (loadFailed) return <ProfileLoadError page="This venue" onRetry={retryProfile} />
 
   const deleteVenue = async () => {
     setDeleteError('')

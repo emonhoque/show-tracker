@@ -125,7 +125,7 @@ export function ConcertDay({ showId, saved }: {
     }),
   })
 
-  if (profileFailed) return <ProfileLoadError onRetry={retryProfile} />
+  if (profileFailed) return <ProfileLoadError page="Concert Day" onRetry={retryProfile} />
 
   let content: React.ReactNode
   if (!mounted || state.phase === 'loading') {

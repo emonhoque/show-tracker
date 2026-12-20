@@ -194,7 +194,7 @@ export function FestivalMode({ seriesId, saved, initialDay = null }: {
     },
   })
 
-  if (profileFailed) return <ProfileLoadError onRetry={retryProfile} />
+  if (profileFailed) return <ProfileLoadError page="Festival mode" onRetry={retryProfile} />
 
   let content: React.ReactNode
   if (!mounted || state.phase === 'loading') {
