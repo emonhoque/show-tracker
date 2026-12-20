@@ -13,7 +13,7 @@
 /* A box under 110 px: the compact layout. The motif alone, larger and centred, with no text, panel or frame. */
 @container (max-width: 109px) {
   .generated-art-poster-only { display: none; }
-  .generated-art-mark { transform: translate(60px, 80px) scale(2.6) translate(-20px, -20px); }
+  .generated-art-mark { transform: translate(60px, 80px) scale(2.2) translate(-22px, -22px); }
 }
 
 /* In a box sized by its own ratio (the show card's poster, Home's artwork, the calendar thumbnail) the art lies over the whole box. */
