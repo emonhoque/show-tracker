@@ -4,22 +4,28 @@ All notable changes to Show Tracker will be documented in this file.
 
 ---
 
-## [2.1.4] - Unreleased
+## [2.1.4] - 2026-12-20
 
 ### Added
-- **Link an artist by hand, and unlink one** — An administrator can link an artist to Spotify or Apple Music by pasting an ID or a profile link and sees the matched artist before confirming. Unlinking removes only the link: releases, tracks, artwork, lineups and attendance stay. Unlinking Spotify also stops release tracking for that artist, because tracking needs a Spotify profile.
+- **Link an artist by hand, and unlink one** — An administrator can link an artist to Spotify or Apple Music by pasting an ID or a profile link, and sees the matched artist before confirming. Unlinking removes only the link: releases, tracks, artwork, lineups and attendance stay. Unlinking Spotify also stops release tracking for that artist, because tracking needs a Spotify profile.
 - **Delete a show you added, for an hour** — The member who added a show can delete it within 60 minutes while nobody else has recorded anything on it. It moves to the recycling bin, where only an administrator can restore it. A show with no recorded creator stays administrator-only. (MIG-088)
 - **Festival-wide expenses** — Record an expense for a whole festival (a wristband, camping) as well as for a single day. It is counted once in your total and by category, never added to one day, so the most and least expensive day stay day-level. (MIG-089)
-- **Venue time zones** — An administrator can set a venue's time zone. Calendar files and the subscribed feed then carry the right zone for that venue, and a show's typed time is read in it. Venues without one behave as before (Eastern). Statistics, Recap and reminders stay Eastern. (MIG-090)
+- **Venue time zones** — An administrator can set a venue's time zone. Calendar files and the subscribed feed then carry the right zone for that venue, and a show's typed time is read in it. A venue without a zone behaves as before (Eastern). Statistics, Recap and reminders stay on Eastern time. (MIG-090)
 - **Progress on each badge** — Cards and details show "x of y" with a bar for the badges that can be measured, "this year" for yearly ones, and every tier threshold for track badges. Hidden badges show nothing.
 - **Consecutive months with the same count** — Recap notices a run of months with an equal number of shows.
-- **Artwork for shows without a poster** — A generated picture, always labelled as not a real poster, in place of an empty box.
-- **Installed-app launch animation** — A short animation when the app is opened from the home screen.
-- **Introduction, reviewed** — Six steps: welcome and navigation, shows and attendance, Concert Day and reminder timing, music and calendar, your collection with attendance-name and spending privacy, then install and notifications on the last step. Every preference is optional, shows the current value, and nothing is saved unless you change it.
+- **A placeholder for shows without a poster** — A vertical picture on one of eight named gradients (Midnight Violet, Ember, Deep Ocean, Forest Night, Rosewood, Dusk, Slate Teal, Plum Wine), the Tally mark, and the show's title and place. The same show always gets the same gradient. An official poster is never replaced.
+- **Installed-app launch animation** — The installed app now fades in when opened from the home screen.
 - **Unsaved Settings and profile edits are recovered** after you navigate away or reload, for your account only and only temporarily.
 
 ### Changed
-- **Show reminders default to the morning of the show** entry in 2.1.3 now records that hosted development received MIG-084 on 2026-12-19 too.
+- **The introduction is six steps** — Welcome and navigation; shows and attendance; Concert Day, Festival Mode and reminder timing; music and calendar; your collection with attendance-name and spending privacy; then install and notifications on the last step. Every preference is optional, shows your current value, and nothing is saved unless you change it. The last step always says whether installing or notifications are available on this device.
+- The 2.1.3 entry for the morning-of-the-show reminder default now records that hosted development received MIG-084 on 2026-12-19 as well.
+
+### Fixed
+- The demo seed no longer depends on a show a few days after its reference day, which failed 32 tests once that day had passed.
+
+### Technical
+- Three migrations, required in this order before the application deploy: `20261228100000_creator_show_self_delete.sql` (MIG-088), `20261228110000_festival_expenses.sql` (MIG-089) and `20261228120000_venue_time_zones.sql` (MIG-090). All three are additive and were applied to hosted development and to V2 Production on 2026-12-20 (production after a verified backup, each with its precheck and readback), and are pinned in `tests/infrastructure/incremental-migrations.test.mjs`.
 
 ---
 
