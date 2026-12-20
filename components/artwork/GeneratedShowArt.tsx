@@ -1,5 +1,5 @@
 import { memo } from 'react'
-import { TALLY_DARK_GROUND, TALLY_OPTICAL_OFFSET_X, TALLY_STROKES, TALLY_STROKE_WIDTH, TALLY_TILE, TALLY_TILES } from '@/lib/brand/tally'
+import { TALLY_DARK_GROUND, TALLY_STROKES, TALLY_STROKE_WIDTH } from '@/lib/brand/tally'
 import { ART_INK, ART_INK_QUIET, generatedArtLabel, generatedShowArt, type GeneratedArtInput } from '@/lib/artwork/generated-show-art'
 import './generated-show-art.css'
 
@@ -13,9 +13,9 @@ import './generated-show-art.css'
  * `decorative`: the show's name is always beside it in lists, so the picture is then hidden from assistive technology. By
  * itself (a card's poster slot) it says what it is: "No poster available for <show>."
  */
-const TILE = 22
-const TILE_AT = { x: 9, y: 9 }
-const MARK_SCALE = (TILE * TALLY_TILES.rounded.markScale) / 100
+const MARK_BOX = 26
+const MARK_AT = { x: 9, y: 9 }
+const MARK_SCALE = MARK_BOX / 100
 
 export const GeneratedShowArt = memo(function GeneratedShowArt({ id, title, venue, city, decorative = false, className }: GeneratedArtInput & {
   decorative?: boolean
@@ -37,8 +37,7 @@ export const GeneratedShowArt = memo(function GeneratedShowArt({ id, title, venu
         <rect width="120" height="160" fill={`url(#${gradientId})`} />
         <rect y="90" width="120" height="70" fill="#000" fillOpacity="0.22" className="generated-art-poster-only" />
         <g className="generated-art-mark">
-          <rect x={TILE_AT.x} y={TILE_AT.y} width={TILE} height={TILE} rx={TILE * TALLY_TILES.rounded.cornerRadius} fill={TALLY_TILE} />
-          <g transform={`translate(${TILE_AT.x + (TILE * (1 - TALLY_TILES.rounded.markScale)) / 2 + TALLY_OPTICAL_OFFSET_X * MARK_SCALE} ${TILE_AT.y + (TILE * (1 - TALLY_TILES.rounded.markScale)) / 2}) scale(${MARK_SCALE})`}>
+          <g transform={`translate(${MARK_AT.x} ${MARK_AT.y}) scale(${MARK_SCALE})`}>
             {TALLY_STROKES.map(({ id: strokeId, from, to }) => (
               <line key={strokeId} x1={from[0]} y1={from[1]} x2={to[0]} y2={to[1]} stroke={TALLY_DARK_GROUND[strokeId]} strokeWidth={TALLY_STROKE_WIDTH} strokeLinecap="round" />
             ))}
