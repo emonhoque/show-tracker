@@ -593,3 +593,39 @@
 .settings-admin-content .figure-group-list dt { font-size: 0.8125rem; }
 .settings-admin-content .figure-group-list dd { font-size: 1.375rem; }
 .settings-admin-content > * + * { margin-top: 16px; }
+
+/* V2.1.6: the phone directory is a plain list: the category on the left and what is saved on the right. No icon tiles and
+   no sentence under the name. Beside the sidebar the rows are unchanged (the media query above keeps its own rules). */
+@media (max-width: 759.98px) {
+  .settings-nav .settings-row { min-height: 56px; }
+  .settings-nav .settings-row-icon { display: none; }
+  .settings-nav .settings-row-text { flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; }
+  .settings-nav .settings-row-label { flex: none; font-size: 1rem; font-weight: 700; }
+  .settings-nav .settings-row-desc { min-width: 0; overflow: hidden; text-align: end; text-overflow: ellipsis; white-space: nowrap; font-size: 0.9375rem; }
+  /* A value that could not be read keeps nothing: the row is just its name. */
+  .settings-nav .settings-row-fallback { display: none; }
+}
+
+/* V2.1.6, Account and the other member panes: hairline rows on the page itself. No icon tiles, no band behind the identity,
+   no card around each group. A row that holds a button stacks the button under its text on a phone and sits beside it
+   from 520px. */
+.settings-card-flat .settings-item-icon { display: none; }
+.settings-card-flat .settings-item { grid-template-columns: minmax(0, 1fr) auto; padding: 14px 0; }
+.settings-card-flat .settings-group { border: 0; border-radius: 0; border-top: 1px solid var(--border); }
+.settings-card-flat .settings-group > .settings-item,
+.settings-card-flat .settings-group > .settings-item-action { border-bottom: 1px solid var(--border); }
+.settings-card-flat .settings-group > :not(:first-child) { border-top: 0; }
+.settings-card-flat .settings-group:has(> form.settings-editor) { border-top: 1px solid var(--border); }
+.settings-card-flat .settings-editor { max-width: none; padding: 14px 0; border-bottom: 1px solid var(--border); }
+.settings-card-flat .settings-item-action { border-radius: 0; padding-inline: 0; }
+.settings-card-flat .settings-item-action:hover { background: transparent; }
+.settings-card-flat .settings-item-action:hover .settings-item-value { text-decoration: underline; text-underline-offset: 3px; }
+.settings-card-flat .settings-identity { padding: 0; background: transparent; grid-template-columns: auto minmax(0, 1fr); }
+.settings-card-flat .settings-identity [data-slot='avatar'] { width: 64px; height: 64px; }
+.settings-card-flat .settings-identity-actions > * { flex: 0 1 auto; }
+@media (max-width: 519.98px) {
+  .settings-card-flat .settings-item.settings-signout { grid-template-columns: minmax(0, 1fr); }
+  .settings-card-flat .settings-item.settings-signout > :is(button, a, [data-slot='button']) { grid-column: 1; justify-self: stretch; }
+}
+.settings-card-flat .notification-card { padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+.settings-card-flat .notification-section { gap: 8px; }

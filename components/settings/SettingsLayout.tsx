@@ -74,7 +74,7 @@ export function SettingsLayout({ section, showAdministration, unsaved, summaries
                       <span className="settings-row-icon" aria-hidden="true"><Icon /></span>
                       <span className="settings-row-text">
                         <span className="settings-row-label">{label}</span>
-                        <span className="settings-row-desc">{summaries?.[id] ?? summary}</span>
+                        <span className="settings-row-desc">{summaries?.[id] ?? <span className="settings-row-fallback">{summary}</span>}</span>
                       </span>
                       {unsaved?.includes(id) && <Badge variant="warning">Unsaved</Badge>}
                       <ChevronRight aria-hidden="true" className="settings-row-chevron" />
