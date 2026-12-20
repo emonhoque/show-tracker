@@ -30,10 +30,12 @@ registerHooks({ resolve(s, c, next) {
 // again so the incremental files still apply cleanly to this database afterwards.
 export async function badgePermissionChecks(db, migration, ok) {
   await db.exec('alter table public.show_lineup add column set_tag text, add column b2b_group smallint')
+  // FT-0097: the spending read also asks for festival-wide expenses (MIG-089, a later incremental); an empty table stands in for them here.
+  await db.exec('create table public.festival_costs (id uuid primary key default gen_random_uuid(), user_id uuid not null, series_id uuid not null, category text, amount_minor integer, note text, created_at timestamptz default now()); grant select on public.festival_costs to authenticated')
   try {
     await runBadgePermissionChecks(db, migration, ok)
   } finally {
-    await db.exec('alter table public.show_lineup drop column set_tag, drop column b2b_group')
+    await db.exec('alter table public.show_lineup drop column set_tag, drop column b2b_group; drop table public.festival_costs')
   }
 }
 
