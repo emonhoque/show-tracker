@@ -1,4 +1,4 @@
-/* Generated artwork for a show without a poster (FT-0211). Fixed dark tile in the brand's own colours: independent of the theme. */
+/* The placeholder for a show without a poster (FT-0211): a gradient, the official mark on its tile, the title. Independent of the theme. */
 .generated-art {
   display: block;
   width: 100%;
@@ -13,7 +13,7 @@
 /* A box under 110 px: the compact layout. The motif alone, larger and centred, with no text, panel or frame. */
 @container (max-width: 109px) {
   .generated-art-poster-only { display: none; }
-  .generated-art-motif { transform: translate(60px, 80px) rotate(var(--art-rot, 0deg)) translate(-50px, -50px); }
+  .generated-art-mark { transform: translate(60px, 80px) scale(2.6) translate(-20px, -20px); }
 }
 
 /* In a box sized by its own ratio (the show card's poster, Home's artwork, the calendar thumbnail) the art lies over the whole box. */
