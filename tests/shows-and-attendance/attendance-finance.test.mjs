@@ -1052,7 +1052,7 @@ const read = (path) => readFileSync(new URL(path, root), 'utf8')
 test('source: no application code reads a badge year, month or weekday in UTC, and no cost route requires a Going RSVP', () => {
   // MAINT-12: the rules work on Eastern calendar dates; the one UTC read is the weekday of a date-only day number.
   assert.ok(!/getUTC/.test(read('lib/badges.ts')))
-  assert.deepEqual(read('lib/achievements/rules.ts').match(/getUTC\w+/g), ['getUTCDay'])
+  assert.deepEqual(read('lib/achievements/rules.ts').match(/getUTC\w+/g), ['getUTCDay', 'getUTCFullYear'], 'the date-only day number gives a weekday and (FT-0312) a year')
   assert.ok(/const weekdayOf = \(date: string\) => new Date\(dayNumber\(date\) \* 86_400_000\)\.getUTCDay\(\)/.test(read('lib/achievements/rules.ts')))
   assert.ok(!/getUTCFullYear/.test(read('app/api/rsvp/route.ts')))
   for (const path of ['app/api/costs/[costId]/route.ts', 'app/api/shows/[id]/costs/route.ts', 'app/api/costs/summary/route.ts', 'app/api/costs/shows/route.ts', 'app/api/recap/route.ts']) {

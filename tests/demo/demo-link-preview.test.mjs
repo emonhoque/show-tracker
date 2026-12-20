@@ -31,6 +31,7 @@ const stubs = {
   '@/components/introduction/IntroductionGate': 'export const IntroductionGate = () => null',
   '@/components/introduction/IntroductionStatus': 'export const IntroductionStatusProvider = ({ children }) => children',
   '@/components/install/InstallCapture': 'export const InstallCapture = () => null',
+  '@/components/launch-splash/LaunchSplash': 'export const LaunchSplash = () => null',
   '@/components/offline/OfflineSync': 'export const OfflineSync = () => null',
   '@/components/offline/OfflineNotice': 'export const OfflineNotice = () => null',
   '@/lib/auth/account': 'export const getAccountShell = async () => ({ member: null, introduction: null, companion: [], readAt: 0 })',
