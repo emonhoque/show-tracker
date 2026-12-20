@@ -87,7 +87,7 @@ export default function SettingsWorkspace({ children }: { children?: ReactNode }
         // The picker brings its own heading and sync status.
         return (
           <section aria-labelledby="appearance-heading">
-            <Card className="settings-card settings-appearance">
+            <Card className="settings-card settings-card-flat settings-appearance">
               <AppearancePicker icon={<Palette />} />
             </Card>
           </section>
