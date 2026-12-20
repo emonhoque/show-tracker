@@ -46,6 +46,7 @@ import {
 import { toAwards, type Award, type AwardRow, type SecretInfo } from '@/lib/achievements/present'
 import { currentQualifyingRecords, type QualifyingRecords } from '@/lib/achievements/qualifying'
 import type { SecretArtwork } from '@/lib/achievements/image'
+import { createRecentEvaluations } from '@/lib/achievements/recent-evaluation'
 
 // One client per use: a service-role client is never cached at module level (DR-142, AGENT-RULES §7).
 const db = () => createSupabaseAdminClient()
@@ -512,6 +513,9 @@ async function evaluateOnce(userId: string, years: number[] | undefined, now: Da
   return { granted: awards.map((q) => (q.scopeYear ? `${q.key}:${q.scopeYear}` : q.key)), inputs: { now, attendance, selections, merch } }
 }
 
+/** When this instance last finished evaluating each member (lib/achievements/recent-evaluation.ts); read by the Recap request only. */
+export const recentEvaluations = createRecentEvaluations()
+
 /** Concurrent evaluations of one member on this server instance share one run when it covers what they ask for. */
 const running = new Map<string, Array<{ years: number[] | undefined; origin: AwardOrigin; reconcile: boolean; promise: Promise<Evaluation> }>>()
 
@@ -571,6 +575,7 @@ function evaluate(userId: string, years: number[] | undefined, now: Date, origin
     if (left.length) running.set(userId, left)
     else running.delete(userId)
   }
+  promise.then(() => recentEvaluations.record(userId, entry.years), () => undefined)
   promise.then(release, release)
   return promise
 }
