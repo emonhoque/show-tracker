@@ -98,7 +98,7 @@ export async function calendarFeedChecks(db, ok) {
     const events = await feed(H_A1)
     const keys = events.map((e) => Object.keys(e).sort().join(','))
     const text = JSON.stringify(events)
-    return (keys.every((k) => k === 'city,date_time,id,time_local,title,venue') && !/private note|tickets\.example|Legacy Name|Ben Feed|Cal Feed/.test(text)) || JSON.stringify(keys)
+    return (keys.every((k) => k === 'city,date_time,id,time_local,time_zone,title,venue') && !/private note|tickets\.example|Legacy Name|Ben Feed|Cal Feed/.test(text)) || JSON.stringify(keys)
   })
   await step('another member\'s digest returns that member\'s shows only', async () => {
     const ben = (await feed(H_B1)).map((e) => e.title)
