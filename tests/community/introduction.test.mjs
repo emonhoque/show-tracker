@@ -284,11 +284,13 @@ async function withDom(fn) {
   }
 }
 
-test('the dialog: appearance first, then seven steps; Back and Continue, progress, focus, and Get started', async () => {
+test('the dialog: appearance first, then six steps; Back and Continue, progress, focus, and Get started', async (t) => {
+  // No request leaves the test: the optional preference controls ask for their current values and are told they are unavailable.
+  t.mock.method(globalThis, 'fetch', () => Promise.resolve(json(404, {})))
   await withDom(async ({ doc, render, click, button, dialog }) => {
     // First imported with a document present: Radix decides at load time whether layout effects run.
     const { WelcomeIntroduction, INTRODUCTION_STEPS, introductionSteps } = await import('../../components/introduction/WelcomeIntroduction.tsx')
-    assert.deepEqual(INTRODUCTION_STEPS.map((s) => s.id), ['appearance', 'welcome', 'shows', 'today', 'discover', 'music', 'collection', 'settings'])
+    assert.deepEqual(INTRODUCTION_STEPS.map((s) => s.id), ['appearance', 'welcome', 'shows', 'today', 'music', 'collection', 'finish'])
     assert.deepEqual(introductionSteps(false).map((s) => s.id), INTRODUCTION_STEPS.slice(1).map((s) => s.id))
     let closed = 0
     function Harness() {
@@ -303,8 +305,8 @@ test('the dialog: appearance first, then seven steps; Back and Continue, progres
     assert.match(doc.getElementById(dialog().getAttribute('aria-describedby')).textContent, /light, dark or system/)
     assert.ok(dialog().querySelector('fieldset legend'), 'the first step embeds the appearance picker')
     assert.match(dialog().textContent, /Color theme/)
-    assert.match(dialog().textContent, /Step 1 of 8/)
-    assert.equal(states(), 'cuuuuuuu')
+    assert.match(dialog().textContent, /Step 1 of 7/)
+    assert.equal(states(), 'cuuuuuu')
     assert.equal(button('Back'), undefined, 'no Back on the first step')
     assert.equal(doc.activeElement, button('Continue'), 'focus starts on Continue')
     assert.ok(button('Skip introduction'), 'Skip at the first step')
@@ -312,9 +314,9 @@ test('the dialog: appearance first, then seven steps; Back and Continue, progres
 
     await click('Continue')
     assert.equal(title(), 'Welcome to Show Tracker')
-    assert.match(dialog().textContent, /Step 2 of 8/)
-    assert.equal(states(), 'dcuuuuuu')
-    assert.equal(dialog().querySelector('[aria-live="polite"]').textContent, 'Step 2 of 8: Welcome to Show Tracker')
+    assert.match(dialog().textContent, /Step 2 of 7/)
+    assert.equal(states(), 'dcuuuuu')
+    assert.equal(dialog().querySelector('[aria-live="polite"]').textContent, 'Step 2 of 7: Welcome to Show Tracker')
     assert.ok(button('Back') && button('Skip introduction'))
 
     await click('Back')
@@ -322,18 +324,18 @@ test('the dialog: appearance first, then seven steps; Back and Continue, progres
     assert.equal(doc.activeElement, button('Continue'), 'Back disappears on the first step: focus moves to Continue')
 
     const seen = [title()]
-    for (let i = 1; i < 8; i++) {
+    for (let i = 1; i < 7; i++) {
       await click('Continue')
       seen.push(title())
-      // Later steps are a heading, a sentence and a few points; appearance is not asked again.
+      // Later steps are a heading, a sentence and a few points (the last has controls instead); appearance is not asked again.
       const points = dialog().querySelectorAll('.intro-points li').length
-      assert.ok(points >= 2 && points <= 4, `${title()}: ${points} points`)
+      if (i < 6) assert.ok(points >= 2 && points <= 4, `${title()}: ${points} points`)
       assert.equal(dialog().querySelector('img, [inert]'), null, 'no picture of the interface')
-      assert.equal(dialog().querySelector('fieldset'), null, 'appearance is not repeated')
+      assert.doesNotMatch(dialog().textContent, /Color theme/, 'appearance is not repeated')
     }
     assert.deepEqual(seen, INTRODUCTION_STEPS.map((s) => s.title))
-    assert.match(dialog().textContent, /Step 8 of 8/)
-    assert.equal(states(), 'dddddddc')
+    assert.match(dialog().textContent, /Step 7 of 7/)
+    assert.equal(states(), 'ddddddc')
     assert.equal(button('Continue'), undefined)
     assert.equal(closed, 0)
     await click('Get started')
@@ -372,7 +374,7 @@ test('the dialog: a member who chose their look during setup starts at the welco
   const { WelcomeIntroduction } = await import('../../components/introduction/WelcomeIntroduction.tsx')
   await withDom(async ({ render, dialog }) => {
     await render(createElement(WelcomeIntroduction, { open: true, onClose() {} }))
-    assert.match(dialog().textContent, /Step 1 of 7/)
+    assert.match(dialog().textContent, /Step 1 of 6/)
     assert.match(dialog().textContent, /Welcome to Show Tracker/)
     assert.doesNotMatch(dialog().textContent, /Color theme|Choose your look/)
   })
@@ -436,20 +438,22 @@ test('replay (FT-0308): offered only after the introduction was consumed; a view
     await click('Replay the tour')
     const title = () => doc.getElementById(dialog().getAttribute('aria-labelledby'))?.textContent
     assert.equal(title(), 'Welcome to Show Tracker', 'the first step is the welcome, not the appearance choice')
-    assert.match(dialog().textContent, /Step 1 of 7/)
-    assert.equal(dialog().querySelector('fieldset'), null, 'no appearance picker: the member\'s look is untouched')
-    for (let i = 0; i < 6; i++) await click('Continue')
-    assert.match(dialog().textContent, /Step 7 of 7/)
-    assert.equal(title(), 'Make it yours', 'the last step is Settings: no install step')
+    assert.match(dialog().textContent, /Step 1 of 6/)
+    assert.doesNotMatch(dialog().textContent, /Color theme/, 'no appearance picker: the member\'s look is untouched')
+    for (let i = 0; i < 5; i++) await click('Continue')
+    assert.match(dialog().textContent, /Step 6 of 6/)
+    assert.equal(title(), 'Install the app and finish', 'the last step is the finish, with no install block in a replay')
     await click('Skip introduction')
     assert.equal(dialog(), null, 'closing just closes it')
     assert.equal(doc.activeElement, opener, 'focus returns to the control that opened it')
 
     await click('Replay the tour')
-    assert.match(dialog().textContent, /Step 1 of 7/, 'every viewing starts again at the first step')
+    assert.match(dialog().textContent, /Step 1 of 6/, 'every viewing starts again at the first step')
     await click('Skip introduction')
 
-    assert.deepEqual(requests, [], 'a replay makes no request at all: nothing is claimed, saved or reset')
+    // The optional controls read the member's current values to show them (GET only); a replay never claims, saves or resets anything.
+    assert.deepEqual(requests.filter((request) => request.method && request.method !== 'GET'), [], 'a replay writes nothing: nothing is claimed, saved or reset')
+    assert.ok(requests.every((request) => !/introduction/.test(request.url)), 'a replay never claims the introduction')
     assert.deepEqual(storage, [], 'a replay writes nothing to browser storage')
   })
 
@@ -598,7 +602,7 @@ test('no client-side storage, cookie or analytics: the account-level claim is th
 test('the copy describes implemented member features only', async () => {
   const { INTRODUCTION_STEPS } = await import('../../components/introduction/WelcomeIntroduction.tsx')
   const copy = INTRODUCTION_STEPS.map((s) => [s.title, s.description, ...s.points.map((p) => p.text)].join(' ')).join(' ')
-  assert.doesNotMatch(copy, /\bAI\b|artificial|assistant|journal|administrat|admin|subscri|\bpush|show reminders|quiet hours|changes to shows|every record|all of your|migrated|imported|rebuilt|new design/i)
+  assert.doesNotMatch(copy, /\bAI\b|artificial|assistant|journal|administrat|admin|subscri|quiet hours|changes to shows|every record|all of your|migrated|imported|rebuilt|new design/i)
   // Named features exist under these names in the application.
   for (const [said, path, implemented] of [
     [/Going, Maybe or Not going/, 'lib/rsvp-display.ts', /'going' \| 'maybe' \| 'not_going'/],
@@ -612,25 +616,80 @@ test('the copy describes implemented member features only', async () => {
     [/guest count/, 'components/GuestQuestion.tsx', /Bringing any guests/],
     [/artists and sets you actually saw/, 'components/ArtistsSeen.tsx', /the rows are sets, not artists/],
     [/tab for it appears in the navigation[\s\S]*who’s going[\s\S]*schedule[\s\S]*checklist[\s\S]*how to get there/, 'components/companion/ConcertDay.tsx', /Who’s going[\s\S]*Schedule[\s\S]*Checklist[\s\S]*Getting there/],
-    [/Notifications, in your account menu, keeps a history of the badges you earn/, 'components/AccountMenu.tsx', /Notifications/],
+    [/Notifications, in your account menu, keeps what happened: badges you earn, show changes and reminders/, 'components/AccountMenu.tsx', /Notifications/],
     [/badges you earn/, 'lib/notifications/categories.ts', /id: 'achievements'[\s\S]*status: 'active'/],
     [/which sets you saw/, 'lib/notifications/categories.ts', /say which sets you saw/],
-    [/display name and username are required/, 'app/auth/setup-profile/ProfileForm.tsx', /username/],
-    [/how many you’ve been to together/, 'components/MemberProfileView.tsx', /together/],
+        [/how many you’ve been to together/, 'components/MemberProfileView.tsx', /together/],
     [/Settings, in your account menu/, 'components/AccountMenu.tsx', /href="\/profile\/settings"/],
-    [/pronouns in your own words/, 'components/PronounsField.tsx', /Optional\./],
-    [/first name can appear on show artwork and Discord reminders/, 'components/AttendanceNameSettings.tsx', /shared show artwork and in Discord reminders/],
-    [/hidden until you reveal them/, 'components/ExpenseVisibilitySettings.tsx', /Hidden by default/],
-    [/which kinds of update appear in your Notification Center/, 'components/notifications/NotificationSettings.tsx', /In the app/],
-    [/Replay the tour/, 'components/introduction/ReplayIntroduction.tsx', /Replay the tour/],
+        [/Replay the tour/, 'components/introduction/ReplayIntroduction.tsx', /Replay the tour/],
     [/tours and festivals/, 'lib/series.ts', /tour: 'Tour', festival: 'Festival'/],
     [/every artist it credits/, chainRel('20261208120000_release_credits.sql'), /artist_releases/],
     [/My Shows[\s\S]*Merch[\s\S]*Badges[\s\S]*Recap/, 'components/ProfileTabs.tsx', /'My Shows'[\s\S]*'Merch'[\s\S]*'Badges'[\s\S]*'Recap'/],
     [/hidden until you choose to reveal it/, 'app/profile/page.tsx', /Spending is concealed by default/],
     [/All time/, 'components/recap/RecapAllTime.tsx', /All time/],
-    [/download artwork/, 'components/recap/RecapArtworkDialog.tsx', /download\(/],
   ]) {
     assert.match(copy, said, `the copy says ${said}`)
     assert.match(source(path), implemented, `${said} is implemented (${path})`)
   }
+})
+
+// ---- The optional preference controls (FT-0328) -----------------------------------------------------------------------------
+
+test('the preference controls show the current values and write only when the member changes one; skipping and finishing write nothing', async (t) => {
+  const writes = []
+  const reads = []
+  const settings = { quietEnabled: true, quietStart: '22:00', quietEnd: '08:00', timezone: 'America/New_York', reminderLead: 'evening_before', lockScreenDetails: true }
+  const leads = [{ id: 'evening_before', label: 'The evening before', summary: '6:00 PM the day before' }, { id: 'morning_of', label: 'The morning of the show', summary: '9:00 AM on the day' }, { id: 'off', label: 'No reminders', summary: 'Never' }]
+  t.mock.method(globalThis, 'fetch', async (url, init = {}) => {
+    const method = init.method ?? 'GET'
+    if (method !== 'GET') {
+      writes.push({ url, method, body: JSON.parse(init.body) })
+      if (url === '/api/notifications/preferences') return json(200, { settings: { ...settings, ...JSON.parse(init.body).settings }, reminderLeads: leads, categories: [] })
+      return json(200, { share_attendance_names: false })
+    }
+    reads.push(url)
+    if (url === '/api/notifications/preferences') return json(200, { settings, reminderLeads: leads, categories: [] })
+    if (url === '/api/profile/attendance-name-sharing') return json(200, { share_attendance_names: false })
+    if (url === '/api/profile/expense-visibility') return json(200, { show_expenses: false })
+    if (url === '/api/notifications/push') return json(200, { configured: false, publicKey: null, devices: [] })
+    return json(404, {})
+  })
+  await withDom(async ({ doc, render, click, dialog, settle, window }) => {
+    const { WelcomeIntroduction } = await import('../../components/introduction/WelcomeIntroduction.tsx')
+    function Harness() {
+      const [open, setOpen] = useState(true)
+      return createElement(WelcomeIntroduction, { open, initialStep: 2, onClose: () => setOpen(false) })
+    }
+    await render(createElement(Harness))
+    assert.match(dialog().textContent, /Concert Day, Festival Mode and notifications/)
+    let select = dialog().querySelector('select')
+    assert.equal(select.value, 'evening_before', 'the member\'s actual saved reminder timing is shown, not the default')
+    await click('Continue')
+    await click('Back')
+    assert.deepEqual(writes, [], 'moving between steps writes nothing')
+    select = dialog().querySelector('select')
+    assert.equal(select.value, 'evening_before', 'coming back shows the same saved value')
+
+    // Changing it writes exactly the one setting, keeping the member's other notification settings as they were.
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value').set.call(select, 'off')
+      select.dispatchEvent(new window.Event('change', { bubbles: true }))
+    })
+    await settle()
+    assert.equal(writes.length, 1)
+    assert.deepEqual(writes[0].body.settings, { ...settings, reminderLead: 'off' })
+
+    await click('Continue')
+    await click('Continue')
+    assert.match(dialog().textContent, /Your collection, Recap and privacy/)
+    assert.match(dialog().textContent, /Your name on show artwork and Discord reminders/, 'the name preference explains both artwork and Discord')
+    assert.match(dialog().textContent, /Hidden by default|Always shown/, 'the spending preference shows its current choice')
+    assert.equal(writes.length, 1, 'opening the privacy step writes nothing')
+    await click('Continue')
+    assert.match(dialog().textContent, /Install the app and finish/)
+    assert.equal(doc.querySelector('[role="dialog"] button[type="button"]') !== null, true)
+    await click('Get started')
+    assert.equal(writes.length, 1, 'finishing writes nothing beyond the one change the member made')
+    assert.ok(reads.includes('/api/profile/attendance-name-sharing') && reads.includes('/api/profile/expense-visibility'))
+  })
 })
