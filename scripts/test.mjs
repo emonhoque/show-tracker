@@ -25,6 +25,7 @@
 // `ci-group <n>/<count> <all|fast>` is one share of the test files in CI, balanced by recorded duration (scripts/lib/test-weights.json).
 // `ci-report` ends every CI job: it states what the job's plan answered and which checks ran. `ci-gate` is the last CI job: it passes
 // only when every job succeeded and ran what the plan owed it (scripts/lib/ci-checks.mjs).
+import { lintBatches } from './lib/lint-batches.mjs'
 import { execFileSync, spawn } from 'node:child_process'
 import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -332,8 +333,15 @@ async function quick(V, here, environment, ledger, choice) {
   const types = await stepRunners.types()
   steps.push({ step: 'types', ok: types.status === 0, seconds: Math.round(types.seconds), whole: false })
   if (types.status === 0 && lintable.length) {
-    const lint = await run(`lint (${lintable.length} files)`, [npm, 'run', 'lint', '--', ...lintable])
-    steps.push({ step: 'lint', ok: lint.status === 0, seconds: Math.round(lint.seconds), whole: false })
+    // The files go in groups that fit a Windows command line (DR-412), so a large change set lints instead of failing to start.
+    let lintSeconds = 0
+    let lintOk = true
+    for (const group of lintBatches(lintable)) {
+      const lint = await run(`lint (${group.length} files)`, [npm, 'run', 'lint', '--', ...group])
+      lintSeconds += lint.seconds
+      lintOk = lintOk && lint.status === 0
+    }
+    steps.push({ step: 'lint', ok: lintOk, seconds: Math.round(lintSeconds), whole: false })
   }
   if (steps.every((step) => step.ok) && named.size) {
     const result = await runTests('tests that name the changed files', [...named].sort())

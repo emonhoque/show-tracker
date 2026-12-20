@@ -310,7 +310,7 @@ function repository(t, change = () => {}) {
   const env = { PATH: process.env.PATH, HOME: dir, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: emptyConfig, GIT_AUTHOR_NAME: 'ci', GIT_AUTHOR_EMAIL: 'ci@example.test', GIT_COMMITTER_NAME: 'ci', GIT_COMMITTER_EMAIL: 'ci@example.test' }
   const git = (...words) => execFileSync('git', words, { cwd: dir, env, encoding: 'utf8' }).trim()
   const commit = () => { git('add', '-A'); git('commit', '-q', '--allow-empty', '-m', 'step'); return git('rev-parse', 'HEAD') }
-  for (const file of ['scripts/test.mjs', 'scripts/lib/test-selection.mjs', 'scripts/lib/ci-checks.mjs', 'scripts/lib/test-weights.json']) write(file, fs.readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8'))
+  for (const file of ['scripts/test.mjs', 'scripts/lib/test-selection.mjs', 'scripts/lib/ci-checks.mjs', 'scripts/lib/lint-batches.mjs', 'scripts/lib/test-weights.json']) write(file, fs.readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8'))
   fs.symlinkSync(fileURLToPath(new URL('../../node_modules', import.meta.url)), at('node_modules'))
   write('.gitignore', 'node_modules\n/event.json\n/output\n/summary\n')
   for (const [file, text] of Object.entries({
