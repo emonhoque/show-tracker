@@ -91,20 +91,22 @@ export default function SettingsWorkspace({ children }: { children?: ReactNode }
       case 'notifications':
         return (
           <SettingsPanel section={id} title="Notifications" description="Choose what Show Tracker tells you about, and when. Nothing reaches a device until you turn it on there.">
-            {needsProfile(() => <NotificationSettings />)}
+            {/* Reads nothing from the profile: shown at once, not after /api/profile answers. */}
+            <NotificationSettings />
           </SettingsPanel>
         )
       case 'privacy':
         return (
           <SettingsPanel section={id} title="Privacy" description="Who sees your spending and your name.">
-            {needsProfile(() => <><ExpenseVisibilitySettings /><AttendanceNameSettings /></>)}
+            <ExpenseVisibilitySettings />
+            <AttendanceNameSettings />
             <LegalSettingsLinks />
           </SettingsPanel>
         )
       case 'calendar':
         return (
           <SettingsPanel section={id} title="Calendar" description="Keep your Going shows in Apple Calendar, Google Calendar or Outlook.">
-            {needsProfile(() => <CalendarSettings />)}
+            <CalendarSettings />
           </SettingsPanel>
         )
       case 'offline':
