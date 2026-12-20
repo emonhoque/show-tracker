@@ -20,7 +20,7 @@ import { RecapStoryPlayer, generateCopySummary, toStoryRecap } from '@/component
 import { RecapArtworkDialog } from '@/components/recap/RecapArtworkDialog'
 import { BadgeGallery, PersonalTab, RecapHero, SpendingPanel, type Load, type YearBadge } from '@/components/recap/RecapPersonal'
 import { LifetimePersonalTab } from '@/components/recap/RecapAllTime'
-import { CommunityTab } from '@/components/recap/RecapCommunity'
+import dynamic from 'next/dynamic'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Spinner } from '@/components/ui/spinner'
 import { NativeSelect } from '@/components/ui/select'
@@ -28,6 +28,11 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
 import { useCopy } from '@/lib/hooks/use-copy'
 import './recap.css'
+
+// The Community tab is the second tab and the only user of the charts library (about 130 KB compressed): it loads when first opened.
+const CommunityTab = dynamic(() => import('@/components/recap/RecapCommunity').then((module) => module.CommunityTab), {
+  loading: () => <Skeleton className="h-64 w-full" />,
+})
 
 interface Profile {
   id: string
