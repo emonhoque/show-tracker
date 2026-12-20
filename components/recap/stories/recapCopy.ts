@@ -8,6 +8,7 @@
 
 import { formatInTimeZone } from 'date-fns-tz'
 import { SHOW_TIME_ZONE } from '@/lib/show-calendar'
+import { MONTH_NAMES, type EqualMonthRun } from '@/lib/recap-stats'
 import type { StoryRecap } from './types'
 
 // ============================================
@@ -165,6 +166,25 @@ export function getRankingCopy(
 }
 
 // ============================================
+// EQUAL-COUNT MONTHS COPY (FT-0194)
+// ============================================
+
+/**
+ * The words for a run of consecutive months with the same positive show count. `figure` is the headline ("3 shows a
+ * month"), `length` the run ("4 months in a row"), `range` the first and last month ("March to May"; with the year,
+ * short names, "Nov 2025 to Jan 2026", for All time where a run may cross New Year) and `sentence` the whole line.
+ */
+export function describeEqualMonthRun(run: EqualMonthRun, withYear = false) {
+  const month = ({ year, monthIndex }: { year: number; monthIndex: number }) =>
+    withYear ? `${MONTH_NAMES[monthIndex].slice(0, 3)} ${year}` : MONTH_NAMES[monthIndex]
+  const figure = `${run.showsPerMonth} ${run.showsPerMonth === 1 ? 'show' : 'shows'} a month`
+  const length = `${run.months} months in a row`
+  const range = `${month(run.from)} to ${month(run.to)}`
+  const others = run.otherRuns > 0 ? `${run.otherRuns} other ${run.otherRuns === 1 ? 'run' : 'runs'}` : ''
+  return { figure, length, range, others, sentence: `${figure} for ${run.months} months, ${range}` }
+}
+
+// ============================================
 // MONTHLY CHART SLIDE COPY
 // ============================================
 
@@ -172,7 +192,9 @@ export function getMonthlyChartCopy(
   monthlyCounts: readonly number[],
   busiestMonth: string,
   /** The other months on the busiest month's count (FC-048, QA-008). */
-  tiedMonths: readonly string[] = []
+  tiedMonths: readonly string[] = [],
+  /** The year's equal-count run, in words (FT-0194): the most specific thing the chart can say. */
+  steadyRun: string | null = null
 ): { title: string; subtext: string } {
   const title = 'Your year in shows'
   
@@ -194,7 +216,9 @@ export function getMonthlyChartCopy(
   const isEvenlySpread = stdDev < 1 && nonZeroValues.length >= 4
   
   let subtext: string
-  if (dominantMonth) {
+  if (steadyRun) {
+    subtext = steadyRun
+  } else if (dominantMonth) {
     subtext = tiedMonths.length ? `${busiestMonth} and ${tiedMonths[0]} carried the year` : `${busiestMonth} carried the year`
   } else if (isEvenlySpread) {
     subtext = 'Pretty consistent all year'
@@ -298,6 +322,7 @@ export function generateCopySummary(recap: StoryRecap): string {
     if (recap.busiestMonth) {
       lines.push(`Busiest month: ${recap.busiestMonth.month}${recap.busiestMonth.tiedWith > 0 ? ' (tied)' : ''}`)
     }
+    if (recap.equalMonthRun) lines.push(`Steady months: ${describeEqualMonthRun(recap.equalMonthRun, true).sentence}`)
     if (recap.topVenue) lines.push(`Top venue: ${recap.topVenue.name}${times(recap.topVenue.count, 'visit', recap.topVenue.tiedWith > 0)}`)
     if (recap.rank) lines.push(`Ranked ${ordinal(recap.rank.position)}${recap.rank.tiedWith > 0 ? ' (tied)' : ''} out of ${recap.rank.total} attendees`)
     return lines.join('\n')
@@ -310,6 +335,7 @@ export function generateCopySummary(recap: StoryRecap): string {
   const artist = recap.topArtists[0]
   if (artist) lines.push(`Most seen artist: ${artist.name}${times(artist.count, 'show', artist.tied)}`)
   if (recap.busiestMonth) lines.push(`Busiest month: ${recap.busiestMonth.month}${recap.busiestMonth.tiedWith > 0 ? ' (tied)' : ''}`)
+  if (recap.equalMonthRun) lines.push(`Steady months: ${describeEqualMonthRun(recap.equalMonthRun).sentence}`)
   if (recap.topVenue) lines.push(`Top venue: ${recap.topVenue.name}${times(recap.topVenue.count, 'visit', recap.topVenue.tiedWith > 0)}`)
   if (recap.rank) lines.push(`Ranked ${ordinal(recap.rank.position)}${recap.rank.tiedWith > 0 ? ' (tied)' : ''} out of ${recap.rank.total} attendees`)
   return lines.join('\n')

@@ -4,17 +4,20 @@
 // gridlines, a visible zero for a month with no shows and, in the current year, a distinct "not yet" column for the
 // months still to come. Eastern months come from lib/recap-stats.ts. Each month carries its own text for assistive
 // technology and a native hover title; the summary line states the total, active months and the busiest month.
-import { MONTH_NAMES } from '@/lib/recap-stats'
+import { MONTH_NAMES, type EqualMonthRun } from '@/lib/recap-stats'
+import { describeEqualMonthRun } from '@/components/recap/stories'
 import { plural } from './RecapParts'
 
 const SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
-export function RecapMonthChart({ id, counts, year, monthsCovered }: {
+export function RecapMonthChart({ id, counts, year, monthsCovered, equalRun = null }: {
   id: string
   counts: readonly number[]
   year: number
   /** 12 for a finished year; otherwise the months through the current Eastern month. */
   monthsCovered: number
+  /** The year's run of the same positive count in consecutive months (FT-0194): named in the summary, marked under the bars. */
+  equalRun?: EqualMonthRun | null
 }) {
   const max = Math.max(1, ...counts)
   const ticks = max <= 2 ? [max] : [Math.ceil(max / 2), max]
@@ -23,6 +26,9 @@ export function RecapMonthChart({ id, counts, year, monthsCovered }: {
   const peak = Math.max(...counts)
   const peaks = counts.flatMap((count, index) => (count === peak && peak > 0 ? [MONTH_NAMES[index]] : []))
   const upcoming = 12 - monthsCovered
+  const steady = equalRun ? describeEqualMonthRun(equalRun) : null
+  // The run lies inside the year it was found in; a run from another year (never passed here) would mark nothing.
+  const inRun = (index: number) => !!equalRun && equalRun.from.year === year && index >= equalRun.from.monthIndex && index <= equalRun.to.monthIndex
   return (
     <section className="recap-panel recap-chart" aria-labelledby={id}>
       <div className="recap-panel-head">
@@ -31,6 +37,7 @@ export function RecapMonthChart({ id, counts, year, monthsCovered }: {
           <p className="recap-panel-sub">
             {plural(total, 'show')} across {plural(active, 'active month')}
             {peaks.length > 0 && ` · busiest ${peaks.length > 1 ? `${peaks.slice(0, -1).join(', ')} and ${peaks.at(-1)} (tied)` : peaks[0]}`}
+            {steady && ` · ${steady.figure}, ${steady.range}`}
           </p>
         </div>
         {upcoming > 0 && (
@@ -49,7 +56,8 @@ export function RecapMonthChart({ id, counts, year, monthsCovered }: {
             const state = future ? 'future' : count === 0 ? 'zero' : count === peak ? 'peak' : 'value'
             const text = future ? 'not reached yet' : plural(count, 'show')
             return (
-              <li key={SHORT[index]} className="recap-chart-month" data-state={state} title={`${MONTH_NAMES[index]} ${year}: ${text}`}>
+              <li key={SHORT[index]} className="recap-chart-month" data-state={state} data-run={inRun(index) ? '' : undefined}
+                title={`${MONTH_NAMES[index]} ${year}: ${text}${inRun(index) ? ' (steady run)' : ''}`}>
                 <span className="recap-chart-col" aria-hidden="true">
                   {!future && (
                     <span className="recap-chart-bar" style={count === 0 ? undefined : { height: `${(count / max) * 100}%` }}>

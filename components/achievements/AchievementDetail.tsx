@@ -7,7 +7,7 @@ import { AchievementMedal } from '@/components/achievements/AchievementMedal'
 import { formatAchievedOn, formatRecorded } from '@/components/achievements/format'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { ProgressBar } from '@/components/ui/progress'
+import { AchievementProgress } from '@/components/achievements/AchievementProgress'
 import { CATEGORY_LABELS, TRACKS } from '@/lib/achievements/catalogue'
 import type { Award, ConceptView } from '@/lib/achievements/present'
 import type { EvidenceLabels } from '@/lib/achievements/evidence'
@@ -60,9 +60,9 @@ function ConceptBody({ concept, ...details }: DetailRecords & { concept: Concept
       </DialogHeader>
       <DialogBody className="grid content-start gap-4">
         {concept.progress && (
-          <div className="ach-progress ach-detail-section">
-            <ProgressBar value={concept.progress.current} max={concept.progress.threshold} size="sm" label={concept.progress.text} />
-            <span className="ach-progress-text">{concept.progress.text}</span>
+          <div className="ach-detail-section">
+            <AchievementProgress progress={concept.progress} surface="detail" prefix={track ? 'Next tier: ' : ''} />
+            {concept.scope === 'year' && <p className="ach-meta">Counts this year only. It starts again on January 1.</p>}
           </div>
         )}
         {track && concept.tiers ? (
@@ -76,7 +76,9 @@ function ConceptBody({ concept, ...details }: DetailRecords & { concept: Concept
                   <div className="ach-tier-details">
                     <span className="ach-name">{tier.name}</span>
                     <span className="ach-meta">
-                      {tier.threshold.toLocaleString('en-US')} {tier.threshold === 1 ? track.unitOne : track.unit}
+                      {tier.award || !tier.progress
+                        ? `${tier.threshold.toLocaleString('en-US')} ${tier.threshold === 1 ? track.unitOne : track.unit}`
+                        : tier.progress.text}
                       {tier.award ? '' : ' · Locked'}
                     </span>
                     {tier.award && <AwardDetails award={tier.award} {...details} />}
