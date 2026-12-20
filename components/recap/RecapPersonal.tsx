@@ -8,10 +8,10 @@ import { useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import {
   CalendarDays, CalendarRange, Check, Copy, Download, Equal, Flame, Hourglass, MapPin, Mic, Moon, Music, Play,
-  RefreshCw, Repeat, ShoppingBag, Sparkles, Ticket, User, Wallet, type LucideIcon,
+  RefreshCw, Repeat, ShoppingBag, Sparkles, Tent, Ticket, User, Wallet, type LucideIcon,
 } from 'lucide-react'
 import { formatInTimeZone } from 'date-fns-tz'
-import { formatMinorUnits, type CostsSummary } from '@/lib/costs'
+import { formatMinorUnits, hasRecordedSpending, type CostsSummary } from '@/lib/costs'
 import { SHOW_TIME_ZONE } from '@/lib/show-calendar'
 import { MONTH_NAMES, type ArtistStat, type RecapData, type RecapPeriod } from '@/lib/recap-stats'
 import { AchievementMedal } from '@/components/achievements/AchievementMedal'
@@ -213,7 +213,7 @@ export function InlineError({ what, onRetry }: { what: string; onRetry: () => vo
 
 /** The member's own spending for the period, from the owner-only costs summary, concealed until revealed. */
 export function SpendingPanel({ year, load, onRetry }: { year: RecapPeriod; load: Load<CostsSummary>; onRetry: () => void }) {
-  const ready = load.state === 'ready' && load.data.total_shows_with_costs > 0
+  const ready = load.state === 'ready' && hasRecordedSpending(load.data)
   return (
     <section className="recap-panel" aria-labelledby="recap-spending">
       <div className="recap-panel-head">
@@ -225,7 +225,7 @@ export function SpendingPanel({ year, load, onRetry }: { year: RecapPeriod; load
       </div>
       {load.state === 'loading' ? <Skeleton className="h-28 rounded-control" /> : load.state === 'error' ? (
         <InlineError what="spending" onRetry={onRetry} />
-      ) : load.data.total_shows_with_costs === 0 ? (
+      ) : !hasRecordedSpending(load.data) ? (
         <p className="recap-empty">{year === 'all' ? 'No expenses recorded yet.' : `No expenses recorded on ${year} shows.`} <Link href="/profile" className="recap-link">Add them in My Shows</Link></p>
       ) : (
         <SpendingFacts summary={load.data} year={year} />
@@ -270,6 +270,10 @@ function SpendingFacts({ summary, year }: { summary: CostsSummary; year: RecapPe
           <p className="recap-spend-group-title">Everything recorded</p>
           <Money icon={Wallet} label={`Recorded for ${year === 'all' ? 'all' : year} shows`} size="lg" value={dollars(summary.total_spend)}
             note={`${plural(summary.total_shows_with_costs, 'show')} with expenses, including upcoming or missed ones`} />
+          {summary.festival_spend > 0 && (
+            <Money icon={Tent} label="Whole-festival expenses" value={dollars(summary.festival_spend)}
+              note="Passes, lodging and travel for a whole festival. Counted once, in the total above, and never added to a day." />
+          )}
           {merch && <Money icon={ShoppingBag} label="Merch at shows" value={dollars(merch.total)} />}
           {summary.most_expensive_show && (
             <Money icon={Flame} label="Priciest show" size="text"

@@ -29,7 +29,7 @@ let failedMethod = null
 let responseCap = 1000
 const inArguments = new Map()
 const resetStore = () => {
-  store = { rsvps: [], shows: [], show_ticket_status: [], show_costs: [], profiles: [], user_badges: [], secret_badge_definitions: [], merch_items: [], show_lineup: [], venues: [], artists: [], releases: [], member_attendance_state: [], show_attendance_selections: [], show_attendance_entries: [], legacy_identities: [] }
+  store = { rsvps: [], shows: [], show_ticket_status: [], show_costs: [], profiles: [], user_badges: [], secret_badge_definitions: [], merch_items: [], show_lineup: [], venues: [], artists: [], releases: [], member_attendance_state: [], show_attendance_selections: [], show_attendance_entries: [], legacy_identities: [], festival_costs: [], show_series: [] }
   calls = []
   failedTable = null
   failedMethod = null
@@ -669,7 +669,7 @@ test('financial definitions: the illustrative fixture yields $230 total, 2 atten
   const shows = store.shows.map(({ id, date_time }) => ({ id, date_time }))
   const status = new Map(store.rsvps.map((r) => [r.show_id, r.status]))
   assert.deepEqual(spendingTotals(shows, status, store.show_costs, new Date(NOW)), {
-    totalCents: 23000, showsWithCosts: 4, attendedShows: 2, attendedShowsWithCosts: 2, attendedSpendCents: 10000, averageCents: 5000,
+    totalCents: 23000, festivalCents: 0, showsWithCosts: 4, attendedShows: 2, attendedShowsWithCosts: 2, attendedSpendCents: 10000, averageCents: 5000,
   })
 })
 
@@ -1039,7 +1039,7 @@ test('financial privacy placement (FC-048, QA-003/QA-017): My Shows puts Reveal 
   assert.ok(header.length > 0 && !header.includes('<PrivacyToggle'), 'not in the collapsed header row')
   const body = myShows.slice(myShows.indexOf('id="spending-panel-body"'))
   assert.match(body, /spending-panel-privacy[\s\S]{0,200}<PrivacyToggle subject="spending amounts" \/>/)
-  assert.match(myShows, /<SpendingPrivacyScope empty=\{summary\.total_shows_with_costs === 0\}>/)
+  assert.match(myShows, /<SpendingPrivacyScope empty=\{!hasRecordedSpending\(summary\)\}>/)
   assert.match(readFileSync(new URL('components/ShowExpenses.tsx', root), 'utf8'), /costs && costs\.length > 0 && <PrivacyToggle subject="expenses" \/>/)
   assert.match(readFileSync(new URL('app/profile/merch/page.tsx', root), 'utf8'), /hasPrices && <PrivacyToggle subject="merch prices" \/>/)
   assert.match(readFileSync(new URL('components/recap/RecapPersonal.tsx', root), 'utf8'), /\{ready && <PrivacyToggle subject="spending" \/>\}/)
@@ -1499,4 +1499,129 @@ test('FT-0034: the shows-together count is past Going on both sides, never on th
     const failed = await readMemberProfile(client, B, new Date(NOW), A)
     assert.deepEqual([failed.data.unavailable, failed.data.together], [['shows'], null])
   })
+})
+
+
+// ---- Festival-wide expenses: counted once, at festival level ------------------------------------------------------------------
+
+const festivalId = (n) => `50000000-0000-4000-8000-${String(n).padStart(12, '0')}`
+const festivalCostId = (n) => `60000000-0000-4000-8000-${String(n).padStart(12, '0')}`
+const addFestival = (n, name = `Festival ${n}`) => {
+  store.show_series.push({ id: festivalId(n), slug: `festival-${n}`, name, type: 'festival' })
+  return festivalId(n)
+}
+const festivalCost = (n, seriesId, cents, userId = A, category = 'lodging') =>
+  store.festival_costs.push({ id: festivalCostId(n), series_id: seriesId, user_id: userId, category, amount_minor: cents, currency: 'USD', note: null, created_at: `2026-01-0${n % 9 + 1}T00:00:00Z`, updated_at: `2026-01-0${n % 9 + 1}T00:00:00Z` })
+
+test('a festival-wide expense is counted once in the total, the category breakdown and attended spending, never per day', async () => {
+  resetStore()
+  signInAs(A)
+  const fest = addFestival(1, 'Synthetic Fest')
+  const day1 = addShow(1, '2026-05-01T20:00:00Z', { series_id: fest }); rsvp(day1, A, 'going'); cost(1, day1, 5000, A, 'food_drink')
+  const day2 = addShow(2, '2026-05-02T20:00:00Z', { series_id: fest }); rsvp(day2, A, 'going')
+  const day3 = addShow(3, '2026-05-03T20:00:00Z', { series_id: fest }); rsvp(day3, A, 'going')
+  festivalCost(1, fest, 30000, A, 'ticket')
+  festivalCost(2, fest, 60000, A, 'lodging')
+  await withNow(NOW, async () => {
+    const result = await summary(2026)
+    assert.equal(result.total_spend, 950, 'day expense 50 + festival 300 + 600, each once')
+    assert.equal(result.festival_spend, 900)
+    assert.equal(result.attended_spend, 950, 'one attended day makes the festival spending attended spending, once')
+    assert.equal(result.total_attended_shows, 3)
+    assert.equal(result.average_per_show, Math.round((950 / 3) * 100) / 100)
+    assert.equal(result.total_shows_with_costs, 1, 'a festival-wide expense does not make a day a day with expenses')
+    assert.deepEqual(Object.fromEntries(result.spend_by_category.map((c) => [c.category, c.total])), { lodging: 600, ticket: 300, food_drink: 50 })
+    assert.equal(result.most_expensive_show.show_id, day1, 'the priciest show is a day: a festival-wide amount is never a show')
+    assert.equal(result.most_expensive_show.total, 50)
+    const mine = await myShows(2026)
+    assert.deepEqual(ids(mine.past), [day3, day2, day1])
+    assert.equal(mine.past.find((s) => s.id === day1).total_cents, 5000, 'the day total never contains the festival-wide amount')
+    assert.equal(mine.past.find((s) => s.id === day2).total_cents, 0)
+    assert.equal(mine.festivals.length, 1)
+    assert.deepEqual([mine.festivals[0].name, mine.festivals[0].day_count, mine.festivals[0].total_cents, mine.festivals[0].costs.length], ['Synthetic Fest', 3, 90000, 2])
+  })
+})
+
+test('festival-wide spending counts as attended only when the member attended a day, and a festival with only expenses still lists no show', async () => {
+  resetStore()
+  signInAs(A)
+  const fest = addFestival(1)
+  const day1 = addShow(1, '2026-05-01T20:00:00Z', { series_id: fest }); rsvp(day1, A, 'maybe')
+  const day2 = addShow(2, '2026-05-02T20:00:00Z', { series_id: fest })
+  festivalCost(1, fest, 40000, A, 'travel')
+  await withNow(NOW, async () => {
+    const result = await summary(2026)
+    assert.equal(result.total_spend, 400)
+    assert.equal(result.attended_spend, 0, 'no day attended: recorded, but not attended spending')
+    assert.equal(result.total_attended_shows, 0)
+    assert.equal(result.average_per_show, 0)
+    const mine = await myShows(2026)
+    assert.deepEqual([mine.upcoming, mine.past], [[], []], 'the festival adds no show to the list')
+    assert.equal(mine.festivals.length, 1)
+    assert.ok(day2)
+  })
+})
+
+test('a festival belongs to the year of its first day: counted once in that year, once in All time, and not again in the year of its later days', async () => {
+  resetStore()
+  signInAs(A)
+  const fest = addFestival(1)
+  const eve = addShow(1, '2026-12-31T20:00:00Z', { series_id: fest }); rsvp(eve, A, 'going')
+  const dayAfter = addShow(2, '2027-01-02T20:00:00Z', { series_id: fest }); rsvp(dayAfter, A, 'going')
+  festivalCost(1, fest, 25000, A, 'ticket')
+  await withNow('2027-06-15T16:00:00Z', async () => {
+    const first = await summary(2026)
+    const second = await summary(2027)
+    const all = await summary('all')
+    assert.deepEqual([first.festival_spend, second.festival_spend, all.festival_spend], [250, 0, 250])
+    assert.equal(first.total_spend + second.total_spend, all.total_spend, 'the years add up to All time: nothing is counted twice')
+    assert.equal(first.attended_spend, 250, 'the member attended a day of the festival')
+    assert.equal((await myShows(2027)).festivals.length, 0)
+    assert.equal((await myShows('all')).festivals.length, 1)
+  })
+})
+
+test('a festival with no live day is counted in All time only', async () => {
+  resetStore()
+  signInAs(A)
+  const fest = addFestival(1)
+  const recycled = addShow(1, '2026-05-01T20:00:00Z', { series_id: fest, recycled_at: '2026-06-01T00:00:00Z' })
+  festivalCost(1, fest, 10000, A, 'other')
+  await withNow(NOW, async () => {
+    assert.equal((await summary(2026)).festival_spend, 0)
+    const all = await summary('all')
+    assert.equal(all.festival_spend, 100)
+    assert.equal(all.total_spend, 100)
+    assert.ok(recycled)
+  })
+})
+
+test('another member\'s festival-wide expenses never reach a member\'s figures or lists', async () => {
+  resetStore()
+  const fest = addFestival(1)
+  const day = addShow(1, '2026-05-01T20:00:00Z', { series_id: fest }); rsvp(day, A, 'going'); rsvp(day, B, 'going')
+  festivalCost(1, fest, 11100, A)
+  festivalCost(2, fest, 99900, B)
+  await withNow(NOW, async () => {
+    signInAs(A)
+    assert.equal((await summary(2026)).festival_spend, 111)
+    assert.deepEqual((await myShows(2026)).festivals.map((f) => f.total_cents), [11100])
+    signInAs(B)
+    assert.equal((await summary(2026)).festival_spend, 999)
+    assert.ok(!JSON.stringify(await myShows(2026)).includes('11100'), 'no other member\'s amount in any response')
+  })
+})
+
+test('spendingTotals adds each festival once and treats the festival as attended when any one day was', () => {
+  const NOW_DATE = new Date(NOW)
+  const shows = [{ id: 's1', date_time: '2026-05-01T20:00:00Z' }]
+  const status = new Map([['s1', 'going']])
+  const festivals = [
+    { days: [{ id: 's1', date_time: '2026-05-01T20:00:00Z' }, { id: 's2', date_time: '2026-05-02T20:00:00Z' }], costs: [{ amount_minor: 1000 }, { amount_minor: 2000 }] },
+    { days: [{ id: 's9', date_time: '2026-05-09T20:00:00Z' }], costs: [{ amount_minor: 4000 }] },
+    { days: [], costs: [] },
+  ]
+  const totals = spendingTotals(shows, status, [{ show_id: 's1', amount_minor: 500 }], NOW_DATE, festivals)
+  assert.deepEqual([totals.totalCents, totals.festivalCents, totals.attendedSpendCents, totals.showsWithCosts], [7500, 7000, 3500, 1])
+  assert.equal(spendingTotals(shows, status, [{ show_id: 's1', amount_minor: 500 }], NOW_DATE).totalCents, 500, 'without festivals nothing changes')
 })
