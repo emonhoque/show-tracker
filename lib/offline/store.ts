@@ -32,6 +32,8 @@ export interface SyncState {
   lastSuccessAt: string | null
   /** The last outcome, for the Settings line. */
   lastOutcome: 'saved' | 'unchanged' | 'offline' | 'failed' | 'signed-out' | 'storage-full' | null
+  /** Confirmations in a row that the saved copy is still current; any other outcome starts again at zero. */
+  unchangedStreak: number
 }
 
 export type ReadResult =
@@ -245,9 +247,9 @@ export async function setOfflinePaused(paused: boolean): Promise<boolean> {
 export async function readSyncState(): Promise<SyncState> {
   try {
     const value = await withStore('readonly', (store) => request(store.get('sync'))) as Partial<SyncState> | undefined
-    return { lastAttemptAt: value?.lastAttemptAt ?? null, lastSuccessAt: value?.lastSuccessAt ?? null, lastOutcome: value?.lastOutcome ?? null }
+    return { lastAttemptAt: value?.lastAttemptAt ?? null, lastSuccessAt: value?.lastSuccessAt ?? null, lastOutcome: value?.lastOutcome ?? null, unchangedStreak: value?.unchangedStreak ?? 0 }
   } catch {
-    return { lastAttemptAt: null, lastSuccessAt: null, lastOutcome: null }
+    return { lastAttemptAt: null, lastSuccessAt: null, lastOutcome: null, unchangedStreak: 0 }
   }
 }
 
@@ -255,7 +257,7 @@ export async function writeSyncState(change: Partial<SyncState>): Promise<void> 
   try {
     await withStore('readwrite', async (store) => {
       const current = await request(store.get('sync')) as SyncState | undefined
-      await request(store.put({ lastAttemptAt: null, lastSuccessAt: null, lastOutcome: null, ...current, ...change }, 'sync'))
+      await request(store.put({ lastAttemptAt: null, lastSuccessAt: null, lastOutcome: null, unchangedStreak: 0, ...current, ...change }, 'sync'))
     })
   } catch {
     // Only the Settings line and the refresh interval depend on it.
