@@ -22,7 +22,7 @@ test('the screen reader label says it is not a real poster', () => {
 })
 
 test('the launch animation settles to a flight, or fades when it cannot fly', () => {
-  assert.equal(splash.settleLaunchSplash({ state: 'armed', measured: true, coverUp: false }), 'flying')
+  assert.equal(splash.settleLaunchSplash({ state: 'armed', measured: true, coverUp: false }), splash.LAUNCH_SPLASH_FLIGHT_ENABLED ? 'flying' : 'fading', 'the flight is off until its overshoot is understood')
   assert.equal(splash.settleLaunchSplash({ state: 'armed', measured: false, coverUp: false }), 'fading')
   assert.equal(splash.settleLaunchSplash({ state: 'armed', measured: true, coverUp: true }), 'fading')
   assert.equal(splash.settleLaunchSplash({ state: null, measured: true, coverUp: false }), null)

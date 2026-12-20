@@ -84,9 +84,15 @@ st.setProperty('--launch-scale',String(a.width/b.width));
 if(!el.hasAttribute('data-hold'))el.setAttribute('data-launch','flying')
 }catch(x){}})();`
 
+/**
+ * The flight of the mark to the header logo is switched off (owner review of V2.1.4, FT-0273): on a device it overshot the logo's resting
+ * place and snapped back. Until the cause is found the animation is the plain fade-out, which never moves anything. Set to true to try again.
+ */
+export const LAUNCH_SPLASH_FLIGHT_ENABLED = false
+
 /** What the controller does once the page has hydrated, given what the overlay looks like by then. */
 export function settleLaunchSplash(input: { state: string | null; measured: boolean; coverUp: boolean }): LaunchSplashState | null {
-  if (input.state === 'armed') return input.coverUp || !input.measured ? 'fading' : 'flying'
+  if (input.state === 'armed') return !LAUNCH_SPLASH_FLIGHT_ENABLED || input.coverUp || !input.measured ? 'fading' : 'flying'
   return null
 }
 
