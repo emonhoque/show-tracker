@@ -4,6 +4,28 @@ All notable changes to Show Tracker will be documented in this file.
 
 ---
 
+## [2.1.5] - Unreleased
+
+A performance release: fewer requests, less script and steadier pages. No migration, no new feature and no change to what anyone can see or do.
+
+### Changed
+- **Fewer requests on the main pages** — The Companion hub arrives with its list instead of asking for it (its first paint is about 240 ms sooner on a throttled phone connection); My Shows reads its list and its spending summary, festival-wide expenses included, in one request instead of two; Music reads the artist list only when the Artists tab is opened; Merch reads its item data together instead of one part after another; the festival and show Companion reads run their independent parts together; Settings pages that need nothing from the profile no longer wait for it.
+- **Lighter long lists** — Shows, Home, the calendar, groups, costs and artist lists no longer prefetch every link in view (Shows: 27 to 17 prefetch requests and 110 to 55 KB; Home: 25 to 18 and 83 to 55 KB). Upcoming shows draw 24 at a time with a "Show all" button.
+- **Quieter notification checks** — The Notification Center checks every 60 seconds while the page is in use, every 120 seconds when it has been idle, and every 180 seconds after several empty checks. Coming back to the page, touching it or regaining the connection checks at once; push delivery is unchanged.
+- **Quieter offline copy checks** — A timed check of an unchanged offline copy slows to every 30 and then every 60 minutes while no saved show is within 36 hours. A change, a saved answer, reconnecting or a manual refresh still checks at once.
+- **The Recap Community tab loads its charts when first opened** — The Recap page no longer carries about 110 KB of compressed script for a tab that is not showing.
+- **Recap no longer repeats a badge evaluation** that the badges read has just run for the same member.
+
+### Fixed
+- **Pages that jumped as they loaded** — My Shows (layout shift 0.52 to 0.07), Merch (0.27 to 0.01) and Settings Account (0.29 to 0) now hold their places: the loading screens fill the first screen, the Coming up figure and the Merch statistics keep their space, and the page footer is below the fold from the first paint.
+- **The upcoming shows list never leaves a show out** — It is read in verified pages with an exact count and answers with an error, not a shorter list, if a page cannot be read.
+- **Windows development loop** — Linting changed files is batched to fit a Windows command line (DR-412).
+
+### Technical
+- No migration. Measured in the Demo build at 390 px width with a 4x CPU slowdown, median of five runs; the record is in the private project documents.
+
+---
+
 ## [2.1.4] - 2026-12-20
 
 ### Added
