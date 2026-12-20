@@ -3,8 +3,9 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { z } from 'zod'
 import { ARTIST_IDENTITY_COLUMNS, type ArtistIdentity } from '@/lib/entities'
 import {
-  APPLE_MUSIC_ID, isAppleMusicArtistId, isAppleMusicArtistUrl, parseAppleMusicProfileUrl,
+  APPLE_MUSIC_ID, isAppleMusicArtistId, isAppleMusicArtistUrl,
 } from '@/lib/apple-music'
+import { parseAppleMusicArtistInput } from '@/lib/artist-link-input'
 import { claimThrough, lookupAppleArtist } from '@/lib/apple-music.server'
 
 // MAINT-20 (20C): link, change or unlink one artist's Apple Music profile, and apply a bulk selection. The caller is an
@@ -15,6 +16,7 @@ import { claimThrough, lookupAppleArtist } from '@/lib/apple-music.server'
 
 const expected = { expected_apple_music_id: z.string().regex(APPLE_MUSIC_ID).nullable() }
 export const appleLinkSchema = z.union([
+  // `url` is a pasted profile link or a bare artist number; the server reads only the number out of it.
   z.strictObject({ url: z.string().max(500), ...expected }),
   z.strictObject({ apple_music_id: z.string().regex(APPLE_MUSIC_ID, 'That is not an Apple Music artist ID.'), ...expected }),
   z.strictObject({ unlink: z.literal(true), ...expected }),
@@ -36,7 +38,7 @@ export type AppleLinkResult =
 type Fail = Extract<AppleLinkResult, { ok: false }>
 const fail = (status: number, error: string, extra: Partial<Fail> = {}): Fail => ({ ok: false, status, error, ...extra })
 
-interface Deps { lookup?: typeof lookupAppleArtist }
+export interface Deps { lookup?: typeof lookupAppleArtist }
 
 export async function setArtistAppleMusic(supabase: SupabaseClient, artistId: string, request: AppleLinkRequest, deps: Deps = {}): Promise<AppleLinkResult> {
   const lookup = deps.lookup ?? lookupAppleArtist
@@ -56,7 +58,7 @@ export async function setArtistAppleMusic(supabase: SupabaseClient, artistId: st
   if (!('unlink' in request)) {
     let storefront = 'us'
     if ('url' in request) {
-      const parsed = parseAppleMusicProfileUrl(request.url)
+      const parsed = parseAppleMusicArtistInput(request.url)
       if (!parsed.ok) return fail(400, parsed.error)
       id = parsed.id
       storefront = parsed.storefront

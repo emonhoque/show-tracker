@@ -45,7 +45,15 @@ export type LinkResult =
   | { ok: true; artist: ArtistIdentity; spotify_name: string; artwork: ArtworkOutcome }
   | { ok: false; status: number; error: string; holder?: { id: string; artist_name: string }; retry_after?: number }
 
-interface Deps { fetchArtist?: typeof getArtist; configured?: boolean }
+export interface Deps { fetchArtist?: typeof getArtist; configured?: boolean }
+
+/** What a failed read of one Spotify artist means for the caller (shared by linking and the preview). */
+export function spotifyReadFailure(error: unknown): { status: number; error: string; retry_after?: number } {
+  const { status, retryAfter } = (error ?? {}) as { status?: number; retryAfter?: number }
+  if (status === 404 || status === 400) return { status: 400, error: 'Spotify has no artist with that ID.' }
+  if (status === 429) return { status: 429, error: 'Spotify is busy. Try again in a moment.', ...(retryAfter ? { retry_after: retryAfter } : {}) }
+  return { status: 502, error: 'Spotify could not be reached. Try again.' }
+}
 
 export async function linkArtistToSpotify(supabase: SupabaseClient, artistId: string, request: LinkRequest, deps: Deps = {}): Promise<LinkResult> {
   const fetchArtist = deps.fetchArtist ?? getArtist
@@ -76,10 +84,8 @@ export async function linkArtistToSpotify(supabase: SupabaseClient, artistId: st
   try {
     found = await fetchArtist(targetId, AbortSignal.timeout(8000))
   } catch (error) {
-    const { status, retryAfter } = error as { status?: number; retryAfter?: number }
-    if (status === 404 || status === 400) return fail(400, 'Spotify has no artist with that ID.')
-    if (status === 429) return fail(429, 'Spotify is busy. Try again in a moment.', retryAfter ? { retry_after: retryAfter } : {})
-    return fail(502, 'Spotify could not be reached. Try again.')
+    const failure = spotifyReadFailure(error)
+    return fail(failure.status, failure.error, failure.retry_after ? { retry_after: failure.retry_after } : {})
   }
 
   const image = found.images?.[0]?.url
