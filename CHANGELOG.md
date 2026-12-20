@@ -9,14 +9,14 @@ All notable changes to Show Tracker will be documented in this file.
 A visual refinement release. No migration, no new feature and nothing removed: every preference, control, statistic and section is where it was.
 
 ### Changed
-- **Settings** � Each category is a page, not a card inside one. The list on a phone describes what is saved now (your username, your theme and appearance, how many notification categories are on, whether spending is hidden, whether offline saving is on). Username and Bio are rows you tap to edit, with no separate Edit buttons; Edit profile and View profile look alike; Sign out sits apart from the preferences; descriptions that only repeated their button are gone. The outdated "Coming soon" notice and "Soon" marks on Notifications are removed.
-- **Artist, venue, member, tour and My Shows headers** � Each is composed for what it is: a ringed artist photograph, an address-first venue, a member portrait with the bio as a pull quote, a larger tour poster. Figures sit in aligned columns. Badges shows how far through the catalogue you are as a bar beside the count.
-- **Recap Highlights** � Read as a short report: your most seen artist and top venue lead with their artwork, the first and latest show are separate, dated entries, and the remaining facts are a plain list. A zero is shown as "None" with an honest note. The hero, year selector, tabs, actions and every other section are unchanged.
-- **Home** � "Good evening" over your first name, and a quieter profile prompt (still optional and dismissible). The shortcuts, next-show card and every section are unchanged.
-- **Loading and empty states** � My Shows, Merch, Badges, Recap and Shows hold the shape of the page while it loads instead of a lone spinner. A profile error says which page it stopped. A filter with no match is plain text.
+- **Settings** — Each category is a page, not a card inside one. The list on a phone describes what is saved now (your username, your theme and appearance, how many notification categories are on, whether spending is hidden, whether offline saving is on). Username and Bio are rows you tap to edit, with no separate Edit buttons; Edit profile and View profile look alike; Sign out sits apart from the preferences; descriptions that only repeated their button are gone. The outdated "Coming soon" notice and "Soon" marks on Notifications are removed.
+- **Artist, venue, member, tour and My Shows headers** — Each is composed for what it is: a ringed artist photograph, an address-first venue, a member portrait with the bio as a pull quote, a larger tour poster. Figures sit in aligned columns. Badges shows how far through the catalogue you are as a bar beside the count.
+- **Recap Highlights** — Read as a short report: your most seen artist and top venue lead with their artwork, the first and latest show are separate, dated entries, and the remaining facts are a plain list. A zero is shown as "None" with an honest note. The hero, year selector, tabs, actions and every other section are unchanged.
+- **Home** — "Good evening" over your first name, and a quieter profile prompt (still optional and dismissible). The shortcuts, next-show card and every section are unchanged.
+- **Loading and empty states** — My Shows, Merch, Badges, Recap and Shows hold the shape of the page while it loads instead of a lone spinner. A profile error says which page it stopped. A filter with no match is plain text.
 
 ### Fixed
-- **The show page scrolled sideways at 320 px** � The ticket line in Your plan now wraps (SH-05).
+- **The show page scrolled sideways at 320 px** — The ticket line in Your plan now wraps (SH-05).
 
 ### Technical
 - No migration. Design record: DEC-710 and DEC-711 in the private project documents.
