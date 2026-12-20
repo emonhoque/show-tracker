@@ -66,60 +66,43 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Could not load merch' }, { status: 500 })
     }
 
-    // Fetch images for all items
+    // The three enrichment reads depend only on the page of items, so they run together (one round trip of waiting, not three).
     const itemIds = (items || []).map(item => item.id)
-    let images: Record<string, Array<{ id: string; image_url: string; display_order: number }>> = {}
-
-    if (itemIds.length > 0) {
-      const { data: imageData } = await supabase
-        .from('merch_item_images')
-        .select('id, merch_item_id, image_url, display_order')
-        .in('merch_item_id', itemIds)
-        .order('display_order', { ascending: true })
-
-      if (imageData) {
-        images = imageData.reduce((acc, img) => {
-          if (!acc[img.merch_item_id]) acc[img.merch_item_id] = []
-          acc[img.merch_item_id].push(img)
-          return acc
-        }, {} as typeof images)
-      }
-    }
-
-    // Fetch linked show data
     const showIds = [...new Set((items || []).filter(i => i.show_id).map(i => i.show_id))]
-    let shows: Record<string, { id: string; title: string; date_time: string; venue: string }> = {}
+    const artistIds = [...new Set((items || []).filter(i => i.artist_id).map(i => i.artist_id))]
 
-    if (showIds.length > 0) {
-      const { data: showData } = await supabase
-        .from('shows')
-        .select('id, title, date_time, venue')
-        .in('id', showIds)
+    const [imageResult, showResult, artistResult] = await Promise.all([
+      itemIds.length > 0
+        ? supabase.from('merch_item_images').select('id, merch_item_id, image_url, display_order')
+          .in('merch_item_id', itemIds).order('display_order', { ascending: true })
+        : null,
+      showIds.length > 0 ? supabase.from('shows').select('id, title, date_time, venue').in('id', showIds) : null,
+      artistIds.length > 0 ? supabase.from('artists').select('id, artist_name, image_url').in('id', artistIds) : null,
+    ])
 
-      if (showData) {
-        shows = showData.reduce((acc, s) => {
-          acc[s.id] = s
-          return acc
-        }, {} as typeof shows)
-      }
+    let images: Record<string, Array<{ id: string; image_url: string; display_order: number }>> = {}
+    if (imageResult?.data) {
+      images = imageResult.data.reduce((acc, img) => {
+        if (!acc[img.merch_item_id]) acc[img.merch_item_id] = []
+        acc[img.merch_item_id].push(img)
+        return acc
+      }, {} as typeof images)
     }
 
-    // Fetch linked artist data
-    const artistIds = [...new Set((items || []).filter(i => i.artist_id).map(i => i.artist_id))]
+    let shows: Record<string, { id: string; title: string; date_time: string; venue: string }> = {}
+    if (showResult?.data) {
+      shows = showResult.data.reduce((acc, s) => {
+        acc[s.id] = s
+        return acc
+      }, {} as typeof shows)
+    }
+
     let artists: Record<string, { id: string; artist_name: string; image_url: string | null }> = {}
-
-    if (artistIds.length > 0) {
-      const { data: artistData } = await supabase
-        .from('artists')
-        .select('id, artist_name, image_url')
-        .in('id', artistIds)
-
-      if (artistData) {
-        artists = artistData.reduce((acc, a) => {
-          acc[a.id] = a
-          return acc
-        }, {} as typeof artists)
-      }
+    if (artistResult?.data) {
+      artists = artistResult.data.reduce((acc, a) => {
+        acc[a.id] = a
+        return acc
+      }, {} as typeof artists)
     }
 
     const enrichedItems = (items || []).map(item => ({
