@@ -4,13 +4,13 @@ import { z } from 'zod'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { getActiveMember } from '@/lib/active-member.server'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
-import { bostonToUTC } from '@/lib/time'
+import { showLocalToUTC } from '@/lib/time'
 import { showProviderSchema } from '@/lib/ticket-schemas'
 import { readShow } from '@/lib/show-read'
 import { SELF_DELETE_MESSAGES, isSelfDeleteRefusal } from '@/lib/show-self-delete'
 import { showSeriesIdSchema } from '@/lib/series-schemas'
 import { discordService, type ShowData } from '@/lib/discord'
-import { parseLineupRevision, parseShowLineup, resolveShowVenue, saveShow } from '@/lib/show-entities'
+import { parseLineupRevision, parseShowLineup, readVenueTimeZone, resolveShowVenue, saveShow } from '@/lib/show-entities'
 import {
   validateTitle,
   validateVenue,
@@ -217,8 +217,13 @@ export async function PUT(
       return NextResponse.json({ error: notesValidation.error }, { status: 400 })
     }
 
-    // Convert Boston local date and time to UTC
-    const utcDateTime = bostonToUTC(dateValidation.sanitizedValue!, timeValidation.sanitizedValue!)
+    // Read the typed date and clock in the zone of the show's venue (the one named by this request, else the one it already has) (FT-0321)
+    let zoneVenueId: string | null = venueLink.present ? venueLink.venueId : null
+    if (!venueLink.present) {
+      const { data: current } = await supabase.from('shows').select('venue_id').eq('id', id).maybeSingle()
+      zoneVenueId = current?.venue_id ?? null
+    }
+    const utcDateTime = showLocalToUTC(dateValidation.sanitizedValue!, timeValidation.sanitizedValue!, await readVenueTimeZone(supabase, zoneVenueId))
 
     // The details and (when the request includes it) the lineup are saved in one transaction (public.save_show, B-54):
     // a refused lineup leaves the show exactly as it was. venue_id and series_id change only when the request names them.

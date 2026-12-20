@@ -13,6 +13,8 @@ export interface FeedShow {
   city: string
   date_time: string
   time_local: string
+  /** The venue's IANA time zone, or null when it is not known (MIG-090). */
+  time_zone?: string | null
 }
 
 /** Applications decide their own refresh interval; this is the advisory hint in the feed (hours). */
@@ -31,6 +33,7 @@ export function feedShowToEvent(show: FeedShow, origin: string): (CalendarEvent 
     end: new Date(start.getTime() + getDefaultDuration(show) * 60 * 60 * 1000),
     location: [show.venue, show.city].filter(Boolean).join(', '),
     url: showUrl(origin, { id: show.id }),
+    timeZone: show.time_zone ?? null,
   }
 }
 
