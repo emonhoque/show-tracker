@@ -25,7 +25,6 @@ export function ReplayIntroduction() {
       <span className="settings-item-icon" aria-hidden="true"><PlayCircle /></span>
       <div className="settings-item-text settings-signout-text">
         <h3 id="settings-replay-heading" className="settings-item-title">Welcome tour</h3>
-        <p className="settings-item-body">A short look around Show Tracker, any time you want a reminder.</p>
       </div>
       <Button type="button" variant="outline" onClick={() => { setViewing((n) => n + 1); setOpen(true) }}>
         <PlayCircle aria-hidden="true" />

@@ -184,6 +184,28 @@
 .settings-item > :is(button, a, [data-slot='button']) { justify-self: end; }
 .settings-item > .settings-error,
 .settings-item > .install-steps { grid-column: 1 / -1; }
+/* An editable preference is one actionable row: the whole row opens its editor, so no separate Edit button repeats beside it. */
+.settings-item-action {
+  width: 100%;
+  min-height: 56px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  --focus-ring-offset: -2px;
+}
+.settings-item-action:first-child { border-radius: var(--radius-card, 14px) var(--radius-card, 14px) 0 0; }
+.settings-item-action:last-child { border-radius: 0 0 var(--radius-card, 14px) var(--radius-card, 14px); }
+.settings-item-action:only-child { border-radius: var(--radius-card, 14px); }
+.settings-item-action:hover { background: var(--muted); }
+.settings-item-action .settings-item-text > span { display: block; }
+.settings-item-chevron { width: 16px; height: 16px; color: var(--muted-foreground); }
+.settings-item-action:hover .settings-item-chevron { color: var(--foreground); }
+/* Session and demo reset are set apart from the preferences above them. */
+.settings-session-group { margin-top: 4px; }
+.settings-session-group .settings-signout:first-child { border-top: 0; }
 /* A row whose action is a full button (tour, install, sign out, demo) stacks it under the text on a phone. */
 @media (max-width: 519px) {
   .settings-signout { grid-template-columns: auto minmax(0, 1fr); }
@@ -206,7 +228,9 @@
 .settings-name { color: var(--foreground); font-size: 1.375rem; font-weight: 800; line-height: 1.15; letter-spacing: var(--tracking-headline); overflow-wrap: anywhere; }
 .settings-handle { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; color: var(--muted-foreground); font-size: 0.875rem; }
 .settings-identity-actions { display: flex; flex-wrap: wrap; gap: 8px; grid-column: 1 / -1; }
+.settings-identity-actions > * { flex: 1 1 8rem; justify-content: center; min-height: 44px; }
 @media (min-width: 560px) {
+  .settings-identity-actions > * { flex: none; }
   .settings-identity { grid-template-columns: auto minmax(0, 1fr) auto; }
   .settings-identity-actions { grid-column: auto; justify-content: flex-end; }
 }

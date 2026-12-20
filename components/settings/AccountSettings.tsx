@@ -62,7 +62,7 @@ export function AccountSettings({ profile, onSaved, children, unsaved = false, o
             router.refresh() // the account menu in the navigation shows the saved name and photo
           }} />
           {profile.id && (
-            <Button asChild variant="ghost">
+            <Button asChild variant="outline">
               <Link href={memberPath({ userId: profile.id, username: profile.username ?? null })}>
                 View profile<ChevronRight aria-hidden="true" />
               </Link>
@@ -76,15 +76,15 @@ export function AccountSettings({ profile, onSaved, children, unsaved = false, o
       <div className="settings-group">
         <ReplayIntroduction />
         <InstallSettings />
+      </div>
+      <div className="settings-group settings-session-group">
       <form ref={signOutForm} action={signOutAction} className="settings-item settings-signout" aria-labelledby="settings-session-heading" onSubmit={(event) => {
         if (unsaved && !approvedSignOut.current) { event.preventDefault(); setConfirmSignOut(true) }
       }}>
         <span className="settings-item-icon" aria-hidden="true"><LogOut /></span>
         <div className="settings-item-text settings-signout-text">
           <h3 id="settings-session-heading" className="settings-item-title">Session</h3>
-          <p className="settings-item-body">{DEMO_UI
-            ? 'Sign out to switch between the demo member and administrator. Your changes stay.'
-            : 'End your session on this device.'}</p>
+          {DEMO_UI && <p className="settings-item-body">Sign out to switch between the demo member and administrator. Your changes stay.</p>}
         </div>
         <Button type="submit" variant="outline" disabled={signingOut}>
           <LogOut aria-hidden="true" />
