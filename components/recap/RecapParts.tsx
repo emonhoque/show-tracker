@@ -104,13 +104,17 @@ export function Lead({ label, art, fallback, children, note }: {
   children: ReactNode
   note?: ReactNode
 }) {
+  const [failedSrc, setFailedSrc] = useState<string | null>(null)
+  const photo = art.src && failedSrc !== art.src ? art.src : null
   return (
     <div className="recap-lead">
-      <span className={`recap-lead-art${art.round ? ' recap-lead-art-round' : ''}`} aria-hidden="true">
-        <Thumb key={art.src} src={art.src} size={96} fallback={fallback} />
-      </span>
+      {photo ? (
+        <span className={`recap-lead-art${art.round ? ' recap-lead-art-round' : ''}`} aria-hidden="true">
+          <Image src={photo} alt="" width={96} height={96} onError={() => setFailedSrc(photo)} />
+        </span>
+      ) : null}
       <div className="recap-lead-body">
-        <p className="recap-lead-label">{label}</p>
+        <p className="recap-lead-label">{!photo && <span className="recap-lead-glyph" aria-hidden="true">{fallback}</span>}{label}</p>
         <p className="recap-lead-value">{children}</p>
         {note && <p className="recap-lead-note">{note}</p>}
       </div>

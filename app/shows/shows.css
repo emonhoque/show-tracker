@@ -566,28 +566,6 @@
 .show-hero-facts svg { flex: none; width: 16px; height: 16px; align-self: center; color: var(--show); }
 .show-hero-info .show-actions { margin-block-start: auto; padding-block-start: 6px; }
 
-/* The doorway to Concert Day or Festival Mode: the masthead's foot, tinted like Concert Day's ticket strip. */
-.show-door {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px 14px;
-  padding: 14px 18px;
-  border-top: 1px solid color-mix(in srgb, var(--show-fill) 28%, var(--border));
-  background: color-mix(in srgb, var(--show-fill) 9%, transparent);
-}
-.show-door-icon {
-  display: grid; flex: none; width: 44px; height: 44px; place-items: center;
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--show-fill) 18%, var(--card));
-  color: var(--show);
-}
-.show-door-icon svg { width: 20px; height: 20px; }
-.show-door-text { flex: 1 1 14rem; min-width: 0; }
-.show-door-title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-weight: 700; }
-.show-door-note { font-size: 0.8125rem; color: var(--muted-foreground); }
-.show-door-button { flex: 1 0 100%; }
-
 .show-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; min-width: 0; }
 .show-main, .show-side { display: grid; gap: 20px; min-width: 0; align-content: start; }
 .show-side { order: -1; }
@@ -603,12 +581,9 @@
 
 @media (min-width: 560px) {
   .show-hero-main { padding: 22px; gap: 20px 28px; }
-  .show-door { padding: 14px 22px; }
-  .show-door-button { flex: none; }
 }
 @media (min-width: 960px) {
   .show-hero-main { padding: 28px 32px; gap: 20px 36px; }
-  .show-door { padding: 16px 32px; }
   .show-body { grid-template-columns: minmax(0, 1fr) clamp(18rem, 33%, 23rem); gap: 24px; }
   .show-side { order: 0; }
 }

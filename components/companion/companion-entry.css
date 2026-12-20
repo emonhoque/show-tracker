@@ -1,0 +1,33 @@
+/* The shared doorway to Concert Day and Festival Mode. Tinted by the page's own accent where it has one (--show-fill). */
+.companion-entry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 14px;
+  padding: 14px 18px;
+  border: 1px solid color-mix(in srgb, var(--show-fill, var(--primary-fill)) 28%, var(--border));
+  border-radius: var(--radius-card, 14px);
+  background: color-mix(in srgb, var(--show-fill, var(--primary-fill)) 9%, transparent);
+}
+.companion-entry[data-flush] {
+  border-width: 1px 0 0;
+  border-radius: 0;
+}
+.companion-entry-icon {
+  display: grid; flex: none; width: 44px; height: 44px; place-items: center;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--show-fill, var(--primary-fill)) 18%, var(--card));
+  color: var(--show, var(--primary));
+}
+.companion-entry-icon svg { width: 20px; height: 20px; }
+.companion-entry-text { flex: 1 1 14rem; min-width: 0; }
+.companion-entry-title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-weight: 700; }
+.companion-entry-note { font-size: 0.8125rem; color: var(--muted-foreground); }
+.companion-entry-button { flex: 1 0 100%; }
+@media (min-width: 560px) {
+  .companion-entry { padding: 14px 22px; }
+  .companion-entry-button { flex: none; }
+}
+@media (min-width: 960px) {
+  .companion-entry[data-flush] { padding: 16px 32px; }
+}

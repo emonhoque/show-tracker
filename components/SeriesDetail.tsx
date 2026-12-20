@@ -30,7 +30,8 @@ import { ShowCard } from '@/components/ShowCard'
 import { ShowLineup } from '@/components/ShowLineup'
 import { useShowManagement } from '@/components/ShowManagement'
 import { hasShowStarted } from '@/lib/attendance'
-import { festivalCompanionPath, offersCompanionLink } from '@/lib/companion/navigation'
+import { CompanionEntry } from '@/components/companion/CompanionEntry'
+import { festivalCompanionPath, hasCompanionOpened, offersCompanionLink } from '@/lib/companion/navigation'
 import { useIsClient } from '@/lib/hooks/browser-state'
 import { useAdminStatus } from '@/lib/hooks/use-admin-status'
 import { useShowDensity } from '@/lib/hooks/use-show-density'
@@ -325,10 +326,10 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
         />
 
         {series.type === 'festival' && mounted && orderedShows.some((show) => offersCompanionLink(show.date_time)) && (
-          // Festival Mode (FT-0174): the day-by-day schedule, plans and checklist, offered until the last day is over.
-          <div className="flex">
-            <Button asChild variant="outline"><Link href={festivalCompanionPath(series)}><Tent aria-hidden="true" />Open Festival Mode</Link></Button>
-          </div>
+          // Festival Mode (FT-0174): the same doorway as Concert Day, offered until the last day is over.
+          <CompanionEntry kind="festival" href={festivalCompanionPath(series)}
+            open={orderedShows.some(show => hasCompanionOpened(show.date_time))}
+            note="The whole festival’s timetable, and your plan for every day." />
         )}
 
         {orderedShows.length === 0 ? (
