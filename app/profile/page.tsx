@@ -190,8 +190,8 @@ function MyShowsContent() {
                     { label: 'Venues', value: figure(figures.venues) },
                   ]}
                 />
-                {!loading && figures.planned > 0 && (
-                  <FigureGroup title="Coming up" figures={[{ label: 'Going to', value: figures.planned }]} />
+                {(loading || figures.planned > 0) && (
+                  <FigureGroup title="Coming up" figures={[{ label: 'Going to', value: figure(figures.planned) }]} />
                 )}
               </>
             ) : null}

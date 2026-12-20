@@ -252,6 +252,11 @@
   gap: 10px;
 }
 
+.settings-skeleton-tall {
+  min-height: 100dvh;
+  align-content: start;
+}
+
 /* ---- Navigation rows (category list and Administration) ---- */
 
 .settings-rows {
