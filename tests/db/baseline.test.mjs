@@ -59,6 +59,7 @@ import { performanceApplicationChecks } from './features/performances-applicatio
 import { showRecyclingChecks } from './features/show-recycling-database.mjs'
 import { artistMergeChecks } from './features/artist-merge-database.mjs'
 import { auditExclusionChecks } from './features/audit-exclusion-database.mjs'
+import { showSelfDeletionChecks } from './features/show-self-deletion-database.mjs'
 import { removeShowsPermanently } from '../helpers/database/show-removal.mjs'
 import { installDir, chainDir, BASELINE_FILE } from '../helpers/database/migration-source.mjs'
 
@@ -2866,6 +2867,13 @@ await auditExclusion.exec(STUBS)
 for (const file of files) await auditExclusion.exec(readFileSync(join(dir, file), 'utf8'))
 await auditExclusionChecks(auditExclusion, ok)
 await auditExclusion.close()
+
+console.log('Show deletion by the member who added it (FT-0058)')
+const showSelfDeletion = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await showSelfDeletion.exec(STUBS)
+for (const file of files) await showSelfDeletion.exec(readFileSync(join(dir, file), 'utf8'))
+await showSelfDeletionChecks(showSelfDeletion, ok)
+await showSelfDeletion.close()
 
 console.log(`\n${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)

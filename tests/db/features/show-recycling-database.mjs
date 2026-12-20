@@ -49,6 +49,7 @@ const REVIEWED_WITHOUT_FILTER = {
   'private.audit_timetable_snapshot': 'audit writer',
   'private.carry_attendance_to_duplicate': 'import path: moves attendance from a deleted duplicate',
   'private.show_dependency_counts': 'administrator counts only',
+  'private.show_has_other_member_records': 'creator deletion rule (FT-0058): counts other members records of a live show; its callers lock the live show and treat a recycled show as not found',
   'public.admin_discord_deliveries': 'administrator reads of Discord deliveries',
   // Member removal, consolidation and V1 identity work: they act on a member's own records, recycled shows included, on purpose.
   'private.account_lifecycle_hold': 'member lifecycle: acts on the member own rows, recycled shows included',
@@ -417,7 +418,8 @@ export async function showRecyclingChecks(db, ok) {
   })
   await step('INTEGRATION GUARD: every foreign key to shows is accounted for, and a deletion cascades only where the table is classified as kept with the show', async () => {
     const fks = await q("select conrelid::regclass::text t, confdeltype d from pg_constraint where confrelid = 'public.shows'::regclass and contype = 'f' order by 1")
-    const unknown = fks.filter((f) => !((f.t.replace('public.', '')) in SHOW_TABLES))
+    // private.show_creators (MIG-088) records who added a show; it cascades with the show and holds no member-facing record.
+    const unknown = fks.filter((f) => f.t !== 'private.show_creators' && !((f.t.replace('public.', '')) in SHOW_TABLES))
     return unknown.length === 0 || `a foreign key from an unclassified table: ${JSON.stringify(unknown)}`
   })
   await step('INTEGRATION GUARD: definer functions that read shows or their records without a recycled filter are the reviewed list, no more', async () => {

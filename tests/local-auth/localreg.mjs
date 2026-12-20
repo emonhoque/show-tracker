@@ -299,7 +299,10 @@ const ROUTINES = {
     'public.admin_artist_merge_preview(uuid, uuid)', 'public.admin_merge_artists(uuid, uuid, text, jsonb)',
     // MIG-085: the recycling bin as one array, which the restrictive row-level policies read once per query (members only, like
     // show_is_recycled beside it). MIG-086: Recap's year list, SECURITY INVOKER, so the shows policies decide what it sees.
-    'private.recycled_show_ids()', 'public.started_show_years(timestamp with time zone)'],
+    'private.recycled_show_ids()', 'public.started_show_years(timestamp with time zone)',
+    // FT-0058 (MIG-088): the member who added a show deletes it within 60 minutes. Both are SECURITY DEFINER with the caller taken from auth.uid(); the
+    // deletion only moves the show to the recycling bin. The creator table and the other helpers have no grant.
+    'public.delete_my_show(uuid)', 'public.my_show_self_delete_windows(uuid[])'],
   service_role: [
     // FT-0053: the calendar feed route's one function: a stored credential digest in, that member's Going shows (restricted fields) out, null for any other digest.
     'public.calendar_feed_events(text)',
@@ -2453,6 +2456,41 @@ const exActors = (r) => (r.json?.events ?? []).map((e) => e.actor_id)
 rec('LR-149', 'audit actor filter: excludes the named people only, still administrator-only, a malformed id is refused, and the log is not changed by filtering',
   exAll.status === 200 && exActors(exAll).includes(exAdminId) && exHidden.status === 200 && !exActors(exHidden).includes(exAdminId) && exBad.status >= 400 && exMember.status >= 400,
   `all ${exActors(exAll).length}, filtered ${exActors(exHidden).length}, bad ${exBad.status}, member ${exMember.status}`)
+
+// Deleting a show you added (FT-0058, MIG-088), as real accounts through the Data API.
+const sdAdd = (token, title) => rest('/shows', { method: 'POST', token, headers: { Prefer: 'return=representation' }, body: { title, date_time: new Date(Date.now() + 20 * 864e5).toISOString(), venue: 'V', time_local: '20:00' } })
+const sdA = (await sdAdd(siA.token, 'Self Delete Fixture A')).json?.[0]?.id
+const sdB = (await sdAdd(siA.token, 'Self Delete Fixture B')).json?.[0]?.id
+const sdC = (await sdAdd(siA.token, 'Self Delete Fixture C')).json?.[0]?.id
+const sdCreator = psql(`select created_by from private.show_creators where show_id = '${sdA}'`).split('\n')[0]
+const sdExposed = await rest(`/shows?id=eq.${sdA}&select=*`, { token: siA.token })
+const sdTableRead = await rest('/show_creators?select=*', { token: siA.token })
+const sdAnon = await rpc('delete_my_show', { p_show_id: sdA }, undefined)
+const sdOther = await rpc('delete_my_show', { p_show_id: sdA }, uM.token)
+const sdWindows = await Promise.all([rpc('my_show_self_delete_windows', { p_show_ids: [sdA, sdB, sdC] }, siA.token), rpc('my_show_self_delete_windows', { p_show_ids: [sdA, sdB, sdC] }, uM.token), rpc('my_show_self_delete_windows', { p_show_ids: [sdA] }, undefined)])
+await setRsvp(uM.token, sdB, 'going')
+const sdBlocked = await rpc('delete_my_show', { p_show_id: sdB }, siA.token)
+psql(`update private.show_creators set registered_at = now() - interval '61 minutes' where show_id = '${sdC}'`)
+const sdOld = await rpc('delete_my_show', { p_show_id: sdC }, siA.token)
+const sdDone = await rpc('delete_my_show', { p_show_id: sdA }, siA.token)
+const sdAgain = await rpc('delete_my_show', { p_show_id: sdA }, siA.token)
+const sdRow = one(`select recycled_by = '${sdCreator}' as by_creator, recycled_at is not null as recycled from public.shows where id = '${sdA}'`)
+const sdSeen = await rest(`/shows?id=eq.${sdA}&select=id`, { token: uM.token })
+const sdLate = await setRsvp(uM.token, sdA, 'going')
+const sdPurge = await rpc('purge_recycled_shows', { p_ids: [sdA] }, siA.token)
+const sdRestore = await rpc('restore_recycled_shows', { p_ids: [sdA] }, T)
+const sdAdminOld = await rpc('recycle_shows', { p_ids: [sdC], p_note: null }, T)
+const sdAdminBlocked = await rpc('recycle_shows', { p_ids: [sdB], p_note: null }, T)
+const sdAudit = one(`select count(*)::int c from private.audit_changes c join private.audit_events e on e.id = c.event_id where c.entity_id = '${sdA}' and c.changes ? 'recycled' and e.actor_id = '${sdCreator}' and e.actor_kind = 'member'`)
+rec('LR-150', 'deleting a show you added through the Data API: the creator comes from the session, is not readable by anyone, a signed-out caller and another member are refused, a record by another member or 61 minutes block it, it is only a move to the recycling bin that an administrator restores, and an administrator can still delete the shows it refused',
+  sdA && sdB && sdC && sdCreator === siA.id && !JSON.stringify(sdExposed.json).includes(sdCreator) && sdTableRead.status >= 400 &&
+  sdAnon.status >= 400 && sdOther.json?.reason === 'not_creator' &&
+  sdWindows[0].json?.length === 3 && sdWindows[1].json?.length === 0 && sdWindows[2].status >= 400 &&
+  sdBlocked.json?.reason === 'others_have_data' && sdOld.json?.reason === 'too_old' &&
+  sdDone.json?.status === 'recycled' && sdAgain.json?.reason === 'not_found' && sdRow.by_creator === true && sdRow.recycled === true &&
+  sdSeen.json?.length === 0 && sdLate.status >= 400 && sdPurge.status >= 400 && sdRestore.json?.status === 'restored' &&
+  sdAdminOld.json?.status === 'recycled' && sdAdminBlocked.json?.status === 'recycled' && sdAudit.c === 1,
+  `creator ${sdCreator === siA.id}, exposed ${JSON.stringify(sdExposed.json).includes(sdCreator ?? 'none')}, table ${sdTableRead.status}, anon ${sdAnon.status}, other ${sdOther.json?.reason}, windows ${sdWindows.map((r) => r.json?.length ?? r.status)}, blocked ${sdBlocked.json?.reason}, old ${sdOld.json?.reason}, done ${sdDone.json?.status}, again ${sdAgain.json?.reason}, row ${JSON.stringify(sdRow)}, member sees ${sdSeen.json?.length}, late rsvp ${sdLate.status}, purge ${sdPurge.status}, restore ${sdRestore.json?.status}, admin ${sdAdminOld.json?.status}/${sdAdminBlocked.json?.status}, audit ${sdAudit.c}`)
 
 // (d) bookkeeping
 rec('LR-43', 'the policy row and its audit never diverge after all of the above', mode().revision === rows('select max(revision)::int m from private.registration_policy_audit')[0].m, `revision ${mode().revision}`)

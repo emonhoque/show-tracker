@@ -2,31 +2,36 @@
 
 // Edit, delete and add-merch for a show: the three dialogs and the calls behind them, shared by the Shows list,
 // the dedicated show page and the series page so none of them re-implements show management (DEC-130). The host
-// supplies what to refresh afterwards. Authorization is unchanged: any member edits, only administrators see
-// Delete (and the route and database enforce it).
+// supplies what to refresh afterwards. Authorization: any member edits; administrators see Delete, and so does the member who
+// added a show during its first 60 minutes (FT-0058). The route and the database enforce both.
 
 import { useRef, useState, type ReactNode } from 'react'
 import { AddMerchModal } from '@/components/AddMerchModal'
 import { FinancialPrivacyProvider } from '@/components/FinancialPrivacy'
 import { DeleteConfirmDialog } from '@/components/DeleteConfirmDialog'
+import { ShowSelfDeleteDialog } from '@/components/ShowSelfDeleteDialog'
 import { EditShowModal } from '@/components/EditShowModal'
 import { useToast } from '@/components/ui/toast'
 import { hasShowStarted } from '@/lib/attendance'
+import { SELF_DELETE_MESSAGES, isSelfDeleteRefusal, type SelfDeleteRefusal } from '@/lib/show-self-delete'
 import type { Show } from '@/lib/types'
 
 export interface ShowManagement {
   editShow: (show: Show) => void
-  requestDelete: (show: Pick<Show, 'id' | 'title'>) => void
+  /** Pass the whole show where there is one: the member who added it is offered the creator's deletion from its `selfDelete`. */
+  requestDelete: (show: Pick<Show, 'id' | 'title'> & Partial<Pick<Show, 'selfDelete'>>) => void
   addMerch: (show: Show) => void
   /** Render once, anywhere in the page. */
   dialogs: ReactNode
 }
 
-export function useShowManagement({ onChanged, onDeleted }: {
+export function useShowManagement({ onChanged, onDeleted, isAdmin = false }: {
   /** A show was edited: the host reloads what it shows. */
   onChanged: () => void
   /** A show was deleted. Defaults to `onChanged`. */
   onDeleted?: (showId: string) => void
+  /** Administrators keep their own wording and path even for a show they added. */
+  isAdmin?: boolean
 }): ShowManagement {
   const { showToast } = useToast()
   const [editing, setEditing] = useState<Show | null>(null)
@@ -35,7 +40,12 @@ export function useShowManagement({ onChanged, onDeleted }: {
   const [editSession, setEditSession] = useState(0)
   /** The latest request to edit, so a slower, earlier one never opens over it. */
   const editRequest = useRef(0)
-  const [deleting, setDeleting] = useState<Pick<Show, 'id' | 'title'> | null>(null)
+  const [deleting, setDeleting] = useState<(Pick<Show, 'id' | 'title'> & Partial<Pick<Show, 'selfDelete'>>) | null>(null)
+  const [deleteBusy, setDeleteBusy] = useState(false)
+  /** Set at once on the first press, so a second press before the screen updates cannot send a second request. */
+  const deleteInFlight = useRef(false)
+  /** Which dialog the last Delete opened; kept after it closes so the dialog does not change its content while it fades out. */
+  const [deleteMode, setDeleteMode] = useState<'admin' | 'creator' | 'blocked'>('admin')
   const [merch, setMerch] = useState<Show | null>(null)
 
   // The editor starts from the show as it is saved now: the host's copy can predate another member's change, or a
@@ -59,23 +69,45 @@ export function useShowManagement({ onChanged, onDeleted }: {
     setEditOpen(true)
   }
 
+  const byCreator = deleteMode !== 'admin'
+
+  const requestDelete = (show: NonNullable<typeof deleting>) => {
+    setDeleteMode(isAdmin || !show.selfDelete ? 'admin' : show.selfDelete.blocked ? 'blocked' : 'creator')
+    setDeleting(show)
+  }
+
   const confirmDelete = async () => {
-    if (!deleting) return
+    if (!deleting || deleteInFlight.current) return
+    deleteInFlight.current = true
+    setDeleteBusy(true)
     try {
       const response = await fetch(`/api/shows/${deleting.id}`, { method: 'DELETE' })
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({}))
-        showToast({ title: 'Could not move the show', description: errorData.error || 'Could not delete show', type: 'error', duration: 5000 })
+        // A refusal by the creator's rule (the time passed, or another member added something since the page loaded) means the page is
+        // out of date: say so, close the dialog and read the show again so the control goes away.
+        if (byCreator && isSelfDeleteRefusal(errorData.reason)) {
+          showToast({ title: 'This show was not deleted', description: typeof errorData.error === 'string' ? errorData.error : SELF_DELETE_MESSAGES[errorData.reason as SelfDeleteRefusal], type: 'error', duration: 8000 })
+          setDeleting(null)
+          onChanged()
+          return
+        }
+        showToast({ title: byCreator ? 'Could not delete the show' : 'Could not move the show', description: errorData.error || 'Could not delete show', type: 'error', duration: 5000 })
         return
       }
-      showToast({ title: 'Moved to the recycling bin', description: 'You can restore it from Settings → Administration → Recycling bin.', type: 'success', duration: 5000 })
+      showToast(byCreator
+        ? { title: 'Show deleted', description: 'It is kept in the recycling bin, where an administrator can restore it.', type: 'success', duration: 5000 }
+        : { title: 'Moved to the recycling bin', description: 'You can restore it from Settings → Administration → Recycling bin.', type: 'success', duration: 5000 })
       const id = deleting.id
       setDeleting(null)
       if (onDeleted) onDeleted(id)
       else onChanged()
     } catch (error) {
       console.error('Error deleting show:', error)
-      showToast({ title: 'Could not move the show', description: 'Could not delete show', type: 'error', duration: 5000 })
+      showToast({ title: byCreator ? 'Could not delete the show' : 'Could not move the show', description: 'Could not delete show', type: 'error', duration: 5000 })
+    } finally {
+      deleteInFlight.current = false
+      setDeleteBusy(false)
     }
   }
 
@@ -97,12 +129,24 @@ export function useShowManagement({ onChanged, onDeleted }: {
         }}
         isPast={editing ? hasShowStarted(editing.date_time) : false}
       />
-      <DeleteConfirmDialog
-        open={deleting !== null}
-        onOpenChange={(open) => { if (!open) setDeleting(null) }}
-        showTitle={deleting?.title ?? ''}
-        onConfirm={confirmDelete}
-      />
+      {byCreator ? (
+        <ShowSelfDeleteDialog
+          open={deleting !== null}
+          onOpenChange={(open) => { if (!open) setDeleting(null) }}
+          showTitle={deleting?.title ?? ''}
+          blocked={deleteMode === 'blocked'}
+          loading={deleteBusy}
+          onConfirm={confirmDelete}
+        />
+      ) : (
+        <DeleteConfirmDialog
+          open={deleting !== null}
+          onOpenChange={(open) => { if (!open) setDeleting(null) }}
+          showTitle={deleting?.title ?? ''}
+          loading={deleteBusy}
+          onConfirm={confirmDelete}
+        />
+      )}
       <FinancialPrivacyProvider>
         <AddMerchModal
           open={merch !== null}
@@ -119,7 +163,7 @@ export function useShowManagement({ onChanged, onDeleted }: {
 
   return {
     editShow: (show) => void editShow(show),
-    requestDelete: setDeleting,
+    requestDelete,
     addMerch: setMerch,
     dialogs,
   }

@@ -243,7 +243,7 @@ export function EntityShowSections({
   const { showToast } = useToast()
   const mounted = useIsClient()
   const [isCompact] = useShowDensity()
-  const management = useShowManagement({ onChanged })
+  const management = useShowManagement({ onChanged, isAdmin })
   const updates = showUpdates<LoadedShow>({
     patchShow,
     storeAttendance: (showId, rsvps) => patchShow(showId, (show) => ({ ...show, rsvps })),

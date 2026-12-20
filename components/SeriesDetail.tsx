@@ -169,7 +169,7 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
   }, [load, attempt])
 
   const reload = () => setAttempt(count => count + 1)
-  const management = useShowManagement({ onChanged: reload })
+  const management = useShowManagement({ onChanged: reload, isAdmin: profile?.is_admin ?? false })
 
   const patchShow = (showId: string, change: (show: LoadedShow) => LoadedShow) =>
     setState(current => current.phase === 'ready'
