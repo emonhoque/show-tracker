@@ -85,7 +85,7 @@ for (const [layout, props] of [
       }
 
       const artwork = card.querySelector('.show-poster')
-      assert.equal(artwork.textContent, '', 'nothing about the date is drawn over the poster')
+      assert.doesNotMatch(artwork.textContent, /\d|[AP]M/, 'nothing about the date or time is drawn over the poster (generated artwork may state the title and place, FT-0211)')
       assert.equal(card.querySelectorAll('time').length, 1, 'the date is stated once')
     })
   }
