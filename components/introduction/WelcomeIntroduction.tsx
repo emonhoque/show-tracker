@@ -227,7 +227,7 @@ export function WelcomeIntroduction({ open, onClose, chooseAppearance = false, i
             {step.id === 'collection' && <PrivacyChoices />}
             {step.id === 'finish' && (
               <div className="intro-finish">
-                {install && <><p className="intro-preference-title">{INSTALL_LABEL}</p><p className="intro-preference-note">{installSummary(install.platform)}</p><IntroductionInstall environment={install} /></>}
+                {install ? <><p className="intro-preference-title">{INSTALL_LABEL}</p><p className="intro-preference-note">{installSummary(install.platform)}</p><IntroductionInstall environment={install} /></> : <><p className="intro-preference-title">Install the app</p><p className="intro-preference-note">Show Tracker installs from a phone or tablet browser (Share or the browser menu, then Add to Home Screen) and from Chrome or Edge on a computer. It is already installed here, or this browser does not offer it. You can try again any time from Settings → Account.</p></>}
                 <PushActivation />
               </div>
             )}
