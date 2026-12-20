@@ -4,7 +4,7 @@ All notable changes to Show Tracker will be documented in this file.
 
 ---
 
-## [2.1.5] - Unreleased
+## [2.1.5] - 2026-12-20
 
 A performance release: fewer requests, less script and steadier pages. No migration, no new feature and no change to what anyone can see or do.
 
