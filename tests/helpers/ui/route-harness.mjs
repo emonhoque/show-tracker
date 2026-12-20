@@ -60,6 +60,15 @@ const stubs = {
     }`,
   'next/image': `import { createElement } from ${reactUrl}
     export default function Image({ src, alt, onError }) { return createElement('img', { src: String(src), alt, onError }) }`,
+  // next/dynamic: the loader runs when the component first renders, and `loading` shows until it resolves (as in the bundler).
+  'next/dynamic': `import { createElement, useEffect, useState } from ${reactUrl}
+    export default function dynamic(loader, options = {}) {
+      return function Dynamic(props) {
+        const [Loaded, setLoaded] = useState(null)
+        useEffect(() => { let live = true; loader().then((module) => { if (live) setLoaded(() => module.default ?? module) }); return () => { live = false } }, [])
+        return Loaded ? createElement(Loaded, props) : options.loading ? options.loading() : null
+      }
+    }`,
   '@/components/ui/toast': 'export const useToast = () => ({ showToast(toast) { (globalThis.routeStatesToasts ??= []).push(toast) } })',
   '@/components/PWAFeatures': 'export const PWAFeatures = () => null',
   '@/app/auth/actions': 'export const signOut = async () => {}',
