@@ -105,6 +105,7 @@ export function ArtistDetail({ artistId }: { artistId: string }) {
           actions={(
             <EntityActions
               label="Artist actions"
+              promote={false}
               primary={(isSpotifyArtistUrl(artist.spotify_url) || isAppleMusicArtistUrl(artist.apple_music_url) || isSoundCloudProfileUrl(artist.soundcloud_url)) && (
                 <>
                   {isSpotifyArtistUrl(artist.spotify_url) && (
