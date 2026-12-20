@@ -88,15 +88,14 @@ function MyShowsContent() {
     setLoading(true)
     setLoadError(false)
     try {
-      const [summaryRes, showsRes] = await Promise.all([
-        fetch(`/api/costs/summary?year=${selectedYear}`),
-        fetch(`/api/costs/shows?year=${selectedYear}`),
-      ])
+      // One request: the lists and the spending summary come from the same history read.
+      const showsRes = await fetch(`/api/costs/shows?year=${selectedYear}&include=summary`)
       // A failed load is an error, never an empty history.
-      if (!summaryRes.ok || !showsRes.ok) throw new Error('Could not load your shows')
+      if (!showsRes.ok) throw new Error('Could not load your shows')
 
-      setSummary(await summaryRes.json())
       const data = await showsRes.json()
+      if (!data.summary) throw new Error('Could not load your spending summary')
+      setSummary(data.summary)
       setUpcoming(data.upcoming || [])
       setPast(data.past || [])
       setFestivals(data.festivals || [])

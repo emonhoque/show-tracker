@@ -4,6 +4,7 @@ import { fetchRsvpMemberIdentities, rsvpDisplayName } from '@/lib/rsvp-display'
 import { hasShowStarted } from '@/lib/attendance'
 import { fetchMemberYear, requestedYear } from '@/lib/member-spending'
 import { withCurrentLineupArtists } from '@/lib/show-read'
+import { buildSpendingSummary } from '@/lib/spending-summary'
 import { idChunks, readAll } from '@/lib/statistics-read'
 import { type FestivalWithCosts, type MyShowStatus, type ShowCost, type ShowMemberRef, type ShowWithCosts } from '@/lib/costs'
 
@@ -16,7 +17,11 @@ export async function GET(request: NextRequest) {
 
     const now = new Date()
     // `year=all` is every show of the member's, whatever its date (the same rule as the spending summary, MAINT-14).
-    const param = new URL(request.url).searchParams.get('year')
+    const searchParams = new URL(request.url).searchParams
+    const param = searchParams.get('year')
+    // `include=summary` adds the spending summary to this answer, built from the same history (My Shows asks for both, so the
+    // member's RSVPs, expenses and shows are read once, not twice).
+    const withSummary = searchParams.get('include') === 'summary'
     const year = param === 'all' ? param : requestedYear(param, now)
     if (year === null) {
       return NextResponse.json({ error: 'Invalid year' }, { status: 400 })
@@ -42,9 +47,12 @@ export async function GET(request: NextRequest) {
       total_cents: festival.costs.reduce((sum, cost) => sum + cost.amount_minor, 0),
     }))
     // Show each linked artist's current artwork without rewriting any saved lineup (MAINT-18).
-    const shows = await withCurrentLineupArtists(supabase, data.shows)
+    const [shows, summary] = await Promise.all([
+      withCurrentLineupArtists(supabase, data.shows),
+      withSummary ? buildSpendingSummary(supabase, user.id, data, year, now) : Promise.resolve(undefined),
+    ])
     if (shows.length === 0) {
-      const empty = NextResponse.json({ upcoming: [], past: [], festivals })
+      const empty = NextResponse.json({ upcoming: [], past: [], festivals, ...(summary ? { summary } : {}) })
       empty.headers.set('Cache-Control', 'private, no-store')
       return empty
     }
@@ -120,7 +128,7 @@ export async function GET(request: NextRequest) {
     const upcoming = allShows.filter(s => !hasShowStarted(s.date_time, now))
     const past = allShows.filter(s => hasShowStarted(s.date_time, now)).reverse()
 
-    const response = NextResponse.json({ upcoming, past, festivals })
+    const response = NextResponse.json({ upcoming, past, festivals, ...(summary ? { summary } : {}) })
     response.headers.set('Cache-Control', 'private, no-store')
     return response
   } catch (error) {
