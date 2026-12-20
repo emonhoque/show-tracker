@@ -13,7 +13,8 @@ import { AdminLinks } from '@/components/settings/AdminLinks'
 import { CalendarSettings } from '@/components/settings/CalendarSettings'
 import { LegalSettingsLinks } from '@/components/settings/LegalSettingsLinks'
 import { useSettingsFocus, useSettingsSection, useUnsavedGuard } from '@/components/settings/navigation'
-import { SettingsLayout, SettingsPanel } from '@/components/settings/SettingsLayout'
+import { useSettingsSummaries } from '@/components/settings/useSettingsSummaries'
+import { SettingsLayout, SettingsPanel, settingsSidebarQuery } from '@/components/settings/SettingsLayout'
 import { Card } from '@/components/ui/card'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -22,7 +23,7 @@ import { NotificationSettings } from '@/components/notifications/NotificationSet
 import { OfflineSettings } from '@/components/offline/OfflineSettings'
 import { LaunchSettings } from '@/components/companion/LaunchSettings'
 import { AppInfoSettings } from '@/components/settings/AppInfoSettings'
-import { useIsClient } from '@/lib/hooks/browser-state'
+import { useIsClient, useMediaQuery } from '@/lib/hooks/browser-state'
 import { useOwnProfile } from '@/lib/hooks/use-own-profile'
 import { startSettingsDrafts } from '@/lib/settings-drafts-browser'
 import { defaultSettingsSection, isAdministrationSection, type SettingsSection } from '@/lib/settings-sections'
@@ -42,6 +43,8 @@ export default function SettingsWorkspace({ children }: { children?: ReactNode }
   const [communityUnsaved, setCommunityUnsaved] = useState(false)
   const { pending, leave, stay } = useUnsavedGuard(communityUnsaved)
   useSettingsFocus(section)
+  const sidebar = useMediaQuery(settingsSidebarQuery)
+  const summaries = useSettingsSummaries({ enabled: ready !== null && section === null && !sidebar, username: ready?.username, displayName: ready?.display_name })
   // FT-0263: drafts of another account or past their time are dropped when Settings opens, and a sign-out in another tab empties this tab's.
   const accountId = ready?.id
   useEffect(() => (accountId ? startSettingsDrafts(accountId) : undefined), [accountId])
@@ -130,7 +133,7 @@ export default function SettingsWorkspace({ children }: { children?: ReactNode }
   return (
     <ProfileShell title="Settings" mainClassName="settings-main">
       <SettingsLayout section={section} showAdministration={ready?.is_admin === true}
-        unsaved={communityUnsaved ? ['account'] : []} onNavigate={navigate}>
+        unsaved={communityUnsaved ? ['account'] : []} summaries={summaries} onNavigate={navigate}>
         {opened.map((id) => <div key={id} hidden={id !== shown}>{panel(id)}</div>)}
         {/* Keep the route slot rendered so Next can process leaf redirects and errors even for directory routes.
             Each administrative leaf authorizes its server content before this client workspace receives it. */}

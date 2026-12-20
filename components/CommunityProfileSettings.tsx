@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { AtSign, Pencil, TextQuote } from 'lucide-react'
+import { AtSign, ChevronRight, TextQuote } from 'lucide-react'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/input'
@@ -183,16 +183,16 @@ export function CommunityProfileSettings({ username: savedUsername, bio: savedBi
           </div>
         </form>
       ) : (
-        <div className="settings-item">
+        <button ref={usernameEdit} type="button" className="settings-item settings-item-action" aria-label="Edit username" onClick={() => {
+          setUsername(savedUsername ?? ''); setUsernameError(''); setStatus(''); setEditingUsername(true)
+        }}>
           <span className="settings-item-icon" aria-hidden="true"><AtSign /></span>
-          <div className="settings-item-text">
-            <p className="settings-item-label">Username</p>
-            <p className="settings-item-value" data-empty={savedUsername ? undefined : ''}>{savedUsername ? `@${savedUsername}` : 'No username added.'}</p>
-          </div>
-          <Button ref={usernameEdit} type="button" variant="ghost" aria-label="Edit username" onClick={() => {
-            setUsername(savedUsername ?? ''); setUsernameError(''); setStatus(''); setEditingUsername(true)
-          }}><Pencil aria-hidden="true" />Edit</Button>
-        </div>
+          <span className="settings-item-text">
+            <span className="settings-item-label">Username</span>
+            <span className="settings-item-value" data-empty={savedUsername ? undefined : ''}>{savedUsername ? `@${savedUsername}` : 'No username added.'}</span>
+          </span>
+          <ChevronRight className="settings-item-chevron" aria-hidden="true" />
+        </button>
       )}
       {editingBio ? (
         <form className="settings-editor" onSubmit={(event) => { event.preventDefault(); void saveBio() }}>
@@ -213,16 +213,16 @@ export function CommunityProfileSettings({ username: savedUsername, bio: savedBi
           </div>
         </form>
       ) : (
-        <div className="settings-item">
+        <button ref={bioEdit} type="button" className="settings-item settings-item-action" aria-label="Edit bio" onClick={() => {
+          setBio(savedBio ?? ''); setBioError(''); setStatus(''); setEditingBio(true)
+        }}>
           <span className="settings-item-icon" aria-hidden="true"><TextQuote /></span>
-          <div className="settings-item-text">
-            <p className="settings-item-label">Bio</p>
-            <p className="settings-item-value whitespace-pre-wrap" data-empty={savedBio ? undefined : ''}>{savedBio || 'No bio added.'}</p>
-          </div>
-          <Button ref={bioEdit} type="button" variant="ghost" aria-label="Edit bio" onClick={() => {
-            setBio(savedBio ?? ''); setBioError(''); setStatus(''); setEditingBio(true)
-          }}><Pencil aria-hidden="true" />Edit</Button>
-        </div>
+          <span className="settings-item-text">
+            <span className="settings-item-label">Bio</span>
+            <span className="settings-item-value whitespace-pre-wrap" data-empty={savedBio ? undefined : ''}>{savedBio || 'No bio added.'}</span>
+          </span>
+          <ChevronRight className="settings-item-chevron" aria-hidden="true" />
+        </button>
       )}
       </div>
       <p role="status" className={status ? 'settings-note' : 'sr-only'}>{status}</p>

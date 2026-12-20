@@ -29,12 +29,14 @@ const icons: Record<(typeof settingsSections)[number]['id'], LucideIcon> = {
  * 760px, and below that a directory whose rows open one category view with a way back. Only the Administration
  * control changes with the media query; the workspace and unsaved editors stay mounted through a resize.
  */
-export function SettingsLayout({ section, showAdministration, unsaved, onNavigate, children }: {
+export function SettingsLayout({ section, showAdministration, unsaved, summaries, onNavigate, children }: {
   /** The category in the URL, or null for the directory (the first category beside the sidebar). */
   section: SettingsSection | null
   showAdministration: boolean
   /** Categories holding input that has not been saved. */
   unsaved?: readonly SettingsSection[]
+  /** What is saved now, per category; a category without one keeps its fixed description. */
+  summaries?: Partial<Record<SettingsSection, string>>
   onNavigate: (section: SettingsSection | null) => void
   children: ReactNode
 }) {
@@ -72,7 +74,7 @@ export function SettingsLayout({ section, showAdministration, unsaved, onNavigat
                       <span className="settings-row-icon" aria-hidden="true"><Icon /></span>
                       <span className="settings-row-text">
                         <span className="settings-row-label">{label}</span>
-                        <span className="settings-row-desc">{summary}</span>
+                        <span className="settings-row-desc">{summaries?.[id] ?? summary}</span>
                       </span>
                       {unsaved?.includes(id) && <Badge variant="warning">Unsaved</Badge>}
                       <ChevronRight aria-hidden="true" className="settings-row-chevron" />
