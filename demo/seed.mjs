@@ -311,7 +311,8 @@ export function seedSql() {
   }
 
   // Guest attendance (FT-0315): a few Going members bring guests, through the member's own function like the app. Counts only.
-  const GUESTS = { jordan: [['u01', 1]], maya: [['u09', 2]], omar: [['u09', 1]], priya: [['u10', 3]] }
+  // Guests go on the festival days (months ahead), not on u01: a show a few days after REFERENCE_DAY is in the past once the calendar moves on, and guest counts are refused for a past show.
+  const GUESTS = { jordan: [['u09', 1]], maya: [['u09', 2]], omar: [['u09', 1]], priya: [['u10', 3]] }
   for (const [u, list] of Object.entries(GUESTS)) as(u, list.map(([key, count]) => `select public.set_my_guests(${S[key]}, ${count});`).join('\n'))
 
   // Followed artists (release radar) for most members.
