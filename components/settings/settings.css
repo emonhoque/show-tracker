@@ -56,6 +56,11 @@
   padding: 16px;
 }
 
+/* V2.1.6: a category is a page, not a card inside a page. Its own groups carry the borders; Administration keeps the card its full-bleed rows need. */
+.settings-card-flat { padding: 0; border: 0; background: transparent; box-shadow: none; border-radius: 0; backdrop-filter: none; }
+.settings-card-flat .settings-header-icon { display: none; }
+.settings-card-flat > .settings-header { padding-block: 4px 0; }
+
 .settings-header {
   display: flex;
   align-items: center;
@@ -465,6 +470,7 @@
   .settings-card {
     padding: 24px;
   }
+  .settings-card-flat { padding: 0; }
 
   .settings-rows {
     margin: 0 -24px -24px;

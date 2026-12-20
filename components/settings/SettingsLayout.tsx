@@ -137,7 +137,7 @@ export function SettingsPanel({ section, title, description, action, children }:
   const Icon = isAdministrationSection(section) ? administrationIcons[section] : icons[section]
   return (
     <section aria-labelledby={headingId}>
-      <Card className="settings-card">
+      <Card className={section === 'administration' ? 'settings-card' : 'settings-card settings-card-flat'}>
         <header className="settings-header">
           <span className="settings-header-icon" aria-hidden="true"><Icon /></span>
           <div className="settings-header-text">
