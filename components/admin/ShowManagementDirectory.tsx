@@ -273,7 +273,7 @@ function Directory() {
       {load.phase === 'error' && <ErrorState title="Could not load shows" description="Check your connection and try again." onRetry={() => { setLoad({ phase: 'loading' }); reload() }} />}
       {page && page.shows.length === 0 && (
         filtered
-          ? <EmptyState icon={CalendarDays} title="No shows match" description="Try a different search or filter." actionLabel="Clear search and filters" onAction={clearAll} />
+          ? <EmptyState plain icon={CalendarDays} title="No shows match" description="Try a different search or filter." actionLabel="Clear search and filters" onAction={clearAll} />
           : <EmptyState icon={CalendarDays} title="No shows yet" description="Shows appear here once they are added." actionLabel="Add show" onAction={openAddShow} />
       )}
       {page && page.shows.length > 0 && (

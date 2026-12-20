@@ -163,7 +163,7 @@ export function SearchPanel({ load = fetchGroups, onResultClick }: {
         ) : current && current.groups === null ? (
           <ErrorState title="Search didn’t work" description="Check your connection and try again." onRetry={() => setAttempt((value) => value + 1)} />
         ) : current?.groups?.length === 0 ? (
-          <EmptyState icon={SearchX} title="No matches" description="Try a different name or fewer words." />
+          <EmptyState plain icon={SearchX} title="No matches" description="Try a different name or fewer words." />
         ) : !shown ? (
           <p className="flex items-center gap-2 px-2 py-3 text-sm text-muted-foreground"><Spinner />Searching…</p>
         ) : (

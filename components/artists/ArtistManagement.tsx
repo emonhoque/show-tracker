@@ -213,7 +213,7 @@ function Directory() {
       {artists.length === 0 ? (
         <EmptyState icon={Music} title="No artists yet" description="Artists appear here once they are added to a show or tracked." actionLabel="Add artist" onAction={() => setAddOpen(true)} />
       ) : shown.length === 0 ? (
-        <EmptyState icon={Music} title="No artists match" description="Try a different search or filter." actionLabel={filtered ? 'Clear search and filters' : undefined} onAction={filtered ? clear : undefined} />
+        <EmptyState plain icon={Music} title="No artists match" description="Try a different search or filter." actionLabel={filtered ? 'Clear search and filters' : undefined} onAction={filtered ? clear : undefined} />
       ) : (
         <>
           <IdentityList className="admin-directory">

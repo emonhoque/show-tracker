@@ -121,7 +121,7 @@ export function RegistrationMembers({ list, page, pageSize }: {
           ) : searching && searchList?.error ? (
             <ErrorState title="Could not search members" description={searchList.error} onRetry={runSearchLoad} />
           ) : searching && matches?.length === 0 ? (
-            <EmptyState icon={Search} title="No matching members" description="Try a different name or role." />
+            <EmptyState plain icon={Search} title="No matching members" description="Try a different name or role." />
           ) : members?.length === 0 ? (
             <p className="text-sm text-muted-foreground">No members on this page.</p>
           ) : members && (

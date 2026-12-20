@@ -179,7 +179,7 @@ export function AppleMusicDirectory({ onChanged }: { onChanged: () => void }) {
         : load.phase === 'error' ? <ErrorState title="Could not load releases" description="Check your connection and try again." onRetry={() => { setLoad({ phase: 'loading' }); setAttempt(attempt + 1) }} />
         : load.data.counts.all === 0 ? <EmptyState icon={Disc3} title="No releases yet" description="Releases appear here once tracked artists release music on Spotify." />
         : load.data.releases.length === 0 ? (
-          <EmptyState icon={Disc3} title="No releases match" description="Try a different search or filter." actionLabel="Clear search and filter" onAction={clear} />
+          <EmptyState plain icon={Disc3} title="No releases match" description="Try a different search or filter." actionLabel="Clear search and filter" onAction={clear} />
         ) : (
           <>
             <p className="release-directory-count" role="status">

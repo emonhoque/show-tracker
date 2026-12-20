@@ -116,7 +116,7 @@ function Directory() {
       {groups.length === 0 ? (
         <EmptyState icon={Layers} title="No groups yet" description="Tours, festivals and other groups appear here once they are created." actionLabel="Add group" onAction={() => setCreating(true)} />
       ) : shown.length === 0 ? (
-        <EmptyState icon={Layers} title="No groups match" description="Try a different search or filter." actionLabel={filtered ? 'Clear search and filters' : undefined} onAction={filtered ? clear : undefined} />
+        <EmptyState plain icon={Layers} title="No groups match" description="Try a different search or filter." actionLabel={filtered ? 'Clear search and filters' : undefined} onAction={filtered ? clear : undefined} />
       ) : (
         <>
           <IdentityList className="admin-directory">
