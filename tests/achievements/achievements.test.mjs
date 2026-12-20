@@ -189,7 +189,7 @@ test('locked secrets stay confidential: no concept card, no row without its defi
 test('closestToEarning: started and unfinished only, most complete first, a track offers its next tier, never a locked secret', () => {
   const figures = {
     shows: 9, artists: 0, venues: 0, cities: 0, bestPair: 0, crew: 0, bestArtist: 4, merchItems: 0, signedItems: 0, merchArtists: 0,
-    year: { year: 2026, shows: 0, bestArtist: 0, headliners: 0, localShows: 0, bestVenue: 0, cities: 0, bestCity: 0, weekendShows: 0, months: 0, members: 0 },
+    year: { year: 2026, shows: 0, bestArtist: 0, headliners: 0, localShows: 0, bestVenue: 0, cities: 0, bestCity: 0, weekendShows: 0, months: 0, members: 0, monthRun: 0, dateRun: 0, weekShows: 0 },
   }
   const views = present.conceptViews(present.toAwards([row('first_show'), row('shows_5')]), figures)
   const next = present.closestToEarning(views, 3)
