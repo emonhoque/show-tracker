@@ -175,6 +175,8 @@ test('only the attendee lists and the member\'s own control touch the guest tabl
     'supabase/migrations/20261223100000_profile_pronouns.sql',
     // MIG-085 (performance pass) rewrites the USING of the guest table's recycled-show policy with the same expression as the other twelve tables.
     'supabase/migrations/20261226100000_recycled_show_check_once_per_query.sql',
+    // FT-0058 and FT-0097 (MIG-088, MIG-089): the creator self-delete and festival expense functions repeat the recycling and guest handling they share with the other show records.
+    'supabase/migrations/20261228100000_creator_show_self_delete.sql', 'supabase/migrations/20261228110000_festival_expenses.sql', 'tests/db/features/show-self-deletion-database.mjs',
   ])
   const hits = walk(appRoot)
     .filter((file) => /\.(ts|tsx|mjs|sql)$/.test(file) && !file.includes(`${sep}docs${sep}`))

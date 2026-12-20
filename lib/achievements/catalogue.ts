@@ -22,7 +22,10 @@ export type AchievementCategory =
 
 export type AchievementScope = 'lifetime' | 'year'
 
-/** What the Badges page shows while an achievement is locked: a lifetime count, this year's count, or nothing. */
+/**
+ * What the Badges page shows while an achievement is locked: a lifetime count, this year's count, or nothing. Only an
+ * achievement with a natural counter has one; a single event (Night Owl, Doubleheader, ...) is earned or not.
+ */
 export type ProgressKind = 'count' | 'year' | 'months' | 'none'
 
 export interface TrackTier {
@@ -185,11 +188,11 @@ const ACTIVE: Row[] = [
   { key: 'back_to_back_v2', lineage: 'back_to_back', name: 'Back to Back', description: 'Shows on consecutive nights.', requirement: 'Attend shows on two consecutive dates.',
     category: 'experiences', scope: 'year', progress: 'none' },
   { key: 'three_in_a_week_v2', lineage: 'three_in_a_week', name: 'Three-Peat', description: 'Three shows in one week.', requirement: 'Attend 3 shows within 7 consecutive dates.',
-    category: 'experiences', scope: 'year', progress: 'none' },
+    category: 'experiences', scope: 'year', progress: 'year' },
   { key: 'weekend_warrior', name: 'Weekend Warrior', description: 'Friday, Saturday and Sunday nights out.', requirement: 'Attend 5 shows on a Friday, Saturday or Sunday in one year.',
     category: 'experiences', scope: 'year', progress: 'year' },
   { key: 'monthly_streak_3', name: 'On a Roll', description: 'A show every month for three months straight.', requirement: 'Attend a show in each of three consecutive months.',
-    category: 'experiences', scope: 'year', progress: 'none', ruleVersion: 2 },
+    category: 'experiences', scope: 'year', progress: 'year', ruleVersion: 2 },
   { key: 'night_owl', name: 'Night Owl', description: 'A late start.', requirement: 'Attend a show starting at 10 PM or later.',
     category: 'experiences', scope: 'year', progress: 'none' },
   { key: 'early_bird_v2', lineage: 'early_bird', name: 'Early Bird', description: 'An early start.', requirement: 'Attend a show starting before 4 PM, outside a festival.',
@@ -197,7 +200,7 @@ const ACTIVE: Row[] = [
   { key: 'doubleheader', name: 'Doubleheader', description: 'Two shows in one day.', requirement: 'Attend two different shows on the same date.',
     category: 'experiences', scope: 'year', progress: 'none' },
   { key: 'marathon', name: 'Marathon', description: 'Three nights in a row.', requirement: 'Attend shows on three consecutive dates.',
-    category: 'experiences', scope: 'year', progress: 'none' },
+    category: 'experiences', scope: 'year', progress: 'year' },
   { key: 'twelve_months', name: 'Twelve Months', description: 'Every month of the year.', requirement: 'Attend a show in every month of one calendar year.',
     category: 'experiences', scope: 'year', progress: 'months' },
   { key: 'new_years_eve', name: "New Year's Eve", description: 'Seeing the year out with music.', requirement: 'Attend a show on December 31.',

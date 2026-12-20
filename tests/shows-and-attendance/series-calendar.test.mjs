@@ -306,7 +306,7 @@ test('show page route: signed-out, malformed and missing ids, and the member dat
   let select
   handleRequest = (url) => {
     // The RSVP read, its duplicate check (run alongside it since P9-27) and the guest counts (FT-0315) are not show queries.
-    if (url.pathname.endsWith('/rsvps') || url.pathname.endsWith('/rsvp_guests') || url.pathname.endsWith('/rpc/claimed_duplicate_rsvps')) return Response.json([], { headers: { 'Content-Range': '*/0' } })
+    if (url.pathname.endsWith('/rsvps') || url.pathname.endsWith('/rsvp_guests') || url.pathname.endsWith('/rpc/claimed_duplicate_rsvps') || url.pathname.endsWith('/rpc/my_show_self_delete_windows')) return Response.json([], { headers: { 'Content-Range': '*/0' } })
     select = read(url).get('select')
     assert.equal(read(url).get('id'), 'eq.' + SHOW)
     assert.equal(read(url).get('show_ticket_private.user_id'), 'eq.' + me, 'the private ticket embed is limited to the caller')
@@ -417,7 +417,8 @@ test('B-54: Add, Edit and Duplicate Show send the show and its lineup in one sav
   assert.equal(saves.length, 2)
   assert.deepEqual(saves.map((c) => c.url.endsWith('_checked')), [false, true], 'Add uses save_show; Edit uses the checked form so a stale tab cannot replace ticket or poster details (MAINT-17B)')
   assert.deepEqual(saves[1].sent.p_expected, {}, 'an edit that sends no ticket or poster keys expects nothing')
-  assert.equal(calls.length, 2, 'no separate show insert, update or lineup call')
+  // FT-0321: an edit also reads the show's venue to find the zone its typed time is read in; that read changes nothing.
+  assert.equal(calls.filter((c) => !/shows\?select=venue_id/.test(c.url)).length, 2, 'no separate show insert, update or lineup call')
   for (const save of saves) {
     assert.deepEqual(save.sent.p_lineup.map((e) => [e.name, e.position, e.artist_id]), [['Billed Act', 'Headliner', SERIES], ['Legacy Shape', 'Support', null]], 'billing, order and identity links travel with the show')
     assert.equal(Object.hasOwn(save.sent.p_show, 'show_artists'), false, 'the lineup never travels as a show field')
@@ -546,7 +547,7 @@ test('series page route: a missing series is 404; shows come back in date order 
     seen.push(url)
     if (url.pathname.endsWith('/show_series')) return Response.json([{ id: SERIES, name: 'Tour', description: null, artwork_url: null }])
     // The RSVP read, its duplicate check (run alongside it since P9-27) and the guest counts (FT-0315) are not show queries.
-    if (url.pathname.endsWith('/rsvps') || url.pathname.endsWith('/rsvp_guests') || url.pathname.endsWith('/rpc/claimed_duplicate_rsvps')) return Response.json([], { headers: { 'Content-Range': '*/0' } })
+    if (url.pathname.endsWith('/rsvps') || url.pathname.endsWith('/rsvp_guests') || url.pathname.endsWith('/rpc/claimed_duplicate_rsvps') || url.pathname.endsWith('/rpc/my_show_self_delete_windows')) return Response.json([], { headers: { 'Content-Range': '*/0' } })
     // MAINT-15 part B: every show of the group, in complete pages verified against the exact count.
     return Response.json([{ id: SHOW, title: 'T', date_time: '2030-01-01T00:00:00Z', rsvps: [], show_ticket_status: [], show_ticket_private: [], series: null }],
       { headers: { 'Content-Range': '0-0/1' } })
@@ -625,7 +626,7 @@ test('past shows route: the grouped view adds series dates apart from the page, 
   const queries = []
   handleRequest = (url) => {
     // The RSVP read, its duplicate check (run alongside it since P9-27) and the guest counts (FT-0315) are not show queries.
-    if (url.pathname.endsWith('/rsvps') || url.pathname.endsWith('/rsvp_guests') || url.pathname.endsWith('/rpc/claimed_duplicate_rsvps')) return Response.json([], { headers: { 'Content-Range': '*/0' } })
+    if (url.pathname.endsWith('/rsvps') || url.pathname.endsWith('/rsvp_guests') || url.pathname.endsWith('/rpc/claimed_duplicate_rsvps') || url.pathname.endsWith('/rpc/my_show_self_delete_windows')) return Response.json([], { headers: { 'Content-Range': '*/0' } })
     queries.push(url)
     if (read(url).get('series_id')?.startsWith('in.')) return Response.json([pageRow('extra1', SERIES), pageRow('extra2', SERIES)])
     return Response.json([pageRow('p1', SERIES), pageRow('p2', null)], { headers: { 'content-range': '0-1/45' } })
@@ -647,7 +648,7 @@ test('past shows route: the grouped view adds series dates apart from the page, 
   // Over the cap: no partial series card, the client is told to fall back.
   handleRequest = (url) => {
     // The RSVP read, its duplicate check (run alongside it since P9-27) and the guest counts (FT-0315) are not show queries.
-    if (url.pathname.endsWith('/rsvps') || url.pathname.endsWith('/rsvp_guests') || url.pathname.endsWith('/rpc/claimed_duplicate_rsvps')) return Response.json([], { headers: { 'Content-Range': '*/0' } })
+    if (url.pathname.endsWith('/rsvps') || url.pathname.endsWith('/rsvp_guests') || url.pathname.endsWith('/rpc/claimed_duplicate_rsvps') || url.pathname.endsWith('/rpc/my_show_self_delete_windows')) return Response.json([], { headers: { 'Content-Range': '*/0' } })
     return read(url).get('series_id')?.startsWith('in.')
       ? Response.json(Array.from({ length: 301 }, (_, i) => pageRow('e' + i, SERIES)))
       : Response.json([pageRow('p1', SERIES)], { headers: { 'content-range': '0-0/1' } })

@@ -3,8 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   ArrowLeft, ArrowRight, Bell, CalendarCheck, CalendarDays, ClipboardCheck, Compass, Disc3, House, Library, ListChecks,
-  MapPin, PlayCircle, Search, ShieldCheck, SquareArrowOutUpRight, Ticket, TicketCheck, Trophy, UserPlus, UserRound,
-  Users, Wallet, type LucideIcon,
+  MapPin, Search, TicketCheck, Ticket, Trophy, UserPlus, UserRound, Wallet, type LucideIcon,
 } from 'lucide-react'
 import { AppearancePicker } from '@/components/AppearancePicker'
 import { Button } from '@/components/ui/button'
@@ -12,6 +11,7 @@ import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, Dia
 import { InstallButton, InstallSteps, useInstallAction } from '@/components/install/InstallAction'
 import type { InstallEnvironment } from '@/lib/install/client'
 import { INSTALL_LABEL, installSummary } from '@/lib/install/copy'
+import { PrivacyChoices, PushActivation, ReminderTimingChoice } from '@/components/introduction/IntroductionPreferences'
 import '@/components/install/install.css'
 import './introduction.css'
 
@@ -30,13 +30,16 @@ import './introduction.css'
 
 type Point = { icon: LucideIcon; text: string }
 export type IntroductionStep = {
-  id: 'appearance' | 'welcome' | 'shows' | 'today' | 'discover' | 'music' | 'collection' | 'settings' | 'install'
+  id: 'appearance' | 'welcome' | 'shows' | 'today' | 'music' | 'collection' | 'finish'
   title: string
   description: string
   points: readonly Point[]
 }
 
-/** Every step, in order. The first is skipped for a member who has already chosen their look during setup. */
+/**
+ * Every step, in order (FT-0328, DEC-694): six, with the look first for a member who has not chosen it during setup. The third and
+ * fifth steps carry optional preference controls, the last one installation and push where they apply. Advanced choices stay in Settings.
+ */
 export const INTRODUCTION_STEPS: readonly IntroductionStep[] = [
   {
     id: 'appearance',
@@ -51,6 +54,7 @@ export const INTRODUCTION_STEPS: readonly IntroductionStep[] = [
     points: [
       { icon: House, text: 'Home brings together your next show, what’s coming up, recent badges, new music and anything waiting for you.' },
       { icon: Compass, text: 'Get around with Home, Shows, Music and Profile: along the top on a computer, along the bottom on phones and tablets.' },
+      { icon: Search, text: 'Search shows, artists, venues, groups and members with the search button, or press Ctrl+K (⌘K on a Mac).' },
     ],
   },
   {
@@ -66,69 +70,45 @@ export const INTRODUCTION_STEPS: readonly IntroductionStep[] = [
   },
   {
     id: 'today',
-    title: 'Show day and after',
-    description: 'Show Tracker keeps the details of a show close when it matters.',
+    title: 'Concert Day, Festival Mode and notifications',
+    description: 'Show Tracker keeps the details of a show close when it matters, and can remind you.',
     points: [
-      { icon: MapPin, text: 'On the day of a show you’re Going to, a tab for it appears in the navigation, with your ticket, who’s going, the schedule, a checklist and how to get there.' },
-      { icon: Bell, text: 'Notifications, in your account menu, keeps a history of the badges you earn. Settings lets you choose what it records.' },
+      { icon: MapPin, text: 'On the day of a show you’re Going to, a tab for it appears in the navigation, with your ticket, who’s going, the schedule, a checklist and how to get there. Festivals get a schedule you can plan from.' },
+      { icon: Bell, text: 'Notifications, in your account menu, keeps what happened: badges you earn, show changes and reminders. Settings lets you choose what it records.' },
       { icon: ClipboardCheck, text: 'After a show, an optional card on Home asks which sets you saw. Closing it changes nothing.' },
     ],
   },
   {
-    id: 'discover',
-    title: 'Discover and explore',
-    description: 'Everything in Show Tracker is connected, and easy to find.',
+    id: 'music',
+    title: 'Music, discovery and calendar',
+    description: 'Keep up with new releases, and find your way around the group’s shows.',
     points: [
-      { icon: Search, text: 'Search shows, artists, venues, groups and members with the search button, or press Ctrl+K (⌘K on a Mac).' },
+      { icon: Disc3, text: 'Music shows new releases from every artist the group tracks, and anyone can track an artist. A collaboration appears once and on every artist it credits.' },
       { icon: Library, text: 'Artists, venues and groups such as tours and festivals have their own pages with show history and statistics.' },
       { icon: CalendarDays, text: 'Switch Shows to Calendar to browse by month or week, with your Going and Maybe shows marked.' },
       { icon: UserRound, text: 'Open a member’s profile to see their shows, and how many you’ve been to together.' },
     ],
   },
   {
-    id: 'music',
-    title: 'Music',
-    description: 'Keep up with new releases from the artists the group follows.',
-    points: [
-      { icon: Disc3, text: 'Music shows new releases from every artist the group tracks, and anyone can track an artist.' },
-      { icon: Users, text: 'A collaboration appears once in the feed and on the page of every artist it credits.' },
-      { icon: SquareArrowOutUpRight, text: 'Open any credited artist without leaving Show Tracker.' },
-    ],
-  },
-  {
     id: 'collection',
-    title: 'Your collection and Recap',
-    description: 'Profile is where your own history lives, and Recap tells its story.',
+    title: 'Your collection, Recap and privacy',
+    description: 'Profile is where your own history lives, and Recap tells its story. You decide what others see.',
     points: [
       { icon: Ticket, text: 'My Shows lists the shows you’ve marked, upcoming and past.' },
       { icon: Wallet, text: 'Spending adds up what you’ve recorded, hidden until you choose to reveal it. Merch keeps a catalogue of what you’ve bought, with photos.' },
-      { icon: Trophy, text: 'Badges mark milestones in your live music history.' },
-      { icon: PlayCircle, text: 'Recap tells the story of a year or All time: play it as a story, see how the group’s year compares, and download artwork to share.' },
+      { icon: Trophy, text: 'Badges mark milestones in your live music history, and Recap tells the story of a year or All time.' },
     ],
   },
   {
-    id: 'settings',
-    title: 'Make it yours',
-    description: 'Your display name and username are required. Everything else is optional, and you decide what others see. Find it all in Settings, in your account menu.',
-    points: [
-      { icon: UserRound, text: 'Account: edit your name, and add a photo, a bio and pronouns in your own words. The photo, bio and pronouns are optional.' },
-      { icon: ShieldCheck, text: 'Privacy: choose whether your first name can appear on show artwork and Discord reminders, and whether expense amounts are hidden until you reveal them.' },
-      { icon: Bell, text: 'Notifications: choose which kinds of update appear in your Notification Center.' },
-      { icon: PlayCircle, text: 'Account also has Replay the tour, if you’d like to see this again.' },
-    ],
+    id: 'finish',
+    title: 'Install the app and finish',
+    description: 'You’re all set. Everything here, and more, is in Settings, in your account menu. Account also has Replay the tour.',
+    points: [],
   },
 ]
 
-/**
- * The optional last step (FC-054, DEC-503): offered only when installing can start here (see the gate), so it is never a
- * dead end. Its description follows the platform; Get started closes the introduction whether or not anything was installed.
- */
-export const INSTALL_STEP: IntroductionStep = { id: 'install', title: INSTALL_LABEL, description: '', points: [] }
-
-export const introductionSteps = (chooseAppearance: boolean, install = false): readonly IntroductionStep[] => {
-  const steps = chooseAppearance ? INTRODUCTION_STEPS : INTRODUCTION_STEPS.filter((step) => step.id !== 'appearance')
-  return install ? [...steps, INSTALL_STEP] : steps
-}
+export const introductionSteps = (chooseAppearance: boolean): readonly IntroductionStep[] =>
+  chooseAppearance ? INTRODUCTION_STEPS : INTRODUCTION_STEPS.filter((step) => step.id !== 'appearance')
 
 function IntroductionInstall({ environment }: { environment: InstallEnvironment }) {
   const [installedNow, setInstalledNow] = useState(false)
@@ -159,7 +139,7 @@ export function WelcomeIntroduction({ open, onClose, chooseAppearance = false, i
   /** A viewing again from Settings (FT-0308): focus returns to the control that opened it, not the page's main content. */
   replay?: boolean
 }) {
-  const steps = introductionSteps(chooseAppearance, install !== null)
+  const steps = introductionSteps(chooseAppearance)
   const last = steps.length - 1
   const [index, setIndex] = useState(() => Math.min(Math.max(initialStep, 0), last))
   const [announce, setAnnounce] = useState('')
@@ -170,10 +150,10 @@ export function WelcomeIntroduction({ open, onClose, chooseAppearance = false, i
   const position = `Step ${index + 1} of ${steps.length}`
   const installShown = useRef(false)
   useEffect(() => {
-    if (!open || step.id !== 'install' || installShown.current) return
+    if (!open || step.id !== 'finish' || install === null || installShown.current) return
     installShown.current = true
     onInstallStepShown?.()
-  }, [open, step.id, onInstallStepShown])
+  }, [open, step.id, install, onInstallStepShown])
 
   // After a step change: start the new step at its top, keep focus on a control that still exists (Back disappears on
   // the first step), and announce the step. The dialog's own name announces the first step when it opens.
@@ -230,7 +210,7 @@ export function WelcomeIntroduction({ open, onClose, chooseAppearance = false, i
             <div className="intro-copy">
               <DialogTitle className="intro-title">{step.title}</DialogTitle>
               <DialogDescription className="intro-description">
-                {step.id === 'install' && install ? installSummary(install.platform) : step.description}
+                {step.description}
               </DialogDescription>
             </div>
             {step.points.length > 0 && (
@@ -243,7 +223,14 @@ export function WelcomeIntroduction({ open, onClose, chooseAppearance = false, i
                 ))}
               </ul>
             )}
-            {step.id === 'install' && install && <IntroductionInstall environment={install} />}
+            {step.id === 'today' && <ReminderTimingChoice />}
+            {step.id === 'collection' && <PrivacyChoices />}
+            {step.id === 'finish' && (
+              <div className="intro-finish">
+                {install ? <><p className="intro-preference-title">{INSTALL_LABEL}</p><p className="intro-preference-note">{installSummary(install.platform)}</p><IntroductionInstall environment={install} /></> : <><p className="intro-preference-title">Install the app</p><p className="intro-preference-note">Show Tracker installs from a phone or tablet browser (Share or the browser menu, then Add to Home Screen) and from Chrome or Edge on a computer. It is already installed here, or this browser does not offer it. You can try again any time from Settings → Account.</p></>}
+                <PushActivation />
+              </div>
+            )}
             {step.id === 'appearance' && (
               <div className="intro-appearance">
                 <AppearancePicker variant="compact" headingId="intro-appearance-heading" />

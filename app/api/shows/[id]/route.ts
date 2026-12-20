@@ -4,12 +4,13 @@ import { z } from 'zod'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { getActiveMember } from '@/lib/active-member.server'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
-import { bostonToUTC } from '@/lib/time'
+import { showLocalToUTC } from '@/lib/time'
 import { showProviderSchema } from '@/lib/ticket-schemas'
 import { readShow } from '@/lib/show-read'
+import { SELF_DELETE_MESSAGES, isSelfDeleteRefusal } from '@/lib/show-self-delete'
 import { showSeriesIdSchema } from '@/lib/series-schemas'
 import { discordService, type ShowData } from '@/lib/discord'
-import { parseLineupRevision, parseShowLineup, resolveShowVenue, saveShow } from '@/lib/show-entities'
+import { parseLineupRevision, parseShowLineup, readVenueTimeZone, resolveShowVenue, saveShow } from '@/lib/show-entities'
 import {
   validateTitle,
   validateVenue,
@@ -66,7 +67,8 @@ export async function DELETE(
     if (!parsedId.success) return NextResponse.json({ error: 'Invalid show ID' }, { status: 400 })
     const id = parsedId.data
 
-    // Admin-only (DEC-014). FT-0304: a show is never destroyed here. It moves to the recycling bin, where its RSVPs, expenses,
+    // Administrators delete here as before (DEC-014); anyone else is handled by deleteOwnShow below (FT-0058).
+    // FT-0304: a show is never destroyed here. It moves to the recycling bin, where its RSVPs, expenses,
     // tickets, attendance and every other record stay intact and the show is hidden from members everywhere. An administrator
     // restores it, or deletes it for good from the bin with a typed confirmation. app_admins has no authenticated grant, so
     // this check runs against the admin client, after the session above; public.recycle_shows then checks admin status again
@@ -78,12 +80,7 @@ export async function DELETE(
       .eq('user_id', user.id)
       .maybeSingle()
 
-    if (!adminRow) {
-      return NextResponse.json(
-        { error: 'Only administrators can delete shows' },
-        { status: 403 }
-      )
-    }
+    if (!adminRow) return deleteOwnShow(supabase, id)
 
     const { data, error } = await supabase.rpc('recycle_shows', { p_ids: [id], p_note: null })
 
@@ -108,6 +105,27 @@ export async function DELETE(
       { status: 500 }
     )
   }
+}
+
+/**
+ * FT-0058: a member who is not an administrator deletes a show they added. The database decides everything in one transaction
+ * (public.delete_my_show: the caller is the creator, within 60 minutes, and no other member has a record on the show) and only
+ * moves the show to the recycling bin. The caller is the session's own identity; nothing about who they are comes from the request.
+ */
+async function deleteOwnShow(supabase: Awaited<ReturnType<typeof getActiveMember>>['supabase'], id: string) {
+  const { data, error } = await supabase.rpc('delete_my_show', { p_show_id: id })
+  if (error) {
+    if (error.code === '42501') return NextResponse.json({ error: SELF_DELETE_MESSAGES.not_creator }, { status: 403 })
+    console.error('Database error:', error.code ?? 'unexpected')
+    return NextResponse.json({ error: 'Could not delete show' }, { status: 500 })
+  }
+  const result = data as { status?: string; reason?: string } | null
+  if (result?.status === 'recycled') return NextResponse.json({ message: 'Show moved to the recycling bin', by: 'creator' })
+  if (result?.status === 'refused' && isSelfDeleteRefusal(result.reason)) {
+    return NextResponse.json({ error: SELF_DELETE_MESSAGES[result.reason], reason: result.reason }, { status: result.reason === 'not_found' ? 404 : 403 })
+  }
+  console.error('Database error: unexpected delete_my_show answer')
+  return NextResponse.json({ error: 'Could not delete show' }, { status: 500 })
 }
 
 export async function PUT(
@@ -199,8 +217,13 @@ export async function PUT(
       return NextResponse.json({ error: notesValidation.error }, { status: 400 })
     }
 
-    // Convert Boston local date and time to UTC
-    const utcDateTime = bostonToUTC(dateValidation.sanitizedValue!, timeValidation.sanitizedValue!)
+    // Read the typed date and clock in the zone of the show's venue (the one named by this request, else the one it already has) (FT-0321)
+    let zoneVenueId: string | null = venueLink.present ? venueLink.venueId : null
+    if (!venueLink.present) {
+      const { data: current } = await supabase.from('shows').select('venue_id').eq('id', id).maybeSingle()
+      zoneVenueId = current?.venue_id ?? null
+    }
+    const utcDateTime = showLocalToUTC(dateValidation.sanitizedValue!, timeValidation.sanitizedValue!, await readVenueTimeZone(supabase, zoneVenueId))
 
     // The details and (when the request includes it) the lineup are saved in one transaction (public.save_show, B-54):
     // a refused lineup leaves the show exactly as it was. venue_id and series_id change only when the request names them.

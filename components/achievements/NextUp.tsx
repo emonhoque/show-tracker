@@ -1,7 +1,7 @@
 'use client'
 
 import { AchievementMedal } from '@/components/achievements/AchievementMedal'
-import { ProgressBar } from '@/components/ui/progress'
+import { AchievementProgress } from '@/components/achievements/AchievementProgress'
 import type { NextUpItem } from '@/lib/achievements/present'
 
 /**
@@ -24,10 +24,7 @@ export function NextUp({ items, onOpen }: { items: readonly NextUpItem[]; onOpen
               <span className="ach-text">
                 <span className="ach-name">{item.name}</span>
                 {item.trackName && <span className="ach-meta">{item.trackName}</span>}
-                <span className="ach-progress">
-                  <ProgressBar value={item.progress.current} max={item.progress.threshold} size="sm" decorative />
-                  <span className="ach-progress-text">{item.progress.text}</span>
-                </span>
+                <AchievementProgress progress={item.progress} surface="nextUp" />
               </span>
             </button>
           </li>

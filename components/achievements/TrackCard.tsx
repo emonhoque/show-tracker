@@ -1,7 +1,7 @@
 'use client'
 
 import { AchievementMedal } from '@/components/achievements/AchievementMedal'
-import { ProgressBar } from '@/components/ui/progress'
+import { AchievementProgress } from '@/components/achievements/AchievementProgress'
 import type { ConceptView } from '@/lib/achievements/present'
 import { useMediaQuery } from '@/lib/hooks/browser-state'
 
@@ -30,12 +30,7 @@ export function TrackCard({ concept, isNew = false, onOpen }: { concept: Concept
           <AchievementMedal key={tier.key} artKey={tier.key} state={tier.award ? 'earned' : 'locked'} size={40} />
         ))}
       </span>
-      {concept.progress && (
-        <span className="ach-progress">
-          <ProgressBar value={concept.progress.current} max={concept.progress.threshold} size="sm" decorative />
-          <span className="ach-progress-text">Next tier: {concept.progress.text}</span>
-        </span>
-      )}
+      {concept.progress && <AchievementProgress progress={concept.progress} surface="card" prefix="Next tier: " />}
     </button>
   )
 }

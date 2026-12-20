@@ -6,7 +6,7 @@
 import { useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import {
-  CalendarDays, Check, Copy, Download, Flame, History, Hourglass, MapPin, Mic, Moon, Play, Repeat, Sparkles, Ticket,
+  CalendarDays, Check, Copy, Download, Equal, Flame, History, Hourglass, MapPin, Mic, Moon, Play, Repeat, Sparkles, Ticket,
   TrendingUp, User,
 } from 'lucide-react'
 import { formatInTimeZone } from 'date-fns-tz'
@@ -14,7 +14,7 @@ import { SHOW_TIME_ZONE } from '@/lib/show-calendar'
 import type { LifetimeRecap } from '@/lib/recap-stats'
 import { collectionTotals, profileEntries, type Award } from '@/lib/achievements/present'
 import { AchievementMedal } from '@/components/achievements/AchievementMedal'
-import { ordinal } from '@/components/recap/stories'
+import { describeEqualMonthRun, ordinal } from '@/components/recap/stories'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState } from '@/components/ui/state-panel'
@@ -93,6 +93,7 @@ function Highlights({ data }: { data: LifetimeRecap }) {
   const artistTies = me.artists.mostSeen ? me.artists.ranking.filter((a) => a.rank === 1 && a.key !== me.artists.mostSeen!.key).map(artistLabel) : []
   const venueTies = me.venues.topVenue ? me.venues.ranking.filter((v) => v.rank === 1 && v.key !== me.venues.topVenue!.key).map((v) => v.name) : []
   const lastRun = me.backToBack.runs.at(-1)
+  const steady = me.equalMonthRun ? describeEqualMonthRun(me.equalMonthRun, true) : null
   return (
     <section className="recap-block" aria-labelledby="recap-highlights">
       <SectionHead id="recap-highlights" title="Highlights" />
@@ -138,6 +139,11 @@ function Highlights({ data }: { data: LifetimeRecap }) {
           <Highlight icon={CalendarDays} label="Longest monthly streak"
             note={join(`${monthName(me.streak.from, true)} to ${monthName(me.streak.to, true)}`, me.streak.tiedWith ? `Tied with ${plural(me.streak.tiedWith, 'other run')}` : '')}>
             {plural(me.streak.months, 'month')}
+          </Highlight>
+        )}
+        {steady && (
+          <Highlight icon={Equal} label="Steady months" note={join(steady.range, steady.length, steady.others)}>
+            {steady.figure}
           </Highlight>
         )}
         {me.longestGap && (

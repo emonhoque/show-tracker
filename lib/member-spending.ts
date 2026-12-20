@@ -1,7 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { showYear, showYearBounds } from '@/lib/show-calendar'
 import { idChunks, readAll, logStatisticsError } from '@/lib/statistics-read'
-import type { ShowCost } from '@/lib/costs'
+import type { FestivalCost, ShowCost } from '@/lib/costs'
+import { festivalsInPeriod, groupFestivalCosts, type FestivalGroup } from '@/lib/festival-costs'
 
 /**
  * Reads behind My Shows and the spending summary (B-43, B-44). Everything is the signed-in member's own,
@@ -14,6 +15,10 @@ import type { ShowCost } from '@/lib/costs'
  * it. `statusByShow` still carries every RSVP status so a listed show with expenses is labelled correctly.
  * Annual attribution is by the show's date (no transaction dates). All time (MAINT-14) is every such show whatever
  * its date, later years included.
+ *
+ * Festival-wide expenses (FT-0097) are read here too, once each, as `festivals`: the member's festival expenses grouped by festival, for
+ * the festivals whose first day is in the period (lib/festival-costs.ts). They are never merged into `costs`, which stays the day
+ * expenses, and they never put a show in the list.
  */
 
 export interface MemberShowRow {
@@ -28,7 +33,7 @@ export interface MemberShowRow {
 }
 
 export type MemberYear =
-  | { ok: true; shows: MemberShowRow[]; statusByShow: Map<string, string>; costs: ShowCost[] }
+  | { ok: true; shows: MemberShowRow[]; statusByShow: Map<string, string>; costs: ShowCost[]; festivals: FestivalGroup[] }
   | { ok: false; message: string }
 
 /**
@@ -42,15 +47,17 @@ export function requestedYear(param: string | null, now: Date): number | null {
 
 export async function fetchMemberYear(db: SupabaseClient, userId: string, year: number | 'all'): Promise<MemberYear> {
   try {
-    const [rsvps, costs] = await Promise.all([
+    const [rsvps, costs, festivalCosts] = await Promise.all([
       readAll<{ show_id: string; status: string }>((from, to) => db.from('rsvps').select('show_id, status', { count: 'exact' }).eq('user_id', userId).order('show_id').range(from, to), (row) => row.show_id),
       readAll<ShowCost>((from, to) => db.from('show_costs').select('*', { count: 'exact' }).eq('user_id', userId).order('id').range(from, to), (row) => row.id),
+      readAll<FestivalCost>((from, to) => db.from('festival_costs').select('*', { count: 'exact' }).eq('user_id', userId).order('id').range(from, to), (row) => row.id),
     ])
+    const festivals = festivalsInPeriod(await readFestivals(db, festivalCosts), year)
     const statusByShow = new Map<string, string>(rsvps.map((r) => [r.show_id, r.status]))
     const allCosts = costs
     const goingIds = [...statusByShow].filter(([, status]) => status === 'going').map(([showId]) => showId)
     const showIds = [...new Set([...goingIds, ...allCosts.map((c) => c.show_id)])]
-    if (showIds.length === 0) return { ok: true, shows: [], statusByShow, costs: [] }
+    if (showIds.length === 0) return { ok: true, shows: [], statusByShow, costs: [], festivals }
 
     const bounds = year === 'all' ? null : showYearBounds(year)
     const rows: MemberShowRow[] = []
@@ -63,9 +70,28 @@ export async function fetchMemberYear(db: SupabaseClient, userId: string, year: 
     }
     rows.sort((a, b) => Date.parse(a.date_time) - Date.parse(b.date_time) || a.id.localeCompare(b.id))
     const inYear = new Set(rows.map((s) => s.id))
-    return { ok: true, shows: rows, statusByShow, costs: allCosts.filter((c) => inYear.has(c.show_id)) }
+    return { ok: true, shows: rows, statusByShow, costs: allCosts.filter((c) => inYear.has(c.show_id)), festivals }
   } catch (error) {
     logStatisticsError('spending history', error)
     return { ok: false, message: 'Could not load complete spending history' }
   }
+}
+
+/** The member's festival-wide expenses with their festivals and every live day of each (the festival's year is its first day's). */
+async function readFestivals(db: SupabaseClient, costs: FestivalCost[]): Promise<FestivalGroup[]> {
+  if (costs.length === 0) return []
+  const seriesIds = [...new Set(costs.map((cost) => cost.series_id))]
+  const series = new Map<string, { id: string; slug: string | null; name: string }>()
+  const days = new Map<string, Array<{ id: string; date_time: string }>>()
+  for (const ids of idChunks(seriesIds)) {
+    for (const row of await readAll<{ id: string; slug: string | null; name: string }>((from, to) => db.from('show_series').select('id, slug, name', { count: 'exact' }).in('id', ids).order('id').range(from, to), (row) => row.id)) {
+      series.set(row.id, row)
+    }
+    for (const row of await readAll<{ id: string; series_id: string; date_time: string }>((from, to) => db.from('shows').select('id, series_id, date_time', { count: 'exact' }).in('series_id', ids).is('recycled_at', null).order('id').range(from, to), (row) => row.id)) {
+      const list = days.get(row.series_id)
+      if (list) list.push({ id: row.id, date_time: row.date_time })
+      else days.set(row.series_id, [{ id: row.id, date_time: row.date_time }])
+    }
+  }
+  return groupFestivalCosts(costs, series, days)
 }

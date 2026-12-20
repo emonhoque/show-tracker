@@ -12,8 +12,9 @@ import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, Dia
 import { Field } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import {
-  appleFailureMessage, appleSearchClient, isAppleMusicArtistUrl, parseAppleMusicProfileUrl, type AppleMusicCandidate, type AppleSearchFailure,
+  appleFailureMessage, appleSearchClient, isAppleMusicArtistUrl, type AppleMusicCandidate, type AppleSearchFailure,
 } from '@/lib/apple-music'
+import { parseAppleMusicArtistInput } from '@/lib/artist-link-input'
 import { artistPath, type ArtistIdentity } from '@/lib/entities'
 import './apple-music-picker.css'
 
@@ -21,7 +22,8 @@ import './apple-music-picker.css'
 // route checks on the server and the database checks again; this dialog is offered to administrators). It is its own dialog,
 // like the Spotify one, so an Apple Music write never mixes with unsaved edits of the name or note. Linking keeps the
 // artist, its shows and every record that refers to it; it never renames the artist, never changes Spotify or artwork and
-// never starts release tracking. Apple Music here is a profile link only.
+// never starts release tracking. Apple Music here is a profile link only. The profile is chosen by searching Apple Music, or by
+// pasting its link or artist number: the matched artist is shown for confirmation before anything is saved.
 
 type Search =
   | { status: 'idle' }
@@ -56,7 +58,9 @@ function ArtistAppleMusicForm({ open, onOpenChange, artist, onDone }: Parameters
   const [confirmUnlink, setConfirmUnlink] = useState(false)
   const started = useRef(false)
 
-  const pasted = useMemo(() => (url.trim() ? parseAppleMusicProfileUrl(url) : null), [url])
+  const pasted = useMemo(() => (url.trim() ? parseAppleMusicArtistInput(url) : null), [url])
+  const [checking, setChecking] = useState(false)
+  const [previewed, setPreviewed] = useState<AppleMusicCandidate | null>(null)
   // A rate limit says how long to wait: count it down, and keep Search disabled until then.
   const secondsLeft = search.status === 'failed' ? search.seconds : 0
   const waiting = search.status === 'failed' && search.seconds > 0
@@ -84,8 +88,33 @@ function ArtistAppleMusicForm({ open, onOpenChange, artist, onDone }: Parameters
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per opening
   }, [])
 
-  const heldElsewhere = selected?.show_tracker && selected.show_tracker.id !== artist.id ? selected.show_tracker : null
-  const alreadyThis = (mode === 'search' ? selected?.id : pasted?.ok ? pasted.id : null) === artist.apple_music_artist_id && linked
+  const chosen = mode === 'search' ? selected : previewed
+  const heldElsewhere = chosen?.show_tracker && chosen.show_tracker.id !== artist.id ? chosen.show_tracker : null
+  const alreadyThis = chosen?.id === artist.apple_music_artist_id && linked
+
+  // Asks the server who the pasted link or number names. Nothing is saved; the match is shown for confirmation.
+  const check = async () => {
+    if (!pasted?.ok) return
+    setChecking(true)
+    setError('')
+    setHolder(null)
+    setPreviewed(null)
+    try {
+      const response = await fetch(`/api/artists/${artist.id}/apple-music/preview`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ input: url }),
+      })
+      const data = await response.json().catch(() => ({})) as { preview?: AppleMusicCandidate; error?: string; retry_after?: number }
+      if (!response.ok || !data.preview) {
+        setError(response.status === 429 ? appleFailureMessage('rate-limited', data.retry_after ?? 0) : data.error || 'Could not check that Apple Music profile.')
+        return
+      }
+      setPreviewed(data.preview)
+    } catch {
+      setError('Could not reach Show Tracker. Check your connection and try again.')
+    } finally {
+      setChecking(false)
+    }
+  }
 
   const submit = async (body: Record<string, unknown>) => {
     setBusy(true)
@@ -116,10 +145,10 @@ function ArtistAppleMusicForm({ open, onOpenChange, artist, onDone }: Parameters
     }
   }
 
-  const canLink = mode === 'search' ? Boolean(selected) && !heldElsewhere && !alreadyThis : Boolean(pasted?.ok) && !alreadyThis
+  const canLink = Boolean(chosen) && !checking && !heldElsewhere && !alreadyThis
   const link = () => {
     if (mode === 'search' && selected) void submit({ apple_music_id: selected.id })
-    else if (mode === 'url' && pasted?.ok) void submit({ url })
+    else if (mode === 'url' && previewed && pasted?.ok && pasted.id === previewed.id) void submit({ url })
   }
 
   const status = search.status === 'loading' ? 'Searching Apple Music…'
@@ -159,8 +188,8 @@ function ArtistAppleMusicForm({ open, onOpenChange, artist, onDone }: Parameters
           {choosing && (
             <div className="apple-picker">
               <div className="apple-actions" role="group" aria-label="How to choose the profile">
-                <Button type="button" variant="outline" aria-pressed={mode === 'search'} onClick={() => { setMode('search'); setError('') }}>Search Apple Music</Button>
-                <Button type="button" variant="outline" aria-pressed={mode === 'url'} onClick={() => { setMode('url'); setError('') }}>Paste a link</Button>
+                <Button type="button" variant="outline" aria-pressed={mode === 'search'} onClick={() => { setMode('search'); setError(''); setHolder(null) }}>Search Apple Music</Button>
+                <Button type="button" variant="outline" aria-pressed={mode === 'url'} onClick={() => { setMode('url'); setError(''); setHolder(null) }}>Paste a link or number</Button>
               </div>
               {mode === 'search' ? (
                 <>
@@ -187,13 +216,27 @@ function ArtistAppleMusicForm({ open, onOpenChange, artist, onDone }: Parameters
                 </>
               ) : (
                 <>
-                  <Field label="Apple Music artist link" description="For example https://music.apple.com/us/artist/artist-name/123456789. Any country works. The link itself is not opened by Show Tracker: only its artist number is checked with Apple.">
-                    <Input value={url} maxLength={500} inputMode="url" autoComplete="off" spellCheck={false} placeholder="https://music.apple.com/us/artist/…"
-                      aria-invalid={pasted ? !pasted.ok : undefined} onChange={(event) => { setUrl(event.target.value); setError('') }}
-                      onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); if (canLink && !busy) link() } }} />
-                  </Field>
-                  {pasted && !pasted.ok && <p className="apple-picker-status" role="status">{pasted.error}</p>}
-                  {pasted?.ok && !alreadyThis && <p className="apple-picker-status" role="status">Artist number {pasted.id} (country {pasted.storefront.toUpperCase()}). It is checked with Apple Music when you link.</p>}
+                  <div className="apple-picker-form">
+                    <Field label="Apple Music artist link or number" description="For example https://music.apple.com/us/artist/artist-name/123456789, or just 123456789. Any country works. The link itself is not opened by Show Tracker: only its artist number is checked with Apple.">
+                      <Input value={url} maxLength={500} inputMode="url" autoComplete="off" spellCheck={false} placeholder="https://music.apple.com/us/artist/…"
+                        aria-invalid={pasted ? !pasted.ok : undefined} onChange={(event) => { setUrl(event.target.value); setPreviewed(null); setError(''); setHolder(null) }}
+                        onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); if (pasted?.ok && !checking) void check() } }} />
+                    </Field>
+                    <Button type="button" variant="outline" loading={checking} onClick={() => void check()} disabled={!pasted?.ok}>Check</Button>
+                  </div>
+                  <p className="apple-picker-status" role="status">
+                    {pasted && !pasted.ok ? pasted.error
+                      : checking ? 'Checking Apple Music…'
+                      : previewed ? 'This is the artist Apple Music returned for that link. Check it is the right one, then confirm.'
+                      : pasted?.ok ? `Artist number ${pasted.id} (country ${pasted.storefront.toUpperCase()}). Choose Check to see which artist that is.` : ''}
+                  </p>
+                  {previewed && (
+                    <AppleCandidateList name={artist.artist_name} candidates={[previewed]} value={previewed.id} groupName={`apple-paste-${generated}`}
+                      legend="The Apple Music artist your link names" ownerId={artist.id} onChange={() => undefined} />
+                  )}
+                  {previewed && previewed.name.trim().toLowerCase() !== artist.artist_name.trim().toLowerCase() && (
+                    <p className="apple-picker-note">Apple Music spells this “{previewed.name}”. The name here stays “{artist.artist_name}”.</p>
+                  )}
                   {alreadyThis && <p className="apple-picker-note">This artist is already linked to that profile.</p>}
                 </>
               )}
@@ -214,7 +257,7 @@ function ArtistAppleMusicForm({ open, onOpenChange, artist, onDone }: Parameters
     </Dialog>
       <ConfirmDialog open={confirmUnlink} onOpenChange={setConfirmUnlink}
         title={`Remove the Apple Music link for ${artist.artist_name}?`}
-        description="Only the Apple Music profile link is removed. The artist, its Spotify profile, artwork, shows and release tracking are kept."
+        description="Only the Apple Music profile link is removed. The artist, its Spotify profile, artwork, shows, lineups, attendance, release tracking and the releases already stored (with any Apple Music release links they hold) are kept. You can link an Apple Music profile again at any time."
         confirmLabel="Remove link" loadingLabel="Removing…" loading={busy} error={error}
         onConfirm={() => void submit({ unlink: true })} />
     </>

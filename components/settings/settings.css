@@ -211,6 +211,15 @@
   .settings-identity-actions { grid-column: auto; justify-content: flex-end; }
 }
 
+/* Restored unsaved text (FT-0263): one calm line with its Discard button; on the identity band it takes a row of its own. */
+.settings-draft-notice-body { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.settings-draft-notice-body p { min-width: 0; overflow-wrap: anywhere; }
+.settings-draft-notice-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.settings-identity-actions .settings-draft-notice { flex: 1 1 100%; }
+@media (min-width: 560px) {
+  .settings-identity:has(.settings-draft-notice) .settings-identity-actions { grid-column: 1 / -1; justify-content: flex-start; }
+}
+
 .settings-account-group { display: grid; gap: 12px; min-width: 0; }
 
 .settings-editor {

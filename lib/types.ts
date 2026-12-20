@@ -1,4 +1,5 @@
 import type { MyTicket, TicketStatus } from '@/lib/tickets'
+import type { ShowSelfDelete } from '@/lib/show-self-delete'
 
 export interface ShowArtist {
   artist: string
@@ -62,6 +63,8 @@ export interface Show {
   venue_id?: string | null
   /** The venue identity's readable address (MAINT-15), added by the show reads. */
   venue_slug?: string | null
+  /** The venue's IANA time zone when an administrator has set one (FT-0321); absent or null means the show zone. */
+  venue_time_zone?: string | null
   /** The series' shared information, embedded by the list and show reads. */
   series?: SeriesRef | null
   created_at: string
@@ -72,6 +75,8 @@ export interface Show {
   myTicket?: MyTicket
   /** The member's own guest count for this show (FT-0315); absent or 0 for none. */
   myGuests?: number
+  /** Present only for a show the session member added and may still delete themselves (FT-0058); see lib/show-self-delete.ts. */
+  selfDelete?: ShowSelfDelete
 }
 
 export interface RSVP {

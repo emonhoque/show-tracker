@@ -611,8 +611,51 @@ test('deleting a show moves it to the recycling bin through recycle_shows, for a
   answer = 'error'
   assert.equal((await del()).status, 500)
   const count = calls.length
-  admin = false
-  assert.equal((await del()).status, 403, 'a member is refused before any call')
+  assert.equal((await del('not-a-uuid')).status, 400)
+  assert.equal(calls.length, count)
+  globalThis.routeTestAdminClient = undefined
+})
+
+// FT-0058: a member who is not an administrator deletes through delete_my_show, which decides everything in the database; the route
+// never calls recycle_shows or deletes a row for them, and no refusal says what another member added or who they are.
+test('a member deletes a show they added through delete_my_show; every refusal is the database answer and names no one', async (t) => {
+  t.mock.method(console, 'error', () => {})
+  const calls = []
+  let answer = { status: 'recycled' }
+  globalThis.routeTestAdminClient = { from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null }) }) }) }) }
+  handleRequest = (url, init) => {
+    assert.equal(url.pathname, '/rest/v1/rpc/delete_my_show', 'a member never reaches recycle_shows or a table delete')
+    calls.push(JSON.parse(init.body))
+    if (answer === 'error') return Response.json({ code: 'XX000', message: 'Failed' }, { status: 500 })
+    if (answer === 'denied') return Response.json({ code: '42501', message: 'Sign in to delete a show.' }, { status: 403 })
+    return Response.json(answer)
+  }
+  const del = (id = show) => showDetail.DELETE(request('DELETE'), { params: Promise.resolve({ id }) })
+  const response = await del()
+  assert.equal(response.status, 200)
+  assert.deepEqual(await response.json(), { message: 'Show moved to the recycling bin', by: 'creator' })
+  assert.deepEqual(calls, [{ p_show_id: show }], 'only the show id is sent: who is asking comes from the session')
+
+  for (const [reason, status, pattern] of [['too_old', 403, /60 minutes/], ['others_have_data', 403, /Other members have added/], ['not_creator', 403, /Only administrators/], ['not_found', 404, /not found/]]) {
+    answer = { status: 'refused', reason }
+    const refused = await del()
+    const body = await refused.json()
+    assert.equal(refused.status, status, reason)
+    assert.match(body.error, pattern)
+    assert.equal(body.reason, reason)
+    assert.doesNotMatch(body.error, /expense|ticket|RSVP|attendance/i, 'the answer never says what another member added')
+  }
+  answer = { status: 'refused', reason: 'something_new' }
+  assert.equal((await del()).status, 500, 'an answer the route does not know is never treated as success')
+  answer = { status: 'weird' }
+  assert.equal((await del()).status, 500)
+  answer = 'denied'
+  assert.equal((await del()).status, 403)
+  answer = 'error'
+  const failed = await del()
+  assert.equal(failed.status, 500)
+  assert.doesNotMatch(JSON.stringify(await failed.json()), /Failed/)
+  const count = calls.length
   assert.equal((await del('not-a-uuid')).status, 400)
   assert.equal(calls.length, count)
   globalThis.routeTestAdminClient = undefined
@@ -1818,6 +1861,8 @@ test('costs summary keeps its response contract, including spend_by_category emo
       return result([{ id: show, title: 'Fixture show', date_time: '2026-06-01T00:00:00Z', show_artists: [] }])
     }
     if (url.pathname === '/rest/v1/show_lineup' || url.pathname === '/rest/v1/rpc/attendance_overrides') return result([])
+    // No festival is involved here: its tables answer empty.
+    if (url.pathname === '/rest/v1/show_series' || url.pathname === '/rest/v1/festival_costs') return result([])
     assert.equal(url.pathname, '/rest/v1/show_costs')
     return result([
       { id: 'ticket-cost', show_id: show, category: 'ticket', amount_minor: 5000 },
@@ -1828,7 +1873,7 @@ test('costs summary keeps its response contract, including spend_by_category emo
   assert.equal(response.status, 200)
   const summary = await response.json()
   assert.deepEqual(Object.keys(summary).sort(), [
-    'attended_shows_with_costs', 'attended_spend', 'average_per_show', 'cheapest_show', 'cost_per_artist',
+    'attended_shows_with_costs', 'attended_spend', 'average_per_show', 'cheapest_show', 'cost_per_artist', 'festival_spend',
     'most_expensive_show', 'spend_by_category', 'total_attended_shows', 'total_shows_with_costs', 'total_spend', 'year',
   ])
   // The application UI renders icons, not this field, but API consumers still receive it.

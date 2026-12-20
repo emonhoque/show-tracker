@@ -235,7 +235,10 @@ export interface TierView {
   threshold: number
   requirement: string
   award: Award | null
-  /** Only for the next unearned tier. */
+  /**
+   * The member's count against this tier, for every unearned tier (the detail lists each threshold with the count). The
+   * first of them is the next tier: the one the card and Next up show.
+   */
   progress: ProgressView | null
 }
 
@@ -278,6 +281,10 @@ const STANDALONE_FIGURES: Record<string, { figure: Figure; threshold: number; un
   weekend_warrior: { figure: (f) => f.year.weekendShows, threshold: 5, unit: 'weekend shows this year' },
   twelve_months: { figure: (f) => f.year.months, threshold: 12, unit: 'months this year' },
   social_butterfly: { figure: (f) => f.year.members, threshold: 6, unit: 'members this year' },
+  // Streaks count the best run that ends this year (it may begin in December): the figure the rules award on.
+  monthly_streak_3: { figure: (f) => f.year.monthRun, threshold: 3, unit: 'months in a row this year' },
+  marathon: { figure: (f) => f.year.dateRun, threshold: 3, unit: 'nights in a row this year' },
+  three_in_a_week_v2: { figure: (f) => f.year.weekShows, threshold: 3, unit: 'shows within a week this year' },
 }
 
 const progressKind = (key: string): ProgressKind => DEFINITIONS[key]?.progress ?? 'none'
@@ -289,17 +296,13 @@ export function conceptViews(awards: readonly Award[], figures: ProgressFigures 
     const held = regular.filter((award) => award.concept === concept.id).sort(newestFirst)
     if (concept.kind === 'track') {
       const track = concept.track!
-      let nextSeen = false
       const tiers = track.keys.map((key): TierView => {
         const definition = DEFINITIONS[key]
         const award = held.find((a) => a.key === key) ?? null
         let progress: ProgressView | null = null
-        if (!award && !nextSeen) {
-          nextSeen = true
-          if (figures) {
-            const current = TRACK_FIGURES[track.id](figures)
-            progress = { current, threshold: definition.tier!.threshold, text: progressText(current, definition.tier!.threshold, track.unit) }
-          }
+        if (!award && figures) {
+          const current = TRACK_FIGURES[track.id](figures)
+          progress = { current, threshold: definition.tier!.threshold, text: progressText(current, definition.tier!.threshold, track.unit) }
         }
         return { key, name: definition.name, threshold: definition.tier!.threshold, requirement: definition.requirement, award, progress }
       })

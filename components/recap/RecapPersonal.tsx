@@ -7,17 +7,17 @@
 import { useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import {
-  CalendarDays, CalendarRange, Check, Copy, Download, Flame, Hourglass, MapPin, Mic, Moon, Music, Play,
-  RefreshCw, Repeat, ShoppingBag, Sparkles, Ticket, User, Wallet, type LucideIcon,
+  CalendarDays, CalendarRange, Check, Copy, Download, Equal, Flame, Hourglass, MapPin, Mic, Moon, Music, Play,
+  RefreshCw, Repeat, ShoppingBag, Sparkles, Tent, Ticket, User, Wallet, type LucideIcon,
 } from 'lucide-react'
 import { formatInTimeZone } from 'date-fns-tz'
-import { formatMinorUnits, type CostsSummary } from '@/lib/costs'
+import { formatMinorUnits, hasRecordedSpending, type CostsSummary } from '@/lib/costs'
 import { SHOW_TIME_ZONE } from '@/lib/show-calendar'
 import { MONTH_NAMES, type ArtistStat, type RecapData, type RecapPeriod } from '@/lib/recap-stats'
 import { AchievementMedal } from '@/components/achievements/AchievementMedal'
 import { CostCategoryIcon } from '@/components/CategoryIcon'
 import { PrivacyToggle, PrivateBarFill, PrivateValue } from '@/components/FinancialPrivacy'
-import { ordinal } from '@/components/recap/stories'
+import { describeEqualMonthRun, ordinal } from '@/components/recap/stories'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState } from '@/components/ui/state-panel'
@@ -145,6 +145,7 @@ function PersonalHighlights({ data }: { data: RecapData }) {
   const monthTies = me.busiestMonth
     ? me.monthlyCounts.flatMap((count, index) => (count === me.busiestMonth!.count && index !== me.busiestMonth!.monthIndex ? [MONTH_NAMES[index]] : []))
     : []
+  const steady = me.equalMonthRun ? describeEqualMonthRun(me.equalMonthRun) : null
   const join = (...parts: string[]) => parts.filter(Boolean).join(' · ')
   return (
     <section className="recap-block" aria-labelledby="recap-highlights">
@@ -171,6 +172,11 @@ function PersonalHighlights({ data }: { data: RecapData }) {
         {me.busiestMonth && (
           <Highlight icon={Flame} label="Busiest month" note={join(show(me.busiestMonth.count), tieNote(monthTies))}>
             {me.busiestMonth.month}
+          </Highlight>
+        )}
+        {steady && (
+          <Highlight icon={Equal} label="Steady months" note={join(steady.range, steady.length, steady.others)}>
+            {steady.figure}
           </Highlight>
         )}
         {me.mostCommonDay && (
@@ -207,7 +213,7 @@ export function InlineError({ what, onRetry }: { what: string; onRetry: () => vo
 
 /** The member's own spending for the period, from the owner-only costs summary, concealed until revealed. */
 export function SpendingPanel({ year, load, onRetry }: { year: RecapPeriod; load: Load<CostsSummary>; onRetry: () => void }) {
-  const ready = load.state === 'ready' && load.data.total_shows_with_costs > 0
+  const ready = load.state === 'ready' && hasRecordedSpending(load.data)
   return (
     <section className="recap-panel" aria-labelledby="recap-spending">
       <div className="recap-panel-head">
@@ -219,7 +225,7 @@ export function SpendingPanel({ year, load, onRetry }: { year: RecapPeriod; load
       </div>
       {load.state === 'loading' ? <Skeleton className="h-28 rounded-control" /> : load.state === 'error' ? (
         <InlineError what="spending" onRetry={onRetry} />
-      ) : load.data.total_shows_with_costs === 0 ? (
+      ) : !hasRecordedSpending(load.data) ? (
         <p className="recap-empty">{year === 'all' ? 'No expenses recorded yet.' : `No expenses recorded on ${year} shows.`} <Link href="/profile" className="recap-link">Add them in My Shows</Link></p>
       ) : (
         <SpendingFacts summary={load.data} year={year} />
@@ -264,6 +270,10 @@ function SpendingFacts({ summary, year }: { summary: CostsSummary; year: RecapPe
           <p className="recap-spend-group-title">Everything recorded</p>
           <Money icon={Wallet} label={`Recorded for ${year === 'all' ? 'all' : year} shows`} size="lg" value={dollars(summary.total_spend)}
             note={`${plural(summary.total_shows_with_costs, 'show')} with expenses, including upcoming or missed ones`} />
+          {summary.festival_spend > 0 && (
+            <Money icon={Tent} label="Whole-festival expenses" value={dollars(summary.festival_spend)}
+              note="Passes, lodging and travel for a whole festival. Counted once, in the total above, and never added to a day." />
+          )}
           {merch && <Money icon={ShoppingBag} label="Merch at shows" value={dollars(merch.total)} />}
           {summary.most_expensive_show && (
             <Money icon={Flame} label="Priciest show" size="text"
@@ -362,7 +372,7 @@ export function PersonalTab({ data, hero, spending, badges }: {
       ) : (
         <>
           <PersonalHighlights data={data} />
-          <RecapMonthChart id="recap-months" counts={me.monthlyCounts} year={year} monthsCovered={data.monthsCovered} />
+          <RecapMonthChart id="recap-months" counts={me.monthlyCounts} year={year} monthsCovered={data.monthsCovered} equalRun={me.equalMonthRun} />
           <div className="recap-pair">
             <ArtistRanking id="recap-artists" heading="Your artists" ranking={me.artists.ranking} unit={shows} note={<ArtistNote stats={me.artists} />} />
             <VenueRanking id="recap-venues" heading="Your venues" ranking={me.venues.ranking} unit={visits} note={<VenueNote stats={me.venues} />} />

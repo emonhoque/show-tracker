@@ -2,7 +2,7 @@
 
 import { AchievementMedal } from '@/components/achievements/AchievementMedal'
 import { EditionChips } from '@/components/achievements/EditionChips'
-import { ProgressBar } from '@/components/ui/progress'
+import { AchievementProgress } from '@/components/achievements/AchievementProgress'
 import type { ConceptView } from '@/lib/achievements/present'
 import { useMediaQuery } from '@/lib/hooks/browser-state'
 
@@ -25,12 +25,7 @@ export function AchievementCard({ concept, isNew = false, onOpen }: { concept: C
         {!concept.earned && <span className="ach-meta">{concept.requirement}</span>}
       </span>
       {concept.scope === 'year' && <EditionChips editions={concept.editions} label={`${concept.name}: earned years`} />}
-      {concept.progress && (
-        <span className="ach-progress w-full">
-          <ProgressBar value={concept.progress.current} max={concept.progress.threshold} size="sm" decorative />
-          <span className="ach-progress-text">{concept.progress.text}</span>
-        </span>
-      )}
+      {concept.progress && <AchievementProgress progress={concept.progress} surface="card" className="w-full" />}
     </button>
   )
 }

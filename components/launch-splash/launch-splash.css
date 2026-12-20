@@ -1,0 +1,64 @@
+/* The installed-app launch animation (FT-0273). Behaviour and rules: lib/launch-splash/launch-splash.ts. Transform and opacity only.
+   States of [data-launch]: off (nothing), armed (first frame, held still), flying (mark to the header logo, ground fades),
+   fading (no logo to land on: plain fade), done (gone). Timings mirror LAUNCH_SPLASH_TIMING. */
+
+.launch-splash { display: none; }
+
+.launch-splash:is([data-launch="armed"], [data-launch="flying"], [data-launch="fading"]) {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: block;
+  overflow: hidden;
+  pointer-events: none; /* the page below is interactive from the first frame */
+}
+
+/* The ground is the native startup screen's: white on a light system, the launcher tile's navy on a dark one. */
+.launch-splash-ground { position: absolute; inset: 0; background: var(--launch-ground-light); }
+@media (prefers-color-scheme: dark) { .launch-splash-ground { background: var(--launch-ground-dark); } }
+
+/* The mark's box is the native image's: 120 points, centred on the screen. */
+.launch-splash-flight { position: absolute; left: 50%; top: 50%; margin: -60px 0 0 -60px; transform-origin: 50% 50%; }
+.launch-splash-flight > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+
+.launch-splash-mark { transform: translateX(var(--launch-offset, 0)); }
+.launch-splash-mark[data-scheme="dark"] { display: none; }
+@media (prefers-color-scheme: dark) {
+  .launch-splash-mark[data-scheme="light"] { display: none; }
+  .launch-splash-mark[data-scheme="dark"] { display: block; }
+}
+.launch-splash-landing { opacity: 0; }
+
+/* Held still: the first frame, until the flight is released. If nothing releases it (no script), it clears itself. */
+.launch-splash[data-launch="armed"] { animation: launch-clear 260ms ease-out 2400ms both; }
+
+.launch-splash[data-launch="flying"] { animation: launch-clear 1ms linear 620ms forwards; }
+.launch-splash[data-launch="flying"] .launch-splash-flight { will-change: transform; animation: launch-flight 520ms cubic-bezier(0.22, 1, 0.36, 1) 40ms both; }
+.launch-splash[data-launch="flying"] .launch-splash-ground { will-change: opacity; animation: launch-ground 380ms cubic-bezier(0.33, 0, 0.4, 1) 120ms both; }
+.launch-splash[data-launch="flying"] .launch-splash-mark { animation: launch-mark-out 520ms linear 40ms both; }
+.launch-splash[data-launch="flying"] .launch-splash-landing { animation: launch-mark-in 520ms linear 40ms both; }
+
+.launch-splash[data-launch="fading"] { animation: launch-clear 220ms ease-out both; }
+
+.launch-splash[data-launch="done"] { display: none; }
+
+/* The header's own logo waits for the travelling one: hidden until it lands (the keyframe only holds opacity at 0 during the delay). */
+body:has(.launch-splash[data-launch="armed"]) [data-slot="app-navigation"] .brand-mark { animation: launch-header-mark 1ms steps(1) 2660ms backwards; }
+body:has(.launch-splash[data-launch="flying"]) [data-slot="app-navigation"] .brand-mark { animation: launch-header-mark 1ms steps(1) 560ms backwards; }
+
+@keyframes launch-flight {
+  from { transform: translate3d(0, 0, 0) scale(1); }
+  to { transform: translate3d(var(--launch-dx, 0px), var(--launch-dy, 0px), 0) scale(var(--launch-scale, 1)); }
+}
+@keyframes launch-ground { from { opacity: 1; } to { opacity: 0; } }
+/* The system-scheme mark gives way to the app-scheme one near the end; identical when the two schemes agree. */
+@keyframes launch-mark-out {
+  0% { opacity: 1; transform: translateX(var(--launch-offset, 0)); }
+  80% { opacity: 1; transform: translateX(0); }
+  81%, 100% { opacity: 0; transform: translateX(0); }
+}
+@keyframes launch-mark-in { 0%, 30% { opacity: 0; } 80%, 100% { opacity: 1; } }
+@keyframes launch-clear { from { opacity: 1; visibility: visible; } to { opacity: 0; visibility: hidden; } }
+@keyframes launch-header-mark { from { opacity: 0; } to { opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) { .launch-splash { display: none !important; } }

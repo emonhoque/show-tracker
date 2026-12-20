@@ -165,7 +165,7 @@ for (const t of ATTENDANCE_TABLES) allow('rel', 'public.' + t, 'service_role', '
 // Discord bot service (service_role, select only) gets going counts and consent-filtered names evaluated at read time.
 const OWNER_RIGHTS_VIEWS = ['public.show_attendance_public_summary']
 allow('rel', 'public.show_attendance_public_summary', 'service_role', 'r')
-for (const [t, p] of Object.entries({ profiles: 'r', artists: 'r', releases: 'r', user_badges: 'r', shows: 'rd', rsvps: 'rd', show_costs: 'rd', merch_items: 'rd', merch_item_images: 'rd', user_artists: 'rd', show_ticket_status: 'rd', show_ticket_private: 'r', show_series: 'rd', show_lineup: 'r', venues: 'rd', venue_aliases: 'r', member_preferences: 'r', ...Object.fromEntries(ATTENDANCE_TABLES.map((t) => [t, 'r'])),
+for (const [t, p] of Object.entries({ profiles: 'r', artists: 'r', releases: 'r', user_badges: 'r', shows: 'rd', rsvps: 'rd', show_costs: 'rd', festival_costs: 'rd', merch_items: 'rd', merch_item_images: 'rd', user_artists: 'rd', show_ticket_status: 'rd', show_ticket_private: 'r', show_series: 'rd', show_lineup: 'r', venues: 'rd', venue_aliases: 'r', member_preferences: 'r', ...Object.fromEntries(ATTENDANCE_TABLES.map((t) => [t, 'r'])),
   // FT-0171 (event companion): the timetable and day-of information are member-readable under RLS; any member writes the timetable
   // (MIG-082) and only administrators write day-of information; planned sets are member-readable, the checklist owner-only; each member
   // writes only their own rows. The timetable's "last edited by" stamp (MIG-082) is member-readable and written only by a trigger.
@@ -211,6 +211,8 @@ for (const [t, [ins, upd]] of Object.entries({
   member_preferences: [['user_id', 'show_expenses_by_default', 'share_attendance_names', 'account_checklist_dismissed_at'], ['show_expenses_by_default', 'share_attendance_names', 'account_checklist_dismissed_at']],
   show_series: [SERIES, SERIES],
   show_costs: [['show_id', 'user_id', 'category', 'amount_minor', 'currency', 'note'], ['category', 'amount_minor', 'currency', 'note']],
+  // FT-0097 (MIG-089): festival-wide expenses are owner-private exactly like show_costs, keyed by the festival group.
+  festival_costs: [['series_id', 'user_id', 'category', 'amount_minor', 'currency', 'note'], ['category', 'amount_minor', 'currency', 'note']],
   merch_items: [['user_id', ...MERCH], MERCH],
   merch_item_images: [['merch_item_id', 'image_url', 'display_order'], ['image_url', 'display_order']],
   user_artists: [['user_id', 'artist_id'], []],
@@ -299,7 +301,13 @@ const ROUTINES = {
     'public.admin_artist_merge_preview(uuid, uuid)', 'public.admin_merge_artists(uuid, uuid, text, jsonb)',
     // MIG-085: the recycling bin as one array, which the restrictive row-level policies read once per query (members only, like
     // show_is_recycled beside it). MIG-086: Recap's year list, SECURITY INVOKER, so the shows policies decide what it sees.
-    'private.recycled_show_ids()', 'public.started_show_years(timestamp with time zone)'],
+    'private.recycled_show_ids()', 'public.started_show_years(timestamp with time zone)',
+    // FT-0058 (MIG-088): the member who added a show deletes it within 60 minutes. Both are SECURITY DEFINER with the caller taken from auth.uid(); the
+    // deletion only moves the show to the recycling bin. The creator table and the other helpers have no grant.
+    'public.delete_my_show(uuid)', 'public.my_show_self_delete_windows(uuid[])',
+    // FT-0097 (MIG-089): a member's festival-wide expense batch save, an invoker function under the owner-only festival_costs policies.
+    // FT-0321 (MIG-090): an administrator sets a venue's time zone (checked inside the function).
+    'public.save_festival_costs(uuid, jsonb, jsonb)', 'public.set_venue_time_zone(uuid, text)'],
   service_role: [
     // FT-0053: the calendar feed route's one function: a stored credential digest in, that member's Going shows (restricted fields) out, null for any other digest.
     'public.calendar_feed_events(text)',
@@ -477,7 +485,7 @@ rec('LR-50b', 'ACL guard keeps the intentional exceptions: anon runs only the pr
   JSON.stringify(aclFactsBase.filter((f) => f.g === 'supabase_auth_admin').map((f) => f.text)) === JSON.stringify(['fn public.hook_before_user_created(jsonb) supabase_auth_admin X']) &&
   !aclFactsBase.some((f) => f.k === 'rel' && f.o.startsWith('private.')) &&
   JSON.stringify(aclBase.rels.map((r) => r.name).filter((name) => name.startsWith('private.')).sort()) ===
-    JSON.stringify(['private.account_consolidations', 'private.apple_music_release_matching', 'private.apple_music_release_runs', 'private.apple_music_release_runs_id_seq', 'private.apple_music_requests', 'private.apple_music_requests_id_seq', 'private.audit_changes', 'private.audit_changes_id_seq', 'private.audit_events', 'private.audit_events_id_seq', 'private.badge_archive', 'private.badge_input_epoch', 'private.calendar_feed_credentials', 'private.consolidation_archive', 'private.consolidation_archive_id_seq', 'private.deployment_identity', 'private.discord_activity', 'private.discord_destinations', 'private.discord_server', 'private.history_releases', 'private.invitation_email_sends', 'private.invitation_email_sends_id_seq', 'private.invitation_proofs', 'private.legacy_reconciliations', 'private.member_removals', 'private.notification_events', 'private.notification_events_id_seq', 'private.registration_policy', 'private.registration_policy_audit', 'private.release_apple_music', 'private.show_imports']))
+    JSON.stringify(['private.account_consolidations', 'private.apple_music_release_matching', 'private.apple_music_release_runs', 'private.apple_music_release_runs_id_seq', 'private.apple_music_requests', 'private.apple_music_requests_id_seq', 'private.audit_changes', 'private.audit_changes_id_seq', 'private.audit_events', 'private.audit_events_id_seq', 'private.badge_archive', 'private.badge_input_epoch', 'private.calendar_feed_credentials', 'private.consolidation_archive', 'private.consolidation_archive_id_seq', 'private.deployment_identity', 'private.discord_activity', 'private.discord_destinations', 'private.discord_server', 'private.history_releases', 'private.invitation_email_sends', 'private.invitation_email_sends_id_seq', 'private.invitation_proofs', 'private.legacy_reconciliations', 'private.member_removals', 'private.notification_events', 'private.notification_events_id_seq', 'private.registration_policy', 'private.registration_policy_audit', 'private.release_apple_music', 'private.show_creators', 'private.show_imports']))
 
 // The negative tests are only worst-case probes while this stack keeps the broad local defaults; say so, and adapt if it ever stops.
 const broadDefaults = psql(`select exists (select 1 from pg_default_acl d, aclexplode(d.defaclacl) e where d.defaclrole = 'postgres'::regrole and d.defaclnamespace = 'public'::regnamespace and d.defaclobjtype = 'r' and e.grantee = 'anon'::regrole and e.privilege_type = 'SELECT')`) === 't'
@@ -2245,7 +2253,7 @@ const cfExposed = [
 rec('LR-135', 'calendar feed: a member issues and reads only their own credential; the feed function answers the server alone, with each member\'s own Going shows in the restricted shape and null for an unknown digest; the credential table is unreachable for every API role',
   cfIssueA.status === 200 && cfIssueB.status === 200 && cfStatusA.json?.active === true && cfStatusA.json?.last_fetched_at === null &&
   JSON.stringify(cfFeedA.json?.map((e) => e.title)) === JSON.stringify(['CF Soon', 'CF Later']) && JSON.stringify(cfFeedB.json?.map((e) => e.title)) === JSON.stringify(['CF Ben']) &&
-  cfFeedA.json.every((e) => JSON.stringify(Object.keys(e).sort()) === JSON.stringify(['city', 'date_time', 'id', 'time_local', 'title', 'venue'])) && !cfFeedA.text.includes('cf-private-note') &&
+  cfFeedA.json.every((e) => JSON.stringify(Object.keys(e).sort()) === JSON.stringify(['city', 'date_time', 'id', 'time_local', 'time_zone', 'title', 'venue'])) && !cfFeedA.text.includes('cf-private-note') &&
   cfUnknown.status === 200 && cfUnknown.json === null && cfExposed.every((r) => r.status >= 400),
   `issue ${cfIssueA.status}/${cfIssueB.status}, feed A ${JSON.stringify(cfFeedA.json?.map((e) => e.title))}, B ${JSON.stringify(cfFeedB.json?.map((e) => e.title))}, unknown ${cfUnknown.json}, refusals ${cfExposed.map((r) => r.status).join(',')}`)
 
@@ -2453,6 +2461,41 @@ const exActors = (r) => (r.json?.events ?? []).map((e) => e.actor_id)
 rec('LR-149', 'audit actor filter: excludes the named people only, still administrator-only, a malformed id is refused, and the log is not changed by filtering',
   exAll.status === 200 && exActors(exAll).includes(exAdminId) && exHidden.status === 200 && !exActors(exHidden).includes(exAdminId) && exBad.status >= 400 && exMember.status >= 400,
   `all ${exActors(exAll).length}, filtered ${exActors(exHidden).length}, bad ${exBad.status}, member ${exMember.status}`)
+
+// Deleting a show you added (FT-0058, MIG-088), as real accounts through the Data API.
+const sdAdd = (token, title) => rest('/shows', { method: 'POST', token, headers: { Prefer: 'return=representation' }, body: { title, date_time: new Date(Date.now() + 20 * 864e5).toISOString(), venue: 'V', time_local: '20:00' } })
+const sdA = (await sdAdd(siA.token, 'Self Delete Fixture A')).json?.[0]?.id
+const sdB = (await sdAdd(siA.token, 'Self Delete Fixture B')).json?.[0]?.id
+const sdC = (await sdAdd(siA.token, 'Self Delete Fixture C')).json?.[0]?.id
+const sdCreator = psql(`select created_by from private.show_creators where show_id = '${sdA}'`).split('\n')[0]
+const sdExposed = await rest(`/shows?id=eq.${sdA}&select=*`, { token: siA.token })
+const sdTableRead = await rest('/show_creators?select=*', { token: siA.token })
+const sdAnon = await rpc('delete_my_show', { p_show_id: sdA }, undefined)
+const sdOther = await rpc('delete_my_show', { p_show_id: sdA }, uM.token)
+const sdWindows = await Promise.all([rpc('my_show_self_delete_windows', { p_show_ids: [sdA, sdB, sdC] }, siA.token), rpc('my_show_self_delete_windows', { p_show_ids: [sdA, sdB, sdC] }, uM.token), rpc('my_show_self_delete_windows', { p_show_ids: [sdA] }, undefined)])
+await setRsvp(uM.token, sdB, 'going')
+const sdBlocked = await rpc('delete_my_show', { p_show_id: sdB }, siA.token)
+psql(`update private.show_creators set registered_at = now() - interval '61 minutes' where show_id = '${sdC}'`)
+const sdOld = await rpc('delete_my_show', { p_show_id: sdC }, siA.token)
+const sdDone = await rpc('delete_my_show', { p_show_id: sdA }, siA.token)
+const sdAgain = await rpc('delete_my_show', { p_show_id: sdA }, siA.token)
+const sdRow = one(`select recycled_by = '${sdCreator}' as by_creator, recycled_at is not null as recycled from public.shows where id = '${sdA}'`)
+const sdSeen = await rest(`/shows?id=eq.${sdA}&select=id`, { token: uM.token })
+const sdLate = await setRsvp(uM.token, sdA, 'going')
+const sdPurge = await rpc('purge_recycled_shows', { p_ids: [sdA] }, siA.token)
+const sdRestore = await rpc('restore_recycled_shows', { p_ids: [sdA] }, T)
+const sdAdminOld = await rpc('recycle_shows', { p_ids: [sdC], p_note: null }, T)
+const sdAdminBlocked = await rpc('recycle_shows', { p_ids: [sdB], p_note: null }, T)
+const sdAudit = one(`select count(*)::int c from private.audit_changes c join private.audit_events e on e.id = c.event_id where c.entity_id = '${sdA}' and c.changes ? 'recycled' and e.actor_id = '${sdCreator}' and e.actor_kind = 'member'`)
+rec('LR-150', 'deleting a show you added through the Data API: the creator comes from the session, is not readable by anyone, a signed-out caller and another member are refused, a record by another member or 61 minutes block it, it is only a move to the recycling bin that an administrator restores, and an administrator can still delete the shows it refused',
+  sdA && sdB && sdC && sdCreator === siA.id && !JSON.stringify(sdExposed.json).includes(sdCreator) && sdTableRead.status >= 400 &&
+  sdAnon.status >= 400 && sdOther.json?.reason === 'not_creator' &&
+  sdWindows[0].json?.length === 3 && sdWindows[1].json?.length === 0 && sdWindows[2].status >= 400 &&
+  sdBlocked.json?.reason === 'others_have_data' && sdOld.json?.reason === 'too_old' &&
+  sdDone.json?.status === 'recycled' && sdAgain.json?.reason === 'not_found' && sdRow.by_creator === true && sdRow.recycled === true &&
+  sdSeen.json?.length === 0 && sdLate.status >= 400 && sdPurge.status >= 400 && sdRestore.json?.status === 'restored' &&
+  sdAdminOld.json?.status === 'recycled' && sdAdminBlocked.json?.status === 'recycled' && sdAudit.c === 1,
+  `creator ${sdCreator === siA.id}, exposed ${JSON.stringify(sdExposed.json).includes(sdCreator ?? 'none')}, table ${sdTableRead.status}, anon ${sdAnon.status}, other ${sdOther.json?.reason}, windows ${sdWindows.map((r) => r.json?.length ?? r.status)}, blocked ${sdBlocked.json?.reason}, old ${sdOld.json?.reason}, done ${sdDone.json?.status}, again ${sdAgain.json?.reason}, row ${JSON.stringify(sdRow)}, member sees ${sdSeen.json?.length}, late rsvp ${sdLate.status}, purge ${sdPurge.status}, restore ${sdRestore.json?.status}, admin ${sdAdminOld.json?.status}/${sdAdminBlocked.json?.status}, audit ${sdAudit.c}`)
 
 // (d) bookkeeping
 rec('LR-43', 'the policy row and its audit never diverge after all of the above', mode().revision === rows('select max(revision)::int m from private.registration_policy_audit')[0].m, `revision ${mode().revision}`)

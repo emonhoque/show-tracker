@@ -4,6 +4,31 @@ All notable changes to Show Tracker will be documented in this file.
 
 ---
 
+## [2.1.4] - 2026-12-20
+
+### Added
+- **Link an artist by hand, and unlink one** — An administrator can link an artist to Spotify or Apple Music by pasting an ID or a profile link, and sees the matched artist before confirming. Unlinking removes only the link: releases, tracks, artwork, lineups and attendance stay. Unlinking Spotify also stops release tracking for that artist, because tracking needs a Spotify profile.
+- **Delete a show you added, for an hour** — The member who added a show can delete it within 60 minutes while nobody else has recorded anything on it. It moves to the recycling bin, where only an administrator can restore it. A show with no recorded creator stays administrator-only. (MIG-088)
+- **Festival-wide expenses** — Record an expense for a whole festival (a wristband, camping) as well as for a single day. It is counted once in your total and by category, never added to one day, so the most and least expensive day stay day-level. (MIG-089)
+- **Venue time zones** — An administrator can set a venue's time zone. Calendar files and the subscribed feed then carry the right zone for that venue, and a show's typed time is read in it. A venue without a zone behaves as before (Eastern). Statistics, Recap and reminders stay on Eastern time. (MIG-090)
+- **Progress on each badge** — Cards and details show "x of y" with a bar for the badges that can be measured, "this year" for yearly ones, and every tier threshold for track badges. Hidden badges show nothing.
+- **Consecutive months with the same count** — Recap notices a run of months with an equal number of shows.
+- **A placeholder for shows without a poster** — A vertical picture on one of eight named gradients (Midnight Violet, Ember, Deep Ocean, Forest Night, Rosewood, Dusk, Slate Teal, Plum Wine), the Tally mark, and the show's title and place. The same show always gets the same gradient. An official poster is never replaced.
+- **Installed-app launch animation** — The installed app now fades in when opened from the home screen.
+- **Unsaved Settings and profile edits are recovered** after you navigate away or reload, for your account only and only temporarily.
+
+### Changed
+- **The introduction is six steps** — Welcome and navigation; shows and attendance; Concert Day, Festival Mode and reminder timing; music and calendar; your collection with attendance-name and spending privacy; then install and notifications on the last step. Every preference is optional, shows your current value, and nothing is saved unless you change it. The last step always says whether installing or notifications are available on this device.
+- The 2.1.3 entry for the morning-of-the-show reminder default now records that hosted development received MIG-084 on 2026-12-19 as well.
+
+### Fixed
+- The demo seed no longer depends on a show a few days after its reference day, which failed 32 tests once that day had passed.
+
+### Technical
+- Three migrations, required in this order before the application deploy: `20261228100000_creator_show_self_delete.sql` (MIG-088), `20261228110000_festival_expenses.sql` (MIG-089) and `20261228120000_venue_time_zones.sql` (MIG-090). All three are additive and were applied to hosted development and to V2 Production on 2026-12-20 (production after a verified backup, each with its precheck and readback), and are pinned in `tests/infrastructure/incremental-migrations.test.mjs`.
+
+---
+
 ## [2.1.3] - 2026-12-19
 
 ### Added
@@ -27,7 +52,7 @@ All notable changes to Show Tracker will be documented in this file.
 - **About this app** in Settings — version, whether it is running as the installed app, the last offline save, Check for updates, and Copy diagnostics (no names, emails, addresses or tokens).
 
 ### Fixed
-- **Show reminders default to the morning of the show for everyone who never chose a timing** (applied to V2 Production on 2026-12-19 by the owner, checked and read back; the repair found no row to change there) — Production sent a reminder at 6:00 PM the evening before a show to a member who had never picked a timing. The database default was still the evening before, and any save of another notification setting stored it, which then overrode the 9:00 AM default of 2.1.1. MIG-084 (`20261225110000_reminder_timing_default.sql`) sets the database default to the morning of the show and, once, moves rows still on the evening before that were last saved before the new default existed (2026-12-18 13:34 Eastern). A timing chosen after that is kept; a member who chose the evening before earlier picks it again in Settings > Notifications. Reminders already created keep their time. It was applied with `apply-hosted-incremental.sh` and the precheck and readback `mig-091-*.sql`; this change brings the file into `main`. Hosted development has not had it.
+- **Show reminders default to the morning of the show for everyone who never chose a timing** (applied to V2 Production on 2026-12-19 by the owner, checked and read back; the repair found no row to change there) — Production sent a reminder at 6:00 PM the evening before a show to a member who had never picked a timing. The database default was still the evening before, and any save of another notification setting stored it, which then overrode the 9:00 AM default of 2.1.1. MIG-084 (`20261225110000_reminder_timing_default.sql`) sets the database default to the morning of the show and, once, moves rows still on the evening before that were last saved before the new default existed (2026-12-18 13:34 Eastern). A timing chosen after that is kept; a member who chose the evening before earlier picks it again in Settings > Notifications. Reminders already created keep their time. It was applied with `apply-hosted-incremental.sh` and the precheck and readback `mig-091-*.sql`; this change brings the file into `main`. It was applied to hosted development on 2026-12-19 as well (that database had no members, so the repair changed nothing there).
 
 ### Changed
 - **Schedule comes before Who's going / Who went on phones**, in and out of Live Mode.
@@ -39,7 +64,7 @@ All notable changes to Show Tracker will be documented in this file.
 
 ### Fixed
 - **The Schedule's time line no longer sits at the top before the show.** It appears when the show starts, follows the real time, and disappears after the last set, including past midnight.
-- **Show reminders default to the morning of the show for everyone who never chose a timing** (applied to V2 Production on 2026-12-19 by the owner, checked and read back; the repair found no row to change there) — Production sent a reminder at 6:00 PM the evening before a show to a member who had never picked a timing. The database default was still the evening before, and any save of another notification setting stored it, which then overrode the 9:00 AM default of 2.1.1. MIG-084 (`20261225110000_reminder_timing_default.sql`) sets the database default to the morning of the show and, once, moves rows still on the evening before that were last saved before the new default existed (2026-12-18 13:34 Eastern). A timing chosen after that is kept; a member who chose the evening before earlier picks it again in Settings > Notifications. Reminders already created keep their time. It was applied with `apply-hosted-incremental.sh` and the precheck and readback `mig-091-*.sql`; this change brings the file into `main`. Hosted development has not had it.
+- **Show reminders default to the morning of the show for everyone who never chose a timing** (applied to V2 Production on 2026-12-19 by the owner, checked and read back; the repair found no row to change there) — Production sent a reminder at 6:00 PM the evening before a show to a member who had never picked a timing. The database default was still the evening before, and any save of another notification setting stored it, which then overrode the 9:00 AM default of 2.1.1. MIG-084 (`20261225110000_reminder_timing_default.sql`) sets the database default to the morning of the show and, once, moves rows still on the evening before that were last saved before the new default existed (2026-12-18 13:34 Eastern). A timing chosen after that is kept; a member who chose the evening before earlier picks it again in Settings > Notifications. Reminders already created keep their time. It was applied with `apply-hosted-incremental.sh` and the precheck and readback `mig-091-*.sql`; this change brings the file into `main`. It was applied to hosted development on 2026-12-19 as well (that database had no members, so the repair changed nothing there).
 
 ### Technical
 - One migration, `20261227100000_companion_arrivals.sql` (MIG-087, applied to hosted development on 2026-12-19; apply it to production, after a verified backup, before the application deploy): table `companion_arrivals` with member-only reads, own-row insert and delete limited to the day before to three days after the show, the recycling-bin guard and trigger. Not part of any statistics or Recap read. New route `PUT /api/shows/[id]/arrival`.

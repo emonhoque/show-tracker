@@ -2,6 +2,7 @@ import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { summarizeRsvps } from '@/lib/rsvp-display'
 import { readShowGuests } from '@/lib/show-guests.server'
+import { readSelfDeleteWindows } from '@/lib/show-self-delete.server'
 import { SERIES_EMBED } from '@/lib/series'
 import {
   idChunks, logStatisticsError, readAll, readAttendanceMembers, readAttendanceReviewShows, readShowRsvps, rsvpsByShow,
@@ -35,11 +36,12 @@ export async function shapeShows(supabase: SupabaseClient, rows: Row[], viewerId
   const now = new Date()
   const eligible = rows.filter((show) => isAttended(show.date_time,
     byShow.get(show.id)?.find((rsvp) => rsvp.user_id === viewerId)?.status ?? null, now))
-  const [profiles, reviewShows, slugs, guests] = await Promise.all([
+  const [profiles, reviewShows, slugs, guests, selfDelete] = await Promise.all([
     readAttendanceMembers(supabase, rsvps),
     readAttendanceReviewShows(supabase, eligible.map((show) => show.id)),
     readLinkSlugs(supabase, rows),
     readShowGuests(supabase, rows.map((show) => show.id)),
+    readSelfDeleteWindows(supabase, rows.map((show) => show.id)),
   ])
   return rows.map(({ show_ticket_status, show_ticket_private, ...show }) => ({
     ...show,
@@ -48,10 +50,11 @@ export async function shapeShows(supabase: SupabaseClient, rows: Row[], viewerId
     ...(guests.get(show.id)?.get(viewerId) ? { myGuests: guests.get(show.id)!.get(viewerId) } : {}),
     myTicket: myTicketFrom(show_ticket_status, show_ticket_private, viewerId),
     ...(reviewShows.has(show.id) ? { artistsSeenReview: true } : {}),
+    ...(selfDelete.has(show.id) ? { selfDelete: selfDelete.get(show.id) } : {}),
   })) as unknown as ShowWithMemberData[]
 }
 
-type LinkSlugs = { venues: Map<string, string>; artists: Map<string, LineupArtistFields> }
+type LinkSlugs = { venues: Map<string, string>; venueZones: Map<string, string>; artists: Map<string, LineupArtistFields> }
 type LineupJson = Array<Record<string, unknown> & { artist_id?: string | null }>
 
 /**
@@ -60,7 +63,7 @@ type LineupJson = Array<Record<string, unknown> & { artist_id?: string | null }>
  * links then use UUIDs, which the pages redirect to the current slug, and the stored lineup copies are shown as saved.
  */
 async function readLinkSlugs(supabase: SupabaseClient, rows: Row[]): Promise<LinkSlugs> {
-  const slugs: LinkSlugs = { venues: new Map(), artists: new Map() }
+  const slugs: LinkSlugs = { venues: new Map(), venueZones: new Map(), artists: new Map() }
   const venueIds = new Set<string>()
   const artistIds = new Set<string>()
   for (const row of rows) {
@@ -72,9 +75,9 @@ async function readLinkSlugs(supabase: SupabaseClient, rows: Row[]): Promise<Lin
   // Venues and artists are independent reads, so they run together (P9-27); a failure in either keeps the fallback above.
   const readVenues = async () => {
     for (const chunk of idChunks([...venueIds])) {
-      const found = await readAll<{ id: string; slug: string }>((from, to) => supabase.from('venues')
-        .select('id, slug', { count: 'exact' }).in('id', chunk).order('id').range(from, to), (row) => row.id)
-      for (const row of found) slugs.venues.set(row.id, row.slug)
+      const found = await readAll<{ id: string; slug: string; time_zone: string | null }>((from, to) => supabase.from('venues')
+        .select('id, slug, time_zone', { count: 'exact' }).in('id', chunk).order('id').range(from, to), (row) => row.id)
+      for (const row of found) { slugs.venues.set(row.id, row.slug); if (row.time_zone) slugs.venueZones.set(row.id, row.time_zone) }
     }
   }
   const readArtists = async () => {
@@ -93,9 +96,11 @@ async function readLinkSlugs(supabase: SupabaseClient, rows: Row[]): Promise<Lin
 
 function withLinkSlugs(show: Record<string, unknown>, slugs: LinkSlugs) {
   const venue = typeof show.venue_id === 'string' ? slugs.venues.get(show.venue_id) : undefined
+  const zone = typeof show.venue_id === 'string' ? slugs.venueZones.get(show.venue_id) : undefined
   const lineup = Array.isArray(show.show_artists) ? show.show_artists as LineupJson : null
   return {
     ...(venue ? { venue_slug: venue } : {}),
+    ...(zone ? { venue_time_zone: zone } : {}),
     ...(lineup ? { show_artists: overlayLineup(lineup, slugs.artists) } : {}),
   }
 }

@@ -6,22 +6,46 @@ import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/input'
 import { UsernameField } from '@/components/UsernameField'
+import { RestoredDraftNotice } from '@/components/settings/RestoredDraftNotice'
 import { BIO_MAX, bioLength } from '@/lib/member-profile'
+import { discardSettingsDraft, readSettingsDraft, saveSettingsDraft } from '@/lib/settings-drafts-browser'
 
-/** The two Account editors keep independent drafts; opening or saving one never resets the other. */
-export function CommunityProfileSettings({ username: savedUsername, bio: savedBio, onSaved, onDirtyChange }: {
+const sameUsername = (typed: string, saved: string | null) => typed.trim().toLowerCase() === (saved ?? '')
+const sameBio = (typed: string, saved: string | null) => (typed.trim() || null) === (saved ?? null)
+
+/** Text typed into an editor and never saved, put back after a Back/Forward, reload or accidental leave (FT-0263); null when there is none or it equals what is saved. */
+function restoredFrom(accountId: string | null | undefined, savedUsername: string | null, savedBio: string | null) {
+  const username = readSettingsDraft(accountId, 'username')?.username ?? null
+  const bio = readSettingsDraft(accountId, 'bio')?.bio ?? null
+  return {
+    username: username !== null && !sameUsername(username, savedUsername) ? username : null,
+    bio: bio !== null && !sameBio(bio, savedBio) ? bio : null,
+  }
+}
+
+/**
+ * The two Account editors keep independent drafts; opening or saving one never resets the other. Each draft is also kept for a short time in
+ * this tab (lib/settings-drafts.ts, keyed by `accountId`) and offered back, with a notice, when Settings is opened again. This component is
+ * only mounted once the profile has loaded in the browser (SettingsWorkspace), so reading storage in the initializers cannot disagree with
+ * the server render.
+ */
+export function CommunityProfileSettings({ username: savedUsername, bio: savedBio, accountId, onSaved, onDirtyChange }: {
   username: string | null
   bio: string | null
+  accountId?: string | null
   onSaved: (change: { username?: string; bio?: string | null }) => void
   onDirtyChange?: (dirty: boolean) => void
 }) {
-  const [editingUsername, setEditingUsername] = useState(false)
-  const [editingBio, setEditingBio] = useState(false)
-  const [username, setUsername] = useState(savedUsername ?? '')
+  const [restored] = useState(() => restoredFrom(accountId, savedUsername, savedBio))
+  const [editingUsername, setEditingUsername] = useState(restored.username !== null)
+  const [editingBio, setEditingBio] = useState(restored.bio !== null)
+  const [usernameRestored, setUsernameRestored] = useState(restored.username !== null)
+  const [bioRestored, setBioRestored] = useState(restored.bio !== null)
+  const [username, setUsername] = useState(restored.username ?? savedUsername ?? '')
   const [usernameStatus, setUsernameStatus] = useState<string | null>(null)
   const [usernameBusy, setUsernameBusy] = useState(false)
   const [usernameError, setUsernameError] = useState('')
-  const [bio, setBio] = useState(savedBio ?? '')
+  const [bio, setBio] = useState(restored.bio ?? savedBio ?? '')
   const [bioBusy, setBioBusy] = useState(false)
   const [bioError, setBioError] = useState('')
   const [status, setStatus] = useState('')
@@ -31,6 +55,8 @@ export function CommunityProfileSettings({ username: savedUsername, bio: savedBi
   const bioEdit = useRef<HTMLButtonElement>(null)
   const usernamePending = useRef(false)
   const bioPending = useRef(false)
+  // A restored editor opens without taking focus: the page has only just loaded and the member did not ask for it.
+  const quiet = useRef({ username: restored.username !== null, bio: restored.bio !== null })
 
   const normalized = username.trim().toLowerCase()
   const usernameChanged = normalized !== (savedUsername ?? '')
@@ -40,8 +66,41 @@ export function CommunityProfileSettings({ username: savedUsername, bio: savedBi
   const dirty = (editingUsername && usernameChanged) || (editingBio && bioChanged)
 
   useEffect(() => { onDirtyChange?.(dirty) }, [dirty, onDirtyChange])
-  useEffect(() => { if (editingUsername) usernameInput.current?.focus() }, [editingUsername])
-  useEffect(() => { if (editingBio) bioInput.current?.focus() }, [editingBio])
+  useEffect(() => {
+    if (!editingUsername) return
+    if (quiet.current.username) quiet.current.username = false
+    else usernameInput.current?.focus()
+  }, [editingUsername])
+  useEffect(() => {
+    if (!editingBio) return
+    if (quiet.current.bio) quiet.current.bio = false
+    else bioInput.current?.focus()
+  }, [editingBio])
+
+  // Each change is kept for recovery; an editor typed back to what is saved has nothing to recover.
+  function changeUsername(next: string) {
+    setUsername(next)
+    if (sameUsername(next, savedUsername)) discardSettingsDraft(accountId, 'username')
+    else saveSettingsDraft(accountId, 'username', { username: next })
+  }
+
+  function changeBio(next: string) {
+    setBio(next)
+    if (sameBio(next, savedBio)) discardSettingsDraft(accountId, 'bio')
+    else saveSettingsDraft(accountId, 'bio', { bio: next })
+  }
+
+  function cancelUsername() {
+    setUsername(savedUsername ?? ''); setUsernameError(''); setStatus(''); setUsernameRestored(false)
+    discardSettingsDraft(accountId, 'username')
+    finish('username', true)
+  }
+
+  function cancelBio() {
+    setBio(savedBio ?? ''); setBioError(''); setStatus(''); setBioRestored(false)
+    discardSettingsDraft(accountId, 'bio')
+    finish('bio', true)
+  }
 
   function finish(field: 'username' | 'bio', cancelled = false) {
     const input = field === 'username' ? usernameInput.current : bioInput.current
@@ -65,6 +124,8 @@ export function CommunityProfileSettings({ username: savedUsername, bio: savedBi
       const data = await response.json().catch(() => ({}))
       if (!response.ok || !data.username) throw new Error(data.error || 'Could not save your username.')
       setUsername(data.username)
+      discardSettingsDraft(accountId, 'username')
+      setUsernameRestored(false)
       onSaved({ username: data.username })
       finish('username')
       setStatus(savedUsername ? 'Username changed. Your previous profile link still leads to you.' : 'Username saved.')
@@ -89,6 +150,8 @@ export function CommunityProfileSettings({ username: savedUsername, bio: savedBi
       const data = await response.json().catch(() => ({}))
       if (!response.ok) throw new Error(data.error || 'Could not save your bio.')
       setBio(data.bio ?? '')
+      discardSettingsDraft(accountId, 'bio')
+      setBioRestored(false)
       onSaved({ bio: data.bio ?? null })
       finish('bio')
       setStatus('Bio saved.')
@@ -109,12 +172,11 @@ export function CommunityProfileSettings({ username: savedUsername, bio: savedBi
       <div className="settings-group">
       {editingUsername ? (
         <form className="settings-editor" onSubmit={(event) => { event.preventDefault(); void saveUsername() }}>
-          <UsernameField ref={usernameInput} value={username} onChange={setUsername} current={savedUsername} onAvailability={setUsernameStatus}
+          {usernameRestored && <RestoredDraftNotice subject="username" onDiscard={cancelUsername} />}
+          <UsernameField ref={usernameInput} value={username} onChange={changeUsername} current={savedUsername} onAvailability={setUsernameStatus}
             disabled={usernameBusy} error={usernameError || undefined} />
           <div className="settings-editor-actions">
-            <Button type="button" variant="outline" disabled={usernameBusy} aria-label="Cancel username editing" onClick={() => {
-              setUsername(savedUsername ?? ''); setUsernameError(''); setStatus(''); finish('username', true)
-            }}>Cancel</Button>
+            <Button type="button" variant="outline" disabled={usernameBusy} aria-label="Cancel username editing" onClick={cancelUsername}>Cancel</Button>
             <Button type="submit" disabled={usernameBlocked || usernameBusy} loading={usernameBusy} aria-label="Save username">
               {usernameBusy ? 'Saving…' : 'Save'}
             </Button>
@@ -134,8 +196,9 @@ export function CommunityProfileSettings({ username: savedUsername, bio: savedBi
       )}
       {editingBio ? (
         <form className="settings-editor" onSubmit={(event) => { event.preventDefault(); void saveBio() }}>
+          {bioRestored && <RestoredDraftNotice subject="bio" onDiscard={cancelBio} />}
           <label htmlFor="settings-bio" className="settings-item-label">Bio</label>
-          <Textarea ref={bioInput} id="settings-bio" value={bio} onChange={(event) => setBio(event.target.value)} rows={4}
+          <Textarea ref={bioInput} id="settings-bio" value={bio} onChange={(event) => changeBio(event.target.value)} rows={4}
             aria-describedby="settings-bio-count" aria-invalid={bioCount > BIO_MAX || undefined} disabled={bioBusy}
             placeholder="A line or two about you and the music you like. Plain text." />
           <p id="settings-bio-count" className={`text-xs ${bioCount > BIO_MAX ? 'text-danger' : 'text-muted-foreground'}`}>
@@ -143,9 +206,7 @@ export function CommunityProfileSettings({ username: savedUsername, bio: savedBi
           </p>
           {bioError && <Alert tone="danger">{bioError}</Alert>}
           <div className="settings-editor-actions">
-            <Button type="button" variant="outline" disabled={bioBusy} aria-label="Cancel bio editing" onClick={() => {
-              setBio(savedBio ?? ''); setBioError(''); setStatus(''); finish('bio', true)
-            }}>Cancel</Button>
+            <Button type="button" variant="outline" disabled={bioBusy} aria-label="Cancel bio editing" onClick={cancelBio}>Cancel</Button>
             <Button type="submit" disabled={!bioChanged || bioCount > BIO_MAX || bioBusy} loading={bioBusy} aria-label="Save bio">
               {bioBusy ? 'Saving…' : 'Save'}
             </Button>

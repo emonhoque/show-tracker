@@ -9,6 +9,7 @@ import { ArtistsSeen } from '@/components/ArtistsSeen'
 import { ExportToCalendar } from '@/components/ExportToCalendar'
 import { ShareShowImage } from '@/components/ShareShowImage'
 import { ticketAction } from '@/lib/tickets'
+import { offersSelfDelete } from '@/lib/show-self-delete'
 import { useIsMobileDevice } from '@/lib/hooks/browser-state'
 import type { Show } from '@/lib/types'
 
@@ -85,7 +86,8 @@ export function ShowActionsMenu({
             <a href={`/api/shows/${show.id}/export`} download><FileJson />Export JSON</a>
           </DropdownMenu.DropdownMenuItem>
         )}
-        {isAdmin && onDelete && (
+        {/* Administrators always; the member who added the show only while the 60-minute window the server reported is open (FT-0058). */}
+        {(isAdmin || offersSelfDelete(show)) && onDelete && (
           <>
             <DropdownMenu.DropdownMenuSeparator />
             <DropdownMenu.DropdownMenuItem variant="destructive" onSelect={() => onDelete(show.id)}><Trash2 />Delete</DropdownMenu.DropdownMenuItem>

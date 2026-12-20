@@ -63,7 +63,7 @@ export function ShowOverview({
   const artists = show.show_artists ?? []
   const hasLineup = artists.length > 0
   const countdown = isPast ? null : formatDaysUntilShow(show.date_time)
-  const time = formatShowClock(show.date_time, show.time_local)
+  const time = formatShowClock(show.date_time, show.time_local, show.venue_time_zone)
   const going = rsvps.going.length
   const maybe = rsvps.maybe.length
   const crowd = [going > 0 && `${going} ${isPast ? 'went' : 'going'}`, !isPast && maybe > 0 && `${maybe} maybe`].filter(Boolean).join(' · ')
@@ -83,7 +83,7 @@ export function ShowOverview({
     <article className="show-overview" style={accent} aria-labelledby={titleId}>
       <header className="show-hero">
         <div className="show-hero-main">
-          <div className="show-hero-poster"><ShowPoster src={show.poster_url} title={show.title} /></div>
+          <div className="show-hero-poster"><ShowPoster src={show.poster_url} title={show.title} id={show.id} venue={show.venue} city={show.city} /></div>
           <div className="show-hero-info">
             <div className="show-hero-eyebrow">
               {show.series && <Link href={seriesPath(show.series)} className="show-hero-series">{show.series.name}</Link>}
@@ -93,7 +93,7 @@ export function ShowOverview({
             <ul className="show-hero-facts">
               <li>
                 <CalendarDays aria-hidden="true" />
-                <time dateTime={show.date_time}>{formatUserTime(show.date_time, '')}{time && <>, <span className="whitespace-nowrap">{time}</span></>}</time>
+                <time dateTime={show.date_time}>{formatUserTime(show.date_time, '', show.venue_time_zone)}{time && <>, <span className="whitespace-nowrap">{time}</span></>}</time>
               </li>
               <li>
                 <MapPin aria-hidden="true" />

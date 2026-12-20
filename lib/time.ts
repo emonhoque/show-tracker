@@ -1,6 +1,7 @@
 import { format } from 'date-fns'
 import { toZonedTime, fromZonedTime } from 'date-fns-tz'
 import { hasShowStarted } from '@/lib/attendance'
+import { isCalendarTimeZone } from '@/lib/calendar-time-zone'
 
 const BOSTON_TZ = 'America/New_York'
 
@@ -43,10 +44,11 @@ export function formatBostonDate(utcDate: string | Date): string {
 /**
  * Format time as entered by user with "(local time)" suffix
  */
-export function formatUserTime(utcDate: string | Date, userTimeInput: string): string {
+export function formatUserTime(utcDate: string | Date, userTimeInput: string, venueZone?: string | null): string {
   try {
     const date = new Date(utcDate)
-    const bostonDate = toZonedTime(date, BOSTON_TZ)
+    // The day is the day in the venue's own zone when it has one (FT-0321); otherwise the one show zone, as always.
+    const bostonDate = toZonedTime(date, isCalendarTimeZone(venueZone) ? venueZone : BOSTON_TZ)
     const currentYear = new Date().getFullYear()
     const showYear = bostonDate.getFullYear()
     
@@ -82,8 +84,19 @@ export function formatUserTime(utcDate: string | Date, userTimeInput: string): s
 }
 
 /** The clock part of a show's displayed time ("8:00 PM"), or '' when the show has no usable local time. */
-export function formatShowClock(utcDate: string | Date, userTimeInput: string): string {
-  return formatUserTime(utcDate, userTimeInput).slice(formatUserTime(utcDate, '').length + 2)
+export function formatShowClock(utcDate: string | Date, userTimeInput: string, venueZone?: string | null): string {
+  const clock = formatUserTime(utcDate, userTimeInput, venueZone).slice(formatUserTime(utcDate, '', venueZone).length + 2)
+  return clock && showZoneLabel(utcDate, venueZone) ? `${clock} ${showZoneLabel(utcDate, venueZone)}` : clock
+}
+
+/** "CDT" for a venue in another zone than the show zone, so a time that is not Eastern says so; '' for the show zone or an unknown zone. */
+export function showZoneLabel(utcDate: string | Date, venueZone?: string | null): string {
+  if (!isCalendarTimeZone(venueZone) || venueZone === BOSTON_TZ) return ''
+  try {
+    return new Intl.DateTimeFormat('en-US', { timeZone: venueZone, timeZoneName: 'short' }).formatToParts(new Date(utcDate)).find((part) => part.type === 'timeZoneName')?.value ?? ''
+  } catch {
+    return ''
+  }
 }
 
 /**
@@ -96,6 +109,15 @@ export function getBostonNow(): Date {
 /**
  * Convert Boston local date and time strings to UTC timestamp
  */
+/**
+ * The instant of a date and clock typed for a show, read in the venue's zone when it has one (FT-0321) and in the show zone otherwise.
+ * A show added before the venue had a zone keeps its stored instant: nothing re-reads it.
+ */
+export function showLocalToUTC(dateLocal: string, timeLocal: string, venueZone?: string | null): Date {
+  if (!isCalendarTimeZone(venueZone)) return bostonToUTC(dateLocal, timeLocal)
+  return fromZonedTime(`${dateLocal}T${timeLocal}`, venueZone)
+}
+
 export function bostonToUTC(dateLocal: string, timeLocal: string): Date {
   // Combine date and time strings
   const dateTimeString = `${dateLocal}T${timeLocal}`

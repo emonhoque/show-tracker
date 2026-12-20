@@ -96,8 +96,8 @@ export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelet
   const titleId = useId()
   const collapsed = compact && !inlineExpanded
   const toggleExpanded = () => setInlineExpanded(expanded => !expanded)
-  const dateLabel = formatUserTime(show.date_time, '')
-  const time = formatShowClock(show.date_time, show.time_local)
+  const dateLabel = formatUserTime(show.date_time, '', show.venue_time_zone)
+  const time = formatShowClock(show.date_time, show.time_local, show.venue_time_zone)
   const countdown = isPast ? null : formatDaysUntilShow(show.date_time)
   const artists = show.show_artists ?? []
   const openers = artists.filter(artist => artist.position !== 'Headliner').map(artist => artist.artist)
@@ -128,7 +128,7 @@ export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelet
         if (isCompactCardSurfaceClick(event)) toggleExpanded()
       } : undefined}
     >
-      <ShowPoster src={show.poster_url} title={show.title} />
+      <ShowPoster src={show.poster_url} title={show.title} id={show.id} venue={show.venue} city={show.city} />
       <div className="show-info">
         <div className="show-event">
           {/* One order at every width and for every poster (FC-050): title, venue and city, then the date and time
