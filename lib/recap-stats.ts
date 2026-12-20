@@ -211,6 +211,8 @@ export interface RecapData {
     avgPerMonth: number
     monthlyCounts: number[]
     busiestMonth: Tied<{ month: string; monthIndex: number; count: number }> | null
+    /** Equal positive show counts in at least `EQUAL_MONTH_RUN_MINIMUM` consecutive finished months of the year. */
+    equalMonthRun: EqualMonthRun | null
     /** One trusted flyer address per attended show that has one, oldest first (MAINT-08.4). */
     flyers: string[]
   }
@@ -227,6 +229,12 @@ export interface TopYear { year: number; count: number; ties: number[] }
 export interface TopMonth extends MonthRef { count: number; ties: MonthRef[] }
 /** The longest run of consecutive calendar months with a show; `tiedWith` counts other runs as long. */
 export interface MonthStreak { months: number; from: MonthRef; to: MonthRef; tiedWith: number }
+/**
+ * The most notable run of consecutive calendar months in which the member attended the same positive number of shows
+ * (for example three shows in each of March, April and May). It is not the nonzero streak (any count, `MonthStreak`) and
+ * not a tied top month. `otherRuns` counts the other qualifying runs, so a copy line can say there were more.
+ */
+export interface EqualMonthRun { months: number; showsPerMonth: number; from: MonthRef; to: MonthRef; otherRuns: number }
 /** The member's nth attended show, for the Show Attendance badge counts. */
 export interface Milestone { n: number; show: ShowRef; venue: string; poster: string | null }
 
@@ -242,6 +250,8 @@ export interface LifetimeRecap {
     busiestYear: TopYear | null
     busiestMonth: TopMonth | null
     streak: MonthStreak | null
+    /** As the annual run; it may cross New Year. */
+    equalMonthRun: EqualMonthRun | null
     milestones: Milestone[]
     /** As the annual flyers, each with its show's year so that artwork can balance them. */
     flyers: Array<{ url: string; year: number }>
@@ -558,6 +568,38 @@ function monthStreak(months: readonly number[]): MonthStreak | null {
   return { months: to - from + 1, from: monthRef(from), to: monthRef(to), tiedWith }
 }
 
+/** The fewest consecutive months with the same positive show count that Recap names (FT-0194, PL-54). */
+export const EQUAL_MONTH_RUN_MINIMUM = 3
+
+/**
+ * The most notable run of consecutive months with the same positive show count, from each month's attended shows
+ * (month number to count, as `monthNumber` counts them; a month without an entry or with 0 shows breaks a run).
+ * Months after `lastCountedMonth` are ignored: a month still in progress is not a finished count, so it neither starts
+ * nor extends a run. A run is maximal (3, 3, 3, 3 is one run of four, never two of three). The most notable run is the
+ * longest; then the higher count per month; then the earliest, as every Recap tie names the earliest first (DEC-150).
+ */
+export function equalMonthRun(counts: ReadonlyMap<number, number>, lastCountedMonth = Infinity): EqualMonthRun | null {
+  const months = [...counts].filter(([month, count]) => count > 0 && month <= lastCountedMonth).sort((a, b) => a[0] - b[0])
+  const runs: Array<{ from: number; to: number; count: number }> = []
+  months.forEach(([month, count], index) => {
+    const last = runs.at(-1)
+    if (index > 0 && last && last.to === month - 1 && last.count === count) last.to = month
+    else runs.push({ from: month, to: month, count })
+  })
+  const qualifying = runs.filter((run) => run.to - run.from + 1 >= EQUAL_MONTH_RUN_MINIMUM)
+  const best = qualifying.reduce<(typeof qualifying)[number] | null>((top, run) => {
+    if (!top) return run
+    const [length, topLength] = [run.to - run.from, top.to - top.from]
+    return length > topLength || (length === topLength && run.count > top.count) ? run : top
+  }, null)
+  return best
+    ? { months: best.to - best.from + 1, showsPerMonth: best.count, from: monthRef(best.from), to: monthRef(best.to), otherRuns: qualifying.length - 1 }
+    : null
+}
+
+/** The last month whose count is final: the month before the Eastern month `now` falls in. */
+const lastFinishedMonth = (now: Date) => showYear(now) * 12 + showMonth(now) - 1
+
 // ---- The recap -------------------------------------------------------------------------------------------------
 
 /** The counting shared by a year and All time, over whatever shows it is given. */
@@ -727,6 +769,7 @@ export function buildRecap(input: RecapInput): RecapData {
       avgPerMonth: monthsCovered > 0 ? mine.length / monthsCovered : 0,
       monthlyCounts: myMonthly,
       busiestMonth: busiestMonth(myMonthly),
+      equalMonthRun: equalMonthRun(new Map(myMonthly.map((count, index) => [year * 12 + index, count])), lastFinishedMonth(now)),
       flyers: mine.map((show) => show.poster_url).filter(isTrustedArtworkUrl),
     },
     community: {
@@ -759,6 +802,7 @@ export function buildLifetimeRecap(input: Omit<RecapInput, 'year'>): LifetimeRec
       busiestYear: topYear(myYears),
       busiestMonth: topMonth(months(mine)),
       streak: monthStreak(mine.map((show) => monthNumber(show.date_time))),
+      equalMonthRun: equalMonthRun(months(mine), lastFinishedMonth(input.now)),
       milestones: MILESTONES.filter((n) => n <= mine.length).map((n) => {
         const show = mine[n - 1]
         return {

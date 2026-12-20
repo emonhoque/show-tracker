@@ -12,6 +12,7 @@ import {
   getBusiestMonthCopy,
   getTopVenueCopy,
   getMonthlyChartCopy,
+  describeEqualMonthRun,
   getTopArtistsCopy,
   getArtistBadge,
   getComparisonCopy,
@@ -181,6 +182,7 @@ export function toStoryRecap(
       activeYears: me.activeYears,
       busiestYear: me.busiestYear,
       lifetimeBusiestMonth: me.busiestMonth,
+      equalMonthRun: me.equalMonthRun,
       collection,
     }
   }
@@ -199,6 +201,7 @@ export function toStoryRecap(
           tiedMonths: me.monthlyCounts.flatMap((count, index) => count === me.busiestMonth!.count && index !== me.busiestMonth!.monthIndex ? [MONTH_NAMES[index]] : []),
         }
       : null,
+    equalMonthRun: me.equalMonthRun,
     // Badges that describe spending never reach a story slide, even the member's own (DEC-143, B-59, M12-D4).
     badges: simpleBadges.filter((badge) => !FINANCIAL_KEYS.has(badge.key.split('|')[0])).map(toStoryBadge),
   }
@@ -272,6 +275,16 @@ function buildLifetimeSlides(recap: StoryRecap): StorySlide[] {
       title: 'Busiest month', headline: recap.busiestMonth.month,
       subtext: `${countWord(recap.busiestMonth.count, 'show')}${tied}.`,
       srText: `Your busiest month was ${recap.busiestMonth.month}, with ${countWord(recap.busiestMonth.count, 'show')}${tied}.`,
+    })
+  }
+
+  if (recap.equalMonthRun) {
+    const steady = describeEqualMonthRun(recap.equalMonthRun, true)
+    slides.push({
+      id: 'steady-months', kind: 'stat', tone: tone(), icon: 'calendar',
+      title: 'Steady months', headline: steady.figure,
+      subtext: `${steady.length}, ${steady.range}${steady.others ? ` · ${steady.others}` : ''}.`,
+      srText: `Your steadiest stretch was ${steady.sentence}${steady.others ? `, with ${steady.others}` : ''}.`,
     })
   }
 
@@ -353,6 +366,7 @@ function buildLifetimeSlides(recap: StoryRecap): StorySlide[] {
     ...(leadArtist ? [{ label: 'Most seen', value: leadArtist.name }] : []),
     ...(recap.topVenue ? [{ label: 'Top venue', value: recap.topVenue.name }] : []),
     ...(activeYears > 1 && recap.busiestYear ? [{ label: 'Busiest year', value: String(recap.busiestYear.year) }] : []),
+    ...(recap.equalMonthRun ? [{ label: 'Steady months', value: `${recap.equalMonthRun.showsPerMonth} a month for ${recap.equalMonthRun.months} months` }] : []),
     ...(years.length > 0 ? [{ label: 'Since', value: String(years[0].year) }] : []),
   ]
   slides.push({
@@ -422,7 +436,9 @@ export function buildRecapSlides(recap: StoryRecap): StorySlide[] {
   }
 
   if (recap.monthlyCounts.some((count) => count > 0)) {
-    const chart = getMonthlyChartCopy(recap.monthlyCounts.slice(0, recap.monthsCovered), recap.busiestMonth?.month ?? '', recap.busiestMonth?.tiedMonths ?? [])
+    const steady = recap.equalMonthRun ? describeEqualMonthRun(recap.equalMonthRun) : null
+    const chart = getMonthlyChartCopy(recap.monthlyCounts.slice(0, recap.monthsCovered), recap.busiestMonth?.month ?? '', recap.busiestMonth?.tiedMonths ?? [],
+      steady ? `${steady.figure} from ${steady.range}` : null)
     slides.push({
       id: 'monthly-trend', kind: 'chart', tone: tone(), durationMs: 8000,
       title: chart.title, subtext: chart.subtext,
@@ -511,6 +527,7 @@ export function buildRecapSlides(recap: StoryRecap): StorySlide[] {
     ...(leadArtist ? [{ label: 'Most seen', value: leadArtist.name }] : []),
     ...(recap.topVenue ? [{ label: 'Top venue', value: recap.topVenue.name }] : []),
     ...(recap.busiestMonth ? [{ label: 'Busiest month', value: `${recap.busiestMonth.month}${recap.busiestMonth.tiedWith > 0 ? ' (tied)' : ''}` }] : []),
+    ...(recap.equalMonthRun ? [{ label: 'Steady months', value: `${recap.equalMonthRun.showsPerMonth} a month for ${recap.equalMonthRun.months} months` }] : []),
   ]
   slides.push({
     id: 'outro', kind: 'outro', tone: tone(), durationMs: 10000,

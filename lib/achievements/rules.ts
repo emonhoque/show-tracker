@@ -517,7 +517,43 @@ export interface ProgressFigures {
     weekendShows: number
     months: number
     members: number
+    /** Longest run of consecutive calendar months with a show that ends this year (On a Roll). */
+    monthRun: number
+    /** Longest run of consecutive calendar dates with a show that ends this year (Marathon). */
+    dateRun: number
+    /** Most shows within seven consecutive dates, for a window that ends this year (Three-Peat). */
+    weekShows: number
   }
+}
+
+/** The year a day number (days since 1970-01-01) falls in. */
+const yearOfDay = (day: number) => new Date(day * 86_400_000).getUTCFullYear()
+
+/**
+ * The longest run of consecutive integers (day numbers or month indexes) whose last element satisfies `endsIn`. This is
+ * the figure the streak rules award on: a streak is credited to the year of any element that completes a run of the
+ * required length, so a run of N reaches the award's threshold exactly when the rules credit that year.
+ */
+export function longestRunEndingIn(values: Iterable<number>, endsIn: (value: number) => boolean): number {
+  const sorted = [...new Set(values)].sort((a, b) => a - b)
+  let best = 0
+  let length = 0
+  sorted.forEach((value, index) => {
+    length = index > 0 && value === sorted[index - 1] + 1 ? length + 1 : 1
+    if (endsIn(value)) best = Math.max(best, length)
+  })
+  return best
+}
+
+/** Most distinct shows in any window of seven consecutive dates whose last show falls in `year`. `shows` are sorted by start. */
+export function mostShowsInAWeekEndingIn(shows: readonly Pick<RuleShow, 'date'>[], year: number): number {
+  let best = 0
+  let first = 0
+  shows.forEach((show, index) => {
+    while (dayNumber(show.date) - dayNumber(shows[first].date) > 6) first++
+    if (yearOf(show.date) === year) best = Math.max(best, index - first + 1)
+  })
+  return best
 }
 
 /** Current eligible statistics for progress display. Earned status never comes from here, only from stored awards. */
@@ -552,6 +588,9 @@ export function progressFigures(input: RuleInput, currentYear: number): Progress
       weekendShows: inYear.filter((show) => [0, 5, 6].includes(weekdayOf(show.date))).length,
       months: new Set(inYear.map((show) => monthIndex(show.date))).size,
       members: distinct(inYear, others),
+      monthRun: longestRunEndingIn(shows.map((show) => monthIndex(show.date)), (month) => Math.floor(month / 12) === currentYear),
+      dateRun: longestRunEndingIn(shows.map((show) => dayNumber(show.date)), (day) => yearOfDay(day) === currentYear),
+      weekShows: mostShowsInAWeekEndingIn(shows, currentYear),
     },
   }
 }
