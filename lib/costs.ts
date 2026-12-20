@@ -63,9 +63,9 @@ export function minorToDollars(amountMinor: number): number {
   return amountMinor / 100
 }
 
-export interface ShowCost {
+/** The part of an expense the editor needs, whichever level it belongs to. */
+export interface CostRecord {
   id: string
-  show_id: string
   user_id: string
   category: CostCategory
   amount_minor: number
@@ -73,6 +73,16 @@ export interface ShowCost {
   note: string | null
   created_at: string
   updated_at: string
+}
+
+/** One day's expense (public.show_costs). */
+export interface ShowCost extends CostRecord {
+  show_id: string
+}
+
+/** An expense for a whole festival (public.festival_costs, FT-0097): counted once at festival level, never split across days. */
+export interface FestivalCost extends CostRecord {
+  series_id: string
 }
 
 /** A member on a My Shows card: enough to open their community profile (UX-B); an unclaimed historical name has no userId. */
@@ -119,15 +129,18 @@ export type MyShowStatus = 'going' | 'maybe' | 'not_going' | null
  * Financial definitions (B-43, B-44). Recorded expenses belong to the member and do not depend on
  * RSVP or attendance; attendance is a past show with a Going RSVP (lib/attendance.ts).
  *
- * - `totalCents`: every recorded expense on the shows given (attended, missed, upcoming, no RSVP).
+ * - `totalCents`: every recorded expense on the shows given (attended, missed, upcoming, no RSVP), plus festival-wide expenses
+ *   once each (FT-0097).
  * - `attendedShows`: past shows with a Going RSVP.
- * - `attendedSpendCents`: expenses on those attended shows only.
+ * - `attendedSpendCents`: expenses on those attended shows only, plus festival-wide expenses of a festival with an attended day.
  * - `averageCents`: attendedSpendCents / attendedShows, 0 when nothing was attended. Upcoming and
  *   missed shows are in neither part.
  * Annual attribution is by the show's Eastern year: the caller passes only that year's shows.
  */
 export interface SpendingTotals {
   totalCents: number
+  /** The part of `totalCents` that is festival-wide (counted once at festival level, FT-0097); day expenses are the rest. */
+  festivalCents: number
   showsWithCosts: number
   attendedShows: number
   attendedShowsWithCosts: number
@@ -135,11 +148,21 @@ export interface SpendingTotals {
   averageCents: number
 }
 
+/**
+ * A festival whose festival-wide expenses fall in the period (see lib/festival-costs.ts). `days` are all of its shows, so the
+ * festival counts as attended when the member attended any one of them.
+ */
+export interface FestivalSpend {
+  days: ReadonlyArray<{ id: string; date_time: string }>
+  costs: ReadonlyArray<{ amount_minor: number }>
+}
+
 export function spendingTotals(
   shows: ReadonlyArray<{ id: string; date_time: string }>,
   statusByShow: ReadonlyMap<string, string>,
   costs: ReadonlyArray<{ show_id: string; amount_minor: number }>,
   now: Date,
+  festivals: ReadonlyArray<FestivalSpend> = [],
 ): SpendingTotals {
   const attended = new Set(
     shows.filter((show) => isAttended(show.date_time, statusByShow.get(show.id), now)).map((show) => show.id),
@@ -154,8 +177,19 @@ export function spendingTotals(
     withCosts.add(cost.show_id)
     if (attended.has(cost.show_id)) attendedSpendCents += cost.amount_minor
   }
+  // Festival-wide expenses are added once each, at festival level: they are never copied into a day, so they cannot be counted
+  // again by any day's total, and they are attended spending only when the member attended one of the festival's days.
+  let festivalCents = 0
+  for (const festival of festivals) {
+    const amount = festival.costs.reduce((sum, cost) => sum + cost.amount_minor, 0)
+    if (amount === 0) continue
+    festivalCents += amount
+    totalCents += amount
+    if (festival.days.some((day) => isAttended(day.date_time, statusByShow.get(day.id), now))) attendedSpendCents += amount
+  }
   return {
     totalCents,
+    festivalCents,
     showsWithCosts: withCosts.size,
     attendedShows: attended.size,
     attendedShowsWithCosts: [...withCosts].filter((id) => attended.has(id)).length,
@@ -199,6 +233,8 @@ export interface CostsSummary {
   year: number | 'all'
   /** Total recorded spending: every recorded expense on the period's shows, whatever the RSVP. */
   total_spend: number
+  /** The part of `total_spend` that is festival-wide, each expense counted once (FT-0097); 0 when there are none. */
+  festival_spend: number
   /** Shows (of any kind) with at least one recorded expense. */
   total_shows_with_costs: number
   /** Shows attended: past shows with a Going RSVP. */
@@ -226,4 +262,22 @@ export interface CostsSummary {
     total: number // dollars
   } | null
   cost_per_artist: number | null // attended dollars / spending credits (distinct artists/show; estimate one for missing lineup); null without divisor/positive spend
+}
+
+/** True when the summary holds any recorded expense: on a show, or festival-wide (FT-0097). */
+export function hasRecordedSpending(summary: Pick<CostsSummary, 'total_shows_with_costs' | 'festival_spend'>): boolean {
+  return summary.total_shows_with_costs > 0 || summary.festival_spend > 0
+}
+
+/** One festival on My Shows with the member's festival-wide expenses (FT-0097); the days keep their own expenses. */
+export interface FestivalWithCosts {
+  series_id: string
+  slug: string | null
+  name: string
+  /** The festival's first live day, or null when none is left. */
+  first_day: string | null
+  /** How many live days the festival has. */
+  day_count: number
+  costs: FestivalCost[]
+  total_cents: number
 }

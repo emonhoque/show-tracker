@@ -9,18 +9,23 @@ import { useCallback, useEffect, useState } from 'react'
 import { PrivacyToggle, FinancialPrivacyProvider, PrivateValue } from '@/components/FinancialPrivacy'
 import { ExpenseList } from '@/components/ExpenseEditor'
 import { Button } from '@/components/ui/button'
+import { FestivalExpensesOnDay, type FestivalRef } from '@/components/FestivalExpenses'
 import { formatMinorUnits, type ShowCost } from '@/lib/costs'
 
-export function ShowExpenses({ showId }: { showId: string }) {
+/**
+ * `festival` is the festival this show is a day of, if any (FT-0097): the section then says it holds this day's expenses, and the
+ * festival-wide expenses are shown below it, labelled, read-only.
+ */
+export function ShowExpenses({ showId, festival = null }: { showId: string; festival?: FestivalRef | null }) {
   // Fresh with the page and never persisted, like My Shows.
   return (
     <FinancialPrivacyProvider followPreference>
-      <ExpensesSection showId={showId} />
+      <ExpensesSection showId={showId} festival={festival} />
     </FinancialPrivacyProvider>
   )
 }
 
-function ExpensesSection({ showId }: { showId: string }) {
+function ExpensesSection({ showId, festival }: { showId: string; festival: FestivalRef | null }) {
   const [costs, setCosts] = useState<ShowCost[] | null>(null)
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
@@ -51,7 +56,7 @@ function ExpensesSection({ showId }: { showId: string }) {
   return (
     <section className="show-detail-section" aria-labelledby="show-expenses-title">
       <div className="show-detail-section-head">
-        <h2 id="show-expenses-title" className="text-base font-bold">Your expenses</h2>
+        <h2 id="show-expenses-title" className="text-base font-bold">{festival ? 'Your expenses for this day' : 'Your expenses'}</h2>
         <div className="flex items-center gap-3">
           {costs && total > 0 && <span className="text-sm font-semibold"><PrivateValue size="sm">{formatMinorUnits(total)}</PrivateValue></span>}
           {/* Nothing to reveal until an expense exists (FC-048, QA-017). */}
@@ -66,6 +71,11 @@ function ExpensesSection({ showId }: { showId: string }) {
         </div>
       )}
       {costs && <ExpenseList showId={showId} costs={costs} onChange={setCosts} />}
+      {festival && (
+        <div className="mt-4 border-t border-border pt-3">
+          <FestivalExpensesOnDay series={festival} offerToggle={costs !== null && costs.length === 0} />
+        </div>
+      )}
     </section>
   )
 }

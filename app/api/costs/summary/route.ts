@@ -19,6 +19,10 @@ import {
  * `total_spend` is every recorded expense (attended, missed, upcoming, no RSVP); the average and
  * the attended count use only past shows with a Going RSVP, and `attended_spend` is their spending.
  * Category and ranking breakdowns describe the recorded spending.
+ *
+ * Festival-wide expenses (FT-0097) are added once each through the same `spendingTotals` and the category breakdown: never
+ * to a day, so the most and least expensive show stay day-level and no amount is counted twice. `festival_spend` says how much
+ * of the total they are.
  */
 export async function GET(request: NextRequest) {
   try {
@@ -38,15 +42,19 @@ export async function GET(request: NextRequest) {
     if (!data.ok) {
       return NextResponse.json({ error: data.message }, { status: 500 })
     }
-    const { shows, statusByShow, costs } = data
+    const { shows, statusByShow, costs, festivals } = data
 
-    const totals = spendingTotals(shows, statusByShow, costs, now)
+    const totals = spendingTotals(shows, statusByShow, costs, now, festivals)
 
     const categoryTotalsCents: Record<string, number> = {}
     const showTotalsCents: Record<string, number> = {}
     for (const cost of costs) {
       categoryTotalsCents[cost.category] = (categoryTotalsCents[cost.category] ?? 0) + cost.amount_minor
       showTotalsCents[cost.show_id] = (showTotalsCents[cost.show_id] ?? 0) + cost.amount_minor
+    }
+    // A festival-wide expense is a category amount, not a show's: it is never in showTotalsCents.
+    for (const festival of festivals) {
+      for (const cost of festival.costs) categoryTotalsCents[cost.category] = (categoryTotalsCents[cost.category] ?? 0) + cost.amount_minor
     }
 
     const spendByCategory = Object.entries(categoryTotalsCents)
@@ -94,6 +102,7 @@ export async function GET(request: NextRequest) {
     const summary: CostsSummary = {
       year,
       total_spend: minorToDollars(totals.totalCents),
+      festival_spend: minorToDollars(totals.festivalCents),
       total_shows_with_costs: totals.showsWithCosts,
       total_attended_shows: totals.attendedShows,
       attended_shows_with_costs: totals.attendedShowsWithCosts,

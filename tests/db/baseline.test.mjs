@@ -28,6 +28,7 @@ import { releaseCreditChecks } from './features/release-credits-database.mjs'
 import { achievedDateChecks } from './features/achieved-dates-database.mjs'
 import { artistSpotifyLinkChecks } from './features/artist-spotify-link-database.mjs'
 import { expenseBatchSaveChecks } from './features/expense-batch-save-database.mjs'
+import { festivalExpensesChecks } from './features/festival-expenses-database.mjs'
 import { secretBadgeRevocationChecks, secretBadgeRevocationUpgradeChecks } from './features/secret-badge-revocation-database.mjs'
 import { appleMusicArtistChecks, appleMusicArtistUpgradeChecks } from './features/apple-music-artists-database.mjs'
 import { appleMusicReleaseChecks, appleMusicReleaseUpgradeChecks } from './features/apple-music-releases-database.mjs'
@@ -153,7 +154,7 @@ await db.exec(`
 ok('adding an artist writes no follow row (the auto-follow trigger is retired with the follow list)', (await q('select count(*)::int c from discord_artist_follows'))[0].c === 0)
 
 console.log('Schema and security invariants')
-ok('18 application tables + 5 V2 identity tables + 2 ticket tables (Phase 4A) + 1 series table (Phase 5C) + lineup, venue and username tables (Phase 6, MAINT-01) + member preferences (MAINT-07) + three attendance tables (MAINT-09) + slug history (MAINT-15) + venue aliases (MAINT-22) + artist identity decisions (MIG-053) + the attendance summary view (FT-0305) + presales, deliveries and subscribers (FT-0314) + show announcement jobs (FT-0306) + the event companion timetable, day-of information, planned sets and checklist (FT-0171) + guest counts (FT-0315) + the post-show review record (V2.1 Task 6) + notifications, preferences, settings, push devices, push deliveries and job runs (FT-0226, FT-0227, FT-0295) + the timetable "last edited by" stamp (MIG-082) + Live Mode arrivals (MIG-087) in public', (await q(`select count(*)::int c from information_schema.tables where table_schema='public'`))[0].c === 55)
+ok('18 application tables + 5 V2 identity tables + 2 ticket tables (Phase 4A) + 1 series table (Phase 5C) + lineup, venue and username tables (Phase 6, MAINT-01) + member preferences (MAINT-07) + three attendance tables (MAINT-09) + slug history (MAINT-15) + venue aliases (MAINT-22) + artist identity decisions (MIG-053) + the attendance summary view (FT-0305) + presales, deliveries and subscribers (FT-0314) + show announcement jobs (FT-0306) + the event companion timetable, day-of information, planned sets and checklist (FT-0171) + guest counts (FT-0315) + the post-show review record (V2.1 Task 6) + notifications, preferences, settings, push devices, push deliveries and job runs (FT-0226, FT-0227, FT-0295) + the timetable "last edited by" stamp (MIG-082) + Live Mode arrivals (MIG-087) + festival-wide expenses (MIG-089) in public', (await q(`select count(*)::int c from information_schema.tables where table_schema='public'`))[0].c === 56)
 ok('dead V1 functions absent', (await q(`select count(*)::int c from pg_proc where proname in ('get_past_shows','get_upcoming_shows','get_show_rsvps','get_user_rsvp')`))[0].c === 0)
 ok('RLS enabled on every public and private table', (await q(`select count(*)::int c from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname in ('public','private') and c.relkind='r' and not c.relrowsecurity`))[0].c === 0)
 ok('anon holds no table privilege anywhere in public or private', (await q(`select count(*)::int c from information_schema.role_table_grants where grantee='anon' and table_schema in ('public','private')`))[0].c === 0)
@@ -2603,6 +2604,13 @@ await spotifyLink.exec(STUBS)
 for (const file of files) await spotifyLink.exec(readFileSync(join(dir, file), 'utf8'))
 await artistSpotifyLinkChecks(spotifyLink, ok)
 await spotifyLink.close()
+
+console.log('Festival-wide expenses (MIG-089)')
+const festivalExpenses = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await festivalExpenses.exec(STUBS)
+for (const file of files) await festivalExpenses.exec(readFileSync(join(dir, file), 'utf8'))
+await festivalExpensesChecks(festivalExpenses, ok)
+await festivalExpenses.close()
 
 console.log('Batch expense save (MIG-047), global secret badge revocation (MIG-048) and reactivation (MIG-049)')
 const expensesAndBadges = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })

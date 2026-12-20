@@ -12,6 +12,7 @@ import { DetailBackLink } from '@/components/DetailBackLink'
 import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
 import { PageMemoryContext } from '@/lib/page-memory'
 import { EntityActions } from '@/components/detail/EntityActions'
+import { FestivalExpenses } from '@/components/FestivalExpenses'
 import { EntityArt, EntityHeader } from '@/components/detail/EntityHeader'
 import { HistoryFilter, plural, ShowHistory, useMineFilter } from '@/components/detail/ShowHistory'
 import { EntityLoading, I_WENT } from '@/components/EntityPage'
@@ -337,6 +338,8 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
             <FestivalLineup shows={orderedShows} />
             <FestivalDays shows={orderedShows} currentYear={currentYear}
               renderShow={show => card(show, hasShowStarted(show.date_time) || (mounted && isCompact), 'h3')} />
+            {/* Whole-festival expenses (FT-0097): the member's own, counted once, apart from each day's. */}
+            <FestivalExpenses series={series} />
           </>
         ) : (
           <>
@@ -381,7 +384,7 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
           confirmLabel="Remove" tone="default" error={removeError} onConfirm={() => void removeFromSeries()} />
         <ConfirmDialog open={deletingSeries} onOpenChange={setDeletingSeries}
           title="Delete this group?"
-          description={`“${series.name}” will be deleted. Its ${orderedShows.length} show${orderedShows.length === 1 ? ' is' : 's are'} kept, and attendance, expenses, badges and show counts do not change.`}
+          description={`“${series.name}” will be deleted. Its ${orderedShows.length} show${orderedShows.length === 1 ? ' is' : 's are'} kept, and attendance, day expenses, badges and show counts do not change.${series.type === 'festival' ? ' Expenses members recorded for the whole festival are deleted with it, and cannot be restored.' : ''}`}
           confirmLabel="Delete group" loadingLabel="Deleting…" loading={deleteBusy} error={deleteError}
           onConfirm={() => void deleteSeries()} />
       </>

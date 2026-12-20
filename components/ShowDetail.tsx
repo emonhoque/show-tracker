@@ -113,7 +113,7 @@ export function ShowDetail({ showId }: { showId: string }) {
           }}
         >
           {!hasShowStarted(show.date_time) && <ShowPresales showId={show.id} />}
-          <ShowExpenses showId={show.id} />
+          <ShowExpenses showId={show.id} festival={show.series?.type === 'festival' ? { id: show.series.id, slug: show.series.slug, name: show.series.name } : null} />
         </ShowOverview>
       </>
     )
