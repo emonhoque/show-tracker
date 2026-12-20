@@ -79,7 +79,7 @@ function Workspace() {
         ? <Directory key={`d${version}`} onAdd={() => setAdding(true)} onMerge={(source) => setMerge({ source, target: null, pair: false })} />
         : <Duplicates key={`p${version}`} onMerge={(a, b) => setMerge({ source: a, target: b, pair: true })} />}
       {adding && (
-        <VenueEditDialog open value={EMPTY_VENUE} onOpenChange={(open) => { if (!open) setAdding(false) }}
+        <VenueEditDialog canSetTimeZone open value={EMPTY_VENUE} onOpenChange={(open) => { if (!open) setAdding(false) }}
           onSaved={(saved) => {
             showToast({ title: 'Venue added', description: `${saved.name}, ${saved.city}`, type: 'success', duration: 4000 })
             setView('directory')
@@ -211,7 +211,7 @@ function Directory({ onAdd, onMerge }: { onAdd: () => void; onMerge: (venue: Mer
       )}
 
       {editing && (
-        <VenueEditDialog open value={editing} onOpenChange={(open) => { if (!open) setEditing(null) }}
+        <VenueEditDialog canSetTimeZone open value={editing} onOpenChange={(open) => { if (!open) setEditing(null) }}
           onSaved={(saved) => {
             showToast({ title: editing.id ? 'Venue saved' : 'Venue added', description: `${saved.name}, ${saved.city}`, type: 'success', duration: 4000 })
             reload()

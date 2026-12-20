@@ -63,7 +63,7 @@ export function ShowOverview({
   const artists = show.show_artists ?? []
   const hasLineup = artists.length > 0
   const countdown = isPast ? null : formatDaysUntilShow(show.date_time)
-  const time = formatShowClock(show.date_time, show.time_local)
+  const time = formatShowClock(show.date_time, show.time_local, show.venue_time_zone)
   const going = rsvps.going.length
   const maybe = rsvps.maybe.length
   const crowd = [going > 0 && `${going} ${isPast ? 'went' : 'going'}`, !isPast && maybe > 0 && `${maybe} maybe`].filter(Boolean).join(' · ')
@@ -93,7 +93,7 @@ export function ShowOverview({
             <ul className="show-hero-facts">
               <li>
                 <CalendarDays aria-hidden="true" />
-                <time dateTime={show.date_time}>{formatUserTime(show.date_time, '')}{time && <>, <span className="whitespace-nowrap">{time}</span></>}</time>
+                <time dateTime={show.date_time}>{formatUserTime(show.date_time, '', show.venue_time_zone)}{time && <>, <span className="whitespace-nowrap">{time}</span></>}</time>
               </li>
               <li>
                 <MapPin aria-hidden="true" />

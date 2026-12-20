@@ -62,6 +62,8 @@ export interface Show {
   venue_id?: string | null
   /** The venue identity's readable address (MAINT-15), added by the show reads. */
   venue_slug?: string | null
+  /** The venue's IANA time zone when an administrator has set one (FT-0321); absent or null means the show zone. */
+  venue_time_zone?: string | null
   /** The series' shared information, embedded by the list and show reads. */
   series?: SeriesRef | null
   created_at: string

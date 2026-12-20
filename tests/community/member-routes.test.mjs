@@ -1818,6 +1818,8 @@ test('costs summary keeps its response contract, including spend_by_category emo
       return result([{ id: show, title: 'Fixture show', date_time: '2026-06-01T00:00:00Z', show_artists: [] }])
     }
     if (url.pathname === '/rest/v1/show_lineup' || url.pathname === '/rest/v1/rpc/attendance_overrides') return result([])
+    // No festival is involved here: its tables answer empty.
+    if (url.pathname === '/rest/v1/show_series' || url.pathname === '/rest/v1/festival_costs') return result([])
     assert.equal(url.pathname, '/rest/v1/show_costs')
     return result([
       { id: 'ticket-cost', show_id: show, category: 'ticket', amount_minor: 5000 },
@@ -1828,7 +1830,7 @@ test('costs summary keeps its response contract, including spend_by_category emo
   assert.equal(response.status, 200)
   const summary = await response.json()
   assert.deepEqual(Object.keys(summary).sort(), [
-    'attended_shows_with_costs', 'attended_spend', 'average_per_show', 'cheapest_show', 'cost_per_artist',
+    'attended_shows_with_costs', 'attended_spend', 'average_per_show', 'cheapest_show', 'cost_per_artist', 'festival_spend',
     'most_expensive_show', 'spend_by_category', 'total_attended_shows', 'total_shows_with_costs', 'total_spend', 'year',
   ])
   // The application UI renders icons, not this field, but API consumers still receive it.
