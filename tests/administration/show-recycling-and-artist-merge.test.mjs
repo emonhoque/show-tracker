@@ -314,7 +314,7 @@ test('show pages: deleting says what it does, the bin is a view of Show Manageme
   assert.match(bin, /action: 'purge'/)
   assert.match(bin, /PURGE_CONFIRMATION/, 'permanent deletion needs the typed word')
   assert.match(bin, /disabled=\{typed\.trim\(\) !== PURGE_CONFIRMATION\}/)
-  assert.match(source('components/ShowManagement.tsx'), /title: 'Moved to the recycling bin'/, 'an administrator is told the show moved to the bin; only its creator (FT-0058, own show within 60 minutes) sees "Show deleted")
+  assert.match(source('components/ShowManagement.tsx'), /title: 'Moved to the recycling bin'/, 'an administrator is told the show moved to the bin; only its creator (FT-0058, own show within 60 minutes) sees Show deleted')
   assert.match(source('app/api/shows/[id]/route.ts'), /rpc\('recycle_shows'/)
   assert.doesNotMatch(source('app/api/shows/[id]/route.ts'), /\.delete\(\)/, 'no route deletes a show row directly')
 })
