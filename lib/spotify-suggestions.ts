@@ -25,6 +25,8 @@ export interface SpotifyCandidate {
   genres: string[]
   image_url: string | null
   profile_url: string
+  /** Spotify's follower count, when it reports one (only a pasted link's preview carries it; search results do not). */
+  followers?: number | null
   /** The Show Tracker artist that already holds this Spotify ID, if any. */
   show_tracker: { id: string; artist_name: string; is_active: boolean | null } | null
 }

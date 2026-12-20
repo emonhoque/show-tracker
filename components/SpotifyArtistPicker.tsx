@@ -51,6 +51,7 @@ export function SpotifyCandidateList({ name, candidates, value, onChange, groupN
                 <span className="spotify-candidate-name">{candidate.name}</span>
                 <span className="spotify-candidate-meta">
                   {candidate.genres.length > 0 ? <span>{candidate.genres.join(' · ')}</span> : <span>No genre listed</span>}
+                  {typeof candidate.followers === 'number' && <span>{candidate.followers.toLocaleString('en-US')} followers</span>}
                   {suggestionKey(candidate.name) === sameName && <Badge variant="outline">Same name</Badge>}
                   {candidate.show_tracker && (
                     <Badge variant="info">
