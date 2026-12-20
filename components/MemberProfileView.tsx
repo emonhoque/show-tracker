@@ -41,9 +41,9 @@ function ShowRows({ shows, inYear }: { shows: readonly MemberProfileShow[]; inYe
             <IdentityThumb src={show.poster_url} kind="show" size={32} className="detail-row-thumb" generated={{ id: show.id, title: show.title, venue: show.venue, city: show.city }} />
             <time dateTime={show.date_time}>{dateLabel}</time>
             <div className="min-w-0">
-              <Link href={showPath(show)} className="member-show-title">{show.title}</Link>
+              <Link href={showPath(show)} className="member-show-title" prefetch={false}>{show.title}</Link>
               <p className="member-show-place">
-                {show.venue_id ? <Link href={venuePath(show.venue_id)} className="member-inline-link">{show.venue}</Link> : show.venue}
+                {show.venue_id ? <Link href={venuePath(show.venue_id)} className="member-inline-link" prefetch={false}>{show.venue}</Link> : show.venue}
                 {' · '}{show.city}
               </p>
             </div>

@@ -361,7 +361,7 @@ export function ShowCalendar({ month, day, onMonthChange, onDayChange, span = 'm
                           )}
                         </p>
                         <p className="cal-row-title">
-                          <Link href={showPath(show)}>{show.title}</Link>
+                          <Link href={showPath(show)} prefetch={false}>{show.title}</Link>
                           {isPast && <span className="show-past-label">Past</span>}
                         </p>
                         <p className="cal-row-venue">{show.venue} · {show.city}</p>

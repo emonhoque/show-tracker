@@ -69,7 +69,7 @@ export function ShowCalendarWeek({ days, byDay, loading, today }: Props) {
                       <li key={show.id} className="cal-week-show" data-past={isPast ? '' : undefined}>
                         <p className="cal-row-time">{formatShowClock(show.date_time, show.time_local) || 'Time not set'}</p>
                         <p className="cal-row-title">
-                          <Link href={showPath(show)}>{show.title}</Link>
+                          <Link href={showPath(show)} prefetch={false}>{show.title}</Link>
                           {isPast && <span className="show-past-label">Past</span>}
                         </p>
                         <p className="cal-row-venue">{show.venue} · {show.city}</p>

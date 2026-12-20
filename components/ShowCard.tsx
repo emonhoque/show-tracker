@@ -136,14 +136,14 @@ export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelet
           <header className="show-summary">
             <div className="show-title-row">
               <Heading id={titleId} className="show-title">
-                {detailHref && !collapsed ? <Link href={detailHref} className="show-title-link">{show.title}</Link> : show.title}
+                {detailHref && !collapsed ? <Link href={detailHref} className="show-title-link" prefetch={false}>{show.title}</Link> : show.title}
                 {isPast && <span className="show-past-label">Past</span>}
               </Heading>
               {!collapsed && <div className="show-menu-top"><ShowActionsMenu {...menu} placement="top" /></div>}
             </div>
             <p className="show-venue">
               {show.venue_id && !collapsed
-                ? <Link href={venuePath({ id: show.venue_id, slug: show.venue_slug })} className="show-venue-link">{show.venue}</Link>
+                ? <Link href={venuePath({ id: show.venue_id, slug: show.venue_slug })} className="show-venue-link" prefetch={false}>{show.venue}</Link>
                 : show.venue} · {show.city}
             </p>
             <p className="show-when">
@@ -153,7 +153,7 @@ export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelet
               {countdown && <span className="show-countdown">{countdown}</span>}
             </p>
             {!collapsed && !hideSeries && show.series && (
-              <p className="show-series">Part of <Link href={seriesPath(show.series)} className="show-series-link">{show.series.name}</Link></p>
+              <p className="show-series">Part of <Link href={seriesPath(show.series)} className="show-series-link" prefetch={false}>{show.series.name}</Link></p>
             )}
             {collapsed && lineupSummary && <p className="show-venue">feat. {lineupSummary}</p>}
             {collapsed && billing && <p className="show-billing">Billed: {billing}</p>}

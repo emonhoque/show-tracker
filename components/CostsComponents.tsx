@@ -76,7 +76,7 @@ function ArtistChip({ artist, headliner }: { artist: ShowCardArtist; headliner: 
   )
   return typeof artist.artist_id === 'string' && UUID.test(artist.artist_id)
     ? (
-      <Link href={artistPath({ id: artist.artist_id, slug: artist.artist_slug })} className={cn(chip, 'transition-colors', headliner ? 'hover:bg-primary/20' : 'hover:bg-accent')}>
+      <Link href={artistPath({ id: artist.artist_id, slug: artist.artist_slug })} className={cn(chip, 'transition-colors', headliner ? 'hover:bg-primary/20' : 'hover:bg-accent')} prefetch={false}>
         {content}
       </Link>
     )
@@ -88,7 +88,7 @@ function AttendeeChip({ member }: { member: ShowMemberRef }) {
   const chip = cn(badgeVariants({ variant: 'success' }), 'rounded-full px-2 font-medium')
   return member.userId
     ? (
-      <Link href={memberPath({ userId: member.userId, username: member.username })} className={cn(chip, 'min-h-6 transition-colors hover:bg-success/25')}>
+      <Link href={memberPath({ userId: member.userId, username: member.username })} className={cn(chip, 'min-h-6 transition-colors hover:bg-success/25')} prefetch={false}>
         {member.displayName}
       </Link>
     )
@@ -157,7 +157,7 @@ export function ShowCostsCard({ show, isPast, onCostsChanged }: ShowCostsCardPro
             <div className="flex-1 min-w-0">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <h3 className="min-w-0 font-semibold text-foreground wrap-anywhere">
-                  <Link href={showPath(show.id)} className="relative z-10 hover:underline underline-offset-4">{show.title}</Link>
+                  <Link href={showPath(show.id)} className="relative z-10 hover:underline underline-offset-4" prefetch={false}>{show.title}</Link>
                 </h3>
                 {statusLabel && <Badge variant="outline">{statusLabel}</Badge>}
                 {/* The countdown the show page's masthead carries, for a show the member is going to (the others have their label). */}

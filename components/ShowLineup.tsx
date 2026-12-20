@@ -61,7 +61,7 @@ export function ShowLineup({ artists, note }: {
     )
     const key = `${artist.artist_id || artist.spotify_id || artist.artist}-${index}`
     if (typeof artist.artist_id === 'string' && UUID.test(artist.artist_id)) {
-      return <Link key={key} href={artistPath({ id: artist.artist_id, slug: artist.artist_slug })} className={linkClass}>{content}</Link>
+      return <Link key={key} href={artistPath({ id: artist.artist_id, slug: artist.artist_slug })} className={linkClass} prefetch={false}>{content}</Link>
     }
     return isSpotifyArtistUrl(artist.spotify_url) ? (
       <a key={key} href={artist.spotify_url} target="_blank" rel="noopener noreferrer" className={linkClass}>

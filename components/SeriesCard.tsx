@@ -46,7 +46,7 @@ export function SeriesCard({ series, shows, expanded, onExpandedChange, renderSh
         <SeriesArtwork src={seriesArtwork(series, shows)} />
         <div className="min-w-0">
           <h2 className="series-card-title">
-            <Link href={seriesPath(series)} className="series-card-link">{series.name}</Link>
+            <Link href={seriesPath(series)} className="series-card-link" prefetch={false}>{series.name}</Link>
           </h2>
           <p className="series-card-meta">{meta}</p>
         </div>
