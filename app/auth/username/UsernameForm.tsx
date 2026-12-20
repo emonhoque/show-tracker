@@ -7,12 +7,14 @@ import { Button } from '@/components/ui/button'
 import { UsernameField } from '@/components/UsernameField'
 import { signOut } from '@/app/auth/actions'
 import { clearOfflineCopy } from '@/lib/offline/store'
+import { discardAllSettingsDrafts } from '@/lib/settings-drafts-browser'
 import { claimUsername } from './actions'
 
 export function UsernameForm({ next }: { next: string }) {
   const [error, submit, pending] = useActionState(claimUsername, '')
   const [signOutError, signOutAction, signingOut] = useActionState(async () => {
     await clearOfflineCopy()
+    discardAllSettingsDrafts()
     return signOut()
   }, '')
   const [username, setUsername] = useState('')
