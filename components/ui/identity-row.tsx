@@ -3,6 +3,7 @@
 import * as React from "react"
 import { Disc3, Layers, MapPin, Music2, User } from "lucide-react"
 
+import { GeneratedShowArt } from "@/components/artwork/GeneratedShowArt"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import "./identity-row.css"
@@ -21,18 +22,22 @@ const FALLBACK_ICONS = {
 /**
  * Identity thumbnail for compact rows: round for artists and members,
  * square for venues and releases (MAINT-21), portrait-proportioned for shows and event groups.
- * Falls back to an entity icon when artwork is absent or fails to load.
+ * Falls back to an entity icon when artwork is absent or fails to load; a show with the generated-art attributes (FT-0211) falls
+ * back to its generated artwork instead, so every show without a poster looks the same everywhere.
  */
 function IdentityThumb({
   src,
   kind = "artist",
   size = 40,
   className,
+  generated,
 }: {
   src?: string | null
   kind?: IdentityKind
   size?: number
   className?: string
+  /** The show's id, title, venue and city: draws its generated artwork where there is no usable poster (kind "show" only). */
+  generated?: { id?: string | null; title: string; venue?: string | null; city?: string | null }
 }) {
   const [failedUrl, setFailedUrl] = React.useState<string | null>(null)
   const Icon = FALLBACK_ICONS[kind]
@@ -56,6 +61,8 @@ function IdentityThumb({
           draggable={false}
           onError={() => setFailedUrl(validSrc)}
         />
+      ) : generated && kind === "show" ? (
+        <GeneratedShowArt decorative {...generated} />
       ) : (
         <Icon className="size-4" />
       )}

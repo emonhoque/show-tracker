@@ -222,7 +222,7 @@ export function ConcertDay({ showId, saved }: {
       <>
         <AlsoOn />
         <CompanionHero
-          poster={show.poster_url} title={show.title} venue={`${show.venue}${show.city ? ` · ${show.city}` : ''}`}
+          poster={show.poster_url} art={{ id: show.id, title: show.title, venue: show.venue, city: show.city }} title={show.title} venue={`${show.venue}${show.city ? ` · ${show.city}` : ''}`}
           when={[today, ...(doors ? [`Doors ${clockOf(doors.starts_at)}`] : []), `Show ${clockOf(show.date_time)}`]}
           compact={live}
           arrive={going && windowOpen && !live ? <ArrivalCall onCheckIn={arrival.checkIn} busy={arrival.busy} /> : undefined}

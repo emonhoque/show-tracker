@@ -30,9 +30,11 @@ function Collapse({ open, children }: { open: boolean; children: React.ReactNode
 /** A date or time stays on one line, but a range ("Sat, Dec 19 – Sun, Dec 20") may break at its dash, so a narrow phone column never clips it. */
 const keepTogether = (fact: string) => fact.split(' – ').map((part) => part.replace(/ /g, '\u00a0')).join(' – ')
 
-export function CompanionHero({ poster, posterKind = 'show', title, venue, when, links, days, board, tickets, arrive, arrived, compact = false }: {
+export function CompanionHero({ poster, posterKind = 'show', art, title, venue, when, links, days, board, tickets, arrive, arrived, compact = false }: {
   poster: string | null | undefined
   posterKind?: 'show' | 'group'
+  /** The show's id, title, venue and city, for the generated artwork shown when it has no poster (FT-0211). */
+  art?: { id?: string | null; title: string; venue?: string | null; city?: string | null }
   title: string
   venue: string
   /** The day and times, as short facts that never wrap mid-fact. */
@@ -54,7 +56,7 @@ export function CompanionHero({ poster, posterKind = 'show', title, venue, when,
   return (
     <header className="companion-hero" data-compact={compact ? '' : undefined}>
       <div className="companion-hero-top">
-        <IdentityThumb src={poster} kind={posterKind} size={96} className="companion-hero-poster" />
+        <IdentityThumb src={poster} kind={posterKind} size={96} className="companion-hero-poster" generated={art} />
         <div className="companion-hero-info">
           <h1 className="companion-title">
             {compact

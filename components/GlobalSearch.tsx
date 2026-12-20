@@ -10,6 +10,7 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { CalendarDays, Layers, MapPin, Mic2, Search, SearchX, X } from 'lucide-react'
+import { GeneratedShowArt } from '@/components/artwork/GeneratedShowArt'
 import { Avatar } from '@/components/ui/avatar'
 import { Button, IconButton } from '@/components/ui/button'
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
@@ -44,7 +45,9 @@ function Thumbnail({ type, result }: { type: SearchGroupType; result: SearchResu
     )}>
       {result.imageUrl && !failed
         ? <Image src={result.imageUrl} alt="" width={40} height={40} className="size-full object-cover" onError={() => setFailed(true)} />
-        : <Icon className="size-4" />}
+        : type === 'shows'
+          ? <GeneratedShowArt decorative id={result.id} title={result.name} />
+          : <Icon className="size-4" />}
     </span>
   )
 }

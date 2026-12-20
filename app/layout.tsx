@@ -12,6 +12,7 @@ import { UnlockToast } from "@/components/achievements/UnlockToast";
 import { IntroductionGate } from "@/components/introduction/IntroductionGate";
 import { IntroductionStatusProvider } from "@/components/introduction/IntroductionStatus";
 import { InstallCapture } from "@/components/install/InstallCapture";
+import { LaunchSplash } from "@/components/launch-splash/LaunchSplash";
 import { OfflineNotice } from "@/components/offline/OfflineNotice";
 import { OfflineSync } from "@/components/offline/OfflineSync";
 import { getAccountShell } from "@/lib/auth/account";
@@ -19,6 +20,7 @@ import { AdminStatusProvider } from "@/components/account/AccountStatus";
 import { BRAND_ICONS, STARTUP_IMAGES } from "@/lib/brand/assets";
 import { TALLY_TILE } from "@/lib/brand/tally";
 import { DEMO_PUBLIC_ORIGIN } from "@/lib/demo/public-site";
+import { launchTarget } from "@/lib/companion/launch";
 import { TITLE_TEMPLATE } from "@/lib/page-title";
 import { isDemoMode } from "@/lib/supabase/project-guard";
 import { appearanceCookieName, defaultThemeId, defaultThemePreferences, parseAppearanceCookie, themeStyleSheet } from "@/lib/theme-registry";
@@ -137,6 +139,8 @@ export default async function RootLayout({
         <script src="/install-capture.js" async />
       </head>
       <body className={`${satoshi.variable} font-sans antialiased`}>
+        {/* FT-0273: the installed app's launch animation; hidden unless the first document of a home-screen launch (lib/launch-splash). */}
+        <LaunchSplash holdPossible={Boolean(member) && launchTarget(companion, new Date(readAt)) !== null} />
         <ThemeProvider initialPreferences={account?.preferences ?? null} accountConfirmed={accountConfirmed}>
           <AdminStatusProvider isAdmin={isAdmin}>
           {/* FT-0227: the unread count for the account menu. Off for a signed-out visitor and in Demo Mode (no notifications there). */}
