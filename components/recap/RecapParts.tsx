@@ -96,6 +96,46 @@ export function Highlight({ icon: Icon, art, label, children, note }: {
   )
 }
 
+/** V2.1.6 editorial Highlights (Personal tab): a lead entry with its artwork, one dated moment, one plain fact. */
+export function Lead({ label, art, fallback, children, note }: {
+  label: string
+  art: { src: string | null; round?: boolean }
+  fallback: ReactNode
+  children: ReactNode
+  note?: ReactNode
+}) {
+  return (
+    <div className="recap-lead">
+      <span className={`recap-lead-art${art.round ? ' recap-lead-art-round' : ''}`} aria-hidden="true">
+        <Thumb key={art.src} src={art.src} size={96} fallback={fallback} />
+      </span>
+      <div className="recap-lead-body">
+        <p className="recap-lead-label">{label}</p>
+        <p className="recap-lead-value">{children}</p>
+        {note && <p className="recap-lead-note">{note}</p>}
+      </div>
+    </div>
+  )
+}
+
+export function Moment({ label, date, children }: { label: string; date: string; children: ReactNode }) {
+  return (
+    <div className="recap-moment">
+      <p className="recap-moment-label">{label}<span aria-hidden="true"> · </span><span className="recap-moment-date">{date}</span></p>
+      <p className="recap-moment-value">{children}</p>
+    </div>
+  )
+}
+
+export function Fact({ label, note, children }: { label: string; note?: ReactNode; children: ReactNode }) {
+  return (
+    <div className="recap-fact">
+      <dt>{label}</dt>
+      <dd>{children}{note && <span className="recap-fact-note">{note}</span>}</dd>
+    </div>
+  )
+}
+
 export function HighlightGrid({ label, children }: { label: string; children: ReactNode }) {
   return <ul className="recap-tiles" aria-label={label}>{children}</ul>
 }
