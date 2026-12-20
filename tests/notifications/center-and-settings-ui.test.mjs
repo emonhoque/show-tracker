@@ -149,20 +149,15 @@ test('the empty Center says only badges arrive until scheduled notifications are
   })
 })
 
-test('Settings says once what is coming soon and marks the categories the scheduled job creates until it is switched on', async (t) => {
-  await mount(t, settingsPage, settingsRoutes([], { scheduled: false }, { configured: false, publicKey: null, devices: [] }), async (view) => {
-    const note = view.container.querySelector('.notification-soon').textContent
-    assert.match(note, /Coming soon.*Show changes, reminders and after-show prompts will start soon.*Badges you earn already appear in your Notification Center/)
-    assert.match(view.container.querySelector('.notification-push-state').textContent, /Push notifications are currently unavailable/)
-    const rows = [...view.container.querySelectorAll('.notification-category-row')]
-    assert.match(rows[0].textContent, /Soon/, 'show changes are made by the job')
-    assert.match(rows[1].textContent, /Soon/, 'show reminders are made by the job')
-    assert.doesNotMatch(rows[2].textContent, /Soon/, 'badges are recorded without it')
-  })
-  await mount(t, settingsPage, settingsRoutes([], { scheduled: true }, { configured: false, publicKey: null, devices: [] }), async (view) => {
-    assert.equal(view.container.querySelector('.notification-soon'), null, 'nothing is coming soon once the job runs')
-    assert.doesNotMatch(view.container.querySelector('.notification-categories').textContent, /Soon/)
-  })
+test('Settings no longer carries a Coming soon notice or Soon marks, whether or not the scheduled job runs', async (t) => {
+  for (const scheduled of [false, true]) {
+    await mount(t, settingsPage, settingsRoutes([], { scheduled }, { configured: false, publicKey: null, devices: [] }), async (view) => {
+      assert.equal(view.container.querySelector('.notification-soon'), null)
+      assert.doesNotMatch(view.container.querySelector('.notification-settings').textContent, /Coming soon|Soon\b/)
+      assert.match(view.container.querySelector('.notification-push-state').textContent, /Push notifications are currently unavailable/)
+      assert.ok(view.has('.notification-categories'), 'every category is still there')
+    })
+  }
 })
 
 test('Settings explains why push is unavailable on this device and never offers to turn it on there', async (t) => {
