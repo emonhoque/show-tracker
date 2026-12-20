@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Palette } from 'lucide-react'
 import { AppearancePicker } from '@/components/AppearancePicker'
 import { AttendanceNameSettings } from '@/components/AttendanceNameSettings'
@@ -24,6 +24,7 @@ import { LaunchSettings } from '@/components/companion/LaunchSettings'
 import { AppInfoSettings } from '@/components/settings/AppInfoSettings'
 import { useIsClient } from '@/lib/hooks/browser-state'
 import { useOwnProfile } from '@/lib/hooks/use-own-profile'
+import { startSettingsDrafts } from '@/lib/settings-drafts-browser'
 import { defaultSettingsSection, isAdministrationSection, type SettingsSection } from '@/lib/settings-sections'
 
 interface Profile extends EditableProfile {
@@ -41,6 +42,9 @@ export default function SettingsWorkspace({ children }: { children?: ReactNode }
   const [communityUnsaved, setCommunityUnsaved] = useState(false)
   const { pending, leave, stay } = useUnsavedGuard(communityUnsaved)
   useSettingsFocus(section)
+  // FT-0263: drafts of another account or past their time are dropped when Settings opens, and a sign-out in another tab empties this tab's.
+  const accountId = ready?.id
+  useEffect(() => (accountId ? startSettingsDrafts(accountId) : undefined), [accountId])
 
   // A category is mounted when first opened and then stays mounted, hidden, so switching never drops what was typed.
   const shown = section ?? defaultSettingsSection
@@ -68,7 +72,7 @@ export default function SettingsWorkspace({ children }: { children?: ReactNode }
               <AccountSettings profile={own} unsaved={communityUnsaved}
                 onKeepEditing={() => document.querySelector<HTMLElement>('.settings-editor input, .settings-editor textarea')?.focus()}
                 onSaved={(updated) => setProfile((previous) => previous ? { ...previous, ...updated } : previous)}>
-                <CommunityProfileSettings username={own.username} bio={own.bio} onDirtyChange={setCommunityUnsaved}
+                <CommunityProfileSettings username={own.username} bio={own.bio} accountId={own.id} onDirtyChange={setCommunityUnsaved}
                   onSaved={(change) => setProfile((previous) => previous ? { ...previous, ...change } : previous)} />
               </AccountSettings>
             ))}
