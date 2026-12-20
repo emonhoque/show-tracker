@@ -1,3 +1,4 @@
+import { HomeGreeting } from '@/components/home/HomeGreeting'
 import { ReturnScroll } from '@/components/ReturnScroll'
 import { HomeInstallInvitation } from '@/components/install/HomeInstallInvitation'
 import { Suspense } from 'react'
@@ -51,7 +52,7 @@ export function HomeDashboard({ displayName, today, plans, attendance, earnedBad
       <ReturnScroll pageKey="home" />
       <div className="home-grid">
         <div className="home-intro">
-          <h1 className="home-greeting">{greetingName ? `Welcome back, ${greetingName}.` : 'Welcome back.'}</h1>
+          <HomeGreeting name={greetingName} />
           <HomeInstallInvitation />
           {reviews && <Suspense fallback={null}><ReviewBody reviews={reviews} /></Suspense>}
           {checklist && <Suspense fallback={null}><ChecklistBody checklist={checklist} /></Suspense>}

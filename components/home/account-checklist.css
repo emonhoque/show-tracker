@@ -1,8 +1,13 @@
 /* The optional account checklist on Home (FT-0018). Theme roles only; a quiet card, never louder than the greeting. */
 
 .account-checklist {
-  gap: 8px;
-  padding: 14px 16px;
+  gap: 4px;
+  padding: 4px 0 4px 14px;
+  border: 0;
+  border-inline-start: 3px solid color-mix(in srgb, var(--primary) 45%, var(--border));
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
 .account-checklist-head {
@@ -58,7 +63,7 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 0 24px;
-    padding-block: 8px;
+    padding-block: 4px;
   }
   .account-checklist-head { flex-direction: column; gap: 0; }
   .account-checklist-items { flex: 1 1 auto; }
