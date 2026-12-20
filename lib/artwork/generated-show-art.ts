@@ -84,9 +84,9 @@ function tallyGroup(x: number, y: number, count: number, order: readonly ArtColo
   return lines
 }
 
-/** The "count" motif: groups of tally marks, as many tallies as the seed says (3 to 22), read left to right, top to bottom. */
+/** The "count" motif: one group of five tally marks (four and the strike), as the brand mark reads. It was once a seeded 3 to 22 tallies in several groups; that read as a score, not a mark (owner review, FT-0211). */
 function countMotif(rng: () => number): ArtLine[] {
-  const total = 3 + Math.floor(rng() * 20)
+  const total = 5
   const order = rotate(BEAMS, Math.floor(rng() * 4))
   const lean = 2 + rng() * 3
   const width = 3.4
