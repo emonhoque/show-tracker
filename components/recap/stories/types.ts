@@ -1,5 +1,5 @@
 import type { SecretArtwork } from '@/lib/achievements/image'
-import type { Milestone, RecapPeriod, TopMonth, TopYear, YearCount } from '@/lib/recap-stats'
+import type { EqualMonthRun, Milestone, RecapPeriod, TopMonth, TopYear, YearCount } from '@/lib/recap-stats'
 
 /**
  * Recap story types (Phase 8). Slides are built from the member's own Recap data (lib/recap-stats.ts) and their own
@@ -119,6 +119,8 @@ export interface StoryRecap {
   monthlyCounts: number[]
   /** `tiedMonths`: the other months on the same count, in calendar order (FC-048, QA-008). */
   busiestMonth: { month: string; count: number; tiedWith: number; tiedMonths: string[] } | null
+  /** The same positive count in several consecutive finished months (FT-0194); absent or null when there is no such run. */
+  equalMonthRun?: EqualMonthRun | null
   topVenue: { name: string; city: string | null; count: number; imageUrl: string | null; tiedWith: number } | null
   /** The first entries of the Recap's own order. `tied`: another entry of the full list has the same count. */
   topVenues: Array<{ key: string; name: string; city: string | null; count: number; tied: boolean; imageUrl: string | null }>

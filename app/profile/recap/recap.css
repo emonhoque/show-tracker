@@ -849,6 +849,12 @@
   font-weight: 500;
 }
 
+/* The year's run of the same count in consecutive months: one accent line under its month names, joined across the gap. */
+.recap-chart-month[data-run] .recap-chart-name {
+  color: var(--foreground);
+  box-shadow: inset 0 -2px 0 var(--primary);
+}
+
 @media (max-width: 479px) {
   .recap-chart-bars { height: 190px; gap: 2px; }
   .recap-chart-name { font-size: 0.625rem; }

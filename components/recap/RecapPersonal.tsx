@@ -7,7 +7,7 @@
 import { useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import {
-  CalendarDays, CalendarRange, Check, Copy, Download, Flame, Hourglass, MapPin, Mic, Moon, Music, Play,
+  CalendarDays, CalendarRange, Check, Copy, Download, Equal, Flame, Hourglass, MapPin, Mic, Moon, Music, Play,
   RefreshCw, Repeat, ShoppingBag, Sparkles, Ticket, User, Wallet, type LucideIcon,
 } from 'lucide-react'
 import { formatInTimeZone } from 'date-fns-tz'
@@ -17,7 +17,7 @@ import { MONTH_NAMES, type ArtistStat, type RecapData, type RecapPeriod } from '
 import { AchievementMedal } from '@/components/achievements/AchievementMedal'
 import { CostCategoryIcon } from '@/components/CategoryIcon'
 import { PrivacyToggle, PrivateBarFill, PrivateValue } from '@/components/FinancialPrivacy'
-import { ordinal } from '@/components/recap/stories'
+import { describeEqualMonthRun, ordinal } from '@/components/recap/stories'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState } from '@/components/ui/state-panel'
@@ -145,6 +145,7 @@ function PersonalHighlights({ data }: { data: RecapData }) {
   const monthTies = me.busiestMonth
     ? me.monthlyCounts.flatMap((count, index) => (count === me.busiestMonth!.count && index !== me.busiestMonth!.monthIndex ? [MONTH_NAMES[index]] : []))
     : []
+  const steady = me.equalMonthRun ? describeEqualMonthRun(me.equalMonthRun) : null
   const join = (...parts: string[]) => parts.filter(Boolean).join(' · ')
   return (
     <section className="recap-block" aria-labelledby="recap-highlights">
@@ -171,6 +172,11 @@ function PersonalHighlights({ data }: { data: RecapData }) {
         {me.busiestMonth && (
           <Highlight icon={Flame} label="Busiest month" note={join(show(me.busiestMonth.count), tieNote(monthTies))}>
             {me.busiestMonth.month}
+          </Highlight>
+        )}
+        {steady && (
+          <Highlight icon={Equal} label="Steady months" note={join(steady.range, steady.length, steady.others)}>
+            {steady.figure}
           </Highlight>
         )}
         {me.mostCommonDay && (
@@ -362,7 +368,7 @@ export function PersonalTab({ data, hero, spending, badges }: {
       ) : (
         <>
           <PersonalHighlights data={data} />
-          <RecapMonthChart id="recap-months" counts={me.monthlyCounts} year={year} monthsCovered={data.monthsCovered} />
+          <RecapMonthChart id="recap-months" counts={me.monthlyCounts} year={year} monthsCovered={data.monthsCovered} equalRun={me.equalMonthRun} />
           <div className="recap-pair">
             <ArtistRanking id="recap-artists" heading="Your artists" ranking={me.artists.ranking} unit={shows} note={<ArtistNote stats={me.artists} />} />
             <VenueRanking id="recap-venues" heading="Your venues" ranking={me.venues.ranking} unit={visits} note={<VenueNote stats={me.venues} />} />
