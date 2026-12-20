@@ -589,3 +589,52 @@
   .detail-figures .figure-group-list { display: flex; flex-wrap: nowrap; gap: 8px 40px; }
   .detail-figures .figure-group-list dd { font-size: 1.625rem; }
 }
+
+/* ---- V2.1.6 correction: the approved direction is a header on the page, not a tinted card ----
+   No border, no wash, no band: the artwork and the name lead, the figures sit under a hairline, and the artwork's own colour
+   survives in the portrait ring, the figure titles and the quote rule. The artist's photograph becomes a banner that fades
+   into the page with the name set over its foot. */
+.detail-header { padding: 0; overflow: visible; border: 0; border-radius: 0; background: none; }
+.detail-figures {
+  margin: 18px 0 0;
+  padding: 16px 0 0;
+  border-top: 1px solid var(--border);
+  background: none;
+}
+@media (min-width: 760px) { .detail-header { --detail-pad: 0px; } .detail-figures { margin-top: 24px; padding-block: 20px 0; } }
+
+.detail-header[data-variant='artist'] {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: 'art' 'identity' 'about' 'actions' 'figures';
+  grid-template-rows: none;
+}
+.detail-header[data-variant='artist'] .detail-art {
+  width: 100%;
+  height: clamp(220px, 62vw, 280px);
+  aspect-ratio: auto;
+  border: 0;
+  border-radius: var(--radius-card, 14px);
+  box-shadow: none;
+  -webkit-mask-image: linear-gradient(to bottom, #000 45%, transparent);
+  mask-image: linear-gradient(to bottom, #000 45%, transparent);
+}
+.detail-header[data-variant='artist'] .detail-monogram { font-size: 5rem; opacity: 0.55; }
+.detail-header[data-variant='artist'] .detail-identity { align-self: start; margin-top: -72px; position: relative; padding-inline: 4px; }
+.detail-header[data-variant='artist'] .detail-actions { margin-top: 14px; }
+@media (min-width: 760px) {
+  .detail-header[data-variant='artist'] .detail-art { height: 340px; }
+  .detail-header[data-variant='artist'] .detail-identity { margin-top: -96px; padding-inline: 8px; }
+}
+
+/* Member: the plain portrait, the bio as written, and what you have done together comes first and large. */
+.detail-header[data-variant='member'] .detail-description { padding: 0; border: 0; font-size: 1rem; }
+.detail-header[data-variant='member'] .detail-figures > .figure-group:last-child { order: -1; padding-bottom: 14px; margin-bottom: 4px; border-bottom: 1px solid var(--border); }
+.detail-header[data-variant='member'] .detail-figures > .figure-group:last-child .figure-group-list > div { flex-direction: row; align-items: baseline; gap: 12px; max-width: none; }
+.detail-header[data-variant='member'] .detail-figures > .figure-group:last-child dd { font-size: 3rem; line-height: 1; }
+.detail-header[data-variant='member'] .detail-figures > .figure-group:last-child dt { font-size: 1rem; color: var(--foreground); font-weight: 700; }
+@media (min-width: 760px) {
+  .detail-header[data-variant='member'] .detail-figures > .figure-group:last-child { padding-inline-start: 0; border-inline-start: 0; }
+  .detail-header[data-variant='member'] .detail-figures { flex-wrap: wrap; }
+  .detail-header[data-variant='member'] .detail-figures > .figure-group:last-child { flex: 1 0 100%; }
+}
+.detail-header[data-variant='member'] .detail-figures > .figure-group:last-child .figure-group-list > div { flex-direction: row-reverse; justify-content: flex-end; }
