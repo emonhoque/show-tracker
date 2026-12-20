@@ -7,13 +7,8 @@
 import { useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import {
-<<<<<<< HEAD
   CalendarDays, CalendarRange, Check, Copy, Download, Equal, Flame, Hourglass, MapPin, Mic, Moon, Music, Play,
-  RefreshCw, Repeat, ShoppingBag, Sparkles, Ticket, User, Wallet, type LucideIcon,
-=======
-  CalendarDays, CalendarRange, Check, Copy, Download, Flame, Hourglass, MapPin, Mic, Moon, Music, Play,
   RefreshCw, Repeat, ShoppingBag, Sparkles, Tent, Ticket, User, Wallet, type LucideIcon,
->>>>>>> feat/v214-calendar-expenses
 } from 'lucide-react'
 import { formatInTimeZone } from 'date-fns-tz'
 import { formatMinorUnits, hasRecordedSpending, type CostsSummary } from '@/lib/costs'
