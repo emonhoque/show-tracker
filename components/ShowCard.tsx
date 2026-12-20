@@ -128,7 +128,7 @@ export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelet
         if (isCompactCardSurfaceClick(event)) toggleExpanded()
       } : undefined}
     >
-      <ShowPoster src={show.poster_url} title={show.title} />
+      <ShowPoster src={show.poster_url} title={show.title} id={show.id} venue={show.venue} city={show.city} />
       <div className="show-info">
         <div className="show-event">
           {/* One order at every width and for every poster (FC-050): title, venue and city, then the date and time

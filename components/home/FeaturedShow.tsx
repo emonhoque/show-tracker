@@ -33,7 +33,7 @@ export function FeaturedShow({ show, today }: { show: DashboardShow | null; toda
 
   return (
     <section aria-labelledby="home-featured-title" className="home-featured" data-status={show.status}>
-      <HomeArtwork src={show.artworkUrl} size="featured" />
+      <HomeArtwork src={show.artworkUrl} size="featured" art={{ id: show.id, title: show.title, venue: show.venue, city: show.city }} />
 
       <div className="home-featured-main">
         <div className="home-eyebrow">

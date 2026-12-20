@@ -7,6 +7,7 @@ import { formatInTimeZone } from 'date-fns-tz'
 import { Badge, badgeVariants } from '@/components/ui/badge'
 import { ChevronDown, Music, DollarSign, Users } from 'lucide-react'
 import { ImageModal } from '@/components/ImageModal'
+import { GeneratedShowArt } from '@/components/artwork/GeneratedShowArt'
 import { ExpenseList } from '@/components/ExpenseEditor'
 import { formatMinorUnits, type MyShowStatus, type ShowCardArtist, type ShowCost, type ShowMemberRef } from '@/lib/costs'
 import { PrivateValue } from '@/components/FinancialPrivacy'
@@ -148,8 +149,8 @@ export function ShowCostsCard({ show, isPast, onCostsChanged }: ShowCostsCardPro
           )}
           <div className="flex-1 min-w-0 flex items-center gap-3 max-[360px]:gap-2 py-2.5 px-3 max-[360px]:px-2">
             {!show.poster_url && (
-              <div className="w-14 h-14 max-[360px]:w-11 max-[360px]:h-11 rounded-control bg-muted flex items-center justify-center shrink-0" aria-hidden="true">
-                <Music className="w-6 h-6 text-muted-foreground" />
+              <div className="w-14 h-14 max-[360px]:w-11 max-[360px]:h-11 rounded-control overflow-hidden shrink-0" aria-hidden="true">
+                <GeneratedShowArt decorative id={show.id} title={show.title} venue={show.venue} city={show.city} />
               </div>
             )}
 
