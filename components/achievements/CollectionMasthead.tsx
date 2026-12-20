@@ -67,7 +67,6 @@ export function CollectionMasthead({ totals, latest, newCount, fallbackArtKey }:
         <FigureGroup
           className="ach-masthead-group"
           figures={[
-            { label: 'Achievements discovered', value: <>{totals.discovered}<small>/{totals.conceptTotal}</small></> },
             { label: 'Awards earned', value: totals.awards },
             { label: 'Milestone tiers', value: <>{totals.tiers}<small>/{totals.tierTotal}</small></> },
             { label: 'Secrets discovered', value: totals.secretsDiscovered },
