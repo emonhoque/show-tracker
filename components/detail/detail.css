@@ -529,3 +529,63 @@
   font-weight: 800;
   border-bottom: 1px solid var(--border);
 }
+
+/* ---- V2.1.6 masthead refinement: the shared card, composed for each page ----
+   Figures sit in aligned columns with a hairline between the two groups; each page then gets its own proportions. */
+
+.detail-header { --detail-art: 96px; }
+.detail-art,
+.detail-header > [data-slot='avatar'] { width: var(--detail-art); }
+.detail-header > [data-slot='avatar'] { height: var(--detail-art); }
+.detail-art[data-shape='poster'] { width: calc(var(--detail-art) * 0.8); }
+.detail-title { font-size: clamp(1.625rem, 6.2vw, 2.75rem); }
+
+.detail-figures .figure-group-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(4.5rem, 1fr));
+  gap: 10px 12px;
+}
+.detail-figures .figure-group-list > div { flex: none; max-width: none; min-width: 0; }
+.detail-figures .figure-group-list dd { font-size: 1.375rem; }
+.detail-figures .figure-group-list > [data-text] dd { font-size: 1rem; line-height: 1.7; }
+.detail-figures .figure-group-title {
+  margin-bottom: 6px;
+  font-size: 0.6875rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.detail-figures > .figure-group + .figure-group { padding-top: 14px; border-top: 1px solid color-mix(in srgb, var(--show-fill) 18%, var(--border)); }
+
+/* Artist: the photograph leads. Round, larger, lifted off the tint. */
+.detail-header[data-variant='artist'] { --detail-art: 112px; }
+.detail-header[data-variant='artist'] .detail-art { box-shadow: 0 0 0 4px color-mix(in srgb, var(--show-fill) 30%, transparent), 0 16px 32px -14px rgb(0 0 0 / 0.55); }
+
+/* Venue: the place and its address come first; the address is not fine print. */
+.detail-header[data-variant='venue'] .detail-description { max-width: none; font-size: 0.9375rem; font-weight: 650; white-space: normal; }
+.detail-header[data-variant='venue'] .detail-description:not([data-open]) { display: block; -webkit-line-clamp: unset; overflow: visible; }
+
+/* Member: a ringed portrait, and the bio set as a pull quote. */
+.detail-header[data-variant='member'] { --detail-art: 104px; }
+.detail-header[data-variant='member'] > [data-slot='avatar'] { box-shadow: 0 0 0 4px color-mix(in srgb, var(--show-fill) 30%, transparent), 0 14px 28px -14px rgb(0 0 0 / 0.5); }
+.detail-header[data-variant='member'] .detail-description { padding-inline-start: 12px; border-inline-start: 3px solid color-mix(in srgb, var(--show-fill) 55%, var(--border)); font-size: 0.9375rem; }
+
+/* Tour: the poster is the page; the title may take three lines beside it. */
+.detail-header[data-variant='tour'] { --detail-art: 120px; }
+.detail-header[data-variant='tour'] .detail-art { box-shadow: 0 14px 30px -12px rgb(0 0 0 / 0.6); }
+.detail-header[data-variant='tour'] .detail-title { font-size: clamp(1.5rem, 5.6vw, 2.5rem); }
+
+/* My Shows: the year is the control; its chips scroll sideways rather than wrap. */
+.detail-header[data-variant='mine'] { --detail-art: 80px; }
+.detail-header[data-variant='mine'] .detail-actions { margin-top: 12px; }
+
+@media (min-width: 760px) {
+  .detail-header { --detail-art: 176px; }
+  .detail-header[data-variant='artist'] { --detail-art: 200px; }
+  .detail-header[data-variant='member'] { --detail-art: 168px; }
+  .detail-header[data-variant='tour'] { --detail-art: 200px; }
+  .detail-header[data-variant='mine'] { --detail-art: 120px; }
+  .detail-title { font-size: clamp(2rem, 4.4vw, 3.25rem); }
+  .detail-figures > .figure-group + .figure-group { padding-top: 0; border-top: 0; padding-inline-start: 56px; border-inline-start: 1px solid color-mix(in srgb, var(--show-fill) 22%, var(--border)); }
+  .detail-figures .figure-group-list { display: flex; flex-wrap: nowrap; gap: 8px 40px; }
+  .detail-figures .figure-group-list dd { font-size: 1.625rem; }
+}
