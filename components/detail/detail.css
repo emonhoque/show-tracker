@@ -615,8 +615,8 @@
   border: 0;
   border-radius: var(--radius-card, 14px);
   box-shadow: none;
-  -webkit-mask-image: linear-gradient(to bottom, #000 45%, transparent);
-  mask-image: linear-gradient(to bottom, #000 45%, transparent);
+  -webkit-mask-image: linear-gradient(to bottom, #000 22%, transparent 76%);
+  mask-image: linear-gradient(to bottom, #000 22%, transparent 76%);
 }
 .detail-header[data-variant='artist'] .detail-monogram { font-size: 5rem; opacity: 0.55; }
 .detail-header[data-variant='artist'] .detail-identity { align-self: start; margin-top: -72px; position: relative; padding-inline: 4px; }
