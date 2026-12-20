@@ -16,6 +16,7 @@ import { Badge } from '@/components/ui/badge'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { DEMO_UI } from '@/lib/demo/presentation'
 import { memberPath } from '@/lib/entities'
+import { discardAllSettingsDrafts } from '@/lib/settings-drafts-browser'
 
 /**
  * Account: identity, role, replaying the welcome tour (FT-0308), installing the app on this device (FC-054) and the sign-out action. Sign-out sits below a divider so it reads as an account action,
@@ -34,6 +35,7 @@ export function AccountSettings({ profile, onSaved, children, unsaved = false, o
     // FT-0275: the next person on this device must not see this member's saved shows. Local, so it works offline too.
     await clearOfflineCopy()
     clearAllRecentlyViewed()
+    discardAllSettingsDrafts() // FT-0263: nor the text this member typed and never saved
     return signOut()
   }, '')
   const [confirmSignOut, setConfirmSignOut] = useState(false)
@@ -54,7 +56,7 @@ export function AccountSettings({ profile, onSaved, children, unsaved = false, o
           </p>
         </div>
         <div className="settings-identity-actions">
-          <EditProfileDialog profile={profile} onSaved={(updated) => {
+          <EditProfileDialog profile={profile} accountId={profile.id} onSaved={(updated) => {
             onSaved(updated)
             setStatus('Profile updated.')
             router.refresh() // the account menu in the navigation shows the saved name and photo
@@ -109,7 +111,7 @@ export function AccountSettings({ profile, onSaved, children, unsaved = false, o
       {DEMO_UI && (
         <ConfirmDialog open={confirmReset} onOpenChange={setConfirmReset} title="Reset the demo?"
           description="Your RSVPs, spending, merch, settings and every other change in this browser are discarded, and you return to the start. Other visitors are not affected."
-          confirmLabel="Reset demo" cancelLabel="Cancel" onConfirm={() => resetForm.current?.submit()} />
+          confirmLabel="Reset demo" cancelLabel="Cancel" onConfirm={() => { discardAllSettingsDrafts(); resetForm.current?.submit() }} />
       )}
       <ConfirmDialog open={confirmSignOut} onOpenChange={setConfirmSignOut} title="Discard changes and sign out?"
         description="Your profile has changes that are not saved." confirmLabel="Discard changes and sign out" cancelLabel="Keep editing"

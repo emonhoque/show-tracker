@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { discardAllSettingsDrafts } from '@/lib/settings-drafts-browser'
 
 /**
  * The signed-in member's own profile (`/api/profile`). Identity comes from the session,
@@ -23,6 +24,7 @@ export function useOwnProfile<T>({ noCache = false, enabled = true }: { noCache?
       .then(async (response) => {
         if (cancelled) return
         if (response.status === 401) {
+          discardAllSettingsDrafts() // the session is gone: unsaved Settings text must not outlive it (FT-0263)
           router.push('/auth/login')
           return
         }

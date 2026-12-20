@@ -168,3 +168,11 @@
 .intro-appearance .appearance[data-variant] .appearance-default-row {
   display: none;
 }
+
+/* Optional preference controls inside a step (FT-0328): they show the current value and save only when the member picks. */
+.intro-preference { display: grid; gap: 0.5rem; margin-top: 1rem; }
+.intro-preference-title { font-weight: 600; margin: 0; }
+.intro-preference-note { color: var(--muted-foreground); font-size: 0.875rem; margin: 0; }
+.intro-privacy .privacy-box { padding: 0; }
+.intro-finish { display: grid; gap: 0.5rem; }
+.intro-finish > .intro-preference:first-child { margin-top: 0; }
