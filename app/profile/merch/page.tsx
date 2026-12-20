@@ -46,7 +46,8 @@ function MerchContent() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [stats, setStats] = useState<MerchStats | null>(null)
-  const [statsLoading, setStatsLoading] = useState(false)
+  // Starts loading so the first paint holds the statistics row's place (an empty first paint, then the row, shifted the page).
+  const [statsLoading, setStatsLoading] = useState(true)
 
   // Filters
   const [search, setSearch] = useState('')
