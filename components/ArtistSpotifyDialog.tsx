@@ -1,21 +1,27 @@
 'use client'
 
-import { useState } from 'react'
+import { useId, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import { CheckboxField } from '@/components/ui/form'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
+import { CheckboxField, Field } from '@/components/ui/form'
+import { Input } from '@/components/ui/input'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { SpotifyArtistPicker, useSuggestionQueue } from '@/components/SpotifyArtistPicker'
+import { SpotifyArtistPicker, SpotifyCandidateList, useSuggestionQueue } from '@/components/SpotifyArtistPicker'
 import { SpotifyIcon } from '@/components/SpotifyIcon'
 import './spotify-picker.css'
 import { artistPath, isSpotifyArtistUrl, isSpotifyImageUrl, type ArtistIdentity } from '@/lib/entities'
+import { parseSpotifyArtistInput } from '@/lib/artist-link-input'
+import { useAdminStatus } from '@/lib/hooks/use-admin-status'
 import type { SpotifyCandidate } from '@/lib/spotify-suggestions'
 
 // MAINT-18 (18C, 18D): link an artist to a Spotify profile, or refresh a linked artist's Spotify details. Any member may
 // (MIG-081; the route and the database check on the server). It is its own dialog, not part of Edit
 // artist, so a Spotify write never mixes with unsaved edits of the name or note. Linking keeps the artist, its shows and
-// every record that refers to it; it never renames the artist and never starts release tracking.
+// every record that refers to it; it never renames the artist and never starts release tracking. The profile is chosen by
+// searching Spotify by name, or by pasting its link, Spotify URI or ID: the matched artist is shown for confirmation before
+// anything is saved. Removing the link is for administrators (the route and the database check) and removes only the link.
 
 export interface SpotifyLinkResult {
   artist: ArtistIdentity
@@ -48,14 +54,23 @@ export function ArtistSpotifyDialog({ open, onOpenChange, artist, onDone }: {
 
 function ArtistSpotifyForm({ open, onOpenChange, artist, onDone }: Parameters<typeof ArtistSpotifyDialog>[0]) {
   const queue = useSuggestionQueue()
+  const generated = useId()
+  const { profile } = useAdminStatus()
+  const isAdmin = profile?.is_admin === true
   const linked = Boolean(artist.spotify_id)
   const [choosing, setChoosing] = useState(!linked)
+  const [mode, setMode] = useState<'search' | 'paste'>('search')
+  const [pasted, setPasted] = useState('')
+  const [checking, setChecking] = useState(false)
+  const [confirmUnlink, setConfirmUnlink] = useState(false)
   const [selected, setSelected] = useState<SpotifyCandidate | null>(null)
   const [replaceUpload, setReplaceUpload] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [holder, setHolder] = useState<{ id: string; artist_name: string } | null>(null)
 
+  // What the pasted text names, read here so the person sees at once what was understood. The server repeats the check.
+  const parsedPaste = useMemo(() => (pasted.trim() ? parseSpotifyArtistInput(pasted) : null), [pasted])
   const hasUpload = Boolean(artist.image_url) && !isSpotifyImageUrl(artist.image_url)
   const heldElsewhere = selected?.show_tracker && selected.show_tracker.id !== artist.id ? selected.show_tracker : null
   const alreadyThis = selected?.show_tracker?.id === artist.id
@@ -84,14 +99,61 @@ function ArtistSpotifyForm({ open, onOpenChange, artist, onDone }: Parameters<ty
     }
   }
 
+  // Asks the server who the pasted link, URI or ID names. Nothing is saved; the match is shown for confirmation.
+  const check = async () => {
+    if (!parsedPaste?.ok) return
+    setChecking(true)
+    setError('')
+    setHolder(null)
+    setSelected(null)
+    try {
+      const response = await fetch(`/api/artists/${artist.id}/spotify/preview`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ input: pasted }),
+      })
+      const data = await response.json().catch(() => ({})) as { preview?: SpotifyCandidate; error?: string }
+      if (!response.ok || !data.preview) {
+        setError(data.error || 'Could not check that Spotify profile.')
+        return
+      }
+      setSelected(data.preview)
+    } catch {
+      setError('Could not reach Show Tracker. Check your connection and try again.')
+    } finally {
+      setChecking(false)
+    }
+  }
+
+  const unlink = async () => {
+    setBusy(true)
+    setError('')
+    try {
+      const response = await fetch(`/api/artists/${artist.id}/spotify/unlink`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ expected_spotify_id: artist.spotify_id }),
+      })
+      const data = await response.json().catch(() => ({})) as { artist?: ArtistIdentity; tracking_stopped?: boolean; error?: string }
+      if (!response.ok || !data.artist) {
+        setError(data.error || 'Could not remove the Spotify link.')
+        return
+      }
+      onDone(data.artist, `Spotify link removed.${data.tracking_stopped ? ' Release tracking stopped.' : ''} The artist, its shows, releases and artwork are unchanged.`)
+      setConfirmUnlink(false)
+      onOpenChange(false)
+    } catch {
+      setError('Could not reach Show Tracker. Check your connection and try again.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   return (
+    <>
     <Dialog open={open} onOpenChange={(next) => { if (!busy) onOpenChange(next) }}>
       <DialogContent size="complex" busy={busy}>
         <DialogHeader>
           <DialogTitle>Spotify profile for {artist.artist_name}</DialogTitle>
           <DialogDescription>
             {linked
-              ? 'This artist is linked to Spotify. Refresh to fetch Spotify’s current artwork, or choose a different profile.'
+              ? 'This artist is linked to Spotify. Refresh to fetch Spotify’s current artwork, choose a different profile, or (administrators) remove the link.'
               : 'Choose the Spotify profile for this artist. Its shows, follows and history stay with it, and its name is not changed.'}
           </DialogDescription>
         </DialogHeader>
@@ -111,12 +173,38 @@ function ArtistSpotifyForm({ open, onOpenChange, artist, onDone }: Parameters<ty
               <div className="spotify-actions">
                 <Button onClick={() => void submit({ refresh: true }, true)} loading={busy && !choosing}>Refresh Spotify details</Button>
                 {!choosing && <Button variant="outline" onClick={() => setChoosing(true)}>Choose a different profile</Button>}
+                {isAdmin && <Button variant="outline" onClick={() => { setError(''); setConfirmUnlink(true) }} disabled={busy}>Remove Spotify link</Button>}
               </div>
             </div>
           )}
           {choosing && (
             <>
-              <SpotifyArtistPicker name={artist.artist_name} queue={queue} value={selected?.id ?? null} onChange={(candidate) => { setSelected(candidate); setError(''); setHolder(null) }} autoSearch />
+              <div className="spotify-actions" role="group" aria-label="How to choose the profile">
+                <Button type="button" variant="outline" aria-pressed={mode === 'search'} onClick={() => { setMode('search'); setSelected(null); setError(''); setHolder(null) }}>Search Spotify</Button>
+                <Button type="button" variant="outline" aria-pressed={mode === 'paste'} onClick={() => { setMode('paste'); setSelected(null); setError(''); setHolder(null) }}>Paste a link or ID</Button>
+              </div>
+              {mode === 'search' ? (
+                <SpotifyArtistPicker name={artist.artist_name} queue={queue} value={selected?.id ?? null} onChange={(candidate) => { setSelected(candidate); setError(''); setHolder(null) }} autoSearch />
+              ) : (
+                <div className="spotify-picker">
+                  <div className="spotify-picker-form">
+                    <Field label="Spotify artist link or ID" description="For example https://open.spotify.com/artist/… , spotify:artist:… or the 22-character artist ID. The link itself is not opened by Show Tracker: only its artist ID is checked with Spotify.">
+                      <Input value={pasted} maxLength={500} inputMode="url" autoComplete="off" spellCheck={false} placeholder="https://open.spotify.com/artist/…"
+                        aria-invalid={parsedPaste ? !parsedPaste.ok : undefined}
+                        onChange={(event) => { setPasted(event.target.value); setSelected(null); setError(''); setHolder(null) }}
+                        onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); if (parsedPaste?.ok && !checking) void check() } }} />
+                    </Field>
+                    <Button type="button" variant="outline" loading={checking} onClick={() => void check()} disabled={!parsedPaste?.ok}>Check</Button>
+                  </div>
+                  <p className="spotify-picker-status" role="status">
+                    {parsedPaste && !parsedPaste.ok ? parsedPaste.error
+                      : checking ? 'Checking Spotify…'
+                      : selected ? 'This is the artist Spotify returned for that link. Check it is the right one, then confirm.'
+                      : parsedPaste?.ok ? 'Choose Check to see which artist that is.' : ''}
+                  </p>
+                  {selected && <SpotifyCandidateList name={artist.artist_name} candidates={[selected]} value={selected.id} groupName={`spotify-paste-${generated}`} legend="The Spotify artist your link names" onChange={() => undefined} />}
+                </div>
+              )}
               {selected && (
                 <p className="spotify-picker-note">
                   {selected.name.trim().toLowerCase() !== artist.artist_name.trim().toLowerCase() && <>Spotify spells this “{selected.name}”. The name here stays “{artist.artist_name}”; rename the artist in Edit artist if you want. </>}
@@ -137,12 +225,18 @@ function ArtistSpotifyForm({ open, onOpenChange, artist, onDone }: Parameters<ty
           : error}>
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>Cancel</Button>
           {choosing && (
-            <Button type="button" onClick={() => selected && void submit({ spotify_id: selected.id }, false)} loading={busy} disabled={!selected || Boolean(heldElsewhere) || alreadyThis}>
+            <Button type="button" onClick={() => selected && void submit({ spotify_id: selected.id }, false)} loading={busy && !confirmUnlink} disabled={!selected || checking || Boolean(heldElsewhere) || alreadyThis}>
               {linked ? 'Switch to this profile' : 'Link this artist'}
             </Button>
           )}
         </DialogFooter>
       </DialogContent>
     </Dialog>
+      <ConfirmDialog open={confirmUnlink} onOpenChange={setConfirmUnlink}
+        title={`Remove the Spotify link for ${artist.artist_name}?`}
+        description={`Only the Spotify link is removed. The artist, its shows, lineups, attendance, follows, Apple Music profile, artwork and the releases already stored all stay as they are.${artist.is_active ? ' Release tracking stops, because it needs a Spotify profile.' : ''} You can link a Spotify profile again at any time.`}
+        confirmLabel="Remove link" loadingLabel="Removing…" loading={busy} error={error}
+        onConfirm={() => void unlink()} />
+    </>
   )
 }
