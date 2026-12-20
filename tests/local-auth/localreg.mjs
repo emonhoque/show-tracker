@@ -165,7 +165,7 @@ for (const t of ATTENDANCE_TABLES) allow('rel', 'public.' + t, 'service_role', '
 // Discord bot service (service_role, select only) gets going counts and consent-filtered names evaluated at read time.
 const OWNER_RIGHTS_VIEWS = ['public.show_attendance_public_summary']
 allow('rel', 'public.show_attendance_public_summary', 'service_role', 'r')
-for (const [t, p] of Object.entries({ profiles: 'r', artists: 'r', releases: 'r', user_badges: 'r', shows: 'rd', rsvps: 'rd', show_costs: 'rd', merch_items: 'rd', merch_item_images: 'rd', user_artists: 'rd', show_ticket_status: 'rd', show_ticket_private: 'r', show_series: 'rd', show_lineup: 'r', venues: 'rd', venue_aliases: 'r', member_preferences: 'r', ...Object.fromEntries(ATTENDANCE_TABLES.map((t) => [t, 'r'])),
+for (const [t, p] of Object.entries({ profiles: 'r', artists: 'r', releases: 'r', user_badges: 'r', shows: 'rd', rsvps: 'rd', show_costs: 'rd', festival_costs: 'rd', merch_items: 'rd', merch_item_images: 'rd', user_artists: 'rd', show_ticket_status: 'rd', show_ticket_private: 'r', show_series: 'rd', show_lineup: 'r', venues: 'rd', venue_aliases: 'r', member_preferences: 'r', ...Object.fromEntries(ATTENDANCE_TABLES.map((t) => [t, 'r'])),
   // FT-0171 (event companion): the timetable and day-of information are member-readable under RLS; any member writes the timetable
   // (MIG-082) and only administrators write day-of information; planned sets are member-readable, the checklist owner-only; each member
   // writes only their own rows. The timetable's "last edited by" stamp (MIG-082) is member-readable and written only by a trigger.
@@ -211,6 +211,8 @@ for (const [t, [ins, upd]] of Object.entries({
   member_preferences: [['user_id', 'show_expenses_by_default', 'share_attendance_names', 'account_checklist_dismissed_at'], ['show_expenses_by_default', 'share_attendance_names', 'account_checklist_dismissed_at']],
   show_series: [SERIES, SERIES],
   show_costs: [['show_id', 'user_id', 'category', 'amount_minor', 'currency', 'note'], ['category', 'amount_minor', 'currency', 'note']],
+  // FT-0097 (MIG-089): festival-wide expenses are owner-private exactly like show_costs, keyed by the festival group.
+  festival_costs: [['series_id', 'user_id', 'category', 'amount_minor', 'currency', 'note'], ['category', 'amount_minor', 'currency', 'note']],
   merch_items: [['user_id', ...MERCH], MERCH],
   merch_item_images: [['merch_item_id', 'image_url', 'display_order'], ['image_url', 'display_order']],
   user_artists: [['user_id', 'artist_id'], []],
@@ -302,7 +304,10 @@ const ROUTINES = {
     'private.recycled_show_ids()', 'public.started_show_years(timestamp with time zone)',
     // FT-0058 (MIG-088): the member who added a show deletes it within 60 minutes. Both are SECURITY DEFINER with the caller taken from auth.uid(); the
     // deletion only moves the show to the recycling bin. The creator table and the other helpers have no grant.
-    'public.delete_my_show(uuid)', 'public.my_show_self_delete_windows(uuid[])'],
+    'public.delete_my_show(uuid)', 'public.my_show_self_delete_windows(uuid[])',
+    // FT-0097 (MIG-089): a member's festival-wide expense batch save, an invoker function under the owner-only festival_costs policies.
+    // FT-0321 (MIG-090): an administrator sets a venue's time zone (checked inside the function).
+    'public.save_festival_costs(uuid, jsonb, jsonb)', 'public.set_venue_time_zone(uuid, text)'],
   service_role: [
     // FT-0053: the calendar feed route's one function: a stored credential digest in, that member's Going shows (restricted fields) out, null for any other digest.
     'public.calendar_feed_events(text)',
