@@ -8,6 +8,7 @@ import { OpenCompanions } from '@/components/companion/AlsoOn'
 import { isCompanionPath, useCompanionNavState, type CompanionEntry } from '@/components/companion/useCompanionNav'
 import { LaunchLanding } from '@/components/companion/LaunchLanding'
 import { BrandMark } from '@/components/BrandMark'
+import { LaunchSplashMeasure } from '@/components/launch-splash/LaunchSplashMeasure'
 import { useTabSlide, type ActiveTab } from '@/components/useTabSlide'
 import { GlobalSearchButton, GlobalSearchProvider } from '@/components/GlobalSearch'
 import type { AccountIdentity } from '@/lib/auth/account'
@@ -87,6 +88,8 @@ export function AppNavigation({ member, companion = [], renderedAt = 0, copyrigh
         </a>
         <LaunchLanding events={companion} signedIn={member !== null} />
         <GlobalHeader pathname={pathname} member={member} entry={entry} />
+        {/* FT-0273: lets the installed app's launch animation find the header logo (inert after the first document). */}
+        <LaunchSplashMeasure />
         <div ref={content} className="min-w-0 flex-1"><OpenCompanions.Provider value={open}>{children}</OpenCompanions.Provider></div>
         <footer className="shrink-0 border-t border-border px-4 py-3 text-center text-xs/4 text-muted-foreground">
           <p className="font-semibold">Show Tracker</p>

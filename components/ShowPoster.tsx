@@ -2,12 +2,16 @@
 
 import { useState, type CSSProperties } from 'react'
 import Image from 'next/image'
-import { Music2 } from 'lucide-react'
+import { GeneratedShowArt } from '@/components/artwork/GeneratedShowArt'
 import { PosterViewer } from '@/components/PosterViewer'
 
 interface PosterProps {
   src?: string | null
   title: string
+  /** The show's id, venue and city: what the generated artwork (shown when there is no poster, FT-0211) is drawn from. */
+  id?: string | null
+  venue?: string | null
+  city?: string | null
 }
 
 export function ShowPoster(props: PosterProps) {
@@ -15,7 +19,7 @@ export function ShowPoster(props: PosterProps) {
 }
 
 // The artwork only: the card states the date, time and countdown beside the title (FC-050), never over the poster.
-function PosterArtwork({ src, title }: PosterProps) {
+function PosterArtwork({ src, title, id, venue, city }: PosterProps) {
   const [ratio, setRatio] = useState(0.75)
   const [failed, setFailed] = useState(false)
   const [open, setOpen] = useState(false)
@@ -23,8 +27,9 @@ function PosterArtwork({ src, title }: PosterProps) {
 
   if (!src || failed) {
     return (
-      <div className="show-poster missing-poster" style={style} role="img" aria-label="No poster available">
-        <Music2 aria-hidden="true" className="size-6" strokeWidth={1.5} />
+      // Generated artwork, never mistaken for a poster: its own frame and caption, and it says so (FT-0211).
+      <div className="show-poster missing-poster" style={style} data-generated="">
+        <GeneratedShowArt id={id} title={title} venue={venue} city={city} />
       </div>
     )
   }

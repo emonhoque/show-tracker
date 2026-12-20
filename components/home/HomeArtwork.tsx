@@ -3,11 +3,14 @@
 import { useState, type CSSProperties } from 'react'
 import Image from 'next/image'
 import { Music2 } from 'lucide-react'
+import { GeneratedShowArt } from '@/components/artwork/GeneratedShowArt'
 
 interface HomeArtworkProps {
   src: string | null
   /** `featured` fills the lead card; `row` is the thumbnail in Coming up. Sizes live in home.css. */
   size: 'featured' | 'row'
+  /** The show's id, title, venue and city: its generated artwork (FT-0211) replaces the placeholder when there is no poster. */
+  art?: { id?: string | null; title: string; venue?: string | null; city?: string | null }
 }
 
 /**
@@ -20,7 +23,7 @@ export function HomeArtwork({ src, size }: HomeArtworkProps) {
   return <ArtworkFrame key={src} src={src} size={size} />
 }
 
-function ArtworkFrame({ src, size }: HomeArtworkProps) {
+function ArtworkFrame({ src, size, art }: HomeArtworkProps) {
   const [ratio, setRatio] = useState(0.75)
   const [failed, setFailed] = useState(false)
 
@@ -45,6 +48,8 @@ function ArtworkFrame({ src, size }: HomeArtworkProps) {
           }}
           onError={() => setFailed(true)}
         />
+      ) : art ? (
+        <GeneratedShowArt decorative {...art} />
       ) : (
         <Music2 className="home-art-icon" strokeWidth={1.5} />
       )}

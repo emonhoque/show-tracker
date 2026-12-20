@@ -38,7 +38,7 @@ function ShowRows({ shows, inYear }: { shows: readonly MemberProfileShow[]; inYe
           : formatUserTime(show.date_time, '')
         return (
           <li key={show.id}>
-            <IdentityThumb src={show.poster_url} kind="show" size={32} className="detail-row-thumb" />
+            <IdentityThumb src={show.poster_url} kind="show" size={32} className="detail-row-thumb" generated={{ id: show.id, title: show.title, venue: show.venue, city: show.city }} />
             <time dateTime={show.date_time}>{dateLabel}</time>
             <div className="min-w-0">
               <Link href={showPath(show)} className="member-show-title">{show.title}</Link>

@@ -311,7 +311,7 @@ function KitShowCard({ show, rsvps, isPast = false, compact }: {
   return (
     <article className="show-row" data-compact={compact ? '' : undefined} data-collapsed={collapsed ? '' : undefined}
       onClick={compact ? event => { if (isCompactCardSurfaceClick(event)) toggleExpanded() } : undefined}>
-      <ShowPoster src={show.poster_url ?? null} title={show.title} />
+      <ShowPoster src={show.poster_url ?? null} title={show.title} id={show.id} venue={show.venue} city={show.city} />
       <div className="show-info">
         <div className="show-event">
           <header className="show-summary">
