@@ -31,21 +31,19 @@ test('Shows: skeletons while loading, the empty message, and an error with a wor
 
 test('My Shows: skeletons while loading, the empty state, and an error with a working retry (D-07)', async (t) => {
   const summary = { total_attended_shows: 0 }
-  const shows = { upcoming: [], past: [] }
-  await mount(t, page('app/profile/page.tsx'), { '/api/costs/summary': pending, '/api/costs/shows': pending }, async (view) => {
+  const shows = { upcoming: [], past: [], summary }
+  await mount(t, page('app/profile/page.tsx'), { '/api/costs/shows': pending }, async (view) => {
     assert.ok(view.has('[data-slot="skeleton"]'))
   })
-  await mount(t, page('app/profile/page.tsx'), { '/api/costs/summary': json(summary), '/api/costs/shows': json(shows) }, async (view) => {
+  await mount(t, page('app/profile/page.tsx'), { '/api/costs/shows': json(shows) }, async (view) => {
     assert.match(view.text(), /No shows yet/)
     assert.ok(!view.has('[role="alert"]'))
   })
-  // Either request failing is an error, never an empty history.
-  for (const failing of ['/api/costs/summary', '/api/costs/shows']) {
+  // The request failing, or answering without the spending summary it was asked for, is an error, never an empty history.
+  for (const failing of ['/api/costs/shows', 'no-summary']) {
     let working = false
-    const route = (path, body) => () => (path === failing && !working ? failure() : json(body))
-    await mount(t, page('app/profile/page.tsx'), {
-      '/api/costs/summary': route('/api/costs/summary', summary), '/api/costs/shows': route('/api/costs/shows', shows),
-    }, async (view) => {
+    const answer = () => (working ? json(shows) : failing === 'no-summary' ? json({ upcoming: [], past: [] }) : failure())
+    await mount(t, page('app/profile/page.tsx'), { '/api/costs/shows': answer }, async (view) => {
       assert.match(alertText(view), /Your shows could not be loaded/)
       assert.doesNotMatch(view.text(), /No shows yet/, 'a failed load is not shown as an empty history')
       working = true

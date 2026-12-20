@@ -7,7 +7,7 @@ import { json, pending, mount, page, none, upcomingFixture } from '../helpers/ui
 
 const dataRoutes = {
   'app/shows/page.tsx': ['/api/shows/upcoming', '/api/shows/past'],
-  'app/profile/page.tsx': ['/api/costs/summary', '/api/costs/shows'],
+  'app/profile/page.tsx': ['/api/costs/shows'], // the lists and the spending summary come in one answer (include=summary)
   'app/profile/recap/page.tsx': ['/api/recap', '/api/costs/summary', '/api/badges'],
   'app/profile/badges/page.tsx': ['/api/badges'],
   'app/profile/merch/page.tsx': ['/api/merch', '/api/merch/stats'],
