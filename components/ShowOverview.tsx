@@ -83,7 +83,7 @@ export function ShowOverview({
     <article className="show-overview" style={accent} aria-labelledby={titleId}>
       <header className="show-hero">
         <div className="show-hero-main">
-          <div className="show-hero-poster"><ShowPoster src={show.poster_url} title={show.title} /></div>
+          <div className="show-hero-poster"><ShowPoster src={show.poster_url} title={show.title} id={show.id} venue={show.venue} city={show.city} /></div>
           <div className="show-hero-info">
             <div className="show-hero-eyebrow">
               {show.series && <Link href={seriesPath(show.series)} className="show-hero-series">{show.series.name}</Link>}

@@ -16,7 +16,7 @@ export function ComingUp({ shows, today }: { shows: DashboardShow[]; today: stri
         return (
           <li key={show.id}>
             <Link href={showPath(show)} className="home-row" data-status={show.status}>
-              <HomeArtwork src={show.artworkUrl} size="row" />
+              <HomeArtwork src={show.artworkUrl} size="row" art={{ id: show.id, title: show.title, venue: show.venue, city: show.city }} />
               <span className="home-row-body">
                 <span className="home-row-title">{show.title}</span>
                 <time dateTime={show.date} className="home-row-date">

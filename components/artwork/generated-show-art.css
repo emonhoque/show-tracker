@@ -1,0 +1,20 @@
+/* Generated artwork for a show without a poster (FT-0211). Fixed dark tile in the brand's own colours: independent of the theme. */
+.generated-art {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  container-type: inline-size;
+}
+
+.generated-art > svg { display: block; width: 100%; height: 100%; }
+.generated-art text { font-family: inherit; }
+
+/* A box under 110 px: the compact layout. The motif alone, larger and centred, with no text, panel or frame. */
+@container (max-width: 109px) {
+  .generated-art-poster-only { display: none; }
+  .generated-art-motif { transform: translate(60px, 80px) rotate(var(--art-rot, 0deg)) translate(-50px, -50px); }
+}
+
+/* In a box sized by its own ratio (the show card's poster, Home's artwork, the calendar thumbnail) the art lies over the whole box. */
+.show-poster > .generated-art, .home-art > .generated-art, .cal-thumb > .generated-art { position: absolute; inset: 0; }

@@ -16,6 +16,7 @@ import Image from 'next/image'
 import { CalendarDays, Check, ChevronLeft, ChevronRight } from 'lucide-react'
 import { ActionButton, Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
+import { GeneratedShowArt } from '@/components/artwork/GeneratedShowArt'
 import { Spinner } from '@/components/ui/spinner'
 import { ErrorState } from '@/components/ui/state-panel'
 import { ExportToCalendar } from '@/components/ExportToCalendar'
@@ -376,11 +377,11 @@ export function ShowCalendar({ month, day, onMonthChange, onDayChange, span = 'm
                           </div>
                         )}
                       </div>
-                      {show.poster_url && (
-                        <span className="cal-thumb" aria-hidden="true">
-                          <Image src={show.poster_url} alt="" fill sizes="48px" className="object-cover" />
-                        </span>
-                      )}
+                      <span className="cal-thumb" aria-hidden="true">
+                        {show.poster_url
+                          ? <Image src={show.poster_url} alt="" fill sizes="48px" className="object-cover" />
+                          : <GeneratedShowArt decorative id={show.id} title={show.title} venue={show.venue} city={show.city} />}
+                      </span>
                     </li>
                   )
                 })}
