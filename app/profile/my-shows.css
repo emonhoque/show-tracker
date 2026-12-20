@@ -22,6 +22,16 @@
   max-width: 100%;
 }
 
+.my-shows-reserve {
+  min-height: 74px;
+}
+
+@media (min-width: 1024px) {
+  .my-shows-reserve {
+    display: none;
+  }
+}
+
 .my-shows-shows {
   display: flex;
   flex-direction: column;

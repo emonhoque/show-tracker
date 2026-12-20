@@ -76,7 +76,8 @@ function MyShowsContent() {
   const [upcoming, setUpcoming] = useState<ShowWithCosts[]>([])
   const [past, setPast] = useState<ShowWithCosts[]>([])
   const [festivals, setFestivals] = useState<FestivalWithCosts[]>([])
-  const [loading, setLoading] = useState(false)
+  // The first paint already shows the loading state: starting from false drew an empty page and then the skeleton (a layout shift).
+  const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(false)
   const [spendingOpen, setSpendingOpen] = useState(restored?.open ?? false)
 
@@ -201,6 +202,9 @@ function MyShowsContent() {
             secondary stats, highlights, category breakdown). On mobile this
             sits right under the year selector, not buried below the list;
             on desktop it's the 35% sidebar alongside concert history. */}
+        {/* Until the summary arrives its collapsed panel's height is held (phones only: on wide screens the panel sits beside the list),
+            so the list below does not jump down when the panel appears. */}
+        {!summary && !loadError && <div className="my-shows-reserve" aria-hidden="true" />}
         {summary && (summary.total_attended_shows > 0 || summary.total_spend > 0) && (
           <SpendingPrivacyScope empty={!hasRecordedSpending(summary)}>
           <div className="my-shows-sidebar">
