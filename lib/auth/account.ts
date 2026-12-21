@@ -17,6 +17,8 @@ export interface AccountIdentity {
   avatarUrl: string | null
   /** The member's own community profile (what other members see), by username when set. Null when it could not be read. */
   profileHref?: string | null
+  /** The member's username, shown under the name in the account menu; null until chosen. */
+  username?: string | null
   /** The account's saved appearance, from the same profile read (so the browser need not ask again on every load). */
   preferences?: ThemePreferences
 }
@@ -49,6 +51,7 @@ async function readAccountIdentity(supabase: SupabaseClient, userId: string): Pr
     id: userId,
     displayName: typeof data?.display_name === 'string' && data.display_name.trim() ? data.display_name.trim() : null,
     avatarUrl: typeof data?.avatar_url === 'string' && data.avatar_url ? data.avatar_url : null,
+    username: typeof data?.username === 'string' && data.username ? data.username : null,
     profileHref: data ? memberPath({ userId, username: typeof data.username === 'string' ? data.username : null }) : null,
     ...(data ? { preferences: normalizeThemePreferences(data) } : {}),
   }
