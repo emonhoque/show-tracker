@@ -110,6 +110,42 @@ test("Recap 2.0: Personal by default with identity links, unlinked names, concea
   })
 })
 
+test('Recap merchandise (FT-0198): a note under the merch spend with spending, and a compact panel on its own when only merchandise exists', async (t) => {
+  const { buildRecap, year } = await recapTools()
+  const { me, other } = recapIds
+  const recap = buildRecap({
+    year, viewerId: me, now: new Date(`${year}-12-31T00:00:00Z`), lineup: [], artists: new Map(), venues: new Map(), members: recapMembers,
+    shows: [{ id: recapIds.show, title: 'Night', date_time: `${year}-03-01T01:00:00Z`, venue: 'Fixture Hall', city: 'Boston', venue_id: null, show_artists: [],
+      rsvps: [{ user_id: me, name: null, status: 'going' }, { user_id: other, name: null, status: 'going' }] }],
+  })
+  const merch = { items: 7, signed: 2, limited: 1 }
+  const noSpending = { ...recapSpending(year), total_spend: 0, total_shows_with_costs: 0, festival_spend: 0, attended_spend: 0, spend_by_category: [], most_expensive_show: null }
+  for (const [label, summary, expected] of [
+    ['with spending', { ...recapSpending(year), merch }, /Merch at shows[\s\S]*7 items · 2 signed · 1 limited/],
+    ['merchandise only', { ...noSpending, merch }, /Your merchandise[\s\S]*7 items · 2 signed · 1 limited/],
+  ]) {
+    await t.test(label, async (sub) => {
+      await mount(sub, page('app/profile/recap/page.tsx'), {
+        '/api/recap': () => json({ ...recap, availableYears: [year] }), '/api/costs/summary': () => json(summary), '/api/badges': () => json({ awards: [] }),
+      }, async (view) => {
+        assert.doesNotMatch(view.text(), /7 items/, 'concealed by default, like every spending figure')
+        await view.click('Reveal spending')
+        assert.match(view.text(), expected)
+        await selectTab(view, 'Community')
+        assert.doesNotMatch(view.text(), /7 items|signed|limited/, 'never in the Community view')
+      })
+    })
+  }
+  await t.test('no spending and no merchandise: the existing empty line', async (sub) => {
+    await mount(sub, page('app/profile/recap/page.tsx'), {
+      '/api/recap': () => json({ ...recap, availableYears: [year] }), '/api/costs/summary': () => json({ ...noSpending, merch: null }), '/api/badges': () => json({ awards: [] }),
+    }, async (view) => {
+      assert.match(view.text(), /No expenses recorded on \d{4} shows/)
+      assert.doesNotMatch(view.text(), /Your merchandise/)
+    })
+  })
+})
+
 test('Recap tabs: switching views keeps the year and fetches nothing; changing the year keeps the view', async (t) => {
   const { buildRecap, year } = await recapTools()
   const { me, other } = recapIds

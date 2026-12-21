@@ -231,6 +231,8 @@ export function yearFigures(
 
 export interface CostsSummary {
   year: number | 'all'
+  /** FT-0198: the member's own merchandise counts for the period (units; owner-only); null or absent when there are none. */
+  merch?: { items: number; signed: number; limited: number } | null
   /** Total recorded spending: every recorded expense on the period's shows, whatever the RSVP. */
   total_spend: number
   /** The part of `total_spend` that is festival-wide, each expense counted once (FT-0097); 0 when there are none. */

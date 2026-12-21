@@ -1898,8 +1898,8 @@ test('costs summary keeps its response contract, including spend_by_category emo
       return result([{ id: show, title: 'Fixture show', date_time: '2026-06-01T00:00:00Z', show_artists: [] }])
     }
     if (url.pathname === '/rest/v1/show_lineup' || url.pathname === '/rest/v1/rpc/attendance_overrides') return result([])
-    // No festival is involved here: its tables answer empty.
-    if (url.pathname === '/rest/v1/show_series' || url.pathname === '/rest/v1/festival_costs') return result([])
+    // No festival is involved here: its tables answer empty, and so does the member's merchandise (FT-0198).
+    if (url.pathname === '/rest/v1/show_series' || url.pathname === '/rest/v1/festival_costs' || url.pathname === '/rest/v1/merch_items') return result([])
     assert.equal(url.pathname, '/rest/v1/show_costs')
     return result([
       { id: 'ticket-cost', show_id: show, category: 'ticket', amount_minor: 5000 },
@@ -1911,13 +1911,36 @@ test('costs summary keeps its response contract, including spend_by_category emo
   const summary = await response.json()
   assert.deepEqual(Object.keys(summary).sort(), [
     'attended_shows_with_costs', 'attended_spend', 'average_per_show', 'cheapest_show', 'cost_per_artist', 'festival_spend',
-    'most_expensive_show', 'spend_by_category', 'total_attended_shows', 'total_shows_with_costs', 'total_spend', 'year',
+    'merch', 'most_expensive_show', 'spend_by_category', 'total_attended_shows', 'total_shows_with_costs', 'total_spend', 'year',
   ])
   // The application UI renders icons, not this field, but API consumers still receive it.
   assert.deepEqual(summary.spend_by_category, [
     { category: 'ticket', label: 'Ticket', emoji: '\u{1F3AB}', total: 50 },
     { category: 'food_drink', label: 'Food & Drink', emoji: '\u{1F354}', total: 15 },
   ])
+})
+
+test('costs summary carries only the signed-in member\'s own merchandise counts, read on their session and filtered to them (FT-0198)', async () => {
+  const seen = []
+  handleRequest = (url) => {
+    const result = (rows) => Response.json(rows, { headers: { 'Content-Range': `0-${Math.max(rows.length - 1, 0)}/${rows.length}` } })
+    if (url.pathname === '/rest/v1/merch_items') {
+      seen.push(url.searchParams.get('user_id'))
+      return result([
+        { id: 'm1', quantity: 2, is_signed: true, is_limited_edition: false, purchase_date: null, show_id: show },
+        { id: 'm2', quantity: 1, is_signed: false, is_limited_edition: true, purchase_date: '2026-09-09', show_id: null },
+        { id: 'm3', quantity: 5, is_signed: false, is_limited_edition: false, purchase_date: '2025-01-01', show_id: null },
+      ])
+    }
+    if (url.pathname === '/rest/v1/shows') return result([{ id: show, date_time: '2026-06-01T00:00:00Z' }])
+    return result([])
+  }
+  const response = await getCostsSummary(new NextRequest('http://localhost/api/costs/summary?year=2026'))
+  assert.equal(response.status, 200)
+  assert.deepEqual((await response.json()).merch, { items: 3, signed: 2, limited: 1 }, 'the 2025 item is not counted in 2026')
+  assert.equal(seen.length, 1)
+  assert.match(seen[0], /^eq\.[0-9a-f-]{36}$/i, 'the read is filtered to one member (RLS also enforces it)')
+  assert.equal(response.headers.get('Cache-Control'), 'private, no-store')
 })
 
 test('dialogs opened without a DialogTrigger return focus to the control that opened them', async () => {

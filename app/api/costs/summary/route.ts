@@ -3,6 +3,7 @@ import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { logStatisticsError } from '@/lib/statistics-read'
 import { buildSpendingSummary } from '@/lib/spending-summary'
 import { fetchMemberYear, requestedYear } from '@/lib/member-spending'
+import { readMerchFigures } from '@/lib/merch-figures.server'
 
 /**
  * The member's spending for one Eastern calendar year, by the show's date (B-43, B-44), or `year=all` for every show
@@ -35,7 +36,8 @@ export async function GET(request: NextRequest) {
     }
     const summary = await buildSpendingSummary(supabase, user.id, data, year, now)
 
-    const response = NextResponse.json(summary)
+    // The member's own merchandise counts ride in the same response (no extra request); owner-only, see lib/merch-figures.ts.
+    const response = NextResponse.json({ ...summary, merch: await readMerchFigures(supabase, user.id, year) })
     response.headers.set('Cache-Control', 'private, no-store')
     return response
   } catch (error) {

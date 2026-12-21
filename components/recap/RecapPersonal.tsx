@@ -12,6 +12,7 @@ import {
 } from 'lucide-react'
 import { formatInTimeZone } from 'date-fns-tz'
 import { formatMinorUnits, hasRecordedSpending, type CostsSummary } from '@/lib/costs'
+import { merchNote } from '@/lib/merch-figures'
 import { SHOW_TIME_ZONE } from '@/lib/show-calendar'
 import { MONTH_NAMES, type ArtistStat, type RecapData, type RecapPeriod } from '@/lib/recap-stats'
 import { AchievementMedal } from '@/components/achievements/AchievementMedal'
@@ -209,22 +210,31 @@ export function InlineError({ what, onRetry }: { what: string; onRetry: () => vo
 
 /** The member's own spending for the period, from the owner-only costs summary, concealed until revealed. */
 export function SpendingPanel({ year, load, onRetry }: { year: RecapPeriod; load: Load<CostsSummary>; onRetry: () => void }) {
-  const ready = load.state === 'ready' && hasRecordedSpending(load.data)
+  // FT-0198: merchandise records alone are enough for the panel to appear (a compact merchandise line instead of the spending facts).
+  const spent = load.state === 'ready' && hasRecordedSpending(load.data)
+  const merch = load.state === 'ready' ? load.data.merch ?? null : null
+  const ready = spent || merch !== null
   return (
     <section className="recap-panel" aria-labelledby="recap-spending">
       <div className="recap-panel-head">
         <div>
-          <h3 id="recap-spending" className="recap-panel-title">Your spending</h3>
+          <h3 id="recap-spending" className="recap-panel-title">{!spent && merch ? 'Your merchandise' : 'Your spending'}</h3>
           <p className="recap-panel-sub">Only you can see this. Never part of the community, your story or the copied summary.</p>
         </div>
         {ready && <PrivacyToggle subject="spending" />}
       </div>
       {load.state === 'loading' ? <Skeleton className="h-28 rounded-control" /> : load.state === 'error' ? (
         <InlineError what="spending" onRetry={onRetry} />
-      ) : !hasRecordedSpending(load.data) ? (
+      ) : !ready ? (
         <p className="recap-empty">{year === 'all' ? 'No expenses recorded yet.' : `No expenses recorded on ${year} shows.`} <Link href="/profile" className="recap-link">Add them in My Shows</Link></p>
-      ) : (
+      ) : spent ? (
         <SpendingFacts summary={load.data} year={year} />
+      ) : (
+        <dl className="recap-spend-groups">
+          <div className="recap-spend-group">
+            <Money icon={ShoppingBag} label="Merch collected" size="text" value={merchNote(merch!)} />
+          </div>
+        </dl>
       )}
     </section>
   )
@@ -270,7 +280,9 @@ function SpendingFacts({ summary, year }: { summary: CostsSummary; year: RecapPe
             <Money icon={Tent} label="Whole-festival expenses" value={dollars(summary.festival_spend)}
               note="Passes, lodging and travel for a whole festival. Counted once, in the total above, and never added to a day." />
           )}
-          {merch && <Money icon={ShoppingBag} label="Merch at shows" value={dollars(merch.total)} />}
+          {merch
+            ? <Money icon={ShoppingBag} label="Merch at shows" value={dollars(merch.total)} note={summary.merch ? <PrivateValue size="sm">{merchNote(summary.merch)}</PrivateValue> : undefined} />
+            : summary.merch && <Money icon={ShoppingBag} label="Merch collected" size="text" value={merchNote(summary.merch)} />}
           {summary.most_expensive_show && (
             <Money icon={Flame} label="Priciest show" size="text"
               value={`${summary.most_expensive_show.title} · ${dollars(summary.most_expensive_show.total)}`} />
