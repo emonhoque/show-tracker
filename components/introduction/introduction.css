@@ -190,6 +190,16 @@
 .intro-privacy .privacy-box { padding: 0; border: 0; border-radius: 0; }
 .intro-privacy .privacy-box + .privacy-box { padding-top: 0.75rem; border-top: 1px solid var(--border); }
 
+/* Privacy step: the same label, supporting text and segmented-control type as Settings (a 14 px medium label, 13 px muted lead, 12 px
+   reassurance), not the page-title scale the Settings legend uses elsewhere. Behaviour and wording are unchanged. */
+.intro-privacy .privacy-group { gap: 0.5rem; }
+.intro-privacy .privacy-group-title { padding: 0; font-size: 0.875rem; font-weight: 500; line-height: 1.35; letter-spacing: normal; }
+.intro-privacy .privacy-group-lead { font-size: 0.8125rem; line-height: 1.4; }
+.intro-privacy [data-slot="segmented-control"] > label { font-size: 0.875rem; font-weight: 500; }
+.intro-privacy .settings-note { font-size: 0.75rem; line-height: 1.4; }
+.intro-privacy .settings-more > summary { font-size: 0.8125rem; }
+.intro-privacy .privacy-group-notes { font-size: 0.8125rem; }
+
 /* Welcome: the four tabs named once, as one strip like the real navigation bar. No tiles, no boxes: bare icons over their names,
    with a hairline above and below. Home is marked the way the bar marks the current tab. */
 .intro-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0; padding: 12px 0; list-style: none; border-block: 1px solid var(--border); }
