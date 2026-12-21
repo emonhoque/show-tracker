@@ -18,6 +18,7 @@ import { useShowManagement } from '@/components/ShowManagement'
 import { PWAFeatures } from '@/components/PWAFeatures'
 import type { Show } from '@/lib/types'
 import { showPath } from '@/lib/show-share'
+import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { ShowCalendar } from '@/components/ShowCalendar'
 import { ReturnScroll } from '@/components/ReturnScroll'
@@ -202,6 +203,9 @@ export default function ShowsPage() {
             {!listLoading && loadError !== 'initial' ? <p role="status" className="show-result">{countText}</p> : <span />}
             <ShowDensityControl isCompact={isCompact} onCompactChange={changeDensity} />
           </div>
+          {viewingPast && !listLoading && loadError !== 'initial' && (
+            <p className="show-result"><Link href="/shows/history" className="underline underline-offset-2">Mark the past shows you went to</Link></p>
+          )}
           {listLoading ? (
             <div className="show-list mt-4" aria-label="Loading shows">
               {[0, 1, 2].map(index => <ShowCardSkeleton key={index} compact={isCompact} />)}

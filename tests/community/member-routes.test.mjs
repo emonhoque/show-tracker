@@ -584,6 +584,42 @@ test('RSVP saves through one session-owned function call that never carries a me
   assert.equal((await POST(request('POST', { show_id: show, status: 'not_going' }))).status, 500)
 })
 
+// FT-0075 (V2.2 WS-E): marking past shows Went in a batch. Each show gets the single-tap rules and its own result; only the
+// session's member is written; only Went; only past shows; a bad request is refused whole.
+test('the batch Went route marks past shows one by one with a result each, for the session member only', async (t) => {
+  t.mock.method(console, 'error', () => {})
+  const batch = await import('../../app/api/rsvp/batch/route.ts')
+  const [pastA, pastB, future, missing, broken] = [uuid(201), uuid(202), uuid(203), uuid(204), uuid(205)]
+  const calls = []
+  handleRequest = (url, init) => {
+    if (url.pathname.endsWith('/shows')) {
+      const id = url.searchParams.get('id').replace('eq.', '')
+      if (id === missing) return Response.json(null, { status: 200 })
+      return Response.json({ date_time: id === future ? '2099-01-01T00:00:00Z' : '2020-01-01T00:00:00Z' })
+    }
+    assert.equal(url.pathname, '/rest/v1/rpc/set_my_rsvp', 'no direct write to rsvps from the route')
+    const body = JSON.parse(init.body)
+    calls.push(body)
+    if (body.p_show_id === broken) return Response.json({ code: 'XX000', message: 'Save failed' }, { status: 500 })
+    return Response.json({ id: 'r', show_id: body.p_show_id, user_id: member, status: body.p_status })
+  }
+  const response = await batch.POST(request('POST', { show_ids: [pastA, pastB, pastA, future, missing, broken], status: 'going', user_id: 'someone-else' }))
+  assert.equal(response.status, 200)
+  const { results } = await response.json()
+  assert.deepEqual(results, [
+    { show_id: pastA, ok: true }, { show_id: pastB, ok: true }, { show_id: future, ok: false, error: 'not_past' },
+    { show_id: missing, ok: false, error: 'not_found' }, { show_id: broken, ok: false, error: 'failed' },
+  ], 'a repeated id is marked once; every show has its own result; a failure stops no other')
+  assert.deepEqual(calls.map((call) => call.p_status), ['going', 'going', 'going'])
+  assert.ok(calls.every((call) => Object.keys(call).sort().join() === 'p_show_id,p_status'), 'the call never carries a member id')
+  for (const body of [{ show_ids: [pastA], status: 'maybe' }, { show_ids: [], status: 'going' }, { show_ids: ['nope'], status: 'going' }, { show_ids: Array.from({ length: 101 }, (_, i) => uuid(300 + i)), status: 'going' }, { status: 'going' }]) {
+    assert.equal((await batch.POST(request('POST', body))).status, 400, JSON.stringify(body).slice(0, 60))
+  }
+  globalThis.routeTestSession = { supabase: client, user: null }
+  assert.equal((await batch.POST(request('POST', { show_ids: [pastA], status: 'going' }))).status, 401)
+  globalThis.routeTestSession = { supabase: client, user: { id: member } }
+})
+
 // FT-0304: an administrator's delete of one show is a move to the recycling bin through the function, never a table delete.
 test('deleting a show moves it to the recycling bin through recycle_shows, for administrators only', async (t) => {
   t.mock.method(console, 'error', () => {})
