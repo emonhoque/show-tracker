@@ -23,10 +23,12 @@ test('the screen reader label says there is no poster', () => {
 })
 
 test('the launch animation settles to a flight, or fades when it cannot fly', () => {
-  assert.equal(splash.settleLaunchSplash({ state: 'armed', measured: true, coverUp: false }), splash.LAUNCH_SPLASH_FLIGHT_ENABLED ? 'flying' : 'fading', 'the flight is off until its overshoot is understood')
+  assert.equal(splash.settleLaunchSplash({ state: 'armed', measured: true, coverUp: false }), 'flying')
   assert.equal(splash.settleLaunchSplash({ state: 'armed', measured: false, coverUp: false }), 'fading')
   assert.equal(splash.settleLaunchSplash({ state: 'armed', measured: true, coverUp: true }), 'fading')
   assert.equal(splash.settleLaunchSplash({ state: null, measured: true, coverUp: false }), null)
-  const f = splash.planFlight({ left: 0, top: 0, width: 100, height: 100 }, { left: 50, top: 20, width: 50, height: 50 })
-  assert.deepEqual(f, { dx: 25, dy: -5, scale: 0.5 })
+  // The box sits at the logo's centre; the flight starts at the viewport's centre and ends at no offset, scaled to the logo.
+  const f = splash.planFlight({ width: 400, height: 800 }, { left: 20, top: 10, width: 30, height: 30 }, 120)
+  assert.deepEqual(f, { x: 35, y: 25, dx: 165, dy: 375, scale: 0.25 })
+  assert.match(splash.LAUNCH_SPLASH_MEASURE_SCRIPT, /--launch-x/, 'the box is placed at the logo, not offset from the screen centre')
 })

@@ -3,7 +3,7 @@
 // app-controlled copy of the native startup screen (the Tally mark, centred, on the same ground: lib/brand/assets.ts), and the
 // mark then travels into the header logo while the ground fades away. Motion is transform and opacity only, runs from CSS (no
 // script is needed once it starts), and never holds anything back: the page underneath is rendered, readable and interactive
-// from the first frame (the overlay ignores pointer events), and the whole thing is over in about 0.6 s.
+// from the first frame (the overlay ignores pointer events), and the whole thing is over in about 1.2 s.
 //
 // What it does NOT do: it does not control, detect or dismiss the system's own startup screen (iOS offers no event for that);
 // it only continues the same picture from the first frame the page can paint. Verified behaviour on a physical iPhone is owed
@@ -39,7 +39,7 @@ export const LAUNCH_SPLASH_SESSION_KEY = 'st-launch-splash'
 export type LaunchSplashState = 'off' | 'armed' | 'flying' | 'fading' | 'done'
 
 /** Total motion, in milliseconds: the flight (after a short beat) and the ground fade. Mirrored in launch-splash.css. */
-export const LAUNCH_SPLASH_TIMING = { flightDelay: 40, flight: 520, groundDelay: 120, ground: 380, fade: 220, hold: 2400 } as const
+export const LAUNCH_SPLASH_TIMING = { flightDelay: 100, flight: 1000, groundDelay: 100, ground: 1000, fade: 220, hold: 2400 } as const
 /** When the header's own logo takes over from the travelling one. */
 export const LAUNCH_SPLASH_LANDS_AT = LAUNCH_SPLASH_TIMING.flightDelay + LAUNCH_SPLASH_TIMING.flight
 
@@ -75,20 +75,24 @@ var d=document,el=d.getElementById(${JSON.stringify(LAUNCH_SPLASH_ID)});
 if(!el||el.getAttribute('data-launch')!=='armed')return;
 var logo=d.querySelector('[data-slot="app-navigation"] .brand-mark'),mark=el.querySelector('[data-launch-flight]');
 if(!logo||!mark)return;
-var a=logo.getBoundingClientRect(),b=mark.getBoundingClientRect();
-if(!a.width||!b.width)return;
-var st=el.style;
-st.setProperty('--launch-dx',(a.left+a.width/2-b.left-b.width/2)+'px');
-st.setProperty('--launch-dy',(a.top+a.height/2-b.top-b.height/2)+'px');
-st.setProperty('--launch-scale',String(a.width/b.width));
+var a=logo.getBoundingClientRect(),size=mark.offsetWidth;
+if(!a.width||!size)return;
+var cx=a.left+a.width/2,cy=a.top+a.height/2,st=el.style;
+st.setProperty('--launch-x',cx+'px');
+st.setProperty('--launch-y',cy+'px');
+st.setProperty('--launch-dx',(el.clientWidth/2-cx)+'px');
+st.setProperty('--launch-dy',(el.clientHeight/2-cy)+'px');
+st.setProperty('--launch-scale',String(a.width/size));
 if(!el.hasAttribute('data-hold'))el.setAttribute('data-launch','flying')
 }catch(x){}})();`
 
 /**
- * The flight of the mark to the header logo is switched off (owner review of V2.1.4, FT-0273): on a device it overshot the logo's resting
- * place and snapped back. Until the cause is found the animation is the plain fade-out, which never moves anything. Set to true to try again.
+ * The flight of the mark to the header logo. It was switched off at the V2.1.4 review (FT-0273) because on a device it overshot the logo's
+ * resting place and snapped back: the destination was a distance from a viewport-centred box, so any change of the viewport after the
+ * measurement moved the landing. The mark's box is now placed AT the logo's measured centre and only travels from the screen centre to
+ * zero offset, so the flight ends on the logo's own place by construction (see planFlight), and the controller re-measures after hydration.
  */
-export const LAUNCH_SPLASH_FLIGHT_ENABLED = false
+export const LAUNCH_SPLASH_FLIGHT_ENABLED = true
 
 /** What the controller does once the page has hydrated, given what the overlay looks like by then. */
 export function settleLaunchSplash(input: { state: string | null; measured: boolean; coverUp: boolean }): LaunchSplashState | null {
@@ -96,11 +100,12 @@ export function settleLaunchSplash(input: { state: string | null; measured: bool
   return null
 }
 
-/** Translate and scale that carry a box from its place to another's (the flight's two custom properties, in pixels and a ratio). */
-export function planFlight(from: { left: number; top: number; width: number; height: number }, to: { left: number; top: number; width: number; height: number }) {
-  return {
-    dx: to.left + to.width / 2 - (from.left + from.width / 2),
-    dy: to.top + to.height / 2 - (from.top + from.height / 2),
-    scale: to.width / from.width,
-  }
+/**
+ * Where the flight's box is placed and how far it starts from there. The box (a square of `size` points) sits at the logo's centre (x, y);
+ * the flight starts at the viewport's centre (dx, dy away from it) and ends at no offset, scaled to the logo's size.
+ */
+export function planFlight(viewport: { width: number; height: number }, logo: { left: number; top: number; width: number; height: number }, size: number) {
+  const x = logo.left + logo.width / 2
+  const y = logo.top + logo.height / 2
+  return { x, y, dx: viewport.width / 2 - x, dy: viewport.height / 2 - y, scale: logo.width / size }
 }
