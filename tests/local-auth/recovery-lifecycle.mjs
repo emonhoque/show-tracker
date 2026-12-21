@@ -694,8 +694,8 @@ export async function recoveryLifecycle(ctx) {
     after.claimedByHolder === before.claimedByHolder && after.admins === before.admins && after.invitations === before.invitations && one(`select count(*)::int c from public.app_admins where user_id = '${changer.signIn.id}'`).c === 0,
     `claimed stays ${after.claimedByHolder === holder.signIn.id}; admins same ${after.admins === before.admins}; invitations same ${after.invitations === before.invitations}`)
   const freeClaimedBy = one(`select user_id from public.legacy_identities where id = '${freeLegacy}'`).user_id
-  rec('LR-110f', 'recorded, not new behaviour: the existing rule claims an approved, unclaimed identity for the address an account has confirmed (the same rule as at sign-up and sign-in), so the confirmed address is the authority',
-    freeClaimedBy === changer.signIn.id || freeClaimedBy === null, `free identity now belongs to ${freeClaimedBy === changer.signIn.id ? 'the changing member' : freeClaimedBy === null ? 'nobody' : 'someone else'}`)
+  rec('LR-110f', 'an approved, unclaimed identity on an open invitation for the new address is NOT claimed by the change: a confirmed address alone proves nothing (MIG-065, SEC-041, DEC-584), so an email change cannot bypass invitation authorization',
+    freeClaimedBy === null, `free identity belongs to ${freeClaimedBy === null ? 'nobody' : freeClaimedBy === changer.signIn.id ? 'the changing member' : 'someone else'}`)
   // An address another account already uses is refused with wording that does not name it as taken, and nothing changes.
   stand(wChanger, '/')
   await redirectOf(() => actions.login('', form({ email: targetEmail, password: changer.pass, next: '/' })))
