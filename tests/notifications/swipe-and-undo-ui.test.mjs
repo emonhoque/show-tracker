@@ -1,0 +1,202 @@
+// The Notification Center's swipe and Undo (V2.2 WS-B, FT-0344), rendered with the shared jsdom harness (real components, stubbed
+// fetch, simulated touch pointers). Verified: swiping left dismisses and swiping right toggles read, only past 40 percent of the
+// row and only for touch or pen; a short swipe, a vertical scroll and a mouse do nothing; a swipe never opens the notification; the
+// Dismissed view has no swipe; every change offers Undo, and Undo sends a guarded change that names the stamp of the first one.
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { act, createElement } from 'react'
+import { json, mount, page } from '../helpers/ui/route-harness.mjs'
+
+const A = 'd0000000-0000-4000-8000-00000000000a'
+const B = 'd0000000-0000-4000-8000-00000000000b'
+const AT = '2027-07-09T10:00:00.123Z'
+const item = (id, over = {}) => ({
+  id, category: 'show_changes', kind: 'show.changed', title: `Fixture Fest ${id.slice(-1)} moved`, body: 'Starts later.', url: `/shows/${id}`,
+  reason: 'You are going to this show.', at: new Date(Date.now() - (id === A ? 2 : 3) * 3600_000).toISOString(), read: false, dismissed: false, ...over,
+})
+const centerPage = async () => {
+  const { NotificationCenter } = await page('components/notifications/NotificationCenter.tsx')()
+  const { NotificationsProvider } = await page('components/notifications/NotificationsProvider.tsx')()
+  return { default: () => createElement(NotificationsProvider, { enabled: true }, createElement(NotificationCenter)) }
+}
+
+/** A center whose list is `items` and whose changes are recorded and answered like the route does. */
+const routes = (items, sent, filtered = items) => ({
+  '/api/notifications': (init, url) => {
+    if (!init?.method) return json({ items: url.searchParams.get('filter') === 'unread' ? items.filter((i) => !i.read) : filtered, unread: items.filter((i) => !i.read).length, nextBefore: null })
+    const request = JSON.parse(init.body)
+    sent.push(request)
+    return json({ updated: request.ids ? request.ids.length : 2, unread: 2, at: AT, ...(request.ids ? { ids: request.ids } : {}) })
+  },
+})
+
+const rowOf = (view, id) => view.container.querySelector(`[data-notification-id="${id}"]`)
+const surfaceOf = (view, id) => rowOf(view, id).querySelector('.swipe-surface')
+/** The view switch is a group of radios under labels. */
+const choose = async (view, label) => {
+  const input = [...view.container.querySelectorAll('label')].find((candidate) => candidate.textContent.trim() === label)?.querySelector('input')
+  assert.ok(input, `no "${label}" choice`)
+  await act(async () => { input.dispatchEvent(new view.window.MouseEvent('click', { bubbles: true })) })
+  await view.settle()
+}
+const ids = (view) => [...view.container.querySelectorAll('.notification-item')].map((row) => row.dataset.notificationId)
+
+/** Plays a touch on a row's surface: where it starts, then the points it moves through, then where it lets go. */
+async function touch(view, surface, points, { type = 'touch', width = 400, cancel = false, then = async () => {} } = {}) {
+  surface.getBoundingClientRect = () => ({ width, height: 80, left: 0, top: 0, right: width, bottom: 80, x: 0, y: 0 })
+  const fire = async (name, [x, y]) => {
+    const event = new view.window.Event(name, { bubbles: true, cancelable: true })
+    for (const [key, value] of Object.entries({ clientX: x, clientY: y, pointerType: type, pointerId: 1, isPrimary: true, button: 0, buttons: 1 })) Object.defineProperty(event, key, { value })
+    await act(async () => { surface.dispatchEvent(event) })
+  }
+  await fire('pointerdown', points[0])
+  for (const point of points.slice(1)) await fire('pointermove', point)
+  await fire(cancel ? 'pointercancel' : 'pointerup', points.at(-1))
+  await then()
+  await view.settle()
+}
+
+// The harness reports no reduced-motion preference; these tests ask for it so a committed swipe acts at once instead of sliding out
+// for a third of a second (the slide itself is a timer in the component, and the page is checked in a browser).
+const reduced = (view) => { view.window.matchMedia = (query) => ({ matches: query.includes('reduce'), addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }) }
+
+test('swiping left past 40 percent dismisses the row and offers Undo; a shorter swipe springs back and sends nothing', async (t) => {
+  const sent = []
+  await mount(t, centerPage, routes([item(A), item(B)], sent), async (view) => {
+    reduced(view)
+    await touch(view, surfaceOf(view, A), [[300, 40], [250, 42], [200, 42]])
+    assert.deepEqual(sent, [], 'a swipe of a quarter of the row does nothing')
+    assert.equal(surfaceOf(view, A).style.transform, '', 'the row returns to where it was')
+    assert.deepEqual(ids(view), [A, B])
+
+    await touch(view, surfaceOf(view, A), [[300, 40], [250, 42], [100, 42]])
+    assert.deepEqual(sent, [{ action: 'dismiss', ids: [A] }])
+    assert.deepEqual(ids(view), [B])
+    assert.ok(view.has('[data-slot="undo-notice"]'))
+    assert.match(view.container.querySelector('[data-slot="undo-notice"]').textContent, /Dismissed/)
+  })
+})
+
+test('swiping right toggles read and the row stays; in the Unread view it leaves, as it no longer matches', async (t) => {
+  const sent = []
+  await mount(t, centerPage, routes([item(A), item(B, { read: true })], sent), async (view) => {
+    reduced(view)
+    await touch(view, surfaceOf(view, A), [[60, 40], [120, 41], [260, 41]])
+    assert.deepEqual(sent.at(-1), { action: 'read', ids: [A] })
+    assert.equal(rowOf(view, A).dataset.read, 'true')
+    assert.deepEqual(ids(view), [A, B], 'a toggle keeps the row')
+    await touch(view, surfaceOf(view, B), [[60, 40], [120, 41], [260, 41]])
+    assert.deepEqual(sent.at(-1), { action: 'unread', ids: [B] })
+    assert.equal(rowOf(view, B).dataset.read, 'false')
+  })
+  const unreadSent = []
+  await mount(t, centerPage, routes([item(A), item(B)], unreadSent), async (view) => {
+    reduced(view)
+    await choose(view, 'Unread (2)')
+    await touch(view, surfaceOf(view, A), [[60, 40], [120, 41], [260, 41]])
+    assert.deepEqual(unreadSent.at(-1), { action: 'read', ids: [A] })
+    assert.deepEqual(ids(view), [B], 'marked read, so it no longer belongs in the Unread view')
+  })
+})
+
+test('a scroll, a mouse and a touch that begins on a button never swipe, and a swipe never opens the notification', async (t) => {
+  const sent = []
+  await mount(t, centerPage, routes([item(A), item(B)], sent), async (view) => {
+    reduced(view)
+    // Mostly vertical, then far sideways: the touch was decided as a scroll in its first pixels and stays one.
+    await touch(view, surfaceOf(view, A), [[300, 40], [296, 70], [100, 72]])
+    await touch(view, surfaceOf(view, A), [[300, 40], [250, 42], [100, 42]], { type: 'mouse' })
+    const button = rowOf(view, A).querySelector('button')
+    await touch(view, button.closest('.swipe-surface'), [[300, 40], [250, 42], [100, 42]], { cancel: true })
+    assert.deepEqual(sent, [])
+    assert.deepEqual(ids(view), [A, B])
+
+    // A swipe that lets go short of the commit point must not be followed by the click that opens the notification.
+    const click = new view.window.MouseEvent('click', { bubbles: true, cancelable: true })
+    await touch(view, surfaceOf(view, A), [[300, 40], [250, 42], [210, 42]], { then: () => act(async () => { rowOf(view, A).querySelector('a').dispatchEvent(click) }) })
+    assert.equal(click.defaultPrevented, true)
+    assert.deepEqual(sent, [])
+  })
+})
+
+test('the Dismissed view cannot be swiped, and keeps its Restore button', async (t) => {
+  const sent = []
+  const dismissed = [item(A, { dismissed: true, read: true })]
+  await mount(t, centerPage, routes(dismissed, sent), async (view) => {
+    reduced(view)
+    await choose(view, 'Dismissed')
+    assert.ok(view.has('[aria-label="Restore: Fixture Fest a moved"]'))
+    assert.equal(view.container.querySelectorAll('.swipe-layer').length, 0)
+    await touch(view, surfaceOf(view, A), [[300, 40], [250, 42], [100, 42]])
+    assert.deepEqual(sent, [])
+  })
+})
+
+test('Undo puts back exactly what was changed: an unread row is restored as unread with both stamps, a read row only leaves Dismissed', async (t) => {
+  const sent = []
+  await mount(t, centerPage, routes([item(A), item(B, { read: true })], sent), async (view) => {
+    await view.click('Dismiss: Fixture Fest a moved')
+    assert.deepEqual(ids(view), [B])
+    assert.match(view.container.querySelector('[aria-live="polite"]').textContent, /Dismissed: Fixture Fest a moved\. Undo is available\./)
+    await view.click('Undo')
+    assert.deepEqual(sent.at(-1), { action: 'restore', ids: [A], if_dismissed_at: AT, if_read_at: AT, unread: true })
+    assert.deepEqual(ids(view), [A, B], 'back in its place, newest first')
+    assert.equal(rowOf(view, A).dataset.read, 'false')
+    assert.equal(view.has('[data-slot="undo-notice"]'), false)
+
+    await view.click('Dismiss: Fixture Fest b moved')
+    await view.click('Undo')
+    assert.deepEqual(sent.at(-1), { action: 'restore', ids: [B], if_dismissed_at: AT }, 'a row that was already read keeps its read mark')
+    assert.equal(rowOf(view, B).dataset.read, 'true')
+  })
+})
+
+test('Undo of a read change and of Mark all read names the stamp, so later changes are left alone', async (t) => {
+  const sent = []
+  await mount(t, centerPage, routes([item(A), item(B)], sent), async (view) => {
+    await view.click('Mark read: Fixture Fest a moved')
+    await view.click('Undo')
+    assert.deepEqual(sent.at(-1), { action: 'unread', ids: [A], if_read_at: AT })
+    assert.equal(rowOf(view, A).dataset.read, 'false')
+
+    await view.click('Mark all read')
+    assert.deepEqual(sent.at(-1), { action: 'read', all: true })
+    assert.match(view.container.querySelector('[data-slot="undo-notice"]').textContent, /Marked 2 notifications as read/)
+    assert.deepEqual([rowOf(view, A).dataset.read, rowOf(view, B).dataset.read], ['true', 'true'])
+    await view.click('Undo')
+    assert.deepEqual(sent.at(-1), { action: 'unread', all: true, if_read_at: AT })
+    assert.deepEqual([rowOf(view, A).dataset.read, rowOf(view, B).dataset.read], ['false', 'false'])
+
+    await view.click('Mark read: Fixture Fest b moved')
+    await view.click('Mark unread: Fixture Fest b moved')
+    await view.click('Undo')
+    assert.deepEqual(sent.at(-1), { action: 'read', ids: [B] }, 'undoing "mark unread" marks read; the server only touches a row that is still unread')
+  })
+})
+
+test('a change the server refuses offers no Undo, and a refused Undo says so and leaves the list as it was', async (t) => {
+  const sent = []
+  const base = routes([item(A), item(B)], sent)
+  let refuse = false
+  const failing = { '/api/notifications': (init, url) => (init?.method && refuse ? json({ error: 'Your notifications could not be updated. Try again.' }, 503) : base['/api/notifications'](init, url)) }
+  await mount(t, centerPage, failing, async (view) => {
+    refuse = true
+    await view.click('Dismiss: Fixture Fest a moved')
+    assert.deepEqual(ids(view), [A, B], 'put back')
+    assert.equal(view.has('[data-slot="undo-notice"]'), false)
+    refuse = false
+    await view.click('Dismiss: Fixture Fest a moved')
+    refuse = true
+    await view.click('Undo')
+    assert.deepEqual(ids(view), [B], 'still dismissed')
+    assert.match(view.container.querySelector('[role="alert"]').textContent, /could not be updated/)
+    assert.match(view.container.querySelector('[aria-live="polite"]').textContent, /Could not undo/)
+  })
+})
+
+test('keyboard focus moves to the next notification when one leaves the list', async (t) => {
+  await mount(t, centerPage, routes([item(A), item(B)], []), async (view) => {
+    await view.click('Dismiss: Fixture Fest a moved')
+    assert.equal(view.window.document.activeElement, rowOf(view, B).querySelector('.notification-title'))
+  })
+})

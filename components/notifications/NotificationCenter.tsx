@@ -8,6 +8,9 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { useNotifications } from '@/components/notifications/NotificationsProvider'
+import { SwipeRow } from '@/components/notifications/SwipeRow'
+import { UndoNotice } from '@/components/notifications/UndoNotice'
+import { Alert } from '@/components/ui/alert'
 import { Button, IconButton } from '@/components/ui/button'
 import { ChipGroup, FilterChip } from '@/components/ui/chip'
 import { SegmentedControl } from '@/components/ui/segmented-control'
@@ -25,10 +28,18 @@ import { useIsClient } from '@/lib/hooks/browser-state'
  * signal. The whole row opens what the notification is about; each one still says why the member received it. Marking read,
  * unread or dismissed never changes where it links. Dismissed notifications are kept under "Dismissed" until retention removes
  * them (90 days). Actions save at once and put the row back when a save fails.
+ *
+ * V2.2 WS-B (FT-0344): the page follows the V2.1.6 language (icon tiles, day headings with a count, one bordered group per day);
+ * on a touch screen a row can be swiped (left dismisses, right marks read or unread; `SwipeRow`), the row's buttons remain the
+ * equivalent for everyone, and a dismissal, a read change or "Mark all read" can be undone for six seconds. Undo is a second,
+ * guarded change that names the stamp and rows of the first (app/api/notifications/route.ts), so it puts back exactly what was
+ * changed and leaves anything changed since alone.
  */
 
 type Filter = 'all' | 'unread' | 'dismissed'
 interface Page { items: FeedItem[]; unread: number; nextBefore: string | null; scheduled?: boolean }
+/** The answer to a saved change: the stamp and the rows it touched, which Undo names. */
+interface Saved { updated: number; unread?: number; at?: string; ids?: string[] }
 
 const CATEGORY_LABEL: Record<string, string> = { ...Object.fromEntries(MEMBER_CATEGORIES.map((category) => [category.id, category.label])), system: 'Test', attendance_review: 'After the show', festival_schedule: 'Festival sets', bucket_list: 'Bucket list' }
 const CATEGORY_ICON: Record<string, LucideIcon> = {
@@ -51,6 +62,15 @@ export function NotificationCenter() {
   const [loadingMore, setLoadingMore] = useState(false)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
+  const [announce, setAnnounce] = useState('')
+  const [undo, setUndo] = useState<{ key: number; message: string; run: () => Promise<Saved | null> } | null>(null)
+  const [undoing, setUndoing] = useState(false)
+  const focusAfter = useRef<string | null>(null)
+  const undoCount = useRef(0)
+  // The list as it is now, for a change that runs later (Undo was made when the list was another one).
+  const latest = useRef<FeedItem[] | null>(null)
+  useEffect(() => { latest.current = items })
+  const pageRef = useRef<HTMLElement>(null)
   const [attempt, setAttempt] = useState(0)
   const [now, setNow] = useState(() => Date.now())
   // Whether scheduled notifications run, from the server (availability.ts); the empty state only mentions what can arrive.
@@ -83,8 +103,17 @@ export function NotificationCenter() {
     return () => controller.abort()
   }, [query, attempt, router, setUnread])
 
-  const change = (next: Filter) => { setItems(null); setFailed(false); setFilter(next) }
-  const changeCategory = (next: string) => { if (next === category) return; setItems(null); setFailed(false); setCategory(next) }
+  // A new view is a new list, so an Undo that belonged to the old one goes with it.
+  const change = (next: Filter) => { setItems(null); setFailed(false); setUndo(null); setFilter(next) }
+  const changeCategory = (next: string) => { if (next === category) return; setItems(null); setFailed(false); setUndo(null); setCategory(next) }
+
+  useEffect(() => {
+    const target = focusAfter.current
+    if (!target) return
+    focusAfter.current = null
+    const next = target === 'page' ? pageRef.current : document.querySelector<HTMLElement>(`[data-notification-id="${target}"] .notification-title`)
+    next?.focus({ preventScroll: true })
+  }, [items])
 
   const more = async () => {
     if (!nextBefore || loadingMore) return
@@ -103,30 +132,88 @@ export function NotificationCenter() {
   }
 
   /** Sends one change; the list is updated first and put back if the server refuses it. */
-  const act = async (action: 'read' | 'unread' | 'dismiss' | 'restore', ids: string[] | 'all', apply: (item: FeedItem) => FeedItem | null, keepalive = false) => {
-    const previous = items
-    const touched = new Set(ids === 'all' ? (items ?? []).map((item) => item.id) : ids)
-    setItems((current) => (current ?? []).flatMap((item) => (touched.has(item.id) ? (apply(item) ? [apply(item) as FeedItem] : []) : [item])))
+  const commit = async (body: Record<string, unknown>, apply: (list: FeedItem[]) => FeedItem[], keepalive = false): Promise<Saved | null> => {
+    const previous = latest.current
+    setItems((current) => apply(current ?? []))
     setBusy(true); setMessage('')
     try {
-      const response = await fetch('/api/notifications', {
-        method: 'PATCH', headers: { 'Content-Type': 'application/json' }, keepalive,
-        body: JSON.stringify(ids === 'all' ? { action, all: true } : { action, ids }),
-      })
-      const body = await response.json().catch(() => ({})) as { unread?: number; error?: string }
-      if (!response.ok) throw new Error(body.error || 'Could not save.')
-      if (typeof body.unread === 'number') setUnread(body.unread)
-      if (filter === 'unread' && action === 'read') setItems((current) => (current ?? []).filter((item) => !touched.has(item.id)))
+      const response = await fetch('/api/notifications', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, keepalive, body: JSON.stringify(body) })
+      const saved = await response.json().catch(() => ({})) as Saved & { error?: string }
+      if (!response.ok) throw new Error(saved.error || 'Could not save.')
+      if (typeof saved.unread === 'number') setUnread(saved.unread)
+      return saved
     } catch (error) {
       setItems(previous)
       setMessage(error instanceof Error ? error.message : 'Your notifications could not be updated. Try again.')
+      return null
     } finally {
       setBusy(false)
     }
   }
 
-  const markRead = (item: FeedItem) => act('read', [item.id], (row) => ({ ...row, read: true }))
-  const open = (item: FeedItem) => { if (!item.read) void act('read', [item.id], (row) => ({ ...row, read: true }), true) }
+  const offerUndo = (text: string, run: () => Promise<Saved | null>, announcement: string) => {
+    setAnnounce(announcement)
+    undoCount.current += 1
+    setUndo({ key: undoCount.current, message: text, run })
+  }
+  const runUndo = async () => {
+    const pending = undo
+    if (!pending || undoing) return
+    setUndoing(true)
+    const saved = await pending.run()
+    setUndoing(false); setUndo(null)
+    setAnnounce(saved ? 'Undone.' : 'Could not undo. Try again.')
+  }
+
+  /** Puts rows back into the list in their place (newest first), replacing a row that is still there. */
+  const reinstate = (list: FeedItem[], restored: FeedItem[]) => {
+    const ids = new Set(restored.map((item) => item.id))
+    return [...list.filter((item) => !ids.has(item.id)), ...restored].sort((x, y) => (x.at === y.at ? (x.id < y.id ? 1 : -1) : x.at < y.at ? 1 : -1))
+  }
+
+  /** Where keyboard focus goes when a row leaves the list: the next row, else the one before, else the page. */
+  const focusFrom = (id: string) => {
+    const list = items ?? []
+    const index = list.findIndex((item) => item.id === id)
+    focusAfter.current = list[index + 1]?.id ?? list[index - 1]?.id ?? 'page'
+  }
+
+  const markRead = async (item: FeedItem) => {
+    const leaves = filter === 'unread'
+    if (leaves) focusFrom(item.id)
+    const saved = await commit({ action: 'read', ids: [item.id] }, (list) => (leaves ? list.filter((row) => row.id !== item.id) : list.map((row) => (row.id === item.id ? { ...row, read: true } : row))))
+    if (saved?.at && saved.ids?.includes(item.id)) {
+      offerUndo('Marked as read', () => commit({ action: 'unread', ids: [item.id], if_read_at: saved.at }, (list) => reinstate(list, [{ ...item, read: false }])), `Marked as read: ${item.title}. Undo is available.`)
+    }
+  }
+  const markUnread = async (item: FeedItem) => {
+    const saved = await commit({ action: 'unread', ids: [item.id] }, (list) => list.map((row) => (row.id === item.id ? { ...row, read: false } : row)))
+    if (saved?.ids?.includes(item.id)) {
+      offerUndo('Marked as unread', () => commit({ action: 'read', ids: [item.id] }, (list) => reinstate(list, [{ ...item, read: true }])), `Marked as unread: ${item.title}. Undo is available.`)
+    }
+  }
+  const toggleRead = (item: FeedItem) => (item.read ? markUnread(item) : markRead(item))
+  const dismiss = async (item: FeedItem) => {
+    focusFrom(item.id)
+    const saved = await commit({ action: 'dismiss', ids: [item.id] }, (list) => list.filter((row) => row.id !== item.id))
+    if (saved?.at && saved.ids?.includes(item.id)) {
+      // Dismissing also marked an unread row read; Undo clears that mark too, but only the one the dismissal made.
+      const body = item.read ? { action: 'restore', ids: [item.id], if_dismissed_at: saved.at } : { action: 'restore', ids: [item.id], if_dismissed_at: saved.at, if_read_at: saved.at, unread: true }
+      offerUndo('Dismissed', () => commit(body, (list) => reinstate(list, [{ ...item, dismissed: false }])), `Dismissed: ${item.title}. Undo is available.`)
+    }
+  }
+  const restore = (item: FeedItem) => commit({ action: 'restore', ids: [item.id] }, (list) => list.filter((row) => row.id !== item.id))
+  const markAllRead = async () => {
+    const unreadRows = (items ?? []).filter((item) => !item.read)
+    const saved = await commit({ action: 'read', all: true }, (list) => (filter === 'unread' ? [] : list.map((row) => ({ ...row, read: true }))))
+    if (saved?.at && saved.updated > 0) {
+      // Undo names the stamp, not a list, so it also reaches the notifications that were not loaded on this page.
+      offerUndo(saved.updated === 1 ? 'Marked 1 notification as read' : `Marked ${saved.updated} notifications as read`,
+        () => commit({ action: 'unread', all: true, if_read_at: saved.at }, (list) => reinstate(list, unreadRows.map((item) => ({ ...item, read: false })))),
+        `Marked ${saved.updated} as read. Undo is available.`)
+    }
+  }
+  const open = (item: FeedItem) => { if (!item.read) void commit({ action: 'read', ids: [item.id] }, (list) => list.map((row) => (row.id === item.id ? { ...row, read: true } : row)), true) }
 
   let content: React.ReactNode
   if (!mounted || (!items && !failed)) {
@@ -162,12 +249,20 @@ export function NotificationCenter() {
         <div className="notification-timeline">
           {groupByDay(items, now).map((group) => (
             <section key={group.key} aria-labelledby={`notification-day-${group.key}`} className="notification-group">
-              <h2 id={`notification-day-${group.key}`} className="notification-day">{group.label}</h2>
+              <div className="notification-day-head">
+                <h2 id={`notification-day-${group.key}`} className="notification-day">{group.label}</h2>
+                <span className="notification-day-count" aria-hidden="true">{group.items.length}</span>
+              </div>
               <ul className="notification-group-card" aria-label={`Notifications, ${group.label}`}>
                 {group.items.map((item) => {
                   const Icon = CATEGORY_ICON[item.category] ?? Bell
+                  const ReadIcon = item.read ? Bell : CheckCheck
+                  const readLabel = item.read ? 'Mark unread' : 'Mark read'
                   return (
-                    <li key={item.id} className="notification-item" data-read={item.read} data-dismissed={item.dismissed}>
+                    <SwipeRow key={item.id} className="notification-item" surfaceClassName="notification-surface" data-notification-id={item.id} data-read={item.read} data-dismissed={item.dismissed}
+                      disabled={busy || item.dismissed}
+                      left={item.dismissed ? undefined : { label: 'Dismiss', icon: <X />, removes: true, onCommit: () => void dismiss(item) }}
+                      right={item.dismissed ? undefined : { label: readLabel, icon: <ReadIcon />, removes: filter === 'unread' && !item.read, onCommit: () => void toggleRead(item) }}>
                       <span className="notification-icon" aria-hidden="true"><Icon /></span>
                       <div className="notification-text">
                         <div className="notification-heading-row">
@@ -184,22 +279,21 @@ export function NotificationCenter() {
                       </div>
                       <div className="notification-actions">
                         {item.dismissed ? (
-                          <Button variant="ghost" size="sm" aria-label={`Restore: ${item.title}`} title="Restore" disabled={busy} onClick={() => act('restore', [item.id], () => null)}>
+                          <Button variant="ghost" size="sm" aria-label={`Restore: ${item.title}`} title="Restore" disabled={busy} onClick={() => restore(item)}>
                             <RotateCcw aria-hidden="true" /><span className="notification-action-label">Restore</span>
                           </Button>
                         ) : (
                           <>
-                            <Button variant="ghost" size="sm" aria-label={`${item.read ? 'Mark unread' : 'Mark read'}: ${item.title}`} title={item.read ? 'Mark unread' : 'Mark read'} disabled={busy}
-                              onClick={() => (item.read ? act('unread', [item.id], (row) => ({ ...row, read: false })) : markRead(item))}>
-                              {item.read ? <Bell aria-hidden="true" /> : <CheckCheck aria-hidden="true" />}<span className="notification-action-label">{item.read ? 'Mark unread' : 'Mark read'}</span>
+                            <Button variant="ghost" size="sm" aria-label={`${readLabel}: ${item.title}`} title={readLabel} disabled={busy} onClick={() => void toggleRead(item)}>
+                              <ReadIcon aria-hidden="true" /><span className="notification-action-label">{readLabel}</span>
                             </Button>
-                            <Button variant="ghost" size="sm" aria-label={`Dismiss: ${item.title}`} title="Dismiss" disabled={busy} onClick={() => act('dismiss', [item.id], () => null)}>
+                            <Button variant="ghost" size="sm" aria-label={`Dismiss: ${item.title}`} title="Dismiss" disabled={busy} onClick={() => void dismiss(item)}>
                               <X aria-hidden="true" /><span className="notification-action-label">Dismiss</span>
                             </Button>
                           </>
                         )}
                       </div>
-                    </li>
+                    </SwipeRow>
                   )
                 })}
               </ul>
@@ -212,7 +306,7 @@ export function NotificationCenter() {
   }
 
   return (
-    <main id="main-content" tabIndex={-1} className="show-page notification-page">
+    <main id="main-content" ref={pageRef} tabIndex={-1} className="show-page notification-page">
       <header className="app-page-header mb-4">
         <div className="notification-title-block">
           <h1 className="notification-heading">Notifications</h1>
@@ -220,7 +314,7 @@ export function NotificationCenter() {
         </div>
         <div className="flex shrink-0 items-center gap-2">
           {filter !== 'dismissed' && unread > 0 && (
-            <Button variant="outline" disabled={busy} onClick={() => act('read', 'all', (row) => ({ ...row, read: true }))}><CheckCheck aria-hidden="true" />Mark all read</Button>
+            <Button variant="outline" disabled={busy} onClick={() => void markAllRead()}><CheckCheck aria-hidden="true" />Mark all read</Button>
           )}
           <IconButton variant="outline" label="Notification settings" title="Notification settings" onClick={() => router.push('/profile/settings/notifications')}><Settings /></IconButton>
         </div>
@@ -237,8 +331,10 @@ export function NotificationCenter() {
         </ChipGroup>
       </div>
       <p role="status" className="sr-only">{unread === 0 ? 'No unread notifications' : `${unread} unread notification${unread === 1 ? '' : 's'}`}</p>
-      {message && <p role="alert" className="notification-error">{message}</p>}
+      <p aria-live="polite" className="sr-only">{announce}</p>
+      {message && <Alert tone="danger" className="notification-error">{message}</Alert>}
       {content}
+      {undo && <UndoNotice key={undo.key} message={undo.message} working={undoing} onUndo={() => void runUndo()} onClose={() => setUndo(null)} />}
     </main>
   )
 }
