@@ -55,7 +55,7 @@ test('the items are the unfinished optional profile items only: a photo and a bi
 })
 
 /** A client double for the two reads, recording what was asked. */
-function reads({ profile = { avatar_url: null, bio: null }, dismissed = null, profileError = null, preferencesError = null } = {}) {
+function reads({ profile = { avatar_url: null, bio: null }, dismissed = null, profileError = null, preferencesError = null, going = [{ show_id: 's1' }] } = {}) {
   const asked = []
   return {
     asked,
@@ -63,6 +63,7 @@ function reads({ profile = { avatar_url: null, bio: null }, dismissed = null, pr
       const chain = {
         select: (columns) => { asked.push(`${table}: ${columns}`); return chain },
         eq: (column, value) => { asked.push(`${column} = ${value}`); return chain },
+        limit: async () => ({ data: going, error: null }),
         maybeSingle: async () => table === 'profiles'
           ? { data: profileError ? null : profile, error: profileError }
           : { data: preferencesError ? null : (dismissed ? { account_checklist_dismissed_at: dismissed } : null), error: preferencesError },
@@ -75,7 +76,12 @@ function reads({ profile = { avatar_url: null, bio: null }, dismissed = null, pr
 test('the read: the member\'s own rows only; a closed checklist offers nothing; a failed read throws so Home shows nothing', async () => {
   const open = reads()
   assert.deepEqual((await readAccountChecklist(open, USER)).map((i) => i.id), ['photo', 'bio'])
-  assert.deepEqual(open.asked.filter((a) => a.includes('=')), [`id = ${USER}`, `user_id = ${USER}`])
+  assert.deepEqual(open.asked.filter((a) => a.includes('=')), [`id = ${USER}`, `user_id = ${USER}`, `user_id = ${USER}`, 'status = going'])
+  // V2.2 (DEC-733): a member with no Going answer yet is offered the optional history page; a member who has some is not.
+  const fresh = await readAccountChecklist(reads({ going: [] }), USER)
+  assert.deepEqual(fresh.map((i) => [i.id, i.href]).at(-1), ['history', '/shows/history'])
+  assert.equal(checklistItems({ avatar_url: 'x', bio: 'y' }).length, 0)
+  assert.deepEqual(await readAccountChecklist(reads({ dismissed: '2026-12-19T10:00:00Z', going: [] }), USER), [], 'closing the checklist closes this item too')
   assert.deepEqual(await readAccountChecklist(reads({ dismissed: '2026-12-19T10:00:00Z' }), USER), [], 'closed for good')
   await assert.rejects(readAccountChecklist(reads({ profileError: { message: 'boom' } }), USER), /boom/)
   await assert.rejects(readAccountChecklist(reads({ preferencesError: { message: 'denied' } }), USER), /denied/)
