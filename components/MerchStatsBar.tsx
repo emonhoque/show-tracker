@@ -5,6 +5,7 @@ import { MerchStats } from '@/lib/types'
 import { formatPriceMinor } from '@/lib/merch'
 import { PrivateValue } from '@/components/FinancialPrivacy'
 import { Skeleton } from '@/components/ui/skeleton'
+import { FigureGroup } from '@/components/ui/figure-group'
 import './merch.css'
 
 interface MerchStatsBarProps {
@@ -75,15 +76,15 @@ export function MerchStatsBar({ stats, loading }: MerchStatsBarProps) {
   }
 
   return (
-    <section className="merch-stats" aria-label="Collection summary">
-      {items.map(({ key, value, label, text }) => (
-        <div key={key} className="merch-stat" data-text={text ? '' : undefined}>
-          <div className="merch-stat-text">
-            <div className="merch-stat-value" title={text && typeof value === 'string' ? value : undefined}>{value}</div>
-            <div className="merch-stat-label">{label}</div>
-          </div>
-        </div>
-      ))}
+    <section className="merch-stats merch-stats-figures" aria-label="Collection summary">
+      <FigureGroup
+        title="Your collection"
+        figures={items.map(({ value, label, text }) => ({
+          label,
+          value: text && typeof value === 'string' ? <span title={value}>{value}</span> : value,
+          text,
+        }))}
+      />
     </section>
   )
 }
