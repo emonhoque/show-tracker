@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { SegmentedControl } from '@/components/ui/segmented-control'
-import { setsSummary } from '@/lib/performances'
+import { InfoPopover } from './ActivityInfo'
 import { SectionHeader } from './SectionHeader'
 
 type Period = 'year' | 'all'
@@ -22,9 +22,11 @@ export interface ActivityValues {
 export function ActivityStats({ year, thisYear, allTime }: { year: number; thisYear: ActivityValues; allTime: ActivityValues }) {
   const [period, setPeriod] = useState<Period>('year')
   const values = period === 'year' ? thisYear : allTime
-  const sets = { sets: values.sets ?? 0, b2bSets: values.b2bSets ?? 0, specialtySets: values.specialtySets ?? 0, repeatSets: values.repeatSets ?? 0, festivalDays: values.festivalDays ?? 0 }
-  const items = [
-    { label: 'Past shows', value: values.pastShows },
+  const festivalDays = values.festivalDays ?? 0
+  // Four equally prominent figures. Festival days are already inside the attendance total, so they are noted beneath it, never added.
+  const items: { label: string; value: number; note?: string }[] = [
+    { label: 'Shows attended', value: values.pastShows, note: festivalDays > 0 ? `Including ${festivalDays.toLocaleString('en-US')} festival ${festivalDays === 1 ? 'day' : 'days'}` : undefined },
+    { label: 'Sets seen', value: values.sets ?? 0 },
     { label: 'Unique artists', value: values.uniqueArtists },
     { label: 'Badges earned', value: values.badgesUnlocked },
   ]
@@ -43,16 +45,18 @@ export function ActivityStats({ year, thisYear, allTime }: { year: number; thisY
         />
       </SectionHeader>
       <dl className="home-stats" aria-live="polite">
-        {items.map(({ label, value }) => (
+        {items.map(({ label, value, note }) => (
           <div key={label} className="home-stat">
-            <dt>{label}</dt>
+            <dt>{label}{note && <small className="home-stat-note">{note}</small>}</dt>
             <dd>{value.toLocaleString('en-US')}</dd>
           </div>
         ))}
       </dl>
-      {setsSummary(sets) && <p className="home-quiet home-stats-note" data-testid="home-sets">{setsSummary(sets)}</p>}
       <p className="home-quiet home-stats-note">
-        {period === 'year' ? `Since January ${year}. ` : ''}Past shows are the ones you marked Went. Badges count by the year they were achieved.
+        {period === 'year' && <span>Since January {year}</span>}
+        <InfoPopover label="How these are counted">
+          Shows attended are the ones you marked Went, and festival days count as shows. Badges count by the year they were achieved.
+        </InfoPopover>
       </p>
     </section>
   )

@@ -1,4 +1,3 @@
-import { HomeGreeting } from '@/components/home/HomeGreeting'
 import { ReturnScroll } from '@/components/ReturnScroll'
 import { HomeInstallInvitation } from '@/components/install/HomeInstallInvitation'
 import { Suspense } from 'react'
@@ -46,13 +45,13 @@ interface HomeDashboardProps {
  * Headings render at once and each body streams in behind its own skeleton.
  */
 export function HomeDashboard({ displayName, today, plans, attendance, earnedBadges, releases, checklist, reviews }: HomeDashboardProps) {
-  const greetingName = firstName(displayName)
   return (
     <main id="main-content" tabIndex={-1} className="home-page">
       <ReturnScroll pageKey="home" />
+      <h1 className="sr-only">Home</h1>
       <div className="home-grid">
         <div className="home-intro">
-          <HomeGreeting name={greetingName} />
+          <p className="home-welcome">Welcome back{firstName(displayName) && <>, <strong>{firstName(displayName)}</strong></>}</p>
           <HomeInstallInvitation />
           {reviews && <Suspense fallback={null}><ReviewBody reviews={reviews} /></Suspense>}
           {checklist && <Suspense fallback={null}><ChecklistBody checklist={checklist} /></Suspense>}
