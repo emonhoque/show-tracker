@@ -2,8 +2,8 @@
 // fixed, click-through layer that removes itself. Colours come from the theme's own tokens, so it suits every theme and
 // both appearances. Nothing is drawn for a member who asks for reduced motion (the caller's own confirmation is still shown).
 
-const PIECES = 36
-const DURATION_MS = 1600
+const PIECES = 40
+const DURATION_MS = 2800
 const COLOURS = ['var(--primary-fill)', 'var(--color-success)', 'var(--color-warning)', 'var(--color-rsvp-going)', 'var(--primary)']
 
 /** Whether a celebration may play at all. */
@@ -29,19 +29,20 @@ export function fireConfetti(origin?: Element | null): boolean {
     const size = 6 + Math.random() * 6
     piece.style.cssText = `position:absolute;left:${x}px;top:${y}px;width:${size}px;height:${size * (Math.random() > 0.5 ? 1 : 0.5)}px;`
       + `background:${COLOURS[i % COLOURS.length]};border-radius:${Math.random() > 0.5 ? '50%' : '2px'};opacity:0`
-    const angle = (-90 + (Math.random() - 0.5) * 120) * (Math.PI / 180)
-    const speed = 120 + Math.random() * 220
+    const angle = (-90 + (Math.random() - 0.5) * 150) * (Math.PI / 180)
+    const speed = 70 + Math.random() * 130
     const dx = Math.cos(angle) * speed
     const dy = Math.sin(angle) * speed
     const spin = (Math.random() - 0.5) * 900
     piece.animate([
       { transform: 'translate(0,0) rotate(0deg)', opacity: 1 },
-      { transform: `translate(${dx}px,${dy}px) rotate(${spin / 2}deg)`, opacity: 1, offset: 0.45 },
-      { transform: `translate(${dx * 1.3}px,${dy + 260}px) rotate(${spin}deg)`, opacity: 0 },
-    ], { duration: DURATION_MS * (0.75 + Math.random() * 0.25), easing: 'cubic-bezier(.2,.7,.4,1)', fill: 'forwards' })
+      { transform: `translate(${dx}px,${dy}px) rotate(${spin / 2}deg)`, opacity: 1, offset: 0.4 },
+      { transform: `translate(${dx * 1.15}px,${dy + 40}px) rotate(${spin * 0.7}deg)`, opacity: 0.85, offset: 0.7 },
+      { transform: `translate(${dx * 1.4}px,${dy + 200 + Math.random() * 120}px) rotate(${spin}deg)`, opacity: 0 },
+    ], { duration: DURATION_MS * (0.75 + Math.random() * 0.25), delay: Math.random() * 350, easing: 'cubic-bezier(.25,.6,.4,1)', fill: 'forwards' })
     layer.appendChild(piece)
   }
   document.body.appendChild(layer)
-  window.setTimeout(() => layer.remove(), DURATION_MS + 100)
+  window.setTimeout(() => layer.remove(), DURATION_MS + 500)
   return true
 }

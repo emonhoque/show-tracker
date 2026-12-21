@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { Layers, ListPlus, Pencil, Plus, Route, Tent, Trash2 } from 'lucide-react'
+import { Layers, ListPlus, Pencil, Plus, Route, Share2, Tent, Trash2 } from 'lucide-react'
 import { DetailBackLink } from '@/components/DetailBackLink'
 import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
 import { PageMemoryContext } from '@/lib/page-memory'
@@ -38,7 +38,8 @@ import { useShowDensity } from '@/lib/hooks/use-show-density'
 import { distinctArtistCount, festivalLineup, seriesArtwork, seriesCountLabel, seriesTicketFigure, seriesTypeLabel, summarizeSeries } from '@/lib/series'
 import { showDay } from '@/lib/show-calendar'
 import { showUpdates } from '@/lib/show-client'
-import { showPath } from '@/lib/show-share'
+import { seriesPath, showPath } from '@/lib/show-share'
+import { useShareLink } from '@/lib/hooks/use-share-link'
 import type { FestivalLineupEntry } from '@/lib/series'
 import type { RSVPSummary, SeriesRef, Show, ShowArtist } from '@/lib/types'
 
@@ -132,6 +133,7 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
   const mounted = useIsClient()
   const router = useRouter()
   const { showToast } = useToast()
+  const share = useShareLink()
   const { profile, loadFailed: profileFailed, retry: retryProfile } = useAdminStatus()
   const [isCompact] = useShowDensity()
   const [state, setState] = useState<State>({ phase: 'loading' })
@@ -291,6 +293,7 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
                 </ActionButton>
               )}
               menu={[
+                { label: 'Share group', icon: <Share2 aria-hidden="true" />, onSelect: () => void share({ title: series.name, path: seriesPath(series) }) },
                 { label: 'Add existing shows', icon: <ListPlus aria-hidden="true" />, onSelect: () => setAddingExisting(true) },
                 { label: 'Edit group', icon: <Pencil aria-hidden="true" />, onSelect: () => setEditingSeries(true) },
                 profile?.is_admin && {
