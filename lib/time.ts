@@ -3,7 +3,7 @@ import { toZonedTime, fromZonedTime } from 'date-fns-tz'
 import { hasShowStarted } from '@/lib/attendance'
 import { isCalendarTimeZone } from '@/lib/calendar-time-zone'
 
-const BOSTON_TZ = 'America/New_York'
+export const BOSTON_TZ = 'America/New_York'
 
 /**
  * Convert a UTC timestamp to Boston time and format it

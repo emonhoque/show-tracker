@@ -3,7 +3,7 @@
 // The Shows page only composes (DR-376): `useShowsFilters` holds the tab, searches and filters, `useShowLists` loads the
 // lists and pages the past one, `useShowsView` derives what is displayed, `useShowsReturn` saves and restores the page on Back.
 import { ShowsLoading } from '@/components/PageLoading'
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -11,6 +11,7 @@ import { PageTitleBar } from '@/components/ui/page-title-bar'
 import { Tabs, TabsContent } from '@/components/ui/tabs'
 import { ShowsToolbar, ShowDensityControl } from '@/components/ShowsToolbar'
 import { ShowCard } from '@/components/ShowCard'
+import { monthHeadings, showMonthLabel } from '@/lib/show-months'
 import { SeriesCard } from '@/components/SeriesCard'
 import { ShowCardSkeleton } from '@/components/ShowCardSkeleton'
 import { AddShowModal } from '@/components/AddShowModal'
@@ -119,6 +120,8 @@ export default function ShowsPage() {
   // are already paged, and a list returned to with Back is shown whole so the saved position exists.
   const { count: revealed, remaining: hiddenCount, all: revealAll, sentinelRef: revealRef } = useProgressiveReveal(view.items.length, Boolean(filters.restored))
   const shownItems = viewingPast ? view.items : view.items.slice(0, revealed)
+  // FT-0356: a heading before the first item of each month, read from the list as rendered (a series card sits under the month of its first date).
+  const monthLabels = monthHeadings(shownItems, item => showMonthLabel(item.kind === 'series' ? item.shows[0] : item.show))
   // The page renders once mounted (proxy.ts already gates unauthenticated requests to this route before it's served).
   // A tab's cards wait for their own list and for the profile, which decides the administrator controls on each card.
   if (profileFailed) return <ProfileLoadError page="Shows" onRetry={retryProfile} />
@@ -224,14 +227,19 @@ export default function ShowsPage() {
               )}
               <PageMemoryContext value={cardMemory}>
                 <div className="show-list">
-                  {shownItems.map(item => item.kind === 'series' ? (
-                    <SeriesCard key={`series-${item.series.id}`} series={item.series} shows={item.shows} isPast={viewingPast}
-                      filtered={filtersActive || searchQuery.trim().length > 0}
-                      split={otherTabSeries.has(item.series.id)}
-                      expanded={expandedSeries.has(`${activeTab}:${item.series.id}`)}
-                      onExpandedChange={(expanded) => filters.toggleSeries(`${activeTab}:${item.series.id}`, expanded)}
-                      renderShow={(show) => renderCard(show, true)} />
-                  ) : renderCard(item.show, false))}
+                  {shownItems.map((item, index) => (
+                    <Fragment key={item.kind === 'series' ? `series-${item.series.id}` : item.show.id}>
+                      {monthLabels[index] && <h2 className="show-month">{monthLabels[index]}</h2>}
+                      {item.kind === 'series' ? (
+                        <SeriesCard series={item.series} shows={item.shows} isPast={viewingPast}
+                          filtered={filtersActive || searchQuery.trim().length > 0}
+                          split={otherTabSeries.has(item.series.id)}
+                          expanded={expandedSeries.has(`${activeTab}:${item.series.id}`)}
+                          onExpandedChange={(expanded) => filters.toggleSeries(`${activeTab}:${item.series.id}`, expanded)}
+                          renderShow={(show) => renderCard(show, true)} />
+                      ) : renderCard(item.show, false)}
+                    </Fragment>
+                  ))}
                 </div>
               </PageMemoryContext>
               {!viewingPast && hiddenCount > 0 && (

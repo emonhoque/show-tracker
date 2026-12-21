@@ -46,6 +46,15 @@
   gap: 14px;
 }
 
+/* FT-0356: a plain month heading between runs of cards. Quiet type, no box, no rule; it takes the list's own gap. */
+.show-month {
+  margin: 6px 0 -4px;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--muted-foreground);
+}
+.show-list > .show-month:first-child { margin-top: 0; }
+
 .show-row {
   --show-poster-width: 180px;
   --show-poster-height: 240px;
