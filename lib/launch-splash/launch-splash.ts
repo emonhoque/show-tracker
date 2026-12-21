@@ -62,6 +62,10 @@ if(e&&e.type&&e.type!=='navigate')return;
 if(el.hasAttribute('data-hold-possible')){
 var on=true;try{on=w.localStorage.getItem(${JSON.stringify(LAUNCH_SETTING_KEY)})!=='off'}catch(x){}
 if(on&&w.location.pathname==='/')el.setAttribute('data-hold','')}
+var iw=w.innerWidth,ih=w.innerHeight,sx=iw/2,sy=ih/2,sw=w.screen&&w.screen.width,sh=w.screen&&w.screen.height;
+if(n.standalone===true&&sw&&sh){var tall=Math.max(sw,sh),H=ih>=iw?tall:Math.min(sw,sh),y=ih-H/2;if(y>0&&y<ih)sy=y}
+el.style.setProperty('--launch-sx',sx+'px');
+el.style.setProperty('--launch-sy',sy+'px');
 el.setAttribute('data-launch','armed')
 }catch(x){}})();`
 
@@ -75,13 +79,12 @@ var d=document,el=d.getElementById(${JSON.stringify(LAUNCH_SPLASH_ID)});
 if(!el||el.getAttribute('data-launch')!=='armed')return;
 var logo=d.querySelector('[data-slot="app-navigation"] .brand-mark'),mark=el.querySelector('[data-launch-flight]');
 if(!logo||!mark)return;
-var a=logo.getBoundingClientRect(),size=mark.offsetWidth;
+var a=logo.getBoundingClientRect(),size=mark.offsetWidth,st=el.style;
 if(!a.width||!size)return;
-var cx=a.left+a.width/2,cy=a.top+a.height/2,st=el.style;
-st.setProperty('--launch-x',cx+'px');
-st.setProperty('--launch-y',cy+'px');
-st.setProperty('--launch-dx',(el.clientWidth/2-cx)+'px');
-st.setProperty('--launch-dy',(el.clientHeight/2-cy)+'px');
+var sx=parseFloat(st.getPropertyValue('--launch-sx')),sy=parseFloat(st.getPropertyValue('--launch-sy'));
+if(isNaN(sx)||isNaN(sy))return;
+st.setProperty('--launch-dx',(a.left+a.width/2-sx)+'px');
+st.setProperty('--launch-dy',(a.top+a.height/2-sy)+'px');
 st.setProperty('--launch-scale',String(a.width/size));
 if(!el.hasAttribute('data-hold'))el.setAttribute('data-launch','flying')
 }catch(x){}})();`
@@ -101,11 +104,27 @@ export function settleLaunchSplash(input: { state: string | null; measured: bool
 }
 
 /**
- * Where the flight's box is placed and how far it starts from there. The box (a square of `size` points) sits at the logo's centre (x, y);
- * the flight starts at the viewport's centre (dx, dy away from it) and ends at no offset, scaled to the logo's size.
+ * The flight: its box starts where the native startup image draws the mark (`start`, in viewport coordinates) and travels (dx, dy) to the
+ * logo's centre, scaled to the logo's size. The start is the native image's centre, not the viewport's: with the `default` status bar the
+ * installed app's viewport begins below the status bar while the image is centred on the whole screen, so the viewport's centre sits lower
+ * and the mark would jump down before flying up.
  */
-export function planFlight(viewport: { width: number; height: number }, logo: { left: number; top: number; width: number; height: number }, size: number) {
-  const x = logo.left + logo.width / 2
-  const y = logo.top + logo.height / 2
-  return { x, y, dx: viewport.width / 2 - x, dy: viewport.height / 2 - y, scale: logo.width / size }
+export function planFlight(start: { x: number; y: number }, logo: { left: number; top: number; width: number; height: number }, size: number) {
+  return { dx: logo.left + logo.width / 2 - start.x, dy: logo.top + logo.height / 2 - start.y, scale: logo.width / size }
+}
+
+/**
+ * Where the native startup image centres the mark, in the page's viewport coordinates. The image is centred on the whole screen; the
+ * installed iPhone app's viewport spans the screen from below the status bar to the bottom edge (viewport-fit=cover), so the centre is
+ * `innerHeight - screenHeight / 2` down. Anything that is not an installed iOS app, or gives an implausible answer, uses the viewport's centre.
+ * (The inline gate script does the same sum; keep them equal.)
+ */
+export function nativeMarkCentre(input: { innerWidth: number; innerHeight: number; screenWidth: number; screenHeight: number; iosStandalone: boolean }) {
+  const { innerWidth: iw, innerHeight: ih } = input
+  const x = iw / 2
+  if (!input.iosStandalone) return { x, y: ih / 2 }
+  const tall = Math.max(input.screenWidth, input.screenHeight)
+  const height = ih >= iw ? tall : Math.min(input.screenWidth, input.screenHeight)
+  const y = ih - height / 2
+  return { x, y: y > 0 && y < ih ? y : ih / 2 }
 }
