@@ -77,7 +77,6 @@ export default function RecapPage() {
   const [spendingLoad, setSpendingLoad] = useState<PeriodLoad<CostsSummary>>({ state: 'loading', period: currentYear })
   const [badges, setBadges] = useState<Load<OwnBadges>>({ state: 'loading' })
   const copy = useCopy()
-  const [copySuccess, setCopySuccess] = useState(false)
   const [showStoryPlayer, setShowStoryPlayer] = useState(false)
   const [showArtwork, setShowArtwork] = useState(false)
   // The tab survives a period change: switching periods keeps the member on the view they were reading.
@@ -158,7 +157,6 @@ export default function RecapPage() {
     periodRef.current = next
     setShowStoryPlayer(false)
     setShowArtwork(false)
-    setCopySuccess(false)
     setSelectedPeriod(next)
   }, [])
 
@@ -199,9 +197,7 @@ export default function RecapPage() {
 
   const handleCopySummary = async () => {
     if (!storyRecap) return
-    if (!(await copy(generateCopySummary(storyRecap), 'Summary'))) return
-    setCopySuccess(true)
-    setTimeout(() => setCopySuccess(false), 2000)
+    await copy(generateCopySummary(storyRecap), 'Summary')
   }
 
   if (profileFailed) return <ProfileLoadError page="Recap" onRetry={retryProfile} />
@@ -257,7 +253,6 @@ export default function RecapPage() {
                     {isLifetime(recapData) ? (
                       <LifetimePersonalTab
                         data={recapData}
-                        copied={copySuccess}
                         awards={awardsList}
                         onRetryAwards={() => void fetchBadges()}
                         spending={spendingPanel}
@@ -282,7 +277,7 @@ export default function RecapPage() {
                     ) : (
                       <PersonalTab
                         data={recapData}
-                        hero={<RecapHero data={recapData} copied={copySuccess} onPlay={() => setShowStoryPlayer(true)} onCopy={handleCopySummary} onDownload={() => setShowArtwork(true)} />}
+                        hero={<RecapHero data={recapData} onPlay={() => setShowStoryPlayer(true)} onCopy={handleCopySummary} onDownload={() => setShowArtwork(true)} />}
                         badges={badgePanel}
                         spending={spendingPanel}
                       />

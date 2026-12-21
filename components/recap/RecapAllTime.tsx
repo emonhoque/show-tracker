@@ -6,7 +6,7 @@
 import { useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import {
-  CalendarDays, Check, Copy, Download, Equal, Flame, History, Hourglass, MapPin, Mic, Moon, Play, Repeat, Sparkles, Ticket,
+  CalendarDays, Download, Equal, Flame, History, Hourglass, MapPin, Mic, Moon, Play, Repeat, Sparkles, Ticket,
   TrendingUp, User,
 } from 'lucide-react'
 import { formatInTimeZone } from 'date-fns-tz'
@@ -19,6 +19,7 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState } from '@/components/ui/state-panel'
 import { ArtistNote, BADGES_INITIAL, HeroArt, heroArtists, InlineError, VenueNote, type Load } from './RecapPersonal'
+import { RecapMoreActions } from './RecapMoreActions'
 import { ArtistRanking, VenueRanking } from './RecapRanking'
 import { RecapYearChart } from './RecapYearChart'
 import {
@@ -32,9 +33,8 @@ const join = (...parts: string[]) => parts.filter(Boolean).join(' · ')
 /** A year chart needs at least this many shows over at least two years to say anything. */
 export const YEAR_CHART_SHOWS = 3
 
-function Hero({ data, copied, onPlay, onCopy, onDownload }: {
+function Hero({ data, onPlay, onCopy, onDownload }: {
   data: LifetimeRecap
-  copied: boolean
   onPlay: () => void
   onCopy: () => void
   onDownload: () => void
@@ -76,11 +76,8 @@ function Hero({ data, copied, onPlay, onCopy, onDownload }: {
         </p>
         <div className="recap-actions">
           <Button onClick={onPlay}><Play aria-hidden="true" />Play your story</Button>
-          <Button variant="outline" onClick={onCopy}>
-            {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
-            {copied ? 'Copied' : 'Copy summary'}
-          </Button>
-          <Button variant="outline" onClick={onDownload}><Download aria-hidden="true" />Download artwork</Button>
+          <Button variant="outline" onClick={onDownload}><Download aria-hidden="true" />Download<span className="max-sm:sr-only"> artwork</span></Button>
+          <RecapMoreActions onCopy={onCopy} />
         </div>
       </div>
       <HeroArt artists={art} mostSeen={me.artists.ranking[0]} />
@@ -238,9 +235,8 @@ function Collection({ load, onRetry }: { load: Load<Award[]>; onRetry: () => voi
   )
 }
 
-export function LifetimePersonalTab({ data, copied, awards, onRetryAwards, spending, onPlay, onCopy, onDownload, onPickYear, onShows }: {
+export function LifetimePersonalTab({ data, awards, onRetryAwards, spending, onPlay, onCopy, onDownload, onPickYear, onShows }: {
   data: LifetimeRecap
-  copied: boolean
   awards: Load<Award[]>
   onRetryAwards: () => void
   spending: ReactNode
@@ -265,7 +261,7 @@ export function LifetimePersonalTab({ data, copied, awards, onRetryAwards, spend
   }
   return (
     <div className="recap-tab">
-      <Hero data={data} copied={copied} onPlay={onPlay} onCopy={onCopy} onDownload={onDownload} />
+      <Hero data={data} onPlay={onPlay} onCopy={onCopy} onDownload={onDownload} />
       <Highlights data={data} />
       {me.years.length > 1 && me.totalShows >= YEAR_CHART_SHOWS && (
         <RecapYearChart id="recap-years-chart" years={me.years} currentYear={data.currentYear} onPickYear={onPickYear} />

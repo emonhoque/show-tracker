@@ -7,7 +7,7 @@
 import { useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import {
-  CalendarDays, CalendarRange, Check, Copy, Download, Flame, MapPin, Mic, Music, Play,
+  CalendarDays, CalendarRange, Download, Flame, MapPin, Mic, Music, Play,
   RefreshCw, ShoppingBag, Tent, Ticket, Wallet, type LucideIcon,
 } from 'lucide-react'
 import { formatInTimeZone } from 'date-fns-tz'
@@ -22,6 +22,7 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState } from '@/components/ui/state-panel'
 import { RecapMonthChart } from './RecapMonthChart'
+import { RecapMoreActions } from './RecapMoreActions'
 import { ArtistRanking, VenueRanking } from './RecapRanking'
 import {
   ArtistName, artistLabel, calendarDay, day, Fact, Lead, Moment, plural, ShowLink, SectionHead, Thumb, tieNote, VenueName,
@@ -37,9 +38,8 @@ export const BADGES_INITIAL = 12
 
 // ---- Hero ----------------------------------------------------------------------------------------------------------
 
-export function RecapHero({ data, copied, onPlay, onCopy, onDownload }: {
+export function RecapHero({ data, onPlay, onCopy, onDownload }: {
   data: RecapData
-  copied: boolean
   onPlay: () => void
   onCopy: () => void
   onDownload: () => void
@@ -99,11 +99,8 @@ export function RecapHero({ data, copied, onPlay, onCopy, onDownload }: {
         <p className="recap-hero-span">{span}</p>
         <div className="recap-actions">
           {!empty && <Button onClick={onPlay}><Play aria-hidden="true" />Play your story</Button>}
-          <Button variant="outline" onClick={onCopy}>
-            {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
-            {copied ? 'Copied' : 'Copy summary'}
-          </Button>
-          {!empty && <Button variant="outline" onClick={onDownload}><Download aria-hidden="true" />Download artwork</Button>}
+          {!empty && <Button variant="outline" onClick={onDownload}><Download aria-hidden="true" />Download<span className="max-sm:sr-only"> artwork</span></Button>}
+          <RecapMoreActions onCopy={onCopy} />
         </div>
       </div>
       <HeroArt artists={art} mostSeen={me.artists.ranking[0]} />
