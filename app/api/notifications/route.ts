@@ -23,12 +23,21 @@ const listSchema = z.strictObject({
   limit: z.coerce.number().int().min(1).max(50).default(25),
 })
 
+// Undo (V2.2 WS-B) is a second ordinary change that names exactly what the first one did, so it cannot overwrite anything the
+// member (or another device) changed since: every change answers with `at`, the instant it stamped, and the guards below only
+// match rows still carrying that stamp. `unread` on a restore also clears the read mark a dismissal set.
 const patchSchema = z.strictObject({
   action: z.enum(['read', 'unread', 'dismiss', 'restore']),
   ids: z.array(z.uuid()).min(1).max(100).optional(),
   all: z.literal(true).optional(),
+  if_read_at: isoDate.optional(),
+  if_dismissed_at: isoDate.optional(),
+  unread: z.literal(true).optional(),
 }).refine((body) => (body.ids !== undefined) !== (body.all === true), { message: 'Name the notifications or all.' })
-  .refine((body) => body.all !== true || body.action === 'read' || body.action === 'dismiss', { message: 'All can only mark read or dismiss.' })
+  .refine((body) => body.if_read_at === undefined || body.action === 'unread' || body.action === 'restore', { message: 'A read guard goes with unread or restore.' })
+  .refine((body) => body.if_dismissed_at === undefined || body.action === 'restore', { message: 'A dismissed guard goes with restore.' })
+  .refine((body) => body.unread === undefined || (body.action === 'restore' && body.if_read_at !== undefined), { message: 'Restoring as unread needs the read guard.' })
+  .refine((body) => body.all !== true || body.action === 'read' || body.action === 'dismiss' || (body.action === 'unread' && body.if_read_at !== undefined) || (body.action === 'restore' && body.if_dismissed_at !== undefined), { message: 'All needs the guard of the change it undoes.' })
 
 export async function GET(request: NextRequest) {
   const { supabase, user } = await getAuthenticatedUser()
@@ -70,7 +79,7 @@ export async function PATCH(request: NextRequest) {
   if (restricted) return restricted
   const parsed = patchSchema.safeParse(await request.json().catch(() => null))
   if (!parsed.success) return NextResponse.json({ error: 'Invalid request.' }, { status: 400 })
-  const { action, ids } = parsed.data
+  const { action, ids, if_read_at: ifReadAt, if_dismissed_at: ifDismissedAt, unread: asUnread } = parsed.data
   const now = new Date().toISOString()
 
   // Row-level security already limits every update to the member's own visible notifications.
@@ -79,17 +88,20 @@ export async function PATCH(request: NextRequest) {
       : action === 'unread' ? { read_at: null }
         // Dismissing also means it has been seen, so a push still waiting for it is cancelled.
         : action === 'dismiss' ? { dismissed_at: now, read_at: now }
-          : { dismissed_at: null },
+          : asUnread ? { dismissed_at: null, read_at: null } : { dismissed_at: null },
   )
-  update = ids ? update.in('id', ids) : update.is('dismissed_at', null)
+  update = ids ? update.in('id', ids) : action === 'restore' ? update.not('dismissed_at', 'is', null) : update.is('dismissed_at', null)
   if (action === 'read' || action === 'dismiss') update = update.is(action === 'read' ? 'read_at' : 'dismissed_at', null)
   if (action === 'unread') update = update.not('read_at', 'is', null)
   if (action === 'restore') update = update.not('dismissed_at', 'is', null)
+  if (ifReadAt) update = update.eq('read_at', ifReadAt)
+  if (ifDismissedAt) update = update.eq('dismissed_at', ifDismissedAt)
   const { data, error } = await update.select('id')
   if (error) {
     console.error('Error updating notifications:', error.code)
     return NextResponse.json({ error: 'Your notifications could not be updated. Try again.' }, { status: 503 })
   }
   const unread = await supabase.from('notifications').select('id', { count: 'exact', head: true }).is('read_at', null).is('dismissed_at', null)
-  return NextResponse.json({ updated: data?.length ?? 0, unread: unread.count ?? 0 }, { headers: noStore })
+  // `at` and `ids` are what Undo names: the instant stamped, and the rows this change actually moved (not rows already in that state).
+  return NextResponse.json({ updated: data?.length ?? 0, unread: unread.count ?? 0, at: now, ...(ids ? { ids: (data ?? []).map((row) => row.id) } : {}) }, { headers: noStore })
 }

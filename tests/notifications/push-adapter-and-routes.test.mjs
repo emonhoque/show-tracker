@@ -256,7 +256,9 @@ test('marking is limited to the member\'s own notifications, to named ids or "al
   for (const body of [{}, { action: 'read' }, { action: 'erase', ids: [NOTE] }, { action: 'read', ids: ['nope'] }, { action: 'read', ids: [NOTE], all: true }, { action: 'unread', all: true }, { action: 'read', ids: [] }, { action: 'read', all: false }])
     assert.equal((await patch(body)).status, 400, JSON.stringify(body))
   const read = await patch({ action: 'read', ids: [NOTE] })
-  assert.deepEqual([read.status, await read.json()], [200, { updated: 1, unread: 1 }])
+  const readBody = await read.json()
+  assert.deepEqual([read.status, readBody.updated, readBody.unread, readBody.ids], [200, 1, 1, [NOTE]])
+  assert.ok(!Number.isNaN(Date.parse(readBody.at)), 'the change answers with the instant it stamped, which Undo names')
   const update = tap.calls.find((call) => call.table === 'notifications' && call.ops.some(([op]) => op === 'update'))
   assert.equal(update.ops.find(([op]) => op === 'update')[1].dismissed_at, undefined)
   assert.ok(update.ops.some(([op, column]) => op === 'in' && column === 'id'))
@@ -267,6 +269,36 @@ test('marking is limited to the member\'s own notifications, to named ids or "al
   assert.equal(restore.status, 200)
   tap.user = null
   assert.equal((await patch({ action: 'read', ids: [NOTE] })).status, 401)
+})
+
+test('Undo is a guarded change: it names the stamp and rows of what it undoes, and cannot clear anything else', async () => {
+  reset()
+  tap.answer = (call) => (call.ops.some(([op, , opts]) => op === 'select' && opts?.head) ? { count: 2, data: null, error: null } : { data: [{ id: NOTE }], error: null })
+  const AT = '2027-07-09T10:00:00.123Z'
+  const updates = () => tap.calls.filter((call) => call.ops.some(([op]) => op === 'update'))
+  // The guards only go with the changes they undo, and "all" needs its guard (an unguarded "unread all" would clear every read mark).
+  for (const body of [
+    { action: 'read', ids: [NOTE], if_read_at: AT }, { action: 'dismiss', ids: [NOTE], if_dismissed_at: AT }, { action: 'unread', ids: [NOTE], if_dismissed_at: AT },
+    { action: 'unread', ids: [NOTE], unread: true }, { action: 'restore', ids: [NOTE], unread: true }, { action: 'unread', all: true }, { action: 'restore', all: true },
+    { action: 'unread', ids: [NOTE], if_read_at: 'yesterday' }, { action: 'restore', all: true, unread: true, if_dismissed_at: AT },
+  ]) assert.equal((await patch(body)).status, 400, JSON.stringify(body))
+  assert.equal(updates().length, 0, 'a refused request changes nothing')
+
+  // Undo of "mark read": only rows still carrying that stamp, by id or (for Mark all read) as a batch without a list.
+  assert.equal((await patch({ action: 'unread', ids: [NOTE], if_read_at: AT })).status, 200)
+  assert.deepEqual(updates().at(-1).ops.filter(([op]) => op === 'eq'), [['eq', 'read_at', AT]])
+  assert.equal((await patch({ action: 'unread', all: true, if_read_at: AT })).status, 200)
+  const batch = updates().at(-1)
+  assert.deepEqual([batch.ops.some(([op]) => op === 'in'), batch.ops.find(([op]) => op === 'eq')], [false, ['eq', 'read_at', AT]])
+  assert.deepEqual(batch.ops.find(([op]) => op === 'update')[1], { read_at: null })
+
+  // Undo of "dismiss": back into the list; a notification that was unread also loses the read mark the dismissal set, a read one keeps it.
+  await patch({ action: 'restore', ids: [NOTE], if_dismissed_at: AT })
+  assert.deepEqual(updates().at(-1).ops.find(([op]) => op === 'update')[1], { dismissed_at: null })
+  await patch({ action: 'restore', ids: [NOTE], if_dismissed_at: AT, if_read_at: AT, unread: true })
+  const restored = updates().at(-1)
+  assert.deepEqual(restored.ops.find(([op]) => op === 'update')[1], { dismissed_at: null, read_at: null })
+  assert.deepEqual(restored.ops.filter(([op]) => op === 'eq'), [['eq', 'read_at', AT], ['eq', 'dismissed_at', AT]])
 })
 
 test('saving choices goes through the member\'s own function and reports a refusal as a plain message', async () => {
