@@ -181,7 +181,7 @@ test('the shell: one verified session; identity and status fail independently; n
     return chain
   } })
   const preferences = { theme_id: null, appearance_mode: 'system' }
-  const member = { id: USER, displayName: 'Sample Member', avatarUrl: null, profileHref: '/member/sample', preferences }
+  const member = { id: USER, displayName: 'Sample Member', avatarUrl: null, username: 'sample', profileHref: '/member/sample', preferences }
   globalThis.introServerClient = shellClient({ sub: USER }, { data: null, error: null }, sample)
   globalThis.introAdminClient = adminClient({ data: null, error: null })
   assert.deepEqual(await getShell(), { member, introduction: 'pending', companion: [], isAdmin: false })

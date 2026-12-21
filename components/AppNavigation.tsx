@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { CalendarDays, House, MicVocal, Music, Tent, User, type LucideIcon } from 'lucide-react'
+import { House, MicVocal, Music, Tent, TicketCheck, User, type LucideIcon } from 'lucide-react'
 import { AccountMenu } from '@/components/AccountMenu'
 import { OpenCompanions } from '@/components/companion/AlsoOn'
 import { isCompanionPath, useCompanionNavState, type CompanionEntry } from '@/components/companion/useCompanionNav'
@@ -23,7 +23,7 @@ type Destination = { href: string; label: string; icon: LucideIcon; companion?: 
 
 const destinations: readonly Destination[] = [
   { href: '/', label: 'Home', icon: House },
-  { href: '/shows', label: 'Shows', icon: CalendarDays },
+  { href: '/shows', label: 'Shows', icon: TicketCheck },
   { href: '/music', label: 'Music', icon: Music },
   { href: '/profile', label: 'Profile', icon: User },
 ]
@@ -159,6 +159,7 @@ function GlobalHeader({ pathname, member, entry = null }: { pathname: string; me
             displayName={member?.displayName ?? null}
             avatarUrl={member?.avatarUrl ?? null}
             profileHref={member?.profileHref ?? null}
+            username={member?.username ?? null}
             avatarSize={32}
             triggerClassName="grid size-[var(--control-height)] shrink-0 place-items-center hover:bg-accent"
           />
