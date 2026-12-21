@@ -82,7 +82,7 @@ two major versions into the app described here.
 <p align="center"><sub>Left to right: the week calendar, a show page, guests and the show image with names switched on.</sub></p>
 
 <p align="center">
-  <img src=".github/readme/shows-list.png" alt="The Upcoming shows list: two shows with posters, lineups, who is going or maybe, ticket icons, RSVP buttons and the member's own ticket, then a two-stop tour group" width="100%">
+  <img src=".github/readme/shows-list.png" alt="The Upcoming shows list with the Detailed and Compact switch beside the results count: shows with posters, headliner and support lineups, who is going or maybe, one segmented Going, Maybe and Not going control and the member's own ticket, and a collapsed two-stop tour group" width="100%">
 </p>
 
 <p align="center">
@@ -107,10 +107,10 @@ two major versions into the app described here.
 </p>
 
 <p align="center">
-  <img src=".github/readme/phones-settings.png" alt="Four phone screens: Settings, Notifications with a What works today list, the category switches marked Coming soon, an empty Notification Center, and Settings, Account with the Replay the tour button" width="100%">
+  <img src=".github/readme/phones-settings.png" alt="Four phone screens: the Settings list with each category's saved state, Notifications with the in-app and push switches per category, the Notification Center with an unread badge, and Settings, Account with the profile rows and the Install Show Tracker button" width="100%">
 </p>
 
-<p align="center"><sub>The Event Companion, then notification settings, the Notification Center and the replayable welcome tour.<br>Unavailable features say so plainly instead of promising delivery.</sub></p>
+<p align="center"><sub>The Event Companion, then Settings, notification preferences, the Notification Center and Account.<br>Settings lists what is saved now; features that need setup say so plainly instead of promising delivery.</sub></p>
 
 ### Artists, venues and music
 
@@ -149,7 +149,7 @@ two major versions into the app described here.
   attended together, visible only to signed-in members.
 
 <p align="center">
-  <img src=".github/readme/home.png" alt="The home page: a Finish your profile card, tonight's show, activity for this year with shows, artists, badges, sets and festival days, upcoming shows and recently earned badges" width="100%">
+  <img src=".github/readme/home.png" alt="The home page: a welcome line, your next show with its countdown, four equal activity figures (shows attended with its festival days, sets seen, unique artists, badges earned), a dated list of upcoming shows and the most recent badges" width="100%">
 </p>
 
 <p align="center">
@@ -212,7 +212,8 @@ group's history from version 1 carried over. The details are in the [changelog](
 
 Version 2.1 (December 2026) added back-to-back and repeat sets, the Event Companion, the Notification Center,
 presales, guests, calendar subscriptions, a recycling bin for shows, duplicate-artist merging and a refreshed welcome
-tour. Its details are in the [changelog](CHANGELOG.md).
+tour. Version 2.1.6 (December 2026) was a visual refinement release: a calmer Home, Shows list, Settings, account menu,
+onboarding and Offline page, with no new feature and no migration. Its details are in the [changelog](CHANGELOG.md).
 
 ## Privacy and security
 
