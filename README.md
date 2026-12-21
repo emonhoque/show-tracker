@@ -76,7 +76,7 @@ two major versions into the app described here.
 - **A warning about similar shows** when you add one with the same artist, venue and day. It never stops you saving.
 
 <p align="center">
-  <img src=".github/readme/phones-show.png" alt="Four phone screens: the Shows calendar in week view, a show page with its lineup, who is going, RSVP buttons and ticket, the Bringing guests counter, and the show image window with Show who is going switched on" width="100%">
+  <img src=".github/readme/phones-show.png" alt="Four phone screens: the Shows calendar in month view, a show page with its header and Concert Day entry, Your plan with the RSVP control, ticket and Bringing guests counter, and the show image window with Show who is going switched on" width="100%">
 </p>
 
 <p align="center"><sub>Left to right: the week calendar, a show page, guests and the show image with names switched on.</sub></p>
@@ -86,14 +86,15 @@ two major versions into the app described here.
 </p>
 
 <p align="center">
-  <img src=".github/readme/show-page.png" alt="A show page on a computer with the poster, lineup, who is going, RSVP buttons, the member's own ticket, a Bringing guests prompt, a Presales section and a hidden expenses panel" width="100%">
+  <img src=".github/readme/show-page.png" alt="A show page on a computer: a header with the poster, date, venue, who is going and actions, a Concert Day entry, the lineup, Your plan with the RSVP control, the member's own ticket and the Bringing guests prompt, who is going, a Presales section and a hidden expenses panel" width="100%">
 </p>
 
 ### On the day
 
-- **Event Companion.** From the morning of a show you're going to until it's over, a tab appears in the navigation: your
-  plan, the schedule with what's on now and next, how to get there, what to know before you go, who is going and a
-  private checklist.
+- **Event Companion.** From the morning of a show you're going to until it's over, a Concert tab appears in the
+  navigation, opening Concert Day (Festival Mode for a festival): the countdown to doors, the schedule with what's on now
+  and next, your ticket, how to get there, what to know before you go, who is going and a private checklist. "I'm Here"
+  lets your friends know you've arrived and switches the page to a live view.
 - **Notification Center.** One page lists what Show Tracker told you: the badges you earn and, once scheduled
   notifications are on, show changes (a time or place that moved) and reminders. Mark items read or dismiss them, and
   choose in Settings → Notifications what appears. Scheduled notifications and push need a scheduler and keys of your
@@ -103,7 +104,7 @@ two major versions into the app described here.
   ([Known limitations](#known-limitations)).
 
 <p align="center">
-  <img src=".github/readme/phones-day.png" alt="Four phone screens of the Event Companion for a show happening tonight: your plan with RSVP, ticket and guests, the schedule, what to know before you go, and who is going" width="100%">
+  <img src=".github/readme/phones-day.png" alt="Four phone screens of Concert Day for a show happening tonight: the countdown to doors with the next set and the I'm Here button, the schedule with set times, who is going and the checklist, and know before you go with directions" width="100%">
 </p>
 
 <p align="center">
@@ -171,7 +172,7 @@ two major versions into the app described here.
 </p>
 
 <p align="center">
-  <img src=".github/readme/phones-recap.png" alt="Four phone screens: the Recap hero with shows, sets, artists and venues, the story's top artists slide reading 22 sets from 11 artists, the story's wrap-up slide, and the Recap artwork window with a poster wall and the Show all posters choice" width="100%">
+  <img src=".github/readme/phones-recap.png" alt="Four phone screens: the Recap hero with shows, sets, artists and venues, the story's top artists slide reading 23 sets from 9 artists, the story's wrap-up slide, and the Recap artwork window with the Year in Numbers poster selected" width="100%">
 </p>
 
 <p align="center"><sub>Recap, story mode and the artwork window.</sub></p>
