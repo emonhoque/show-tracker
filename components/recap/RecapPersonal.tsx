@@ -60,6 +60,7 @@ export function RecapHero({ data, copied, onPlay, onCopy, onDownload }: {
           <span className="recap-hero-number">{me.totalShows}</span>
           <span className="recap-hero-unit">{me.totalShows === 1 ? 'show' : 'shows'}</span>
         </h2>
+        {me.sets && me.sets.festivalDays > 0 && <p className="recap-hero-including">Including {plural(me.sets.festivalDays, 'festival day')}</p>}
         {empty ? (
           <p className="recap-hero-note">
             You haven&apos;t attended a show in {year}{complete ? '' : ' yet'}. A show counts once it has started and you are Going.
@@ -71,7 +72,6 @@ export function RecapHero({ data, copied, onPlay, onCopy, onDownload }: {
               <div>
                 <dt>Sets</dt>
                 <dd>{me.sets.sets}</dd>
-                {me.sets.festivalDays > 0 && <dd className="recap-hero-stat-note">{plural(me.sets.festivalDays, 'festival day')}</dd>}
               </div>
             )}
             <div>

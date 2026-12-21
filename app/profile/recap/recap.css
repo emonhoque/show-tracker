@@ -1804,3 +1804,6 @@
   .recap-moment-value { font-size: 1.25rem; }
   .recap-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 40px; }
 }
+
+/* Festival days are part of the show total, so they are noted directly under the main count, not under Sets. */
+.recap-hero-including { margin-top: 6px; color: var(--muted-foreground); font-size: 0.9375rem; font-weight: 600; line-height: 1.3; }

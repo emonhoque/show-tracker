@@ -898,3 +898,29 @@
     transition: none;
   }
 }
+
+/* ---- Short screens (V2.1.6) ----
+   A slide is centred when it fits and starts at the top when it does not, so nothing is ever cut off out of reach; and on short
+   phones every slide, the closing card included, tightens its type and spacing by the screen's height so it fits whole. */
+
+.story-slide > :first-child { margin-top: auto; }
+.story-slide > :last-child { margin-bottom: auto; }
+.story-slide { justify-content: flex-start; }
+
+@media (max-height: 760px) {
+  .story-slide { gap: 8px; padding-block: 8px; }
+  .story-headline { font-size: clamp(2.75rem, min(17vw, 10svh), 4.5rem); }
+  .story-headline-long { font-size: clamp(1.75rem, min(9vw, 5.5svh), 2.5rem); }
+  .story-outro-headline { font-size: clamp(1.75rem, min(9vw, 5svh), 2.25rem); }
+  .story-card { margin-top: 4px; }
+  .story-card > div { padding: 9px 14px; gap: 1px; }
+  .story-card dd { font-size: 1.1875rem; }
+  .story-bottom { gap: 6px; padding-bottom: 10px; }
+}
+
+@media (max-height: 680px) {
+  .story-slide { gap: 6px; padding-block: 4px; }
+  .story-card > div { padding: 6px 12px; }
+  .story-card dd { font-size: 1.0625rem; }
+  .story-card dt { font-size: 0.625rem; }
+}
