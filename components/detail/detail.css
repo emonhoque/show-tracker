@@ -629,3 +629,41 @@
 /* ---- V2.1.6 consistency: figure titles are one neutral, legible colour on every header (not the page's accent) ---- */
 .detail-figures .figure-group-title { color: var(--detail-quiet); font-weight: 750; }
 .detail-figures .figure-group-list dt { font-size: 0.8125rem; color: var(--detail-quiet); }
+
+/* ---- V2.1.6: dates are facts, not statistics ----
+   On phones the counts stay as the big figures; a date ("First", "Most recent") or a text value drops out of the grid into one
+   quiet line of its own, label left and value right, after the counts. Grouping comes from that rhythm, not from more lines. */
+@media (max-width: 759.98px) {
+  .detail-figures .figure-group-list > [data-text] {
+    order: 1;
+    grid-column: 1 / -1;
+    flex-direction: row;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    max-width: none;
+  }
+  .detail-figures .figure-group-list > [data-text] dt { font-size: 0.875rem; }
+  .detail-figures .figure-group-list > [data-text] dd { font-size: 0.9375rem; line-height: 1.4; }
+}
+
+/* Member page, phones: the big "Attended" figures stack number over label so four of them fit in one row instead of overflowing. */
+@media (max-width: 759.98px) {
+  .detail-header[data-variant='member'] .detail-figures > .figure-group:last-child .figure-group-list > div { flex-direction: column; align-items: flex-start; gap: 2px; }
+  .detail-header[data-variant='member'] .detail-figures > .figure-group:last-child dd { font-size: 2rem; }
+  .detail-header[data-variant='member'] .detail-figures > .figure-group:last-child dt { font-size: 0.8125rem; font-weight: 600; }
+}
+
+/* Counts sit together in one compact row on phones (up to four fit; more wrap); dates and text values keep their own lines. */
+@media (max-width: 759.98px) {
+  .detail-figures .figure-group-list { display: flex; flex-wrap: wrap; gap: 14px 12px; }
+  .detail-figures .figure-group-list > div:not([data-text]) { flex: 1 1 0; min-width: 0; }
+  .detail-figures .figure-group-list > div:not([data-text]) dd { font-size: 1.25rem; }
+  .detail-figures .figure-group-list > [data-text] { flex: 0 0 100%; }
+  .detail-figures .figure-group-list:has(> div:nth-child(5)) > div:not([data-text]) { flex: 1 1 4.5rem; }
+}
+
+/* Member page: the owner's small edit control sits in the header's top corner, out of the content flow, and the name keeps clear of it. */
+.detail-header[data-variant='member']:has(> .detail-actions) { position: relative; }
+.detail-header[data-variant='member'] > .detail-actions { grid-area: 1 / 1 / -1 / -1; position: absolute; top: 0; inset-inline-end: 0; z-index: 1; }
+.detail-header[data-variant='member']:has(> .detail-actions) .detail-identity { padding-inline-end: 44px; }

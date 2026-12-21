@@ -12,7 +12,7 @@ import { EntityHeader } from '@/components/detail/EntityHeader'
 import { AchievementMedal } from '@/components/achievements/AchievementMedal'
 import { Avatar } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
-import { ActionButton } from '@/components/ui/button'
+import { ActionButton, Button } from '@/components/ui/button'
 import { ChipGroup, FilterChip } from '@/components/ui/chip'
 import { FigureGroup } from '@/components/ui/figure-group'
 import { IdentityThumb } from '@/components/ui/identity-row'
@@ -152,11 +152,11 @@ export function MemberProfileView({ data, isOwner }: { data: MemberProfileData; 
           description={profile.bio}
           actions={isOwner ? (
             <div className="detail-action-row">
-              <ActionButton asChild>
-                <Link href={settingsHref('account')}>
-                  <Pencil aria-hidden="true" />Edit profile in Settings
+              <Button asChild variant="outline" size="icon-sm">
+                <Link href={settingsHref('account')} title="Edit profile in Settings">
+                  <Pencil aria-hidden="true" /><span className="sr-only">Edit profile in Settings</span>
                 </Link>
-              </ActionButton>
+              </Button>
             </div>
           ) : null}
           figures={showsUnavailable ? (

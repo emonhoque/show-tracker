@@ -132,8 +132,8 @@ export function ArtistDetail({ artistId }: { artistId: string }) {
                 </>
               )}
               menu={[
-                { label: 'Edit artist', icon: <Pencil aria-hidden="true" />, onSelect: () => setEditing(true) },
                 { label: 'Share artist', icon: <Share2 aria-hidden="true" />, onSelect: () => void share({ title: artist.artist_name, path: artistPath(artist) }) },
+                { label: 'Edit artist', icon: <Pencil aria-hidden="true" />, onSelect: () => setEditing(true) },
                 profile?.is_admin && {
                   label: artist.spotify_id ? 'Spotify profile…' : 'Find on Spotify…',
                   icon: <SpotifyIcon />,

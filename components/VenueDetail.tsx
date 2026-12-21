@@ -5,8 +5,9 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Copy, ExternalLink, MapPin, Pencil, Share2, Trash2 } from 'lucide-react'
+import { ExternalLink, MapPin, Pencil, Share2, Trash2 } from 'lucide-react'
 import { ActionButton } from '@/components/ui/button'
+import { CopyButton } from '@/components/ui/copy-button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { useToast } from '@/components/ui/toast'
 import { EntityActions } from '@/components/detail/EntityActions'
@@ -22,7 +23,6 @@ import { useAdminStatus } from '@/lib/hooks/use-admin-status'
 import { isTrustedArtworkUrl, type VenueIdentity } from '@/lib/entities'
 import { mapsSearchUrl, placeText } from '@/lib/maps'
 import { recentOf, useRecordRecentlyViewed } from '@/components/search/RecentlyViewed'
-import { useCopy } from '@/lib/hooks/use-copy'
 import { useShareLink } from '@/lib/hooks/use-share-link'
 import { venuePath } from '@/lib/entities'
 
@@ -32,7 +32,6 @@ export function VenueDetail({ venueId }: { venueId: string }) {
   const mounted = useIsClient()
   const router = useRouter()
   const { showToast } = useToast()
-  const copy = useCopy()
   const share = useShareLink()
   const { profile, loadFailed, retry: retryProfile } = useAdminStatus()
   const page = useEntityPage<VenuePayload>(`/api/venues/${venueId}?view=page`)
@@ -84,17 +83,19 @@ export function VenueDetail({ venueId }: { venueId: string }) {
             <EntityActions
               label="Venue actions"
               primary={(
-                <ActionButton asChild>
-                  <a href={mapsSearchUrl(venue)} target="_blank" rel="noopener noreferrer">
-                    <ExternalLink aria-hidden="true" />Open in Maps
-                    <span className="sr-only"> (opens Google Maps in a new tab)</span>
-                  </a>
-                </ActionButton>
+                <>
+                  <ActionButton asChild>
+                    <a href={mapsSearchUrl(venue)} target="_blank" rel="noopener noreferrer">
+                      <ExternalLink aria-hidden="true" />Open in Maps
+                      <span className="sr-only"> (opens Google Maps in a new tab)</span>
+                    </a>
+                  </ActionButton>
+                  {!!venue.address && <CopyButton what="Address" text={placeText(venue)} variant="outline">Copy address</CopyButton>}
+                </>
               )}
               menu={[
-                { label: 'Edit venue', icon: <Pencil aria-hidden="true" />, onSelect: () => setEditing(true) },
-                !!venue.address && { label: 'Copy address', icon: <Copy aria-hidden="true" />, onSelect: () => void copy(placeText(venue), 'Address') },
                 { label: 'Share venue', icon: <Share2 aria-hidden="true" />, onSelect: () => void share({ title: venue.name, text: `${venue.name} · ${venue.city}`, path: venuePath(venue) }) },
+                { label: 'Edit venue', icon: <Pencil aria-hidden="true" />, onSelect: () => setEditing(true) },
                 profile?.is_admin && {
                   label: 'Delete venue',
                   icon: <Trash2 aria-hidden="true" />,
