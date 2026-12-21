@@ -9,12 +9,12 @@ import type { DashboardBadge } from '@/lib/dashboard/types'
 export function RecentBadges({ badges }: { badges: DashboardBadge[] }) {
   if (badges.length === 0) return <p className="home-quiet">Badges you earn will show up here.</p>
   return (
-    <ul className="home-list">
+    <ul className="home-list home-badge-showcase">
       {badges.map((badge) => (
-        <li key={badge.key} className="home-badge-row">
+        <li key={badge.key} className="home-badge-row home-badge-tile">
           {badge.secret
-            ? <AchievementMedal secret="earned" secretArtwork={badge.secretArtwork} size={48} />
-            : <AchievementMedal artKey={badge.artworkKey} size={48} />}
+            ? <AchievementMedal secret="earned" secretArtwork={badge.secretArtwork} size={72} />
+            : <AchievementMedal artKey={badge.artworkKey} size={72} />}
           <span className="home-row-body">
             <span className="home-row-title">
               {badge.name}

@@ -6,8 +6,10 @@ import '@/app/music/music.css'
 export function NewMusic({ releases }: { releases: Release[] }) {
   if (releases.length === 0) return <p className="home-quiet">No new releases in the last few weeks.</p>
   return (
-    <div className="release-grid">
-      {releases.map((release) => <ReleaseCard key={release.id} release={release} />)}
+    <div className="release-tiles home-music-tiles">
+      <div className="release-grid">
+        {releases.map((release) => <ReleaseCard key={release.id} release={release} layout="tile" />)}
+      </div>
     </div>
   )
 }

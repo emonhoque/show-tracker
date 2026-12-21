@@ -35,8 +35,8 @@ export function StatsSkeleton() {
 
 export function ReleasesSkeleton() {
   return (
-    <Loading label="Loading new music" className="release-grid">
-      {Array.from({ length: 6 }, (_, index) => <Skeleton key={index} className="h-[86px] rounded-card md:h-[102px]" />)}
-    </Loading>
+    <Loading label="Loading new music" className="release-tiles"><div className="release-grid">
+      {Array.from({ length: 6 }, (_, index) => <Skeleton key={index} className="aspect-square rounded-card" />)}
+    </div></Loading>
   )
 }

@@ -414,7 +414,7 @@
 
 .home-stats {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   margin: 0;
   background: var(--card);
   border: 1px solid var(--border);
@@ -454,4 +454,182 @@
 @media (min-width: 640px) {
   .home-stat { padding: 14px 20px; }
   .home-stat dd { font-size: 1.875rem; }
+}
+
+/* Four equal figures: a 2x2 grid on phones, one row of four from 640px. A note (festival days) sits quietly under its label. */
+.home-stat:nth-child(odd) { border-inline-start: 0; }
+.home-stat:nth-child(n + 3) { border-top: 1px solid var(--border); }
+.home-stat-note { display: block; margin-top: 2px; font-size: 0.75rem; font-weight: 500; line-height: 1.25; }
+@media (min-width: 640px) {
+  .home-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .home-stat:nth-child(n + 3) { border-top: 0; }
+  .home-stat + .home-stat { border-inline-start: 1px solid var(--border); }
+}
+
+/* ==== Home layout experiment, round 2 (V2.1.6, reversible: the previous files are in .local/v216-impl/home-before) ==== */
+
+/* -- Layout. Desktop: the hero and Your activity run full width; Coming up is the wide left column with Recent badges beside it;
+      New music spans the foot. Mobile: shortcuts, the hero, then one column. No greeting: the page opens on what matters. -- */
+.home-area-badges { order: 4; }
+.home-area-music { order: 5; }
+@media (min-width: 1024px) {
+  .home-grid {
+    grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
+    grid-template-areas:
+      "greeting greeting"
+      "featured featured"
+      "stats    stats"
+      "coming   badges"
+      "music    music";
+    align-items: start;
+  }
+  .home-area-badges { order: 0; }
+  .home-area-music { order: 0; }
+}
+/* -- Next show: the same flat card as the rest of the page. A shorter hero: the poster and the details sit side by side, the details
+      centred against the poster, with a proportionate countdown. No tint, no coloured border, no coloured figure. -- */
+.home-countdown-figure { font-size: 2.25rem; color: var(--foreground); }
+.home-countdown-unit { font-size: 1rem; }
+@media (min-width: 760px) {
+  .home-featured {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: "art main count" "art actions count";
+    grid-template-rows: auto auto;
+    align-content: center;
+    align-items: center;
+    padding: 20px 24px;
+    gap: 10px 28px;
+  }
+  .home-featured > .home-art { grid-row: 1 / -1; align-self: center; --art-max-w: 160px; --art-max-h: 190px; }
+  .home-featured-main { align-self: end; }
+  .home-featured-actions { align-self: start; }
+  .home-featured-title { font-size: 1.75rem; line-height: 1.15; }
+  .home-countdown { align-self: center; min-width: 9rem; padding-inline-start: 28px; gap: 2px; }
+  .home-countdown-figure { font-size: 3.25rem; line-height: 1; color: var(--foreground); }
+  .home-countdown-unit { font-size: 1rem; }
+}
+@media (min-width: 1024px) { .home-featured { padding: 20px 28px; } .home-featured-title { font-size: 1.875rem; } }
+
+/* -- Coming up: a chronological agenda. A date column leads each row; the line under the title carries the time and the venue, so
+      a date appears once. Hairlines between shows, no box around each. -- */
+.home-agenda { gap: 0; }
+.home-agenda > li + li { border-top: 1px solid var(--border); }
+.home-agenda .home-row {
+  grid-template-columns: 3.25rem 48px minmax(0, 1fr) auto;
+  grid-template-areas: "day art body status";
+  gap: 12px;
+  min-height: 0;
+  padding: 14px 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.home-agenda .home-row[data-status="maybe"] { border-style: none; }
+.home-agenda .home-row .home-row-day { grid-area: day; }
+.home-agenda .home-row .home-art { grid-area: art; }
+.home-agenda .home-row-status { grid-area: status; align-self: center; }
+.home-agenda .home-row > .home-row-body { grid-area: body; align-self: center; }
+.home-row-day { display: grid; justify-items: center; line-height: 1.05; }
+.home-row-day-month { color: var(--primary); font-size: 0.6875rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
+.home-row-day-number { font-size: 1.75rem; font-weight: 850; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.home-row-day-weekday, .home-row-day-year { color: var(--muted-foreground); font-size: 0.6875rem; font-weight: 600; }
+.home-agenda .home-row-date { color: var(--foreground); }
+@media (hover: hover) { .home-agenda .home-row:hover .home-row-title { text-decoration: underline; text-underline-offset: 3px; } }
+@media (max-width: 559.98px) {
+  .home-agenda .home-row { grid-template-columns: 2.75rem 40px minmax(0, 1fr); grid-template-areas: "day art body" "day art status"; gap: 4px 10px; }
+  .home-agenda .home-row .home-art[data-size="row"] { --art-max-w: 40px; --art-max-h: 56px; }
+  .home-agenda .home-row-status { justify-self: start; align-self: start; }
+  .home-agenda .home-row > .home-row-body { align-self: end; }
+}
+
+/* -- Your activity: full width, four across on desktop and tablets, 2x2 on phones; hairlines between the figures, no enclosing box. -- */
+.home-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); border: 0; border-radius: 0; background: transparent; }
+.home-stat { padding: 12px 16px; }
+.home-stat:nth-child(odd) { padding-inline-start: 0; border-inline-start: 0; }
+.home-stat:nth-child(n + 3) { border-top: 1px solid var(--border); }
+@media (min-width: 640px) {
+  .home-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .home-stat:nth-child(n + 3) { border-top: 0; }
+  .home-stat:nth-child(odd) { padding-inline-start: 20px; }
+  .home-stat:first-child { padding-inline-start: 0; }
+  .home-stat + .home-stat { border-inline-start: 1px solid var(--border); }
+  .home-stat { padding: 8px 20px; }
+}
+
+/* -- Recent badges: the artwork leads. Medals in a row with the name and the date beneath, no card. -- */
+.home-badge-showcase { grid-template-columns: repeat(auto-fit, minmax(6.25rem, 1fr)); gap: 16px 10px; }
+.home-badge-tile {
+  display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; align-content: start; gap: 8px;
+  min-height: 0; padding: 4px 0; border: 0; border-radius: 0; background: transparent; text-align: center;
+}
+.home-badge-tile .home-row-body { align-items: center; gap: 2px; }
+.home-badge-tile .home-row-title { font-size: 0.875rem; }
+.home-badge-tile .home-row-date { font-size: 0.75rem; }
+
+/* -- New music: a cover grid, six across on desktop, three on tablets, two on phones. The release card is the Music page's tile. -- */
+.home-area-music .release-tiles .release-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 12px; }
+@media (min-width: 560px) { .home-area-music .release-tiles .release-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px 16px; } }
+@media (min-width: 1024px) { .home-area-music .release-tiles .release-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+
+/* ==== Home refinements (V2.1.6) ==== */
+
+/* Coming up: the year is a group label above the first show of each calendar year, not part of every date. */
+.home-agenda > li.home-agenda-item + li.home-agenda-item { border-top: 0; }
+.home-agenda-year { margin: 6px 0 0; padding-top: 12px; border-top: 1px solid var(--border); color: var(--muted-foreground); font-size: 0.75rem; font-weight: 800; letter-spacing: 0.08em; }
+.home-agenda-item:first-child > .home-agenda-year { padding-top: 0; border-top: 0; margin-top: 0; }
+.home-agenda-item > a { border-top: 1px solid var(--border); }
+.home-agenda-item:first-child > a, .home-agenda-year + a { border-top: 0; }
+.home-row-day-year { display: none; }
+
+/* Your activity: the period stays visible; how things are counted lives in a small information popover beside it. */
+.home-stats-note { display: flex; align-items: center; gap: 4px; }
+.info-popover { position: relative; display: inline-flex; }
+.info-popover-button { display: grid; place-items: center; width: 32px; height: 32px; margin-inline: -4px; border-radius: 999px; color: var(--muted-foreground); cursor: pointer; }
+.info-popover-button:hover { color: var(--foreground); }
+.info-popover-button svg { width: 16px; height: 16px; }
+.info-popover-panel {
+  position: absolute; z-index: 30; inset-block-start: calc(100% + 4px); inset-inline-start: -8px; width: max-content; max-width: min(18rem, calc(100vw - 32px));
+  padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-control, 10px); background: var(--popover, var(--card)); color: var(--foreground);
+  box-shadow: 0 10px 24px -12px rgb(0 0 0 / 0.5); font-size: 0.8125rem; font-weight: 500; line-height: 1.4;
+}
+
+/* Recent badges: every medal the same size; a long name wraps under it; the dates line up along the bottom of the row. */
+.home-badge-tile { grid-template-rows: auto minmax(0, 1fr); align-items: start; }
+.home-badge-tile > :first-child { flex: none; }
+.home-badge-tile .home-row-body { align-self: stretch; height: 100%; }
+.home-badge-tile .home-row-title { overflow-wrap: break-word; hyphens: auto; text-wrap: balance; }
+.home-badge-tile .home-row-date { margin-top: auto; padding-top: 4px; }
+
+/* New music: long titles and credits wrap inside their tile on any width. */
+.home-area-music .release-card { min-width: 0; }
+.home-area-music .release-body { min-width: 0; }
+.home-area-music .release-title, .home-area-music .release-artist { overflow-wrap: anywhere; }
+.home-area-music .release-meta { min-width: 0; }
+
+/* A quiet one-line welcome, not a headline. */
+.home-welcome { margin: 0; color: var(--muted-foreground); font-size: 1rem; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+.home-welcome strong { color: var(--foreground); font-weight: 800; }
+
+/* Phones: Recent badges and New music are hairline rows, like Settings, instead of tiles. */
+@media (max-width: 639.98px) {
+  .home-badge-showcase { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .home-badge-showcase > li + li { border-top: 1px solid var(--border); }
+  .home-badge-tile { grid-template-columns: 72px minmax(0, 1fr); grid-template-rows: auto; align-items: center; justify-items: start; gap: 14px; padding: 12px 0; text-align: left; }
+  .home-badge-tile .home-row-body { align-items: flex-start; height: auto; align-self: center; }
+  .home-badge-tile .home-row-title { font-size: 0.9375rem; text-wrap: pretty; }
+  .home-badge-tile .home-row-date { margin-top: 0; padding-top: 0; font-size: 0.8125rem; }
+}
+@media (max-width: 559.98px) {
+  .home-area-music .release-tiles .release-grid { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .home-area-music .release-tiles .release-card {
+    grid-template-columns: 72px minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 12px 0; border-bottom: 1px solid var(--border);
+  }
+  .home-area-music .release-tiles .release-grid > .release-card:last-child { border-bottom: 0; }
+  .home-area-music .release-tiles .release-art { grid-area: 1 / 1; border: 0; box-shadow: none; }
+  .home-area-music .release-tiles .release-body { grid-area: 1 / 2; align-self: center; padding: 0; }
+  .home-area-music .release-tiles .release-card > .release-actions { grid-area: 1 / 3; align-self: center; justify-self: end; margin: 0; }
+  .home-area-music .release-tiles .release-actions > .music-icon-action { background: transparent; backdrop-filter: none; }
+}
+@media (max-width: 559.98px) {
+  .home-area-music .release-tiles .release-grid > .aspect-square { aspect-ratio: auto; height: 72px; margin-block: 6px; }
 }
