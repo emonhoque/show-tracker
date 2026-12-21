@@ -54,7 +54,7 @@ export const NOTIFICATION_CATEGORIES = [
     label: 'Bucket list',
     description: 'An artist on your bucket list is added to an upcoming show.',
     defaults: { inApp: true, push: false },
-    status: 'reserved',
+    status: 'active',
   },
 ] as const
 

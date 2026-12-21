@@ -96,6 +96,15 @@ export function festivalStageChangeContent(set: { label: string; stage: string; 
   }
 }
 
+/** The optional bucket list alert (FT-0140): a listed artist is on an upcoming show. Public show facts only; the list itself is never named beyond the member's own reason line. */
+export function bucketListContent(show: { artist_name: string; title: string; venue: string; city: string; starts_at: string }) {
+  return {
+    title: clip(`${show.artist_name} is playing ${show.title}`, LIMITS.title),
+    body: clip(`${formatInTimeZone(show.starts_at, SHOW_TIME_ZONE, 'EEE, MMM d')} at ${show.venue}, ${show.city}.`, LIMITS.body),
+    reason: 'This artist is on your bucket list and you turned on alerts for them.',
+  }
+}
+
 export const TEST_CONTENT = {
   kind: 'system.test',
   title: 'Notifications are working',

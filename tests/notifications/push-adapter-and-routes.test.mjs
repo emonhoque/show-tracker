@@ -145,7 +145,7 @@ test('with the secret the route runs the job once and reports counts only; a cra
   const calls = []
   tap.runtime = () => ({
     sender: null,
-    store: { async startRun() { calls.push('start'); return 'run-1' }, async readEvents() { return [] }, async reminderCandidates() { return [] }, async reviewCandidates() { return [] }, async festivalCandidates() { return [] }, async unplanned() { return [] },
+    store: { async startRun() { calls.push('start'); return 'run-1' }, async readEvents() { return [] }, async reminderCandidates() { return [] }, async reviewCandidates() { return [] }, async festivalCandidates() { return [] }, async bucketListCandidates() { return [] }, async unplanned() { return [] },
       async finishRun(id, status, summary) { calls.push(['finish', status, Object.values(summary).every((v) => typeof v === 'number')]) }, async maintenance() { return {} } },
   })
   await withEnv({ CRON_SECRET: 'the-secret-for-the-test-1234567890' }, async () => {
@@ -313,8 +313,8 @@ test('saving choices goes through the member\'s own function and reports a refus
   } })
   const body = await saved.json()
   assert.equal(body.categories.find((c) => c.id === 'show_changes').push, false)
-  assert.equal(body.categories.some((c) => c.id === 'bucket_list'), false, 'reserved categories are not offered')
+  assert.equal(body.categories.some((c) => c.id === 'bucket_list'), true, 'the bucket list category is offered (WS-G)')
   assert.equal(body.settings.lockScreenDetails, true, 'unread settings row falls back to the default in the answer')
-  for (const bad of [{}, { settings: { ...settings, quietEnd: '22:00' } }, { categories: [{ id: 'bucket_list', inApp: true, push: true }] }])
+  for (const bad of [{}, { settings: { ...settings, quietEnd: '22:00' } }, { categories: [{ id: 'nonsense', inApp: true, push: true }] }])
     assert.equal((await preferences.PUT(json(bad, 'PUT'))).status, 400)
 })

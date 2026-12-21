@@ -2,7 +2,7 @@ import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { effectiveChoices, effectiveSettings } from '@/lib/notifications/preferences'
 import type {
-  ClaimedDelivery, DeliveryOutcome, DueEvent, FestivalCandidate, MemberChoices, NewDelivery, NewNotification, NotificationStore, ReminderCandidate, ReviewCandidate, ReviewShowRow, StoredNotification,
+  BucketListCandidate, ClaimedDelivery, DeliveryOutcome, DueEvent, FestivalCandidate, MemberChoices, NewDelivery, NewNotification, NotificationStore, ReminderCandidate, ReviewCandidate, ReviewShowRow, StoredNotification,
 } from '@/lib/notifications/store'
 import type { ShowSnapshot } from '@/lib/notifications/templates'
 
@@ -147,6 +147,9 @@ export function createSupabaseNotificationStore(db: SupabaseClient): Notificatio
 
     async festivalCandidates(from, to) {
       return (check('festival candidates', await db.rpc('notification_festival_candidates', { p_from: from.toISOString(), p_to: to.toISOString() })) ?? []) as FestivalCandidate[]
+    },
+    async bucketListCandidates(now) {
+      return (check('bucket list candidates', await db.rpc('notification_bucket_list_candidates', { p_now: now.toISOString() })) ?? []) as BucketListCandidate[]
     },
 
     async reviewCandidates(from, to) {

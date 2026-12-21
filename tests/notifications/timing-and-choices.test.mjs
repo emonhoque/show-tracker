@@ -93,8 +93,8 @@ test('a member who chose nothing gets the registry defaults; their own rows win;
   assert.deepEqual(own.show_changes, { inApp: true, push: false })
   assert.equal('nonsense' in own, false)
   assert.deepEqual(defaults.attendance_review, { inApp: true, push: false }, 'the post-show review is in-app only unless the member chooses push')
-  assert.deepEqual(categories.MEMBER_CATEGORIES.map((c) => c.id), ['show_changes', 'show_reminders', 'achievements', 'attendance_review', 'festival_schedule'])
-  for (const reserved of ['bucket_list']) assert.equal(categories.categoryDefinition(reserved).status, 'reserved')
+  assert.deepEqual(categories.MEMBER_CATEGORIES.map((c) => c.id), ['show_changes', 'show_reminders', 'achievements', 'attendance_review', 'festival_schedule', 'bucket_list'])
+  assert.equal(categories.categoryDefinition('bucket_list').status, 'active')
 })
 
 test('settings fall back to the defaults field by field when a stored value is malformed', () => {
@@ -107,7 +107,7 @@ test('the save request is strict: known categories only, valid times and zones, 
   const settings = { quietEnabled: true, quietStart: '22:00', quietEnd: '08:00', timezone: 'America/Chicago', reminderLead: 'morning_of', lockScreenDetails: true }
   assert.equal(prefs.saveSchema.safeParse({ categories: [{ id: 'show_changes', inApp: true, push: false }], settings }).success, true)
   for (const bad of [
-    { categories: [{ id: 'bucket_list', inApp: true, push: true }] }, // reserved: not a member choice yet
+    { categories: [{ id: 'bucket_list', inApp: 'yes', push: true }] }, // not a switch
     { categories: [{ id: 'unknown', inApp: true, push: true }] },
     { categories: [{ id: 'show_changes', inApp: true, push: true, extra: 1 }] },
     { settings: { ...settings, quietStart: '22:60' } },

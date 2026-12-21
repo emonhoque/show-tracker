@@ -33,7 +33,7 @@ test('the category is active, in-app on and push off by default, and a member ca
   const def = categories.categoryDefinition('attendance_review')
   assert.deepEqual([def.status, def.defaults], ['active', { inApp: true, push: false }])
   assert.ok(categories.MEMBER_CATEGORIES.some((category) => category.id === 'attendance_review'))
-  assert.equal(categories.categoryDefinition('bucket_list').status, 'reserved', 'only categories with a producer are switched on')
+  assert.equal(categories.categoryDefinition('bucket_list').status, 'active', 'the bucket list alert producer exists (WS-G)')
 })
 
 test('nothing before the show is over and the next 10:00 AM; then one in-app notification per member and show', async () => {
