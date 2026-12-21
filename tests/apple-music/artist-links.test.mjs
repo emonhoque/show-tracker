@@ -288,8 +288,8 @@ test('icon: decorative, in the surrounding text colour, with the name carried by
 
 test('Artist Management: separate platform badges, buttons, filters and a bulk entry point', () => {
   const view = source('components/artists/ArtistManagement.tsx')
-  assert.match(view, /Linked to Spotify/)
-  assert.match(view, /Linked to Apple Music/)
+  // V2.2 WS-C (DEC-728): the "Linked to" badges are gone (exception-only badges); only a missing link or an off state shows.
+  assert.doesNotMatch(view, /Linked to Spotify/)
   assert.match(view, /No Apple Music/)
   assert.match(view, /Find on Apple Music/)
   assert.match(view, /Match Apple Music/)

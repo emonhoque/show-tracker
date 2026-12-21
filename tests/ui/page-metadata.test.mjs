@@ -109,6 +109,7 @@ const expected = {
   'app/page.tsx': 'Home',
   'app/shows/page.tsx': { layout: 'app/shows/layout.tsx', title: 'Shows' },
   'app/shows/[id]/page.tsx': { record: 'Show' },
+  'app/shows/history/page.tsx': 'Past shows you went to',
   'app/artists/[id]/page.tsx': { record: 'Artist' },
   'app/artists/spotify/[spotifyId]/page.tsx': 'Artist',
   'app/venues/[id]/page.tsx': { record: 'Venue' },
