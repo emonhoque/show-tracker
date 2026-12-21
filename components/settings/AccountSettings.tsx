@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { ChevronRight, LogOut, RotateCcw } from 'lucide-react'
 import { SignOutDialog } from '@/components/SignOutDialog'
+import { EmailSettings } from '@/components/settings/EmailSettings'
 import { signOutThisDevice } from '@/lib/sign-out-client'
 import { EditProfileDialog, type EditableProfile } from '@/components/EditProfileDialog'
 import { InstallSettings } from '@/components/install/InstallSettings'
@@ -69,6 +70,9 @@ export function AccountSettings({ profile, onSaved, children, unsaved = false, o
       <div className="settings-group">
         <InstallSettings />
         <ReplayIntroduction />
+      </div>
+      <div className="settings-group">
+        <EmailSettings />
       </div>
       <div className="settings-group settings-session-group">
       <div className="settings-item settings-signout" role="group" aria-labelledby="settings-session-heading">
