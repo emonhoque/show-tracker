@@ -43,6 +43,8 @@
 }
 
 .appearance-legend {
+  /* A fieldset's legend sits outside its grid, so the group's gap never reaches it: the space below is its own. */
+  margin-block-end: 12px;
   padding: 0;
   color: var(--foreground);
   font-size: 1rem;

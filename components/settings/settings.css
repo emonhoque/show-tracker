@@ -638,3 +638,30 @@
 .settings-admin-directory .settings-row-label { font-weight: 700; }
 .settings-admin-directory .settings-row-desc { color: var(--muted-foreground); font-size: 0.8125rem; }
 @media (min-width: 760px) { .settings-admin-directory .settings-row { padding-inline: 24px; } }
+
+/* ---- V2.1.6: Privacy, Appearance, Calendar and Offline read like Account and Notifications ----
+   The inner boxes around each choice become plain sections divided by hairlines, and the Legal links lose their icon tiles
+   (as the Settings directory did): the rows carry the title and its description. Settings only; the introduction keeps its own look. */
+.settings-card-flat .privacy-box { padding: 0; border: 0; border-radius: 0; }
+.settings-card-flat .privacy-box + .privacy-box { margin-top: 4px; padding-top: 20px; border-top: 1px solid var(--border); }
+.settings-card-flat .settings-legal .settings-row-icon { display: none; }
+
+/* Calendar and Offline: their extra rows (status lines, the subscription link, the update actions) line up with the flat rows
+   above them (no inset padding) and are divided by the same hairlines instead of sitting in boxes. */
+.settings-card-flat .settings-group > .settings-block,
+.settings-card-flat .settings-group > .calendar-link,
+.settings-card-flat .settings-group > .calendar-actions { padding: 14px 0; border-bottom: 1px solid var(--border); }
+
+/* Appearance: the mode and the colour theme are two plain sections divided by a hairline. The theme previews stay as choice tiles. */
+.settings-card-flat .appearance-group + .appearance-group { padding-top: 20px; border-top: 1px solid var(--border); }
+
+/* Account identity: the picture, then the name and the two actions in one column beside it, with no empty band. */
+.settings-card-flat .settings-identity { gap: 8px 16px; align-items: start; }
+.settings-card-flat .settings-identity > [data-slot='avatar'], .settings-card-flat .settings-identity > :first-child { grid-row: 1 / span 2; align-self: center; }
+.settings-card-flat .settings-identity-text { align-self: end; }
+.settings-card-flat .settings-identity-actions { grid-column: 2; grid-row: 2; justify-content: flex-start; align-self: start; }
+.settings-card-flat .settings-identity:has(.settings-draft-notice) .settings-identity-actions { grid-column: 1 / -1; grid-row: auto; }
+@media (max-width: 559.98px) { .settings-card-flat .settings-identity-actions > * { flex: 0 1 auto; } }
+
+/* A group that follows another shares its hairline: the last row's bottom rule is the only line between them. */
+.settings-card-flat .settings-group + .settings-group { border-top: 0; margin-top: 0; }
