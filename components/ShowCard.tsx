@@ -9,6 +9,7 @@ import { cn } from '@/lib/utils'
 import { LINEUP_PREVIEW, ShowLineup } from '@/components/ShowLineup'
 import { useShowInteractions } from '@/lib/hooks/use-show-interactions'
 import { ShowRsvp } from '@/components/ShowRsvp'
+import { ArtistsSeenPrompt } from '@/components/ArtistsSeen'
 import { ShowActions, ShowActionsMenu } from '@/components/ShowActions'
 import { ShowAttendance } from '@/components/ShowAttendance'
 import { isCompactCardSurfaceClick } from '@/lib/compact-show-card'
@@ -190,6 +191,7 @@ export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelet
             )}
             {/* A saved count is shown (and editable) on every card; the quiet "Bringing guests?" offer only on the show's own page, which has no link to itself. */}
             {guests && userStatus === 'going' && !showGuestQuestion && (guests.count > 0 || (!collapsed && !detailHref)) && <ShowGuests title={show.title} {...guests} />}
+            {isPast && <ArtistsSeenPrompt showId={show.id} status={userStatus} isPast={isPast} lineupSize={artists.length} onSaved={onArtistsSeenSaved} />}
           </ShowRsvp>
         </div>
 

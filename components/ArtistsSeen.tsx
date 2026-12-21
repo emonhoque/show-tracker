@@ -128,6 +128,42 @@ export function ArtistsSeen({ showId, lineupRevision, needsReview = false, reque
   )
 }
 
+/**
+ * The optional offer right after a member marks a past show "I went" (V2.2, DEC-733): one quiet line under the buttons that
+ * opens the same Artists Seen sheet, or goes away. It is never a modal, takes no focus, blocks nothing and appears only for a
+ * show with a lineup to choose from (more than one artist) and only for the change made in this visit, never for a show that
+ * was already marked. The Artists Seen button in the action row stays the permanent way in.
+ */
+export function ArtistsSeenPrompt({ showId, status, isPast, lineupSize, request = overNetwork, onSaved }: {
+  showId: string
+  status: string | null | undefined
+  isPast: boolean
+  lineupSize: number
+  request?: AttendanceRequest
+  onSaved?: () => void
+}) {
+  const [previous, setPrevious] = useState(status ?? null)
+  const [offered, setOffered] = useState(false)
+  const [open, setOpen] = useState(false)
+  if ((status ?? null) !== previous) {
+    setPrevious(status ?? null)
+    setOffered(isPast && status === 'going' && lineupSize > 1)
+  }
+  if (!offered || status !== 'going') return null
+  return (
+    <>
+      <div className="mt-2 grid gap-2 rounded-control bg-muted px-3 py-2 text-sm" role="status" data-slot="artists-seen-prompt">
+        <p>Marked as went. Want to say which artists you saw? It&rsquo;s optional.</p>
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" size="sm" onClick={() => setOpen(true)}><ListChecks aria-hidden="true" />Choose artists</Button>
+          <Button type="button" size="sm" variant="ghost" onClick={() => setOffered(false)}>Not now</Button>
+        </div>
+      </div>
+      {open && <AttendanceSheetDialog showId={showId} request={request} onClose={() => { setOpen(false); setOffered(false) }} onReview={ignoreReviewState} onSaved={onSaved} />}
+    </>
+  )
+}
+
 function AttendanceSheetDialog({ showId, request, onClose, onReview, onSaved, review }: {
   showId: string
   request: AttendanceRequest

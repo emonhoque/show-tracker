@@ -19,6 +19,7 @@ import { ShowLineup } from '@/components/ShowLineup'
 import { CopyButton } from '@/components/ui/copy-button'
 import { ShowPoster } from '@/components/ShowPoster'
 import { ShowRsvp } from '@/components/ShowRsvp'
+import { ArtistsSeenPrompt } from '@/components/ArtistsSeen'
 import { TicketEditorDialog } from '@/components/TicketEditorDialog'
 import { TicketQuestion } from '@/components/TicketQuestion'
 import { TicketStatusLine } from '@/components/TicketStatusLine'
@@ -138,6 +139,7 @@ export function ShowOverview({
                 </div>
               )}
               {guests && userStatus === 'going' && !showGuestQuestion && <ShowGuests title={show.title} {...guests} />}
+              {isPast && <ArtistsSeenPrompt showId={show.id} status={userStatus} isPast={isPast} lineupSize={artists.length} />}
             </ShowRsvp>
           </section>
           <section className="show-detail-section" aria-labelledby={goingId}>
