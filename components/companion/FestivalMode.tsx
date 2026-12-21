@@ -27,6 +27,7 @@ import { ReadinessChecklist } from '@/components/companion/ReadinessChecklist'
 import { AlsoOn } from '@/components/companion/AlsoOn'
 import { ScheduleEditorDialog } from '@/components/companion/ScheduleEditorDialog'
 import { FestivalSchedule } from '@/components/companion/FestivalSchedule'
+import { FestivalInfo } from '@/components/companion/FestivalInfo'
 import { TicketStrip } from '@/components/companion/TicketStrip'
 import { useCompanionAccent } from '@/components/companion/useCompanionAccent'
 import { useNow } from '@/components/companion/useCompanionNav'
@@ -34,6 +35,7 @@ import { hasShowStarted } from '@/lib/attendance'
 import { companionPhase, isWindowOpen } from '@/lib/companion/lifecycle'
 import { liveStateOf, performancesOf } from '@/lib/companion/live'
 import { editedText } from '@/lib/companion/edited'
+import { festivalStaleness } from '@/lib/companion/festival-info'
 import type { FestivalCompanion, FestivalDay } from '@/lib/companion/read.server'
 import { clockOf, detailLines, stagesOf, type LineupEntry, type ScheduleItem } from '@/lib/companion/schedule'
 import { dayWord } from '@/lib/companion/status'
@@ -64,8 +66,10 @@ const dayLabel = (start: string) => formatInTimeZone(start, SHOW_TIME_ZONE, 'EEE
  * Festival Mode (FT-0174, within the scope DEC-624 authorizes): one festival group, every day a show (MAINT-10), each with its
  * own published timetable by stage. Members plan the sets they want to see; plans are visible to members, may overlap (a
  * warning, never a block) and are never attendance: the day's RSVP stays the only attendance, and sets are never shows.
- * The offline page (FT-0275) draws this mode from the device's saved copy, read-only. Stage-change reminders, maps, branding
- * and the festival importer are not part of this mode yet.
+ * The offline page (FT-0275) draws this mode from the device's saved copy, read-only, with the festival's reference information
+ * and a line that says when the copy was saved (and that it may be out of date once the festival is on). Maps, transport,
+ * facilities, policies and announcements (components/companion/FestivalInfo.tsx) and the festival's accent colour are
+ * administrator-written (D-06); stage-change reminders are a notification producer; the festival importer is not part of this mode.
  */
 export function FestivalMode({ seriesId, saved, initialDay = null }: {
   seriesId: string
@@ -126,7 +130,8 @@ export function FestivalMode({ seriesId, saved, initialDay = null }: {
   const chosenIndex = data && chosenDay ? data.days.findIndex((day) => day.show.id === chosenDay) : -1
   const dayIndex = !data ? 0 : chosenIndex >= 0 ? chosenIndex : defaultDay(data.days, now)
   const currentDay = data?.days[dayIndex]
-  const accent = useCompanionAccent(currentDay?.show.poster_url ?? data?.festival.artwork_url, currentDay?.show.id ?? null)
+  // The festival's own accent, when an administrator set one, replaces the poster's; it applies on this page only.
+  const accent = useCompanionAccent(currentDay?.show.poster_url ?? data?.festival.artwork_url, currentDay?.show.id ?? null, data?.branding?.accent ?? null)
 
   const patch = (change: (current: FestivalCompanion) => FestivalCompanion) =>
     setState((current) => (current.phase === 'ready' ? { phase: 'ready', data: change(current.data) } : current))
@@ -321,6 +326,11 @@ export function FestivalMode({ seriesId, saved, initialDay = null }: {
         tickets={festivalTicketLine(data.days)}
         onChanged={(update) => patch((current) => ({ ...current, checklist: update(current.checklist) }))} />
     )
+    const stale = offline ? festivalStaleness(offline.savedAt, isWindowOpen(data.window ?? day.window, now), now) : null
+    const infoSection = (
+      <FestivalInfo festivalId={data.festival.id} info={data.info ?? []} branding={data.branding ?? null} admin={isAdmin && !readOnly}
+        savedAt={offline ? offline.savedAt : null} stale={stale === 'stale'} onChanged={reload} />
+    )
     const detailsBody = (
       <>
         {lines.length > 0 && <ul className="companion-know">{lines.map((line, index) => <li key={`${index}-${line}`}>{line}</li>)}</ul>}
@@ -363,6 +373,7 @@ export function FestivalMode({ seriesId, saved, initialDay = null }: {
             <LiveBoard state={board} empty={<>{noTimes}{editTimes}</>} scope={performanceCount > 0 ? scopeControl : null} notice={notice} />
             {schedule}
             {people}
+            {infoSection}
             <div className="companion-secondary">
               <Disclosure as="h2" title="Festival checklist" className="companion-disclosure">{checklistBody}</Disclosure>
               <Disclosure as="h2" title="Know before you go" className="companion-disclosure">{detailsBody}</Disclosure>
@@ -388,6 +399,7 @@ export function FestivalMode({ seriesId, saved, initialDay = null }: {
               </div>
               {detailsBody}
             </section>
+            {infoSection}
           </div>
         )}
 

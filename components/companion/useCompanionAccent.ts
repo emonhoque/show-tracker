@@ -81,9 +81,11 @@ const seededHues = (seed: string | null): PosterHues => ({ primary: seed ? parse
 /**
  * @param posterUrl the show's poster (or, for a festival day, the day's poster else the festival's artwork)
  * @param seed      the show's id, for the fixed colourway of a show with no usable poster
+ * @param brand     the festival's own accent colour (#rrggbb) when an administrator set one: it takes the place of the poster's
+ *                  hue and is fitted to the member's theme in the same way, so it cannot make text unreadable
  * @returns style variables for the page root; empty until the poster is read or when it has no colour
  */
-export function useCompanionAccent(posterUrl: string | null | undefined, seed: string | null): CSSProperties {
+export function useCompanionAccent(posterUrl: string | null | undefined, seed: string | null, brand?: string | null): CSSProperties {
   const theme = useSyncExternalStore(subscribeTheme, themeKey, () => '')
   const [read, setRead] = useState<{ url: string | null; hues: PosterHues | null } | null>(null)
   const url = posterUrl?.trim() || null
@@ -96,10 +98,13 @@ export function useCompanionAccent(posterUrl: string | null | undefined, seed: s
   }, [url])
 
   return useMemo(() => {
-    if (!theme || (!url && !seed)) return {}
+    if (!theme) return {}
+    const branded = brand ? parseColor(brand) : null
+    if (branded) return accentVariables(accentFrom({ primary: branded, secondary: null }, cardColour())) as CSSProperties
+    if (!url && !seed) return {}
     // Only a poster that has been read for this url counts; a missing or unreadable one takes the seeded colourway.
     const hues = !url ? seededHues(seed) : read?.url === url ? (read.hues ?? seededHues(seed)) : null
     if (!hues) return {}
     return accentVariables(accentFrom(hues, cardColour())) as CSSProperties
-  }, [theme, url, read, seed])
+  }, [theme, url, read, seed, brand])
 }

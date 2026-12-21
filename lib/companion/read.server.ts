@@ -8,6 +8,7 @@ import type { MemberIdentity, SeriesRef } from '@/lib/types'
 import type { ChecklistRow } from '@/lib/companion/checklist'
 import { candidateStartRange, combinedWindow, FESTIVAL_REACH_DAYS, currentEdition, festivalEditions, isWindowOpen, launchWindow, showWindow, type CompanionWindow } from '@/lib/companion/lifecycle'
 import { sortSchedule, type LineupEntry, type ScheduleItem } from '@/lib/companion/schedule'
+import { INFO_ITEMS_MAX, isFestivalInfoKind, type FestivalBranding, type FestivalInfoItem } from '@/lib/companion/festival-info'
 import { festivalCompanionPath, showCompanionPath, type CompanionNavEvent } from '@/lib/companion/navigation'
 
 /*
@@ -355,6 +356,10 @@ export interface FestivalCompanion {
   myPicks: string[]
   checklist: ChecklistRow[]
   window: CompanionWindow | null
+  /** Administrator-written reference entries (D-06). Absent in a copy saved before they existed. */
+  info?: FestivalInfoItem[]
+  /** The festival's accent colour, used only inside this mode. */
+  branding?: FestivalBranding | null
 }
 
 export async function readFestivalCompanion(supabase: SupabaseClient, viewerId: string, seriesId: string, now: Date = new Date()): Promise<CompanionRead<FestivalCompanion>> {
@@ -377,13 +382,16 @@ export async function readFestivalCompanion(supabase: SupabaseClient, viewerId: 
       shows.push(...await shapeShows(supabase, (rows ?? []) as unknown as Parameters<typeof shapeShows>[1], viewerId))
     }
     const ids = shows.map((show) => show.id)
-    const [schedule, companions, checklist, venues, scheduleEdits] = await Promise.all([
+    const [schedule, companions, checklist, venues, scheduleEdits, info, branding] = await Promise.all([
       readSchedules(supabase, ids),
       readCompanionRows(supabase, ids),
       // The festival checklist belongs to this edition: it is kept on the edition's first day, so next year starts fresh.
       ids.length ? readChecklist(supabase, viewerId, { show_id: ids[0] }) : Promise.resolve([]),
       readVenues(supabase, shows.map((show) => show.venue_id).filter((id): id is string => !!id)),
       readScheduleEdits(supabase, ids),
+      // Reference information and branding are optional: a failure to read them leaves the rest of the festival working.
+      supabase.from('festival_info_items').select('id, kind, title, body, url, sort_order, created_at').eq('series_id', seriesId).order('sort_order').order('created_at').limit(INFO_ITEMS_MAX),
+      supabase.from('festival_branding').select('accent').eq('series_id', seriesId).maybeSingle(),
     ])
     // Plans count only on sets (an entry an administrator turned into doors or another entry keeps no plans).
     const [{ planners, mine }, arrivals] = await Promise.all([
@@ -402,7 +410,10 @@ export async function readFestivalCompanion(supabase: SupabaseClient, viewerId: 
     })
     return {
       status: 'ok',
-      data: { viewerId, festival: group as SeriesRef, days, planners, myPicks: mine, checklist, window: combinedWindow(days.map((day) => day.window)) },
+      data: { viewerId, festival: group as SeriesRef, days, planners, myPicks: mine, checklist, window: combinedWindow(days.map((day) => day.window)),
+        info: info.error ? [] : ((info.data ?? []) as FestivalInfoItem[]).filter((item) => isFestivalInfoKind(item.kind)),
+        branding: branding.error ? null : (branding.data as FestivalBranding | null) ?? null,
+      },
     }
   } catch (error) {
     console.error('Festival companion read failed:', error instanceof Error ? error.message : 'unknown')

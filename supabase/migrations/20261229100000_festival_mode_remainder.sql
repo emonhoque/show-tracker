@@ -7,7 +7,7 @@
 --
 -- 1. public.festival_info_items   administrator-written reference entries of one festival group: maps (links), transport, facilities,
 --                                 policies, announcements. Plain text and https links only; members read, administrators write.
--- 2. public.festival_branding     optional accent colour and banner link of one festival group, used only inside Festival Mode.
+-- 2. public.festival_branding     optional accent colour of one festival group, used only inside Festival Mode.
 -- 3. notification_settings.festival_lead_minutes   how long before a set on another stage a member is reminded (default 15).
 -- 4. public.save_my_notification_settings        carries the new choice (copy of the latest body, one more column).
 -- 5. public.notification_festival_candidates      service-role read for the stage-change reminder consumer.
@@ -62,13 +62,11 @@ create policy festival_info_items_delete_admins on public.festival_info_items
 create table public.festival_branding (
   series_id  uuid primary key references public.show_series (id) on delete cascade,
   accent     text,
-  banner_url text,
   updated_at timestamp with time zone not null default now(),
-  constraint festival_branding_accent_format check (accent is null or accent ~ '^#[0-9a-fA-F]{6}$'),
-  constraint festival_branding_banner_format check (banner_url is null or (char_length(banner_url) <= 500 and banner_url ~ '^https://[^[:space:]]+$'))
+  constraint festival_branding_accent_format check (accent is null or accent ~ '^#[0-9a-fA-F]{6}$')
 );
 comment on table public.festival_branding is
-  'Optional look of one festival group inside Festival Mode only (FT-0174): an accent colour and a banner image link. No row: the member''s own theme.';
+  'Optional look of one festival group inside Festival Mode only (FT-0174): an accent colour (the page fits it to the member''s own theme so text stays readable). The festival group''s own artwork is the banner; there is no upload. No row: the member''s own theme.';
 
 create trigger update_festival_branding_updated_at before update on public.festival_branding
   for each row execute function public.update_updated_at_column();
@@ -76,7 +74,7 @@ create trigger update_festival_branding_updated_at before update on public.festi
 alter table public.festival_branding enable row level security;
 revoke all on table public.festival_branding from public, anon, authenticated, service_role;
 grant select, delete on table public.festival_branding to authenticated;
-grant insert (series_id, accent, banner_url), update (accent, banner_url) on table public.festival_branding to authenticated;
+grant insert (series_id, accent), update (accent) on table public.festival_branding to authenticated;
 
 create policy festival_branding_select_members on public.festival_branding
   for select to authenticated using ((select private.is_member()));

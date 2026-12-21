@@ -304,6 +304,18 @@ export function seedSql() {
     as('avery', `select public.save_show_schedule(${S[key]}, jsonb_build_array(${items.join(', ')}));
       select public.save_show_companion(${S[key]}, ${q(DAY_OF[key])}, false);`)
   }
+  // Festival information and branding (FT-0174, MIG-091): reference entries for the Spring Bloom Festival, written by the administrator.
+  const BLOOM_INFO = [
+    ['announcement', 'Gates open an hour early on Saturday', 'Doors are at 12:00. Bring the wristband you picked up on Friday.', null, 0],
+    ['map', 'Festival grounds map', 'Both stages, water refills and the first-aid tent.', 'https://example.com/spring-bloom/map', 1],
+    ['transport', 'Ferry and shuttle', 'The ferry runs every 20 minutes; the last boat back leaves at 11:15 PM on Sunday.', null, 2],
+    ['facility', 'Water refills and first aid', 'Refill stations by the Pier Tent. First aid is behind the Harbor Stage.', null, 3],
+    ['policy', 'Bags and re-entry', 'Clear bags only. Re-entry until 6 PM with your wristband.', null, 4],
+  ]
+  for (const [kind, title, body, url, order] of BLOOM_INFO) {
+    as('avery', `insert into public.festival_info_items (series_id, kind, title, body, url, sort_order) values (${G('bloom')}, ${q(kind)}, ${q(title)}, ${q(body)}, ${url ? q(url) : 'null'}, ${order});`)
+  }
+  as('avery', `insert into public.festival_branding (series_id, accent) values (${G('bloom')}, '#2f9e6f');`)
   const pick = (key, artist) => `(select i.id from public.show_schedule_items i where i.show_id = ${S[key]} and i.kind = 'set' and i.label = ${q(ARTISTS[artist][0])})`
   const PLANS = { jordan: [['u09', 'juniper'], ['u09', 'quiet'], ['u09', 'aurora']], maya: [['u09', 'coral'], ['u09', 'aurora']], omar: [['u09', 'lowtide'], ['u09', 'aurora']], priya: [['u10', 'saltwater'], ['u10', 'static']] }
   for (const [u, list] of Object.entries(PLANS)) {

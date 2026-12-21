@@ -107,6 +107,9 @@ export function pickFestivalCompanion(entry: FestivalCompanion): FestivalCompani
     myPicks: entry.myPicks,
     checklist: entry.checklist.map(({ id, builtin, label, done, created_at }) => ({ id, builtin, label, done, created_at })),
     window: entry.window,
+    // The festival's reference information and accent are saved with it, so a map link or a policy is there without signal.
+    info: (entry.info ?? []).map(({ id, kind, title, body, url, sort_order, created_at }) => ({ id, kind, title, body, url, sort_order, created_at })),
+    branding: entry.branding ? { accent: entry.branding.accent ?? null } : null,
   }
 }
 
