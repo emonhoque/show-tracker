@@ -149,6 +149,8 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  /* DR-445: a slide taller than the stage starts at its top and scrolls; plain `center` would push its top out of reach. */
+  justify-content: safe center;
   gap: 10px;
   min-width: 0;
   padding: 16px 28px;
@@ -790,6 +792,9 @@
   width: 100%;
   max-width: 360px;
   margin-top: 8px;
+  /* DR-445: `overflow: hidden` gives a flex child a minimum height of 0, so without this it shrank and cut its last rows
+     instead of letting the stage scroll. */
+  flex-shrink: 0;
   overflow: hidden;
   border-radius: 18px;
   background: rgb(255 255 255 / 0.12);
