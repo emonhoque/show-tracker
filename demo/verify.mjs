@@ -46,6 +46,7 @@ async function signIn(page, role) {
 async function signOut(page) {
   await page.goto(`${base}/profile/settings/account`)
   await page.getByRole('button', { name: 'Sign out' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Sign out' }).click() // FT-0354: signing out asks first
   await page.waitForURL((u) => u.pathname === '/auth/login', { timeout: 60000 })
 }
 

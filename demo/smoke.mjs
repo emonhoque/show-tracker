@@ -178,6 +178,7 @@ const memberSession = (await a.context.cookies()).filter((c) => c.name.startsWit
 await a.page.goto(`${base}/profile/settings/account`)
 await closeIntroduction(a.page)
 await a.page.getByRole('button', { name: 'Sign out' }).click()
+await a.page.getByRole('dialog').getByRole('button', { name: 'Sign out' }).click() // FT-0354: signing out asks first
 check(await a.page.waitForURL((u) => u.pathname === '/auth/login', { timeout: 60000 }).then(() => true, () => false), 'Sign out returns to the chooser')
 // The member's session from before Sign out, replayed in a fresh session of this script with the visit's own cookies.
 const replay = await browser.newContext()
