@@ -1,7 +1,6 @@
 /* Notification Center and notification settings (FT-0227; Center redesigned in V2.2 WS-B, FT-0344). Layout only: every control is a
    shared component (DESIGN §12) and every colour a theme token, so all five themes and both appearances apply unchanged. Phone first,
-   one column. The Center follows the V2.1.6 language: the page header and a filter row, then one heading per day (a title and a quiet
-   count, as the Music weeks) over one bordered group of rows, each with an icon tile like Settings' rows. */
+   one column. The Center follows the V2.1.6 language: the page header and a filter row, then one heading per day over one bordered group of rows, each led by a bare category icon. */
 
 .notification-page { max-width: min(var(--app-content-width), 52rem); padding-bottom: 32px; }
 .notification-title-block { min-width: 0; }
@@ -52,22 +51,23 @@
 
 .notification-surface {
   display: grid;
-  grid-template-columns: 2.5rem minmax(0, 1fr);
+  grid-template-columns: 1.25rem minmax(0, 1fr);
   grid-template-areas: "icon text" ". actions";
-  gap: 4px 14px;
+  gap: 4px 12px;
   align-items: start;
   padding: 14px 16px;
   transition: background-color 120ms;
 }
 @media (hover: hover) { .notification-surface:hover { background: color-mix(in srgb, var(--muted) 55%, var(--card)); } }
-/* Unread is the louder state: an accent tile, a heavier title, a dot and a light tint (and "Unread" for assistive technology). */
+/* Unread is the louder state: a heavier title, a stronger icon, a dot and a light tint (and "Unread" for assistive technology). */
 .notification-item[data-read="false"] .notification-surface { background: color-mix(in srgb, var(--primary) 5%, var(--card)); }
 @media (hover: hover) { .notification-item[data-read="false"] .notification-surface:hover { background: color-mix(in srgb, var(--primary) 9%, var(--card)); } }
 .notification-item[data-dismissed="true"] .notification-text { opacity: 0.75; }
 
-.notification-icon { grid-area: icon; display: grid; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: var(--radius-control, 8px); background: var(--muted); color: var(--muted-foreground); }
+.notification-icon { grid-area: icon; display: grid; place-items: center; width: 1.25rem; height: 1.25rem; margin-top: 1px; color: var(--muted-foreground); }
 .notification-icon svg { width: 20px; height: 20px; }
-.notification-item[data-read="false"] .notification-icon { background: var(--accent); color: var(--selected-foreground); }
+/* A bare category icon, no tile, fill or border (owner direction); the unread row's icon takes the foreground colour. */
+.notification-item[data-read="false"] .notification-icon { color: var(--foreground); }
 
 .notification-text { grid-area: text; display: grid; gap: 3px; min-width: 0; }
 .notification-heading-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
@@ -119,7 +119,7 @@
 .notification-actions[data-always] > * { width: auto; padding-inline: 12px; }
 .notification-actions[data-always] .notification-action-label { position: static; width: auto; height: auto; overflow: visible; clip-path: none; }
 @media (min-width: 640px) {
-  .notification-surface:has(.notification-actions[data-always]) { grid-template-columns: 2.5rem minmax(0, 1fr) auto; grid-template-areas: "icon text actions"; align-items: center; }
+  .notification-surface:has(.notification-actions[data-always]) { grid-template-columns: 1.25rem minmax(0, 1fr) auto; grid-template-areas: "icon text actions"; align-items: center; }
   .notification-surface .notification-icon { align-self: start; }
   .notification-actions[data-always] { margin-left: 0; }
 }

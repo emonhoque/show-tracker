@@ -30,7 +30,7 @@ import { useIsClient } from '@/lib/hooks/browser-state'
  * unread or dismissed never changes where it links. Dismissed notifications are kept under "Dismissed" until retention removes
  * them (90 days). Actions save at once and put the row back when a save fails.
  *
- * V2.2 WS-B (FT-0344): the page follows the V2.1.6 language (icon tiles, day headings with a count, one bordered group per day);
+ * V2.2 WS-B (FT-0344): the page follows the V2.1.6 language (bare category icons, plain day headings, one bordered group per day);
  * on a touch screen a row can be swiped (left dismisses, right marks read or unread; `SwipeRow`), the row's buttons remain the
  * equivalent for everyone, and a dismissal, a read change or "Mark all read" can be undone for six seconds. Undo is a second,
  * guarded change that names the stamp and rows of the first (app/api/notifications/route.ts), so it puts back exactly what was
