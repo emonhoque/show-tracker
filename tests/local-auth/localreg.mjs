@@ -169,7 +169,7 @@ for (const [t, p] of Object.entries({ profiles: 'r', artists: 'r', releases: 'r'
   // FT-0171 (event companion): the timetable and day-of information are member-readable under RLS; any member writes the timetable
   // (MIG-082) and only administrators write day-of information; planned sets are member-readable, the checklist owner-only; each member
   // writes only their own rows. The timetable's "last edited by" stamp (MIG-082) is member-readable and written only by a trigger.
-  show_schedule_items: 'rd', show_schedule_edits: 'r', show_companion: 'r', companion_set_picks: 'rd', companion_arrivals: 'rd', companion_checklist_items: 'rd',
+  show_schedule_items: 'rd', show_schedule_edits: 'r', show_companion: 'r', festival_info_items: 'rd', festival_branding: 'rd', companion_set_picks: 'rd', companion_arrivals: 'rd', companion_checklist_items: 'rd',
   // FT-0315: guest counts are member-readable; the member's own count is written only through set_my_guests.
   rsvp_guests: 'r',
   // FT-0226, FT-0227: a member reads, marks and deletes their own notifications and chooses their own preferences and settings;
@@ -204,7 +204,7 @@ for (const [t, [ins, upd]] of Object.entries({
   // FT-0226, FT-0227: a member may insert only their own achievement unlock (the policy fixes category and kind) and mark read or dismissed.
   notifications: [['user_id', 'category', 'kind', 'title', 'body', 'url', 'reason', 'topic', 'dedup_key', 'in_app'], ['read_at', 'dismissed_at']],
   notification_preferences: [['user_id', 'category', 'in_app', 'push'], ['in_app', 'push']],
-  notification_settings: [['user_id', 'quiet_enabled', 'quiet_start', 'quiet_end', 'timezone', 'reminder_lead', 'lock_screen_details'], ['quiet_enabled', 'quiet_start', 'quiet_end', 'timezone', 'reminder_lead', 'lock_screen_details']],
+  notification_settings: [['user_id', 'quiet_enabled', 'quiet_start', 'quiet_end', 'timezone', 'reminder_lead', 'lock_screen_details', 'festival_lead_minutes'], ['quiet_enabled', 'quiet_start', 'quiet_end', 'timezone', 'reminder_lead', 'lock_screen_details', 'festival_lead_minutes']],
   // A device's address and keys are never readable by an API role: only these columns, and the member's own rows by policy.
   push_subscriptions: [[], []],
   notification_deliveries: [[], []],
@@ -220,6 +220,9 @@ for (const [t, [ins, upd]] of Object.entries({
   show_ticket_private: [['show_id', 'user_id', 'question_state', 'provider_override', 'access_method'], ['question_state', 'provider_override', 'access_method', 'updated_at']],
   show_schedule_items: [['show_id', 'kind', 'label', 'entry_id', 'stage', 'starts_at', 'ends_at'], ['kind', 'label', 'entry_id', 'stage', 'starts_at', 'ends_at']],
   show_companion: [['show_id', 'details', 'hidden'], ['details', 'hidden']],
+  // V2.2 WS-F (D-06, MIG-091): administrator-written festival information and accent colour.
+  festival_info_items: [['series_id', 'kind', 'title', 'body', 'url', 'sort_order'], ['kind', 'title', 'body', 'url', 'sort_order']],
+  festival_branding: [['series_id', 'accent'], ['accent']],
   companion_set_picks: [['user_id', 'item_id'], []],
   companion_arrivals: [['user_id', 'show_id'], []],
   companion_checklist_items: [['user_id', 'show_id', 'builtin', 'label', 'done'], ['done']],
@@ -347,7 +350,9 @@ const ROUTINES = {
     'public.notification_reminder_candidates(timestamp with time zone, timestamp with time zone)',
     // V2.1 Task 6 (FT-0074, DR-416): the attendance-review step reads active Going members of started shows with no review answer, their shows and festival days.
     'public.notification_review_candidates(timestamp with time zone, timestamp with time zone)', 'public.notification_review_shows(timestamp with time zone, timestamp with time zone)',
-    'public.notification_series_days(uuid[], timestamp with time zone, timestamp with time zone)',],
+    'public.notification_series_days(uuid[], timestamp with time zone, timestamp with time zone)',
+    // V2.2 WS-F (FT-0174, MIG-091): planned sets on another stage than the previous one, for the stage-change reminder step.
+    'public.notification_festival_candidates(timestamp with time zone, timestamp with time zone)',],
   supabase_auth_admin: ['public.hook_before_user_created(jsonb)'],
 }
 for (const [role, fns] of Object.entries(ROUTINES)) for (const f of fns) allow('fn', f, role, 'X')
