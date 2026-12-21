@@ -74,8 +74,8 @@ export function AccountSettings({ profile, onSaved, children, unsaved = false, o
 
       {children}
       <div className="settings-group">
-        <ReplayIntroduction />
         <InstallSettings />
+        <ReplayIntroduction />
       </div>
       <div className="settings-group settings-session-group">
       <form ref={signOutForm} action={signOutAction} className="settings-item settings-signout" aria-labelledby="settings-session-heading" onSubmit={(event) => {
