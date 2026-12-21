@@ -200,3 +200,22 @@ test('keyboard focus moves to the next notification when one leaves the list', a
     assert.equal(view.window.document.activeElement, rowOf(view, B).querySelector('.notification-title'))
   })
 })
+
+test('a tip says the rows can be swiped until the member has swiped once or hides it, and it is remembered on the device', async (t) => {
+  const key = 'show-tracker-notification-swipe-hint'
+  await mount(t, centerPage, routes([item(A), item(B)], []), async (view) => {
+    reduced(view)
+    assert.match(view.container.querySelector('.notification-hint').textContent, /Swipe a notification left to dismiss it, or right to mark it read or unread/)
+    await touch(view, surfaceOf(view, A), [[300, 40], [250, 42], [100, 42]])
+    assert.equal(view.has('.notification-hint'), false)
+    assert.equal(view.window.localStorage.getItem(key), '1')
+  })
+  await mount(t, centerPage, routes([item(A)], []), async (view) => {
+    await view.click('Hide this tip')
+    assert.equal(view.has('.notification-hint'), false)
+    assert.equal(view.window.localStorage.getItem(key), '1')
+  })
+  await mount(t, centerPage, routes([item(A)], []), async (view) => {
+    assert.equal(view.has('.notification-hint'), false, 'already seen on this device')
+  }, { [key]: '1' })
+})

@@ -27,16 +27,17 @@ const settingsPage = async () => ({ default: (await page('components/notificatio
 const body = (init) => JSON.parse(init.body)
 const listRoute = (items, unread = items.filter((i) => !i.read).length) => () => json({ items, unread, nextBefore: null })
 
-test('the Center lists notifications newest first, marks unread in words, says why, and links to the subject', async (t) => {
-  await mount(t, centerPage, { '/api/notifications': listRoute([item(A), item(B, { read: true, category: 'show_reminders', reason: 'You are going to this show and asked for a reminder.' })]) }, async (view) => {
+test('the Center lists notifications newest first, marks unread in words, says only what the notification does not, and links to the subject', async (t) => {
+  await mount(t, centerPage, { '/api/notifications': listRoute([item(A), item(B, { read: true, category: 'show_reminders', reason: 'You answered Maybe for this show.' })]) }, async (view) => {
     assert.equal(view.container.querySelector('h1').textContent, 'Notifications')
     const rows = [...view.container.querySelectorAll('.notification-item')]
     assert.equal(rows.length, 2)
     assert.match(rows[0].textContent, /Unread/)
     assert.doesNotMatch(rows[1].textContent, /Unread/)
     assert.equal(rows[0].dataset.read, 'false')
-    assert.match(rows[0].textContent, /You are going to this show\./)
-    assert.match(rows[1].textContent, /asked for a reminder/)
+    assert.doesNotMatch(rows[0].textContent, /You are going to this show/, 'a reason that only restates the notification is not repeated under it')
+    assert.doesNotMatch(rows[0].textContent, /Show changes/, 'the category icon says the category; no label repeats it')
+    assert.match(rows[1].textContent, /You answered Maybe for this show\./, 'a reason that adds context is shown')
     assert.equal(rows[0].querySelector('a').getAttribute('href'), `/shows/${A}`)
     assert.ok(view.has('[aria-label="Dismiss: Fixture Fest a moved"]'))
     assert.equal(view.container.querySelector('[role="status"]').textContent, '1 unread notification')

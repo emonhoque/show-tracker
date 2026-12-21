@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
-  Award, Bell, BellOff, BellRing, CalendarClock, CheckCheck, ClipboardCheck, FlaskConical, Inbox, ListChecks, Music, RotateCcw, Settings, X,
+  Award, Bell, ChevronsLeftRight, BellOff, BellRing, CalendarClock, CheckCheck, ClipboardCheck, FlaskConical, Inbox, ListChecks, Music, RotateCcw, Settings, X,
   type LucideIcon,
 } from 'lucide-react'
 import { useNotifications } from '@/components/notifications/NotificationsProvider'
@@ -20,6 +20,7 @@ import { MEMBER_CATEGORIES } from '@/lib/notifications/categories'
 import { emptyCenterText } from '@/lib/notifications/availability'
 import type { FeedItem } from '@/lib/notifications/feed'
 import { groupByDay, timeOnRow } from '@/lib/notifications/groups'
+import { contextLine, messageLine } from '@/lib/notifications/row-text'
 import { useIsClient } from '@/lib/hooks/browser-state'
 
 /*
@@ -41,7 +42,8 @@ interface Page { items: FeedItem[]; unread: number; nextBefore: string | null; s
 /** The answer to a saved change: the stamp and the rows it touched, which Undo names. */
 interface Saved { updated: number; unread?: number; at?: string; ids?: string[] }
 
-const CATEGORY_LABEL: Record<string, string> = { ...Object.fromEntries(MEMBER_CATEGORIES.map((category) => [category.id, category.label])), system: 'Test', attendance_review: 'After the show', festival_schedule: 'Festival sets', bucket_list: 'Bucket list' }
+const HINT_KEY = 'show-tracker-notification-swipe-hint'
+
 const CATEGORY_ICON: Record<string, LucideIcon> = {
   show_changes: CalendarClock, show_reminders: BellRing, achievements: Award, attendance_review: ClipboardCheck,
   festival_schedule: Music, bucket_list: ListChecks, system: FlaskConical,
@@ -67,6 +69,10 @@ export function NotificationCenter() {
   const [undoing, setUndoing] = useState(false)
   const focusAfter = useRef<string | null>(null)
   const undoCount = useRef(0)
+  // The swipe hint (shown on touch screens only, by CSS) stays until the member has swiped once or closed it; kept on this device.
+  const [hintSeen, setHintSeen] = useState(true)
+  useEffect(() => { queueMicrotask(() => { try { setHintSeen(localStorage.getItem(HINT_KEY) === '1') } catch { setHintSeen(false) } }) }, [])
+  const seeHint = () => { setHintSeen(true); try { localStorage.setItem(HINT_KEY, '1') } catch { /* private mode: it shows again next visit */ } }
   // The list as it is now, for a change that runs later (Undo was made when the list was another one).
   const latest = useRef<FeedItem[] | null>(null)
   useEffect(() => { latest.current = items })
@@ -245,14 +251,18 @@ export function NotificationCenter() {
   } else {
     content = (
       <>
+        {!hintSeen && filter !== 'dismissed' && (
+          <div className="notification-hint">
+            <ChevronsLeftRight aria-hidden="true" />
+            <p>Swipe a notification left to dismiss it, or right to mark it read or unread.</p>
+            <IconButton label="Hide this tip" size="icon-sm" onClick={seeHint}><X /></IconButton>
+          </div>
+        )}
         {filter === 'dismissed' && <p className="notification-lead">Dismissed notifications are kept for 90 days, then removed.</p>}
         <div className="notification-timeline">
           {groupByDay(items, now).map((group) => (
             <section key={group.key} aria-labelledby={`notification-day-${group.key}`} className="notification-group">
-              <div className="notification-day-head">
-                <h2 id={`notification-day-${group.key}`} className="notification-day">{group.label}</h2>
-                <span className="notification-day-count" aria-hidden="true">{group.items.length}</span>
-              </div>
+              <h2 id={`notification-day-${group.key}`} className="notification-day">{group.label}</h2>
               <ul className="notification-group-card" aria-label={`Notifications, ${group.label}`}>
                 {group.items.map((item) => {
                   const Icon = CATEGORY_ICON[item.category] ?? Bell
@@ -261,8 +271,8 @@ export function NotificationCenter() {
                   return (
                     <SwipeRow key={item.id} className="notification-item" surfaceClassName="notification-surface" data-notification-id={item.id} data-read={item.read} data-dismissed={item.dismissed}
                       disabled={busy || item.dismissed}
-                      left={item.dismissed ? undefined : { label: 'Dismiss', icon: <X />, removes: true, onCommit: () => void dismiss(item) }}
-                      right={item.dismissed ? undefined : { label: readLabel, icon: <ReadIcon />, removes: filter === 'unread' && !item.read, onCommit: () => void toggleRead(item) }}>
+                      left={item.dismissed ? undefined : { label: 'Dismiss', icon: <X />, removes: true, onCommit: () => { seeHint(); void dismiss(item) } }}
+                      right={item.dismissed ? undefined : { label: readLabel, icon: <ReadIcon />, removes: filter === 'unread' && !item.read, onCommit: () => { seeHint(); void toggleRead(item) } }}>
                       <span className="notification-icon" aria-hidden="true"><Icon /></span>
                       <div className="notification-text">
                         <div className="notification-heading-row">
@@ -274,10 +284,10 @@ export function NotificationCenter() {
                             {!item.read && <span className="notification-dot" aria-hidden="true" />}
                           </span>
                         </div>
-                        {item.body && <p className="notification-body">{item.body}</p>}
-                        <p className="notification-reason"><span className="notification-category-tag">{CATEGORY_LABEL[item.category] ?? 'Notification'}</span>{item.reason}</p>
+                        {messageLine(item) && <p className="notification-body">{messageLine(item)}</p>}
+                        {contextLine(item) && <p className="notification-reason">{contextLine(item)}</p>}
                       </div>
-                      <div className="notification-actions">
+                      <div className="notification-actions" data-always={item.dismissed || undefined}>
                         {item.dismissed ? (
                           <Button variant="ghost" size="sm" aria-label={`Restore: ${item.title}`} title="Restore" disabled={busy} onClick={() => restore(item)}>
                             <RotateCcw aria-hidden="true" /><span className="notification-action-label">Restore</span>
@@ -310,7 +320,6 @@ export function NotificationCenter() {
       <header className="app-page-header mb-4">
         <div className="notification-title-block">
           <h1 className="notification-heading">Notifications</h1>
-          <p className="notification-summary" aria-hidden="true">{unread === 0 ? 'You are all caught up' : `${unread > 99 ? '99+' : unread} unread`}</p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
           {filter !== 'dismissed' && unread > 0 && (
