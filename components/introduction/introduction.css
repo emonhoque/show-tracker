@@ -178,3 +178,57 @@
 .intro-privacy .privacy-box > * { margin: 0; }
 .intro-finish { display: grid; gap: 0.5rem; }
 .intro-finish > .intro-preference:first-child { margin-top: 0; }
+
+/* ---- V2.1.6: the introduction reads like Settings ----
+   No icon tiles or inner boxes: each point is a plain line of text with a hairline between them, and the privacy choices
+   are sections divided by hairlines instead of bordered boxes. Every step keeps its text, controls and order. */
+.intro-points { gap: 0; }
+.intro-points li { grid-template-columns: minmax(0, 1fr); gap: 0; padding-block: 12px; border-top: 1px solid var(--border); }
+.intro-points li:first-child { border-top: 0; padding-top: 4px; }
+.intro-points li > span:last-child { padding-top: 0; }
+.intro-point-icon { display: none; }
+.intro-privacy .privacy-box { padding: 0; border: 0; border-radius: 0; }
+.intro-privacy .privacy-box + .privacy-box { padding-top: 0.75rem; border-top: 1px solid var(--border); }
+
+/* Welcome: the four tabs named once, as one strip like the real navigation bar. No tiles, no boxes: bare icons over their names,
+   with a hairline above and below. Home is marked the way the bar marks the current tab. */
+.intro-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0; padding: 12px 0; list-style: none; border-block: 1px solid var(--border); }
+.intro-tabs li { display: grid; justify-items: center; gap: 4px; color: var(--muted-foreground); font-size: 0.75rem; font-weight: 600; }
+.intro-tabs li[data-current] { color: var(--primary); }
+.intro-tabs svg { width: 22px; height: 22px; }
+.intro-point-title { color: var(--foreground); font-weight: 800; }
+.intro-point-title::after { content: ' '; }
+
+/* Shows step: the three answers drawn once, Going selected, like the show page's own buttons. A picture only. */
+.intro-choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.intro-choices span { padding: 10px 0; text-align: center; border: 1px solid var(--border); border-radius: var(--radius-control, 8px); color: var(--muted-foreground); font-size: 0.875rem; font-weight: 600; }
+.intro-choices span[data-on] { color: var(--foreground); border-color: var(--primary); background: color-mix(in oklab, var(--primary) 14%, transparent); }
+
+/* Music step: one week as the calendar shows it, one day marked Going (filled) and one Maybe (outlined). A picture only. */
+.intro-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; padding-block: 8px; border-block: 1px solid var(--border); }
+.intro-week > span { display: grid; justify-items: center; gap: 2px; padding-block: 6px; border-radius: 999px; font-size: 0.9375rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.intro-week small { color: var(--muted-foreground); font-size: 0.6875rem; font-weight: 600; }
+.intro-week > span[data-mark='going'] { background: var(--primary-fill, var(--primary)); color: var(--primary-foreground, #fff); }
+.intro-week > span[data-mark='going'] small { color: inherit; }
+.intro-week > span[data-mark='maybe'] { border: 2px solid var(--primary); }
+
+/* Concert Day step: the same strip with the fifth tab that appears on the day of a show. */
+.intro-tabs[data-count='5'] { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+/* ...drawn as the real bar draws it: the entry is a solid accent circle raised above the bar, ringed in the bar's own colour. */
+.intro-tabs[data-count='5'] { padding-top: 26px; }
+.intro-tabs[data-count='5'] li[data-current] { font-weight: 800; }
+.intro-tabs-circle {
+  display: grid; place-items: center; box-sizing: border-box; width: 48px; height: 48px; margin-top: -22px; padding: 12px; border-radius: 999px;
+  background: var(--primary-fill, var(--primary)); color: var(--primary-foreground, #fff);
+  box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--primary), 0 0 0 6px var(--card);
+}
+.intro-tabs-circle svg { width: 100%; height: 100%; }
+
+/* Collection step: the three headline figures of a profile, as the member page shows them (number over label). A picture only. */
+.intro-figures { display: flex; gap: 32px; margin: 0; padding-block: 12px; border-block: 1px solid var(--border); }
+.intro-figures > div { display: flex; flex-direction: column-reverse; }
+.intro-figures dd { margin: 0; font-size: 2rem; font-weight: 850; line-height: 1; font-variant-numeric: tabular-nums; }
+.intro-figures dt { color: var(--muted-foreground); font-size: 0.8125rem; font-weight: 600; }
+
+/* Finish step: the app's own mark over its name, the way it sits on a Home Screen. A picture only. */
+.intro-app { display: grid; justify-items: center; gap: 6px; padding-block: 12px; border-block: 1px solid var(--border); font-size: 0.8125rem; font-weight: 600; color: var(--muted-foreground); }
