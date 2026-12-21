@@ -9,17 +9,25 @@ All notable changes to Show Tracker will be documented in this file.
 A visual refinement release. No migration, no new feature and nothing removed: every preference, control, statistic and section is where it was.
 
 ### Changed
-- **Settings** — Each category is a page, not a card inside one. The list on a phone describes what is saved now (your username, your theme and appearance, how many notification categories are on, whether spending is hidden, whether offline saving is on). Username and Bio are rows you tap to edit, with no separate Edit buttons; Edit profile and View profile look alike; Sign out sits apart from the preferences; descriptions that only repeated their button are gone. The outdated "Coming soon" notice and "Soon" marks on Notifications are removed.
-- **Artist, venue, member, tour and My Shows headers** — Each is composed for what it is: a ringed artist photograph, an address-first venue, a member portrait with the bio as a pull quote, a larger tour poster. Figures sit in aligned columns. Badges shows how far through the catalogue you are as a bar beside the count.
-- **Recap Highlights** — Read as a short report: your most seen artist and top venue lead with their artwork, the first and latest show are separate, dated entries, and the remaining facts are a plain list. A zero is shown as "None" with an honest note. The hero, year selector, tabs, actions and every other section are unchanged.
-- **Home** — "Good evening" over your first name, and a quieter profile prompt (still optional and dismissible). The shortcuts, next-show card and every section are unchanged.
-- **Loading and empty states** — My Shows, Merch, Badges, Recap and Shows hold the shape of the page while it loads instead of a lone spinner. A profile error says which page it stopped. A filter with no match is plain text.
+- **Home** — A quiet "Welcome back, Name" replaces the greeting. The next show is a flat hero with a plain countdown. Coming up is a dated agenda (month, day, weekday, a poster thumbnail and the time), with the year as a group label only when the list crosses years. Your activity is four equal figures (Shows attended, Sets seen, Unique artists, Badges earned), with "Including N festival days" under Shows attended and the counting explanations behind an info button. Recent badges are a showcase and New music a cover grid; on phones both are flat rows.
+- **Shows list** — The Detailed/Compact switch sits on the results-count line. Cards are tighter, with a 170 px poster; dates read "Thu, Dec 31 · 9:00 PM" in the accent colour. Lineup names have no fills: headliners lead, support follows, local support recedes, and back-to-back pairs read as one billing. Going, Maybe and Not going are one full-width segmented control that keeps each choice's colour. Tour and festival rows are calmer. On phones the Calendar action on the show page is an icon.
+- **Settings** — Each category is a page, not a card inside one. The list on a phone describes what is saved now. Username and Bio are rows you tap to edit; Account puts App before the Welcome tour; Privacy, Legal, Appearance, Calendar and Offline read as flat rows with one hairline between groups. The outdated "Coming soon" notice is removed.
+- **Account menu** — Your username under your name, the current theme beside Appearance, the unread count on Notifications and slightly tighter rows. The "My profile" row is gone; your name opens your community profile.
+- **Artist, venue, member, tour and My Shows headers** — Each is composed for what it is. Venues have Copy address beside Open in Maps; artist and venue menus read Share, Edit, then Delete; the member page has a small edit pencil. Figures sit in aligned columns and stack on phones. My Shows links quietly to your community profile. The Shows tab uses a ticket icon.
+- **Recap** — Highlights read as a short report. The hero says "Including N festival days" under the Shows count. The story slides fit short screens and scroll when taller.
+- **Onboarding** — Flat rows with a bold lead and one small static picture per step; the keyboard-shortcut mention is removed.
+- **Merch** — The summary figures use the shared figure group.
+- **Offline page** — A one-line status with the last update, and your saved shows as a compact dated agenda with saved posters. Open full app, every offline state, warning and recovery action, and the read-only behaviour are unchanged.
+- **Loading and empty states** — My Shows, Merch, Badges, Recap and Shows hold the shape of the page while they load. A profile error says which page it stopped.
 
 ### Fixed
 - **The show page scrolled sideways at 320 px** — The ticket line in Your plan now wraps (SH-05).
 
+### Deferred
+- Notification Center overhaul (swipe actions); private production-data test environment; the Went button; one consolidated streaming-profiles entry; the Administration pages in the Settings design language; changing the account email address.
+
 ### Technical
-- No migration. Design record: DEC-710 and DEC-711 in the private project documents.
+- No migration. Concert Day, Festival Mode and Live Mode are intentionally unchanged. Design record: DEC-704, DEC-706, DEC-710, DEC-711 and DEC-714 in the private project documents.
 
 ---
 
@@ -28,17 +36,17 @@ A visual refinement release. No migration, no new feature and nothing removed: e
 A performance release: fewer requests, less script and steadier pages. No migration, no new feature and no change to what anyone can see or do.
 
 ### Changed
-- **Fewer requests on the main pages** � The Companion hub arrives with its list instead of asking for it (its first paint is about 240 ms sooner on a throttled phone connection); My Shows reads its list and its spending summary, festival-wide expenses included, in one request instead of two; Music reads the artist list only when the Artists tab is opened; Merch reads its item data together instead of one part after another; the festival and show Companion reads run their independent parts together; Settings pages that need nothing from the profile no longer wait for it.
-- **Lighter long lists** � Shows, Home, the calendar, groups, costs and artist lists no longer prefetch every link in view (Shows: 27 to 17 prefetch requests and 110 to 55 KB; Home: 25 to 18 and 83 to 55 KB). Upcoming shows draw 24 at a time with a "Show all" button.
-- **Quieter notification checks** � The Notification Center checks every 60 seconds while the page is in use, every 120 seconds when it has been idle, and every 180 seconds after several empty checks. Coming back to the page, touching it or regaining the connection checks at once; push delivery is unchanged.
-- **Quieter offline copy checks** � A timed check of an unchanged offline copy slows to every 30 and then every 60 minutes while no saved show is within 36 hours. A change, a saved answer, reconnecting or a manual refresh still checks at once.
-- **The Recap Community tab loads its charts when first opened** � The Recap page no longer carries about 110 KB of compressed script for a tab that is not showing.
+- **Fewer requests on the main pages** — The Companion hub arrives with its list instead of asking for it (its first paint is about 240 ms sooner on a throttled phone connection); My Shows reads its list and its spending summary, festival-wide expenses included, in one request instead of two; Music reads the artist list only when the Artists tab is opened; Merch reads its item data together instead of one part after another; the festival and show Companion reads run their independent parts together; Settings pages that need nothing from the profile no longer wait for it.
+- **Lighter long lists** — Shows, Home, the calendar, groups, costs and artist lists no longer prefetch every link in view (Shows: 27 to 17 prefetch requests and 110 to 55 KB; Home: 25 to 18 and 83 to 55 KB). Upcoming shows draw 24 at a time with a "Show all" button.
+- **Quieter notification checks** — The Notification Center checks every 60 seconds while the page is in use, every 120 seconds when it has been idle, and every 180 seconds after several empty checks. Coming back to the page, touching it or regaining the connection checks at once; push delivery is unchanged.
+- **Quieter offline copy checks** — A timed check of an unchanged offline copy slows to every 30 and then every 60 minutes while no saved show is within 36 hours. A change, a saved answer, reconnecting or a manual refresh still checks at once.
+- **The Recap Community tab loads its charts when first opened** — The Recap page no longer carries about 110 KB of compressed script for a tab that is not showing.
 - **Recap no longer repeats a badge evaluation** that the badges read has just run for the same member.
 
 ### Fixed
-- **Pages that jumped as they loaded** � My Shows (layout shift 0.52 to 0.07), Merch (0.27 to 0.01) and Settings Account (0.29 to 0) now hold their places: the loading screens fill the first screen, the Coming up figure and the Merch statistics keep their space, and the page footer is below the fold from the first paint.
-- **The upcoming shows list never leaves a show out** � It is read in verified pages with an exact count and answers with an error, not a shorter list, if a page cannot be read.
-- **Windows development loop** � Linting changed files is batched to fit a Windows command line (DR-412).
+- **Pages that jumped as they loaded** — My Shows (layout shift 0.52 to 0.07), Merch (0.27 to 0.01) and Settings Account (0.29 to 0) now hold their places: the loading screens fill the first screen, the Coming up figure and the Merch statistics keep their space, and the page footer is below the fold from the first paint.
+- **The upcoming shows list never leaves a show out** — It is read in verified pages with an exact count and answers with an error, not a shorter list, if a page cannot be read.
+- **Windows development loop** — Linting changed files is batched to fit a Windows command line (DR-412).
 
 ### Technical
 - No migration. Measured in the Demo build at 390 px width with a 4x CPU slowdown, median of five runs; the record is in the private project documents.
