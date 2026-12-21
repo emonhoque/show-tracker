@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { format, parseISO } from 'date-fns'
 import { Disc3, ExternalLink, Info, MoreHorizontal, UserRound } from 'lucide-react'
 import { AdminRecordsLoading } from '@/components/AdminWorkspace'
+import { AdminFilters } from '@/components/admin/AdminFilters'
 import { AppleMusicIcon } from '@/components/AppleMusicIcon'
 import { DirectoryPager } from '@/components/admin/EntitySearchFilter'
 import { ReleaseAppleMusicDialog, readReleaseAppleMusic } from '@/components/releases/ReleaseAppleMusicDialog'
@@ -163,6 +164,7 @@ export function CatalogDirectory({
         </NativeSelect>
       </div>
 
+      <AdminFilters active={(year ? 1 : 0) + (artistId ? 1 : 0) + (type !== 'all' ? 1 : 0) + (issuesOnly ? 1 : 0)}>
       <div className="release-catalog-filters">
         <NativeSelect
           aria-label="Release year"
@@ -213,6 +215,7 @@ export function CatalogDirectory({
           </FilterChip>
         )}
       </ChipGroup>
+      </AdminFilters>
 
       {actionError && <Alert tone="danger">{actionError}</Alert>}
 
@@ -316,9 +319,8 @@ function CatalogReleaseRowItem({
             {date ? ` · ${date}` : ''}
             {row.total_tracks ? ` · ${row.total_tracks} ${row.total_tracks === 1 ? 'track' : 'tracks'}` : ''}
           </span>
-          {(appleHref || row.inconsistencies.length > 0) && (
+          {row.inconsistencies.length > 0 && (
             <span className="release-row-flags">
-              {appleHref && <Badge variant="success">Apple Music linked</Badge>}
               {row.inconsistencies.slice(0, 2).map((id) => (
                 <Badge key={id} variant="outline">{RELEASE_INCONSISTENCY_LABELS[id]}</Badge>
               ))}
@@ -332,14 +334,14 @@ function CatalogReleaseRowItem({
       actions={(
         <>
           {spotifyHref && (
-            <IconButton asChild variant="outline" label={`Open ${row.name} on Spotify`}>
+            <IconButton asChild variant="outline" className="admin-quick" label={`Open ${row.name} on Spotify`}>
               <a href={spotifyHref} target="_blank" rel="noopener noreferrer" title="Open in Spotify">
                 <SpotifyIcon />
               </a>
             </IconButton>
           )}
           {appleHref && (
-            <IconButton asChild variant="outline" label={`Open ${row.name} on Apple Music`}>
+            <IconButton asChild variant="outline" className="admin-quick" label={`Open ${row.name} on Apple Music`}>
               <a href={appleHref} target="_blank" rel="noopener noreferrer" title="Open in Apple Music">
                 <AppleMusicIcon />
               </a>

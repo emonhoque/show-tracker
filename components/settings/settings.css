@@ -575,23 +575,27 @@
 .settings-admin-content .admin-directory { border: 1px solid var(--border); border-radius: var(--radius-card, 14px); padding-inline: 14px; }
 .settings-admin-content .identity-rows:empty { display: none; }
 .settings-admin-content .admin-directory .identity-row { padding-block: 10px; }
-.settings-admin-content .admin-card,
-.settings-admin-content .admin-more-filters,
-.settings-admin-content .admin-pair { border-radius: var(--radius-card, 14px); }
 .settings-admin-content .admin-card-title { font-weight: 800; letter-spacing: var(--tracking-headline); }
 .settings-admin-content .admin-section-title { margin-top: 12px; font-size: 1rem; font-weight: 800; line-height: 1.25; letter-spacing: var(--tracking-headline); }
-.settings-admin-content .admin-stat { border-color: transparent; border-radius: 12px; background: color-mix(in srgb, var(--muted) 45%, var(--card)); }
+.settings-admin-content .admin-stats { gap: 14px 16px; }
+.settings-admin-content .admin-stat { padding: 0; border: 0; border-radius: 0; background: transparent; }
 .settings-admin-content .admin-stat dd { font-size: 1.375rem; }
-.settings-admin-content .figure-group-list { gap: 8px; }
-.settings-admin-content .figure-group-list > div {
-  flex: 1 1 5.5rem;
-  max-width: none;
-  padding: 10px 12px;
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--muted) 45%, var(--card));
-}
+.settings-admin-content .figure-group-list { gap: 12px 20px; }
+.settings-admin-content .figure-group-list > div { flex: 1 1 5rem; max-width: none; padding: 0; background: transparent; }
 .settings-admin-content .figure-group-list dt { font-size: 0.8125rem; }
 .settings-admin-content .figure-group-list dd { font-size: 1.375rem; }
+/* WS-C (DEC-726): sections and panels are plain. A disclosure is a hairline-led section, the group of them one bordered
+   list, a filter panel and a card have no box of their own, and an icon beside a disclosure's title has no tile. */
+.settings-admin-content .disclosure { border: 0; border-top: 1px solid var(--border); border-radius: 0; background: transparent; }
+.settings-admin-content .disclosure-trigger { padding-inline: 0; border-radius: 0; }
+.settings-admin-content .disclosure-panel { padding: 4px 0 14px; border-top: 0; }
+.settings-admin-content .disclosure-icon { background: transparent; width: 20px; height: 20px; color: var(--muted-foreground); }
+.settings-admin-content .admin-cards { border: 1px solid var(--border); border-radius: var(--radius-card, 14px); gap: 0; padding-inline: 14px; }
+.settings-admin-content .admin-cards > li:first-child > .disclosure { border-top: 0; }
+.settings-admin-content .admin-cards .disclosure-trigger { padding-inline: 0; }
+.settings-admin-content .admin-card { padding: 0; border: 0; border-radius: 0; background: transparent; }
+.settings-admin-content .admin-more-filters { padding: 0; border: 0; background: transparent; }
+.settings-admin-content .admin-pair { border-radius: var(--radius-card, 14px); }
 .settings-admin-content > * + * { margin-top: 16px; }
 
 /* V2.1.6: the phone directory is a plain list: the category on the left and what is saved on the right. No icon tiles and

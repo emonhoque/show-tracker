@@ -76,8 +76,9 @@ test('Artist Management: stopping and starting tracking update the row, and bulk
       await view.settle()
     }
     const item = (label) => [...doc.querySelectorAll('[role="menuitem"]')].find((node) => node.textContent.trim() === label)
-    const row = (artistName) => [...doc.querySelectorAll('li, article, div')].reverse().find((node) => node.textContent.includes(artistName) && node.textContent.includes('Tracking'))
-    assert.match(row('Lantern Choir').textContent, /Tracking on/)
+    // Only an exception is a label (DEC-726): a tracked artist says nothing; an artist that could be tracked and is not says "Tracking off".
+    assert.doesNotMatch(view.text(), /Lantern Choir(?:(?!Quiet Harbour).)*Tracking/)
+    assert.match(view.text(), /Quiet Harbour.*Tracking off/)
 
     await menu('Lantern Choir')
     await press(view, item('Stop tracking'), 'click')
@@ -88,7 +89,7 @@ test('Artist Management: stopping and starting tracking update the row, and bulk
     await menu('Quiet Harbour')
     await press(view, item('Start tracking'), 'click')
     assert.deepEqual(calls.at(-1), ['start', 'sp2'])
-    assert.match(view.text(), /Quiet Harbour.*Tracking on/)
+    assert.doesNotMatch(view.text(), /Quiet Harbour.*Tracking off/)
 
     // Bulk matching reads the directory again, so a change made elsewhere since the page loaded is what the matcher shows.
     directory = { artists: [artist('a1', 'Lantern Choir'), artist('a3', 'Brand New Act')], counts: true }

@@ -57,6 +57,7 @@ async function menuItem(view, rowName, label) {
 }
 const choose = async (view, item) => { assert.ok(item, 'the menu item exists'); await act(async () => { item.dispatchEvent(new view.window.MouseEvent('click', { bubbles: true, cancelable: true })) }); await view.settle() }
 const dialogButton = (view, label) => [...view.window.document.querySelectorAll('[role="dialog"] button')].find((button) => button.textContent.trim() === label)
+const openFilters = async (view) => { const toggle = [...view.container.querySelectorAll('button')].find((button) => button.textContent.trim().startsWith('Filters')); assert.ok(toggle, 'the Filters button exists'); await act(async () => { toggle.dispatchEvent(new view.window.MouseEvent('click', { bubbles: true, cancelable: true })) }); await view.settle() }
 const chip = (view, label) => [...view.container.querySelectorAll('button')].find((button) => button.textContent.replace(/\d+$/, '').trim() === label)
 const press = async (view, element) => { assert.ok(element, 'the button exists'); await act(async () => { element.dispatchEvent(new view.window.MouseEvent('click', { bubbles: true, cancelable: true })) }); await view.settle() }
 
@@ -71,6 +72,7 @@ test('Release Management: the catalog tab opens by default, is read with the pag
     assert.deepEqual(asked[0], { type: 'all', sort: 'newest', issues: 'all', offset: '0', limit: '25' })
     assert.ok(!view.has('[role="alert"]'))
 
+    await openFilters(view)
     await press(view, chip(view, 'Album'))
     assert.equal(asked.at(-1).type, 'album')
     await setValue(view, control(view, 'Release year'), '2026')
@@ -101,6 +103,7 @@ test('Release Management: the catalog starts from the filters in the address, an
     assert.deepEqual(asked[0], { type: 'single', sort: 'newest', issues: 'only', offset: '0', limit: '25', search: 'night', year: '2027', artist_id: ARTIST_ID })
     let release
     gate = new Promise((resolve) => { release = resolve })
+    await openFilters(view)
     await press(view, chip(view, 'Metadata notes'))
     assert.match(view.text(), /Night Songs/, 'the earlier list stays on screen while the new answer is awaited')
     assert.ok(!view.container.querySelector('[role="status"] .sr-only'), 'no loading placeholder replaces it')

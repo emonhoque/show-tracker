@@ -255,7 +255,7 @@ function VenueRow({ venue, onEdit, onAliases, onMerge, onDelete }: {
       )}
       actions={(
         <>
-          <Button variant="outline" onClick={onEdit}><Pencil aria-hidden="true" />Edit</Button>
+          <Button variant="outline" className="admin-quick" onClick={onEdit}><Pencil aria-hidden="true" />Edit</Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <IconButton type="button" label={`More actions for ${venue.name}, ${venue.city}`} variant="outline"><MoreHorizontal aria-hidden="true" /></IconButton>

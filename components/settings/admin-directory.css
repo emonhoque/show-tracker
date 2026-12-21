@@ -25,3 +25,42 @@
     border-inline-start: 1px solid var(--border);
   }
 }
+
+/* WS-C (DEC-726): the Administration lists in the Settings language. Theme tokens only.
+   - A placeholder tile (no artwork to show) is left out; real artwork stays.
+   - On a narrow panel the quick actions fold into the always-visible overflow menu, which holds every one of them,
+     so a row keeps one trailing control and never doubles in height; beside 40rem they show again.
+   - Lists are capped so the actions stay near their text on a wide screen. */
+.settings-admin-content .identity-thumb[data-placeholder]:not([data-kind='member']) { display: none; }
+@container settings-admin (max-width: 40rem) {
+  .settings-admin-content .admin-quick { display: none; }
+  .admin-directory .identity-row { flex-wrap: nowrap; align-items: center; }
+  .admin-directory .identity-row-actions { flex: none; padding-inline-start: 0; }
+}
+@container settings-admin (min-width: 40.0625rem) {
+  .settings-admin-content .admin-menu-only { display: none; }
+}
+.settings-admin-content .admin-directory,
+.settings-admin-content .admin-directory-page > .admin-directory-bar,
+.settings-admin-content .admin-directory-controls { max-width: 56rem; }
+
+/* One Filters control (AdminFilters): the button, then its panel. */
+.admin-filters { display: grid; gap: 10px; justify-items: start; min-width: 0; }
+.admin-filters-panel { display: grid; gap: 12px; width: 100%; min-width: 0; }
+.admin-filters-panel[hidden] { display: none; }
+.admin-filters-count {
+  display: inline-grid; place-items: center; min-width: 1.25rem; height: 1.25rem; padding-inline: 5px; margin-inline-start: 2px;
+  border-radius: 999px; background: var(--foreground); color: var(--background); font-size: 0.75rem; font-weight: 700; font-variant-numeric: tabular-nums;
+}
+
+/* WS-C: the rest of the pages in the Settings language. A section title is the Settings section title; the attention list is
+   one bordered group of hairline rows; the importer's two cards become hairline-led sections; a page's create action sits
+   at the end of the first row. */
+.settings-admin-content .discord-section-title,
+.settings-admin-content .import-section-title { font-size: 1rem; font-weight: 800; line-height: 1.25; letter-spacing: var(--tracking-headline); }
+.settings-admin-content .integrations-attention { gap: 0; border: 1px solid var(--border); border-radius: var(--radius-card, 14px); }
+.settings-admin-content .integrations-attention li { padding: 12px 14px; border: 0; border-radius: 0; background: transparent; }
+.settings-admin-content .integrations-attention li + li { border-top: 1px solid var(--border); }
+.settings-admin-content .import-start,
+.settings-admin-content .import-format { padding: 16px 0 0; border: 0; border-top: 1px solid var(--border); border-radius: 0; background: transparent; }
+.settings-admin-content .badge-catalog-head { justify-content: flex-end; }

@@ -222,7 +222,7 @@ test('Registration & Members streams only the active tab’s server data and rep
         : { data: { members: args.p_offset === 0 ? Array(25).fill(member) : [member], has_more: args.p_offset === 0 }, error: null }
     }
     const overview = await render()
-    assert.match(overview, /Current mode · Invite only/)
+    assert.match(overview, /Registration mode Invite only/)
     assert.match(overview, /Members 26/)
     assert.doesNotMatch(overview, /Fixture Account/)
     assert.deepEqual(calls.filter(([name]) => name === 'list_registration_members'), [['list_registration_members', 0], ['list_registration_members', 25]])

@@ -7,6 +7,7 @@ import { AdminRecordsLoading, AdminWorkspaceLayout } from '@/components/AdminWor
 import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button, IconButton } from '@/components/ui/button'
+import { AdminFilters } from '@/components/admin/AdminFilters'
 import { ChipGroup, FilterChip } from '@/components/ui/chip'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -178,7 +179,6 @@ function BadgeWorkspace() {
   return (
     <div className="badge-catalog">
       <div className="badge-catalog-head">
-        <p className="badge-catalog-intro">Hidden from members until they earn them.</p>
         <Button ref={createButton} type="button" onClick={() => setCreating(true)}><Plus aria-hidden="true" />Create badge</Button>
       </div>
       <div className="badge-catalog-controls">
@@ -188,6 +188,7 @@ function BadgeWorkspace() {
             .map((value) => <option key={value} value={value}>{SORT_LABELS[value]}</option>)}
         </NativeSelect>
       </div>
+      <AdminFilters active={scopes.size + statuses.size}>
       <div className="admin-filter-toolbar">
         <ChipGroup label="Filter by unlock type">
           {(['lifetime', 'year'] as const).map((value) => (
@@ -200,6 +201,7 @@ function BadgeWorkspace() {
           ))}
         </ChipGroup>
       </div>
+      </AdminFilters>
       {!loading && !loadFailed && definitions.length > 0 && (
         <p className="badge-catalog-count" role="status">
           {records.length === definitions.length ? plural(definitions.length, 'badge') : `${records.length} of ${plural(definitions.length, 'badge')}`}
@@ -300,7 +302,7 @@ function BadgeRow({ definition, busy, onEdit, onArchive, onDelete, onRevoke, onR
         <>
           <span className="badge-row-description">{definition.description}</span>
           <span className="badge-row-flags">
-            <Badge variant={definition.scope === 'year' ? 'info' : 'neutral'}>{SCOPE_LABELS[definition.scope]}</Badge>
+            {definition.scope === 'year' && <Badge variant="info">{SCOPE_LABELS[definition.scope]}</Badge>}
             {status === 'archived' && <Badge variant="warning">Archived</Badge>}
             {status === 'revoked' && <Badge variant="danger"><Ban aria-hidden="true" />Revoked</Badge>}
             {definition.locked && (
@@ -319,7 +321,7 @@ function BadgeRow({ definition, busy, onEdit, onArchive, onDelete, onRevoke, onR
       )}
       actions={(
         <>
-          <Button type="button" variant="outline" onClick={onEdit} aria-label={`Edit ${definition.name}`}><Pencil aria-hidden="true" />Edit</Button>
+          <Button type="button" variant="outline" className="admin-quick" onClick={onEdit} aria-label={`Edit ${definition.name}`}><Pencil aria-hidden="true" />Edit</Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <IconButton type="button" variant="outline" label={`More actions for ${definition.name}`} loading={busy}
@@ -328,6 +330,7 @@ function BadgeRow({ definition, busy, onEdit, onArchive, onDelete, onRevoke, onR
               </IconButton>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
+              <DropdownMenuItem onSelect={onEdit}><Pencil aria-hidden="true" />Edit badge</DropdownMenuItem>
               {status === 'active' && <DropdownMenuItem onSelect={onArchive}><Archive aria-hidden="true" />Archive (stop new unlocks)</DropdownMenuItem>}
               {status === 'archived' && <DropdownMenuItem onSelect={onArchive}><ArchiveRestore aria-hidden="true" />Restore (allow unlocks again)</DropdownMenuItem>}
               {/* Reactivate is not Restore: it ends a revocation and lets members earn the badge afresh. */}

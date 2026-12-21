@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { ExternalLink, GitMerge, MoreHorizontal, Music, Pencil, Play, RefreshCw, Square, UserRound } from 'lucide-react'
 import { AddArtistModal } from '@/components/AddArtistModal'
 import { AdminRecordsLoading, AdminWorkspaceLayout } from '@/components/AdminWorkspace'
+import { AdminFilters } from '@/components/admin/AdminFilters'
 import { AppleMusicIcon } from '@/components/AppleMusicIcon'
 import { AppleMusicMatcher } from '@/components/artists/AppleMusicMatcher'
 import { ArtistAppleMusicDialog } from '@/components/ArtistAppleMusicDialog'
@@ -195,11 +196,13 @@ function Directory() {
           {DIRECTORY_SORTS.map((value) => <option key={value} value={value}>{DIRECTORY_SORT_LABELS[value]}</option>)}
         </NativeSelect>
       </div>
-      <ChipGroup label="Filter artists">
-        {DIRECTORY_FILTERS.map((filter) => (
-          <FilterChip key={filter} selected={filters.has(filter)} onClick={() => toggleFilter(filter)}>{DIRECTORY_FILTER_LABELS[filter]}</FilterChip>
-        ))}
-      </ChipGroup>
+      <AdminFilters active={filters.size}>
+        <ChipGroup label="Filter artists">
+          {DIRECTORY_FILTERS.map((filter) => (
+            <FilterChip key={filter} selected={filters.has(filter)} onClick={() => toggleFilter(filter)}>{DIRECTORY_FILTER_LABELS[filter]}</FilterChip>
+          ))}
+        </ChipGroup>
+      </AdminFilters>
       <div className="artist-directory-bar">
         <p className="artist-directory-count" role="status">
           {shown.length === artists.length ? `${artists.length} ${artists.length === 1 ? 'artist' : 'artists'}` : `${shown.length} of ${artists.length} artists`}
@@ -306,9 +309,9 @@ function ArtistRow({ artist, others, busy, onLink, onApple, onSoundCloud, onEdit
           {artist.disambiguation && <span>{artist.disambiguation} · </span>}
           <span className="artist-row-figures">{countText(artist.show_count, 'show')} · {countText(artist.release_count, 'release')}</span>
           <span className="artist-row-flags">
-            <Badge variant={linked ? 'success' : 'outline'}>{linked ? 'Linked to Spotify' : 'No Spotify'}</Badge>
-            <Badge variant={appleLinked ? 'success' : 'outline'}>{appleLinked ? 'Linked to Apple Music' : 'No Apple Music'}</Badge>
-            <Badge variant={tracking ? 'info' : 'outline'}>{tracking ? 'Tracking on' : 'Tracking off'}</Badge>
+            {!linked && <Badge variant="outline">No Spotify</Badge>}
+            {!appleLinked && <Badge variant="outline">No Apple Music</Badge>}
+            {linked && !tracking && <Badge variant="outline">Tracking off</Badge>}
             {!artist.image_url && <Badge variant="outline">No artwork</Badge>}
             {others.length > 0 && <Badge variant="warning">Possible duplicate</Badge>}
           </span>
@@ -325,10 +328,10 @@ function ArtistRow({ artist, others, busy, onLink, onApple, onSoundCloud, onEdit
       )}
       actions={(
         <>
-          <Button variant="outline" onClick={onLink} disabled={busy}>
+          <Button variant="outline" className="admin-quick" onClick={onLink} disabled={busy}>
             <SpotifyIcon />{linked ? 'Spotify' : 'Find on Spotify'}
           </Button>
-          <Button variant="outline" onClick={onApple} disabled={busy}>
+          <Button variant="outline" className="admin-quick" onClick={onApple} disabled={busy}>
             <AppleMusicIcon />{appleLinked ? 'Apple Music' : 'Find on Apple Music'}
           </Button>
           <DropdownMenu>
@@ -340,14 +343,14 @@ function ArtistRow({ artist, others, busy, onLink, onApple, onSoundCloud, onEdit
             <DropdownMenuContent align="end">
               <DropdownMenuItem asChild><Link href={profile}><UserRound aria-hidden="true" />Open profile and review shows</Link></DropdownMenuItem>
               <DropdownMenuItem onSelect={onEdit}><Pencil aria-hidden="true" />Edit artist</DropdownMenuItem>
-              {linked && <DropdownMenuItem onSelect={onLink}><RefreshCw aria-hidden="true" />Refresh from Spotify</DropdownMenuItem>}
+              <DropdownMenuItem onSelect={onLink}>{linked ? <><RefreshCw aria-hidden="true" />Refresh from Spotify</> : <><SpotifyIcon />Find on Spotify</>}</DropdownMenuItem>
               {linked && artist.spotify_url && (
                 <DropdownMenuItem asChild><a href={artist.spotify_url} target="_blank" rel="noopener noreferrer"><ExternalLink aria-hidden="true" />Open in Spotify</a></DropdownMenuItem>
               )}
               {appleLinked && isAppleMusicArtistUrl(artist.apple_music_url) && (
                 <DropdownMenuItem asChild><a href={artist.apple_music_url} target="_blank" rel="noopener noreferrer"><ExternalLink aria-hidden="true" />Open in Apple Music</a></DropdownMenuItem>
               )}
-              {appleLinked && <DropdownMenuItem onSelect={onApple}><AppleMusicIcon />Change or remove Apple Music link</DropdownMenuItem>}
+              <DropdownMenuItem onSelect={onApple}><AppleMusicIcon />{appleLinked ? 'Change or remove Apple Music link' : 'Find on Apple Music'}</DropdownMenuItem>
               {isSoundCloudProfileUrl(artist.soundcloud_url) && (
                 <DropdownMenuItem asChild><a href={artist.soundcloud_url} target="_blank" rel="noopener noreferrer"><ExternalLink aria-hidden="true" />Open in SoundCloud</a></DropdownMenuItem>
               )}

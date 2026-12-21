@@ -167,7 +167,6 @@ function BinRow({ show, selected, busy, onToggle, onRestore, onPurge }: {
         <>
           <span className="admin-row-line">
             {formatBostonDate(show.date_time)} · {show.venue}, {show.city}
-            {show.upcoming && <Badge variant="info" className="ml-1.5">Upcoming</Badge>}
           </span>
           {show.lineup.length > 0 && <span className="admin-row-line admin-row-lineup">{show.lineup.join(' · ')}</span>}
           <span className="admin-row-line">

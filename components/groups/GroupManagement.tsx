@@ -2,12 +2,14 @@
 
 import { useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { Layers, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Layers, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react'
 import { AdminRecordsLoading, AdminWorkspaceLayout } from '@/components/AdminWorkspace'
+import { AdminFilters } from '@/components/admin/AdminFilters'
 import { SeriesDialog } from '@/components/SeriesDialog'
 import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
+import { Button, IconButton } from '@/components/ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { ChipGroup, FilterChip } from '@/components/ui/chip'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { CheckboxField } from '@/components/ui/form'
@@ -97,6 +99,7 @@ function Directory() {
           {GROUP_SORTS.map((value) => <option key={value} value={value}>{GROUP_SORT_LABELS[value]}</option>)}
         </NativeSelect>
       </div>
+      <AdminFilters active={types.size + sizes.size}>
       <div className="admin-filter-toolbar">
         <ChipGroup label="Filter groups by type">
           {GROUP_TYPE_FILTERS.map((type) => (
@@ -109,6 +112,7 @@ function Directory() {
           ))}
         </ChipGroup>
       </div>
+      </AdminFilters>
       <p className="group-directory-count" role="status">
         {shown.length === groups.length ? `${groups.length} ${groups.length === 1 ? 'group' : 'groups'}` : `${shown.length} of ${groups.length} groups`}
       </p>
@@ -186,20 +190,27 @@ function GroupRow({ group, checked, onToggle, onEdit, onRemove }: {
       title={<Link href={seriesPath({ id: group.id, slug: group.slug })} className="hover:underline">{group.name}</Link>}
       meta={(
         <>
-          <span className="group-row-meta">{showCountText(group.show_count)} · {dateText(group)}</span>
+          <span className="group-row-meta">{group.type ? GROUP_TYPE_LABELS[group.type] : 'No type'} · {showCountText(group.show_count)} · {dateText(group)}</span>
           <span className="group-row-meta">{group.cities.length > 0 ? group.cities.join(', ') : 'No cities'}</span>
           <span className="group-row-flags">
-            <Badge variant="outline">{group.type ? GROUP_TYPE_LABELS[group.type] : 'No type'}</Badge>
             {group.show_count === 1 && <Badge variant="warning">Single show</Badge>}
             {group.show_count === 0 && <Badge variant="warning">Empty</Badge>}
-            {group.cities.length > 1 && <Badge variant="info">{group.cities.length} cities</Badge>}
           </span>
         </>
       )}
       actions={(
         <>
-          <Button variant="outline" onClick={onEdit} aria-label={`Edit ${group.name}`}><Pencil aria-hidden="true" />Edit</Button>
-          <Button variant="outline" onClick={onRemove} aria-label={`Remove ${group.name}`}><Trash2 aria-hidden="true" />Remove</Button>
+          <Button variant="outline" className="admin-quick" onClick={onEdit} aria-label={`Edit ${group.name}`}><Pencil aria-hidden="true" />Edit</Button>
+          <Button variant="outline" className="admin-quick" onClick={onRemove} aria-label={`Remove ${group.name}`}><Trash2 aria-hidden="true" />Remove</Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <IconButton type="button" label={`More actions for ${group.name}`} variant="outline" className="admin-menu-only"><MoreHorizontal aria-hidden="true" /></IconButton>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onSelect={onEdit}><Pencil aria-hidden="true" />Edit group</DropdownMenuItem>
+              <DropdownMenuItem variant="destructive" onSelect={onRemove}><Trash2 aria-hidden="true" />Remove group…</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </>
       )}
     />

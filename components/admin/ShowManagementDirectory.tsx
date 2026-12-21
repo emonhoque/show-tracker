@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { CalendarDays, ExternalLink, FileUp, Layers, MapPin, MoreHorizontal, Pencil, Plus, Trash2, UserRound, X } from 'lucide-react'
 import { AddShowModal } from '@/components/AddShowModal'
 import { AdminRecordsLoading, AdminWorkspaceLayout } from '@/components/AdminWorkspace'
+import { AdminFilters } from '@/components/admin/AdminFilters'
 import { DirectoryPager, EntitySearchFilter, type EntityOption } from '@/components/admin/EntitySearchFilter'
 import { RecycleShowsDialog } from '@/components/admin/RecycleShowsDialog'
 import { RecyclingBin } from '@/components/admin/RecyclingBin'
@@ -213,6 +214,7 @@ function Directory() {
           {SHOW_SORTS.map((value) => <option key={value} value={value}>{SHOW_SORT_LABELS[value]}</option>)}
         </NativeSelect>
       </div>
+      <AdminFilters active={(filters.when !== 'all' ? 1 : 0) + (filters.year ? 1 : 0) + (filters.flag ? 1 : 0) + (filters.venue ? 1 : 0) + (filters.artist ? 1 : 0) + (filters.group ? 1 : 0)}>
       <div className="admin-show-filters">
         <SegmentedControl className="shrink-0" label="When" value={filters.when} onValueChange={(when) => change({ when })}
           options={SHOW_WHEN.map((value) => ({ value, label: SHOW_WHEN_LABELS[value] }))} />
@@ -254,6 +256,7 @@ function Directory() {
           ))}
         </ChipGroup>
       )}
+      </AdminFilters>
 
       <div ref={listTop} className="admin-directory-bar">
         <p className="admin-directory-count" role="status">
@@ -349,8 +352,8 @@ function ShowRow({ show, selected, onToggle, onEdit, onDelete, onFilter }: {
         <>
           <span className="admin-row-line">
             {formatUserTime(show.date_time, show.time_local)} · {show.venue}, {show.city}
-            {show.upcoming && <Badge variant="info" className="ml-1.5">Upcoming</Badge>}
           </span>
+          {show.group && <span className="admin-row-line">{show.group.name}</span>}
           {show.lineup_count > 0 && (
             <span className="admin-row-line admin-row-lineup">
               {headliners.map((entry, index) => <span key={`h${index}`} className="admin-lineup-head">{index > 0 && ' · '}{entry.name}</span>)}
@@ -359,14 +362,13 @@ function ShowRow({ show, selected, onToggle, onEdit, onDelete, onFilter }: {
             </span>
           )}
           <span className="admin-row-flags">
-            {show.group && <Badge variant="outline" className="h-auto max-w-full min-w-0 whitespace-normal [overflow-wrap:anywhere]"><Layers aria-hidden="true" />{show.group.name}</Badge>}
             {gaps.map((gap) => <Badge key={gap} variant="warning">{SHOW_FLAG_LABELS[gap]}</Badge>)}
           </span>
         </>
       )}
       actions={(
         <>
-          <Button variant="outline" onClick={onEdit}><Pencil aria-hidden="true" />Edit</Button>
+          <Button variant="outline" className="admin-quick" onClick={onEdit}><Pencil aria-hidden="true" />Edit</Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <IconButton type="button" label={`More actions for ${show.title}`} variant="outline"><MoreHorizontal aria-hidden="true" /></IconButton>
