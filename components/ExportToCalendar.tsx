@@ -62,9 +62,9 @@ export function ExportToCalendar({ show }: ExportToCalendarProps) {
   return (
     <Dialog open={isOpen} onOpenChange={(next) => { if (!isExporting) setIsOpen(next) }}>
       <DialogTrigger asChild>
-        <ActionButton type="button">
+        <ActionButton type="button" data-calendar-trigger>
           <Calendar aria-hidden="true" />
-          Calendar
+          <span className="calendar-trigger-label">Calendar</span>
         </ActionButton>
       </DialogTrigger>
       <DialogContent size="form" busy={isExporting}>

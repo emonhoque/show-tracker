@@ -9,7 +9,7 @@ import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { PageTitleBar } from '@/components/ui/page-title-bar'
 import { Tabs, TabsContent } from '@/components/ui/tabs'
-import { ShowsToolbar } from '@/components/ShowsToolbar'
+import { ShowsToolbar, ShowDensityControl } from '@/components/ShowsToolbar'
 import { ShowCard } from '@/components/ShowCard'
 import { SeriesCard } from '@/components/SeriesCard'
 import { ShowCardSkeleton } from '@/components/ShowCardSkeleton'
@@ -174,8 +174,6 @@ export default function ShowsPage() {
           onFiltersOpenChange={filters.setFiltersOpen}
           filtersActive={filtersActive}
           hasGroupFilters={hasGroupFilters}
-          isCompact={isCompact}
-          onCompactChange={changeDensity}
           grouped={grouped}
           onGroupedChange={changeGrouped}
           selectedStatusFilters={filters.selectedStatusFilters}
@@ -198,6 +196,11 @@ export default function ShowsPage() {
           </TabsContent>
         ) : (
         <TabsContent value={activeTab}>
+          {/* The switch is on screen from the first render (with the count beside it once the list is in), so nothing shifts when the list loads. */}
+          <div className="show-result-row">
+            {!listLoading && loadError !== 'initial' ? <p role="status" className="show-result">{countText}</p> : <span />}
+            <ShowDensityControl isCompact={isCompact} onCompactChange={changeDensity} />
+          </div>
           {listLoading ? (
             <div className="show-list mt-4" aria-label="Loading shows">
               {[0, 1, 2].map(index => <ShowCardSkeleton key={index} compact={isCompact} />)}
@@ -211,7 +214,6 @@ export default function ShowsPage() {
           ) : null}
           {!listLoading && loadError !== 'initial' && (
             <>
-              <p role="status" className="show-result">{countText}</p>
               {viewingPast && grouped && pastSeriesTruncated && (
                 <p className="show-result">Some groups have too many past shows to display together, so past shows are listed one by one.</p>
               )}

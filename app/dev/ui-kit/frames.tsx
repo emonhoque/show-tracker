@@ -106,7 +106,6 @@ function ShowsToolbarFrame() {
   const [ticket, setTicket] = useState<TicketFilter>('all')
   const [sort, setSort] = useState<ShowSort>('soonest')
   const [open, setOpen] = useState(false)
-  const [compact, setCompact] = useState(false)
   const [grouped, setGrouped] = useState(true)
   const [status, setStatus] = useState(new Set(['all']))
   const [people, setPeople] = useState<Set<string>>(new Set())
@@ -143,8 +142,6 @@ function ShowsToolbarFrame() {
           onFiltersOpenChange={setOpen}
           filtersActive={rsvp !== 'all' || (tab === 'upcoming' && (ticket !== 'all' || hasGroup))}
           hasGroupFilters={hasGroup}
-          isCompact={compact}
-          onCompactChange={setCompact}
           grouped={grouped}
           onGroupedChange={setGrouped}
           selectedStatusFilters={status}
