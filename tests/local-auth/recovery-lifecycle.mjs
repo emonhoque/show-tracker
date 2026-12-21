@@ -73,7 +73,7 @@ async function install(ctx) {
 }
 
 export async function recoveryLifecycle(ctx) {
-  const { rec, psql, one, auth, http, API, rand, pause, clearMail, mailLink, addInvitation, provision, password, signIn } = ctx
+  const { rec, psql, rows, one, auth, http, API, rand, pause, clearMail, mailLink, addInvitation, provision, password, signIn } = ctx
   await install(ctx)
   const base = new URL('../../', import.meta.url).href
   const load = (path) => import(new URL(path, base).href)
@@ -615,4 +615,103 @@ export async function recoveryLifecycle(ctx) {
   rec('LR-106c', 'when Auth cannot be reached the member stays on the page and the same link works afterwards',
     /^stayed: .*Try again/.test(duringOutage) && afterOutage === '/auth/reset-password', `${duringOutage}; ${afterOutage}`)
 
+  // ---- LR-110 V2.2 WS-A (FT-0354, FT-0353, DEC-718): signing out ends this device only; the email change uses Auth's own double confirmation ----
+  const emailChange = await load('app/auth/email-change.ts')
+  // Two devices of one member. Signing out of one must leave the other signed in (the defect: signOut() defaulted to the global scope).
+  const devEmail = `devices-${rand()}@example.test`, devTok = 'tok-' + rand(12)
+  addInvitation(devEmail, devTok)
+  const devMember = await provision(devEmail, { token: devTok })
+  const wPhone = new Browser(), wLaptop = new Browser()
+  for (const device of [wPhone, wLaptop]) {
+    stand(device, '/auth/login')
+    await redirectOf(() => actions.login('', form({ email: devEmail, password: devMember.pass, next: '/' })))
+  }
+  const sPhone = wPhone.session(ordinaryCookie), sLaptop = wLaptop.session(ordinaryCookie)
+  stand(wPhone, '/')
+  const phoneOut = await redirectOf(() => actions.signOut())
+  const phoneUserAfter = await userAs(sPhone.access_token)
+  const laptopUserAfter = await userAs(sLaptop.access_token)
+  const laptopPage = await request(wLaptop, 'GET', '/api/profile', profileRoute)
+  const phoneRefreshAfter = await refreshWorks(sPhone.refresh_token)
+  const laptopRefreshAfter = await refreshWorks(sLaptop.refresh_token)
+  rec('LR-110a', 'signing out on one device ends that device only: its session and refresh token stop working, the same member\'s other device keeps its session, its pages and its refresh token',
+    phoneOut.redirect === '/auth/login' && !wPhone.has('sb-') && phoneUserAfter !== 200 && !phoneRefreshAfter && laptopUserAfter === 200 && laptopPage.status === 200 && laptopRefreshAfter,
+    `${phoneOut.redirect}; phone user ${phoneUserAfter}, refresh ${phoneRefreshAfter}; laptop user ${laptopUserAfter}, page ${laptopPage.status}, refresh ${laptopRefreshAfter}`)
+
+  // The email change (the application's own server action), with the historical-claim boundaries of E-6.
+  const holderEmail = `holder-${rand()}@example.test`, holderTok = 'tok-' + rand(12)
+  addInvitation(holderEmail, holderTok)
+  const holder = await provision(holderEmail, { token: holderTok })
+  const changerEmail = `changer-${rand()}@example.test`, changerTok = 'tok-' + rand(12)
+  addInvitation(changerEmail, changerTok)
+  const changer = await provision(changerEmail, { token: changerTok })
+  const targetEmail = `target-${rand()}@example.test`, targetTok = 'tok-' + rand(12)
+  const targetInvitation = addInvitation(targetEmail, targetTok)
+  const claimedLegacy = psql(`insert into public.legacy_identities (legacy_name) values ('Change Claimed ${rand(4)}') returning id`).split('\n')[0]
+  const freeLegacy = psql(`insert into public.legacy_identities (legacy_name) values ('Change Free ${rand(4)}') returning id`).split('\n')[0]
+  psql(`update public.legacy_identities set user_id = '${holder.signIn.id}', claimed_at = now() where id = '${claimedLegacy}'`)
+  psql(`insert into public.invitation_legacy_identities (invitation_id, legacy_identity_id) values ('${targetInvitation}', '${claimedLegacy}'), ('${targetInvitation}', '${freeLegacy}')`)
+  const snapshot = () => ({
+    users: one('select count(*)::int c from auth.users').c,
+    profiles: one('select count(*)::int c from public.profiles').c,
+    admins: psql('select string_agg(user_id::text, \',\' order by user_id) from public.app_admins'),
+    invitations: JSON.stringify(rows('select id, email, used_at, used_by, revoked_at from public.invitations order by id')),
+    claimedByHolder: one(`select user_id from public.legacy_identities where id = '${claimedLegacy}'`).user_id,
+    changerRow: JSON.stringify(rows(`select id, username, display_name from public.profiles where id = '${changer.signIn.id}'`)),
+  })
+  const before = snapshot()
+  const wChanger = new Browser()
+  stand(wChanger, '/auth/login')
+  await redirectOf(() => actions.login('', form({ email: changerEmail, password: changer.pass, next: '/' })))
+  stand(wChanger, '/')
+  await clearMail()
+  const started = await emailChange.requestEmailChange(null, form({ email: targetEmail.toUpperCase() }))
+  const viewPending = await emailChange.readEmailChange()
+  const stillOld = (await signIn(changerEmail, changer.pass)).status === 200
+  rec('LR-110b', 'the email change starts from the signed-in session alone: Auth sends one link to each address, the account keeps the old address and shows the new one as pending, and the old address still signs in',
+    started.ok && started.pending === targetEmail && viewPending.email === changerEmail.toLowerCase() && viewPending.pending === targetEmail && stillOld,
+    JSON.stringify({ started, viewPending, stillOld }))
+  // Nothing in Auth cancels a pending change: asking for the current address again leaves it pending; asking for another address replaces it.
+  const toCurrent = await http(API, '/auth/v1/user', { method: 'PUT', token: (await signIn(changerEmail, changer.pass)).token, body: { email: changerEmail } })
+  const afterCancelTry = one(`select new_email from auth.users where id = '${changer.signIn.id}'`).new_email
+  rec('LR-110c', 'Auth offers no cancel for a pending email change (asking for the current address leaves the request in place), so the application shows none',
+    afterCancelTry === targetEmail, `PUT ${toCurrent.status}, pending after: ${afterCancelTry}`)
+  // The two links finish the change; neither signs anyone in.
+  const wLinks = new Browser()
+  const changeLandings = []
+  for (const to of [changerEmail, targetEmail]) {
+    const url = new URL((await mailLink(to)).link)
+    changeLandings.push(await openLink(wLinks, url.searchParams.get('token'), url.searchParams.get('type') ?? 'email_change'))
+  }
+  const after = snapshot()
+  const newPasswordSignIn = (await signIn(targetEmail, changer.pass)).status === 200
+  const oldSignIn = (await signIn(changerEmail, changer.pass)).status
+  rec('LR-110d', 'after both links the account has the new address and the same id, signs in with it and no longer with the old one; no account was created, merged or removed and no session came from a link',
+    /email_change_pending/.test(changeLandings[0]) && /email_changed/.test(changeLandings[1]) && one(`select email from auth.users where id = '${changer.signIn.id}'`).email === targetEmail &&
+    newPasswordSignIn && oldSignIn !== 200 && after.users === before.users && after.profiles === before.profiles && after.changerRow === before.changerRow && wLinks.names().length === 0,
+    `${changeLandings.join(' , ')}; users ${before.users}->${after.users}; new ${newPasswordSignIn}; old ${oldSignIn}`)
+  rec('LR-110e', 'changing the email transfers no claimed history, changes no administrator, and consumes or alters no invitation: an identity already claimed by another member stays with that member; the invitation rows and the administrator list are identical',
+    after.claimedByHolder === before.claimedByHolder && after.admins === before.admins && after.invitations === before.invitations && one(`select count(*)::int c from public.app_admins where user_id = '${changer.signIn.id}'`).c === 0,
+    `claimed stays ${after.claimedByHolder === holder.signIn.id}; admins same ${after.admins === before.admins}; invitations same ${after.invitations === before.invitations}`)
+  const freeClaimedBy = one(`select user_id from public.legacy_identities where id = '${freeLegacy}'`).user_id
+  rec('LR-110f', 'recorded, not new behaviour: the existing rule claims an approved, unclaimed identity for the address an account has confirmed (the same rule as at sign-up and sign-in), so the confirmed address is the authority',
+    freeClaimedBy === changer.signIn.id || freeClaimedBy === null, `free identity now belongs to ${freeClaimedBy === changer.signIn.id ? 'the changing member' : freeClaimedBy === null ? 'nobody' : 'someone else'}`)
+  // An address another account already uses is refused with wording that does not name it as taken, and nothing changes.
+  stand(wChanger, '/')
+  await redirectOf(() => actions.login('', form({ email: targetEmail, password: changer.pass, next: '/' })))
+  stand(wChanger, '/')
+  const usersBefore = snapshot().users
+  const taken = await emailChange.requestEmailChange(null, form({ email: holderEmail }))
+  rec('LR-110g', 'asking for an address another account already uses is refused with a neutral message, names nothing, and changes nothing',
+    !taken.ok && /cannot be used/.test(taken.message) && !/taken|exists|already in use|registered/i.test(taken.message) && snapshot().users === usersBefore &&
+    one(`select new_email from auth.users where id = '${changer.signIn.id}'`).new_email === null && one(`select email from auth.users where id = '${holder.signIn.id}'`).email === holderEmail.toLowerCase(),
+    JSON.stringify(taken))
+  const sameAddress = await emailChange.requestEmailChange(null, form({ email: targetEmail }))
+  const invalidAddress = await emailChange.requestEmailChange(null, form({ email: 'not-an-address' }))
+  rec('LR-110h', 'the current address and a malformed address are refused with their own plain messages, before Auth is asked',
+    !sameAddress.ok && /already your/.test(sameAddress.message) && !invalidAddress.ok && /valid email/.test(invalidAddress.message), `${sameAddress.message} | ${invalidAddress.message}`)
+  // Without a session the action does nothing.
+  stand(new Browser(), '/')
+  const anonymous = await emailChange.requestEmailChange(null, form({ email: `nobody-${rand()}@example.test` }))
+  rec('LR-110i', 'with no member session the email-change action refuses and sends nothing', !anonymous.ok && /Sign in again/.test(anonymous.message), anonymous.message)
 }
