@@ -239,6 +239,10 @@ test('pressing and holding a row is the touch screen\'s alternative to a swipe: 
     assert.equal(view.has('[role="menu"]'), false, 'Escape closes it')
 
     await touch(view, surfaceOf(view, A), [[300, 40]], { hold: 620 })
+    const early = view.container.querySelector('[role="menuitem"]')
+    await act(async () => { early.dispatchEvent(new view.window.MouseEvent('click', { bubbles: true })) })
+    assert.deepEqual(sent, [], 'the click that lets go of the hold is not a choice')
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 500)) })
     const choice = [...view.container.querySelectorAll('[role="menuitem"]')].find((button) => button.textContent.trim() === 'Dismiss')
     await act(async () => { choice.dispatchEvent(new view.window.MouseEvent('click', { bubbles: true })) })
     await view.settle()

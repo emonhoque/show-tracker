@@ -71,6 +71,9 @@ export function NotificationCenter() {
   const undoCount = useRef(0)
   // The row whose press-and-hold menu is open: the touch screen's alternative to a swipe, needing no permanent button.
   const [menuId, setMenuId] = useState<string | null>(null)
+  const menuReady = useRef(false)
+  // The menu appears under the resting finger, and letting go sends a click to whatever is there: a click this soon is that one, not a choice.
+  const choose = (run: () => void) => { if (!menuReady.current) return; setMenuId(null); run() }
   // The swipe hint (shown on touch screens only, by CSS) stays until the member has swiped once or closed it; kept on this device.
   const [hintSeen, setHintSeen] = useState(true)
   useEffect(() => { queueMicrotask(() => { try { setHintSeen(localStorage.getItem(HINT_KEY) === '1') } catch { setHintSeen(false) } }) }, [])
@@ -283,7 +286,7 @@ export function NotificationCenter() {
                   return (
                     <SwipeRow key={item.id} className="notification-item" surfaceClassName="notification-surface" data-notification-id={item.id} data-read={item.read} data-dismissed={item.dismissed}
                       disabled={busy || item.dismissed}
-                      onLongPress={item.dismissed ? undefined : () => setMenuId(item.id)}
+                      onLongPress={item.dismissed ? undefined : () => { menuReady.current = false; window.setTimeout(() => { menuReady.current = true }, 450); setMenuId(item.id) }}
                       left={item.dismissed ? undefined : { label: 'Dismiss', icon: <X />, removes: true, onCommit: () => { seeHint(); void dismiss(item) } }}
                       right={item.dismissed ? undefined : { label: readLabel, icon: <ReadIcon />, removes: filter === 'unread' && !item.read, onCommit: () => { seeHint(); void toggleRead(item) } }}>
                       <span className="notification-icon" aria-hidden="true"><Icon /></span>
@@ -302,8 +305,8 @@ export function NotificationCenter() {
                       </div>
                       {menuId === item.id && (
                         <div role="menu" aria-label={`Actions: ${item.title}`} className="notification-menu">
-                          <button type="button" role="menuitem" onClick={() => { setMenuId(null); void toggleRead(item) }}><ReadIcon aria-hidden="true" />{readLabel}</button>
-                          <button type="button" role="menuitem" onClick={() => { setMenuId(null); void dismiss(item) }}><X aria-hidden="true" />Dismiss</button>
+                          <button type="button" role="menuitem" onClick={() => choose(() => void toggleRead(item))}><ReadIcon aria-hidden="true" />{readLabel}</button>
+                          <button type="button" role="menuitem" onClick={() => choose(() => void dismiss(item))}><X aria-hidden="true" />Dismiss</button>
                         </div>
                       )}
                       <div className="notification-actions" data-always={item.dismissed || undefined}>
