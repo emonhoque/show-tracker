@@ -600,3 +600,65 @@
   .show-hero-info > :is(.show-hero-eyebrow, .show-hero-title, .show-hero-facts) { grid-column: 2; }
   .show-hero-info > .show-actions { grid-column: 1 / -1; margin-block-start: 4px; }
 }
+
+/* Show page header, phones: Calendar shows its icon alone so Open tickets, Calendar, Share and the menu stay on one row. The name stays "Calendar" for assistive tech. */
+@media (max-width: 559.98px) {
+  .show-hero-info .show-actions [data-calendar-trigger] { width: var(--action-control-size); padding-inline: 0; }
+  .show-hero-info .show-actions .calendar-trigger-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+
+/* ==== V2.1.6 Shows list refinement (visual only; filters, posters, member names, ticket indicators and actions are unchanged) ==== */
+
+/* The results count and the Detailed / Compact switch share one line. */
+.show-result-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-block: 12px 10px; }
+.show-result-row .show-result { margin: 0; }
+
+/* Detailed cards: tighter padding and spacing, a smaller poster. */
+.show-list { gap: 12px; }
+.show-row { --show-poster-width: 170px; --show-poster-height: 227px; gap: 18px; padding: 14px 18px; }
+.show-info { gap: 10px; }
+@media (min-width: 960px) {
+  .show-row:not([data-collapsed]) :is(.show-event, .show-community) { gap: 10px; }
+  .show-row:not([data-collapsed]) .show-rsvp { padding-top: 10px; }
+}
+@media (max-width: 759.98px) {
+  .show-row { --show-poster-width: clamp(84px, 25vw, 108px); --show-poster-height: 144px; gap: 8px 12px; padding: 12px; }
+  .show-row[data-collapsed] { padding: 12px; }
+}
+
+/* Date: the one coloured line on the card, readable at a glance; the countdown is a quiet companion. */
+.show-date { font-size: 0.8125rem; font-weight: 750; letter-spacing: 0.01em; text-transform: none; font-variant-numeric: tabular-nums; }
+.show-countdown { font-size: 0.75rem; font-weight: 600; letter-spacing: 0; }
+.show-title { margin-block: 2px; }
+
+/* Lineup: the headliner leads, support is regular, local support recedes. Names with their pictures, no fills or boxes. */
+.show-lineup [data-role="Headliner"] dd :is(a, [class*="min-h-9"]) { font-size: 1rem; font-weight: 750; }
+.show-lineup [data-role="Support"] dd :is(a, [class*="min-h-9"]) { font-size: 0.875rem; font-weight: 550; }
+.show-lineup [data-role="Local"] dd :is(a, [class*="min-h-9"]) { font-size: 0.8125rem; font-weight: 500; color: var(--muted-foreground); }
+/* A back-to-back pair: the "b2b" marker stays small and quiet whatever the billing. */
+.show-lineup [data-b2b] [aria-hidden="true"] { font-size: 0.6875rem; font-weight: 700; }
+.show-lineup dd { gap: 2px 6px; }
+
+/* RSVP: one segmented control. The selected choice keeps its own colour (Going green, Maybe amber, Not going muted red). */
+.show-rsvp-options { gap: 0; padding: 3px; border: 1px solid var(--border); border-radius: calc(var(--radius-control, 10px) + 3px); background: var(--muted); }
+.show-rsvp-options .show-rsvp-button { border-color: transparent; border-radius: var(--radius-control, 10px); }
+.show-rsvp-options .show-rsvp-button:not([aria-pressed="true"]) { background: transparent; }
+.show-rsvp-options .show-rsvp-button:not([aria-pressed="true"]):hover { background: color-mix(in srgb, var(--foreground) 8%, transparent); }
+.show-rsvp-options .show-rsvp-button[aria-pressed="true"] { border-color: var(--rsvp-active); }
+
+.show-rsvp-main:has(.show-rsvp-options) { min-width: 0; }
+@media (min-width: 560px) { .show-rsvp-main:has(.show-rsvp-options) { flex: 1 1 0; } }
+.show-rsvp-options { flex: 1; width: 100%; }
+
+/* Actions: one height, one weight, one gap. */
+.show-actions { gap: 8px; }
+.show-actions > :is(a, button, [data-slot="button"]) { flex: none; }
+
+/* Tour and festival groups, collapsed: a smaller picture, a clear name with a quiet one-line summary, and a bare chevron. */
+.series-card-header { grid-template-columns: 56px minmax(0, 1fr) auto; gap: 12px; padding: 10px 12px; }
+.series-card-art { width: 56px; }
+.series-card-title { font-size: 1rem; font-weight: 750; letter-spacing: -0.01em; line-height: 1.25; }
+.series-card-meta { margin-top: 3px; line-height: 1.35; }
+.series-card-header > [data-slot="button"] { border-color: transparent; background: transparent; color: var(--muted-foreground); }
+.series-card-header > [data-slot="button"]:hover { background: var(--accent); color: var(--foreground); }
+.series-card-body { gap: 8px; }

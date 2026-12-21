@@ -22,11 +22,11 @@ async function chooseLayout(view, value) {
 
 test('Shows: a saved Compact or Detailed choice is used from the first render, with no Detailed pass first', async (t) => {
   await mount(t, page('app/shows/page.tsx'), densityRoutes, async (view) => {
-    assert.deepEqual(checkedLayouts(view), ['compact', 'compact'], 'both toolbar controls (desktop and mobile instances)')
+    assert.deepEqual(checkedLayouts(view), ['compact'], 'the one layout switch, beside the results count')
     assert.deepEqual(skeletonLayouts(view), ['compact', 'compact', 'compact'], 'loading skeletons already match')
   }, { [densityKey]: 'compact' })
   await mount(t, page('app/shows/page.tsx'), densityRoutes, async (view) => {
-    assert.deepEqual(checkedLayouts(view), ['detailed', 'detailed'])
+    assert.deepEqual(checkedLayouts(view), ['detailed'])
     assert.deepEqual(skeletonLayouts(view), ['detailed', 'detailed', 'detailed'])
   }, { [densityKey]: 'detailed' })
 })
@@ -34,16 +34,16 @@ test('Shows: a saved Compact or Detailed choice is used from the first render, w
 test('Shows: missing or malformed saved values keep the Detailed default', async (t) => {
   for (const storage of [{}, { [densityKey]: '' }, { [densityKey]: 'COMPACT' }, { [densityKey]: 'true' }, { [densityKey]: '{"compact":true}' }]) {
     await mount(t, page('app/shows/page.tsx'), densityRoutes, async (view) => {
-      assert.deepEqual(checkedLayouts(view), ['detailed', 'detailed'], JSON.stringify(storage))
+      assert.deepEqual(checkedLayouts(view), ['detailed'], JSON.stringify(storage))
     }, storage)
   }
 })
 
 test('Shows: choosing a layout saves it on this device only, and search terms stay temporary', async (t) => {
   await mount(t, page('app/shows/page.tsx'), { '/api/shows/upcoming': json([]), '/api/shows/past': json(none) }, async (view) => {
-    assert.deepEqual(checkedLayouts(view), ['detailed', 'detailed'])
+    assert.deepEqual(checkedLayouts(view), ['detailed'])
     await chooseLayout(view, 'compact')
-    assert.deepEqual(checkedLayouts(view), ['compact', 'compact'])
+    assert.deepEqual(checkedLayouts(view), ['compact'])
     assert.equal(globalThis.localStorage.getItem(densityKey), 'compact')
     await chooseLayout(view, 'detailed')
     assert.equal(globalThis.localStorage.getItem(densityKey), 'detailed')
@@ -59,13 +59,13 @@ test('Shows: blocked storage still switches layouts for the session and fails wi
     Object.getPrototypeOf(globalThis.localStorage).setItem = () => { throw new Error('QuotaExceededError') }
     try {
       await chooseLayout(view, 'compact')
-      assert.deepEqual(checkedLayouts(view), ['compact', 'compact'])
+      assert.deepEqual(checkedLayouts(view), ['compact'])
       assert.ok(!view.has('[role="alert"]'))
     } finally {
       Object.getPrototypeOf(globalThis.localStorage).setItem = original
     }
     await chooseLayout(view, 'detailed') // a working write clears the session fallback
-    assert.deepEqual(checkedLayouts(view), ['detailed', 'detailed'])
+    assert.deepEqual(checkedLayouts(view), ['detailed'])
     assert.equal(globalThis.localStorage.getItem(densityKey), 'detailed')
   })
 })

@@ -16,8 +16,9 @@ const roles = [
   ['Local', 'Local support'],
 ] as const
 
-// 36px tall, the documented dense chip size (MAINT-15 D-05): every linked chip is a comfortable target.
-const artistClass = 'inline-flex min-h-9 min-w-0 items-center gap-1.5 rounded-chip bg-muted px-2 py-1 text-sm font-medium'
+// 36px tall, the documented dense chip size (MAINT-15 D-05): every linked chip is a comfortable target. No fill: an artist is a name
+// with its picture; only a link shows a background, on hover.
+const artistClass = 'inline-flex min-h-9 min-w-0 items-center gap-1.5 rounded-chip px-1.5 py-1 text-sm font-medium'
 const linkClass = `${artistClass} hover:bg-accent`
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -80,13 +81,13 @@ export function ShowLineup({ artists, note }: {
         if (!group.length) return null
 
         return (
-          <div key={position} className="grid grid-cols-[5rem_minmax(0,1fr)] items-start gap-2">
+          <div key={position} data-role={position} className="grid grid-cols-[5rem_minmax(0,1fr)] items-start gap-2">
             <dt className="pt-2.5 text-[0.6875rem] font-label leading-body tracking-label text-muted-foreground uppercase">{label}</dt>
             <dd className="flex flex-wrap gap-1.5">
               {group.map((performance, at) => performance.entries.length === 1 ? chip(performance.entries[0], at, performance.tag ? performance.tag : null) : (
                 // One joint set: its artists side by side, joined by "b2b". A set label sits beside the artist it was set on.
                 <span key={performance.key} role="group" aria-label={performanceText(performance)} data-b2b="true"
-                  className="inline-flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 rounded-chip border border-border p-0.5">
+                  className="inline-flex min-w-0 flex-wrap items-center gap-x-1 gap-y-1">
                   {performance.entries.map((artist, index) => (
                     <span key={`${artist.entry_id ?? artist.artist}-${index}`} className="inline-flex min-w-0 items-center gap-1.5">
                       {index > 0 && <span aria-hidden="true" className="text-xs font-label uppercase text-muted-foreground">b2b</span>}

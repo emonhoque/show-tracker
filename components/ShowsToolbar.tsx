@@ -37,8 +37,6 @@ interface ShowsToolbarProps {
   onFiltersOpenChange: (open: boolean) => void
   filtersActive: boolean
   hasGroupFilters: boolean
-  isCompact: boolean
-  onCompactChange: (compact: boolean) => void
   /** Device-local "Group related shows" display option (Filters > Display options). Not a filter. */
   grouped: boolean
   onGroupedChange: (grouped: boolean) => void
@@ -72,8 +70,6 @@ export function ShowsToolbar({
   onFiltersOpenChange,
   filtersActive,
   hasGroupFilters,
-  isCompact,
-  onCompactChange,
   grouped,
   onGroupedChange,
   selectedStatusFilters,
@@ -86,14 +82,6 @@ export function ShowsToolbar({
   const filtersId = useId()
   const groupId = useId()
   const groupedLabelId = useId()
-  // Each breakpoint keeps its layout switch in keyboard order. Both instances share the same value.
-  const densityControl = (className: string) => (
-    <SegmentedControl label="Show layout" value={isCompact ? 'compact' : 'detailed'}
-      onValueChange={(value) => onCompactChange(value === 'compact')}
-      options={[{ value: 'detailed', label: 'Detailed' }, { value: 'compact', label: 'Compact' }]}
-      className={className} />
-  )
-
   return (
     <div className="show-toolbar">
       <TabsList aria-label="Show views">
@@ -110,7 +98,6 @@ export function ShowsToolbar({
         wrapperClassName="show-search"
       />
       <div className="show-mobile-actions">
-        {densityControl('show-density-mobile')}
         <ActionButton type="button" className="show-filter-trigger" aria-expanded={filtersOpen}
           aria-controls={filtersId} aria-label={filtersActive ? 'Filters, active filters' : undefined}
           onClick={() => onFiltersOpenChange(!filtersOpen)}>
@@ -146,7 +133,6 @@ export function ShowsToolbar({
           Filters
           {hasGroupFilters && <span className="size-1.5 rounded-full bg-primary" aria-hidden="true" />}
         </ActionButton>
-        {densityControl('show-density-desktop')}
         <div className="shows-group-panel" id={groupId} hidden={!filtersOpen}>
           {!viewingPast && (
             <RSVPFilter
@@ -172,5 +158,15 @@ export function ShowsToolbar({
       </div>
       </>}
     </div>
+  )
+}
+
+/** The Detailed / Compact switch. It sits on the results-count line (V2.1.6), at the trailing edge, instead of in a toolbar row of its own. */
+export function ShowDensityControl({ isCompact, onCompactChange }: { isCompact: boolean; onCompactChange: (compact: boolean) => void }) {
+  return (
+    <SegmentedControl label="Show layout" value={isCompact ? 'compact' : 'detailed'}
+      onValueChange={(value) => onCompactChange(value === 'compact')}
+      options={[{ value: 'detailed', label: 'Detailed' }, { value: 'compact', label: 'Compact' }]}
+      className="show-density" />
   )
 }
