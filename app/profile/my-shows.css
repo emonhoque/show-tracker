@@ -257,3 +257,16 @@
   border-radius: 999px;
   background: var(--muted);
 }
+
+/* The community profile is a way to somewhere else, not a filter: a quiet link on the identity line, wrapping under it when narrow. */
+.my-shows-profile-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 32px;
+  color: var(--foreground);
+  font-weight: 700;
+  text-decoration: none;
+}
+.my-shows-profile-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.my-shows-profile-link svg { width: 16px; height: 16px; }
