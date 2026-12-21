@@ -7,7 +7,7 @@ import { useRouter } from 'next/navigation'
 import { useOwnProfile } from '@/lib/hooks/use-own-profile'
 import { ProfileLoadError } from '@/components/ProfileLoadError'
 import { ProfileShell } from '@/components/ProfileShell'
-import { DollarSign, ChevronDown, CalendarDays, Users } from 'lucide-react'
+import { DollarSign, ChevronDown, ChevronRight, CalendarDays } from 'lucide-react'
 import {
   type CostsSummary,
   type FestivalWithCosts,
@@ -29,7 +29,6 @@ import {
 import { Skeleton } from '@/components/ui/skeleton'
 import { YearSelector } from '@/components/ui/year-selector'
 import { Avatar } from '@/components/ui/avatar'
-import { ActionButton } from '@/components/ui/button'
 import { FigureGroup } from '@/components/ui/figure-group'
 import { EntityHeader } from '@/components/detail/EntityHeader'
 import { CostCategoryIcon } from '@/components/CategoryIcon'
@@ -164,15 +163,17 @@ function MyShowsContent() {
             title={profile.display_name}
             accentSrc={profile.avatar_url}
             accentSeed={profile.id}
-            meta={<span>{profile.username ? `Your shows · @${profile.username}` : 'Your shows'}</span>}
+            meta={(
+              <>
+                <span>{profile.username ? `Your shows · @${profile.username}` : 'Your shows'}</span>
+                <Link className="my-shows-profile-link" href={memberPath({ userId: profile.id, username: profile.username })}>
+                  Community profile<ChevronRight aria-hidden="true" />
+                </Link>
+              </>
+            )}
             actions={(
               <div className="my-shows-controls">
                 <YearSelector years={generateYearOptions()} value={selectedYear} onValueChange={setSelectedYear} allTime="All time" />
-                <ActionButton asChild>
-                  <Link href={memberPath({ userId: profile.id, username: profile.username })}>
-                    <Users aria-hidden="true" />Community profile
-                  </Link>
-                </ActionButton>
               </div>
             )}
             figures={showFigures ? (
