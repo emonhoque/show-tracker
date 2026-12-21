@@ -93,14 +93,14 @@ test('a member who chose nothing gets the registry defaults; their own rows win;
   assert.deepEqual(own.show_changes, { inApp: true, push: false })
   assert.equal('nonsense' in own, false)
   assert.deepEqual(defaults.attendance_review, { inApp: true, push: false }, 'the post-show review is in-app only unless the member chooses push')
-  assert.deepEqual(categories.MEMBER_CATEGORIES.map((c) => c.id), ['show_changes', 'show_reminders', 'achievements', 'attendance_review'])
-  for (const reserved of ['festival_schedule', 'bucket_list']) assert.equal(categories.categoryDefinition(reserved).status, 'reserved')
+  assert.deepEqual(categories.MEMBER_CATEGORIES.map((c) => c.id), ['show_changes', 'show_reminders', 'achievements', 'attendance_review', 'festival_schedule'])
+  for (const reserved of ['bucket_list']) assert.equal(categories.categoryDefinition(reserved).status, 'reserved')
 })
 
 test('settings fall back to the defaults field by field when a stored value is malformed', () => {
   assert.deepEqual(prefs.effectiveSettings(null), prefs.DEFAULT_SETTINGS)
   const settings = prefs.effectiveSettings({ quiet_enabled: false, quiet_start: '23:15:00', quiet_end: 'late', timezone: 'Mars/Base', reminder_lead: 'whenever', lock_screen_details: false })
-  assert.deepEqual(settings, { enabled: false, start: '23:15', end: '08:00', timezone: 'America/New_York', reminderLead: 'morning_of', lockScreenDetails: false })
+  assert.deepEqual(settings, { enabled: false, start: '23:15', end: '08:00', timezone: 'America/New_York', reminderLead: 'morning_of', lockScreenDetails: false, festivalLeadMinutes: 15 })
 })
 
 test('the save request is strict: known categories only, valid times and zones, different quiet start and end', () => {

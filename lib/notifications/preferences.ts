@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import {
-  NOTIFICATION_CATEGORIES, MEMBER_CATEGORIES, categoryDefinition, isNotificationCategory, isReminderLead,
+  DEFAULT_FESTIVAL_LEAD, NOTIFICATION_CATEGORIES, MEMBER_CATEGORIES, categoryDefinition, isNotificationCategory, isReminderLead,
   type NotificationCategory, type ReminderLead,
 } from '@/lib/notifications/categories'
 import { DEFAULT_TIME_ZONE, clockMinutes, isValidTimeZone, type QuietHours } from '@/lib/notifications/timing'
@@ -16,15 +16,19 @@ export interface NotificationSettings extends QuietHours {
   reminderLead: ReminderLead
   /** Whether a push may name the show on the lock screen. Off: "Show Tracker" and a generic line, nothing else. */
   lockScreenDetails: boolean
+  /** Minutes before a planned set on another stage that the stage-change reminder arrives (Festival Mode, FT-0174). */
+  festivalLeadMinutes: number
 }
 
+const isFestivalLead = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 5 && value <= 60
+
 export const DEFAULT_SETTINGS: NotificationSettings = {
-  enabled: true, start: '22:00', end: '08:00', timezone: DEFAULT_TIME_ZONE, reminderLead: 'morning_of', lockScreenDetails: true,
+  enabled: true, start: '22:00', end: '08:00', timezone: DEFAULT_TIME_ZONE, reminderLead: 'morning_of', lockScreenDetails: true, festivalLeadMinutes: DEFAULT_FESTIVAL_LEAD,
 }
 
 interface PreferenceRow { category: string; in_app: boolean; push: boolean }
 interface SettingsRow {
-  quiet_enabled: boolean; quiet_start: string; quiet_end: string; timezone: string; reminder_lead: string; lock_screen_details: boolean
+  quiet_enabled: boolean; quiet_start: string; quiet_end: string; timezone: string; reminder_lead: string; lock_screen_details: boolean; festival_lead_minutes?: number
 }
 
 /** The member's effective choice per category: their row, else the registry default. Unknown categories in rows are ignored. */
@@ -47,6 +51,7 @@ export function effectiveSettings(row: SettingsRow | null | undefined): Notifica
     timezone: isValidTimeZone(row.timezone) ? row.timezone : DEFAULT_SETTINGS.timezone,
     reminderLead: isReminderLead(row.reminder_lead) ? row.reminder_lead : DEFAULT_SETTINGS.reminderLead,
     lockScreenDetails: row.lock_screen_details !== false,
+    festivalLeadMinutes: isFestivalLead(row.festival_lead_minutes) ? row.festival_lead_minutes : DEFAULT_FESTIVAL_LEAD,
   }
 }
 
@@ -66,6 +71,7 @@ export const saveSchema = z.strictObject({
     timezone: z.string().max(64).refine(isValidTimeZone, 'Unknown time zone.'),
     reminderLead: z.string().refine(isReminderLead, 'Unknown reminder timing.'),
     lockScreenDetails: z.boolean(),
+    festivalLeadMinutes: z.number().int().min(5).max(60).optional(),
   }).refine((settings) => settings.quietStart !== settings.quietEnd, { message: 'Quiet hours need different start and end times.' }).optional(),
 })
 export type SaveRequest = z.infer<typeof saveSchema>

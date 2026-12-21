@@ -87,6 +87,15 @@ export function achievementContent(item: { name: string; accomplishment: string 
   }
 }
 
+/** The stage-change reminder (FT-0174): the next planned set is on another stage. Names the set, the stage and the start, nothing private. */
+export function festivalStageChangeContent(set: { label: string; stage: string; prev_stage: string; starts_at: string }, leadMinutes: number) {
+  return {
+    title: clip(`${set.label} is next, on ${set.stage}`, LIMITS.title),
+    body: clip(`Starts ${formatInTimeZone(set.starts_at, SHOW_TIME_ZONE, 'h:mm a')}. You are coming from ${set.prev_stage}; head over in the next ${leadMinutes} minutes.`, LIMITS.body),
+    reason: 'You planned this set and it is on a different stage than your previous one.',
+  }
+}
+
 export const TEST_CONTENT = {
   kind: 'system.test',
   title: 'Notifications are working',

@@ -9,7 +9,7 @@ import { NativeSelect } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ErrorState } from '@/components/ui/state-panel'
 import { useToast } from '@/components/ui/toast'
-import type { ReminderLead } from '@/lib/notifications/categories'
+import { FESTIVAL_LEAD_CHOICES, type ReminderLead } from '@/lib/notifications/categories'
 import { PUSH_COPY, type PushState } from '@/lib/notifications/push-support'
 import { Disclosure } from '@/components/ui/disclosure'
 import { deviceLabel, enablePush, forgetThisDevice, readPushState } from '@/lib/notifications/push-client'
@@ -24,7 +24,7 @@ import './notifications.css'
 interface CategoryChoice { id: string; label: string; description: string; inApp: boolean; push: boolean }
 interface Choices {
   categories: CategoryChoice[]
-  settings: { quietEnabled: boolean; quietStart: string; quietEnd: string; timezone: string; reminderLead: ReminderLead; lockScreenDetails: boolean }
+  settings: { quietEnabled: boolean; quietStart: string; quietEnd: string; timezone: string; reminderLead: ReminderLead; lockScreenDetails: boolean; festivalLeadMinutes?: number }
   reminderLeads: { id: ReminderLead; label: string; summary: string }[]
   demo?: boolean
   /** Whether the scheduled notifications run (availability.ts). */
@@ -83,7 +83,7 @@ export function NotificationSettings() {
 
   const fullSettings = (change: Partial<Choices['settings']>) => {
     const own = choices!.settings
-    return { quietEnabled: own.quietEnabled, quietStart: own.quietStart, quietEnd: own.quietEnd, timezone: own.timezone, reminderLead: own.reminderLead, lockScreenDetails: own.lockScreenDetails, ...change }
+    return { quietEnabled: own.quietEnabled, quietStart: own.quietStart, quietEnd: own.quietEnd, timezone: own.timezone, reminderLead: own.reminderLead, lockScreenDetails: own.lockScreenDetails, festivalLeadMinutes: own.festivalLeadMinutes, ...change }
   }
 
   async function saveQuietTimes() {
@@ -218,6 +218,15 @@ export function NotificationSettings() {
               onChange={(event) => void save({ settings: fullSettings({ reminderLead: event.target.value as ReminderLead }) })}>
               {choices.reminderLeads.map((lead) => <option key={lead.id} value={lead.id}>{lead.label} ({lead.summary})</option>)}
             </NativeSelect>
+          </div>
+
+          <div className="grid gap-1.5">
+            <Label htmlFor={`${quietId}-festival`}>Festival stage changes</Label>
+            <NativeSelect id={`${quietId}-festival`} value={String(own.festivalLeadMinutes ?? 15)} disabled={demo}
+              onChange={(event) => void save({ settings: fullSettings({ festivalLeadMinutes: Number(event.target.value) }) })}>
+              {FESTIVAL_LEAD_CHOICES.map((minutes) => <option key={minutes} value={minutes}>{minutes} minutes before the set</option>)}
+            </NativeSelect>
+            <p className="notification-section-lead">When your next planned set is on a different stage than the one before it. Turn the &ldquo;Festival sets&rdquo; notifications off above for none.</p>
           </div>
 
           <div className="flex items-center justify-between gap-4">
