@@ -27,8 +27,14 @@ test('the launch animation settles to a flight, or fades when it cannot fly', ()
   assert.equal(splash.settleLaunchSplash({ state: 'armed', measured: false, coverUp: false }), 'fading')
   assert.equal(splash.settleLaunchSplash({ state: 'armed', measured: true, coverUp: true }), 'fading')
   assert.equal(splash.settleLaunchSplash({ state: null, measured: true, coverUp: false }), null)
-  // The box sits at the logo's centre; the flight starts at the viewport's centre and ends at no offset, scaled to the logo.
-  const f = splash.planFlight({ width: 400, height: 800 }, { left: 20, top: 10, width: 30, height: 30 }, 120)
-  assert.deepEqual(f, { x: 35, y: 25, dx: 165, dy: 375, scale: 0.25 })
-  assert.match(splash.LAUNCH_SPLASH_MEASURE_SCRIPT, /--launch-x/, 'the box is placed at the logo, not offset from the screen centre')
+  // The flight starts where the native image draws the mark and ends on the logo's centre, scaled to the logo.
+  const f = splash.planFlight({ x: 200, y: 400 }, { left: 20, top: 10, width: 30, height: 30 }, 120)
+  assert.deepEqual(f, { dx: -165, dy: -375, scale: 0.25 })
+  assert.match(splash.LAUNCH_SPLASH_GATE_SCRIPT, /--launch-sy/, 'the start is set before the first paint')
+  // iPhone 15 Pro, installed, default status bar (59 pt): the viewport is 393 x 793, the screen 393 x 852; the image centres the mark at y 426 of the screen, 367 of the viewport.
+  const phone = { innerWidth: 393, innerHeight: 793, screenWidth: 393, screenHeight: 852, iosStandalone: true }
+  assert.deepEqual(splash.nativeMarkCentre(phone), { x: 196.5, y: 367 })
+  assert.deepEqual(splash.nativeMarkCentre({ ...phone, innerHeight: 852 }), { x: 196.5, y: 426 }, 'a viewport that fills the screen centres on the screen')
+  assert.deepEqual(splash.nativeMarkCentre({ ...phone, iosStandalone: false }), { x: 196.5, y: 396.5 }, 'anything but an installed iOS app uses the viewport centre')
+  assert.deepEqual(splash.nativeMarkCentre({ ...phone, innerHeight: 400 }), { x: 196.5, y: 200 }, 'an implausible answer falls back to the viewport centre')
 })

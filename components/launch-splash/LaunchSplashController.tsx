@@ -25,9 +25,10 @@ export function LaunchSplashController() {
       const logo = document.querySelector('[data-slot="app-navigation"] .brand-mark')?.getBoundingClientRect()
       const mark = overlay.querySelector<HTMLElement>('[data-launch-flight]')
       if (!logo || !mark || !logo.width || !mark.offsetWidth || overlay.style.getPropertyValue('--launch-scale') === '') return
-      const p = planFlight({ width: overlay.clientWidth, height: overlay.clientHeight }, logo, mark.offsetWidth)
-      overlay.style.setProperty('--launch-x', `${p.x}px`)
-      overlay.style.setProperty('--launch-y', `${p.y}px`)
+      const start = { x: parseFloat(overlay.style.getPropertyValue('--launch-sx')), y: parseFloat(overlay.style.getPropertyValue('--launch-sy')) }
+      if (Number.isNaN(start.x) || Number.isNaN(start.y)) return
+      // Only the destination is re-aimed; the start is where the native image drew the mark and never moves.
+      const p = planFlight(start, logo, mark.offsetWidth)
       overlay.style.setProperty('--launch-dx', `${p.dx}px`)
       overlay.style.setProperty('--launch-dy', `${p.dy}px`)
       overlay.style.setProperty('--launch-scale', String(p.scale))
