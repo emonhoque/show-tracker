@@ -73,8 +73,9 @@ export async function login(_: string, form: FormData) {
 
 export async function signOut() {
   const { supabase, user } = await getAuthenticatedUser()
+  // Scope 'local' ends this device's session only. Auth's default is 'global', which also signed the member out of every other device (FT-0354).
   if (user) {
-    const { error } = await supabase.auth.signOut()
+    const { error } = await supabase.auth.signOut({ scope: 'local' })
     if (error) return 'Could not sign out. Try again.'
   } else {
     // A leftover session that is not a member session (for example one from before the primary-credential rule) is still removed from this browser.
