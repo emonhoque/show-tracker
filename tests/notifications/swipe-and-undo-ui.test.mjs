@@ -42,7 +42,7 @@ const choose = async (view, label) => {
 const ids = (view) => [...view.container.querySelectorAll('.notification-item')].map((row) => row.dataset.notificationId)
 
 /** Plays a touch on a row's surface: where it starts, then the points it moves through, then where it lets go. */
-async function touch(view, surface, points, { type = 'touch', width = 400, cancel = false, then = async () => {} } = {}) {
+async function touch(view, surface, points, { type = 'touch', width = 400, cancel = false, hold = 0, then = async () => {} } = {}) {
   surface.getBoundingClientRect = () => ({ width, height: 80, left: 0, top: 0, right: width, bottom: 80, x: 0, y: 0 })
   const fire = async (name, [x, y]) => {
     const event = new view.window.Event(name, { bubbles: true, cancelable: true })
@@ -50,6 +50,7 @@ async function touch(view, surface, points, { type = 'touch', width = 400, cance
     await act(async () => { surface.dispatchEvent(event) })
   }
   await fire('pointerdown', points[0])
+  if (hold) await act(async () => { await new Promise((resolve) => setTimeout(resolve, hold)) })
   for (const point of points.slice(1)) await fire('pointermove', point)
   await fire(cancel ? 'pointercancel' : 'pointerup', points.at(-1))
   await then()
@@ -218,4 +219,46 @@ test('a tip says the rows can be swiped until the member has swiped once or hide
   await mount(t, centerPage, routes([item(A)], []), async (view) => {
     assert.equal(view.has('.notification-hint'), false, 'already seen on this device')
   }, { [key]: '1' })
+})
+
+test('pressing and holding a row is the touch screen\'s alternative to a swipe: a menu with the same two choices, needing no visible button', async (t) => {
+  const sent = []
+  await mount(t, centerPage, routes([item(A), item(B)], sent), async (view) => {
+    reduced(view)
+    assert.equal(view.has('[role="menu"]'), false, 'nothing is drawn until asked for')
+    const click = new view.window.MouseEvent('click', { bubbles: true, cancelable: true })
+    await touch(view, surfaceOf(view, A), [[300, 40], [301, 41]], { hold: 620, then: () => act(async () => { rowOf(view, A).querySelector('a').dispatchEvent(click) }) })
+    assert.equal(click.defaultPrevented, true, 'letting go after a hold does not open the notification')
+    const menu = view.container.querySelector('[role="menu"]')
+    assert.ok(menu)
+    assert.deepEqual([...menu.querySelectorAll('[role="menuitem"]')].map((button) => button.textContent.trim()), ['Mark read', 'Dismiss'])
+    assert.equal(view.window.document.activeElement, menu.querySelector('[role="menuitem"]'), 'focus moves into the menu')
+    assert.deepEqual(sent, [])
+
+    await act(async () => { view.window.document.dispatchEvent(new view.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) })
+    assert.equal(view.has('[role="menu"]'), false, 'Escape closes it')
+
+    await touch(view, surfaceOf(view, A), [[300, 40]], { hold: 620 })
+    const choice = [...view.container.querySelectorAll('[role="menuitem"]')].find((button) => button.textContent.trim() === 'Dismiss')
+    await act(async () => { choice.dispatchEvent(new view.window.MouseEvent('click', { bubbles: true })) })
+    await view.settle()
+    assert.deepEqual(sent, [{ action: 'dismiss', ids: [A] }])
+    assert.deepEqual(ids(view), [B])
+    assert.equal(view.has('[role="menu"]'), false, 'choosing closes it')
+  })
+})
+
+test('a touch that moves before half a second is a swipe or a scroll, never a hold, and a mouse or the Dismissed view never opens the menu', async (t) => {
+  await mount(t, centerPage, routes([item(A, { dismissed: true, read: true })], []), async (view) => {
+    reduced(view)
+    await choose(view, 'Dismissed')
+    await touch(view, surfaceOf(view, A), [[300, 40]], { hold: 620 })
+    assert.equal(view.has('[role="menu"]'), false)
+  })
+  await mount(t, centerPage, routes([item(A), item(B)], []), async (view) => {
+    reduced(view)
+    await touch(view, surfaceOf(view, A), [[300, 40], [296, 90]], { hold: 620 })
+    await touch(view, surfaceOf(view, A), [[300, 40]], { hold: 620, type: 'mouse' })
+    assert.equal(view.has('[role="menu"]'), false)
+  })
 })

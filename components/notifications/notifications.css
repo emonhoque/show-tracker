@@ -29,7 +29,8 @@
 /* A swipeable row (SwipeRow): the surface is what moves; the action it would run is revealed behind it. */
 .swipe-row { position: relative; overflow: hidden; border-top: 1px solid var(--border); list-style: none; }
 .swipe-row:first-child { border-top: 0; }
-.swipe-surface { position: relative; background: var(--card); touch-action: pan-y; }
+.swipe-surface { position: relative; background: var(--card); touch-action: pan-y; -webkit-touch-callout: none; }
+.swipe-surface a { -webkit-touch-callout: none; }
 .swipe-layer {
   position: absolute;
   inset: 0;
@@ -124,6 +125,27 @@
   .notification-actions[data-always] { margin-left: 0; }
 }
 .notification-more { display: flex; justify-content: center; margin-top: 20px; }
+
+/* The press-and-hold menu (touch screens): the same two choices as a swipe, in 44 px targets over the row's end, closed by choosing,
+   tapping elsewhere or Escape. Nothing is drawn until the member asks for it. */
+.notification-menu {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 2;
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control, 8px);
+  background: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
+}
+.notification-menu button { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding-inline: 12px; border-radius: calc(var(--radius-control, 8px) - 2px); font-size: 0.8125rem; font-weight: 600; white-space: nowrap; }
+.notification-menu button svg { width: 16px; height: 16px; }
+.notification-menu button:hover { background: var(--muted); }
 
 /* The swipe tip: touch screens only (a mouse has the hover buttons), until the member has swiped once or hides it. */
 .notification-hint { display: none; align-items: center; gap: 10px; margin-bottom: 14px; padding: 6px 6px 6px 14px; border: 1px solid var(--border); border-radius: var(--radius-control, 8px); background: var(--muted); color: var(--muted-foreground); font-size: 0.8125rem; }

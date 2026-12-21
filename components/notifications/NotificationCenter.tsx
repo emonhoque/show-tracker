@@ -69,6 +69,8 @@ export function NotificationCenter() {
   const [undoing, setUndoing] = useState(false)
   const focusAfter = useRef<string | null>(null)
   const undoCount = useRef(0)
+  // The row whose press-and-hold menu is open: the touch screen's alternative to a swipe, needing no permanent button.
+  const [menuId, setMenuId] = useState<string | null>(null)
   // The swipe hint (shown on touch screens only, by CSS) stays until the member has swiped once or closed it; kept on this device.
   const [hintSeen, setHintSeen] = useState(true)
   useEffect(() => { queueMicrotask(() => { try { setHintSeen(localStorage.getItem(HINT_KEY) === '1') } catch { setHintSeen(false) } }) }, [])
@@ -109,9 +111,19 @@ export function NotificationCenter() {
     return () => controller.abort()
   }, [query, attempt, router, setUnread])
 
-  // A new view is a new list, so an Undo that belonged to the old one goes with it.
-  const change = (next: Filter) => { setItems(null); setFailed(false); setUndo(null); setFilter(next) }
-  const changeCategory = (next: string) => { if (next === category) return; setItems(null); setFailed(false); setUndo(null); setCategory(next) }
+  // A new view is a new list, so an Undo and an open menu that belonged to the old one go with it.
+  const change = (next: Filter) => { setItems(null); setFailed(false); setUndo(null); setMenuId(null); setFilter(next) }
+  const changeCategory = (next: string) => { if (next === category) return; setItems(null); setFailed(false); setUndo(null); setMenuId(null); setCategory(next) }
+
+  useEffect(() => {
+    if (!menuId) return
+    document.querySelector<HTMLElement>(`[data-notification-id="${menuId}"] [role="menuitem"]`)?.focus({ preventScroll: true })
+    const outside = (event: Event) => { if (!(event.target as Element | null)?.closest?.('.notification-menu')) setMenuId(null) }
+    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') setMenuId(null) }
+    document.addEventListener('pointerdown', outside, true)
+    document.addEventListener('keydown', escape)
+    return () => { document.removeEventListener('pointerdown', outside, true); document.removeEventListener('keydown', escape) }
+  }, [menuId])
 
   useEffect(() => {
     const target = focusAfter.current
@@ -254,7 +266,7 @@ export function NotificationCenter() {
         {!hintSeen && filter !== 'dismissed' && (
           <div className="notification-hint">
             <ChevronsLeftRight aria-hidden="true" />
-            <p>Swipe a notification left to dismiss it, or right to mark it read or unread.</p>
+            <p>Swipe a notification left to dismiss it, or right to mark it read or unread. Pressing and holding one shows the same choices.</p>
             <IconButton label="Hide this tip" size="icon-sm" onClick={seeHint}><X /></IconButton>
           </div>
         )}
@@ -271,6 +283,7 @@ export function NotificationCenter() {
                   return (
                     <SwipeRow key={item.id} className="notification-item" surfaceClassName="notification-surface" data-notification-id={item.id} data-read={item.read} data-dismissed={item.dismissed}
                       disabled={busy || item.dismissed}
+                      onLongPress={item.dismissed ? undefined : () => setMenuId(item.id)}
                       left={item.dismissed ? undefined : { label: 'Dismiss', icon: <X />, removes: true, onCommit: () => { seeHint(); void dismiss(item) } }}
                       right={item.dismissed ? undefined : { label: readLabel, icon: <ReadIcon />, removes: filter === 'unread' && !item.read, onCommit: () => { seeHint(); void toggleRead(item) } }}>
                       <span className="notification-icon" aria-hidden="true"><Icon /></span>
@@ -287,6 +300,12 @@ export function NotificationCenter() {
                         {messageLine(item) && <p className="notification-body">{messageLine(item)}</p>}
                         {contextLine(item) && <p className="notification-reason">{contextLine(item)}</p>}
                       </div>
+                      {menuId === item.id && (
+                        <div role="menu" aria-label={`Actions: ${item.title}`} className="notification-menu">
+                          <button type="button" role="menuitem" onClick={() => { setMenuId(null); void toggleRead(item) }}><ReadIcon aria-hidden="true" />{readLabel}</button>
+                          <button type="button" role="menuitem" onClick={() => { setMenuId(null); void dismiss(item) }}><X aria-hidden="true" />Dismiss</button>
+                        </div>
+                      )}
                       <div className="notification-actions" data-always={item.dismissed || undefined}>
                         {item.dismissed ? (
                           <Button variant="ghost" size="sm" aria-label={`Restore: ${item.title}`} title="Restore" disabled={busy} onClick={() => restore(item)}>
