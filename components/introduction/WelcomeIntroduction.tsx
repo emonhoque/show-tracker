@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react'
 import {
-  ArrowLeft, ArrowRight, Bell, CalendarCheck, CalendarDays, ClipboardCheck, Compass, Disc3, House, Library, ListChecks,
-  MapPin, Search, TicketCheck, Ticket, Trophy, UserPlus, UserRound, Wallet, type LucideIcon,
+  ArrowLeft, ArrowRight, Bell, CalendarCheck, CalendarDays, ClipboardCheck, Disc3, House, Library, ListChecks,
+  MapPin, MicVocal, Music, TicketCheck, Ticket, Trophy, User, UserPlus, UserRound, Wallet, type LucideIcon,
 } from 'lucide-react'
 import { AppearancePicker } from '@/components/AppearancePicker'
 import { Button } from '@/components/ui/button'
@@ -11,6 +11,7 @@ import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, Dia
 import { InstallButton, InstallSteps, useInstallAction } from '@/components/install/InstallAction'
 import type { InstallEnvironment } from '@/lib/install/client'
 import { INSTALL_LABEL, installSummary } from '@/lib/install/copy'
+import { BrandMark } from '@/components/BrandMark'
 import { PrivacyChoices, PushActivation, ReminderTimingChoice } from '@/components/introduction/IntroductionPreferences'
 import '@/components/install/install.css'
 import './introduction.css'
@@ -22,13 +23,13 @@ import './introduction.css'
  * step) in the pinned footer; Escape skips; an outside click does nothing. Every way out calls `onClose` once: the
  * introduction was consumed when it was claimed, so closing records nothing.
  *
- * Text and icons only: no pictures of the interface, so each step is read at a glance and fits without scrolling (owner
- * acceptance). The copy describes implemented member features only (MAINT-16 §5): no administrator tools, nothing deferred,
+ * Light and glanceable: text, icons and, on Welcome, a strip of the four navigation tabs (V2.1.6), so each step is read at a
+ * glance and fits without scrolling. The copy describes implemented member features only (MAINT-16 §5): no administrator tools, nothing deferred,
  * and nothing that only works once the owner activates it (the calendar subscription, notification delivery, push). It points at where
  * things are rather than documenting them (V2.1 reconciliation): every personal or privacy-sensitive item is called optional.
  */
 
-type Point = { icon: LucideIcon; text: string }
+type Point = { icon: LucideIcon; text: string; /** Welcome only: the navigation tab this point is about (drawn in the strip above the points). */ title?: string }
 export type IntroductionStep = {
   id: 'appearance' | 'welcome' | 'shows' | 'today' | 'music' | 'collection' | 'finish'
   title: string
@@ -50,11 +51,12 @@ export const INTRODUCTION_STEPS: readonly IntroductionStep[] = [
   {
     id: 'welcome',
     title: 'Welcome to Show Tracker',
-    description: 'Show Tracker is where the group keeps track of its live music. Here’s a quick look around.',
+    description: 'Show Tracker is where the group keeps track of its live music. Four tabs get you around, and the search button finds shows, artists, venues, groups and members.',
     points: [
-      { icon: House, text: 'Home brings together your next show, what’s coming up, recent badges, new music and anything waiting for you.' },
-      { icon: Compass, text: 'Get around with Home, Shows, Music and Profile: along the top on a computer, along the bottom on phones and tablets.' },
-      { icon: Search, text: 'Search shows, artists, venues, groups and members with the search button, or press Ctrl+K (⌘K on a Mac).' },
+      { icon: House, title: 'Home', text: 'Your next show and what’s new.' },
+      { icon: TicketCheck, title: 'Shows', text: 'Plan ahead and keep your record.' },
+      { icon: Music, title: 'Music', text: 'New releases from tracked artists.' },
+      { icon: User, title: 'Profile', text: 'Your history, badges and Recap.' },
     ],
   },
   {
@@ -62,10 +64,10 @@ export const INTRODUCTION_STEPS: readonly IntroductionStep[] = [
     title: 'Shows and attendance',
     description: 'Plan what’s next and keep an accurate record of the shows you’ve been to.',
     points: [
-      { icon: CalendarCheck, text: 'Answer Going, Maybe or Not going for upcoming shows. After a show, I went records that you were there.' },
-      { icon: TicketCheck, text: 'Mark your ticket as secured or not yet. Others see only that status; how you got in stays private.' },
-      { icon: UserPlus, text: 'Going with friends? Add a guest count. It’s only a number beside your name and never counts as attendance.' },
-      { icon: ListChecks, text: 'On a past show, the Artists Seen button lets you choose which artists and sets you actually saw.' },
+      { icon: CalendarCheck, title: 'Your plans', text: 'Answer Going, Maybe or Not going on upcoming shows. After a show, I went records that you were there.' },
+      { icon: TicketCheck, title: 'Tickets', text: 'Mark your ticket as secured or not yet. Others see only that status.' },
+      { icon: UserPlus, title: 'Guests', text: 'Add a guest count when you bring friends. It never counts as attendance.' },
+      { icon: ListChecks, title: 'Artists seen', text: 'On a past show, the Artists Seen button lets you choose which artists and sets you actually saw.' },
     ],
   },
   {
@@ -73,9 +75,10 @@ export const INTRODUCTION_STEPS: readonly IntroductionStep[] = [
     title: 'Concert Day, Festival Mode and notifications',
     description: 'Show Tracker keeps the details of a show close when it matters, and can remind you.',
     points: [
-      { icon: MapPin, text: 'On the day of a show you’re Going to, a tab for it appears in the navigation, with your ticket, who’s going, the schedule, a checklist and how to get there. Festivals get a schedule you can plan from.' },
-      { icon: Bell, text: 'Notifications, in your account menu, keeps what happened: badges you earn, show changes and reminders. Settings lets you choose what it records.' },
-      { icon: ClipboardCheck, text: 'After a show, an optional card on Home asks which sets you saw. Closing it changes nothing.' },
+      { icon: MapPin, title: 'Concert Day', text: 'On the day of a show you’re Going to, a tab for it appears in the navigation, with your ticket, who’s going, the schedule, a checklist and how to get there.' },
+      { icon: CalendarDays, title: 'Festival Mode', text: 'Festivals get a schedule you can plan from.' },
+      { icon: Bell, title: 'Notifications', text: 'In your account menu, Notifications keeps badges you earn, show changes and reminders.' },
+      { icon: ClipboardCheck, title: 'After a show', text: 'An optional card on Home asks which sets you saw. Closing it changes nothing.' },
     ],
   },
   {
@@ -83,10 +86,10 @@ export const INTRODUCTION_STEPS: readonly IntroductionStep[] = [
     title: 'Music, discovery and calendar',
     description: 'Keep up with new releases, and find your way around the group’s shows.',
     points: [
-      { icon: Disc3, text: 'Music shows new releases from every artist the group tracks, and anyone can track an artist. A collaboration appears once and on every artist it credits.' },
-      { icon: Library, text: 'Artists, venues and groups such as tours and festivals have their own pages with show history and statistics.' },
-      { icon: CalendarDays, text: 'Switch Shows to Calendar to browse by month or week, with your Going and Maybe shows marked.' },
-      { icon: UserRound, text: 'Open a member’s profile to see their shows, and how many you’ve been to together.' },
+      { icon: Disc3, title: 'Music', text: 'Music shows new releases from every artist the group tracks, and anyone can track an artist.' },
+      { icon: Library, title: 'Pages', text: 'Artists, venues and groups such as tours and festivals each have a page with their shows and statistics.' },
+      { icon: CalendarDays, title: 'Calendar', text: 'Switch Shows to Calendar to browse by month or week, with your Going and Maybe shows marked.' },
+      { icon: UserRound, title: 'Members', text: 'Open a member’s profile to see their shows, and how many you’ve been to together.' },
     ],
   },
   {
@@ -94,15 +97,16 @@ export const INTRODUCTION_STEPS: readonly IntroductionStep[] = [
     title: 'Your collection, Recap and privacy',
     description: 'Profile is where your own history lives, and Recap tells its story. You decide what others see.',
     points: [
-      { icon: Ticket, text: 'My Shows lists the shows you’ve marked, upcoming and past.' },
-      { icon: Wallet, text: 'Spending adds up what you’ve recorded, hidden until you choose to reveal it. Merch keeps a catalogue of what you’ve bought, with photos.' },
-      { icon: Trophy, text: 'Badges mark milestones in your live music history, and Recap tells the story of a year or All time.' },
+      { icon: Ticket, title: 'My Shows', text: 'My Shows lists the shows you’ve marked, upcoming and past.' },
+      { icon: Wallet, title: 'Spending', text: 'Spending adds up what you’ve recorded, hidden until you choose to reveal it.' },
+      { icon: Wallet, title: 'Merch', text: 'Merch keeps a catalogue of what you’ve bought, with photos.' },
+      { icon: Trophy, title: 'Badges and Recap', text: 'Badges mark your milestones, and Recap tells the story of a year or All time.' },
     ],
   },
   {
     id: 'finish',
     title: 'Install the app and finish',
-    description: 'You’re all set. Everything here, and more, is in Settings, in your account menu. Account also has Replay the tour.',
+    description: 'You’re all set. Settings, in your account menu, holds all of this, and Account has Replay the tour.',
     points: [],
   },
 ]
@@ -214,20 +218,55 @@ export function WelcomeIntroduction({ open, onClose, chooseAppearance = false, i
               </DialogDescription>
             </div>
             {step.points.length > 0 && (
-              <ul className="intro-points">
-                {step.points.map(({ icon: Icon, text }) => (
-                  <li key={text}>
-                    <span className="intro-point-icon" aria-hidden="true"><Icon /></span>
-                    <span>{text}</span>
-                  </li>
-                ))}
-              </ul>
+              <>
+                {step.id === 'welcome' && (
+                  <ul className="intro-tabs" aria-hidden="true">
+                    {step.points.map(({ icon: Icon, title }, index) => (
+                      <li key={title} data-current={index === 0 ? '' : undefined}><Icon />{title}</li>
+                    ))}
+                  </ul>
+                )}
+                {step.id === 'shows' && (
+                  <div className="intro-choices" aria-hidden="true"><span data-on="">Going</span><span>Maybe</span><span>Not going</span></div>
+                )}
+                {step.id === 'today' && (
+                  <ul className="intro-tabs" data-count="5" aria-hidden="true">
+                    {([[House, 'Home'], [TicketCheck, 'Shows'], [MicVocal, 'Concert'], [Music, 'Music'], [User, 'Profile']] as const).map(([Icon, label]) => (
+                      <li key={label} data-current={label === 'Concert' ? '' : undefined}>
+                        {label === 'Concert' ? <span className="intro-tabs-circle"><Icon /></span> : <Icon />}
+                        {label}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {step.id === 'collection' && (
+                  <dl className="intro-figures" aria-hidden="true">
+                    <div><dd>17</dd><dt>Shows</dt></div><div><dd>12</dd><dt>Artists</dt></div><div><dd>7</dd><dt>Venues</dt></div>
+                  </dl>
+                )}
+                {step.id === 'music' && (
+                  <div className="intro-week" aria-hidden="true">
+                    {[['M', 6], ['T', 7], ['W', 8], ['T', 9], ['F', 10], ['S', 11], ['S', 12]].map(([day, date]) => (
+                      <span key={date} data-mark={date === 8 ? 'going' : date === 11 ? 'maybe' : undefined}><small>{day}</small>{date}</span>
+                    ))}
+                  </div>
+                )}
+                <ul className="intro-points">
+                  {step.points.map(({ icon: Icon, text, title }) => (
+                    <li key={text}>
+                      <span className="intro-point-icon" aria-hidden="true"><Icon /></span>
+                      <span>{title && <strong className="intro-point-title">{title}</strong>}{text}</span>
+                    </li>
+                  ))}
+                </ul>
+              </>
             )}
             {step.id === 'today' && <ReminderTimingChoice />}
             {step.id === 'collection' && <PrivacyChoices />}
             {step.id === 'finish' && (
               <div className="intro-finish">
-                {install ? <><p className="intro-preference-title">{INSTALL_LABEL}</p><p className="intro-preference-note">{installSummary(install.platform)}</p><IntroductionInstall environment={install} /></> : <><p className="intro-preference-title">Install the app</p><p className="intro-preference-note">Show Tracker installs from a phone or tablet browser (Share or the browser menu, then Add to Home Screen) and from Chrome or Edge on a computer. It is already installed here, or this browser does not offer it. You can try again any time from Settings → Account.</p></>}
+                <div className="intro-app" aria-hidden="true"><BrandMark className="size-14" /><span>Show Tracker</span></div>
+                {install ? <><p className="intro-preference-title">{INSTALL_LABEL}</p><p className="intro-preference-note">{installSummary(install.platform)}</p><IntroductionInstall environment={install} /></> : <><p className="intro-preference-title">Install the app</p><p className="intro-preference-note">On a phone, use Share or the browser menu, then Add to Home Screen; on a computer, use Chrome or Edge. It may already be installed here.</p></>}
                 <PushActivation />
               </div>
             )}

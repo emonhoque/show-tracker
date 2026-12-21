@@ -131,7 +131,7 @@ export function PushActivation() {
     return (
       <div className="intro-preference intro-push" role="group" aria-label="Notifications on this device">
         <p className="intro-preference-title">Notifications</p>
-        <p className="intro-preference-note">This browser or device cannot receive them here. On a phone, open Show Tracker from its Home Screen icon and turn them on in Settings → Notifications; they are optional and only work after you ask for them.</p>
+        <p className="intro-preference-note">Not available in this browser. On a phone, open Show Tracker from its Home Screen icon, then turn them on in Settings → Notifications. They’re optional.</p>
       </div>
     )
   }
