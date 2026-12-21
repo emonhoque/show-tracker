@@ -673,7 +673,7 @@ export async function recoveryLifecycle(ctx) {
     JSON.stringify({ started, viewPending, stillOld }))
   // Nothing in Auth cancels a pending change: asking for the current address again leaves it pending; asking for another address replaces it.
   const toCurrent = await http(API, '/auth/v1/user', { method: 'PUT', token: (await signIn(changerEmail, changer.pass)).token, body: { email: changerEmail } })
-  const afterCancelTry = one(`select new_email from auth.users where id = '${changer.signIn.id}'`).new_email
+  const afterCancelTry = one(`select nullif(email_change, '') as new_email from auth.users where id = '${changer.signIn.id}'`).new_email
   rec('LR-110c', 'Auth offers no cancel for a pending email change (asking for the current address leaves the request in place), so the application shows none',
     afterCancelTry === targetEmail, `PUT ${toCurrent.status}, pending after: ${afterCancelTry}`)
   // The two links finish the change; neither signs anyone in.
@@ -704,7 +704,7 @@ export async function recoveryLifecycle(ctx) {
   const taken = await emailChange.requestEmailChange(null, form({ email: holderEmail }))
   rec('LR-110g', 'asking for an address another account already uses is refused with a neutral message, names nothing, and changes nothing',
     !taken.ok && /cannot be used/.test(taken.message) && !/taken|exists|already in use|registered/i.test(taken.message) && snapshot().users === usersBefore &&
-    one(`select new_email from auth.users where id = '${changer.signIn.id}'`).new_email === null && one(`select email from auth.users where id = '${holder.signIn.id}'`).email === holderEmail.toLowerCase(),
+    one(`select nullif(email_change, '') as new_email from auth.users where id = '${changer.signIn.id}'`).new_email === null && one(`select email from auth.users where id = '${holder.signIn.id}'`).email === holderEmail.toLowerCase(),
     JSON.stringify(taken))
   const sameAddress = await emailChange.requestEmailChange(null, form({ email: targetEmail }))
   const invalidAddress = await emailChange.requestEmailChange(null, form({ email: 'not-an-address' }))
