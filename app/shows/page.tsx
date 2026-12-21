@@ -58,6 +58,7 @@ export default function ShowsPage() {
   const viewingPast = filters.activeTab === 'past'
   const lists = useShowLists({
     pastSort: filters.pastSort, restoredPastPages: filters.restoredPastPages, viewingPast,
+    pastSearch: filters.pastSearchQuery, pastRsvp: filters.myRsvpFilter,
     onSignInRequired: () => router.push('/auth/login'),
   })
   const view = useShowsView(filters, lists, grouped)

@@ -627,3 +627,30 @@ test('Shows: the ticket filter select is a labelled native control, and no ticke
     assert.doesNotMatch(view.text(), /expense|price paid/i, 'DEC-124: nothing asks for an expense')
   })
 })
+
+// --- V2.2 WS-D (FT-0345): the Past tab's search is applied to the whole history by the server, before paging --------------
+
+test('Shows: searching the Past tab asks the server for the whole history after a pause, from the first page, and leaves Upcoming alone', async (t) => {
+  const asked = []
+  let upcomingReads = 0
+  const past = (_init, url) => { asked.push(Object.fromEntries(url.searchParams)); return json({ shows: [listShow('50000000-0000-4000-8000-000000000001', 'Needle Night', '10')], pagination: { page: 1, limit: 20, total: 1, totalPages: 1, hasNext: false, hasPrev: false } }) }
+  await mount(t, page('app/shows/page.tsx'), { '/api/shows/upcoming': () => { upcomingReads++; return json([]) }, '/api/shows/past': past }, async (view) => {
+    await selectTab(view, 'Past')
+    assert.equal(asked.length, 1)
+    assert.equal(asked[0].search, undefined, 'no search: the list is read as before')
+    const input = view.container.querySelector('input[type="search"]')
+    const prototype = view.window.HTMLInputElement.prototype
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(prototype, 'value').set.call(input, '  needle ')
+      input.dispatchEvent(new view.window.Event('input', { bubbles: true }))
+    })
+    assert.equal(asked.length, 1, 'typing alone does not ask')
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 450)) })
+    await view.settle()
+    assert.equal(asked.length, 2)
+    assert.equal(asked[1].search, 'needle', 'trimmed, after a pause')
+    assert.equal(asked[1].page, '1', 'from the first page')
+    assert.equal(upcomingReads, 1, 'the upcoming list is not read again')
+    assert.match(view.text(), /Needle Night/)
+  })
+})

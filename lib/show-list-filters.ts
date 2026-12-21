@@ -41,14 +41,25 @@ export function matchesMyRsvp(show: Pick<Show, 'myStatus'>, filter: string): boo
   return filter === 'all' || (filter === 'none' ? !show.myStatus : show.myStatus === filter)
 }
 
+/** What a show is searched by. `matchesShowSearch` is the one rule, used on the page and by the server (FT-0345). */
+export type SearchableShow = { title: string; city: string; venue: string; show_artists?: ReadonlyArray<{ artist: string }> | null }
+
+/** The query, already normalized (accents and case dropped, trimmed), appears in the title, city, venue or a billed artist. */
+export function matchesShowSearch(show: SearchableShow, normalizedQuery: string): boolean {
+  if (!normalizedQuery) return true
+  return [show.title, show.city, show.venue].some(field => normalizeSearchText(field ?? '').includes(normalizedQuery)) ||
+    Boolean(show.show_artists?.some(a => normalizeSearchText(a.artist ?? '').includes(normalizedQuery)))
+}
+
 export function filterBySearch(shows: Show[], query: string): Show[] {
   const q = normalizeSearchText(query)
   if (!q) return shows
-  return shows.filter(show =>
-    [show.title, show.city, show.venue].some(field => normalizeSearchText(field).includes(q)) ||
-    show.show_artists?.some(a => normalizeSearchText(a.artist).includes(q)),
-  )
+  return shows.filter(show => matchesShowSearch(show, q))
 }
+
+/** The member's own answer a past list can be narrowed to (the same values as the page's filter). */
+export const PAST_RSVP_FILTERS = ['all', 'none', 'going', 'maybe', 'not_going'] as const
+export type PastRsvpFilter = (typeof PAST_RSVP_FILTERS)[number]
 
 /** The next set of status chips: "all" excludes the others, and clearing the last chip goes back to "all". */
 export function toggleStatusFilter(current: ReadonlySet<string>, filter: string): Set<string> {

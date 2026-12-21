@@ -21,11 +21,14 @@ interface UseShowListsOptions {
   onSignInRequired: () => void
   /** The Past tab is showing: only then does scrolling to the end load the next page. */
   viewingPast: boolean
+  /** What the Past tab is searched and narrowed by: the server applies it to the whole past history before paging (FT-0345). */
+  pastSearch: string
+  pastRsvp: string
 }
 
 const firstPage = { page: 1, limit: PAST_PAGE, total: 0, totalPages: 0, hasNext: false, hasPrev: false }
 
-export function useShowLists({ pastSort, restoredPastPages, onSignInRequired, viewingPast }: UseShowListsOptions) {
+export function useShowLists({ pastSort, restoredPastPages, onSignInRequired, viewingPast, pastSearch, pastRsvp }: UseShowListsOptions) {
   const [upcomingShows, setUpcomingShows] = useState<Show[]>([])
   const [pastShows, setPastShows] = useState<Show[]>([])
   // Other past dates of series that appear on the loaded pages (grouped view only; the list above, its pages and
@@ -42,10 +45,19 @@ export function useShowLists({ pastSort, restoredPastPages, onSignInRequired, vi
   const [cacheVersion, setCacheVersion] = useState(0)
   const activeRequest = useRef<AbortController | null>(null)
   const restorePages = useRef(restoredPastPages)
+  // The search waits for a pause in typing; the list is then read again from the first page with it (the upcoming list is not).
+  const [typed, setTyped] = useState(pastSearch.trim())
+  useEffect(() => {
+    const wanted = pastSearch.trim()
+    if (wanted === typed) return
+    const timer = setTimeout(() => setTyped(wanted), 300)
+    return () => clearTimeout(timer)
+  }, [pastSearch, typed])
+  const pastQuery = useRef({ search: typed, rsvp: pastRsvp })
   const signIn = useRef(onSignInRequired)
   useEffect(() => { signIn.current = onSignInRequired })
 
-  const fetchShows = useCallback(async (pastPage: number = 1, isLoadMore: boolean = false) => {
+  const fetchShows = useCallback(async (pastPage: number = 1, isLoadMore: boolean = false, pastOnly: boolean = false) => {
     if (isLoadMore && activeRequest.current) return
     activeRequest.current?.abort()
     const request = new AbortController()
@@ -56,7 +68,7 @@ export function useShowLists({ pastSort, restoredPastPages, onSignInRequired, vi
       setLoadingMore(true)
     } else {
       setLoadingMore(false)
-      setPending({ upcoming: true, past: true })
+      setPending(pastOnly ? (prev) => ({ ...prev, past: true }) : { upcoming: true, past: true })
     }
 
     // Upcoming shows (with their RSVPs): initial load only.
@@ -90,7 +102,7 @@ export function useShowLists({ pastSort, restoredPastPages, onSignInRequired, vi
       // Returning with Back: the pages the member had loaded come back in one request (FC-048, QA-011).
       const pages = !isLoadMore && pastPage === 1 ? restorePages.current : 1
       restorePages.current = 1
-      const pastResponse = await fetch(`/api/shows/past?page=${pastPage}&limit=${PAST_PAGE * pages}&sort=${pastSort}&group=1&v=${cacheVersion}`, {
+      const pastResponse = await fetch(`/api/shows/past?page=${pastPage}&limit=${PAST_PAGE * pages}&sort=${pastSort}&group=1&v=${cacheVersion}${pastQuery.current.search ? `&search=${encodeURIComponent(pastQuery.current.search)}` : ''}${pastQuery.current.rsvp !== 'all' ? `&rsvp=${encodeURIComponent(pastQuery.current.rsvp)}` : ''}`, {
         headers: { 'Cache-Control': 'no-cache' }, signal,
       })
       if (pastResponse.status === 401) throw signInRequired
@@ -141,7 +153,7 @@ export function useShowLists({ pastSort, restoredPastPages, onSignInRequired, vi
 
     try {
       // The two lists are independent, so both requests start together (P9-27).
-      await Promise.all(isLoadMore ? [loadPast()] : [loadUpcoming(), loadPast()])
+      await Promise.all(isLoadMore || pastOnly ? [loadPast()] : [loadUpcoming(), loadPast()])
     } catch (error) {
       if (!signal.aborted) {
         // One failure stands for the whole load: stop the other request, so a late answer cannot follow the error.
@@ -174,6 +186,13 @@ export function useShowLists({ pastSort, restoredPastPages, onSignInRequired, vi
       activeRequest.current?.abort()
     }
   }, [fetchShows])
+
+  // A new search or answer filter reads the past list again from its first page, on the server.
+  useEffect(() => {
+    if (pastQuery.current.search === typed && pastQuery.current.rsvp === pastRsvp) return
+    pastQuery.current = { search: typed, rsvp: pastRsvp }
+    void fetchShows(1, false, true)
+  }, [typed, pastRsvp, fetchShows])
 
   const loadMorePastShows = useCallback(() => {
     if (pastShowsPagination.hasNext && !loadingMore) {

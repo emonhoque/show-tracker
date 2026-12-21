@@ -4,6 +4,8 @@ import { shapeShows } from '@/lib/show-read'
 import { parsePagination } from '@/lib/api-schemas'
 import { SERIES_EMBED } from '@/lib/series'
 import { z } from 'zod'
+import { matchingPastShowIds } from '@/lib/past-shows.server'
+import { PAST_RSVP_FILTERS } from '@/lib/show-list-filters'
 
 const sortModes = z.enum(['soonest', 'latest'])
 
@@ -27,17 +29,39 @@ export async function GET(request: NextRequest) {
     const { page, limit } = pagination.data
     const offset = (page - 1) * limit
 
+    // A search or an answer filter is applied to the whole past list before it is paged (FT-0345), by the same rule the
+    // page uses. Without either, the list is read as it always was.
+    const search = (searchParams.get('search') ?? '').trim().slice(0, 100)
+    const rsvpParam = searchParams.get('rsvp') ?? 'all'
+    const rsvp = PAST_RSVP_FILTERS.find((value) => value === rsvpParam)
+    if (!rsvp) return NextResponse.json({ error: 'Invalid answer filter' }, { status: 400 })
+    const narrowed = search !== '' || rsvp !== 'all'
+    const now = new Date().toISOString()
+
+    let matchingIds: string[] | null = null
+    if (narrowed) {
+      try {
+        matchingIds = await matchingPastShowIds(supabase, user.id, { search, rsvp, sort: sort.data, now })
+      } catch (error) {
+        console.error('Database error:', error)
+        return NextResponse.json({ error: 'Could not load past shows' }, { status: 500 })
+      }
+    }
+    const pageIds = matchingIds?.slice(offset, offset + limit) ?? null
+
     // Sort across the full past list before paginating.
-    const { data: shows, error: showsError, count } = await supabase
-      .from('shows')
-      .select(`
-        *,
-        ${SERIES_EMBED}
-      `, { count: 'exact' })
-      .lt('date_time', new Date().toISOString())
-      .order('date_time', { ascending: sort.data === 'soonest' })
-      .order('id', { ascending: true })
-      .range(offset, offset + limit - 1)
+    const { data: read, error: showsError, count: readCount } = pageIds && pageIds.length === 0
+      ? { data: [], error: null, count: 0 }
+      : await (pageIds
+        ? supabase.from('shows').select(`*, ${SERIES_EMBED}`, { count: 'exact' }).in('id', pageIds)
+        : supabase.from('shows').select(`*, ${SERIES_EMBED}`, { count: 'exact' })
+          .lt('date_time', now)
+          .order('date_time', { ascending: sort.data === 'soonest' })
+          .order('id', { ascending: true })
+          .range(offset, offset + limit - 1))
+    const count = matchingIds ? matchingIds.length : readCount
+    // Rows read by id come back in no promised order: put them in the list's order.
+    const shows = pageIds && read ? [...read].sort((a, b) => pageIds.indexOf(a.id) - pageIds.indexOf(b.id)) : read
 
     if (showsError) {
       console.error('Database error:', showsError)
