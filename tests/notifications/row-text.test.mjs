@@ -1,0 +1,37 @@
+// What a Notification Center row says besides its title and message (lib/notifications/row-text.ts): nothing it already says. Every
+// reason and message the producers write today is classified here, so a new template cannot quietly bring the clutter back.
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import '../helpers/app/load-app-typescript.mjs'
+const { contextLine, messageLine } = await import('../../lib/notifications/row-text.ts')
+const { achievementContent, attendanceReviewContent, showReminderContent, TEST_CONTENT, showChangeContent } = await import('../../lib/notifications/templates.ts')
+
+const show = { title: 'Fixture Fest', date_time: '2027-07-10T23:00:00Z', venue: 'The Venue', city: 'Austin' }
+
+test('a reason that only restates the notification is not shown, in any category', () => {
+  const reasons = [
+    showReminderContent(show, new Date('2027-07-09T12:00:00Z')).reason,
+    attendanceReviewContent([show], false).reason,
+    attendanceReviewContent([show, show], true).reason,
+    achievementContent({ name: 'Ten shows', accomplishment: 'Seen ten shows.' }).reason,
+    TEST_CONTENT.reason,
+    showChangeContent({ date_time: '2027-07-09T23:00:00Z' }, show, 'going').reason,
+  ].filter(Boolean)
+  assert.equal(reasons.length, 6)
+  for (const reason of reasons) assert.equal(contextLine({ reason }), null, reason)
+})
+
+test('a reason that adds context is shown: a change to a show the member only answered Maybe to; an unknown reason is never hidden', () => {
+  assert.equal(contextLine({ reason: 'You answered Maybe for this show.' }), 'You answered Maybe for this show.')
+  assert.equal(contextLine({ reason: 'A friend added you to this group.' }), 'A friend added you to this group.')
+  assert.equal(contextLine({ reason: showChangeContent({ venue: 'Elsewhere' }, show, 'maybe').reason }), 'You answered Maybe for this show.', 'straight from the template')
+  assert.equal(contextLine({ reason: '  ' }), null)
+})
+
+test('a message is shown unless it is empty or only filler', () => {
+  assert.equal(messageLine({ body: null }), null)
+  assert.equal(messageLine({ body: '   ' }), null)
+  assert.equal(messageLine({ body: 'Open the show for details.' }), null)
+  assert.equal(messageLine({ body: 'Starts 8:00 PM (was 7:00 PM).' }), 'Starts 8:00 PM (was 7:00 PM).')
+  assert.equal(messageLine({ body: showReminderContent({ ...show, venue: null, city: null }, new Date('2027-07-09T12:00:00Z')).body }), null)
+})
