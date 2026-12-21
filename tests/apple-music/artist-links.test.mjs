@@ -266,7 +266,8 @@ test('surfaces: the artist page and the Music page show Apple Music only for a v
   assert.match(page, /isAppleMusicArtistUrl\(artist\.apple_music_url\) && \(/, 'only a valid stored link renders')
   assert.match(page, /Open in Apple Music/)
   assert.match(page, /isSpotifyArtistUrl\(artist\.spotify_url\) && \(/, 'Spotify is independent')
-  assert.match(page, /profile\?\.is_admin && \(\s*<ArtistAppleMusicDialog/, 'the dialog is offered to administrators only')
+  // V2.2 WS-G (FT-0349): the dialog moved into Edit Artist's one Streaming profiles section, still administrators only.
+  assert.match(source('components/artists/StreamingProfiles.tsx'), /\{isAdmin && <ArtistAppleMusicDialog/, 'the dialog is offered to administrators only')
   const tracked = source('components/TrackedArtistsView.tsx')
   assert.match(tracked, /isAppleMusicArtistUrl\(artist\.apple_music_url\) && \(/)
   assert.match(tracked, /aria-label=\{`Open \$\{artist\.artist_name\} on Apple Music`\}/)

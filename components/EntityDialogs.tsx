@@ -8,9 +8,9 @@ import { Input } from '@/components/ui/input'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Field } from '@/components/ui/form'
 import { ImageDropzone } from '@/components/ui/image-dropzone'
-import { ArtistSpotifyDialog } from '@/components/ArtistSpotifyDialog'
-import { SpotifyIcon } from '@/components/SpotifyIcon'
-import { isSpotifyArtistUrl, type ArtistIdentity, type VenueIdentity } from '@/lib/entities'
+import { StreamingProfiles } from '@/components/artists/StreamingProfiles'
+import { useAdminStatus } from '@/lib/hooks/use-admin-status'
+import { type ArtistIdentity, type VenueIdentity } from '@/lib/entities'
 import { UPLOAD_HINT } from '@/lib/image-limits'
 import { checkPickedImage, uploadImage } from '@/lib/image-upload-client'
 
@@ -89,7 +89,7 @@ function ArtistEditForm({ open, onOpenChange, value, onSaved }: DialogProps<Arti
   // The Spotify profile is changed in its own dialog (a link is saved at once, never mixed with unsaved name or note edits),
   // so this form keeps the artist as it now stands to show the profile and to give that dialog the values it must match.
   const [current, setCurrent] = useState(value)
-  const [spotifyOpen, setSpotifyOpen] = useState(false)
+  const { profile } = useAdminStatus()
   const [spotifyNote, setSpotifyNote] = useState('')
   const [profileName, setProfileName] = useState<{ id: string; name: string | null } | null>(null)
 
@@ -174,23 +174,10 @@ function ArtistEditForm({ open, onOpenChange, value, onSaved }: DialogProps<Arti
               <Field label="Note to tell artists apart" description="Optional, for example the city or genre.">
                 <Input value={note} maxLength={80} onChange={(event) => setNote(event.target.value)} />
               </Field>
-              {/* Which Spotify profile this artist is linked to, and a way to search Spotify and choose another. The change is its own
-                  dialog and is saved on its own; a profile already used by another artist cannot be chosen. */}
-              <Field label="Spotify artist" description={spotifyNote || 'Search Spotify and choose the right profile. A profile that belongs to another artist can’t be chosen.'}>
-                <div>
-                <Input readOnly aria-readonly="true" aria-label="Spotify artist"
-                  value={!current.spotify_id ? 'Not linked to Spotify'
-                    : profileName?.id === current.spotify_id ? (profileName.name ?? 'Linked to Spotify') : 'Linked to Spotify'} />
-                <div className="mt-2 flex flex-wrap items-center gap-3">
-                  <Button type="button" variant="outline" size="sm" disabled={saving} onClick={() => setSpotifyOpen(true)}>
-                    <SpotifyIcon />{current.spotify_id ? 'Change Spotify profile' : 'Link to Spotify'}
-                  </Button>
-                  {isSpotifyArtistUrl(current.spotify_url) && (
-                    <a className="spotify-link" href={current.spotify_url} target="_blank" rel="noopener noreferrer">Open on Spotify<span className="sr-only"> (opens in a new tab)</span></a>
-                  )}
-                </div>
-                </div>
-              </Field>
+              <StreamingProfiles artist={current} isAdmin={profile?.is_admin ?? false} disabled={saving}
+                spotifyName={profileName?.id === current.spotify_id ? profileName.name : null}
+                onChanged={(updated, message) => { setCurrent(updated); setSpotifyNote(message); onSaved(updated) }} />
+                {spotifyNote && <p role="status" className="streaming-profiles-note">{spotifyNote}</p>}
               {artwork.dropzone('artist-artwork-upload', 'Artwork', `Optional. ${UPLOAD_HINT}.`)}
             </DialogBody>
             <DialogFooter error={error || artwork.error}>
@@ -200,12 +187,6 @@ function ArtistEditForm({ open, onOpenChange, value, onSaved }: DialogProps<Arti
           </form>
         </DialogContent>
       </Dialog>
-      <ArtistSpotifyDialog open={spotifyOpen} onOpenChange={setSpotifyOpen} artist={current}
-        onDone={(updated, message) => {
-          setCurrent(updated)
-          setSpotifyNote(message)
-          onSaved(updated)
-        }} />
       <DiscardConfirmDialog open={discardOpen} onOpenChange={setDiscardOpen} subject="artist" onDiscard={() => onOpenChange(false)} />
     </>
   )

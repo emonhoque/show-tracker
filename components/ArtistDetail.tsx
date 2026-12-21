@@ -13,10 +13,7 @@ import { useToast } from '@/components/ui/toast'
 import { EntityActions } from '@/components/detail/EntityActions'
 import { EntityArt, EntityHeader } from '@/components/detail/EntityHeader'
 import { AppleMusicIcon } from '@/components/AppleMusicIcon'
-import { ArtistAppleMusicDialog } from '@/components/ArtistAppleMusicDialog'
-import { ArtistSoundCloudDialog } from '@/components/ArtistSoundCloudDialog'
 import { SoundCloudIcon } from '@/components/SoundCloudIcon'
-import { ArtistSpotifyDialog } from '@/components/ArtistSpotifyDialog'
 import { ArtistEditDialog } from '@/components/EntityDialogs'
 import {
   EntityError, EntityFigures, EntityLoading, EntityMissing, EntityPageFrame, EntityShowSections, SEEN_BY_ME, useEntityPage,
@@ -51,9 +48,6 @@ export function ArtistDetail({ artistId }: { artistId: string }) {
   const { profile, loadFailed, retry: retryProfile } = useAdminStatus()
   const page = useEntityPage<ArtistPayload>(`/api/artists/${artistId}`)
   const [editing, setEditing] = useState(false)
-  const [spotifyOpen, setSpotifyOpen] = useState(false)
-  const [appleOpen, setAppleOpen] = useState(false)
-  const [soundcloudOpen, setSoundcloudOpen] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [deleteBusy, setDeleteBusy] = useState(false)
   const [deleteError, setDeleteError] = useState('')
@@ -135,21 +129,6 @@ export function ArtistDetail({ artistId }: { artistId: string }) {
                 { label: 'Share artist', icon: <Share2 aria-hidden="true" />, onSelect: () => void share({ title: artist.artist_name, path: artistPath(artist) }) },
                 { label: 'Edit artist', icon: <Pencil aria-hidden="true" />, onSelect: () => setEditing(true) },
                 profile?.is_admin && {
-                  label: artist.spotify_id ? 'Spotify profile…' : 'Find on Spotify…',
-                  icon: <SpotifyIcon />,
-                  onSelect: () => setSpotifyOpen(true),
-                },
-                profile?.is_admin && {
-                  label: artist.apple_music_artist_id ? 'Apple Music profile…' : 'Find on Apple Music…',
-                  icon: <AppleMusicIcon />,
-                  onSelect: () => setAppleOpen(true),
-                },
-                profile?.is_admin && {
-                  label: artist.soundcloud_url ? 'SoundCloud profile…' : 'Add SoundCloud profile…',
-                  icon: <SoundCloudIcon />,
-                  onSelect: () => setSoundcloudOpen(true),
-                },
-                profile?.is_admin && {
                   label: 'Delete artist',
                   icon: <Trash2 aria-hidden="true" />,
                   danger: true,
@@ -181,28 +160,6 @@ export function ArtistDetail({ artistId }: { artistId: string }) {
             page.setData((data) => ({ ...data, artist: saved }))
             showToast({ title: 'Artist saved', description: `“${saved.artist_name}” was updated.`, type: 'success', duration: 3000 })
           }} />
-        {profile?.is_admin && (
-          <ArtistSpotifyDialog open={spotifyOpen} onOpenChange={setSpotifyOpen} artist={artist}
-            onDone={(updated, message) => {
-              page.setData((data) => ({ ...data, artist: updated }))
-              void page.refresh()
-              showToast({ title: 'Artist updated', description: message, type: 'success', duration: 6000 })
-            }} />
-        )}
-        {profile?.is_admin && (
-          <ArtistAppleMusicDialog open={appleOpen} onOpenChange={setAppleOpen} artist={artist}
-            onDone={(updated, message) => {
-              page.setData((data) => ({ ...data, artist: updated }))
-              showToast({ title: 'Artist updated', description: message, type: 'success', duration: 6000 })
-            }} />
-        )}
-        {profile?.is_admin && (
-          <ArtistSoundCloudDialog open={soundcloudOpen} onOpenChange={setSoundcloudOpen} artist={artist}
-            onDone={(updated, message) => {
-              page.setData((data) => ({ ...data, artist: updated }))
-              showToast({ title: 'Artist updated', description: message, type: 'success', duration: 6000 })
-            }} />
-        )}
         <ConfirmDialog open={deleting} onOpenChange={setDeleting}
           title="Delete this artist?"
           description={`“${artist.artist_name}” can be deleted only when no show, release, tracking, follow, merchandise or badge uses it.`}
