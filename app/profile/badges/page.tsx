@@ -20,7 +20,7 @@ import { SearchField } from '@/components/ui/search-field'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { ErrorState } from '@/components/ui/state-panel'
 import { CATEGORY_LABELS, CATEGORY_ORDER, DEFINITIONS, type AchievementCategory } from '@/lib/achievements/catalogue'
-import { artworkKeyOf, accomplishment, closestToEarning, type Award, type CollectionTotals, type ConceptView } from '@/lib/achievements/present'
+import { artworkKeyOf, accomplishment, awardsByYear, closestToEarning, type Award, type CollectionTotals, type ConceptView } from '@/lib/achievements/present'
 import type { EvidenceLabels } from '@/lib/achievements/evidence'
 import type { QualifyingRecords } from '@/lib/achievements/qualifying'
 import '@/components/achievements/achievements.css'
@@ -60,7 +60,7 @@ export default function BadgesPage() {
   const [loading, setLoading] = useState(false)
   const [loadError, setLoadError] = useState(false)
   const [query, setQuery] = useState('')
-  const [category, setCategory] = useState<AchievementCategory | 'all'>('all')
+  const [category, setCategory] = useState<AchievementCategory | 'all' | 'year'>('all')
   const [status, setStatus] = useState<StatusFilter>('all')
   const [subject, setSubject] = useState<DetailSubject | null>(null)
 
@@ -97,8 +97,17 @@ export default function BadgesPage() {
 
   const newIds = useMemo(() => new Set(data?.newIds ?? []), [data])
 
+  // FT-0199: the "Year earned" view lists every earned award under the year it was achieved, by name search only (a locked
+  // achievement has no year, so the Locked filter leaves it empty).
+  const yearGroups = useMemo(() => {
+    if (!data || category !== 'year' || status === 'locked') return []
+    const needle = normalize(query.trim())
+    return awardsByYear(data.awards.filter((award) => !needle || normalize(award.name).includes(needle)))
+      .filter((group) => group.awards.length)
+  }, [data, query, category, status])
+
   const { tracks, groups } = useMemo(() => {
-    if (!data) return { tracks: [], groups: [] }
+    if (!data || category === 'year') return { tracks: [], groups: [] }
     const needle = normalize(query.trim())
     const matches = (concept: ConceptView) =>
       (category === 'all' || concept.category === category) &&
@@ -191,19 +200,7 @@ export default function BadgesPage() {
               <ul className="ach-recent">
                 {data.recent.map((award) => (
                   <li key={award.id}>
-                    <button type="button" className="ach-recent-item" aria-haspopup="dialog"
-                      data-new={newIds.has(award.id) ? '' : undefined}
-                      onClick={() => setSubject(subjectForAward(data, award))}>
-                      {award.secret
-                        ? <AchievementMedal secret="earned" secretArtwork={award.secret} size={48} loading="eager" />
-                        : <AchievementMedal artKey={artworkKeyOf(award)} size={48} loading="eager" />}
-                      <span className="ach-text">
-                        <span className="ach-name">{award.name}</span>
-                        <span className="ach-meta">{accomplishment(award)}</span>
-                        <span className="ach-meta">{awardDateLine(award)}</span>
-                        {newIds.has(award.id) && <span className="ach-new">New</span>}
-                      </span>
-                    </button>
+                    <AwardItem award={award} isNew={newIds.has(award.id)} onOpen={() => setSubject(subjectForAward(data, award))} />
                   </li>
                 ))}
               </ul>
@@ -224,8 +221,22 @@ export default function BadgesPage() {
                 {CATEGORY_ORDER.map((id) => (
                   <FilterChip key={id} selected={category === id} onClick={() => setCategory(id)}>{CATEGORY_LABELS[id]}</FilterChip>
                 ))}
+                <FilterChip selected={category === 'year'} onClick={() => setCategory('year')}>Year earned</FilterChip>
               </ChipGroup>
             </div>
+
+            {yearGroups.map((group) => (
+              <div key={group.year ?? 'unknown'} className="ach-group">
+                <h3>{group.year ?? 'Date not known'}</h3>
+                <ul className="ach-recent">
+                  {group.awards.map((award) => (
+                    <li key={award.id}>
+                      <AwardItem award={award} isNew={newIds.has(award.id)} onOpen={() => setSubject(subjectForAward(data, award))} />
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
 
             {tracks.length > 0 && (
               <div className="ach-group">
@@ -257,7 +268,7 @@ export default function BadgesPage() {
               </div>
             ))}
 
-            {!tracks.length && !groups.length && (
+            {!tracks.length && !groups.length && !yearGroups.length && (
               <p className="ach-empty" role="status">No achievements match. Clear the search or choose another filter.</p>
             )}
           </section>
@@ -302,6 +313,23 @@ export default function BadgesPage() {
 
       <AchievementDetail subject={subject} evidence={data?.evidence ?? {}} qualifying={data?.qualifying ?? {}} onClose={() => setSubject(null)} />
     </ProfileShell>
+  )
+}
+
+/** One earned award as a row: the medal, its name, what it was for and when (Recently earned and the Year earned view). */
+function AwardItem({ award, isNew, onOpen }: { award: Award; isNew: boolean; onOpen: () => void }) {
+  return (
+    <button type="button" className="ach-recent-item" aria-haspopup="dialog" data-new={isNew ? '' : undefined} onClick={onOpen}>
+      {award.secret
+        ? <AchievementMedal secret="earned" secretArtwork={award.secret} size={48} loading="eager" />
+        : <AchievementMedal artKey={artworkKeyOf(award)} size={48} loading="eager" />}
+      <span className="ach-text">
+        <span className="ach-name">{award.name}</span>
+        <span className="ach-meta">{accomplishment(award)}</span>
+        <span className="ach-meta">{awardDateLine(award)}</span>
+        {isNew && <span className="ach-new">New</span>}
+      </span>
+    </button>
   )
 }
 

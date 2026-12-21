@@ -216,6 +216,25 @@ export function recapAwards(awards: readonly Award[], year: number): Award[] {
     .sort((a, b) => prestige(b) - prestige(a) || (a.achievedOn ?? '').localeCompare(b.achievedOn ?? '') || a.name.localeCompare(b.name))
 }
 
+/**
+ * FT-0199: every earned award under the year it was achieved, newest year first. The year is `achievementYear` (the edition
+ * year, else the achievement date), never the recorded date; awards with no known date come last under `year: null`. Within a
+ * year only the highest tier of a track is listed, then the most prestigious first.
+ */
+export function awardsByYear(awards: readonly Award[]): { year: number | null; awards: Award[] }[] {
+  const byYear = new Map<number | null, Award[]>()
+  for (const award of awards) {
+    const year = achievementYear(award)
+    byYear.set(year, [...(byYear.get(year) ?? []), award])
+  }
+  const order = (a: number | null, b: number | null) => (a === null ? 1 : b === null ? -1 : b - a)
+  return [...byYear.entries()].sort(([a], [b]) => order(a, b)).map(([year, group]) => ({
+    year,
+    awards: highestPerTrack(group)
+      .sort((a, b) => prestige(b) - prestige(a) || (a.achievedOn ?? '').localeCompare(b.achievedOn ?? '') || a.name.localeCompare(b.name)),
+  }))
+}
+
 /** Short accomplishment text: "250 shows", "2026", or the description. */
 export function accomplishment(award: Award): string {
   if (award.tier) {
