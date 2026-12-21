@@ -117,22 +117,22 @@ export function OfflineShell() {
 }
 
 function StatusLine({ record, connectivity, refreshing, now }: { record: OfflineRecord; connectivity: Connectivity; refreshing: boolean; now: Date }) {
-  const updated = `Last updated ${savedAtText(record.syncedAt, now)}.`
+  const updated = `Last updated ${savedAtText(record.syncedAt, now)}`
   const incomplete = record.snapshot.incomplete.length > 0
+  const online = connectivity === 'online'
   return (
     <div className="offline-status">
-      {connectivity === 'online' ? (
-        <Alert tone="success">
-          <p className="font-semibold">{refreshing ? 'You’re back online. Updating your shows.' : 'You’re back online.'}</p>
-          <p className="text-muted-foreground">{updated} Open the full app to make changes.</p>
-          <Button type="button" size="sm" variant="outline" className="mt-2" onClick={() => void openFullApp()}>Open the full app</Button>
-        </Alert>
-      ) : (
-        <Alert tone="info">
-          <p className="font-semibold">{connectivity === 'checking' ? 'Showing saved information.' : 'You’re offline. Showing saved information.'}</p>
-          <p className="text-muted-foreground">{updated} {READ_ONLY_MESSAGE}</p>
-        </Alert>
-      )}
+      <div className="offline-status-line" data-state={online ? 'online' : 'offline'}>
+        <p role="status" className="offline-status-text">
+          <span className="offline-status-dot" aria-hidden="true" />
+          <span className="font-semibold">
+            {online ? (refreshing ? 'Back online · updating' : 'Back online') : connectivity === 'checking' ? 'Showing saved information' : 'Offline'}
+          </span>
+          <span className="offline-status-sync"> · {updated}</span>
+        </p>
+        {online && <Button type="button" size="sm" variant="outline" onClick={() => void openFullApp()}>Open full app</Button>}
+      </div>
+      {!online && <p className="offline-status-note">{READ_ONLY_MESSAGE}</p>}
       {incomplete && <Alert tone="warning" className="mt-2">Some festival information hasn’t been saved yet. It’s saved the next time you’re online.</Alert>}
     </div>
   )

@@ -17,3 +17,33 @@
   background: var(--background);
   box-shadow: 0 6px 24px color-mix(in srgb, var(--foreground) 16%, transparent);
 }
+
+/* ---- V2.1.6: the offline page as a compact agenda, like Home ---- */
+.offline-status-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
+.offline-status-text { display: flex; flex-wrap: wrap; align-items: center; gap: 0 4px; margin: 0; font-size: 0.875rem; }
+.offline-status-sync { color: var(--muted-foreground); }
+.offline-status-dot { width: 8px; height: 8px; margin-inline-end: 4px; border-radius: 999px; background: var(--muted-foreground); }
+.offline-status-line[data-state='online'] .offline-status-dot { background: var(--palette-success); }
+.offline-status-note { margin: 8px 0 0; color: var(--muted-foreground); font-size: 0.8125rem; }
+
+.offline-agenda-groups { display: grid; gap: 20px; }
+.offline-agenda-section { display: grid; gap: 4px; }
+.offline-agenda-title { margin: 0; color: var(--muted-foreground); font-size: 0.75rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
+.offline-agenda { display: grid; margin: 0; padding: 0; list-style: none; }
+.offline-agenda > li + li { border-top: 1px solid var(--border); }
+.offline-row { display: grid; grid-template-columns: 2.75rem 40px minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 64px; padding: 12px 0; color: inherit; text-decoration: none; }
+@media (hover: hover) { .offline-row:hover .offline-row-title { text-decoration: underline; text-underline-offset: 3px; } }
+.offline-row-day { display: grid; justify-items: center; line-height: 1.05; }
+.offline-row-month { color: var(--primary); font-size: 0.6875rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
+.offline-row-number { font-size: 1.5rem; font-weight: 850; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.offline-row-weekday { color: var(--muted-foreground); font-size: 0.6875rem; font-weight: 600; }
+.offline-row-art { display: block; width: 40px; height: 56px; overflow: hidden; border-radius: 6px; background: var(--muted); }
+.offline-row-art > * { width: 100%; height: 100%; }
+.offline-row-art img { object-fit: contain; display: block; }
+.offline-row-body { display: grid; min-width: 0; gap: 1px; }
+.offline-row-title { font-weight: 700; overflow-wrap: anywhere; }
+.offline-row-meta { color: var(--muted-foreground); font-size: 0.8125rem; overflow-wrap: anywhere; }
+@media (max-width: 479.98px) {
+  .offline-row { grid-template-columns: 2.5rem 40px minmax(0, 1fr); gap: 10px; }
+  .offline-row > [data-slot='badge'] { grid-column: 3; justify-self: start; }
+}
