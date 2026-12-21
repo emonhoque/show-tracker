@@ -313,3 +313,5 @@
 .release-track-name { min-width: 0; overflow-wrap: anywhere; }
 .release-track-name a { color: inherit; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 35%, transparent); text-underline-offset: 3px; }
 .release-track-name a:focus-visible { border-radius: 4px; }
+.music-bucket-link { margin: 0 0 0.5rem; font-size: 0.875rem; }
+.music-bucket-link a { text-decoration: underline; text-underline-offset: 2px; }

@@ -5,7 +5,7 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Music, Pencil, Share2, Trash2 } from 'lucide-react'
+import { ListChecks, Music, Pencil, Share2, Trash2 } from 'lucide-react'
 import { ActionButton } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
@@ -22,6 +22,7 @@ import {
 import { ProfileLoadError } from '@/components/ProfileLoadError'
 import { ArtistReleases } from '@/components/ArtistReleases'
 import { SpotifyIcon } from '@/components/SpotifyIcon'
+import { useBucketEntry } from '@/components/bucket-list/useBucketEntry'
 import { useIsClient } from '@/lib/hooks/browser-state'
 import { useAdminStatus } from '@/lib/hooks/use-admin-status'
 import { isAppleMusicArtistUrl } from '@/lib/apple-music'
@@ -47,6 +48,7 @@ export function ArtistDetail({ artistId }: { artistId: string }) {
   const share = useShareLink()
   const { profile, loadFailed, retry: retryProfile } = useAdminStatus()
   const page = useEntityPage<ArtistPayload>(`/api/artists/${artistId}`)
+  const bucket = useBucketEntry(artistId)
   const [editing, setEditing] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [deleteBusy, setDeleteBusy] = useState(false)
@@ -94,6 +96,7 @@ export function ArtistDetail({ artistId }: { artistId: string }) {
             <>
               <span>{['Artist', artist.disambiguation].filter(Boolean).join(' · ')}</span>
               {artist.is_active && <Badge variant="info">Tracked on Music</Badge>}
+              {bucket.entry && <Badge variant="info">{bucket.entry.completed_at ? 'Seen · bucket list' : 'On your bucket list'}</Badge>}
             </>
           )}
           actions={(
@@ -127,6 +130,13 @@ export function ArtistDetail({ artistId }: { artistId: string }) {
               )}
               menu={[
                 { label: 'Share artist', icon: <Share2 aria-hidden="true" />, onSelect: () => void share({ title: artist.artist_name, path: artistPath(artist) }) },
+                bucket.ready && {
+                  label: bucket.entry ? 'Remove from bucket list' : 'Add to bucket list',
+                  icon: <ListChecks aria-hidden="true" />,
+                  onSelect: () => void bucket.toggle().then((problem) => showToast(problem
+                    ? { title: 'Bucket list', description: problem, type: 'error', duration: 5000 }
+                    : { title: bucket.entry ? 'Removed from your bucket list' : 'Added to your bucket list', description: bucket.entry ? undefined : 'Only you can see it. Turn on alerts from the Bucket list page.', type: 'success', duration: 3500 })),
+                },
                 { label: 'Edit artist', icon: <Pencil aria-hidden="true" />, onSelect: () => setEditing(true) },
                 profile?.is_admin && {
                   label: 'Delete artist',
