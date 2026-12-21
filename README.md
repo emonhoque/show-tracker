@@ -94,7 +94,8 @@ two major versions into the app described here.
 - **Event Companion.** From the morning of a show you're going to until it's over, a Concert tab appears in the
   navigation, opening Concert Day (Festival Mode for a festival): the countdown to doors, the schedule with what's on now
   and next, your ticket, how to get there, what to know before you go, who is going and a private checklist. "I'm Here"
-  lets your friends know you've arrived and switches the page to a live view.
+  lets your friends know you've arrived and switches the page to a live view, with the next set up front and the
+  schedule below; the title opens the details, where I'm Here shows as checked and one press undoes it.
 - **Notification Center.** One page lists what Show Tracker told you: the badges you earn and, once scheduled
   notifications are on, show changes (a time or place that moved) and reminders. Mark items read or dismiss them, and
   choose in Settings → Notifications what appears. Scheduled notifications and push need a scheduler and keys of your
@@ -104,7 +105,7 @@ two major versions into the app described here.
   ([Known limitations](#known-limitations)).
 
 <p align="center">
-  <img src=".github/readme/phones-day.png" alt="Four phone screens of Concert Day for a show happening tonight: the countdown to doors with the next set and the I'm Here button, the schedule with set times, who is going and the checklist, and know before you go with directions" width="100%">
+  <img src=".github/readme/phones-day.png" alt="Four phone screens of Concert Day for a show happening tonight: the countdown to doors with the I'm Here button; the live view after pressing I'm Here, with the next set and the schedule; the show's details opened to show I'm Here checked, with a press to undo; and who is going" width="100%">
 </p>
 
 <p align="center">
