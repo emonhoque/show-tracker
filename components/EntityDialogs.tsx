@@ -9,7 +9,6 @@ import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, Dia
 import { Field } from '@/components/ui/form'
 import { ImageDropzone } from '@/components/ui/image-dropzone'
 import { StreamingProfiles } from '@/components/artists/StreamingProfiles'
-import { useAdminStatus } from '@/lib/hooks/use-admin-status'
 import { type ArtistIdentity, type VenueIdentity } from '@/lib/entities'
 import { UPLOAD_HINT } from '@/lib/image-limits'
 import { checkPickedImage, uploadImage } from '@/lib/image-upload-client'
@@ -74,11 +73,12 @@ interface DialogProps<T> {
   onSaved: (value: T) => void
 }
 
-export function ArtistEditDialog(props: DialogProps<ArtistIdentity>) {
+/** `isAdmin` shows the administrator-only Apple Music and SoundCloud rows of the Streaming profiles section (Spotify is open to members). */
+export function ArtistEditDialog(props: DialogProps<ArtistIdentity> & { isAdmin?: boolean }) {
   return <ArtistEditForm key={`${props.open}-${props.value.id}`} {...props} />
 }
 
-function ArtistEditForm({ open, onOpenChange, value, onSaved }: DialogProps<ArtistIdentity>) {
+function ArtistEditForm({ open, onOpenChange, value, onSaved, isAdmin = false }: DialogProps<ArtistIdentity> & { isAdmin?: boolean }) {
   const [name, setName] = useState(value.artist_name)
   const [note, setNote] = useState(value.disambiguation ?? '')
   const artwork = useArtwork(value.image_url)
@@ -89,7 +89,6 @@ function ArtistEditForm({ open, onOpenChange, value, onSaved }: DialogProps<Arti
   // The Spotify profile is changed in its own dialog (a link is saved at once, never mixed with unsaved name or note edits),
   // so this form keeps the artist as it now stands to show the profile and to give that dialog the values it must match.
   const [current, setCurrent] = useState(value)
-  const { profile } = useAdminStatus()
   const [spotifyNote, setSpotifyNote] = useState('')
   const [profileName, setProfileName] = useState<{ id: string; name: string | null } | null>(null)
 
@@ -174,8 +173,8 @@ function ArtistEditForm({ open, onOpenChange, value, onSaved }: DialogProps<Arti
               <Field label="Note to tell artists apart" description="Optional, for example the city or genre.">
                 <Input value={note} maxLength={80} onChange={(event) => setNote(event.target.value)} />
               </Field>
-              <StreamingProfiles artist={current} isAdmin={profile?.is_admin ?? false} disabled={saving}
-                spotifyName={profileName?.id === current.spotify_id ? profileName.name : null}
+              <StreamingProfiles artist={current} isAdmin={isAdmin} disabled={saving}
+                spotifyName={current.spotify_id && profileName?.id === current.spotify_id ? profileName.name : null}
                 onChanged={(updated, message) => { setCurrent(updated); setSpotifyNote(message); onSaved(updated) }} />
                 {spotifyNote && <p role="status" className="streaming-profiles-note">{spotifyNote}</p>}
               {artwork.dropzone('artist-artwork-upload', 'Artwork', `Optional. ${UPLOAD_HINT}.`)}

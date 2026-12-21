@@ -86,6 +86,7 @@ test('the Apple Music dialog can paste a link or number, checks it with the serv
 
 test('the member-visible Spotify link surfaces keep working for members, and removal never appears outside the dialog', () => {
   const edit = source('components/EntityDialogs.tsx')
-  assert.match(edit, /ArtistSpotifyDialog/, 'Edit artist still opens the dialog for any member')
+  assert.match(edit, /<StreamingProfiles/, 'Edit artist opens the Streaming profiles section (WS-G), whose Spotify row opens the dialog for any member')
+  assert.match(source('components/artists/StreamingProfiles.tsx'), /<ArtistSpotifyDialog/)
   assert.doesNotMatch(edit + source('components/ArtistDetail.tsx') + source('components/artists/ArtistManagement.tsx'), /spotify\/unlink/, 'the unlink route is called from one place')
 })

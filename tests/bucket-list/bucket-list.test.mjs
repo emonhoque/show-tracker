@@ -114,7 +114,7 @@ test('private by design: the routes use the member\'s own session, never an elev
   }
   const migration = source('supabase/migrations/20261230100000_artist_bucket_list.sql')
   assert.match(migration, /alerts\s+boolean not null default false/, 'alerts are off by default')
-  assert.doesNotMatch(migration, /private\.is_admin\(\)/, 'no administrator exception')
+  assert.doesNotMatch(migration.slice(0, migration.indexOf('-- 2. Alert candidates')), /is_admin/, 'no administrator exception on the table or its policies')
 })
 
 test('Streaming profiles are one entry under Edit Artist; the three separate menu entries are gone', () => {

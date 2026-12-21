@@ -256,7 +256,7 @@ function Directory() {
           }} />
       )}
       {editing && (
-        <ArtistEditDialog open onOpenChange={(open) => { if (!open) setEditing(null) }} value={editing}
+        <ArtistEditDialog isAdmin open onOpenChange={(open) => { if (!open) setEditing(null) }} value={editing}
           onSaved={(saved) => {
             merge(saved)
             showToast({ title: 'Artist saved', description: `“${saved.artist_name}” was updated.`, type: 'success', duration: 3000 })

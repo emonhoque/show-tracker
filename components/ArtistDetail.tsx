@@ -165,7 +165,7 @@ export function ArtistDetail({ artistId }: { artistId: string }) {
     )
     dialogs = (
       <>
-        <ArtistEditDialog open={editing} onOpenChange={setEditing} value={artist}
+        <ArtistEditDialog open={editing} onOpenChange={setEditing} value={artist} isAdmin={profile?.is_admin ?? false}
           onSaved={(saved) => {
             page.setData((data) => ({ ...data, artist: saved }))
             showToast({ title: 'Artist saved', description: `“${saved.artist_name}” was updated.`, type: 'success', duration: 3000 })
