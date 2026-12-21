@@ -1806,4 +1806,5 @@
 }
 
 /* Festival days are part of the show total, so they are noted directly under the main count, not under Sets. */
+.recap-hero-delta { margin-top: 2px; color: var(--muted-foreground); font-size: 0.8125rem; font-weight: 500; line-height: 1.3; }
 .recap-hero-including { margin-top: 6px; color: var(--muted-foreground); font-size: 0.9375rem; font-weight: 600; line-height: 1.3; }

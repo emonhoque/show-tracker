@@ -206,6 +206,8 @@ export interface RecapData {
   monthsCovered: number
   /** The years Recap offers, newest first (added by the route). */
   availableYears?: number[]
+  /** FT-0197: the earlier year's figures for the year-over-year line (added by the route); null or absent when there is nothing to compare. */
+  comparison?: import('@/lib/recap-comparison').RecapComparison | null
   personal: PersonalFigures & {
     /** totalShows / monthsCovered. */
     avgPerMonth: number

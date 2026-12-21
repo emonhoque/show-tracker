@@ -3,6 +3,7 @@ import { getActiveMember } from '@/lib/active-member.server'
 import { evaluateAndUnlockBadges, recentEvaluations } from '@/lib/badges'
 import { idChunks as chunks, readAll, readLineups, readShowRsvps, readAttendanceMembers, readOverrides, rsvpsByShow, logStatisticsError } from '@/lib/statistics-read'
 import { showYear, showYearBounds } from '@/lib/show-calendar'
+import { readRecapComparison } from '@/lib/recap-comparison.server'
 import {
   availableYears,
   buildLifetimeRecap,
@@ -59,6 +60,13 @@ export async function GET(request: NextRequest) {
     // All time has no lower bound.
     const bounds = year === 'all' ? null : showYearBounds(year)
     const windowEnd = bounds && bounds.end < now ? bounds.end : now
+
+    // FT-0197: the earlier year's own figures for the comparison line, read beside the Recap (annual only). A failed
+    // read leaves the comparison out; it never fails the Recap.
+    const comparison = year === 'all' ? Promise.resolve(null) : readRecapComparison(supabase, user.id, year, now).catch((error) => {
+      logStatisticsError('Recap comparison', error)
+      return null
+    })
 
     const [shows, startedYears] = await Promise.all([
       readAll<RecapShowRow>((from, to) => {
@@ -125,7 +133,10 @@ export async function GET(request: NextRequest) {
       )
     }
 
-    const response = NextResponse.json({ ...recap, availableYears: startedYears ? withCurrentYear(startedYears, now) : availableYears(shows, now) })
+    const response = NextResponse.json({
+      ...recap, availableYears: startedYears ? withCurrentYear(startedYears, now) : availableYears(shows, now),
+      ...(year === 'all' ? {} : { comparison: await comparison }),
+    })
     response.headers.set('Cache-Control', 'private, no-store')
     return response
   } catch (error) {

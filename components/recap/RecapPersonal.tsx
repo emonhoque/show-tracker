@@ -13,6 +13,7 @@ import {
 import { formatInTimeZone } from 'date-fns-tz'
 import { formatMinorUnits, hasRecordedSpending, type CostsSummary } from '@/lib/costs'
 import { merchNote } from '@/lib/merch-figures'
+import { describeDelta } from '@/lib/recap-comparison'
 import { SHOW_TIME_ZONE } from '@/lib/show-calendar'
 import { MONTH_NAMES, type ArtistStat, type RecapData, type RecapPeriod } from '@/lib/recap-stats'
 import { AchievementMedal } from '@/components/achievements/AchievementMedal'
@@ -48,6 +49,12 @@ export function RecapHero({ data, onPlay, onCopy, onDownload }: {
   const { personal: me, year, complete, monthsCovered } = data
   const art = heroArtists(me.artists.ranking)
   const empty = me.totalShows === 0
+  // FT-0197: one muted line under a figure when the earlier year has something to compare; nothing otherwise.
+  const delta = (current: number, figure: 'shows' | 'artists' | 'venues' | 'perMonth') => empty ? null : describeDelta(current, data.comparison, figure)
+  const showsDelta = delta(me.totalShows, 'shows')
+  const artistsDelta = delta(me.artists.unique.total, 'artists')
+  const venuesDelta = delta(me.venues.unique.total, 'venues')
+  const perMonthDelta = delta(me.avgPerMonth, 'perMonth')
   // The current year runs to today (Eastern); a finished year is the whole calendar year.
   const span = complete ? `January 1 to December 31, ${year}` : `January 1 to ${formatInTimeZone(new Date(), SHOW_TIME_ZONE, 'MMMM d, yyyy')}`
   return (
@@ -61,6 +68,7 @@ export function RecapHero({ data, onPlay, onCopy, onDownload }: {
           <span className="recap-hero-number">{me.totalShows}</span>
           <span className="recap-hero-unit">{me.totalShows === 1 ? 'show' : 'shows'}</span>
         </h2>
+        {showsDelta && <p className="recap-hero-delta">{showsDelta}</p>}
         {me.sets && me.sets.festivalDays > 0 && <p className="recap-hero-including">Including {plural(me.sets.festivalDays, 'festival day')}</p>}
         {empty ? (
           <p className="recap-hero-note">
@@ -78,15 +86,18 @@ export function RecapHero({ data, onPlay, onCopy, onDownload }: {
             <div>
               <dt>Artists</dt>
               <dd>{me.artists.unique.total}</dd>
+              {artistsDelta && <dd className="recap-hero-stat-note">{artistsDelta}</dd>}
             </div>
             <div>
               <dt>Venues</dt>
               <dd>{me.venues.unique.total}</dd>
+              {venuesDelta && <dd className="recap-hero-stat-note">{venuesDelta}</dd>}
             </div>
             <div>
               <dt>Per month</dt>
               <dd>{me.avgPerMonth.toFixed(1)}</dd>
               <dd className="recap-hero-stat-note">over {plural(monthsCovered, 'month')}{complete ? '' : ' so far'}</dd>
+              {perMonthDelta && <dd className="recap-hero-stat-note">{perMonthDelta}</dd>}
             </div>
             <div>
               <dt>Community rank</dt>

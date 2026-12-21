@@ -146,6 +146,29 @@ test('Recap merchandise (FT-0198): a note under the merch spend with spending, a
   })
 })
 
+test('Recap year over year (FT-0197): a muted line under shows, artists, venues and per month when the earlier year has figures, otherwise nothing', async (t) => {
+  const { buildRecap, year } = await recapTools()
+  const { me, other } = recapIds
+  const recap = buildRecap({
+    year, viewerId: me, now: new Date(`${year}-12-31T00:00:00Z`), lineup: [], artists: new Map(), venues: new Map(), members: recapMembers,
+    shows: [{ id: recapIds.show, title: 'Night', date_time: `${year}-03-01T01:00:00Z`, venue: 'Fixture Hall', city: 'Boston', venue_id: null, show_artists: [],
+      rsvps: [{ user_id: me, name: null, status: 'going' }, { user_id: other, name: null, status: 'going' }] }],
+  })
+  const mountWith = (sub, comparison, assertions) => mount(sub, page('app/profile/recap/page.tsx'), {
+    '/api/recap': () => json({ ...recap, availableYears: [year], comparison }), '/api/costs/summary': () => json(recapSpending(year)), '/api/badges': () => json({ awards: [] }),
+  }, assertions)
+  await t.test('with an earlier year', (sub) => mountWith(sub, { year: year - 1, partial: false, shows: 3, artists: 0, venues: 1, perMonth: 0.25 }, async (view) => {
+    const hero = view.container.querySelector('.recap-hero').textContent
+    assert.ok(hero.includes(`\u22122 vs ${year - 1}`), 'shows: 1 against 3')
+    assert.ok(hero.includes(`same as ${year - 1}`), 'venues: 1 against 1')
+    assert.ok(hero.includes(`same as ${year - 1}`), 'artists: 0 against 0 reads as the same, not as a change')
+    assert.doesNotMatch(hero, /so far vs|[\u2191\u2193]/, 'no arrows')
+  }))
+  await t.test('with none, nothing is shown', (sub) => mountWith(sub, null, async (view) => {
+    assert.doesNotMatch(view.container.querySelector('.recap-hero').textContent, / vs |same as /)
+  }))
+})
+
 test('Recap tabs: switching views keeps the year and fetches nothing; changing the year keeps the view', async (t) => {
   const { buildRecap, year } = await recapTools()
   const { me, other } = recapIds
