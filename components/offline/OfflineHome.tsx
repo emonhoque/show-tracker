@@ -2,7 +2,9 @@
 
 import Link from 'next/link'
 import { formatInTimeZone } from 'date-fns-tz'
-import { CalendarX, ChevronRight, MicVocal, Tent } from 'lucide-react'
+import { useState } from 'react'
+import { CalendarX } from 'lucide-react'
+import { GeneratedShowArt } from '@/components/artwork/GeneratedShowArt'
 import { Badge } from '@/components/ui/badge'
 import { EmptyState } from '@/components/ui/state-panel'
 import { isWindowOpen } from '@/lib/companion/lifecycle'
@@ -33,7 +35,7 @@ export function OfflineHome({ snapshot, now }: { snapshot: OfflineSnapshot; now:
         <EmptyState icon={CalendarX} title="No upcoming shows saved"
           description={`Shows you’re Going to or marked Maybe for in the next ${snapshot.windowDays} days are saved on this device while you’re online.`} />
       ) : (
-        <div className="grid gap-6">
+        <div className="offline-agenda-groups">
           {onNow.length > 0 && <SavedList title="On now" items={onNow} />}
           {later.length > 0 && <SavedList title={onNow.length ? 'Coming up' : 'Upcoming'} items={later} />}
         </div>
@@ -45,29 +47,48 @@ export function OfflineHome({ snapshot, now }: { snapshot: OfflineSnapshot; now:
 function SavedList({ title, items }: { title: string; items: OfflineListItem[] }) {
   const id = `offline-${title.toLowerCase().replace(/\s+/g, '-')}`
   return (
-    <section aria-labelledby={id} className="grid gap-2">
-      <h2 id={id} className="text-base font-bold">{title}</h2>
-      <ul className="grid gap-2">
+    <section aria-labelledby={id} className="offline-agenda-section">
+      <h2 id={id} className="offline-agenda-title">{title}</h2>
+      <ul className="offline-agenda">
         {items.map((item) => {
-          const Icon = item.kind === 'festival' ? Tent : MicVocal
+          const start = new Date(item.start)
+          const place = `${item.venue}${item.city ? `, ${item.city}` : ''}`
           return (
             <li key={`${item.kind}:${item.id}`}>
-              <Link href={item.href} className="companion-hub-link" prefetch={false}>
-                <Icon aria-hidden="true" className="size-5 shrink-0 text-primary" />
-                <span className="grid min-w-0 flex-1">
-                  <span className="font-semibold [overflow-wrap:anywhere]">{item.title}</span>
-                  <span className="text-sm text-muted-foreground [overflow-wrap:anywhere]">
-                    {dateLine(item)} · {item.venue}{item.city ? `, ${item.city}` : ''}
-                  </span>
+              <Link href={item.href} className="offline-row" prefetch={false}>
+                <span className="offline-row-day" aria-hidden="true">
+                  <span className="offline-row-month">{formatInTimeZone(start, SHOW_TIME_ZONE, 'MMM')}</span>
+                  <span className="offline-row-number">{formatInTimeZone(start, SHOW_TIME_ZONE, 'd')}</span>
+                  <span className="offline-row-weekday">{formatInTimeZone(start, SHOW_TIME_ZONE, 'EEE')}</span>
                 </span>
-                {item.status === 'maybe' && <Badge variant="outline">Maybe</Badge>}
+                <SavedArt item={item} />
+                <span className="offline-row-body">
+                  <span className="offline-row-title">{item.title}</span>
+                  <span className="offline-row-meta">
+                    {item.kind === 'festival' ? `Festival · ${dateLine(item)}` : formatInTimeZone(start, SHOW_TIME_ZONE, 'h:mm a')}
+                  </span>
+                  <span className="offline-row-meta">{place}</span>
+                </span>
+                {item.status === 'maybe' && <Badge variant="warning" dot>Maybe</Badge>}
                 {item.status === 'not_going' && <Badge variant="outline">Not going</Badge>}
-                <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
               </Link>
             </li>
           )
         })}
       </ul>
     </section>
+  )
+}
+
+/** The saved poster where the device has it (the service worker answers the request from its copy), else the generated artwork. */
+function SavedArt({ item }: { item: OfflineListItem }) {
+  const [failed, setFailed] = useState(false)
+  return (
+    <span className="offline-row-art" aria-hidden="true">
+      {item.poster && !failed
+        // eslint-disable-next-line @next/next/no-img-element -- the saved copy answers this exact address; the image optimizer needs the network
+        ? <img src={item.poster} alt="" loading="lazy" onError={() => setFailed(true)} />
+        : <GeneratedShowArt decorative id={item.id} title={item.title} venue={item.venue} city={item.city} />}
+    </span>
   )
 }
