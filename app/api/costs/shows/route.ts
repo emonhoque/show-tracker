@@ -29,12 +29,14 @@ export async function GET(request: NextRequest) {
 
     // The member's shows for the Eastern year: a Going RSVP or any recorded expense of theirs (B-43), so a
     // show with expenses stays listed, editable, after attendance or the RSVP is removed. Maybe, Not Going
-    // or no RSVP without an expense is not listed.
-    const data = await fetchMemberYear(supabase, user.id, year)
+    // or no RSVP without an expense is not listed. The year chooses the past shows, the festival-wide expenses and the summary;
+    // what is still to come is listed whole, whatever the year (FT-0374).
+    const data = await fetchMemberYear(supabase, user.id, year, now)
     if (!data.ok) {
       return NextResponse.json({ error: data.message }, { status: 500 })
     }
-    const { statusByShow, costs } = data
+    const { statusByShow } = data
+    const costs = [...data.costs, ...data.beyond.costs]
     // The member's festival-wide expenses (FT-0097), one entry per festival whose first day is in the period. They are listed
     // beside the shows, never inside a day, and a festival never adds a show to the list.
     const festivals: FestivalWithCosts[] = data.festivals.map((festival) => ({
@@ -48,7 +50,8 @@ export async function GET(request: NextRequest) {
     }))
     // Show each linked artist's current artwork without rewriting any saved lineup (MAINT-18).
     const [shows, summary] = await Promise.all([
-      withCurrentLineupArtists(supabase, data.shows),
+      // By start, so a future year asked for by hand still lists its shows among the others in order.
+      withCurrentLineupArtists(supabase, [...data.shows, ...data.beyond.shows].sort((a, b) => Date.parse(a.date_time) - Date.parse(b.date_time) || a.id.localeCompare(b.id))),
       withSummary ? buildSpendingSummary(supabase, user.id, data, year, now) : Promise.resolve(undefined),
     ])
     if (shows.length === 0) {
