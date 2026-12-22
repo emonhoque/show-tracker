@@ -99,6 +99,23 @@ async function readByIds<T extends { id: string }>(table: string, columns: strin
   return result
 }
 
+type VenuePlace = { id: string; city: string | null; region?: string | null; country?: string | null }
+
+/**
+ * The venues' city, with the administrator-set region and country when the database has them (MIG-094). Badge evaluation is on
+ * the critical path of every account, so a database that has not been migrated yet is read without them (a bare city text then),
+ * never failed.
+ */
+async function readVenuePlaces(ids: readonly string[]): Promise<Map<string, VenuePlace>> {
+  try {
+    return await readByIds<VenuePlace>('venues', 'id, city, region, country', ids)
+  } catch (error) {
+    const code = (error as { cause?: { code?: string } })?.cause?.code ?? (error as { code?: string })?.code
+    if (code !== '42703' && code !== 'PGRST204') throw error
+    return readByIds<VenuePlace>('venues', 'id, city', ids)
+  }
+}
+
 /** Every show of the given groups (all members), for festival completeness: dates and whether any is still to come. */
 async function fetchGroups(groupIds: readonly string[], now: Date): Promise<Map<string, RuleGroup & { type: string | null }>> {
   const types = await readByIds<{ id: string; type: string | null }>('show_series', 'id, type', groupIds)
@@ -149,7 +166,7 @@ async function fetchAttendance(userId: string, now: Date): Promise<Attendance> {
   const ids = rows.map((show) => show.id)
   const [lineup, venues, groups, goingInputs] = await Promise.all([
     readLineups(db(), ids),
-    readByIds<{ id: string; city: string | null; region: string | null; country: string | null }>('venues', 'id, city, region, country', rows.flatMap((show) => (show.venue_id ? [show.venue_id] : []))),
+    readVenuePlaces(rows.flatMap((show) => (show.venue_id ? [show.venue_id] : []))),
     fetchGroups(rows.flatMap((show) => (show.series_id ? [show.series_id] : [])), now),
     fetchGoingInputs(ids),
   ])
