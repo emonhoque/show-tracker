@@ -50,3 +50,11 @@ test('goals count the same cities as the Passport: Boston and Boston, MA at one 
   assert.equal(new Set(facts.map((fact) => fact.city)).size, 1)
   assert.equal(goalCount({ kind: 'cities', artist_id: null, period_kind: 'lifetime', period_start: null, period_end: null }, { facts, bucketList: new Set() }), 1)
 })
+
+test('the badge and Recap-style city counts use the same identity as Goals and the Passport', async () => {
+  const { readFileSync } = await import('node:fs')
+  const source = readFileSync(new URL('../../lib/badges.ts', import.meta.url), 'utf8')
+  assert.match(source, /cityIdentity\(\{ city: city\?\.trim\(\) \? city : show\.city, region: venue\?\.region, country: venue\?\.country \}\)/)
+  assert.doesNotMatch(source, /cityAttendanceKey/)
+  assert.match(source, /'id, city, region, country'/)
+})

@@ -30,7 +30,8 @@ import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 import { artistKey, artistsAtShow, entriesSeen, type Selections } from '@/lib/artist-attendance'
 import { idChunks, readAll, readLineups, lineupsByShow, readSelections, logStatisticsError } from '@/lib/statistics-read'
 import { showDay, showYear } from '@/lib/show-calendar'
-import { cityAttendanceKey, venueAttendanceKey } from '@/lib/entities'
+import { venueAttendanceKey } from '@/lib/entities'
+import { cityIdentity } from '@/lib/place-identity'
 import { ARTIST_DEPENDENT_KEYS, DEFINITIONS, keyStatus, secretDisplay, secretTwinKey } from '@/lib/achievements/catalogue'
 import {
   progressFigures, qualifications, type ProgressFigures, type Qualification, type RuleGroup, type RuleInput, type RuleMerch,
@@ -148,7 +149,7 @@ async function fetchAttendance(userId: string, now: Date): Promise<Attendance> {
   const ids = rows.map((show) => show.id)
   const [lineup, venues, groups, goingInputs] = await Promise.all([
     readLineups(db(), ids),
-    readByIds<{ id: string; city: string | null }>('venues', 'id, city', rows.flatMap((show) => (show.venue_id ? [show.venue_id] : []))),
+    readByIds<{ id: string; city: string | null; region: string | null; country: string | null }>('venues', 'id, city, region, country', rows.flatMap((show) => (show.venue_id ? [show.venue_id] : []))),
     fetchGroups(rows.flatMap((show) => (show.series_id ? [show.series_id] : [])), now),
     fetchGoingInputs(ids),
   ])
@@ -173,7 +174,10 @@ async function fetchAttendance(userId: string, now: Date): Promise<Attendance> {
       const going = goingPeople(goingInputs.rows, goingInputs.identities, { approved: goingInputs.approved, separate: view.separate })
       return rows.filter((show) => !(view.nativeOnly && legacyShows.has(show.id)) && !(view.historyOnly && !legacyShows.has(show.id))).map((show): RuleShow => {
       const group = show.series_id ? groups.get(show.series_id) : undefined
-      const city = show.venue_id ? venues.get(show.venue_id)?.city : null
+      const venue = show.venue_id ? venues.get(show.venue_id) : undefined
+      const city = venue?.city
+      // The one city identity of Goals and the Passport (WS-J, DEC-747): the venue's own region and country, or a state in the text.
+      const place = cityIdentity({ city: city?.trim() ? city : show.city, region: venue?.region, country: venue?.country })
       return {
         id: show.id,
         startsAt: show.date_time,
@@ -182,7 +186,7 @@ async function fetchAttendance(userId: string, now: Date): Promise<Attendance> {
         venueKey: venueAttendanceKey(show),
         venueId: show.venue_id,
         venueName: show.venue,
-        cityKey: cityAttendanceKey(show, city),
+        cityKey: place?.key ?? null,
         cityName: city?.trim() || show.city?.trim(),
         groupId: show.series_id,
         groupType: group?.type ?? null,
