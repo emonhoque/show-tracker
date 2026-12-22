@@ -2,7 +2,7 @@
 
 import { useRef, useState, useTransition } from 'react'
 import Link from 'next/link'
-import { Bell, LogOut, Palette, Settings, User } from 'lucide-react'
+import { Bell, Compass, LogOut, Palette, Settings, User } from 'lucide-react'
 import { SignOutDialog } from '@/components/SignOutDialog'
 import { Avatar } from '@/components/ui/avatar'
 import {
@@ -28,13 +28,15 @@ const compactItemClass = 'min-h-11 px-3 py-1.5'
  * Settings, Appearance and Sign out. Used by the desktop navigation and the mobile Home header; the caller
  * passes the trigger's size and placement. Sign out asks first, then ends this device's session only (FT-0354).
  */
-export function AccountMenu({ displayName, avatarUrl, profileHref = null, username = null, avatarSize, triggerClassName }: {
+export function AccountMenu({ displayName, avatarUrl, profileHref = null, username = null, showExplore = false, avatarSize, triggerClassName }: {
   displayName: string | null
   avatarUrl: string | null
   /** The member's community profile: the name at the top of the menu opens it. */
   profileHref?: string | null
   /** Shown beneath the name. */
   username?: string | null
+  /** Explore Show Tracker has a published guide for this member (WS-K). */
+  showExplore?: boolean
   avatarSize: number
   triggerClassName?: string
 }) {
@@ -110,6 +112,11 @@ export function AccountMenu({ displayName, avatarUrl, profileHref = null, userna
             {unread > 0 && <span className="ms-auto rounded-full bg-primary-fill px-2 text-xs font-semibold text-primary-foreground">{unread > 99 ? '99+' : unread}<span className="sr-only"> unread</span></span>}
           </Link>
         </DropdownMenuItem>
+        {showExplore && (
+          <DropdownMenuItem asChild className={compactItemClass}>
+            <Link href="/explore"><Compass aria-hidden="true" />Explore Show Tracker</Link>
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem asChild className={compactItemClass}>
           <Link href="/profile/settings"><Settings aria-hidden="true" />Settings</Link>
         </DropdownMenuItem>

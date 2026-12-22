@@ -60,8 +60,10 @@ function activeState(pathname: string, destination: Destination, hasEntry: boole
   return { isCurrent, isActive }
 }
 
-export function AppNavigation({ member, companion = [], renderedAt = 0, copyrightYear, children }: {
+export function AppNavigation({ member, companion = [], renderedAt = 0, copyrightYear, exploreAvailable = false, children }: {
   member: AccountIdentity | null
+  /** Explore Show Tracker has a published guide for this member (WS-K); until then its menu entry is not shown. */
+  exploreAvailable?: boolean
   companion?: CompanionNavEvent[]
   renderedAt?: number
   copyrightYear: number
@@ -87,7 +89,7 @@ export function AppNavigation({ member, companion = [], renderedAt = 0, copyrigh
           Skip to content
         </a>
         <LaunchLanding events={companion} signedIn={member !== null} />
-        <GlobalHeader pathname={pathname} member={member} entry={entry} />
+        <GlobalHeader pathname={pathname} member={member} entry={entry} exploreAvailable={exploreAvailable} />
         {/* FT-0273: lets the installed app's launch animation find the header logo (inert after the first document). */}
         <LaunchSplashMeasure />
         <div ref={content} className="min-w-0 flex-1"><OpenCompanions.Provider value={open}>{children}</OpenCompanions.Provider></div>
@@ -107,7 +109,7 @@ export function AppNavigation({ member, companion = [], renderedAt = 0, copyrigh
   )
 }
 
-function GlobalHeader({ pathname, member, entry = null }: { pathname: string; member: AccountIdentity | null; entry?: CompanionEntry | null }) {
+function GlobalHeader({ pathname, member, entry = null, exploreAvailable = false }: { pathname: string; member: AccountIdentity | null; entry?: CompanionEntry | null; exploreAvailable?: boolean }) {
   return (
     <header
       data-slot="app-navigation"
@@ -160,6 +162,7 @@ function GlobalHeader({ pathname, member, entry = null }: { pathname: string; me
             avatarUrl={member?.avatarUrl ?? null}
             profileHref={member?.profileHref ?? null}
             username={member?.username ?? null}
+            showExplore={exploreAvailable}
             avatarSize={32}
             triggerClassName="grid size-[var(--control-height)] shrink-0 place-items-center hover:bg-accent"
           />

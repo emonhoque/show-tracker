@@ -17,6 +17,8 @@ import { OfflineNotice } from "@/components/offline/OfflineNotice";
 import { OfflineSync } from "@/components/offline/OfflineSync";
 import { getAccountShell } from "@/lib/auth/account";
 import { AdminStatusProvider } from "@/components/account/AccountStatus";
+import { exploreAvailable } from "@/lib/explore/load";
+import { ExploreAvailabilityProvider } from "@/components/explore/ExploreAvailability";
 import { BRAND_ICONS, STARTUP_IMAGES } from "@/lib/brand/assets";
 import { TALLY_TILE } from "@/lib/brand/tally";
 import { DEMO_PUBLIC_ORIGIN } from "@/lib/demo/public-site";
@@ -142,10 +144,11 @@ export default async function RootLayout({
         {/* FT-0273: the installed app's launch animation; hidden unless the first document of a home-screen launch (lib/launch-splash). */}
         <LaunchSplash holdPossible={Boolean(member) && launchTarget(companion, new Date(readAt)) !== null} />
         <ThemeProvider initialPreferences={account?.preferences ?? null} accountConfirmed={accountConfirmed}>
+          <ExploreAvailabilityProvider available={Boolean(member) && exploreAvailable(isAdmin === true)}>
           <AdminStatusProvider isAdmin={isAdmin}>
           {/* FT-0227: the unread count for the account menu. Off for a signed-out visitor and in Demo Mode (no notifications there). */}
           <NotificationsProvider enabled={Boolean(member) && !demo}>
-          <AppNavigation member={member} companion={companion} renderedAt={readAt} copyrightYear={new Date().getFullYear()}>
+          <AppNavigation member={member} companion={companion} renderedAt={readAt} copyrightYear={new Date().getFullYear()} exploreAvailable={Boolean(member) && exploreAvailable(isAdmin === true)}>
             <ToastProvider>
               <IntroductionStatusProvider status={introduction}>
                 {children}
@@ -158,6 +161,7 @@ export default async function RootLayout({
           </AppNavigation>
           </NotificationsProvider>
           </AdminStatusProvider>
+          </ExploreAvailabilityProvider>
         </ThemeProvider>
         <ServiceWorkerRegistration />
         {/* FT-0275: keeps this device's read-only offline copy current, and says so when the connection drops. */}
