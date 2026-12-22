@@ -8,10 +8,7 @@
 .member-page a:has(.member-poster):hover .member-title { text-decoration: underline; text-underline-offset: 3px; }
 .member-quiet { color: var(--muted-foreground); font-size: 0.875rem; line-height: 1.45; }
 
-/* ---- Posters ---- */
-.member-poster { position: relative; display: block; overflow: hidden; width: 100%; aspect-ratio: 3 / 4; border-radius: 8px; background: var(--muted); }
-.member-poster > * { position: absolute; inset: 0; width: 100%; height: 100%; }
-.member-poster[data-around]::before { content: ''; position: absolute; inset: -12%; background: var(--poster) center / cover; filter: blur(14px) brightness(0.72); }
+/* ---- Titles (the poster itself: profile-poster.css) ---- */
 .member-title { display: block; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
 .member-show-text { display: grid; align-content: start; gap: 2px; min-width: 0; }
 .member-show-text time { font-size: 0.8125rem; font-weight: 700; }

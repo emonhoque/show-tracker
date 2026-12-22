@@ -3,7 +3,10 @@
 import { useState, type CSSProperties } from 'react'
 import Image from 'next/image'
 import { GeneratedShowArt } from '@/components/artwork/GeneratedShowArt'
-import type { ProfileShow } from '@/lib/member-profile-read'
+import './profile-poster.css'
+
+/** What a poster is drawn from. */
+export interface PosterShow { id: string; title: string; venue: string; city: string; poster_url?: string | null }
 
 /** A poster this close to the 3:4 frame fills it without a visible edge. */
 const FITS = 0.02
@@ -13,7 +16,7 @@ const FITS = 0.02
  * picture, blurred (the browser already has it, so nothing more is loaded). Without a poster, the show's generated artwork (FT-0211).
  * Decorative: the show is always named by the link around it. Off-screen posters load as they come near.
  */
-export function ProfilePoster(props: { show: ProfileShow; sizes: string; /** Near the top of the page, so it is not left for later. */ eager?: boolean }) {
+export function ProfilePoster(props: { show: PosterShow; sizes: string; /** Near the top of the page, so it is not left for later. */ eager?: boolean }) {
   return <Framed key={props.show.poster_url} {...props} />
 }
 

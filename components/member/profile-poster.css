@@ -1,0 +1,4 @@
+/* A show's poster in a 3:4 frame (ProfilePoster.tsx): community profiles, artist and venue pages. */
+.member-poster { position: relative; display: block; overflow: hidden; width: 100%; aspect-ratio: 3 / 4; border-radius: 8px; background: var(--muted); }
+.member-poster > * { position: absolute; inset: 0; width: 100%; height: 100%; }
+.member-poster[data-around]::before { content: ''; position: absolute; inset: -12%; background: var(--poster) center / cover; filter: blur(14px) brightness(0.72); }
