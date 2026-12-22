@@ -1,13 +1,14 @@
 'use client'
 
 import { useLayoutEffect, useRef } from 'react'
+import { EASE, MOTION, prefersReducedMotion } from '@/lib/motion'
 
 /** The tab the member is on: a stable identity (its link, or "companion") and its place in the bar, left to right. */
 export type ActiveTab = { key: string; index: number }
 
 const SLIDE_DISTANCE_PX = 28
-const SLIDE_DURATION_MS = 320
-const SLIDE_EASING = 'cubic-bezier(0.22, 1, 0.36, 1)'
+const SLIDE_DURATION_MS = MOTION.slow
+const SLIDE_EASING = EASE.emphasized
 
 /**
  * Glide the page content sideways when the member switches tabs in the bottom bar (phones only).
@@ -33,7 +34,7 @@ export function useTabSlide<T extends HTMLElement>(tab: ActiveTab | null) {
     if (!element || !frame || !before || key === null || before.key === key) return
     if (typeof element.animate !== 'function') return
     if (!window.matchMedia('(max-width: 1023.98px)').matches) return
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    if (prefersReducedMotion()) return
 
     playing.current?.cancel()
     const direction = index > before.index ? 1 : -1
