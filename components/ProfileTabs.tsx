@@ -3,13 +3,14 @@
 import { useEffect, useRef } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { Ticket, BarChart3, Trophy, ShoppingBag, Settings } from 'lucide-react'
+import { Ticket, BarChart3, Trophy, ShoppingBag, Settings, Target } from 'lucide-react'
 import { revealTabbed } from '@/lib/reveal-tabbed'
 
 const TABS = [
   { href: '/profile', label: 'My Shows', icon: Ticket },
   { href: '/profile/merch', label: 'Merch', icon: ShoppingBag },
   { href: '/profile/badges', label: 'Badges', icon: Trophy },
+  { href: '/profile/goals', label: 'Goals & Passport', icon: Target },
   { href: '/profile/recap', label: 'Recap', icon: BarChart3 },
   { href: '/profile/settings', label: 'Settings', icon: Settings },
 ] as const

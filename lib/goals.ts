@@ -119,6 +119,14 @@ export function goalCount(goal: Pick<GoalRow, 'kind' | 'artist_id'> & GoalPeriod
   }
 }
 
+/** A goal as the API returns it: the row, the artist's name, its progress and where its period stands. */
+export interface GoalView extends GoalRow {
+  artist_name: string | null
+  current: number
+  reached: boolean
+  state: 'upcoming' | 'active' | 'ended'
+}
+
 export interface GoalProgress { current: number; target: number; reached: boolean }
 
 export function goalProgress(goal: Pick<GoalRow, 'kind' | 'artist_id' | 'target'> & GoalPeriod, context: GoalContext): GoalProgress {

@@ -4,19 +4,12 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { attendedFacts, type GoalShowRow } from '@/lib/goal-facts'
-import { goalProgress, periodState, type AttendedFact, type GoalContext, type GoalRow } from '@/lib/goals'
+import { goalProgress, periodState, type AttendedFact, type GoalContext, type GoalRow, type GoalView } from '@/lib/goals'
 import type { RecapVenueRow } from '@/lib/recap-stats'
 import { showDay } from '@/lib/show-calendar'
 import { idChunks, readAll, readChunks, readLineups, readOverrides } from '@/lib/statistics-read'
 
 export const GOAL_COLUMNS = 'id, kind, target, artist_id, period_kind, period_start, period_end, created_at, celebrated_at'
-
-export interface GoalView extends GoalRow {
-  artist_name: string | null
-  current: number
-  reached: boolean
-  state: 'upcoming' | 'active' | 'ended'
-}
 
 /** Every attended show of the member as goal facts. Reads only the member's own Going answers, then their shows. */
 export async function readAttendedFacts(db: SupabaseClient, userId: string, now: Date): Promise<AttendedFact[]> {

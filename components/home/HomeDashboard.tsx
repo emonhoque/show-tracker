@@ -7,12 +7,14 @@ import type {
 } from '@/lib/dashboard/types'
 import { firstName } from '@/lib/dashboard/format'
 import type { Release } from '@/lib/types'
+import type { GoalView } from '@/lib/goals'
 import type { ReviewPrompt } from '@/lib/attendance-review/trigger'
 import { AccountChecklist } from './AccountChecklist'
 import { ActivityStats } from './ActivityStats'
 import { ComingUp } from './ComingUp'
 import { FeaturedShow } from './FeaturedShow'
 import { FeaturedSkeleton, ReleasesSkeleton, RowsSkeleton, StatsSkeleton } from './HomeSkeletons'
+import { HomeGoals } from './HomeGoals'
 import { HomeShortcuts } from './HomeShortcuts'
 import { NewMusic } from './NewMusic'
 import { RecentBadges } from './RecentBadges'
@@ -33,6 +35,8 @@ interface HomeDashboardProps {
   checklist?: Promise<Loaded<ChecklistItem[]>>
   /** V2.1 Task 6: shows the member could review now (optional post-show review). A failed read shows nothing. */
   reviews?: Promise<Loaded<ReviewPrompt[]>>
+  /** V2.2 WS-J: the running goals closest to done, only for a member who has goals. A failed read shows nothing. */
+  goals?: Promise<Loaded<GoalView[]>>
 }
 
 /**
@@ -44,7 +48,7 @@ interface HomeDashboardProps {
  * live in the shared application shell header across every width.
  * Headings render at once and each body streams in behind its own skeleton.
  */
-export function HomeDashboard({ displayName, today, plans, attendance, earnedBadges, releases, checklist, reviews }: HomeDashboardProps) {
+export function HomeDashboard({ displayName, today, plans, attendance, earnedBadges, releases, checklist, reviews, goals }: HomeDashboardProps) {
   return (
     <main id="main-content" tabIndex={-1} className="home-page">
       <ReturnScroll pageKey="home" />
@@ -55,6 +59,7 @@ export function HomeDashboard({ displayName, today, plans, attendance, earnedBad
           <HomeInstallInvitation />
           {reviews && <Suspense fallback={null}><ReviewBody reviews={reviews} /></Suspense>}
           {checklist && <Suspense fallback={null}><ChecklistBody checklist={checklist} /></Suspense>}
+          {goals && <Suspense fallback={null}><GoalsBody goals={goals} /></Suspense>}
           <HomeShortcuts />
         </div>
 
@@ -93,6 +98,11 @@ export function HomeDashboard({ displayName, today, plans, attendance, earnedBad
 async function ChecklistBody({ checklist }: { checklist: Promise<Loaded<ChecklistItem[]>> }) {
   const result = await checklist
   return result.ok ? <AccountChecklist items={result.value} /> : null
+}
+
+async function GoalsBody({ goals }: { goals: Promise<Loaded<GoalView[]>> }) {
+  const result = await goals
+  return result.ok ? <HomeGoals goals={result.value} /> : null
 }
 
 async function ReviewBody({ reviews }: { reviews: Promise<Loaded<ReviewPrompt[]>> }) {
