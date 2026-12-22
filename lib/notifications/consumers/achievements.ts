@@ -26,7 +26,8 @@ export async function recordAchievementNotifications(supabase: SupabaseClient, u
     if (!categoryWanted(choice)) return
     for (const item of items) {
       const request: NotificationRequest = {
-        userId, category: 'achievements', kind: 'achievement.unlocked', url: '/profile/badges', dedupKey: dedupKey('achievement', item.id),
+        // The award's key is the first part of its id: the Badges page opens on that achievement.
+        userId, category: 'achievements', kind: 'achievement.unlocked', url: `/profile/badges?achievement=${encodeURIComponent(item.id.split('|')[0])}`, dedupKey: dedupKey('achievement', item.id),
         ...achievementContent(item),
       }
       const checked = checkRequest(request)

@@ -189,6 +189,27 @@ export async function badgeRedesignChecks(db, ok) {
   ok('an award after the claim is delivered by the next claim, and only it', JSON.stringify(later.items.map((i) => i.badge_key)) === '["doubleheader"]')
   ok('a claim never touches another member', (await claim(BEA)).items.map((i) => i.badge_key).join() === 'night_owl' &&
     (await one('select badges_acknowledged_through t from member_preferences where user_id = $1', [ALEX])).t.getTime() === new Date(later.through).getTime())
+  // -- Reveals (MIG-106): an award waits for its reveal on the Badges page, whichever surface claimed it --------------------
+  const waiting = async (user) => (await one('select badges_to_reveal w from member_preferences where user_id = $1', [user]))?.w
+  const seen = (user, ids) => member(user, () => q('select public.complete_badge_reveals($1)', [ids]))
+  const order = [...first.items, ...later.items].map((i) => `${i.badge_key}|${i.scope_year ?? ''}`)
+  ok('every claim keeps what it delivered on the list, and returns the whole list oldest first',
+    JSON.stringify(first.to_reveal) === JSON.stringify(order.slice(0, first.items.length)) && JSON.stringify(later.to_reveal) === JSON.stringify(order), JSON.stringify(later.to_reveal))
+  ok('a claim with nothing new still returns what waits', JSON.stringify((await claim(ALEX)).to_reveal) === JSON.stringify(order))
+  await seen(ALEX, [order[1], 'never_awarded|'])
+  ok('a reveal that was seen leaves the list, the others keep their order, and an id that is not on it changes nothing',
+    JSON.stringify((await claim(ALEX)).to_reveal) === JSON.stringify(order.filter((_, i) => i !== 1)))
+  await seen(ALEX, [order[1]])
+  await seen(ALEX, [])
+  ok('seeing it twice, or nothing, is harmless', JSON.stringify(await waiting(ALEX)) === JSON.stringify(order.filter((_, i) => i !== 1)))
+  ok('one member never shortens another\'s list, and only members can', JSON.stringify(await waiting(BEA)) === '["night_owl|2026"]' &&
+    (await seen(BEA, order), JSON.stringify(await waiting(ALEX)) === JSON.stringify(order.filter((_, i) => i !== 1))) &&
+    (await failure(() => seen(OUTSIDER, order)))?.code === '42501' &&
+    /permission denied/.test((await failure(() => as('anon', null, () => q('select public.complete_badge_reveals($1)', [order]))))?.message ?? ''))
+  ok('no member can write the list directly', /permission denied/.test((await failure(() => member(ALEX, () => q('update public.member_preferences set badges_to_reveal = $1', [['x|']]))))?.message ?? ''))
+  await db.query("delete from user_badges where user_id = $1 and badge_key = 'doubleheader'", [ALEX])
+  ok('an award that is gone (a correction, a revoked secret) is not revealed', !(await claim(ALEX)).to_reveal.some((id) => id.startsWith('doubleheader|')) &&
+    !(await waiting(ALEX)).some((id) => id.startsWith('doubleheader|')))
   const fn = await one("select pg_get_functiondef('public.claim_badge_notifications()'::regprocedure) d, prosecdef s, proconfig c from pg_proc where oid = 'public.claim_badge_notifications()'::regprocedure")
   ok('the claim waits for award writers in flight (epoch FOR SHARE, writers hold it FOR UPDATE) and acts only for auth.uid()',
     /from private\.badge_input_epoch e where e\.singleton for share/.test(fn.d) && /auth\.uid\(\)/.test(fn.d) && fn.s && JSON.stringify(fn.c) === '["search_path=\\"\\""]' &&
@@ -228,10 +249,10 @@ export async function badgeRedesignChecks(db, ok) {
     JSON.stringify(columnGrants.map((r) => r.g)) === JSON.stringify(['show_series.id SELECT', 'show_series.type SELECT', 'venues.city SELECT', 'venues.country SELECT', 'venues.id SELECT', 'venues.region SELECT']), JSON.stringify(columnGrants))
   const executable = await q(`select p.oid::regprocedure::text f, r.role from pg_proc p, (values ('anon'), ('authenticated'), ('service_role')) r(role)
     where p.proname in ('badge_registry', 'artist_dependent_badge', 'secret_twin_key', 'secret_badge_lifecycle', 'stamp_secret_first_award',
-      'allowed_awards', 'claim_badge_notifications', 'record_badge_backfill', 'award_badges')
+      'allowed_awards', 'claim_badge_notifications', 'complete_badge_reveals', 'record_badge_backfill', 'award_badges')
       and has_function_privilege(r.role, p.oid, 'execute') order by 1, 2`)
-  ok('only the claim (members), the writer and the backfill record (server) are executable by request roles',
+  ok('only the claim and the list of reveals (members), the writer and the backfill record (server) are executable by request roles',
     JSON.stringify(executable.map((r) => `${r.f} ${r.role}`)) === JSON.stringify([
-      'award_badges(uuid,text,jsonb) service_role', 'claim_badge_notifications() authenticated', 'record_badge_backfill(jsonb) service_role',
+      'award_badges(uuid,text,jsonb) service_role', 'claim_badge_notifications() authenticated', 'complete_badge_reveals(text[]) authenticated', 'record_badge_backfill(jsonb) service_role',
     ]), JSON.stringify(executable))
 }

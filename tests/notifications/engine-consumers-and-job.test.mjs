@@ -370,7 +370,7 @@ const session = (preference, insertError = null) => {
     },
   }
 }
-const unlocked = [{ id: 'badge-1', name: 'First Show', accomplishment: 'Attended your first show.' }]
+const unlocked = [{ id: 'first_show|', name: 'First Show', accomplishment: 'Attended your first show.' }]
 
 test('an unlock is recorded in the member\'s own history under their own session, as an in-app entry only by default', async () => {
   const supabase = session(null)
@@ -378,7 +378,7 @@ test('an unlock is recorded in the member\'s own history under their own session
   assert.equal(supabase.inserted.length, 1)
   const [table, row] = supabase.inserted[0]
   assert.equal(table, 'notifications')
-  assert.deepEqual([row.user_id, row.category, row.kind, row.url, row.dedup_key, row.in_app, row.topic], [BEN, 'achievements', 'achievement.unlocked', '/profile/badges', 'achievement:badge-1', true, null])
+  assert.deepEqual([row.user_id, row.category, row.kind, row.url, row.dedup_key, row.in_app, row.topic], [BEN, 'achievements', 'achievement.unlocked', '/profile/badges?achievement=first_show', 'achievement:first_show|', true, null])
   assert.equal(row.title, 'You unlocked First Show')
   assert.equal('urgent' in row || 'visible_at' in row || 'planned_at' in row, false, 'a member session sets none of the engine\'s columns')
 })

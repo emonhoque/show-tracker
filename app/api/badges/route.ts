@@ -12,10 +12,11 @@ import { resolveEvidence } from '@/lib/achievements/evidence'
 /**
  * GET /api/badges — the signed-in member's own achievements (MAINT-12 §6, §8).
  *
- * Evaluates first, so the response includes anything newly earned, then returns the overview totals, the recently
- * earned list, every concept card (tracks with tiers, standalone achievements with editions and progress), the earned
- * secrets, the anonymous count of secrets still hidden, and owner-only qualifying details. Viewing the page claims
- * unseen awards and marks them New in `newIds`. Recap uses `?acknowledge=false` for the awards alone.
+ * Evaluates first, so the response includes anything newly earned, then returns the overview totals, the award earned
+ * last, every concept (tracks with tiers, standalone achievements with editions and progress), the earned secrets, the
+ * anonymous count of secrets still hidden, and owner-only qualifying details. `newIds` names the awards whose reveal the
+ * member has not seen yet, wherever they were first announced; the page takes them off with POST /api/badges/reveals.
+ * Recap uses `?acknowledge=false` for the awards alone.
  */
 export async function GET(request: NextRequest) {
   try {
@@ -45,7 +46,7 @@ export async function GET(request: NextRequest) {
     const noGuidePublished = !exploreAvailable(false) || !(await readExploreEnabled(supabase))
     const response = NextResponse.json({
       totals: collectionTotals(awards, noGuidePublished),
-      recent: recentAwards(awards, 8),
+      recent: recentAwards(awards, 1),
       concepts: conceptViews(awards, details.figures, noGuidePublished),
       secrets: {
         earned: awards.filter((award) => award.secret),
@@ -55,7 +56,7 @@ export async function GET(request: NextRequest) {
       evidence,
       qualifying: Object.fromEntries(Object.entries(details.current).map(([id, records]) =>
         [id, records.filter((record) => !('id' in record) || evidence[record.id])])),
-      newIds: claim.ids,
+      newIds: claim.toReveal.filter((id) => awards.some((award) => award.id === id)),
       currentYear: details.figures.year.year,
     })
     response.headers.set('Cache-Control', 'private, no-store')
