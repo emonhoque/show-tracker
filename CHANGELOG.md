@@ -6,7 +6,7 @@ All notable changes to Show Tracker will be documented in this file.
 
 ## [2.2.0] - 2026-12-22
 
-A feature release. It adds ten additive database migrations (MIG-091 to MIG-100); nothing existing is removed.
+A feature release. It adds twelve database migrations (MIG-091 to MIG-102); no existing member data is removed.
 
 ### Added
 - **Account and sign-in** — Sign-out asks first and ends this device only. Members can change their sign-in email in Settings; it needs a password or provider sign-in within the last 30 minutes.
@@ -18,12 +18,12 @@ A feature release. It adds ten additive database migrations (MIG-091 to MIG-100)
 - **Artists** — A private bucket list with optional alerts (off by default); one Streaming profiles section in Edit Artist.
 - **Goals and Concert Passport** — Private personal goals with one claimable celebration, and a Passport of venue, city, region and country stamps. Administrators can set a venue's region and country.
 - **Recap and Badges** — A More actions menu, year-over-year lines, annual merchandise counts, a Year earned view, and Festival Lineup order by stored artist popularity. Badges, Recap, Goals and the Passport share one city identity.
-- **Explore Show Tracker** — Twenty-two guides with captures and demonstrations, an Expert badge, and an administrator page with suppressed aggregate counts.
+- **Explore Show Tracker** — Twenty-two guides with captures and demonstrations, an Expert badge, and an administrator page with suppressed aggregate counts. It is off by default: an administrator turns it on, and off again, in Administration. Off hides it and refuses its pages and new progress on the server; recorded progress and badges are kept.
 - **Artist popularity** — An administrator-run import of Spotify monthly listeners (Songstats Basic), at most 18 requests a day, resumable, per year. It is optional: without its server-only key the button is disabled and Recap keeps its own order.
 - **Motion** — Shared timing and easing with one reduced-motion rule.
 
 ### Changed
-- **Administration** — The pages follow the Settings design language.
+- **Administration** — The pages follow the Settings design language. Shows, Artists, Releases, Venues and Groups share one compact layout: views and actions beside the heading, search, sort and Filters in one toolbar, and more of the list on screen. Possible duplicates in Venue Management is one view instead of a view and a filter.
 - **Performance** — The Past search runs in one database call; Home and the shell read once per request.
 - **Account consolidation and member removal** — Both carry or count the new member data (goals, bucket list, Explore progress).
 
@@ -31,7 +31,7 @@ A feature release. It adds ten additive database migrations (MIG-091 to MIG-100)
 - **Recap story** — The last slide scrolls instead of clipping on phones.
 
 ### Technical
-- Migrations MIG-091 to MIG-100, all additive; the previous application ignores them. No new dependency, job or recurring cost. New server-only variable: `SONGSTATS_API_KEY`.
+- Migrations MIG-091 to MIG-102. MIG-101 and MIG-102 hold the Explore availability setting; the previous application ignores all of them. No new dependency, job or recurring cost. New server-only variable: `SONGSTATS_API_KEY`.
 
 ---
 
