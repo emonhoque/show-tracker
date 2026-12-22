@@ -1,4 +1,4 @@
-// The story's colours (DEC-795, correcting RP-1): the story plays in the colours of its period's downloadable artwork. A year keeps its
+// The story's colours (DEC-797, correcting RP-1): the story plays in the colours of its period's downloadable artwork. A year keeps its
 // own whatever the member's theme, and All time follows the theme. Every value comes from the approved artwork palettes, and white,
 // muted and accent text read on the light at its full strength. The player and the page are covered in recap.test.mjs and
 // tests/ui/route-recap.test.mjs.
