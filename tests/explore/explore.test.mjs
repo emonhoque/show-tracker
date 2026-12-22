@@ -139,3 +139,35 @@ test('badge evaluation may read a venue region and country: the service role is 
   assert.match(read('supabase/migrations/20261231140000_explore.sql'), /grant select \(region, country\) on table public\.venues to service_role/)
   assert.match(read('lib/badges.ts'), /'42501'/)
 })
+
+// ---- WS-Q: Q-12, Q-13, Q-21 -----------------------------------------------------------------------------------------
+
+test('Q-12: the visit is sent with keepalive, still only from the mounted page and never by a prefetch', () => {
+  const mark = read('components/explore/ExploreMark.tsx')
+  assert.match(mark, /method: 'POST', keepalive: true/)
+  assert.match(mark, /useEffect\(/, 'an effect, so a prefetch (which never mounts the component) records nothing')
+})
+
+test('Q-13: Show Tracker Expert is hidden while no guide is published, never when the member holds it', async () => {
+  const present = await import('../../lib/achievements/present.ts')
+  const { DEFINITIONS, CONCEPTS } = await import('../../lib/achievements/catalogue.ts')
+  const concept = DEFINITIONS.show_tracker_expert.concept
+  const held = [{ key: 'show_tracker_expert', concept, secret: false }]
+  assert.deepEqual([...present.hiddenConcepts([], true)], [concept])
+  assert.deepEqual([...present.hiddenConcepts([], false)], [], 'shown once a guide is published')
+  assert.deepEqual([...present.hiddenConcepts(held, true)], [], 'an earned achievement is never hidden')
+  assert.equal(present.collectionTotals([], true).conceptTotal, CONCEPTS.length - 1)
+  assert.equal(present.collectionTotals(held, true).conceptTotal, CONCEPTS.length)
+  assert.equal(present.collectionTotals([], false).conceptTotal, CONCEPTS.length)
+  assert.equal(present.conceptViews([], null, true).some((view) => view.id === concept), false)
+  assert.equal(present.conceptViews([], null, false).some((view) => view.id === concept), true)
+  assert.match(read('app/api/badges/route.ts'), /noGuidePublished = !exploreAvailable\(false\)/)
+})
+
+test('Q-21: Explore reads administrator status through the shell\'s own cached read, and the one elevated call is the award', () => {
+  const server = read('lib/explore/read.server.ts')
+  assert.match(server, /readAdminStatus/)
+  assert.doesNotMatch(server, /from\('app_admins'\)/, 'no second privileged read of app_admins')
+  assert.equal((server.match(/createSupabaseAdminClient\(\)/g) ?? []).length, 1, 'exactly one elevated call: the Expert award')
+  assert.match(read('lib/auth/account.ts'), /export const readAdminStatus = cache\(/)
+})

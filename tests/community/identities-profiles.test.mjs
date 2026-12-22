@@ -472,6 +472,9 @@ test('E3: secret-key use is confined to the documented files', () => {
     // grant, as in app/api/profile/route.ts), so detail pages no longer request /api/profile for the flag. Display only; every
     // administrator action is still checked on the server.
     'lib/auth/account.ts',
+    // V2.2 WS-K and WS-Q (Q-21): the Expert award. The award function is service-role only because the guide list that decides it is the
+    // application's catalog; the route runs after the session check and the member's own progress (read on their session) must be complete.
+    'lib/explore/read.server.ts',
   ])
   const walk = (dir, prefix) => readdirSync(dir).flatMap((name) => {
     const path = new URL(name, dir)

@@ -4,6 +4,7 @@ import { logStatisticsError } from '@/lib/statistics-read'
 import { evaluateAllForOwnAchievements, getOwnAchievements } from '@/lib/badges'
 import { reconcileHistoricalAchievements } from '@/lib/achievements/reconcile'
 import { collectionTotals, conceptViews, recentAwards } from '@/lib/achievements/present'
+import { exploreAvailable } from '@/lib/explore/load'
 import { claimNotifications } from '@/lib/achievements/notify'
 import { resolveEvidence } from '@/lib/achievements/evidence'
 
@@ -39,10 +40,12 @@ export async function GET(request: NextRequest) {
       resolveEvidence(supabase, awards, details.current),
     ])
 
+    // Show Tracker Expert is listed only while a published guide makes it possible to earn (an earned one is always listed).
+    const noGuidePublished = !exploreAvailable(false)
     const response = NextResponse.json({
-      totals: collectionTotals(awards),
+      totals: collectionTotals(awards, noGuidePublished),
       recent: recentAwards(awards, 8),
-      concepts: conceptViews(awards, details.figures),
+      concepts: conceptViews(awards, details.figures, noGuidePublished),
       secrets: {
         earned: awards.filter((award) => award.secret),
         hidden: secretsHidden,

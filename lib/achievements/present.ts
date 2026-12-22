@@ -183,11 +183,21 @@ export interface CollectionTotals {
 export const CONCEPT_TOTAL = CONCEPTS.length
 export const TIER_TOTAL = TRACKS.reduce((sum, track) => sum + track.keys.length, 0)
 
-export function collectionTotals(awards: readonly Award[]): CollectionTotals {
+/**
+ * Show Tracker Expert cannot be earned while no guide is published (WS-Q, Q-13), so until one is, it is left out of the collection and its
+ * total. An award the member already holds is never hidden: this only ever hides a locked entry.
+ */
+export function hiddenConcepts(awards: readonly Award[], noGuidePublished: boolean): ReadonlySet<string> {
+  const expert = DEFINITIONS.show_tracker_expert?.concept
+  if (!noGuidePublished || !expert || awards.some((award) => award.concept === expert)) return new Set()
+  return new Set([expert])
+}
+
+export function collectionTotals(awards: readonly Award[], noGuidePublished = false): CollectionTotals {
   const regular = awards.filter((award) => !award.secret)
   return {
     discovered: new Set(regular.map((award) => award.concept)).size,
-    conceptTotal: CONCEPT_TOTAL,
+    conceptTotal: CONCEPT_TOTAL - hiddenConcepts(awards, noGuidePublished).size,
     awards: awards.length,
     tiers: new Set(regular.filter((award) => award.tier).map((award) => award.lineage)).size,
     tierTotal: TIER_TOTAL,
@@ -308,10 +318,11 @@ const STANDALONE_FIGURES: Record<string, { figure: Figure; threshold: number; un
 
 const progressKind = (key: string): ProgressKind => DEFINITIONS[key]?.progress ?? 'none'
 
-export function conceptViews(awards: readonly Award[], figures: ProgressFigures | null): ConceptView[] {
+export function conceptViews(awards: readonly Award[], figures: ProgressFigures | null, noGuidePublished = false): ConceptView[] {
   const regular = awards.filter((award) => !award.secret)
   const currentYear = figures?.year.year ?? null
-  return CONCEPTS.map((concept: ConceptDefinition): ConceptView => {
+  const hidden = hiddenConcepts(awards, noGuidePublished)
+  return CONCEPTS.filter((concept) => !hidden.has(concept.id)).map((concept: ConceptDefinition): ConceptView => {
     const held = regular.filter((award) => award.concept === concept.id).sort(newestFirst)
     if (concept.kind === 'track') {
       const track = concept.track!

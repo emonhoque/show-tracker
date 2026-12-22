@@ -77,14 +77,14 @@ export async function getAccountIdentity(): Promise<AccountIdentity | null> {
  * one verified account and this one column (as GET /api/profile does). It only decides which controls are drawn; every
  * administrator route checks again on the server. Any failure is "unknown" (null), and the page then asks the server itself.
  */
-async function readAdminStatus(userId: string): Promise<boolean | null> {
+export const readAdminStatus = cache(async (userId: string): Promise<boolean | null> => {
   try {
     const { data, error } = await createSupabaseAdminClient().from('app_admins').select('user_id').eq('user_id', userId).maybeSingle()
     return error ? null : Boolean(data)
   } catch {
     return null
   }
-}
+})
 
 /**
  * The member's companion navigation entries, read once per request: the shell and the companion hub page ask for the same

@@ -1,17 +1,24 @@
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
+import { readAdminStatus } from '@/lib/auth/account'
 import { exploreGuidesFor } from '@/lib/explore/load'
 import { summarize, type ExploreSummary } from '@/lib/explore/progress'
 import type { ExploreCatalog, ExploreGuide } from '@/lib/explore/catalog'
 
 // V2.2 WS-K (FT-0329): the server side of Explore Show Tracker. A member's progress is read and written on their own session
-// (own rows only, no administrator exception). The one elevated call is the Expert award, which only the server may make.
+// (own rows only, no administrator exception). The one elevated call is the Expert award, which only the server may make: the guides
+// that must all be explored are the application's own catalog, so a function a member could call would have to trust a list the member
+// sends (one opened guide would do). The award function is service-role only, and it is reached only after the session check, the
+// catalog and the member's own progress say every guide available to them is explored (WS-Q Q-21; tests/community E3).
 
-/** Administrator status through the retained admin client (app_admins has no member grant). */
+/**
+ * Whether the verified member is an administrator, for choosing which guides to show (an unpublished guide is previewed to administrators).
+ * It is the shell's own read, once per render, so Explore adds no second privileged read; a failed or unknown read counts as not an
+ * administrator, which only hides unpublished guides. It never grants anything: every administrator action checks again on the server.
+ */
 export async function memberIsAdmin(userId: string): Promise<boolean> {
-  const { data } = await createSupabaseAdminClient().from('app_admins').select('user_id').eq('user_id', userId).maybeSingle()
-  return Boolean(data)
+  return (await readAdminStatus(userId)) === true
 }
 
 export async function readOpened(db: SupabaseClient, userId: string): Promise<Map<string, number>> {
