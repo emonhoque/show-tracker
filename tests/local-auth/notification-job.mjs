@@ -114,8 +114,9 @@ export async function notificationJob({ rec, psql, rows, API, SEC, rest, member,
   const stored = Number(psql(`select count(*) from public.notifications where user_id = '${member.id}' and dedup_key = '${key}'`))
   const createdTotal = made.reduce((sum, m) => sum + m.created, 0)
 
+  // The limit was 14 (10 measured) before V2.2; the festival stage-change and bucket-list alert producers each add one step, 16 measured (WS-R, DEC-765).
   rec('LR-145', 'the notification job costs a handful of requests and no work when nothing is due, overlapping runs never both work, and the same notification produced by concurrent workers is stored once',
-    idle.status === 'succeeded' && requests >= 4 && requests <= 14 && idleQuiet && idleMs < 5000 &&
+    idle.status === 'succeeded' && requests >= 4 && requests <= 16 && idleQuiet && idleMs < 5000 &&
     statuses === 'busy+succeeded' && stored === 1 && createdTotal === 1,
     `idle ${idle.status} ${requests} requests in ${idleMs} ms counts ${JSON.stringify(idle.counts)}, overlapping ${statuses}, stored ${stored}, created ${createdTotal}`)
 
