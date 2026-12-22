@@ -7,6 +7,9 @@ import { showDay } from '@/lib/show-calendar'
 import { cityAttendanceKey } from '@/lib/entities'
 import type { AttendedFact } from '@/lib/goals'
 
+/** A venue as read for the Passport: the Recap's row plus the optional region and country an administrator set. */
+export interface GoalVenueRow extends RecapVenueRow { region?: string | null; country?: string | null }
+
 export interface GoalShowRow extends RecapShowRow {
   /** The Festival or other group the show belongs to; a festival is the group, not each day. */
   series_id?: string | null
@@ -19,7 +22,7 @@ export interface GoalFactsInput {
   shows: readonly GoalShowRow[]
   lineup: readonly RecapLineupRow[]
   overrides?: Overrides
-  venues: ReadonlyMap<string, RecapVenueRow>
+  venues: ReadonlyMap<string, GoalVenueRow>
 }
 
 export function attendedFacts(input: GoalFactsInput): AttendedFact[] {
@@ -31,6 +34,7 @@ export function attendedFacts(input: GoalFactsInput): AttendedFact[] {
     const seen = seenBy(show.id, input.userId, lineupByShow, input.overrides)
     const artists = showArtistsOf(show, lineupByShow).filter((artist) => !seen || seen.has(artist.key))
     const venue = showVenueOf(show, input.venues)
+    const identity = venue?.venueId ? input.venues.get(venue.venueId) : undefined
     facts.push({
       id: show.id,
       day: showDay(show.date_time),
@@ -39,6 +43,7 @@ export function attendedFacts(input: GoalFactsInput): AttendedFact[] {
       festival: show.festival && show.series_id ? show.series_id : null,
       artists: artists.map((artist) => artist.key),
       artistIds: artists.flatMap((artist) => (artist.artistId ? [artist.artistId] : [])),
+      place: { venueName: venue?.name || null, city: venue?.city?.trim() || null, region: identity?.region?.trim() || null, country: identity?.country ?? null },
     })
   }
   return facts.sort((a, b) => a.day.localeCompare(b.day) || a.id.localeCompare(b.id))

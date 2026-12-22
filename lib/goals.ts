@@ -83,6 +83,8 @@ export interface AttendedFact {
   /** The artists the member saw (distinct keys), and the identities among them. */
   artists: readonly string[]
   artistIds: readonly string[]
+  /** Where the show was, as shown on the Passport (WS-J, FT-0202). Goals never read it. */
+  place?: { venueName: string | null; city: string | null; region: string | null; country: string | null }
 }
 
 export interface GoalContext {

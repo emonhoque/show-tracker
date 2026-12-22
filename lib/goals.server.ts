@@ -3,9 +3,8 @@
 // Nothing here uses an elevated client, and progress is computed per read, never stored.
 
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { attendedFacts, type GoalShowRow } from '@/lib/goal-facts'
+import { attendedFacts, type GoalShowRow, type GoalVenueRow } from '@/lib/goal-facts'
 import { goalProgress, periodState, type AttendedFact, type GoalContext, type GoalRow, type GoalView } from '@/lib/goals'
-import type { RecapVenueRow } from '@/lib/recap-stats'
 import { showDay } from '@/lib/show-calendar'
 import { idChunks, readAll, readChunks, readLineups, readOverrides } from '@/lib/statistics-read'
 
@@ -27,9 +26,9 @@ export async function readAttendedFacts(db: SupabaseClient, userId: string, now:
   }
   const ids = shows.map((show) => show.id)
   const [lineup, overrides] = await Promise.all([readLineups(db, ids), readOverrides(db, ids)])
-  const venues = new Map<string, RecapVenueRow>()
+  const venues = new Map<string, GoalVenueRow>()
   for (const chunk of idChunks([...new Set(shows.flatMap((show) => (show.venue_id ? [show.venue_id] : [])))])) {
-    for (const row of await readAll<RecapVenueRow>((from, to) => db.from('venues').select('id, name, city, image_url', { count: 'exact' }).in('id', chunk).order('id').range(from, to), (row) => row.id)) venues.set(row.id, row)
+    for (const row of await readAll<GoalVenueRow>((from, to) => db.from('venues').select('id, name, city, image_url, region, country', { count: 'exact' }).in('id', chunk).order('id').range(from, to), (row) => row.id)) venues.set(row.id, row)
   }
   return attendedFacts({ userId, now, shows, lineup, overrides, venues })
 }
