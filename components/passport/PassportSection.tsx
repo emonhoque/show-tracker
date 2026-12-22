@@ -42,7 +42,8 @@ export function PassportView({ passport }: { passport: Passport }) {
           <h3 className="passport-country-name">{group.country ? countryName(group.country) ?? group.country : 'Country not set'}</h3>
           {group.regions.map((region) => (
             <div key={region.region ?? 'none'} className="passport-region">
-              <h4 className="passport-region-name">{region.region ?? 'Region not set'}</h4>
+              {/* A country's only group needs no region heading: Singapore has no regions. */}
+              {(region.region || group.regions.length > 1) && <h4 className="passport-region-name">{region.region ?? 'Region not set'}</h4>}
               <ul className="passport-cities">
                 {region.cities.map((city) => (
                   <li key={city.key} className="passport-city">
@@ -59,7 +60,7 @@ export function PassportView({ passport }: { passport: Passport }) {
           ))}
         </div>
       ))}
-      {unplacedVenues > 0 && <p className="passport-note">{plural(unplacedVenues, 'venue')} without a region yet. They are stamped here and move into place when an administrator sets the region.</p>}
+      {unplacedVenues > 0 && <p className="passport-note">{plural(unplacedVenues, 'venue')} without a country yet. They are stamped here and move into place when an administrator sets the country.</p>}
     </>
   )
 }

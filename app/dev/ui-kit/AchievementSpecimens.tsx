@@ -49,7 +49,7 @@ const rows: AwardRow[] = [
 const awards = toAwards(rows)
 
 const figures: ProgressFigures = {
-  shows: 17, artists: 31, venues: 9, cities: 4, bestPair: 3, crew: 4, bestArtist: 3, merchItems: 2, signedItems: 0, merchArtists: 2,
+  shows: 17, artists: 31, venues: 9, cities: 4, countries: 2, bestPair: 3, crew: 4, bestArtist: 3, merchItems: 2, signedItems: 0, merchArtists: 2,
   year: { year: 2026, shows: 9, bestArtist: 2, headliners: 6, localShows: 3, bestVenue: 5, cities: 2, bestCity: 6, weekendShows: 2, months: 7, members: 3, monthRun: 2, dateRun: 2, weekShows: 2 },
 }
 const concepts = conceptViews(awards, figures)

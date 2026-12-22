@@ -2,9 +2,9 @@
 // Achievement catalogue (MAINT-12, DEC-236): every stored badge key the application knows, with its status, lineage,
 // concept, track and tier, category, scope, wording, progress kind and flags. Pure data, no database access: the server
 // evaluator, the presentation helpers and every surface read it. The database mirrors the key list in
-// private.badge_registry() (MIG-040); tests/achievements/achievements.test.mjs asserts that the two agree.
+// private.badge_registry() (MIG-040, last replaced by MIG-103); tests/achievements/achievements.test.mjs asserts that the two agree.
 //
-//   active      evaluated and shown (59 definitions in 37 concepts, 8 tracks with 30 tiers)
+//   active      evaluated and shown (64 definitions in 39 concepts, 9 tracks with 34 tiers)
 //   superseded  an earlier version of an active achievement: never evaluated again, its awards shown under the concept
 //   retired     never evaluated and never shown anywhere; stored rows are preserved
 //
@@ -94,6 +94,8 @@ export const TRACKS: readonly TrackDefinition[] = [
     keys: ['venue_explorer', 'venue_collector', 'venue_master', 'venues_100'] },
   { id: 'new_territory', name: 'New Territory', category: 'exploration', unit: 'cities', unitOne: 'city',
     keys: ['cities_5', 'cities_10'] },
+  { id: 'around_the_world', name: 'Around the World', category: 'exploration', unit: 'countries', unitOne: 'country',
+    keys: ['countries_2', 'countries_3', 'countries_4', 'countries_5'] },
   { id: 'co_attendance', name: 'Co-attendance', category: 'community', unit: 'shows with one member', unitOne: 'show with one member',
     keys: ['dynamic_duo', 'inseparable'] },
   { id: 'merch_collection', name: 'Merch Collection', category: 'collection', unit: 'items', unitOne: 'item',
@@ -175,6 +177,15 @@ const ACTIVE: Row[] = [
     category: 'exploration', scope: 'lifetime', tier: tier('new_territory', 1, 5), progress: 'count' },
   { key: 'cities_10', name: 'New Territory', description: 'Ten different cities.', requirement: 'Attend shows in 10 different cities.',
     category: 'exploration', scope: 'lifetime', tier: tier('new_territory', 2, 10), progress: 'count' },
+  // It starts at two: everyone has been to a show in one country. The country is the one the Passport counts (countedCountry).
+  { key: 'countries_2', name: 'Border Crossing', description: 'Shows in two different countries.', requirement: 'Attend shows in 2 different countries.',
+    category: 'exploration', scope: 'lifetime', tier: tier('around_the_world', 1, 2), progress: 'count' },
+  { key: 'countries_3', name: 'Stamp Collector', description: 'Three countries. The passport is filling up.', requirement: 'Attend shows in 3 different countries.',
+    category: 'exploration', scope: 'lifetime', tier: tier('around_the_world', 2, 3), progress: 'count' },
+  { key: 'countries_4', name: 'Frequent Flyer', description: 'Four countries. The suitcase stays packed.', requirement: 'Attend shows in 4 different countries.',
+    category: 'exploration', scope: 'lifetime', tier: tier('around_the_world', 3, 4), progress: 'count' },
+  { key: 'countries_5', name: 'Mr. Worldwide', description: 'Five countries. The whole world is your venue.', requirement: 'Attend shows in 5 different countries.',
+    category: 'exploration', scope: 'lifetime', tier: tier('around_the_world', 4, 5), progress: 'count' },
 
   // ---- Festivals & Tours ------------------------------------------------------------------------------------------
   { key: 'festival_debut', name: 'Festival Debut', description: 'Your first festival.', requirement: 'Attend a show in an event group classified as a festival.',

@@ -294,7 +294,7 @@ export interface ConceptView {
 type Figure = (f: ProgressFigures) => number
 const TRACK_FIGURES: Record<string, Figure> = {
   show_attendance: (f) => f.shows, artist_discovery: (f) => f.artists, venue_exploration: (f) => f.venues,
-  new_territory: (f) => f.cities, co_attendance: (f) => f.bestPair, merch_collection: (f) => f.merchItems,
+  new_territory: (f) => f.cities, around_the_world: (f) => f.countries, co_attendance: (f) => f.bestPair, merch_collection: (f) => f.merchItems,
   signed_collection: (f) => f.signedItems, artist_collection: (f) => f.merchArtists,
 }
 const STANDALONE_FIGURES: Record<string, { figure: Figure; threshold: number; unit: string }> = {

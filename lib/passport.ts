@@ -1,6 +1,6 @@
 // V2.2 WS-J (FT-0202): the Concert Passport. Stamps for the venues, cities, regions and countries a member has been to, from the same
-// attended facts as goals (lib/goal-facts.ts). Pure. A place is placed only by a region an administrator set on the venue: nothing
-// is guessed, and a venue without one still gets its stamp, in a "Region not set" group. A city is the same identity Goals count
+// attended facts as goals (lib/goal-facts.ts). Pure. A place is placed only by the country, and the region if any, an administrator set
+// on the venue: nothing is guessed, and a venue without one still gets its stamp, in a "Country not set" group. A city is the same identity Goals count
 // (lib/place-identity.ts): "Boston" and "Boston, MA" are one stamp when their place is established, and two cities of one name in
 // different regions or countries are different stamps.
 
@@ -14,7 +14,7 @@ export interface Passport {
   totals: { venues: number; cities: number; regions: number; countries: number }
   /** Countries in the order first visited; a country with no region data last. Within it, regions with a name first. */
   groups: CountryGroup[]
-  /** Venues whose region or country is not set (they still have stamps). */
+  /** Venues whose country is not set (they still have stamps). A country without a region is a place: some have none. */
   unplacedVenues: number
 }
 
@@ -28,19 +28,21 @@ export function buildPassport(facts: readonly AttendedFact[]): Passport {
     const place = fact.place
     venues.set(fact.venue, {
       key: fact.venue, name: place?.venueName || 'Unnamed venue', first: fact.day, visits: 1,
-      cityKey: fact.city ?? 'city:unknown', cityName: place?.city || 'Unknown city', region: place?.region ?? null, country: place?.country ?? null,
+      // An unnamed city is one stamp per country, so a country is never hidden behind another one's unnamed city.
+      cityKey: fact.city ?? (place?.country ? `city:unknown|${place.country}` : 'city:unknown'), cityName: place?.city || 'Unknown city', region: place?.region ?? null, country: place?.country ?? null,
     })
   }
 
   // One stamp per city identity. Its place is the one an administrator set on any of its venues; a city none of whose venues has one
-  // is shown under "Region not set".
+  // is shown under "Country not set".
   const cities = new Map<string, { stamp: CityStamp; region: string | null; country: string | null }>()
   for (const venue of venues.values()) {
     const city = cities.get(venue.cityKey) ?? { stamp: { key: venue.cityKey, name: venue.cityName, first: venue.first, visits: 0, venues: [] }, region: null, country: null }
     city.stamp.visits += venue.visits
     if (venue.first < city.stamp.first) city.stamp.first = venue.first
     city.stamp.venues.push({ key: venue.key, name: venue.name, first: venue.first, visits: venue.visits })
-    if (venue.region && venue.country && !city.country) { city.region = venue.region; city.country = venue.country }
+    // A country alone places the city; a venue that also has the region completes it.
+    if (venue.country && (!city.country || (!city.region && city.country === venue.country))) { city.region = venue.region; city.country = venue.country }
     cities.set(venue.cityKey, city)
   }
 
@@ -74,6 +76,6 @@ export function buildPassport(facts: readonly AttendedFact[]): Passport {
     countryKeys.add(group.country)
     for (const region of group.regions) if (region.region) regionKeys.add(`${group.country}|${region.region.toLowerCase()}`)
   }
-  const unplacedVenues = [...venues.values()].filter((venue) => !venue.region || !venue.country).length
+  const unplacedVenues = [...venues.values()].filter((venue) => !venue.country).length
   return { totals: { venues: venues.size, cities: cities.size, regions: regionKeys.size, countries: countryKeys.size }, groups, unplacedVenues }
 }

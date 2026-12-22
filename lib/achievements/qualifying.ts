@@ -1,7 +1,8 @@
 import { DEFINITIONS, secretTwinKey } from '@/lib/achievements/catalogue'
 import type { Award } from '@/lib/achievements/present'
+import { countryName } from '@/lib/venue-region'
 import {
-  isEarlyShow, isNewYearsEveShow, isNightShow, isWeekendShow, LEGACY_PREFIX, othersGoing, peopleGoing, qualifications,
+  countryOf, isEarlyShow, isNewYearsEveShow, isNightShow, isWeekendShow, LEGACY_PREFIX, othersGoing, peopleGoing, qualifications,
   qualifyingGroups, showsByRecord, sortShows, type Evidence, type RuleInput, type RuleShow,
 } from '@/lib/achievements/rules'
 
@@ -99,6 +100,8 @@ export function currentQualifyingRecords(input: RuleInput, awards: readonly Awar
     } else if (key === 'home_turf' || key === 'city_hopper' || track === 'new_territory') {
       records = counted(showsByRecord(inScope, (show) => [show.cityKey]), key === 'home_turf' ? 10 : 1,
         (city, show) => ({ label: show.cityName || city.slice(5) }))
+    } else if (track === 'around_the_world') {
+      records = counted(showsByRecord(inScope, countryOf), 1, (country) => ({ label: countryName(country) ?? country }))
     } else if (track === 'co_attendance' || key === 'the_crew' || key === 'social_butterfly') {
       // Members are named; people who attended before having an account (MAINT-15 D3) are only counted, so no legacy
       // identity or its mapping to an account is ever shown.

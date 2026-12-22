@@ -27,6 +27,8 @@ export interface RuleShow {
   venueName?: string | null
   cityKey: string | null
   cityName?: string | null
+  /** The country the Passport counts for this show (lib/place-identity.ts countedCountry); null when the venue's country is not set. */
+  countryKey?: string | null
   groupId: string | null
   /** MAINT-10 classification of the show's group; null when ungrouped or unclassified. */
   groupType: string | null
@@ -142,6 +144,9 @@ export function showsByRecord(shows: readonly RuleShow[], keysOf: (show: RuleSho
   return records
 }
 
+/** The show's country as the Passport counts it: only at an identified venue (a placeholder venue has no stamp). */
+export const countryOf = (show: RuleShow): Array<string | null> => [show.venueKey && show.countryKey ? show.countryKey : null]
+
 export const isWeekendShow = (show: RuleShow) => [0, 5, 6].includes(weekdayOf(show.date))
 export const isNightShow = (show: RuleShow) => !!show.time && show.time >= '22:00'
 export const isEarlyShow = (show: RuleShow) =>
@@ -211,6 +216,10 @@ function lifetimeShowRules(input: RuleInput, shows: readonly RuleShow[]): Qualif
   const cityTiers = TRACK_THRESHOLDS('new_territory')
   const cities = distinctThresholds(shows, (show) => [show.cityKey], cityTiers.map((t) => t.threshold))
   for (const { key, threshold } of cityTiers) { const show = cities.get(threshold); if (show) add(key, show) }
+
+  const countryTiers = TRACK_THRESHOLDS('around_the_world')
+  const countries = distinctThresholds(shows, countryOf, countryTiers.map((t) => t.threshold))
+  for (const { key, threshold } of countryTiers) { const show = countries.get(threshold); if (show) add(key, show) }
 
   const devotee = firstRepeat(shows, (show) => show.artists.map((a) => a.key), 5)
   if (devotee) {
@@ -496,6 +505,7 @@ export interface ProgressFigures {
   artists: number
   venues: number
   cities: number
+  countries: number
   /** Most shows with one other member. */
   bestPair: number
   crew: number
@@ -570,6 +580,7 @@ export function progressFigures(input: RuleInput, currentYear: number): Progress
     artists: distinct(shows, (show) => show.artists.map((a) => a.key)),
     venues: distinct(shows, (show) => [show.venueKey]),
     cities: distinct(shows, (show) => [show.cityKey]),
+    countries: distinct(shows, countryOf),
     bestPair: most(shows, others),
     crew: distinct(shows, others),
     bestArtist: most(shows, (show) => show.artists.map((a) => a.key)),

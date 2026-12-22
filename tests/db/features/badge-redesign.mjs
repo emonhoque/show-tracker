@@ -28,11 +28,22 @@ export async function badgeRedesignChecks(db, ok) {
   // -- Registry ------------------------------------------------------------------------------------------------------
   const registry = await q('select key, status, lineage, scope from private.badge_registry()')
   const count = (status) => registry.filter((r) => r.status === status).length
-  ok('the registry lists 60 active, 3 superseded and 7 retired keys; every retired key has no scope',
-    [count('active'), count('superseded'), count('retired')].join() === '60,3,7' && new Set(registry.map((r) => r.key)).size === 70 &&
+  ok('the registry lists 64 active, 3 superseded and 7 retired keys; every retired key has no scope',
+    [count('active'), count('superseded'), count('retired')].join() === '64,3,7' && new Set(registry.map((r) => r.key)).size === 74 &&
     registry.filter((r) => r.status === 'retired').every((r) => r.scope === null))
   ok('each superseded key shares its lineage with exactly one active key',
     registry.filter((r) => r.status === 'superseded').every((s) => registry.filter((r) => r.status === 'active' && r.lineage === s.lineage).length === 1))
+
+  // -- Country achievements (MIG-103) --------------------------------------------------------------------------------
+  const countryKeys = ['countries_2', 'countries_3', 'countries_4', 'countries_5']
+  ok('the registry lists the four country tiers, active and lifetime, each its own lineage',
+    countryKeys.every((key) => registry.some((r) => r.key === key && r.status === 'active' && r.lineage === key && r.scope === 'lifetime')))
+  ok('the writer records a country tier once, another member sees it, and nobody but the server reads the registry',
+    (await award(BEA, countryKeys.slice(0, 2).map((badge_key) => ({ badge_key, scope_year: null, metadata: v1('2026-01-02') })))) === true &&
+    (await award(BEA, [{ badge_key: 'countries_2', scope_year: null }])) === true && (await held(BEA)).join() === 'countries_2,countries_3' &&
+    (await member(ALEX, () => q('select badge_key from public.member_badges($1)', [BEA]))).map((r) => r.badge_key).sort().join() === 'countries_2,countries_3' &&
+    (await failure(() => member(ALEX, () => q('select * from private.badge_registry()'))))?.code === '42501')
+  await db.query("delete from user_badges where user_id = $1 and badge_key like 'countries\\_%'", [BEA])
 
   // -- Award writer --------------------------------------------------------------------------------------------------
   const stale = await epoch()

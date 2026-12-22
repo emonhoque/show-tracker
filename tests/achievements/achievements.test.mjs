@@ -16,28 +16,28 @@ const { showDay } = await import('../../lib/show-calendar.ts')
 const { ACTIVE_DEFINITIONS, SUPERSEDED_DEFINITIONS, CONCEPTS, TRACKS, RETIRED_KEYS, FINANCIAL_KEYS, ARTIST_DEPENDENT_KEYS, DEFINITIONS } = catalogue
 
 const MIGRATION = readFileSync(chainFile('20261207230000_badge_redesign.sql'), 'utf8')
+/** The migration that last replaced private.badge_registry(), always with its complete list. */
+const REGISTRY = readFileSync(new URL('../../supabase/migrations/20261231200000_countries_badges.sql', import.meta.url), 'utf8')
 
 // ---- Catalogue ------------------------------------------------------------------------------------------------------
 
-test('catalogue: 60 active definitions in 38 concepts, eight tracks with 30 tiers, 3 superseded, 7 retired', () => {
-  assert.equal(ACTIVE_DEFINITIONS.length, 60)
-  assert.equal(CONCEPTS.length, 38)
-  assert.equal(TRACKS.length, 8)
-  assert.equal(TRACKS.reduce((n, t) => n + t.keys.length, 0), 30)
-  assert.equal(present.TIER_TOTAL, 30)
-  assert.equal(present.CONCEPT_TOTAL, 38)
+test('catalogue: 64 active definitions in 39 concepts, nine tracks with 34 tiers, 3 superseded, 7 retired', () => {
+  assert.equal(ACTIVE_DEFINITIONS.length, 64)
+  assert.equal(CONCEPTS.length, 39)
+  assert.equal(TRACKS.length, 9)
+  assert.equal(TRACKS.reduce((n, t) => n + t.keys.length, 0), 34)
+  assert.equal(present.TIER_TOTAL, 34)
+  assert.equal(present.CONCEPT_TOTAL, 39)
   assert.equal(SUPERSEDED_DEFINITIONS.length, 3)
   assert.equal(RETIRED_KEYS.size, 7)
   for (const key of FINANCIAL_KEYS) assert.ok(RETIRED_KEYS.has(key), `${key} is retired`)
   for (const definition of SUPERSEDED_DEFINITIONS) assert.equal(DEFINITIONS[definition.supersededBy].lineage, definition.lineage)
-  assert.equal(new Set(ACTIVE_DEFINITIONS.map((d) => d.key)).size, 60)
+  assert.equal(new Set(ACTIVE_DEFINITIONS.map((d) => d.key)).size, 64)
 })
 
-test('catalogue and MIG-040 registry agree on every key, status, lineage and scope', () => {
-  const rows = [...MIGRATION.matchAll(/\('([a-z0-9_]+)', '(active|superseded|retired)', '([a-z0-9_]+)', (?:'(lifetime|year)'|null)\)/g)]
+test('catalogue and the latest registry (MIG-103) agree on every key, status, lineage and scope', () => {
+  const rows = [...REGISTRY.matchAll(/\('([a-z0-9_]+)', '(active|superseded|retired)', '([a-z0-9_]+)', (?:'(lifetime|year)'|null)\)/g)]
     .map(([, key, status, lineage, scope]) => `${key} ${status} ${lineage} ${scope ?? '-'}`)
-  // Show Tracker Expert joined the registry in MIG-097 (WS-K); that migration re-creates the whole function, so only its new row is read here.
-  rows.push('show_tracker_expert active show_tracker_expert lifetime')
   rows.sort()
   const expected = [
     ...ACTIVE_DEFINITIONS.map((d) => `${d.key} active ${d.lineage} ${d.scope}`),
@@ -176,7 +176,7 @@ test('totals: awards count tiers, yearly editions and earned secret editions, ne
     row('secret_fixture_one', 2025), row('secret_fixture_one', 2026), row('secret_unknown_fx'),
   ], secrets)
   assert.deepEqual(present.collectionTotals(awards), {
-    discovered: 2, conceptTotal: 38, awards: 6, tiers: 2, tierTotal: 30, secretsDiscovered: 1,
+    discovered: 2, conceptTotal: 39, awards: 6, tiers: 2, tierTotal: 34, secretsDiscovered: 1,
   })
 })
 
@@ -185,13 +185,13 @@ test('locked secrets stay confidential: no concept card, no row without its defi
   assert.deepEqual(present.toAwards([row('secret_fixture_one', 2026)], lifetime), [], 'a yearly row of a lifetime definition is not shown')
   assert.deepEqual(present.toAwards([row('secret_hidden_fx')]), [], 'no definition, nothing shown')
   const views = present.conceptViews(present.toAwards([row('first_show')]), null)
-  assert.equal(views.length, 38)
+  assert.equal(views.length, 39)
   assert.ok(!JSON.stringify(views).includes('secret_'), 'concept cards never mention a secret')
 })
 
 test('closestToEarning: started and unfinished only, most complete first, a track offers its next tier, never a locked secret', () => {
   const figures = {
-    shows: 9, artists: 0, venues: 0, cities: 0, bestPair: 0, crew: 0, bestArtist: 4, merchItems: 0, signedItems: 0, merchArtists: 0,
+    shows: 9, artists: 0, venues: 0, cities: 0, countries: 0, bestPair: 0, crew: 0, bestArtist: 4, merchItems: 0, signedItems: 0, merchArtists: 0,
     year: { year: 2026, shows: 0, bestArtist: 0, headliners: 0, localShows: 0, bestVenue: 0, cities: 0, bestCity: 0, weekendShows: 0, months: 0, members: 0, monthRun: 0, dateRun: 0, weekShows: 0 },
   }
   const views = present.conceptViews(present.toAwards([row('first_show'), row('shows_5')]), figures)
@@ -318,9 +318,9 @@ const { fileURLToPath } = await import('node:url')
 test('medal images: exactly the requestable files and the export images, as the manifest records', () => {
   const dir = new URL(`../../public/achievements/medals/${assets.MEDAL_ART_VERSION}/`, import.meta.url)
   const manifest = JSON.parse(readFileSync(new URL('manifest.json', dir), 'utf8'))
-  assert.equal(assets.MEDAL_ASSETS.length, 60 * 2 + 2)
+  assert.equal(assets.MEDAL_ASSETS.length, 64 * 2 + 2)
   const expected = assets.MEDAL_ASSETS.flatMap((a) => assets.medalFiles(a.name).map((url) => url.replace(`${assets.MEDAL_BASE}/`, ''))).sort()
-  assert.equal(expected.length, 852)
+  assert.equal(expected.length, 916)
   assert.deepEqual(Object.keys(manifest.files).sort(), expected)
   const root = fileURLToPath(dir)
   const onDisk = readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile())

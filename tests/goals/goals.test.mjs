@@ -176,7 +176,7 @@ test('Q-10: statistics that share a definition agree across Recap, Goals, Passpo
   const { progressFigures } = await import('../../lib/achievements/rules.ts')
   const { artistsAtShow, entriesSeen } = await import('../../lib/artist-attendance.ts')
   const { venueAttendanceKey } = await import('../../lib/entities.ts')
-  const { cityIdentity } = await import('../../lib/place-identity.ts')
+  const { cityIdentity, countedCountry } = await import('../../lib/place-identity.ts')
   const ME = 'u-me', OTHER = 'u-other'
   const V1 = '11111111-1111-4111-8111-111111111111', V2 = '22222222-2222-4222-8222-222222222222'
   const going = [{ user_id: ME, name: null, status: 'going' }]
@@ -214,7 +214,7 @@ test('Q-10: statistics that share a definition agree across Recap, Goals, Passpo
     const row = shows.find((candidate) => candidate.id === fact.id)
     const venue = row.venue_id ? venues.get(row.venue_id) : undefined
     const place = cityIdentity({ city: venue?.city?.trim() ? venue.city : row.city, region: venue?.region, country: venue?.country })
-    return { id: row.id, startsAt: row.date_time, date: fact.day, time: null, venueKey: venueAttendanceKey(row), venueId: row.venue_id, cityKey: place?.key ?? null,
+    return { id: row.id, startsAt: row.date_time, date: fact.day, time: null, venueKey: venueAttendanceKey(row), venueId: row.venue_id, cityKey: place?.key ?? null, countryKey: countedCountry(venue),
       groupId: row.series_id ?? null, groupType: null, artists: artistsAtShow(entriesSeen(byShow.get(row.id) ?? [], selections.get(row.id))), going: new Set([ME]) }
   })
   const figures = progressFigures({ userId: ME, shows: ruleShows, groups: new Map(), merch: [] }, 2027)
@@ -233,6 +233,8 @@ test('Q-10: statistics that share a definition agree across Recap, Goals, Passpo
   assert.equal(lifetime('new_venues'), recap.personal.venues.unique.total)
   // Cities: Goals, the Passport and the Badges share one city identity.
   assert.equal(figures.cities, passport.totals.cities)
+  // Countries: the Passport and the country achievements share one rule.
+  assert.equal(figures.countries, passport.totals.countries)
   assert.equal(lifetime('cities'), passport.totals.cities)
   // Not forced: a festival counts festival days as shows but is one festival; a venue seen twice is one venue but two visits.
   assert.equal(lifetime('festivals'), 1)

@@ -4,7 +4,7 @@
 import { showArtistsOf, showAttendees, showVenueOf, seenBy, type RecapLineupRow, type RecapShowRow, type RecapVenueRow } from '@/lib/recap-stats'
 import type { Overrides } from '@/lib/artist-attendance'
 import { showDay } from '@/lib/show-calendar'
-import { cityIdentity } from '@/lib/place-identity'
+import { cityIdentity, countedCountry } from '@/lib/place-identity'
 import type { AttendedFact } from '@/lib/goals'
 
 /** A venue as read for the Passport: the Recap's row plus the optional region and country an administrator set. */
@@ -35,8 +35,8 @@ export function attendedFacts(input: GoalFactsInput): AttendedFact[] {
     const artists = showArtistsOf(show, lineupByShow).filter((artist) => !seen || seen.has(artist.key))
     const venue = showVenueOf(show, input.venues)
     const identity = venue?.venueId ? input.venues.get(venue.venueId) : undefined
-    const region = identity?.region?.trim() && identity.country ? identity.region.trim() : null
-    const country = region ? identity?.country ?? null : null
+    const country = countedCountry(identity)
+    const region = country ? identity?.region?.trim() || null : null
     const city = cityIdentity({ city: identity?.city?.trim() ? identity.city : show.city, region, country })
     facts.push({
       id: show.id,

@@ -17,9 +17,9 @@
     "standard",
     "detailed"
   ],
-  "assets": 122,
-  "count": 852,
-  "bytes": 23308688,
+  "assets": 130,
+  "count": 916,
+  "bytes": 25138935,
   "files": {
     "64/compact/first_show-earned.png": {
       "sha256": "b814be345481fe751593d78ffd99c8f2034388d9ed5a4e8c7442642d33fe67ac",
@@ -1796,6 +1796,262 @@
     "512/detailed/cities_10-locked.png": {
       "sha256": "3f584d34605493b767ce14b59bce503905583baa41f0f4baf3ec32079b2102c9",
       "bytes": 56944
+    },
+    "64/compact/countries_2-earned.png": {
+      "sha256": "682e9b12e7fbbeacf87c066532613376d9f143d9913bb32f651df6882550e5f3",
+      "bytes": 6442
+    },
+    "128/compact/countries_2-earned.png": {
+      "sha256": "19c15250fc0e95a4f912ff04d01748e8448b5e56167973c213af639fa579103c",
+      "bytes": 15701
+    },
+    "256/compact/countries_2-earned.png": {
+      "sha256": "0095eb3d149944e9c6a5f380a3a2d28440b12c39a3b261098c53a0c80bc47885",
+      "bytes": 34935
+    },
+    "128/standard/countries_2-earned.png": {
+      "sha256": "d3eb716abd9dcf6ff47e4184acfaf8dd84b3767785731e90144343ef409c7e08",
+      "bytes": 16086
+    },
+    "256/standard/countries_2-earned.png": {
+      "sha256": "96c6406f195a9dca6c2cd88a570b6abd38b586526828a75bb40d3ade273e9b70",
+      "bytes": 36157
+    },
+    "128/detailed/countries_2-earned.png": {
+      "sha256": "8527225f277b1553dc2582c4176489678f84cf6a6fa27e07e02ca63fdaff94aa",
+      "bytes": 16223
+    },
+    "256/detailed/countries_2-earned.png": {
+      "sha256": "8ed8685e6a06bee339e796b80c5020cac7a8858daa798fc56075674322f54c14",
+      "bytes": 36451
+    },
+    "512/detailed/countries_2-earned.png": {
+      "sha256": "da77b71a8433f226358a1e66579302abda42d813eb3c57d9e5f788a35d66314e",
+      "bytes": 78401
+    },
+    "64/compact/countries_2-locked.png": {
+      "sha256": "d7e843f6fb9ec125305a81c175bcf36c0744d05218cf530a86f9beeab5217b55",
+      "bytes": 4046
+    },
+    "128/compact/countries_2-locked.png": {
+      "sha256": "a80b7bcbc6d3d51a72e67fd2e3cef8750625440c086f80db54620aa04d3827cf",
+      "bytes": 9558
+    },
+    "256/compact/countries_2-locked.png": {
+      "sha256": "952c709cf20bdee32bc564987893aedac9547b08795ea467d792fa110882322e",
+      "bytes": 21001
+    },
+    "128/standard/countries_2-locked.png": {
+      "sha256": "afcf61d991dba11047c12561ae9db42b20b7ef43706bcecf90c36425b0d7090b",
+      "bytes": 9692
+    },
+    "256/standard/countries_2-locked.png": {
+      "sha256": "39d933abe6b4e08d058ca72c036889a28fa7a0d6742a140171f34db45062fdb9",
+      "bytes": 21729
+    },
+    "128/detailed/countries_2-locked.png": {
+      "sha256": "2084119eac3af36cb62bad0ae6521cbac65b076463055e589d950e1ccc173c97",
+      "bytes": 9773
+    },
+    "256/detailed/countries_2-locked.png": {
+      "sha256": "e1d2c55e346311a06a867295f19a82b4d6fdbb8f30b56ef2efd561419ec47c7e",
+      "bytes": 21913
+    },
+    "512/detailed/countries_2-locked.png": {
+      "sha256": "2ecf9373026775995552d3e3dc9ff46e169af92a52603977743488852961bfbb",
+      "bytes": 49346
+    },
+    "64/compact/countries_3-earned.png": {
+      "sha256": "93bbfc2f1c8363ceb8ce63feb427b2d43c1fe69d1ef2b3b9fed45cd1e12c6cba",
+      "bytes": 6847
+    },
+    "128/compact/countries_3-earned.png": {
+      "sha256": "9b0de7c69f175d46a9cc4c5392495931a3206b011dd8bc3ee2deb147a80f6041",
+      "bytes": 16966
+    },
+    "256/compact/countries_3-earned.png": {
+      "sha256": "d0d2017fa1fbb8e01ee90e7d55b34a9725acd01a958af494a3b1d2505795d066",
+      "bytes": 37719
+    },
+    "128/standard/countries_3-earned.png": {
+      "sha256": "290cc6c974eba9c2d8620874e3bdd01d376e9f8b9d1b5762bfc70e44253047f1",
+      "bytes": 17349
+    },
+    "256/standard/countries_3-earned.png": {
+      "sha256": "3cca9d84095c4cba6a73dbca6a15f9166ca61142f8d1aa7dd4103c18d7a011e4",
+      "bytes": 39006
+    },
+    "128/detailed/countries_3-earned.png": {
+      "sha256": "4deaf2c03868fe82adf4d480bb75234ae146326b85fb0d9d62087f15899dce77",
+      "bytes": 17501
+    },
+    "256/detailed/countries_3-earned.png": {
+      "sha256": "d0750fc04ab0f4ad6c268f2a845a3e7069494366f1aac533f97bac964c61aebd",
+      "bytes": 39346
+    },
+    "512/detailed/countries_3-earned.png": {
+      "sha256": "dec6e7be360f0ca25fb27706b6528b9850353fa3dbc43be55fbb067150357c0a",
+      "bytes": 85953
+    },
+    "64/compact/countries_3-locked.png": {
+      "sha256": "58ee47a4be8a0b3b656551474e9867bccb45dab8958655247abf321c4bdd64f8",
+      "bytes": 4320
+    },
+    "128/compact/countries_3-locked.png": {
+      "sha256": "887dd2d2d28b6cb826e099c3c16878bdbb2ec23283316928b507f3a4ad13572d",
+      "bytes": 10467
+    },
+    "256/compact/countries_3-locked.png": {
+      "sha256": "72614a8673f652e9311cee5acbabdf67a4b54b6583a18ffac53d15a6aba11e05",
+      "bytes": 23155
+    },
+    "128/standard/countries_3-locked.png": {
+      "sha256": "157096c3345f51b1bb37c5e28de7dcca9ce8057d34dd1d52c8fc6ffc1f0e5e1e",
+      "bytes": 10559
+    },
+    "256/standard/countries_3-locked.png": {
+      "sha256": "4cbe78ae4bcde0533d7608b1f7c5dc0d26868a82a892efc485f5a4425661bea4",
+      "bytes": 23895
+    },
+    "128/detailed/countries_3-locked.png": {
+      "sha256": "2a4aa1abbef8f95166701a3bc68b07f1f05b40971cc4ea74ba88dd9827b4527e",
+      "bytes": 10644
+    },
+    "256/detailed/countries_3-locked.png": {
+      "sha256": "8ec4869ea358a81f517d9fc16f14a86a100daf9a7f2fd0d6eca4a97e346a97ad",
+      "bytes": 24096
+    },
+    "512/detailed/countries_3-locked.png": {
+      "sha256": "bb18df23af24bac74639e5134b33ce90425d6a50f300fcb9692ac42481d9b8cf",
+      "bytes": 55060
+    },
+    "64/compact/countries_4-earned.png": {
+      "sha256": "119d92e0783ce8a4ec31d5d87d0f56f772a330d1855ba8daac6a42efa401d240",
+      "bytes": 7241
+    },
+    "128/compact/countries_4-earned.png": {
+      "sha256": "f2006b990baed54b5e548f3efb76db98ada207c839a014890e5c5987b0d0865d",
+      "bytes": 19907
+    },
+    "256/compact/countries_4-earned.png": {
+      "sha256": "b1c92b3f6b47f60172a23216573966e7927589f55f3beb28c258595a11bd4ef0",
+      "bytes": 47017
+    },
+    "128/standard/countries_4-earned.png": {
+      "sha256": "0f6c4b4f62f307f9fbb4981307b30ca5ded1ec8e4c34da4bcab0724b7c92a1b0",
+      "bytes": 19387
+    },
+    "256/standard/countries_4-earned.png": {
+      "sha256": "108b7005e713fd66ba4a37058800799e8983371574a5ed6675e13d7b6061938d",
+      "bytes": 46347
+    },
+    "128/detailed/countries_4-earned.png": {
+      "sha256": "2279b46bf437fadad24ef6f4fddeab937fcd3a0ece85e1a5d0f98af8fa374e8f",
+      "bytes": 19483
+    },
+    "256/detailed/countries_4-earned.png": {
+      "sha256": "ce655f84f61b73b923f167953647b73789c924696debfbb0a266256a6c481198",
+      "bytes": 46603
+    },
+    "512/detailed/countries_4-earned.png": {
+      "sha256": "4a472d7ad515cfee294c83cb47713b13c641fff01a034eb5f55e41764cc2ce46",
+      "bytes": 102087
+    },
+    "64/compact/countries_4-locked.png": {
+      "sha256": "81f419fe2279c585813aad8df936fe651a3204122087c1a42636135b88ae2977",
+      "bytes": 4383
+    },
+    "128/compact/countries_4-locked.png": {
+      "sha256": "783bdcb56aa9208a7849fc0e83a38b192c2a6f209b0922369ddb8216c9f54d07",
+      "bytes": 11135
+    },
+    "256/compact/countries_4-locked.png": {
+      "sha256": "5cd54b97dee88614c7b7e0b3979bcce4cd055455fa7daa37c0eb2566766c1b8f",
+      "bytes": 25737
+    },
+    "128/standard/countries_4-locked.png": {
+      "sha256": "c38e3d757e3d800563c96a807a3471d10b282f17b7d9f97a7d34d86ecba6e540",
+      "bytes": 10754
+    },
+    "256/standard/countries_4-locked.png": {
+      "sha256": "c5dbe5940c1f7b0694d92c9df6a9c6e370dc4e2aa1bd9aecd61d6d3fea6a4a51",
+      "bytes": 25450
+    },
+    "128/detailed/countries_4-locked.png": {
+      "sha256": "e7ca23e2f5d89bc156bd64354e77c652e4a95c13963e8a0052191f3bd3bcbdd5",
+      "bytes": 10814
+    },
+    "256/detailed/countries_4-locked.png": {
+      "sha256": "7048f41efcd75918e9cc5258c6207e9baa729992b454134bd60212f70f7f6d7f",
+      "bytes": 25609
+    },
+    "512/detailed/countries_4-locked.png": {
+      "sha256": "6028922cea769a08eba160c6d242800ef72f04644eb3f713d0e16958323cce6b",
+      "bytes": 59085
+    },
+    "64/compact/countries_5-earned.png": {
+      "sha256": "d740043693b33ecdc008b79ce2e916a72a2bd2802096a046d577f95f08bcf980",
+      "bytes": 7533
+    },
+    "128/compact/countries_5-earned.png": {
+      "sha256": "f2ef4232388ceb4c538190767ed953efdea07c5c35cfdee8f9345ed1a64ad94f",
+      "bytes": 20966
+    },
+    "256/compact/countries_5-earned.png": {
+      "sha256": "086bb5acaf01f1d35840777b701eb5c323b7718dd39b2188e37b3bf05a1aef16",
+      "bytes": 51367
+    },
+    "128/standard/countries_5-earned.png": {
+      "sha256": "4530098ef1027303ddc5f481e6b99f3491a949d7659f0c17e65063802b671437",
+      "bytes": 20703
+    },
+    "256/standard/countries_5-earned.png": {
+      "sha256": "f21faa263c344c83dbc6bad950ab3458ae20dfd9d08e11028e28d1bef63386a9",
+      "bytes": 51328
+    },
+    "128/detailed/countries_5-earned.png": {
+      "sha256": "ba1b349fe674a12c74cd87916af2a5282c1910d47805e293e5a6b18a16ea8344",
+      "bytes": 20835
+    },
+    "256/detailed/countries_5-earned.png": {
+      "sha256": "5aae0a7bd116bd299d5c727800bfd2c72448c7e3b4f72043d0950e09abcf73cd",
+      "bytes": 51628
+    },
+    "512/detailed/countries_5-earned.png": {
+      "sha256": "e288de53964614b635e788982e9812c403dd9eaa7dc48792ebed9ba292760617",
+      "bytes": 114503
+    },
+    "64/compact/countries_5-locked.png": {
+      "sha256": "894f5d2ae1e2c9342974e116623e3980c78fb2c97a9dc017e791282eed3274b5",
+      "bytes": 4731
+    },
+    "128/compact/countries_5-locked.png": {
+      "sha256": "0b865e858e10d812107143bab2e902d01e1571e02fffe6e66f1113d5fcfae9c7",
+      "bytes": 12597
+    },
+    "256/compact/countries_5-locked.png": {
+      "sha256": "9e8fb56fae5f7f70eb4b08098ec11a9200601b1dcfebaf9f446c50d718178bd8",
+      "bytes": 30028
+    },
+    "128/standard/countries_5-locked.png": {
+      "sha256": "5a09c2f53c25d7808cdc74b58cd28e5701d247f24a28968478e135f2c0128871",
+      "bytes": 12110
+    },
+    "256/standard/countries_5-locked.png": {
+      "sha256": "0d937c0ba2d97c00ea892894ac8d7bce3344ef652d4d366e15a864e7300f4b22",
+      "bytes": 29814
+    },
+    "128/detailed/countries_5-locked.png": {
+      "sha256": "a768c365e4a4b2f5cf019b09d5e724c6b1cf032f472c9598e0fb4dd717b6d3d8",
+      "bytes": 12188
+    },
+    "256/detailed/countries_5-locked.png": {
+      "sha256": "8591531d7389b965058293e9aa07c44f9581f245ab000a78439847ed10155972",
+      "bytes": 29993
+    },
+    "512/detailed/countries_5-locked.png": {
+      "sha256": "95f215e360c0390372c572c3b71df728ec2a7ec3f4861c4e087ef0fdfb7cabe1",
+      "bytes": 68547
     },
     "64/compact/festival_debut-earned.png": {
       "sha256": "f21e959fe750ef212ef04574bdc7c2311e1e885f1a7a836db279bcd8b22bdeb8",

@@ -6,10 +6,57 @@ import '../helpers/app/load-app-typescript.mjs'
 const { buildPassport } = await import('../../lib/passport.ts')
 const { cityIdentity } = await import('../../lib/place-identity.ts')
 const f = (id, day, venue, name, city, region = null, country = null) => {
-  const verified = region && country
-  const identity = cityIdentity({ city, region: verified ? region : null, country: verified ? country : null })
-  return { id, day, venue, city: identity?.key ?? null, festival: null, artists: [], artistIds: [], place: { venueName: name, city: identity?.name ?? null, region: verified ? region : null, country: verified ? country : null } }
+  if (!country) region = null
+  const identity = cityIdentity({ city, region, country })
+  return { id, day, venue, city: identity?.key ?? null, festival: null, artists: [], artistIds: [], place: { venueName: name, city: identity?.name ?? null, region, country } }
 }
+const { registerHooks } = await import('node:module')
+const { transpileTsx } = await import('../helpers/app/tsx-loader.mjs')
+registerHooks({
+  resolve(specifier, context, next) {
+    if (specifier.endsWith('.css') || specifier === '@/lib/goals.server' || specifier === '@/lib/supabase/server' || specifier === '@/components/ui/skeleton') {
+      return { shortCircuit: true, url: 'data:text/javascript,export const readAttendedFacts = 0, getAuthenticatedUser = 0, Skeleton = 0' }
+    }
+    return next(specifier, context)
+  },
+  load: (url, context, next) => (url.endsWith('/PassportSection.tsx') ? transpileTsx(url, { es2022: true }) : next(url, context)),
+})
+const { PassportView } = await import('../../components/passport/PassportSection.tsx')
+const { createElement } = await import('react')
+const { renderToStaticMarkup } = await import('react-dom/server')
+const headings = (p) => [...renderToStaticMarkup(createElement(PassportView, { passport: p })).matchAll(/<h([34])[^>]*>([^<]*)</g)].map(([, level, text]) => `${level} ${text}`)
+
+test('a venue with a country and no region is placed in its country, without a region heading', () => {
+  const p = buildPassport([
+    f('1', '2026-01-01', 'venue:a', 'A', 'Boston', 'MA', 'US'),
+    f('2', '2026-02-01', 'venue:b', 'B', 'Singapore', null, 'SG'),
+  ])
+  assert.deepEqual(p.totals, { venues: 2, cities: 2, regions: 1, countries: 2 })
+  assert.equal(p.unplacedVenues, 0)
+  assert.deepEqual(p.groups.map((g) => [g.country, g.regions.map((r) => r.region)]), [['US', ['MA']], ['SG', [null]]])
+  assert.deepEqual(headings(p), ['3 United States', '4 MA', '3 Singapore'])
+})
+
+test('one city name in two countries, each known only by country, is two stamps in two countries', () => {
+  const p = buildPassport([
+    f('1', '2026-01-01', 'venue:a', 'A', 'Victoria', null, 'HK'),
+    f('2', '2026-02-01', 'venue:b', 'B', 'Victoria', null, 'CA'),
+    f('3', '2026-03-01', 'venue:c', 'C', 'Victoria'),
+  ])
+  assert.deepEqual([p.totals.cities, p.totals.countries, p.unplacedVenues], [3, 2, 1])
+  assert.deepEqual(headings(p), ['3 Hong Kong', '3 Canada', '3 Country not set'])
+})
+
+test('in one country, places with and without a region both show, and a region completes a city known by its text', () => {
+  const p = buildPassport([
+    f('1', '2026-01-01', 'venue:a', 'A', 'London', null, 'GB'),
+    f('2', '2026-02-01', 'venue:b', 'B', 'Leeds', 'England', 'GB'),
+    f('3', '2026-03-01', 'venue:c', 'C', 'Toronto, ON', null, 'CA'),
+    f('4', '2026-04-01', 'venue:d', 'D', 'Toronto', 'Ontario', 'CA'),
+  ])
+  assert.deepEqual([p.totals.cities, p.totals.regions, p.totals.countries], [3, 2, 2])
+  assert.deepEqual(headings(p), ['3 United Kingdom', '4 England', '4 Region not set', '3 Canada', '4 Ontario'])
+})
 
 test('an empty history has no stamps', () => {
   const p = buildPassport([])

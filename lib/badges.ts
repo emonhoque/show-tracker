@@ -31,7 +31,7 @@ import { artistKey, artistsAtShow, entriesSeen, type Selections } from '@/lib/ar
 import { idChunks, readAll, readLineups, lineupsByShow, readSelections, logStatisticsError } from '@/lib/statistics-read'
 import { showDay, showYear } from '@/lib/show-calendar'
 import { venueAttendanceKey } from '@/lib/entities'
-import { cityIdentity } from '@/lib/place-identity'
+import { cityIdentity, countedCountry } from '@/lib/place-identity'
 import { ARTIST_DEPENDENT_KEYS, DEFINITIONS, keyStatus, secretDisplay, secretTwinKey } from '@/lib/achievements/catalogue'
 import {
   progressFigures, qualifications, type ProgressFigures, type Qualification, type RuleGroup, type RuleInput, type RuleMerch,
@@ -205,6 +205,7 @@ async function fetchAttendance(userId: string, now: Date): Promise<Attendance> {
         venueName: show.venue,
         cityKey: place?.key ?? null,
         cityName: city?.trim() || show.city?.trim(),
+        countryKey: countedCountry(venue),
         groupId: show.series_id,
         groupType: group?.type ?? null,
         artists: artistsAtShow(entriesSeen(byShow.get(show.id) ?? [], selections.get(show.id))).map((artist) => ({

@@ -62,7 +62,7 @@ const { AchievementDetail } = await import('../../components/achievements/Achiev
 
 const row = (badge_key, scope_year = null) => ({ badge_key, scope_year, unlocked_at: '2026-05-01T12:00:00Z', metadata: null })
 const NONE = {
-  shows: 0, artists: 0, venues: 0, cities: 0, bestPair: 0, crew: 0, bestArtist: 0, merchItems: 0, signedItems: 0, merchArtists: 0,
+  shows: 0, artists: 0, venues: 0, cities: 0, countries: 0, bestPair: 0, crew: 0, bestArtist: 0, merchItems: 0, signedItems: 0, merchArtists: 0,
   year: { year: 2026, shows: 0, bestArtist: 0, headliners: 0, localShows: 0, bestVenue: 0, cities: 0, bestCity: 0, weekendShows: 0, months: 0, members: 0, monthRun: 0, dateRun: 0, weekShows: 0 },
 }
 const figures = (patch = {}, year = {}) => ({ ...NONE, ...patch, year: { ...NONE.year, ...year } })
@@ -77,9 +77,9 @@ const SINGLE_EVENT = [
 /** The streaks that count something: months, nights or shows in a row. */
 const STREAKS = ['monthly_streak_3', 'marathon', 'three_in_a_week_v2']
 
-test('45 achievements measure their own progress (the 42 counts and the 3 streaks) and the other 15 are earned or not', () => {
+test('49 achievements measure their own progress (the 46 counts and the 3 streaks) and the other 15 are earned or not', () => {
   const measured = ACTIVE_DEFINITIONS.filter((d) => d.progress !== 'none').map((d) => d.key)
-  assert.equal(measured.length, 45)
+  assert.equal(measured.length, 49)
   assert.ok(STREAKS.every((key) => measured.includes(key)))
   assert.deepEqual(ACTIVE_DEFINITIONS.filter((d) => d.progress === 'none').map((d) => d.key).sort(), [...SINGLE_EVENT].sort())
   const views = present.conceptViews([], figures())
@@ -147,7 +147,7 @@ test('what the browser receives about progress contains only counts of the membe
   const flat = JSON.stringify(progressFigures({ userId: 'u', shows: [], groups: new Map(), merch: [], secrets: [{ key: 'secret_fixture_hidden', spotifyId: 'spFx', scope: 'lifetime' }] }, 2026))
   assert.ok(!flat.includes('secret') && !flat.includes('spFx'), 'the progress figures are numbers only')
   assert.deepEqual(Object.keys(JSON.parse(flat)).sort(),
-    ['artists', 'bestArtist', 'bestPair', 'cities', 'crew', 'merchArtists', 'merchItems', 'shows', 'signedItems', 'venues', 'year'])
+    ['artists', 'bestArtist', 'bestPair', 'cities', 'countries', 'crew', 'merchArtists', 'merchItems', 'shows', 'signedItems', 'venues', 'year'])
 })
 
 test('the own-achievements route sends hidden secrets as one anonymous count and reads no definition itself', () => {

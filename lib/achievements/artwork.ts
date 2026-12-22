@@ -93,6 +93,7 @@ export const GLYPHS: Readonly<Record<string, string>> = {
   burst: 'M60 58 V38 M60 58 L74 44 M60 58 L80 58 M60 58 L46 44 M60 58 L40 58 M60 58 L72 72 M60 58 L48 72',
   duo: 'M43 47 a7 7 0 1 0 14 0 a7 7 0 1 0 -14 0 M63 47 a7 7 0 1 0 14 0 a7 7 0 1 0 -14 0 M38 74 C40 62 60 60 60 72 C60 60 80 62 82 74',
   crew: 'M54 40 a6 6 0 1 0 12 0 a6 6 0 1 0 -12 0 M36 54 a6 6 0 1 0 12 0 a6 6 0 1 0 -12 0 M72 54 a6 6 0 1 0 12 0 a6 6 0 1 0 -12 0 M43 74 a6 6 0 1 0 12 0 a6 6 0 1 0 -12 0 M65 74 a6 6 0 1 0 12 0 a6 6 0 1 0 -12 0',
+  globe: 'M38 57 a22 22 0 1 0 44 0 a22 22 0 1 0 -44 0 M60 35 C48 45 48 69 60 79 C72 69 72 45 60 35 M41 46 H79 M41 68 H79',
   plane: 'M38 60 L82 40 L68 80 L59 64 Z M59 64 L82 40',
   squad: 'M40 50 a6 6 0 1 0 12 0 a6 6 0 1 0 -12 0 M54 44 a6 6 0 1 0 12 0 a6 6 0 1 0 -12 0 M68 50 a6 6 0 1 0 12 0 a6 6 0 1 0 -12 0 M36 76 C38 64 52 62 54 70 M48 72 C50 58 70 58 72 72 M66 70 C68 62 82 64 84 76',
   butterfly: 'M60 46 V76 M60 54 C52 40 36 38 38 52 C40 62 52 62 60 58 M60 54 C68 40 84 38 82 52 C80 62 68 62 60 58 M60 60 C52 64 44 72 50 77 C55 80 60 72 60 66 M60 60 C68 64 76 72 70 77 C65 80 60 72 60 66 M57 42 L54 37 M63 42 L66 37',
@@ -228,13 +229,14 @@ const TRACK_CENTRE: Readonly<Record<string, (threshold: number, tier: number) =>
   artist_discovery: (n) => ({ numeral: compact(n), sub: 'ARTISTS' }),
   venue_exploration: (n) => ({ numeral: compact(n), sub: 'VENUES' }),
   new_territory: (n) => ({ glyph: GLYPHS.compass, sub: String(n) }),
+  around_the_world: (n) => ({ glyph: GLYPHS.globe, sub: String(n) }),
   co_attendance: (n) => ({ glyph: GLYPHS.duo, sub: String(n) }),
   merch_collection: (n, tier) => (tier === 1 ? { glyph: GLYPHS.shirt } : { numeral: compact(n), sub: 'ITEMS' }),
   signed_collection: (n, tier) => (tier === 1 ? { glyph: GLYPHS.sign } : { glyph: GLYPHS.sign, sub: String(n) }),
   artist_collection: (n) => ({ glyph: GLYPHS.vinyl, sub: String(n) }),
 }
 
-/** Artwork of every active key (59). A superseded key uses its successor's artwork; retired keys have none. */
+/** Artwork of every active key (64). A superseded key uses its successor's artwork; retired keys have none. */
 export const MEDAL_ART: Readonly<Record<string, MedalArt>> = Object.fromEntries(ACTIVE_DEFINITIONS.map((definition) => {
   const face = FACE[definition.category]
   if (definition.tier) {

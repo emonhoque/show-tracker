@@ -1,6 +1,6 @@
 // V2.2 WS-J refinements (DEC-747): one way to say which city a show was in, for Goals and the Passport alike.
-// "Boston" and "Boston, MA" are one city when the place can be established reliably: the venue's administrator-set region and
-// country, or a state or province code written in the city text itself ("Boston, MA", "Toronto ON"). A bare name with neither stays
+// "Boston" and "Boston, MA" are one city when the place can be established reliably: the venue's administrator-set country
+// (with its region when it has one), or a state or province code written in the city text itself ("Boston, MA", "Toronto ON"). A bare name with neither stays
 // the city it was written as: nothing is guessed, no lookup service is used, and a same-named city in another region or country
 // is always a different city.
 
@@ -49,6 +49,14 @@ export function textRegionOf(city: string): { base: string; region: string; coun
   return null
 }
 
+/**
+ * The country a visit to a venue counts toward, for the Passport and the country achievements alike: the one an administrator set on
+ * the venue, with or without a region (Singapore has none). A venue without one counts for no country; nothing is read out of the text.
+ */
+export function countedCountry(venue: { region?: string | null; country?: string | null } | null | undefined): string | null {
+  return venue?.country || null
+}
+
 export interface CityIdentity {
   /** What counts as one city. */
   key: string
@@ -61,11 +69,13 @@ export function cityIdentity(input: { city?: string | null; region?: string | nu
   const plain = normalizeCityText(raw)
   if (!plain || isPlaceholderVenueText(plain)) return null
   const text = textRegionOf(raw)
-  const country = input.region?.trim() && input.country ? input.country : null
+  const country = countedCountry(input)
   if (country) {
-    const region = normalizeRegion(input.region as string, country)
     // The text agrees with the venue (or says nothing): one identity. When it names a different region, both stay as written.
-    const agrees = text && text.country === country && normalizeRegion(text.region, country) === region
+    // A venue with a country and no region takes the region its text names in that country; otherwise the city is known by its country alone.
+    const set = input.region?.trim() ? normalizeRegion(input.region, country) : null
+    const agrees = text && text.country === country && (set === null || text.region === set)
+    const region = set ?? (agrees ? text.region : '')
     const name = agrees ? text.base : raw
     return { key: `city:${country}|${region.toLowerCase()}|${normalizeCityText(name)}`, name }
   }
