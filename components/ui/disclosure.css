@@ -46,9 +46,9 @@
 .disclosure-summary { font-size: 0.8125rem; color: var(--muted-foreground); overflow-wrap: anywhere; }
 .disclosure-status { display: flex; flex: none; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 
-.disclosure-chevron { flex: none; width: 18px; height: 18px; color: var(--muted-foreground); transition: transform 160ms ease; }
+.disclosure-chevron { flex: none; width: 18px; height: 18px; color: var(--muted-foreground); transition: transform var(--motion-base) var(--ease-standard); }
 .disclosure[data-open='true'] > .disclosure-heading .disclosure-chevron { transform: rotate(180deg); }
-@media (prefers-reduced-motion: reduce) { .disclosure-chevron { transition: none; } }
+
 
 .disclosure-panel {
   display: grid;

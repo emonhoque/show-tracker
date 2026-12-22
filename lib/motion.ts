@@ -19,3 +19,33 @@ export function prefersReducedMotion(): boolean {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return true
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches
 }
+
+/**
+ * Open or close a section's body by animating its height, padding, top border and opacity (a Web Animation, so nothing is left
+ * in the element's style). The element must be displayed for the whole animation: the caller keeps it displayed until `done`.
+ * Returns false (and animates nothing) with reduced motion or where the browser cannot animate, so the caller changes state at once.
+ */
+export function animateSection(element: HTMLElement, direction: 'open' | 'close', done: () => void): boolean {
+  if (prefersReducedMotion() || typeof element.animate !== 'function') return false
+  // A finished closing animation stays in place (fill forwards) while the panel is hidden; clear it before the next one.
+  element.getAnimations().forEach((running) => running.cancel())
+  const style = getComputedStyle(element)
+  const full = {
+    height: `${element.offsetHeight}px`,
+    paddingTop: style.paddingTop,
+    paddingBottom: style.paddingBottom,
+    borderTopWidth: style.borderTopWidth,
+    opacity: '1',
+  }
+  const none = { height: '0px', paddingTop: '0px', paddingBottom: '0px', borderTopWidth: '0px', opacity: '0' }
+  const animation = element.animate(direction === 'open' ? [none, full] : [full, none], {
+    duration: MOTION.base,
+    easing: EASE.standard,
+    fill: direction === 'close' ? 'forwards' : 'none',
+  })
+  element.style.overflow = 'hidden'
+  const settle = () => { element.style.overflow = ''; done() }
+  animation.onfinish = settle
+  animation.oncancel = settle
+  return true
+}

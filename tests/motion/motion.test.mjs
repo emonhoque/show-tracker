@@ -39,3 +39,12 @@ test('the RSVP buttons move colour in the fast token, and press feedback is for 
   assert.match(css, /\.show-rsvp-button \{ transition-property: [^}]*transition-duration: var\(--motion-fast\)/)
   assert.match(css, /@media \(pointer: coarse\) \{\s*\.show-rsvp-button:active:not\(:disabled\) \{ transform: scale\(0\.96\); \}/)
 })
+
+test('a disclosure animates its body only when opened or closed by its header, and stays displayed only while closing', () => {
+  const source = read('components/ui/disclosure.tsx')
+  assert.match(source, /animateSection\(panel\.current, 'close'/)
+  assert.match(source, /hidden=\{!expanded && !closing\}/)
+  const helper = read('lib/motion.ts')
+  assert.match(helper, /if \(prefersReducedMotion\(\) \|\| typeof element\.animate !== 'function'\) return false/)
+  assert.match(helper, /duration: MOTION\.base/)
+})

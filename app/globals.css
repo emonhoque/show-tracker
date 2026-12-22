@@ -409,6 +409,13 @@ html[data-appearance="dark"] .scrollbar-thin::-webkit-scrollbar-thumb:hover {
   }
 }
 
+/* WS-M: on a phone a dialog rises a little from below as it fades, instead of growing from its middle (the native sheet feel);
+   from the sm breakpoint up it keeps the fade and slight growth. Reduced motion removes the animation above. */
+@media (max-width: 639.98px) {
+  [data-slot='dialog-content'][data-state='open'] { --tw-enter-scale: 1; --tw-enter-translate-y: 14px; }
+  [data-slot='dialog-content'][data-state='closed'] { --tw-exit-scale: 1; --tw-exit-translate-y: 14px; }
+}
+
 /* Member name linking to the community profile (Phase 6A): quiet until hovered or focused. */
 /* MAINT-15 D-04: a profile link is at least 24px tall (WCAG 2.5.8), whatever the name's text size. */
 .member-identity-link { display: inline-flex; align-items: center; min-height: 24px; color: inherit; text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 3px; transition: text-decoration-color var(--motion-fast) var(--ease-standard); }
