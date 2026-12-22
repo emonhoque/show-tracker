@@ -49,9 +49,9 @@ export function ProfileMastheadLoading() {
 export function BadgesLoading() {
   return (
     <Region label="Loading your badges">
-      <Skeleton className="h-52 rounded-card" />
-      <Skeleton className="h-10 rounded-control" />
-      <div className="ach-grid">{Array.from({ length: 6 }, (_, index) => <Skeleton key={index} className="h-44 rounded-card" />)}</div>
+      <Skeleton className="h-28 rounded-card" />
+      <Skeleton className="h-11 rounded-control" />
+      <Skeleton className="h-112 rounded-card" />
     </Region>
   )
 }

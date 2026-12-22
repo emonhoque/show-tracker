@@ -2,7 +2,8 @@
  * Shared motion values (WS-M, FT-0268). The same three durations and three easings exist as CSS custom properties in
  * app/globals.css (--motion-fast, --motion-base, --motion-slow, --ease-standard, --ease-emphasized, --ease-spring); this file
  * is for script that drives a Web Animation. Nothing in the interface moves for longer than MOTION.slow, with two long-standing
- * exceptions that stay as they are: the bottom bar's gliding indicator (420 ms) and the installed app's launch animation.
+ * exceptions that stay as they are: the bottom bar's gliding indicator (420 ms) and the installed app's launch animation. The
+ * medals on the Badges page are the third (the owner's design, V2.2): a medal turning, arriving, and falling into its drawer.
  * With reduced motion on, the CSS properties become instant and script must not animate at all (prefersReducedMotion).
  */
 

@@ -1,17 +1,18 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useRouter } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
 import { X } from 'lucide-react'
 import { AchievementMedal } from '@/components/achievements/AchievementMedal'
 import { Button, IconButton } from '@/components/ui/button'
-import { subscribeAchievementChecks, type AchievementCheckOrigin } from '@/lib/achievements/client'
+import { handToBadgesPage, subscribeAchievementChecks, type AchievementCheckOrigin } from '@/lib/achievements/client'
 import type { NotificationItem } from '@/lib/achievements/present'
 import { useIsClient } from '@/lib/hooks/browser-state'
 import { isModalBusy } from '@/lib/modal-busy'
 import './achievements.css'
 
 const VISIBLE_MS = 8000
+const BADGES_PATH = '/profile/badges'
 
 /** A modal dialog is open, or a form has unsaved changes: the celebration waits (MAINT-12 §10). */
 const busy = () => isModalBusy()
@@ -21,11 +22,13 @@ const busy = () => isModalBusy()
  * (Home after it becomes interactive, the merch form after a save). The server delivers each award once across tabs and
  * devices; several awards consolidate into one notification, highest tier first. It sits in a polite live region,
  * never takes focus, waits while a dialog is open or a form has unsaved changes, and closes on its button, Escape
- * while focused, or after eight seconds unless hovered or focused. "View" opens the achievement on the Badges page.
+ * while focused, or after eight seconds unless hovered or focused. "View" opens the achievement on the Badges page, where
+ * a new award gets its full reveal. On that page itself the notice never shows: the page reveals the award instead.
  */
 export function UnlockToast() {
   const mounted = useIsClient()
   const router = useRouter()
+  const onBadges = usePathname() === BADGES_PATH
   const [pending, setPending] = useState<NotificationItem[] | null>(null)
   const [shown, setShown] = useState<NotificationItem[] | null>(null)
   const [held, setHeld] = useState(false)
@@ -43,7 +46,7 @@ export function UnlockToast() {
       })
       if (!res.ok) return
       const { items } = await res.json() as { items?: NotificationItem[] }
-      if (items?.length) setPending((current) => [...(current ?? []), ...items])
+      if (items?.length && !handToBadgesPage()) setPending((current) => [...(current ?? []), ...items])
     } catch {
       // A failed check celebrates nothing; the awards stay recorded and appear on the Badges page.
     } finally {
@@ -66,6 +69,9 @@ export function UnlockToast() {
     const timer = window.setInterval(() => { if (release()) window.clearInterval(timer) }, 1000)
     return () => window.clearInterval(timer)
   }, [pending, shown])
+
+  // The Badges page takes over whatever was waiting or showing.
+  if (onBadges && (pending || shown)) { setPending(null); setShown(null) }
 
   // Auto-dismiss, paused while hovered or focused.
   useEffect(() => {
@@ -123,7 +129,7 @@ export function UnlockNotice({ items, onView, onDismiss, onHold }: {
         </p>
       </div>
       <div className="ach-toast-actions">
-        <Button size="sm" variant="outline" onClick={() => onView(others ? '/profile/badges' : `/profile/badges?achievement=${encodeURIComponent(top.key)}`)}>
+        <Button size="sm" variant="outline" onClick={() => onView(others ? BADGES_PATH : `${BADGES_PATH}?achievement=${encodeURIComponent(top.key)}`)}>
           View
         </Button>
         <IconButton label="Dismiss" size="icon-sm" onClick={onDismiss}>

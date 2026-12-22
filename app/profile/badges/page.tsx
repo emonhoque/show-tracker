@@ -1,29 +1,27 @@
 'use client'
 
 import { BadgesLoading } from '@/components/PageLoading'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useOwnProfile } from '@/lib/hooks/use-own-profile'
 import { useIsClient } from '@/lib/hooks/browser-state'
 import { ProfileLoadError } from '@/components/ProfileLoadError'
 import { ProfileShell } from '@/components/ProfileShell'
-import { AchievementMedal } from '@/components/achievements/AchievementMedal'
-import { AchievementCard } from '@/components/achievements/AchievementCard'
-import { TrackCard } from '@/components/achievements/TrackCard'
-import { EditionChips } from '@/components/achievements/EditionChips'
-import { CollectionMasthead } from '@/components/achievements/CollectionMasthead'
-import { NextUp } from '@/components/achievements/NextUp'
 import { AchievementDetail, type DetailSubject } from '@/components/achievements/AchievementDetail'
-import { awardDateLine } from '@/components/achievements/format'
-import { Skeleton } from '@/components/ui/skeleton'
-import { ChipGroup, FilterChip } from '@/components/ui/chip'
+import { AchievementReveal } from '@/components/achievements/AchievementReveal'
+import { Cabinet } from '@/components/achievements/Cabinet'
+import { CollectionHeader } from '@/components/achievements/CollectionHeader'
 import { SearchField } from '@/components/ui/search-field'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { ErrorState } from '@/components/ui/state-panel'
-import { CATEGORY_LABELS, CATEGORY_ORDER, DEFINITIONS, type AchievementCategory } from '@/lib/achievements/catalogue'
-import { artworkKeyOf, accomplishment, awardsByYear, closestToEarning, type Award, type CollectionTotals, type ConceptView } from '@/lib/achievements/present'
+import { drawerOf, placeCounts, revealOrder, secretGroups, yearDrawers, type StatusFilter } from '@/lib/achievements/cabinet'
+import { CATEGORY_ORDER, DEFINITIONS } from '@/lib/achievements/catalogue'
+import { saveRevealed, subscribeNewAwards } from '@/lib/achievements/client'
+import { closestToEarning, type Award, type CollectionTotals, type ConceptView } from '@/lib/achievements/present'
 import type { EvidenceLabels } from '@/lib/achievements/evidence'
 import type { QualifyingRecords } from '@/lib/achievements/qualifying'
+import { isModalBusy } from '@/lib/modal-busy'
 import '@/components/achievements/achievements.css'
+import '@/components/achievements/cabinet.css'
 
 interface Profile {
   display_name: string
@@ -38,44 +36,61 @@ interface BadgesPayload {
   evidence: EvidenceLabels
   qualifying: QualifyingRecords
   newIds: string[]
-  currentYear: number
 }
 
-type StatusFilter = 'all' | 'earned' | 'locked'
-
-const NEXT_UP_LIMIT = 3
-
-const normalize = (text: string) => text.normalize('NFKD').replace(/\p{M}/gu, '').toLocaleLowerCase('en-US')
+const ARRANGE = [{ value: 'kind', label: 'By kind' }, { value: 'year', label: 'By year' }] as const
 
 /**
- * Badges (MAINT-12 §8): the member's achievement collection. Overview measures, recently earned, the milestone tracks,
- * every achievement by category with search and an Earned / Locked filter, and the secret achievements they have
- * discovered beside one anonymous count of those still hidden. Retired achievements never appear; nothing is a
- * percentage of the catalogue. Opening the page acknowledges unseen awards (they are marked New here).
+ * Badges (FT-0186, V2.2): the member's medals in a cabinet. A compact header (four measures, the medal earned last, the one
+ * nearest to being earned), then a drawer for each category or each year. Search and the Earned / Locked filter work on the
+ * drawers; undiscovered secrets are one anonymous count; nothing is a percentage of the catalogue.
+ *
+ * A new award waits (`newIds`) until its reveal has been seen here, wherever it was first announced. Several are revealed one
+ * after the other, never over one another or over another dialog.
  */
 export default function BadgesPage() {
   const mounted = useIsClient()
   const { profile, loadFailed: profileFailed, retry: retryProfile } = useOwnProfile<Profile>()
   const [data, setData] = useState<BadgesPayload | null>(null)
-  const [loading, setLoading] = useState(false)
   const [loadError, setLoadError] = useState(false)
+  const [by, setBy] = useState<'kind' | 'year'>('kind')
   const [query, setQuery] = useState('')
-  const [category, setCategory] = useState<AchievementCategory | 'all' | 'year'>('all')
   const [status, setStatus] = useState<StatusFilter>('all')
+  const [open, setOpen] = useState<string | null>(CATEGORY_ORDER[0])
   const [subject, setSubject] = useState<DetailSubject | null>(null)
 
+  const [waiting, setWaiting] = useState<Award[]>([])
+  const [newIds, setNewIds] = useState<ReadonlySet<string>>(() => new Set())
+  const [arriving, setArriving] = useState<Award | null>(null)
+  const [left, setLeft] = useState(false)
+  const [cleared, setCleared] = useState<string | null>(null)
+  const [readBack, setReadBack] = useState<string | null>(null)
+  const saved = useRef(new Set<string>())
+  const asked = useRef<string | null>(null)
+
   const fetchBadges = useCallback(async () => {
-    setLoading(true)
     setLoadError(false)
     try {
       const res = await fetch('/api/badges', { cache: 'no-store' })
       if (!res.ok) throw new Error('Could not load achievements')
-      setData(await res.json())
+      const next: BadgesPayload = await res.json()
+      // A notification's "View" links here with ?achievement=<key>: it is revealed first if it is new, opened otherwise.
+      const params = new URLSearchParams(window.location.search)
+      const key = params.get('achievement')
+      if (key) {
+        asked.current = key
+        params.delete('achievement')
+        window.history.replaceState(null, '', `${window.location.pathname}${params.size ? `?${params}` : ''}`)
+      }
+      const fresh = revealOrder(next.awards, next.newIds.filter((id) => !saved.current.has(id)), asked.current)
+      setData(next)
+      setNewIds((ids) => new Set([...ids, ...next.newIds]))
+      // Awards recorded while the page is open join the end: the one on screen stays.
+      setWaiting((queue) => (queue.length ? [...queue, ...fresh.filter((award) => !queue.some((other) => other.id === award.id))] : fresh))
+      if (key && fresh[0]?.key !== key) setSubject(subjectForKey(next, key))
     } catch (err) {
       console.error('Error fetching achievements:', err)
       setLoadError(true)
-    } finally {
-      setLoading(false)
     }
   }, [])
 
@@ -83,74 +98,43 @@ export default function BadgesPage() {
   useEffect(() => {
     queueMicrotask(() => fetchBadges())
   }, [fetchBadges])
+  useEffect(() => subscribeNewAwards(() => {
+    // The ones already seen before the member left the reveals are not brought back with the new one.
+    if (left) setWaiting((queue) => queue.filter((award) => !saved.current.has(award.id)))
+    setLeft(false)
+    void fetchBadges()
+  }), [fetchBadges, left])
 
-  // A notification's "View" links here with ?achievement=<key>: open that achievement once the collection is loaded.
+  // The next reveal waits for the detail, for a medal still falling into its place, and for any other dialog (the introduction).
+  const ready = !!profile && !subject && !arriving && !left ? waiting[0]?.id ?? null : null
   useEffect(() => {
-    if (!data) return
-    const params = new URLSearchParams(window.location.search)
-    const key = params.get('achievement')
-    if (!key) return
-    params.delete('achievement')
-    window.history.replaceState(null, '', `${window.location.pathname}${params.size ? `?${params}` : ''}`)
-    queueMicrotask(() => setSubject(subjectForKey(data, key)))
+    if (!ready) return
+    const timer = window.setInterval(() => {
+      if (isModalBusy()) return
+      window.clearInterval(timer)
+      setCleared(ready)
+    }, 120)
+    return () => window.clearInterval(timer)
+  }, [ready])
+  const revealing = ready !== null && cleared === ready
+
+  const markSeen = (awards: readonly Award[]) => {
+    const ids = awards.map((award) => award.id).filter((id) => !saved.current.has(id))
+    ids.forEach((id) => saved.current.add(id))
+    saveRevealed(ids)
+  }
+
+  const next = useMemo(() => closestToEarning(data?.concepts ?? [], 1)[0] ?? null, [data])
+  const statusOptions = useMemo(() => {
+    const counts = placeCounts(data?.concepts ?? [])
+    const option = (value: StatusFilter, label: string) => ({ value, label: <>{label} <span className="ach-count">{counts[value]}</span></> })
+    return [option('all', 'All'), option('earned', 'Earned'), option('locked', 'Locked')]
   }, [data])
-
-  const newIds = useMemo(() => new Set(data?.newIds ?? []), [data])
-
-  // FT-0199: the "Year earned" view lists every earned award under the year it was achieved, by name search only (a locked
-  // achievement has no year, so the Locked filter leaves it empty).
-  const yearGroups = useMemo(() => {
-    if (!data || category !== 'year' || status === 'locked') return []
-    const needle = normalize(query.trim())
-    return awardsByYear(data.awards.filter((award) => !needle || normalize(award.name).includes(needle)))
-      .filter((group) => group.awards.length)
-  }, [data, query, category, status])
-
-  const { tracks, groups } = useMemo(() => {
-    if (!data || category === 'year') return { tracks: [], groups: [] }
-    const needle = normalize(query.trim())
-    const matches = (concept: ConceptView) =>
-      (category === 'all' || concept.category === category) &&
-      (status === 'all' || (status === 'earned') === concept.earned) &&
-      (!needle || normalize(concept.name).includes(needle) ||
-        (concept.tiers ?? []).some((tier) => normalize(tier.name).includes(needle)))
-    const visible = data.concepts.filter(matches)
-    return {
-      tracks: visible.filter((concept) => concept.kind === 'track'),
-      groups: CATEGORY_ORDER
-        .map((id) => ({ id, concepts: visible.filter((concept) => concept.kind === 'standalone' && concept.category === id) }))
-        .filter((group) => group.concepts.length),
-    }
-  }, [data, query, category, status])
-
-  const nextUp = useMemo(() => closestToEarning(data?.concepts ?? [], NEXT_UP_LIMIT), [data])
-
-  // The tally beside each filter and each category: of everything, never of the current search.
-  const { statusOptions, categoryTotals } = useMemo(() => {
-    const concepts = data?.concepts ?? []
-    const earned = concepts.filter((concept) => concept.earned).length
-    const byCategory = new Map<AchievementCategory, { earned: number; total: number }>()
-    for (const concept of concepts) {
-      if (concept.kind !== 'standalone') continue
-      const tally = byCategory.get(concept.category) ?? { earned: 0, total: 0 }
-      byCategory.set(concept.category, { earned: tally.earned + (concept.earned ? 1 : 0), total: tally.total + 1 })
-    }
-    const count = (label: string, n: number) => <>{label} <span className="ach-count">{n}</span></>
-    return {
-      statusOptions: [
-        { value: 'all', label: count('All', concepts.length) },
-        { value: 'earned', label: count('Earned', earned) },
-        { value: 'locked', label: count('Locked', concepts.length - earned) },
-      ] as const,
-      categoryTotals: byCategory,
-    }
-  }, [data])
-
-  const secretGroups = useMemo(() => {
-    const byKey = new Map<string, Award[]>()
-    for (const award of data?.secrets.earned ?? []) byKey.set(award.key, [...(byKey.get(award.key) ?? []), award])
-    return [...byKey.values()].sort((a, b) => a[0].name.localeCompare(b[0].name))
-  }, [data])
+  // The order the detail steps through: the cabinet's own.
+  const subjects = useMemo((): DetailSubject[] => (data ? [
+    ...data.concepts.map((concept) => ({ kind: 'concept' as const, concept })),
+    ...secretGroups(data.secrets.earned).map((awards) => ({ kind: 'secret' as const, awards })),
+  ] : []), [data])
 
   if (profileFailed) return <ProfileLoadError page="Badges" onRetry={retryProfile} />
 
@@ -162,190 +146,106 @@ export default function BadgesPage() {
     )
   }
 
-  const isNew = (concept: ConceptView) =>
-    concept.editions.some((award) => newIds.has(award.id)) || (concept.tiers ?? []).some((tier) => tier.award && newIds.has(tier.award.id))
-  const filtering = query.trim() !== '' || category !== 'all' || status !== 'all'
-  const showSecrets = !!data && (secretGroups.length > 0 || data.secrets.hidden > 0) && !filtering
+  const openAward = (award: Award, back = false) => {
+    const own = data && subjectForAward(data, award)
+    if (own) setSubject({ ...own, back })
+  }
+  const step = (delta: 1 | -1) => setSubject((current) => {
+    if (!current) return current
+    const at = subjects.findIndex((other) => idOf(other) === idOf(current))
+    return subjects[(at + delta + subjects.length) % subjects.length]
+  })
+  const revealed = waiting[0] ?? null
 
   return (
     <ProfileShell title="Badges">
-      {loading && !data && (
-        <div className="ach-layout" aria-hidden="true">
-          <Skeleton className="h-24 rounded-card" />
-          <Skeleton className="h-10" />
-          <div className="ach-grid">
-            {[...Array(8)].map((_, j) => <Skeleton key={j} className="h-44 rounded-card" />)}
-          </div>
-        </div>
-      )}
-
+      {!data && !loadError && <BadgesLoading />}
       {loadError && !data && <ErrorState description="Your achievements could not be loaded." onRetry={fetchBadges} />}
 
       {data && (
-        <div className="ach-layout">
-          <CollectionMasthead
+        <div className="cab">
+          <CollectionHeader
             totals={data.totals}
             latest={data.recent[0] ?? null}
-            newCount={newIds.size}
-            fallbackArtKey={data.concepts.find((concept) => concept.kind === 'track')?.artworkKey ?? null}
+            next={next}
+            onLatest={() => openAward(data.recent[0])}
+            onNext={() => next && setSubject({ kind: 'concept', concept: next.concept, select: next.artworkKey })}
           />
 
-          <NextUp items={nextUp} onOpen={(item) => setSubject({ kind: 'concept', concept: item.concept })} />
-
-          {data.recent.length > 0 && (
-            <section className="ach-section" aria-labelledby="ach-recent-heading">
-              <div className="ach-section-head">
-                <h2 id="ach-recent-heading">Recently earned</h2>
-              </div>
-              <ul className="ach-recent">
-                {data.recent.map((award) => (
-                  <li key={award.id}>
-                    <AwardItem award={award} isNew={newIds.has(award.id)} onOpen={() => setSubject(subjectForAward(data, award))} />
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-
-          <section className="ach-section" aria-labelledby="ach-browse-heading">
-            <div className="ach-section-head">
-              <h2 id="ach-browse-heading">All achievements</h2>
+          <section className="cab-body" aria-label="All achievements">
+            <div className="cab-tools" data-by={by}>
+              <SegmentedControl options={ARRANGE} value={by} label="Arrange" onValueChange={(value) => {
+                setBy(value)
+                setOpen(value === 'kind' ? CATEGORY_ORDER[0] : `year-${yearDrawers(data.awards, '')[0]?.year ?? 'unknown'}`)
+              }} />
+              <SearchField value={query} onValueChange={setQuery} label="Search achievements" placeholder="Search badges" />
+              {by === 'kind' && <SegmentedControl options={statusOptions} value={status} onValueChange={setStatus} label="Show" />}
             </div>
-            <div className="ach-filters">
-              <div className="ach-filters-row">
-                <SearchField value={query} onValueChange={setQuery} label="Search achievements" placeholder="Search by achievement or tier" />
-                <SegmentedControl options={statusOptions} value={status} onValueChange={setStatus} label="Show" />
-              </div>
-              <ChipGroup label="Category" scroll>
-                <FilterChip selected={category === 'all'} onClick={() => setCategory('all')}>All</FilterChip>
-                {CATEGORY_ORDER.map((id) => (
-                  <FilterChip key={id} selected={category === id} onClick={() => setCategory(id)}>{CATEGORY_LABELS[id]}</FilterChip>
-                ))}
-                <FilterChip selected={category === 'year'} onClick={() => setCategory('year')}>Year earned</FilterChip>
-              </ChipGroup>
-            </div>
-
-            {yearGroups.map((group) => (
-              <div key={group.year ?? 'unknown'} className="ach-group">
-                <h3>{group.year ?? 'Date not known'}</h3>
-                <ul className="ach-recent">
-                  {group.awards.map((award) => (
-                    <li key={award.id}>
-                      <AwardItem award={award} isNew={newIds.has(award.id)} onOpen={() => setSubject(subjectForAward(data, award))} />
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-
-            {tracks.length > 0 && (
-              <div className="ach-group">
-                <h3>Milestone tracks</h3>
-                <div className="ach-tracks">
-                  {tracks.map((concept) => (
-                    <TrackCard key={concept.id} concept={concept} isNew={isNew(concept)}
-                      onOpen={() => setSubject({ kind: 'concept', concept })} />
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {groups.map((group) => (
-              <div key={group.id} className="ach-group">
-                <h3>
-                  {CATEGORY_LABELS[group.id]}
-                  {categoryTotals.get(group.id) && (
-                    <span>{categoryTotals.get(group.id)!.earned} of {categoryTotals.get(group.id)!.total} earned</span>
-                  )}
-                </h3>
-                <ul className="ach-grid">
-                  {group.concepts.map((concept) => (
-                    <li key={concept.id}>
-                      <AchievementCard concept={concept} isNew={isNew(concept)} onOpen={() => setSubject({ kind: 'concept', concept })} />
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-
-            {!tracks.length && !groups.length && !yearGroups.length && (
-              <p className="ach-empty" role="status">No achievements match. Clear the search or choose another filter.</p>
-            )}
+            <Cabinet
+              by={by}
+              query={query}
+              status={by === 'kind' ? status : 'all'}
+              concepts={data.concepts}
+              secrets={data.secrets}
+              awards={data.awards}
+              newIds={newIds}
+              open={open}
+              onOpen={setOpen}
+              onConcept={(concept, tier) => setSubject({ kind: 'concept', concept, select: tier })}
+              onAward={openAward}
+              arriving={arriving}
+              onArrived={(place) => {
+                setArriving(null)
+                setWaiting((queue) => queue.slice(1))
+                if (waiting.length === 1) place?.focus({ preventScroll: true })
+              }}
+            />
           </section>
-
-          {showSecrets && (
-            <section className="ach-section" aria-labelledby="ach-secret-heading">
-              <div className="ach-section-head">
-                <h2 id="ach-secret-heading">Secret achievements</h2>
-                <p>Hidden until you earn them.</p>
-              </div>
-              <ul className="ach-grid">
-                {secretGroups.map((awards) => (
-                  <li key={awards[0].key}>
-                    <button type="button" className="ach-card ach-tile" aria-haspopup="dialog"
-                      onClick={() => setSubject({ kind: 'secret', awards })}>
-                      <AchievementMedal secret="earned" secretArtwork={awards[0].secret ?? undefined} size={96} />
-                      <span className="ach-text">
-                        <span className="ach-name">{awards[0].name}</span>
-                        {awards.some((award) => newIds.has(award.id)) && <span className="ach-new">New</span>}
-                        <span className="ach-state" data-earned="">Earned</span>
-                      </span>
-                      {awards[0].scope === 'year' && <EditionChips editions={awards} label={`${awards[0].name}: earned years`} />}
-                    </button>
-                  </li>
-                ))}
-                {data.secrets.hidden > 0 && (
-                  <li>
-                    <div className="ach-card ach-tile ach-static" data-state="locked">
-                      <AchievementMedal secret="locked" size={96} />
-                      <span className="ach-text">
-                        <span className="ach-name">{data.secrets.hidden} still hidden</span>
-                        <span className="ach-meta">Keep going to shows and collecting to find them.</span>
-                      </span>
-                    </div>
-                  </li>
-                )}
-              </ul>
-            </section>
-          )}
         </div>
       )}
 
-      <AchievementDetail subject={subject} evidence={data?.evidence ?? {}} qualifying={data?.qualifying ?? {}} onClose={() => setSubject(null)} />
+      <AchievementDetail subject={subject} evidence={data?.evidence ?? {}} qualifying={data?.qualifying ?? {}} onStep={step} onClose={() => setSubject(null)} />
+      <AchievementReveal
+        award={revealed}
+        open={revealing}
+        remaining={waiting.length - 1}
+        still={readBack === revealed?.id}
+        onSeen={() => markSeen(waiting.slice(0, 1))}
+        onKeep={() => {
+          markSeen(waiting.slice(0, 1))
+          setBy('kind')
+          setQuery('')
+          setStatus('all')
+          setOpen(drawerOf(revealed))
+          setArriving(revealed)
+        }}
+        onRead={() => {
+          markSeen(waiting.slice(0, 1))
+          setReadBack(revealed.id)
+          openAward(revealed, true)
+        }}
+        onKeepAll={() => { markSeen(waiting); setLeft(true) }}
+        onLeave={() => { markSeen(waiting.slice(0, 1)); setLeft(true) }}
+      />
     </ProfileShell>
   )
 }
 
-/** One earned award as a row: the medal, its name, what it was for and when (Recently earned and the Year earned view). */
-function AwardItem({ award, isNew, onOpen }: { award: Award; isNew: boolean; onOpen: () => void }) {
-  return (
-    <button type="button" className="ach-recent-item" aria-haspopup="dialog" data-new={isNew ? '' : undefined} onClick={onOpen}>
-      {award.secret
-        ? <AchievementMedal secret="earned" secretArtwork={award.secret} size={48} loading="eager" />
-        : <AchievementMedal artKey={artworkKeyOf(award)} size={48} loading="eager" />}
-      <span className="ach-text">
-        <span className="ach-name">{award.name}</span>
-        <span className="ach-meta">{accomplishment(award)}</span>
-        <span className="ach-meta">{awardDateLine(award)}</span>
-        {isNew && <span className="ach-new">New</span>}
-      </span>
-    </button>
-  )
-}
+const idOf = (subject: DetailSubject) => (subject.kind === 'concept' ? subject.concept.id : subject.awards[0].key)
 
-/** The detail for an award: its concept card, or every edition of a secret. */
+/** The detail for an award: its achievement opened on that tier or year, or every edition of a secret. */
 function subjectForAward(data: BadgesPayload, award: Award): DetailSubject | null {
-  if (award.secret) return { kind: 'secret', awards: data.secrets.earned.filter((other) => other.key === award.key) }
+  if (award.secret) return { kind: 'secret', awards: secretGroups(data.secrets.earned.filter((other) => other.key === award.key))[0], select: award.id }
   const concept = data.concepts.find((c) => c.id === award.concept)
-  return concept ? { kind: 'concept', concept } : null
+  return concept ? { kind: 'concept', concept, select: award.id } : null
 }
 
 /** The detail for a stored key (a notification's View link). Unknown, retired and other members' keys open nothing. */
 function subjectForKey(data: BadgesPayload, key: string): DetailSubject | null {
   if (key.startsWith('secret_')) {
-    const awards = data.secrets.earned.filter((award) => award.key === key)
-    return awards.length ? { kind: 'secret', awards } : null
+    const awards = secretGroups(data.secrets.earned.filter((award) => award.key === key))[0]
+    return awards ? { kind: 'secret', awards } : null
   }
   const concept = DEFINITIONS[key] && data.concepts.find((c) => c.id === DEFINITIONS[key].concept)
-  return concept ? { kind: 'concept', concept } : null
+  return concept ? { kind: 'concept', concept, select: key } : null
 }
