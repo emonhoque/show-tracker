@@ -313,5 +313,11 @@
 .release-track-name { min-width: 0; overflow-wrap: anywhere; }
 .release-track-name a { color: inherit; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 35%, transparent); text-underline-offset: 3px; }
 .release-track-name a:focus-visible { border-radius: 4px; }
-.music-bucket-link { margin: 0 0 0.5rem; font-size: 0.875rem; }
-.music-bucket-link a { text-decoration: underline; text-underline-offset: 2px; }
+.music-subnav { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; min-width: 0; }
+.music-bucket-link {
+  display: inline-flex; align-items: center; gap: 2px; min-height: 2.75rem; padding-inline: 4px;
+  font-size: 0.875rem; font-weight: 500; color: var(--muted-foreground); text-decoration: none;
+}
+.music-bucket-link svg { width: 1rem; height: 1rem; }
+.music-bucket-link:hover { color: var(--foreground); }
+.music-bucket-link:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: 6px; }

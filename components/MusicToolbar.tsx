@@ -1,6 +1,7 @@
 'use client'
 
-import { RefreshCw } from 'lucide-react'
+import Link from 'next/link'
+import { ChevronRight, RefreshCw } from 'lucide-react'
 import { IconButton } from '@/components/ui/button'
 import { SearchField } from '@/components/ui/search-field'
 import { TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -18,7 +19,7 @@ interface MusicToolbarProps {
 }
 
 /**
- * The Music toolbar: Releases / Artists tabs, view-scoped search, Releases refresh,
+ * The Music toolbar: Releases / Artists tabs with the Bucket list link beside them, view-scoped search, Releases refresh,
  * and range label, laid out by `.music-toolbar` (app/music/music.css).
  */
 export function MusicToolbar({
@@ -34,10 +35,14 @@ export function MusicToolbar({
 }: MusicToolbarProps) {
   return (
     <div className="music-toolbar">
-      <TabsList aria-label="Music views">
-        <TabsTrigger value="releases">Releases</TabsTrigger>
-        <TabsTrigger value="artists">{artistCount === null ? 'Artists' : `Artists (${artistCount})`}</TabsTrigger>
-      </TabsList>
+      <div className="music-subnav">
+        <TabsList aria-label="Music views">
+          <TabsTrigger value="releases">Releases</TabsTrigger>
+          <TabsTrigger value="artists">{artistCount === null ? 'Artists' : `Artists (${artistCount})`}</TabsTrigger>
+        </TabsList>
+        {/* The bucket list is its own page, so it is a link beside the views, not a tab (WS-Q, Q-05). */}
+        <Link href="/music/bucket-list" className="music-bucket-link">Bucket list<ChevronRight aria-hidden="true" /></Link>
+      </div>
       <div className="music-tools">
         <SearchField
           ref={searchInputRef}
