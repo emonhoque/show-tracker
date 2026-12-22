@@ -4,7 +4,6 @@ import test from 'node:test'
 import '../helpers/app/load-app-typescript.mjs'
 
 const { normalizeCountryInput, suggestRegion, countryName } = await import('../../lib/venue-region.ts')
-const { VENUE_FILTERS } = await import('../../lib/admin-directories.ts')
 
 test('country input: empty clears, names and codes resolve, unknown is rejected', () => {
   assert.equal(normalizeCountryInput('  '), null)
@@ -26,8 +25,4 @@ test('a country is named from its code, and an unknown or missing code has no na
   assert.equal(countryName('GB'), 'United Kingdom')
   assert.equal(countryName('XX'), null)
   assert.equal(countryName(null), null)
-})
-
-test('the venue directory offers the missing-region review filter', () => {
-  assert.ok(VENUE_FILTERS.includes('no_region'))
 })

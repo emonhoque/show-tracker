@@ -1,10 +1,14 @@
 import { NextRequest } from 'next/server'
+import type { SupabaseClient } from '@supabase/supabase-js'
 import { adminReply, adminSession } from '@/lib/admin-session.server'
-import { queryObject, venueDirectoryQuery } from '@/lib/admin-directories'
+import { DIRECTORY_PAGE_SIZE, queryObject, venueDirectoryQuery, type DirectoryVenue, type VenueDirectoryPage } from '@/lib/admin-directories'
+import { readAll } from '@/lib/statistics-read'
+import { missingPage, venueMissingQuery } from '@/lib/venue-details'
 
 // MAINT-22 (22B): Venue Management reads. Administrators only, checked here and again inside the database functions
 // (MIG-052), which run on the administrator's own session (SECURITY INVOKER).
 //   GET                       one page of venues with show counts and alternative names
+//   GET ?view=missing         the venues that lack a detail, with the count of each quick filter (lib/venue-details.ts)
 //   GET ?view=duplicates      the duplicate suggestions (same city only; suggestions, never identity)
 
 export const dynamic = 'force-dynamic'
@@ -19,6 +23,7 @@ export async function GET(request: NextRequest) {
       if (error) return failure(error)
       return adminReply(data)
     }
+    if (params.get('view') === 'missing') return await missingDetails(session.supabase, params)
     const parsed = venueDirectoryQuery.safeParse(queryObject(params))
     if (!parsed.success) return adminReply({ error: 'Invalid directory request' }, 400)
     const { data, error } = await session.supabase.rpc('admin_venue_directory', { p: parsed.data })
@@ -28,6 +33,38 @@ export async function GET(request: NextRequest) {
     console.error('Error in GET /api/venues/directory:', (error as { code?: string })?.code ?? 'unexpected')
     return adminReply({ error: 'Internal server error' }, 500)
   }
+}
+
+/** The rows of one directory read: the most the function returns at once. */
+const READ_LIMIT = 100
+
+/**
+ * The rule needs every matching venue: its counts cover all of them, and the function returns no time zone. So the directory is read
+ * completely with the same search and order, and the time zones once beside it.
+ */
+async function missingDetails(db: SupabaseClient, params: URLSearchParams) {
+  const parsed = venueMissingQuery.safeParse(queryObject(params))
+  if (!parsed.success) return adminReply({ error: 'Invalid directory request' }, 400)
+  const { q, sort, missing = 'any', offset = 0, limit = DIRECTORY_PAGE_SIZE } = parsed.data
+  const read = async (from: number) => {
+    const { data, error } = await db.rpc('admin_venue_directory', { p: { ...(q ? { q } : {}), ...(sort ? { sort } : {}), offset: from, limit: READ_LIMIT } })
+    return { error, page: data as VenueDirectoryPage }
+  }
+  const zones = readAll<{ id: string; time_zone: string | null }>((from, to) =>
+    db.from('venues').select('id, time_zone', { count: 'exact' }).order('id').range(from, to), (row) => row.id)
+  // Awaited below; a refusal of the first read answers before it, and must not leave this one unhandled.
+  zones.catch(() => {})
+  const first = await read(0)
+  if (first.error) return failure(first.error)
+  const starts = Array.from({ length: Math.max(0, Math.ceil(first.page.total / READ_LIMIT) - 1) }, (_, index) => (index + 1) * READ_LIMIT)
+  const pages = [first, ...await Promise.all(starts.map(read))]
+  const failed = pages.find((entry) => entry.error)?.error
+  if (failed) return failure(failed)
+  const zoneOf = new Map((await zones).map((row) => [row.id, row.time_zone]))
+  // Keyed by ID: a venue added between two reads moves the ones after it, and must not be listed twice.
+  const venues = new Map<string, DirectoryVenue>()
+  for (const { page } of pages) for (const venue of page.venues) venues.set(venue.id, { ...venue, time_zone: zoneOf.get(venue.id) })
+  return adminReply(missingPage([...venues.values()], missing, offset, limit))
 }
 
 function failure(error: { code?: string }) {

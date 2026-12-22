@@ -63,7 +63,7 @@ globalThis.m22Client = () => ({
       return list.slice(0, state.limit)
     }
     const builder = {
-      select(_columns, options) { state.head = Boolean(options?.head); return builder },
+      select(_columns, options) { state.head = Boolean(options?.head); state.counted = options?.count === 'exact'; return builder },
       eq(column, value) { state.filters.push((row) => row[column] === value); return builder },
       in(column, values) { state.filters.push((row) => values.includes(row[column])); return builder },
       ilike(column, pattern) {
@@ -78,7 +78,9 @@ globalThis.m22Client = () => ({
       then(resolve, reject) {
         if (missing) return Promise.resolve({ data: null, error: missing }).then(resolve, reject)
         const list = matches()
-        return Promise.resolve(state.head ? { data: null, count: list.length, error: null } : { data: list, error: null }).then(resolve, reject)
+        // An exact count covers every matching row, not only the page asked for.
+        const count = state.counted ? rows.filter((row) => state.filters.every((f) => f(row))).length : null
+        return Promise.resolve(state.head ? { data: null, count: list.length, error: null } : { data: list, count, error: null }).then(resolve, reject)
       },
     }
     return builder

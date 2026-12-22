@@ -71,7 +71,7 @@ test('the five management pages share one heading row, one toolbar and one Filte
   for (const path of ['components/admin/ShowManagementDirectory.tsx', 'components/artists/ArtistManagement.tsx', 'components/releases/ReleaseCatalogTab.tsx',
     'components/releases/AppleMusicTab.tsx', 'components/admin/VenueManagement.tsx', 'components/groups/GroupManagement.tsx']) {
     const page = source(path)
-    assert.match(page, /className="admin-toolbar">[\s\S]*<SearchField[\s\S]*<NativeSelect[\s\S]*<AdminFilters[\s\S]*<\/AdminFilters>\s*<\/div>/, `${path}: search, sort and Filters share the toolbar`)
+    assert.match(page, /className="admin-toolbar">[\s\S]*<SearchField[\s\S]*<NativeSelect[\s\S]*<AdminFilters[\s\S]*<\/AdminFilters>\)?\}?\s*<\/div>/, `${path}: search, sort and Filters share the toolbar`)
     assert.doesNotMatch(page, /directory-controls|admin-directory-actions/, path)
   }
   // On a phone a secondary action shows its icon only; its words stay for assistive technology.
@@ -80,7 +80,7 @@ test('the five management pages share one heading row, one toolbar and one Filte
   // Possible duplicates is a view, not also a filter; the old filter address opens the view.
   const venues = source('components/admin/VenueManagement.tsx')
   assert.match(venues, /LIST_FILTERS = VENUE_FILTERS\.filter\(\(value\) => value !== 'duplicates'\)/)
-  assert.match(venues, /params\.get\('filter'\) === 'duplicates' \? 'duplicates'/)
+  assert.match(venues, /venueStart\(new URLSearchParams\(/)
 })
 
 test('Show Management filter controls align horizontally and use consistent spacing', () => {

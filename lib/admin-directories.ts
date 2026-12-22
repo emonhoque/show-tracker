@@ -94,14 +94,13 @@ export function showGaps(show: DirectoryShow): ShowFlag[] {
 
 // ---- Venues --------------------------------------------------------------------------------------------------------
 
-export const VENUE_FILTERS = ['unused', 'no_address', 'aliases', 'duplicates', 'no_region'] as const
+// What a venue's record lacks (address, location, time zone, artwork) is a view of its own: lib/venue-details.ts.
+export const VENUE_FILTERS = ['unused', 'aliases', 'duplicates'] as const
 export type VenueFilter = (typeof VENUE_FILTERS)[number]
 export const VENUE_FILTER_LABELS: Record<VenueFilter, string> = {
   unused: 'No shows',
-  no_address: 'No address',
   aliases: 'Has other names',
   duplicates: 'Possible duplicates',
-  no_region: 'Region not set',
 }
 
 export const VENUE_SORTS = ['name', 'city', 'shows', 'upcoming', 'recent'] as const
@@ -134,6 +133,8 @@ export interface DirectoryVenue {
   /** State or province and country code (WS-J); null when not set. */
   region?: string | null
   country?: string | null
+  /** Carried by the Missing details view only. */
+  time_zone?: string | null
   show_count: number
   upcoming_count: number
   past_count: number

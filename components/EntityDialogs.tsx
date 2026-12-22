@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ComponentProps } from 'react'
 import { knownTimeZones, normalizeTimeZoneInput, suggestTimeZone } from '@/lib/venue-time-zone'
 import { COUNTRIES, countryName, normalizeCountryInput, suggestRegion } from '@/lib/venue-region'
 import { Button } from '@/components/ui/button'
@@ -11,6 +11,7 @@ import { Field } from '@/components/ui/form'
 import { ImageDropzone } from '@/components/ui/image-dropzone'
 import { StreamingProfiles } from '@/components/artists/StreamingProfiles'
 import { type ArtistIdentity, type VenueIdentity } from '@/lib/entities'
+import type { VenueField } from '@/lib/venue-details'
 import { UPLOAD_HINT } from '@/lib/image-limits'
 import { checkPickedImage, uploadImage } from '@/lib/image-upload-client'
 
@@ -192,12 +193,30 @@ function ArtistEditForm({ open, onOpenChange, value, onSaved, isAdmin = false }:
   )
 }
 
+const VENUE_ARTWORK_ID = 'venue-artwork-upload'
+
+interface VenueEditProps extends DialogProps<VenueIdentity> {
+  canSetTimeZone?: boolean
+  /** The field to start on, when the form was opened to fill it in. */
+  startOn?: VenueField
+}
+
+/** An input with "Suggest from city" beside it. The field's label and description belong to the input, so it takes what Field gives. */
+function SuggestInput({ onSuggest, busy, ...input }: ComponentProps<typeof Input> & { onSuggest: () => void; busy: boolean; 'data-field': VenueField }) {
+  return (
+    <div className="flex gap-2">
+      <Input {...input} />
+      <Button type="button" variant="outline" disabled={busy} onClick={onSuggest}>Suggest from city</Button>
+    </div>
+  )
+}
+
 /** Edits a venue; with an empty `id` it adds one instead (Venue Management, MAINT-22), through the same form and checks. */
-export function VenueEditDialog(props: DialogProps<VenueIdentity> & { canSetTimeZone?: boolean }) {
+export function VenueEditDialog(props: VenueEditProps) {
   return <VenueEditForm key={`${props.open}-${props.value.id}`} {...props} />
 }
 
-function VenueEditForm({ open, onOpenChange, value, onSaved, canSetTimeZone = false }: DialogProps<VenueIdentity> & { canSetTimeZone?: boolean }) {
+function VenueEditForm({ open, onOpenChange, value, onSaved, canSetTimeZone = false, startOn }: VenueEditProps) {
   const [name, setName] = useState(value.name)
   const [city, setCity] = useState(value.city)
   const [address, setAddress] = useState(value.address ?? '')
@@ -346,6 +365,12 @@ function VenueEditForm({ open, onOpenChange, value, onSaved, canSetTimeZone = fa
         <DialogContent
           size="form"
           busy={saving}
+          onOpenAutoFocus={(event) => {
+            const field = startOn && (event.currentTarget as HTMLElement).querySelector<HTMLElement>(startOn === 'artwork' ? `#${VENUE_ARTWORK_ID}` : `[data-field="${startOn}"]`)
+            if (!field) return
+            event.preventDefault()
+            field.focus()
+          }}
           onEscapeKeyDown={(event) => { if (isDirty) { event.preventDefault(); setDiscardOpen(true) } }}
           onInteractOutside={(event) => { if (isDirty) { event.preventDefault(); setDiscardOpen(true) } }}
         >
@@ -366,43 +391,31 @@ function VenueEditForm({ open, onOpenChange, value, onSaved, canSetTimeZone = fa
                 <Input ref={cityRef} value={city} maxLength={100} onChange={(event) => setCity(event.target.value)} required />
               </Field>
               <Field label="Street address" description="Optional. Used for Open in Maps.">
-                <Input value={address} maxLength={200} onChange={(event) => setAddress(event.target.value)} />
+                <Input data-field="address" value={address} maxLength={200} onChange={(event) => setAddress(event.target.value)} />
               </Field>
               {canSetTimeZone && (
                 <Field label="Time zone" description="Optional. Calendar files then show the show in this zone, and a show’s time is read in it. Empty means unknown.">
-                  <div className="flex gap-2">
-                    <Input list="venue-time-zones" value={zone} maxLength={64} placeholder="For example America/Chicago"
-                      onChange={(event) => { zoneTouched.current = true; setZone(event.target.value) }} />
-                    <Button type="button" variant="outline" disabled={saving}
-                      onClick={() => { const suggestion = suggestTimeZone(city); zoneTouched.current = true; if (suggestion) setZone(suggestion); else setError('No time zone suggestion for that city. Choose one from the list.') }}>
-                      Suggest from city
-                    </Button>
-                    <datalist id="venue-time-zones">{knownTimeZones().map((name) => <option key={name} value={name} />)}</datalist>
-                  </div>
+                  <SuggestInput data-field="time_zone" list="venue-time-zones" value={zone} maxLength={64} placeholder="For example America/Chicago" busy={saving}
+                    onChange={(event) => { zoneTouched.current = true; setZone(event.target.value) }}
+                    onSuggest={() => { const suggestion = suggestTimeZone(city); zoneTouched.current = true; if (suggestion) setZone(suggestion); else setError('No time zone suggestion for that city. Choose one from the list.') }} />
                 </Field>
               )}
               {canSetTimeZone && (
                 <>
                   <Field label="Region" description="Optional. State, province or similar, for example MA or Ontario. Empty means not set; it is never filled in for you.">
-                    <div className="flex gap-2">
-                      <Input value={region} maxLength={60} placeholder="For example MA"
-                        onChange={(event) => { placeTouched.current = true; setRegion(event.target.value) }} />
-                      <Button type="button" variant="outline" disabled={saving}
-                        onClick={() => { const suggestion = suggestRegion(city); placeTouched.current = true; if (suggestion) { setRegion(suggestion.region); setCountry(countryName(suggestion.country) ?? suggestion.country) } else setError('The city text does not end in a state or province, so there is no suggestion. Enter it yourself.') }}>
-                        Suggest from city
-                      </Button>
-                    </div>
+                    <SuggestInput data-field="region" value={region} maxLength={60} placeholder="For example MA" busy={saving}
+                      onChange={(event) => { placeTouched.current = true; setRegion(event.target.value) }}
+                      onSuggest={() => { const suggestion = suggestRegion(city); placeTouched.current = true; if (suggestion) { setRegion(suggestion.region); setCountry(countryName(suggestion.country) ?? suggestion.country) } else setError('The city text does not end in a state or province, so there is no suggestion. Enter it yourself.') }} />
                   </Field>
                   <Field label="Country" description="Optional. Needed when a region is set.">
-                    <>
-                    <Input list="venue-countries" value={country} maxLength={64} placeholder="For example United States"
+                    <Input data-field="country" list="venue-countries" value={country} maxLength={64} placeholder="For example United States"
                       onChange={(event) => { placeTouched.current = true; setCountry(event.target.value) }} />
-                    <datalist id="venue-countries">{COUNTRIES.map((entry) => <option key={entry.code} value={entry.name} />)}</datalist>
-                    </>
                   </Field>
+                  <datalist id="venue-time-zones">{knownTimeZones().map((name) => <option key={name} value={name} />)}</datalist>
+                  <datalist id="venue-countries">{COUNTRIES.map((entry) => <option key={entry.code} value={entry.name} />)}</datalist>
                 </>
               )}
-              {artwork.dropzone('venue-artwork-upload', 'Artwork', `Optional. ${UPLOAD_HINT}.`)}
+              {artwork.dropzone(VENUE_ARTWORK_ID, 'Artwork', `Optional. ${UPLOAD_HINT}.`)}
             </DialogBody>
             <DialogFooter error={error || artwork.error}>
               <Button type="button" variant="outline" onClick={requestClose} disabled={saving}>Cancel</Button>

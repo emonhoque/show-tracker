@@ -32,6 +32,11 @@
 .admin-pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 12px; padding-top: 4px; }
 .admin-pager-status { font-size: 0.875rem; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
 
+/* Venue Management, Missing details: on a narrow panel Edit keeps its icon and its name for assistive technology. */
+@container settings-admin (max-width: 40rem) {
+  .admin-fix { width: var(--control-height); padding-inline: 0; }
+  .admin-fix > .admin-fix-label { display: none; }
+}
 /* Venue Management: alternative names and the merge review. */
 .admin-alias-list { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .admin-alias-item { display: inline-flex; align-items: center; gap: 2px; padding-left: 10px; border: 1px solid var(--border); border-radius: var(--radius-chip, 999px); font-size: 0.875rem; color: var(--foreground); }
