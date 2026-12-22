@@ -8,17 +8,16 @@ import { IconButton } from '@/components/ui/button'
 import { useToast } from '@/components/ui/toast'
 import { download } from '@/lib/artwork/share'
 import {
-  FIT, ZOOM_STEP, panView, pinchView, posterFileName, toggleZoom, wheelZoom, zoomAround, type Box, type Point, type View,
+  FIT, TAP_SLOP, ZOOM_STEP, isOnPicture, panView, pinchView, posterFileName, toggleZoom, wheelZoom, zoomAround, type Box, type Point, type View,
 } from '@/lib/poster-zoom'
 
 const DOUBLE_TAP_MS = 300
-const TAP_SLOP = 12
 const DISMISS_DRAG = 120
 
 /**
  * The fullscreen poster (FT-0337): pinch or scroll to zoom, double-tap or double-click to jump in and out, drag to move a zoomed
  * poster, buttons and the + - 0 keys for a keyboard, Download for the artwork itself. It closes with Escape, the close button,
- * a tap beside the poster, or a long drag down from a fitted poster. A Dialog underneath, so focus is held, the page behind
+ * a tap or click anywhere outside the picture, fitted or zoomed (FT-0367), or a long drag down from a fitted poster. A Dialog underneath, so focus is held, the page behind
  * stays still and focus returns to the poster that opened it. `touch-action: none` hands every gesture to the viewer.
  */
 export function PosterViewer({ open, onOpenChange, src, title }: { open: boolean; onOpenChange: (open: boolean) => void; src: string; title: string }) {
@@ -31,7 +30,7 @@ export function PosterViewer({ open, onOpenChange, src, title }: { open: boolean
       >
         <DialogTitle className="sr-only">{title} poster</DialogTitle>
         <DialogDescription className="sr-only">
-          Fullscreen poster. Pinch or scroll to zoom, double-tap to zoom in and out, drag to move a zoomed poster. The plus, minus and zero keys zoom and reset. Escape closes.
+          Fullscreen poster. Pinch or scroll to zoom, double-tap to zoom in and out, drag to move a zoomed poster. The plus, minus and zero keys zoom and reset. Tap outside the poster or press Escape to close.
         </DialogDescription>
         {/* Mounted only while open, so every opening starts fitted with nothing carried over. */}
         <Stage src={src} title={title} onClose={() => onOpenChange(false)} />
@@ -52,6 +51,11 @@ function Stage({ src, title, onClose }: { src: string; title: string; onClose: (
   const tap = useRef<{ at: number; point: Point } | null>(null)
   const moved = useRef(0)
   const startedOnPoster = useRef(false)
+  /** More than one finger has been down since the first: a pinch, however still, is never a tap. */
+  const pinched = useRef(false)
+  const closeOnClick = useRef(false)
+  const [overPoster, setOverPoster] = useState(false)
+  const onPoster = (event: { clientX: number; clientY: number }) => isOnPicture(stage.current?.querySelector('img'), event.clientX, event.clientY)
 
   const apply = useCallback((next: View) => { viewRef.current = next; setView(next) }, [])
   const box = (): Box => { const r = stage.current?.getBoundingClientRect(); return { width: r?.width ?? 1, height: r?.height ?? 1 } }
@@ -78,9 +82,10 @@ function Stage({ src, title, onClose }: { src: string; title: string; onClose: (
 
   const onPointerDown = (event: React.PointerEvent) => {
     stage.current?.setPointerCapture(event.pointerId)
+    if (pointers.current.size === 0) { pinched.current = false; startedOnPoster.current = onPoster(event) } else pinched.current = true
+    closeOnClick.current = false
     pointers.current.set(event.pointerId, local(event))
     moved.current = 0
-    startedOnPoster.current = (event.target as HTMLElement).closest('[data-poster]') !== null
     if (pointers.current.size === 2) {
       const [a, b] = [...pointers.current.values()]
       gesture.current = { view: viewRef.current, mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, gap: Math.hypot(a.x - b.x, a.y - b.y) }
@@ -90,7 +95,7 @@ function Stage({ src, title, onClose }: { src: string; title: string; onClose: (
 
   const onPointerMove = (event: React.PointerEvent) => {
     const previous = pointers.current.get(event.pointerId)
-    if (!previous) return
+    if (!previous) { if (event.pointerType === 'mouse') setOverPoster(onPoster(event)); return }
     const point = local(event)
     pointers.current.set(event.pointerId, point)
     moved.current += Math.hypot(point.x - previous.x, point.y - previous.y)
@@ -105,25 +110,25 @@ function Stage({ src, title, onClose }: { src: string; title: string; onClose: (
   }
 
   const onPointerUp = (event: React.PointerEvent) => {
-    const wasPinch = pointers.current.size >= 2
     pointers.current.delete(event.pointerId)
     if (pointers.current.size < 2) gesture.current = null
     if (pointers.current.size > 0) return
     setDragging(false)
     const dragged = pull
     setPull(0)
-    if (wasPinch || event.type === 'pointercancel') return
+    if (pinched.current || event.type === 'pointercancel') return
     if (viewRef.current.scale === 1 && dragged > DISMISS_DRAG && moved.current > DISMISS_DRAG) { onClose(); return }
     if (moved.current > TAP_SLOP) return
-    // A tap. Two close together on the poster zoom; one beside the poster closes a fitted viewer.
+    // A tap. Two close together on the poster zoom; one outside it closes, on the click that follows, so that click cannot land on
+    // the page behind a viewer that is already gone.
+    if (!startedOnPoster.current) { closeOnClick.current = event.button === 0; return }
     const point = local(event)
     const last = tap.current
-    if (startedOnPoster.current && last && event.timeStamp - last.at < DOUBLE_TAP_MS && Math.hypot(point.x - last.point.x, point.y - last.point.y) < 40) {
+    if (last && event.timeStamp - last.at < DOUBLE_TAP_MS && Math.hypot(point.x - last.point.x, point.y - last.point.y) < 40) {
       tap.current = null
       apply(toggleZoom(viewRef.current, point, box()))
     } else {
       tap.current = { at: event.timeStamp, point }
-      if (!startedOnPoster.current && viewRef.current.scale === 1) onClose()
     }
   }
 
@@ -154,14 +159,14 @@ function Stage({ src, title, onClose }: { src: string; title: string; onClose: (
         ref={stage}
         data-slot="poster-viewer"
         className="absolute inset-0 touch-none select-none overflow-hidden"
-        style={{ cursor: zoomed ? (dragging ? 'grabbing' : 'grab') : 'zoom-in' }}
+        style={{ cursor: zoomed && dragging ? 'grabbing' : !overPoster ? 'default' : zoomed ? 'grab' : 'zoom-in' }}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
+        onClick={() => { if (closeOnClick.current) { closeOnClick.current = false; onClose() } }}
       >
         <div
-          data-poster
           className="absolute inset-4 will-change-transform sm:inset-10"
           style={{
             transform: `translate(${view.x}px, ${view.y + pull}px) scale(${view.scale})`,
