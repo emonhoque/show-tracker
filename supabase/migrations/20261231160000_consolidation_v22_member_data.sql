@@ -95,7 +95,19 @@ begin
             select 1 from public.member_goals y where y.user_id = p_canonical and y.kind = x.kind
                and y.artist_id is not distinct from x.artist_id and y.period_kind = x.period_kind
                and y.period_start is not distinct from x.period_start and y.period_end is not distinct from x.period_end))
-        - greatest(12 - (select count(*) from public.member_goals y where y.user_id = p_canonical), 0), 0)),
+        - greatest(12 - (select count(*) from public.member_goals y where y.user_id = p_canonical), 0), 0),
+      -- One goal per kind, artist and period is the rule (member_goals_one_each). Said in words, so the preview explains the outcome.
+      'explanation', concat_ws(' ',
+        case when (select count(*) from public.member_goals x join public.member_goals y on y.user_id = p_canonical and y.kind = x.kind
+                      and y.artist_id is not distinct from x.artist_id and y.period_kind = x.period_kind
+                      and y.period_start is not distinct from x.period_start and y.period_end is not distinct from x.period_end
+                     where x.user_id = p_secondary and y.target <> x.target) > 0
+          then 'A goal of the retired account has the same kind, artist and period as a goal of the kept account with another target. A member keeps one such goal, so the kept account''s target stands and the other goal is saved, with its target, in the archive.' end,
+        case when (select count(*) from public.member_goals x join public.member_goals y on y.user_id = p_canonical and y.kind = x.kind
+                      and y.artist_id is not distinct from x.artist_id and y.period_kind = x.period_kind
+                      and y.period_start is not distinct from x.period_start and y.period_end is not distinct from x.period_end
+                     where x.user_id = p_secondary and y.target = x.target) > 0
+          then 'Identical goals are kept once.' end)),
     'bucket_list', jsonb_build_object(
       'secondary', (select count(*) from public.artist_bucket_list x where x.user_id = p_secondary),
       'both', (select count(*) from public.artist_bucket_list x join public.artist_bucket_list y on y.user_id = p_canonical and y.artist_id = x.artist_id where x.user_id = p_secondary)),

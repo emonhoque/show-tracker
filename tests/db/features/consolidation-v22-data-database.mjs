@@ -63,7 +63,9 @@ export async function consolidationV22Checks(db, ok) {
     const celebrated = kept.find((r) => r.kind === 'shows')?.celebrated_at
     const archived = await q(`select row_data from private.consolidation_archive where consolidation_id = $1 and source = 'member_goals' and reason = 'superseded'`, [first.done.consolidation_id])
     return (key === 'artist:2,cities:3,shows:10,unique_artists:8' && celebrated !== null && archived.length === 2
-      && archived.map((r) => r.row_data.detail).sort().join() === 'identical,same_period_other_target' && (await count('member_goals', P.dup)) === 0) || JSON.stringify({ key, celebrated, archived })
+      && archived.map((r) => r.row_data.detail).sort().join() === 'identical,same_period_other_target' && (await count('member_goals', P.dup)) === 0
+      && /one such goal/.test(first.plan.goals.explanation) && /another target/.test(first.plan.goals.explanation)
+      && (() => { const o = archived.find((r) => r.row_data.detail === 'same_period_other_target')?.row_data; return o?.target === 5 && o.kind === 'unique_artists' && o.period_kind === 'year' && o.period_start === '2026-01-01' && o.user_id === P.dup })()) || JSON.stringify({ key, celebrated, archived, explanation: first.plan.goals.explanation })
   })
   await step('MIG-099: bucket list: the kept account\'s entry keeps its date and alert choice, the others move with their dates, the other is archived', async () => {
     const rows = await q('select artist_id, alerts, created_at::date::text as d from public.artist_bucket_list where user_id = $1 order by created_at', [P.kept])
