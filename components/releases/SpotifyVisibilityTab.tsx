@@ -131,10 +131,10 @@ export function SpotifyVisibilityTab({
           </Badge>
         </div>
         <p className="release-matching-fine">
-          Derived from stored release and artist records only. A missing Apple Music link is optional and is never treated as a metadata issue.
+          Releases missing something Spotify should have given: an artist, an ID, a link, artwork, a track count or a type. A guest without a page here, an artist with tracking off and a missing Apple Music link are normal and are not listed.
         </p>
         {data.inconsistency_total === 0 ? (
-          <p className="release-matching-fine">Every stored release has consistent Spotify identity, artwork, track count and artist tracking links.</p>
+          <p className="release-matching-fine">Every stored release has its artist, Spotify ID and link, artwork, track count and type.</p>
         ) : issuesLoad.phase === 'loading' ? (
           <p className="release-matching-fine">Loading metadata notes…</p>
         ) : (

@@ -91,10 +91,14 @@ test('release catalog route: auth, bounded filters, Spotify visibility, metadata
   assert.deepEqual(byYear.releases.map((r) => r.id), [REL3])
   const issuesOnly = await (await releaseDirectoryRoute.GET(req('/api/releases/directory?issues=only'))).json()
   assert.deepEqual(issuesOnly.releases.map((r) => r.id), [REL2])
-  assert.ok(issuesOnly.releases[0].inconsistencies.includes('owner_untracked'))
-  assert.ok(issuesOnly.releases[0].inconsistencies.includes('missing_artwork'))
-  assert.ok(issuesOnly.releases[0].inconsistencies.includes('missing_track_count'))
-  assert.ok(issuesOnly.releases[0].inconsistencies.includes('unlinked_credits'))
+  assert.deepEqual(issuesOnly.releases[0].inconsistencies, ['missing_artwork', 'missing_track_count'],
+    'a guest without a record and an artist with tracking off are ordinary, not notes (FT-0361)')
+
+  // An "appears on" release: its credits name another act. Ordinary too.
+  const appearsOn = releaseDir.buildReleaseCatalogRow(
+    { ...t().tables.releases[0], artists: [{ id: SP3, name: 'Guest Act' }] },
+    new Map([[A1, t().tables.artists[0]]]), new Map([[SP1, t().tables.artists[0]]]))
+  assert.deepEqual(appearsOn.inconsistencies, [])
 
   // Client-safe module sanity check.
   assert.equal(releaseDir.isSpotifyAlbumUrl('https://open.spotify.com/album/SPOTIFYRELEASE00000001'), true)
