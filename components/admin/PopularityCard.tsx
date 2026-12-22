@@ -77,7 +77,7 @@ export function PopularityCard() {
         stop = data.stop ?? 'limit'
         if (stop !== 'limit') break
       }
-      showToast({ title: `${fetched} ${fetched === 1 ? 'artist' : 'artists'} updated for ${chosen}`, description: STOP[stop] ?? STOP.limit, type: 'success', duration: 6000 })
+      showToast({ title: `${fetched} ${fetched === 1 ? 'artist' : 'artists'} updated for ${chosen}`, description: STOP[stop] ?? STOP.limit, type: ['error', 'rate_limited', 'busy'].includes(stop) ? 'info' : 'success', duration: 6000 })
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Something went wrong. Try again.')
     } finally {
@@ -92,7 +92,7 @@ export function PopularityCard() {
   }
   const s = load.status
   const waiting = mode === 'refresh' ? s.stale + Math.max(0, s.tracked - s.done) : Math.max(0, s.tracked - s.done)
-  const idle = mode === 'refresh' && s.refresh_since === null ? s.done + Math.max(0, s.tracked - s.done) : waiting
+  const idle = mode === 'refresh' && s.stale === 0 ? s.done + Math.max(0, s.tracked - s.done) : waiting
   return (
     <Card title="Artist popularity" icon={<TrendingUp aria-hidden="true" />} state={s.configured ? 'on_demand' : 'not_configured'}
       summary={`${s.done} of ${s.tracked} artists for ${s.year}`}

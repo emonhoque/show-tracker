@@ -126,6 +126,15 @@ export async function artistPopularityChecks(db, ok) {
       && !after.includes(A) && started !== null) || JSON.stringify({ stale, resume, a, other, after })
   })
 
+  await step('an artist the provider no longer knows leaves the refresh queue and keeps every earlier figure (MIG-105)', async () => {
+    await db.query(`update public.artist_popularity set retrieved_on = current_date - 30 where artist_id = $1 and year = $2`, [A, Y])
+    const before = await next(Y, true)
+    await record(A, Y, SPOTIFY('a'), {})
+    const row = await one('select spotify_listeners l, spotify_followers f, spotify_id s, retrieved_on = current_date as today from public.artist_popularity where artist_id = $1 and year = $2', [A, Y])
+    const after = await next(Y, true)
+    return (before.includes(A) && !after.includes(A) && row.today === true && Number(row.l) === 6275189 && Number(row.f) === 12 && row.s === SPOTIFY('a')) || JSON.stringify({ before, row, after })
+  })
+
   await step('a refresh under way keeps its start day across calls, and a finished one can be started again on purpose', async () => {
     const today = (await one('select current_date::text d')).d
     const two = (await one('select (current_date - 2)::text d')).d
