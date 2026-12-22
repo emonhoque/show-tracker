@@ -320,4 +320,4 @@
 }
 .music-bucket-link svg { width: 1rem; height: 1rem; }
 .music-bucket-link:hover { color: var(--foreground); }
-.music-bucket-link:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: 6px; }
+.music-bucket-link:focus-visible { border-radius: 6px; }
