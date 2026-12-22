@@ -59,3 +59,14 @@ test('a loaded list eases in whole, by opacity only, and the class is on the lis
   // Never staggered: no per-row delay is written anywhere in the new motion code.
   assert.ok(!/animation-delay|stagger/i.test(read('lib/motion.ts') + css.slice(css.indexOf('Motion tokens'), css.indexOf('Member name linking'))))
 })
+
+test('picking a festival day eases the day area in without remounting it', () => {
+  const hook = read('components/useArriveOnChange.ts')
+  assert.match(hook, /if \(previous\.current === key\) return/, 'never on the first render or an unchanged day')
+  assert.match(hook, /prefersReducedMotion\(\)/)
+  assert.match(hook, /opacity: 0\.55/)
+  const festival = read('components/companion/FestivalMode.tsx')
+  assert.match(festival, /useArriveOnChange<HTMLDivElement>\(currentDay\?\.show\.id \?\? null\)/)
+  assert.equal((festival.match(/ref=\{dayArea\}/g) ?? []).length, 2)
+  assert.ok(!/key=\{currentDay/.test(festival), 'the day area is not keyed, so nothing remounts')
+})

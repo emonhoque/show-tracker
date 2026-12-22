@@ -11,6 +11,7 @@ import { ShowAttendance } from '@/components/ShowAttendance'
 import { Button } from '@/components/ui/button'
 import { ChipGroup, FilterChip } from '@/components/ui/chip'
 import { Disclosure } from '@/components/ui/disclosure'
+import { useArriveOnChange } from '@/components/useArriveOnChange'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
@@ -130,6 +131,8 @@ export function FestivalMode({ seriesId, saved, initialDay = null }: {
   const chosenIndex = data && chosenDay ? data.days.findIndex((day) => day.show.id === chosenDay) : -1
   const dayIndex = !data ? 0 : chosenIndex >= 0 ? chosenIndex : defaultDay(data.days, now)
   const currentDay = data?.days[dayIndex]
+  // Picking another day eases the day's area in (opacity only; nothing is remounted).
+  const dayArea = useArriveOnChange<HTMLDivElement>(currentDay?.show.id ?? null)
   // The festival's own accent, when an administrator set one, replaces the poster's; it applies on this page only.
   const accent = useCompanionAccent(currentDay?.show.poster_url ?? data?.festival.artwork_url, currentDay?.show.id ?? null, data?.branding?.accent ?? null)
 
@@ -368,7 +371,7 @@ export function FestivalMode({ seriesId, saved, initialDay = null }: {
           )} />
 
         {live ? (
-          <div className="companion-live-stack" data-layout="festival">
+          <div ref={dayArea} className="companion-live-stack" data-layout="festival">
             {arrival.note && <p className="companion-arrive-note" role="status">{arrival.note}</p>}
             <LiveBoard state={board} empty={<>{noTimes}{editTimes}</>} scope={performanceCount > 0 ? scopeControl : null} notice={notice} />
             {schedule}
@@ -381,7 +384,7 @@ export function FestivalMode({ seriesId, saved, initialDay = null }: {
             </div>
           </div>
         ) : (
-          <div className="companion-layout" data-layout="festival">
+          <div ref={dayArea} className="companion-layout" data-layout="festival">
             {schedule}
             {people}
             <section className="show-detail-section companion-area-where" aria-labelledby="festival-getting-there-title">
