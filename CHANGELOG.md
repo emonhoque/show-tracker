@@ -4,6 +4,37 @@ All notable changes to Show Tracker will be documented in this file.
 
 ---
 
+## [2.2.0] - 2026-12-22
+
+A feature release. It adds ten additive database migrations (MIG-091 to MIG-100); nothing existing is removed.
+
+### Added
+- **Account and sign-in** — Sign-out asks first and ends this device only. Members can change their sign-in email in Settings; it needs a password or provider sign-in within the last 30 minutes.
+- **Notification Center** — Swipe actions on touch, press and hold, Undo, a quieter row and an always-visible actions button.
+- **Past shows** — Search and the answer filter cover the whole history on the server. A page of unmarked past shows with a bulk "Went" and an optional Artists Seen offer. Month headings on Upcoming and Past.
+- **Historical onboarding** — An optional history entry in the Home checklist.
+- **Festival Mode** — Stage-change reminders at your own lead, festival information (maps, transport, facilities, policies, announcements), a festival colour, and a staleness line on the saved copy.
+- **Groups** — Share group, and a gentler, longer confetti.
+- **Artists** — A private bucket list with optional alerts (off by default); one Streaming profiles section in Edit Artist.
+- **Goals and Concert Passport** — Private personal goals with one claimable celebration, and a Passport of venue, city, region and country stamps. Administrators can set a venue's region and country.
+- **Recap and Badges** — A More actions menu, year-over-year lines, annual merchandise counts, a Year earned view, and Festival Lineup order by stored artist popularity. Badges, Recap, Goals and the Passport share one city identity.
+- **Explore Show Tracker** — Twenty-two guides with captures and demonstrations, an Expert badge, and an administrator page with suppressed aggregate counts.
+- **Artist popularity** — An administrator-run import of Spotify monthly listeners (Songstats Basic), at most 18 requests a day, resumable, per year. It is optional: without its server-only key the button is disabled and Recap keeps its own order.
+- **Motion** — Shared timing and easing with one reduced-motion rule.
+
+### Changed
+- **Administration** — The pages follow the Settings design language.
+- **Performance** — The Past search runs in one database call; Home and the shell read once per request.
+- **Account consolidation and member removal** — Both carry or count the new member data (goals, bucket list, Explore progress).
+
+### Fixed
+- **Recap story** — The last slide scrolls instead of clipping on phones.
+
+### Technical
+- Migrations MIG-091 to MIG-100, all additive; the previous application ignores them. No new dependency, job or recurring cost. New server-only variable: `SONGSTATS_API_KEY`.
+
+---
+
 ## [2.1.6] - 2026-12-20
 
 A visual refinement release. No migration, no new feature and nothing removed: every preference, control, statistic and section is where it was.
