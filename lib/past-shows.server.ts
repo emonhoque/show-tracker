@@ -1,8 +1,10 @@
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { normalizeSearchText } from '@/lib/search'
-import { matchesShowSearch, type PastRsvpFilter, type SearchableShow } from '@/lib/show-list-filters'
+import { matchesMyRsvp, matchesShowSearch, type PastRsvpFilter, type SearchableShow } from '@/lib/show-list-filters'
+import { countMonths, type MonthCount } from '@/lib/show-months'
 import { readAll } from '@/lib/statistics-read'
+import type { Show } from '@/lib/types'
 
 /**
  * The ids of the past shows a member may see that match a search and their own answer, in list order (FT-0345).
@@ -67,4 +69,44 @@ export async function pastShowPage(
   if (!FUNCTION_MISSING.has(error.code ?? '')) throw error
   const all = await matchingPastShowIds(supabase, userId, { search, rsvp, sort, now })
   return { ids: all.slice(offset, offset + limit), total: all.length }
+}
+
+/** The ids one search_past_show_ids call returns at most when every match is wanted. */
+const MATCH_PAGE = 1000
+
+/**
+ * What every month of the Past list holds, for the same search and answer filter as the list (V2.2): how many shows, and how
+ * many the member went to. The headings and the month index need the whole history, so this reads it, but only a date, the
+ * venue's zone (the month is the one the card shows) and the member's own answer per show: no titles, lineups or other members.
+ */
+export async function pastShowMonths(
+  supabase: SupabaseClient,
+  userId: string,
+  { search, rsvp, now }: { search: string; rsvp: PastRsvpFilter; now: string },
+): Promise<MonthCount[]> {
+  const matches = async () => {
+    const ids = new Set<string>()
+    for (let total = 1; ids.size < total;) {
+      const found = await pastShowPage(supabase, userId, { search, rsvp, sort: 'latest', now, offset: ids.size, limit: MATCH_PAGE })
+      if (found.ids.length === 0) break
+      for (const id of found.ids) ids.add(id)
+      total = found.total
+    }
+    return ids
+  }
+  type Row = { id: string; date_time: string; venue_zone: { time_zone: string | null } | null; rsvps: { status: Show['myStatus'] }[] }
+  const [rows, matching] = await Promise.all([
+    readAll<Row>((from, to) => supabase
+      .from('shows')
+      .select('id, date_time, venue_zone:venues(time_zone), rsvps(status)', { count: 'exact' })
+      .eq('rsvps.user_id', userId)
+      .lt('date_time', now)
+      .order('date_time', { ascending: true })
+      .order('id', { ascending: true })
+      .range(from, to) as unknown as PromiseLike<{ data: Row[] | null; error: { message: string } | null; count: number | null }>, (row) => row.id),
+    search ? matches() : null,
+  ])
+  return countMonths(rows
+    .map((row) => ({ id: row.id, date_time: row.date_time, venue_time_zone: row.venue_zone?.time_zone ?? null, myStatus: row.rsvps[0]?.status ?? null }))
+    .filter((show) => (matching ? matching.has(show.id) : matchesMyRsvp(show, rsvp))))
 }

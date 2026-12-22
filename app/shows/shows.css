@@ -679,3 +679,21 @@
 .series-card-body { gap: 8px; }
 /* The Past tab's entry to the history builder (WS-R, acceptance 5): a small outline button in the shared style, not an oversized banner. */
 .show-history-entry { margin-block: 8px 16px; }
+
+/* ==== V2.2 Shows list refinements (FT-0376). Each numbered block stands alone: removing one leaves the others working. ==== */
+
+/* The list's own line in the toolbar: its count, its layout switch. */
+.show-toolbar > .show-result-row { flex: 0 0 100%; order: 1; min-width: 0; flex-wrap: wrap; gap: 8px 12px; margin-block: 2px 10px; }
+.show-result-line { display: flex; flex: 1 1 0; align-items: center; gap: 12px; min-width: 0; }
+
+/* 1. The card's action bar. */
+
+/* 2. What each month holds, beside its heading. */
+
+/* 3. The month index. */
+
+/* 4. The toolbar. */
+
+/* 5. The date column. */
+
+/* 6. The way to mark past attendance. */

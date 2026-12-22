@@ -5,7 +5,8 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { showUpdates } from '@/lib/show-client'
-import { PAST_PAGE } from '@/lib/show-list-filters'
+import { PAST_PAGE, pastRequests } from '@/lib/show-list-filters'
+import type { MonthCount } from '@/lib/show-months'
 import type { Show, RSVPSummary } from '@/lib/types'
 import { useInfiniteScroll } from '@/lib/useInfiniteScroll'
 import type { ShowListSort } from '@/lib/show-list-filters'
@@ -38,6 +39,9 @@ export function useShowLists({ pastSort, restoredPastPages, onSignInRequired, vi
   const [pastSeriesTruncated, setPastSeriesTruncated] = useState(false)
   const [rsvpsData, setRsvpsData] = useState<Record<string, RSVPSummary>>({})
   const [pastShowsPagination, setPastShowsPagination] = useState(firstPage)
+  // What every month of the past list holds, from the server with the first page, and the answer each loaded show had then
+  // (an answer given since moves the counts, `monthsAfterAnswers`). Null when the server could not read it.
+  const [pastMonths, setPastMonths] = useState<{ counts: MonthCount[] | null; answered: ReadonlyMap<string, Show['myStatus'] & string | null> }>({ counts: null, answered: new Map() })
   // Each list loads on its own, so a tab renders as soon as its own list has arrived.
   const [pending, setPending] = useState({ upcoming: true, past: true })
   const [loadError, setLoadError] = useState<'initial' | 'past' | 'more' | null>(null)
@@ -59,8 +63,10 @@ export function useShowLists({ pastSort, restoredPastPages, onSignInRequired, vi
   const signIn = useRef(onSignInRequired)
   useEffect(() => { signIn.current = onSignInRequired })
 
-  const fetchShows = useCallback(async (pastPage: number = 1, isLoadMore: boolean = false, pastOnly: boolean = false) => {
-    if (isLoadMore && activeRequest.current) return
+  // `through`: the last past page wanted; `loaded`: the pages already on the list (0 reads it from the start). `replacing`: a
+  // month was chosen, which goes ahead of a next page already on its way.
+  const fetchShows = useCallback(async (through: number = 1, isLoadMore: boolean = false, pastOnly: boolean = false, loaded: number = 0, replacing: boolean = false) => {
+    if (isLoadMore && activeRequest.current && !replacing) return
     if (!isLoadMore && !pastOnly) upcomingArrived.current = false
     const both = !isLoadMore && !upcomingArrived.current
     activeRequest.current?.abort()
@@ -102,58 +108,55 @@ export function useShowLists({ pastSort, restoredPastPages, onSignInRequired, vi
       }
     }
 
-    // Past shows, one page at a time.
-    const loadPast = async () => {
-      // Returning with Back: the pages the member had loaded come back in one request (FC-048, QA-011).
-      const pages = !isLoadMore && pastPage === 1 ? restorePages.current : 1
-      restorePages.current = 1
-      const pastResponse = await fetch(`/api/shows/past?page=${pastPage}&limit=${PAST_PAGE * pages}&sort=${pastSort}&group=1&v=${cacheVersion}${pastQuery.current.search ? `&search=${encodeURIComponent(pastQuery.current.search)}` : ''}${pastQuery.current.rsvp !== 'all' ? `&rsvp=${encodeURIComponent(pastQuery.current.rsvp)}` : ''}`, {
+    // Past shows: one page, or as few requests as hold every page wanted.
+    const readPast = async ({ page, limit }: { page: number; limit: number }) => {
+      const pastResponse = await fetch(`/api/shows/past?page=${page}&limit=${limit}&sort=${pastSort}&group=1${page === 1 ? '&months=1' : ''}&v=${cacheVersion}${pastQuery.current.search ? `&search=${encodeURIComponent(pastQuery.current.search)}` : ''}${pastQuery.current.rsvp !== 'all' ? `&rsvp=${encodeURIComponent(pastQuery.current.rsvp)}` : ''}`, {
         headers: { 'Cache-Control': 'no-cache' }, signal,
       })
       if (pastResponse.status === 401) throw signInRequired
-      if (pastResponse.ok) {
-        const pastData = await pastResponse.json()
-        if (signal.aborted) return
-        if (pastData && Array.isArray(pastData.shows)) {
-          if (isLoadMore) {
-            // Append new shows to existing ones, filtering out duplicates
-            setPastShows(prev => {
-              const existingIds = new Set(prev.map((show: Show) => show.id))
-              const newShows = pastData.shows.filter((show: Show) => !existingIds.has(show.id))
-              return [...prev, ...newShows]
-            })
-          } else {
-            // Replace shows on initial load
-            setPastShows(pastData.shows)
-          }
-          const extras: Show[] = Array.isArray(pastData.seriesShows) ? pastData.seriesShows : []
-          setPastSeriesExtras(prev => {
-            if (!isLoadMore) return extras
-            const known = new Set(prev.map((show: Show) => show.id))
-            return [...prev, ...extras.filter((show: Show) => !known.has(show.id))]
-          })
-          setPastSeriesTruncated(prev => (isLoadMore && prev) || pastData.seriesShowsTruncated === true)
-          // Restored pages are counted as pages of 20, so loading more continues where the member left off.
-          setPastShowsPagination(pages > 1 ? {
-            ...pastData.pagination, page: pages, limit: PAST_PAGE, totalPages: Math.ceil(pastData.pagination.total / PAST_PAGE),
-            hasNext: pastData.pagination.total > PAST_PAGE * pages, hasPrev: true,
-          } : pastData.pagination)
-
-          // Extract RSVPs from shows
-          const newRsvpsData: Record<string, RSVPSummary> = {}
-          ;[...pastData.shows, ...extras].forEach((show: Show & { rsvps?: RSVPSummary }) => {
-            if (show.rsvps) {
-              newRsvpsData[show.id] = show.rsvps
-            }
-          })
-          setRsvpsData(prev => ({ ...prev, ...newRsvpsData }))
-          setPending(prev => ({ ...prev, past: false }))
-        } else {
-          throw new Error('Invalid past shows response')
-        }
-      } else {
-        throw new Error('Could not load past shows')
+      if (!pastResponse.ok) throw new Error('Could not load past shows')
+      const pastData = await pastResponse.json()
+      if (!pastData || !Array.isArray(pastData.shows)) throw new Error('Invalid past shows response')
+      return pastData
+    }
+    const loadPast = async () => {
+      // Returning with Back: the pages the member had loaded come back at once (FC-048, QA-011).
+      const pages = isLoadMore ? through : Math.max(through, restorePages.current)
+      restorePages.current = 1
+      const requests = pastRequests(isLoadMore ? loaded : 0, pages)
+      const answers = await Promise.all(requests.map(readPast))
+      if (signal.aborted) return
+      const unique = (shows: Show[]) => [...new Map(shows.map((show) => [show.id, show])).values()]
+      const shows: Show[] = unique(answers.flatMap((answer) => answer.shows))
+      const extras: Show[] = unique(answers.flatMap((answer) => Array.isArray(answer.seriesShows) ? answer.seriesShows : []))
+      // Append new shows to existing ones without repeating any, or replace them on a read from the start.
+      const merge = (more: Show[]) => (prev: Show[]) => {
+        if (!isLoadMore) return more
+        const known = new Set(prev.map((show) => show.id))
+        return [...prev, ...more.filter((show) => !known.has(show.id))]
       }
+      setPastShows(merge(shows))
+      setPastSeriesExtras(merge(extras))
+      setPastSeriesTruncated(prev => (isLoadMore && prev) || answers.some((answer) => answer.seriesShowsTruncated === true))
+      // Pages read together are counted as pages of 20, so loading more continues where the member left off.
+      const { pagination } = answers[answers.length - 1]
+      setPastShowsPagination(requests.length === 1 && requests[0].limit === PAST_PAGE ? pagination : {
+        ...pagination, page: pages, limit: PAST_PAGE, totalPages: Math.ceil(pagination.total / PAST_PAGE),
+        hasNext: pagination.total > PAST_PAGE * pages, hasPrev: true,
+      })
+      setPastMonths(prev => {
+        const answered = new Map(isLoadMore ? prev.answered : [])
+        for (const show of [...shows, ...extras]) if (!answered.has(show.id)) answered.set(show.id, show.myStatus ?? null)
+        return { counts: isLoadMore ? prev.counts : Array.isArray(answers[0].months) ? answers[0].months : null, answered }
+      })
+
+      // Extract RSVPs from shows
+      const newRsvpsData: Record<string, RSVPSummary> = {}
+      ;[...shows, ...extras].forEach((show: Show & { rsvps?: RSVPSummary }) => {
+        if (show.rsvps) newRsvpsData[show.id] = show.rsvps
+      })
+      setRsvpsData(prev => ({ ...prev, ...newRsvpsData }))
+      setPending(prev => ({ ...prev, past: false }))
     }
 
     try {
@@ -202,9 +205,14 @@ export function useShowLists({ pastSort, restoredPastPages, onSignInRequired, vi
 
   const loadMorePastShows = useCallback(() => {
     if (pastShowsPagination.hasNext && !loadingMore) {
-      fetchShows(pastShowsPagination.page + 1, true)
+      fetchShows(pastShowsPagination.page + 1, true, false, pastShowsPagination.page)
     }
   }, [pastShowsPagination.hasNext, pastShowsPagination.page, loadingMore, fetchShows])
+
+  /** Loads every page up to this one, so a show far down the history can be reached at once. */
+  const loadPastThrough = useCallback((page: number) => {
+    if (page > pastShowsPagination.page) void fetchShows(page, true, false, pastShowsPagination.page, true)
+  }, [pastShowsPagination.page, fetchShows])
 
   // Infinite scroll for past shows
   const { sentinelRef } = useInfiniteScroll({
@@ -227,8 +235,8 @@ export function useShowLists({ pastSort, restoredPastPages, onSignInRequired, vi
 
   return {
     upcomingShows, pastShows, pastSeriesExtras, pastSeriesTruncated, rsvpsData,
-    pastShowsPagination, pending, loadError, loadingMore,
-    fetchShows, loadMorePastShows, sentinelRef, updates,
+    pastShowsPagination, pastMonths, pending, loadError, loadingMore,
+    fetchShows, loadMorePastShows, loadPastThrough, sentinelRef, updates,
     /** Reads both lists again after a show is added, changed or deleted. */
     invalidate: () => setCacheVersion(prev => prev + 1),
     /** A duplicated show appears at the top of the Upcoming list without a new request. */

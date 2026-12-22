@@ -1,7 +1,7 @@
 'use client'
 
 import { ListFilter } from 'lucide-react'
-import { useId } from 'react'
+import { useId, type ReactNode } from 'react'
 import { ActionButton } from '@/components/ui/button'
 import { SearchField } from '@/components/ui/search-field'
 import { SegmentedControl } from '@/components/ui/segmented-control'
@@ -46,6 +46,8 @@ interface ShowsToolbarProps {
   onStatusFilterToggle: (filter: string) => void
   onPeopleFilterToggle: (filter: string | null) => void
   onClearAllFilters: () => void
+  /** What belongs to the list below: its count, its layout switch. Not shown with the calendar. */
+  children?: ReactNode
 }
 
 /**
@@ -78,6 +80,7 @@ export function ShowsToolbar({
   onStatusFilterToggle,
   onPeopleFilterToggle,
   onClearAllFilters,
+  children,
 }: ShowsToolbarProps) {
   const filtersId = useId()
   const groupId = useId()
@@ -156,6 +159,7 @@ export function ShowsToolbar({
           </div>
         </div>
       </div>
+      {children}
       </>}
     </div>
   )

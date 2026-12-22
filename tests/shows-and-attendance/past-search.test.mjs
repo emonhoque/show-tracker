@@ -82,3 +82,27 @@ test('a database without the function is read the previous way, and any other er
   const broken = { ...fake(SHOWS), rpc: () => Promise.resolve({ data: null, error: { code: 'XX000', message: 'boom' } }) }
   await assert.rejects(() => page(broken), /boom|XX000|\[object Object\]/)
 })
+
+// V2.2: what every month of the Past list holds, for the same search and answer filter.
+const { pastShowMonths } = await import(new URL('lib/past-shows.server.ts', root).href)
+const dated = (id, title, date_time, status, zone = null) => ({ ...show(id, title), date_time, venue_zone: zone && { time_zone: zone }, rsvps: status ? [{ status }] : [] })
+const DATED = [
+  dated('s1', 'Spring Fling', '2026-04-10T00:00:00Z', 'going'), dated('s2', 'Harbor Nights', '2026-04-20T00:00:00Z', 'maybe'),
+  dated('s3', 'Harbor Again', '2025-11-20T01:00:00Z', 'going'), dated('s4', 'Late in London', '2025-10-31T23:30:00Z', null, 'Europe/London'),
+]
+const months = (options, client = fake(DATED)) => pastShowMonths(client, 'me', { search: '', rsvp: 'all', now: 'now', ...options })
+
+test('the months of the whole past list, counted once each, with the shows the member went to', async () => {
+  assert.deepEqual(await months({}), [{ month: '2025-10', shows: 1, mine: 0 }, { month: '2025-11', shows: 1, mine: 1 }, { month: '2026-04', shows: 2, mine: 1 }])
+  const long = Array.from({ length: 1234 }, (_, i) => dated(`m${i}`, 'x', i < 1000 ? '2024-03-05T01:00:00Z' : '2024-04-05T01:00:00Z', i % 2 ? 'going' : null))
+  assert.deepEqual(await months({}, fake(long)), [{ month: '2024-03', shows: 1000, mine: 500 }, { month: '2024-04', shows: 234, mine: 117 }], 'beyond one read')
+})
+
+test('the months follow the answer filter and the search, through the database function or without it', async () => {
+  assert.deepEqual(await months({ rsvp: 'going' }), [{ month: '2025-11', shows: 1, mine: 1 }, { month: '2026-04', shows: 1, mine: 1 }])
+  assert.deepEqual(await months({ rsvp: 'none' }), [{ month: '2025-10', shows: 1, mine: 0 }])
+  const found = { ...fake(DATED), rpc: (_name, args) => Promise.resolve({ data: [{ id: 's2', total: 2 }, { id: 's3', total: 2 }].slice(args.p_offset, args.p_offset + 1), error: null }) }
+  assert.deepEqual(await months({ search: 'harbor' }, found), [{ month: '2025-11', shows: 1, mine: 1 }, { month: '2026-04', shows: 1, mine: 0 }], 'every page of matches')
+  const absent = { ...fake(DATED), rpc: () => Promise.resolve({ data: null, error: { code: 'PGRST202', message: 'not found' } }) }
+  assert.deepEqual(await months({ search: 'harbor' }, absent), [{ month: '2025-11', shows: 1, mine: 1 }, { month: '2026-04', shows: 1, mine: 0 }])
+})

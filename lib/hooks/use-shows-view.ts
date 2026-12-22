@@ -6,15 +6,16 @@
 import { useMemo } from 'react'
 import { matchesAttendance, memberIdentityKey } from '@/lib/rsvp-attendance'
 import { filterBySearch, matchesMyRsvp, matchesTicketFilter } from '@/lib/show-list-filters'
+import { countMonths, monthsAfterAnswers, type MonthCount } from '@/lib/show-months'
 import { groupForList } from '@/lib/series'
-import type { MemberIdentity, RSVPSummary } from '@/lib/types'
+import type { MemberIdentity, RSVPSummary, Show } from '@/lib/types'
 import type { ShowsFilters } from '@/lib/hooks/use-shows-filters'
 import type { ShowLists } from '@/lib/hooks/use-show-lists'
 
 const emptyRsvps: RSVPSummary = { going: [], maybe: [], not_going: [] }
 
 export function useShowsView(filters: ShowsFilters, lists: ShowLists, grouped: boolean) {
-  const { upcomingShows, pastShows, pastSeriesExtras, pastSeriesTruncated, rsvpsData, pastShowsPagination } = lists
+  const { upcomingShows, pastShows, pastSeriesExtras, pastSeriesTruncated, rsvpsData, pastShowsPagination, pastMonths } = lists
   const { selectedStatusFilters, selectedPeopleFilters, ticketFilter, myRsvpFilter, activeTab } = filters
 
   const availableAttendees = useMemo(() => {
@@ -49,6 +50,13 @@ export function useShowsView(filters: ShowsFilters, lists: ShowLists, grouped: b
   if (!viewingPast || groupingActive) {
     displayShows.sort((a, b) => (Date.parse(a.date_time) - Date.parse(b.date_time)) * direction || a.id.localeCompare(b.id))
   }
+  // What each month of the whole list holds, in its direction. Upcoming is all here; Past comes counted from the server, since
+  // most of it is not loaded. Null when that read failed and more is still to load: a count of part of a month would be wrong.
+  const latestFirst = sort === 'latest'
+  const matches = (show: Show) => filterBySearch([show], searchQuery).length > 0 && matchesMyRsvp(show, myRsvpFilter)
+  const months: MonthCount[] | null = viewingPast && pastMonths.counts
+    ? monthsAfterAnswers(pastMonths.counts, [...pastShows, ...pastSeriesExtras.filter(show => !pageIds.has(show.id))], pastMonths.answered, matches, latestFirst)
+    : viewingPast && pastShowsPagination.hasNext ? null : countMonths(displayShows, latestFirst)
   // Filters and search apply to individual shows first; only then are the matching dates grouped (DEC-130). A date
   // that is on the list only to complete a series card is never a card of its own.
   const items = groupForList(displayShows, groupingActive)
@@ -65,6 +73,6 @@ export function useShowsView(filters: ShowsFilters, lists: ShowLists, grouped: b
 
   return {
     viewingPast, searchQuery, sort, items, countText, otherTabSeries, hasGroupFilters, filtersActive,
-    availableAttendees, groupingActive, emptyRsvps,
+    availableAttendees, groupingActive, emptyRsvps, months,
   }
 }

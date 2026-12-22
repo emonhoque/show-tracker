@@ -4,7 +4,8 @@ import { shapeShows } from '@/lib/show-read'
 import { parsePagination } from '@/lib/api-schemas'
 import { SERIES_EMBED } from '@/lib/series'
 import { z } from 'zod'
-import { pastShowPage } from '@/lib/past-shows.server'
+import { pastShowMonths, pastShowPage } from '@/lib/past-shows.server'
+import { logStatisticsError } from '@/lib/statistics-read'
 import { PAST_RSVP_FILTERS } from '@/lib/show-list-filters'
 
 const sortModes = z.enum(['soonest', 'latest'])
@@ -37,6 +38,12 @@ export async function GET(request: NextRequest) {
     if (!rsvp) return NextResponse.json({ error: 'Invalid answer filter' }, { status: 400 })
     const narrowed = search !== '' || rsvp !== 'all'
     const now = new Date().toISOString()
+
+    // `months=1` with the first page: what every month of the same list holds, in the same answer instead of a request of its
+    // own, and read at the same time as the page. Without it the list still loads; the headings only lose their counts.
+    const monthsRead = searchParams.get('months') === '1' && page === 1
+      ? pastShowMonths(supabase, user.id, { search, rsvp, now }).catch((error) => { logStatisticsError('past months', error); return null })
+      : null
 
     let narrowedPage: { ids: string[]; total: number } | null = null
     if (narrowed) {
@@ -106,10 +113,12 @@ export async function GET(request: NextRequest) {
     const processedShows = shaped.slice(0, rows.length)
 
     const totalPages = Math.ceil((count || 0) / limit)
+    const months = await monthsRead
 
     const response = NextResponse.json({
       shows: processedShows,
       ...(searchParams.get('group') === '1' ? { seriesShows: shaped.slice(rows.length), seriesShowsTruncated } : {}),
+      ...(months ? { months } : {}),
       pagination: {
         page,
         limit,

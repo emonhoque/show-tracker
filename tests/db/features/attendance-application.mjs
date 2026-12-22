@@ -365,6 +365,19 @@ export async function attendanceApplicationChecks(db, ok) {
     // 200 customized shows with one artist, 200 default shows with three.
     assert.deepEqual([long.allTime.pastShows, long.allTime.uniqueArtists, profile.data.stats.allTime.uniqueArtists, asOther.data.stats.allTime.uniqueArtists], [400, 800, 800, 800])
     ok('400 past shows with 200 selections, read in pages of 50: 800 artists for the member and for others', true)
+    // V2.2: the Past list's months, read with its first page: the whole list, whatever the page size, and the caller's own answers only.
+    const monthsFor = async (path) => (await read(await pastRoute(request(path)))).body
+    const all = await monthsFor('/api/shows/past?months=1&limit=5')
+    const sum = (months, key) => months.reduce((total, month) => total + month[key], 0)
+    assert.equal(all.shows.length, 5)
+    assert.equal(sum(all.months, 'shows'), all.pagination.total)
+    const alexWent = (await q("select count(*)::int n from rsvps r join shows s on s.id = r.show_id where r.user_id = $1 and r.status = 'going' and s.date_time < $2", [ALEX, NOW]))[0].n
+    assert.equal(sum(all.months, 'mine'), alexWent)
+    const going = await monthsFor('/api/shows/past?months=1&limit=5&rsvp=going')
+    assert.deepEqual([sum(going.months, 'shows'), sum(going.months, 'mine')], [going.pagination.total, alexWent])
+    assert.equal((await monthsFor('/api/shows/past?months=1&page=2&limit=5')).months, undefined, 'only with the first page')
+    assert.equal((await monthsFor('/api/shows/past?limit=5')).months, undefined, 'only when asked')
+    ok('the Past list answers what each of its months holds, for the whole list and the caller only', true)
     assert.deepEqual(logs, [])
   } finally {
     await drain(); mock.timers.reset(); console.error = originalLog

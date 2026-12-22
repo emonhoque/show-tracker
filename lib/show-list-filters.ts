@@ -7,9 +7,27 @@ import type { Show } from '@/lib/types'
  * state; app/shows/page.tsx only composes them.
  */
 
-/** Past pages of 20 are reloaded in one request on return, up to the route's limit of 100 shows. */
+/** Past shows load 20 at a time. */
 export const PAST_PAGE = 20
-export const MAX_RESTORED_PAST = 100
+/** The most shows the past route returns in one answer. */
+const PAST_REQUEST_LIMIT = 100
+/** A return with Back reloads what the member had loaded, up to this many shows. */
+export const MAX_RESTORED_PAST = 1000
+
+/**
+ * The requests that load past pages `loaded + 1` to `through` and nothing else: each is the largest the route allows whose
+ * offset is a whole number of its own pages. One page is one request of 20; a return to two pages is one request of 40.
+ */
+export function pastRequests(loaded: number, through: number): { page: number; limit: number }[] {
+  const requests: { page: number; limit: number }[] = []
+  for (let offset = loaded * PAST_PAGE; offset < through * PAST_PAGE;) {
+    let limit = Math.min(PAST_REQUEST_LIMIT, through * PAST_PAGE - offset)
+    while (offset % limit !== 0) limit -= PAST_PAGE
+    requests.push({ page: offset / limit + 1, limit })
+    offset += limit
+  }
+  return requests
+}
 
 export type ShowListTab = 'upcoming' | 'past'
 export type ShowListSort = 'soonest' | 'latest'
