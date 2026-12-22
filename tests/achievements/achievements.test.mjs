@@ -291,7 +291,7 @@ test('Recap places lifetime awards by achievement date, never by recorded date; 
   ])
   assert.deepEqual(present.recapAwards(awards, 2025).map((a) => a.key).sort(), ['first_show', 'yearly_warrior'])
   assert.deepEqual(present.recapAwards(awards, 2026), [])
-  assert.equal(present.countAchievedIn(awards, 2026), 0)
+  assert.equal(present.yearAwards(awards, 2026).length, 0)
 })
 
 test('one year has one badge count: the story, the Recap page and the Cabinet year drawer hold the same awards', () => {

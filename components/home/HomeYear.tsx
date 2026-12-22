@@ -45,7 +45,7 @@ export function HomeYear({ year, thisYear, allTime, goals, badges }: {
     <section className="home-year" aria-labelledby="home-year-title">
       <SectionHeader id="home-year-title" title={period === 'year' ? `Your ${year}` : 'All time'} href="/profile" linkLabel="My Shows" secondaryHref="/profile/recap" secondaryLabel="Recap"
         note={<InfoPopover label="How these are counted">
-          Shows are the ones you marked Went, and festival days count as shows{festivalDays > 0 && ` (${festivalDays.toLocaleString('en-US')} of these)`}. Badges count by the year they were achieved.
+          Shows are the ones you marked Went, and festival days count as shows{festivalDays > 0 && ` (${festivalDays.toLocaleString('en-US')} of these)`}. Badges count by the year they were achieved; in one year, only the highest tier of each track counts.
         </InfoPopover>}>
         <SegmentedControl label="Period" value={period} onValueChange={setPeriod}
           options={[{ value: 'year', label: 'This year' }, { value: 'all', label: 'All time' }]} />

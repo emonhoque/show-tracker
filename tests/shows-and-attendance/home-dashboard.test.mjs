@@ -257,6 +257,15 @@ test('B-17 and M12-D8: the year figure counts awards by achievement year, never 
   assert.match(source, /Badges count by the year they were achieved/)
 })
 
+test('Home\'s year figure counts the highest tier of each track, as the Recap and the year drawer do; all time counts every one', () => {
+  const awards = queries.dashboardAwards([
+    row('shows_5', '2026-02-01T12:00:00Z', null, v1('2026-01-31')),
+    row('shows_10', '2026-06-01T12:00:00Z', null, v1('2026-05-31')),
+    row('then_and_now', '2026-01-05T12:00:00Z', null, v1('2026-01-04')),
+  ])
+  assert.deepEqual(queries.countBadges(awards, NOW), { allTime: 3, thisYear: 2 })
+})
+
 test('B-18: the page is in reading order in the markup, with no reordering in the styles and no positive tab order', () => {
   const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8')
   assert.doesNotMatch(read('../../components/home/home.css'), /grid-template-areas|grid-area:|reading-flow|(?:row|column)-reverse/)

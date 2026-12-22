@@ -211,14 +211,11 @@ export function achievementYear(award: Pick<Award, 'scopeYear' | 'achievedOn'>):
   return award.achievedOn ? Number(award.achievedOn.slice(0, 4)) : null
 }
 
-/** Home's year figure: awards achieved in `year` (yearly editions by edition year, lifetime awards by achievement date). */
-export const countAchievedIn = (awards: readonly Award[], year: number) => awards.filter((award) => achievementYear(award) === year).length
-
 export const awardsAchievedIn = (awards: readonly Award[], year: number) =>
   awards.filter((award) => achievementYear(award) === year)
 
 /**
- * What one year counts as earned, on the Recap page, in the Badges year drawer and in the story (DR-462): that year's
+ * What one year counts as earned, on Home, on the Recap page, in the Badges year drawer and in the story (DR-462): that year's
  * editions, lifetime awards with a recorded achievement date in it, and the year's earned secrets, with only the highest
  * tier of each track. Never a lifetime award by its recorded year. The awards keep their order.
  */

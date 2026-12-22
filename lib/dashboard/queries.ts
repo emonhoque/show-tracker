@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import {
-  accomplishment, artworkKeyOf, collectionTotals, countAchievedIn, recentAwards, secretArtworkOf, toAwards, type Award, type AwardRow,
+  accomplishment, artworkKeyOf, collectionTotals, recentAwards, secretArtworkOf, toAwards, yearAwards, type Award, type AwardRow,
 } from '@/lib/achievements/present'
 import { SHOW_TIME_ZONE, showDay, showYear } from '@/lib/show-calendar'
 import { showPlace, type VenuePlace } from '@/lib/place-label'
@@ -309,12 +309,12 @@ export function dashboardAwards(rows: readonly EarnedBadgeRow[], secrets: readon
 }
 
 /**
- * Home's badge figures (MAINT-12 §8, M12-D8): this year counts awards achieved this year (yearly editions by their
- * year, lifetime awards by their achievement date); all time counts every visible award. Retired, financial, unknown
+ * Home's badge figures (MAINT-12 §8, M12-D8): this year is what the Recap page and the Badges year drawer count
+ * (`yearAwards`: achieved this year, the highest tier of each track); all time counts every visible award. Retired, financial, unknown
  * and orphaned rows never count; two versions of one edition count once.
  */
 export function countBadges(awards: readonly Award[], now: Date): BadgeCounts {
-  return { allTime: collectionTotals(awards).awards, thisYear: countAchievedIn(awards, showYear(now)) }
+  return { allTime: collectionTotals(awards).awards, thisYear: yearAwards(awards, showYear(now)).length }
 }
 
 /**
