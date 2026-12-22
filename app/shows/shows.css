@@ -677,8 +677,6 @@
 .series-card-header > [data-slot="button"] { border-color: transparent; background: transparent; color: var(--muted-foreground); }
 .series-card-header > [data-slot="button"]:hover { background: var(--accent); color: var(--foreground); }
 .series-card-body { gap: 8px; }
-/* The Past tab's entry to the history builder (WS-R, acceptance 5): a small outline button in the shared style, not an oversized banner. */
-.show-history-entry { margin-block: 8px 16px; }
 
 /* ==== V2.2 Shows list refinements (FT-0376). Each numbered block stands alone: removing one leaves the others working. ==== */
 
@@ -807,4 +805,14 @@
   .show-lead:has(> .show-day) + .show-info .show-when, .series-card-span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 
-/* 6. The way to mark past attendance. */
+/* 6. The way to mark past attendance: a part of the list's own line, at its end. */
+@media (max-width: 759.98px) {
+  .show-toolbar .show-history-link { position: relative; order: 3; height: var(--control-height-compact); padding-inline: 10px; }
+  .show-history-link::after { content: ''; position: absolute; inset: -5px 0; }
+  .show-history-link > svg { display: none; }
+}
+/* The narrowest phones: beside Filters, whose icon says enough there, so the months keep the whole line. */
+@media (max-width: 359.98px) {
+  .show-toolbar .show-history-link { order: 1; height: var(--action-control-size); }
+  .show-mobile-actions:has(~ .show-result-row > .show-history-link) .show-filter-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}

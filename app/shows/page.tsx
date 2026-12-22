@@ -208,6 +208,12 @@ export default function ShowsPage() {
               {view.months && !listLoading && !listFailed && <ShowMonthIndex months={view.months} going={monthJump.going} onGoTo={monthJump.goTo} />}
             </div>
 
+            {viewingPast && (
+              <Button asChild variant="outline" className="show-history-link">
+                <Link href="/shows/history" title="Mark the past shows you went to"><ListChecks aria-hidden="true" />Mark attendance</Link>
+              </Button>
+            )}
+
             <ShowDensityControl isCompact={isCompact} onCompactChange={changeDensity} />
           </div>
         </ShowsToolbar>
@@ -224,11 +230,6 @@ export default function ShowsPage() {
           </TabsContent>
         ) : (
         <TabsContent value={activeTab}>
-          {viewingPast && !listLoading && !listFailed && (
-            <div className="show-history-entry">
-              <Button asChild variant="outline"><Link href="/shows/history"><ListChecks aria-hidden="true" />Mark the past shows you went to</Link></Button>
-            </div>
-          )}
           {listLoading ? (
             <div className="show-list mt-4" aria-label="Loading shows">
               {[0, 1, 2].map(index => <ShowCardSkeleton key={index} compact={isCompact} />)}
