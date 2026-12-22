@@ -19,23 +19,26 @@ const MIGRATION = readFileSync(chainFile('20261207230000_badge_redesign.sql'), '
 
 // ---- Catalogue ------------------------------------------------------------------------------------------------------
 
-test('catalogue: 59 active definitions in 37 concepts, eight tracks with 30 tiers, 3 superseded, 7 retired', () => {
-  assert.equal(ACTIVE_DEFINITIONS.length, 59)
-  assert.equal(CONCEPTS.length, 37)
+test('catalogue: 60 active definitions in 38 concepts, eight tracks with 30 tiers, 3 superseded, 7 retired', () => {
+  assert.equal(ACTIVE_DEFINITIONS.length, 60)
+  assert.equal(CONCEPTS.length, 38)
   assert.equal(TRACKS.length, 8)
   assert.equal(TRACKS.reduce((n, t) => n + t.keys.length, 0), 30)
   assert.equal(present.TIER_TOTAL, 30)
-  assert.equal(present.CONCEPT_TOTAL, 37)
+  assert.equal(present.CONCEPT_TOTAL, 38)
   assert.equal(SUPERSEDED_DEFINITIONS.length, 3)
   assert.equal(RETIRED_KEYS.size, 7)
   for (const key of FINANCIAL_KEYS) assert.ok(RETIRED_KEYS.has(key), `${key} is retired`)
   for (const definition of SUPERSEDED_DEFINITIONS) assert.equal(DEFINITIONS[definition.supersededBy].lineage, definition.lineage)
-  assert.equal(new Set(ACTIVE_DEFINITIONS.map((d) => d.key)).size, 59)
+  assert.equal(new Set(ACTIVE_DEFINITIONS.map((d) => d.key)).size, 60)
 })
 
 test('catalogue and MIG-040 registry agree on every key, status, lineage and scope', () => {
   const rows = [...MIGRATION.matchAll(/\('([a-z0-9_]+)', '(active|superseded|retired)', '([a-z0-9_]+)', (?:'(lifetime|year)'|null)\)/g)]
-    .map(([, key, status, lineage, scope]) => `${key} ${status} ${lineage} ${scope ?? '-'}`).sort()
+    .map(([, key, status, lineage, scope]) => `${key} ${status} ${lineage} ${scope ?? '-'}`)
+  // Show Tracker Expert joined the registry in MIG-097 (WS-K); that migration re-creates the whole function, so only its new row is read here.
+  rows.push('show_tracker_expert active show_tracker_expert lifetime')
+  rows.sort()
   const expected = [
     ...ACTIVE_DEFINITIONS.map((d) => `${d.key} active ${d.lineage} ${d.scope}`),
     ...SUPERSEDED_DEFINITIONS.map((d) => `${d.key} superseded ${d.lineage} ${d.scope}`),
@@ -173,7 +176,7 @@ test('totals: awards count tiers, yearly editions and earned secret editions, ne
     row('secret_fixture_one', 2025), row('secret_fixture_one', 2026), row('secret_unknown_fx'),
   ], secrets)
   assert.deepEqual(present.collectionTotals(awards), {
-    discovered: 2, conceptTotal: 37, awards: 6, tiers: 2, tierTotal: 30, secretsDiscovered: 1,
+    discovered: 2, conceptTotal: 38, awards: 6, tiers: 2, tierTotal: 30, secretsDiscovered: 1,
   })
 })
 
@@ -182,7 +185,7 @@ test('locked secrets stay confidential: no concept card, no row without its defi
   assert.deepEqual(present.toAwards([row('secret_fixture_one', 2026)], lifetime), [], 'a yearly row of a lifetime definition is not shown')
   assert.deepEqual(present.toAwards([row('secret_hidden_fx')]), [], 'no definition, nothing shown')
   const views = present.conceptViews(present.toAwards([row('first_show')]), null)
-  assert.equal(views.length, 37)
+  assert.equal(views.length, 38)
   assert.ok(!JSON.stringify(views).includes('secret_'), 'concept cards never mention a secret')
 })
 
@@ -315,9 +318,9 @@ const { fileURLToPath } = await import('node:url')
 test('medal images: exactly the requestable files and the export images, as the manifest records', () => {
   const dir = new URL(`../../public/achievements/medals/${assets.MEDAL_ART_VERSION}/`, import.meta.url)
   const manifest = JSON.parse(readFileSync(new URL('manifest.json', dir), 'utf8'))
-  assert.equal(assets.MEDAL_ASSETS.length, 59 * 2 + 2)
+  assert.equal(assets.MEDAL_ASSETS.length, 60 * 2 + 2)
   const expected = assets.MEDAL_ASSETS.flatMap((a) => assets.medalFiles(a.name).map((url) => url.replace(`${assets.MEDAL_BASE}/`, ''))).sort()
-  assert.equal(expected.length, 840)
+  assert.equal(expected.length, 852)
   assert.deepEqual(Object.keys(manifest.files).sort(), expected)
   const root = fileURLToPath(dir)
   const onDisk = readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile())

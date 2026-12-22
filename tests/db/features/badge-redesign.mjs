@@ -28,8 +28,8 @@ export async function badgeRedesignChecks(db, ok) {
   // -- Registry ------------------------------------------------------------------------------------------------------
   const registry = await q('select key, status, lineage, scope from private.badge_registry()')
   const count = (status) => registry.filter((r) => r.status === status).length
-  ok('the registry lists 59 active, 3 superseded and 7 retired keys; every retired key has no scope',
-    [count('active'), count('superseded'), count('retired')].join() === '59,3,7' && new Set(registry.map((r) => r.key)).size === 69 &&
+  ok('the registry lists 60 active, 3 superseded and 7 retired keys; every retired key has no scope',
+    [count('active'), count('superseded'), count('retired')].join() === '60,3,7' && new Set(registry.map((r) => r.key)).size === 70 &&
     registry.filter((r) => r.status === 'retired').every((r) => r.scope === null))
   ok('each superseded key shares its lineage with exactly one active key',
     registry.filter((r) => r.status === 'superseded').every((s) => registry.filter((r) => r.status === 'active' && r.lineage === s.lineage).length === 1))

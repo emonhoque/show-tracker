@@ -112,7 +112,8 @@ const reversed = ({ shows = [], merch = [], groups = new Map() }) => ({
 })
 
 test('every active definition has a history giving its expected date, identically on repeated and reordered input', () => {
-  assert.deepEqual(Object.keys(histories).sort(), ACTIVE_DEFINITIONS.map((d) => d.key).sort(), 'one history per active definition')
+  // Show Tracker Expert is awarded by Explore Show Tracker (MIG-097), never by the evaluator, so it has no attendance history.
+  assert.deepEqual(Object.keys(histories).sort(), ACTIVE_DEFINITIONS.map((d) => d.key).filter((key) => key !== 'show_tracker_expert').sort(), 'one history per evaluated definition')
   for (const [key, [input, expected]] of Object.entries(histories)) {
     const first = run(input)
     assert.deepEqual(editions(first, key), expected, key)

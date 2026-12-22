@@ -17,9 +17,9 @@
     "standard",
     "detailed"
   ],
-  "assets": 120,
-  "count": 840,
-  "bytes": 22982858,
+  "assets": 122,
+  "count": 852,
+  "bytes": 23308688,
   "files": {
     "64/compact/first_show-earned.png": {
       "sha256": "b814be345481fe751593d78ffd99c8f2034388d9ed5a4e8c7442642d33fe67ac",
@@ -2564,6 +2564,54 @@
     "512/detailed/inseparable-locked.png": {
       "sha256": "2357db2e52d3e313cfff0b83d138d05c7c411c83d36d71d529cccf6ef025d50c",
       "bytes": 59061
+    },
+    "64/compact/show_tracker_expert-earned.png": {
+      "sha256": "3cde2be17d0ce82f96723bee47d16ab60fe6ae969378a14eca11bf4d77f68371",
+      "bytes": 6873
+    },
+    "128/compact/show_tracker_expert-earned.png": {
+      "sha256": "84acb00e3bbfa8ebe6118166858cc63302d68cb6fe286d31f1a2436ae35dcd14",
+      "bytes": 17035
+    },
+    "256/compact/show_tracker_expert-earned.png": {
+      "sha256": "ae3fce6b6602a24cfdb887682fd8743fd0bb66d3fab87655bd6cd420132c6190",
+      "bytes": 38265
+    },
+    "128/detailed/show_tracker_expert-earned.png": {
+      "sha256": "7808dc0753cec0a4d0a70bd2f7d00c1ad9f5c3bf252c8a214ffb3b5ab48f00de",
+      "bytes": 17189
+    },
+    "256/detailed/show_tracker_expert-earned.png": {
+      "sha256": "ab861a8c80f9b52c9d8350141f58dc0c2fb671cee18914fd94ac541e681d25a4",
+      "bytes": 39159
+    },
+    "512/detailed/show_tracker_expert-earned.png": {
+      "sha256": "c675c7747cd448cf8eaff33ab99819b5c0ef3c870db065a918d3f31c972b7180",
+      "bytes": 84324
+    },
+    "64/compact/show_tracker_expert-locked.png": {
+      "sha256": "32777294eceae72455214cb8adaa695a7b1cf728888ee4dcc1668c1891ac3ac6",
+      "bytes": 4248
+    },
+    "128/compact/show_tracker_expert-locked.png": {
+      "sha256": "72ddf808ec8645f31c9bd4406a63a40388ad26dd6555e987374eb1bfd43e9f9e",
+      "bytes": 10213
+    },
+    "256/compact/show_tracker_expert-locked.png": {
+      "sha256": "03c9e773c32265a9e768d720e9df01f8da12eade121eceb3f188d8d0086719d0",
+      "bytes": 22635
+    },
+    "128/detailed/show_tracker_expert-locked.png": {
+      "sha256": "f39dd46df2722ceb1c343ed8cdf46f845a5921cca2b9490aa11cf00451c01114",
+      "bytes": 10226
+    },
+    "256/detailed/show_tracker_expert-locked.png": {
+      "sha256": "ac5c6052243f402ee6fe11af6e5b522a5e27397d4779afd90e0405369ab5d4de",
+      "bytes": 23257
+    },
+    "512/detailed/show_tracker_expert-locked.png": {
+      "sha256": "e7169180b3d4d04a9e558453ad4f0390eedc559d620973629a705d10a5eca82e",
+      "bytes": 52406
     },
     "64/compact/the_crew-earned.png": {
       "sha256": "1a35570b4927ee1278b89ad87f5ebdea99b49c83a61792b005811ab96322b346",

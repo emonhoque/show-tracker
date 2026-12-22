@@ -211,6 +211,8 @@ const ACTIVE: Row[] = [
     category: 'community', scope: 'lifetime', tier: tier('co_attendance', 1, 5), progress: 'count' },
   { key: 'inseparable', name: 'Inseparable', description: 'Ten shows with the same member.', requirement: 'Attend 10 shows with the same member.',
     category: 'community', scope: 'lifetime', tier: tier('co_attendance', 2, 10), progress: 'count' },
+  { key: 'show_tracker_expert', name: 'Show Tracker Expert', description: 'Every guide in Explore Show Tracker, opened.', requirement: 'Open every published guide in Explore Show Tracker.',
+    category: 'exploration', scope: 'lifetime', progress: 'none' },
   { key: 'the_crew', name: 'The Crew', description: 'Shows shared with five different members.', requirement: 'Attend shows with 5 different members.',
     category: 'community', scope: 'lifetime', progress: 'count' },
   { key: 'solo_adventurer', name: 'Flying Solo', description: 'No other member was going.', requirement: 'Attend a show no other member marked Going.',

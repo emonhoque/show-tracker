@@ -72,12 +72,12 @@ const view = (id, awards = [], f = figures()) => present.conceptViews(present.to
 const SINGLE_EVENT = [
   'then_and_now', 'moved_up', 'festival_debut', 'festival_finisher', 'on_the_road', 'back_to_back_v2',
   'night_owl', 'early_bird_v2', 'doubleheader', 'new_years_eve', 'solo_adventurer', 'squad_goals',
-  'merch_limited', 'merch_custom',
+  'merch_limited', 'merch_custom', 'show_tracker_expert',
 ]
 /** The streaks that count something: months, nights or shows in a row. */
 const STREAKS = ['monthly_streak_3', 'marathon', 'three_in_a_week_v2']
 
-test('45 achievements measure their own progress (the 42 counts and the 3 streaks) and the other 14 are earned or not', () => {
+test('45 achievements measure their own progress (the 42 counts and the 3 streaks) and the other 15 are earned or not', () => {
   const measured = ACTIVE_DEFINITIONS.filter((d) => d.progress !== 'none').map((d) => d.key)
   assert.equal(measured.length, 45)
   assert.ok(STREAKS.every((key) => measured.includes(key)))
