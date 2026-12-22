@@ -46,7 +46,11 @@ export async function GET(_request: NextRequest, { params }: Ctx) {
       return NextResponse.json({ error: 'Could not load shows in this group' }, { status: 500 })
     }
     const shows = await shapeShows(supabase, rows as unknown as Parameters<typeof shapeShows>[1], user.id)
-    return NextResponse.json({ series, shows }, { headers: PRIVATE })
+    // A festival's own color (FT-0174). Decoration: a failed read leaves the page plain instead of failing it.
+    const branding = series.type === 'festival'
+      ? (await supabase.from('festival_branding').select('accent').eq('series_id', id.data).maybeSingle()).data ?? null
+      : null
+    return NextResponse.json({ series, shows, branding }, { headers: PRIVATE })
   } catch (error) {
     console.error('API error:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })

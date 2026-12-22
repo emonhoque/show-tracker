@@ -4,7 +4,7 @@ import { festivalTicketLine } from '@/lib/companion/festival-ticket-line'
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { CalendarClock, CalendarX, ChevronRight, Pencil, Plus } from 'lucide-react'
+import { CalendarClock, CalendarX, ChevronRight, Palette, Pencil, Plus } from 'lucide-react'
 import { DetailBackLink } from '@/components/DetailBackLink'
 import { PWAFeatures } from '@/components/PWAFeatures'
 import { ProfileLoadError } from '@/components/ProfileLoadError'
@@ -29,7 +29,8 @@ import { ReadinessChecklist } from '@/components/companion/ReadinessChecklist'
 import { AlsoOn } from '@/components/companion/AlsoOn'
 import { ScheduleEditorDialog } from '@/components/companion/ScheduleEditorDialog'
 import { FestivalSchedule } from '@/components/companion/FestivalSchedule'
-import { FestivalInfo } from '@/components/companion/FestivalInfo'
+import { FestivalColorDialog } from '@/components/companion/FestivalColorDialog'
+import { FestivalAnnouncements, FestivalGuide, FestivalInfoDialog, FestivalSavedNote, hasFestivalGuide } from '@/components/companion/FestivalInfo'
 import { TicketStrip } from '@/components/companion/TicketStrip'
 import { useCompanionAccent } from '@/components/companion/useCompanionAccent'
 import { useNow } from '@/components/companion/useCompanionNav'
@@ -92,7 +93,7 @@ export function FestivalMode({ seriesId, saved, initialDay = null }: {
   const [chosenDay, setChosenDay] = useState<string | null>(initialDay)
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set())
   // The day an editor was opened for, fixed while it is open.
-  const [editing, setEditing] = useState<{ kind: 'schedule'; day: FestivalDay; lineup: LineupEntry[] } | { kind: 'details'; day: FestivalDay } | null>(null)
+  const [editing, setEditing] = useState<{ kind: 'schedule'; day: FestivalDay; lineup: LineupEntry[] } | { kind: 'details'; day: FestivalDay } | { kind: 'info' } | { kind: 'color' } | null>(null)
   const [openingEditor, setOpeningEditor] = useState(false)
   // What the live board follows: every stage, one stage or the member's own plan (V2.1.3). Chosen per visit, never stored.
   const [scope, setScope] = useState<string>('all')
@@ -134,7 +135,7 @@ export function FestivalMode({ seriesId, saved, initialDay = null }: {
   const currentDay = data?.days[dayIndex]
   // Picking another day eases the day's area in (opacity only; nothing is remounted).
   const dayArea = useArriveOnChange<HTMLDivElement>(currentDay?.show.id ?? null)
-  // The festival's own accent, when an administrator set one, replaces the poster's; it applies on this page only.
+  // The festival's own color, when an administrator chose one, replaces the poster's and colors more of the page (data-branded).
   const accent = useCompanionAccent(currentDay?.show.poster_url ?? data?.festival.artwork_url, currentDay?.show.id ?? null, data?.branding?.accent ?? null)
 
   const patch = (change: (current: FestivalCompanion) => FestivalCompanion) =>
@@ -331,10 +332,15 @@ export function FestivalMode({ seriesId, saved, initialDay = null }: {
         onChanged={(update) => patch((current) => ({ ...current, checklist: update(current.checklist) }))} />
     )
     const stale = offline ? festivalStaleness(offline.savedAt, isWindowOpen(data.window ?? day.window, now), now) : null
-    const infoSection = (
-      <FestivalInfo festivalId={data.festival.id} info={data.info ?? []} branding={data.branding ?? null} admin={isAdmin && !readOnly}
-        savedAt={offline ? offline.savedAt : null} stale={stale === 'stale'} onChanged={reload} />
-    )
+    const info = data.info ?? []
+    const manages = isAdmin && !readOnly
+    const editInfo = manages ? (
+      <Button type="button" variant="outline" size="sm" onClick={() => setEditing({ kind: 'info' })}><Pencil aria-hidden="true" />Edit<span className="sr-only"> festival information</span></Button>
+    ) : null
+    // The age of a saved copy is said once, on the first of the two sections shown.
+    const savedNote = offline && info.length > 0 ? <FestivalSavedNote savedAt={offline.savedAt} stale={stale === 'stale'} /> : null
+    const news = <>{savedNote}<FestivalAnnouncements info={info} now={now} action={editInfo} /></>
+    const showsGuide = hasFestivalGuide(info) || manages
     const detailsBody = (
       <>
         {lines.length > 0 && <ul className="companion-know">{lines.map((line, index) => <li key={`${index}-${line}`}>{line}</li>)}</ul>}
@@ -355,9 +361,12 @@ export function FestivalMode({ seriesId, saved, initialDay = null }: {
           arrive={going && windowOpen && !live ? <ArrivalCall onCheckIn={arrival.checkIn} busy={arrival.busy} /> : undefined}
           arrived={live ? <ArrivalToggle onUndo={arrival.undo} busy={arrival.busy} /> : undefined}
           links={readOnly ? null : (
-            <Button asChild variant="outline" size="sm">
-              <Link href={seriesPath(data.festival)}>Festival details<ChevronRight aria-hidden="true" /></Link>
-            </Button>
+            <>
+              <Button asChild variant="outline" size="sm">
+                <Link href={seriesPath(data.festival)}>Festival details<ChevronRight aria-hidden="true" /></Link>
+              </Button>
+              {manages && <Button type="button" variant="outline" size="sm" onClick={() => setEditing({ kind: 'color' })}><Palette aria-hidden="true" />Color<span className="sr-only"> of this festival</span></Button>}
+            </>
           )}
           days={data.days.length > 1 ? (
             <SegmentedControl label="Festival day" className={`companion-days${data.days.length >= 5 ? ' companion-days-many' : data.days.length >= 3 ? ' companion-days-three' : ''}`} value={show.id}
@@ -375,16 +384,24 @@ export function FestivalMode({ seriesId, saved, initialDay = null }: {
           <div ref={dayArea} className="companion-live-stack" data-layout="festival">
             {arrival.note && <p className="companion-arrive-note" role="status">{arrival.note}</p>}
             <LiveBoard state={board} empty={<>{noTimes}{editTimes}</>} scope={performanceCount > 0 ? scopeControl : null} notice={notice} />
+            {news}
             {schedule}
             {people}
-            {infoSection}
             <div className="companion-secondary">
+              {showsGuide && (
+                <Disclosure as="h2" title="Festival information" className="companion-disclosure">
+                  <FestivalGuide info={info} />
+                  {editInfo && <div className="mt-3">{editInfo}</div>}
+                </Disclosure>
+              )}
               <Disclosure as="h2" title="Festival checklist" className="companion-disclosure">{checklistBody}</Disclosure>
               <Disclosure as="h2" title="Know before you go" className="companion-disclosure">{detailsBody}</Disclosure>
               <Disclosure as="h2" title="Getting there" className="companion-disclosure">{whereBody}</Disclosure>
             </div>
           </div>
         ) : (
+          <>
+          {news}
           <div ref={dayArea} className="companion-layout" data-layout="festival">
             {schedule}
             {people}
@@ -403,10 +420,26 @@ export function FestivalMode({ seriesId, saved, initialDay = null }: {
               </div>
               {detailsBody}
             </section>
-            {infoSection}
+            {showsGuide && (
+              <section className="show-detail-section companion-area-info" aria-labelledby="festival-info-title">
+                <div className="show-detail-section-head">
+                  <h2 id="festival-info-title" className="text-base font-bold">Festival information</h2>
+                  {editInfo}
+                </div>
+                <FestivalGuide info={info} />
+              </section>
+            )}
           </div>
+          </>
         )}
 
+        {manages && editing?.kind === 'info' && (
+          <FestivalInfoDialog festivalId={data.festival.id} info={info} onClose={() => setEditing(null)} onChanged={reload} />
+        )}
+        {manages && editing?.kind === 'color' && (
+          <FestivalColorDialog festivalId={data.festival.id} name={data.festival.name} accent={data.branding?.accent ?? null}
+            poster={show.poster_url ?? data.festival.artwork_url} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); reload() }} />
+        )}
         {!readOnly && editing?.kind === 'schedule' && (
           <ScheduleEditorDialog open onOpenChange={(open) => { if (!open) setEditing(null) }}
             showId={editing.day.show.id} showTitle={editing.day.show.title} showStart={editing.day.show.date_time} lineup={editing.lineup} items={editing.day.schedule} festival onSaved={reload} />
@@ -420,7 +453,7 @@ export function FestivalMode({ seriesId, saved, initialDay = null }: {
   }
 
   return (
-    <main id="main-content" tabIndex={-1} className="show-page companion-page" style={accent}>
+    <main id="main-content" tabIndex={-1} className="show-page companion-page" style={accent} data-branded={data?.branding?.accent ? '' : undefined}>
       <DetailBackLink />
       <div className="companion-body">{content}</div>
       {!readOnly && <PWAFeatures onRefresh={reload} />}

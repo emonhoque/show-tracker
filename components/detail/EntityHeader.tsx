@@ -111,6 +111,7 @@ export function EntityHeader({
   figures,
   accentSrc,
   accentSeed,
+  brand,
   headingLevel = 1,
   variant,
 }: {
@@ -124,15 +125,17 @@ export function EntityHeader({
   accentSrc?: string | null
   /** The entity's id: the fixed colourway of a page whose artwork has no colour or no artwork. */
   accentSeed?: string | null
+  /** A festival's own color (#rrggbb): it takes the place of the artwork's, and the masthead becomes a tinted card. */
+  brand?: string | null
   /** 2 where the page already has its own h1 (the Profile pages: the shell's visually hidden title). */
   headingLevel?: 1 | 2
   /** Which page this is (V2.1.6): each keeps the shared masthead but is composed for what it is about. */
   variant?: 'artist' | 'venue' | 'member' | 'tour' | 'mine'
 }) {
-  const accent = useCompanionAccent(accentSrc, accentSeed ?? null)
+  const accent = useCompanionAccent(accentSrc, accentSeed ?? null, brand)
   const Heading = headingLevel === 2 ? 'h2' : 'h1'
   return (
-    <header className="detail-header" style={accent} data-variant={variant} data-figures={figures ? '' : undefined}>
+    <header className="detail-header" style={accent} data-variant={variant} data-branded={brand ? '' : undefined} data-figures={figures ? '' : undefined}>
       {art}
       <div className="detail-identity">
         <Heading className="detail-title">{title}</Heading>

@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { Layers, ListPlus, Pencil, Plus, Route, Share2, Tent, Trash2 } from 'lucide-react'
+import { Layers, ListPlus, Palette, Pencil, Plus, Route, Share2, Tent, Trash2 } from 'lucide-react'
 import { DetailBackLink } from '@/components/DetailBackLink'
 import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
 import { PageMemoryContext } from '@/lib/page-memory'
@@ -31,6 +31,8 @@ import { ShowLineup } from '@/components/ShowLineup'
 import { useShowManagement } from '@/components/ShowManagement'
 import { hasShowStarted } from '@/lib/attendance'
 import { CompanionEntry } from '@/components/companion/CompanionEntry'
+import { FestivalColorDialog } from '@/components/companion/FestivalColorDialog'
+import { useCompanionAccent } from '@/components/companion/useCompanionAccent'
 import { festivalCompanionPath, hasCompanionOpened, offersCompanionLink } from '@/lib/companion/navigation'
 import { useIsClient } from '@/lib/hooks/browser-state'
 import { useAdminStatus } from '@/lib/hooks/use-admin-status'
@@ -46,7 +48,7 @@ import type { RSVPSummary, SeriesRef, Show, ShowArtist } from '@/lib/types'
 type LoadedShow = Show & { rsvps: RSVPSummary }
 type State =
   | { phase: 'loading' }
-  | { phase: 'ready'; series: SeriesRef; shows: LoadedShow[] }
+  | { phase: 'ready'; series: SeriesRef; shows: LoadedShow[]; accent: string | null }
   | { phase: 'missing' }
   | { phase: 'error' }
 
@@ -140,6 +142,7 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
   const [attempt, setAttempt] = useState(0)
   const [editingSeries, setEditingSeries] = useState(false)
   const [addingExisting, setAddingExisting] = useState(false)
+  const [choosingColor, setChoosingColor] = useState(false)
   const [addDate, setAddDate] = useState<{ key: number; startFrom: Show | null } | null>(null)
   const [addDateKey, setAddDateKey] = useState(1)
   const [removing, setRemoving] = useState<Show | null>(null)
@@ -157,8 +160,8 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
       if (response.status === 401) { router.push('/auth/login'); return }
       if (response.status === 404) { setState({ phase: 'missing' }); return }
       if (!response.ok) throw new Error('Could not load the group')
-      const body = await response.json() as { series: SeriesRef; shows: LoadedShow[] }
-      if (!signal?.aborted) setState({ phase: 'ready', series: body.series, shows: body.shows })
+      const body = await response.json() as { series: SeriesRef; shows: LoadedShow[]; branding?: { accent: string | null } | null }
+      if (!signal?.aborted) setState({ phase: 'ready', series: body.series, shows: body.shows, accent: body.branding?.accent ?? null })
     } catch (error) {
       if (signal?.aborted) return
       console.error('Error loading series:', error)
@@ -173,6 +176,9 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
   }, [load, attempt])
 
   const reload = () => setAttempt(count => count + 1)
+  // A festival's own color (FT-0174) runs through its page; every other group keeps the plain page.
+  const brand = state.phase === 'ready' ? state.accent : null
+  const brandAccent = useCompanionAccent(null, null, brand)
   const management = useShowManagement({ onChanged: reload, isAdmin: profile?.is_admin ?? false })
 
   const patchShow = (showId: string, change: (show: LoadedShow) => LoadedShow) =>
@@ -236,7 +242,7 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
       </>
     )
   } else {
-    const { series, shows } = state
+    const { series, shows, accent } = state
     const orderedShows = [...shows].sort((a, b) => Date.parse(a.date_time) - Date.parse(b.date_time) || a.id.localeCompare(b.id))
     const summary = summarizeSeries(orderedShows)
     const tickets = seriesTicketFigure(series.type, summary)
@@ -277,6 +283,7 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
           variant="tour"
           art={<EntityArt src={seriesArtwork(series, orderedShows)} name={series.name} shape="poster" />}
           title={series.name}
+          brand={accent}
           meta={(
             <>
               <span className="detail-kind"><TypeIcon aria-hidden="true" />{typeLabel}</span>
@@ -296,6 +303,7 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
                 { label: 'Share group', icon: <Share2 aria-hidden="true" />, onSelect: () => void share({ title: series.name, path: seriesPath(series) }) },
                 { label: 'Add existing shows', icon: <ListPlus aria-hidden="true" />, onSelect: () => setAddingExisting(true) },
                 { label: 'Edit group', icon: <Pencil aria-hidden="true" />, onSelect: () => setEditingSeries(true) },
+                profile?.is_admin && series.type === 'festival' && { label: 'Festival color', icon: <Palette aria-hidden="true" />, onSelect: () => setChoosingColor(true) },
                 profile?.is_admin && {
                   label: 'Delete group',
                   icon: <Trash2 aria-hidden="true" />,
@@ -373,6 +381,10 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
     dialogs = (
       <>
         <SeriesDialog open={editingSeries} onOpenChange={setEditingSeries} series={series} onSaved={reload} />
+        {choosingColor && (
+          <FestivalColorDialog festivalId={series.id} name={series.name} accent={accent} poster={seriesArtwork(series, orderedShows)}
+            onClose={() => setChoosingColor(false)} onSaved={() => { setChoosingColor(false); reload() }} />
+        )}
         <SeriesAddShowsDialog open={addingExisting} onOpenChange={setAddingExisting}
           seriesId={series.id} seriesName={series.name} onAdded={reload} />
         {addDate && (
@@ -397,7 +409,7 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
   }
 
   return (
-    <main id="main-content" tabIndex={-1} className="show-page">
+    <main id="main-content" tabIndex={-1} className="show-page" style={brandAccent} data-branded={brand ? '' : undefined}>
       <DetailBackLink />
       <PageMemoryContext value={memory}>
         <div className="show-detail detail-flow">{content}</div>
