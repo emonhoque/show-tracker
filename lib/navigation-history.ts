@@ -5,7 +5,7 @@
 // Back instead of always going to Shows; and tells a list page whether the member came back to it with Back, so it can
 // put back what they were looking at. Everything stays in this tab's sessionStorage and holds paths only.
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { usePathname } from 'next/navigation'
 import type { PageMemory } from '@/lib/page-memory'
 
@@ -107,6 +107,12 @@ export function useReturnOrigin(): string | null {
   return useSyncExternalStore(subscribe, () => readOrigins()[here()] ?? null, () => null)
 }
 
+/** The member's own pages under /profile, the longer address first. */
+const PROFILE_PAGES = [
+  ['/profile/goals/bucket-list', 'Bucket list'], ['/profile/goals', 'Goals'], ['/profile/passport', 'Passport'], ['/profile/badges', 'Badges'],
+  ['/profile/recap', 'Recap'], ['/profile/merch', 'Merch'], ['/profile/settings', 'Settings'],
+] as const
+
 /** The name of the page a return goes to: the destination itself, so the control says where it leads. */
 export function originLabel(path: string): string {
   const pathname = currentAppPath(path.split(/[?#]/)[0])
@@ -114,8 +120,10 @@ export function originLabel(path: string): string {
   if (pathname === '/shows') return 'Shows'
   if (pathname.startsWith('/shows/')) return 'Show'
   if (pathname === '/profile') return 'My Shows'
+  const section = PROFILE_PAGES.find(([path]) => pathname === path || pathname.startsWith(`${path}/`))
+  if (section) return section[1]
   if (pathname.startsWith('/profile/')) return 'Profile'
-  if (pathname.startsWith('/member/')) return 'Profile'
+  if (pathname.startsWith('/member/')) return 'Community profile'
   if (pathname.startsWith('/artists/')) return 'Artist'
   if (pathname.startsWith('/venues/')) return 'Venue'
   if (pathname.startsWith('/series/')) return 'Event'
@@ -176,10 +184,11 @@ export function restoreScroll(top: number) {
 
 /**
  * Saves `snapshot(scrollY)` when the page is left: unmounted by an in-app navigation, or hidden by a reload or an app
- * switch. The scroll position is the last one the member scrolled to, read before the next page resets it.
+ * switch. The scroll position is the last one the member scrolled to, read before the next page resets it: a layout effect, because
+ * its cleanup runs before the new page scrolls to its top, while an effect's may run after that scroll was already reported.
  */
 export function useSaveOnLeave(key: string, snapshot: (scrollY: number) => unknown, enabled = true) {
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!enabled) return
     let scrollY = window.scrollY
     const onScroll = () => { scrollY = window.scrollY }

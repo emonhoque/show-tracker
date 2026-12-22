@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict'
 import { registerHooks } from 'node:module'
 import test from 'node:test'
-import { act, createElement } from 'react'
+import { act, createElement, useLayoutEffect } from 'react'
 import { stubResolution, transpileTsx } from '../helpers/app/tsx-loader.mjs'
 import { installDom } from '../helpers/ui/jsdom-env.mjs'
 import '../helpers/app/load-app-typescript.mjs'
@@ -69,7 +69,7 @@ test('return navigation: Back goes to the in-app origin and names it; outside th
   // From a member profile, and from one show to another show.
   await push('/member/fixture-member', false)
   await push('/shows/other-show', true)
-  assert.equal(link().textContent, 'Profile')
+  assert.equal(link().textContent, 'Community profile')
   await push('/artists/fixture-artist', true)
   assert.equal(link().textContent, 'Show')
 
@@ -94,12 +94,12 @@ test('return navigation: Back goes to the in-app origin and names it; outside th
   await pop('/shows/legacy-a', true)
   assert.deepEqual([link().textContent, link().getAttribute('href')], ['My Shows', '/profile?tab=past'])
   await pop('/shows/legacy-b', true)
-  assert.deepEqual([link().textContent, link().getAttribute('href')], ['Profile', '/member/legacy-friend'])
+  assert.deepEqual([link().textContent, link().getAttribute('href')], ['Community profile', '/member/legacy-friend'])
   await pop('/member/legacy-friend', true)
   assert.deepEqual([link().textContent, link().getAttribute('href')], ['Show', '/shows/legacy-a'], 'a page saved under its old address keeps its origin')
 
-  assert.deepEqual(['/', '/shows', '/shows/x', '/profile', '/profile/recap', '/member/x', '/venues/x', '/series/x', '/music', '/somewhere', '/my-profile', '/my-profile/recap', '/members/x'].map(originLabel),
-    ['Home', 'Shows', 'Show', 'My Shows', 'Profile', 'Profile', 'Venue', 'Event', 'Music', 'Back', 'My Shows', 'Profile', 'Profile'])
+  assert.deepEqual(['/', '/shows', '/shows/x', '/profile', '/profile/recap', '/profile/goals', '/profile/goals/bucket-list', '/profile/invitations/admin', '/member/x', '/venues/x', '/series/x', '/music', '/somewhere', '/my-profile', '/my-profile/recap', '/members/x'].map(originLabel),
+    ['Home', 'Shows', 'Show', 'My Shows', 'Recap', 'Goals', 'Bucket list', 'Profile', 'Community profile', 'Venue', 'Event', 'Music', 'Back', 'My Shows', 'Recap', 'Community profile'])
 })
 
 test('return navigation: a re-created page gets back what it remembered and scrolls once its content is there', async (t) => {
@@ -167,4 +167,24 @@ test('return navigation: a re-created page gets back what it remembered and scro
   height = 9000
   await wait()
   assert.deepEqual(scrolls, [500])
+})
+
+test('return navigation: the position saved on leaving is the member\'s own, not the top the next page scrolls to', async (t) => {
+  const { dom, window, restore } = installDom({ url: 'http://localhost/' })
+  Object.defineProperty(globalThis, 'sessionStorage', { value: window.sessionStorage, configurable: true })
+  let top = 0
+  Object.defineProperty(window, 'scrollY', { get: () => top, configurable: true })
+  const scrollTo = (value) => { top = value; window.dispatchEvent(new window.Event('scroll')) }
+  const { listState, useSaveOnLeave } = await import(new URL('lib/navigation-history.ts', root).href)
+  const { createRoot } = await import('react-dom/client')
+  const reactRoot = createRoot(dom.window.document.getElementById('root'))
+  t.after(async () => { await act(() => reactRoot.unmount()); restore() })
+  const snapshot = (scrollY) => ({ scrollY })
+  const List = () => { useSaveOnLeave('list:fixture', snapshot); return null }
+  // The router scrolls the new page to its top while it commits, and the browser may report that before effects are cleaned up.
+  const Next = () => { useLayoutEffect(() => scrollTo(0), []); return null }
+  await act(() => reactRoot.render(createElement(List)))
+  scrollTo(640)
+  await act(() => reactRoot.render(createElement(Next)))
+  assert.deepEqual(listState.take('list:fixture', true), { scrollY: 640 })
 })
