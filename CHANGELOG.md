@@ -15,9 +15,9 @@ A feature release. It adds fifteen database migrations (MIG-091 to MIG-105); no 
 - **Historical onboarding** — An optional history entry in the Home checklist.
 - **Festival Mode** — Stage-change reminders at your own lead, festival information (maps, transport, facilities, policies, announcements), a festival color that its pages wear, and a staleness line on the saved copy.
 - **Groups** — Share group, and a gentler, longer confetti.
-- **Artists** — A private bucket list beside Goals in Profile, with artists still to see first and optional alerts (off by default); one Streaming profiles section in Edit Artist.
+- **Artists** — A private bucket list with its own place in Profile, with artists still to see first and optional alerts (off by default); one Streaming profiles section in Edit Artist.
 - **Goals** — Private personal goals with one claimable celebration. A goal for one artist searches Show Tracker first, then Spotify; an artist found on Spotify is added only when the goal is saved, and is not tracked.
-- **Concert Passport** — A booklet with its own Profile tab. Every venue you attended has a stamp, drawn from its name, city and first date, and each city has its pages. A plain list is one tap away. Administrators can set a venue's region and country.
+- **Concert Passport** — A booklet with its own place in Profile. Every venue you attended has a stamp, drawn from its name, city and first date, and each city has its pages. A plain list is one tap away. Administrators can set a venue's region and country.
 - **Around the World** — A new achievement track for shows in 2, 3, 4 and 5 different countries, from Border Crossing to Mr. Worldwide. Past shows count, and the total always matches the Passport.
 - **Recap and Badges** — A More actions menu, year-over-year lines, annual merchandise counts, a Year earned view, and Festival Lineup order by stored artist popularity. Badges, Recap, Goals and the Passport share one city identity.
 - **Explore Show Tracker** — Twenty-two guides with captures and demonstrations, an Expert badge, and an administrator page with suppressed aggregate counts. It is off by default: an administrator turns it on, and off again, in Administration. Off hides it and refuses its pages and new progress on the server; recorded progress and badges are kept.
@@ -25,6 +25,8 @@ A feature release. It adds fifteen database migrations (MIG-091 to MIG-105); no 
 - **Motion** — Shared timing and easing with one reduced-motion rule.
 
 ### Changed
+- **Profile** — On phones, Profile opens on your name, your lifetime figures and a list of your sections (Passport, Badges, Goals, Bucket list, Recap, Merch), each with a picture and one current fact, above My Shows. Every section has a way back that returns to the same place in the list. Wider screens keep the tabs, with Bucket list among them. Settings is no longer a tab: it opens from the account menu, or the gear beside your name.
+- **My Shows** — Every upcoming show is listed whichever year is selected; the year chooses the past shows and the spending.
 - **Administration** — The pages follow the Settings design language. Shows, Artists, Releases, Venues and Groups share one compact layout: views and actions beside the heading, search, sort and Filters in one toolbar, and more of the list on screen. Possible duplicates in Venue Management is one view instead of a view and a filter.
 - **Artist Management** — A tab for all streaming platforms and one each for Spotify, Apple Music and SoundCloud, opening on the artists still without that link. Linked platforms are logos, and one Streaming profiles dialog links, changes and removes all three.
 - **Venue Management** — A Missing details view with quick filters for location, street address, time zone and artwork.
@@ -35,6 +37,7 @@ A feature release. It adds fifteen database migrations (MIG-091 to MIG-105); no 
 - **Account consolidation and member removal** — Both carry or count the new member data (goals, bucket list, Explore progress).
 
 ### Fixed
+- **Going back** — A list keeps its place reliably: the position was sometimes saved after the next page had already scrolled to its top.
 - **Past shows** — Marking shows no longer skips later pages, and more than 100 can be marked at once.
 - **Recap story** — The last slide scrolls instead of clipping on phones.
 - **Posters** — A click or tap outside an enlarged poster closes it again.
