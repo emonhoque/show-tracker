@@ -48,3 +48,14 @@ test('a disclosure animates its body only when opened or closed by its header, a
   assert.match(helper, /if \(prefersReducedMotion\(\) \|\| typeof element\.animate !== 'function'\) return false/)
   assert.match(helper, /duration: MOTION\.base/)
 })
+
+test('a loaded list eases in whole, by opacity only, and the class is on the lists that load after a skeleton', () => {
+  const css = read('app/globals.css')
+  assert.match(css, /@keyframes motion-arrive \{ from \{ opacity: 0\.55; \} \}/)
+  assert.match(css, /\.motion-arrive \{ animation: motion-arrive var\(--motion-fast\) var\(--ease-standard\); \}/)
+  for (const file of ['components/bucket-list/BucketList.tsx', 'components/goals/GoalsSection.tsx', 'components/shows/HistoryBuilder.tsx', 'components/notifications/NotificationCenter.tsx']) {
+    assert.match(read(file), /motion-arrive/, file)
+  }
+  // Never staggered: no per-row delay is written anywhere in the new motion code.
+  assert.ok(!/animation-delay|stagger/i.test(read('lib/motion.ts') + css.slice(css.indexOf('Motion tokens'), css.indexOf('Member name linking'))))
+})

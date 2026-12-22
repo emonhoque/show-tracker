@@ -274,7 +274,7 @@ export function NotificationCenter() {
           </div>
         )}
         {filter === 'dismissed' && <p className="notification-lead">Dismissed notifications are kept for 90 days, then removed.</p>}
-        <div className="notification-timeline">
+        <div className="notification-timeline motion-arrive">
           {groupByDay(items, now).map((group) => (
             <section key={group.key} aria-labelledby={`notification-day-${group.key}`} className="notification-group">
               <h2 id={`notification-day-${group.key}`} className="notification-day">{group.label}</h2>

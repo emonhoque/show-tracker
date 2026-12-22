@@ -131,8 +131,8 @@ export function BucketList() {
       {state.phase === 'ready' && state.entries.length === 0 && (
         <EmptyState icon={ListChecks} title="Nothing on your list yet" description="Search for an artist above, or use “Add to bucket list” on an artist’s page." />
       )}
-      {open.length > 0 && <ul className="bucket-entries" aria-label="Still to see">{open.map(row)}</ul>}
-      {done.length > 0 && (<><h2 className="bucket-heading">Seen</h2><ul className="bucket-entries">{done.map(row)}</ul></>)}
+      {open.length > 0 && <ul className="bucket-entries motion-arrive" aria-label="Still to see">{open.map(row)}</ul>}
+      {done.length > 0 && (<><h2 className="bucket-heading">Seen</h2><ul className="bucket-entries motion-arrive">{done.map(row)}</ul></>)}
     </main>
   )
 }

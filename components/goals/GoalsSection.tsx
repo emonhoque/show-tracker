@@ -94,7 +94,7 @@ export function GoalsSection() {
         </div>
       )}
       {sorted.length > 0 && (
-        <ul className="goal-list">
+        <ul className="goal-list motion-arrive">
           {sorted.map((goal) => (
             <li key={goal.id} className="goal-row" data-reached={goal.reached ? '' : undefined} ref={(node) => { if (node) rows.current.set(goal.id, node); else rows.current.delete(goal.id) }}>
               <div className="goal-main">

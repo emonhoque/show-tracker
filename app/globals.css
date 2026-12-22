@@ -409,6 +409,12 @@ html[data-appearance="dark"] .scrollbar-thin::-webkit-scrollbar-thumb:hover {
   }
 }
 
+/* WS-M: a list that has just finished loading eases in from slightly faint to full over the fast token. It is opacity only (no
+   movement, no layout shift), the whole list at once (never one row after another), and the content is on screen from the first
+   frame, so nothing waits for it. Reduced motion makes it instant through the tokens. */
+@keyframes motion-arrive { from { opacity: 0.55; } }
+.motion-arrive { animation: motion-arrive var(--motion-fast) var(--ease-standard); }
+
 /* WS-M: on a phone a dialog rises a little from below as it fades, instead of growing from its middle (the native sheet feel);
    from the sm breakpoint up it keeps the fade and slight growth. Reduced motion removes the animation above. */
 @media (max-width: 639.98px) {

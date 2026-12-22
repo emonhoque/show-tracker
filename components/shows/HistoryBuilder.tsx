@@ -162,7 +162,7 @@ export function HistoryBuilder() {
           <div className="history-tools">
             <Button type="button" variant="ghost" onClick={selectShown}>{everyShownSelected ? 'Clear ticks' : `Tick the first ${Math.min(shows.length, MAX_HISTORY_BATCH)} shown`}</Button>
           </div>
-          <ul className="history-list">
+          <ul className="history-list motion-arrive">
             {shows.map((show) => {
               const lineup = lineupOf(show)
               return (
