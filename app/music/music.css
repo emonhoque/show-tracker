@@ -6,7 +6,7 @@
 
 .music-toolbar {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px;
   padding: 0 0 6px;
@@ -30,7 +30,7 @@
   color: var(--muted-foreground);
   font-size: 0.8125rem;
   text-align: end;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
 }
 
 .music-icon-action {
