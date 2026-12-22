@@ -2,7 +2,7 @@
 // Rendered with the shared jsdom harness (tests/helpers/ui/route-harness.mjs): real pages, stubbed fetch, no network.
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { act } from 'react'
+import { act, createElement } from 'react'
 import { root, json, mount, failure, page, alertText, adminPage, memberProfile, adminProfile, type } from '../helpers/ui/route-harness.mjs'
 
 const settingsPage = async () => { if (window.location.pathname === '/') window.history.replaceState(null, '', '/profile/settings'); return page('components/settings/SettingsWorkspace.tsx')() }
@@ -82,6 +82,83 @@ test('Settings: Privacy keeps the member\'s name out of shared shows when they c
   })
 })
 
+const titleBar = (view) => ({
+  title: view.container.querySelector('h1 .profile-title-narrow')?.textContent ?? view.container.querySelector('h1').textContent,
+  back: [...view.container.querySelectorAll('a.profile-back')].map((link) => [link.getAttribute('aria-label'), link.getAttribute('href')]),
+})
+
+test('Settings: on a phone one title bar names each page and leads to the page it belongs to', async (t) => {
+  const { administrationSections, settingsHref, settingsSections } = await import(new URL('lib/settings-sections.ts', root).href)
+  await mount(t, settingsPage, settingsRoutes(adminProfile), async (view) => {
+    assert.deepEqual(titleBar(view), { title: 'Settings', back: [['Back to Profile', '/profile']] })
+    for (const [sections, back] of [[settingsSections, ['Back to Settings', '/profile/settings']], [administrationSections, ['Back to Administration', '/profile/settings/admin']]]) {
+      for (const { id, label } of sections) {
+        await act(async () => { view.window.history.pushState(null, '', settingsHref(id)) })
+        await view.settle()
+        assert.deepEqual(titleBar(view), { title: label, back: [back] })
+        assert.equal(view.container.querySelectorAll('h1').length, 1)
+        assert.equal(view.window.document.activeElement, view.container.querySelector('h1'), 'focus is on the heading that is shown')
+      }
+    }
+    assert.doesNotMatch(view.text(), /All settings/)
+  })
+})
+
+test('Settings: Back is the browser\'s own only where the parent is the entry before it, and never answers the unsaved question', async (t) => {
+  const { BackToParent } = await import(new URL('components/profile/BackToParent.tsx', root).href)
+  const { useRouter } = await import('next/navigation')
+  let prevent = false
+  const opened = (path, origin, props) => async () => {
+    window.history.replaceState(null, '', path)
+    window.sessionStorage.setItem('show-tracker-return-origins', JSON.stringify(origin ? { [path]: origin } : {}))
+    window.addEventListener('click', (event) => { if (prevent) event.preventDefault() }, true)
+    return { default: function Opened() {
+      useRouter().back = () => { backs += 1 }
+      return createElement(BackToParent, props)
+    } }
+  }
+  let backs = 0
+  const press = async (view) => {
+    const event = new view.window.MouseEvent('click', { bubbles: true, cancelable: true, button: 0 })
+    await act(async () => { view.container.querySelector('a').dispatchEvent(event) })
+    const count = backs
+    backs = 0
+    return count
+  }
+  const settings = { href: '/profile/settings', label: 'Settings' }
+  await mount(t, opened('/profile/settings/privacy', '/profile/settings', settings), {}, async (view) => {
+    assert.equal(await press(view), 1, 'opened from Settings')
+    prevent = true
+    assert.equal(await press(view), 0, 'the question about unsaved changes is open')
+    prevent = false
+  })
+  await mount(t, opened('/profile/settings/privacy', null, settings), {}, async (view) => assert.equal(await press(view), 0, 'a shared address opens Settings'))
+  await mount(t, opened('/profile/settings/privacy', '/shows', settings), {}, async (view) => assert.equal(await press(view), 0, 'opened from another page'))
+  await mount(t, opened('/profile/settings/admin/registration', '/profile/settings/admin', { href: '/profile/settings/admin', label: 'Administration', ownHistory: true }), {},
+    async (view) => assert.equal(await press(view), 0, 'its tabs are entries of their own'))
+})
+
+test('Settings: a page\'s actions stand in the title bar on phones and beside its heading from 760px, as one element', async (t) => {
+  const Workspace = async () => {
+    window.history.replaceState(null, '', '/profile/settings/admin/venues')
+    const { AdminWorkspaceLayout, AdminPageActions } = await import(new URL('components/AdminWorkspace.tsx', root).href)
+    const Settings = (await settingsPage()).default
+    return { default: () => createElement(Settings, null, createElement(AdminWorkspaceLayout, { section: 'venue-management', title: 'Venue Management' },
+      createElement(AdminPageActions, null, createElement('input', { id: 'sample-action' })))) }
+  }
+  await mount(t, Workspace, settingsRoutes(adminProfile), async (view) => {
+    const action = view.container.querySelector('#sample-action')
+    action.value = 'kept'
+    for (const width of [390, 1440, 390]) {
+      await view.resize(width)
+      assert.equal(view.container.querySelectorAll('#sample-action').length, 1)
+      assert.equal(view.container.querySelector('#sample-action'), action, `${width}px: the same element`)
+      assert.equal(action.value, 'kept')
+      assert.equal(Boolean(action.closest('.profile-title-bar')), width < 760, `${width}px`)
+    }
+  })
+})
+
 test('Settings: a saved #appearance link opens Appearance', async (t) => {
   const bookmarked = async () => {
     window.history.replaceState(null, '', '/profile/settings#appearance')
@@ -134,7 +211,8 @@ test('Integrated administration keeps the shared Settings navigation without the
     await mount(t, adminPage(file), { '/api/profile': json(adminProfile), [api]: json(data) }, async (view) => {
       assert.equal(view.container.querySelectorAll('main#main-content').length, 1)
       assert.ok(!view.has('nav[aria-label="Profile"]'), 'Settings is not one of the Profile sections (FT-0374)')
-      assert.equal(view.container.querySelector('h1').textContent, 'Settings')
+      assert.equal(view.container.querySelector('h1 .profile-title-wide').textContent, 'Settings')
+      assert.equal(view.container.querySelector('h1 .profile-title-narrow').textContent, label, 'the phone title bar names the page')
       assert.equal(view.container.querySelector(`${category(id)}[aria-current="page"]`)?.textContent, label)
       assert.ok(!view.has(category('invitations')))
       const toggle = view.container.querySelector('.settings-admin-toggle')
@@ -145,7 +223,7 @@ test('Integrated administration keeps the shared Settings navigation without the
       assert.ok(view.container.querySelector('#settings-admin-navigation').hidden)
       await act(async () => toggle.click())
       assert.equal(toggle.getAttribute('aria-expanded'), 'true')
-      assert.equal(view.container.querySelector('a.settings-back').getAttribute('href'), '/profile/settings/admin')
+      assert.equal(view.container.querySelector('a[aria-label="Back to Administration"]').getAttribute('href'), '/profile/settings/admin')
     }, {}, 1440)
     // Member/signed-out denial is exercised against the actual server leaves above. Mounting their raw
     // client content bypasses that boundary and would not represent an application entry point.
@@ -232,8 +310,7 @@ test('Settings: Administration is one mobile directory row or one desktop disclo
         await follow(view, category('administration'))
         assert.equal(view.window.location.pathname, '/profile/settings/admin')
         assert.equal(view.container.querySelectorAll('.settings-rows > li').length, adminHrefs.length)
-        await follow(view, 'a.settings-back')
-        assert.equal(view.window.location.pathname, '/profile/settings')
+        assert.equal(view.container.querySelector('a.profile-back').getAttribute('href'), '/profile/settings')
       }
     })
   }

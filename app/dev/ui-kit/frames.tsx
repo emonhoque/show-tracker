@@ -47,8 +47,10 @@ import { SeriesCard } from '@/components/SeriesCard'
 import { AppearancePicker } from '@/components/AppearancePicker'
 import { AdminLinks } from '@/components/settings/AdminLinks'
 import { LegalSettingsLinks } from '@/components/settings/LegalSettingsLinks'
-import { SettingsLayout, SettingsPanel } from '@/components/settings/SettingsLayout'
-import { administrationSections, settingsSections, type SettingsSection } from '@/lib/settings-sections'
+import { ResponsiveTitle } from '@/components/ProfileShell'
+import { BackToParent } from '@/components/profile/BackToParent'
+import { SettingsLayout, SettingsPanel, settingsTitleBar } from '@/components/settings/SettingsLayout'
+import { administrationSections, isAdministrationSection, settingsSections, type SettingsSection } from '@/lib/settings-sections'
 import { ShowCalendar } from '@/components/ShowCalendar'
 import { showMonthOf } from '@/lib/show-calendar'
 import { matchesSearch } from '@/lib/search'
@@ -659,9 +661,11 @@ function ThemeWorkshopContent() {
 function SettingsFrame() {
   const [section, setSection] = useState<SettingsSection | null>(null)
   const shown = section ?? 'account'
+  const { title, parent } = settingsTitleBar(section)
   return (
     <main className="profile-page" data-kind="settings">
-      <PageTitleBar title="Settings" className="profile-title-bar" />
+      <PageTitleBar title={section ? <ResponsiveTitle title={title} wideTitle="Settings" /> : title} className="profile-title-bar"
+        leading={parent && <BackToParent {...parent} onSelect={() => setSection(isAdministrationSection(section) ? 'administration' : null)} />} />
       <SettingsLayout section={section} showAdministration unsaved={['account']} onNavigate={setSection}>
         {shown === 'appearance' ? (
           <Card className="settings-card settings-appearance"><AppearancePicker headingId="appearance-heading" /></Card>

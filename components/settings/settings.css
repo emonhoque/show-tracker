@@ -24,11 +24,6 @@
   display: none;
 }
 
-.settings-back {
-  margin: 0 0 8px -10px;
-  color: var(--muted-foreground);
-}
-
 /* ---- Category list: directory rows ---- */
 
 .settings-nav {
@@ -69,15 +64,16 @@
 .settings-header-text { display: grid; gap: 2px; flex: 1 1 auto; min-width: 0; }
 .settings-header > :is(a, button):last-child { margin-inline-start: auto; }
 /* An administration page's views and actions share the heading's row; where the two do not fit, the views take the row under it. */
-.settings-card:has(> .settings-header > .admin-page-actions) { gap: 16px; }
-.settings-header:has(> .admin-page-actions) { flex-wrap: wrap; min-height: var(--control-height); gap: 8px 14px; }
+.settings-card:has(> .settings-header > .admin-page-actions-place) { gap: 16px; }
+.settings-header:has(> .admin-page-actions-place) { flex-wrap: wrap; min-height: var(--control-height); gap: 8px 14px; }
 .settings-header:has(> .admin-page-views:not(:empty)) > .settings-header-text { flex: 0 1 auto; }
 .admin-page-views, .admin-page-actions { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .admin-page-views:empty, .admin-page-actions:empty { display: none; }
+.admin-page-actions-place { display: contents; }
 .admin-page-actions { flex: none; margin-inline-start: auto; }
 @media (max-width: 1023.98px) {
-  .settings-header:has(> .admin-page-actions) { gap: 8px; }
-  .settings-header:has(> .admin-page-actions) > .settings-header-text { flex: 1 1 0; min-height: var(--control-height); align-content: center; }
+  .settings-header:has(> .admin-page-actions-place) { gap: 8px; }
+  .settings-header:has(> .admin-page-actions-place) > .settings-header-text { flex: 1 1 0; min-height: var(--control-height); align-content: center; }
   .admin-page-views { order: 1; flex: 1 1 100%; }
 }
 /* On a phone the view switch spans its row, on every administration page. */
@@ -90,6 +86,15 @@
   .admin-page-actions .admin-action-secondary > .admin-action-label {
     position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
   }
+}
+/* Below 760px the page's title bar names the page and holds its actions, so the heading row is only the description and the views;
+   with neither there is no row, and nothing is left where it was. */
+@media (max-width: 759.98px) {
+  .settings-header :is(.settings-heading, .appearance-heading),
+  .settings-header-text:not(:has(> .settings-description, > .appearance-status)),
+  .settings-header:not(:has(> .settings-header-text > .settings-description, > .settings-header-text > .appearance-status, > .admin-page-views:not(:empty))) { display: none; }
+  .settings-header:has(> .admin-page-actions-place) { min-height: 0; }
+  .settings-header:has(> .admin-page-actions-place) > .settings-header-text { min-height: 0; }
 }
 .settings-header-icon {
   display: grid;
@@ -453,10 +458,6 @@
 
   .settings[data-view] .settings-content {
     display: block;
-  }
-
-  .settings-back {
-    display: none;
   }
 
   .settings-nav .settings-admin-toggle { display: flex; width: 100%; justify-content: flex-start; }

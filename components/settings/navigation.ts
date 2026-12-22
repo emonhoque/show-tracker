@@ -34,9 +34,17 @@ export function useSettingsSection(isAdmin: boolean | null) {
   return { section, navigate }
 }
 
+/** The title bar's heading. Below 760px it names the open page. */
+export const settingsTitleId = 'settings-title'
+
+/** The heading that names the open category at this width: its own beside the sidebar, the title bar's on phones. */
+export function settingsHeading(section: SettingsSection) {
+  return document.getElementById(window.matchMedia(settingsSidebarQuery).matches ? `${section}-heading` : settingsTitleId)
+}
+
 /**
  * Focus follows the category. On phones the control that was used disappears, so focus moves to the opened
- * category's heading, or back to its directory row. Beside the sidebar it stays where it is unless it was lost.
+ * category's name, or back to its directory row. Beside the sidebar it stays where it is unless it was lost.
  * The first render keeps the browser's own focus.
  */
 export function useSettingsFocus(section: SettingsSection | null) {
@@ -50,7 +58,7 @@ export function useSettingsFocus(section: SettingsSection | null) {
     const lost = !active || active === document.body || active.closest('[hidden]') !== null
     if (!phone && !lost) return
     const target = section
-      ? document.getElementById(`${section}-heading`)
+      ? settingsHeading(section)
       : document.querySelector<HTMLElement>(`.settings-nav-link[data-section="${from}"]`)
     target?.focus({ preventScroll: true })
   }, [section])

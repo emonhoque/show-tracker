@@ -12,9 +12,10 @@ import { AccountSettings } from '@/components/settings/AccountSettings'
 import { AdminLinks } from '@/components/settings/AdminLinks'
 import { CalendarSettings } from '@/components/settings/CalendarSettings'
 import { LegalSettingsLinks } from '@/components/settings/LegalSettingsLinks'
-import { useSettingsFocus, useSettingsSection, useUnsavedGuard } from '@/components/settings/navigation'
+import { settingsTitleId, useSettingsFocus, useSettingsSection, useUnsavedGuard } from '@/components/settings/navigation'
 import { useSettingsSummaries } from '@/components/settings/useSettingsSummaries'
-import { SettingsLayout, SettingsPanel, settingsSidebarQuery } from '@/components/settings/SettingsLayout'
+import { SettingsTitleActions } from '@/components/AdminWorkspace'
+import { SettingsLayout, SettingsPanel, settingsSidebarQuery, settingsTitleBar } from '@/components/settings/SettingsLayout'
 import { Card } from '@/components/ui/card'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -43,6 +44,7 @@ export default function SettingsWorkspace({ children }: { children?: ReactNode }
   const [communityUnsaved, setCommunityUnsaved] = useState(false)
   const { pending, leave, stay } = useUnsavedGuard(communityUnsaved)
   useSettingsFocus(section)
+  const [titleActions, setTitleActions] = useState<HTMLElement | null>(null)
   const sidebar = useMediaQuery(settingsSidebarQuery)
   const summaries = useSettingsSummaries({ enabled: ready !== null && section === null && !sidebar, username: ready?.username, displayName: ready?.display_name })
   // FT-0263: drafts of another account or past their time are dropped when Settings opens, and a sign-out in another tab empties this tab's.
@@ -131,13 +133,14 @@ export default function SettingsWorkspace({ children }: { children?: ReactNode }
   }
 
   return (
-    <ProfileShell title="Settings" kind="settings" back={section === null} mainClassName="settings-main">
+    <ProfileShell {...settingsTitleBar(section)} wideTitle="Settings" titleId={settingsTitleId} kind="settings"
+      actions={administration && <div ref={setTitleActions} />} mainClassName="settings-main">
       <SettingsLayout section={section} showAdministration={ready?.is_admin === true}
         unsaved={communityUnsaved ? ['account'] : []} summaries={summaries} onNavigate={navigate}>
         {opened.map((id) => <div key={id} hidden={id !== shown}>{panel(id)}</div>)}
         {/* Keep the route slot rendered so Next can process leaf redirects and errors even for directory routes.
             Each administrative leaf authorizes its server content before this client workspace receives it. */}
-        <div hidden={!administration}>{children}</div>
+        <SettingsTitleActions.Provider value={titleActions}><div hidden={!administration}>{children}</div></SettingsTitleActions.Provider>
       </SettingsLayout>
 
       <ConfirmDialog

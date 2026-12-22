@@ -75,7 +75,10 @@ test('a section has one heading and a way back to Profile; Settings has them wit
     assert.ok(view.has('nav[aria-label="Profile"]'))
   })
   await mount(t, shell({ kind: 'settings' }), {}, async (view) => assert.ok(!view.has('nav[aria-label="Profile"]') && view.has('a[aria-label="Back to Profile"]')))
-  await mount(t, shell({ kind: 'settings', back: false }), {}, async (view) => assert.ok(!view.has('a[aria-label="Back to Profile"]')))
+  await mount(t, shell({ kind: 'settings', wideTitle: 'Settings', parent: { href: '/profile/settings', label: 'Settings' } }), {}, async (view) => {
+    assert.equal(view.container.querySelectorAll('h1').length, 1)
+    assert.equal(view.container.querySelector('a[aria-label="Back to Settings"]').getAttribute('href'), '/profile/settings')
+  })
   const css = read('components/profile-shell.css')
   assert.match(css, /@media \(max-width: 759\.98px\) \{ \.profile-page \.profile-tabs \{ display: none; \} \}/)
   assert.match(read('components/profile/profile-sections.css'), /@media \(min-width: 760px\) \{ \.profile-sections \{ display: none; \} \}/)
