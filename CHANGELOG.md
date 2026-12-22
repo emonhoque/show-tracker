@@ -6,7 +6,7 @@ All notable changes to Show Tracker will be documented in this file.
 
 ## [2.2.0] - 2026-12-22
 
-A feature release. It adds fifteen database migrations (MIG-091 to MIG-105); no existing member data is removed.
+A feature release. It adds sixteen database migrations (MIG-091 to MIG-106); no existing member data is removed.
 
 ### Added
 - **Account and sign-in** — Sign-out asks first and ends this device only. Members can change their sign-in email in Settings; it needs a password or provider sign-in within the last 30 minutes.
@@ -26,6 +26,7 @@ A feature release. It adds fifteen database migrations (MIG-091 to MIG-105); no 
 
 ### Changed
 - **Profile** — On phones, Profile opens on your name, your lifetime figures and a list of your sections (Passport, Badges, Goals, Bucket list, Recap, Merch), each with a picture and one current fact, above My Shows. Every section has a way back that returns to the same place in the list. Wider screens keep the tabs, with Bucket list among them. Settings is no longer a tab: it opens from the account menu, or the gear beside your name.
+- **Badges** — Your medals now lie in a cabinet: a drawer for each kind, lined in its color, with an engraved place for every medal still to earn and a ring that closes as you get nearer. Tap a medal to turn it over and read its engraving. A new medal gets a full-screen reveal the next time you open Badges, once, and only there. By year has a drawer for each year. Your totals, the medal you earned last and the one you are nearest to sit in one compact header.
 - **My Shows** — Every upcoming show is listed whichever year is selected; the year chooses the past shows and the spending.
 - **Administration** — The pages follow the Settings design language. Shows, Artists, Releases, Venues and Groups share one compact layout: views and actions beside the heading, search, sort and Filters in one toolbar, and more of the list on screen. Possible duplicates in Venue Management is one view instead of a view and a filter.
 - **Artist Management** — A tab for all streaming platforms and one each for Spotify, Apple Music and SoundCloud, opening on the artists still without that link. Linked platforms are logos, and one Streaming profiles dialog links, changes and removes all three.
@@ -44,7 +45,7 @@ A feature release. It adds fifteen database migrations (MIG-091 to MIG-105); no 
 - **Set times editor** — The desktop layout uses the available width.
 
 ### Technical
-- Migrations MIG-091 to MIG-105. MIG-101 and MIG-102 hold the Explore availability setting; MIG-103 to MIG-105 replace one function each (badge registry, data overview, popularity). The previous application runs with all of them. No new dependency, job or recurring cost. New server-only variable: `SONGSTATS_API_KEY`.
+- Migrations MIG-091 to MIG-106. MIG-101 and MIG-102 hold the Explore availability setting; MIG-103 to MIG-105 replace one function each (badge registry, data overview, popularity). MIG-106 keeps the awards whose reveal a member has not seen yet. The previous application runs with all of them. No new dependency, job or recurring cost. New server-only variable: `SONGSTATS_API_KEY`.
 
 ---
 
