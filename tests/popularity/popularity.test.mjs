@@ -163,3 +163,12 @@ test('the Festival Lineup is ordered by popularity, the other styles keep the Re
   assert.deepEqual(input.lineup.map((a) => a.name), ['Quiet', 'Famous', 'Unlisted', 'Once'])
   assert.ok(input.festivalBill.every((a) => Object.keys(a).sort().join() === 'count,name'))
 })
+
+test('a batch request names its year: only the current or the previous year, a known mode, and a new refresh only on the first batch', async () => {
+  const { parsePopularityRequest } = await import('../../lib/popularity/request.ts')
+  assert.deepEqual(parsePopularityRequest({ year: 2026, mode: 'resume' }, 2027), { year: 2026, mode: 'resume', begin: false })
+  assert.deepEqual(parsePopularityRequest({ year: 2027, mode: 'refresh', begin: true }, 2027), { year: 2027, mode: 'refresh', begin: true })
+  for (const bad of [null, {}, { mode: 'resume' }, { year: 2025, mode: 'resume' }, { year: 2028, mode: 'resume' }, { year: '2026', mode: 'resume' },
+    { year: 2026.5, mode: 'resume' }, { year: 2026, mode: 'replace' }, { year: 2026 }]) assert.equal(parsePopularityRequest(bad, 2027), null)
+  assert.equal(parsePopularityRequest({ year: 2026, mode: 'refresh', begin: 'yes' }, 2027).begin, false)
+})
