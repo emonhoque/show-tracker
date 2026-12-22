@@ -2631,6 +2631,13 @@ for (const file of files) await goals.exec(readFileSync(join(dir, file), 'utf8')
 await goalsChecks(goals, ok)
 await goals.close()
 
+console.log('Venue time zones (MIG-090)')
+const venueZones = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await venueZones.exec(STUBS)
+for (const file of files) await venueZones.exec(readFileSync(join(dir, file), 'utf8'))
+await venueTimeZoneChecks(venueZones, ok)
+await venueZones.close()
+
 console.log('Venue regions (MIG-094)')
 const venueRegions = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
 await venueRegions.exec(STUBS)

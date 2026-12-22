@@ -62,4 +62,34 @@ export async function venueRegionChecks(db, ok) {
   ok('venue regions: clearing both returns the venue to "not set"', (await q('select region, country from public.venues where id = $1', [BOSTON]))[0].region === null)
   const audit = await q(`select count(*)::int c from private.audit_changes where entity_type = 'venue' and entity_id = $1 and (changes ? 'region' or changes ? 'country')`, [BOSTON])
   ok('venue regions: changes are written to the audit log', audit[0].c >= 1)
+
+  // Merging venues (MIG-095): a region the destination lacks is carried over; two different regions are never overwritten.
+  const mk = (n, name, city) => db.query(`insert into public.venues (id, name, city, slug) values ($1, $2, $3, $4)`, [id(n), name, city, `${name.toLowerCase().replace(/ /g, '-')}-vm`])
+  await mk(0x300, 'Merge Source A', 'Salem'); await mk(0x301, 'Merge Target A', 'Salem')
+  await mk(0x310, 'Merge Source B', 'Salem'); await mk(0x311, 'Merge Target B', 'Salem')
+  await mk(0x320, 'Merge Source C', 'Salem'); await mk(0x321, 'Merge Target C', 'Salem')
+  await mk(0x330, 'Merge Source D', 'Salem'); await mk(0x331, 'Merge Target D', 'Salem')
+  const set2 = (venue, region, country) => member(ADA, () => one('select public.set_venue_region($1, $2, $3)', [venue, region, country]))
+  const merge = (source, target) => member(ADA, () => one('select public.merge_venues($1, $2, 0) r', [source, target]))
+  await set2(id(0x300), 'MA', 'US')
+  const carried = await merge(id(0x300), id(0x301))
+  const kept = (await q('select region, country from public.venues where id = $1', [id(0x301)]))[0]
+  ok('venue merge: a region only the source has is carried to the destination', carried.r.status === 'merged' && kept.region === 'MA' && kept.country === 'US', JSON.stringify([carried, kept]))
+
+  await set2(id(0x311), 'OR', 'US')
+  const targetOnly = await merge(id(0x310), id(0x311))
+  ok('venue merge: a region only the destination has is kept', targetOnly.r.status === 'merged' && (await q('select region from public.venues where id = $1', [id(0x311)]))[0].region === 'OR')
+
+  await set2(id(0x320), 'MA', 'US'); await set2(id(0x321), 'OR', 'US')
+  const conflict = await merge(id(0x320), id(0x321))
+  ok('venue merge: two different regions are refused, nothing is overwritten or merged',
+    conflict.r.status === 'region_conflict' && conflict.r.source.region === 'MA' && conflict.r.target.region === 'OR'
+    && (await q('select count(*)::int c from public.venues where id in ($1, $2)', [id(0x320), id(0x321)]))[0].c === 2
+    && (await q('select region from public.venues where id = $1', [id(0x321)]))[0].region === 'OR', JSON.stringify(conflict))
+  await set2(id(0x321), 'MA', 'US')
+  ok('venue merge: once the administrator makes the regions agree, the merge goes through', (await merge(id(0x320), id(0x321))).r.status === 'merged')
+
+  await set2(id(0x330), '', 'GB'); await set2(id(0x331), '', 'US')
+  ok('venue merge: different countries are a conflict too', (await merge(id(0x330), id(0x331))).r.status === 'region_conflict')
+  ok('venue merge: a member still cannot merge', (await failure(() => member(BEN, () => one('select public.merge_venues($1, $2, 0)', [id(0x330), id(0x331)]))))?.code === '42501')
 }
