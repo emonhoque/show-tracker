@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import { ArrowLeft, ArrowRight, ExternalLink } from 'lucide-react'
+import { ExploreDemo } from '@/components/explore/ExploreDemo'
 import { ExploreMark } from '@/components/explore/ExploreMark'
 import { Button } from '@/components/ui/button'
 import { PageTitleBar } from '@/components/ui/page-title-bar'
@@ -36,6 +37,18 @@ export default async function GuidePage({ params }: { params: Promise<{ key: str
           <h2 id="guide-steps">How</h2>
           <ol>{guide.steps.map((step) => <li key={step}>{step}</li>)}</ol>
         </section>
+        {guide.figures && guide.figures.length > 0 && (
+          <div className="explore-figures">
+            {guide.figures.map((figure) => (
+              <figure key={figure.src} className="explore-figure">
+                {/* eslint-disable-next-line @next/next/no-img-element -- fixed, already compressed captures with their size stated; the optimizer would only re-encode them */}
+                <img src={figure.src} alt={figure.alt} width={figure.width} height={figure.height} loading="lazy" decoding="async" />
+                {figure.caption && <figcaption>{figure.caption}</figcaption>}
+              </figure>
+            ))}
+          </div>
+        )}
+        {guide.demo && <ExploreDemo demo={guide.demo} />}
         <section aria-labelledby="guide-example">
           <h2 id="guide-example">For example</h2>
           <p>{guide.example}</p>

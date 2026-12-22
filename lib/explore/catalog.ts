@@ -8,6 +8,21 @@ export type GuideStatus = 'published' | 'retired'
 
 export interface ExploreCategory { key: string; title: string }
 
+/** The interactive demonstrations that exist (WS-L). A guide names one by key; each runs on its own temporary state and writes nothing. */
+export const EXPLORE_DEMOS = ['going', 'goals', 'bucket-list', 'notifications'] as const
+export type ExploreDemoKey = (typeof EXPLORE_DEMOS)[number]
+
+/** A picture in a guide: a compressed WebP capture of the app in Dark Mode with fictional data, under public/explore/. */
+export interface ExploreFigure {
+  src: string
+  /** What the picture shows, for people who cannot see it. Required. */
+  alt: string
+  /** One short sentence under the picture; for a stepped guide, the step it shows. */
+  caption?: string
+  width: number
+  height: number
+}
+
 export interface ExploreGuide {
   /** Permanent, never shown to members and never reused. */
   key: string
@@ -23,6 +38,10 @@ export interface ExploreGuide {
   example: string
   /** The real feature, an in-app path; empty when the guide has no page to open. */
   href: string
+  /** Captures, in reading order. */
+  figures?: readonly ExploreFigure[]
+  /** An interactive demonstration, shown after the steps. */
+  demo?: ExploreDemoKey
   /** Raised only for a substantial redesign: every member explores the guide again and it shows as Updated. */
   revision: number
   /** The catalog revision that first published it; the guide is New while it is the current catalog revision. */
@@ -76,13 +95,19 @@ export function catalogProblems(catalog: ExploreCatalog): string[] {
     if (!categories.has(guide.category)) problems.push(`Guide "${guide.key}" is in an unknown category.`)
     if (!guide.title.trim() || !guide.summary.trim() || !guide.purpose.trim() || !guide.example.trim()) problems.push(`Guide "${guide.key}" is missing text.`)
     if (guide.steps.length === 0 || guide.steps.some((step) => !step.trim())) problems.push(`Guide "${guide.key}" needs at least one step, none empty.`)
+    for (const figure of guide.figures ?? []) {
+      if (!/^\/explore\/[a-z0-9][a-z0-9-]*\.webp$/.test(figure.src)) problems.push(`Guide "${guide.key}" has a picture outside /explore/ or not WebP: ${figure.src}.`)
+      if (!figure.alt.trim()) problems.push(`Guide "${guide.key}" has a picture with no alternative text: ${figure.src}.`)
+      if (!int(figure.width, 100, 2000) || !int(figure.height, 100, 6000)) problems.push(`Guide "${guide.key}" has a picture with no valid size: ${figure.src}.`)
+    }
+    if (guide.demo !== undefined && !(EXPLORE_DEMOS as readonly string[]).includes(guide.demo)) problems.push(`Guide "${guide.key}" names a demonstration that does not exist.`)
     if (guide.href !== '' && !/^\/(?!\/)[^\s]*$/.test(guide.href)) problems.push(`Guide "${guide.key}" must link to an in-app path.`)
     if (!int(guide.revision, 1, 1000)) problems.push(`Guide "${guide.key}" has an invalid revision.`)
     if (!int(guide.addedIn, 1, catalog.revision)) problems.push(`Guide "${guide.key}" was added in a revision the catalog does not have.`)
     if (guide.status !== 'published' && guide.status !== 'retired') problems.push(`Guide "${guide.key}" has an unknown status.`)
     if (guide.audience !== 'everyone' && guide.audience !== 'admin') problems.push(`Guide "${guide.key}" has an unknown audience.`)
     // Engineering identifiers never reach members.
-    if (/\b(FT|DEC|DR|MIG|SEC|WS)-\d+/.test([guide.title, guide.summary, guide.purpose, guide.example, ...guide.steps].join(' '))) problems.push(`Guide "${guide.key}" shows an internal identifier.`)
+    if (/\b(FT|DEC|DR|MIG|SEC|WS)-\d+/.test([guide.title, guide.summary, guide.purpose, guide.example, ...guide.steps, ...(guide.figures ?? []).flatMap((figure) => [figure.alt, figure.caption ?? ''])].join(' '))) problems.push(`Guide "${guide.key}" shows an internal identifier.`)
   }
   const revisions = new Set<number>()
   for (const entry of catalog.history) {
