@@ -18,11 +18,10 @@
 .festival-color-button { padding: 8px 14px; border-radius: var(--radius-control); background: var(--show-fill); color: var(--show-ink); font-size: 0.8125rem; font-weight: 700; }
 
 .festival-color-swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 4px; min-width: 0; }
-.festival-color-swatches label { position: relative; display: grid; place-items: center; min-height: 44px; cursor: pointer; }
+.festival-color-swatches label { position: relative; display: grid; place-items: center; min-height: 44px; border-radius: 999px; cursor: pointer; --focus-ring-offset: -1px; }
 .festival-color-swatches input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
 .festival-color-swatches label > span[aria-hidden] { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--swatch); color: #fff; }
 .festival-color-swatches svg { width: 18px; height: 18px; stroke-width: 3; filter: drop-shadow(0 0 1px rgb(0 0 0 / 0.7)); }
 .festival-color-swatches input:checked + span { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--foreground); }
-.festival-color-swatches input:focus-visible + span { outline: 2px solid var(--ring); outline-offset: 5px; }
 .festival-color-well { width: 56px; height: var(--control-height); padding: 4px; border: 1px solid var(--border); border-radius: var(--radius-control); background: transparent; cursor: pointer; }
 @media (prefers-reduced-motion: reduce) { .festival-color-preview { transition: none; } }

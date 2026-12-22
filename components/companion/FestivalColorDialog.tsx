@@ -81,7 +81,7 @@ export function FestivalColorDialog({ festivalId, name, accent, poster, onClose,
                   <fieldset className="festival-color-swatches">
                     <legend className="sr-only">Color</legend>
                     {FESTIVAL_COLORS.map((color) => (
-                      <label key={color.value} style={{ '--swatch': color.value } as React.CSSProperties}>
+                      <label data-focus-proxy="" key={color.value} style={{ '--swatch': color.value } as React.CSSProperties}>
                         <input type="radio" name="festival-color" value={color.value} checked={typed === color.value} onChange={() => { setValue(color.value); setError('') }} />
                         <span aria-hidden="true">{typed === color.value && <Check />}</span>
                         <span className="sr-only">{color.name}</span>
