@@ -12,7 +12,7 @@ const settingsRoutes = (who) => ({ '/api/profile': json(who), '/api/profile/expe
 const registrationTabsPath = 'app/profile/settings/registration/RegistrationMembersTabs.tsx'
 
 // MAINT-22 (22E): grouped as Content management, Community and System, in that order.
-const adminHrefs = ['/profile/settings/admin/shows', '/profile/settings/admin/artists', '/profile/settings/admin/releases', '/profile/settings/admin/venues', '/profile/settings/admin/groups', '/profile/settings/admin/bulk-importer', '/profile/settings/admin/registration', '/profile/settings/admin/badges', '/profile/settings/admin/integrations', '/profile/settings/admin/data', '/profile/settings/admin/audit']
+const adminHrefs = ['/profile/settings/admin/shows', '/profile/settings/admin/artists', '/profile/settings/admin/releases', '/profile/settings/admin/venues', '/profile/settings/admin/groups', '/profile/settings/admin/bulk-importer', '/profile/settings/admin/registration', '/profile/settings/admin/explore', '/profile/settings/admin/badges', '/profile/settings/admin/integrations', '/profile/settings/admin/data', '/profile/settings/admin/audit']
 
 const categoryLinks = (view) => [...view.container.querySelectorAll('.settings-nav-link')].map((link) => link.dataset.section)
 
