@@ -2,6 +2,11 @@
 .goals { display: grid; gap: 12px; align-content: start; }
 .goals-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .goals-head h2 { margin: 0; font-size: 1.125rem; font-weight: 600; }
+.goals-head > button { margin-inline-start: auto; }
+/* On phones the page's own title bar says Goals (FT-0374); the heading still names the section for assistive technology. */
+@media (max-width: 759.98px) {
+  .goals-head h2 { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
 .goal-list { list-style: none; margin: 0; padding: 0; display: grid; }
 .goal-row {
   display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 4px 12px;

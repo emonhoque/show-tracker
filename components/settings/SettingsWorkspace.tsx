@@ -131,7 +131,7 @@ export default function SettingsWorkspace({ children }: { children?: ReactNode }
   }
 
   return (
-    <ProfileShell title="Settings" mainClassName="settings-main">
+    <ProfileShell title="Settings" kind="settings" back={section === null} mainClassName="settings-main">
       <SettingsLayout section={section} showAdministration={ready?.is_admin === true}
         unsaved={communityUnsaved ? ['account'] : []} summaries={summaries} onNavigate={navigate}>
         {opened.map((id) => <div key={id} hidden={id !== shown}>{panel(id)}</div>)}

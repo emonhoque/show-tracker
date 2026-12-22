@@ -126,14 +126,15 @@ test('Integrated administration pages authorize on the server before returning m
   delete globalThis.routeStatesAccess
 })
 
-test('Integrated administration keeps the shared Settings and Profile navigation, highlights its destination and expands on direct entry', async (t) => {
+test('Integrated administration keeps the shared Settings navigation without the Profile tabs, highlights its destination and expands on direct entry', async (t) => {
   for (const [file, id, label, api, data] of [
     [registrationTabsPath, 'registration', 'Registration & Members', '/api/invitations/admin', { invitations: [] }],
     ['app/profile/badges/admin/BadgesAdmin.tsx', 'secret-badges', 'Secret Badges', '/api/badges/admin', { definitions: [] }],
   ]) {
     await mount(t, adminPage(file), { '/api/profile': json(adminProfile), [api]: json(data) }, async (view) => {
       assert.equal(view.container.querySelectorAll('main#main-content').length, 1)
-      assert.ok(view.has('nav[aria-label="Profile"]'))
+      assert.ok(!view.has('nav[aria-label="Profile"]'), 'Settings is not one of the Profile sections (FT-0374)')
+      assert.equal(view.container.querySelector('h1').textContent, 'Settings')
       assert.equal(view.container.querySelector(`${category(id)}[aria-current="page"]`)?.textContent, label)
       assert.ok(!view.has(category('invitations')))
       const toggle = view.container.querySelector('.settings-admin-toggle')

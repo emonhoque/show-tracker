@@ -3,38 +3,47 @@
 import { useEffect, useRef } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { Ticket, BarChart3, Trophy, ShoppingBag, Settings, Stamp, Target } from 'lucide-react'
+import { Ticket, BarChart3, ListChecks, Trophy, ShoppingBag, Stamp, Target } from 'lucide-react'
 import { revealTabbed } from '@/lib/reveal-tabbed'
 
-const TABS = [
+/**
+ * The member's own sections, in one order for both layouts (FT-0374): the tabs from 760px, and below that the list on the Profile
+ * page (components/profile/ProfileSections), where a section's `key` finds its fact. My Shows is the Profile page itself there.
+ * Settings is not a section: it opens from the account menu on every page and from the gear beside the member's name.
+ */
+export const PROFILE_SECTIONS = [
   { href: '/profile', label: 'My Shows', icon: Ticket },
-  { href: '/profile/merch', label: 'Merch', icon: ShoppingBag },
-  { href: '/profile/badges', label: 'Badges', icon: Trophy },
-  { href: '/profile/goals', label: 'Goals', icon: Target },
-  { href: '/profile/passport', label: 'Passport', icon: Stamp },
-  { href: '/profile/recap', label: 'Recap', icon: BarChart3 },
-  { href: '/profile/settings', label: 'Settings', icon: Settings },
+  { href: '/profile/passport', label: 'Passport', icon: Stamp, key: 'passport' },
+  { href: '/profile/badges', label: 'Badges', icon: Trophy, key: 'badges' },
+  { href: '/profile/goals', label: 'Goals', icon: Target, key: 'goals' },
+  { href: '/profile/goals/bucket-list', label: 'Bucket list', icon: ListChecks, key: 'bucketList' },
+  { href: '/profile/recap', label: 'Recap', icon: BarChart3, key: 'recap' },
+  { href: '/profile/merch', label: 'Merch', icon: ShoppingBag, key: 'merch' },
 ] as const
+
+/** The section a path belongs to: the longest address it starts with, so the bucket list is not also Goals. */
+function sectionOf(pathname: string): string | null {
+  return PROFILE_SECTIONS.map(({ href }) => href)
+    .filter((href) => (href === '/profile' ? pathname === href : pathname === href || pathname.startsWith(`${href}/`)))
+    .sort((a, b) => b.length - a.length)[0] ?? null
+}
 
 /** The dev-only UI Kit uses local navigation to preview each active state. */
 export function ProfileTabs({ preview }: { preview?: { activePath: string; onSelect: (path: string) => void } } = {}) {
   const currentPath = usePathname()
   const pathname = preview?.activePath ?? currentPath
+  const active = sectionOf(pathname)
   const activeRef = useRef<HTMLAnchorElement>(null)
 
-  // Bring the active tab into view when the scrollable tab strip doesn't fit
-  // every subsection (e.g. mobile widths) -- otherwise Recap/Settings
-  // can land off-screen with no indication the tab exists.
+  // With large text the strip can still be wider than its space: keep the active tab in view.
   useEffect(() => {
     activeRef.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }, [pathname])
 
   return (
     <nav aria-label="Profile" className="profile-tabs app-page-header" onKeyUp={revealTabbed}>
-      {TABS.map(({ href, label, icon: Icon }) => {
-        const isActive = href === '/profile'
-          ? pathname === '/profile'
-          : pathname === href || pathname.startsWith(`${href}/`)
+      {PROFILE_SECTIONS.map(({ href, label, icon: Icon }) => {
+        const isActive = href === active
 
         return (
           <Link
@@ -46,8 +55,6 @@ export function ProfileTabs({ preview }: { preview?: { activePath: string; onSel
             aria-current={pathname === href ? 'page' : isActive ? 'location' : undefined}
             className={`profile-tab ${isActive ? 'profile-tab-active' : ''}`}
           >
-            {/* Text-only on mobile so more destinations fit at typical
-                phone widths; icons return once there's room at desktop. */}
             <Icon aria-hidden="true" className="hidden lg:inline-flex w-4 h-4" />
             {label}
           </Link>

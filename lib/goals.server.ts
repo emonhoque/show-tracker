@@ -45,14 +45,14 @@ export async function readGoalRows(db: SupabaseClient, userId: string): Promise<
   return (data ?? []) as GoalRow[]
 }
 
-/** The member's goals with their progress. Facts are read only when there is a goal to count. */
-export async function readGoals(db: SupabaseClient, userId: string, now: Date, rows?: GoalRow[]): Promise<GoalView[]> {
+/** The member's goals with their progress. Facts are read only when there is a goal to count, and not again by a caller that has them. */
+export async function readGoals(db: SupabaseClient, userId: string, now: Date, rows?: GoalRow[], known?: Promise<AttendedFact[]>): Promise<GoalView[]> {
   const goals = rows ?? await readGoalRows(db, userId)
   if (goals.length === 0) return []
   const needBucket = goals.some((goal) => goal.kind === 'bucket_list')
   const artistIds = [...new Set(goals.flatMap((goal) => (goal.artist_id ? [goal.artist_id] : [])))]
   const [facts, bucketList, names] = await Promise.all([
-    readAttendedFacts(db, userId, now),
+    known ?? readAttendedFacts(db, userId, now),
     needBucket ? readBucketIds(db, userId) : Promise.resolve(new Map<string, string>()),
     artistIds.length > 0
       ? db.from('artists').select('id, artist_name').in('id', artistIds).then(({ data }) => new Map((data ?? []).map((row: { id: string; artist_name: string }) => [row.id, row.artist_name])))

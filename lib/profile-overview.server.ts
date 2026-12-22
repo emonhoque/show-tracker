@@ -1,0 +1,69 @@
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { artworkKeyOf, collectionTotals, recentAwards, secretArtworkOf } from '@/lib/achievements/present'
+import { readBucketList } from '@/lib/bucket-list.server'
+import { dashboardAwards, fetchEarnedBadges, fetchSecretBadgeRows } from '@/lib/dashboard/queries'
+import { readExploreEnabled } from '@/lib/explore/enabled.server'
+import { exploreAvailable } from '@/lib/explore/load'
+import { readAttendedFacts, readGoalRows, readGoals } from '@/lib/goals.server'
+import { buildPassport } from '@/lib/passport'
+import { showYear } from '@/lib/show-calendar'
+import { bucketSummary, goalsSummary, lifetimeFigures, recapYear, type ProfileOverview, type ProfileSummaries } from '@/lib/profile-overview'
+import { logStatisticsError } from '@/lib/statistics-read'
+
+/**
+ * The member's own Profile page (FT-0374), read on their own session: row-level security keeps goals, the bucket list and merch
+ * private, and nothing here uses an elevated client. Every section reuses the reader its own page or Home already has, and the
+ * attended shows are read once for the lifetime figures, the Passport, the goals and the Recap. Badges are only read: opening
+ * the Profile never evaluates or acknowledges one. A section that fails is null and does not take the others with it.
+ */
+export async function readProfileOverview(db: SupabaseClient, userId: string, now: Date, withSections: boolean): Promise<ProfileOverview> {
+  const facts = readAttendedFacts(db, userId, now)
+  const figures = settled('figures', facts.then(lifetimeFigures))
+  if (!withSections) return { figures: await figures, sections: null }
+  const [passport, badges, goals, bucketList, recap, merch] = await Promise.all([
+    settled('passport', facts.then((own) => { const { venues, cities } = buildPassport(own).totals; return { venues, cities } })),
+    settled('badges', readBadges(db, userId)),
+    settled('goals', readGoalRows(db, userId).then((rows) => readGoals(db, userId, now, rows, facts)).then(goalsSummary)),
+    settled('bucket list', readBucketList(db, userId).then(bucketSummary)),
+    settled('recap', facts.then((own) => readRecap(db, recapYear(own, now), now))),
+    settled('merch', readMerch(db, userId)),
+  ])
+  return { figures: await figures, sections: { passport, badges, goals, bucketList, recap, merch } }
+}
+
+async function settled<T>(section: string, work: Promise<T>): Promise<T | null> {
+  try { return await work } catch (error) {
+    logStatisticsError(`profile overview, ${section}`, error)
+    return null
+  }
+}
+
+async function readBadges(db: SupabaseClient, userId: string): Promise<ProfileSummaries['badges']> {
+  const [rows, exploreEnabled] = await Promise.all([fetchEarnedBadges(db, userId), exploreAvailable(false) ? readExploreEnabled(db) : false])
+  const awards = dashboardAwards(rows, await fetchSecretBadgeRows(db, userId, rows))
+  // The same total as the Badges page: an achievement nobody can earn while Explore is off is not counted.
+  const { discovered, conceptTotal } = collectionTotals(awards, !exploreEnabled)
+  const [latest] = recentAwards(awards, 1)
+  return {
+    discovered, total: conceptTotal,
+    latest: latest ? { name: latest.name, artKey: artworkKeyOf(latest), secret: Boolean(latest.secret), artwork: secretArtworkOf(latest) } : null,
+  }
+}
+
+async function readRecap(db: SupabaseClient, own: ReturnType<typeof recapYear>, now: Date): Promise<ProfileSummaries['recap']> {
+  if (!own) return { year: showYear(now), current: true, shows: 0, image: null }
+  const { topArtistId, ...figures } = own
+  if (!topArtistId) return { ...figures, image: null }
+  // The picture is decoration: without it the row keeps its figure.
+  const { data } = await db.from('artists').select('image_url').eq('id', topArtistId).maybeSingle()
+  return { ...figures, image: (data as { image_url: string | null } | null)?.image_url ?? null }
+}
+
+/** How many items, and the newest one's first photo. No price is read. */
+async function readMerch(db: SupabaseClient, userId: string): Promise<ProfileSummaries['merch']> {
+  const { data, count, error } = await db.from('merch_items').select('id, merch_item_images(image_url, display_order)', { count: 'exact' })
+    .eq('user_id', userId).order('created_at', { ascending: false }).limit(1)
+  if (error || count === null) throw new Error('Could not count the merchandise', { cause: error })
+  const photos = (data as unknown as Array<{ merch_item_images: Array<{ image_url: string; display_order: number }> }>)[0]?.merch_item_images ?? []
+  return { items: count, image: [...photos].sort((a, b) => a.display_order - b.display_order)[0]?.image_url ?? null }
+}

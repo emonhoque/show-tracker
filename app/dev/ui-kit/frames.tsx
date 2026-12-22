@@ -9,7 +9,9 @@ import { PrivacyToggle, FinancialPrivacyProvider, useFinancialPrivacy } from '@/
 import { isPriceSort, type MerchSort } from '@/lib/merch'
 import { MerchFilters } from '@/components/MerchFilters'
 import { MusicToolbar } from '@/components/MusicToolbar'
+import { ProfileSections } from '@/components/profile/ProfileSections'
 import { ProfileTabs } from '@/components/ProfileTabs'
+import '@/components/profile-shell.css'
 import { ShowActions } from '@/components/ShowActions'
 import { TicketEditorDialog } from '@/components/TicketEditorDialog'
 import { GuestQuestion } from '@/components/GuestQuestion'
@@ -181,8 +183,18 @@ function MusicToolbarFrame() {
 function ProfileNavFrame() {
   const [activePath, setActivePath] = useState('/profile/merch')
   return (
-    <main className="profile-page">
+    <main className="profile-page" data-kind="root">
       <ProfileTabs preview={{ activePath, onSelect: setActivePath }} />
+      {/* Phones: the same sections as a list, with facts and before they arrive. */}
+      <ProfileSections preview summaries={{
+        passport: { venues: 5, cities: 2 },
+        badges: { discovered: 15, total: 38, latest: { name: 'Double Digits', artKey: 'shows_10', secret: false } },
+        goals: { count: 1, reached: 0, next: { kind: 'shows', target: 14, current: 10, period: 'year', artist: null } },
+        bucketList: { open: 3, seen: 1, image: null, next: { artist: 'Sample Artist', startsAt: '2027-02-06T01:00:00Z', timeZone: null } },
+        recap: { year: 2026, current: true, shows: 10, image: null },
+        merch: { items: 0, image: null },
+      }} />
+      <div className="mt-6"><ProfileSections preview summaries={null} loading /></div>
       <Filler count={4} />
     </main>
   )
@@ -642,8 +654,8 @@ function SettingsFrame() {
   const [section, setSection] = useState<SettingsSection | null>(null)
   const shown = section ?? 'account'
   return (
-    <main className="profile-page">
-      <ProfileTabs preview={{ activePath: '/profile/settings', onSelect: () => setSection(null) }} />
+    <main className="profile-page" data-kind="settings">
+      <PageTitleBar title="Settings" className="profile-title-bar" />
       <SettingsLayout section={section} showAdministration unsaved={['account']} onNavigate={setSection}>
         {shown === 'appearance' ? (
           <Card className="settings-card settings-appearance"><AppearancePicker headingId="appearance-heading" /></Card>

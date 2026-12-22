@@ -1406,6 +1406,33 @@ test('GET /api/costs/summary?year=all includes later-year expenses, lifetime rat
   })
 })
 
+test('GET /api/costs/shows lists every upcoming show whatever year is chosen, while the past shows and the figures stay the year\'s (FT-0374)', async () => {
+  resetStore()
+  signInAs(A)
+  const before = addShow(1, '2025-05-10T23:00:00Z'); rsvp(before, A, 'going'); cost(1, before, 1000)
+  const attended = addShow(2, '2026-03-10T00:00:00Z'); rsvp(attended, A, 'going'); cost(2, attended, 2000)
+  const soon = addShow(3, '2026-08-10T00:00:00Z'); rsvp(soon, A, 'going'); cost(3, soon, 3000)
+  const nextYear = addShow(4, '2027-02-10T00:00:00Z'); rsvp(nextYear, A, 'going'); cost(4, nextYear, 4000)
+  const onlyPaid = addShow(5, '2027-03-10T00:00:00Z'); cost(5, onlyPaid, 5000)
+  const maybe = addShow(6, '2027-04-10T00:00:00Z'); rsvp(maybe, A, 'maybe')
+  const theirs = addShow(7, '2027-05-10T00:00:00Z'); rsvp(theirs, B, 'going')
+  await withNow(NOW, async () => {
+    for (const [year, past, spent, shown] of [[2025, [before], 10, 1], [2026, [attended], 50, 1], [2024, [], 0, 0], ['all', [attended, before], 150, 2]]) {
+      const body = await json(await getMyShows(req(`/api/costs/shows?year=${year}&include=summary`)))
+      assert.deepEqual(ids(body.upcoming), [soon, nextYear, onlyPaid], `${year}: every upcoming show, soonest first; no Maybe and nobody else's`)
+      assert.deepEqual(ids(body.past), past, `${year}: its own past shows`)
+      assert.equal(body.upcoming[1].total_cents, 4000, 'with its expenses')
+      assert.equal(body.summary.total_spend, spent, `${year}: another year's upcoming expense is not in the figures`)
+      assert.equal(body.summary.total_attended_shows, shown)
+    }
+    const windows = calls.filter((call) => call.table === 'shows' && call.method === 'GET')
+    assert.ok(windows.length > 0)
+    calls = []
+    await getMyShows(req('/api/costs/shows?year=2026'))
+    assert.equal(calls.filter((call) => call.table === 'shows').length, 1, 'the current year and what is to come are one read')
+  })
+})
+
 test('GET /api/costs/shows?year=all lists every show of the member whatever its date, with the full attendance of a long history', async () => {
   resetStore()
   signInAs(A)

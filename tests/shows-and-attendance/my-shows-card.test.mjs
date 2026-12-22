@@ -39,7 +39,6 @@ registerHooks({
 const read = (path) => readFileSync(new URL('../../' + path, import.meta.url), 'utf8')
 const { ShowCostsCard } = await import('../../components/CostsComponents.tsx')
 const { FinancialPrivacyProvider } = await import('../../components/FinancialPrivacy.tsx')
-const { yearFigures } = await import('../../lib/costs.ts')
 const SHOW = '30000000-0000-4000-8000-0000000000a1'
 
 // ---- The component -------------------------------------------------------------------------------------------------------
@@ -258,19 +257,4 @@ test('the My Shows card keeps the expense editor and the title link together', (
   assert.match(card, /onCostsChanged/)
   // The artist and member chips (UX-B extension) are links too; what must stay single is the link to the show page.
   assert.equal((card.match(/showPath\(/g) ?? []).length, 1, 'one link to the show page per card')
-})
-
-// ---- The masthead's figures ----------------------------------------------------------------------------------------------
-
-test('the year figures count what was attended: artists and venues once each, Going only, and the upcoming shows the member is going to', () => {
-  const show = (over) => ({ date_time: '2026-03-10T00:00:00Z', venue: 'Echo Hall', city: 'Boston', show_artists: [], my_status: 'going', ...over })
-  const figures = yearFigures([
-    show({ show_artists: [{ artist: 'A', position: 'Headliner', artist_id: ART1 }, { artist: 'Plain', position: 'Support', artist_id: null }] }),
-    show({ venue: ' echo hall ', show_artists: [{ artist: 'B', position: 'Headliner', artist_id: ART1 }, { artist: 'plain', position: 'Support' }] }),
-    show({ venue: 'Elsewhere', show_artists: [{ artist: 'C', position: 'Headliner', artist_id: ART2 }], my_status: 'going' }),
-    show({ venue: 'Missed Arena', show_artists: [{ artist: 'D', position: 'Headliner', artist_id: '30000000-0000-4000-8000-0000000000b3' }], my_status: 'not_going' }),
-    show({ venue: 'Maybe Arena', my_status: null }),
-  ], [{ my_status: 'going' }, { my_status: 'maybe' }, { my_status: null }])
-  assert.deepEqual(figures, { attended: 3, artists: 3, venues: 2, planned: 1 }, 'a missed or RSVP-less show adds neither its artists nor its venue')
-  assert.deepEqual(yearFigures([], []), { attended: 0, artists: 0, venues: 0, planned: 0 })
 })
