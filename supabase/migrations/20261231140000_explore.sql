@@ -3,6 +3,9 @@
 -- The catalog itself is a file in the application repository; nothing about it is stored here except which guide a member opened.
 begin;
 
+-- Badge evaluation (service_role) reads a venue's place with the same city identity as Goals and the Passport; the baseline gave it id and city only.
+grant select (region, country) on table public.venues to service_role;
+
 create table public.explore_progress (
   user_id     uuid not null default auth.uid() references auth.users (id) on delete cascade,
   guide_key   text not null,

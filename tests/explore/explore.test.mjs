@@ -134,3 +134,8 @@ test('the Home entry is one quiet line that stays closed once closed', () => {
   assert.match(server, /if \(dismissal\.data\) return null/)
   assert.match(server, /!state\.summary\.next\) return null/)
 })
+
+test('badge evaluation may read a venue region and country: the service role is granted them, and a denied read falls back', () => {
+  assert.match(read('supabase/migrations/20261231140000_explore.sql'), /grant select \(region, country\) on table public\.venues to service_role/)
+  assert.match(read('lib/badges.ts'), /'42501'/)
+})

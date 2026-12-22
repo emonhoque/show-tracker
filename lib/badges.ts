@@ -111,7 +111,7 @@ async function readVenuePlaces(ids: readonly string[]): Promise<Map<string, Venu
     return await readByIds<VenuePlace>('venues', 'id, city, region, country', ids)
   } catch (error) {
     const code = (error as { cause?: { code?: string } })?.cause?.code ?? (error as { code?: string })?.code
-    if (code !== '42703' && code !== 'PGRST204') throw error
+    if (code !== '42703' && code !== 'PGRST204' && code !== '42501') throw error
     return readByIds<VenuePlace>('venues', 'id, city', ids)
   }
 }
