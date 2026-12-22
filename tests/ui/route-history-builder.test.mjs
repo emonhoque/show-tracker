@@ -12,7 +12,7 @@ const C = '60000000-0000-4000-8000-00000000000c'
 const past = (id, title, extra = {}) => ({ ...listShow(id, title, '10', { show_artists: [] }), date_time: '2020-03-0' + (id.endsWith('a') ? 1 : id.endsWith('b') ? 2 : 3) + 'T01:00:00Z', ...extra })
 const list = (shows, extra = {}) => json({ shows, pagination: { page: 1, limit: 40, total: shows.length, totalPages: 1, hasNext: false, hasPrev: false, ...extra } })
 const tick = async (view, title) => {
-  const box = [...view.container.querySelectorAll('input[type="checkbox"]')].find((input) => input.closest('label')?.textContent.includes(title))
+  const box = view.container.querySelector(`input[type="checkbox"][aria-label="I went to ${title}"]`)
   assert.ok(box, 'a checkbox for ' + title)
   await act(async () => { box.dispatchEvent(new view.window.MouseEvent('click', { bubbles: true, cancelable: true })) })
 }
@@ -81,5 +81,23 @@ test('History: the search waits for a pause and asks the server from the first p
     assert.equal(asked.at(-1).search, 'needle')
     assert.equal(asked.at(-1).page, '1')
     assert.match(view.text(), /No unmarked show matches/)
+  })
+})
+
+test('History (WS-R, acceptance 6): each show opens its own page apart from its tick, shows who went from the list itself, and keeps the ticks when the page is left and reopened', async (t) => {
+  let requests = 0
+  const going = [{ userId: 'u1', displayName: 'Pat Doe', avatarUrl: null, username: 'pat' }]
+  const routes = {
+    '/api/shows/past': () => { requests += 1; return list([past(A, 'First Gig', { rsvps: { going, maybe: [{ userId: 'u2', displayName: 'Maybe Person', avatarUrl: null }], not_going: [] } }), past(B, 'Second Gig')]) },
+  }
+  await mount(t, page('app/shows/history/page.tsx'), routes, async (view) => {
+    const link = [...view.container.querySelectorAll('a')].find((anchor) => anchor.textContent.includes('First Gig'))
+    assert.equal(link?.getAttribute('href'), `/shows/${A}`, 'the title opens the show')
+    assert.equal(link.closest('label'), null, 'opening a show is not the same control as ticking it')
+    assert.match(view.text(), /Pat Doe/, 'who went, from the list response')
+    assert.doesNotMatch(view.text(), /Maybe Person/, 'only the Going group is shown')
+    assert.equal(requests, 1, 'no per-show request for the attendance')
+    await tick(view, 'Second Gig')
+    assert.deepEqual(JSON.parse(view.window.sessionStorage.getItem('show-tracker-history-ticks')), [B], 'the tick is kept for the return from a show')
   })
 })

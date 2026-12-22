@@ -7,21 +7,25 @@ import { AddShowModal } from '@/components/AddShowModal'
 import { ArtistsSeen } from '@/components/ArtistsSeen'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import { CheckboxField } from '@/components/ui/form'
+import { ShowAttendance } from '@/components/ShowAttendance'
 import { PageTitleBar } from '@/components/ui/page-title-bar'
 import { SearchField } from '@/components/ui/search-field'
 import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
 import { MAX_HISTORY_BATCH } from '@/lib/history-marking'
 import { formatUserTime } from '@/lib/time'
-import type { Show } from '@/lib/types'
+import type { RSVPSummary, Show as ListedShow } from '@/lib/types'
 import '@/app/shows/shows.css'
 import './history-builder.css'
 
 const PAGE = 40
+/** The ticks survive opening a show and coming back (this tab only; nothing is sent anywhere). */
+const TICKS_KEY = 'show-tracker-history-ticks'
 
 type Load = { phase: 'loading' } | { phase: 'error' } | { phase: 'ready' }
 
+/** A listed past show carries its attendance (the list's own answer; no extra request). */
+type Show = ListedShow & { rsvps?: RSVPSummary }
 const lineupOf = (show: Show) => (show.show_artists ?? []).map((entry) => entry.artist).filter(Boolean)
 const detail = (show: Show) => `${formatUserTime(show.date_time, '', show.venue_time_zone)} · ${show.venue}, ${show.city}`
 
@@ -41,6 +45,7 @@ export function HistoryBuilder() {
   const [page, setPage] = useState(1)
   const [loadingMore, setLoadingMore] = useState(false)
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
+  const restored = useRef(false)
   const [marking, setMarking] = useState(false)
   const [marked, setMarked] = useState<Show[]>([])
   const [problem, setProblem] = useState('')
@@ -89,6 +94,21 @@ export function HistoryBuilder() {
     return () => { active = false; request.current?.abort() }
   }, [read, attempt])
 
+  // Restore the ticks made before opening a show, then keep them current. Marked shows leave the set, so a tick never outlives its show.
+  useEffect(() => {
+    queueMicrotask(() => {
+      try {
+        const saved = JSON.parse(sessionStorage.getItem(TICKS_KEY) ?? '[]')
+        if (Array.isArray(saved) && saved.length > 0) setSelected(new Set(saved.filter((id): id is string => typeof id === 'string')))
+      } catch { /* private mode or an unreadable value: start with no ticks */ }
+      restored.current = true
+    })
+  }, [])
+  useEffect(() => {
+    if (!restored.current) return
+    try { sessionStorage.setItem(TICKS_KEY, JSON.stringify([...selected])) } catch { /* not kept; the ticks still work on this page */ }
+  }, [selected])
+
   const toggle = (id: string) => setSelected((current) => {
     const next = new Set(current)
     if (!next.delete(id)) next.add(id)
@@ -97,6 +117,7 @@ export function HistoryBuilder() {
   const everyShownSelected = shows.length > 0 && shows.every((show) => selected.has(show.id))
   const selectShown = () => setSelected(everyShownSelected ? new Set() : new Set(shows.slice(0, MAX_HISTORY_BATCH).map((show) => show.id)))
 
+  const shownTicks = shows.filter((show) => selected.has(show.id)).length
   const mark = async () => {
     const ids = shows.filter((show) => selected.has(show.id)).map((show) => show.id)
     if (ids.length === 0 || marking) return
@@ -167,12 +188,21 @@ export function HistoryBuilder() {
               const lineup = lineupOf(show)
               return (
                 <li key={show.id} className="history-row">
-                  <CheckboxField checked={selected.has(show.id)} onChange={() => toggle(show.id)}
-                    label={<span className="history-row-text">
+                  {/* Two separate controls: the tick marks the show as Went; the title opens the show (the ticks are kept). */}
+                  <label className="history-check">
+                    <input type="checkbox" checked={selected.has(show.id)} onChange={() => toggle(show.id)} aria-label={`I went to ${show.title}`} />
+                  </label>
+                  <div className="history-row-body">
+                    <Link href={`/shows/${show.id}`} className="history-row-text history-row-link">
                       <span className="history-row-title">{show.title}</span>
                       <span className="history-row-detail">{detail(show)}</span>
                       {lineup.length > 0 && <span className="history-row-detail">{lineup.slice(0, 6).join(' · ')}{lineup.length > 6 ? ` · +${lineup.length - 6} more` : ''}</span>}
-                    </span>} />
+                    </Link>
+                    {/* Who went, from the same privacy-resolved attendance the Shows list carries (no extra request): the Going group only. */}
+                    {show.rsvps && show.rsvps.going.length > 0 && (
+                      <ShowAttendance rsvps={{ ...show.rsvps, maybe: [], not_going: [] }} isPast variant="compact" />
+                    )}
+                  </div>
                 </li>
               )
             })}
@@ -202,10 +232,10 @@ export function HistoryBuilder() {
         </section>
       )}
 
-      {selected.size > 0 && (
+      {shownTicks > 0 && (
         <div className="history-bar" role="region" aria-label="Mark selected shows">
-          <span>{selected.size} {selected.size === 1 ? 'show' : 'shows'} ticked</span>
-          <Button type="button" loading={marking} onClick={() => void mark()}>{marking ? 'Marking…' : `Mark ${selected.size} as went`}</Button>
+          <span>{shownTicks} {shownTicks === 1 ? 'show' : 'shows'} ticked</span>
+          <Button type="button" loading={marking} onClick={() => void mark()}>{marking ? 'Marking…' : `Mark ${shownTicks} as went`}</Button>
         </div>
       )}
 

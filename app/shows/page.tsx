@@ -4,7 +4,7 @@
 // lists and pages the past one, `useShowsView` derives what is displayed, `useShowsReturn` saves and restores the page on Back.
 import { ShowsLoading } from '@/components/PageLoading'
 import { Fragment, useState } from 'react'
-import { Plus } from 'lucide-react'
+import { ListChecks, Plus } from 'lucide-react'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { PageTitleBar } from '@/components/ui/page-title-bar'
@@ -207,7 +207,9 @@ export default function ShowsPage() {
             <ShowDensityControl isCompact={isCompact} onCompactChange={changeDensity} />
           </div>
           {viewingPast && !listLoading && loadError !== 'initial' && (
-            <p className="show-result"><Link href="/shows/history" className="underline underline-offset-2">Mark the past shows you went to</Link></p>
+            <div className="show-history-entry">
+              <Button asChild variant="outline" size="sm"><Link href="/shows/history"><ListChecks aria-hidden="true" />Mark the past shows you went to</Link></Button>
+            </div>
           )}
           {listLoading ? (
             <div className="show-list mt-4" aria-label="Loading shows">
