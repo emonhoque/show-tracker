@@ -265,8 +265,8 @@ test('QA-006 (FC-048): an edition counts distinct attendances; its artist refere
   assert.deepEqual(recordedEvidence(evidenceRecords({ shows: [showA, showB], venue: otherArtist })).subject, [{ kind: 'venue', id: otherArtist }])
   // The edition summary and the recorded list use these, never a count of references.
   const detail = readFileSync(new URL('../../components/achievements/AchievementDetail.tsx', import.meta.url), 'utf8')
-  assert.match(detail, /const \{ count: total, unit \} = editionCount\(records\.recorded, records\.current\)/)
-  assert.match(detail, /\{\.\.\.recordedEvidence\(recorded\)\}/)
+  assert.match(detail, /const \{ count, unit \} = editionCount\(recorded, current\)/)
+  assert.match(detail, /const \{ subject, items \} = recordedEvidence\(recorded\)/)
   assert.doesNotMatch(detail, /new Set\(\[\.\.\.records\.recorded, \.\.\.records\.current\]\.map\(recordKey\)\)\.size/)
 })
 

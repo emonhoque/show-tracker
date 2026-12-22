@@ -36,10 +36,9 @@ test('within a year only the highest tier of a track is listed; an empty list gi
   assert.deepEqual(awardsByYear([]), [])
 })
 
-test('the page adds Year earned as one more chip in the existing Category group, with Category the default', () => {
+test('the page offers By kind and By year in one control, by kind first, with a drawer for awards of unknown date', () => {
   const page = readFileSync(new URL('../../app/profile/badges/page.tsx', import.meta.url), 'utf8')
-  assert.match(page, /useState<AchievementCategory \| 'all' \| 'year'>\('all'\)/, 'the default stays all categories')
-  assert.match(page, /<FilterChip selected=\{category === 'year'\}[\s\S]{0,60}Year earned<\/FilterChip>/)
-  assert.doesNotMatch(page, /Group by|By year earned/, 'no second prominent control')
-  assert.match(page, /Date not known/)
+  assert.match(page, /\{ value: 'kind', label: 'By kind' \}, \{ value: 'year', label: 'By year' \}/)
+  assert.match(page, /useState<'kind' \| 'year'>\('kind'\)/)
+  assert.match(readFileSync(new URL('../../components/achievements/Cabinet.tsx', import.meta.url), 'utf8'), /Date not known/)
 })
