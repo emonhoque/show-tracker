@@ -24,9 +24,9 @@ export async function readBucketList(supabase: SupabaseClient, userId: string, o
   const groupedShowIds = [...new Set(lineup.filter((row) => row.b2b_group != null).map((row) => row.show_id))]
 
   const [shows, grouped, rsvps, selections] = await Promise.all([
-    readChunks(showIds, (ids) => readAll<BucketShow>((from, to) => supabase
-      .from('shows').select('id, title, date_time, venue, city', { count: 'exact' }).in('id', ids).is('recycled_at', null)
-      .order('id').range(from, to), (row) => row.id)).then((chunks) => chunks.flat()),
+    readChunks(showIds, (ids) => readAll<BucketShow & { venue_zone: { time_zone: string | null } | null }>((from, to) => supabase
+      .from('shows').select('id, title, date_time, venue, city, venue_zone:venues(time_zone)', { count: 'exact' }).in('id', ids).is('recycled_at', null)
+      .order('id').range(from, to).overrideTypes<Array<BucketShow & { venue_zone: { time_zone: string | null } | null }>, { merge: false }>(), (row) => row.id)).then((chunks) => chunks.flat().map(({ venue_zone, ...show }) => ({ ...show, venue_time_zone: venue_zone?.time_zone ?? null }))),
     readChunks(groupedShowIds, (ids) => readAll<BucketLineupRow>((from, to) => supabase
       .from('show_lineup').select('id, show_id, slot, billing, artist_id, billed_name, set_tag, b2b_group', { count: 'exact' })
       .in('show_id', ids).not('b2b_group', 'is', null).order('show_id').order('slot').range(from, to), (row) => `${row.show_id}:${row.slot}`)).then((chunks) => chunks.flat()),

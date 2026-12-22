@@ -30,6 +30,14 @@ test('confirmed attendance after the artist was listed completes the entry; the 
   assert.equal(s.completed_at, '2027-02-01T20:00:00Z')
 })
 
+test('each show carries its venue\'s zone, so its day is the day there', () => {
+  const lineup = [row('s1'), row('s2')]
+  const tokyo = { ...show('s2', '2027-04-01T10:00:00Z'), venue_time_zone: 'Asia/Tokyo' }
+  const s = run({ lineup, shows: [{ ...show('s1', '2027-02-01T20:00:00Z'), venue_time_zone: 'Europe/London' }, tokyo], myStatus: new Map([['s1', 'going']]) })
+  assert.equal(s.completed_time_zone, 'Europe/London')
+  assert.equal(s.upcoming[0].venue_time_zone, 'Asia/Tokyo')
+})
+
 test('attendance BEFORE listing never completes it: an artist already seen can be listed to see again', () => {
   const s = run({ lineup: [row('old')], shows: [show('old', '2026-06-01T20:00:00Z')], myStatus: new Map([['old', 'going']]) })
   assert.equal(s.completed_at, null)

@@ -10,7 +10,6 @@ import { SearchField } from '@/components/ui/search-field'
 import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
 import { formatUserTime } from '@/lib/time'
-import { format, parseISO } from 'date-fns'
 import './bucket-list.css'
 
 interface Entry {
@@ -19,8 +18,9 @@ interface Entry {
   created_at: string
   alerts: boolean
   completed_at: string | null
+  completed_time_zone: string | null
   seen_before: boolean
-  upcoming: Array<{ id: string; title: string; date_time: string; venue: string; city: string; going: boolean }>
+  upcoming: Array<{ id: string; title: string; date_time: string; venue: string; city: string; venue_time_zone: string | null; going: boolean }>
 }
 interface Found { id: string; artist_name: string; disambiguation: string | null }
 
@@ -80,12 +80,12 @@ export function BucketList() {
       <div className="bucket-main">
         <Link className="bucket-name" href={`/artists/${entry.artist_id}`}>{entry.artist_name}</Link>
         {entry.completed_at ? (
-          <p className="bucket-note"><Check aria-hidden="true" /> Seen {format(parseISO(entry.completed_at), 'MMM d, yyyy')}</p>
+          <p className="bucket-note"><Check aria-hidden="true" /> Seen {formatUserTime(entry.completed_at, '', entry.completed_time_zone)}</p>
         ) : entry.upcoming.length ? (
           <ul className="bucket-shows" aria-label={`Upcoming shows with ${entry.artist_name}`}>
             {entry.upcoming.map((show) => (
               <li key={show.id}><Link href={`/shows/${show.id}`}>{show.title}</Link>
-                <span className="bucket-note"> · {formatUserTime(show.date_time, '', null)} · {show.venue}{show.going ? ' · You’re going' : ''}</span></li>
+                <span className="bucket-note"> · {formatUserTime(show.date_time, '', show.venue_time_zone)} · {show.venue}{show.going ? ' · You’re going' : ''}</span></li>
             ))}
           </ul>
         ) : (

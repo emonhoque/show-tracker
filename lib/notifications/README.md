@@ -103,7 +103,7 @@ show from the lock screen (`lock_screen_details`): the push then says only "Show
 | `system` | implemented, not a member category | the member's own test | on / on, to the member who asked |
 | `attendance_review` | **implemented** | attendance review consumer (`consumers/attendance-review.ts`) | on / **off** |
 | `festival_schedule` | **implemented** | festival stage-change consumer (`consumers/festival-stage-changes.ts`) | on / on |
-| `bucket_list` | reserved | none (FT-0140) | not decided here |
+| `bucket_list` | **implemented** | bucket list consumer (`consumers/bucket-list.ts`) | on / **off**, and only for an entry whose alerts are on |
 | presale | not an engine category | the Discord presale bot keeps it | — |
 
 A reserved category is in the registry so a producer can be added without touching the engine, but members see no switch for it and
@@ -119,7 +119,7 @@ the registry entry flipped to `active`.
 | ~~Post-show attendance review (FT-0074)~~ | `attendance_review` | **Built (V2.1 Task 6)**, see the section below | — |
 | ~~Festival stage-change reminders (FT-0174)~~ | `festival_schedule` | **Built (V2.2 WS-F, MIG-091)**, see the section below | — |
 | Show changes and cancellations (FT-0293) | `show_changes` | The lifecycle status (cancelled / postponed) | Extend `private.record_show_change` to fire on the status column and `processShowChanges` to word it ("… was cancelled"). A cancellation is always `urgent`. The existing dedup key already names the resulting state, so no change to producers is needed |
-| Artist bucket-list alerts (FT-0140) | `bucket_list` | The bucket list table | When a show's lineup is saved with an artist on a member's list, one request per member. `dedupKey` = `bucket:<artist>:<show>`; `url` = the show. Push off by default. Use an outbox trigger on `show_lineup` so it stays out of the editing request |
+| ~~Artist bucket-list alerts (FT-0140)~~ | `bucket_list` | **Built (V2.2 WS-G)**: `consumers/bucket-list.ts` reads the upcoming shows of listed artists in the scheduled job, with no outbox trigger | — |
 | Presale alerts | not in-app | — | The Discord presale bot owns presale reminders. An in-app presale notification would duplicate it; if wanted later it is one more consumer reading the same presale table |
 
 **Festival stage-change reminders (FT-0174, V2.2 WS-F, built).** `consumers/festival-stage-changes.ts` is one consumer and the `festival` step in `job.ts`, with no outbox trigger and no new schedule:

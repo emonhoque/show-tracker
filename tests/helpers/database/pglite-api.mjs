@@ -80,6 +80,9 @@ export function pgliteApi(db, { cap = 2 } = {}) {
                 const cols = field.match(/\((.*)\)/)[1].split(',')
                 return `(select to_jsonb(s) from (select ${cols.map(ident).join(',')} from public.show_series where id = t.series_id) s) as series`
               }
+              if (field === 'venue_zone:venues(time_zone)') {
+                return `(select to_jsonb(v) from (select time_zone from public.venues where id = t.venue_id) v) as venue_zone`
+              }
               const related = /^(show_ticket_status|show_ticket_private)\((.+)\)$/.exec(field)
               if (related) {
                 const [, relation, columns] = related

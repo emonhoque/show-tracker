@@ -13,7 +13,7 @@ export const BUCKET_LIST_MAX = 200
 export const BUCKET_UPCOMING_SHOWN = 3
 
 export interface BucketEntry { artist_id: string; created_at: string; alerts: boolean }
-export interface BucketShow { id: string; title: string; date_time: string; venue: string; city: string }
+export interface BucketShow { id: string; title: string; date_time: string; venue: string; city: string; venue_time_zone?: string | null }
 export interface BucketLineupRow extends PerformanceEntry { id: string; show_id: string; artist_id: string | null }
 
 export interface BucketStatus {
@@ -23,10 +23,12 @@ export interface BucketStatus {
   /** When the confirmed show started, or null while the entry is open. */
   completed_at: string | null
   completed_show_id: string | null
+  /** The zone of the confirmed show's venue, so its day is the day there (FT-0321). */
+  completed_time_zone: string | null
   /** The member had already seen this artist before listing them (shown as a quiet note, never a completion). */
   seen_before: boolean
   /** Upcoming shows that list the artist, soonest first (at most BUCKET_UPCOMING_SHOWN). */
-  upcoming: Array<{ id: string; title: string; date_time: string; venue: string; city: string; going: boolean }>
+  upcoming: Array<{ id: string; title: string; date_time: string; venue: string; city: string; venue_time_zone: string | null; going: boolean }>
 }
 
 export interface BucketInputs {
@@ -65,7 +67,7 @@ export function deriveBucketList({ entries, lineup, grouped, shows, myStatus, se
       if (isAttended(show.date_time, status, now)) {
         if (sawArtistAtShow(rows, groupedByShow.get(showId) ?? [], selections.get(showId))) seenShows.push(show)
       } else if (Date.parse(show.date_time) > now.getTime()) {
-        upcoming.push({ id: show.id, title: show.title, date_time: show.date_time, venue: show.venue, city: show.city, going: status === 'going' })
+        upcoming.push({ id: show.id, title: show.title, date_time: show.date_time, venue: show.venue, city: show.city, venue_time_zone: show.venue_time_zone ?? null, going: status === 'going' })
       }
     }
     const byTime = (a: { date_time: string }, b: { date_time: string }) => Date.parse(a.date_time) - Date.parse(b.date_time)
@@ -74,7 +76,7 @@ export function deriveBucketList({ entries, lineup, grouped, shows, myStatus, se
     const after = seenShows.find((show) => Date.parse(show.date_time) >= added)
     return {
       artist_id: entry.artist_id, created_at: entry.created_at, alerts: entry.alerts,
-      completed_at: after?.date_time ?? null, completed_show_id: after?.id ?? null,
+      completed_at: after?.date_time ?? null, completed_show_id: after?.id ?? null, completed_time_zone: after?.venue_time_zone ?? null,
       seen_before: seenShows.some((show) => Date.parse(show.date_time) < added),
       upcoming: upcoming.slice(0, BUCKET_UPCOMING_SHOWN),
     }
