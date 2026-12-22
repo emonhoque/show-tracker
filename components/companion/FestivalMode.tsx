@@ -1,5 +1,6 @@
 'use client'
 
+import { festivalTicketLine } from '@/lib/companion/festival-ticket-line'
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -427,12 +428,4 @@ export function FestivalMode({ seriesId, saved, initialDay = null }: {
   )
 }
 
-/** The festival's ticket line: every day the member is Going to has a secured ticket. */
-export function festivalTicketLine(days: readonly Pick<FestivalDay, 'show'>[]) {
-  const planned = days.filter((day) => day.show.myStatus === 'going')
-  if (planned.length === 0) return null
-  const secured = planned.filter((day) => day.show.myTicket?.status === 'secured').length
-  if (secured === planned.length) return { done: true, label: planned.length === 1 ? 'Ticket secured' : `Tickets secured for all ${planned.length} days` }
-  return { done: false, label: `Tickets secured for ${secured} of ${planned.length} days` }
-}
-
+export { festivalTicketLine }

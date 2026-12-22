@@ -403,3 +403,15 @@ test('the navigation route answers the member\'s companions, never cached', asyn
   assert.equal(response.headers.get('cache-control'), 'private, no-store')
   assert.deepEqual(await response.json(), { events: [{ kind: 'show', id: SHOW }] })
 })
+
+test('the festival ticket line: one secured day satisfies the requirement, the count stays honest, nobody is marked secured by another day', async () => {
+  const { festivalTicketLine } = await import('../../lib/companion/festival-ticket-line.ts')
+  const day = (myStatus, ticket) => ({ show: { myStatus, myTicket: ticket ? { status: ticket } : null } })
+  assert.equal(festivalTicketLine([day('maybe', 'secured')]), null, 'no day the member is Going to: nothing to say')
+  assert.deepEqual(festivalTicketLine([day('going', 'secured')]), { done: true, label: 'Ticket secured' }, 'a single day')
+  assert.deepEqual(festivalTicketLine([day('going', 'secured'), day('going', 'not_yet'), day('going', null)]), { done: true, label: 'Tickets secured for 1 of 3 days' }, 'one of three')
+  assert.deepEqual(festivalTicketLine([day('going', 'secured'), day('going', 'secured'), day('going', 'not_yet')]), { done: true, label: 'Tickets secured for 2 of 3 days' }, 'partial')
+  assert.deepEqual(festivalTicketLine([day('going', 'secured'), day('going', 'secured')]), { done: true, label: 'Tickets secured for all 2 days' }, 'full')
+  assert.deepEqual(festivalTicketLine([day('going', 'not_yet'), day('going', null)]), { done: false, label: 'Tickets secured for 0 of 2 days' }, 'none')
+  assert.deepEqual(festivalTicketLine([day('going', 'secured'), day('not_going', 'secured')]), { done: true, label: 'Ticket secured' }, 'a day not going to is not counted')
+})
