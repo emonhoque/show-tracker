@@ -72,6 +72,7 @@ const stubs = {
 }
 const tsxModules = [
   'components/ShowCard.tsx',
+  'components/ShowDay.tsx',
   'components/ShowLineup.tsx',
   'components/ShowRsvp.tsx',
   'components/ShowGuests.tsx',

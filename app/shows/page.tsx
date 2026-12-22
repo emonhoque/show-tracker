@@ -154,6 +154,7 @@ export default function ShowsPage() {
       compact={isCompact}
       detailHref={showPath(show)}
       hideSeries={inSeries}
+      dateColumn={inSeries ? 'month' : 'day'}
     />
   )
 

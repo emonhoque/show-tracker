@@ -5,6 +5,7 @@ import Link from 'next/link'
 import type { Show, RSVPSummary } from '@/lib/types'
 import { formatUserTime, formatShowClock, formatDaysUntilShow } from '@/lib/time'
 import { ShowPoster } from '@/components/ShowPoster'
+import { ShowDay } from '@/components/ShowDay'
 import { cn } from '@/lib/utils'
 import { LINEUP_PREVIEW, ShowLineup } from '@/components/ShowLineup'
 import { useShowInteractions } from '@/lib/hooks/use-show-interactions'
@@ -43,6 +44,8 @@ interface ShowCardProps {
   headingLevel?: 'h1' | 'h2' | 'h3' | 'h4'
   /** Hide the "Part of <series>" link where the surrounding page already names the series (series card, series page). */
   hideSeries?: boolean
+  /** On the Shows list, where there is room: the date in a column of its own beside the poster. The list's heading names the month; `month` adds it, for a date in a group that can stand under another one. */
+  dateColumn?: 'day' | 'month'
   /** Optional billing pill shown on collapsed cards on an artist detail page. */
   billing?: string | null
   /** History lists (MAINT-15 part B): a collapsed card shows attendance as one line of counts. */
@@ -55,7 +58,7 @@ interface ShowCardProps {
   onGuestsUpdate?: (guests: number) => void | Promise<void>
 }
 
-export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelete, onRSVPUpdate, onDuplicate, onAddMerch, onTicketUpdate, compact, detailHref, headingLevel = 'h2', hideSeries = false, billing = null, attendanceSummary = false, onRemoveFromSeries, onArtistsSeenSaved, onGuestsUpdate }: ShowCardProps) {
+export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelete, onRSVPUpdate, onDuplicate, onAddMerch, onTicketUpdate, compact, detailHref, headingLevel = 'h2', hideSeries = false, dateColumn, billing = null, attendanceSummary = false, onRemoveFromSeries, onArtistsSeenSaved, onGuestsUpdate }: ShowCardProps) {
   const {
     loading, userStatus, ticket, showQuestion, guests, showGuestQuestion, answerGuestQuestion, saveGuestQuestion, communityRef,
     handleRSVP, answerTicketQuestion, handleCopyShowInfo, handleCopyLineup, handleCopyLink, handleDuplicate,
@@ -130,7 +133,10 @@ export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelet
         if (isCompactCardSurfaceClick(event)) toggleExpanded()
       } : undefined}
     >
-      <ShowPoster src={show.poster_url} title={show.title} id={show.id} venue={show.venue} city={showPlace(show)} />
+      <div className="show-lead">
+        {dateColumn && <ShowDay dateTime={show.date_time} venueZone={show.venue_time_zone} withMonth={dateColumn === 'month'} time={time} note={countdown} />}
+        <ShowPoster src={show.poster_url} title={show.title} id={show.id} venue={show.venue} city={showPlace(show)} />
+      </div>
       <div className="show-info">
         <div className="show-event">
           {/* One order at every width and for every poster (FC-050): title, venue and city, then the date and time
