@@ -1,12 +1,13 @@
 'use client'
 
-import { memo, useState, type CSSProperties, type ReactNode } from 'react'
+import { memo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import Image from 'next/image'
 import { AchievementMedal } from '@/components/achievements/AchievementMedal'
 import { Award, CalendarDays, Flame, MapPin, Mic, Sparkles, Ticket, Trophy, type LucideIcon } from 'lucide-react'
 import type {
   BadgesSlide, ChartSlide, ComparisonSlide, IntroSlide, ListSlide, OutroSlide, SpotlightSlide, StatSlide, StoryIcon, StorySlide,
 } from './types'
+import { useFitSlide } from './fitSlide'
 import { VenueMark } from './VenueMark'
 
 const ICONS: Record<StoryIcon, LucideIcon> = {
@@ -225,10 +226,12 @@ function ComparisonSlideView({ slide }: { slide: ComparisonSlide }) {
   )
 }
 
-/** The wrap-up card: the year's key figures in one place, ready to copy. */
+/** The wrap-up card: the year's key figures in one place, ready to copy. It tightens until all of it shows without scrolling. */
 function OutroSlideView({ slide }: { slide: OutroSlide }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useFitSlide(ref)
   return (
-    <div className="story-slide story-slide-outro">
+    <div ref={ref} className="story-slide story-slide-outro">
       <span className="story-anim story-icon story-icon-sm" style={step(0)}><Trophy aria-hidden="true" /></span>
       <h2 className="story-anim story-eyebrow" style={step(1)}>{slide.title}</h2>
       <p className="story-anim story-outro-headline" style={step(2)}>{slide.headline}</p>

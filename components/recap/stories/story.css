@@ -193,8 +193,10 @@
   color: var(--story-accent);
 }
 
+/* `flex: none`: a slide taller than its stage must not squash the circle. */
 .story-icon {
   display: grid;
+  flex: none;
   place-items: center;
   width: 64px;
   height: 64px;
@@ -858,7 +860,8 @@
 }
 
 .story-frame .story-share-button {
-  min-width: 150px;
+  /* Both stay in one row on a 320px screen. */
+  min-width: min(150px, calc(50% - 4px));
   color: var(--story-ink);
   background: var(--story-text);
 }
@@ -908,7 +911,7 @@
 
 /* ---- Short screens (V2.1.6) ----
    A slide is centred when it fits and starts at the top when it does not, so nothing is ever cut off out of reach; and on short
-   phones every slide, the closing card included, tightens its type and spacing by the screen's height so it fits whole. */
+   phones every slide tightens its type and spacing by the screen's height. The closing card has its own rules below. */
 
 .story-slide > :first-child { margin-top: auto; }
 .story-slide > :last-child { margin-bottom: auto; }
@@ -918,16 +921,111 @@
   .story-slide { gap: 8px; padding-block: 8px; }
   .story-headline { font-size: clamp(2.75rem, min(17vw, 10svh), 4.5rem); }
   .story-headline-long { font-size: clamp(1.75rem, min(9vw, 5.5svh), 2.5rem); }
-  .story-outro-headline { font-size: clamp(1.75rem, min(9vw, 5svh), 2.25rem); }
-  .story-card { margin-top: 4px; }
-  .story-card > div { padding: 9px 14px; gap: 1px; }
-  .story-card dd { font-size: 1.1875rem; }
   .story-bottom { gap: 6px; padding-bottom: 10px; }
 }
 
 @media (max-height: 680px) {
   .story-slide { gap: 6px; padding-block: 4px; }
-  .story-card > div { padding: 6px 12px; }
-  .story-card dd { font-size: 1.0625rem; }
-  .story-card dt { font-size: 0.625rem; }
+}
+
+@media (max-height: 600px) {
+  .story-icon-sm { width: 28px; height: 28px; margin-bottom: 0; }
+  .story-icon-sm svg { width: 15px; height: 15px; }
+}
+
+/* ---- The closing card fits its stage ----
+   How tall it is depends on the figures a member has and on how their artist and venue names wrap, so it is measured (fitSlide.ts)
+   instead of guessed from the screen: --story-tight goes from 0, the look above, to 1, only as far as the stage needs. The stage is what
+   is left between the bars and the safe areas. Spacing goes first; type follows from 0.4 on, and labels keep their size. */
+
+.story-slide-outro {
+  --story-tight: 0;
+  --story-tight-type: max(0, (var(--story-tight) - 0.4) / 0.6);
+  gap: calc(10px - 6px * var(--story-tight));
+  padding-block: calc(16px - 12px * var(--story-tight));
+}
+
+.story-slide-outro .story-icon {
+  width: calc(48px - 20px * var(--story-tight));
+  height: calc(48px - 20px * var(--story-tight));
+  margin-bottom: calc(6px - 6px * var(--story-tight));
+}
+
+.story-slide-outro .story-icon svg {
+  width: calc(22px - 7px * var(--story-tight));
+  height: calc(22px - 7px * var(--story-tight));
+}
+
+.story-slide-outro .story-outro-headline {
+  font-size: calc(clamp(2rem, 9vw, 2.75rem) * (1 - 0.28 * var(--story-tight-type)));
+}
+
+.story-slide-outro .story-subtext {
+  font-size: calc(1.0625rem - 0.1875rem * var(--story-tight-type));
+}
+
+.story-slide-outro .story-card {
+  margin-top: calc(8px - 6px * var(--story-tight));
+}
+
+.story-slide-outro .story-card > div {
+  gap: calc(2px - 2px * var(--story-tight));
+  padding: calc(12px - 9px * var(--story-tight)) 14px;
+}
+
+.story-slide-outro .story-card dt {
+  line-height: calc(1.5 - 0.25 * var(--story-tight));
+}
+
+.story-slide-outro .story-card dd {
+  font-size: calc(1.375rem - 0.375rem * var(--story-tight-type));
+}
+
+/* The shortest phones: the icon joins the title, short figures stand three in a row, and a name shares a line with its label
+   unless it is too long for that. */
+.story-slide-outro[data-compact] {
+  display: grid;
+  grid-template-columns: 1fr auto auto 1fr;
+  align-content: safe center;
+  align-items: center;
+  justify-items: center;
+  padding-inline: 16px;
+}
+
+.story-slide-outro[data-compact] > * {
+  grid-column: 1 / -1;
+  margin-block: 0;
+}
+
+.story-slide-outro[data-compact] > .story-icon {
+  grid-column: 2;
+  margin-right: 4px;
+}
+
+.story-slide-outro[data-compact] > .story-eyebrow {
+  grid-column: 3;
+}
+
+.story-slide-outro[data-compact] .story-card {
+  grid-auto-flow: dense;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.story-slide-outro[data-compact] .story-card > div {
+  padding-inline: 10px;
+}
+
+.story-slide-outro[data-compact] .story-card > div[data-wide] {
+  flex-flow: row wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  column-gap: 12px;
+}
+
+.story-slide-outro[data-compact] .story-card dt {
+  letter-spacing: 0.02em;
+}
+
+.story-slide-outro[data-compact] .story-card > div[data-wide] dd {
+  font-size: calc(1.125rem - 0.25rem * var(--story-tight));
 }

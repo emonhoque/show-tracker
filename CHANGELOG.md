@@ -48,7 +48,7 @@ A feature release. It adds sixteen database migrations (MIG-091 to MIG-106); no 
 - **Artwork on Home** — A show without a poster has its generated artwork on Home, as on every other page.
 - **Going back** — A list keeps its place reliably: the position was sometimes saved after the next page had already scrolled to its top.
 - **Past shows** — Marking shows no longer skips later pages, and more than 100 can be marked at once.
-- **Recap story** — Every year plays in the colors of its artwork, and All time in those of your theme; text stays readable on them. The last slide scrolls instead of clipping on phones. A year's badges are counted as on the Recap page and in the Badges drawer: only the highest level of each track.
+- **Recap story** — Every year plays in the colors of its artwork, and All time in those of your theme; text stays readable on them. The last slide shows whole on phones, without clipping or scrolling. A year's badges are counted as on the Recap page and in the Badges drawer: only the highest level of each track.
 - **Posters** — A click or tap outside an enlarged poster closes it again.
 - **Set times editor** — The desktop layout uses the available width.
 
