@@ -7,7 +7,7 @@ import { Avatar } from '@/components/ui/avatar'
 import { ActionButton } from '@/components/ui/button'
 import { ChipGroup, FilterChip } from '@/components/ui/chip'
 import type { MemberProfileData, WallPage, WallShow } from '@/lib/member-profile-read'
-import { wallPageSize } from '@/lib/member-wall'
+import { WALL_PAGE, wallPageSize } from '@/lib/member-wall'
 import { showPath } from '@/lib/show-share'
 import { formatUserTime } from '@/lib/time'
 
@@ -18,6 +18,17 @@ export interface WallMemory { choice: WallChoice; page: WallPage; titles: boolea
 
 /** Under this many shows the posters are all large: a mosaic of a few would be mostly gaps. */
 const FEW = 8
+
+/**
+ * Which posters of the mosaic are large, the same on every wall. Where some of the first page were attended together and some not, the
+ * shared ones. Otherwise (the viewer's own wall, nothing shared, all shared) two in every ten by place, on alternate sides: it says
+ * nothing about a show. Decided by the first page and the place alone, so no poster changes size when more are loaded.
+ */
+function largeOnes(shows: WallPage['shows']) {
+  const start = shows.slice(0, WALL_PAGE)
+  const bySharing = start.some((show) => show.together) && start.some((show) => !show.together)
+  return (index: number) => (bySharing ? shows[index].together : index % 10 === 0 || index % 10 === 7)
+}
 
 interface Props {
   member: MemberProfileData['profile']
@@ -74,15 +85,16 @@ export function PosterWall({ member, viewer, years, first, together, ref }: Prop
 
   const choose = (next: WallChoice) => {
     setChoice(next)
-    if (pages[next]) {
+    if (pages[next]?.shows.length) {
       request.current?.abort()
       setShown(next)
       setState('ready')
     } else void load(next, undefined)
   }
 
-  // Every poster of "With you" is a shared show, so there they are all one size.
-  const layout = page.total < FEW ? { 'data-few': '' } : shown === 'together' ? { 'data-even': '' } : null
+  const large = largeOnes(page.shows)
+  // Every choice offered has shows, so an empty answer is a failure to read them, never an empty wall.
+  const failed = state === 'failed' || (state === 'ready' && page.shows.length === 0)
   const name = shown === 'together' ? 'Shows together' : String(shown)
   const waiting = page.next === null ? 0 : page.total - page.shows.length
   return (
@@ -103,15 +115,15 @@ export function PosterWall({ member, viewer, years, first, together, ref }: Prop
         </ChipGroup>
       )}
       <p className="sr-only" role="status">
-        {state === 'loading' ? 'Loading shows' : state === 'ready' ? `${name}: ${page.shows.length} of ${page.total} shows` : ''}
+        {state === 'loading' ? 'Loading shows' : failed ? '' : `${name}: ${page.shows.length} of ${page.total} shows`}
       </p>
-      <ul className="member-wall" aria-label={name} aria-busy={state === 'loading'} {...layout} data-titles={titles ? '' : undefined}>
-        {page.shows.map((show) => <Tile key={show.id} show={show} member={member} viewer={viewer} />)}
+      <ul className="member-wall" aria-label={name} aria-busy={state === 'loading'} data-few={page.total < FEW ? '' : undefined} data-titles={titles ? '' : undefined}>
+        {page.shows.map((show, index) => <Tile key={show.id} show={show} large={large(index)} member={member} viewer={viewer} />)}
       </ul>
-      {state === 'failed' ? (
+      {failed ? (
         <div className="member-wall-failed" role="alert">
           <p>{choice === 'together' ? 'Shows together' : choice} could not be loaded.</p>
-          <ActionButton type="button" onClick={() => void load(choice, pages[choice])}>Try again</ActionButton>
+          <ActionButton type="button" onClick={() => void load(choice, pages[choice]?.shows.length ? pages[choice] : undefined)}>Try again</ActionButton>
         </div>
       ) : waiting > 0 && (
         <ActionButton type="button" className="member-wall-more" loading={state === 'loading'} onClick={() => void load(shown, page)}>
@@ -129,14 +141,14 @@ const Both = ({ member, viewer, size = 20 }: { member: Props['member']; viewer: 
   </span>
 )
 
-function Tile({ show, member, viewer }: { show: WallShow; member: Props['member']; viewer: Props['viewer'] }) {
+function Tile({ show, large, member, viewer }: { show: WallShow; large: boolean; member: Props['member']; viewer: Props['viewer'] }) {
   const date = formatUserTime(show.date_time, '')
   const both = show.together && viewer
   return (
-    <li data-together={both ? '' : undefined}>
+    <li data-together={both ? '' : undefined} data-large={large ? '' : undefined}>
       <Link href={showPath(show)} prefetch={false} aria-label={`${show.title}, ${date}, ${show.venue}${both ? '. You were there too' : ''}`}>
         <span className="member-wall-art">
-          <ProfilePoster show={show} sizes={both ? '(max-width: 759px) 50vw, 256px' : '(max-width: 759px) 25vw, 128px'} />
+          <ProfilePoster show={show} sizes={large ? '(max-width: 759px) 50vw, 256px' : '(max-width: 759px) 25vw, 128px'} />
           {both && <Both member={member} viewer={viewer} size={24} />}
         </span>
         <span className="member-wall-text" aria-hidden="true">

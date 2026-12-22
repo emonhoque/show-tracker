@@ -96,6 +96,7 @@ test('the page: identity, shared experiences, plans, the other badges, and the w
     const tiles = [...view.container.querySelectorAll('.member-wall > li')]
     assert.match(tiles[0].querySelector('a').getAttribute('aria-label'), /^Show 3, Thu Apr 9, Hall\. You were there too$/)
     assert.ok(tiles[0].hasAttribute('data-together') && !tiles[1].hasAttribute('data-together'))
+    assert.deepEqual(tiles.map((tile) => tile.hasAttribute('data-large')), [true, false], 'where only some were shared, those are large')
     assert.equal(tiles[0].querySelectorAll('[data-slot="avatar"]').length, 2)
     assert.doesNotMatch(tiles[1].querySelector('a').getAttribute('aria-label'), /You were/)
   })
@@ -155,4 +156,27 @@ test('the page: your own profile has the edit link and nothing about yourself wi
     assert.match(view.text(), /Attendance could not be loaded right now\./); assert.match(view.text(), /Badges could not be loaded right now\./)
     assert.doesNotMatch(view.text(), /No shows|0 more/); assert.ok(!view.has('a[title="Edit profile in Settings"]'))
   })
+})
+
+test('the wall: the same mosaic on every profile, by place where sharing sets nothing apart', async (t) => {
+  const twelve = (together) => Array.from({ length: 12 }, (_, i) => wallShow(i + 1, together))
+  const large = (view) => [...view.container.querySelectorAll('.member-wall > li')].flatMap((tile, i) => (tile.hasAttribute('data-large') ? [i] : []))
+  for (const [over, shows] of [[{ viewer: null, shared: null }, twelve(false)], [{}, twelve(false)], [{ shared }, twelve(true)]]) {
+    await render(t, { ...over, wall: { years: [{ year: 2026, shows: 12 }], first: { year: 2026, shows, total: 12, next: null } } }, async (view) => {
+      assert.deepEqual(large(view), [0, 7, 10])
+    })
+  }
+})
+
+test('the wall: an empty answer for shows that exist is shown as a failure, not an empty wall', async (t) => {
+  let empty = true
+  await render(t, { shared, wall: { years: [{ year: 2026, shows: 1 }, { year: 2025, shows: 1 }], first: { year: 2026, shows: [wallShow(3, true)], total: 1, next: null } } }, async (view) => {
+    const withYou = [...view.container.querySelectorAll('.member-years button')].find((button) => /With you/.test(button.textContent))
+    const { act } = await import('react'); await act(async () => { withYou.click() }); await view.settle()
+    assert.match(view.text(), /Shows together could not be loaded\./)
+    empty = false
+    await view.click('Try again'); await view.settle()
+    assert.doesNotMatch(view.text(), /could not be loaded/)
+    assert.equal(view.container.querySelectorAll('.member-wall > li').length, 1)
+  }, { routes: { '/api/members/u1/shows': () => json({ shows: empty ? [] : [wallShow(5, true)], total: empty ? 0 : 1, next: null }) } })
 })

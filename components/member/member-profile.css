@@ -97,7 +97,7 @@
 .member-both > * + * { margin-inline-start: -5px; }
 .member-wall { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-flow: dense; gap: 5px; margin-inline: -11px; }
 .member-wall > li { position: relative; min-width: 0; }
-.member-wall > li[data-together] { grid-area: span 2 / span 2; }
+.member-wall > li[data-large] { grid-area: span 2 / span 2; }
 .member-wall a { display: block; border-radius: 4px; }
 .member-wall-art { position: relative; display: block; }
 .member-wall .member-poster { border-radius: 4px; }
@@ -110,8 +110,6 @@
 .member-wall[data-titles] .member-wall-text { display: block; }
 .member-wall[data-few] { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-inline: 0; }
 .member-wall[data-few] > li { grid-area: auto; }
-.member-wall[data-even] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.member-wall[data-even] > li { grid-area: auto; }
 .member-wall-more { width: 100%; margin-top: 14px; }
 .member-wall-failed { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 14px; }
 
@@ -126,7 +124,6 @@
 
 @media (min-width: 640px) {
   .member-wall { grid-template-columns: repeat(6, minmax(0, 1fr)); }
-  .member-wall[data-even] { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .member-wall:is([data-titles], [data-few]) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .member-badges { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .member-badges[data-open] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -174,7 +171,6 @@
   .member-badges { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 18px 16px; }
   .member-badges[data-open] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .member-wall { grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 8px; margin-inline: 0; }
-  .member-wall[data-even] { grid-template-columns: repeat(8, minmax(0, 1fr)); }
   .member-wall[data-titles] { grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 16px 12px; }
   .member-wall[data-few] { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; }
 }
