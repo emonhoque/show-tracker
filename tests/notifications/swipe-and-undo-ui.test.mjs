@@ -61,6 +61,18 @@ async function touch(view, surface, points, { type = 'touch', width = 400, cance
 // for a third of a second (the slide itself is a timer in the component, and the page is checked in a browser).
 const reduced = (view) => { view.window.matchMedia = (query) => ({ matches: query.includes('reduce'), addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }) }
 
+/** The row's one set of controls (WS-R): open its Actions menu, then choose from it. */
+async function menuAction(view, name, title) {
+  const more = view.container.querySelector(`.notification-more[aria-label="Actions: ${title}"]`)
+  assert.ok(more, `no Actions button for "${title}"`)
+  await act(async () => { more.dispatchEvent(new view.window.Event('pointerdown', { bubbles: true, cancelable: true })) })
+  await act(async () => { more.dispatchEvent(new view.window.MouseEvent('click', { bubbles: true })) })
+  const choice = [...view.container.querySelectorAll('[role="menuitem"]')].find((button) => button.textContent.trim() === name)
+  assert.ok(choice, `no "${name}" in the menu of "${title}"`)
+  await act(async () => { choice.dispatchEvent(new view.window.MouseEvent('click', { bubbles: true })) })
+  await view.settle()
+}
+
 test('swiping left past 40 percent dismisses the row and offers Undo; a shorter swipe springs back and sends nothing', async (t) => {
   const sent = []
   await mount(t, centerPage, routes([item(A), item(B)], sent), async (view) => {
@@ -120,23 +132,26 @@ test('a scroll, a mouse and a touch that begins on a button never swipe, and a s
   })
 })
 
-test('the Dismissed view cannot be swiped, and keeps its Restore button', async (t) => {
+test('the Dismissed view swipes right to restore, never left, and keeps a visible Restore button (WS-R, acceptance 11)', async (t) => {
   const sent = []
   const dismissed = [item(A, { dismissed: true, read: true })]
   await mount(t, centerPage, routes(dismissed, sent), async (view) => {
     reduced(view)
     await choose(view, 'Dismissed')
-    assert.ok(view.has('[aria-label="Restore: Fixture Fest a moved"]'))
-    assert.equal(view.container.querySelectorAll('.swipe-layer').length, 0)
+    assert.ok(view.has('.notification-more[aria-label="Restore: Fixture Fest a moved"]'), 'the Restore button sits where the Actions button sits')
+    assert.equal(view.container.querySelectorAll('.swipe-layer').length, 1, 'only the restoring side exists')
     await touch(view, surfaceOf(view, A), [[300, 40], [250, 42], [100, 42]])
-    assert.deepEqual(sent, [])
+    assert.deepEqual(sent, [], 'a left swipe does nothing in Dismissed')
+    await touch(view, surfaceOf(view, A), [[60, 40], [120, 41], [260, 41]])
+    assert.deepEqual(sent, [{ action: 'restore', ids: [A] }], 'a right swipe past 40 percent restores')
+    assert.deepEqual(ids(view), [], 'the restored row leaves Dismissed')
   })
 })
 
 test('Undo puts back exactly what was changed: an unread row is restored as unread with both stamps, a read row only leaves Dismissed', async (t) => {
   const sent = []
   await mount(t, centerPage, routes([item(A), item(B, { read: true })], sent), async (view) => {
-    await view.click('Dismiss: Fixture Fest a moved')
+    await menuAction(view, 'Dismiss', 'Fixture Fest a moved')
     assert.deepEqual(ids(view), [B])
     assert.match(view.container.querySelector('[aria-live="polite"]').textContent, /Dismissed: Fixture Fest a moved\. Undo is available\./)
     await view.click('Undo')
@@ -145,7 +160,7 @@ test('Undo puts back exactly what was changed: an unread row is restored as unre
     assert.equal(rowOf(view, A).dataset.read, 'false')
     assert.equal(view.has('[data-slot="undo-notice"]'), false)
 
-    await view.click('Dismiss: Fixture Fest b moved')
+    await menuAction(view, 'Dismiss', 'Fixture Fest b moved')
     await view.click('Undo')
     assert.deepEqual(sent.at(-1), { action: 'restore', ids: [B], if_dismissed_at: AT }, 'a row that was already read keeps its read mark')
     assert.equal(rowOf(view, B).dataset.read, 'true')
@@ -155,7 +170,7 @@ test('Undo puts back exactly what was changed: an unread row is restored as unre
 test('Undo of a read change and of Mark all read names the stamp, so later changes are left alone', async (t) => {
   const sent = []
   await mount(t, centerPage, routes([item(A), item(B)], sent), async (view) => {
-    await view.click('Mark read: Fixture Fest a moved')
+    await menuAction(view, 'Mark read', 'Fixture Fest a moved')
     await view.click('Undo')
     assert.deepEqual(sent.at(-1), { action: 'unread', ids: [A], if_read_at: AT })
     assert.equal(rowOf(view, A).dataset.read, 'false')
@@ -168,8 +183,8 @@ test('Undo of a read change and of Mark all read names the stamp, so later chang
     assert.deepEqual(sent.at(-1), { action: 'unread', all: true, if_read_at: AT })
     assert.deepEqual([rowOf(view, A).dataset.read, rowOf(view, B).dataset.read], ['false', 'false'])
 
-    await view.click('Mark read: Fixture Fest b moved')
-    await view.click('Mark unread: Fixture Fest b moved')
+    await menuAction(view, 'Mark read', 'Fixture Fest b moved')
+    await menuAction(view, 'Mark unread', 'Fixture Fest b moved')
     await view.click('Undo')
     assert.deepEqual(sent.at(-1), { action: 'read', ids: [B] }, 'undoing "mark unread" marks read; the server only touches a row that is still unread')
   })
@@ -182,11 +197,11 @@ test('a change the server refuses offers no Undo, and a refused Undo says so and
   const failing = { '/api/notifications': (init, url) => (init?.method && refuse ? json({ error: 'Your notifications could not be updated. Try again.' }, 503) : base['/api/notifications'](init, url)) }
   await mount(t, centerPage, failing, async (view) => {
     refuse = true
-    await view.click('Dismiss: Fixture Fest a moved')
+    await menuAction(view, 'Dismiss', 'Fixture Fest a moved')
     assert.deepEqual(ids(view), [A, B], 'put back')
     assert.equal(view.has('[data-slot="undo-notice"]'), false)
     refuse = false
-    await view.click('Dismiss: Fixture Fest a moved')
+    await menuAction(view, 'Dismiss', 'Fixture Fest a moved')
     refuse = true
     await view.click('Undo')
     assert.deepEqual(ids(view), [B], 'still dismissed')
@@ -197,7 +212,7 @@ test('a change the server refuses offers no Undo, and a refused Undo says so and
 
 test('keyboard focus moves to the next notification when one leaves the list', async (t) => {
   await mount(t, centerPage, routes([item(A), item(B)], []), async (view) => {
-    await view.click('Dismiss: Fixture Fest a moved')
+    await menuAction(view, 'Dismiss', 'Fixture Fest a moved')
     assert.equal(view.window.document.activeElement, rowOf(view, B).querySelector('.notification-title'))
   })
 })
@@ -299,6 +314,16 @@ test('Q-02: every live row has an always-visible actions button that opens the s
   await mount(t, centerPage, routes([item(A, { dismissed: true, read: true })], []), async (view) => {
     reduced(view)
     await choose(view, 'Dismissed')
-    assert.equal(view.has('.notification-more'), false, 'a dismissed row has Restore instead')
+    assert.equal(view.has('.notification-more[aria-label^="Actions"]'), false, 'a dismissed row has Restore instead of the Actions menu')
+    assert.ok(view.has('.notification-more[aria-label^="Restore"]'))
   })
+})
+
+test('on a touch screen a row does not start the system text selection or copy menu, and a mouse keeps selecting (WS-R, acceptance 2)', async () => {
+  const { readFileSync } = await import('node:fs')
+  const css = readFileSync(new URL('../../components/notifications/notifications.css', import.meta.url), 'utf8')
+  const rule = css.match(/@media \(pointer: coarse\) \{ \.swipe-surface[^}]*\}/)?.[0] ?? ''
+  assert.match(rule, /-webkit-user-select: none/)
+  assert.match(rule, /user-select: none/)
+  assert.doesNotMatch(css.replace(rule, ''), /user-select: none/, 'only touch screens, only the swipe rows')
 })

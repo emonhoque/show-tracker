@@ -227,7 +227,7 @@ export function NotificationCenter() {
       offerUndo('Dismissed', () => commit(body, (list) => reinstate(list, [{ ...item, dismissed: false }])), `Dismissed: ${item.title}. Undo is available.`)
     }
   }
-  const restore = (item: FeedItem) => commit({ action: 'restore', ids: [item.id] }, (list) => list.filter((row) => row.id !== item.id))
+  const restore = (item: FeedItem) => { focusFrom(item.id); return commit({ action: 'restore', ids: [item.id] }, (list) => list.filter((row) => row.id !== item.id)) }
   const markAllRead = async () => {
     const unreadRows = (items ?? []).filter((item) => !item.read)
     const saved = await commit({ action: 'read', all: true }, (list) => (filter === 'unread' ? [] : list.map((row) => ({ ...row, read: true }))))
@@ -273,11 +273,11 @@ export function NotificationCenter() {
         {!hintSeen && filter !== 'dismissed' && (
           <div className="notification-hint">
             <ChevronsLeftRight aria-hidden="true" />
-            <p>Swipe a notification left to dismiss it, or right to mark it read or unread. Pressing and holding one shows the same choices.</p>
+            <p>Swipe a notification left to dismiss it, or right to mark it read or unread. Pressing and holding one, or the Actions button, shows the same choices.</p>
             <IconButton label="Hide this tip" size="icon-sm" onClick={seeHint}><X /></IconButton>
           </div>
         )}
-        {filter === 'dismissed' && <p className="notification-lead">Dismissed notifications are kept for 90 days, then removed.</p>}
+        {filter === 'dismissed' && <p className="notification-lead">Dismissed notifications are kept for 90 days, then removed. Use Restore, or swipe a notification right, to bring it back.</p>}
         <div className="notification-timeline motion-arrive">
           {groupByDay(items, now).map((group) => (
             <section key={group.key} aria-labelledby={`notification-day-${group.key}`} className="notification-group">
@@ -289,10 +289,12 @@ export function NotificationCenter() {
                   const readLabel = item.read ? 'Mark unread' : 'Mark read'
                   return (
                     <SwipeRow key={item.id} className="notification-item" surfaceClassName="notification-surface" data-notification-id={item.id} data-read={item.read} data-dismissed={item.dismissed}
-                      disabled={busy || item.dismissed}
+                      disabled={busy}
                       onLongPress={item.dismissed ? undefined : () => { menuReady.current = false; window.setTimeout(() => { menuReady.current = true }, 450); setMenuId(item.id) }}
                       left={item.dismissed ? undefined : { label: 'Dismiss', icon: <X />, removes: true, onCommit: () => { seeHint(); void dismiss(item) } }}
-                      right={item.dismissed ? undefined : { label: readLabel, icon: <ReadIcon />, removes: filter === 'unread' && !item.read, onCommit: () => { seeHint(); void toggleRead(item) } }}>
+                      right={item.dismissed
+                        ? { label: 'Restore', icon: <RotateCcw />, removes: true, onCommit: () => { void restore(item) } }
+                        : { label: readLabel, icon: <ReadIcon />, removes: filter === 'unread' && !item.read, onCommit: () => { seeHint(); void toggleRead(item) } }}>
                       <span className="notification-icon" aria-hidden="true"><Icon /></span>
                       <div className="notification-text">
                         <div className="notification-heading-row">
@@ -302,8 +304,13 @@ export function NotificationCenter() {
                           <span className="notification-trailing">
                             <time dateTime={item.at} className="notification-time">{timeOnRow(item.at, now)}</time>
                             {!item.read && <span className="notification-dot" aria-hidden="true" />}
-                            {/* Always visible, so touch, keyboard and switch users have the actions without swiping or pressing and holding (WS-Q, Q-02). */}
-                            {!item.dismissed && (
+                            {/* The one set of controls on every screen (WS-R, owner acceptance 1 and 11): always visible, so touch, keyboard and switch users
+                                have the actions without swiping or pressing and holding, and a mouse has no second, hover-only set to collide with it. */}
+                            {item.dismissed ? (
+                              <IconButton type="button" variant="ghost" className="notification-more" label={`Restore: ${item.title}`} title="Restore" disabled={busy} onClick={() => void restore(item)}>
+                                <RotateCcw aria-hidden="true" />
+                              </IconButton>
+                            ) : (
                               <IconButton type="button" variant="ghost" className="notification-more" label={`Actions: ${item.title}`} title="Actions" aria-haspopup="menu" aria-expanded={menuId === item.id}
                                 disabled={busy} onClick={() => { menuReady.current = true; setMenuId((current) => (current === item.id ? null : item.id)) }}>
                                 <MoreHorizontal aria-hidden="true" />
@@ -320,22 +327,6 @@ export function NotificationCenter() {
                           <button type="button" role="menuitem" onClick={() => choose(() => void dismiss(item))}><X aria-hidden="true" />Dismiss</button>
                         </div>
                       )}
-                      <div className="notification-actions" data-always={item.dismissed || undefined}>
-                        {item.dismissed ? (
-                          <Button variant="ghost" size="sm" aria-label={`Restore: ${item.title}`} title="Restore" disabled={busy} onClick={() => restore(item)}>
-                            <RotateCcw aria-hidden="true" /><span className="notification-action-label">Restore</span>
-                          </Button>
-                        ) : (
-                          <>
-                            <Button variant="ghost" size="sm" aria-label={`${readLabel}: ${item.title}`} title={readLabel} disabled={busy} onClick={() => void toggleRead(item)}>
-                              <ReadIcon aria-hidden="true" /><span className="notification-action-label">{readLabel}</span>
-                            </Button>
-                            <Button variant="ghost" size="sm" aria-label={`Dismiss: ${item.title}`} title="Dismiss" disabled={busy} onClick={() => void dismiss(item)}>
-                              <X aria-hidden="true" /><span className="notification-action-label">Dismiss</span>
-                            </Button>
-                          </>
-                        )}
-                      </div>
                     </SwipeRow>
                   )
                 })}
