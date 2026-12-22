@@ -55,7 +55,7 @@ test('the page adds headings only: same list, same keys, no new request, no new 
 })
 
 // ---- What each month holds (V2.2) ----------------------------------------------------------------------------------
-const { countMonths, monthsAfterAnswers, monthSummary, showsBeforeMonth } = await import('../../lib/show-months.ts')
+const { countMonths, monthsAfterAnswers, monthSummary } = await import('../../lib/show-months.ts')
 const answered = (id, date_time, myStatus = null, extra = {}) => ({ id, date_time, myStatus, ...extra })
 const HISTORY = [
   answered('a', '2026-12-02T01:00:00Z', 'going'), // still 1 December in Boston
@@ -96,10 +96,4 @@ test('the count beside a heading: singular and plural, both tabs, and no empty c
   assert.equal(monthSummary({ shows: 3, mine: 2 }, true), '3 shows, you went to 2')
   assert.equal(monthSummary({ shows: 5, mine: 3 }, false), '5 shows, you’re going to 3')
   assert.equal(monthSummary({ shows: 4, mine: 0 }, false), '4 shows', 'nothing is said of a month the member has no answer in')
-})
-
-test('how far down the list a month begins', () => {
-  const counts = countMonths(HISTORY, true)
-  assert.deepEqual(counts.map(({ month }) => showsBeforeMonth(counts, month)), [0, 1, 4])
-  assert.equal(showsBeforeMonth(counts, '2000-01'), 0)
 })

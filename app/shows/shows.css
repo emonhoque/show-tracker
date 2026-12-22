@@ -736,7 +736,7 @@
 .show-month { color: var(--foreground); }
 .show-month-stats { font-size: 0.8125rem; font-weight: 500; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
 
-/* 3. The month index: text on the line of the count, scrolled sideways with it when the years do not fit. The end fades where there
+/* 3. The month index (Upcoming only): text on the line of the count, scrolled sideways with it when the years do not fit. The end fades where there
    is more. Each month is a 44px target on a touch screen; the line gives back the height the words do not need. */
 .show-result-line:has(.show-months) {
   overflow-x: auto;
@@ -751,9 +751,7 @@
 .show-months-year:not(:first-child) { margin-inline-start: 14px; }
 .show-months button { height: var(--action-control-size); padding-inline: 7px; border-radius: var(--radius-control); font-weight: 600; color: var(--muted-foreground); cursor: pointer; }
 .show-months button > span { font-weight: 400; }
-.show-months button:hover, .show-months button[aria-busy] { color: var(--foreground); }
-.show-months button:hover { text-decoration: underline; text-underline-offset: 3px; }
-.show-months button[aria-busy] { cursor: progress; text-decoration: underline dotted; text-underline-offset: 3px; }
+.show-months button:hover { color: var(--foreground); text-decoration: underline; text-underline-offset: 3px; }
 .show-month { scroll-margin-top: calc(var(--app-nav-top, 0px) + 12px); }
 @media (pointer: fine) {
   .show-result-line:has(.show-months) { scrollbar-width: thin; margin-block: 0; }

@@ -87,9 +87,3 @@ export function monthsAfterAnswers<T extends CountedShow & { id: string }>(
   }
   return byMonth(counts, latestFirst)
 }
-
-/** How many shows the list holds before the given month begins. */
-export function showsBeforeMonth(months: readonly MonthCount[], month: string): number {
-  const at = months.findIndex((count) => count.month === month)
-  return months.slice(0, Math.max(at, 0)).reduce((total, { shows }) => total + shows, 0)
-}

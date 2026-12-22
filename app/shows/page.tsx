@@ -122,9 +122,10 @@ export default function ShowsPage() {
   // are already paged, and a list returned to with Back is shown whole so the saved position exists.
   const { count: revealed, remaining: hiddenCount, all: revealAll, through: revealThrough, sentinelRef: revealRef } = useProgressiveReveal(view.items.length, Boolean(filters.restored))
   const shownItems = viewingPast ? view.items : view.items.slice(0, revealed)
+  // The month index is Upcoming's alone (DEC-785): that list is all here, so going to a month reads nothing.
   const monthJump = useMonthJump({
-    activeTab: filters.activeTab, months: view.months, items: view.items, shown: shownItems.length, showThrough: revealThrough,
-    lists, expandedSeries: filters.expandedSeries, setExpandedSeries: filters.setExpandedSeries,
+    items: view.items, shown: shownItems.length, showThrough: revealThrough,
+    expandedSeries: filters.expandedSeries, setExpandedSeries: filters.setExpandedSeries,
   })
   // FT-0356: a heading before the first item of each month, read from the list as rendered (a series card sits under the month of its first date).
   const monthKeys = monthHeadings(shownItems, item => showMonthKey(item.kind === 'series' ? item.shows[0] : item.show))
@@ -205,7 +206,7 @@ export default function ShowsPage() {
                 ? <p role="status" className="show-result">{countText.start}<span className="show-result-tab">{countText.tab}</span>{countText.end}</p>
                 : <span className="show-result" />}
 
-              {view.months && !listLoading && !listFailed && <ShowMonthIndex months={view.months} going={monthJump.going} onGoTo={monthJump.goTo} />}
+              {!viewingPast && view.months && !listLoading && !listFailed && <ShowMonthIndex months={view.months} onGoTo={monthJump.goTo} />}
             </div>
 
             {viewingPast && (

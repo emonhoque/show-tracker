@@ -1,5 +1,5 @@
-// The month index of the Shows list (V2.2, FT-0376): the months of the whole list in its order, and going to one, also when its
-// shows are not loaded, not shown yet, or inside a tour that stands under another month. Real page, stubbed fetch, no network.
+// The month index of the Upcoming list (V2.2, FT-0376): its months in order, and going to one, also when its cards are not
+// shown yet or sit inside a tour that stands under another month. Past has none (DEC-785). Real page, stubbed fetch, no network.
 // All data is synthetic.
 import assert from 'node:assert/strict'
 import test from 'node:test'
@@ -29,58 +29,18 @@ const pastRoute = (requests, history = HISTORY, months = MONTHS) => (_init, url)
   return json({ shows: history.slice((page - 1) * limit, page * limit), seriesShows: [], ...(url.searchParams.get('months') ? { months } : {}), pagination: { page, limit, total: history.length, totalPages, hasNext: page < totalPages, hasPrev: page > 1 } })
 }
 
-test('Shows: the index lists every month of the whole past history, newest first, and a month years down is one press away', async (t) => {
-  const requests = []
-  await mount(t, page('app/shows/page.tsx'), { '/api/shows/upcoming': json([]), '/api/shows/past': pastRoute(requests) }, async (view) => {
-    assert.equal(index(view), null, 'an empty Upcoming list has no index')
-    await selectTab(view, 'Past')
-    assert.equal(names(view).length, 26)
-    assert.deepEqual([names(view)[0], names(view).at(-1)], ['December 2020, 5 shows', 'November 2018, 5 shows'])
-    assert.deepEqual([...index(view).querySelectorAll('.show-months-year')].map((year) => year.textContent), ['2020', '2019', '2018'], 'each year once')
-    assert.deepEqual(requests, ['1/20'], 'the index asked for nothing of its own')
-    const seen = scrolled(view)
-
-    await view.click('November 2020, 5 shows')
-    await wait(view)
-    assert.deepEqual(seen, ['2020-11'])
-    assert.deepEqual(requests, ['1/20'], 'a month already on the list loads nothing')
-    assert.equal(view.window.document.activeElement.dataset.month, '2020-11', 'the heading takes the focus, so the keyboard and a screen reader continue there')
-
-    await view.click('April 2019, 5 shows')
-    await wait(view)
-    assert.deepEqual(seen, ['2020-11', '2019-04'])
-    // 105 shows down: pages 2 to 6, in requests of up to 100, each once.
-    const loaded = requests.slice(1).flatMap((entry) => { const [at, limit] = entry.split('/').map(Number); return Array.from({ length: limit }, (_, i) => (at - 1) * limit + i) }).sort((a, b) => a - b)
-    assert.deepEqual(loaded, Array.from({ length: 100 }, (_, i) => i + 20), 'exactly the shows in between, nothing twice and nothing beyond')
-    assert.ok(requests.length <= 5, requests.join())
-    assert.equal(view.container.querySelectorAll('article.show-row').length, 120)
-  })
-})
-
-test('Shows: the oldest month is reached too, and a failed load stops trying and says so', async (t) => {
+test('Shows: Past has no index, keeps its month headings with their counts, and loads more a page at a time', async (t) => {
   const requests = []
   await mount(t, page('app/shows/page.tsx'), { '/api/shows/upcoming': json([]), '/api/shows/past': pastRoute(requests) }, async (view) => {
     await selectTab(view, 'Past')
-    const seen = scrolled(view)
-    await view.click('November 2018, 5 shows')
+    assert.equal(index(view), null)
+    assert.equal(view.container.querySelector('.show-month').textContent, 'December 2020 · 5 shows, you went to 1')
+    assert.match(view.text(), /130 past shows/, 'the total is still the whole history')
+    assert.deepEqual(requests, ['1/20'])
+    await view.click('Load more shows')
     await wait(view)
-    assert.deepEqual(seen, ['2018-11'])
-    assert.equal(view.container.querySelectorAll('article.show-row').length, 130)
-  })
-  let failing = 0
-  const good = pastRoute([])
-  const routes = { '/api/shows/upcoming': json([]), '/api/shows/past': (init, url) => (url.searchParams.get('months') ? good(init, url) : (failing++, json({ error: 'x' }, 500))) }
-  await mount(t, page('app/shows/page.tsx'), routes, async (view) => {
-    await selectTab(view, 'Past')
-    const seen = scrolled(view)
-    await view.click('April 2019, 5 shows')
-    await wait(view)
-    const asked = failing
-    await wait(view)
-    assert.equal(failing, asked, 'it does not ask again by itself')
-    assert.deepEqual(seen, [])
-    assert.match(view.text(), /Could not load more shows/)
-    assert.equal(names(view).length, 26, 'the index stays')
+    assert.deepEqual(requests, ['1/20', '2/20'])
+    assert.equal(view.container.querySelectorAll('article.show-row').length, 40)
   })
 })
 

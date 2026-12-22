@@ -63,10 +63,9 @@ export function useShowLists({ pastSort, restoredPastPages, onSignInRequired, vi
   const signIn = useRef(onSignInRequired)
   useEffect(() => { signIn.current = onSignInRequired })
 
-  // `through`: the last past page wanted; `loaded`: the pages already on the list (0 reads it from the start). `replacing`: a
-  // month was chosen, which goes ahead of a next page already on its way.
-  const fetchShows = useCallback(async (through: number = 1, isLoadMore: boolean = false, pastOnly: boolean = false, loaded: number = 0, replacing: boolean = false) => {
-    if (isLoadMore && activeRequest.current && !replacing) return
+  // `through`: the last past page wanted; `loaded`: the pages already on the list (0 reads it from the start).
+  const fetchShows = useCallback(async (through: number = 1, isLoadMore: boolean = false, pastOnly: boolean = false, loaded: number = 0) => {
+    if (isLoadMore && activeRequest.current) return
     if (!isLoadMore && !pastOnly) upcomingArrived.current = false
     const both = !isLoadMore && !upcomingArrived.current
     activeRequest.current?.abort()
@@ -209,11 +208,6 @@ export function useShowLists({ pastSort, restoredPastPages, onSignInRequired, vi
     }
   }, [pastShowsPagination.hasNext, pastShowsPagination.page, loadingMore, fetchShows])
 
-  /** Loads every page up to this one, so a show far down the history can be reached at once. */
-  const loadPastThrough = useCallback((page: number) => {
-    if (page > pastShowsPagination.page) void fetchShows(page, true, false, pastShowsPagination.page, true)
-  }, [pastShowsPagination.page, fetchShows])
-
   // Infinite scroll for past shows
   const { sentinelRef } = useInfiniteScroll({
     hasMore: viewingPast && pastShowsPagination.hasNext && !loadError,
@@ -236,7 +230,7 @@ export function useShowLists({ pastSort, restoredPastPages, onSignInRequired, vi
   return {
     upcomingShows, pastShows, pastSeriesExtras, pastSeriesTruncated, rsvpsData,
     pastShowsPagination, pastMonths, pending, loadError, loadingMore,
-    fetchShows, loadMorePastShows, loadPastThrough, sentinelRef, updates,
+    fetchShows, loadMorePastShows, sentinelRef, updates,
     /** Reads both lists again after a show is added, changed or deleted. */
     invalidate: () => setCacheVersion(prev => prev + 1),
     /** A duplicated show appears at the top of the Upcoming list without a new request. */
