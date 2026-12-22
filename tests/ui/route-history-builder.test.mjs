@@ -101,3 +101,30 @@ test('History (WS-R, acceptance 6): each show opens its own page apart from its 
     assert.deepEqual(JSON.parse(view.window.sessionStorage.getItem('show-tracker-history-ticks')), [B], 'the tick is kept for the return from a show')
   })
 })
+
+test('History: marking and then loading more skips nothing, and marking everything listed brings the next shows instead of "Nothing left"', async (t) => {
+  // Fifty unanswered shows on a server that pages by offset over what is still unanswered, as the real one does.
+  const id = (n) => '60000000-0000-4000-8000-0000000001' + String(n).padStart(2, '0')
+  let open = Array.from({ length: 50 }, (_, n) => past(id(n), 'Gig ' + String(n).padStart(2, '0')))
+  const routes = {
+    '/api/shows/past': (_init, url) => {
+      const number = Number(url.searchParams.get('page')), limit = Number(url.searchParams.get('limit'))
+      return list(open.slice((number - 1) * limit, number * limit), { page: number, total: open.length, hasNext: number * limit < open.length })
+    },
+    '/api/rsvp/batch': (init) => { const ids = JSON.parse(init.body).show_ids; open = open.filter((show) => !ids.includes(show.id)); return json({ results: ids.map((show_id) => ({ show_id, ok: true })) }) },
+  }
+  const listed = (view) => [...view.container.querySelectorAll('input[type="checkbox"][aria-label^="I went to"]')].map((box) => box.getAttribute('aria-label').slice(10))
+  await mount(t, page('app/shows/history/page.tsx'), routes, async (view) => {
+    for (let n = 0; n < 5; n++) await tick(view, 'Gig 0' + n)
+    await view.click('Mark 5 as went')
+    await view.click('Load more')
+    assert.deepEqual(listed(view), open.map((show) => show.title), 'every show still unanswered is listed once')
+  })
+  open = Array.from({ length: 50 }, (_, n) => past(id(n), 'Gig ' + String(n).padStart(2, '0')))
+  await mount(t, page('app/shows/history/page.tsx'), routes, async (view) => {
+    await view.click('Tick the first 40 shown')
+    await view.click('Mark 40 as went')
+    assert.doesNotMatch(view.text(), /Nothing left to mark/)
+    assert.equal(listed(view).length, 10)
+  })
+})

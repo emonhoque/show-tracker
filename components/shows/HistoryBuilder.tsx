@@ -42,7 +42,6 @@ export function HistoryBuilder() {
   const [shows, setShows] = useState<Show[]>([])
   const [total, setTotal] = useState(0)
   const [hasNext, setHasNext] = useState(false)
-  const [page, setPage] = useState(1)
   const [loadingMore, setLoadingMore] = useState(false)
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
   const restored = useRef(false)
@@ -60,26 +59,35 @@ export function HistoryBuilder() {
     return () => clearTimeout(timer)
   }, [typed, query])
 
-  const read = useCallback(async (pageNumber: number, append: boolean) => {
+  const read = useCallback(async (pageNumber: number, append: boolean, alreadyListed = 0) => {
     request.current?.abort()
     const controller = new AbortController()
     request.current = controller
     if (!append) setLoad({ phase: 'loading' })
     else setLoadingMore(true)
     try {
-      const response = await fetch(`/api/shows/past?page=${pageNumber}&limit=${PAGE}&sort=latest&rsvp=none${query ? `&search=${encodeURIComponent(query)}` : ''}`,
-        { headers: { 'Cache-Control': 'no-cache' }, signal: controller.signal })
-      const data = await response.json().catch(() => null)
-      if (!response.ok || !Array.isArray(data?.shows)) throw new Error('load')
+      const page = async (number: number) => {
+        const response = await fetch(`/api/shows/past?page=${number}&limit=${PAGE}&sort=latest&rsvp=none${query ? `&search=${encodeURIComponent(query)}` : ''}`,
+          { headers: { 'Cache-Control': 'no-cache' }, signal: controller.signal })
+        const data = await response.json().catch(() => null)
+        if (!response.ok || !Array.isArray(data?.shows)) throw new Error('load')
+        return { shows: data.shows as Show[], total: (data.pagination?.total ?? data.shows.length) as number, hasNext: Boolean(data.pagination?.hasNext) }
+      }
+      let answer = await page(pageNumber)
+      const found = answer.shows
+      // After some shows were marked, this page may hold mostly shows already listed: the one after it comes along, so "Load more" is worth a press.
+      if (alreadyListed > PAGE / 2 && answer.hasNext) {
+        answer = await page(pageNumber + 1)
+        found.push(...answer.shows)
+      }
       if (controller.signal.aborted) return
       setShows((current) => {
-        if (!append) return data.shows as Show[]
+        if (!append) return found
         const known = new Set(current.map((show) => show.id))
-        return [...current, ...(data.shows as Show[]).filter((show) => !known.has(show.id))]
+        return [...current, ...found.filter((show) => !known.has(show.id))]
       })
-      setTotal(data.pagination?.total ?? data.shows.length)
-      setHasNext(Boolean(data.pagination?.hasNext))
-      setPage(pageNumber)
+      setTotal(answer.total)
+      setHasNext(answer.hasNext)
       setLoad({ phase: 'ready' })
     } catch {
       if (!controller.signal.aborted) setLoad({ phase: 'error' })
@@ -109,6 +117,10 @@ export function HistoryBuilder() {
     try { sessionStorage.setItem(TICKS_KEY, JSON.stringify([...selected])) } catch { /* not kept; the ticks still work on this page */ }
   }, [selected])
 
+  // Marked shows leave the server's unanswered list too, so the next page is worked out from what is still listed: counting pages
+  // read so far would skip as many shows as were marked. Shows already here are not added twice.
+  const loadMore = () => read(Math.floor(shows.length / PAGE) + 1, true, shows.length % PAGE)
+
   const toggle = (id: string) => setSelected((current) => {
     const next = new Set(current)
     if (!next.delete(id)) next.add(id)
@@ -123,20 +135,33 @@ export function HistoryBuilder() {
     if (ids.length === 0 || marking) return
     setMarking(true)
     setProblem('')
-    try {
-      const response = await fetch('/api/rsvp/batch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ show_ids: ids, status: 'going' }) })
-      const data = await response.json().catch(() => null)
-      if (!response.ok || !Array.isArray(data?.results)) throw new Error('mark')
-      const done = new Set((data.results as Array<{ show_id: string; ok: boolean }>).filter((result) => result.ok).map((result) => result.show_id))
-      const failed = ids.length - done.size
+    const done = new Set<string>()
+    // What the server confirmed leaves the list, whether or not a later part failed.
+    const settle = () => {
+      if (done.size === 0) return
       setMarked((current) => [...shows.filter((show) => done.has(show.id)), ...current])
       setShows((current) => current.filter((show) => !done.has(show.id)))
       setTotal((current) => Math.max(0, current - done.size))
       setSelected((current) => new Set([...current].filter((id) => !done.has(id))))
+      // Everything listed is marked but more are waiting: show them instead of an empty list.
+      if (hasNext && shows.every((show) => done.has(show.id))) setAttempt((value) => value + 1)
+    }
+    try {
+      // The server takes a limited number at a time.
+      for (let from = 0; from < ids.length; from += MAX_HISTORY_BATCH) {
+        const response = await fetch('/api/rsvp/batch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ show_ids: ids.slice(from, from + MAX_HISTORY_BATCH), status: 'going' }) })
+        const data = await response.json().catch(() => null)
+        if (!response.ok || !Array.isArray(data?.results)) throw new Error('mark')
+        for (const result of data.results as Array<{ show_id: string; ok: boolean }>) if (result.ok) done.add(result.show_id)
+      }
+      const failed = ids.length - done.size
       if (failed > 0) setProblem(`${failed} ${failed === 1 ? 'show' : 'shows'} could not be marked. ${failed === 1 ? 'It is' : 'They are'} still ticked: try again.`)
     } catch {
-      setProblem('Could not mark those shows. Nothing was changed that you can see here; check your connection and try again.')
+      setProblem(done.size > 0
+        ? `${done.size} marked. The rest could not be marked and are still ticked: check your connection and try again.`
+        : 'Could not mark those shows. Nothing was changed that you can see here; check your connection and try again.')
     } finally {
+      settle()
       setMarking(false)
     }
   }
@@ -207,7 +232,7 @@ export function HistoryBuilder() {
               )
             })}
           </ul>
-          {hasNext && <Button type="button" variant="outline" className="history-more" loading={loadingMore} onClick={() => void read(page + 1, true)}>Load more</Button>}
+          {hasNext && <Button type="button" variant="outline" className="history-more" loading={loadingMore} onClick={() => void loadMore()}>Load more</Button>}
         </>
       )}
 
