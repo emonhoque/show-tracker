@@ -171,6 +171,75 @@ test('goal facts agree with the Recap: shows, unique artists and venues for the 
   assert.equal(year('shows'), goalCount(goal('shows', { period_kind: 'custom', period_start: '2027-01-31', period_end: '2027-12-31' }), ctx(facts)))
 })
 
+test('Q-10: statistics that share a definition agree across Recap, Goals, Passport and Badges for the same shows (and unrelated ones are not forced to)', async () => {
+  const { buildPassport } = await import('../../lib/passport.ts')
+  const { progressFigures } = await import('../../lib/achievements/rules.ts')
+  const { artistsAtShow, entriesSeen } = await import('../../lib/artist-attendance.ts')
+  const { venueAttendanceKey } = await import('../../lib/entities.ts')
+  const { cityIdentity } = await import('../../lib/place-identity.ts')
+  const ME = 'u-me', OTHER = 'u-other'
+  const V1 = '11111111-1111-4111-8111-111111111111', V2 = '22222222-2222-4222-8222-222222222222'
+  const going = [{ user_id: ME, name: null, status: 'going' }]
+  const show = (id, date, over = {}) => ({ id, title: id, date_time: date, venue: `Hall ${id}`, city: 'Boston', venue_id: null, rsvps: going, ...over })
+  const shows = [
+    show('s1', '2027-02-01T01:00:00Z', { venue_id: V1 }),
+    show('s2', '2027-03-05T23:00:00Z', { venue_id: V1 }),
+    show('s3', '2027-07-04T20:00:00Z', { venue_id: V2, festival: true, series_id: 'fest' }),
+    show('s4', '2027-07-05T20:00:00Z', { venue_id: V2, festival: true, series_id: 'fest' }),
+    show('s5', '2027-08-01T20:00:00Z', { rsvps: [{ user_id: OTHER, name: null, status: 'going' }] }),
+    show('s6', '2099-01-01T20:00:00Z'),
+    show('s7', '2027-09-09T20:00:00Z', { venue: '', city: null }),
+  ]
+  const lineup = [
+    { id: 'l1', show_id: 's1', slot: 0, billed_name: 'A', billing: 'Headliner', artist_id: 'a1' },
+    { id: 'l2', show_id: 's1', slot: 1, billed_name: 'B', billing: 'Support', artist_id: 'a2' },
+    { id: 'l3', show_id: 's2', slot: 0, billed_name: 'A', billing: 'Headliner', artist_id: 'a1' },
+    { id: 'l4', show_id: 's3', slot: 0, billed_name: 'C', billing: 'Headliner', artist_id: 'a3' },
+    { id: 'l5', show_id: 's3', slot: 1, billed_name: 'Solo Name', billing: 'Support', artist_id: null },
+    { id: 'l6', show_id: 's4', slot: 0, billed_name: 'D', billing: 'Headliner', artist_id: 'a4' },
+    { id: 'l7', show_id: 's5', slot: 0, billed_name: 'E', billing: 'Headliner', artist_id: 'a5' },
+    { id: 'l8', show_id: 's7', slot: 0, billed_name: 'solo name', billing: 'Headliner', artist_id: null },
+  ]
+  const venues = new Map([[V1, { id: V1, name: 'Hall One', city: 'Boston', image_url: null, region: 'MA', country: 'US' }], [V2, { id: V2, name: 'Field', city: 'Mansfield', image_url: null, region: 'MA', country: 'US' }]])
+  const now = new Date('2027-12-01T00:00:00Z')
+  const overrides = new Map([['s4', new Map([[ME, new Set([])]])]])
+  const facts = attendedFacts({ userId: ME, now, shows, lineup, overrides, venues })
+  const recap = buildRecap({ year: 2027, viewerId: ME, now, shows: shows.filter((s) => s.id !== 's6'), lineup, overrides, artists: new Map(), venues, members: new Map() })
+  const passport = buildPassport(facts)
+
+  // The Badges evaluator builds each show exactly as lib/badges.ts does (the same venue key, city identity and seen-artist rules).
+  const byShow = new Map(); for (const row of lineup) byShow.set(row.show_id, [...(byShow.get(row.show_id) ?? []), row])
+  const selections = new Map([['s4', new Set()]])
+  const ruleShows = facts.map((fact) => {
+    const row = shows.find((candidate) => candidate.id === fact.id)
+    const venue = row.venue_id ? venues.get(row.venue_id) : undefined
+    const place = cityIdentity({ city: venue?.city?.trim() ? venue.city : row.city, region: venue?.region, country: venue?.country })
+    return { id: row.id, startsAt: row.date_time, date: fact.day, time: null, venueKey: venueAttendanceKey(row), venueId: row.venue_id, cityKey: place?.key ?? null,
+      groupId: row.series_id ?? null, groupType: null, artists: artistsAtShow(entriesSeen(byShow.get(row.id) ?? [], selections.get(row.id))), going: new Set([ME]) }
+  })
+  const figures = progressFigures({ userId: ME, shows: ruleShows, groups: new Map(), merch: [] }, 2027)
+
+  const lifetime = (kind) => goalCount(goal(kind, lifetimePeriod()), ctx(facts))
+  // Shows: one definition (attended: Going, started, the member's own).
+  assert.equal(figures.shows, recap.personal.totalShows)
+  assert.equal(lifetime('shows'), recap.personal.totalShows)
+  assert.equal(facts.length, recap.personal.totalShows)
+  // Artists seen: one definition (distinct identities among the artists the member saw).
+  assert.equal(figures.artists, recap.personal.artists.unique.total)
+  assert.equal(lifetime('unique_artists'), recap.personal.artists.unique.total)
+  // Venues: the Recap, the Passport, the Badges and a new-venues goal count the same venue identities.
+  assert.equal(figures.venues, recap.personal.venues.unique.total)
+  assert.equal(passport.totals.venues, recap.personal.venues.unique.total)
+  assert.equal(lifetime('new_venues'), recap.personal.venues.unique.total)
+  // Cities: Goals, the Passport and the Badges share one city identity.
+  assert.equal(figures.cities, passport.totals.cities)
+  assert.equal(lifetime('cities'), passport.totals.cities)
+  // Not forced: a festival counts festival days as shows but is one festival; a venue seen twice is one venue but two visits.
+  assert.equal(lifetime('festivals'), 1)
+  assert.ok(figures.shows > lifetime('festivals'))
+  assert.ok(facts.length > passport.totals.venues)
+})
+
 // ---- privacy and the celebration, as the source guarantees them -------------------------------------------------------------
 import { readFileSync } from 'node:fs'
 const read = (file) => readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8')
