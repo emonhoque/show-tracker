@@ -22,12 +22,6 @@
 .explore-pager a { max-width: 100%; }
 .home-explore { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 0.875rem; }
 .home-explore a { color: inherit; text-decoration: underline; text-underline-offset: 2px; min-height: 44px; display: inline-flex; align-items: center; }
-.explore-admin-facts { margin: 0; display: grid; gap: 6px; }
-.explore-admin-facts > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; border-top: 1px solid var(--border); padding: 8px 0; }
-.explore-admin-facts dt { font-size: 0.875rem; color: var(--muted-foreground); }
-.explore-admin-facts dd { margin: 0; font-size: 0.9375rem; font-variant-numeric: tabular-nums; }
-.explore-admin-heading { margin: 8px 0 0; font-size: 1rem; font-weight: 600; }
-.explore-admin-row { display: grid; gap: 2px; padding: 10px 0; }
 /* Captures and demonstrations (WS-L): no frames or decoration; the picture is the content. */
 .explore-figures { display: grid; gap: 14px; }
 .explore-figure { margin: 0; display: grid; gap: 6px; justify-items: start; }
