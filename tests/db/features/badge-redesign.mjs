@@ -213,8 +213,8 @@ export async function badgeRedesignChecks(db, ok) {
   // -- Grants ----------------------------------------------------------------------------------------------------------
   const columnGrants = await q(`select table_name || '.' || column_name || ' ' || privilege_type g from information_schema.column_privileges
     where grantee = 'service_role' and table_schema = 'public' and table_name in ('venues', 'show_series') order by 1`)
-  ok('the evaluator reads venue city and group type, and only those columns besides the id',
-    JSON.stringify(columnGrants.map((r) => r.g)) === JSON.stringify(['show_series.id SELECT', 'show_series.type SELECT', 'venues.city SELECT', 'venues.id SELECT']), JSON.stringify(columnGrants))
+  ok('the evaluator reads the venue place (city, region, country) and group type, and only those columns besides the id',
+    JSON.stringify(columnGrants.map((r) => r.g)) === JSON.stringify(['show_series.id SELECT', 'show_series.type SELECT', 'venues.city SELECT', 'venues.country SELECT', 'venues.id SELECT', 'venues.region SELECT']), JSON.stringify(columnGrants))
   const executable = await q(`select p.oid::regprocedure::text f, r.role from pg_proc p, (values ('anon'), ('authenticated'), ('service_role')) r(role)
     where p.proname in ('badge_registry', 'artist_dependent_badge', 'secret_twin_key', 'secret_badge_lifecycle', 'stamp_secret_first_award',
       'allowed_awards', 'claim_badge_notifications', 'record_badge_backfill', 'award_badges')
