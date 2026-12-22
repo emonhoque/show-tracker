@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from 'react'
 import { ClipboardCheck } from 'lucide-react'
 import { ShowReviewDialog, type AttendanceRequest } from '@/components/ArtistsSeen'
 import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
 import type { ReviewPrompt } from '@/lib/attendance-review/trigger'
 import { formatFullDate } from '@/lib/dashboard/format'
 import { showDay } from '@/lib/show-calendar'
@@ -13,7 +12,7 @@ import './review-card.css'
 const overNetwork: AttendanceRequest = (url, init) => fetch(url, init)
 
 /**
- * The optional post-show review on Home (V2.1 Task 6, FT-0074): a calm card for a show the member went to and that is over,
+ * The optional post-show review on Home (V2.1 Task 6, FT-0074): one calm line above the next show, for a show the member went to and that is over,
  * which opens "Which sets did you see?". It is never required and says nothing about badges or counts. "Not now" and a
  * finished review both stop the prompt for good (attendance_reviews); closing the dialog does not. A festival edition lists
  * its days. Only the oldest prompt shows at once.
@@ -66,31 +65,37 @@ export function ReviewCard({ prompts, request = overNetwork }: { prompts: Review
     }
   }
 
-  const title = prompt.festival ? 'How was the festival?' : 'How was the show?'
+  const several = prompt.shows.length > 1
+  const [first] = prompt.shows
+  const title = prompt.festival ? 'How was the festival?' : `How was ${first.title || 'the show'}?`
+  const reviewButton = (show: ReviewPrompt['shows'][number]) => (
+    <Button type="button" variant="outline" size="sm" disabled={busy} aria-label={`Review ${show.title || 'your show'}, ${formatFullDate(showDay(show.date_time))}`} onClick={() => setReviewing(show.id)}>Review</Button>
+  )
   return (
-    <Card className="review-card" role="region" aria-labelledby="review-card-title" data-testid="review-card">
+    <div className="review-card" role="region" aria-labelledby="review-card-title" data-testid="review-card">
+      <ClipboardCheck aria-hidden="true" className="review-card-icon" />
       <div className="review-card-head">
-        <ClipboardCheck aria-hidden="true" className="review-card-icon" />
         <h2 id="review-card-title" className="review-card-title">{title}</h2>
-        <p className="review-card-note">Optional. Tell us which sets you saw.</p>
+        <p className="review-card-note">Tell us which sets you saw, if you like.</p>
       </div>
-      <ul className="review-card-items">
+      <div className="review-card-actions">
+        {!several && reviewButton(first)}
+        <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => void hideAll()}>
+          {busy ? 'Hiding…' : 'Not now'}
+        </Button>
+      </div>
+      {several && <ul className="review-card-items">
         {prompt.shows.map((show) => (
           <li key={show.id} className="review-card-item">
             <span className="review-card-show">
               <span className="review-card-name">{show.title || 'Your show'}</span>
               <span className="review-card-date">{formatFullDate(showDay(show.date_time))}</span>
             </span>
-            <Button type="button" variant="outline" size="sm" disabled={busy} aria-label={`Review ${show.title || 'your show'}, ${formatFullDate(showDay(show.date_time))}`} onClick={() => setReviewing(show.id)}>Review</Button>
+            {reviewButton(show)}
           </li>
         ))}
-      </ul>
+      </ul>}
       {error && <p role="alert" className="review-card-error">{error}</p>}
-      <div className="review-card-actions">
-        <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => void hideAll()}>
-          {busy ? 'Hiding…' : 'Not now'}
-        </Button>
-      </div>
       {reviewing && (
         <ShowReviewDialog
           showId={reviewing}
@@ -99,6 +104,6 @@ export function ReviewCard({ prompts, request = overNetwork }: { prompts: Review
           onDone={() => settled([reviewing])}
         />
       )}
-    </Card>
+    </div>
   )
 }

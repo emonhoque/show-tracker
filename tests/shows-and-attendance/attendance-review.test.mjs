@@ -238,7 +238,7 @@ test('the sets sheet and the post-show review', async (t) => {
         prompt('c', 'Club', [show('c', 'Club night', '2026-12-10T02:00:00Z')]),
       ]
       const view = await mount(createElement(ReviewCard, { prompts, request }))
-      assert.match(text(), /How was the festival\?.*Optional\./)
+      assert.match(text(), /How was the festival\?.*if you like/)
       assert.match(text(), /Fest Day 1.*Fest Day 2/)
       assert.doesNotMatch(text(), /Club night/, 'only the oldest prompt shows at once')
       assert.doesNotMatch(text(), /badge/i, 'no talk of badges or counts on the card')
@@ -247,7 +247,7 @@ test('the sets sheet and the post-show review', async (t) => {
         ['/api/shows/d1/attendance/review', { status: 'dismissed' }],
         ['/api/shows/d2/attendance/review', { status: 'dismissed' }],
       ])
-      assert.match(text(), /How was the show\?.*Club night/)
+      assert.match(text(), /How was Club night\?/)
       await click(button('Review'))
       await settle()
       assert.match(text(), /Which sets did you see\?/)
