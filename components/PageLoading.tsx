@@ -19,7 +19,7 @@ function Region({ label, tall = false, children }: { label: string; tall?: boole
   )
 }
 
-function MastheadSkeleton({ figures = 3 }: { figures?: number }) {
+function MastheadSkeleton() {
   return (
     <div className="detail-header" data-figures="">
       <Skeleton className="detail-art" />
@@ -27,24 +27,22 @@ function MastheadSkeleton({ figures = 3 }: { figures?: number }) {
         <Skeleton className="h-8 w-48 max-w-full rounded-chip" />
         <Skeleton className="h-4 w-32 rounded-chip" />
       </div>
-      <div className="detail-actions"><Skeleton className="h-11 w-full max-w-72 rounded-control" /></div>
       <div className="detail-figures">
         <div className="grid grid-cols-3 gap-3">
-          {Array.from({ length: figures }, (_, index) => <Skeleton key={index} className="h-12 rounded-control" />)}
+          {Array.from({ length: 3 }, (_, index) => <Skeleton key={index} className="h-12 rounded-control" />)}
         </div>
       </div>
     </div>
   )
 }
 
-export function MyShowsLoading() {
+/** The Profile page's masthead alone: the section list under it needs nothing to load and the shows hold their own place. */
+export function ProfileMastheadLoading() {
   return (
-    <Region label="Loading your shows" tall>
-      <MastheadSkeleton />
-      <Skeleton className="h-14 rounded-card" />
-      <ShowCardSkeleton compact />
-      <ShowCardSkeleton compact />
-    </Region>
+    <div role="status">
+      <span className="sr-only">Loading your profile…</span>
+      <div aria-hidden="true"><MastheadSkeleton /></div>
+    </div>
   )
 }
 

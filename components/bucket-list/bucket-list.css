@@ -1,4 +1,4 @@
-/* The bucket list (FT-0140), a view beside Goals: same rows, headings and spacing. Tokens only. */
+/* The bucket list (FT-0140), its own Profile section: same rows as Goals, headings and spacing. Tokens only. */
 .bucket-list { display: grid; gap: 12px; align-content: start; }
 .bucket-lead { margin: 0; font-size: 0.8125rem; color: var(--muted-foreground); }
 .bucket-heading { margin: 8px 0 0; font-size: 1.125rem; font-weight: 600; }

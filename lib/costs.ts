@@ -200,37 +200,6 @@ export function spendingTotals(
   }
 }
 
-/** The figures along the foot of the My Shows masthead, read from the year's lists the page already loaded. */
-export interface YearFigures {
-  /** Past shows with a Going RSVP. */
-  attended: number
-  /** Distinct artists across those shows. */
-  artists: number
-  /** Distinct venues across those shows. */
-  venues: number
-  /** Upcoming shows the member is Going to. */
-  planned: number
-}
-
-export function yearFigures(
-  past: ReadonlyArray<Pick<ShowWithCosts, 'date_time' | 'venue' | 'city' | 'show_artists' | 'my_status'>>,
-  upcoming: ReadonlyArray<Pick<ShowWithCosts, 'my_status'>>,
-): YearFigures {
-  const attended = past.filter((show) => isAttended(show.date_time, show.my_status))
-  const artists = new Set<string>()
-  const venues = new Set<string>()
-  for (const show of attended) {
-    for (const artist of show.show_artists ?? []) artists.add(artist.artist_id ?? artist.artist.trim().toLowerCase())
-    venues.add(`${show.venue.trim().toLowerCase()}|${show.city.trim().toLowerCase()}`)
-  }
-  return {
-    attended: attended.length,
-    artists: artists.size,
-    venues: venues.size,
-    planned: upcoming.filter((show) => show.my_status === 'going').length,
-  }
-}
-
 export interface CostsSummary {
   year: number | 'all'
   /** FT-0198: the member's own merchandise counts for the period (units; owner-only); null or absent when there are none. */

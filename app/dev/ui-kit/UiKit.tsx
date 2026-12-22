@@ -420,7 +420,7 @@ export function UiKit() {
           <p className="text-sm text-muted-foreground">
             The primary navigation (bottom bar under 1024px, top bar from 1024px) is the real application shell
             rendered around this page. Profile section tabs are the link-tab family in components/ProfileTabs; see
-            Compositions for them in context.
+            Compositions for them in context, and for the list that replaces them on phones.
           </p>
         </Specimen>
       </Section>
@@ -861,9 +861,9 @@ export function UiKit() {
         />
         <ResponsiveFrame
           name="profile-nav"
-          title="Profile subsection navigation"
-          description="Static subsection tabs starting on Merch; they share the page-header divider and scroll with content. Select a tab to preview its active state."
-          height={360}
+          title="Profile sections"
+          description="Under 760px, the list on the Profile page (ProfileSections): each section with its picture and one fact, then the same list while the facts load. From 760px, the same sections as tabs, starting on Merch; select one to preview its active state."
+          height={820}
         />
         <ResponsiveFrame
           name="settings"

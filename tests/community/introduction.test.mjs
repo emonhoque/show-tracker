@@ -622,7 +622,7 @@ test('the copy describes implemented member features only', async () => {
     [/Settings, in your account menu/, 'components/AccountMenu.tsx', /href="\/profile\/settings"/],
         [/Replay the tour/, 'components/introduction/ReplayIntroduction.tsx', /Replay the tour/],
     [/tours and festivals/, 'lib/series.ts', /tour: 'Tour', festival: 'Festival'/],
-    [/My Shows[\s\S]*Merch[\s\S]*Badges[\s\S]*Recap/, 'components/ProfileTabs.tsx', /'My Shows'[\s\S]*'Merch'[\s\S]*'Badges'[\s\S]*'Recap'/],
+    [/My Shows[\s\S]*Merch[\s\S]*Badges[\s\S]*Recap/, 'components/ProfileTabs.tsx', /'My Shows'[\s\S]*'Badges'[\s\S]*'Recap'[\s\S]*'Merch'/],
     [/hidden until you choose to reveal it/, 'app/profile/page.tsx', /Spending is concealed by default/],
     [/All time/, 'components/recap/RecapAllTime.tsx', /All time/],
   ]) {

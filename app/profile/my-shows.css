@@ -8,18 +8,50 @@
   min-width: 0;
 }
 
-/* The year chips scroll in their own row; the community profile button sits after them, or under them when there is no room. */
-.my-shows-controls {
+/* The gear sits at the end of the name's line; the name gives it that corner. */
+.my-shows-masthead {
+  position: relative;
+}
+
+.my-shows-masthead .detail-identity {
+  padding-inline-end: 40px;
+}
+
+.my-shows-settings {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: -12px;
+}
+
+.my-shows-settings svg {
+  width: 20px;
+  height: 20px;
+}
+
+/* The heading of the shows with the year that chooses the past ones and the spending; the chips scroll in their own row. */
+.my-shows-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 12px;
+  justify-content: space-between;
+  gap: 8px 16px;
   min-width: 0;
 }
 
-.my-shows-controls > :first-child {
+.my-shows-head h2 {
+  font-size: 1.25rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.my-shows-head > :last-child {
   min-width: 0;
   max-width: 100%;
+}
+
+.my-shows-none {
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
 }
 
 .my-shows-reserve {
@@ -46,6 +78,7 @@
     grid-template-columns: minmax(0, 13fr) minmax(300px, 7fr);
     grid-template-areas:
       'masthead masthead'
+      'head head'
       'shows sidebar';
     column-gap: 28px;
     row-gap: 20px;
@@ -54,6 +87,10 @@
 
   .my-shows-masthead {
     grid-area: masthead;
+  }
+
+  .my-shows-head {
+    grid-area: head;
   }
 
   .my-shows-shows {

@@ -1,23 +1,25 @@
 'use client'
 
-import { MyShowsLoading } from '@/components/PageLoading'
+import { ProfileMastheadLoading } from '@/components/PageLoading'
 import { Fragment, useState, useEffect, useCallback, useRef, type ReactNode } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useOwnProfile } from '@/lib/hooks/use-own-profile'
 import { ProfileLoadError } from '@/components/ProfileLoadError'
 import { ProfileShell } from '@/components/ProfileShell'
-import { DollarSign, ChevronDown, ChevronRight, CalendarDays } from 'lucide-react'
+import { ProfileSections } from '@/components/profile/ProfileSections'
+import { DollarSign, ChevronDown, ChevronRight, CalendarDays, Settings } from 'lucide-react'
 import {
   type CostsSummary,
   type FestivalWithCosts,
   type ShowWithCosts,
   hasRecordedSpending,
-  yearFigures,
 } from '@/lib/costs'
 import { ShowCostsCard } from '@/components/CostsComponents'
 import { FestivalCostsCard } from '@/components/FestivalExpenses'
 import { memberPath } from '@/lib/entities'
+import type { ProfileOverview } from '@/lib/profile-overview'
+import { settingsPath } from '@/lib/settings-sections'
 import { showYear } from '@/lib/show-calendar'
 import {
   FinancialPrivacyProvider,
@@ -29,11 +31,12 @@ import {
 import { Skeleton } from '@/components/ui/skeleton'
 import { YearSelector } from '@/components/ui/year-selector'
 import { Avatar } from '@/components/ui/avatar'
+import { Button } from '@/components/ui/button'
 import { FigureGroup } from '@/components/ui/figure-group'
 import { EntityHeader } from '@/components/detail/EntityHeader'
 import { CostCategoryIcon } from '@/components/CategoryIcon'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
-import { useIsClient } from '@/lib/hooks/browser-state'
+import { useIsClient, useMediaQuery } from '@/lib/hooks/browser-state'
 import { cameBackHere, listState, restoreScroll, useSaveOnLeave } from '@/lib/navigation-history'
 import '@/components/detail/detail.css'
 import './my-shows.css'
@@ -53,7 +56,14 @@ const fmtUSD = (value: number) =>
 const easternMonth = (iso: string, withYear: boolean) =>
   new Date(iso).toLocaleDateString('en-US', { month: 'long', ...(withYear ? { year: 'numeric' as const } : {}), timeZone: 'America/New_York' })
 
-export default function MyShowsPage() {
+/** From here the sections are tabs above the page; below it they are the list on it (profile-shell.css, profile-sections.css). */
+const TABS_QUERY = '(min-width: 760px)'
+
+/**
+ * The member's Profile page (FT-0374): who they are with their lifetime figures, the list of their sections on phones, then My
+ * Shows, whose year chooses the past shows and the spending. What is still to come is always listed whole.
+ */
+export default function ProfilePage() {
   // Spending is concealed by default on every visit; the provider's state
   // is created fresh with the page and never persisted.
   return (
@@ -81,6 +91,29 @@ function MyShowsContent() {
   const [spendingOpen, setSpendingOpen] = useState(restored?.open ?? false)
 
   const router = useRouter()
+
+  // The lifetime figures and, for the phone list, one fact per section: one request beside the shows, and never needed by them. The tabs
+  // need no facts, so a wide screen asks for the figures alone.
+  const wide = useMediaQuery(TABS_QUERY)
+  const [overview, setOverview] = useState<ProfileOverview | null>(null)
+  const [overviewFailed, setOverviewFailed] = useState(false)
+  const needsOverview = mounted && (overview === null || (!wide && overview.sections === null))
+  useEffect(() => {
+    if (!needsOverview) return
+    const controller = new AbortController()
+    fetch(`/api/profile/overview${wide ? '' : '?sections=1'}`, { signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok) throw new Error('Could not load your profile figures')
+        const data = await response.json() as ProfileOverview
+        if (!controller.signal.aborted) { setOverview(data); setOverviewFailed(false) }
+      })
+      .catch((error) => {
+        if (controller.signal.aborted) return
+        console.error('Error fetching profile overview:', error)
+        setOverviewFailed(true)
+      })
+    return () => controller.abort()
+  }, [needsOverview, wide])
 
   // Load the signed-in member's own profile (replaces the old localStorage
   // identity gate, P1-APP-10).
@@ -110,25 +143,27 @@ function MyShowsContent() {
   const snapshot = useCallback((scrollY: number) => ({ year: selectedYear, open: spendingOpen, scrollY }), [selectedYear, spendingOpen])
   useSaveOnLeave('my-shows', snapshot)
   const listReady = mounted && Boolean(profile) && Boolean(summary) && !loading
+  // The section list is there before the shows are, so a return to it does not wait for them.
+  const sectionsReady = mounted && Boolean(profile)
   useEffect(() => {
-    if (!listReady || restoreScrollY.current === null) return
+    if (!sectionsReady || restoreScrollY.current === null) return
+    if (!listReady && document.documentElement.scrollHeight - window.innerHeight < restoreScrollY.current) return
     restoreScroll(restoreScrollY.current)
     restoreScrollY.current = null
-  }, [listReady])
+  }, [sectionsReady, listReady])
 
   // Loaded alongside the profile, not after it: the routes verify the session themselves (P9-27).
   useEffect(() => {
     queueMicrotask(() => fetchData())
   }, [selectedYear, fetchData])
 
-  // The masthead's figures come from the lists already loaded, so they always agree with the history below. While a year loads
-  // they hold their place, so the band does not appear and disappear; an empty or failed year has no figures to show.
-  const figures = yearFigures(past, upcoming)
-  const hasShows = upcoming.length > 0 || past.length > 0
-  const showFigures = !loadError && (loading || hasShows)
+  // The figures hold their place while they load; when they cannot be read there are none to show.
+  const figures = overview?.figures ?? null
+  const figuresLoading = !overview && !overviewFailed
   const allTime = selectedYear === 'all'
+  const pastTitle = allTime ? 'Past' : `Past in ${selectedYear}`
   const spendingTitle = allTime ? 'All-time spending' : `${selectedYear} Spending`
-  const figure = (value: number) => (loading ? '–' : value)
+  const thisYear = showYear(new Date())
 
   const generateYearOptions = () => {
     const currentYear = showYear(new Date())
@@ -139,23 +174,16 @@ function MyShowsContent() {
     return years
   }
 
-  if (profileFailed) return <ProfileLoadError page="My Shows" onRetry={retryProfile} />
-
-  if (!mounted || !profile) {
-    return (
-      <ProfileShell title="My Shows">
-        <MyShowsLoading />
-      </ProfileShell>
-    )
-  }
+  if (profileFailed) return <ProfileLoadError page="Profile" onRetry={retryProfile} />
 
   return (
-    <ProfileShell title="My Shows">
+    <ProfileShell title="Profile" kind="root">
       <div className="my-shows-layout">
-        {/* The member's masthead, the same one the community pages use (EntityHeader): their photo tints it, the year they are
-            looking at sits in it with the figures it drives along the foot, and the way to their community profile is a
-            button. The Profile shell already carries the page's h1, so this heading is an h2. */}
+        {/* The member's masthead, the same one the community pages use (EntityHeader): their photo tints it, with their lifetime
+            figures along its foot, the way to their community profile beside their username and the way to Settings at the end.
+            The Profile shell already carries the page's h1, so this heading is an h2. */}
         <div className="my-shows-masthead">
+          {!mounted || !profile ? <ProfileMastheadLoading /> : (<>
           <EntityHeader
             headingLevel={2}
             variant="mine"
@@ -165,34 +193,34 @@ function MyShowsContent() {
             accentSeed={profile.id}
             meta={(
               <>
-                <span>{profile.username ? `Your shows · @${profile.username}` : 'Your shows'}</span>
+                {profile.username && <span>@{profile.username}</span>}
                 <Link className="my-shows-profile-link" href={memberPath({ userId: profile.id, username: profile.username })}>
                   Community profile<ChevronRight aria-hidden="true" />
                 </Link>
               </>
             )}
-            actions={(
-              <div className="my-shows-controls">
-                <YearSelector years={generateYearOptions()} value={selectedYear} onValueChange={setSelectedYear} allTime="All time" />
-              </div>
-            )}
-            figures={showFigures ? (
-              <>
-                <FigureGroup
-                  title={allTime ? 'Attended, all time' : `Attended in ${selectedYear}`}
-                  live="polite"
-                  figures={[
-                    { label: 'Shows', value: figure(figures.attended) },
-                    { label: 'Artists', value: figure(figures.artists) },
-                    { label: 'Venues', value: figure(figures.venues) },
-                  ]}
-                />
-                {(loading || figures.planned > 0) && (
-                  <FigureGroup title="Coming up" figures={[{ label: 'Going to', value: figure(figures.planned) }]} />
-                )}
-              </>
+            figures={figures || figuresLoading ? (
+              <FigureGroup
+                title="Attended, all time"
+                figures={[
+                  { label: 'Shows', value: figures?.shows ?? '–' },
+                  { label: 'Artists', value: figures?.artists ?? '–' },
+                  { label: 'Venues', value: figures?.venues ?? '–' },
+                ]}
+              />
             ) : null}
           />
+          <Button asChild variant="ghost" size="icon" className="my-shows-settings" aria-label="Settings">
+            <Link href={settingsPath}><Settings aria-hidden="true" /></Link>
+          </Button>
+          </>)}
+        </div>
+
+        {!wide && <ProfileSections summaries={overview?.sections ?? null} loading={!overview?.sections && !overviewFailed} />}
+
+        <div className="my-shows-head">
+          <h2>My Shows</h2>
+          <YearSelector years={generateYearOptions()} value={selectedYear} onValueChange={setSelectedYear} allTime="All time" />
         </div>
 
         {/* Spending summary -- redesigned hierarchy (hero total, then
@@ -371,7 +399,7 @@ function MyShowsContent() {
                 </section>
               )}
 
-              {/* Upcoming Shows */}
+              {/* Every upcoming show, whatever year is chosen */}
               {upcoming.length > 0 && (
                 <section className="detail-section" aria-labelledby="my-shows-upcoming">
                   <div className="detail-section-head">
@@ -391,11 +419,14 @@ function MyShowsContent() {
                 </section>
               )}
 
-              {/* Past Shows */}
+              {/* The past shows of the chosen year. An earlier year without any says so, under the upcoming ones it does not choose. */}
+              {past.length === 0 && !allTime && selectedYear !== thisYear && (
+                <p className="my-shows-none">No shows in {selectedYear}.</p>
+              )}
               {past.length > 0 && (
                 <section className="detail-section" aria-labelledby="my-shows-past">
                   <div className="detail-section-head">
-                    <h2 id="my-shows-past">Past</h2>
+                    <h2 id="my-shows-past">{pastTitle}</h2>
                     <span className="detail-count">{past.length}</span>
                   </div>
                   <div className="detail-ledger">

@@ -48,14 +48,13 @@ test('Home: only a member with running goals is read, and only the two closest t
   assert.match(read('app/page.tsx'), /settle\('goals', readHomeGoals/)
 })
 
-test('Goals has its own Profile tab, and the bucket list is a view beside it, not a tab of its own', () => {
+test('Goals and the bucket list are two Profile sections with their own pages, and neither page repeats the other', () => {
   const tabs = read('components/ProfileTabs.tsx')
-  assert.match(tabs, /label: 'Goals'/)
-  assert.doesNotMatch(tabs, /bucket/i)
+  assert.match(tabs, /href: '\/profile\/goals', label: 'Goals'/)
+  assert.match(tabs, /href: '\/profile\/goals\/bucket-list', label: 'Bucket list'/)
   const page = read('app/profile/goals/page.tsx')
-  assert.match(page, /<GoalsViews current="goals" \/>\s*<GoalsSection \/>/)
-  assert.doesNotMatch(page, /Passport/)
-  assert.match(read('app/profile/goals/bucket-list/page.tsx'), /<GoalsViews current="bucket-list" \/>\s*<BucketList \/>/)
+  assert.match(page, /<ProfileShell title="Goals">\s*<GoalsSection \/>\s*<\/ProfileShell>/)
+  assert.match(read('app/profile/goals/bucket-list/page.tsx'), /<ProfileShell title="Bucket list">\s*<BucketList \/>\s*<\/ProfileShell>/)
 })
 
 test('templates live only inside the Create goal flow, pre-fill and assign nothing; the artist uses the existing search', () => {
