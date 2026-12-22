@@ -12,7 +12,7 @@ test('the bottom bar has one gliding indicator, hidden from assistive technology
   assert.ok(indicator, 'the indicator is rendered inside the mobile bar')
   assert.match(indicator, /translateX\(\$\{Math\.max\(current, 0\) \* 100\}%\)/, 'it moves by the active tab\'s index')
   assert.match(indicator, /motion-reduce:transition-none/)
-  assert.match(nav, /showIndicator = current >= 0 && !items\[current\]\.companion/, 'the companion circle marks itself, so the indicator fades out there')
+  assert.match(nav, /showIndicator = current >= 0 && !barItems\[current\]\.companion/, 'the companion circle marks itself, so the indicator fades out there')
 })
 
 test('the content slide plays only for a tab change on a phone without reduced motion, and never remounts the page', () => {

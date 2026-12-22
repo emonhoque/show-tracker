@@ -2,6 +2,7 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
+import { useEffect, useRef, useState } from 'react'
 import { House, MicVocal, Music, Tent, TicketCheck, User, type LucideIcon } from 'lucide-react'
 import { AccountMenu } from '@/components/AccountMenu'
 import { OpenCompanions } from '@/components/companion/AlsoOn'
@@ -16,6 +17,7 @@ import type { CompanionNavEvent } from '@/lib/companion/navigation'
 import { isLegalPath, isUiKitPath } from '@/lib/supabase/public-paths'
 import { DEMO_REPOSITORY_URL, DEMO_UI } from '@/lib/demo/presentation'
 import { cn } from '@/lib/utils'
+import { EASE, MOTION, prefersReducedMotion } from '@/lib/motion'
 import { BackToTop } from '@/components/BackToTop'
 import { RecentlyViewedProvider } from '@/components/search/RecentlyViewed'
 
@@ -172,13 +174,50 @@ function GlobalHeader({ pathname, member, entry = null, exploreAvailable = false
   )
 }
 
+/**
+ * The companion tab arrives and leaves with a short grow or shrink (WS-M), so the other tabs move over instead of jumping. The
+ * entry is kept for one transition after it ends so it has something to shrink; the first render never animates, and with
+ * reduced motion the tab simply appears or goes. Eligibility itself is never delayed: `entry` is the truth, `shown` only lags
+ * the removal by one transition. Returns what to render and the element to animate.
+ */
+function useCompanionTabMotion(entry: CompanionEntry | null) {
+  const [kept, setKept] = useState<CompanionEntry | null>(entry)
+  // Remembering the latest entry while it exists is a state adjustment during render, not an effect.
+  if (entry && entry !== kept) setKept(entry)
+  const nav = useRef<HTMLElement>(null)
+  const before = useRef<CompanionEntry | null>(entry)
+  const shown = entry ?? kept
+  useEffect(() => {
+    const was = before.current
+    before.current = entry
+    const element = nav.current?.querySelector<HTMLElement>('[data-companion-tab]') ?? null
+    const canAnimate = element !== null && typeof element.animate === 'function' && !prefersReducedMotion()
+    if (entry) {
+      if (!was && canAnimate) element.animate([{ flexGrow: 0, opacity: 0 }, { flexGrow: 1, opacity: 1 }], { duration: MOTION.slow, easing: EASE.emphasized })
+      return
+    }
+    if (!was) return
+    if (!canAnimate) { queueMicrotask(() => setKept(null)); return }
+    const leave = element.animate([{ flexGrow: 1, opacity: 1 }, { flexGrow: 0, opacity: 0 }], { duration: MOTION.slow, easing: EASE.emphasized, fill: 'forwards' })
+    const done = () => setKept(null)
+    leave.onfinish = done
+    leave.oncancel = done
+    return () => { leave.onfinish = null; leave.oncancel = null; leave.cancel() }
+  }, [entry])
+  return { shown, nav }
+}
+
 function MobileNavigation({ pathname, entry = null }: { pathname: string; entry?: CompanionEntry | null }) {
-  const items = destinationsWith(entry)
+  const { shown, nav } = useCompanionTabMotion(entry)
+  // The tabs render with the lingering entry; the indicator follows the real one and glides to its new place.
+  const items = destinationsWith(shown)
+  const barItems = destinationsWith(entry)
   const current = activeIndex(pathname, entry)
   // The companion entry marks itself with its raised circle, so the indicator only fades out when it arrives there.
-  const showIndicator = current >= 0 && !items[current].companion
+  const showIndicator = current >= 0 && !barItems[current].companion
   return (
     <nav
+      ref={nav}
       aria-label="Primary"
       data-slot="app-navigation"
       className="fixed inset-x-0 bottom-0 z-40 flex border-t bg-card pb-[env(safe-area-inset-bottom,0px)] pl-[env(safe-area-inset-left,0px)] pr-[env(safe-area-inset-right,0px)] lg:hidden"
@@ -188,25 +227,27 @@ function MobileNavigation({ pathname, entry = null }: { pathname: string; entry?
       <span aria-hidden="true" data-nav-indicator className="pointer-events-none absolute left-[env(safe-area-inset-left,0px)] right-[env(safe-area-inset-right,0px)] top-0 h-[3px]">
         <span
           className={cn(
-            'block h-full transition-[transform,opacity] duration-[420ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none',
+            'block h-full transition-[transform,opacity,width] duration-[420ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none',
             showIndicator ? 'opacity-100' : 'opacity-0',
           )}
-          style={{ width: `${100 / items.length}%`, transform: `translateX(${Math.max(current, 0) * 100}%)` }}
+          style={{ width: `${100 / barItems.length}%`, transform: `translateX(${Math.max(current, 0) * 100}%)` }}
         >
           <span className="mx-auto block h-full w-9 rounded-b-full bg-primary-fill" />
         </span>
       </span>
       {items.map((destination) => {
         const { href, label, icon: Icon } = destination
-        const { isCurrent, isActive } = activeState(pathname, destination, entry !== null)
+        const { isCurrent, isActive } = activeState(pathname, destination, shown !== null)
         return (
           <Link
             key={destination.companion ? 'companion' : href}
             href={href}
+            data-companion-tab={destination.companion ? '' : undefined}
             aria-current={isCurrent ? 'page' : isActive ? 'location' : undefined}
             className={cn(
               'focus-inset flex min-h-[52px] min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-1 text-[0.6875rem] leading-[1.15] transition-colors duration-200 motion-reduce:transition-none',
               isActive ? 'font-extrabold text-primary' : 'font-medium text-text-subtle hover:text-foreground',
+              destination.companion && '[overflow-x:clip]',
             )}
           >
             {destination.companion ? (

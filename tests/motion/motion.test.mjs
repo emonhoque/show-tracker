@@ -23,3 +23,19 @@ test('the CSS tokens match the script values, and reduced motion makes them inst
 test('without a window (server rendering) script is told not to animate', () => {
   assert.equal(prefersReducedMotion(), true)
 })
+
+test('the companion tab grows and shrinks only after the first render, never delays eligibility, and respects reduced motion', () => {
+  const nav = read('components/AppNavigation.tsx')
+  assert.match(nav, /useCompanionTabMotion/)
+  assert.match(nav, /if \(!was && canAnimate\)/, 'the first render (no previous entry) is not animated on arrival')
+  assert.match(nav, /prefersReducedMotion\(\)/)
+  assert.match(nav, /MOTION\.slow/)
+  // The indicator follows the real entry, so the active tab is right the moment eligibility changes.
+  assert.match(nav, /const current = activeIndex\(pathname, entry\)/)
+})
+
+test('the RSVP buttons move colour in the fast token, and press feedback is for touch screens only', () => {
+  const css = read('app/shows/shows.css')
+  assert.match(css, /\.show-rsvp-button \{ transition-property: [^}]*transition-duration: var\(--motion-fast\)/)
+  assert.match(css, /@media \(pointer: coarse\) \{\s*\.show-rsvp-button:active:not\(:disabled\) \{ transform: scale\(0\.96\); \}/)
+})
