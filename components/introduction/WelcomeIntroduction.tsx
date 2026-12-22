@@ -8,6 +8,7 @@ import {
 import { AppearancePicker } from '@/components/AppearancePicker'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { useExploreAvailable } from '@/components/explore/ExploreAvailability'
 import { InstallButton, InstallSteps, useInstallAction } from '@/components/install/InstallAction'
 import type { InstallEnvironment } from '@/lib/install/client'
 import { INSTALL_LABEL, installSummary } from '@/lib/install/copy'
@@ -143,7 +144,9 @@ export function WelcomeIntroduction({ open, onClose, chooseAppearance = false, i
   /** A viewing again from Settings (FT-0308): focus returns to the control that opened it, not the page's main content. */
   replay?: boolean
 }) {
-  const steps = introductionSteps(chooseAppearance)
+  const explore = useExploreAvailable()
+  // Explore Show Tracker is mentioned once, on the last step, and only while it has a guide for this member (WS-K).
+  const steps = introductionSteps(chooseAppearance).map((step) => (explore && step.id === 'finish' ? { ...step, description: `${step.description} Explore Show Tracker, in the same menu, has short guides to what the app can do.` } : step))
   const last = steps.length - 1
   const [index, setIndex] = useState(() => Math.min(Math.max(initialStep, 0), last))
   const [announce, setAnnounce] = useState('')

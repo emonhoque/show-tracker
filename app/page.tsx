@@ -10,6 +10,7 @@ import {
 } from '@/lib/dashboard/queries'
 import { readAccountChecklist } from '@/lib/account-checklist'
 import { readHomeGoals } from '@/lib/goals.server'
+import { readHomeExplore } from '@/lib/explore/read.server'
 import { HomeAchievementCheck } from '@/components/achievements/HomeAchievementCheck'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { enrichEarnedSecretArtwork } from '@/lib/badges'
@@ -37,6 +38,7 @@ export default async function HomePage() {
   const checklist = settle('checklist', readAccountChecklist(supabase, user.id))
   const reviews = settle('reviews', fetchReviewPrompts(supabase, user.id, now))
   const goals = settle('goals', readHomeGoals(supabase, user.id, now))
+  const explore = settle('explore', readHomeExplore(supabase, user.id))
 
   const member = await profile
   return (
@@ -52,6 +54,7 @@ export default async function HomePage() {
         checklist={checklist}
         reviews={reviews}
         goals={goals}
+        explore={explore}
       />
       <PWAFeatures />
       <HomeAchievementCheck />

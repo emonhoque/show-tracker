@@ -15,6 +15,8 @@ import { ComingUp } from './ComingUp'
 import { FeaturedShow } from './FeaturedShow'
 import { FeaturedSkeleton, ReleasesSkeleton, RowsSkeleton, StatsSkeleton } from './HomeSkeletons'
 import { HomeGoals } from './HomeGoals'
+import { HomeExplore } from './HomeExplore'
+import type { HomeExplore as HomeExploreData } from '@/lib/explore/read.server'
 import { HomeShortcuts } from './HomeShortcuts'
 import { NewMusic } from './NewMusic'
 import { RecentBadges } from './RecentBadges'
@@ -37,6 +39,8 @@ interface HomeDashboardProps {
   reviews?: Promise<Loaded<ReviewPrompt[]>>
   /** V2.2 WS-J: the running goals closest to done, only for a member who has goals. A failed read shows nothing. */
   goals?: Promise<Loaded<GoalView[]>>
+  /** V2.2 WS-K: the quiet Explore Show Tracker line; nothing unless a guide is published and not closed. A failed read shows nothing. */
+  explore?: Promise<Loaded<HomeExploreData | null>>
 }
 
 /**
@@ -48,7 +52,7 @@ interface HomeDashboardProps {
  * live in the shared application shell header across every width.
  * Headings render at once and each body streams in behind its own skeleton.
  */
-export function HomeDashboard({ displayName, today, plans, attendance, earnedBadges, releases, checklist, reviews, goals }: HomeDashboardProps) {
+export function HomeDashboard({ displayName, today, plans, attendance, earnedBadges, releases, checklist, reviews, goals, explore }: HomeDashboardProps) {
   return (
     <main id="main-content" tabIndex={-1} className="home-page">
       <ReturnScroll pageKey="home" />
@@ -60,6 +64,7 @@ export function HomeDashboard({ displayName, today, plans, attendance, earnedBad
           {reviews && <Suspense fallback={null}><ReviewBody reviews={reviews} /></Suspense>}
           {checklist && <Suspense fallback={null}><ChecklistBody checklist={checklist} /></Suspense>}
           {goals && <Suspense fallback={null}><GoalsBody goals={goals} /></Suspense>}
+          {explore && <Suspense fallback={null}><ExploreBody explore={explore} /></Suspense>}
           <HomeShortcuts />
         </div>
 
@@ -98,6 +103,11 @@ export function HomeDashboard({ displayName, today, plans, attendance, earnedBad
 async function ChecklistBody({ checklist }: { checklist: Promise<Loaded<ChecklistItem[]>> }) {
   const result = await checklist
   return result.ok ? <AccountChecklist items={result.value} /> : null
+}
+
+async function ExploreBody({ explore }: { explore: Promise<Loaded<HomeExploreData | null>> }) {
+  const result = await explore
+  return result.ok && result.value ? <HomeExplore explore={result.value} /> : null
 }
 
 async function GoalsBody({ goals }: { goals: Promise<Loaded<GoalView[]>> }) {
