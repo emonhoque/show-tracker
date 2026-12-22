@@ -25,14 +25,24 @@ html[data-appearance="dark"] :is(.pb, .pb-sheet) {
 .pb-top button { margin-inline-end: -12px; color: var(--muted-foreground); }
 .pb-booklet { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; }
 /* Reaches into the page's side padding, so on a phone the booklet is as wide as the screen allows. */
-.pb-table { display: grid; grid-template-columns: minmax(0, 1fr); width: calc(100% + 32px); margin-inline: -16px; }
+/* --room is the height left for the closed booklet by everything around it, a notch and a home bar included. engine.ts reads it from the stage. */
+.pb-table { --room: max(386px, 100dvh - var(--app-nav-top) - var(--app-nav-bottom) - 152px); display: grid; grid-template-columns: minmax(0, 1fr); width: calc(100% + 32px); margin-inline: -16px; }
 .pb-table > * { grid-area: 1 / 1; }
-.pb-stage { width: 100%; overflow-x: clip; overflow-y: visible; padding: 10px 0 18px; display: grid; justify-items: center; align-content: start; position: relative; z-index: 2; touch-action: pan-y pinch-zoom; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+.pb-stage { width: 100%; max-height: calc(var(--room) + 30px); overflow-x: clip; overflow-y: visible; padding: 10px 0 18px; display: grid; justify-items: center; align-content: start; position: relative; z-index: 2; touch-action: pan-y pinch-zoom; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
 .pb-stage:focus { outline: none; }
 .pb-stage svg, .pb-stage img { max-width: none; }
 /* The same size as engine.ts gives the closed booklet. */
-.pb-shape { --h: max(386px, 100dvh - 262px); justify-self: center; margin: 10px 0 18px; width: min(100% - 30px, max(270px, var(--h) * .69922), 520px); aspect-ratio: 358 / 512; border-radius: 2px 13px 13px 2px; background: var(--pb-cover); }
-@media (min-width: 900px) { .pb-shape { --h: max(420px, 100dvh - 292px); width: min((100% - 96px) / 2, var(--h) * .69922, 500px); } }
+.pb-shape { justify-self: center; margin: 10px 0 18px; width: min(100% - 30px, max(270px, var(--room) * .69922), 520px); aspect-ratio: 358 / 512; border-radius: 2px 13px 13px 2px; background: var(--pb-cover); }
+@media (min-width: 900px) {
+  .pb-table { --room: max(420px, 100dvh - 292px); }
+  .pb-shape { width: min((100% - 96px) / 2, var(--room) * .69922, 500px); }
+}
+/* On a phone the booklet, its buttons and the bars fill the screen exactly, so there is nothing to scroll and a swipe only turns pages. */
+@media (max-width: 759.98px) {
+  .pb-table { --room: max(386px, 100dvh - var(--app-nav-top) - var(--app-nav-bottom) - 202px); }
+  .profile-page:has(.pb-table) { padding-bottom: 8px; }
+  .app-shell:has(.pb-table) > footer { display: none; }
+}
 
 .pb-nav { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px; width: min(100%, 440px); align-items: center; }
 .pb-nav button[aria-disabled="true"] { opacity: .5; cursor: default; }

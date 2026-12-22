@@ -57,6 +57,8 @@ export class Booklet {
   private drag: Drag | null = null
   private lastDrag = 0
   private gone = false
+  /** The page has nothing to scroll, so the booklet keeps the finger. */
+  private held = false
   private record: SeenRecord
   private seen: Set<string>
   private waiting: Set<string>
@@ -198,9 +200,8 @@ export class Booklet {
   private measure() {
     const { stage } = this.options
     const width = stage.clientWidth, spread = width >= SPREAD_FROM, ratio = 358 / 512
-    // The header, the tabs, the row above and the buttons below keep their place around the book; on a short phone the page scrolls.
-    const chrome = spread ? 292 : 262
-    const room = Math.max(spread ? 420 : 386, window.innerHeight - chrome)
+    // What is around the book keeps its place: booklet.css works out the room it leaves (--room). On a short phone the page scrolls.
+    const room = parseFloat(getComputedStyle(stage).maxHeight) - 30
     const half = Math.floor(spread ? Math.min((width - 96) / 2, room * ratio, 500) : Math.min(width - 30, Math.max(270, room * ratio), 520))
     const unit = half / 358, page = this.pagesAt(this.pos)[0] ?? 1, before = this.size
     const rim = Math.round(8 * unit), height = Math.round(512 * unit)
@@ -217,6 +218,14 @@ export class Booklet {
     if (before.stage && before.spread !== spread && this.pos) this.pos = this.positionOf(page)
     this.clear(before.spread !== spread)
     this.rest()
+    this.holdFinger()
+  }
+
+  /** When the page has nothing to scroll, a finger on the booklet only turns pages: a slanted swipe is not taken for a scroll. */
+  private holdFinger() {
+    const page = document.documentElement
+    this.held = page.scrollHeight <= page.clientHeight + 1
+    this.options.stage.style.touchAction = this.zoomed ? 'auto' : this.held ? 'pinch-zoom' : ''
   }
 
   // ---- The turning leaf.
@@ -452,9 +461,9 @@ export class Booklet {
     stage.addEventListener('dragstart', (event) => event.preventDefault(), { signal })
     stage.addEventListener('click', this.onClick, { signal })
     document.addEventListener('keydown', this.onKey, { signal })
-    window.addEventListener('resize', () => { if (this.size.spread && !this.gone) this.measure() }, { signal })
+    window.addEventListener('resize', () => { if (this.gone) return; if (this.size.spread) this.measure(); else this.holdFinger() }, { signal })
     // Zoomed in, a finger moves the page under the glass and never turns it.
-    window.visualViewport?.addEventListener('resize', () => { stage.style.touchAction = this.zoomed ? 'auto' : '' }, { signal })
+    window.visualViewport?.addEventListener('resize', () => this.holdFinger(), { signal })
     if (typeof ResizeObserver !== 'undefined') {
       this.observer = new ResizeObserver(() => { if (stage.clientWidth && stage.clientWidth !== this.size.stage) this.measure() })
       this.observer.observe(stage)
@@ -473,7 +482,7 @@ export class Booklet {
     if (!drag || event.pointerId !== drag.id) return
     if (!drag.on) {
       const dx = event.clientX - drag.x, dy = event.clientY - drag.y
-      if (Math.abs(dx) < 9 || Math.abs(dx) < Math.abs(dy) * 1.2) return
+      if (Math.abs(dx) < 9 || Math.abs(dx) < Math.abs(dy) * (this.held ? 0.6 : 1.2)) return
       const forward = dx < 0
       if (forward ? pos === this.lastPosition : pos === 0) return
       this.stopPressing()
