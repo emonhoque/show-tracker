@@ -23,7 +23,7 @@ import { ShowAttendance } from '@/components/ShowAttendance'
 import { ShowPoster } from '@/components/ShowPoster'
 import { formatDaysUntilShow, formatShowClock, formatUserTime } from '@/lib/time'
 import { ShowRsvp, type RsvpStatus } from '@/components/ShowRsvp'
-import { ShowsToolbar, type ShowSort } from '@/components/ShowsToolbar'
+import { ShowsToolbar, ShowDensityControl, type ShowSort } from '@/components/ShowsToolbar'
 import type { TicketFilter } from '@/lib/show-list-filters'
 import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -109,6 +109,7 @@ function ShowsToolbarFrame() {
   const [sort, setSort] = useState<ShowSort>('soonest')
   const [open, setOpen] = useState(false)
   const [grouped, setGrouped] = useState(true)
+  const [compact, setCompact] = useState(false)
   const [status, setStatus] = useState(new Set(['all']))
   const [people, setPeople] = useState<Set<string>>(new Set())
   const toggle = (setter: typeof setStatus) => (value: string) =>
@@ -152,7 +153,12 @@ function ShowsToolbarFrame() {
           onStatusFilterToggle={toggle(setStatus)}
           onPeopleFilterToggle={togglePerson}
           onClearAllFilters={() => { setStatus(new Set(['all'])); setPeople(new Set()) }}
-        />
+        >
+          <div className="show-result-row">
+            <p className="show-result">24<span className="show-result-tab"> {tab}</span> shows</p>
+            <ShowDensityControl isCompact={compact} onCompactChange={setCompact} />
+          </div>
+        </ShowsToolbar>
       </Tabs>
     </main>
   )

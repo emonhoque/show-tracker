@@ -63,9 +63,12 @@ export function useShowsView(filters: ShowsFilters, lists: ShowLists, grouped: b
     .filter(item => item.kind === 'series' || !viewingPast || pageIds.has(item.show.id))
   const shownCount = items.reduce((total, item) => total + (item.kind === 'series' ? item.shows.length : 1), 0)
   const moreToLoad = viewingPast && pastShowsPagination.hasNext
+  // The whole list's total where its months are known; otherwise what is loaded, and it says so.
+  const total = viewingPast && months && shownCount > 0 ? months.reduce((sum, month) => sum + month.shows, 0) : shownCount
+  // In parts, because the tab's name is left out where the line is short (the selected tab says it).
   const countText = shownCount === 0
-    ? `No ${activeTab} shows match your search and filters.${moreToLoad ? ' Load more to look through older shows.' : ''}`
-    : `${shownCount} ${activeTab} show${shownCount === 1 ? '' : 's'}${moreToLoad ? ' loaded' : ''}`
+    ? { start: `No ${activeTab} shows match your search and filters.${moreToLoad ? ' Load more to look through older shows.' : ''}`, tab: '', end: '' }
+    : { start: String(total), tab: ` ${activeTab}`, end: ` show${total === 1 ? '' : 's'}${moreToLoad && !months ? ' loaded' : ''}` }
   // A festival in progress has days on both tabs; its cards then make no claim about the whole festival.
   const otherTabSeries = new Set((viewingPast ? upcomingShows : [...pastShows, ...pastSeriesExtras]).map(show => show.series_id))
   const hasGroupFilters = !selectedStatusFilters.has('all') || selectedPeopleFilters.size > 0

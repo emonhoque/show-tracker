@@ -762,7 +762,31 @@
   .show-months button { height: 32px; }
 }
 
-/* 4. The toolbar. */
+/* 4. The toolbar. Phones have two lines under the tabs: the search with Filters and the layout beside it, then the list's own
+   line. The narrowest give the search a line of its own, so nothing is squeezed. */
+.show-toolbar .show-result { display: flex; align-items: center; min-height: 32px; margin: 0; white-space: pre-wrap; }
+.show-toolbar .show-search input { text-overflow: ellipsis; }
+@media (max-width: 759.98px) {
+  .show-toolbar { margin-block-end: 6px; }
+  .show-toolbar .show-search { flex: 1 1 0; min-width: 150px; }
+  .show-toolbar .show-mobile-actions { flex: none; }
+  .show-toolbar .show-result-row { display: contents; }
+  .show-toolbar .show-density { order: 1; margin-inline-start: auto; }
+  .show-toolbar .show-filter-panel { order: 2; }
+  /* The list's own line starts here, however much room is left above it. */
+  .show-toolbar .show-result-row::before { content: ''; order: 3; flex: 0 0 100%; margin-block-start: -8px; }
+  .show-toolbar .show-result-line { order: 3; }
+}
+@media (max-width: 639.98px) {
+  .show-density label { padding-inline: 13px; }
+  .show-result-tab { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+@media (min-width: 360px) and (max-width: 639.98px) {
+  .show-mobile-actions .show-filter-trigger { position: relative; width: var(--action-control-size); padding-inline: 0; }
+  .show-filter-trigger > .show-filter-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .show-mobile-actions .show-filter-trigger > .rounded-full { position: absolute; inset-block-start: 9px; inset-inline-end: 9px; }
+}
+@media (max-width: 359.98px) { .show-toolbar .show-search { flex: 1 0 100%; } }
 
 /* 5. The date column. */
 

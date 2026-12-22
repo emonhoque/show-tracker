@@ -201,8 +201,8 @@ export default function ShowsPage() {
           <div className="show-result-row">
             <div className="show-result-line">
               {!listLoading && !listFailed
-                ? <p role="status" className="show-result">{countText}</p>
-                : <span />}
+                ? <p role="status" className="show-result">{countText.start}<span className="show-result-tab">{countText.tab}</span>{countText.end}</p>
+                : <span className="show-result" />}
 
               {view.months && !listLoading && !listFailed && <ShowMonthIndex months={view.months} going={monthJump.going} onGoTo={monthJump.goTo} />}
             </div>
