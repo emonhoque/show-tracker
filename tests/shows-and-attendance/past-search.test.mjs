@@ -56,3 +56,29 @@ test('the answer filter narrows by the member\'s own RSVP, and "none" is no answ
   assert.deepEqual(await ask(SHOWS, { rsvp: 'going', search: 'spring' }, mine), ['s1'], 'both together')
   assert.deepEqual(await ask(SHOWS, { rsvp: 'not_going' }, mine), [])
 })
+
+// WS-P (MIG-098): one database call answers the page and the total; a database without the function is read the previous way.
+const { pastShowPage } = await import(new URL('lib/past-shows.server.ts', root).href)
+const withFunction = (rows, error = null) => ({ ...fake(SHOWS), calls: [], rpc(name, args) { this.calls.push([name, args]); return Promise.resolve(error ? { data: null, error } : { data: rows(args), error: null }) } })
+const page = (client, over = {}) => pastShowPage(client, 'me', { search: 'harbo', rsvp: 'all', sort: 'latest', now: 'now', offset: 0, limit: 20, ...over })
+
+test('the database function answers the page and the total in one call, with the route\'s own arguments', async () => {
+  const client = withFunction(() => [{ id: 's2', total: '2' }, { id: 's3', total: '2' }])
+  assert.deepEqual(await page(client), { ids: ['s2', 's3'], total: 2 })
+  assert.equal(client.calls.length, 1)
+  assert.deepEqual(client.calls[0], ['search_past_show_ids', { p_search: 'harbo', p_rsvp: 'all', p_sort: 'latest', p_now: 'now', p_offset: 0, p_limit: 20 }])
+})
+
+test('a page past the end is empty and still reports the total; no match is a total of zero', async () => {
+  const past = withFunction((args) => (args.p_offset === 0 ? [{ id: 's2', total: 2 }] : []))
+  assert.deepEqual(await page(past, { offset: 40 }), { ids: [], total: 2 })
+  assert.deepEqual(await page(withFunction(() => []), { search: 'nothing' }), { ids: [], total: 0 })
+})
+
+test('a database without the function is read the previous way, and any other error is raised', async () => {
+  const absent = { ...fake(SHOWS), rpc: () => Promise.resolve({ data: null, error: { code: 'PGRST202', message: 'not found' } }) }
+  assert.deepEqual(await page(absent), { ids: ['s2', 's3'], total: 2 }, 'every match read, the page cut here')
+  assert.deepEqual(await page(absent, { offset: 1, limit: 1 }), { ids: ['s3'], total: 2 })
+  const broken = { ...fake(SHOWS), rpc: () => Promise.resolve({ data: null, error: { code: 'XX000', message: 'boom' } }) }
+  await assert.rejects(() => page(broken), /boom|XX000|\[object Object\]/)
+})

@@ -34,6 +34,7 @@ import { goalsChecks } from './features/goals-database.mjs'
 import { venueTimeZoneChecks } from './features/venue-time-zones-database.mjs'
 import { venueRegionChecks } from './features/venue-regions-database.mjs'
 import { exploreChecks } from './features/explore-database.mjs'
+import { pastShowSearchChecks } from './features/past-show-search-database.mjs'
 import { secretBadgeRevocationChecks, secretBadgeRevocationUpgradeChecks } from './features/secret-badge-revocation-database.mjs'
 import { appleMusicArtistChecks, appleMusicArtistUpgradeChecks } from './features/apple-music-artists-database.mjs'
 import { appleMusicReleaseChecks, appleMusicReleaseUpgradeChecks } from './features/apple-music-releases-database.mjs'
@@ -2638,6 +2639,13 @@ await explore.exec(STUBS)
 for (const file of files) await explore.exec(readFileSync(join(dir, file), 'utf8'))
 await exploreChecks(explore, ok)
 await explore.close()
+
+console.log('Past shows search in the database (MIG-098)')
+const pastSearch = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await pastSearch.exec(STUBS)
+for (const file of files) await pastSearch.exec(readFileSync(join(dir, file), 'utf8'))
+await pastShowSearchChecks(pastSearch, ok)
+await pastSearch.close()
 
 console.log('Venue time zones (MIG-090)')
 const venueZones = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })

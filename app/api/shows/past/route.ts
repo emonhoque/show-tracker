@@ -4,7 +4,7 @@ import { shapeShows } from '@/lib/show-read'
 import { parsePagination } from '@/lib/api-schemas'
 import { SERIES_EMBED } from '@/lib/series'
 import { z } from 'zod'
-import { matchingPastShowIds } from '@/lib/past-shows.server'
+import { pastShowPage } from '@/lib/past-shows.server'
 import { PAST_RSVP_FILTERS } from '@/lib/show-list-filters'
 
 const sortModes = z.enum(['soonest', 'latest'])
@@ -38,16 +38,17 @@ export async function GET(request: NextRequest) {
     const narrowed = search !== '' || rsvp !== 'all'
     const now = new Date().toISOString()
 
-    let matchingIds: string[] | null = null
+    let narrowedPage: { ids: string[]; total: number } | null = null
     if (narrowed) {
       try {
-        matchingIds = await matchingPastShowIds(supabase, user.id, { search, rsvp, sort: sort.data, now })
+        // One database call answers the page and the total (MIG-098); a database without it reads every match, as before.
+        narrowedPage = await pastShowPage(supabase, user.id, { search, rsvp, sort: sort.data, now, offset, limit })
       } catch (error) {
         console.error('Database error:', error)
         return NextResponse.json({ error: 'Could not load past shows' }, { status: 500 })
       }
     }
-    const pageIds = matchingIds?.slice(offset, offset + limit) ?? null
+    const pageIds = narrowedPage?.ids ?? null
 
     // Sort across the full past list before paginating.
     const { data: read, error: showsError, count: readCount } = pageIds && pageIds.length === 0
@@ -59,7 +60,7 @@ export async function GET(request: NextRequest) {
           .order('date_time', { ascending: sort.data === 'soonest' })
           .order('id', { ascending: true })
           .range(offset, offset + limit - 1))
-    const count = matchingIds ? matchingIds.length : readCount
+    const count = narrowedPage ? narrowedPage.total : readCount
     // Rows read by id come back in no promised order: put them in the list's order.
     const shows = pageIds && read ? [...read].sort((a, b) => pageIds.indexOf(a.id) - pageIds.indexOf(b.id)) : read
 
