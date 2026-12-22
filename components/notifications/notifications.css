@@ -86,11 +86,15 @@
 .notification-title::after { content: ""; position: absolute; inset: 0; }
 /* The shared ring (globals.css) outlines the title; the row also takes the hover surface so the focused row reads as a whole. */
 .notification-surface:has(.notification-title:focus-visible) { background: color-mix(in srgb, var(--muted) 55%, var(--card)); }
-.notification-trailing { display: inline-flex; align-items: center; gap: 8px; flex-shrink: 0; margin-top: 2px; }
-.notification-more { position: relative; z-index: 1; flex-shrink: 0; color: var(--muted-foreground); margin-block: -0.5rem; margin-inline-end: -0.5rem; }
+.notification-trailing { display: inline-flex; align-items: flex-start; gap: 8px; flex-shrink: 0; margin-top: 2px; }
+/* The always-visible actions button (WS-Q, Q-02): 32px to look, 44px to press (the ::after), above the row's full-row link. Its centre sits on the title's first line. */
+.notification-trailing .notification-more { position: relative; z-index: 1; flex-shrink: 0; width: 2rem; height: 2rem; min-width: 0; padding: 0; margin: -0.4rem -0.45rem -0.4rem -0.25rem; color: var(--muted-foreground); }
+.notification-trailing .notification-more::after { content: ""; position: absolute; inset: -6px; }
 .notification-more svg { width: 1.125rem; height: 1.125rem; }
-.notification-time { font-size: 0.75rem; color: var(--muted-foreground); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.notification-dot { width: 8px; height: 8px; border-radius: 9999px; background: var(--primary-fill, var(--primary)); }
+/* While the menu is open it is the only set of actions: the hover buttons would sit under it. */
+.notification-surface:has(.notification-menu) .notification-actions:not([data-always]) { opacity: 0; pointer-events: none; }
+.notification-time { line-height: 1rem; font-size: 0.75rem; color: var(--muted-foreground); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.notification-dot { margin-top: 4px; width: 8px; height: 8px; border-radius: 9999px; background: var(--primary-fill, var(--primary)); }
 .notification-body { font-size: 0.875rem; line-height: 1.45; color: var(--muted-foreground); overflow-wrap: anywhere; }
 .notification-item[data-read="false"] .notification-body { color: var(--foreground); }
 .notification-reason { font-size: 0.75rem; line-height: 1.4; color: var(--muted-foreground); }
