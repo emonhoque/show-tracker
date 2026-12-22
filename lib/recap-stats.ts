@@ -120,6 +120,8 @@ export interface ArtistStat {
   artistId: string | null
   imageUrl: string | null
   confirmed: boolean
+  /** Spotify monthly listeners from the stored snapshot (WS-H). Orders equals in the Festival Lineup artwork only; absent or null = unknown. Never shown. */
+  popularity?: number | null
 }
 
 export interface VenueStat {

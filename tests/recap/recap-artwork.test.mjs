@@ -135,9 +135,9 @@ const overlaps = (a, b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a
 test('input: an allow-list with no other member, title, id, rank, spending or badge', () => {
   const recap = year([['Vela', 'Koi'], ['Vela']])
   const input = inputFor({ ...recap, spending: 'PRIVATE-AMOUNT', personal: { ...recap.personal, secret: 'PRIVATE-BADGE' } })
-  assert.deepEqual(Object.keys(input).sort(), ['complete', 'flyers', 'lineup', 'monthly', 'monthsCovered', 'name', 'shows',
+  assert.deepEqual(Object.keys(input).sort(), ['complete', 'festivalBill', 'flyers', 'lineup', 'monthly', 'monthsCovered', 'name', 'shows',
     'showsWithFlyer', 'through', 'topVenues', 'totals', 'year'])
-  for (const artist of input.lineup) assert.deepEqual(Object.keys(artist).sort(), ['count', 'name'])
+  for (const artist of [...input.lineup, ...input.festivalBill]) assert.deepEqual(Object.keys(artist).sort(), ['count', 'name'])
   for (const flyer of input.flyers) assert.deepEqual(Object.keys(flyer).sort(), ['shows', 'url'])
   assert.doesNotMatch(JSON.stringify(input), /PRIVATE|0000-4000/)
 })

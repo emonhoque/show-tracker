@@ -377,7 +377,7 @@ export function drawFestivalLineup(pen: Pen, input: RecapArtworkInput, format: A
   const room = footTop - type.edge - top
 
   const billing: Billing = { pen, format, type, width, largest: new Map(), widths: new Map() }
-  const { tiers, sets, shown, omitted, height } = plan(billing, input.lineup, room)
+  const { tiers, sets, shown, omitted, height } = plan(billing, input.festivalBill, room)
   // A short bill is aired out between its tiers rather than left bunched at one end.
   const air = sets.length > 1 ? Math.min(type.spread, Math.max(0, room - height) / sets.length) : 0
   let y = top + Math.max(0, (room - height - air * Math.max(0, sets.length - 1)) / 2)

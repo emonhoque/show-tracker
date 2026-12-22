@@ -4,6 +4,7 @@ import { evaluateAndUnlockBadges, recentEvaluations } from '@/lib/badges'
 import { idChunks as chunks, readAll, readLineups, readShowRsvps, readAttendanceMembers, readOverrides, rsvpsByShow, logStatisticsError } from '@/lib/statistics-read'
 import { showYear, showYearBounds } from '@/lib/show-calendar'
 import { readRecapComparison } from '@/lib/recap-comparison.server'
+import { popularityByArtist, type PopularityRow } from '@/lib/popularity/order'
 import {
   availableYears,
   buildLifetimeRecap,
@@ -28,6 +29,26 @@ async function readStartedYears(supabase: MemberClient, now: Date): Promise<numb
 
 /** The period list: the started years and the current one, newest first (as availableYears). */
 const withCurrentYear = (years: readonly number[], now: Date) => [...new Set([showYear(now), ...years])].sort((a, b) => b - a)
+
+/**
+ * WS-H: the stored Spotify listeners of each ranked artist, for the Festival Lineup artwork only. A stored snapshot is read,
+ * never a provider. A failed read leaves every artist unknown: the artwork then keeps the Recap's own order and Recap never fails.
+ */
+async function attachPopularity(supabase: MemberClient, ranking: Array<{ artistId: string | null; popularity?: number | null }>, period: number | 'all') {
+  try {
+    const ids = [...new Set(ranking.flatMap((artist) => artist.artistId ? [artist.artistId] : []))]
+    const rows: PopularityRow[] = []
+    for (const part of chunks(ids)) {
+      const { data, error } = await supabase.from('artist_popularity').select('artist_id, year, spotify_listeners').in('artist_id', part)
+      if (error) throw error
+      rows.push(...(data as PopularityRow[]))
+    }
+    const byArtist = popularityByArtist(rows, period)
+    for (const artist of ranking) artist.popularity = artist.artistId ? byArtist.get(artist.artistId) ?? null : null
+  } catch (error) {
+    logStatisticsError('Recap popularity', error)
+  }
+}
 
 /**
  * GET /api/recap?year=YYYY|all — the signed-in member's Recap for one Eastern calendar year (Phase 8), or for every
@@ -122,6 +143,7 @@ export async function GET(request: NextRequest) {
       members: members as ReadonlyMap<string, RecapMemberRow>,
     }
     const recap = year === 'all' ? buildLifetimeRecap(input) : buildRecap({ ...input, year })
+    await attachPopularity(supabase, recap.personal.artists.ranking, year)
 
     // Fire-and-forget badge evaluation scoped to the recap year (insert-only; never revokes, B-47). All time starts
     // none: the page's own /api/badges load already evaluates every year (MAINT-14, DEC-260). Switching between years repeats
