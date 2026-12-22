@@ -3,6 +3,7 @@ import { uuidParam } from '@/lib/api-schemas'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { goalBody } from '@/lib/goal-schema'
 import { readGoalRows, readGoals } from '@/lib/goals.server'
+import { ensureSpotifyArtist } from '@/lib/spotify-identity.server'
 
 // Editing and removing one of the member's own goals (WS-J). Row-level security limits both to the member's own rows.
 // An edit is checked against the new definition: a goal that is reached after the edit keeps whatever celebration state it had (so
@@ -18,13 +19,17 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message ?? 'Invalid request' }, { status: 400 })
     const current = (await readGoalRows(supabase, user.id)).find((row) => row.id === id.data)
     if (!current) return NextResponse.json({ error: 'Goal not found' }, { status: 404 })
-    const next = { kind: parsed.data.kind, target: parsed.data.target, artist_id: parsed.data.artist_id ?? null, period_kind: parsed.data.period_kind, period_start: parsed.data.period_start ?? null, period_end: parsed.data.period_end ?? null }
+    const picked = parsed.data.spotify_artist_id ? await ensureSpotifyArtist(parsed.data.spotify_artist_id, parsed.data.decision) : null
+    if (picked && !picked.ok) return NextResponse.json(picked.body, { status: picked.status })
+    const artistId = picked ? picked.id : parsed.data.artist_id ?? null
+    const next = { kind: parsed.data.kind, target: parsed.data.target, artist_id: artistId, period_kind: parsed.data.period_kind, period_start: parsed.data.period_start ?? null, period_end: parsed.data.period_end ?? null }
     const changed = (Object.keys(next) as Array<keyof typeof next>).some((key) => next[key] !== current[key])
     if (!changed) return NextResponse.json({ id: current.id })
     const [view] = await readGoals(supabase, user.id, new Date(), [{ ...current, ...next }])
     const { data, error } = await supabase.from('member_goals')
       .update(view?.reached || !current.celebrated_at ? next : { ...next, celebrated_at: null })
       .eq('id', id.data).eq('user_id', user.id).select('id')
+    if (error || !data?.length) await picked?.undo()
     if (error) {
       if (error.code === '23505') return NextResponse.json({ error: 'You already have this goal for that period.' }, { status: 409 })
       if (error.code === '23503') return NextResponse.json({ error: 'Artist not found' }, { status: 404 })

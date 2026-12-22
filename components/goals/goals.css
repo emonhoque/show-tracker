@@ -20,10 +20,6 @@
 .goal-form { display: grid; gap: 14px; }
 .goal-dates { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .goal-artist { display: grid; gap: 6px; }
-.goal-artist-chosen { margin: 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 0.9375rem; }
-.goal-found { list-style: none; margin: 0; padding: 0; display: grid; }
-.goal-found button { width: 100%; min-height: 44px; text-align: start; padding: 0 4px; background: none; border: 0; border-bottom: 1px solid var(--border); font: inherit; color: inherit; cursor: pointer; }
-.goal-found button:hover, .goal-found button:focus-visible { background: var(--muted); }
 
 /* Home: nothing at all without goals; otherwise at most two running goals, as quiet lines. */
 .home-goals { display: grid; gap: 6px; padding: 4px 0; }

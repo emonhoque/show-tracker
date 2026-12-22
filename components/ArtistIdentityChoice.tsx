@@ -26,11 +26,11 @@ const label = (candidate: ChoiceCandidate) => candidate.disambiguation ? `${cand
 const shows = (count: number) => count === 1 ? 'on 1 show' : count > 1 ? `on ${count} shows` : 'on no shows yet'
 
 /**
- * `submit` posts JSON and returns the final Response, or `null` when the person cancelled the choice. Render `dialog`
+ * `submit` posts JSON (`PATCH` for an edit) and returns the final Response, or `null` when the person cancelled the choice. Render `dialog`
  * next to the component that calls it.
  */
 export function useArtistIdentityChoice(): {
-  submit: (url: string, body: Record<string, unknown>) => Promise<Response | null>
+  submit: (url: string, body: Record<string, unknown>, method?: 'POST' | 'PATCH') => Promise<Response | null>
   dialog: ReactNode
 } {
   const [pending, setPending] = useState<Pending | null>(null)
@@ -41,12 +41,12 @@ export function useArtistIdentityChoice(): {
     setPending({ body, resolve })
   }), [])
 
-  const submit = useCallback(async (url: string, body: Record<string, unknown>): Promise<Response | null> => {
+  const submit = useCallback(async (url: string, body: Record<string, unknown>, method: 'POST' | 'PATCH' = 'POST'): Promise<Response | null> => {
     let decision: Record<string, unknown> | undefined
     // A candidate can appear between the person looking and the server checking again; the server then asks again.
     for (let round = 0; round < 3; round++) {
       const response = await fetch(url, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        method, headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(decision ? { ...body, decision } : body),
       })
       if (response.status !== 409) return response
@@ -56,7 +56,7 @@ export function useArtistIdentityChoice(): {
       if (!choice) return null
       decision = choice
     }
-    return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+    return fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
   }, [ask])
 
   const close = (choice: Choice) => {

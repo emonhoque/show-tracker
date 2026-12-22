@@ -1,12 +1,14 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useArtistIdentityChoice } from '@/components/ArtistIdentityChoice'
+import { ArtistFinder, type ArtistChoice } from '@/components/artists/ArtistFinder'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Field, FieldError } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { MenuSelect, NativeSelect } from '@/components/ui/select'
-import { SearchField } from '@/components/ui/search-field'
+import { IdentityThumb, SelectedIdentity } from '@/components/ui/identity-row'
 import {
   GOAL_MAX, GOAL_TARGET_MAX, GOAL_TEMPLATES, draftFromTemplate, periodProblem, yearPeriod,
   type GoalDraft, type GoalKind, type GoalView, type PeriodKind,
@@ -25,12 +27,11 @@ const KIND_LABELS: Record<GoalKind, string> = {
 const PERIOD_LABELS: Record<PeriodKind, string> = { year: 'A calendar year', lifetime: 'All time', custom: 'Custom dates' }
 const SCRATCH = 'scratch'
 
-interface Found { id: string; artist_name: string; disambiguation: string | null }
-
 /**
  * The Create goal flow (FT-0201). It starts from nothing or from a template: choosing a template only fills the fields below, which
  * the member can change before confirming (the target, the period and, for an artist goal, the artist). Nothing is created until
- * "Add goal", and nothing is ever assigned automatically. The artist is found with the same search the bucket list uses.
+ * "Add goal", and nothing is ever assigned automatically. The artist is found with the shared finder: artists already in Show Tracker first,
+ * then Spotify. An artist picked from Spotify is only a choice in this form; the server adds it when the goal is saved, never before.
  * The same form edits a goal (`goal`): it opens with that goal's values and saves them in place.
  */
 export function GoalDialog({ open, onOpenChange, year, onCreated, goal }: {
@@ -45,35 +46,29 @@ export function GoalDialog({ open, onOpenChange, year, onCreated, goal }: {
   const editing = Boolean(goal)
   const [start, setStart] = useState(SCRATCH)
   const [draft, setDraft] = useState<GoalDraft>(() => draftFromTemplate(null, year))
-  const [artist, setArtist] = useState<Found | null>(null)
+  const [artist, setArtist] = useState<ArtistChoice | null>(null)
   const [typed, setTyped] = useState('')
-  const [found, setFound] = useState<Found[] | null>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const { submit: sendWithChoice, dialog: choiceDialog } = useArtistIdentityChoice()
+  const changeRef = useRef<HTMLButtonElement>(null)
+  const searchRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     if (!open) return
     queueMicrotask(() => {
       setStart(SCRATCH)
       setDraft(goal ? { kind: goal.kind, target: String(goal.target), period_kind: goal.period_kind, period_start: goal.period_start ?? '', period_end: goal.period_end ?? '', artist_id: goal.artist_id } : draftFromTemplate(null, year))
-      setArtist(goal?.artist_id ? { id: goal.artist_id, artist_name: goal.artist_name ?? 'Artist', disambiguation: null } : null)
-      setTyped(''); setFound(null); setError(''); setSaving(false)
+      setArtist(goal?.artist_id ? { id: goal.artist_id, spotify_id: null, artist_name: goal.artist_name ?? 'Artist', disambiguation: null, image_url: null } : null)
+      setTyped(''); setError(''); setSaving(false)
     })
   }, [open, year, goal])
 
-  useEffect(() => {
-    const term = typed.trim()
-    if (!term || artist) { queueMicrotask(() => setFound(null)); return }
-    const controller = new AbortController()
-    const timer = setTimeout(async () => {
-      try {
-        const response = await fetch(`/api/bucket-list/artists?q=${encodeURIComponent(term)}`, { signal: controller.signal })
-        const data = await response.json().catch(() => null)
-        if (response.ok && Array.isArray(data?.artists)) setFound(data.artists)
-      } catch { /* a newer search replaced this one */ }
-    }, 300)
-    return () => { clearTimeout(timer); controller.abort() }
-  }, [typed, artist])
+  // The search and the chosen artist replace each other, so focus follows to the control that took its place.
+  const pick = (choice: ArtistChoice | null) => {
+    setArtist(choice); setTyped(''); setError('')
+    requestAnimationFrame(() => (choice ? changeRef : searchRef).current?.focus())
+  }
 
   const choose = (value: string) => {
     setStart(value)
@@ -107,10 +102,10 @@ export function GoalDialog({ open, onOpenChange, year, onCreated, goal }: {
     if (problem) return setError(problem)
     setSaving(true)
     try {
-      const response = await fetch(goal ? `/api/goals/${goal.id}` : '/api/goals', {
-        method: goal ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ kind: draft.kind, target, artist_id: draft.kind === 'artist' ? artist?.id : null, ...period }),
-      })
+      const chosen = draft.kind !== 'artist' ? {} : artist?.id ? { artist_id: artist.id } : { spotify_artist_id: artist?.spotify_id }
+      // The server asks first when an artist with this name and no Spotify profile exists; cancelling that saves nothing.
+      const response = await sendWithChoice(goal ? `/api/goals/${goal.id}` : '/api/goals', { kind: draft.kind, target, ...chosen, ...period }, goal ? 'PATCH' : 'POST')
+      if (!response) { setSaving(false); return }
       if (!response.ok) throw new Error(((await response.json().catch(() => ({}))) as { error?: string }).error || (editing ? 'Could not save the goal.' : 'Could not add the goal.'))
       onOpenChange(false)
       onCreated()
@@ -121,6 +116,8 @@ export function GoalDialog({ open, onOpenChange, year, onCreated, goal }: {
   }
 
   return (
+    <>
+    {choiceDialog}
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent size="form" busy={saving}>
         <DialogHeader>
@@ -145,26 +142,12 @@ export function GoalDialog({ open, onOpenChange, year, onCreated, goal }: {
             {draft.kind === 'artist' && (
               <div className="goal-artist">
                 {artist ? (
-                  <p className="goal-artist-chosen">
-                    <span>{artist.artist_name}{artist.disambiguation ? ` · ${artist.disambiguation}` : ''}</span>
-                    <Button type="button" variant="ghost" size="sm" onClick={() => { setArtist(null); setTyped('') }}>Change<span className="sr-only"> artist</span></Button>
-                  </p>
+                  <SelectedIdentity label="Artist" actionRef={changeRef} disabled={saving} onAction={() => pick(null)}
+                    thumb={<IdentityThumb src={artist.image_url} />}
+                    title={artist.artist_name}
+                    meta={artist.id ? artist.disambiguation ?? undefined : 'From Spotify. Added to Show Tracker when you save the goal.'} />
                 ) : (
-                  <>
-                    <SearchField label="Artist" value={typed} onValueChange={setTyped} placeholder="Search artists" />
-                    {found && (
-                      <ul className="goal-found" aria-label="Matching artists">
-                        {found.length === 0 && <li className="goal-note">No artist by that name in Show Tracker yet.</li>}
-                        {found.map((match) => (
-                          <li key={match.id}>
-                            <button type="button" onClick={() => { setArtist(match); setTyped(''); setFound(null) }}>
-                              {match.artist_name}{match.disambiguation ? ` · ${match.disambiguation}` : ''}
-                            </button>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </>
+                  <ArtistFinder ref={searchRef} label="Artist" value={typed} onValueChange={setTyped} action="Choose" spotify onPick={pick} />
                 )}
               </div>
             )}
@@ -198,6 +181,7 @@ export function GoalDialog({ open, onOpenChange, year, onCreated, goal }: {
         </DialogFooter>
       </DialogContent>
     </Dialog>
+    </>
   )
 }
 

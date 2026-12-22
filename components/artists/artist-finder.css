@@ -1,0 +1,6 @@
+/* The shared artist finder (FT-0140, FT-0201): one search box, then Show Tracker's artists and, for goals, Spotify's. Tokens only. */
+.artist-finder { display: grid; gap: 0.5rem; min-width: 0; }
+.artist-finder section { display: grid; gap: 0.25rem; min-width: 0; }
+.artist-finder-heading { margin: 0.25rem 0 0; font-size: 0.8125rem; font-weight: 600; color: var(--muted-foreground); }
+.artist-finder-note { margin: 0; font-size: 0.8125rem; color: var(--muted-foreground); }
+.artist-finder-note:empty { display: none; }

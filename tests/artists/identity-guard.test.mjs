@@ -459,16 +459,19 @@ test('the application files that write the artists table are exactly the reviewe
     'lib/artist-link-removal.ts', // FT-0324: an administrator removes a link (Spotify id and url, is_active; Apple Music columns) and nothing else
     'lib/artist-spotify.ts', // administrator link and refresh
     'lib/release-refresh.ts', // the refresh claim (FT-0151): last_checked only
+    'lib/spotify-identity.server.ts', // FT-0201: creates through the guard; its one direct write removes the untracked artist it just made
   ])
   const refresh = sources.find(([name]) => name === 'lib/release-refresh.ts')[1]
   assert.deepEqual([...refresh.matchAll(/from\('artists'\)\.update\(\{ (\w+)[^}]*\}\)/g)].map((m) => m[1]), ['last_checked', 'last_checked', 'last_checked'])
+  const goalArtist = sources.find(([name]) => name === 'lib/spotify-identity.server.ts')[1]
+  assert.deepEqual([...goalArtist.matchAll(/\.(?:insert|update|upsert|delete)\(.*/g)].map((m) => m[0]), [".delete().eq('id', result.artist.id).eq('is_active', false)"])
 })
 
 test('a Spotify identity is created or linked only through the guard, and the administrator link function is called only there', () => {
   const using = (needle) => sources.filter(([, text]) => text.includes(needle)).map(([name]) => name).sort()
   assert.deepEqual(using("'create_artist_with_decision'"), ['lib/artist-identity-guard.ts'])
   assert.deepEqual(using("'link_artist_spotify'"), ['lib/artist-identity-guard.ts'])
-  assert.deepEqual(using('await createSpotifyIdentity'), ['app/api/artists/identities/route.ts', 'app/api/artists/route.ts'])
+  assert.deepEqual(using('await createSpotifyIdentity'), ['app/api/artists/identities/route.ts', 'app/api/artists/route.ts', 'lib/spotify-identity.server.ts'])
   // The routes that write on the member's own session never put a Spotify value into the write.
   for (const name of ['app/api/artists/identities/route.ts', 'app/api/artists/[id]/route.ts', 'app/api/artists/[id]/tracking/route.ts']) {
     const text = sources.find(([n]) => n === name)[1]

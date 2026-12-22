@@ -3,9 +3,11 @@ import { goalBody } from '@/lib/goal-schema'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { GOAL_MAX } from '@/lib/goals'
 import { readGoals } from '@/lib/goals.server'
+import { ensureSpotifyArtist } from '@/lib/spotify-identity.server'
 
 // Personal concert goals (WS-J, FT-0201): the member's own, private goals. Everything runs on the member's session, so row-level
 // security (own rows only, no administrator exception) is the gate; there is no elevated client here. Progress is computed per read.
+// An artist picked from Spotify is found or added last, once the goal itself is known to be valid (lib/spotify-identity.server.ts).
 
 export async function GET() {
   try {
@@ -27,11 +29,15 @@ export async function POST(request: NextRequest) {
     if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message ?? 'Invalid request' }, { status: 400 })
     const { count } = await supabase.from('member_goals').select('id', { count: 'exact', head: true }).eq('user_id', user.id)
     if ((count ?? 0) >= GOAL_MAX) return NextResponse.json({ error: `You can keep at most ${GOAL_MAX} goals.` }, { status: 409 })
-    const { kind, target, artist_id, period_kind, period_start, period_end } = parsed.data
+    const { kind, target, spotify_artist_id, decision, period_kind, period_start, period_end } = parsed.data
+    const picked = spotify_artist_id ? await ensureSpotifyArtist(spotify_artist_id, decision) : null
+    if (picked && !picked.ok) return NextResponse.json(picked.body, { status: picked.status })
+    const artist_id = picked ? picked.id : parsed.data.artist_id
     const { data, error } = await supabase.from('member_goals')
       .insert({ kind, target, artist_id: artist_id ?? null, period_kind, period_start: period_start ?? null, period_end: period_end ?? null })
       .select('id').single()
     if (error) {
+      await picked?.undo()
       if (error.code === '23505') return NextResponse.json({ error: 'You already have this goal for that period.' }, { status: 409 })
       if (error.code === '23503') return NextResponse.json({ error: 'Artist not found' }, { status: 404 })
       if (error.code === '23514') return NextResponse.json({ error: 'That goal is not valid.' }, { status: 400 })
