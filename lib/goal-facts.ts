@@ -13,6 +13,8 @@ export interface GoalVenueRow extends RecapVenueRow { region?: string | null; co
 export interface GoalShowRow extends RecapShowRow {
   /** The Festival or other group the show belongs to; a festival is the group, not each day. */
   series_id?: string | null
+  /** The show page's readable address, for the Passport's links. */
+  slug?: string | null
 }
 
 export interface GoalFactsInput {
@@ -25,6 +27,16 @@ export interface GoalFactsInput {
   venues: ReadonlyMap<string, GoalVenueRow>
 }
 
+/** Where a show was: the venue and city identities the Passport and Goals count by, and the names to write. Null without a real venue. */
+export function placeOfShow(show: GoalShowRow, venues: ReadonlyMap<string, GoalVenueRow>) {
+  const venue = showVenueOf(show, venues)
+  const identity = venue?.venueId ? venues.get(venue.venueId) : undefined
+  const country = countedCountry(identity)
+  const region = country ? identity?.region?.trim() || null : null
+  const city = cityIdentity({ city: identity?.city?.trim() ? identity.city : show.city, region, country })
+  return { venue: venue?.key ?? null, city: city?.key ?? null, place: { venueName: venue?.name || null, city: city?.name ?? null, region, country } }
+}
+
 export function attendedFacts(input: GoalFactsInput): AttendedFact[] {
   const lineupByShow = new Map<string, RecapLineupRow[]>()
   for (const row of input.lineup) lineupByShow.set(row.show_id, [...(lineupByShow.get(row.show_id) ?? []), row])
@@ -33,21 +45,18 @@ export function attendedFacts(input: GoalFactsInput): AttendedFact[] {
     if (!showAttendees(show, input.now).includes(input.userId)) continue
     const seen = seenBy(show.id, input.userId, lineupByShow, input.overrides)
     const artists = showArtistsOf(show, lineupByShow).filter((artist) => !seen || seen.has(artist.key))
-    const venue = showVenueOf(show, input.venues)
-    const identity = venue?.venueId ? input.venues.get(venue.venueId) : undefined
-    const country = countedCountry(identity)
-    const region = country ? identity?.region?.trim() || null : null
-    const city = cityIdentity({ city: identity?.city?.trim() ? identity.city : show.city, region, country })
+    const { venue, city, place } = placeOfShow(show, input.venues)
     facts.push({
       id: show.id,
       day: showDay(show.date_time),
       startsAt: show.date_time,
-      venue: venue?.key ?? null,
-      city: city?.key ?? null,
+      venue,
+      city,
       festival: show.festival && show.series_id ? show.series_id : null,
       artists: artists.map((artist) => artist.key),
       artistIds: artists.flatMap((artist) => (artist.artistId ? [artist.artistId] : [])),
-      place: { venueName: venue?.name || null, city: city?.name ?? null, region, country },
+      place,
+      show: { title: show.title, slug: show.slug ?? null },
     })
   }
   return facts.sort((a, b) => a.day.localeCompare(b.day) || a.id.localeCompare(b.id))

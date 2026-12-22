@@ -93,8 +93,8 @@ export const SHOTS = [
     await go('/profile/goals'); await addGoal(page, null, 14); await addGoal(page, 'Unique artists seen', 20); await page.waitForTimeout(800) } },
   { id: 'goals-dialog', guide: 'goals', height: 844, run: async ({ page, go }) => {
     await go('/profile/goals'); await page.getByRole('button', { name: 'Add goal' }).first().click(); await page.waitForTimeout(700) } },
-  { id: 'passport', guide: 'passport', height: 900, run: async ({ page, go }) => {
-    await go('/profile/goals'); await page.getByRole('heading', { name: 'Passport', level: 2 }).scrollIntoViewIfNeeded(); await page.evaluate(() => window.scrollBy(0, -70)); await settle(page) } },
+  { id: 'passport', guide: 'passport', height: 844, run: async ({ page, go }) => {
+    await go('/profile/passport'); await page.getByRole('button', { name: /^Concert Passport/ }).first().click(); await page.waitForTimeout(3500) } },
   // -- Artists and music --------------------------------------------------------------------------------------------------------
   { id: 'artist-top', guide: 'artist-pages', height: 844, run: async ({ go }) => { await go('/artists/night-bureau') } },
   { id: 'artist-more', guide: 'artist-pages', height: 3600, run: async ({ page, go }) => {

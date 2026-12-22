@@ -3,14 +3,15 @@
 import { useEffect, useRef } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { Ticket, BarChart3, Trophy, ShoppingBag, Settings, Target } from 'lucide-react'
+import { Ticket, BarChart3, Trophy, ShoppingBag, Settings, Stamp, Target } from 'lucide-react'
 import { revealTabbed } from '@/lib/reveal-tabbed'
 
 const TABS = [
   { href: '/profile', label: 'My Shows', icon: Ticket },
   { href: '/profile/merch', label: 'Merch', icon: ShoppingBag },
   { href: '/profile/badges', label: 'Badges', icon: Trophy },
-  { href: '/profile/goals', label: 'Goals & Passport', icon: Target },
+  { href: '/profile/goals', label: 'Goals', icon: Target },
+  { href: '/profile/passport', label: 'Passport', icon: Stamp },
   { href: '/profile/recap', label: 'Recap', icon: BarChart3 },
   { href: '/profile/settings', label: 'Settings', icon: Settings },
 ] as const
@@ -22,7 +23,7 @@ export function ProfileTabs({ preview }: { preview?: { activePath: string; onSel
   const activeRef = useRef<HTMLAnchorElement>(null)
 
   // Bring the active tab into view when the scrollable tab strip doesn't fit
-  // all five subsections (e.g. mobile widths) -- otherwise Recap/Settings
+  // every subsection (e.g. mobile widths) -- otherwise Recap/Settings
   // can land off-screen with no indication the tab exists.
   useEffect(() => {
     activeRef.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
@@ -45,7 +46,7 @@ export function ProfileTabs({ preview }: { preview?: { activePath: string; onSel
             aria-current={pathname === href ? 'page' : isActive ? 'location' : undefined}
             className={`profile-tab ${isActive ? 'profile-tab-active' : ''}`}
           >
-            {/* Text-only on mobile so all five destinations fit at typical
+            {/* Text-only on mobile so more destinations fit at typical
                 phone widths; icons return once there's room at desktop. */}
             <Icon aria-hidden="true" className="hidden lg:inline-flex w-4 h-4" />
             {label}

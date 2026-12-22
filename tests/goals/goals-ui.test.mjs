@@ -48,12 +48,13 @@ test('Home: only a member with running goals is read, and only the two closest t
   assert.match(read('app/page.tsx'), /settle\('goals', readHomeGoals/)
 })
 
-test('one Profile tab named "Goals & Passport"; the bucket list is a view beside the goals, not a tab of its own', () => {
+test('Goals has its own Profile tab, and the bucket list is a view beside it, not a tab of its own', () => {
   const tabs = read('components/ProfileTabs.tsx')
-  assert.equal((tabs.match(/Goals & Passport/g) ?? []).length, 1)
-  const page = read('app/profile/goals/page.tsx')
+  assert.match(tabs, /label: 'Goals'/)
   assert.doesNotMatch(tabs, /bucket/i)
-  assert.match(page, /<GoalsViews current="goals" \/>[\s\S]*<GoalsSection \/>/)
+  const page = read('app/profile/goals/page.tsx')
+  assert.match(page, /<GoalsViews current="goals" \/>\s*<GoalsSection \/>/)
+  assert.doesNotMatch(page, /Passport/)
   assert.match(read('app/profile/goals/bucket-list/page.tsx'), /<GoalsViews current="bucket-list" \/>\s*<BucketList \/>/)
 })
 

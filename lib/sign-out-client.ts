@@ -4,6 +4,7 @@ import { signOut } from '@/app/auth/actions'
 import { clearAllRecentlyViewed } from '@/components/search/RecentlyViewed'
 import { forgetThisDevice } from '@/lib/notifications/push-client'
 import { clearOfflineCopy } from '@/lib/offline/store'
+import { clearAllPassportSeen } from '@/lib/passport-seen'
 import { discardAllSettingsDrafts } from '@/lib/settings-drafts-browser'
 
 /**
@@ -17,6 +18,7 @@ export async function signOutThisDevice(): Promise<string> {
   // FT-0275: nor see this member's saved shows. Local, so it works offline too.
   await clearOfflineCopy()
   clearAllRecentlyViewed()
+  clearAllPassportSeen() // FT-0202: which Passport stamps this member has seen being stamped
   discardAllSettingsDrafts() // FT-0263: unsaved Settings text goes with the session
   return signOut()
 }

@@ -16,7 +16,7 @@ export async function readAttendedFacts(db: SupabaseClient, userId: string, now:
     .select('id, show_id', { count: 'exact' }).eq('user_id', userId).eq('status', 'going').order('id').range(from, to), (row) => row.id)
   if (going.length === 0) return []
   const shows = (await readChunks([...new Set(going.map((row) => row.show_id))], (ids) => readAll<GoalShowRow>((from, to) => db.from('shows')
-    .select('id, title, date_time, venue, city, venue_id, series_id, series:show_series(type)', { count: 'exact' })
+    .select('id, slug, title, date_time, venue, city, venue_id, series_id, series:show_series(type)', { count: 'exact' })
     .in('id', ids).lt('date_time', now.toISOString()).order('id').range(from, to), (row) => row.id))).flat()
   if (shows.length === 0) return []
   for (const show of shows) {

@@ -87,6 +87,8 @@ export interface AttendedFact {
   startsAt: string
   /** Where the show was, as shown on the Passport (WS-J, FT-0202). Goals never read it. */
   place?: { venueName: string | null; city: string | null; region: string | null; country: string | null }
+  /** The show itself, as a Passport stamp lists it. Goals never read it. */
+  show?: { title: string; slug: string | null }
 }
 
 export interface GoalContext {

@@ -1,33 +1,12 @@
-import { Suspense } from 'react'
-import { Skeleton } from '@/components/ui/skeleton'
-import { readAttendedFacts } from '@/lib/goals.server'
-import { buildPassport, type Passport } from '@/lib/passport'
+import type { Passport } from '@/lib/passport'
 import { countryName } from '@/lib/venue-region'
-import { getAuthenticatedUser } from '@/lib/supabase/server'
 import './passport.css'
 
 const dayLabel = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
 const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`
 
-/** The Concert Passport (FT-0202): the member's own stamps, read on the server with their own session. Nothing is requested by the browser. */
-export function PassportSection() {
-  return (
-    <section className="passport" aria-labelledby="passport-title">
-      <h2 id="passport-title" className="passport-title">Passport</h2>
-      <Suspense fallback={<Skeleton className="h-24 w-full" />}><PassportBody /></Suspense>
-    </section>
-  )
-}
-
-async function PassportBody() {
-  const { supabase, user } = await getAuthenticatedUser()
-  if (!user) return null
-  let passport: Passport
-  try { passport = buildPassport(await readAttendedFacts(supabase, user.id, new Date())) } catch { return <p className="passport-note">Your passport could not be loaded. Refresh to try again.</p> }
-  return <PassportView passport={passport} />
-}
-
-export function PassportView({ passport }: { passport: Passport }) {
+/** The Concert Passport (FT-0202) as a plain list: the same stamps as the booklet, by country, region and city. */
+export function PassportList({ passport }: { passport: Passport }) {
   const { totals, groups, unplacedVenues } = passport
   if (totals.venues === 0) return <p className="passport-note">Venues you have been to are stamped here after you mark a show as Going and it has passed.</p>
   return (

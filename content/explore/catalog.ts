@@ -276,14 +276,15 @@ export const exploreCatalog: ExploreCatalog = {
       summary: 'Every venue you have been to, stamped by city.',
       purpose: 'Your Passport collects the venues, cities, regions and countries from the shows you attended.',
       steps: [
-        'Open Profile, then Goals & Passport, and scroll to Passport.',
-        'The totals count your venues, cities, regions and countries.',
-        'Below, each country, region and city lists its venues with the number of visits and the first date.',
-        'A venue with no region yet is still stamped. It moves into place when an administrator adds the region.',
+        'Open Profile, then Passport, and select the cover to open the booklet.',
+        'Swipe, use the arrow keys or choose Previous and Next to turn a page. Contents goes straight to a city.',
+        'The first page counts your venues, cities, regions and countries. Each city has its own page, with one stamp for every venue.',
+        'Select a stamp to see every show you attended there. A dotted outline is a show you are going to at a new venue.',
+        'Choose Show as list for the same venues as a plain list by country, region and city.',
       ],
       example: 'After a trip, a new city appears in your Passport with the venue you visited and the date.',
-      href: '/profile/goals', revision: 1, addedIn: 1, status: 'published', audience: 'everyone',
-      figures: [figure('passport', 'The Passport: totals of venues, cities, regions and countries, then Boston with its venues and visit counts.', 'Your Passport.')],
+      href: '/profile/passport', revision: 1, addedIn: 1, status: 'published', audience: 'everyone',
+      figures: [figure('passport', 'The Passport booklet open at the Boston page: four ink stamps, each with a venue, its city code and the date of the first visit, and the Previous, Contents and Next buttons.', 'A city page.')],
     },
     // -- Artists and music ------------------------------------------------------------------------------------------------------
     {

@@ -19,12 +19,12 @@ registerHooks({
     }
     return next(specifier, context)
   },
-  load: (url, context, next) => (url.endsWith('/PassportSection.tsx') ? transpileTsx(url, { es2022: true }) : next(url, context)),
+  load: (url, context, next) => (url.endsWith('/PassportList.tsx') ? transpileTsx(url, { es2022: true }) : next(url, context)),
 })
-const { PassportView } = await import('../../components/passport/PassportSection.tsx')
+const { PassportList } = await import('../../components/passport/PassportList.tsx')
 const { createElement } = await import('react')
 const { renderToStaticMarkup } = await import('react-dom/server')
-const headings = (p) => [...renderToStaticMarkup(createElement(PassportView, { passport: p })).matchAll(/<h([34])[^>]*>([^<]*)</g)].map(([, level, text]) => `${level} ${text}`)
+const headings = (p) => [...renderToStaticMarkup(createElement(PassportList, { passport: p })).matchAll(/<h([34])[^>]*>([^<]*)</g)].map(([, level, text]) => `${level} ${text}`)
 
 test('a venue with a country and no region is placed in its country, without a region heading', () => {
   const p = buildPassport([

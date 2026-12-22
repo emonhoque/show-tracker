@@ -39,6 +39,12 @@ export function normalizeRegion(region: string, country: string | null): string 
   return text
 }
 
+/** A region as it is written out: a US state's or Canadian province's full name for its code; anything else as set. */
+export function regionName(region: string, country: string | null): string {
+  const code = normalizeRegion(region, country)
+  return (country === 'US' ? US : country === 'CA' ? CA : []).find(([known]) => known === code)?.[1] ?? code
+}
+
 /** The state or province code a city text ends with ("Boston, MA", "Toronto ON"), the country it belongs to, and the name before it. */
 export function textRegionOf(city: string): { base: string; region: string; country: 'US' | 'CA' } | null {
   const match = /^(.*?\S)(?:\s*,\s*|\s+)([A-Z]{2})\.?$/.exec(city.trim())

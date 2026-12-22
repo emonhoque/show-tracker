@@ -31,7 +31,7 @@ export const demoExploreCatalog: ExploreCatalog = {
       key: 'goals-and-passport', category: 'your-history', title: 'Goals and Passport',
       summary: 'Set a personal target and see the places you have been.',
       purpose: 'Goals track a target you choose. The Passport collects the venues, cities and regions you have been to.',
-      steps: ['Open Profile, then Goals & Passport.', 'Choose Add goal, start from a suggestion and change anything.', 'Scroll down to see your Passport.'],
+      steps: ['Open Profile, then Goals.', 'Choose Add goal, start from a suggestion and change anything.', 'Open Passport beside it to turn through your stamps.'],
       example: 'You aim for 12 shows this year and watch the count follow your attendance.',
       href: '/profile/goals', revision: 1, addedIn: 2, status: 'published', audience: 'everyone',
     },
