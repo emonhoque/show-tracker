@@ -48,6 +48,7 @@ import { memberRemovalChecks, memberRemovalUpgradeChecks } from './features/memb
 import { invitationEmailChecks } from './features/invitation-email-database.mjs'
 import { historicalAssociationChecks } from './features/historical-association-database.mjs'
 import { accountConsolidationChecks } from './features/account-consolidation-database.mjs'
+import { consolidationV22Checks } from './features/consolidation-v22-data-database.mjs'
 import { identityInvitationTokenChecks, identityInvitationTokenUpgradeChecks } from './features/identity-invitation-token-database.mjs'
 import { showPresaleChecks } from './features/show-presales-database.mjs'
 import { botContractChecks, botMigrationChecks } from './features/bot-contract-database.mjs'
@@ -2782,6 +2783,13 @@ await consolidation.exec(STUBS)
 for (const file of files) await consolidation.exec(readFileSync(join(dir, file), 'utf8'))
 await accountConsolidationChecks(consolidation, ok)
 await consolidation.close()
+
+console.log('Consolidation of the V2.2 member data (MIG-099)')
+const consolidationV22 = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await consolidationV22.exec(STUBS)
+for (const file of files) await consolidationV22.exec(readFileSync(join(dir, file), 'utf8'))
+await consolidationV22Checks(consolidationV22, ok)
+await consolidationV22.close()
 
 console.log('No invitation token in Auth identity records (MIG-066)')
 const IDENTITY_TOKEN = '20261217150000_identity_invitation_token_scrub.sql'
