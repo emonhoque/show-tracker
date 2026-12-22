@@ -27,14 +27,17 @@ if (wanted.length === 0) { console.error('No picture matches', only.join(', '));
 await mkdir(outDir, { recursive: true })
 const sizes = existsSync(sizesFile) ? JSON.parse(await readFile(sizesFile, 'utf8')) : {}
 
+const failed = []
 const browser = await chromium.launch()
 try {
   for (const shot of wanted) {
     // A fresh browser context per picture: no state carries from one to the next (the Demo keeps its own temporary state per browser).
     const context = await browser.newContext({ viewport: { width: WIDTH, height: shot.height ?? 760 }, deviceScaleFactor: 2, colorScheme: 'dark', serviceWorkers: 'block', reducedMotion: 'reduce' })
     const page = await context.newPage()
+    if (shot.time) await page.clock.install({ time: new Date(shot.time) })
+    if (shot.mock) await shot.mock(page)
     await page.goto(`${base}/auth/login`)
-    await page.getByRole('button', { name: /Continue as a (member|admin)/ }).first().click()
+    await page.getByRole('button', { name: shot.admin ? /Continue as an administrator/ : /Continue as a member/ }).first().click()
     await page.waitForURL((url) => !url.pathname.startsWith('/auth'), { timeout: 90000 })
     const go = async (route) => {
       await page.goto(`${base}${route}`)
@@ -43,7 +46,8 @@ try {
       const skip = page.getByRole('button', { name: 'Skip' })
       if (await skip.count()) { await skip.click().catch(() => {}); await page.waitForTimeout(400) }
     }
-    const target = await shot.run({ page, go, base })
+    let target
+    try { target = await shot.run({ page, go, base }) } catch (error) { console.error(`FAILED ${shot.id}: ${String(error.message).split('\n').slice(0, 3).join(' | ')}`); failed.push(shot.id); await context.close(); continue }
     const png = target?.clip ? await page.screenshot({ animations: 'disabled', clip: target.clip })
       : target ? await target.screenshot({ animations: 'disabled', caret: 'initial' }) : await page.screenshot({ animations: 'disabled' })
     const image = sharp(png).webp({ quality: 74, effort: 6 })
@@ -56,5 +60,6 @@ try {
 } finally {
   await browser.close()
 }
+if (failed.length) console.error(`Not made: ${failed.join(', ')}`)
 const ordered = Object.fromEntries(Object.entries(sizes).sort(([a], [b]) => a.localeCompare(b)))
 await writeFile(sizesFile, `${JSON.stringify(ordered, null, 2)}\n`)

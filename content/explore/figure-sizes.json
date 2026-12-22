@@ -7,9 +7,45 @@
     "width": 390,
     "height": 640
   },
+  "admin-directory": {
+    "width": 390,
+    "height": 1500
+  },
   "appearance": {
     "width": 390,
     "height": 900
+  },
+  "artist-more": {
+    "width": 390,
+    "height": 396
+  },
+  "artist-top": {
+    "width": 390,
+    "height": 844
+  },
+  "badges-all": {
+    "width": 390,
+    "height": 1513
+  },
+  "badges-top": {
+    "width": 390,
+    "height": 844
+  },
+  "bucket-empty": {
+    "width": 390,
+    "height": 700
+  },
+  "bucket-filled": {
+    "width": 390,
+    "height": 844
+  },
+  "concert-before": {
+    "width": 390,
+    "height": 900
+  },
+  "concert-checklist": {
+    "width": 390,
+    "height": 368
   },
   "expenses-hidden": {
     "width": 390,
@@ -18,6 +54,22 @@
   "expenses-revealed": {
     "width": 390,
     "height": 287
+  },
+  "festival-grid": {
+    "width": 390,
+    "height": 1349
+  },
+  "festival-top": {
+    "width": 390,
+    "height": 844
+  },
+  "goals-added": {
+    "width": 390,
+    "height": 844
+  },
+  "goals-dialog": {
+    "width": 390,
+    "height": 844
   },
   "going-card": {
     "width": 390,
@@ -35,6 +87,14 @@
     "width": 390,
     "height": 560
   },
+  "history-builder": {
+    "width": 390,
+    "height": 844
+  },
+  "history-ticked": {
+    "width": 390,
+    "height": 844
+  },
   "install-card": {
     "width": 390,
     "height": 161
@@ -43,13 +103,53 @@
     "width": 390,
     "height": 844
   },
+  "music-artists": {
+    "width": 390,
+    "height": 844
+  },
+  "music-releases": {
+    "width": 390,
+    "height": 844
+  },
+  "notification-settings": {
+    "width": 390,
+    "height": 900
+  },
+  "notification-timing": {
+    "width": 390,
+    "height": 605
+  },
+  "notifications-center": {
+    "width": 390,
+    "height": 844
+  },
+  "notifications-menu": {
+    "width": 390,
+    "height": 844
+  },
   "offline-settings": {
     "width": 390,
     "height": 820
   },
+  "passport": {
+    "width": 390,
+    "height": 900
+  },
   "privacy-settings": {
     "width": 390,
     "height": 760
+  },
+  "recap-community": {
+    "width": 390,
+    "height": 844
+  },
+  "recap-highlights": {
+    "width": 390,
+    "height": 976
+  },
+  "recap-top": {
+    "width": 390,
+    "height": 844
   },
   "shows-calendar": {
     "width": 390,

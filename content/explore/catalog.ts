@@ -1,16 +1,21 @@
 // The Explore Show Tracker catalog as published to members (WS-K, D-11a). Member-facing text only: this file is in the public
 // application repository. It is changed only by an owner-requested publication (docs/v2/EXPLORE-REGISTER.md), never by ordinary
-// feature work. WS-L wrote the first guides in families; nothing is published until the first publication checkpoint.
+// feature work. WS-L wrote the first catalog (revision 1, 2026-12-22); it reaches members when Explore is released.
 import type { ExploreCatalog } from '@/lib/explore/catalog'
 import { figure } from '@/content/explore/figures'
 
 export const exploreCatalog: ExploreCatalog = {
   revision: 1,
   reviewedApp: '2.2.0',
-  publishedAt: null,
+  publishedAt: '2026-12-22',
   categories: [
     { key: 'get-started', title: 'Get started' },
     { key: 'plan-your-shows', title: 'Plan your shows' },
+    { key: 'concert-day', title: 'Concert day' },
+    { key: 'your-history', title: 'Your history' },
+    { key: 'artists-music', title: 'Artists and music' },
+    { key: 'stay-in-the-loop', title: 'Stay in the loop' },
+    { key: 'administration', title: 'Administration' },
   ],
   guides: [
     // -- Get started ------------------------------------------------------------------------------------------------------------
@@ -150,6 +155,264 @@ export const exploreCatalog: ExploreCatalog = {
         figure('group-share', 'The group menu open with Share group, Add existing shows and Edit group.', 'Share group.'),
       ],
     },
+
+    // -- Concert day ------------------------------------------------------------------------------------------------------------
+    {
+      key: 'concert-day', category: 'concert-day', title: 'The Concert Day view',
+      summary: 'One calm page for the night of the show.',
+      purpose: 'Concert Day gathers what you need for a show you are going to: the countdown, your ticket, set times, who is coming and your checklist.',
+      steps: [
+        'Open a show you are going to and choose Open Concert Day.',
+        'On the day, a countdown runs and your ticket sits at the top with a button to open it. Edit changes the ticket details.',
+        'Press I’m Here when you arrive. Your friends see that you are there and the page switches to a live view. You can check in from the day before until the show is over.',
+        'Schedule shows the set times. If none are listed, anyone who is going can add them for everyone.',
+        'Under Who’s going, see your friends by their answer. Tick off the checklist, or add reminders of your own.',
+        'Know before you go and Getting there keep the venue’s notes, links to Google and Apple Maps, and a button to copy the address.',
+      ],
+      example: 'On the way in, you open the page, press I’m Here, and your friends know you made it.',
+      href: '/shows', revision: 1, addedIn: 1, status: 'published', audience: 'everyone',
+      figures: [
+        figure('concert-before', 'The Concert Day page on the evening of a show: a countdown of 2 hours, an I’m Here button, and the ticket with an Open button.', 'Before the show.'),
+        figure('concert-checklist', 'The Concert Day checklist with one item ready and three to tick, and a box to add your own reminder.', 'The checklist.'),
+      ],
+    },
+    {
+      key: 'festival-mode', category: 'concert-day', title: 'Festival Mode',
+      summary: 'A festival’s timetable, your plan for every day, and who is going.',
+      purpose: 'Festival Mode lays out a whole festival, stage by stage and day by day, with your own plan on top of the lineup.',
+      steps: [
+        'Open the festival’s group page from Shows and choose Open Festival Mode.',
+        'Pick a day. Each day shows its gates time, your ticket and any guests you are bringing, and who is going that day.',
+        'In Schedule, Grid shows every stage side by side. All stages or one stage narrows it. Choose Plan on a set to add it to My day, which lists only your sets.',
+        'Edit times corrects the set times for everyone going, and Copy shares the day’s schedule. Plans show who intends to see a set. They are not attendance: your answer for the day is.',
+        'Turn on Festival sets in Settings, Notifications to hear when your next planned set is on another stage.',
+        'Below the schedule, the festival checklist, announcements, maps and getting there are kept together.',
+      ],
+      example: 'You plan three sets for Friday. During the day, My day shows only those, and you are told before the one on the other stage.',
+      href: '/shows', revision: 1, addedIn: 1, status: 'published', audience: 'everyone',
+      figures: [
+        figure('festival-top', 'The festival page for a two-day festival: Fri and Sat buttons, the ticket with an Open button, and the guests you are bringing.', 'A festival day.'),
+        figure('festival-grid', 'The Friday schedule as a grid of two stages by the hour, with the sets you planned marked, and the note that plans are not attendance.', 'The schedule.'),
+      ],
+    },
+    // -- Your history -----------------------------------------------------------------------------------------------------------
+    {
+      key: 'rebuild-history', category: 'your-history', title: 'Rebuild your concert history',
+      summary: 'Mark the past shows you went to, many at once.',
+      purpose: 'Your history feeds your Recap, badges, goals and Passport. This page lets you fill it in without opening each show.',
+      steps: [
+        'In Shows, open Past and choose Mark the past shows you went to.',
+        'Search by title, artist, venue or city. Only shows you have not answered yet are listed.',
+        'Tick the shows you went to, or choose Tick the first shown, then choose Mark as went.',
+        'On a past show, Artists Seen records which of its sets you saw. A single show can also be marked with its Went button.',
+        'A show that is not listed? Choose Add a show. You can stop at any point and pick the rest up later.',
+      ],
+      example: 'You join with years of shows behind you. You search for one venue, tick eight shows and mark them all at once.',
+      href: '/shows/history', revision: 1, addedIn: 1, status: 'published', audience: 'everyone',
+      figures: [
+        figure('history-builder', 'The page Past shows you went to, with a search box, a count of 13 shows not marked yet, and the list.', 'Past shows you went to.'),
+        figure('history-ticked', 'Two shows ticked, with a bar offering Mark 2 as went.', 'Mark them all at once.'),
+      ],
+    },
+    {
+      key: 'recap', category: 'your-history', title: 'Your Recap',
+      summary: 'Your year in shows, how it compares, and artwork to share.',
+      purpose: 'The Recap turns the shows you attended into a year in review, for any year or for all time.',
+      steps: [
+        'Open Profile, then Recap. Choose a year, or All time, at the top.',
+        'Personal shows your shows, sets, artists and venues, and how they compare with the same point last year.',
+        'Play your story runs a short story of your year. Download saves artwork you can share.',
+        'Highlights covers your most seen artist, top venue, first and latest show, busiest month, favorite night, back-to-back nights and longest break. Month by month charts the year.',
+        'Community shows the group’s year: shows held, attendances and a leaderboard.',
+        'Spending and merchandise figures stay hidden if you hide amounts, and your merchandise counts stay visible.',
+      ],
+      example: 'In December you open this year’s Recap, see you went to seven more shows than last year, and share the artwork.',
+      href: '/profile/recap', revision: 1, addedIn: 1, status: 'published', audience: 'everyone',
+      figures: [
+        figure('recap-top', 'The Recap for 2026: 10 shows, 22 sets, 14 artists, 5 venues and a community rank, with Play your story and Download.', 'Your year so far.'),
+        figure('recap-highlights', 'The Highlights section: most seen artist, top venue, first and latest show, busiest month, favorite night and longest break.', 'Highlights.'),
+        figure('recap-community', 'The Community tab: shows held, attendances, attendees and the start of the leaderboard.', 'Community.'),
+      ],
+    },
+    {
+      key: 'badges', category: 'your-history', title: 'Badges and achievements',
+      summary: 'Milestones, discoveries and secrets you earn by going to shows.',
+      purpose: 'Badges mark what you have done: how many shows, which artists and places, and some surprises.',
+      steps: [
+        'Open Profile, then Badges. The top shows your latest badge and how many achievements you have found.',
+        'Next up lists the ones you are closest to, with progress.',
+        'Milestone tracks, such as Show Attendance and Artist Discovery, unlock tiers as your numbers grow.',
+        'In All achievements, search, or filter by Earned or Locked and by category. Year earned groups your badges by year.',
+        'Some badges stay secret until you earn them. Show Tracker Expert comes from exploring every guide here, and once earned it is yours for good.',
+      ],
+      example: 'You are one show short of the next tier. Next up shows it at 9 of 10, and the badge arrives with your next confirmed show.',
+      href: '/profile/badges', revision: 1, addedIn: 1, status: 'published', audience: 'everyone',
+      figures: [
+        figure('badges-top', 'The Badges page: your latest badge, awards earned, milestone tiers, and the achievements closest to earning.', 'Your badges.'),
+        figure('badges-all', 'The All achievements list with a search box, Earned and Locked filters, category chips and milestone tracks with their tiers.', 'All achievements.'),
+      ],
+    },
+    {
+      key: 'goals', category: 'your-history', title: 'Goals',
+      summary: 'Set a target for a year or for good, and watch it fill.',
+      purpose: 'A goal is a private target that counts itself from the shows you confirm you attended. Only you see your goals.',
+      steps: [
+        'Open Profile, then Goals & Passport, and choose Add goal.',
+        'Start from a suggestion or from scratch, then change anything: shows attended, unique or new artists, new venues, cities, festivals, bucket-list artists, or one artist.',
+        'Choose a target and a period: a calendar year, all time, or custom dates.',
+        'Progress follows your attendance, so you never count by hand. Edit or remove a goal with its buttons. You can keep up to 12.',
+        'A bucket-list goal counts shows you attend after you add the artist. If you remove and re-add an artist, counting starts again.',
+        'Reaching a goal ticks it and celebrates once.',
+      ],
+      example: 'You set a goal of 12 shows this year. By autumn you are at 9 of 12, and one more show completes it.',
+      href: '/profile/goals', revision: 1, addedIn: 1, status: 'published', audience: 'everyone', demo: 'goals',
+      figures: [
+        figure('goals-dialog', 'The Add a goal form: start from, goal, target, period and year.', 'Add a goal.'),
+        figure('goals-added', 'Two goals with progress bars: attend 14 shows, 10 of 14, and see 20 unique artists, 14 of 20.', 'Your goals.'),
+      ],
+    },
+    {
+      key: 'passport', category: 'your-history', title: 'Concert Passport',
+      summary: 'Every venue you have been to, stamped by city.',
+      purpose: 'Your Passport collects the venues, cities, regions and countries from the shows you attended.',
+      steps: [
+        'Open Profile, then Goals & Passport, and scroll to Passport.',
+        'The totals count your venues, cities, regions and countries.',
+        'Below, each country, region and city lists its venues with the number of visits and the first date.',
+        'A venue with no region yet is still stamped. It moves into place when an administrator adds the region.',
+      ],
+      example: 'After a trip, a new city appears in your Passport with the venue you visited and the date.',
+      href: '/profile/goals', revision: 1, addedIn: 1, status: 'published', audience: 'everyone',
+      figures: [figure('passport', 'The Passport: totals of venues, cities, regions and countries, then Boston with its venues and visit counts.', 'Your Passport.')],
+    },
+    // -- Artists and music ------------------------------------------------------------------------------------------------------
+    {
+      key: 'artist-pages', category: 'artists-music', title: 'Artist pages',
+      summary: 'Your history with an artist, their shows and their releases.',
+      purpose: 'Each artist has a page that brings together what you have seen, what is coming and what they have released.',
+      steps: [
+        'Open an artist from a show, from Music, or from search.',
+        'The top shows your history with them: shows attended, first and most recent, sets seen. Beside it are the community’s totals.',
+        'When they are linked, buttons open the artist on Spotify, Apple Music or SoundCloud.',
+        'Below are their upcoming shows, recent releases with tracklists, and past shows, which you can filter to All shows or Seen by me.',
+        'The ⋯ menu shares the artist or adds them to your bucket list. Administrators can also edit the artist and its streaming profiles there.',
+      ],
+      example: 'You open an artist before a show and see you have been to four of their sets, and that a new single came out last week.',
+      href: '/music', revision: 1, addedIn: 1, status: 'published', audience: 'everyone',
+      figures: [
+        figure('artist-top', 'An artist page: the artist’s picture and name, your attendance, and the community’s totals.', 'An artist page.'),
+        figure('artist-more', 'The Recent releases section with two releases and their tracklists.', 'Recent releases.'),
+      ],
+    },
+    {
+      key: 'bucket-list', category: 'artists-music', title: 'Your bucket list',
+      summary: 'Keep a private list of artists you want to see.',
+      purpose: 'The bucket list is yours alone. It notices when an artist you want is playing, and ticks them off once you have seen them.',
+      steps: [
+        'Open Music, then Bucket list, search for an artist and choose Add. An artist’s ⋯ menu also has Add to bucket list.',
+        'Each entry shows their upcoming shows and whether you are going.',
+        'Turn on Alert me for an artist to hear when a new show lists them. Alerts are off until you switch them on.',
+        'An artist is ticked off on its own once your confirmed attendance includes them after you listed them.',
+        'Remove an artist any time. Only you can see the list.',
+      ],
+      example: 'You add an artist who is not touring. Months later a show lists them, you get an alert, and you mark Going.',
+      href: '/music/bucket-list', revision: 1, addedIn: 1, status: 'published', audience: 'everyone', demo: 'bucket-list',
+      figures: [
+        figure('bucket-empty', 'The Bucket list page before anything is added: a search box and the line Nothing on your list yet.', 'An empty list.'),
+        figure('bucket-filled', 'The bucket list with two artists, each with its upcoming shows, an Alert me option and Remove.', 'Two artists on the list.'),
+      ],
+    },
+    {
+      key: 'music-releases', category: 'artists-music', title: 'Music and new releases',
+      summary: 'New music from the artists you follow, and every artist we track.',
+      purpose: 'The Music page keeps up with new releases and the artists behind the shows.',
+      steps: [
+        'Open Music. Releases lists new music from tracked artists, newest first and grouped by week. Choose a range, such as the last 90 days, to narrow it.',
+        'Search releases and artists, and open a release’s tracklist.',
+        'Artists lists every tracked artist. Open one for its page.',
+        'Add artist adds one that is missing. The Bucket list link sits beside the tabs.',
+      ],
+      example: 'You open Music on Friday morning and see this week’s releases from the artists you saw last month.',
+      href: '/music', revision: 1, addedIn: 1, status: 'published', audience: 'everyone',
+      figures: [
+        figure('music-releases', 'The Music page on Releases: tabs for Releases, Artists and Bucket list, a search box and the releases of last week.', 'Releases.'),
+        figure('music-artists', 'The Artists tab with a search box and the list of tracked artists and their genres.', 'Artists.'),
+      ],
+    },
+    // -- Stay in the loop -------------------------------------------------------------------------------------------------------
+    {
+      key: 'notification-center', category: 'stay-in-the-loop', title: 'The Notification Center',
+      summary: 'Everything Show Tracker tells you, kept in one list.',
+      purpose: 'The Notification Center keeps changes, reminders and achievements in one place, so nothing depends on a message you might have missed.',
+      steps: [
+        'Open Notifications from the account menu.',
+        'Choose All, Unread or Dismissed, and narrow by category.',
+        'On a touch screen, swipe a row left to dismiss it or right to mark it read or unread. Every row also has a ⋯ button with the same choices.',
+        'Dismiss shows Undo for a few seconds. Dismissed keeps a notification for 90 days, and Restore brings it back.',
+        'Mark all read clears the unread count.',
+      ],
+      example: 'A show’s doors time changes. The notification waits in the list until you have read it.',
+      href: '/notifications', revision: 1, addedIn: 1, status: 'published', audience: 'everyone', demo: 'notifications',
+      figures: [
+        figure('notifications-center', 'The Notification Center with three notifications, a Mark all read button, and All, Unread and Dismissed.', 'Notifications.'),
+        figure('notifications-menu', 'A notification with its ⋯ menu open, offering Mark read and Dismiss.', 'The row’s menu.'),
+      ],
+    },
+    {
+      key: 'reminders-push', category: 'stay-in-the-loop', title: 'Reminders and push',
+      summary: 'Choose what you hear about, when, and where.',
+      purpose: 'Every kind of notification is yours to switch on or off, in the app and as a push to your devices. Nothing reaches a device until you turn it on there.',
+      steps: [
+        'Open Settings, Notifications. For each kind, choose In the app, Push, or both: show changes, show reminders, achievements, after the show, festival sets and bucket list.',
+        'Under Push on this device, turn push on for this phone or computer. Send a test checks it works.',
+        'Under Show reminders, choose the evening before, the morning of the show, or none.',
+        'Under Festival stage changes, choose how long before a set you are told.',
+        'Quiet hours hold push until they end. A show starting within a few hours still reaches you. You can also hide details on the lock screen.',
+      ],
+      example: 'You choose the morning-of reminder and quiet hours from 10 PM, so a push never wakes you.',
+      href: '/profile/settings/notifications', revision: 1, addedIn: 1, status: 'published', audience: 'everyone',
+      figures: [
+        figure('notification-settings', 'The Notifications settings: each kind with an In the app switch and a Push switch.', 'What you hear about.'),
+        figure('notification-timing', 'Reminders and quiet hours: show reminders, festival stage changes, quiet hours for push and the lock screen choice.', 'Timing.'),
+      ],
+    },
+    {
+      key: 'calendar-feed', category: 'stay-in-the-loop', title: 'Calendar feed',
+      summary: 'Your Going shows, kept up to date in your own calendar.',
+      purpose: 'Subscribe once and Apple, Google or Outlook Calendar adds every show you mark Going, and keeps it current.',
+      steps: [
+        'Open Settings, Calendar and choose Turn on calendar subscription.',
+        'Copy your link, or choose Open in Apple Calendar or Add to Google Calendar. The link is shown once, so keep it private.',
+        'Your calendar app adds your Going shows from the last twelve months onward, with the title, time, place and a link back. Nothing about tickets or spending.',
+        'Your calendar app refreshes on its own schedule, so changes are not instant there.',
+        'If the link leaks, or you want another calendar, replace it. Turning it off stops it at once.',
+      ],
+      example: 'You mark Going on a show, and a few hours later it appears in your phone’s calendar with the venue.',
+      href: '/profile/settings/calendar', revision: 1, addedIn: 1, status: 'published', audience: 'everyone',
+      figures: [figure('shows-calendar', 'The Calendar tab on Shows, with the Subscribe button beside the month controls.', 'Subscribe from Shows, Calendar.')],
+    },
+    // -- Administration ---------------------------------------------------------------------------------------------------------
+    {
+      key: 'administration', category: 'administration', title: 'Administration tools',
+      summary: 'Where administrators look after shows, members and the catalog.',
+      purpose: 'Administration sits inside Settings, with the same look. Only administrators see it, and every change is also checked on the server.',
+      steps: [
+        'Open Settings and choose Administration.',
+        'Content management covers Shows, Artists, Releases, Venues, Groups and Bulk Import.',
+        'Community covers Registration & Members, with invitations and the registration mode, Explore Show Tracker, with each guide’s revision and how many members explored it, and Secret Badges.',
+        'System covers Integrations & Jobs, Data Management, which checks the catalog’s health, and the Audit Log of who changed what and when.',
+      ],
+      example: 'A venue appears twice. Under Venues you review the duplicate and merge it.',
+      href: '/profile/settings', revision: 1, addedIn: 1, status: 'published', audience: 'admin',
+      figures: [figure('admin-directory', 'The Administration page in Settings: Content management, Community and System, each with its pages.', 'Administration.')],
+    },
   ],
-  history: [],
+  history: [
+    {
+      revision: 1, publishedAt: '2026-12-22', app: '2.2.0',
+      summary: 'The first catalog: 21 guides for every member and one for administrators.',
+      added: ['account-sign-in', 'install-offline', 'make-it-yours', 'privacy', 'find-shows', 'say-going', 'costs-merch', 'groups-sharing', 'concert-day', 'festival-mode', 'rebuild-history', 'recap', 'badges', 'goals', 'passport', 'artist-pages', 'bucket-list', 'music-releases', 'notification-center', 'reminders-push', 'calendar-feed', 'administration'],
+      updated: [], retired: [],
+    },
+  ],
 }
