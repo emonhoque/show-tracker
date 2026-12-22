@@ -493,6 +493,51 @@ test('Recap B-82: rapid period switches ignore stale responses and aborted fetch
   })
 })
 
+test('Recap story: it is played in the colours of the selected period, and choosing another period changes them (RP-1)', async (t) => {
+  const { buildRecap, year } = await recapTools()
+  const { buildLifetimeRecap } = await import(new URL('lib/recap-stats.ts', root).href)
+  const { recapColorsFor } = await import(new URL('lib/artwork/recap/colors.ts', root).href)
+  const { defaultThemeId } = await import(new URL('lib/theme-registry.ts', root).href)
+  const now = new Date(`${year}-12-31T00:00:00Z`)
+  const availableYears = [year, year - 1, year - 2]
+  const shows = availableYears.map((y, i) => ({
+    id: `10000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`, title: `Night ${y}`, date_time: `${y}-05-15T23:00:00Z`,
+    venue: 'Fixture Hall', city: 'Boston', venue_id: null, show_artists: [], rsvps: [{ user_id: recapIds.me, name: null, status: 'going' }],
+  }))
+  const shared = { viewerId: recapIds.me, now, shows, lineup: [], artists: new Map(), venues: new Map(), members: recapMembers }
+  await mount(t, page('app/profile/recap/page.tsx'), {
+    '/api/recap': (_init, url) => {
+      const period = url.searchParams.get('year')
+      return json({ ...(period === 'all' ? buildLifetimeRecap(shared) : buildRecap({ ...shared, year: Number(period) })), availableYears })
+    },
+    '/api/costs/summary': (_init, url) => json(recapSpending(url.searchParams.get('year'))),
+    '/api/badges': () => json({ awards: [] }),
+  }, async (view) => {
+    const { act } = await import('react')
+    const dialog = () => view.container.ownerDocument.querySelector('.story-frame')
+    const seen = []
+    for (const period of [year, year - 1, 'all', year - 2, year]) {
+      const select = view.container.querySelector('select[aria-label="Recap period"]')
+      if (select.value !== String(period)) {
+        await act(async () => { select.value = String(period); select.dispatchEvent(new view.window.Event('change', { bubbles: true })) })
+        await view.settle()
+      }
+      await view.click('Play your story')
+      const { wall, lineup } = recapColorsFor(period, defaultThemeId)
+      const color = (name) => dialog().style.getPropertyValue(`--story-${name}`)
+      assert.match(dialog().textContent, period === 'all' ? /all-time/i : new RegExp(`Your ${period}`), 'the story of the selected period')
+      assert.deepEqual([color('ink'), color('hue')], [wall.ground, wall.accent], `${period}: the ground and accent of its artwork`)
+      if (period !== 'all') assert.deepEqual([color('light'), color('accent')].sort(), [lineup.ground, lineup.alt].sort(), `${period}: the colours of its Lineup poster`)
+      seen.push(color('light'))
+      await act(async () => { dialog().querySelector('[aria-label="Close story"]').click() })
+      await view.settle()
+      assert.equal(dialog(), null)
+    }
+    assert.equal(seen[0], seen[4], 'back to the first year, back to its colours')
+    assert.equal(new Set(seen).size, 4, 'every other period has its own')
+  })
+})
+
 test('Recap: All-time Personal, Community, chart navigation, and empty personal history', async (t) => {
   const { buildRecap, year } = await recapTools()
   const { buildLifetimeRecap } = await import(new URL('lib/recap-stats.ts', root).href)

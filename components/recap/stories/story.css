@@ -1,7 +1,9 @@
 /* Recap story (Phase 8). The Story Player is the documented fixed-palette exception (DESIGN.md §12.1): slides sit on a
-   fixed dark ink so white type keeps its contrast in every theme and in Light and Dark mode. The glow, accent text,
-   progress and highlights come from the active theme's --primary, so every theme gets its own story. Five tones vary
-   the light's position and strength from slide to slide. */
+   dark ink in Light and Dark mode, so white type keeps its contrast. The colours are those of the period's downloadable
+   artwork, set by the player (storyColors.ts): --story-ink (the ground), --story-light, --story-accent (accent text and
+   highlights) and --story-hue (the tint of icons and artwork plates). White, muted and accent text read on the light at
+   its full strength, and slides only ever mix the light with the ink, so they read everywhere. Five tones vary the
+   light's position and strength from slide to slide. */
 
 .story-overlay {
   position: fixed;
@@ -11,13 +13,11 @@
 }
 
 .story-frame {
-  --story-ink: #0c0b10;
   --story-text: #ffffff;
   --story-muted: rgb(255 255 255 / 0.74);
   --story-faint: rgb(255 255 255 / 0.16);
-  --story-accent: color-mix(in oklab, var(--primary) 42%, #ffffff);
-  --story-glow: color-mix(in oklab, var(--primary) 70%, transparent);
-  --story-glow-soft: color-mix(in oklab, var(--primary) 34%, transparent);
+  --story-glow: var(--story-light);
+  --story-glow-soft: color-mix(in oklab, var(--story-light) 49%, transparent);
 
   position: fixed;
   inset: 0;
@@ -38,9 +38,9 @@
 
 .story-frame[data-tone='1'] { --story-x: 12%; --story-y: 0%; --story-x2: 100%; --story-y2: 100%; }
 .story-frame[data-tone='2'] { --story-x: 88%; --story-y: 6%; --story-x2: 0%; --story-y2: 92%; }
-.story-frame[data-tone='3'] { --story-x: 50%; --story-y: 100%; --story-x2: 50%; --story-y2: 0%; --story-glow: color-mix(in oklab, var(--primary) 58%, transparent); }
+.story-frame[data-tone='3'] { --story-x: 50%; --story-y: 100%; --story-x2: 50%; --story-y2: 0%; --story-glow: color-mix(in oklab, var(--story-light) 83%, transparent); }
 .story-frame[data-tone='4'] { --story-x: 0%; --story-y: 55%; --story-x2: 100%; --story-y2: 20%; }
-.story-frame[data-tone='5'] { --story-x: 70%; --story-y: 0%; --story-x2: 20%; --story-y2: 100%; --story-glow-soft: color-mix(in oklab, var(--primary) 46%, transparent); }
+.story-frame[data-tone='5'] { --story-x: 70%; --story-y: 0%; --story-x2: 20%; --story-y2: 100%; --story-glow-soft: color-mix(in oklab, var(--story-light) 66%, transparent); }
 
 @media (min-width: 640px) {
   .story-frame {
@@ -201,7 +201,7 @@
   margin-bottom: 6px;
   border-radius: 50%;
   color: var(--story-text);
-  background: color-mix(in oklab, var(--primary) 30%, rgb(255 255 255 / 0.08));
+  background: color-mix(in oklab, var(--story-hue) 30%, rgb(255 255 255 / 0.08));
   box-shadow: 0 0 0 1px rgb(255 255 255 / 0.14), 0 0 48px var(--story-glow-soft);
 }
 
@@ -380,7 +380,7 @@
   overflow: hidden;
   border-radius: 22px;
   color: var(--story-text);
-  background: color-mix(in oklab, var(--primary) 30%, rgb(255 255 255 / 0.08));
+  background: color-mix(in oklab, var(--story-hue) 30%, rgb(255 255 255 / 0.08));
   box-shadow: 0 0 0 1px rgb(255 255 255 / 0.14), 0 24px 80px var(--story-glow-soft);
 }
 
@@ -773,7 +773,7 @@
 }
 
 .story-bar[data-future] .story-bar-label {
-  opacity: 0.55;
+  opacity: 0.72;
 }
 
 /* ---- Outro: the wrap-up card ---- */
@@ -786,6 +786,7 @@
 }
 
 .story-card {
+  --story-card: color-mix(in oklab, var(--story-light) 42%, var(--story-ink));
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1px;
@@ -797,7 +798,7 @@
   flex-shrink: 0;
   overflow: hidden;
   border-radius: 18px;
-  background: rgb(255 255 255 / 0.12);
+  background: var(--story-card);
   text-align: left;
 }
 
@@ -807,7 +808,8 @@
   gap: 2px;
   min-width: 0;
   padding: 12px 14px;
-  background: color-mix(in oklab, var(--primary) 16%, var(--story-ink));
+  /* Hairlines in the 1px gaps. They are drawn around each figure, so a row with one figure ends in the card's own colour. */
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--story-text) 12%, var(--story-card));
 }
 
 .story-card > div[data-wide] {

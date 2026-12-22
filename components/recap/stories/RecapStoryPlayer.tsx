@@ -3,11 +3,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { Check, ChevronLeft, ChevronRight, Copy, Pause, Play, RotateCcw, Share2, X } from 'lucide-react'
+import { useTheme } from '@/components/ThemeProvider'
 import { Button } from '@/components/ui/button'
 import { useCopy } from '@/lib/hooks/use-copy'
 import { useCanShare, useMediaQuery } from '@/lib/hooks/browser-state'
+import { defaultThemeId } from '@/lib/theme-registry'
 import type { RecapStoryPlayerProps } from './types'
 import { buildRecapSlides, formatRecapSummary } from './buildRecapSlides'
+import { storyColors } from './storyColors'
 import { useStoryPlayback } from './useStoryPlayback'
 import { StoryProgress } from './StoryProgress'
 import { StorySlideView } from './StorySlideView'
@@ -29,6 +32,9 @@ export function RecapStoryPlayer({ recap, onClose, initialSlideIndex = 0 }: Reca
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
   const shareSupported = useCanShare()
   const slides = useMemo(() => buildRecapSlides(recap), [recap])
+  // From the same recap as the slides, so the colours are always those of the year being told.
+  const themeId = useTheme().preferences.theme_id ?? defaultThemeId
+  const colors = useMemo(() => storyColors(recap.year, themeId), [recap.year, themeId])
   const [userPaused, setUserPaused] = useState(reducedMotion)
   const [holding, setHolding] = useState(false)
   const [hidden, setHidden] = useState(false)
@@ -125,6 +131,7 @@ export function RecapStoryPlayer({ recap, onClose, initialSlideIndex = 0 }: Reca
         <DialogPrimitive.Overlay className="story-overlay" />
         <DialogPrimitive.Content
           className="story-frame"
+          style={colors}
           data-tone={slide.tone}
           data-reduced-motion={reducedMotion ? '' : undefined}
           aria-describedby="story-help"

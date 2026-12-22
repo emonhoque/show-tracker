@@ -7,7 +7,7 @@ import type { EqualMonthRun, Milestone, RecapPeriod, TopMonth, TopYear, YearCoun
  * composition (StorySlideView), so the story does not read as one card with different text.
  */
 
-/** Five background tones over the active colour theme; consecutive slides step through them. */
+/** Five positions of the light over the period's colours (storyColors.ts); consecutive slides step through them. */
 export type StoryTone = 1 | 2 | 3 | 4 | 5
 
 /** Icon names a slide may carry (lucide icons, mapped in StorySlideView). */

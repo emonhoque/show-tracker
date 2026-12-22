@@ -17,6 +17,8 @@ const reactUrl = JSON.stringify(import.meta.resolve('react'))
 const stubs = {
   'next/image': `import { createElement } from ${reactUrl}
     export default function Image({ src, alt, onError }) { return createElement('img', { src: String(src), alt, onError }) }`,
+  // The member's theme, which only the All time story follows.
+  '@/components/ThemeProvider': `export function useTheme() { return { preferences: { theme_id: globalThis.recapStoryTheme ?? null } } }`,
 }
 const inRepo = (url) => url.startsWith(root.href) && !url.includes('/node_modules/')
 const withExtension = (url) => {
@@ -681,7 +683,7 @@ test('story: the shareable summary carries attendance only, never an amount', ()
 
 // ---- Story player --------------------------------------------------------------------------------------------------
 
-async function withPlayer(t, { reducedMotion = false } = {}, run) {
+async function withPlayer(t, { reducedMotion = false, recap = storyFixture() } = {}, run) {
   const matchMedia = (query) => ({ matches: reducedMotion && query.includes('reduce'), media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} })
   const { window, restore } = installDom()
   window.matchMedia = matchMedia
@@ -698,15 +700,17 @@ async function withPlayer(t, { reducedMotion = false } = {}, run) {
   const closed = []
   const container = window.document.getElementById('root')
   const reactRoot = createRoot(container)
+  const { ToastProvider } = await import('../../components/ui/toast.tsx')
+  const show = (story) => act(async () => { reactRoot.render(createElement(ToastProvider, null, createElement(RecapStoryPlayer, { recap: story, onClose: () => closed.push(true) }))) })
   try {
-    await act(async () => { reactRoot.render(createElement((await import('../../components/ui/toast.tsx')).ToastProvider, null, createElement(RecapStoryPlayer, { recap: storyFixture(), onClose: () => closed.push(true) }))) })
+    await show(recap)
     const doc = window.document
     const counter = () => doc.querySelector('.story-counter').textContent.replace(/\s+/g, '')
     const button = (name) => [...doc.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === name || b.textContent.trim() === name)
     const press = async (name) => { await act(async () => { button(name).dispatchEvent(new window.MouseEvent('click', { bubbles: true })) }) }
     const key = async (k) => { await act(async () => { doc.activeElement.dispatchEvent(new window.KeyboardEvent('keydown', { key: k, bubbles: true })) }) }
     const tick = async (ms) => { await act(async () => { mock.timers.tick(ms) }) }
-    await run({ doc, counter, button, press, key, tick, closed })
+    await run({ doc, counter, button, press, key, tick, closed, show })
   } finally {
     await act(async () => reactRoot.unmount())
     mock.timers.reset()
@@ -766,6 +770,31 @@ test('player: reduced motion opens paused and never advances on its own', async 
     await tick(30000)
     assert.equal(counter(), '1/11')
     assert.ok(doc.querySelector('[data-reduced-motion]'))
+  })
+})
+
+test('player: a story wears the colours of the year it tells, whatever the theme, and All time wears the theme\'s', async (t) => {
+  const { recapColorsFor } = await import('../../lib/artwork/recap/colors.ts')
+  const story = storyFixture()
+  t.after(() => { delete globalThis.recapStoryTheme })
+  await withPlayer(t, { recap: story }, async ({ doc, press, show }) => {
+    const worn = () => ['--story-ink', '--story-hue', '--story-light', '--story-accent'].map((name) => doc.querySelector('.story-frame').style.getPropertyValue(name))
+    const year = (value) => { const { wall, lineup } = recapColorsFor(value, 'monochrome'); return [wall.ground, wall.accent, lineup.ground, lineup.alt].sort() }
+    const first = worn()
+    assert.equal(story.year, 2026)
+    assert.deepEqual([...first].sort(), year(2026))
+    await press('Next')
+    assert.deepEqual(worn(), first, 'every slide of a story has the same palette')
+    for (const theme of ['prism', 'crimson']) {
+      globalThis.recapStoryTheme = theme
+      await show({ ...story })
+      assert.deepEqual(worn(), first, `2026 does not follow ${theme}`)
+      await show({ ...story, year: 2024 })
+      assert.deepEqual([...worn()].sort(), year(2024), 'another year brings its own colours')
+      await show({ ...story, year: 'all' })
+      const { wall, lineup } = recapColorsFor('all', theme)
+      assert.deepEqual(worn().slice(0, 3), [wall.ground, wall.accent, lineup.ground], `All time follows ${theme}`)
+    }
   })
 })
 

@@ -17,6 +17,7 @@ const stubs = {
     export default function Image({ src, alt }) { return createElement('img', { src: String(src), alt }) }`,
   'next/link': `import { createElement } from ${reactUrl}
     export default function Link({ href, children, ...rest }) { return createElement('a', { href: String(href), ...rest }, children) }`,
+  '@/components/ThemeProvider': `export function useTheme() { return { preferences: { theme_id: null } } }`,
 }
 const inRepo = (url) => url.startsWith(root.href) && !url.includes('/node_modules/')
 const withExtension = (url) => {
