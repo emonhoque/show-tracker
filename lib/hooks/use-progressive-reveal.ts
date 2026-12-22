@@ -15,6 +15,7 @@ export function useProgressiveReveal(total: number, startWhole: boolean) {
   const count = Math.min(total, limit)
   const remaining = total - count
   const more = useCallback(() => setLimit((current) => current + REVEAL_STEP), [])
+  const through = useCallback((count: number) => setLimit((current) => Math.max(current, count + REVEAL_STEP)), [])
   const all = useCallback(() => setLimit(Number.POSITIVE_INFINITY), [])
   const observer = useRef<IntersectionObserver | null>(null)
   // A callback ref: the observer exists exactly while the end-of-list marker is mounted.
@@ -26,5 +27,5 @@ export function useProgressiveReveal(total: number, startWhole: boolean) {
     observer.current.observe(node)
   }, [more])
   useEffect(() => () => observer.current?.disconnect(), [])
-  return { count, remaining, more, all, sentinelRef }
+  return { count, remaining, more, all, through, sentinelRef }
 }

@@ -14,6 +14,7 @@ import { ShowCard } from '@/components/ShowCard'
 import { monthHeadings, monthLabel, monthSummary, showMonthKey } from '@/lib/show-months'
 import { SeriesCard } from '@/components/SeriesCard'
 import { ShowCardSkeleton } from '@/components/ShowCardSkeleton'
+import { ShowMonthIndex } from '@/components/ShowMonthIndex'
 import { AddShowModal } from '@/components/AddShowModal'
 import { useShowManagement } from '@/components/ShowManagement'
 import { PWAFeatures } from '@/components/PWAFeatures'
@@ -36,6 +37,7 @@ import { useProgressiveReveal } from '@/lib/hooks/use-progressive-reveal'
 import { useShowLists } from '@/lib/hooks/use-show-lists'
 import { useShowsView } from '@/lib/hooks/use-shows-view'
 import { useShowsReturn } from '@/lib/hooks/use-shows-return'
+import { useMonthJump } from '@/lib/hooks/use-month-jump'
 import { useShowLinkTarget } from '@/lib/hooks/use-show-link-target'
 import './shows.css'
 
@@ -118,8 +120,12 @@ export default function ShowsPage() {
 
   // The upcoming tab shows its cards in batches (nothing is left out: the rest follows the scroll, or the button). Past shows
   // are already paged, and a list returned to with Back is shown whole so the saved position exists.
-  const { count: revealed, remaining: hiddenCount, all: revealAll, sentinelRef: revealRef } = useProgressiveReveal(view.items.length, Boolean(filters.restored))
+  const { count: revealed, remaining: hiddenCount, all: revealAll, through: revealThrough, sentinelRef: revealRef } = useProgressiveReveal(view.items.length, Boolean(filters.restored))
   const shownItems = viewingPast ? view.items : view.items.slice(0, revealed)
+  const monthJump = useMonthJump({
+    activeTab: filters.activeTab, months: view.months, items: view.items, shown: shownItems.length, showThrough: revealThrough,
+    lists, expandedSeries: filters.expandedSeries, setExpandedSeries: filters.setExpandedSeries,
+  })
   // FT-0356: a heading before the first item of each month, read from the list as rendered (a series card sits under the month of its first date).
   const monthKeys = monthHeadings(shownItems, item => showMonthKey(item.kind === 'series' ? item.shows[0] : item.show))
   const monthCounts = new Map(view.months?.map(count => [count.month, monthSummary(count, viewingPast)]))
@@ -198,6 +204,7 @@ export default function ShowsPage() {
                 ? <p role="status" className="show-result">{countText}</p>
                 : <span />}
 
+              {view.months && !listLoading && !listFailed && <ShowMonthIndex months={view.months} going={monthJump.going} onGoTo={monthJump.goTo} />}
             </div>
 
             <ShowDensityControl isCompact={isCompact} onCompactChange={changeDensity} />
