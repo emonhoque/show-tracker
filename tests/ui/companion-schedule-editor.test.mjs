@@ -17,7 +17,7 @@ const items = [
   item('i4', 'Tent Act', 'Pier Tent', '2027-06-12T23:30:00.000Z', '2027-06-13T00:30:00.000Z'),
 ]
 
-async function mountEditor(t, { festival = true, puts, run, schedule = items }) {
+async function mountEditor(t, { festival = true, puts, run, schedule = items, wide = false }) {
   const loadHost = async () => {
     const { ScheduleEditorDialog } = await import(new URL('components/companion/ScheduleEditorDialog.tsx', root).href)
     const { useState } = await import('react')
@@ -33,6 +33,8 @@ async function mountEditor(t, { festival = true, puts, run, schedule = items }) 
     '/api/shows/f1/schedule': (init) => { puts.push(JSON.parse(init.body)); return json({ ok: true }) },
   }, async (view) => {
     const doc = view.window.document
+    // The table needs room (FT-0366); without it the editor is the phone's cards.
+    if (wide) view.window.matchMedia = (query) => ({ matches: /min-width: 900px/.test(query), addEventListener() {}, removeEventListener() {} })
     const click = async (el) => { await act(async () => el.dispatchEvent(new view.window.MouseEvent('click', { bubbles: true }))); await view.settle() }
     const button = (text) => [...doc.querySelectorAll('button')].find((b) => b.textContent.replace(/\s+/g, ' ').trim().startsWith(text))
     await click(button('Open editor'))
@@ -111,5 +113,67 @@ test('a concert (not a festival) has no stage view', async (t) => {
   await mountEditor(t, { festival: false, puts: [], run: async ({ doc }) => {
     assert.equal(chips(doc).length, 0)
     assert.equal(names(doc).length, 4)
+  } })
+})
+
+const lines = (doc) => [...doc.querySelectorAll('[role="dialog"] [data-row]')]
+const typeInto = async (view, input, value) => {
+  const setter = Object.getOwnPropertyDescriptor(view.window.HTMLInputElement.prototype, 'value').set
+  await act(async () => { setter.call(input, value); input.dispatchEvent(new view.window.Event('input', { bubbles: true })) })
+}
+const enter = async (view) => {
+  const event = new view.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+  await act(async () => view.window.document.activeElement.dispatchEvent(event))
+  await view.settle()
+  return event
+}
+
+test('with room the entries are one table: a header, a row each in order, the stage a column on All sets only', async (t) => {
+  await mountEditor(t, { wide: true, puts: [], run: async ({ doc, click }) => {
+    const head = () => [...doc.querySelectorAll('.companion-editor-cols span')].map((cell) => cell.textContent).filter(Boolean)
+    assert.equal(doc.querySelectorAll('.companion-editor-card').length, 0)
+    assert.deepEqual(head(), ['Act', 'Starts', 'Ends', 'Length'])
+    assert.equal(lines(doc).length, 3)
+    assert.deepEqual(lines(doc).map((row) => row.querySelector('.companion-editor-order').textContent), ['', '1', '2'], 'doors are not a set')
+    assert.ok(doc.querySelector('[data-slot="dialog-header"] [data-slot="filter-chip"]'), 'the stage choice stays above the scrolling rows')
+    await click([...doc.querySelectorAll('[role="dialog"] input[type="radio"]')].find((radio) => radio.value === 'all'))
+    assert.deepEqual(head(), ['Act', 'Starts', 'Ends', 'Length', 'Stage'])
+    assert.equal(lines(doc).length, 4)
+  } })
+})
+
+test('in the table Enter goes to the next act and adds one after the last, and the row buttons never save', async (t) => {
+  const puts = []
+  await mountEditor(t, { wide: true, puts, run: async ({ view, doc, click }) => {
+    lines(doc)[1].querySelector('[data-field="end"]').focus()
+    assert.equal((await enter(view)).defaultPrevented, true)
+    assert.equal(doc.activeElement.value, 'Headliner')
+    await enter(view)
+    assert.equal(lines(doc).length, 4)
+    assert.equal(doc.activeElement, lines(doc)[3].querySelector('input'))
+    await enter(view)
+    assert.equal(lines(doc).length, 4, 'a blank last row does not add another')
+    await typeInto(view, doc.activeElement, 'Closer')
+    const suggestion = [...lines(doc)[3].querySelectorAll('button')].find((button) => /^Start at 10:30/.test(button.textContent))
+    await click(suggestion)
+    assert.equal(lines(doc)[3].querySelector('[data-field="start"]').value, '22:30')
+    assert.equal(doc.activeElement.dataset.field, 'end', 'the keyboard moves on')
+    for (const button of lines(doc)[3].querySelectorAll('button')) assert.equal(button.type, 'button')
+    assert.equal(puts.length, 0)
+  } })
+})
+
+test('the table adds doors first and can be put in time order', async (t) => {
+  const [, , headliner] = items
+  await mountEditor(t, { wide: true, festival: false, puts: [], schedule: [headliner], run: async ({ view, doc, click, button }) => {
+    await click(button('Add set'))
+    await typeInto(view, lines(doc)[1].querySelector('input'), 'Opener')
+    await typeInto(view, lines(doc)[1].querySelector('[data-field="start"]'), '19:00')
+    await click(button('Add doors'))
+    assert.equal(lines(doc)[0].querySelector('.companion-editor-title').textContent, 'Doors')
+    await click(button('Sort by time'))
+    assert.deepEqual(lines(doc).map((row) => row.querySelector('.companion-editor-title')?.textContent ?? row.querySelector('input').value).sort(), ['Doors', 'Headliner', 'Opener'])
+    assert.equal(lines(doc).at(-1).querySelector('input').value, 'Headliner')
+    assert.equal(button('Sort by time'), undefined)
   } })
 })

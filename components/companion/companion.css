@@ -291,21 +291,6 @@
 .companion-checklist-derived[data-done] { color: var(--foreground); }
 .companion-checklist-derived[data-done] svg { color: var(--color-success); }
 
-.companion-editor-row {
-  position: relative;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 10px;
-  padding: 12px 56px 12px 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-}
-.companion-editor-times { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
-.companion-editor-remove { position: absolute; top: 6px; right: 6px; }
-@media (min-width: 640px) {
-  .companion-editor-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-}
-
 .companion-hub-link {
   display: flex;
   align-items: center;
@@ -466,9 +451,6 @@
 .companion-editor-extra { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 .companion-editor-hint { margin: 10px 2px 0; font-size: 0.875rem; color: var(--muted-foreground); }
 .companion-editor-add { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-@media (min-width: 640px) {
-  .companion-editor-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
 @media (prefers-reduced-motion: reduce) { .companion-editor-more svg { transition: none; } }
 
 .companion-editor-artists { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -510,3 +492,39 @@
 .companion-editor-view { display: grid; gap: 10px; margin-bottom: 12px; min-width: 0; }
 .companion-editor-newstage { display: flex; gap: 8px; align-items: center; }
 .companion-editor-newstage > :first-child { flex: 1; min-width: 0; }
+
+/* FT-0366 · from 900px (WIDE in ScheduleEditorDialog.tsx) the same entries are the rows of one table: a header that stays at the top, a
+   hairline between rows, the note under its own row, and the add buttons held at the foot of the list however long it is. */
+.companion-editor-dialog[data-slot="dialog-content"][data-size] { max-width: 60rem; min-height: min(34rem, calc(var(--dialog-vh) - 2rem)); }
+.companion-editor-dialog[data-size] .companion-editor-sheet[data-slot] { grid-template-rows: auto; gap: 0; padding-block: 0; scroll-padding-block: 44px 76px; }
+.companion-editor-sheet > p { margin: 0; padding-block: 16px; }
+.companion-editor-dialog .companion-editor-view { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 10px 16px; margin: 0; }
+.companion-editor-dialog .companion-editor-view > [data-slot="chip-group"] { flex-wrap: wrap; margin: 0; padding: 0; overflow: visible; }
+.companion-editor-dialog .companion-editor-newstage { grid-column: 1 / -1; max-width: 26rem; }
+.companion-editor-cols, .companion-editor-line { --cols: 1.25rem minmax(0, 1fr) 7.25rem 7.25rem 8.5rem 5.5rem; display: grid; grid-template-columns: var(--cols); column-gap: 12px; align-items: center; }
+.companion-editor-cols[data-stage], .companion-editor-list[data-stage] .companion-editor-line { --cols: 1.25rem minmax(0, 1fr) 7.25rem 7.25rem 8.5rem 10.5rem 5.5rem; }
+.companion-editor-cols { position: sticky; top: 0; z-index: 2; min-height: 40px; margin-inline: -20px; padding-inline: 20px; border-bottom: 1px solid var(--border); background: var(--popover); font-size: 0.8125rem; font-weight: 600; color: var(--muted-foreground); }
+.companion-editor-cols > span:nth-child(n + 2):nth-child(-n + 4), .companion-editor-cols > span:nth-child(6) { padding-inline-start: 13px; } /* over the text in the fields */
+.companion-editor-sheet .companion-editor-list { gap: 0; }
+.companion-editor-sheet .companion-editor-list > li + li { border-top: 1px solid var(--border); }
+.companion-editor-line { min-width: 0; margin: 0; padding: 8px 0; border: 0; }
+.companion-editor-line > .companion-editor-title { padding-inline: 13px; font-size: 0.875rem; }
+.companion-editor-line input[type="time"] { font-variant-numeric: tabular-nums; }
+.companion-editor-line input[type="time"]::-webkit-calendar-picker-indicator { display: none; } /* typed here; the icon is one more Tab stop in every field */
+.companion-editor-order { text-align: end; font-size: 0.8125rem; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--muted-foreground); }
+.companion-editor-length { display: grid; justify-items: start; font-size: 0.875rem; line-height: 1.25; font-variant-numeric: tabular-nums; }
+.companion-editor-length small { font-size: 0.75rem; color: var(--muted-foreground); }
+.companion-editor-length button { min-height: 44px; padding: 0; border: 0; background: none; color: var(--primary); font: inherit; font-weight: 600; text-align: start; cursor: pointer; }
+.companion-editor-length button:hover { text-decoration: underline; }
+.companion-editor-actions { display: flex; color: var(--muted-foreground); }
+.companion-editor-toggle svg { transition: transform 160ms ease; }
+.companion-editor-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
+.companion-editor-under { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 6px 0 4px 13px; }
+.companion-editor-under .companion-editor-artist { min-height: var(--chip-height); font-size: 0.8125rem; }
+.companion-editor-under .companion-editor-extra { flex: 1 0 100%; display: flex; align-items: flex-start; gap: 16px; }
+.companion-editor-under .companion-editor-extra > * { flex: 0 1 11rem; }
+.companion-editor-under .companion-editor-extra > :last-child { flex-basis: 18rem; }
+.companion-editor-sheet .companion-editor-add { position: sticky; bottom: 0; z-index: 2; align-items: center; margin: 0 -20px; padding: 12px 20px; border-top: 1px solid var(--border); background: var(--popover); }
+.companion-editor-keys, .companion-editor-sort { margin: 0 0 0 auto; }
+.companion-editor-keys { font-size: 0.8125rem; color: var(--muted-foreground); }
+@media (prefers-reduced-motion: reduce) { .companion-editor-toggle svg { transition: none; } }

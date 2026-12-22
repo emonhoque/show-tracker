@@ -1,7 +1,7 @@
 'use client'
 
-import { useId, useState } from 'react'
-import { ChevronDown, DoorOpen, Mic, Plus, Trash2, TriangleAlert } from 'lucide-react'
+import { useId, useRef, useState, useSyncExternalStore } from 'react'
+import { ArrowDownUp, ChevronDown, DoorOpen, Mic, Plus, Trash2, TriangleAlert } from 'lucide-react'
 import { Button, IconButton } from '@/components/ui/button'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Field } from '@/components/ui/form'
@@ -27,7 +27,20 @@ import { SHOW_TIME_ZONE } from '@/lib/show-calendar'
  * "More", the length is shown (never chosen) so a slip stands out, and a row left empty is simply not saved, so a partial timetable is
  * fine. Times are exact to the minute, entered in the show time zone. Saving sends the whole list with the ids it loaded, so the
  * server keeps the ids (and members' plans) of edited entries and never deletes an entry someone else added meanwhile.
+ *
+ * Two arrangements of the same fields (FT-0366). A phone or tablet has one card per entry. From 900px the entries are the rows of one
+ * table (act, starts, ends, length, stage) under a single header, for typing a whole timetable from a poster: Tab goes along the row,
+ * Enter goes to the next act and adds one after the last. The stage choice stays above the scrolling rows and Add set below them.
  */
+
+/** Room for the table: not a phone on its side. */
+const WIDE = '(min-width: 900px) and (min-height: 520px)'
+const subscribeWide = (change: () => void) => {
+  const media = window.matchMedia(WIDE)
+  media.addEventListener('change', change)
+  return () => media.removeEventListener('change', change)
+}
+const useWide = () => useSyncExternalStore(subscribeWide, () => window.matchMedia(WIDE).matches, () => false)
 
 export function ScheduleEditorDialog(props: {
   open: boolean
@@ -57,6 +70,8 @@ function ScheduleEditor({ open, onOpenChange, showId: openedShowId, showTitle, s
   const [more, setMore] = useState<ReadonlySet<string>>(() => new Set())
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const wide = useWide()
+  const list = useRef<HTMLOListElement>(null)
   // The row just added gets the keyboard, so adding an act is: Add set, type its name, set its times.
   const [freshKey, setFreshKey] = useState<string | null>(null)
   const warnings = rowWarnings(rows)
@@ -75,6 +90,10 @@ function ScheduleEditor({ open, onOpenChange, showId: openedShowId, showTitle, s
   const byStage = festival && view === 'stage'
   const activeStage = pickedStage !== null && tabs.includes(pickedStage) ? pickedStage : (tabs[0] ?? NO_STAGE)
   const visible = byStage ? rows.filter((row) => row.kind === 'doors' || row.stage.trim() === activeStage) : rows
+  const canAddSet = !byStage || tabs.length > 0
+  // In the table a festival's stage is a column, and so is a concert's that already names one; otherwise it is under More.
+  const [concertStages] = useState(() => items.some((item) => item.stage))
+  const stageColumn = festival ? !byStage : concertStages
   const stageCount = (name: string) => rows.filter((row) => row.kind === 'set' && row.stage.trim() === name && !isEmptyRow(row)).length
   const addStage = () => {
     const name = stageDraft.trim().slice(0, SCHEDULE_STAGE_MAX)
@@ -83,6 +102,8 @@ function ScheduleEditor({ open, onOpenChange, showId: openedShowId, showTitle, s
     setPickedStage(name)
     setStageDraft('')
     setNamingStage(false)
+    // In the table a new stage is ready for its first act.
+    if (wide && !tabs.includes(name)) add('set', name)
   }
 
   /** A name typed: it keeps the row's artist link unless it now names another lineup artist exactly. */
@@ -94,15 +115,31 @@ function ScheduleEditor({ open, onOpenChange, showId: openedShowId, showTitle, s
   /** A start typed or picked: the day follows it unless the member chose a day for this row. */
   const setStart = (row: EditorRow, start: string) => update(row.key, { start, ...(row.dayAuto ? { day: dayForClock(showStart, start) ?? row.day } : {}) })
   const toggleMore = (key: string) => setMore((current) => { const next = new Set(current); if (!next.delete(key)) next.add(key); return next })
-  const add = (kind: ScheduleKind) => {
+  const add = (kind: ScheduleKind, stage?: string) => {
     const doors = kind === 'doors' ? doorsStart(showStart) : null
     const key = newRowKey()
-    setFreshKey(kind === 'doors' ? null : key)
-    setRows((current) => [...current, {
-      ...blankSet(showStart), key, kind, label: kind === 'doors' ? 'Doors' : '', stage: kind === 'doors' ? '' : byStage ? activeStage : (current.at(-1)?.stage ?? ''),
-      day: doors?.day ?? days[1], start: doors?.clock ?? '', dayAuto: !doors,
-    }])
+    setFreshKey(kind === 'doors' && !wide ? null : key)
+    setRows((current) => {
+      const row: EditorRow = {
+        ...blankSet(showStart), key, kind, label: kind === 'doors' ? 'Doors' : '', stage: kind === 'doors' ? '' : stage ?? (byStage ? activeStage : (current.at(-1)?.stage ?? '')),
+        day: doors?.day ?? days[1], start: doors?.clock ?? '', dayAuto: !doors,
+      }
+      // Doors open the table; on a phone every new entry joins at the end, beside the button that added it.
+      return doors && wide ? [row, ...current] : [...current, row]
+    })
   }
+  /** Enter in the table: the next act, or a new one after the last. It never saves a half-typed timetable. */
+  const onRowEnter = (event: React.KeyboardEvent, row: EditorRow) => {
+    if (event.key !== 'Enter' || event.nativeEvent.isComposing || (event.target as HTMLElement).tagName !== 'INPUT') return
+    event.preventDefault()
+    const next = visible[visible.indexOf(row) + 1]
+    if (next) list.current?.querySelector<HTMLInputElement>(`[data-row="${next.key}"] input`)?.focus()
+    else if (canAddSet && (row.label.trim() || !isEmptyRow(row))) add('set')
+  }
+  const startOf = (row: EditorRow) => rowInstants(row).start
+  const visibleStarts = visible.map(startOf).filter((start) => start !== null)
+  const outOfOrder = visibleStarts.some((start, index) => index > 0 && start < visibleStarts[index - 1])
+  const sortByTime = () => setRows((current) => [...current].sort((a, b) => (startOf(a) ?? '~').localeCompare(startOf(b) ?? '~')))
 
   const artistChoices = unplacedArtists(lineup, rows)
 
@@ -146,47 +183,54 @@ function ScheduleEditor({ open, onOpenChange, showId: openedShowId, showTitle, s
     return day === days[1] ? `${label} (show day)` : label
   }
 
+  const viewControls = festival ? (
+    <div className="companion-editor-view">
+      <SegmentedControl<'all' | 'stage'> label="Edit the schedule" value={view} onValueChange={setView}
+        options={[{ value: 'stage', label: 'By stage' }, { value: 'all', label: 'All sets' }]} />
+      {byStage && (
+        <ChipGroup label="Stage" scroll>
+          {tabs.map((name) => (
+            <FilterChip key={name || 'none'} selected={name === activeStage} count={stageCount(name)} onClick={() => setPickedStage(name)}>
+              {name || 'No stage'}
+            </FilterChip>
+          ))}
+          <FilterChip selected={false} onClick={() => setNamingStage(true)}><Plus aria-hidden="true" />New stage</FilterChip>
+        </ChipGroup>
+      )}
+      {byStage && (namingStage || tabs.length === 0) && (
+        <div className="companion-editor-newstage">
+          <Input value={stageDraft} maxLength={SCHEDULE_STAGE_MAX} aria-label="New stage name" placeholder="Stage name, for example Main Stage" autoFocus={namingStage}
+            onChange={(event) => setStageDraft(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); addStage() } }} />
+          <Button type="button" variant="outline" onClick={addStage} disabled={!stageDraft.trim()}>Add stage</Button>
+        </div>
+      )}
+    </div>
+  ) : null
+
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!saving) onOpenChange(next) }}>
-      <DialogContent size="complex" busy={saving}>
-        <DialogHeader>
+      <DialogContent size="complex" busy={saving} className={wide ? 'companion-editor-dialog' : undefined}>
+        <DialogHeader tools={wide ? viewControls : undefined}>
           <DialogTitle>Edit schedule</DialogTitle>
           <DialogDescription>
-            Set times for {showTitle}, Eastern time, to the minute. Add the acts in running order, top to bottom{byStage ? ', one stage at a time' : ''}. Everyone in the group sees them.
+            Set times for {showTitle}, Eastern time, to the minute.{wide ? '' : ` Add the acts in running order, top to bottom${byStage ? ', one stage at a time' : ''}.`} Everyone in the group sees them.
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={save} className="contents" noValidate>
-          <DialogBody>
+          <DialogBody className={wide ? 'companion-editor-sheet' : undefined}>
             <datalist id={artistListId}>{lineup.map((entry) => <option key={entry.id} value={entry.billed_name} />)}</datalist>
             <datalist id={stageListId}>{stages.map((stage) => <option key={stage} value={stage} />)}</datalist>
-            {festival && (
-              <div className="companion-editor-view">
-                <SegmentedControl<'all' | 'stage'> label="Edit the schedule" value={view} onValueChange={setView}
-                  options={[{ value: 'stage', label: 'By stage' }, { value: 'all', label: 'All sets' }]} />
-                {byStage && (
-                  <ChipGroup label="Stage" scroll>
-                    {tabs.map((name) => (
-                      <FilterChip key={name || 'none'} selected={name === activeStage} count={stageCount(name)} onClick={() => setPickedStage(name)}>
-                        {name || 'No stage'}
-                      </FilterChip>
-                    ))}
-                    <FilterChip selected={false} onClick={() => setNamingStage(true)}><Plus aria-hidden="true" />New stage</FilterChip>
-                  </ChipGroup>
-                )}
-                {byStage && (namingStage || tabs.length === 0) && (
-                  <div className="companion-editor-newstage">
-                    <Input value={stageDraft} maxLength={SCHEDULE_STAGE_MAX} aria-label="New stage name" placeholder="Stage name, for example Main Stage" autoFocus={namingStage}
-                      onChange={(event) => setStageDraft(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); addStage() } }} />
-                    <Button type="button" variant="outline" onClick={addStage} disabled={!stageDraft.trim()}>Add stage</Button>
-                  </div>
-                )}
-              </div>
-            )}
+            {!wide && viewControls}
             {rows.length === 0 && <p className="text-sm text-muted-foreground">No entries yet. Add the doors time or a set.</p>}
             {byStage && tabs.length > 0 && !visible.some((row) => row.kind !== 'doors') && (
               <p className="text-sm text-muted-foreground">Nothing on {activeStage || 'this stage'} yet. Add its first set below.</p>
             )}
-            <ol className="companion-editor-list">
+            {wide && visible.length > 0 && (
+              <div className="companion-editor-cols" data-stage={stageColumn ? '' : undefined} aria-hidden="true">
+                <span /><span>Act</span><span>Starts</span><span>Ends</span><span>Length</span>{stageColumn && <span>Stage</span>}
+              </div>
+            )}
+            <ol ref={list} className="companion-editor-list" data-stage={stageColumn ? '' : undefined}>
               {visible.map((row, index) => {
                 const title = row.label
                 const minutes = rowMinutes(row)
@@ -197,12 +241,102 @@ function ScheduleEditor({ open, onOpenChange, showId: openedShowId, showTitle, s
                 const rowWarningList = warnings.get(row.key) ?? []
                 const opened = more.has(row.key)
                 const detailsId = `${row.key}-more`
+                const entry = `entry ${index + 1}${title ? ` (${title})` : ''}`
                 const stageField = (
-                  <Field label="Stage">
+                  <Field label="Stage" hideLabel={wide && stageColumn}>
                     <Input value={row.stage} maxLength={SCHEDULE_STAGE_MAX} list={stageListId} placeholder="Optional"
                       onChange={(event) => update(row.key, { stage: event.target.value })} />
                   </Field>
                 )
+                const nameField = (
+                  <Field label="Name" hideLabel>
+                    <Input value={row.label} maxLength={SCHEDULE_LABEL_MAX} aria-label={`Name of entry ${index + 1}`} list={row.kind === 'set' ? artistListId : undefined}
+                      autoFocus={row.key === freshKey} className="companion-editor-name" onChange={(event) => setName(row, event.target.value)}
+                      placeholder={row.kind === 'set' ? 'Artist or act' : 'Last entry, curfew…'} />
+                  </Field>
+                )
+                const removeButton = (
+                  <IconButton type="button" label={`Remove entry ${index + 1}${title ? ` (${title})` : ''}`} className="companion-editor-remove"
+                    onClick={() => setRows((current) => current.filter((candidate) => candidate.key !== row.key))}>
+                    <Trash2 aria-hidden="true" />
+                  </IconButton>
+                )
+                const typeField = row.kind !== 'doors' && (
+                  <Field label="Type">
+                    <NativeSelect value={row.kind} onChange={(event) => {
+                      const kind = event.target.value as ScheduleKind
+                      update(row.key, { kind, entryId: kind === 'set' ? row.entryId : '', label: kind === 'doors' && !row.label ? 'Doors' : row.label })
+                    }}>
+                      {(Object.keys(SCHEDULE_KIND_LABELS) as ScheduleKind[]).map((kind) => <option key={kind} value={kind}>{SCHEDULE_KIND_LABELS[kind]}</option>)}
+                    </NativeSelect>
+                  </Field>
+                )
+                const dayField = (
+                  <Field label="Day" description="Follows the start time unless you choose one.">
+                    <NativeSelect value={row.day} onChange={(event) => update(row.key, { day: event.target.value, dayAuto: false })}>
+                      {days.map((day) => <option key={day} value={day}>{dayLabel(day)}</option>)}
+                    </NativeSelect>
+                  </Field>
+                )
+                const warningNotes = rowWarningList.map((text) => <p key={text} className="companion-editor-warning" role="status"><TriangleAlert aria-hidden="true" />{text}</p>)
+                // A name or start taken with a click leaves its button behind, so in the table the keyboard moves on to the next field.
+                const moveTo = (field: 'start' | 'end') => { if (wide) list.current?.querySelector<HTMLInputElement>(`[data-row="${row.key}"] [data-field="${field}"]`)?.focus() }
+                const lineupNames = row.kind === 'set' && !row.label.trim() && artistChoices.length > 0 && (
+                  <div className="companion-editor-artists" role="group" aria-label="Lineup artists">
+                    {artistChoices.map((choice) => (
+                      <button key={choice.id} type="button" className="companion-editor-artist" onClick={() => { moveTo('start'); update(row.key, { label: choice.billed_name, entryId: choice.id }) }}>
+                        {choice.billed_name}
+                      </button>
+                    ))}
+                  </div>
+                )
+                const takeSuggestion = () => {
+                  if (!suggestion) return
+                  moveTo('end')
+                  update(row.key, { start: suggestion.clock, ...(row.dayAuto ? { day: suggestion.day } : {}) })
+                }
+                const suggestedClock = suggestion && clockOf(rowInstants({ day: suggestion.day, start: suggestion.clock, end: '' }).start ?? showStart)
+                const dayText = note && row.start ? note : !note && endsNextDay ? 'Ends next day' : null
+
+                if (wide) {
+                  const stageInRow = stageColumn && row.kind !== 'doors'
+                  return (
+                    <li key={row.key} data-row={row.key} onKeyDown={(event) => onRowEnter(event, row)}>
+                      <fieldset className="companion-editor-line">
+                        <legend className="sr-only">Entry {index + 1}{title ? `: ${title}` : ''}</legend>
+                        <span className="companion-editor-order" aria-hidden="true">{row.kind === 'set' ? visible.slice(0, index + 1).filter((other) => other.kind === 'set').length : ''}</span>
+                        {row.kind === 'doors' ? <p className="companion-editor-title">{title || SCHEDULE_KIND_LABELS[row.kind]}</p> : nameField}
+                        <Field label="Starts" hideLabel>
+                          <Input type="time" data-field="start" value={row.start} autoFocus={row.kind === 'doors' && row.key === freshKey} onChange={(event) => setStart(row, event.target.value)} />
+                        </Field>
+                        <Field label="Ends" hideLabel>
+                          <Input type="time" data-field="end" value={row.end} onChange={(event) => update(row.key, { end: event.target.value })} />
+                        </Field>
+                        <div className="companion-editor-length">
+                          {suggestedClock && <button type="button" onClick={takeSuggestion}>Start at {suggestedClock}<span className="sr-only">, when the last one ends</span></button>}
+                          {minutes !== null && <span>{lengthText(minutes)}</span>}
+                          {dayText && <small>{dayText}</small>}
+                        </div>
+                        {stageColumn && (stageInRow ? stageField : <span />)}
+                        <div className="companion-editor-actions">
+                          <IconButton type="button" label={`More for ${entry}`} className="companion-editor-toggle"
+                            title={row.kind === 'doors' ? 'Day' : stageInRow ? 'Type and day' : 'Type, stage and day'} aria-expanded={opened} aria-controls={detailsId} onClick={() => toggleMore(row.key)}>
+                            <ChevronDown aria-hidden="true" />
+                          </IconButton>
+                          {removeButton}
+                        </div>
+                        {(rowWarningList.length > 0 || lineupNames || opened) && (
+                          <div className="companion-editor-under">
+                            {warningNotes}
+                            {lineupNames}
+                            {opened && <div id={detailsId} className="companion-editor-extra">{typeField}{!stageInRow && row.kind !== 'doors' && stageField}{dayField}</div>}
+                          </div>
+                        )}
+                      </fieldset>
+                    </li>
+                  )
+                }
+
                 return (
                   <li key={row.key}>
                     <fieldset className="companion-editor-card" data-empty={isEmptyRow(row) ? '' : undefined}>
@@ -210,27 +344,10 @@ function ScheduleEditor({ open, onOpenChange, showId: openedShowId, showTitle, s
                       <div className="companion-editor-head">
                         {row.kind === 'doors' ? (
                           <p className="companion-editor-title">{title || SCHEDULE_KIND_LABELS[row.kind]}</p>
-                        ) : (
-                          <Field label="Name" hideLabel>
-                            <Input value={row.label} maxLength={SCHEDULE_LABEL_MAX} aria-label={`Name of entry ${index + 1}`} list={row.kind === 'set' ? artistListId : undefined}
-                              autoFocus={row.key === freshKey} className="companion-editor-name" onChange={(event) => setName(row, event.target.value)}
-                              placeholder={row.kind === 'set' ? 'Artist or act' : 'Last entry, curfew…'} />
-                          </Field>
-                        )}
-                        <IconButton label={`Remove entry ${index + 1}${title ? ` (${title})` : ''}`} className="companion-editor-remove"
-                          onClick={() => setRows((current) => current.filter((candidate) => candidate.key !== row.key))}>
-                          <Trash2 aria-hidden="true" />
-                        </IconButton>
+                        ) : nameField}
+                        {removeButton}
                       </div>
-                      {row.kind === 'set' && !row.label.trim() && artistChoices.length > 0 && (
-                        <div className="companion-editor-artists" role="group" aria-label="Lineup artists">
-                          {artistChoices.map((entry) => (
-                            <button key={entry.id} type="button" className="companion-editor-artist" onClick={() => update(row.key, { label: entry.billed_name, entryId: entry.id })}>
-                              {entry.billed_name}
-                            </button>
-                          ))}
-                        </div>
-                      )}
+                      {lineupNames}
                       <div className="companion-editor-times">
                         <Field label="Starts">
                           <Input type="time" value={row.start} onChange={(event) => setStart(row, event.target.value)} />
@@ -242,39 +359,24 @@ function ScheduleEditor({ open, onOpenChange, showId: openedShowId, showTitle, s
                       {(minutes !== null || note || suggestion) && (
                         <p className="companion-editor-facts">
                           {suggestion && (
-                            <button type="button" className="companion-editor-suggest"
-                              onClick={() => update(row.key, { start: suggestion.clock, ...(row.dayAuto ? { day: suggestion.day } : {}) })}>
-                              Start when the last one ends, {clockOf(rowInstants({ day: suggestion.day, start: suggestion.clock, end: '' }).start ?? showStart)}
+                            <button type="button" className="companion-editor-suggest" onClick={takeSuggestion}>
+                              Start when the last one ends, {suggestedClock}
                             </button>
                           )}
                           {minutes !== null && <span>{lengthText(minutes)}</span>}
-                          {note && row.start && <span>{note}</span>}
-                          {!note && endsNextDay && <span>Ends next day</span>}
+                          {dayText && <span>{dayText}</span>}
                         </p>
                       )}
-                      {rowWarningList.map((text) => <p key={text} className="companion-editor-warning" role="status"><TriangleAlert aria-hidden="true" />{text}</p>)}
+                      {warningNotes}
                       {festival && !byStage && row.kind !== 'doors' && stageField}
                       <button type="button" className="companion-editor-more" aria-expanded={opened} aria-controls={detailsId} onClick={() => toggleMore(row.key)}>
                         More<ChevronDown aria-hidden="true" />
                       </button>
                       {opened && (
                         <div id={detailsId} className="companion-editor-extra">
-                          {row.kind !== 'doors' && (
-                            <Field label="Type">
-                              <NativeSelect value={row.kind} onChange={(event) => {
-                                const kind = event.target.value as ScheduleKind
-                                update(row.key, { kind, entryId: kind === 'set' ? row.entryId : '', label: kind === 'doors' && !row.label ? 'Doors' : row.label })
-                              }}>
-                                {(Object.keys(SCHEDULE_KIND_LABELS) as ScheduleKind[]).map((kind) => <option key={kind} value={kind}>{SCHEDULE_KIND_LABELS[kind]}</option>)}
-                              </NativeSelect>
-                            </Field>
-                          )}
+                          {typeField}
                           {(!festival || byStage) && row.kind !== 'doors' && stageField}
-                          <Field label="Day" description="Follows the start time unless you choose one.">
-                            <NativeSelect value={row.day} onChange={(event) => update(row.key, { day: event.target.value, dayAuto: false })}>
-                              {days.map((day) => <option key={day} value={day}>{dayLabel(day)}</option>)}
-                            </NativeSelect>
-                          </Field>
+                          {dayField}
                         </div>
                       )}
                     </fieldset>
@@ -283,9 +385,12 @@ function ScheduleEditor({ open, onOpenChange, showId: openedShowId, showTitle, s
               })}
             </ol>
             <div className="companion-editor-add">
-              <Button type="button" variant="outline" onClick={() => add('set')} disabled={byStage && tabs.length === 0}><Mic aria-hidden="true" />Add set{byStage && activeStage ? ` on ${activeStage}` : ''}</Button>
+              <Button type="button" variant="outline" onClick={() => add('set')} disabled={!canAddSet}><Mic aria-hidden="true" />Add set{byStage && activeStage ? ` on ${activeStage}` : ''}</Button>
               <Button type="button" variant="outline" onClick={() => add('doors')} disabled={rows.some((row) => row.kind === 'doors')}><DoorOpen aria-hidden="true" />Add doors</Button>
               <Button type="button" variant="ghost" onClick={() => add('other')}><Plus aria-hidden="true" />Add other</Button>
+              {wide && (outOfOrder
+                ? <Button type="button" variant="ghost" className="companion-editor-sort" onClick={sortByTime}><ArrowDownUp aria-hidden="true" />Sort by time</Button>
+                : <p className="companion-editor-keys">Enter goes to the next act</p>)}
             </div>
           </DialogBody>
           <DialogFooter error={error}>
