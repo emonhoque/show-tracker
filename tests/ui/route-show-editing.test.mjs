@@ -55,9 +55,11 @@ test('Series page: missing and empty states, upcoming-first order, More actions 
   await mount(t, seriesPageComponent, { [seriesUrl]: json({ series: SERIES_A, shows: [] }) }, async (view) => {
     assert.equal(view.container.querySelector('h1').textContent, 'Winter Tour')
     assert.match(view.text(), /No shows yet/)
-    assert.ok([...view.container.querySelectorAll('button')].some((button) => button.textContent.trim() === 'Add show'))
+    // FT-0372: adding existing shows is the first visible action and creating one stands beside it, both outside the menu.
+    assert.deepEqual([...view.container.querySelectorAll('[aria-label="Group actions"] button')].map((button) => button.textContent.trim()).filter(Boolean), ['Add shows', 'New show'])
+    assert.match(view.text(), /Add shows that are already in Show Tracker, or create a new one/)
     const menuLabels = await openGroupMenu(view)
-    assert.deepEqual(menuLabels, ['Share group', 'Add existing shows', 'Edit group'])
+    assert.deepEqual(menuLabels, ['Share group', 'Edit group'])
   })
   const dates = [
     listShow('10000000-0000-4000-8000-000000000e01', 'Opening Night', '05', { date_time: '2020-01-05T01:00:00Z', myStatus: 'going' }),
@@ -71,12 +73,12 @@ test('Series page: missing and empty states, upcoming-first order, More actions 
     assert.match(view.text(), /1 of 1/)
     assert.ok(!view.has('.series-date, .series-date-actions'), 'no standalone Remove button or spacing wrapper beneath the cards')
     assert.ok(![...view.container.querySelectorAll('button')].some((button) => /Remove from group/.test(button.textContent)), 'the action lives in each card\'s overflow menu')
-    assert.deepEqual(await openGroupMenu(view), ['Share group', 'Add existing shows', 'Edit group'], 'delete is for administrators only')
+    assert.deepEqual(await openGroupMenu(view), ['Share group', 'Edit group'], 'delete is for administrators only')
     assert.ok(![...view.container.querySelectorAll('a.show-series-link')].length, 'the page itself already names the series')
   })
   const adminProfile = json({ ...profile, is_admin: true })
   await mount(t, seriesPageComponent, { [seriesUrl]: json({ series: SERIES_A, shows: dates }), '/api/profile': adminProfile }, async (view) => {
-    assert.deepEqual(await openGroupMenu(view), ['Share group', 'Add existing shows', 'Edit group', 'Delete group'])
+    assert.deepEqual(await openGroupMenu(view), ['Share group', 'Edit group', 'Delete group'])
   })
 })
 

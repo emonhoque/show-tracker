@@ -295,13 +295,18 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
             <EntityActions
               label="Group actions"
               primary={(
-                <ActionButton type="button" onClick={() => { setAddDateKey(k => k + 1); setAddDate({ key: addDateKey, startFrom: orderedShows.at(-1) ?? null }) }}>
-                  <Plus aria-hidden="true" />Add show
-                </ActionButton>
+                // FT-0372: a group mostly gathers shows that already exist, so that comes first; creating one stays beside it.
+                <>
+                  <ActionButton type="button" variant="default" onClick={() => setAddingExisting(true)}>
+                    <ListPlus aria-hidden="true" />Add shows
+                  </ActionButton>
+                  <ActionButton type="button" onClick={() => { setAddDateKey(k => k + 1); setAddDate({ key: addDateKey, startFrom: orderedShows.at(-1) ?? null }) }}>
+                    <Plus aria-hidden="true" />New show
+                  </ActionButton>
+                </>
               )}
               menu={[
                 { label: 'Share group', icon: <Share2 aria-hidden="true" />, onSelect: () => void share({ title: series.name, path: seriesPath(series) }) },
-                { label: 'Add existing shows', icon: <ListPlus aria-hidden="true" />, onSelect: () => setAddingExisting(true) },
                 { label: 'Edit group', icon: <Pencil aria-hidden="true" />, onSelect: () => setEditingSeries(true) },
                 profile?.is_admin && series.type === 'festival' && { label: 'Festival color', icon: <Palette aria-hidden="true" />, onSelect: () => setChoosingColor(true) },
                 profile?.is_admin && {
@@ -345,7 +350,7 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
 
         {orderedShows.length === 0 ? (
           <EmptyState icon={Layers} title="No shows yet"
-            description="Add a new show, or add shows that already exist." />
+            description="Add shows that are already in Show Tracker, or create a new one." />
         ) : series.type === 'festival' ? (
           <>
             <FestivalLineup shows={orderedShows} />
