@@ -25,6 +25,7 @@ import { MATCHING_PACE, STOP_LABEL, estimateBackfill, matchingAttention, schedul
 import { DiscordTab, type DiscordLoad } from './DiscordAdmin'
 import { Card, Facts, ago, environmentLabel, setLabel } from './IntegrationCard'
 import { IntegrationsOverview } from './IntegrationsOverview'
+import { PopularityCard } from './PopularityCard'
 import './admin-directories.css'
 
 // MAINT-22 (22C): Integrations & Jobs. One card per real integration or job, each with an honest state taken from facts
@@ -110,6 +111,7 @@ function Dashboard() {
               <SpotifyCard facts={facts} />
               <AppleMusicCard facts={facts} />
               <ReleaseMatchingCard status={facts.release_matching} cronConfigured={facts.cron_secret_configured} now={facts.generated_at} onChanged={reload} />
+              <PopularityCard />
             </ul>
           ) : factsFallback}
         </TabsContent>
