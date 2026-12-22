@@ -264,6 +264,7 @@ test('Release Management: the Apple Music tab lists releases by status, pages th
     assert.match(view.text(), /Day Songs/)
     assert.match(view.text(), /2 releases/)
 
+    await openFilters(view)
     await press(view, chip(view, 'Not searched'))
     assert.equal(asked.at(-1).status, 'not_searched')
     assert.equal(asked.at(-1).offset, '0')

@@ -83,7 +83,7 @@ export function SpotifyVisibilityTab({
   const issueRows = issuesLoad.phase === 'ready' ? issuesLoad.data.releases : []
 
   return (
-    <div className="release-directory">
+    <div className="admin-directory-page">
       <section className="release-matching" aria-labelledby="spotify-visibility-title">
         <div className="release-matching-head">
           <h2 id="spotify-visibility-title" className="release-matching-title">

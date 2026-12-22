@@ -143,8 +143,8 @@ export function CatalogDirectory({
   const filtered = Boolean(query || type !== 'all' || year || artistId || issuesOnly)
 
   return (
-    <div className="release-directory">
-      <div className="release-directory-controls">
+    <div className="admin-directory-page">
+      <div className="admin-toolbar">
         <SearchField
           label="Search release catalog"
           placeholder="Title, credited artist or Spotify ID"
@@ -162,8 +162,6 @@ export function CatalogDirectory({
             <option key={value} value={value}>{RELEASE_CATALOG_SORT_LABELS[value]}</option>
           ))}
         </NativeSelect>
-      </div>
-
       <AdminFilters active={(year ? 1 : 0) + (artistId ? 1 : 0) + (type !== 'all' ? 1 : 0) + (issuesOnly ? 1 : 0)}>
       <div className="release-catalog-filters">
         <NativeSelect
@@ -216,6 +214,7 @@ export function CatalogDirectory({
         )}
       </ChipGroup>
       </AdminFilters>
+      </div>
 
       {actionError && <Alert tone="danger">{actionError}</Alert>}
 
@@ -226,7 +225,7 @@ export function CatalogDirectory({
           <EmptyState plain icon={Disc3} title="No releases match" description="Try a different search or filter." actionLabel="Clear search and filters" onAction={clear} />
         ) : (
           <>
-            <p className="release-directory-count" role="status">
+            <p className="admin-directory-count" role="status">
               {load.data.total === load.data.total_all
                 ? `${load.data.total} ${load.data.total === 1 ? 'release' : 'releases'}`
                 : `${load.data.total} of ${load.data.total_all} releases`}

@@ -51,20 +51,36 @@ test('SegmentedControl uses flex-auto so w-fit segments keep natural width and p
 test('management pages wire primary creation buttons (and Show Bulk Import secondary) to existing workflows', () => {
   const shows = source('components/admin/ShowManagementDirectory.tsx')
   assert.match(shows, /<AddShowModal[\s\S]*open=\{adding\}/)
-  assert.match(shows, /variant="outline" asChild[\s\S]*settingsHref\('bulk-import'\)[\s\S]*Bulk Import/)
+  assert.match(shows, /<AdminPageActions>[\s\S]*variant="outline" asChild[\s\S]*settingsHref\('bulk-import'\)[\s\S]*Bulk Import[\s\S]*<\/AdminPageActions>/)
   assert.match(shows, /<Plus aria-hidden="true" \/>Add show/)
 
   const artists = source('components/artists/ArtistManagement.tsx')
-  assert.match(artists, /admin-directory-actions[\s\S]*<AddArtistModal/)
+  assert.match(artists, /<AdminPageActions>[\s\S]*Match Apple Music[\s\S]*<AddArtistModal[\s\S]*<\/AdminPageActions>/)
 
   const venues = source('components/admin/VenueManagement.tsx')
-  assert.match(venues, /admin-directory-head[\s\S]*admin-directory-actions[\s\S]*<Plus aria-hidden="true" \/>Add venue/)
+  assert.match(venues, /<AdminPageViews>[\s\S]*Possible duplicates[\s\S]*<AdminPageActions>[\s\S]*<Plus aria-hidden="true" \/>Add venue/)
   assert.doesNotMatch(venues, /variant="outline"[^>]*>[\s\S]*Add venue/)
   assert.match(venues, /<VenueEditDialog[\s\S]*value=\{EMPTY_VENUE\}/)
 
   const groups = source('components/groups/GroupManagement.tsx')
-  assert.match(groups, /admin-directory-actions[\s\S]*<Plus aria-hidden="true" \/>Add group/)
+  assert.match(groups, /<AdminPageActions>[\s\S]*<Plus aria-hidden="true" \/>Add group/)
   assert.match(groups, /creating && \([\s\S]*<SeriesDialog open onOpenChange=\{setCreating\}/)
+})
+
+test('the five management pages share one heading row, one toolbar and one Filters control', () => {
+  for (const path of ['components/admin/ShowManagementDirectory.tsx', 'components/artists/ArtistManagement.tsx', 'components/releases/ReleaseCatalogTab.tsx',
+    'components/releases/AppleMusicTab.tsx', 'components/admin/VenueManagement.tsx', 'components/groups/GroupManagement.tsx']) {
+    const page = source(path)
+    assert.match(page, /className="admin-toolbar">[\s\S]*<SearchField[\s\S]*<NativeSelect[\s\S]*<AdminFilters[\s\S]*<\/AdminFilters>\s*<\/div>/, `${path}: search, sort and Filters share the toolbar`)
+    assert.doesNotMatch(page, /directory-controls|admin-directory-actions/, path)
+  }
+  // On a phone a secondary action shows its icon only; its words stay for assistive technology.
+  const css = source('components/settings/settings.css')
+  assert.match(css, /\.admin-action-secondary > \.admin-action-label \{[^}]*clip-path: inset\(50%\)/)
+  // Possible duplicates is a view, not also a filter; the old filter address opens the view.
+  const venues = source('components/admin/VenueManagement.tsx')
+  assert.match(venues, /LIST_FILTERS = VENUE_FILTERS\.filter\(\(value\) => value !== 'duplicates'\)/)
+  assert.match(venues, /params\.get\('filter'\) === 'duplicates' \? 'duplicates'/)
 })
 
 test('Show Management filter controls align horizontally and use consistent spacing', () => {

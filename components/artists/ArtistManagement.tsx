@@ -5,7 +5,7 @@ import { useArtistIdentityChoice } from '@/components/ArtistIdentityChoice'
 import Link from 'next/link'
 import { ExternalLink, GitMerge, MoreHorizontal, Music, Pencil, Play, RefreshCw, Square, UserRound } from 'lucide-react'
 import { AddArtistModal } from '@/components/AddArtistModal'
-import { AdminRecordsLoading, AdminWorkspaceLayout } from '@/components/AdminWorkspace'
+import { AdminPageActions, AdminRecordsLoading, AdminWorkspaceLayout } from '@/components/AdminWorkspace'
 import { AdminFilters } from '@/components/admin/AdminFilters'
 import { AppleMusicIcon } from '@/components/AppleMusicIcon'
 import { AppleMusicMatcher } from '@/components/artists/AppleMusicMatcher'
@@ -50,7 +50,7 @@ const PAGE_SIZE = 50
 
 export default function ArtistManagement() {
   return (
-    <AdminWorkspaceLayout section="artist-management" title="Artist Management" description="Link Spotify and Apple Music profiles, refresh artwork and control release tracking.">
+    <AdminWorkspaceLayout section="artist-management" title="Artist Management">
       <Directory />
     </AdminWorkspaceLayout>
   )
@@ -175,7 +175,7 @@ function Directory() {
 
   if (matching) {
     return (
-      <div className="artist-directory">
+      <div className="admin-directory-page">
         <AppleMusicMatcher artists={artists} duplicates={duplicateIds} onBack={() => setMatching(false)}
           onLinked={(id, apple) => patch(id, apple)} />
       </div>
@@ -183,19 +183,21 @@ function Directory() {
   }
 
   return (
-    <div className="artist-directory">
-      <div className="admin-directory-actions">
+    <div className="admin-directory-page">
+      <AdminPageActions>
+        <Button variant="outline" className="admin-action-secondary" title="Match Apple Music" onClick={() => void openMatcher()} loading={opening} disabled={artists.length === 0}>
+          <AppleMusicIcon /><span className="admin-action-label">Match Apple Music</span>
+        </Button>
         <AddArtistModal open={addOpen} onOpenChange={setAddOpen} onArtistAdded={reload} />
-      </div>
+      </AdminPageActions>
       <IdentityDecisions />
       {!load.data.counts && <Alert tone="warning">Show and release counts could not be read right now, so they are not shown.</Alert>}
-      <div className="artist-directory-controls">
+      <div className="admin-toolbar">
         <SearchField label="Search artists" placeholder="Artist name or note" value={search} maxLength={100}
           onValueChange={(value) => { setSearch(value); setVisible(PAGE_SIZE) }} />
         <NativeSelect aria-label="Sort artists" value={sort} onChange={(event) => setSort(event.target.value as DirectorySort)}>
           {DIRECTORY_SORTS.map((value) => <option key={value} value={value}>{DIRECTORY_SORT_LABELS[value]}</option>)}
         </NativeSelect>
-      </div>
       <AdminFilters active={filters.size}>
         <ChipGroup label="Filter artists">
           {DIRECTORY_FILTERS.map((filter) => (
@@ -203,15 +205,11 @@ function Directory() {
           ))}
         </ChipGroup>
       </AdminFilters>
-      <div className="artist-directory-bar">
-        <p className="artist-directory-count" role="status">
-          {shown.length === artists.length ? `${artists.length} ${artists.length === 1 ? 'artist' : 'artists'}` : `${shown.length} of ${artists.length} artists`}
-        </p>
-        <Button variant="outline" onClick={() => void openMatcher()} loading={opening} disabled={artists.length === 0}>
-          <AppleMusicIcon />Match Apple Music
-        </Button>
       </div>
       {actionError && <Alert tone="danger">{actionError}</Alert>}
+      <p className="admin-directory-count" role="status">
+        {shown.length === artists.length ? `${artists.length} ${artists.length === 1 ? 'artist' : 'artists'}` : `${shown.length} of ${artists.length} artists`}
+      </p>
 
       {artists.length === 0 ? (
         <EmptyState icon={Music} title="No artists yet" description="Artists appear here once they are added to a show or tracked." actionLabel="Add artist" onAction={() => setAddOpen(true)} />

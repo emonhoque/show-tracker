@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { CalendarDays, ExternalLink, FileUp, Layers, MapPin, MoreHorizontal, Pencil, Plus, Trash2, UserRound, X } from 'lucide-react'
 import { AddShowModal } from '@/components/AddShowModal'
-import { AdminRecordsLoading, AdminWorkspaceLayout } from '@/components/AdminWorkspace'
+import { AdminPageActions, AdminPageViews, AdminRecordsLoading, AdminWorkspaceLayout } from '@/components/AdminWorkspace'
 import { AdminFilters } from '@/components/admin/AdminFilters'
 import { DirectoryPager, EntitySearchFilter, type EntityOption } from '@/components/admin/EntitySearchFilter'
 import { RecycleShowsDialog } from '@/components/admin/RecycleShowsDialog'
@@ -99,9 +99,11 @@ export default function ShowManagementDirectory() {
     window.history.replaceState(window.history.state, '', next === 'recycling' ? `${window.location.pathname}?view=recycling` : window.location.pathname)
   }
   return (
-    <AdminWorkspaceLayout section="show-management" title="Show Management" description="Find, edit and remove any show. Removed shows wait in the recycling bin.">
-      <SegmentedControl className="shrink-0" label="View" value={view} onValueChange={choose}
-        options={[{ value: 'shows', label: 'Shows' }, { value: 'recycling', label: 'Recycling bin' }]} />
+    <AdminWorkspaceLayout section="show-management" title="Show Management">
+      <AdminPageViews>
+        <SegmentedControl className="shrink-0" label="View" value={view} onValueChange={choose}
+          options={[{ value: 'shows', label: 'Shows' }, { value: 'recycling', label: 'Recycling bin' }]} />
+      </AdminPageViews>
       {view === 'recycling' ? <RecyclingBin /> : <Directory />}
     </AdminWorkspaceLayout>
   )
@@ -199,21 +201,20 @@ function Directory() {
 
   return (
     <div className="admin-directory-page">
-      <div className="admin-directory-actions">
-        <Button variant="outline" asChild>
-          <Link href={settingsHref('bulk-import')}><FileUp aria-hidden="true" />Bulk Import</Link>
+      <AdminPageActions>
+        <Button variant="outline" asChild className="admin-action-secondary">
+          <Link href={settingsHref('bulk-import')} title="Bulk Import"><FileUp aria-hidden="true" /><span className="admin-action-label">Bulk Import</span></Link>
         </Button>
         <Button type="button" onClick={openAddShow}>
           <Plus aria-hidden="true" />Add show
         </Button>
-      </div>
-      <div className="admin-directory-controls">
+      </AdminPageActions>
+      <div ref={listTop} className="admin-toolbar">
         <SearchField label="Search shows" placeholder="Title, artist, venue, city or group" value={query} maxLength={100}
           onValueChange={setQuery} onClear={() => change({ q: '' })} />
         <NativeSelect aria-label="Sort shows" value={filters.sort} onChange={(event) => change({ sort: event.target.value as ShowSort })}>
           {SHOW_SORTS.map((value) => <option key={value} value={value}>{SHOW_SORT_LABELS[value]}</option>)}
         </NativeSelect>
-      </div>
       <AdminFilters active={(filters.when !== 'all' ? 1 : 0) + (filters.year ? 1 : 0) + (filters.flag ? 1 : 0) + (filters.venue ? 1 : 0) + (filters.artist ? 1 : 0) + (filters.group ? 1 : 0)}>
       <div className="admin-show-filters">
         <SegmentedControl className="shrink-0" label="When" value={filters.when} onValueChange={(when) => change({ when })}
@@ -257,20 +258,10 @@ function Directory() {
         </ChipGroup>
       )}
       </AdminFilters>
-
-      <div ref={listTop} className="admin-directory-bar">
-        <p className="admin-directory-count" role="status">
-          {page ? (filtered ? `${countLabel(page.total, 'show')} match` : countLabel(page.total, 'show')) : 'Loading shows'}
-        </p>
-        {selected.size > 0 && (
-          <div className="admin-selection">
-            <span>{countLabel(selected.size, 'show')} selected</span>
-            <Button variant="outline" onClick={() => setGrouping(true)}><Layers aria-hidden="true" />Add to group</Button>
-            <Button variant="outline" onClick={() => setRecycling(page?.shows.filter((show) => selected.has(show.id)).map((show) => ({ id: show.id, title: show.title })) ?? [])}><Trash2 aria-hidden="true" />Move to recycling bin</Button>
-            <Button variant="ghost" onClick={() => setSelected(new Set())}>Clear selection</Button>
-          </div>
-        )}
       </div>
+      <p className="admin-directory-count" role="status">
+        {page ? (filtered ? `${countLabel(page.total, 'show')} match` : countLabel(page.total, 'show')) : 'Loading shows'}
+      </p>
 
       {load.phase === 'loading' && <AdminRecordsLoading label="Loading shows" />}
       {load.phase === 'error' && <ErrorState title="Could not load shows" description="Check your connection and try again." onRetry={() => { setLoad({ phase: 'loading' }); reload() }} />}
@@ -292,6 +283,15 @@ function Directory() {
           <DirectoryPager offset={page.offset} limit={page.limit} total={page.total} noun="Show"
             onPage={(next) => { setOffset(next); listTop.current?.scrollIntoView({ block: 'start' }) }} />
         </>
+      )}
+
+      {selected.size > 0 && (
+        <div className="admin-selection" role="region" aria-label="Selected shows">
+          <p role="status">{countLabel(selected.size, 'show')} selected</p>
+          <Button variant="outline" onClick={() => setGrouping(true)}><Layers aria-hidden="true" />Add to group</Button>
+          <Button variant="outline" onClick={() => setRecycling(page?.shows.filter((show) => selected.has(show.id)).map((show) => ({ id: show.id, title: show.title })) ?? [])}><Trash2 aria-hidden="true" />Move to recycling bin</Button>
+          <Button variant="ghost" onClick={() => setSelected(new Set())}>Clear selection</Button>
+        </div>
       )}
 
       <AddShowModal

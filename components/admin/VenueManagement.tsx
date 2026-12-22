@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { CalendarDays, ExternalLink, GitMerge, MapPin, MoreHorizontal, Pencil, Plus, Tags, Trash2, X } from 'lucide-react'
-import { AdminRecordsLoading, AdminWorkspaceLayout } from '@/components/AdminWorkspace'
+import { AdminPageActions, AdminPageViews, AdminRecordsLoading, AdminWorkspaceLayout } from '@/components/AdminWorkspace'
+import { AdminFilters } from '@/components/admin/AdminFilters'
 import { DirectoryPager, EntitySearchFilter, type EntityOption } from '@/components/admin/EntitySearchFilter'
 import { VenueEditDialog } from '@/components/EntityDialogs'
 import { Alert } from '@/components/ui/alert'
@@ -43,18 +44,25 @@ type Load<T> = { phase: 'loading' } | { phase: 'error' } | { phase: 'ready'; dat
 /** What the merge dialog needs to describe one side. */
 type MergeVenue = Pick<DuplicateVenue, 'id' | 'slug' | 'name' | 'city' | 'address' | 'aliases' | 'show_count'>
 
+/** "Possible duplicates" is a view of its own: the pairs, why each is suggested and the merge. As a filter it listed the same venues without their other half. */
+const LIST_FILTERS = VENUE_FILTERS.filter((value) => value !== 'duplicates')
+
 const EMPTY_VENUE: VenueIdentity = { id: '', name: '', city: '', address: null, image_url: null }
 
 export default function VenueManagement() {
   return (
-    <AdminWorkspaceLayout section="venue-management" title="Venue Management" description="Edit venues, add other names and review possible duplicates.">
+    <AdminWorkspaceLayout section="venue-management" title="Venue Management">
       <Workspace />
     </AdminWorkspaceLayout>
   )
 }
 
 function Workspace() {
-  const [view, setView] = useState<View>(() => (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('view') === 'duplicates' ? 'duplicates' : 'directory'))
+  const [view, setView] = useState<View>(() => {
+    if (typeof window === 'undefined') return 'directory'
+    const params = new URLSearchParams(window.location.search)
+    return params.get('view') === 'duplicates' || params.get('filter') === 'duplicates' ? 'duplicates' : 'directory'
+  })
   const [adding, setAdding] = useState(false)
   const [merge, setMerge] = useState<{ source: MergeVenue; target: MergeVenue | null; pair: boolean } | null>(null)
   const [version, setVersion] = useState(0)
@@ -64,18 +72,19 @@ function Workspace() {
     const url = new URL(window.location.href)
     if (view === 'duplicates') url.searchParams.set('view', 'duplicates')
     else url.searchParams.delete('view')
+    if (url.searchParams.get('filter') === 'duplicates') url.searchParams.delete('filter')
     window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}`)
   }, [view])
 
   return (
     <div className="admin-directory-page">
-      <div className="admin-directory-head">
+      <AdminPageViews>
         <SegmentedControl className="shrink-0" label="Venue view" value={view} onValueChange={setView}
           options={[{ value: 'directory', label: 'All venues' }, { value: 'duplicates', label: 'Possible duplicates' }]} />
-        <div className="admin-directory-actions">
-          <Button type="button" onClick={() => setAdding(true)}><Plus aria-hidden="true" />Add venue</Button>
-        </div>
-      </div>
+      </AdminPageViews>
+      <AdminPageActions>
+        <Button type="button" onClick={() => setAdding(true)}><Plus aria-hidden="true" />Add venue</Button>
+      </AdminPageActions>
       {view === 'directory'
         ? <Directory key={`d${version}`} onAdd={() => setAdding(true)} onMerge={(source) => setMerge({ source, target: null, pair: false })} />
         : <Duplicates key={`p${version}`} onMerge={(a, b) => setMerge({ source: a, target: b, pair: true })} />}
@@ -111,7 +120,7 @@ function Directory({ onAdd, onMerge }: { onAdd: () => void; onMerge: (venue: Mer
   const [filter, setFilter] = useState<VenueFilter | null>(() => {
     if (typeof window === 'undefined') return null
     const wanted = new URLSearchParams(window.location.search).get('filter')
-    return VENUE_FILTERS.find((value) => value === wanted) ?? null
+    return LIST_FILTERS.find((value) => value === wanted) ?? null
   })
   const [offset, setOffset] = useState(0)
   const [attempt, setAttempt] = useState(0)
@@ -169,22 +178,21 @@ function Directory({ onAdd, onMerge }: { onAdd: () => void; onMerge: (venue: Mer
 
   return (
     <>
-      <div className="admin-directory-controls">
+      <div ref={listTop} className="admin-toolbar">
         <SearchField label="Search venues" placeholder="Name, other name, city or address" value={query} maxLength={100}
           onValueChange={setQuery} onClear={() => { setQuery(''); setQ(''); setOffset(0) }} />
         <NativeSelect aria-label="Sort venues" value={sort} onChange={(event) => { setSort(event.target.value as VenueSort); setOffset(0) }}>
           {VENUE_SORTS.map((value) => <option key={value} value={value}>{VENUE_SORT_LABELS[value]}</option>)}
         </NativeSelect>
-      </div>
-      <div className="admin-filter-toolbar">
+        <AdminFilters active={filter ? 1 : 0}>
         <ChipGroup label="Show only">
-          {VENUE_FILTERS.map((value) => (
+          {LIST_FILTERS.map((value) => (
             <FilterChip key={value} selected={filter === value} onClick={() => { setFilter(filter === value ? null : value); setOffset(0) }}>{VENUE_FILTER_LABELS[value]}</FilterChip>
           ))}
         </ChipGroup>
+        </AdminFilters>
       </div>
-
-      <p ref={listTop} className="admin-directory-count" role="status">
+      <p className="admin-directory-count" role="status">
         {page ? (filtered ? `${countLabel(page.total, 'venue')} match` : countLabel(page.total, 'venue')) : 'Loading venues'}
       </p>
 

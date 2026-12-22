@@ -68,6 +68,25 @@
 }
 .settings-header-text { display: grid; gap: 2px; flex: 1 1 auto; min-width: 0; }
 .settings-header > :is(a, button):last-child { margin-inline-start: auto; }
+/* An administration page's views and actions share the heading's row; where the two do not fit, the views take the row under it. */
+.settings-card:has(> .settings-header > .admin-page-actions) { gap: 16px; }
+.settings-header:has(> .admin-page-actions) { flex-wrap: wrap; min-height: var(--control-height); gap: 8px 14px; }
+.settings-header:has(> .admin-page-views:not(:empty)) > .settings-header-text { flex: 0 1 auto; }
+.admin-page-views, .admin-page-actions { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.admin-page-views:empty, .admin-page-actions:empty { display: none; }
+.admin-page-actions { flex: none; margin-inline-start: auto; }
+@media (max-width: 1023.98px) {
+  .settings-header:has(> .admin-page-actions) { gap: 8px; }
+  .settings-header:has(> .admin-page-actions) > .settings-header-text { flex: 1 1 0; min-height: var(--control-height); align-content: center; }
+  .admin-page-views { order: 1; flex: 1 1 100%; }
+}
+@media (max-width: 759.98px) {
+  /* A secondary action keeps its icon and its name for assistive technology. */
+  .admin-page-actions .admin-action-secondary { width: var(--control-height); padding-inline: 0; }
+  .admin-page-actions .admin-action-secondary > .admin-action-label {
+    position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+  }
+}
 .settings-header-icon {
   display: grid;
   flex: none;

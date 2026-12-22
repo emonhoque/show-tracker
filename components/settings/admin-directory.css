@@ -6,15 +6,32 @@
   .admin-directory .identity-row-actions { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 8px; padding-inline-start: 0; }
 }
 
-/* Shared right-aligned creation/action bar above search and filtering controls (consistent with Secret Badges). */
-.admin-directory-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-  margin-inline-start: auto;
+/* The management page (Shows, Artists, Releases, Venues, Groups). The heading's row holds the views and the actions
+   (AdminPageViews, AdminPageActions); under it one toolbar holds the search, the sort and Filters, whose panel opens on
+   the next line; then the count sits on the list. On a narrow panel the search takes the full width and the sort and
+   Filters share the line under it. */
+.admin-directory-page { display: grid; gap: 12px; min-width: 0; }
+.admin-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.admin-toolbar > * { flex: 1 1 100%; min-width: 0; }
+.admin-toolbar > [data-slot='select'] { flex: 1 1 0; }
+.admin-toolbar > .admin-filters { display: contents; }
+.admin-toolbar .admin-filters-toggle { flex: none; }
+.admin-toolbar .admin-filters-panel { flex: 1 1 100%; padding-block: 4px; }
+@container settings-admin (min-width: 34rem) {
+  .admin-toolbar > * { flex: 1 1 12rem; }
+  .admin-toolbar > [data-slot='select'] { flex: 0 0 12rem; }
 }
+.admin-directory-count { font-size: 0.8125rem; line-height: 1.25rem; color: var(--muted-foreground); font-variant-numeric: tabular-nums; scroll-margin-top: 96px; }
+.admin-directory-page > .admin-directory-count + :is(ul, .identity-rows) { margin-top: -4px; }
+
+/* What is selected and what can be done with it: it stays in reach while the list scrolls, and never moves the rows. Under
+   1024px it clears the bottom navigation. */
+.admin-selection {
+  position: sticky; bottom: calc(env(safe-area-inset-bottom, 0px) + 72px); z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px;
+  padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--card);
+}
+.admin-selection p { flex: 1 1 10rem; font-size: 0.875rem; font-weight: 600; }
+@media (min-width: 1024px) { .admin-selection { bottom: 8px; } }
 
 /* MAINT-19B: independent filter groups share one toolbar. When the panel is wide enough for them to share a row, a
    hairline separates the groups; narrower, they wrap naturally and the gap separates them. Theme tokens only. */

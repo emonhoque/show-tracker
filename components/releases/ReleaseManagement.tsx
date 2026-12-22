@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { AdminWorkspaceLayout } from '@/components/AdminWorkspace'
+import { AdminPageViews, AdminWorkspaceLayout } from '@/components/AdminWorkspace'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { AppleMusicDirectory } from '@/components/releases/AppleMusicTab'
 import { CatalogDirectory, initialCatalogParams } from '@/components/releases/ReleaseCatalogTab'
@@ -39,13 +39,15 @@ export default function ReleaseManagement() {
   }
 
   return (
-    <AdminWorkspaceLayout section="release-management" title="Release Management" description="Browse releases, check Spotify details and manage Apple Music links.">
+    <AdminWorkspaceLayout section="release-management" title="Release Management">
       <Tabs value={tab} onValueChange={(next) => setTab(next as ReleaseTab)} className="release-tabs">
-        <TabsList aria-label="Release management views" className="shrink-0">
-          <TabsTrigger value="catalog">Catalog</TabsTrigger>
-          <TabsTrigger value="spotify">Spotify</TabsTrigger>
-          <TabsTrigger value="apple-music">Apple Music</TabsTrigger>
-        </TabsList>
+        <AdminPageViews>
+          <TabsList aria-label="Release management views" className="shrink-0">
+            <TabsTrigger value="catalog">Catalog</TabsTrigger>
+            <TabsTrigger value="spotify">Spotify</TabsTrigger>
+            <TabsTrigger value="apple-music">Apple Music</TabsTrigger>
+          </TabsList>
+        </AdminPageViews>
 
         <TabsContent value="catalog">
           <CatalogDirectory

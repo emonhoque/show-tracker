@@ -103,23 +103,13 @@ export function RecyclingBin() {
 
   return (
     <div className="admin-directory-page">
-      <div className="admin-directory-controls">
+      <div className="admin-toolbar">
         <SearchField label="Search the recycling bin" placeholder="Title, venue or city" value={text} maxLength={100}
           onValueChange={setText} onClear={() => { setText(''); setQuery(''); setOffset(0) }} />
       </div>
-      <div className="admin-directory-bar">
-        <p className="admin-directory-count" role="status">
-          {page ? (query.trim() ? `${countLabel(page.total, 'recycled show')} match` : countLabel(page.total, 'recycled show')) : 'Loading the recycling bin'}
-        </p>
-        {chosen.length > 0 && (
-          <div className="admin-selection">
-            <span>{countLabel(chosen.length, 'show')} selected</span>
-            <Button variant="outline" disabled={busy} onClick={() => void restore(chosen)}><ArchiveRestore aria-hidden="true" />Restore</Button>
-            <Button variant="outline" disabled={busy} onClick={() => setPurging(chosen)}><Trash2 aria-hidden="true" />Delete permanently</Button>
-            <Button variant="ghost" onClick={() => setSelected(new Set())}>Clear selection</Button>
-          </div>
-        )}
-      </div>
+      <p className="admin-directory-count" role="status">
+        {page ? (query.trim() ? `${countLabel(page.total, 'recycled show')} match` : countLabel(page.total, 'recycled show')) : 'Loading the recycling bin'}
+      </p>
 
       {load.phase === 'loading' && <AdminRecordsLoading label="Loading the recycling bin" />}
       {load.phase === 'error' && <ErrorState title="Could not load the recycling bin" description="Check your connection and try again." onRetry={() => { setLoad({ phase: 'loading' }); reload() }} />}
@@ -136,6 +126,14 @@ export function RecyclingBin() {
           </IdentityList>
           <DirectoryPager offset={page.offset} limit={page.limit} total={page.total} noun="Recycled show" onPage={setOffset} />
         </>
+      )}
+      {chosen.length > 0 && (
+        <div className="admin-selection" role="region" aria-label="Selected shows">
+          <p role="status">{countLabel(chosen.length, 'show')} selected</p>
+          <Button variant="outline" disabled={busy} onClick={() => void restore(chosen)}><ArchiveRestore aria-hidden="true" />Restore</Button>
+          <Button variant="outline" disabled={busy} onClick={() => setPurging(chosen)}><Trash2 aria-hidden="true" />Delete permanently</Button>
+          <Button variant="ghost" onClick={() => setSelected(new Set())}>Clear selection</Button>
+        </div>
       )}
 
       {purging && (

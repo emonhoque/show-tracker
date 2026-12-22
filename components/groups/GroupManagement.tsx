@@ -3,7 +3,7 @@
 import { useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { Layers, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react'
-import { AdminRecordsLoading, AdminWorkspaceLayout } from '@/components/AdminWorkspace'
+import { AdminPageActions, AdminRecordsLoading, AdminWorkspaceLayout } from '@/components/AdminWorkspace'
 import { AdminFilters } from '@/components/admin/AdminFilters'
 import { SeriesDialog } from '@/components/SeriesDialog'
 import { Alert } from '@/components/ui/alert'
@@ -39,7 +39,7 @@ const PAGE_SIZE = 50
 
 export default function GroupManagement() {
   return (
-    <AdminWorkspaceLayout section="group-management" title="Group Management" description="Review, edit and remove tours, festivals and other groups.">
+    <AdminWorkspaceLayout section="group-management" title="Group Management">
       <Directory />
     </AdminWorkspaceLayout>
   )
@@ -88,17 +88,16 @@ function Directory() {
   const page = shown.slice(0, visible)
 
   return (
-    <div className="group-directory">
-      <div className="admin-directory-actions">
+    <div className="admin-directory-page">
+      <AdminPageActions>
         <Button type="button" onClick={() => setCreating(true)}><Plus aria-hidden="true" />Add group</Button>
-      </div>
-      <div className="group-directory-controls">
+      </AdminPageActions>
+      <div className="admin-toolbar">
         <SearchField label="Search groups" placeholder="Group name or city" value={search} maxLength={100}
           onValueChange={(value) => { setSearch(value); setVisible(PAGE_SIZE) }} />
         <NativeSelect aria-label="Sort groups" value={sort} onChange={(event) => setSort(event.target.value as GroupSort)}>
           {GROUP_SORTS.map((value) => <option key={value} value={value}>{GROUP_SORT_LABELS[value]}</option>)}
         </NativeSelect>
-      </div>
       <AdminFilters active={types.size + sizes.size}>
       <div className="admin-filter-toolbar">
         <ChipGroup label="Filter groups by type">
@@ -113,7 +112,8 @@ function Directory() {
         </ChipGroup>
       </div>
       </AdminFilters>
-      <p className="group-directory-count" role="status">
+      </div>
+      <p className="admin-directory-count" role="status">
         {shown.length === groups.length ? `${groups.length} ${groups.length === 1 ? 'group' : 'groups'}` : `${shown.length} of ${groups.length} groups`}
       </p>
 
@@ -138,7 +138,7 @@ function Directory() {
       )}
 
       {chosen.length > 0 && (
-        <div className="group-selection" role="region" aria-label="Selected groups">
+        <div className="admin-selection" role="region" aria-label="Selected groups">
           <p role="status">{chosen.length} {chosen.length === 1 ? 'group' : 'groups'} selected</p>
           <Button variant="outline" onClick={() => setSelected(new Set())}>Clear selection</Button>
           <Button variant="destructive" onClick={() => setRemoving(chosen)}><Trash2 aria-hidden="true" />Remove selected…</Button>

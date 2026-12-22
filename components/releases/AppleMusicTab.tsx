@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { formatDistanceToNowStrict, parseISO } from 'date-fns'
 import { Ban, Disc3, ExternalLink, MoreHorizontal, Play, RotateCcw, Search, Unlink, UserRound } from 'lucide-react'
 import { AdminRecordsLoading } from '@/components/AdminWorkspace'
+import { AdminFilters } from '@/components/admin/AdminFilters'
 import { AppleMusicIcon } from '@/components/AppleMusicIcon'
 import { ReleaseAppleMusicDialog, UnlinkReleaseDialog, readReleaseAppleMusic } from '@/components/releases/ReleaseAppleMusicDialog'
 import { SpotifyIcon } from '@/components/SpotifyIcon'
@@ -159,20 +160,22 @@ export function AppleMusicDirectory({ onChanged }: { onChanged: () => void }) {
   const clear = () => { setSearch(''); setQuery(''); setStatus('all') }
 
   return (
-    <div className="release-directory">
+    <div className="admin-directory-page">
       <MatchingPanel refresh={matchingKey} counts={load.phase === 'ready' ? load.data.counts : null} onRan={() => { setAttempt((n) => n + 1); onChanged() }} />
-      <div className="release-directory-controls">
+      <div className="admin-toolbar">
         <SearchField label="Search releases" placeholder="Release title or artist" value={search} maxLength={100} onValueChange={setSearch} />
         <NativeSelect aria-label="Sort releases" value={sort} onChange={(event) => setSort(event.target.value as ReleaseSort)}>
           {RELEASE_SORTS.map((value) => <option key={value} value={value}>{SORT_LABEL[value]}</option>)}
         </NativeSelect>
+        <AdminFilters active={status === 'all' ? 0 : 1}>
+          <ChipGroup label="Filter releases by Apple Music status">
+            {RELEASE_STATUS_FILTERS.map((filter) => (
+              <FilterChip key={filter} selected={status === filter} onClick={() => changeStatus(filter)}
+                count={load.phase === 'ready' ? countFor(load.data.counts, filter) : undefined}>{FILTER_LABEL[filter]}</FilterChip>
+            ))}
+          </ChipGroup>
+        </AdminFilters>
       </div>
-      <ChipGroup label="Filter releases by Apple Music status" scroll>
-        {RELEASE_STATUS_FILTERS.map((filter) => (
-          <FilterChip key={filter} selected={status === filter} onClick={() => changeStatus(filter)}
-            count={load.phase === 'ready' ? countFor(load.data.counts, filter) : undefined}>{FILTER_LABEL[filter]}</FilterChip>
-        ))}
-      </ChipGroup>
       {actionError && <Alert tone="danger">{actionError}</Alert>}
 
       {load.phase === 'loading' ? <AdminRecordsLoading label="Loading releases" />
@@ -182,7 +185,7 @@ export function AppleMusicDirectory({ onChanged }: { onChanged: () => void }) {
           <EmptyState plain icon={Disc3} title="No releases match" description="Try a different search or filter." actionLabel="Clear search and filter" onAction={clear} />
         ) : (
           <>
-            <p className="release-directory-count" role="status">
+            <p className="admin-directory-count" role="status">
               {load.data.total === load.data.counts.all ? `${load.data.total} ${load.data.total === 1 ? 'release' : 'releases'}` : `${load.data.total} of ${load.data.counts.all} releases`}
             </p>
             <IdentityList className="admin-directory">
@@ -244,7 +247,7 @@ function ReleaseRow({ row, busy, onApple, onSearching, onUnlink }: {
       )}
       actions={(
         <>
-          <Button variant="outline" onClick={onApple} disabled={busy}>
+          <Button variant="outline" className="admin-quick" onClick={onApple} disabled={busy}>
             <AppleMusicIcon />{linked ? 'Apple Music' : 'Find on Apple Music'}
           </Button>
           <DropdownMenu>
