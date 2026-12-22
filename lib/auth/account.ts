@@ -35,13 +35,14 @@ export interface AccountShell {
   isAdmin: boolean | null
 }
 
-async function signedInMember(): Promise<{ supabase: SupabaseClient; userId: string } | null> {
+// Checked once per render: the shell and the companion navigation ask in the same render, and one check answers both.
+const signedInMember = cache(async (): Promise<{ supabase: SupabaseClient; userId: string } | null> => {
   const supabase = await createSupabaseServerClient()
   const { data } = await supabase.auth.getClaims()
   const claims = data?.claims
   if (!claims?.sub || claims.is_anonymous === true || !hasPrimaryCredential(claims)) return null
   return { supabase, userId: claims.sub }
-}
+})
 
 /** The member's own profile row under RLS: name, photo and the address of their community profile. A failed read throws. */
 async function readAccountIdentity(supabase: SupabaseClient, userId: string): Promise<AccountIdentity> {
