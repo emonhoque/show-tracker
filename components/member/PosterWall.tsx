@@ -7,28 +7,14 @@ import { Avatar } from '@/components/ui/avatar'
 import { ActionButton } from '@/components/ui/button'
 import { ChipGroup, FilterChip } from '@/components/ui/chip'
 import type { MemberProfileData, WallPage, WallShow } from '@/lib/member-profile-read'
-import { WALL_PAGE, wallPageSize } from '@/lib/member-wall'
+import { wallPageSize } from '@/lib/member-wall'
 import { showPath } from '@/lib/show-share'
 import { formatUserTime } from '@/lib/time'
 
 /** A year, or every show both attended. */
 export type WallChoice = number | 'together'
 /** What the wall held when the page was left, put back on return without reading it again. */
-export interface WallMemory { choice: WallChoice; page: WallPage; titles: boolean }
-
-/** Under this many shows the posters are all large: a mosaic of a few would be mostly gaps. */
-const FEW = 8
-
-/**
- * Which posters of the mosaic are large, the same on every wall. Where some of the first page were attended together and some not, the
- * shared ones. Otherwise (the viewer's own wall, nothing shared, all shared) two in every ten by place, on alternate sides: it says
- * nothing about a show. Decided by the first page and the place alone, so no poster changes size when more are loaded.
- */
-function largeOnes(shows: WallPage['shows']) {
-  const start = shows.slice(0, WALL_PAGE)
-  const bySharing = start.some((show) => show.together) && start.some((show) => !show.together)
-  return (index: number) => (bySharing ? shows[index].together : index % 10 === 0 || index % 10 === 7)
-}
+export interface WallMemory { choice: WallChoice; page: WallPage }
 
 interface Props {
   member: MemberProfileData['profile']
@@ -40,8 +26,8 @@ interface Props {
 }
 
 /**
- * The shows a member has been to, as their posters: one year at a time, newest first, with the ones the viewer was at too drawn large
- * with both photos. Each year is read when it is first opened and kept while the page is open.
+ * The shows a member has been to, as their posters with title and date: one year at a time, newest first, in one grid of equal tiles,
+ * with both photos on the ones the viewer was at too. Each year is read when it is first opened and kept while the page is open.
  */
 export function PosterWall({ member, viewer, years, first, together, ref }: Props) {
   const [pages, setPages] = useState<Partial<Record<WallChoice, WallPage>>>({ [first.year]: first })
@@ -49,20 +35,18 @@ export function PosterWall({ member, viewer, years, first, together, ref }: Prop
   /** The choice on screen: the last one that has loaded, so nothing jumps while the next is read. */
   const [shown, setShown] = useState<WallChoice>(first.year)
   const [state, setState] = useState<'ready' | 'loading' | 'failed'>('ready')
-  const [titles, setTitles] = useState(false)
   const request = useRef<AbortController | null>(null)
   useEffect(() => () => request.current?.abort(), [])
 
   const page = pages[shown] ?? first
   useImperativeHandle(ref, () => ({
-    memory: () => ({ choice: shown, page, titles }),
+    memory: () => ({ choice: shown, page }),
     restore: (memory) => {
       setPages((current) => ({ ...current, [memory.choice]: memory.page }))
       setChoice(memory.choice)
       setShown(memory.choice)
-      setTitles(memory.titles)
     },
-  }), [shown, page, titles])
+  }), [shown, page])
 
   const load = useCallback(async (next: WallChoice, held: WallPage | undefined) => {
     request.current?.abort()
@@ -92,7 +76,6 @@ export function PosterWall({ member, viewer, years, first, together, ref }: Prop
     } else void load(next, undefined)
   }
 
-  const large = largeOnes(page.shows)
   // Every choice offered has shows, so an empty answer is a failure to read them, never an empty wall.
   const failed = state === 'failed' || (state === 'ready' && page.shows.length === 0)
   const name = shown === 'together' ? 'Shows together' : String(shown)
@@ -101,7 +84,6 @@ export function PosterWall({ member, viewer, years, first, together, ref }: Prop
     <section className="member-section" aria-labelledby="member-wall">
       <div className="member-section-head">
         <h2 id="member-wall">Past shows</h2>
-        <FilterChip selected={titles} onClick={() => setTitles(!titles)}>Titles</FilterChip>
       </div>
       {(years.length > 1 || (viewer && together > 0 && together < first.total)) && (
         <ChipGroup label="Year" scroll className="member-years">
@@ -117,8 +99,8 @@ export function PosterWall({ member, viewer, years, first, together, ref }: Prop
       <p className="sr-only" role="status">
         {state === 'loading' ? 'Loading shows' : failed ? '' : `${name}: ${page.shows.length} of ${page.total} shows`}
       </p>
-      <ul className="member-wall" aria-label={name} aria-busy={state === 'loading'} data-few={page.total < FEW ? '' : undefined} data-titles={titles ? '' : undefined}>
-        {page.shows.map((show, index) => <Tile key={show.id} show={show} large={large(index)} member={member} viewer={viewer} />)}
+      <ul className="member-wall" aria-label={name} aria-busy={state === 'loading'}>
+        {page.shows.map((show) => <Tile key={show.id} show={show} member={member} viewer={viewer} />)}
       </ul>
       {failed ? (
         <div className="member-wall-failed" role="alert">
@@ -141,14 +123,14 @@ const Both = ({ member, viewer, size = 20 }: { member: Props['member']; viewer: 
   </span>
 )
 
-function Tile({ show, large, member, viewer }: { show: WallShow; large: boolean; member: Props['member']; viewer: Props['viewer'] }) {
+function Tile({ show, member, viewer }: { show: WallShow; member: Props['member']; viewer: Props['viewer'] }) {
   const date = formatUserTime(show.date_time, '')
   const both = show.together && viewer
   return (
-    <li data-together={both ? '' : undefined} data-large={large ? '' : undefined}>
+    <li data-together={both ? '' : undefined}>
       <Link href={showPath(show)} prefetch={false} aria-label={`${show.title}, ${date}, ${show.venue}${both ? '. You were there too' : ''}`}>
         <span className="member-wall-art">
-          <ProfilePoster show={show} sizes={large ? '(max-width: 759px) 50vw, 256px' : '(max-width: 759px) 25vw, 128px'} />
+          <ProfilePoster show={show} sizes="(max-width: 639px) 33vw, (max-width: 999px) 25vw, 160px" />
           {both && <Both member={member} viewer={viewer} size={24} />}
         </span>
         <span className="member-wall-text" aria-hidden="true">
