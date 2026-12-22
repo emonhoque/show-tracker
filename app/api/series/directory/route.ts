@@ -1,6 +1,7 @@
 import { adminReply, adminSession } from '@/lib/admin-session.server'
 import type { DirectoryGroup } from '@/lib/group-directory'
 import { SERIES_COLUMNS } from '@/lib/series'
+import { VENUE_PLACE_EMBED, showPlace, type VenuePlace } from '@/lib/place-label'
 import { showDay } from '@/lib/show-calendar'
 import type { SeriesType } from '@/lib/types'
 
@@ -10,7 +11,7 @@ import type { SeriesType } from '@/lib/types'
 
 interface Row {
   id: string; slug: string | null; name: string; description: string | null; artwork_url: string | null; type: SeriesType | null
-  shows: { city: string | null; date_time: string }[] | null
+  shows: { city: string | null; date_time: string; venue_place: VenuePlace | null }[] | null
 }
 
 export async function GET() {
@@ -18,7 +19,7 @@ export async function GET() {
     const session = await adminSession()
     if (!session.ok) return session.response
     const { data, error } = await session.supabase
-      .from('show_series').select(`${SERIES_COLUMNS}, shows(city, date_time)`)
+      .from('show_series').select(`${SERIES_COLUMNS}, shows(city, date_time, ${VENUE_PLACE_EMBED})`)
       .order('name', { ascending: true }).order('id', { ascending: true })
     if (error) {
       console.error('Error reading the group directory:', error.code ?? 'unknown')
@@ -28,7 +29,8 @@ export async function GET() {
       const days = (shows ?? []).map((show) => showDay(show.date_time)).sort()
       const cities = [...new Set((shows ?? []).map((show) => show.city?.trim()).filter((city): city is string => Boolean(city)))]
         .sort((a, b) => a.localeCompare(b))
-      return { ...group, show_count: days.length, cities, first_date: days[0] ?? null, last_date: days.at(-1) ?? null }
+      const places = [...new Set((shows ?? []).map((show) => showPlace(show).trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b))
+      return { ...group, show_count: days.length, cities, places, first_date: days[0] ?? null, last_date: days.at(-1) ?? null }
     })
     return adminReply({ groups })
   } catch (error) {

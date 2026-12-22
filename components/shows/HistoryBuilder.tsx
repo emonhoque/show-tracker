@@ -13,6 +13,7 @@ import { SearchField } from '@/components/ui/search-field'
 import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
 import { MAX_HISTORY_BATCH } from '@/lib/history-marking'
+import { showPlace } from '@/lib/place-label'
 import { formatUserTime } from '@/lib/time'
 import type { RSVPSummary, Show as ListedShow } from '@/lib/types'
 import '@/app/shows/shows.css'
@@ -27,7 +28,7 @@ type Load = { phase: 'loading' } | { phase: 'error' } | { phase: 'ready' }
 /** A listed past show carries its attendance (the list's own answer; no extra request). */
 type Show = ListedShow & { rsvps?: RSVPSummary }
 const lineupOf = (show: Show) => (show.show_artists ?? []).map((entry) => entry.artist).filter(Boolean)
-const detail = (show: Show) => `${formatUserTime(show.date_time, '', show.venue_time_zone)} · ${show.venue}, ${show.city}`
+const detail = (show: Show) => `${formatUserTime(show.date_time, '', show.venue_time_zone)} · ${show.venue}, ${showPlace(show)}`
 
 /**
  * Rebuilding a concert history (FT-0075): the past shows the member has not answered yet, found with the same full-history

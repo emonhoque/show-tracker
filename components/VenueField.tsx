@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Field } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import type { VenueIdentity } from '@/lib/entities'
+import { placeLabel } from '@/lib/place-label'
 
 // The venue part of Add and Edit Show (Phase 6, DEC-137). A show links to a venue identity, picked from the venues
 // already in Show Tracker or created from the details typed here. The show keeps its own venue and city text, which the
@@ -107,7 +108,7 @@ export function VenueField({ value, onChange, disabled, venueRef, cityRef }: {
             <div className="min-w-0">
               <p className="truncate font-medium">{linked?.name ?? value.venue}</p>
               <p className="truncate text-sm text-muted-foreground">
-                {[linked?.address, linked?.city ?? value.city].filter(Boolean).join(' · ')}
+                {[linked?.address, linked ? placeLabel(linked) : value.city].filter(Boolean).join(' · ')}
               </p>
             </div>
           </div>
@@ -146,13 +147,13 @@ export function VenueField({ value, onChange, disabled, venueRef, cityRef }: {
                 <div className="min-w-0">
                   <p className="truncate text-sm font-medium">{venue.name}</p>
                   <p className="truncate text-xs text-muted-foreground">
-                    {[venue.address, venue.city].filter(Boolean).join(' · ')}
+                    {[venue.address, placeLabel(venue)].filter(Boolean).join(' · ')}
                     {typeof venue.show_count === 'number' && ` · ${venue.show_count} ${venue.show_count === 1 ? 'show' : 'shows'}`}
                   </p>
                   {venue.matched_alias && <p className="truncate text-xs text-muted-foreground">Also called {venue.matched_alias}</p>}
                 </div>
                 <Button type="button" size="sm" disabled={disabled} onClick={() => choose(venue)}
-                  aria-label={`Use ${venue.name}, ${venue.city}`}>
+                  aria-label={`Use ${venue.name}, ${placeLabel(venue)}`}>
                   Use
                 </Button>
               </li>

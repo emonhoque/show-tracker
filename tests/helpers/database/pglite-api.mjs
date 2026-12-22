@@ -80,6 +80,11 @@ export function pgliteApi(db, { cap = 2 } = {}) {
                 const cols = field.match(/\((.*)\)/)[1].split(',')
                 return `(select to_jsonb(s) from (select ${cols.map(ident).join(',')} from public.show_series where id = t.series_id) s) as series`
               }
+              // FT-0368: the place of the show's venue record (lib/place-label.ts VENUE_PLACE_EMBED).
+              if (field.startsWith('venue_place:venues(')) {
+                const cols = field.match(/\((.*)\)/)[1].split(',')
+                return `(select to_jsonb(v) from (select ${cols.map(ident).join(',')} from public.venues where id = t.venue_id) v) as venue_place`
+              }
               if (field === 'venue_zone:venues(time_zone)') {
                 return `(select to_jsonb(v) from (select time_zone from public.venues where id = t.venue_id) v) as venue_zone`
               }

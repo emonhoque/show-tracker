@@ -21,6 +21,7 @@ export interface DashboardShow {
   /** 24-hour `HH:MM` as entered for the show, or null when missing or unreadable. Presentation only, never ordering. */
   time: string | null
   venue: string
+  /** The place as it is written everywhere (lib/place-label.ts). */
   city: string
   status: DashboardRsvp
   artworkUrl: string | null

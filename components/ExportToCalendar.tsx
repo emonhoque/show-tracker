@@ -5,6 +5,7 @@ import { ActionButton } from '@/components/ui/button'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { NativeSelect } from '@/components/ui/select'
 import { Field } from '@/components/ui/form'
+import { showPlace } from '@/lib/place-label'
 import { Show } from '@/lib/types'
 import {
   showToCalendarEvent,
@@ -71,7 +72,7 @@ export function ExportToCalendar({ show }: ExportToCalendarProps) {
         <DialogHeader>
           <DialogTitle>Add to calendar</DialogTitle>
           <DialogDescription>
-            {show.title} · {show.venue}, {show.city}
+            {show.title} · {show.venue}, {showPlace(show)}
           </DialogDescription>
         </DialogHeader>
 

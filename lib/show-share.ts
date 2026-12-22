@@ -1,5 +1,6 @@
 import { displayPerformances, performanceText } from '@/lib/lineup-display'
 import { entitySegment, type EntityRef } from '@/lib/entities'
+import { showPlace } from '@/lib/place-label'
 import { formatUserTime } from '@/lib/time'
 import type { Show } from '@/lib/types'
 
@@ -25,16 +26,16 @@ export const showUrl = (origin: string, show: EntityRef) => origin + showPath(sh
 
 /** What the shared text is built from: the show page's own fields, so the menu and the share window copy the same words. */
 export type ShowTextSource = Pick<Show, 'id' | 'title' | 'date_time' | 'time_local' | 'venue' | 'city' | 'show_artists'> &
-  Partial<Pick<Show, 'slug' | 'notes' | 'ticket_url'>>
+  Partial<Pick<Show, 'slug' | 'notes' | 'ticket_url' | 'venue_place'>>
 
 /**
  * The lineup as plain text for a message (FT-0334): the show and when, then Headliners, Support and Local support, one act a line.
  * A back-to-back set is one line and a set label stays with its act, as everywhere else. Null when there is no lineup.
  */
-export function formatLineupAsText(show: Pick<ShowTextSource, 'title' | 'date_time' | 'time_local' | 'venue' | 'city' | 'show_artists'>): string | null {
+export function formatLineupAsText(show: Pick<ShowTextSource, 'title' | 'date_time' | 'time_local' | 'venue' | 'city' | 'show_artists' | 'venue_place'>): string | null {
   const performances = displayPerformances(show.show_artists ?? [])
   if (performances.length === 0) return null
-  const lines = [show.title, `${formatUserTime(show.date_time, show.time_local)} · ${show.venue}, ${show.city}`]
+  const lines = [show.title, `${formatUserTime(show.date_time, show.time_local)} · ${show.venue}, ${showPlace(show)}`]
   const groups = [['Headliner', 'Headliner', 'Headliners'], ['Support', 'Support', 'Support'], ['Local', 'Local support', 'Local support']] as const
   for (const [position, one, many] of groups) {
     const group = performances.filter((performance) => performance.position === position)
@@ -51,7 +52,7 @@ export function formatShowAsText(show: ShowTextSource, origin: string): string {
     show.title,
     '',
     formatUserTime(show.date_time, show.time_local),
-    `${show.venue}, ${show.city}`,
+    `${show.venue}, ${showPlace(show)}`,
   ]
 
   const artists = show.show_artists ?? []

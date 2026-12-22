@@ -5,6 +5,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useSyncExternalStore } from 'react'
 import { artistPath, venuePath } from '@/lib/entities'
+import { placeLabel, showPlace } from '@/lib/place-label'
 import { showPath } from '@/lib/show-share'
 import { formatBostonDate } from '@/lib/time'
 import type { Show } from '@/lib/types'
@@ -47,14 +48,14 @@ export function useRecordRecentlyViewed(item: RecentItem | null) {
 /** What each detail page records once it has loaded: the same words the search shows for that page. */
 export const recentOf = {
   show: (show: Show): RecentItem => ({
-    type: 'shows', id: show.id, name: show.title, context: `${formatBostonDate(show.date_time)} · ${show.venue}, ${show.city}`,
+    type: 'shows', id: show.id, name: show.title, context: `${formatBostonDate(show.date_time)} · ${show.venue}, ${showPlace(show)}`,
     imageUrl: show.poster_url ?? null, href: showPath(show),
   }),
   artist: (artist: { id: string; slug?: string | null; artist_name: string; image_url?: string | null }): RecentItem => ({
     type: 'artists', id: artist.id, name: artist.artist_name, context: 'Artist', imageUrl: artist.image_url ?? null, href: artistPath(artist),
   }),
-  venue: (venue: { id: string; slug?: string | null; name: string; city: string; image_url?: string | null }): RecentItem => ({
-    type: 'venues', id: venue.id, name: venue.name, context: venue.city, imageUrl: venue.image_url ?? null, href: venuePath(venue),
+  venue: (venue: { id: string; slug?: string | null; name: string; city: string; region?: string | null; country?: string | null; image_url?: string | null }): RecentItem => ({
+    type: 'venues', id: venue.id, name: venue.name, context: placeLabel(venue), imageUrl: venue.image_url ?? null, href: venuePath(venue),
   }),
 }
 

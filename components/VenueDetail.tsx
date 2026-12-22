@@ -22,6 +22,7 @@ import { useIsClient } from '@/lib/hooks/browser-state'
 import { useAdminStatus } from '@/lib/hooks/use-admin-status'
 import { isTrustedArtworkUrl, type VenueIdentity } from '@/lib/entities'
 import { mapsSearchUrl, placeText } from '@/lib/maps'
+import { placeLabel } from '@/lib/place-label'
 import { recentOf, useRecordRecentlyViewed } from '@/components/search/RecentlyViewed'
 import { useShareLink } from '@/lib/hooks/use-share-link'
 import { venuePath } from '@/lib/entities'
@@ -77,7 +78,7 @@ export function VenueDetail({ venueId }: { venueId: string }) {
           title={venue.name}
           accentSrc={trustedArt}
           accentSeed={venue.id}
-          meta={<span>Venue · {venue.city}</span>}
+          meta={<span>Venue · {placeLabel(venue)}</span>}
           description={venue.address}
           actions={(
             <EntityActions
@@ -94,7 +95,7 @@ export function VenueDetail({ venueId }: { venueId: string }) {
                 </>
               )}
               menu={[
-                { label: 'Share venue', icon: <Share2 aria-hidden="true" />, onSelect: () => void share({ title: venue.name, text: `${venue.name} · ${venue.city}`, path: venuePath(venue) }) },
+                { label: 'Share venue', icon: <Share2 aria-hidden="true" />, onSelect: () => void share({ title: venue.name, text: `${venue.name} · ${placeLabel(venue)}`, path: venuePath(venue) }) },
                 { label: 'Edit venue', icon: <Pencil aria-hidden="true" />, onSelect: () => setEditing(true) },
                 profile?.is_admin && {
                   label: 'Delete venue',
@@ -122,7 +123,9 @@ export function VenueDetail({ venueId }: { venueId: string }) {
       <>
         <VenueEditDialog open={editing} onOpenChange={setEditing} value={venue}
           onSaved={(saved) => {
-            page.setData((data) => ({ ...data, venue: saved }))
+            // The shows below write their place from the same record, so they follow a changed region or country at once.
+            const venue_place = { region: saved.region ?? null, country: saved.country ?? null }
+            page.setData((data) => ({ ...data, venue: saved, shows: data.shows.map((show) => ({ ...show, venue_place })) }))
             showToast({ title: 'Venue saved', description: `“${saved.name}” was updated.`, type: 'success', duration: 3000 })
           }} />
         <ConfirmDialog open={deleting} onOpenChange={setDeleting}

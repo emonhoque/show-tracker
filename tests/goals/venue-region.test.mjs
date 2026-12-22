@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import '../helpers/app/load-app-typescript.mjs'
 
-const { normalizeCountryInput, suggestRegion, regionLabel, countryName } = await import('../../lib/venue-region.ts')
+const { normalizeCountryInput, suggestRegion, countryName } = await import('../../lib/venue-region.ts')
 const { VENUE_FILTERS } = await import('../../lib/admin-directories.ts')
 
 test('country input: empty clears, names and codes resolve, unknown is rejected', () => {
@@ -22,10 +22,10 @@ test('suggestions come only from a state or province in the city text', () => {
   assert.equal(suggestRegion('Springfield'), null)
 })
 
-test('labels read naturally and are empty when nothing is set', () => {
-  assert.equal(regionLabel('MA', 'US'), 'MA, ' + countryName('US'))
-  assert.equal(regionLabel(null, 'GB'), countryName('GB'))
-  assert.equal(regionLabel(null, null), '')
+test('a country is named from its code, and an unknown or missing code has no name', () => {
+  assert.equal(countryName('GB'), 'United Kingdom')
+  assert.equal(countryName('XX'), null)
+  assert.equal(countryName(null), null)
 })
 
 test('the venue directory offers the missing-region review filter', () => {

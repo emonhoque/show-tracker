@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { uuidParam } from '@/lib/api-schemas'
+import { VENUE_PLACE_EMBED } from '@/lib/place-label'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 
 const LIMIT = 30
@@ -15,7 +16,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     // Strip characters that are syntax in a PostgREST filter list or an ilike pattern.
     const q = (new URL(request.url).searchParams.get('q') ?? '').replace(/[^\p{L}\p{N} '’.-]/gu, ' ').trim().slice(0, 60)
 
-    let query = supabase.from('shows').select('id, title, date_time, venue, city, poster_url').is('series_id', null)
+    let query = supabase.from('shows').select(`id, title, date_time, venue, city, poster_url, ${VENUE_PLACE_EMBED}`).is('series_id', null)
     if (q) query = query.or(`title.ilike.%${q}%,venue.ilike.%${q}%,city.ilike.%${q}%`)
     const { data, error } = await query.order('date_time', { ascending: false }).order('id', { ascending: true }).limit(LIMIT)
     if (error) {

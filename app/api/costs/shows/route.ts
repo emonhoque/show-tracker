@@ -116,6 +116,7 @@ export async function GET(request: NextRequest) {
         time_local: show.time_local,
         venue: show.venue,
         city: show.city,
+        venue_place: show.venue_place,
         poster_url: show.poster_url,
         show_artists: show.show_artists || [],
         costs: showCosts,

@@ -19,6 +19,7 @@ import { TicketQuestion } from '@/components/TicketQuestion'
 import { TicketStatusLine } from '@/components/TicketStatusLine'
 import { ShowGuests } from '@/components/ShowGuests'
 import type { MyTicket } from '@/lib/tickets'
+import { showPlace } from '@/lib/place-label'
 import { seriesPath } from '@/lib/show-share'
 import { venuePath } from '@/lib/entities'
 import { useRemembered } from '@/lib/page-memory'
@@ -129,7 +130,7 @@ export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelet
         if (isCompactCardSurfaceClick(event)) toggleExpanded()
       } : undefined}
     >
-      <ShowPoster src={show.poster_url} title={show.title} id={show.id} venue={show.venue} city={show.city} />
+      <ShowPoster src={show.poster_url} title={show.title} id={show.id} venue={show.venue} city={showPlace(show)} />
       <div className="show-info">
         <div className="show-event">
           {/* One order at every width and for every poster (FC-050): title, venue and city, then the date and time
@@ -145,7 +146,7 @@ export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelet
             <p className="show-venue">
               {show.venue_id && !collapsed
                 ? <Link href={venuePath({ id: show.venue_id, slug: show.venue_slug })} className="show-venue-link" prefetch={false}>{show.venue}</Link>
-                : show.venue} · {show.city}
+                : show.venue} · {showPlace(show)}
             </p>
             <p className="show-when">
               <time className="show-date" dateTime={show.date_time}>

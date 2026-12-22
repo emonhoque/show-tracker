@@ -47,6 +47,7 @@ import { useAdminStatus } from '@/lib/hooks/use-admin-status'
 import { useOfflineMode } from '@/lib/offline/mode'
 import { rememberOnlineFestival } from '@/lib/offline/write-through'
 import { seriesPath } from '@/lib/show-share'
+import { showPlace } from '@/lib/place-label'
 import { showDay } from '@/lib/show-calendar'
 import { showUpdates } from '@/lib/show-client'
 import { formatInTimeZone } from 'date-fns-tz'
@@ -325,7 +326,7 @@ export function FestivalMode({ seriesId, saved, initialDay = null }: {
         <span className="sr-only">{plannedToday.length} planned today</span>
       </section>
     )
-    const whereBody = <GettingThere venue={day.venue} fallback={{ name: show.venue, city: show.city }} />
+    const whereBody = <GettingThere venue={day.venue} fallback={{ name: show.venue, city: showPlace(show) }} />
     const checklistBody = (
       <ReadinessChecklist target={{ show_id: data.days[0].show.id }} rows={data.checklist} headingId="festival-checklist-title" readOnly={readOnly}
         tickets={festivalTicketLine(data.days)}
@@ -355,7 +356,7 @@ export function FestivalMode({ seriesId, saved, initialDay = null }: {
         <AlsoOn />
         <CompanionHero
           poster={show.poster_url ?? data.festival.artwork_url} posterKind={show.poster_url ? 'show' : 'group'}
-          title={data.festival.name} venue={`${show.venue}${show.city ? ` · ${show.city}` : ''}`}
+          title={data.festival.name} venue={`${show.venue}${show.city ? ` · ${showPlace(show)}` : ''}`}
           when={[span, `${data.days.length} ${data.days.length === 1 ? 'day' : 'days'}`]}
           compact={live}
           arrive={going && windowOpen && !live ? <ArrivalCall onCheckIn={arrival.checkIn} busy={arrival.busy} /> : undefined}

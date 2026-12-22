@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { VENUE_PLACE_EMBED } from '@/lib/place-label'
 import { monthBounds, parseMonth } from '@/lib/show-calendar'
 import { idChunks, logStatisticsError, readAll } from '@/lib/statistics-read'
 
@@ -22,7 +23,7 @@ export async function GET(request: NextRequest) {
 
     const { data, error } = await supabase
       .from('shows')
-      .select('*')
+      .select(`*, ${VENUE_PLACE_EMBED}`)
       .gte('date_time', start.toISOString())
       .lt('date_time', end.toISOString())
       .order('date_time', { ascending: true })

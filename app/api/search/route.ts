@@ -1,11 +1,33 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { VENUE_PLACE_EMBED, type VenuePlace } from '@/lib/place-label'
 import { globalSearchQuery, searchGroups, type SearchRows } from '@/lib/global-search'
 
 // Global search (Phase 8A.1). Runs on the member's own session: public.global_search is SECURITY INVOKER, so RLS and
 // the table grants decide what can be found. No privileged client.
 
 const PRIVATE = { 'Cache-Control': 'private, no-store' }
+
+type Session = Awaited<ReturnType<typeof getAuthenticatedUser>>['supabase']
+
+/**
+ * The region and country behind the found shows and venues, which public.global_search does not return, so a place reads as it does
+ * on its page (FT-0368). Two small reads for the whole answer; a failure leaves the stored city text.
+ */
+async function readPlaces(supabase: Session, rows: SearchRows): Promise<Map<string, VenuePlace>> {
+  const places = new Map<string, VenuePlace>()
+  try {
+    const showIds = rows.shows.map((row) => row.id)
+    const venueIds = rows.venues.map((row) => row.id)
+    const [shows, venues] = await Promise.all([
+      showIds.length ? supabase.from('shows').select(`id, ${VENUE_PLACE_EMBED}`).in('id', showIds) : null,
+      venueIds.length ? supabase.from('venues').select('id, region, country').in('id', venueIds) : null,
+    ])
+    for (const row of (shows?.data ?? []) as unknown as Array<{ id: string; venue_place: VenuePlace | null }>) if (row.venue_place) places.set(row.id, row.venue_place)
+    for (const row of (venues?.data ?? []) as Array<{ id: string } & VenuePlace>) places.set(row.id, { region: row.region, country: row.country })
+  } catch { /* the stored text is shown */ }
+  return places
+}
 
 export async function GET(request: NextRequest) {
   try {
@@ -22,7 +44,8 @@ export async function GET(request: NextRequest) {
       console.error('Global search RPC failed:', error?.code)
       return NextResponse.json({ error: 'Search failed' }, { status: 500, headers: PRIVATE })
     }
-    return NextResponse.json({ groups: searchGroups(data as SearchRows) }, { headers: PRIVATE })
+    const rows = data as SearchRows
+    return NextResponse.json({ groups: searchGroups(rows, await readPlaces(supabase, rows)) }, { headers: PRIVATE })
   } catch {
     console.error('Unexpected failure in GET /api/search')
     return NextResponse.json({ error: 'Internal server error' }, { status: 500, headers: PRIVATE })

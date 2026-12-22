@@ -29,7 +29,7 @@ import {
 } from '@/lib/admin-directories'
 import { isTrustedArtworkUrl, venuePath, type VenueIdentity } from '@/lib/entities'
 import { formatBostonDate } from '@/lib/time'
-import { regionLabel } from '@/lib/venue-region'
+import { placeLabel } from '@/lib/place-label'
 import './admin-directories.css'
 import '@/components/settings/admin-directory.css'
 
@@ -91,7 +91,7 @@ function Workspace() {
       {adding && (
         <VenueEditDialog canSetTimeZone open value={EMPTY_VENUE} onOpenChange={(open) => { if (!open) setAdding(false) }}
           onSaved={(saved) => {
-            showToast({ title: 'Venue added', description: `${saved.name}, ${saved.city}`, type: 'success', duration: 4000 })
+            showToast({ title: 'Venue added', description: `${saved.name}, ${placeLabel(saved)}`, type: 'success', duration: 4000 })
             setView('directory')
             setVersion((value) => value + 1)
           }} />
@@ -166,7 +166,7 @@ function Directory({ onAdd, onMerge }: { onAdd: () => void; onMerge: (venue: Mer
       const response = await fetch(`/api/venues/${deleting.id}`, { method: 'DELETE' })
       const data = await response.json().catch(() => ({}))
       if (!response.ok) throw new Error(data.error || 'Could not delete the venue.')
-      showToast({ title: 'Venue deleted', description: `${deleting.name}, ${deleting.city}`, type: 'success', duration: 4000 })
+      showToast({ title: 'Venue deleted', description: `${deleting.name}, ${placeLabel(deleting)}`, type: 'success', duration: 4000 })
       setDeleting(null)
       reload()
     } catch (caught) {
@@ -222,14 +222,14 @@ function Directory({ onAdd, onMerge }: { onAdd: () => void; onMerge: (venue: Mer
       {editing && (
         <VenueEditDialog canSetTimeZone open value={editing} onOpenChange={(open) => { if (!open) setEditing(null) }}
           onSaved={(saved) => {
-            showToast({ title: editing.id ? 'Venue saved' : 'Venue added', description: `${saved.name}, ${saved.city}`, type: 'success', duration: 4000 })
+            showToast({ title: editing.id ? 'Venue saved' : 'Venue added', description: `${saved.name}, ${placeLabel(saved)}`, type: 'success', duration: 4000 })
             reload()
           }} />
       )}
       {aliasesOf && <AliasDialog venue={aliasesOf} onClose={() => setAliasesOf(null)} onChanged={reload} />}
       <ConfirmDialog open={deleting !== null} onOpenChange={(open) => { if (!open) setDeleting(null) }}
         title="Delete this venue?" confirmLabel="Delete venue" loadingLabel="Deleting…" loading={deleteBusy} error={deleteError}
-        description={deleting ? `${deleting.name}, ${deleting.city} is not used by any show. Deleting it removes the venue and its other names.` : ''}
+        description={deleting ? `${deleting.name}, ${placeLabel(deleting)} is not used by any show. Deleting it removes the venue and its other names.` : ''}
         onConfirm={() => void remove()} />
     </>
   )
@@ -253,7 +253,7 @@ function VenueRow({ venue, onEdit, onAliases, onMerge, onDelete }: {
       title={<Link href={venuePath(venue)} className="hover:underline">{venue.name}</Link>}
       meta={(
         <>
-          <span className="admin-row-line">{[venue.city, regionLabel(venue.region, venue.country) || null, venue.address].filter(Boolean).join(' · ')}</span>
+          <span className="admin-row-line">{[placeLabel(venue), venue.country && venue.country !== 'US' ? venue.region : null, venue.address].filter(Boolean).join(' · ')}</span>
           <span className="admin-row-line">{counts}</span>
           {venue.aliases.length > 0 && <span className="admin-row-line">Also called {venue.aliases.join(', ')}</span>}
           <span className="admin-row-flags">
@@ -267,7 +267,7 @@ function VenueRow({ venue, onEdit, onAliases, onMerge, onDelete }: {
           <Button variant="outline" className="admin-quick" onClick={onEdit}><Pencil aria-hidden="true" />Edit</Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <IconButton type="button" label={`More actions for ${venue.name}, ${venue.city}`} variant="outline"><MoreHorizontal aria-hidden="true" /></IconButton>
+              <IconButton type="button" label={`More actions for ${venue.name}, ${placeLabel(venue)}`} variant="outline"><MoreHorizontal aria-hidden="true" /></IconButton>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="max-w-72">
               <DropdownMenuItem asChild><Link href={venuePath(venue)}><ExternalLink aria-hidden="true" />Open venue page</Link></DropdownMenuItem>

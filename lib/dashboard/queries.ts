@@ -3,6 +3,7 @@ import {
   accomplishment, artworkKeyOf, collectionTotals, countAchievedIn, recentAwards, secretArtworkOf, toAwards, type Award, type AwardRow,
 } from '@/lib/achievements/present'
 import { SHOW_TIME_ZONE, showDay, showYear } from '@/lib/show-calendar'
+import { VENUE_PLACE_EMBED, showPlace, type VenuePlace } from '@/lib/place-label'
 import { myTicketFrom, TICKET_EMBEDS, type TicketPrivateRow, type TicketStatusRow } from '@/lib/tickets'
 import type { Release } from '@/lib/types'
 import { withReleaseCredits } from '@/lib/release-credits'
@@ -74,6 +75,7 @@ interface PlanRow {
   time_local: string | null
   venue: string
   city: string
+  venue_place: VenuePlace | null
   ticket_url: string | null
   ticket_provider: string | null
   poster_url: string | null
@@ -82,7 +84,7 @@ interface PlanRow {
   show_ticket_private: TicketPrivateRow[]
 }
 
-const planColumns = `id, slug, title, date_time, time_local, venue, city, ticket_url, ticket_provider, poster_url, rsvps!inner(status), ${TICKET_EMBEDS}`
+const planColumns = `id, slug, title, date_time, time_local, venue, city, ticket_url, ticket_provider, poster_url, rsvps!inner(status), ${VENUE_PLACE_EMBED}, ${TICKET_EMBEDS}`
 
 function toDashboardShow(row: PlanRow, userId: string): DashboardShow | null {
   const status = row.rsvps[0]?.status
@@ -95,7 +97,7 @@ function toDashboardShow(row: PlanRow, userId: string): DashboardShow | null {
     date: showDay(row.date_time),
     time: row.time_local,
     venue: row.venue,
-    city: row.city,
+    city: showPlace(row),
     status,
     artworkUrl: row.poster_url,
     ticketUrl: validTicketUrl(row.ticket_url),

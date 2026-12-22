@@ -28,6 +28,7 @@ import { useCompanionAccent } from '@/components/companion/useCompanionAccent'
 import { festivalCompanionPath, hasCompanionOpened, offersCompanionLink, showCompanionPath } from '@/lib/companion/navigation'
 import { venuePath } from '@/lib/entities'
 import { useShowInteractions } from '@/lib/hooks/use-show-interactions'
+import { showPlace } from '@/lib/place-label'
 import { formatLineupAsText, seriesPath } from '@/lib/show-share'
 import { formatDaysUntilShow, formatShowClock, formatUserTime } from '@/lib/time'
 
@@ -84,7 +85,7 @@ export function ShowOverview({
     <article className="show-overview" style={accent} aria-labelledby={titleId}>
       <header className="show-hero">
         <div className="show-hero-main">
-          <div className="show-hero-poster"><ShowPoster src={show.poster_url} title={show.title} id={show.id} venue={show.venue} city={show.city} /></div>
+          <div className="show-hero-poster"><ShowPoster src={show.poster_url} title={show.title} id={show.id} venue={show.venue} city={showPlace(show)} /></div>
           <div className="show-hero-info">
             <div className="show-hero-eyebrow">
               {show.series && <Link href={seriesPath(show.series)} className="show-hero-series">{show.series.name}</Link>}
@@ -101,7 +102,7 @@ export function ShowOverview({
                 <span>
                   {show.venue_id
                     ? <Link href={venuePath({ id: show.venue_id, slug: show.venue_slug })} className="show-venue-link">{show.venue}</Link>
-                    : show.venue} · {show.city}
+                    : show.venue} · {showPlace(show)}
                 </span>
               </li>
               {crowd && <li><Users aria-hidden="true" /><span>{crowd}</span></li>}

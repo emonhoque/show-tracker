@@ -40,6 +40,7 @@ import { useOfflineMode } from '@/lib/offline/mode'
 import { rememberOnlineShow } from '@/lib/offline/write-through'
 import { useAdminStatus } from '@/lib/hooks/use-admin-status'
 import { showUpdates } from '@/lib/show-client'
+import { showPlace } from '@/lib/place-label'
 import { showPath } from '@/lib/show-share'
 
 type State = { phase: 'loading' } | { phase: 'ready'; data: ShowCompanion } | { phase: 'missing' } | { phase: 'error' }
@@ -216,13 +217,13 @@ export function ConcertDay({ showId, saved }: {
         {live && isAdmin && !readOnly && <Button type="button" variant="outline" size="sm" className="mt-3" onClick={() => setEditing('details')}><Pencil aria-hidden="true" />Edit</Button>}
       </>
     )
-    const whereBody = <GettingThere venue={data.venue} fallback={{ name: show.venue, city: show.city }} />
+    const whereBody = <GettingThere venue={data.venue} fallback={{ name: show.venue, city: showPlace(show) }} />
 
     content = (
       <>
         <AlsoOn />
         <CompanionHero
-          poster={show.poster_url} art={{ id: show.id, title: show.title, venue: show.venue, city: show.city }} title={show.title} venue={`${show.venue}${show.city ? ` · ${show.city}` : ''}`}
+          poster={show.poster_url} art={{ id: show.id, title: show.title, venue: show.venue, city: showPlace(show) }} title={show.title} venue={`${show.venue}${show.city ? ` · ${showPlace(show)}` : ''}`}
           when={[today, ...(doors ? [`Doors ${clockOf(doors.starts_at)}`] : []), `Show ${clockOf(show.date_time)}`]}
           compact={live}
           arrive={going && windowOpen && !live ? <ArrivalCall onCheckIn={arrival.checkIn} busy={arrival.busy} /> : undefined}

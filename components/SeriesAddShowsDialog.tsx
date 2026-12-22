@@ -6,6 +6,7 @@ import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, Dia
 import { CheckboxField } from '@/components/ui/form'
 import { SearchField } from '@/components/ui/search-field'
 import { Spinner } from '@/components/ui/spinner'
+import { showPlace, type VenuePlace } from '@/lib/place-label'
 import { formatUserTime } from '@/lib/time'
 
 interface Candidate {
@@ -14,6 +15,7 @@ interface Candidate {
   date_time: string
   venue: string
   city: string
+  venue_place?: VenuePlace | null
 }
 
 interface Props {
@@ -108,7 +110,7 @@ function Form({ open, onOpenChange, seriesId, seriesName, onAdded }: Props) {
                 <li key={show.id}>
                   <CheckboxField checked={selected.has(show.id)} onChange={() => toggle(show.id)}
                     label={show.title}
-                    description={`${formatUserTime(show.date_time, '')} · ${show.venue}, ${show.city}`} />
+                    description={`${formatUserTime(show.date_time, '')} · ${show.venue}, ${showPlace(show)}`} />
                 </li>
               ))}
             </ul>

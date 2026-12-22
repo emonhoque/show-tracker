@@ -1,6 +1,7 @@
 import { hasShowStarted } from '@/lib/attendance'
 import { displayPerformances, tagLabel } from '@/lib/lineup-display'
 import { showDay } from '@/lib/show-calendar'
+import { showPlace } from '@/lib/place-label'
 import { type SeriesRef, type SeriesType, type Show, type ShowArtist } from '@/lib/types'
 
 // Show series (Phase 5C, DEC-108, DEC-130). A series is a manually assigned container for display and navigation;
@@ -119,7 +120,6 @@ export function summarizeSeries(shows: readonly Show[], now: Date = new Date()):
   const upcomingShows = shows.filter((show) => !hasShowStarted(show.date_time, now))
   const times = shows.map((show) => Date.parse(show.date_time))
   const cities = new Set(shows.map((show) => show.city.trim().toLowerCase()))
-  const cityName = shows[0]?.city
   const going = upcomingShows.filter((show) => show.myStatus === 'going')
   const attended = shows.filter((show) => hasShowStarted(show.date_time, now) && show.myStatus === 'going')
   const unticketed = going.filter((show) => show.myTicket?.status !== 'secured')
@@ -128,7 +128,7 @@ export function summarizeSeries(shows: readonly Show[], now: Date = new Date()):
     upcoming: upcomingShows.length,
     past: shows.length - upcomingShows.length,
     span: shows.length ? formatDateSpan(new Date(Math.min(...times)).toISOString(), new Date(Math.max(...times)).toISOString(), now) : '',
-    places: cities.size > 1 ? `${cities.size} cities` : cityName ?? '',
+    places: cities.size > 1 ? `${cities.size} cities` : shows[0] ? showPlace(shows[0]) : '',
     goingUpcoming: going.length,
     attended: attended.length,
     ticketsSecured: going.length - unticketed.length,

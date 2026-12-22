@@ -14,6 +14,7 @@ import { PrivateValue } from '@/components/FinancialPrivacy'
 import { showPath } from '@/lib/show-share'
 import { formatDaysUntilShow, formatShowClock } from '@/lib/time'
 import { artistPath, memberPath } from '@/lib/entities'
+import { showPlace, type VenuePlace } from '@/lib/place-label'
 import { cn } from '@/lib/utils'
 
 interface ShowCostsCardProps {
@@ -24,6 +25,7 @@ interface ShowCostsCardProps {
     time_local: string
     venue: string
     city: string
+    venue_place?: VenuePlace | null
     poster_url?: string | null
     show_artists?: ShowCardArtist[]
     costs: ShowCost[]
@@ -150,7 +152,7 @@ export function ShowCostsCard({ show, isPast, onCostsChanged }: ShowCostsCardPro
           <div className="flex-1 min-w-0 flex items-center gap-3 max-[360px]:gap-2 py-2.5 px-3 max-[360px]:px-2">
             {!show.poster_url && (
               <div className="w-14 h-14 max-[360px]:w-11 max-[360px]:h-11 rounded-control overflow-hidden shrink-0" aria-hidden="true">
-                <GeneratedShowArt decorative id={show.id} title={show.title} venue={show.venue} city={show.city} />
+                <GeneratedShowArt decorative id={show.id} title={show.title} venue={show.venue} city={showPlace(show)} />
               </div>
             )}
 
@@ -167,7 +169,7 @@ export function ShowCostsCard({ show, isPast, onCostsChanged }: ShowCostsCardPro
                 {dateStr}{timeStr && ` · ${timeStr}`}
               </p>
               <p className="text-xs text-muted-foreground wrap-anywhere">
-                {show.venue}, {show.city}
+                {show.venue}, {showPlace(show)}
               </p>
             </div>
 

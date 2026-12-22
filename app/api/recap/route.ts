@@ -116,7 +116,7 @@ export async function GET(request: NextRequest) {
         const venues: RecapVenueRow[] = []
         for (const ids of chunks([...new Set(attendedShows.flatMap((show) => show.venue_id ? [show.venue_id] : []))])) {
           const rows = await readAll<RecapVenueRow>((from, to) => supabase.from('venues')
-            .select('id, name, city, image_url', { count: 'exact' }).in('id', ids).order('id').range(from, to), (row) => row.id)
+            .select('id, name, city, image_url, region, country', { count: 'exact' }).in('id', ids).order('id').range(from, to), (row) => row.id)
           if (rows.length !== ids.length) throw new Error('Incomplete venues')
           venues.push(...rows)
         }

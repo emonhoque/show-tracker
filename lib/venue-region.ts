@@ -41,8 +41,3 @@ export function suggestRegion(city: string): { region: string; country: string }
   if (CA_PROVINCES.has(code)) return { region: code, country: 'CA' }
   return null
 }
-
-/** The place as a short label, "MA, United States" or "United Kingdom"; empty when neither is set. */
-export function regionLabel(region: string | null | undefined, country: string | null | undefined): string {
-  return [region?.trim() || null, countryName(country) ?? country ?? null].filter(Boolean).join(', ')
-}

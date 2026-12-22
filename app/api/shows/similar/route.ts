@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { fromZonedTime } from 'date-fns-tz'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { VENUE_PLACE_EMBED } from '@/lib/place-label'
 import { SHOW_TIME_ZONE, isCalendarDay } from '@/lib/show-calendar'
 
 /**
@@ -28,7 +29,7 @@ export async function GET(request: NextRequest) {
 
     const { data, error } = await supabase
       .from('shows')
-      .select('id, slug, title, date_time, time_local, venue, city, venue_id, show_artists')
+      .select(`id, slug, title, date_time, time_local, venue, city, venue_id, show_artists, ${VENUE_PLACE_EMBED}`)
       .gte('date_time', start.toISOString())
       .lt('date_time', end.toISOString())
       .order('date_time', { ascending: true })

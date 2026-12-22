@@ -4,6 +4,7 @@
 // first names that the server already filtered by each member's own opt-out, with a count, never an account or a status.
 import { ATTENDEE_NAME_LIMIT, type AttendeeNames } from '@/lib/attendee-names'
 import { hasShowStarted } from '@/lib/attendance'
+import { showPlace } from '@/lib/place-label'
 import { formatShowClock } from '@/lib/time'
 import type { Show } from '@/lib/types'
 
@@ -33,7 +34,7 @@ export interface ArtworkInput {
 
 export type ArtworkSource = Pick<Show,
   'id' | 'title' | 'date_time' | 'time_local' | 'venue' | 'city' | 'poster_url' | 'show_artists'> &
-  Partial<Pick<Show, 'slug' | 'ticket_url' | 'notes'>>
+  Partial<Pick<Show, 'slug' | 'ticket_url' | 'notes' | 'venue_place'>>
 
 const tidy = (value: string | null | undefined) => (value ?? '').replace(/\s+/g, ' ').trim()
 
@@ -80,7 +81,7 @@ export function artworkInput(show: ArtworkSource, attendees?: AttendeeNames | nu
     date,
     time: date ? formatShowClock(show.date_time, show.time_local) : '',
     venue: tidy(show.venue),
-    city: tidy(show.city),
+    city: tidy(showPlace(show)),
     flyerUrl: show.poster_url || null,
     headliners: billed('Headliner'),
     support: billed('Support'),

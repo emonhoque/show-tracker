@@ -8,6 +8,7 @@ import Link from 'next/link'
 import { Check } from 'lucide-react'
 import { Spinner } from '@/components/ui/spinner'
 import { hasShowStarted } from '@/lib/attendance'
+import { showPlace } from '@/lib/place-label'
 import { showPath } from '@/lib/show-share'
 import { formatShowClock } from '@/lib/time'
 import type { Show } from '@/lib/types'
@@ -72,7 +73,7 @@ export function ShowCalendarWeek({ days, byDay, loading, today }: Props) {
                           <Link href={showPath(show)} prefetch={false}>{show.title}</Link>
                           {isPast && <span className="show-past-label">Past</span>}
                         </p>
-                        <p className="cal-row-venue">{show.venue} · {show.city}</p>
+                        <p className="cal-row-venue">{show.venue} · {showPlace(show)}</p>
                         {(going || maybe) && (
                           <p className="cal-week-rsvp">
                             <span className="cal-rsvp" data-status={going ? 'going' : 'maybe'} aria-hidden="true">{going ? <Check /> : '?'}</span>

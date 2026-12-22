@@ -7,6 +7,7 @@ import { memberAttendanceStats, type AttendedShowRow } from '@/lib/entity-stats'
 import { trustedAvatarUrl } from '@/lib/avatar-url'
 import { idChunks as chunks, readAll, readLineups, lineupsByShow, readOverrides, logStatisticsError, readProjectedBadges } from '@/lib/statistics-read'
 import { entriesSeen } from '@/lib/artist-attendance'
+import { VENUE_PLACE_EMBED, showPlace, type VenuePlace } from '@/lib/place-label'
 import { showYear } from '@/lib/show-calendar'
 
 // The community member profile (Phase 6A, DEC-137), read through the viewer's own session. Every read names its
@@ -20,8 +21,8 @@ import { showYear } from '@/lib/show-calendar'
 
 export const MEMBER_PROFILE_COLUMNS = 'id, display_name, avatar_url, username, bio, pronouns'
 // The group's type only (a Festival group makes a show a festival day); nothing else of the group is read here.
-const SHOW_COLUMNS = 'id, slug, title, date_time, time_local, venue, city, venue_id, poster_url, series:show_series(type)'
-type ShowRow = Omit<MemberProfileShow, 'year'> & { series?: { type: string | null } | Array<{ type: string | null }> | null }
+const SHOW_COLUMNS = `id, slug, title, date_time, time_local, venue, city, venue_id, poster_url, series:show_series(type), ${VENUE_PLACE_EMBED}`
+type ShowRow = Omit<MemberProfileShow, 'year'> & { venue_place?: VenuePlace | null; series?: { type: string | null } | Array<{ type: string | null }> | null }
 
 export interface MemberProfileShow {
   id: string
@@ -29,6 +30,7 @@ export interface MemberProfileShow {
   title: string
   date_time: string
   venue: string
+  /** The place as it is written everywhere (lib/place-label.ts). */
   city: string
   venue_id: string | null
   /** The show's own poster (show-level, visible to every member on Shows); the row thumbnail (FC-048, QA-004). */
@@ -95,12 +97,12 @@ export async function readMemberProfile(supabase: SupabaseClient, memberId: stri
       const shows: ShowRow[] = []
       for (const ids of chunks([...statusByShow.keys()])) {
         const data = await readAll<ShowRow>((from, to) => supabase.from('shows')
-          .select(SHOW_COLUMNS, { count: 'exact' }).in('id', ids).order('id').range(from, to), (row) => row.id)
+          .select(SHOW_COLUMNS, { count: 'exact' }).in('id', ids).order('id').range(from, to) as unknown as PromiseLike<{ data: ShowRow[] | null; error: { message: string } | null; count: number | null }>, (row) => row.id)
         if (data.length !== ids.length) throw new Error('Incomplete member history')
         shows.push(...data)
       }
       const withYear = (show: ShowRow): MemberProfileShow => ({
-        id: show.id, slug: show.slug ?? null, title: show.title, date_time: show.date_time, venue: show.venue, city: show.city,
+        id: show.id, slug: show.slug ?? null, title: show.title, date_time: show.date_time, venue: show.venue, city: showPlace(show),
         venue_id: show.venue_id ?? null, poster_url: show.poster_url ?? null, year: showYear(show.date_time),
       })
       // Upcoming plans: Going and Maybe, independent of any selected year; Not Going is never shown.

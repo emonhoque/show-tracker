@@ -206,13 +206,13 @@ export async function readCompanionNav(supabase: SupabaseClient, viewerId: strin
 
 // ---- Concert Day Mode ----------------------------------------------------------------------------------------------------
 
-type Venue = { name: string; address: string | null; city: string | null }
+type Venue = { name: string; address: string | null; city: string | null; region?: string | null; country?: string | null }
 
 async function readVenues(supabase: SupabaseClient, ids: readonly string[]): Promise<Map<string, Venue>> {
   const venues = new Map<string, Venue>()
   for (const chunk of idChunks([...new Set(ids)])) {
-    const { data } = await supabase.from('venues').select('id, name, address, city').in('id', chunk)
-    for (const row of (data ?? []) as Array<Venue & { id: string }>) venues.set(row.id, { name: row.name, address: row.address, city: row.city })
+    const { data } = await supabase.from('venues').select('id, name, address, city, region, country').in('id', chunk)
+    for (const row of (data ?? []) as Array<Venue & { id: string }>) venues.set(row.id, { name: row.name, address: row.address, city: row.city, region: row.region, country: row.country })
   }
   return venues
 }

@@ -38,6 +38,7 @@ export function pickShow(show: ShowWithMemberData): ShowWithMemberData {
     venue: show.venue,
     venue_id: show.venue_id ?? null,
     venue_slug: show.venue_slug ?? null,
+    ...(show.venue_place ? { venue_place: { region: show.venue_place.region, country: show.venue_place.country } } : {}),
     series_id: show.series_id ?? null,
     series: show.series
       ? { id: show.series.id, slug: show.series.slug ?? null, name: show.series.name, type: show.series.type, artwork_url: show.series.artwork_url ?? null }
@@ -77,7 +78,7 @@ export function pickShowCompanion(entry: ShowCompanion): ShowCompanion {
     details: entry.details,
     // An administrator switch; the offline page never uses it.
     autoTab: true,
-    venue: entry.venue ? { name: entry.venue.name, address: entry.venue.address, city: entry.venue.city } : null,
+    venue: entry.venue ? { name: entry.venue.name, address: entry.venue.address, city: entry.venue.city, region: entry.venue.region ?? null, country: entry.venue.country ?? null } : null,
     checklist: entry.checklist.map(({ id, builtin, label, done, created_at }) => ({ id, builtin, label, done, created_at })),
     window: entry.window,
     festival: entry.festival,
@@ -88,7 +89,7 @@ export function pickShowCompanion(entry: ShowCompanion): ShowCompanion {
 function pickDay(day: FestivalDay): FestivalDay {
   return {
     show: pickShow(day.show),
-    venue: day.venue ? { name: day.venue.name, address: day.venue.address, city: day.venue.city } : null,
+    venue: day.venue ? { name: day.venue.name, address: day.venue.address, city: day.venue.city, region: day.venue.region ?? null, country: day.venue.country ?? null } : null,
     schedule: day.schedule,
     details: day.details,
     autoTab: true,

@@ -33,6 +33,7 @@ import { hasShowStarted, isAttended } from '@/lib/attendance'
 import { showDay, showMonth, showWeekday, showYear } from '@/lib/show-calendar'
 import { venueAttendanceKey, isTrustedArtworkUrl, type LineupPosition } from '@/lib/entities'
 import { artistsAtShow, attendeeKey, entriesSeen, type Overrides } from '@/lib/artist-attendance'
+import { placeLabel } from '@/lib/place-label'
 import { attendanceCounts, type SetFigures } from '@/lib/performances'
 import { compareArtistAttendance, compareVenueAttendance } from '@/lib/attendance-order'
 import { DEFINITIONS, TRACKS } from '@/lib/achievements/catalogue'
@@ -71,7 +72,7 @@ export interface RecapLineupRow {
   b2b_group?: number | null
 }
 export interface RecapArtistRow { id: string; artist_name: string; disambiguation: string | null; image_url: string | null }
-export interface RecapVenueRow { id: string; name: string; city: string; image_url: string | null }
+export interface RecapVenueRow { id: string; name: string; city: string; image_url: string | null; region?: string | null; country?: string | null }
 export interface RecapMemberRow { display_name: string; username?: string | null; avatar_url?: string | null }
 
 export interface RecapInput {
@@ -368,6 +369,7 @@ export function showArtistsOf(show: RecapShowRow, lineupByShow: ReadonlyMap<stri
   })
 }
 
+/** `city` is for display only (lib/place-label.ts); the key is what is counted. */
 export interface ShowVenue { key: string; name: string; city: string | null; venueId: string | null }
 
 /** The venue a show counts toward, or null for a placeholder or empty venue without an identity. */
@@ -377,7 +379,7 @@ export function showVenueOf(show: RecapShowRow, venues: ReadonlyMap<string, Reca
   const venueId = key.startsWith('venue:') ? show.venue_id : null
   if (venueId) {
     const identity = venues.get(venueId)
-    return { key, name: identity?.name ?? show.venue?.trim() ?? '', city: identity?.city ?? show.city, venueId }
+    return { key, name: identity?.name ?? show.venue?.trim() ?? '', city: identity ? placeLabel(identity) : show.city, venueId }
   }
   const name = show.venue?.trim() ?? ''
   const city = show.city?.trim() || null

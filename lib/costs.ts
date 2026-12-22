@@ -109,6 +109,8 @@ export interface ShowWithCosts {
   time_local: string
   venue: string
   city: string
+  /** The venue record's region and country, for writing the place (lib/place-label.ts). */
+  venue_place?: { region: string | null; country: string | null } | null
   poster_url?: string | null
   show_artists?: ShowCardArtist[]
   costs: ShowCost[]

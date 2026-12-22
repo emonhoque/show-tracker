@@ -191,7 +191,7 @@ function GroupRow({ group, checked, onToggle, onEdit, onRemove }: {
       meta={(
         <>
           <span className="group-row-meta">{group.type ? GROUP_TYPE_LABELS[group.type] : 'No type'} · {showCountText(group.show_count)} · {dateText(group)}</span>
-          <span className="group-row-meta">{group.cities.length > 0 ? group.cities.join(', ') : 'No cities'}</span>
+          <span className="group-row-meta">{group.places.length > 0 ? group.places.join(' · ') : 'No cities'}</span>
           <span className="group-row-flags">
             {group.show_count === 1 && <Badge variant="warning">Single show</Badge>}
             {group.show_count === 0 && <Badge variant="warning">Empty</Badge>}

@@ -28,6 +28,7 @@ import { SegmentedControl } from '@/components/ui/segmented-control'
 import {
   groupShowsByDay, isCalendarDay, monthGrid, monthsOfDays, shiftDay, shiftMonth, showDay, showMonthOf, weekAnchor, weekDays,
 } from '@/lib/show-calendar'
+import { showPlace } from '@/lib/place-label'
 import { showPath } from '@/lib/show-share'
 import { formatDaysUntilShow, formatShowClock } from '@/lib/time'
 import type { Show } from '@/lib/types'
@@ -364,7 +365,7 @@ export function ShowCalendar({ month, day, onMonthChange, onDayChange, span = 'm
                           <Link href={showPath(show)} prefetch={false}>{show.title}</Link>
                           {isPast && <span className="show-past-label">Past</span>}
                         </p>
-                        <p className="cal-row-venue">{show.venue} · {show.city}</p>
+                        <p className="cal-row-venue">{show.venue} · {showPlace(show)}</p>
                         {(going || maybe) && (
                           <p className="cal-agenda-rsvp" data-status={going ? 'going' : 'maybe'}>
                             {going ? <Check aria-hidden="true" /> : <span aria-hidden="true">?</span>}
@@ -380,7 +381,7 @@ export function ShowCalendar({ month, day, onMonthChange, onDayChange, span = 'm
                       <span className="cal-thumb" aria-hidden="true">
                         {show.poster_url
                           ? <Image src={show.poster_url} alt="" fill sizes="48px" className="object-cover" />
-                          : <GeneratedShowArt decorative id={show.id} title={show.title} venue={show.venue} city={show.city} />}
+                          : <GeneratedShowArt decorative id={show.id} title={show.title} venue={show.venue} city={showPlace(show)} />}
                       </span>
                     </li>
                   )

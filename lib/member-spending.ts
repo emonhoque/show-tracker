@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { showYear, showYearBounds } from '@/lib/show-calendar'
+import { VENUE_PLACE_EMBED, type VenuePlace } from '@/lib/place-label'
 import { idChunks, readAll, logStatisticsError } from '@/lib/statistics-read'
 import type { FestivalCost, ShowCost } from '@/lib/costs'
 import { festivalsInPeriod, groupFestivalCosts, type FestivalGroup } from '@/lib/festival-costs'
@@ -28,6 +29,7 @@ export interface MemberShowRow {
   time_local: string
   venue: string
   city: string
+  venue_place: VenuePlace | null
   poster_url: string | null
   show_artists: Array<{ artist: string; position: string; image_url?: string }> | null
 }
@@ -63,9 +65,9 @@ export async function fetchMemberYear(db: SupabaseClient, userId: string, year: 
     const rows: MemberShowRow[] = []
     for (const ids of idChunks(showIds)) {
       rows.push(...await readAll<MemberShowRow>((from, to) => {
-        const query = db.from('shows').select('id, title, date_time, time_local, venue, city, poster_url, show_artists', { count: 'exact' }).in('id', ids)
+        const query = db.from('shows').select(`id, title, date_time, time_local, venue, city, poster_url, show_artists, ${VENUE_PLACE_EMBED}`, { count: 'exact' }).in('id', ids)
         const within = bounds ? query.gte('date_time', bounds.start.toISOString()).lt('date_time', bounds.end.toISOString()) : query
-        return within.order('date_time').order('id').range(from, to)
+        return within.order('date_time').order('id').range(from, to) as unknown as PromiseLike<{ data: MemberShowRow[] | null; error: { message: string } | null; count: number | null }>
       }, (row) => row.id))
     }
     rows.sort((a, b) => Date.parse(a.date_time) - Date.parse(b.date_time) || a.id.localeCompare(b.id))
