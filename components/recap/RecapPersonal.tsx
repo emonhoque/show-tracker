@@ -243,7 +243,7 @@ export function SpendingPanel({ year, load, onRetry }: { year: RecapPeriod; load
       ) : (
         <dl className="recap-spend-groups">
           <div className="recap-spend-group">
-            <Money icon={ShoppingBag} label="Merch collected" size="text" value={merchNote(merch!)} />
+            <Money icon={ShoppingBag} label="Merch collected" size="text" value={merchNote(merch!)} concealed={false} />
           </div>
         </dl>
       )}
@@ -251,17 +251,19 @@ export function SpendingPanel({ year, load, onRetry }: { year: RecapPeriod; load
   )
 }
 
-function Money({ icon: Icon, label, value, note, size = 'md' }: {
+/** `concealed` is false only for a count of things (merchandise units), which is not an amount of money and stays visible while amounts are hidden (WS-Q, Q-06). */
+function Money({ icon: Icon, label, value, note, size = 'md', concealed = true }: {
   icon: LucideIcon
   label: string
   value: ReactNode
   note?: ReactNode
   size?: 'lg' | 'md' | 'text'
+  concealed?: boolean
 }) {
   return (
     <div className="recap-money">
       <dt className="recap-money-label"><Icon aria-hidden="true" />{label}</dt>
-      <dd className="recap-money-value"><PrivateValue size={size}>{value}</PrivateValue></dd>
+      <dd className="recap-money-value">{concealed ? <PrivateValue size={size}>{value}</PrivateValue> : value}</dd>
       {note && <dd className="recap-money-note">{note}</dd>}
     </div>
   )
@@ -292,8 +294,8 @@ function SpendingFacts({ summary, year }: { summary: CostsSummary; year: RecapPe
               note="Passes, lodging and travel for a whole festival. Counted once, in the total above, and never added to a day." />
           )}
           {merch
-            ? <Money icon={ShoppingBag} label="Merch at shows" value={dollars(merch.total)} note={summary.merch ? <PrivateValue size="sm">{merchNote(summary.merch)}</PrivateValue> : undefined} />
-            : summary.merch && <Money icon={ShoppingBag} label="Merch collected" size="text" value={merchNote(summary.merch)} />}
+            ? <Money icon={ShoppingBag} label="Merch at shows" value={dollars(merch.total)} note={summary.merch ? merchNote(summary.merch) : undefined} />
+            : summary.merch && <Money icon={ShoppingBag} label="Merch collected" size="text" value={merchNote(summary.merch)} concealed={false} />}
           {summary.most_expensive_show && (
             <Money icon={Flame} label="Priciest show" size="text"
               value={`${summary.most_expensive_show.title} · ${dollars(summary.most_expensive_show.total)}`} />

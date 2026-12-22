@@ -44,3 +44,13 @@ test('merchandise stays out of the story, the artwork, the copied summary and th
   assert.match(server, /\.from\('merch_items'\)[\s\S]*\.eq\('user_id', userId\)/, 'read on the member\'s session and filtered to them')
   assert.doesNotMatch(server, /service[_-]?role|createServiceClient|createAdminClient|SECRET_KEY/i, 'no elevated client')
 })
+
+test('Q-06: the merchandise count stays visible while amounts are hidden, and no amount of money is ever left unconcealed', () => {
+  const panel = readFileSync(new URL('../../components/recap/RecapPersonal.tsx', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+  // Every Money row whose value is a merchandise count is not concealed; every other row keeps the default (concealed).
+  const rows = panel.match(/<Money [^\n]*\/>/g) ?? []
+  const unconcealed = rows.filter((line) => /concealed=\{false\}/.test(line))
+  assert.ok(unconcealed.length >= 2 && unconcealed.every((line) => /merchNote\(/.test(line) && !/dollars\(/.test(line)), 'only merchNote counts are shown while hidden')
+  assert.ok(rows.filter((line) => /dollars\(/.test(line)).every((line) => !/concealed=\{false\}/.test(line)), 'every amount stays concealed')
+  assert.match(panel, /note=\{summary\.merch \? merchNote\(summary\.merch\) : undefined\}/, 'the units beside the merchandise amount are a count')
+})
