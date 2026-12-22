@@ -169,14 +169,16 @@ const EVENING_BEGINS_HOUR = 17
  * date and time stay on the card beside it. An after-midnight start counts as the night before it, so a 1 AM Saturday show is
  * "Tonight" on Friday and "Tomorrow" on Thursday, and one that starts within the next hours of the same early morning still
  * reads "Tonight" rather than a day that has already gone. A show that has started says how long ago it was.
+ * With the venue's own zone (FT-0321), the days and the evening are the venue's; without one, the show zone, as always.
  */
-export function formatDaysUntilShow(showDateTime: string | Date, now: Date = new Date()): string {
+export function formatDaysUntilShow(showDateTime: string | Date, now: Date = new Date(), venueZone?: string | null): string {
   try {
+    const zone = isCalendarTimeZone(venueZone) ? venueZone : BOSTON_TZ
     const start = new Date(showDateTime)
-    const show = toZonedTime(start, BOSTON_TZ)
+    const show = toZonedTime(start, zone)
     const night = show.getHours() < NIGHT_ENDS_HOUR
     const evening = night || show.getHours() >= EVENING_BEGINS_HOUR
-    const today = toZonedTime(now, BOSTON_TZ)
+    const today = toZonedTime(now, zone)
     const showDay = new Date(show.getFullYear(), show.getMonth(), show.getDate() - (night ? 1 : 0))
     const nowDay = new Date(today.getFullYear(), today.getMonth(), today.getDate())
     const days = Math.round((showDay.getTime() - nowDay.getTime()) / 86_400_000)

@@ -11,20 +11,24 @@ export function SectionHeader({
   linkLabel,
   secondaryHref,
   secondaryLabel,
+  note,
   children,
 }: {
   id: string
   title: string
   href?: string
   linkLabel?: string
-  /** A second text link beside the first (Coming up: Calendar). */
+  /** A second text link beside the first (Also coming up: Calendar). */
   secondaryHref?: string
   secondaryLabel?: string
+  /** Beside the title: a small information button. */
+  note?: ReactNode
   children?: ReactNode
 }) {
   return (
     <div className="home-section-header">
       <h2 id={id} className="home-section-title">{title}</h2>
+      {note}
       {children}
       {href && linkLabel && (
         <Button asChild variant="ghost" className="home-section-link">

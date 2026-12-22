@@ -7,8 +7,8 @@ import { GeneratedShowArt } from '@/components/artwork/GeneratedShowArt'
 
 interface HomeArtworkProps {
   src: string | null
-  /** `featured` fills the lead card; `row` is the thumbnail in Coming up. Sizes live in home.css. */
-  size: 'featured' | 'row'
+  /** `lead` is the lead show's poster; `row` stands beside a plan or a community show. Sizes live in home.css. */
+  size: 'lead' | 'row'
   /** The show's id, title, venue and city: its generated artwork (FT-0211) replaces the placeholder when there is no poster. */
   art?: { id?: string | null; title: string; venue?: string | null; city?: string | null }
 }
@@ -40,8 +40,9 @@ function ArtworkFrame({ src, size, art }: HomeArtworkProps) {
           src={src}
           alt=""
           fill
-          sizes={size === 'featured' ? '(min-width: 760px) 200px, 96px' : '48px'}
+          sizes={size === 'lead' ? '(min-width: 1240px) 300px, (min-width: 760px) 240px, 122px' : '(min-width: 1024px) 160px, 92px'}
           className="object-contain"
+          loading={size === 'lead' ? 'eager' : undefined}
           onLoad={(event) => {
             const { naturalWidth, naturalHeight } = event.currentTarget
             if (naturalWidth && naturalHeight) setRatio(naturalWidth / naturalHeight)

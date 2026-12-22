@@ -1,145 +1,38 @@
-/* Home dashboard, Concept B (Editorial), compact. Flat surfaces, semantic tokens
-   only, the shared 14px card radius and the shared 1280px content width. Mobile
-   first; the desktop arrangement starts at the 1024px navigation breakpoint.
-
-   The markup is in desktop reading order so keyboard focus matches what a desktop
-   viewer sees. Under 1024px the cells are reordered with `order` (no positive
-   tabindex): featured, Coming up, activity, New music, Recent badges.
-   `reading-flow: grid-order` on `.home-grid` makes focus follow that order where supported.
-
-   `.home-page` is a plain block so the mobile header (E2) can be sticky: a sticky
-   element cannot move inside a grid track, so the header is a sibling of the grid
-   (`.home-grid`), not a cell of it. */
+/* Home (V2.2, the approved "Recommended" layout): the next show leads, the plans after it stand beside it, then the member's year and new
+   music. Flat surfaces, theme roles only. The markup is in the order it is seen at every width, so nothing is reordered. The one card is
+   the lead show, tinted softly by its poster through the same --show variables as the show's own page and Concert Day.
+   Phones first; tablets from 760px; the two columns from the 1024px navigation breakpoint. */
 
 .home-page {
-  max-width: var(--app-content-width);
-  margin-inline: auto;
-  padding: 12px 16px 28px;
-}
-
-.home-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 24px;
-  padding-top: 0;
-  /* Progressive enhancement (B-18): where supported (Chromium 137+), keyboard focus follows the
-     `order`-adjusted visual order below 1024px. Browsers without it ignore the line and keep DOM
-     order, which is the desktop reading order and still reaches every control. From 1024px every
-     cell has order 0, so this changes nothing on desktop. */
-  reading-flow: grid-order;
+  max-width: var(--app-content-width);
+  margin-inline: auto;
+  padding: 16px 16px 28px;
 }
+@media (min-width: 1024px) { .home-page { gap: 32px; padding-block: 24px 40px; } }
 
-.home-grid > * { min-width: 0; }
+/* ---- Shared ---- */
 
-/* ---- Mobile shortcuts: below 1024px only ---- */
-
-.home-intro { order: 0; display: grid; gap: 12px; }
-
-.home-shortcuts {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.home-shortcut {
-  min-width: 0;
-  padding-inline: 4px;
-  gap: 4px;
-}
-
-.home-shortcut svg { color: var(--primary); }
-.home-shortcut span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-
-@media (min-width: 360px) {
-  .home-shortcut { padding-inline: 10px; gap: 8px; }
-}
-
-.home-greeting {
-  display: grid;
-  gap: 0;
-  font-size: 1.75rem;
-  font-weight: var(--font-weight-headline);
-  letter-spacing: var(--tracking-headline);
-  line-height: 1.2;
-  overflow-wrap: anywhere;
-}
-
-.home-greeting-lead { color: var(--muted-foreground); font-size: 0.9375rem; font-weight: 600; letter-spacing: 0; line-height: 1.3; }
-.home-greeting-name { font-size: 1.875rem; line-height: 1.1; }
-
-.home-area-featured { order: 1; }
-.home-area-coming { order: 2; }
-.home-area-stats { order: 3; }
-.home-area-music { order: 4; }
-.home-area-badges { order: 5; }
-
-@media (min-width: 1024px) {
-  .home-shortcuts { display: none; }
-
-  .home-page { padding: 24px 16px 40px; }
-  .home-grid {
-    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-    grid-template-areas:
-      "greeting greeting"
-      "featured featured"
-      "stats    stats"
-      "coming   badges"
-      "music    music";
-    gap: 24px 28px;
-    padding-top: 0;
-  }
-  .home-grid > * { order: 0; }
-  .home-intro { grid-area: greeting; }
-  .home-greeting-name { font-size: 2.25rem; }
-  .home-area-featured { grid-area: featured; }
-  .home-area-stats { grid-area: stats; }
-  .home-area-coming { grid-area: coming; }
-  .home-area-badges { grid-area: badges; }
-  .home-area-music { grid-area: music; }
-}
-
-/* ---- Section headers ---- */
-
-.home-section-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 2px 12px;
-  margin-bottom: 8px;
-}
-
-.home-section-title {
-  margin-inline-end: auto;
-  font-size: 1.0625rem;
-  font-weight: var(--font-weight-headline);
-  letter-spacing: var(--tracking-headline);
-  line-height: var(--leading-headline);
-}
-
-.home-section-link { margin-inline-end: -8px; color: var(--muted-foreground); }
+.home-section-header { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; min-height: 44px; }
+.home-section-title { margin-inline-end: auto; font-size: 1.1875rem; font-weight: var(--font-weight-headline); letter-spacing: var(--tracking-headline); line-height: var(--leading-headline); }
+.home-section-title:has(+ .info-popover) { margin-inline-end: -10px; }
+.home-section-header > .info-popover { margin-inline-end: auto; }
+.home-section-link { padding-inline: 4px; color: var(--muted-foreground); }
+.home-section-link:last-child { margin-inline-end: -4px; }
 .home-section-link:hover { color: var(--foreground); }
-/* Two links in one header (Coming up: All shows, Calendar): only the last one hangs into the margin. */
-.home-section-link:has(+ .home-section-link) { margin-inline-end: 0; }
+@media (max-width: 359.98px) { .home-section-header { column-gap: 6px; } .home-section-link svg { display: none; } }
+.home-more-link { display: inline-flex; align-items: center; justify-self: start; gap: 6px; min-height: 44px; color: var(--muted-foreground); font-size: 0.875rem; font-weight: 600; }
+.home-more-link:hover { color: var(--foreground); }
+.home-more-link svg { width: 1rem; height: 1rem; }
+.home-quiet { color: var(--muted-foreground); font-size: 0.875rem; }
+.home-nowrap { white-space: nowrap; }
+.home-timing { font-size: clamp(1.75rem, 8.2vw, 2.125rem); font-weight: 850; letter-spacing: -0.03em; line-height: 1; overflow-wrap: anywhere; }
 
-.home-quiet {
-  color: var(--muted-foreground);
-  font-size: 0.875rem;
-}
-
-.home-list {
-  display: grid;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-/* ---- Event artwork ---- */
-
+/* A poster keeps its own proportions inside the space it is given: nothing is cropped or stretched. */
 .home-art {
   --art-ratio: 0.75;
-  --art-max-w: 96px;
-  --art-max-h: 128px;
   position: relative;
   display: grid;
   place-items: center;
@@ -148,488 +41,267 @@
   max-width: 100%;
   aspect-ratio: var(--art-ratio);
   overflow: hidden;
-  border-radius: var(--radius-control);
+  border-radius: 6px;
   background: var(--muted);
 }
+.home-art-icon { width: 1.5rem; height: 1.5rem; color: var(--muted-foreground); }
 
-.home-art-icon {
-  width: 1.5rem;
-  height: 1.5rem;
-  color: var(--muted-foreground);
-}
+.home-going { display: flex; align-items: center; gap: 10px; min-width: 0; font-size: 0.875rem; line-height: 1.35; }
+.home-faces { display: flex; flex: none; }
+.home-faces > * { box-shadow: 0 0 0 2px var(--home-lead-surface, var(--background)); }
+.home-faces > * + * { margin-inline-start: -3px; }
+.home-faces [data-slot='avatar'] { font-size: 0.6875rem; }
 
-.home-art[data-size="row"] {
-  --art-max-w: 48px;
-  --art-max-h: 64px;
-  border-radius: var(--radius-chip);
-}
+/* ---- The top: the lead show and the plans beside it ---- */
 
-.home-art[data-size="row"] .home-art-icon { width: 1.125rem; height: 1.125rem; }
+.home-top { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
 
-/* ---- Featured next show ----
-   Mobile: artwork beside the details, countdown and actions below.
-   From 760px: artwork | details and actions | countdown. The actions sit directly under the
-   details (one 12px gap); any spare height falls below them, not between. */
-
-.home-featured {
+.home-lead {
+  --show-fill: var(--primary-fill);
+  --home-lead-surface: color-mix(in srgb, var(--show-fill) 15%, var(--card));
+  --home-lead-line: color-mix(in srgb, var(--show-fill) 40%, var(--border));
+  --home-lead-quiet: color-mix(in srgb, var(--muted-foreground) 75%, var(--foreground));
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
-  grid-template-areas:
-    "art     main"
-    "count   count"
-    "actions actions";
-  gap: 12px 14px;
-  padding: 14px;
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-card);
-}
-
-/* A tentative plan reads differently at a glance: dashed edge, plus the Maybe label and note. */
-.home-featured[data-status="maybe"] { border-style: dashed; }
-
-.home-featured > .home-art { grid-area: art; align-self: start; }
-.home-featured-main { grid-area: main; display: grid; gap: 6px; align-content: start; min-width: 0; }
-
-.home-eyebrow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 8px;
-  color: var(--muted-foreground);
-  font-size: 0.75rem;
-  font-weight: var(--font-weight-label);
-  letter-spacing: var(--tracking-label);
-  text-transform: uppercase;
-}
-
-.home-featured-title {
-  font-size: 1.25rem;
-  font-weight: var(--font-weight-headline);
-  letter-spacing: var(--tracking-headline);
-  line-height: 1.2;
-  overflow-wrap: anywhere;
-}
-
-.home-featured-meta { display: grid; gap: 2px; }
-
-.home-featured-meta p {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  font-size: 0.9375rem;
-  font-weight: 600;
-  letter-spacing: var(--tracking-date);
-  overflow-wrap: anywhere;
-}
-
-.home-featured-meta p:last-child { color: var(--muted-foreground); }
-
-.home-featured-meta svg {
-  flex: none;
-  width: 1rem;
-  height: 1rem;
-  margin-top: 0.2em;
-  color: var(--muted-foreground);
-}
-
-.home-countdown {
-  grid-area: count;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 10px;
-  padding-top: 10px;
-  border-top: 1px solid var(--border);
-}
-
-.home-countdown-figure {
-  /* Mobile: slightly smaller than Draft 2 (2rem), in the theme's semantic accent. */
-  color: var(--primary);
-  font-size: 1.75rem;
-  font-weight: var(--font-weight-headline);
-  letter-spacing: -0.02em;
-  line-height: 1.1;
-  font-variant-numeric: tabular-nums;
-}
-
-.home-countdown-unit {
-  color: var(--muted-foreground);
-  font-size: 0.9375rem;
-  font-weight: 600;
-}
-
-.home-countdown-note {
-  margin-inline-start: auto;
-  color: var(--muted-foreground);
-  font-size: 0.8125rem;
-}
-
-.home-featured-actions {
-  grid-area: actions;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.home-featured-actions > * { flex: 1 1 8rem; }
-
-@media (min-width: 760px) {
-  .home-featured {
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    grid-template-areas:
-      "art main    count"
-      "art actions count"
-      "art .       count";
-    grid-template-rows: auto auto 1fr;
-    align-items: start;
-    gap: 12px 24px;
-    padding: 20px;
-  }
-  .home-featured > .home-art { grid-row: 1 / -1; --art-max-w: 200px; --art-max-h: 220px; }
-  .home-art-icon { width: 2rem; height: 2rem; }
-  .home-featured-title { font-size: 1.5rem; }
-  .home-featured-main { gap: 8px; }
-  .home-featured-meta p { font-size: 1rem; }
-  .home-featured-actions > * { flex: 0 0 auto; }
-  .home-countdown {
-    grid-row: 1 / -1;
-    flex-direction: column;
-    align-items: flex-start;
-    align-self: stretch;
-    justify-content: center;
-    gap: 2px;
-    min-width: 8.5rem;
-    padding: 0 0 0 24px;
-    border-top: 0;
-    border-inline-start: 1px solid var(--border);
-  }
-  .home-countdown-figure { color: var(--foreground); font-size: 2.375rem; }
-  .home-countdown-note { margin: 4px 0 0; }
-}
-
-@media (min-width: 1024px) {
-  .home-featured { padding: 24px; gap: 12px 28px; }
-  .home-featured-title { font-size: 1.625rem; }
-}
-
-/* ---- Coming up and Recent badges rows ---- */
-
-.home-row,
-.home-badge-row {
-  display: grid;
-  align-items: center;
-  gap: 4px 12px;
+  align-content: start;
+  gap: 14px 16px;
   min-width: 0;
-  padding: 8px 10px;
-  background: var(--card);
-  border: 1px solid var(--border);
+  padding: 16px;
+  border: 1px solid color-mix(in srgb, var(--show-fill) 26%, var(--border));
   border-radius: var(--radius-card);
-  color: inherit;
+  background: var(--home-lead-surface);
+  transition: background-color var(--motion-standard, 200ms), border-color var(--motion-standard, 200ms);
 }
+.home-lead[data-status='maybe'] { border-style: dashed; }
+.home-lead-poster .home-art { --art-max-w: clamp(96px, 31vw, 122px); --art-max-h: 170px; }
+.home-lead-main { min-width: 0; }
+.home-lead-title { margin-top: 8px; font-size: 1.3125rem; font-weight: var(--font-weight-headline); letter-spacing: var(--tracking-headline); line-height: 1.15; overflow-wrap: anywhere; }
+.home-lead-date { margin-top: 5px; font-size: 0.9375rem; font-weight: 650; line-height: 1.35; text-wrap: balance; }
+.home-lead-place, .home-lead-acts { margin-top: 3px; color: var(--home-lead-quiet); font-size: 0.875rem; line-height: 1.4; overflow-wrap: anywhere; }
+@media (max-width: 479.98px) { .home-lead-date .home-sep { display: none; } .home-lead-date .home-nowrap { display: block; } }
+.home-times { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 18px; padding-block: 10px; border-block: 1px solid var(--home-lead-line); font-size: 0.875rem; }
+.home-times b { font-variant-numeric: tabular-nums; }
+.home-lead-foot { grid-column: 1 / -1; display: grid; gap: 11px; min-width: 0; }
+.home-answer { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: 0.875rem; }
+.home-ticket { display: inline-flex; align-items: center; gap: 7px; font-weight: 600; }
+.home-ticket svg { width: 1rem; height: 1rem; color: var(--muted-foreground); }
+.home-ticket[data-secured] svg { color: var(--color-success); }
+.home-lead-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.home-lead-actions:empty { display: none; }
+.home-lead-actions > * { flex: 1 1 auto; min-height: 44px; }
+.home-lead-actions > :not(:first-child), .home-lead .home-rsvp + .home-lead-actions > * { background: color-mix(in srgb, var(--background) 60%, transparent); }
+.home-lead .home-lead-actions > :hover { background-image: linear-gradient(color-mix(in srgb, var(--foreground) 6%, transparent) 0 0); }
 
-.home-row {
-  grid-template-columns: 48px minmax(0, 1fr);
-  grid-template-areas:
-    "art status"
-    "art body";
-  min-height: 80px;
-  text-decoration: none;
-}
+/* ---- Also coming up ---- */
 
-.home-row[data-status="maybe"] { border-style: dashed; }
-.home-row .home-art { grid-area: art; justify-self: center; }
-.home-row-status { grid-area: status; align-self: end; }
-.home-row > .home-row-body { grid-area: body; align-self: start; }
+.home-side { min-width: 0; }
+.home-plan { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 8px; }
+.home-plan + .home-plan { border-top: 1px solid var(--border); }
+.home-plan-link { display: grid; grid-template-columns: 44px auto minmax(0, 1fr); align-items: center; gap: 12px; min-width: 0; padding-block: 11px; }
+.home-plan-day { display: grid; justify-items: center; font-size: 0.75rem; font-weight: 600; line-height: 1.15; color: var(--muted-foreground); white-space: nowrap; }
+.home-plan-day > :first-child { color: var(--foreground); font-weight: 700; }
+.home-plan-day b { color: var(--foreground); font-size: 1.5rem; font-weight: 850; letter-spacing: -0.03em; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.home-plan-poster { --home-poster-h: 64px; display: grid; place-items: center; width: calc(var(--home-poster-h) * 0.75); }
+.home-plan-poster .home-art { --art-max-h: var(--home-poster-h); --art-max-w: 100%; }
+.home-plan-body { display: grid; gap: 1px; min-width: 0; }
+.home-plan-title { font-size: 0.9375rem; font-weight: 750; line-height: 1.25; overflow-wrap: anywhere; }
+.home-plan-time, .home-plan-date { font-size: 0.8125rem; font-weight: 600; }
+.home-plan-place { color: var(--muted-foreground); font-size: 0.8125rem; line-height: 1.35; overflow-wrap: anywhere; }
+.home-plan-tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 4px; }
+.home-plan-date, .home-plan .home-going { display: none; }
+@media (hover: hover) { .home-plan-link:hover .home-plan-title { text-decoration: underline; text-underline-offset: 3px; } }
 
-@media (hover: hover) {
-  .home-row:hover { border-color: color-mix(in srgb, var(--border), var(--foreground) 18%); }
-}
+.home-months { display: flex; flex-wrap: wrap; align-items: center; gap: 0 4px; padding-top: 4px; border-top: 1px solid var(--border); font-size: 0.875rem; }
+.home-months > b { margin-inline-end: 8px; }
+.home-months > a { display: inline-flex; align-items: center; gap: 4px; min-width: 44px; min-height: 44px; padding-inline: 9px; border-radius: 8px; font-weight: 650; }
+.home-months > a:hover { background: var(--muted); }
+.home-months small { color: var(--muted-foreground); font-size: inherit; font-weight: 500; }
 
-@media (min-width: 560px) {
-  .home-row {
-    grid-template-columns: 48px minmax(0, 1fr) auto;
-    grid-template-areas: "art body status";
-    gap: 14px;
-  }
-  .home-row-status { align-self: center; }
-  .home-row > .home-row-body { align-self: center; }
-}
+/* ---- Nothing planned ---- */
 
-.home-badge-row {
-  grid-template-columns: 48px minmax(0, 1fr);
-  min-height: 64px;
-}
+.home-open { display: grid; gap: 10px; min-width: 0; }
+.home-open-text { color: var(--muted-foreground); font-size: 0.9375rem; }
+.home-community { display: grid; }
+.home-community > li { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 14px; padding-block: 14px; border-top: 1px solid var(--border); }
+.home-community .home-art { --art-max-w: 92px; --art-max-h: 138px; }
+.home-community > li > div { display: grid; align-content: start; gap: 3px; min-width: 0; color: var(--muted-foreground); font-size: 0.875rem; overflow-wrap: anywhere; }
+.home-community .home-community-date { color: var(--foreground); font-weight: 650; }
+.home-community h3 { color: var(--foreground); font-size: 1.0625rem; font-weight: 750; line-height: 1.2; }
+.home-community h3 a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.home-community :is(.home-rsvp, .home-answer-days) { margin-top: 8px; }
+.home-community .home-answer-days { justify-self: start; min-height: 44px; }
 
-.home-row-body {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  min-width: 0;
-}
+/* ---- The member's year ---- */
 
-.home-row-title {
-  font-size: 0.9375rem;
-  font-weight: 750;
-  letter-spacing: -0.012em;
-  line-height: 1.25;
-  overflow-wrap: anywhere;
-}
+.home-year { min-width: 0; }
+.home-year .home-section-header { gap: 2px 14px; }
+.home-year .home-section-link { display: none; }
+.home-year-body { display: grid; gap: 20px; margin-top: 8px; }
+.home-year-main { display: grid; gap: 14px; align-content: center; min-width: 0; }
+.home-figures { display: grid; grid-template-columns: repeat(4, auto); }
+.home-figures > div { display: flex; flex-direction: column; min-width: 0; padding-inline: 10px; }
+.home-figures > div:first-child { padding-inline-start: 0; }
+.home-figures > div + div { border-inline-start: 1px solid var(--border); }
+.home-figures dt { order: 2; margin-top: 4px; color: var(--muted-foreground); font-size: 0.8125rem; font-weight: 600; }
+.home-figures dd { font-size: 1.625rem; font-weight: 850; letter-spacing: -0.02em; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.home-figures dd small { color: var(--muted-foreground); font-size: 0.875rem; font-weight: 600; letter-spacing: 0; white-space: nowrap; }
+.home-figures .home-figure-bar { order: 3; margin-top: 7px; }
+.home-goals ul { display: grid; gap: 12px; }
+.home-goals li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; font-size: 0.875rem; }
+.home-goals li > :last-child { grid-column: 1 / -1; }
+.home-medals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding-top: 14px; border-top: 1px solid var(--border); }
+.home-medals a { display: grid; justify-items: center; align-content: start; gap: 3px; height: 100%; font-size: 0.875rem; line-height: 1.25; text-align: center; }
+.home-medals b { font-weight: 700; overflow-wrap: break-word; hyphens: auto; min-width: 0; max-width: 100%; }
+.home-medals time { color: var(--muted-foreground); }
+@media (hover: hover) { .home-medals a:hover b { text-decoration: underline; text-underline-offset: 3px; } }
+.home-badge-new { margin-top: 2px; padding: 0 7px; border-radius: 999px; background: var(--primary-fill); color: var(--primary-foreground); font-size: 0.6875rem; font-weight: 750; letter-spacing: 0.04em; line-height: 1.6; text-transform: uppercase; }
+.home-year-links { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 14px; border-top: 1px solid var(--border); }
+.home-year-links a { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; font-size: 0.875rem; font-weight: 600; }
+.home-year-links svg { width: 1rem; height: 1rem; color: var(--muted-foreground); }
 
-.home-row-date {
-  font-size: 0.8125rem;
-  font-weight: 600;
-  letter-spacing: var(--tracking-date);
-  font-variant-numeric: tabular-nums;
-}
-
-/* An award not yet celebrated (MAINT-12 §8): text, not colour alone. */
-.home-badge-new {
-  display: inline-block;
-  margin-inline-start: 6px;
-  padding: 0 6px;
-  border-radius: 999px;
-  background: var(--primary-fill);
-  color: var(--primary-foreground);
-  font-size: 0.6875rem;
-  font-weight: 750;
-  letter-spacing: 0.04em;
-  line-height: 1.6;
-  text-transform: uppercase;
-  vertical-align: 0.1em;
-}
-
-.home-badge-row .home-row-date,
-.home-row-venue {
-  color: var(--muted-foreground);
-}
-
-.home-row-venue {
-  font-size: 0.8125rem;
-  line-height: 1.3;
-  overflow-wrap: anywhere;
-}
-
-/* ---- Your activity ---- */
-
-.home-stats {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  margin: 0;
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-card);
-}
-
-.home-stat {
-  display: flex;
-  flex-direction: column-reverse;
-  justify-content: flex-end;
-  gap: 4px;
-  min-width: 0;
-  padding: 12px;
-}
-
-.home-stat + .home-stat { border-inline-start: 1px solid var(--border); }
-
-.home-stat dt {
-  color: var(--muted-foreground);
-  font-size: 0.8125rem;
-  font-weight: 600;
-  line-height: 1.25;
-  overflow-wrap: anywhere;
-}
-
-.home-stat dd {
-  margin: 0;
-  font-size: 1.625rem;
-  font-weight: var(--font-weight-headline);
-  letter-spacing: -0.02em;
-  line-height: 1.1;
-  font-variant-numeric: tabular-nums;
-}
-
-.home-stats-note { margin-top: 8px; font-size: 0.8125rem; }
-
-@media (min-width: 640px) {
-  .home-stat { padding: 14px 20px; }
-  .home-stat dd { font-size: 1.875rem; }
-}
-
-/* Four equal figures: a 2x2 grid on phones, one row of four from 640px. A note (festival days) sits quietly under its label. */
-.home-stat:nth-child(odd) { border-inline-start: 0; }
-.home-stat:nth-child(n + 3) { border-top: 1px solid var(--border); }
-.home-stat-note { display: block; margin-top: 2px; font-size: 0.75rem; font-weight: 500; line-height: 1.25; }
-@media (min-width: 640px) {
-  .home-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .home-stat:nth-child(n + 3) { border-top: 0; }
-  .home-stat + .home-stat { border-inline-start: 1px solid var(--border); }
-}
-
-/* ==== Home layout experiment, round 2 (V2.1.6, reversible: the previous files are in .local/v216-impl/home-before) ==== */
-
-/* -- Layout. Desktop: the hero and Your activity run full width; Coming up is the wide left column with Recent badges beside it;
-      New music spans the foot. Mobile: shortcuts, the hero, then one column. No greeting: the page opens on what matters. -- */
-.home-area-badges { order: 4; }
-.home-area-music { order: 5; }
-@media (min-width: 1024px) {
-  .home-grid {
-    grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
-    grid-template-areas:
-      "greeting greeting"
-      "featured featured"
-      "stats    stats"
-      "coming   badges"
-      "music    music";
-    align-items: start;
-  }
-  .home-area-badges { order: 0; }
-  .home-area-music { order: 0; }
-}
-/* -- Next show: the same flat card as the rest of the page. A shorter hero: the poster and the details sit side by side, the details
-      centred against the poster, with a proportionate countdown. No tint, no coloured border, no coloured figure. -- */
-.home-countdown-figure { font-size: 2.25rem; color: var(--foreground); }
-.home-countdown-unit { font-size: 1rem; }
-@media (min-width: 760px) {
-  .home-featured {
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    grid-template-areas: "art main count" "art actions count";
-    grid-template-rows: auto auto;
-    align-content: center;
-    align-items: center;
-    padding: 20px 24px;
-    gap: 10px 28px;
-  }
-  .home-featured > .home-art { grid-row: 1 / -1; align-self: center; --art-max-w: 160px; --art-max-h: 190px; }
-  .home-featured-main { align-self: end; }
-  .home-featured-actions { align-self: start; }
-  .home-featured-title { font-size: 1.75rem; line-height: 1.15; }
-  .home-countdown { align-self: center; min-width: 9rem; padding-inline-start: 28px; gap: 2px; }
-  .home-countdown-figure { font-size: 3.25rem; line-height: 1; color: var(--foreground); }
-  .home-countdown-unit { font-size: 1rem; }
-}
-@media (min-width: 1024px) { .home-featured { padding: 20px 28px; } .home-featured-title { font-size: 1.875rem; } }
-
-/* -- Coming up: a chronological agenda. A date column leads each row; the line under the title carries the time and the venue, so
-      a date appears once. Hairlines between shows, no box around each. -- */
-.home-agenda { gap: 0; }
-.home-agenda > li + li { border-top: 1px solid var(--border); }
-.home-agenda .home-row {
-  grid-template-columns: 3.25rem 48px minmax(0, 1fr) auto;
-  grid-template-areas: "day art body status";
-  gap: 12px;
-  min-height: 0;
-  padding: 14px 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-}
-.home-agenda .home-row[data-status="maybe"] { border-style: none; }
-.home-agenda .home-row .home-row-day { grid-area: day; }
-.home-agenda .home-row .home-art { grid-area: art; }
-.home-agenda .home-row-status { grid-area: status; align-self: center; }
-.home-agenda .home-row > .home-row-body { grid-area: body; align-self: center; }
-.home-row-day { display: grid; justify-items: center; line-height: 1.05; }
-.home-row-day-month { color: var(--primary); font-size: 0.6875rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
-.home-row-day-number { font-size: 1.75rem; font-weight: 850; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
-.home-row-day-weekday, .home-row-day-year { color: var(--muted-foreground); font-size: 0.6875rem; font-weight: 600; }
-.home-agenda .home-row-date { color: var(--foreground); }
-@media (hover: hover) { .home-agenda .home-row:hover .home-row-title { text-decoration: underline; text-underline-offset: 3px; } }
-@media (max-width: 559.98px) {
-  .home-agenda .home-row { grid-template-columns: 2.75rem 40px minmax(0, 1fr); grid-template-areas: "day art body" "day art status"; gap: 4px 10px; }
-  .home-agenda .home-row .home-art[data-size="row"] { --art-max-w: 40px; --art-max-h: 56px; }
-  .home-agenda .home-row-status { justify-self: start; align-self: start; }
-  .home-agenda .home-row > .home-row-body { align-self: end; }
-}
-
-/* -- Your activity: full width, four across on desktop and tablets, 2x2 on phones; hairlines between the figures, no enclosing box. -- */
-.home-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); border: 0; border-radius: 0; background: transparent; }
-.home-stat { padding: 12px 16px; }
-.home-stat:nth-child(odd) { padding-inline-start: 0; border-inline-start: 0; }
-.home-stat:nth-child(n + 3) { border-top: 1px solid var(--border); }
-@media (min-width: 640px) {
-  .home-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .home-stat:nth-child(n + 3) { border-top: 0; }
-  .home-stat:nth-child(odd) { padding-inline-start: 20px; }
-  .home-stat:first-child { padding-inline-start: 0; }
-  .home-stat + .home-stat { border-inline-start: 1px solid var(--border); }
-  .home-stat { padding: 8px 20px; }
-}
-
-/* -- Recent badges: the artwork leads. Medals in a row with the name and the date beneath, no card. -- */
-.home-badge-showcase { grid-template-columns: repeat(auto-fit, minmax(6.25rem, 1fr)); gap: 16px 10px; }
-.home-badge-tile {
-  display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; align-content: start; gap: 8px;
-  min-height: 0; padding: 4px 0; border: 0; border-radius: 0; background: transparent; text-align: center;
-}
-.home-badge-tile .home-row-body { align-items: center; gap: 2px; }
-.home-badge-tile .home-row-title { font-size: 0.875rem; }
-.home-badge-tile .home-row-date { font-size: 0.75rem; }
-
-/* -- New music: a cover grid, six across on desktop, three on tablets, two on phones. The release card is the Music page's tile. -- */
-.home-area-music .release-tiles .release-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 12px; }
-@media (min-width: 560px) { .home-area-music .release-tiles .release-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px 16px; } }
-@media (min-width: 1024px) { .home-area-music .release-tiles .release-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
-
-/* ==== Home refinements (V2.1.6) ==== */
-
-/* Coming up: the year is a group label above the first show of each calendar year, not part of every date. */
-.home-agenda > li.home-agenda-item + li.home-agenda-item { border-top: 0; }
-.home-agenda-year { margin: 6px 0 0; padding-top: 12px; border-top: 1px solid var(--border); color: var(--muted-foreground); font-size: 0.75rem; font-weight: 800; letter-spacing: 0.08em; }
-.home-agenda-item:first-child > .home-agenda-year { padding-top: 0; border-top: 0; margin-top: 0; }
-.home-agenda-item > a { border-top: 1px solid var(--border); }
-.home-agenda-item:first-child > a, .home-agenda-year + a { border-top: 0; }
-.home-row-day-year { display: none; }
-
-/* Your activity: the period stays visible; how things are counted lives in a small information popover beside it. */
-.home-stats-note { display: flex; align-items: center; gap: 4px; }
 .info-popover { position: relative; display: inline-flex; }
-.info-popover-button { display: grid; place-items: center; width: 32px; height: 32px; margin-inline: -4px; border-radius: 999px; color: var(--muted-foreground); cursor: pointer; }
+.info-popover-button { display: grid; place-items: center; width: 44px; height: 44px; margin-inline-start: -6px; border-radius: 999px; color: var(--muted-foreground); cursor: pointer; }
 .info-popover-button:hover { color: var(--foreground); }
 .info-popover-button svg { width: 16px; height: 16px; }
 .info-popover-panel {
-  position: absolute; z-index: 30; inset-block-start: calc(100% + 4px); inset-inline-start: -8px; width: max-content; max-width: min(18rem, calc(100vw - 32px));
+  position: absolute; z-index: 30; inset-block-start: calc(100% - 4px); inset-inline-start: -84px; width: max-content; max-width: min(18rem, calc(100vw - 32px));
   padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-control, 10px); background: var(--popover, var(--card)); color: var(--foreground);
   box-shadow: 0 10px 24px -12px rgb(0 0 0 / 0.5); font-size: 0.8125rem; font-weight: 500; line-height: 1.4;
 }
 
-/* Recent badges: every medal the same size; a long name wraps under it; the dates line up along the bottom of the row. */
-.home-badge-tile { grid-template-rows: auto minmax(0, 1fr); align-items: start; }
-.home-badge-tile > :first-child { flex: none; }
-.home-badge-tile .home-row-body { align-self: stretch; height: 100%; }
-.home-badge-tile .home-row-title { overflow-wrap: break-word; hyphens: auto; text-wrap: balance; }
-.home-badge-tile .home-row-date { margin-top: auto; padding-top: 4px; }
+/* ---- New music: the Music page's tile, three across on phones ---- */
 
-/* New music: long titles and credits wrap inside their tile on any width. */
-.home-area-music .release-card { min-width: 0; }
-.home-area-music .release-body { min-width: 0; }
-.home-area-music .release-title, .home-area-music .release-artist { overflow-wrap: anywhere; }
-.home-area-music .release-meta { min-width: 0; }
+.home-music { min-width: 0; }
+.home-music .release-tiles { margin-top: 8px; }
+.home-music .release-tiles .release-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 12px; }
+.home-music .release-tiles .release-card { min-width: 0; gap: 7px; }
+.home-music .release-body { min-width: 0; padding: 0; gap: 0; font-size: 0.8125rem; line-height: 1.35; }
+.home-music :is(.release-title, .release-artist) { overflow-wrap: anywhere; }
+.home-music .release-tiles .release-title { font-size: 0.875rem; }
+/* "Single, Dec 19": the details as one line of text. */
+.home-music .release-tiles .release-meta { display: block; margin: 0; font-size: inherit; color: var(--muted-foreground); }
+.home-music .release-meta :is(time, span) { white-space: normal; }
+.home-music .release-meta [data-slot='badge'] { display: inline; padding: 0; background: none; color: inherit; font-size: inherit; font-weight: inherit; line-height: inherit; }
+.home-music .release-meta [data-slot='badge']::after { content: ', '; }
+.home-music .release-meta > span:not([data-slot='badge']) { display: none; }
+/* The covers are small here, so the streaming links are small marks inside full-sized targets. */
+.home-music .release-tiles .release-card > .release-actions { gap: 0; margin: 0; }
+.home-music .release-tiles .release-actions > .music-icon-action { border-color: transparent; background: none; backdrop-filter: none; }
+.home-music .release-actions > .music-icon-action > svg { box-sizing: content-box; width: 18px; height: 18px; padding: 6px; border-radius: 8px; background: color-mix(in srgb, var(--card) 94%, transparent); }
+.home-music .release-actions > .music-icon-action:hover > svg { background: var(--accent); }
+.home-release-show { display: flex; align-items: center; gap: 5px; font-weight: 650; }
+.home-release-show svg { flex: none; width: 14px; height: 14px; color: var(--color-success); }
+.home-release-show a { padding-block: 3px; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); }
+.home-release-show a:hover { text-decoration-color: currentColor; }
+@media (max-width: 1023.98px) { .home-release-show svg { display: none; } }
 
-/* A quiet one-line welcome, not a headline. */
-.home-welcome { margin: 0; color: var(--muted-foreground); font-size: 1rem; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
-.home-welcome strong { color: var(--foreground); font-weight: 800; }
+/* ---- Loading: the space each part usually takes ---- */
 
-/* Phones: Recent badges and New music are hairline rows, like Settings, instead of tiles. */
-@media (max-width: 639.98px) {
-  .home-badge-showcase { grid-template-columns: minmax(0, 1fr); gap: 0; }
-  .home-badge-showcase > li + li { border-top: 1px solid var(--border); }
-  .home-badge-tile { grid-template-columns: 72px minmax(0, 1fr); grid-template-rows: auto; align-items: center; justify-items: start; gap: 14px; padding: 12px 0; text-align: left; }
-  .home-badge-tile .home-row-body { align-items: flex-start; height: auto; align-self: center; }
-  .home-badge-tile .home-row-title { font-size: 0.9375rem; text-wrap: pretty; }
-  .home-badge-tile .home-row-date { margin-top: 0; padding-top: 0; font-size: 0.8125rem; }
+.home-skeleton-lead { height: 330px; border-radius: var(--radius-card); }
+.home-skeleton-side, .home-skeleton-year { display: grid; gap: 14px; align-content: start; }
+.home-skeleton-release { aspect-ratio: 0.72; border-radius: var(--radius-card); }
+
+/* ---- Tablets ---- */
+
+@media (min-width: 760px) {
+  .home-lead { grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto 1fr; gap: 14px 24px; padding: 20px; }
+  .home-lead-poster { grid-row: 1 / span 3; align-self: start; }
+  .home-lead-poster .home-art { --art-max-w: 220px; --art-max-h: 300px; }
+  .home-times, .home-lead-foot { grid-column: 2; }
+  .home-lead-foot { align-self: end; }
+  .home-timing { font-size: 2.75rem; }
+  .home-lead-title { margin-top: 12px; font-size: 1.625rem; }
+  .home-lead-date { font-size: 1.0625rem; }
+  .home-lead-place, .home-lead-acts { font-size: 1rem; }
+  .home-lead-actions > * { flex: none; }
+  .home-lead .home-rsvp { max-width: 26rem; }
+  .home-plans { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 28px; }
+  .home-plans[data-count='1'] { grid-template-columns: minmax(0, 1fr); }
+  .home-plan:nth-child(2) { border-top: 0; }
+  .home-plans[data-count='1'] + .home-months { border-top: 1px solid var(--border); }
+  .home-community { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 28px; }
+  .home-year .home-section-link { display: inline-flex; }
+  .home-year-links { display: none; }
+  .home-figures { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .home-figures > div { padding-inline: 18px; }
+  .home-figures dd { font-size: 2.125rem; }
+  .home-music .release-tiles .release-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 16px; }
+  .home-skeleton-lead { height: 342px; }
 }
-@media (max-width: 559.98px) {
-  .home-area-music .release-tiles .release-grid { grid-template-columns: minmax(0, 1fr); gap: 0; }
-  .home-area-music .release-tiles .release-card {
-    grid-template-columns: 72px minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 12px 0; border-bottom: 1px solid var(--border);
-  }
-  .home-area-music .release-tiles .release-grid > .release-card:last-child { border-bottom: 0; }
-  .home-area-music .release-tiles .release-art { grid-area: 1 / 1; border: 0; box-shadow: none; }
-  .home-area-music .release-tiles .release-body { grid-area: 1 / 2; align-self: center; padding: 0; }
-  .home-area-music .release-tiles .release-card > .release-actions { grid-area: 1 / 3; align-self: center; justify-self: end; margin: 0; }
-  .home-area-music .release-tiles .release-actions > .music-icon-action { background: transparent; backdrop-filter: none; }
+
+/* ---- Two columns: the list is as tall as the lead, whatever it holds ---- */
+
+@media (min-width: 1024px) {
+  .home-timing { font-size: 2.75rem; }
+  .home-top { grid-template-columns: minmax(0, 1.42fr) minmax(0, 1fr); gap: 28px; }
+  .home-top[data-plans='0'] { grid-template-columns: minmax(0, 1fr); }
+  .home-lead { padding: 22px; }
+  .home-lead-poster .home-art { --art-max-w: 230px; --art-max-h: 400px; }
+  .home-lead-title { margin-top: 14px; }
+
+  .home-side { display: flex; flex-direction: column; }
+  .home-plans, .home-plans[data-count='1'] { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: minmax(min-content, 1fr); }
+  .home-plan:nth-child(2) { border-top: 1px solid var(--border); }
+  .home-plan-link { height: 100%; padding-block: 8px; grid-template-columns: 48px auto minmax(0, 1fr); }
+  .home-plan-poster { --home-poster-h: 76px; }
+  .home-plans[data-count='3'] .home-plan-poster { --home-poster-h: 100px; }
+  /* The tags stand at the end of a dated row, so four rows are no taller than the card beside them. */
+  .home-plans:is([data-count='3'], [data-count='4']) .home-plan-body { grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; }
+  .home-plans:is([data-count='3'], [data-count='4']) .home-plan-body > * { grid-column: 1; }
+  .home-plans:is([data-count='3'], [data-count='4']) .home-plan-tags { grid-column: 2; grid-row: 1 / span 4; align-self: center; flex-direction: column; align-items: flex-end; margin: 0; }
+  /* One or two: written out, with the poster doing the work of the empty rows. */
+  .home-plans:is([data-count='1'], [data-count='2']) .home-plan-link { grid-template-columns: auto minmax(0, 1fr); gap: 20px; }
+  .home-plans:is([data-count='1'], [data-count='2']) .home-plan-day { display: none; }
+  .home-plans:is([data-count='1'], [data-count='2']) :is(.home-plan-date, .home-going) { display: block; font-size: 0.875rem; font-weight: 600; }
+  .home-plans:is([data-count='1'], [data-count='2']) .home-going { margin-top: 5px; color: var(--muted-foreground); font-weight: 500; }
+  .home-plans:is([data-count='1'], [data-count='2']) .home-plan-title { font-size: 1.1875rem; line-height: 1.2; }
+  .home-plans[data-count='2'] .home-plan-poster { --home-poster-h: 150px; }
+  .home-plans[data-count='1'] .home-plan-poster { --home-poster-h: 240px; }
+
+  .home-lead[data-alone] { grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto 1fr; gap: 16px 30px; }
+  .home-lead[data-alone] .home-lead-poster { grid-row: 1 / -1; }
+  .home-lead[data-alone] .home-lead-main { align-self: center; grid-row: 1 / -1; }
+  .home-lead[data-alone]:has(.home-times) .home-lead-main { grid-row: 1; align-self: end; }
+  .home-lead[data-alone] .home-times { grid-column: 2; grid-row: 2; align-self: start; }
+  .home-lead[data-alone] .home-lead-foot { grid-column: 3; grid-row: 1 / -1; align-self: stretch; align-content: center; gap: 14px; padding-inline-start: 30px; border-inline-start: 1px solid var(--home-lead-line); }
+  .home-lead[data-alone] .home-timing { font-size: 3.25rem; }
+  .home-lead[data-alone] .home-lead-title { font-size: 1.875rem; }
+
+  .home-community { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; margin-top: 6px; }
+  .home-community > li { padding: 0; border: 0; }
+  .home-open .home-timing { font-size: 3.25rem; }
+
+  .home-year-body:has(.home-medals) { grid-template-columns: minmax(0, 1fr) 340px; align-items: center; gap: 36px; }
+  .home-medals { padding: 0; border: 0; }
+  .home-skeleton-lead { height: 430px; }
+  .home-skeleton-side { padding-top: 10px; }
 }
-@media (max-width: 559.98px) {
-  .home-area-music .release-tiles .release-grid > .aspect-square { aspect-ratio: auto; height: 72px; margin-block: 6px; }
+
+/* Between the two, a row is short of width: the title and the place take all of it, and Buy alone says there is no ticket. */
+@media (min-width: 1024px) and (max-width: 1239.98px) {
+  .home-plans:is([data-count='3'], [data-count='4']) .home-plan-body > :is(.home-plan-title, .home-plan-place) { grid-column: 1 / -1; }
+  .home-plans:is([data-count='3'], [data-count='4']) .home-plan-tags { grid-row: 2; flex-direction: row; }
+  .home-plans:is([data-count='3'], [data-count='4']) .home-plan:has(> .home-plan-buy) .home-plan-tags > :last-child:not(:first-child) { display: none; }
+  .home-plans[data-count='4'] .home-plan-poster { --home-poster-h: 68px; }
 }
+
+@media (min-width: 1240px) {
+  .home-timing { font-size: 3.25rem; }
+  .home-top { gap: 36px; }
+  .home-lead { grid-template-rows: auto auto 1fr; gap: 16px 30px; padding: 26px; }
+  .home-lead-poster .home-art { --art-max-w: 300px; }
+  .home-times { display: grid; gap: 5px; font-size: 1rem; }
+  .home-lead-title { font-size: 1.875rem; }
+  .home-lead-foot { gap: 14px; }
+  .home-plans[data-count='1'] .home-plan-poster { --home-poster-h: 344px; }
+  .home-plans[data-count='2'] .home-plan-poster { --home-poster-h: 158px; }
+  .home-lead[data-alone] .home-timing { font-size: 4rem; }
+  .home-lead[data-alone] .home-lead-title { font-size: 2.25rem; }
+  .home-community .home-art { --art-max-w: 132px; --art-max-h: 180px; }
+  .home-community > li { grid-template-columns: auto minmax(0, 1fr); }
+  .home-year-body:has(.home-medals) { grid-template-columns: minmax(0, 1fr) 400px; gap: 44px; }
+  .home-figures dd { font-size: 2.5rem; }
+  .home-skeleton-lead { height: 456px; }
+}
+
+@media (prefers-reduced-motion: reduce) { .home-lead { transition: none; } }

@@ -35,6 +35,14 @@ test('a show that has started says so in days', () => {
   assert.equal(label(['2026-12-18', '20:00'], ['2026-12-19', '09:00']), '1 day ago')
 })
 
+test('a venue in another zone counts in its own days and evenings', () => {
+  // 10 PM on the 19th in Los Angeles is 1 AM on the 20th in Boston.
+  const late = new Date('2026-12-20T06:00:00Z'), zone = 'America/Los_Angeles'
+  assert.equal(formatDaysUntilShow(late, boston('2026-12-19', '12:00'), zone), 'Tonight')
+  assert.equal(formatDaysUntilShow(late, boston('2026-12-18', '12:00'), zone), 'Tomorrow')
+  assert.equal(formatDaysUntilShow(new Date('2026-12-19T22:00:00Z'), boston('2026-12-19', '12:00'), zone), 'Today', '2 PM there')
+})
+
 test('the daylight-saving change does not shift the count', () => {
   // The clocks go forward on 2027-03-14 (Eastern): midnight to midnight is 23 hours, still one calendar day.
   assert.equal(formatDaysUntilShow(new Date('2027-03-14T23:00:00-04:00'), new Date('2027-03-13T12:00:00-05:00')), 'Tomorrow')

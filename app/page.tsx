@@ -5,8 +5,8 @@ import { fetchReviewPrompts } from '@/lib/attendance-review/read'
 import { HomeFragmentRedirect } from '@/components/home/HomeFragmentRedirect'
 import { PWAFeatures } from '@/components/PWAFeatures'
 import {
-  countBadges, dashboardAwards, fetchAttendance, fetchBadgeWatermark, fetchEarnedBadges, fetchPlans, fetchProfile,
-  fetchRecentReleases, fetchSecretBadgeRows, recentBadgesFrom, settle, showDay,
+  countBadges, dashboardAwards, fetchAttendance, fetchBadgeWatermark, fetchCommunityPlans, fetchEarnedBadges, fetchGoing, fetchHomeReleases,
+  fetchPlans, fetchProfile, fetchSecretBadgeRows, peopleShows, recentBadgesFrom, settle,
 } from '@/lib/dashboard/queries'
 import { readAccountChecklist } from '@/lib/account-checklist'
 import { readHomeGoals } from '@/lib/goals.server'
@@ -27,6 +27,12 @@ export default async function HomePage() {
   // Start every read now so they run in parallel; each section streams in as its own read finishes.
   const profile = settle('profile', fetchProfile(supabase, user.id))
   const plans = settle('plans', fetchPlans(supabase, user.id, now))
+  // The community's shows are read only for a member with nothing planned, and the people going only for the shows on the page.
+  const community = plans.then((read) => (read.ok && read.value.plans.length === 0 ? settle('community shows', fetchCommunityPlans(supabase, user.id, now)) : null))
+  const going = settle('going', Promise.all([plans, community]).then(([mine, others]) => {
+    const shown = mine.ok && mine.value.plans.length > 0 ? mine.value.plans : others?.ok ? others.value : []
+    return fetchGoing(supabase, user.id, peopleShows(shown, now))
+  }))
   const attendance = settle('attendance', fetchAttendance(supabase, user.id, now))
   const earnedBadges = settle('badges', Promise.all([fetchEarnedBadges(supabase, user.id), fetchBadgeWatermark(supabase, user.id)])
     .then(async ([rows, watermark]) => {
@@ -34,20 +40,21 @@ export default async function HomePage() {
       const awards = dashboardAwards(rows, await enrichEarnedSecretArtwork(supabase, secrets))
       return { counts: countBadges(awards, now), recent: recentBadgesFrom(awards, watermark) }
     }))
-  const releases = settle('releases', fetchRecentReleases(supabase, now))
+  const releases = settle('releases', fetchHomeReleases(supabase, now, plans.then((read) => (read.ok ? read.value.artists : []))))
   const checklist = settle('checklist', readAccountChecklist(supabase, user.id))
   const reviews = settle('reviews', fetchReviewPrompts(supabase, user.id, now))
   const goals = settle('goals', readHomeGoals(supabase, user.id, now))
   const explore = settle('explore', readHomeExplore(supabase, user.id))
 
-  const member = await profile
   return (
     <>
       <HomeFragmentRedirect />
       <HomeDashboard
-        displayName={member.ok ? member.value.displayName : null}
-        today={showDay(now)}
+        displayName={profile.then((read) => (read.ok ? read.value.displayName : null))}
+        now={now.toISOString()}
         plans={plans}
+        going={going}
+        community={community}
         attendance={attendance}
         earnedBadges={earnedBadges}
         releases={releases}

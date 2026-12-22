@@ -174,7 +174,7 @@ test('Remove from group is offered only where a card is on its own series page',
     const source = readFileSync(new URL('app/shows/page.tsx', root), 'utf8')
     assert.ok(!/onRemoveFromSeries/.test(source), 'the Shows list never passes the callback')
   })
-  for (const path of ['components/ShowDetail.tsx', 'components/home/FeaturedShow.tsx']) {
+  for (const path of ['components/ShowDetail.tsx', 'components/home/LeadShow.tsx']) {
     assert.ok(!/onRemoveFromSeries/.test(readFileSync(new URL(path, root), 'utf8')), `${path} never passes the callback`)
   }
 })

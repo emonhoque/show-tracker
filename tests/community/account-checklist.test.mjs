@@ -172,6 +172,6 @@ test('the dismissal is stored on the account, never in the browser, and Home nev
     assert.doesNotMatch(source(path), /localStorage|sessionStorage|document\.cookie|cookies\(\)/, path)
   }
   const home = source('components/home/HomeDashboard.tsx')
-  assert.match(home, /return result\.ok \? <AccountChecklist items=\{result\.value\} \/> : null/, 'a failed read renders nothing, not an error panel')
+  assert.match(home, /if \(items\.ok && items\.value\.length > 0\) return <AccountChecklist items=\{items\.value\} \/>/, 'a failed read renders nothing, not an error panel')
   assert.match(source('app/page.tsx'), /settle\('checklist', readAccountChecklist\(supabase, user\.id\)\)/)
 })

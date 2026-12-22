@@ -610,7 +610,7 @@ test('the copy describes implemented member features only', async () => {
     [/Artists Seen/, 'components/ArtistsSeen.tsx', /Artists Seen/],
     [/ticket as secured or not yet/, 'lib/tickets.ts', /secured: 'Ticket secured', not_yet: 'Ticket not yet secured'/],
     [/groups and members/, 'lib/global-search.ts', /series: Array[\s\S]*members: Array/],
-    [/Calendar to browse by month or week/, 'components/home/HomeDashboard.tsx', /\/shows\?view=calendar/],
+    [/Calendar to browse by month or week/, 'components/home/AlsoComingUp.tsx', /\/shows\?view=calendar/],
     [/month or week/, 'components/ShowCalendar.tsx', /ShowCalendarWeek/],
     [/guest count/, 'components/GuestQuestion.tsx', /Bringing any guests/],
     [/artists and sets you actually saw/, 'components/ArtistsSeen.tsx', /the rows are sets, not artists/],

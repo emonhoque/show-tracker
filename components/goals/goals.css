@@ -26,11 +26,3 @@
 .goal-dates { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .goal-artist { display: grid; gap: 6px; }
 
-/* Home: nothing at all without goals; otherwise at most two running goals, as quiet lines. */
-.home-goals { display: grid; gap: 6px; padding: 4px 0; }
-.home-goals-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
-.home-goals-title { font-size: 1rem; font-weight: 600; margin: 0; }
-.home-goals-link { font-size: 0.875rem; color: var(--muted-foreground); }
-.home-goals-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-.home-goals-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; font-size: 0.875rem; }
-.home-goals-row .goal-bar { grid-column: 1 / 3; }

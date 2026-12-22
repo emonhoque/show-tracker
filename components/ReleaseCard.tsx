@@ -1,6 +1,6 @@
 'use client'
 
-import { useId, useState } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { format, parseISO } from 'date-fns'
@@ -32,12 +32,15 @@ export function ReleaseCard({
   currentSpotifyId,
   showTracklist = false,
   layout = 'row',
+  note,
 }: {
   release: Release
   currentArtistId?: string
   currentSpotifyId?: string
   showTracklist?: boolean
   layout?: 'row' | 'tile'
+  /** A line of the page's own under the release's details (Home: the member's show that this artist plays). */
+  note?: ReactNode
 }) {
   const [imageModalOpen, setImageModalOpen] = useState(false)
   // Credits come resolved from the server; without them, the stored credits still open the Spotify artist view.
@@ -99,6 +102,7 @@ export function ReleaseCard({
             <span>{release.total_tracks} {release.total_tracks === 1 ? 'track' : 'tracks'}</span>
           )}
         </div>
+        {note}
       </div>
 
       {(release.spotify_url || apple) && (

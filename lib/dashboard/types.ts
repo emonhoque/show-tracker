@@ -1,4 +1,6 @@
 import type { MyTicket } from '@/lib/tickets'
+import type { CompanionWindow, LaunchWindow } from '@/lib/companion/lifecycle'
+import type { Release, SeriesRef, ShowArtist } from '@/lib/types'
 import type { SecretArtwork } from '@/lib/achievements/image'
 
 /**
@@ -6,36 +8,79 @@ import type { SecretArtwork } from '@/lib/achievements/image'
  * shapes; lib/dashboard/queries.ts produces them from session-scoped reads.
  */
 
-/** The only RSVP intents that make a show part of the member's plans. */
-export type DashboardRsvp = 'going' | 'maybe'
+/** The member's own answer. Only Going and Maybe make a show one of their plans. */
+export type DashboardRsvp = 'going' | 'maybe' | 'not_going'
 
+/** A stored show as Home reads it. */
 export interface DashboardShow {
   id: string
   /** Readable address (MAINT-15). */
-  slug?: string | null
+  slug: string | null
   title: string
   /** The authoritative start instant (`shows.date_time`, as stored). The only key used to order shows. */
   startsAt: string
-  /** Calendar date of the show in the app's show time zone (Boston), `YYYY-MM-DD`. Presentation only. */
-  date: string
+  /** The venue's own zone when an administrator set one (FT-0321); null means the show zone. */
+  zone: string | null
   /** 24-hour `HH:MM` as entered for the show, or null when missing or unreadable. Presentation only, never ordering. */
   time: string | null
   venue: string
   /** The place as it is written everywhere (lib/place-label.ts). */
   city: string
-  status: DashboardRsvp
+  /** Null for a community show the member has not answered. */
+  status: DashboardRsvp | null
   artworkUrl: string | null
   /** Only a valid destination is rendered as a Tickets action. */
   ticketUrl: string | null
   /** The show's official ticketing provider key (Phase 4A); the member's own ticket record decides the action. */
-  ticketProvider?: string | null
-  myTicket?: MyTicket
+  ticketProvider: string | null
+  myTicket: MyTicket
+  /** The group the show belongs to; the dates of a Festival are one plan. */
+  series: SeriesRef | null
+  artists: ShowArtist[]
 }
 
-export interface DashboardPlans {
-  featured: DashboardShow | null
-  comingUp: DashboardShow[]
+/** One date of a plan, as the page needs it. */
+export interface PlanDay extends Omit<DashboardShow, 'series' | 'artists'> {
+  /** When Concert Day opens and closes for this date (lib/companion/lifecycle.ts). */
+  window: CompanionWindow
+  launch: LaunchWindow
+  /** The published times, when there are a few (doors and sets). Never a guess. */
+  timetable?: Array<{ label: string; startsAt: string }>
 }
+
+/** A show, or the member's dates of one festival edition. */
+export interface Plan {
+  id: string
+  /** Its companion is Festival Mode rather than Concert Day. */
+  festival: boolean
+  title: string
+  href: string
+  companionHref: string
+  artworkUrl: string | null
+  /** "with Lowtide Kids". */
+  acts: string | null
+  /** In time order, at least one; more than one only for a festival. */
+  days: PlanDay[]
+}
+
+/** A plan beyond the ones sent in full: only its month is shown. */
+export interface LaterPlan { startsAt: string; zone: string | null }
+
+/** An artist on one of the member's plans, with the first date they play. */
+export interface PlannedArtist { artistId: string; href: string; startsAt: string; zone: string | null }
+
+export interface DashboardPlans {
+  /** The lead first, then the next ones; enough for the page to move on by itself when a show ends. */
+  plans: Plan[]
+  later: LaterPlan[]
+  artists: PlannedArtist[]
+}
+
+/** Who else is going, by show id. */
+export type GoingByShow = Record<string, Array<{ id: string; name: string; avatarUrl: string | null }>>
+
+/** A release on Home, with the member's show that its artist plays, when there is one. */
+export type HomeRelease = Release & { show?: { href: string; label: string } }
 
 export interface ShowStats {
   /** Past shows the member RSVP'd Going to. Not independently confirmed attendance (Phase 4). */
