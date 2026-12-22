@@ -64,8 +64,9 @@ test('templates live only inside the Create goal flow, pre-fill and assign nothi
   assert.match(dialog, /\/api\/bucket-list\/artists\?q=/, 'the same artist search the bucket list uses')
   assert.match(dialog, /Start from/)
   assert.match(dialog, /From scratch/)
-  assert.match(dialog, /fetch\('\/api\/goals', \{\s*method: 'POST'/, 'only the Add goal button creates anything')
-  assert.equal((dialog.match(/fetch\('\/api\/goals'/g) ?? []).length, 1)
+  assert.match(dialog, /fetch\(goal \? `\/api\/goals\/\$\{goal\.id\}` : '\/api\/goals', \{\s*method: goal \? 'PATCH' : 'POST'/, 'only the Save button creates or edits anything, in one request')
+  assert.equal((dialog.match(/fetch\(goal/g) ?? []).length, 1)
+  assert.match(dialog, /\{!editing && <Field label="Start from">/, 'editing uses the same form without the template starter')
 })
 
 test('the Goals section claims each celebration through the server and plays one burst per visit', () => {

@@ -9,7 +9,7 @@ import { MenuSelect, NativeSelect } from '@/components/ui/select'
 import { SearchField } from '@/components/ui/search-field'
 import {
   GOAL_MAX, GOAL_TARGET_MAX, GOAL_TEMPLATES, draftFromTemplate, periodProblem, yearPeriod,
-  type GoalDraft, type GoalKind, type PeriodKind,
+  type GoalDraft, type GoalKind, type GoalView, type PeriodKind,
 } from '@/lib/goals'
 
 const KIND_LABELS: Record<GoalKind, string> = {
@@ -31,14 +31,18 @@ interface Found { id: string; artist_name: string; disambiguation: string | null
  * The Create goal flow (FT-0201). It starts from nothing or from a template: choosing a template only fills the fields below, which
  * the member can change before confirming (the target, the period and, for an artist goal, the artist). Nothing is created until
  * "Add goal", and nothing is ever assigned automatically. The artist is found with the same search the bucket list uses.
+ * The same form edits a goal (`goal`): it opens with that goal's values and saves them in place.
  */
-export function GoalDialog({ open, onOpenChange, year, onCreated }: {
+export function GoalDialog({ open, onOpenChange, year, onCreated, goal }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   /** The current Eastern calendar year, never a fixed one. */
   year: number
   onCreated: () => void
+  /** The goal being edited; none creates a new one. */
+  goal?: GoalView | null
 }) {
+  const editing = Boolean(goal)
   const [start, setStart] = useState(SCRATCH)
   const [draft, setDraft] = useState<GoalDraft>(() => draftFromTemplate(null, year))
   const [artist, setArtist] = useState<Found | null>(null)
@@ -49,8 +53,13 @@ export function GoalDialog({ open, onOpenChange, year, onCreated }: {
 
   useEffect(() => {
     if (!open) return
-    queueMicrotask(() => { setStart(SCRATCH); setDraft(draftFromTemplate(null, year)); setArtist(null); setTyped(''); setFound(null); setError(''); setSaving(false) })
-  }, [open, year])
+    queueMicrotask(() => {
+      setStart(SCRATCH)
+      setDraft(goal ? { kind: goal.kind, target: String(goal.target), period_kind: goal.period_kind, period_start: goal.period_start ?? '', period_end: goal.period_end ?? '', artist_id: goal.artist_id } : draftFromTemplate(null, year))
+      setArtist(goal?.artist_id ? { id: goal.artist_id, artist_name: goal.artist_name ?? 'Artist', disambiguation: null } : null)
+      setTyped(''); setFound(null); setError(''); setSaving(false)
+    })
+  }, [open, year, goal])
 
   useEffect(() => {
     const term = typed.trim()
@@ -82,8 +91,12 @@ export function GoalDialog({ open, onOpenChange, year, onCreated }: {
     const bounds = period_kind === 'year' ? yearPeriod(year) : { period_start: '', period_end: '' }
     change({ period_kind, period_start: bounds.period_start ?? '', period_end: bounds.period_end ?? '' })
   }
-  const years = useMemo(() => Array.from({ length: 8 }, (_, i) => year + 1 - i), [year])
   const draftYear = draft.period_start.slice(0, 4)
+  const years = useMemo(() => {
+    const list = Array.from({ length: 8 }, (_, i) => year + 1 - i)
+    const own = Number(draftYear)
+    return own && !list.includes(own) ? [...list, own].sort((a, b) => b - a) : list
+  }, [year, draftYear])
 
   const submit = async () => {
     const target = Number(draft.target)
@@ -94,15 +107,15 @@ export function GoalDialog({ open, onOpenChange, year, onCreated }: {
     if (problem) return setError(problem)
     setSaving(true)
     try {
-      const response = await fetch('/api/goals', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
+      const response = await fetch(goal ? `/api/goals/${goal.id}` : '/api/goals', {
+        method: goal ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ kind: draft.kind, target, artist_id: draft.kind === 'artist' ? artist?.id : null, ...period }),
       })
-      if (!response.ok) throw new Error(((await response.json().catch(() => ({}))) as { error?: string }).error || 'Could not add the goal.')
+      if (!response.ok) throw new Error(((await response.json().catch(() => ({}))) as { error?: string }).error || (editing ? 'Could not save the goal.' : 'Could not add the goal.'))
       onOpenChange(false)
       onCreated()
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : 'Could not add the goal.')
+      setError(failure instanceof Error ? failure.message : editing ? 'Could not save the goal.' : 'Could not add the goal.')
       setSaving(false)
     }
   }
@@ -111,17 +124,17 @@ export function GoalDialog({ open, onOpenChange, year, onCreated }: {
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent size="form" busy={saving}>
         <DialogHeader>
-          <DialogTitle>Add a goal</DialogTitle>
-          <DialogDescription>Start from a suggestion or from scratch, then change anything. Only you see your goals.</DialogDescription>
+          <DialogTitle>{editing ? 'Edit goal' : 'Add a goal'}</DialogTitle>
+          <DialogDescription>{editing ? 'Change anything. Progress is recounted for the new target and period. Only you see your goals.' : 'Start from a suggestion or from scratch, then change anything. Only you see your goals.'}</DialogDescription>
         </DialogHeader>
         <DialogBody>
           <form className="goal-form" onSubmit={(event) => { event.preventDefault(); void submit() }}>
-            <Field label="Start from">
+            {!editing && <Field label="Start from">
               <MenuSelect value={start} onValueChange={choose} groups={[
                 { options: [{ value: SCRATCH, label: 'From scratch' }] },
                 { label: 'Suggestions', options: GOAL_TEMPLATES.map((template) => ({ value: template.label, label: template.label.replace(/this year/, `in ${year}`) })) },
               ]} />
-            </Field>
+            </Field>}
             <Field label="Goal">
               <MenuSelect value={draft.kind} onValueChange={(value) => setKind(value as GoalKind)}
                 groups={[{ options: (Object.keys(KIND_LABELS) as GoalKind[]).map((kind) => ({ value: kind, label: KIND_LABELS[kind] })) }]} />
@@ -178,7 +191,7 @@ export function GoalDialog({ open, onOpenChange, year, onCreated }: {
         </DialogBody>
         <DialogFooter>
           <Button type="button" variant="outline" disabled={saving} onClick={() => onOpenChange(false)}>Cancel</Button>
-          <Button type="button" disabled={saving} aria-busy={saving || undefined} onClick={() => void submit()}>{saving ? 'Adding…' : 'Add goal'}</Button>
+          <Button type="button" disabled={saving} aria-busy={saving || undefined} onClick={() => void submit()}>{saving ? (editing ? 'Saving…' : 'Adding…') : editing ? 'Save goal' : 'Add goal'}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

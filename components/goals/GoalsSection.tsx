@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Check, Plus, Trash2 } from 'lucide-react'
+import { Check, Pencil, Plus, Trash2 } from 'lucide-react'
 import { Button, IconButton } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { ProgressBar } from '@/components/ui/progress'
@@ -23,6 +23,7 @@ type State = { phase: 'loading' } | { phase: 'error' } | { phase: 'ready'; goals
 export function GoalsSection() {
   const [state, setState] = useState<State>({ phase: 'loading' })
   const [adding, setAdding] = useState(false)
+  const [editing, setEditing] = useState<GoalView | null>(null)
   const [removing, setRemoving] = useState<GoalView | null>(null)
   const [removeBusy, setRemoveBusy] = useState(false)
   const [removeError, setRemoveError] = useState('')
@@ -106,15 +107,21 @@ export function GoalsSection() {
                 {goal.reached && <span className="sr-only"> reached</span>}
               </p>
               <ProgressBar className="goal-bar" value={Math.min(goal.current, goal.target)} max={goal.target} size="sm" tone={goal.reached ? 'success' : 'primary'} decorative />
-              <IconButton label={`Remove goal: ${goalTitle(goal, goal.artist_name)}`} size="icon" variant="ghost" className="goal-remove" onClick={() => { setRemoveError(''); setRemoving(goal) }}>
-                <Trash2 aria-hidden="true" />
-              </IconButton>
+              <div className="goal-actions">
+                <IconButton label={`Edit goal: ${goalTitle(goal, goal.artist_name)}`} size="icon" variant="ghost" onClick={() => setEditing(goal)}>
+                  <Pencil aria-hidden="true" />
+                </IconButton>
+                <IconButton label={`Remove goal: ${goalTitle(goal, goal.artist_name)}`} size="icon" variant="ghost" onClick={() => { setRemoveError(''); setRemoving(goal) }}>
+                  <Trash2 aria-hidden="true" />
+                </IconButton>
+              </div>
             </li>
           ))}
         </ul>
       )}
       {full && <p className="goal-note">You have {state.phase === 'ready' ? state.max : 12} goals, the most you can keep. Remove one to add another.</p>}
       <GoalDialog open={adding} onOpenChange={setAdding} year={year} onCreated={() => void load()} />
+      <GoalDialog open={editing !== null} onOpenChange={(open) => { if (!open) setEditing(null) }} year={year} goal={editing} onCreated={() => void load()} />
       <ConfirmDialog open={removing !== null} onOpenChange={(open) => { if (!open) setRemoving(null) }} title="Remove this goal?"
         description={removing ? <><strong>{goalTitle(removing, removing.artist_name)}</strong> ({periodLabel(removing, year)}) will be removed. Your shows and history are not affected.</> : ''}
         confirmLabel="Remove goal" loadingLabel="Removing…" loading={removeBusy} error={removeError} onConfirm={() => void remove()} />

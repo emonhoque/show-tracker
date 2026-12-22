@@ -57,8 +57,16 @@ export async function goalsChecks(db, ok) {
   ok('goals: the same kind and period twice is refused', !!dup)
   ok('goals: the same kind in another period, and an artist goal for each artist, are separate goals',
     (await add(BEN, 'shows', 12, ['lifetime', null, null])).length === 1 && (await add(BEN, 'artist', 1, ['year', '2027-01-01', '2027-12-31'], ARTIST)).length === 1)
-  const edit = await failure(() => as_(BEN, 'update public.member_goals set target = 99 where id = $1', [mine.id]))
-  ok('goals: a goal cannot be edited after creation (only its celebration can be claimed)', !!edit)
+  const edited = await as_(BEN, 'update public.member_goals set target = 11 where id = $1 returning target', [mine.id])
+  ok('goals: a member edits the target, kind and period of their own goal', edited.length === 1 && edited[0].target === 11
+    && (await as_(BEN, "update public.member_goals set kind = 'unique_artists', period_kind = 'lifetime', period_start = null, period_end = null where id = $1 returning id", [mine.id])).length === 1
+    && (await as_(BEN, "update public.member_goals set kind = 'shows', target = 10, period_kind = 'year', period_start = '2027-01-01', period_end = '2027-12-31' where id = $1 returning id", [mine.id])).length === 1)
+  ok('goals: another member cannot edit it', (await as_(CAL, 'update public.member_goals set target = 99 where id = $1 returning id', [mine.id])).length === 0)
+  ok('goals: an edit into an invalid period, an out-of-range target or a duplicate is refused',
+    !!(await failure(() => as_(BEN, "update public.member_goals set period_kind = 'custom', period_start = '2027-05-01', period_end = '2027-04-01' where id = $1", [mine.id])))
+    && !!(await failure(() => as_(BEN, 'update public.member_goals set target = 0 where id = $1', [mine.id])))
+    && !!(await failure(() => as_(BEN, "update public.member_goals set kind = 'festivals', period_kind = 'custom', period_start = '2028-02-29', period_end = '2028-02-29' where id = $1", [mine.id]))))
+  ok('goals: the owner column cannot be edited', !!(await failure(() => as_(BEN, 'update public.member_goals set user_id = $2 where id = $1', [mine.id, CAL]))))
 
   const claim = (user) => as_(user, 'update public.member_goals set celebrated_at = now() where id = $1 and celebrated_at is null returning id', [mine.id])
   ok('goals: the first claim of a celebration wins', (await claim(BEN)).length === 1)
@@ -66,6 +74,14 @@ export async function goalsChecks(db, ok) {
   const reset = await failure(() => as_(BEN, 'update public.member_goals set celebrated_at = null where id = $1', [mine.id]))
   const move = await failure(() => as_(BEN, "update public.member_goals set celebrated_at = now() + interval '1 day' where id = $1", [mine.id]))
   ok('goals: a claimed celebration can neither be reset nor moved', !!reset && !!move)
+  const keep = await as_(BEN, 'update public.member_goals set target = 4 where id = $1 returning celebrated_at', [mine.id])
+  ok('goals: editing a celebrated goal keeps its celebration unless the update clears it', keep.length === 1 && keep[0].celebrated_at !== null)
+  ok('goals: the celebration can be cleared only together with a change to what the goal counts',
+    !!(await failure(() => as_(BEN, 'update public.member_goals set celebrated_at = null where id = $1', [mine.id])))
+    && (await as_(BEN, 'update public.member_goals set target = 30, celebrated_at = null where id = $1 returning celebrated_at', [mine.id]))[0].celebrated_at === null
+    && (await claim(BEN)).length === 1)
+  ok('goals: an edit cannot move a claimed celebration to another time',
+    !!(await failure(() => as_(BEN, "update public.member_goals set target = 31, celebrated_at = now() + interval '2 day' where id = $1", [mine.id]))))
 
   for (let n = 0; n < 12; n++) {
     const existing = Number((await as_(BEN, 'select count(*)::int c from public.member_goals'))[0].c)
