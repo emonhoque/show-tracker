@@ -40,11 +40,13 @@ export function useShowLists({ pastSort, restoredPastPages, onSignInRequired, vi
   const [pastShowsPagination, setPastShowsPagination] = useState(firstPage)
   // Each list loads on its own, so a tab renders as soon as its own list has arrived.
   const [pending, setPending] = useState({ upcoming: true, past: true })
-  const [loadError, setLoadError] = useState<'initial' | 'more' | null>(null)
+  const [loadError, setLoadError] = useState<'initial' | 'past' | 'more' | null>(null)
   const [loadingMore, setLoadingMore] = useState(false)
   const [cacheVersion, setCacheVersion] = useState(0)
   const activeRequest = useRef<AbortController | null>(null)
   const restorePages = useRef(restoredPastPages)
+  // Whether the Upcoming list has arrived since it was last asked for: a past-only read that replaces a full one must fetch it too.
+  const upcomingArrived = useRef(false)
   // The search waits for a pause in typing; the list is then read again from the first page with it (the upcoming list is not).
   const [typed, setTyped] = useState(pastSearch.trim())
   useEffect(() => {
@@ -59,6 +61,8 @@ export function useShowLists({ pastSort, restoredPastPages, onSignInRequired, vi
 
   const fetchShows = useCallback(async (pastPage: number = 1, isLoadMore: boolean = false, pastOnly: boolean = false) => {
     if (isLoadMore && activeRequest.current) return
+    if (!isLoadMore && !pastOnly) upcomingArrived.current = false
+    const both = !isLoadMore && !upcomingArrived.current
     activeRequest.current?.abort()
     const request = new AbortController()
     activeRequest.current = request
@@ -68,7 +72,7 @@ export function useShowLists({ pastSort, restoredPastPages, onSignInRequired, vi
       setLoadingMore(true)
     } else {
       setLoadingMore(false)
-      setPending(pastOnly ? (prev) => ({ ...prev, past: true }) : { upcoming: true, past: true })
+      setPending({ upcoming: both, past: true })
     }
 
     // Upcoming shows (with their RSVPs): initial load only.
@@ -82,6 +86,7 @@ export function useShowLists({ pastSort, restoredPastPages, onSignInRequired, vi
         if (signal.aborted) return
         if (Array.isArray(upcomingData)) {
           setUpcomingShows(upcomingData)
+          upcomingArrived.current = true
 
           const newRsvpsData: Record<string, RSVPSummary> = {}
           upcomingData.forEach((show: Show & { rsvps?: RSVPSummary }) => {
@@ -153,7 +158,7 @@ export function useShowLists({ pastSort, restoredPastPages, onSignInRequired, vi
 
     try {
       // The two lists are independent, so both requests start together (P9-27).
-      await Promise.all(isLoadMore || pastOnly ? [loadPast()] : [loadUpcoming(), loadPast()])
+      await Promise.all(both ? [loadUpcoming(), loadPast()] : [loadPast()])
     } catch (error) {
       if (!signal.aborted) {
         // One failure stands for the whole load: stop the other request, so a late answer cannot follow the error.
@@ -162,7 +167,8 @@ export function useShowLists({ pastSort, restoredPastPages, onSignInRequired, vi
           signIn.current()
         } else {
           console.error('Error fetching shows:', error)
-          setLoadError(isLoadMore ? 'more' : 'initial')
+          // A failed past-only read says nothing about the Upcoming list, which stays on screen.
+          setLoadError(isLoadMore ? 'more' : both ? 'initial' : 'past')
         }
       }
     } finally {

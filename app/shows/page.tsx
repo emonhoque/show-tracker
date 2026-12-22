@@ -130,6 +130,8 @@ export default function ShowsPage() {
   const { searchQuery, sort, items, countText, otherTabSeries, hasGroupFilters, filtersActive, availableAttendees, emptyRsvps } = view
   const { activeTab, cardMemory, expandedSeries } = filters
   const { loadError, loadMorePastShows, fetchShows, sentinelRef, pastShowsPagination, loadingMore, pastSeriesTruncated } = lists
+  // A failed past-only read never hides a loaded Upcoming list.
+  const listFailed = loadError === 'initial' || (loadError === 'past' && viewingPast)
   const listLoading = !profile || (viewingPast ? lists.pending.past : lists.pending.upcoming)
   const renderCard = (show: Show, inSeries: boolean) => (
     <ShowCard key={show.id} show={show} isPast={viewingPast}
@@ -203,10 +205,10 @@ export default function ShowsPage() {
         <TabsContent value={activeTab}>
           {/* The switch is on screen from the first render (with the count beside it once the list is in), so nothing shifts when the list loads. */}
           <div className="show-result-row">
-            {!listLoading && loadError !== 'initial' ? <p role="status" className="show-result">{countText}</p> : <span />}
+            {!listLoading && !listFailed ? <p role="status" className="show-result">{countText}</p> : <span />}
             <ShowDensityControl isCompact={isCompact} onCompactChange={changeDensity} />
           </div>
-          {viewingPast && !listLoading && loadError !== 'initial' && (
+          {viewingPast && !listLoading && !listFailed && (
             <div className="show-history-entry">
               <Button asChild variant="outline"><Link href="/shows/history"><ListChecks aria-hidden="true" />Mark the past shows you went to</Link></Button>
             </div>
@@ -215,14 +217,14 @@ export default function ShowsPage() {
             <div className="show-list mt-4" aria-label="Loading shows">
               {[0, 1, 2].map(index => <ShowCardSkeleton key={index} compact={isCompact} />)}
             </div>
-          ) : loadError ? (
+          ) : listFailed || loadError === 'more' ? (
             <div role="alert" className="mt-4 flex items-center gap-3">
               <p className="text-sm text-muted-foreground">Could not load {loadError === 'more' ? 'more shows' : 'shows'}.</p>
               <Button type="button" variant="outline" size="sm"
                 onClick={() => void (loadError === 'more' ? loadMorePastShows() : fetchShows())}>Try again</Button>
             </div>
           ) : null}
-          {!listLoading && loadError !== 'initial' && (
+          {!listLoading && !listFailed && (
             <>
               {viewingPast && grouped && pastSeriesTruncated && (
                 <p className="show-result">Some groups have too many past shows to display together, so past shows are listed one by one.</p>

@@ -654,3 +654,28 @@ test('Shows: searching the Past tab asks the server for the whole history after 
     assert.match(view.text(), /Needle Night/)
   })
 })
+
+test('Shows: a filter changed before Upcoming has arrived still loads it, and a failed past read leaves a loaded Upcoming on screen', async (t) => {
+  const upcoming = [listShow('50000000-0000-4000-8000-0000000000f1', 'Coming Soon', '12', { myStatus: 'going' })]
+  let hold = true, pastFails = false, upcomingReads = 0
+  const routes = {
+    '/api/shows/upcoming': (init) => {
+      upcomingReads += 1
+      if (!hold) return json(upcoming)
+      return new Promise((_resolve, reject) => init.signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError'))))
+    },
+    '/api/shows/past': () => (pastFails ? failure() : json({ shows: [], pagination: { page: 1, limit: 20, total: 0, totalPages: 0, hasNext: false, hasPrev: false } })),
+  }
+  await mount(t, page('app/shows/page.tsx'), routes, async (view) => {
+    assert.doesNotMatch(view.text(), /Coming Soon/)
+    hold = false
+    await pick(view, 'Filter by your RSVP', 'going')
+    assert.match(view.text(), /Coming Soon/, 'the replaced full read is made again')
+    const reads = upcomingReads
+    pastFails = true
+    await pick(view, 'Filter by your RSVP', 'all')
+    assert.match(view.text(), /Coming Soon/)
+    assert.doesNotMatch(view.text(), /Could not load shows/)
+    assert.equal(upcomingReads, reads, 'Upcoming is not read again once it is loaded')
+  })
+})
