@@ -4,7 +4,7 @@
 import { showArtistsOf, showAttendees, showVenueOf, seenBy, type RecapLineupRow, type RecapShowRow, type RecapVenueRow } from '@/lib/recap-stats'
 import type { Overrides } from '@/lib/artist-attendance'
 import { showDay } from '@/lib/show-calendar'
-import { cityAttendanceKey } from '@/lib/entities'
+import { cityIdentity } from '@/lib/place-identity'
 import type { AttendedFact } from '@/lib/goals'
 
 /** A venue as read for the Passport: the Recap's row plus the optional region and country an administrator set. */
@@ -35,15 +35,18 @@ export function attendedFacts(input: GoalFactsInput): AttendedFact[] {
     const artists = showArtistsOf(show, lineupByShow).filter((artist) => !seen || seen.has(artist.key))
     const venue = showVenueOf(show, input.venues)
     const identity = venue?.venueId ? input.venues.get(venue.venueId) : undefined
+    const region = identity?.region?.trim() && identity.country ? identity.region.trim() : null
+    const country = region ? identity?.country ?? null : null
+    const city = cityIdentity({ city: identity?.city?.trim() ? identity.city : show.city, region, country })
     facts.push({
       id: show.id,
       day: showDay(show.date_time),
       venue: venue?.key ?? null,
-      city: cityAttendanceKey(show, venue?.city),
+      city: city?.key ?? null,
       festival: show.festival && show.series_id ? show.series_id : null,
       artists: artists.map((artist) => artist.key),
       artistIds: artists.flatMap((artist) => (artist.artistId ? [artist.artistId] : [])),
-      place: { venueName: venue?.name || null, city: venue?.city?.trim() || null, region: identity?.region?.trim() || null, country: identity?.country ?? null },
+      place: { venueName: venue?.name || null, city: city?.name ?? null, region, country },
     })
   }
   return facts.sort((a, b) => a.day.localeCompare(b.day) || a.id.localeCompare(b.id))

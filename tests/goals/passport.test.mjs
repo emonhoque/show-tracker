@@ -4,7 +4,12 @@ import test from 'node:test'
 import '../helpers/app/load-app-typescript.mjs'
 
 const { buildPassport } = await import('../../lib/passport.ts')
-const f = (id, day, venue, name, city, region = null, country = null) => ({ id, day, venue, city: null, festival: null, artists: [], artistIds: [], place: { venueName: name, city, region, country } })
+const { cityIdentity } = await import('../../lib/place-identity.ts')
+const f = (id, day, venue, name, city, region = null, country = null) => {
+  const verified = region && country
+  const identity = cityIdentity({ city, region: verified ? region : null, country: verified ? country : null })
+  return { id, day, venue, city: identity?.key ?? null, festival: null, artists: [], artistIds: [], place: { venueName: name, city: identity?.name ?? null, region: verified ? region : null, country: verified ? country : null } }
+}
 
 test('an empty history has no stamps', () => {
   const p = buildPassport([])
@@ -53,4 +58,17 @@ test('a region without a country is not placed', () => {
   const p = buildPassport([f('1', '2026-01-01', 'venue:a', 'A', 'Boston', 'MA', null)])
   assert.equal(p.totals.regions, 0)
   assert.equal(p.unplacedVenues, 1)
+})
+
+test('Boston and Boston, MA are one stamp when the place is established; a bare name with no place stays apart', () => {
+  const p = buildPassport([
+    f('1', '2026-01-01', 'venue:a', 'A', 'Boston', 'MA', 'US'),
+    f('2', '2026-02-01', 'venue:b', 'B', 'Boston, MA'),
+    f('3', '2026-03-01', 'venue:c', 'C', 'Boston'),
+  ])
+  assert.equal(p.totals.cities, 2)
+  const placed = p.groups[0].regions[0].cities[0]
+  assert.equal(placed.name, 'Boston')
+  assert.deepEqual(placed.venues.map((v) => v.name), ['A', 'B'])
+  assert.equal(p.unplacedVenues, 2)
 })

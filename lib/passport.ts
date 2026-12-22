@@ -1,7 +1,8 @@
 // V2.2 WS-J (FT-0202): the Concert Passport. Stamps for the venues, cities, regions and countries a member has been to, from the same
 // attended facts as goals (lib/goal-facts.ts). Pure. A place is placed only by a region an administrator set on the venue: nothing
-// is guessed, and a venue without one still gets its stamp, in a "Region not set" group. Two cities of one name in different
-// regions (or countries) are different stamps.
+// is guessed, and a venue without one still gets its stamp, in a "Region not set" group. A city is the same identity Goals count
+// (lib/place-identity.ts): "Boston" and "Boston, MA" are one stamp when their place is established, and two cities of one name in
+// different regions or countries are different stamps.
 
 import type { AttendedFact } from '@/lib/goals'
 
@@ -17,40 +18,43 @@ export interface Passport {
   unplacedVenues: number
 }
 
-const normalize = (text: string) => text.normalize('NFKC').replace(/\./g, '').trim().replace(/\s+/gu, ' ').toLocaleLowerCase('en-US')
-
 export function buildPassport(facts: readonly AttendedFact[]): Passport {
-  type Venue = VenueStamp & { city: string; region: string | null; country: string | null }
+  type Venue = VenueStamp & { cityKey: string; cityName: string; region: string | null; country: string | null }
   const venues = new Map<string, Venue>()
   for (const fact of [...facts].sort((a, b) => a.day.localeCompare(b.day) || a.id.localeCompare(b.id))) {
     if (!fact.venue) continue
     const existing = venues.get(fact.venue)
     if (existing) { existing.visits += 1; continue }
     const place = fact.place
-    const region = place?.region ?? null
-    const country = place?.country ?? null
     venues.set(fact.venue, {
       key: fact.venue, name: place?.venueName || 'Unnamed venue', first: fact.day, visits: 1,
-      city: place?.city || 'Unknown city', region: region && country ? region : null, country,
+      cityKey: fact.city ?? 'city:unknown', cityName: place?.city || 'Unknown city', region: place?.region ?? null, country: place?.country ?? null,
     })
   }
 
-  const countries = new Map<string, { country: string | null; first: string; regions: Map<string, { region: string | null; first: string; cities: Map<string, CityStamp> }> }>()
+  // One stamp per city identity. Its place is the one an administrator set on any of its venues; a city none of whose venues has one
+  // is shown under "Region not set".
+  const cities = new Map<string, { stamp: CityStamp; region: string | null; country: string | null }>()
   for (const venue of venues.values()) {
-    const countryKey = venue.country ?? ''
-    const country = countries.get(countryKey) ?? { country: venue.country, first: venue.first, regions: new Map() }
-    if (venue.first < country.first) country.first = venue.first
+    const city = cities.get(venue.cityKey) ?? { stamp: { key: venue.cityKey, name: venue.cityName, first: venue.first, visits: 0, venues: [] }, region: null, country: null }
+    city.stamp.visits += venue.visits
+    if (venue.first < city.stamp.first) city.stamp.first = venue.first
+    city.stamp.venues.push({ key: venue.key, name: venue.name, first: venue.first, visits: venue.visits })
+    if (venue.region && venue.country && !city.country) { city.region = venue.region; city.country = venue.country }
+    cities.set(venue.cityKey, city)
+  }
+
+  const countries = new Map<string, { country: string | null; first: string; regions: Map<string, { region: string | null; first: string; cities: CityStamp[] }> }>()
+  for (const city of cities.values()) {
+    const countryKey = city.country ?? ''
+    const country = countries.get(countryKey) ?? { country: city.country, first: city.stamp.first, regions: new Map() }
+    if (city.stamp.first < country.first) country.first = city.stamp.first
     countries.set(countryKey, country)
-    const regionKey = venue.region ? normalize(venue.region) : ''
-    const region = country.regions.get(regionKey) ?? { region: venue.region, first: venue.first, cities: new Map() }
-    if (venue.first < region.first) region.first = venue.first
+    const regionKey = city.region ? city.region.toLowerCase() : ''
+    const region = country.regions.get(regionKey) ?? { region: city.region, first: city.stamp.first, cities: [] }
+    if (city.stamp.first < region.first) region.first = city.stamp.first
+    region.cities.push(city.stamp)
     country.regions.set(regionKey, region)
-    const cityKey = normalize(venue.city)
-    const city = region.cities.get(cityKey) ?? { key: `${countryKey}|${regionKey}|${cityKey}`, name: venue.city, first: venue.first, visits: 0, venues: [] }
-    city.visits += venue.visits
-    if (venue.first < city.first) city.first = venue.first
-    city.venues.push({ key: venue.key, name: venue.name, first: venue.first, visits: venue.visits })
-    region.cities.set(cityKey, city)
   }
 
   const byFirst = <T extends { first: string }>(a: T, b: T) => a.first.localeCompare(b.first)
@@ -60,23 +64,16 @@ export function buildPassport(facts: readonly AttendedFact[]): Passport {
       country: country.country,
       regions: [...country.regions.values()]
         .sort((a, b) => (a.region === null ? 1 : 0) - (b.region === null ? 1 : 0) || byFirst(a, b))
-        .map((region) => ({
-          region: region.region,
-          cities: [...region.cities.values()].sort(byFirst).map((city) => ({ ...city, venues: [...city.venues].sort(byFirst) })),
-        })),
+        .map((region) => ({ region: region.region, cities: [...region.cities].sort(byFirst).map((city) => ({ ...city, venues: [...city.venues].sort(byFirst) })) })),
     }))
 
   const regionKeys = new Set<string>()
   const countryKeys = new Set<string>()
-  let cities = 0
-  let unplacedVenues = 0
-  for (const country of groups) {
-    if (country.country) countryKeys.add(country.country)
-    for (const region of country.regions) {
-      if (region.region && country.country) regionKeys.add(`${country.country}|${normalize(region.region)}`)
-      cities += region.cities.length
-      if (!region.region || !country.country) unplacedVenues += region.cities.reduce((sum, city) => sum + city.venues.length, 0)
-    }
+  for (const group of groups) {
+    if (!group.country) continue
+    countryKeys.add(group.country)
+    for (const region of group.regions) if (region.region) regionKeys.add(`${group.country}|${region.region.toLowerCase()}`)
   }
-  return { totals: { venues: venues.size, cities, regions: regionKeys.size, countries: countryKeys.size }, groups, unplacedVenues }
+  const unplacedVenues = [...venues.values()].filter((venue) => !venue.region || !venue.country).length
+  return { totals: { venues: venues.size, cities: cities.size, regions: regionKeys.size, countries: countryKeys.size }, groups, unplacedVenues }
 }
