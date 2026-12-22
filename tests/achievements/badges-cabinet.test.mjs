@@ -185,6 +185,22 @@ test('an award recorded while the page is open is revealed there, without the sm
   assert.equal(client.handToBadgesPage(), false, 'with the page closed the notice speaks for itself')
 })
 
+test('a link from Recap opens that year\u2019s drawer once; a year without badges changes nothing', async (t) => {
+  const open = (view) => view.container.querySelector('[data-drawer][data-open], [data-drawer] [aria-expanded="true"]')?.closest('[data-drawer]')?.dataset.drawer
+  await withServer(t, [], async (view, server) => {
+    await wait(200)
+    assert.equal(open(view), 'year-2025')
+    assert.equal(view.window.location.search, '', 'the year is taken once: a reload starts from the member\u2019s own choice')
+    assert.equal(reveals(view), 0)
+    assert.deepEqual(server.posts, [])
+  }, { search: '?year=2025' })
+  await withServer(t, [], async (view) => {
+    await wait(200)
+    assert.doesNotMatch(open(view) ?? '', /^year-/)
+    assert.equal(view.window.location.search, '')
+  }, { search: '?year=1999' })
+})
+
 test('the full-screen reveal is used by the Badges page and nowhere else', () => {
   const users = []
   for (const directory of ['app', 'components', 'lib']) {

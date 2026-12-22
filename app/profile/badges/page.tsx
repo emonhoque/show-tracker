@@ -57,6 +57,8 @@ export default function BadgesPage() {
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState<StatusFilter>('all')
   const [open, setOpen] = useState<string | null>(CATEGORY_ORDER[0])
+  /** A drawer another page linked to: brought into view once, when it is there. */
+  const [linked, setLinked] = useState<string | null>(null)
   const [subject, setSubject] = useState<DetailSubject | null>(null)
 
   const [waiting, setWaiting] = useState<Award[]>([])
@@ -80,8 +82,18 @@ export default function BadgesPage() {
       if (key) {
         asked.current = key
         params.delete('achievement')
-        window.history.replaceState(null, '', `${window.location.pathname}${params.size ? `?${params}` : ''}`)
       }
+      // Recap links to a year's drawer with ?year=<year>.
+      const year = params.get('year')
+      if (year) {
+        params.delete('year')
+        if (yearDrawers(next.awards, '').some((drawer) => String(drawer.year) === year)) {
+          setBy('year')
+          setOpen(`year-${year}`)
+          setLinked(`year-${year}`)
+        }
+      }
+      if (key || year) window.history.replaceState(null, '', `${window.location.pathname}${params.size ? `?${params}` : ''}`)
       const fresh = revealOrder(next.awards, next.newIds.filter((id) => !saved.current.has(id)), asked.current)
       setData(next)
       setNewIds((ids) => new Set([...ids, ...next.newIds]))
@@ -104,6 +116,13 @@ export default function BadgesPage() {
     setLeft(false)
     void fetchBadges()
   }), [fetchBadges, left])
+
+  const shown = !!data && !!profile
+  useEffect(() => {
+    if (!linked || !shown) return
+    const drawer = document.querySelector<HTMLElement>(`[data-drawer="${linked}"]`)
+    if (drawer && drawer.getBoundingClientRect().bottom > window.innerHeight) drawer.scrollIntoView({ block: 'start' })
+  }, [linked, shown])
 
   // The next reveal waits for the detail, for a medal still falling into its place, and for any other dialog (the introduction).
   const ready = !!profile && !subject && !arriving && !left ? waiting[0]?.id ?? null : null
