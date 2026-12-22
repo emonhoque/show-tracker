@@ -1,3 +1,4 @@
+// ON PAUSE UNTIL V2.3: do not run this before then. Pictures that show an older screen are expected.
 // Explore Show Tracker captures (WS-L, FT-0329). LOCAL ONLY: not part of CI, never run by a build or a deployment.
 //
 // Makes the Dark Mode pictures the guides show, from the Demo build's fictional data (the Demo has no real member, show or venue), at
