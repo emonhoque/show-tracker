@@ -11,11 +11,12 @@ const { exploreCatalog } = await import('../../content/explore/catalog.ts')
 const { demoExploreCatalog: demo } = await import('../../content/explore/demo-catalog.ts')
 const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8')
 
-test('both catalogs are valid, and the production catalog has no guide yet, so Explore stays hidden', () => {
+test('both catalogs are valid, and a member sees exactly the published guides meant for everyone', () => {
   assert.deepEqual(catalogProblems(exploreCatalog), [])
   assert.deepEqual(catalogProblems(demo), [])
-  assert.equal(availableGuides(exploreCatalog, { isAdmin: true }).length, 0)
-  assert.equal(availableGuides(exploreCatalog, { isAdmin: false }).length, 0)
+  const published = exploreCatalog.guides.filter((guide) => guide.status === 'published')
+  assert.equal(availableGuides(exploreCatalog, { isAdmin: false }).length, published.filter((guide) => guide.audience === 'everyone').length)
+  assert.equal(availableGuides(exploreCatalog, { isAdmin: true }).length, published.length)
 })
 
 test('validation names bad keys, unknown categories, internal identifiers and bad links', () => {

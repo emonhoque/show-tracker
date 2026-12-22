@@ -1,0 +1,74 @@
+{
+  "account-menu": {
+    "width": 390,
+    "height": 560
+  },
+  "account-settings": {
+    "width": 390,
+    "height": 640
+  },
+  "appearance": {
+    "width": 390,
+    "height": 900
+  },
+  "expenses-hidden": {
+    "width": 390,
+    "height": 287
+  },
+  "expenses-revealed": {
+    "width": 390,
+    "height": 287
+  },
+  "going-card": {
+    "width": 390,
+    "height": 597
+  },
+  "going-page": {
+    "width": 390,
+    "height": 237
+  },
+  "group-page": {
+    "width": 390,
+    "height": 844
+  },
+  "group-share": {
+    "width": 390,
+    "height": 560
+  },
+  "install-card": {
+    "width": 390,
+    "height": 161
+  },
+  "merch": {
+    "width": 390,
+    "height": 844
+  },
+  "offline-settings": {
+    "width": 390,
+    "height": 820
+  },
+  "privacy-settings": {
+    "width": 390,
+    "height": 760
+  },
+  "shows-calendar": {
+    "width": 390,
+    "height": 844
+  },
+  "shows-filters": {
+    "width": 390,
+    "height": 844
+  },
+  "shows-past": {
+    "width": 390,
+    "height": 844
+  },
+  "shows-search": {
+    "width": 390,
+    "height": 844
+  },
+  "shows-upcoming": {
+    "width": 390,
+    "height": 844
+  }
+}

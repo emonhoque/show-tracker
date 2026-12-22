@@ -3,7 +3,7 @@ import { registerHooks } from 'node:module'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const repoRoot = new URL('../../../', import.meta.url)
-const sourceRoots = ['app/', 'components/', 'lib/']
+const sourceRoots = ['app/', 'components/', 'content/', 'lib/']
   .map(path => new URL(path, repoRoot).href)
 
 // Resolve what the bundler resolves in application sources: the `@/` alias for the repository root
