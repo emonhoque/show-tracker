@@ -158,6 +158,15 @@ export function strokeText(text: string, cx: number, top: number, height: number
   return parts.join(' ')
 }
 
+/** A medal's own centre as one stroked path in its 120 unit box: the mark cut into the empty place that waits for it. */
+export function medalMark(key: string): string | null {
+  const art = medalArtFor(key)
+  if (!art) return null
+  if (!art.numeral) return art.glyph ?? null
+  const height = [30, 30, 27, 21, 16][Math.min(art.numeral.length, 4)]
+  return strokeText(art.numeral, 60, 60 - height / 2, height)
+}
+
 /** Scales and translates an absolute-coordinate path made of M, L, H, V, C, Q and Z commands. */
 function transformPath(d: string, dx: number, dy: number, scale: number): string {
   const out: string[] = []

@@ -266,7 +266,7 @@ export interface TierView {
   award: Award | null
   /**
    * The member's count against this tier, for every unearned tier (the detail lists each threshold with the count). The
-   * first of them is the next tier: the one the card and Next up show.
+   * first of them is the next tier: the one the cabinet's ring and Nearly there show.
    */
   progress: ProgressView | null
 }
@@ -371,7 +371,7 @@ export function conceptViews(awards: readonly Award[], figures: ProgressFigures 
   }).sort((a, b) => CATEGORY_ORDER.indexOf(a.category) - CATEGORY_ORDER.indexOf(b.category))
 }
 
-/** An achievement the member has started and has not yet earned: what to aim for next (Badges page, "Next up"). */
+/** An achievement the member has started and has not yet earned: what to aim for next (Badges page, "Nearly there"). */
 export interface NextUpItem {
   concept: ConceptView
   /** The tier for a milestone track, the achievement itself otherwise. */
