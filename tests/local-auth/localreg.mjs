@@ -169,7 +169,7 @@ for (const [t, p] of Object.entries({ profiles: 'r', artists: 'r', releases: 'r'
   // FT-0171 (event companion): the timetable and day-of information are member-readable under RLS; any member writes the timetable
   // (MIG-082) and only administrators write day-of information; planned sets are member-readable, the checklist owner-only; each member
   // writes only their own rows. The timetable's "last edited by" stamp (MIG-082) is member-readable and written only by a trigger.
-  show_schedule_items: 'rd', show_schedule_edits: 'r', show_companion: 'r', festival_info_items: 'rd', festival_branding: 'rd', artist_bucket_list: 'rd', companion_set_picks: 'rd', companion_arrivals: 'rd', companion_checklist_items: 'rd',
+  show_schedule_items: 'rd', show_schedule_edits: 'r', show_companion: 'r', festival_info_items: 'rd', festival_branding: 'rd', artist_bucket_list: 'rd', member_goals: 'rd', companion_set_picks: 'rd', companion_arrivals: 'rd', companion_checklist_items: 'rd',
   // FT-0315: guest counts are member-readable; the member's own count is written only through set_my_guests.
   rsvp_guests: 'r',
   // FT-0226, FT-0227: a member reads, marks and deletes their own notifications and chooses their own preferences and settings;
@@ -224,6 +224,8 @@ for (const [t, [ins, upd]] of Object.entries({
   festival_info_items: [['series_id', 'kind', 'title', 'body', 'url', 'sort_order'], ['kind', 'title', 'body', 'url', 'sort_order']],
   festival_branding: [['series_id', 'accent'], ['accent']],
   artist_bucket_list: [['artist_id', 'alerts'], ['alerts']],
+  // V2.2 WS-J (MIG-093): a member's own goals; only the celebration can change after creation.
+  member_goals: [['kind', 'target', 'artist_id', 'period_kind', 'period_start', 'period_end'], ['celebrated_at']],
   companion_set_picks: [['user_id', 'item_id'], []],
   companion_arrivals: [['user_id', 'show_id'], []],
   companion_checklist_items: [['user_id', 'show_id', 'builtin', 'label', 'done'], ['done']],

@@ -30,6 +30,7 @@ const ARTIST_REFERENCES = {
   'merch_items.artist_id': 'repointed',
   'user_artists.artist_id': 'merged: one follow per member, the earlier date',
   'artist_bucket_list.artist_id': 'merged: one entry per member, the earlier date, alerts on if either had them (MIG-092)',
+  'member_goals.artist_id': 'repointed; a duplicate goal of the same member is dropped (MIG-093)',
   'discord_artist_follows.artist_id': 'merged: one row per channel, the later posted marker, every release type',
   'artist_identity_decisions.artist_id': 'immutable record: the link is cleared by the foreign key, the Spotify id stays',
 }
@@ -70,6 +71,7 @@ export async function artistMergeChecks(db, ok) {
   await db.query("insert into public.merch_items (user_id, artist_name, artist_id, name) values ($1, 'Merge Fixture Band', $2, 'Fixture patch')", [BEN, SRC])
   await db.query("insert into public.user_artists (user_id, artist_id, added_at) values ($1, $3, '2026-01-01'), ($1, $4, '2026-06-01'), ($2, $3, '2026-03-01')", [BEN, CAL, SRC, TGT])
   await db.query("insert into public.artist_bucket_list (user_id, artist_id, alerts, created_at) values ($1, $3, false, '2026-02-01'), ($1, $4, true, '2026-05-01'), ($2, $3, true, '2026-03-01')", [BEN, CAL, SRC, TGT])
+  await db.query("insert into public.member_goals (user_id, kind, target, artist_id, period_kind) values ($1, 'artist', 1, $3, 'lifetime'), ($1, 'artist', 1, $4, 'lifetime'), ($2, 'artist', 2, $3, 'lifetime')", [BEN, CAL, SRC, TGT])
   await db.query(`insert into public.discord_artist_follows (guild_id, channel_id, artist_id, notify_types, is_paused, latest_posted_release_date, latest_posted_release_spotify_id) values
     ('g1', 'c1', $1, array['album'], true, '2026-05-01', $3), ('g1', 'c1', $2, array['single'], false, '2026-02-01', $4), ('g2', 'c2', $1, array['album'], false, null, null)`, [SRC, TGT, 'S'.repeat(22), 'T'.repeat(22)])
   await db.query("insert into public.entity_slugs (entity_type, slug, entity_id) values ('artist', 'merge-fixture-band-old', $1) on conflict do nothing", [SRC])
@@ -206,6 +208,11 @@ export async function artistMergeChecks(db, ok) {
     const ben = await q('select artist_id, alerts, created_at from public.artist_bucket_list where user_id = $1', [BEN])
     const cal = await q('select artist_id, alerts from public.artist_bucket_list where user_id = $1', [CAL])
     return (ben.length === 1 && ben[0].artist_id === TGT && ben[0].alerts === true && ben[0].created_at.toISOString().startsWith('2026-02-01') && cal.length === 1 && cal[0].artist_id === TGT && cal[0].alerts === true) || JSON.stringify({ ben, cal })
+  })
+  await step('goals (MIG-093): a member who had the same goal for both keeps one; the other member\'s goal moves to the kept artist', async () => {
+    const ben = await q('select artist_id from public.member_goals where user_id = $1', [BEN])
+    const cal = await q('select artist_id, target from public.member_goals where user_id = $1', [CAL])
+    return (ben.length === 1 && ben[0].artist_id === TGT && cal.length === 1 && cal[0].artist_id === TGT && cal[0].target === 2) || JSON.stringify({ ben, cal })
   })
   await step('Discord follows: a channel that followed both keeps one row, the later posted marker, every release type and is paused only if both were', async () => {
     const both = await one("select * from public.discord_artist_follows where guild_id = 'g1' and channel_id = 'c1'")

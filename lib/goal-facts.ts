@@ -1,0 +1,45 @@
+// V2.2 WS-J: the attended shows of one member as the facts a goal counts (lib/goals.ts), built with the Recap's own rules
+// (lib/recap-stats.ts): attendance, the venue identity, the artists the member saw, and the festival group. Pure.
+
+import { showArtistsOf, showAttendees, showVenueOf, seenBy, type RecapLineupRow, type RecapShowRow, type RecapVenueRow } from '@/lib/recap-stats'
+import type { Overrides } from '@/lib/artist-attendance'
+import { showDay } from '@/lib/show-calendar'
+import { cityAttendanceKey } from '@/lib/entities'
+import type { AttendedFact } from '@/lib/goals'
+
+export interface GoalShowRow extends RecapShowRow {
+  /** The Festival or other group the show belongs to; a festival is the group, not each day. */
+  series_id?: string | null
+}
+
+export interface GoalFactsInput {
+  userId: string
+  now: Date
+  /** The shows the member answered Going to, with their own RSVP attached. Any other show is ignored. */
+  shows: readonly GoalShowRow[]
+  lineup: readonly RecapLineupRow[]
+  overrides?: Overrides
+  venues: ReadonlyMap<string, RecapVenueRow>
+}
+
+export function attendedFacts(input: GoalFactsInput): AttendedFact[] {
+  const lineupByShow = new Map<string, RecapLineupRow[]>()
+  for (const row of input.lineup) lineupByShow.set(row.show_id, [...(lineupByShow.get(row.show_id) ?? []), row])
+  const facts: AttendedFact[] = []
+  for (const show of input.shows) {
+    if (!showAttendees(show, input.now).includes(input.userId)) continue
+    const seen = seenBy(show.id, input.userId, lineupByShow, input.overrides)
+    const artists = showArtistsOf(show, lineupByShow).filter((artist) => !seen || seen.has(artist.key))
+    const venue = showVenueOf(show, input.venues)
+    facts.push({
+      id: show.id,
+      day: showDay(show.date_time),
+      venue: venue?.key ?? null,
+      city: cityAttendanceKey(show, venue?.city),
+      festival: show.festival && show.series_id ? show.series_id : null,
+      artists: artists.map((artist) => artist.key),
+      artistIds: artists.flatMap((artist) => (artist.artistId ? [artist.artistId] : [])),
+    })
+  }
+  return facts.sort((a, b) => a.day.localeCompare(b.day) || a.id.localeCompare(b.id))
+}

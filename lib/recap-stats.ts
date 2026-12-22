@@ -354,10 +354,10 @@ export function showAttendees(show: RecapShowRow, now: Date): string[] {
   return [...keys]
 }
 
-interface ShowArtist { key: string; name: string; billing: string | null; artistId: string | null; jsonImage: string | null }
+export interface ShowArtist { key: string; name: string; billing: string | null; artistId: string | null; jsonImage: string | null }
 
 /** The distinct artists of one show, from the authoritative normalized lineup. */
-function showArtistsOf(show: RecapShowRow, lineupByShow: ReadonlyMap<string, RecapLineupRow[]>): ShowArtist[] {
+export function showArtistsOf(show: RecapShowRow, lineupByShow: ReadonlyMap<string, RecapLineupRow[]>): ShowArtist[] {
   // Retain trusted display artwork from billing JSON, without deriving identities, billing or credits from it.
   const json = Array.isArray(show.show_artists) ? show.show_artists as Array<Record<string, unknown>> : []
   return artistsAtShow(lineupByShow.get(show.id) ?? []).map((artist) => {
@@ -366,10 +366,10 @@ function showArtistsOf(show: RecapShowRow, lineupByShow: ReadonlyMap<string, Rec
   })
 }
 
-interface ShowVenue { key: string; name: string; city: string | null; venueId: string | null }
+export interface ShowVenue { key: string; name: string; city: string | null; venueId: string | null }
 
 /** The venue a show counts toward, or null for a placeholder or empty venue without an identity. */
-function showVenueOf(show: RecapShowRow, venues: ReadonlyMap<string, RecapVenueRow>): ShowVenue | null {
+export function showVenueOf(show: RecapShowRow, venues: ReadonlyMap<string, RecapVenueRow>): ShowVenue | null {
   const key = venueAttendanceKey(show)
   if (!key) return null
   const venueId = key.startsWith('venue:') ? show.venue_id : null
@@ -459,7 +459,7 @@ function venueSummary(
 }
 
 /** The artist keys one attendee saw at a show, or null for all of them. */
-function seenBy(showId: string, attendee: string, lineupByShow: ReadonlyMap<string, RecapLineupRow[]>, overrides?: Overrides) {
+export function seenBy(showId: string, attendee: string, lineupByShow: ReadonlyMap<string, RecapLineupRow[]>, overrides?: Overrides) {
   const selected = overrides?.get(showId)?.get(attendee)
   return selected ? new Set(artistsAtShow(entriesSeen(lineupByShow.get(showId) ?? [], selected)).map((artist) => artist.key)) : null
 }
