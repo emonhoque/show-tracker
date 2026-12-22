@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import '../helpers/app/load-app-typescript.mjs'
 
-const { merchYear, summarizeMerch, merchNote } = await import('../../lib/merch-figures.ts')
+const { merchYear, summarizeMerch } = await import('../../lib/merch-figures.ts')
 const row = (over = {}) => ({ quantity: 1, is_signed: false, is_limited_edition: false, purchase_date: null, show_date_time: null, ...over })
 
 test('an item belongs to its linked show\'s Eastern year, else its purchase year, else no year', () => {
@@ -28,16 +28,10 @@ test('counts are units, per year; items with no year appear only in All time; no
   assert.equal(summarizeMerch([], 'all'), null)
 })
 
-test('the note is compact and leaves out zero parts', () => {
-  assert.equal(merchNote({ items: 7, signed: 2, limited: 1 }), '7 items · 2 signed · 1 limited')
-  assert.equal(merchNote({ items: 1, signed: 0, limited: 0 }), '1 item')
-  assert.equal(merchNote({ items: 3, signed: 0, limited: 2 }), '3 items · 2 limited')
-})
-
 test('merchandise stays out of the story, the artwork, the copied summary and the community figures', () => {
   const read = (file) => readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8')
   for (const file of ['lib/recap-stats.ts', 'components/recap/stories/buildRecapSlides.ts', 'components/recap/stories/recapCopy.ts', 'components/recap/RecapCommunity.tsx']) {
-    assert.doesNotMatch(read(file), /merch-figures|merchNote|summarizeMerch|readMerchFigures/, `${file} does not use merchandise figures`)
+    assert.doesNotMatch(read(file), /merch-figures|summarizeMerch|readMerchFigures/, `${file} does not use merchandise figures`)
   }
   assert.doesNotMatch(read('app/api/recap/route.ts'), /merch-figures|readMerchFigures/, 'the recap response (which holds the community) carries none')
   const server = read('lib/merch-figures.server.ts')
@@ -46,11 +40,16 @@ test('merchandise stays out of the story, the artwork, the copied summary and th
 })
 
 test('Q-06: the merchandise count stays visible while amounts are hidden, and no amount of money is ever left unconcealed', () => {
-  const panel = readFileSync(new URL('../../components/recap/RecapPersonal.tsx', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
-  // Every Money row whose value is a merchandise count is not concealed; every other row keeps the default (concealed).
-  const rows = panel.match(/<Money [^\n]*\/>/g) ?? []
-  const unconcealed = rows.filter((line) => /concealed=\{false\}/.test(line))
-  assert.ok(unconcealed.length >= 2 && unconcealed.every((line) => /merchNote\(/.test(line) && !/dollars\(/.test(line)), 'only merchNote counts are shown while hidden')
-  assert.ok(rows.filter((line) => /dollars\(/.test(line)).every((line) => !/concealed=\{false\}/.test(line)), 'every amount stays concealed')
-  assert.match(panel, /note=\{summary\.merch \? merchNote\(summary\.merch\) : undefined\}/, 'the units beside the merchandise amount are a count')
+  const records = readFileSync(new URL('../../components/recap/RecapRecords.tsx', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+  const amounts = records.split('\n').filter((line) => /dollars\(/.test(line))
+  assert.ok(amounts.length >= 7, 'every figure and the category rows are read here')
+  for (const line of amounts) {
+    // Outside a PrivateValue nothing on the line may format money.
+    assert.doesNotMatch(line.replace(/<PrivateValue[^>]*>\{.*?\}<\/PrivateValue>/g, ''), /dollars\(/, line.trim())
+  }
+  assert.doesNotMatch(records, /concealed=/, 'no amount opts out of being hidden')
+  assert.match(records, /\{revealed && <span style=\{\{ width: /, 'a bar, whose length tells an amount, is drawn only once revealed')
+  const merch = records.slice(records.indexOf('function Merch('), records.indexOf('function Spending('))
+  assert.match(merch, /merch\.items/)
+  assert.doesNotMatch(merch, /PrivateValue|dollars/, 'the units are a count, shown either way')
 })

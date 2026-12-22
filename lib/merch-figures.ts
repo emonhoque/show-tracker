@@ -44,9 +44,3 @@ export function summarizeMerch(rows: readonly MerchRow[], period: number | 'all'
   }
   return figures.items > 0 ? figures : null
 }
-
-/** "7 items · 2 signed · 1 limited": zero parts are left out. */
-export function merchNote(figures: MerchFigures): string {
-  return [`${figures.items} ${figures.items === 1 ? 'item' : 'items'}`,
-    figures.signed > 0 ? `${figures.signed} signed` : '', figures.limited > 0 ? `${figures.limited} limited` : ''].filter(Boolean).join(' · ')
-}

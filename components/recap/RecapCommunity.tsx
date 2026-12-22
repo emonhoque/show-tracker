@@ -4,15 +4,17 @@
 // rest of the leaderboard, the monthly trend with member selection, group highlights and the group rankings. Counts
 // only: spending, tickets and private badges are never part of it. Equal totals share a rank (competition ranking),
 // so a tied podium step holds every member on that rank instead of inventing three distinct places.
-import { Award, CalendarDays, Flame, History, MapPin, Mic, Moon, Music, Repeat, TrendingUp, User, Users } from 'lucide-react'
+import type { ReactNode } from 'react'
+import { CalendarDays, History, Mic } from 'lucide-react'
 import { isLifetime, type AnyRecap, type LeaderboardEntry } from '@/lib/recap-stats'
 import { RecapChart, RecapYearTrend } from '@/components/RecapChart'
 import { ordinal } from '@/components/recap/stories'
 import { Avatar } from '@/components/ui/avatar'
 import { EmptyState } from '@/components/ui/state-panel'
-import { ArtistNote, VenueNote } from './RecapPersonal'
+import { leaders } from './highlights'
+import { RecapPoster } from './RecapPoster'
 import { ArtistRanking, VenueRanking } from './RecapRanking'
-import { ArtistName, Highlight, HighlightGrid, MemberName, monthName, plural, SectionHead, ShowLink, VenueName } from './RecapParts'
+import { ArtistName, day, MemberName, monthName, plural, SectionHead, ShowLink, Thumb, VenueName } from './RecapParts'
 
 const PODIUM_RANKS = 3
 
@@ -96,79 +98,87 @@ function Leaderboard({ data, viewerId }: { data: AnyRecap; viewerId: string }) {
   )
 }
 
+function GroupLead({ label, art, round = false, note, children }: { label: string; art: ReactNode; round?: boolean; note: string; children: ReactNode }) {
+  return (
+    <div className="recap-moment" data-large="">
+      <span className="recap-thumb" data-round={round ? '' : undefined} aria-hidden="true">{art}</span>
+      <div>
+        <p className="recap-label">{label}</p>
+        <p className="recap-moment-value">{children}</p>
+        <p className="recap-quiet">{note}</p>
+      </div>
+    </div>
+  )
+}
+
+/** The biggest night and the artist seen most lead with their pictures; everything else is one compact row. */
 function GroupHighlights({ data }: { data: AnyRecap }) {
   const group = data.community
   const lifetime = isLifetime(data)
   const tied = (n: number, noun: string) => (n > 0 ? ` · Tied with ${plural(n, noun)}` : '')
+  const turnout = group.mostPeopleInOneShow
+  const lead = leaders(group.artists.ranking)
+  const artist = group.artists.mostSeen
+  const facts: Array<{ label: string; value: ReactNode; note: string }> = []
+  if (group.mostActive) {
+    facts.push({ label: 'Most shows', value: <MemberName member={group.mostActive.member} />, note: `${plural(group.mostActive.count, 'show')}${tied(group.mostActive.tiedWith, 'other')}` })
+  }
+  if (group.venues.topVenue) {
+    facts.push({ label: 'Top venue', value: <VenueName venue={group.venues.topVenue} />, note: `${plural(group.venues.topVenue.count, 'visit')}${tied(group.venues.topVenue.tiedWith, 'other')}` })
+  }
+  if (lifetime && data.community.years.length > 1 && data.community.busiestYear) {
+    const { year, count, ties } = data.community.busiestYear
+    facts.push({ label: 'Busiest year', value: year, note: `${plural(count, 'attendance')}${year === data.currentYear ? ' so far' : ''}${tied(ties.length, 'other year')}` })
+  }
+  if (lifetime && data.community.busiestMonth) {
+    const month = data.community.busiestMonth
+    facts.push({ label: 'Busiest month', value: monthName(month), note: `${plural(month.count, 'attendance')}${tied(month.ties.length, 'other month')}` })
+  } else if (!lifetime && data.community.busiestMonth) {
+    const month = data.community.busiestMonth
+    facts.push({ label: 'Busiest month', value: month.month, note: `${plural(month.count, 'attendance')}${tied(month.tiedWith, 'other month')}` })
+  }
+  if (group.mostPopularDay) {
+    facts.push({ label: 'Most popular night', value: group.mostPopularDay.day, note: `${plural(group.mostPopularDay.count, 'attendance')}${tied(group.mostPopularDay.tiedWith, 'other night')}` })
+  }
+  if (group.mostSolos) {
+    facts.push({ label: 'Most solo shows', value: <MemberName member={group.mostSolos.member} />, note: `${plural(group.mostSolos.count, 'show')} as the only member going${tied(group.mostSolos.tiedWith, 'other')}` })
+  }
+  if (group.biggestStreak) {
+    facts.push({ label: 'Longest monthly streak', value: <MemberName member={group.biggestStreak.member} />, note: `${plural(group.biggestStreak.streak, 'month')} in a row${tied(group.biggestStreak.tiedWith, 'other')}` })
+  }
+  if (group.mostDiverse) {
+    facts.push({ label: 'Widest taste', value: <MemberName member={group.mostDiverse.member} />, note: `${group.mostDiverse.diversity.toFixed(1)} distinct artists per show${tied(group.mostDiverse.tiedWith, 'other')}` })
+  }
   return (
     <section className="recap-block" aria-labelledby="recap-group-highlights">
       <SectionHead id="recap-group-highlights" title="Group highlights" />
-      <HighlightGrid label="Group highlights">
-        {group.mostActive && (
-          <Highlight icon={Award} label="Most shows" note={`${plural(group.mostActive.count, 'show')}${tied(group.mostActive.tiedWith, 'other')}`}>
-            <MemberName member={group.mostActive.member} />
-          </Highlight>
+      <div className="recap-moments">
+        {turnout && (
+          <GroupLead label="Biggest turnout" art={<RecapPoster show={turnout.show} sizes="54px" />}
+            note={`${plural(turnout.count, 'member')} going${tied(turnout.tiedWith, 'other show')}, ${day(turnout.show.dateTime, lifetime)}`}>
+            <ShowLink show={turnout.show} />
+          </GroupLead>
         )}
-        {group.mostPeopleInOneShow && (
-          <Highlight icon={Users} label="Biggest turnout"
-            note={`${plural(group.mostPeopleInOneShow.count, 'member')} going${tied(group.mostPeopleInOneShow.tiedWith, 'other show')}`}>
-            <ShowLink show={group.mostPeopleInOneShow.show} />
-          </Highlight>
-        )}
-        {group.artists.mostSeen && (
-          <Highlight icon={Mic} art={{ src: group.artists.mostSeen.imageUrl, round: true }} label="Most seen artist"
-            note={`${plural(group.artists.mostSeen.count, 'time seen', 'times seen')}${tied(group.artists.mostSeen.tiedWith, 'other')}`}>
-            <ArtistName artist={group.artists.mostSeen} />
-          </Highlight>
-        )}
-        {group.venues.topVenue && (
-          <Highlight icon={MapPin} art={{ src: group.venues.topVenue.imageUrl }} label="Top venue"
-            note={`${plural(group.venues.topVenue.count, 'visit')}${tied(group.venues.topVenue.tiedWith, 'other')}`}>
-            <VenueName venue={group.venues.topVenue} />
-          </Highlight>
-        )}
-        {lifetime && data.community.years.length > 1 && data.community.busiestYear && (
-          <Highlight icon={TrendingUp} label="Busiest year"
-            note={`${plural(data.community.busiestYear.count, 'attendance')}${data.community.busiestYear.year === data.currentYear ? ' so far' : ''}${tied(data.community.busiestYear.ties.length, 'other year')}`}>
-            {data.community.busiestYear.year}
-          </Highlight>
-        )}
-        {lifetime ? (
-          data.community.busiestMonth && (
-            <Highlight icon={Flame} label="Busiest month"
-              note={`${plural(data.community.busiestMonth.count, 'attendance')}${tied(data.community.busiestMonth.ties.length, 'other month')}`}>
-              {monthName(data.community.busiestMonth)}
-            </Highlight>
-          )
+        {artist && lead && (lead.once && lead.top.length > 1 ? (
+          <GroupLead label="Artists" round art={<Mic />} note="Nobody twice, so nobody leads">{lead.top.length} artists, once each</GroupLead>
         ) : (
-          data.community.busiestMonth && (
-            <Highlight icon={Flame} label="Busiest month"
-              note={`${plural(data.community.busiestMonth.count, 'attendance')}${tied(data.community.busiestMonth.tiedWith, 'other month')}`}>
-              {data.community.busiestMonth.month}
-            </Highlight>
-          )
-        )}
-        {group.mostPopularDay && (
-          <Highlight icon={Moon} label="Most popular night" note={`${plural(group.mostPopularDay.count, 'attendance')}${tied(group.mostPopularDay.tiedWith, 'other night')}`}>
-            {group.mostPopularDay.day}
-          </Highlight>
-        )}
-        {group.mostSolos && (
-          <Highlight icon={User} label="Most solo shows" note={`${plural(group.mostSolos.count, 'show')} as the only member going${tied(group.mostSolos.tiedWith, 'other')}`}>
-            <MemberName member={group.mostSolos.member} />
-          </Highlight>
-        )}
-        {group.biggestStreak && (
-          <Highlight icon={Repeat} label="Longest monthly streak" note={`${plural(group.biggestStreak.streak, 'month')} in a row${tied(group.biggestStreak.tiedWith, 'other')}`}>
-            <MemberName member={group.biggestStreak.member} />
-          </Highlight>
-        )}
-        {group.mostDiverse && (
-          <Highlight icon={Music} label="Widest taste" note={`${group.mostDiverse.diversity.toFixed(1)} distinct artists per show${tied(group.mostDiverse.tiedWith, 'other')}`}>
-            <MemberName member={group.mostDiverse.member} />
-          </Highlight>
-        )}
-      </HighlightGrid>
+          <GroupLead label="Most seen artist" round art={<Thumb key={artist.imageUrl} src={artist.imageUrl} size={64} fallback={<Mic />} />}
+            note={`${plural(artist.count, 'time seen', 'times seen')}${tied(artist.tiedWith, 'other')}`}>
+            <ArtistName artist={artist} />
+          </GroupLead>
+        ))}
+      </div>
+      <ul className="recap-facts" data-count={facts.length} aria-label="More group highlights">
+        {facts.map((fact) => (
+          <li key={fact.label}>
+            <div className="recap-fact">
+              <span className="recap-label">{fact.label}</span>
+              <span className="recap-fact-value">{fact.value}</span>
+              <span className="recap-quiet">{fact.note}</span>
+            </div>
+          </li>
+        ))}
+      </ul>
     </section>
   )
 }
@@ -250,10 +260,8 @@ export function CommunityTab({ data, viewerId, onPickYear }: { data: AnyRecap; v
       )}
       <GroupHighlights data={data} />
       <div className="recap-pair">
-        <ArtistRanking id="recap-group-artists" ranked allTime={lifetime} heading="Group artists" ranking={group.artists.ranking}
-          unit={(count) => plural(count, 'time seen', 'times seen')} note={<ArtistNote ranked stats={group.artists} />} />
-        <VenueRanking id="recap-group-venues" ranked allTime={lifetime} heading="Group venues" ranking={group.venues.ranking}
-          unit={(count) => plural(count, 'visit')} note={<VenueNote stats={group.venues} />} />
+        <ArtistRanking id="recap-group-artists" allTime={lifetime} heading="Group artists" ranking={group.artists.ranking} unit="times" />
+        <VenueRanking id="recap-group-venues" allTime={lifetime} heading="Group venues" ranking={group.venues.ranking} />
       </div>
     </div>
   )

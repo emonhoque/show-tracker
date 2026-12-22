@@ -7,25 +7,28 @@
 import { RecapLoading } from '@/components/PageLoading'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { CalendarDays } from 'lucide-react'
 import { useOwnProfile } from '@/lib/hooks/use-own-profile'
 import { useIsClient } from '@/lib/hooks/browser-state'
 import { showYear } from '@/lib/show-calendar'
 import type { CostsSummary } from '@/lib/costs'
 import { isLifetime, type AnyRecap, type RecapPeriod } from '@/lib/recap-stats'
-import { accomplishment, artworkKeyOf, awardsAchievedIn, recapAwards, secretArtworkOf, type Award } from '@/lib/achievements/present'
+import { accomplishment, artworkKeyOf, awardsAchievedIn, secretArtworkOf, type Award } from '@/lib/achievements/present'
 import { ProfileLoadError } from '@/components/ProfileLoadError'
 import { ProfileShell } from '@/components/ProfileShell'
 import { FinancialPrivacyProvider } from '@/components/FinancialPrivacy'
 import { RecapStoryPlayer, generateCopySummary, toStoryRecap } from '@/components/recap/stories'
 import { RecapArtworkDialog } from '@/components/recap/RecapArtworkDialog'
-import { BadgeGallery, PersonalTab, RecapHero, SpendingPanel, type Load, type YearBadge } from '@/components/recap/RecapPersonal'
+import type { StoryBadge } from '@/components/recap/stories/types'
+import { PersonalTab, RecapHero } from '@/components/recap/RecapPersonal'
+import { RecapDrawer } from '@/components/recap/RecapDrawer'
+import { RecapRecords } from '@/components/recap/RecapRecords'
+import type { Load } from '@/components/recap/RecapParts'
 import { LifetimePersonalTab } from '@/components/recap/RecapAllTime'
 import dynamic from 'next/dynamic'
 import { Skeleton } from '@/components/ui/skeleton'
 import { NativeSelect } from '@/components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { EmptyState, ErrorState } from '@/components/ui/state-panel'
+import { ErrorState } from '@/components/ui/state-panel'
 import { useCopy } from '@/lib/hooks/use-copy'
 import './recap.css'
 
@@ -42,7 +45,7 @@ interface Profile {
 /** The member's own awards as /api/badges returns them (owner-only; secret ones are theirs alone). */
 interface OwnBadges { awards?: Award[] }
 
-function yearBadge(award: Award): YearBadge {
+function storyBadge(award: Award): StoryBadge {
   return { key: award.id, name: award.name, description: accomplishment(award), artworkKey: artworkKeyOf(award),
     secret: !!award.secret, secretArtwork: secretArtworkOf(award) }
 }
@@ -83,6 +86,7 @@ export default function RecapPage() {
   const [tab, setTab] = useState<RecapTab>('personal')
 
   const periodRef = useRef<RecapPeriod>(selectedPeriod)
+  const communityTab = useRef<HTMLButtonElement>(null)
   const recapAbortRef = useRef<AbortController | null>(null)
   const spendingAbortRef = useRef<AbortController | null>(null)
 
@@ -160,16 +164,6 @@ export default function RecapPage() {
     setSelectedPeriod(next)
   }, [])
 
-  const yearBadges: Load<YearBadge[]> = useMemo(() => {
-    if (badges.state !== 'ready' || selectedPeriod === 'all') return badges.state === 'ready' ? { state: 'ready', data: [] } : badges
-    // That year's editions, lifetime awards achieved that year and the year's earned secrets, highest tiers first
-    // (MAINT-12 §8). A lifetime award is never placed in a year by its recorded date.
-    return {
-      state: 'ready',
-      data: recapAwards(badges.data.awards ?? [], selectedPeriod).map(yearBadge),
-    }
-  }, [badges, selectedPeriod])
-
   const awardsList: Load<Award[]> = useMemo(() => {
     if (badges.state !== 'ready') return badges
     return { state: 'ready', data: badges.data.awards ?? [] }
@@ -192,7 +186,7 @@ export default function RecapPage() {
       return toStoryRecap(recapData, { id: profile.id, displayName: profile.display_name }, badges.state === 'ready' ? (badges.data.awards ?? []) : [])
     }
     const awards = badges.state === 'ready' ? awardsAchievedIn(badges.data.awards ?? [], recapData.year) : []
-    return toStoryRecap(recapData, { id: profile.id, displayName: profile.display_name }, awards.map(yearBadge))
+    return toStoryRecap(recapData, { id: profile.id, displayName: profile.display_name }, awards.map(storyBadge))
   }, [recapData, profile, selectedPeriod, badges])
 
   const handleCopySummary = async () => {
@@ -210,12 +204,17 @@ export default function RecapPage() {
     )
   }
 
-  const spendingPanel = <SpendingPanel year={selectedPeriod} load={spending} onRetry={() => void fetchSpending(selectedPeriod)} />
-  const badgePanel = selectedPeriod === 'all' ? null : (
-    <BadgeGallery key={selectedPeriod} year={selectedPeriod} load={yearBadges} onRetry={() => void fetchBadges()} />
-  )
+  const quiet = recapData !== null && recapData.personal.totalShows === 0
+  const records = <RecapRecords year={selectedPeriod} load={spending} onRetry={() => void fetchSpending(selectedPeriod)} quiet={quiet} />
+  // That year's editions, lifetime awards achieved that year and the year's earned secrets (MAINT-12 §8), or the whole
+  // collection. A lifetime award is never placed in a year by its recorded date.
+  const drawer = <RecapDrawer key={selectedPeriod} period={selectedPeriod} load={awardsList} onRetry={() => void fetchBadges()} quiet={quiet} />
+  const openCommunity = () => {
+    setTab('community')
+    // The button that was pressed goes away with the Personal view: keep the keyboard on the view that replaced it.
+    communityTab.current?.focus()
+  }
   const isAllTime = selectedPeriod === 'all'
-  const isCurrentYear = selectedPeriod === currentYear
   const years = availableYears.includes(currentYear) ? availableYears : [currentYear, ...availableYears]
 
   return (
@@ -236,7 +235,7 @@ export default function RecapPage() {
                 </NativeSelect>
                 <TabsList className="recap-tablist" aria-label="Recap view">
                   <TabsTrigger value="personal">Personal</TabsTrigger>
-                  <TabsTrigger value="community">Community</TabsTrigger>
+                  <TabsTrigger ref={communityTab} value="community">Community</TabsTrigger>
                 </TabsList>
               </div>
 
@@ -253,33 +252,31 @@ export default function RecapPage() {
                     {isLifetime(recapData) ? (
                       <LifetimePersonalTab
                         data={recapData}
-                        awards={awardsList}
-                        onRetryAwards={() => void fetchBadges()}
-                        spending={spendingPanel}
+                        badges={drawer}
+                        records={records}
                         onPlay={() => setShowStoryPlayer(true)}
                         onCopy={handleCopySummary}
                         onDownload={() => setShowArtwork(true)}
                         onPickYear={(year) => changePeriod(year)}
                         onShows={() => router.push('/shows')}
                       />
-                    ) : recapData.community.showsHeld === 0 ? (
-                      <div className="recap-tab">
-                        <EmptyState
-                          icon={CalendarDays}
-                          title={`No shows in ${recapData.year}${isCurrentYear ? ' yet' : ''}`}
-                          description={`There are no shows to recap for ${recapData.year}.`}
-                          actionLabel="Go to Shows"
-                          onAction={() => router.push('/shows')}
-                        />
-                        {badgePanel}
-                        {spendingPanel}
-                      </div>
                     ) : (
                       <PersonalTab
+                        key={recapData.year}
                         data={recapData}
-                        hero={<RecapHero data={recapData} onPlay={() => setShowStoryPlayer(true)} onCopy={handleCopySummary} onDownload={() => setShowArtwork(true)} />}
-                        badges={badgePanel}
-                        spending={spendingPanel}
+                        hero={(
+                          <RecapHero
+                            data={recapData}
+                            onPlay={() => setShowStoryPlayer(true)}
+                            onCopy={handleCopySummary}
+                            onDownload={() => setShowArtwork(true)}
+                            onCommunity={openCommunity}
+                            onPickPeriod={changePeriod}
+                            onShows={() => router.push('/shows')}
+                          />
+                        )}
+                        badges={drawer}
+                        records={records}
                       />
                     )}
                   </TabsContent>
@@ -309,8 +306,8 @@ export default function RecapPage() {
                 {isAllTime && (
                   <li>Busiest month is one particular month of one year. Streaks and breaks carry across New Year.</li>
                 )}
-                <li>Your artist and venue lists show counts. Equal counts are equal: artists are listed by headlining, then support, then most recent, then name; venues by most recent visit, then name.</li>
-                <li>Community lists and the leaderboard add a shared rank: equal totals share it (marked =).</li>
+                <li>Artist and venue lists go by count, and equal counts stand together. Within a count, artists are listed by headlining, then support, then most recent, then name; venues by most recent visit, then name.</li>
+                <li>The leaderboard gives equal totals the same rank (marked =).</li>
                 <li>Imported history not yet claimed by an account appears under its original name, without a profile link.</li>
                 <li>Spending is yours alone and comes from the expenses you recorded; it is never part of the community figures, your story or the copied summary.</li>
                 <li>Per artist attendance divides attended spending by the artists recorded at each attended show, estimating one artist for a show with no lineup. That estimate affects spending only.</li>

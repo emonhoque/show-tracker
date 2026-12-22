@@ -43,7 +43,6 @@ registerHooks({
 const { buildRecap, buildLifetimeRecap, equalMonthRun, EQUAL_MONTH_RUN_MINIMUM } = await import('../../lib/recap-stats.ts')
 const { toStoryRecap, buildRecapSlides, formatRecapSummary } = await import('../../components/recap/stories/buildRecapSlides.ts')
 const { describeEqualMonthRun, getMonthlyChartCopy } = await import('../../components/recap/stories/recapCopy.ts')
-const { RecapMonthChart } = await import('../../components/recap/RecapMonthChart.tsx')
 const { PersonalTab } = await import('../../components/recap/RecapPersonal.tsx')
 const { LifetimePersonalTab } = await import('../../components/recap/RecapAllTime.tsx')
 
@@ -274,36 +273,18 @@ test('no private data: the story carries only counts and months, never a venue, 
 
 const html = (element) => renderToStaticMarkup(element)
 
-test('the month chart names the run in its summary and marks only the months of the run', () => {
-  const counts = [0, 0, 3, 3, 3, 0, 1, 0, 0, 0, 0, 0]
-  const run = { months: 3, showsPerMonth: 3, from: { year: 2025, monthIndex: 2 }, to: { year: 2025, monthIndex: 4 }, otherRuns: 0 }
-  const markup = html(createElement(RecapMonthChart, { id: 'c', counts, year: 2025, monthsCovered: 12, equalRun: run }))
-  assert.match(markup, /3 shows a month, March to May/)
-  assert.equal((markup.match(/data-run=""/g) ?? []).length, 3)
-  for (const name of ['March', 'April', 'May']) assert.match(markup, new RegExp(`title="${name} 2025: 3 shows \\(steady run\\)"`))
-  assert.doesNotMatch(markup, /title="June 2025: 1 show \(steady run\)"/)
-  const plain = html(createElement(RecapMonthChart, { id: 'c', counts, year: 2025, monthsCovered: 12 }))
-  assert.doesNotMatch(plain, /data-run|a month,/)
+test('the poster months name the run, with its months, only when there is one', () => {
+  const tab = (shows) => html(createElement(PersonalTab, { data: yearly(shows, 2025), hero: null, records: null, badges: null }))
+  assert.match(tab([...inMonth(2025, 3, 3), ...inMonth(2025, 4, 3), ...inMonth(2025, 5, 3)]), /3 shows a month, March to May\./)
+  const two = [...inMonth(2025, 1, 1), ...inMonth(2025, 2, 1), ...inMonth(2025, 3, 1), ...inMonth(2025, 8, 2), ...inMonth(2025, 9, 2), ...inMonth(2025, 10, 2)]
+  assert.match(tab(two), /2 shows a month, August to October \(1 other run\)\./)
+  assert.doesNotMatch(tab(inMonth(2025, 3, 3)), /shows a month/)
 })
 
-test('the yearly highlights show a Steady months tile only when there is a run', () => {
-  const tab = (shows) => html(createElement(PersonalTab, { data: yearly(shows, 2025), hero: null, spending: null, badges: null }))
-  const shows = [...inMonth(2025, 3, 3), ...inMonth(2025, 4, 3), ...inMonth(2025, 5, 3)]
-  const markup = tab(shows)
-  assert.match(markup, /Steady months/)
-  assert.match(markup, /3 shows a month/)
-  assert.match(markup, /March to May · 3 months in a row/)
-  assert.match(markup, /data-run=""/, 'the chart marks the run')
-  assert.doesNotMatch(tab(inMonth(2025, 3, 3)), /Steady months/)
-})
-
-test('the All time highlights show the run with its years, and the tile is absent without one', () => {
+test('the poster years name the run with its years, only when there is one', () => {
   const tab = (shows) => html(createElement(LifetimePersonalTab, {
-    data: lifetime(shows), copied: false, awards: { state: 'ready', data: [] }, onRetryAwards() {}, spending: null,
-    onPlay() {}, onCopy() {}, onDownload() {}, onPickYear() {}, onShows() {},
+    data: lifetime(shows), badges: null, records: null, onPlay() {}, onCopy() {}, onDownload() {}, onPickYear() {}, onShows() {},
   }))
-  const markup = tab([...inMonth(2024, 12, 2), ...inMonth(2025, 1, 2), ...inMonth(2025, 2, 2)])
-  assert.match(markup, /Steady months/)
-  assert.match(markup, /Dec 2024 to Feb 2025 · 3 months in a row/)
-  assert.doesNotMatch(tab(inMonth(2025, 3, 2)), /Steady months/)
+  assert.match(tab([...inMonth(2024, 12, 2), ...inMonth(2025, 1, 2), ...inMonth(2025, 2, 2)]), /2 shows a month, Dec 2024 to Feb 2025\./)
+  assert.doesNotMatch(tab([...inMonth(2024, 3, 2), ...inMonth(2025, 3, 2)]), /shows a month/)
 })
