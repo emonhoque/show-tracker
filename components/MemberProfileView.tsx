@@ -9,22 +9,24 @@ import { DetailBackLink } from '@/components/DetailBackLink'
 import { ComingUp } from '@/components/member/ComingUp'
 import { MemberIntro } from '@/components/member/MemberIntro'
 import { MoreBadges } from '@/components/member/MoreBadges'
+import { PosterWall, type WallMemory } from '@/components/member/PosterWall'
 import { SharedExperiences, haveSomethingInCommon } from '@/components/member/SharedExperiences'
 import type { MemberProfileData, ProfilePlan } from '@/lib/member-profile-read'
 import { cameBackHere, listState, restoreScroll, useSaveOnLeave } from '@/lib/navigation-history'
 import '@/components/member/member-profile.css'
 
 type Answers = Record<string, ProfilePlan['mine']>
-interface Memory { answers: Answers; allPlans: boolean; scrollY: number }
+interface Memory { answers: Answers; allPlans: boolean; wall: WallMemory | null; scrollY: number }
 
 export function MemberProfileView({ data, isOwner }: { data: MemberProfileData; isOwner: boolean }) {
-  const { profile, viewer, totals, shared, badges, unavailable } = data
+  const { profile, viewer, totals, shared, badges, wall, unavailable } = data
   /** The viewer's answers given on this page, over the ones it was loaded with. */
   const [answers, setAnswers] = useState<Answers>({})
   const [allPlans, setAllPlans] = useState(false)
+  const wallRef = useRef<{ memory: () => WallMemory; restore: (memory: WallMemory) => void }>(null)
   const plans = data.plans.map((plan) => (plan.id in answers ? { ...plan, mine: answers[plan.id] } : plan))
 
-  // Return navigation (FC-048, QA-011): the opened plan list and the position come back with Back. Read after
+  // Return navigation (FC-048, QA-011): the wall's year and pages, the opened plan list and the position come back with Back. Read after
   // hydration (the page is rendered on the server), and only for this member's own page.
   const stateKey = `member:${profile.id}`
   const [cameBack] = useState(cameBackHere)
@@ -38,10 +40,14 @@ export function MemberProfileView({ data, isOwner }: { data: MemberProfileData; 
     queueMicrotask(() => {
       setAnswers(saved.answers)
       setAllPlans(saved.allPlans)
+      if (saved.wall) wallRef.current?.restore(saved.wall)
       restoreScroll(saved.scrollY)
     })
   }, [stateKey, cameBack])
-  const snapshot = useCallback((scrollY: number): Memory => ({ answers, allPlans, scrollY }), [answers, allPlans])
+  // Read while the wall is still mounted: its own state is what the member was looking at.
+  const lastWall = useRef<WallMemory | null>(null)
+  useEffect(() => { lastWall.current = wallRef.current?.memory() ?? null })
+  const snapshot = useCallback((scrollY: number): Memory => ({ answers, allPlans, wall: wallRef.current?.memory() ?? lastWall.current, scrollY }), [answers, allPlans])
   useSaveOnLeave(stateKey, snapshot)
 
   const together = haveSomethingInCommon(shared, plans)
@@ -57,6 +63,7 @@ export function MemberProfileView({ data, isOwner }: { data: MemberProfileData; 
       )}
       {unavailable.includes('badges') && <p className="member-section member-quiet">Badges could not be loaded right now.</p>}
       {badges.more.length > 0 && <MoreBadges badges={badges.more} />}
+      {wall.first && <PosterWall ref={wallRef} member={profile} viewer={viewer} years={wall.years} first={wall.first} together={shared?.count ?? 0} />}
     </main>
   )
 }

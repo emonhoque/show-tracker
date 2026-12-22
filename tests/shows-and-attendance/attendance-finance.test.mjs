@@ -1072,7 +1072,8 @@ test('source: no application code reads a badge year, month or weekday in UTC, a
 
 const { artistsAtShow, artistAttendanceTotals, normalizedArtistName } = await import('../../lib/artist-attendance.ts')
 const { memberAttendanceStats } = await import('../../lib/entity-stats.ts')
-const { readMemberProfile } = await import('../../lib/member-profile-read.ts')
+const { readMemberProfile, readWallPage } = await import('../../lib/member-profile-read.ts')
+const { GET: getMemberShows } = await import('../../app/api/members/[id]/shows/route.ts')
 const { readAll, readLineups } = await import('../../lib/statistics-read.ts')
 const { GET: getArtistPage } = await import('../../app/api/artists/[id]/route.ts')
 const { toStoryRecap, buildRecapSlides } = await import('../../components/recap/stories/buildRecapSlides.ts')
@@ -1536,6 +1537,63 @@ test('FT-0034: the shows-together count is past Going on both sides, never on th
     failedTable = 'rsvps'; failedMethod = 'GET'
     const failed = await readMemberProfile(client, B, new Date(NOW), A)
     assert.deepEqual([failed.data.unavailable, failed.data.shared], [['shows'], null])
+  })
+})
+
+test('community profile: the wall reads one Eastern year or the shared shows a page at a time, and never a plan, a Maybe or a Not Going', async () => {
+  resetStore()
+  signInAs(A)
+  store.profiles.push({ id: A, display_name: 'Member A', username: 'member_a', avatar_url: null, bio: null, email: 'a@example.invalid' }, { id: B, display_name: 'Member B', username: null, avatar_url: null, bio: null })
+  // 60 shows of B in one year, every third with A, two at the same instant; and the edges of the year in Eastern time.
+  for (let n = 1; n <= 60; n++) {
+    const show = addShow(n, new Date(Date.UTC(2025, 1, 1) + Math.max(n, 2) * 864e5).toISOString())
+    rsvp(show, B, 'going'); if (n % 3 === 0) rsvp(show, A, 'going')
+    cost(n, show, 5000)
+  }
+  rsvp(addShow(61, '2026-01-01T02:00:00Z'), B, 'going') // New Year's Eve 2025
+  rsvp(addShow(62, '2026-01-01T06:00:00Z'), B, 'going') // New Year's Day 2026
+  rsvp(addShow(63, '2025-05-05T00:00:00Z'), B, 'maybe'); rsvp(addShow(64, '2025-05-06T00:00:00Z'), B, 'not_going')
+  const later = addShow(65, '2026-12-20T00:00:00Z'); rsvp(later, B, 'going'); rsvp(later, A, 'going')
+  const declined = addShow(66, '2026-12-21T00:00:00Z'); rsvp(declined, B, 'not_going')
+  const now = new Date(NOW)
+  const first = await readWallPage(client, B, A, { year: 2025 }, 0, now)
+  assert.deepEqual([first.shows.length, first.total, first.next], [36, 61, 36])
+  assert.equal(first.shows[0].id, sid(61))
+  const second = await readWallPage(client, B, A, { year: 2025 }, first.next, now)
+  assert.deepEqual([second.shows.length, second.next], [25, null])
+  const all = [...first.shows, ...second.shows]
+  assert.equal(new Set(all.map((show) => show.id)).size, 61, 'no show twice or missing between pages')
+  assert.ok(all.every((show, i) => !i || Date.parse(all[i - 1].date_time) >= Date.parse(show.date_time)), 'newest first')
+  assert.equal(all.filter((show) => show.together).length, 20)
+  const together = await readWallPage(client, B, A, { together: true }, 0, now)
+  assert.deepEqual([together.total, together.shows.length, together.next, together.shows.every((show) => show.together)], [20, 20, null, true])
+  assert.deepEqual(await readWallPage(client, B, B, { together: true }, 0, now), { shows: [], total: 0, next: null }, 'nobody shares shows with themselves')
+  assert.deepEqual((await readWallPage(client, B, A, { year: 2026 }, 0, now)).shows.map((show) => show.id), [sid(62)], 'a show to come is not history')
+
+  await withNow(NOW, async () => {
+    const route = (query, id = B) => getMemberShows(req(`/api/members/${id}/shows?${query}`), { params: Promise.resolve({ id }) })
+    const response = await route('year=2025&offset=36')
+    assert.equal(response.status, 200); assert.equal(response.headers.get('cache-control'), 'private, no-store')
+    const body = await response.json()
+    assert.equal(body.shows.length, 25)
+    assert.deepEqual(Object.keys(body.shows[0]).sort(), ['city', 'date_time', 'id', 'poster_url', 'slug', 'title', 'together', 'venue', 'venue_id'], 'show-level fields only')
+    for (const query of ['', 'year=2025&with=me', 'with=them', 'year=abc', 'with=me&offset=-1']) assert.equal((await route(query)).status, 400, query)
+    assert.equal((await route('year=2025', 'not-an-id')).status, 400)
+    globalThis.routeTestSession = { supabase: client, user: null }
+    assert.equal((await route('year=2025')).status, 401)
+    signInAs(A)
+    // The page itself: only the newest year's posters, and a Not Going of the member is nowhere in it.
+    const { data } = await readMemberProfile(client, B, now, A)
+    assert.deepEqual(data.wall.years, [{ year: 2026, shows: 1 }, { year: 2025, shows: 61 }])
+    assert.deepEqual([data.wall.first.year, data.wall.first.shows.length], [2026, 1])
+    assert.deepEqual([data.shared.count, data.shared.recent.length, data.shared.first.title], [20, 4, store.shows.find((show) => show.id === sid(3)).title])
+    assert.deepEqual(data.totals, { shows: 62, artists: 0, venues: data.totals.venues, firstAttended: store.shows.find((show) => show.id === sid(1)).date_time })
+    const sent = JSON.stringify(data)
+    for (const withheld of [sid(63), sid(64), declined, 'not_going', 'example.invalid', '5000', 'ticket', 'notes']) assert.ok(!sent.includes(withheld), `${withheld} is not sent`)
+    failedTable = 'shows'
+    const log = mock.method(console, 'error', () => {})
+    assert.equal((await route('year=2025')).status, 500)
+    log.mock.restore()
   })
 })
 
