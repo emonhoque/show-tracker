@@ -32,6 +32,7 @@ import { festivalExpensesChecks } from './features/festival-expenses-database.mj
 import { bucketListChecks } from './features/bucket-list-database.mjs'
 import { goalsChecks } from './features/goals-database.mjs'
 import { venueTimeZoneChecks } from './features/venue-time-zones-database.mjs'
+import { venueRegionChecks } from './features/venue-regions-database.mjs'
 import { secretBadgeRevocationChecks, secretBadgeRevocationUpgradeChecks } from './features/secret-badge-revocation-database.mjs'
 import { appleMusicArtistChecks, appleMusicArtistUpgradeChecks } from './features/apple-music-artists-database.mjs'
 import { appleMusicReleaseChecks, appleMusicReleaseUpgradeChecks } from './features/apple-music-releases-database.mjs'
@@ -2629,6 +2630,13 @@ await goals.exec(STUBS)
 for (const file of files) await goals.exec(readFileSync(join(dir, file), 'utf8'))
 await goalsChecks(goals, ok)
 await goals.close()
+
+console.log('Venue regions (MIG-094)')
+const venueRegions = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await venueRegions.exec(STUBS)
+for (const file of files) await venueRegions.exec(readFileSync(join(dir, file), 'utf8'))
+await venueRegionChecks(venueRegions, ok)
+await venueRegions.close()
 
 console.log('Batch expense save (MIG-047), global secret badge revocation (MIG-048) and reactivation (MIG-049)')
 const expensesAndBadges = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })

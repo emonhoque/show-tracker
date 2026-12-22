@@ -83,8 +83,11 @@ export interface VenueIdentity {
   image_url: string | null
   /** IANA time zone (MIG-090); null or absent when unknown. */
   time_zone?: string | null
+  /** State or province and ISO country code (MIG-094, WS-J); null or absent when not set. Set only by an administrator. */
+  region?: string | null
+  country?: string | null
 }
-export const VENUE_COLUMNS = 'id, name, city, address, image_url, time_zone'
+export const VENUE_COLUMNS = 'id, name, city, address, image_url, time_zone, region, country'
 
 /** Venue text that names no venue: the placeholder list MIG-030 never turns into an identity (case and spacing ignored). */
 const PLACEHOLDER_VENUES = new Set(['tba', 'tbd', 'tbc', 'unknown', 'secret location', 'secret', 'various', 'various venues', 'n/a', 'na', 'none', '-', '?'])

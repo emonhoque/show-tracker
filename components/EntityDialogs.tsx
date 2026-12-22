@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { knownTimeZones, normalizeTimeZoneInput, suggestTimeZone } from '@/lib/venue-time-zone'
+import { COUNTRIES, countryName, normalizeCountryInput, suggestRegion } from '@/lib/venue-region'
 import { Button } from '@/components/ui/button'
 import { DiscardConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Input } from '@/components/ui/input'
@@ -223,13 +224,32 @@ function VenueEditForm({ open, onOpenChange, value, onSaved, canSetTimeZone = fa
   }, [canSetTimeZone, creating, value.id, value.time_zone])
   const zoneValue = normalizeTimeZoneInput(zone)
   const zoneChanged = canSetTimeZone && savedZone !== undefined && zoneValue !== undefined && zoneValue !== savedZone
+  // The venue's region and country (WS-J, FT-0202): administrators only, read with the venue when the form opens, never inferred.
+  const [savedPlace, setSavedPlace] = useState<{ region: string | null; country: string | null } | undefined>(creating ? { region: null, country: null } : value.region !== undefined ? { region: value.region ?? null, country: value.country ?? null } : undefined)
+  const [region, setRegion] = useState(value.region ?? '')
+  const [country, setCountry] = useState(countryName(value.country) ?? value.country ?? '')
+  const placeTouched = useRef(false)
+  useEffect(() => {
+    if (!canSetTimeZone || creating || value.region !== undefined) return
+    let live = true
+    fetch(`/api/venues/${value.id}`).then((response) => (response.ok ? response.json() : null)).then((data) => {
+      if (!live || !data?.venue) return
+      setSavedPlace({ region: data.venue.region ?? null, country: data.venue.country ?? null })
+      if (!placeTouched.current) { setRegion(data.venue.region ?? ''); setCountry(countryName(data.venue.country) ?? data.venue.country ?? '') }
+    }).catch(() => {})
+    return () => { live = false }
+  }, [canSetTimeZone, creating, value.id, value.region])
+  const countryValue = normalizeCountryInput(country)
+  const regionValue = region.trim() || null
+  const placeChanged = canSetTimeZone && savedPlace !== undefined && countryValue !== undefined && (regionValue !== savedPlace.region || countryValue !== savedPlace.country)
 
   const isDirty =
     name.trim() !== value.name ||
     city.trim() !== value.city ||
     (address.trim() || null) !== value.address ||
     artwork.changed ||
-    zoneChanged
+    zoneChanged ||
+    placeChanged
 
   const requestClose = () => {
     if (saving) return
@@ -251,6 +271,14 @@ function VenueEditForm({ open, onOpenChange, value, onSaved, canSetTimeZone = fa
       setError('Choose a time zone from the list, or leave it empty.')
       return
     }
+    if (canSetTimeZone && countryValue === undefined) {
+      setError('Choose a country from the list, or leave it empty.')
+      return
+    }
+    if (canSetTimeZone && regionValue && !countryValue) {
+      setError('Choose a country as well as a region.')
+      return
+    }
     setSaving(true)
     try {
       const image = await artwork.resolve()
@@ -266,6 +294,12 @@ function VenueEditForm({ open, onOpenChange, value, onSaved, canSetTimeZone = fa
           if (!zoneResponse.ok) throw new Error('The venue was added, but its time zone could not be saved. Edit the venue to set it.')
           data.venue.time_zone = zoneValue
         }
+        if (canSetTimeZone && (regionValue || countryValue)) {
+          const placeResponse = await fetch(`/api/venues/${data.venue.id}/region`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ region: regionValue, country: countryValue }) })
+          if (!placeResponse.ok) throw new Error('The venue was added, but its region could not be saved. Edit the venue to set it.')
+          data.venue.region = regionValue
+          data.venue.country = countryValue
+        }
         onSaved(data.venue)
         onOpenChange(false)
         return
@@ -275,7 +309,7 @@ function VenueEditForm({ open, onOpenChange, value, onSaved, canSetTimeZone = fa
       if (city.trim() !== value.city) body.city = city.trim()
       if ((address.trim() || null) !== value.address) body.address = address.trim() || null
       if (image !== undefined) body.image_url = image
-      if (Object.keys(body).length === 0 && !zoneChanged) { onOpenChange(false); return }
+      if (Object.keys(body).length === 0 && !zoneChanged && !placeChanged) { onOpenChange(false); return }
       let venue: VenueIdentity = value
       if (Object.keys(body).length > 0) {
         const response = await fetch(`/api/venues/${value.id}`, {
@@ -290,6 +324,12 @@ function VenueEditForm({ open, onOpenChange, value, onSaved, canSetTimeZone = fa
         const zoneData = await zoneResponse.json().catch(() => ({}))
         if (!zoneResponse.ok) throw new Error(zoneData.error || 'Could not save the time zone.')
         venue = { ...venue, time_zone: zoneValue ?? null }
+      }
+      if (placeChanged) {
+        const placeResponse = await fetch(`/api/venues/${value.id}/region`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ region: regionValue, country: countryValue }) })
+        const placeData = await placeResponse.json().catch(() => ({}))
+        if (!placeResponse.ok) throw new Error(placeData.error || 'Could not save the region.')
+        venue = { ...venue, region: regionValue, country: countryValue }
       }
       onSaved(venue)
       onOpenChange(false)
@@ -340,6 +380,27 @@ function VenueEditForm({ open, onOpenChange, value, onSaved, canSetTimeZone = fa
                     <datalist id="venue-time-zones">{knownTimeZones().map((name) => <option key={name} value={name} />)}</datalist>
                   </div>
                 </Field>
+              )}
+              {canSetTimeZone && (
+                <>
+                  <Field label="Region" description="Optional. State, province or similar, for example MA or Ontario. Empty means not set; it is never filled in for you.">
+                    <div className="flex gap-2">
+                      <Input value={region} maxLength={60} placeholder="For example MA"
+                        onChange={(event) => { placeTouched.current = true; setRegion(event.target.value) }} />
+                      <Button type="button" variant="outline" disabled={saving}
+                        onClick={() => { const suggestion = suggestRegion(city); placeTouched.current = true; if (suggestion) { setRegion(suggestion.region); setCountry(countryName(suggestion.country) ?? suggestion.country) } else setError('The city text does not end in a state or province, so there is no suggestion. Enter it yourself.') }}>
+                        Suggest from city
+                      </Button>
+                    </div>
+                  </Field>
+                  <Field label="Country" description="Optional. Needed when a region is set.">
+                    <>
+                    <Input list="venue-countries" value={country} maxLength={64} placeholder="For example United States"
+                      onChange={(event) => { placeTouched.current = true; setCountry(event.target.value) }} />
+                    <datalist id="venue-countries">{COUNTRIES.map((entry) => <option key={entry.code} value={entry.name} />)}</datalist>
+                    </>
+                  </Field>
+                </>
               )}
               {artwork.dropzone('venue-artwork-upload', 'Artwork', `Optional. ${UPLOAD_HINT}.`)}
             </DialogBody>

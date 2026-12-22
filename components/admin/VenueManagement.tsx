@@ -28,6 +28,7 @@ import {
 } from '@/lib/admin-directories'
 import { isTrustedArtworkUrl, venuePath, type VenueIdentity } from '@/lib/entities'
 import { formatBostonDate } from '@/lib/time'
+import { regionLabel } from '@/lib/venue-region'
 import './admin-directories.css'
 import '@/components/settings/admin-directory.css'
 
@@ -199,7 +200,7 @@ function Directory({ onAdd, onMerge }: { onAdd: () => void; onMerge: (venue: Mer
           <IdentityList className="admin-directory">
             {page.venues.map((venue) => (
               <VenueRow key={venue.id} venue={venue}
-                onEdit={() => setEditing({ id: venue.id, name: venue.name, city: venue.city, address: venue.address, image_url: venue.image_url })}
+                onEdit={() => setEditing({ id: venue.id, name: venue.name, city: venue.city, address: venue.address, image_url: venue.image_url, region: venue.region ?? null, country: venue.country ?? null })}
                 onAliases={() => setAliasesOf(venue)}
                 onMerge={() => onMerge(venue)}
                 onDelete={() => { setDeleteError(''); setDeleting(venue) }} />
@@ -244,7 +245,7 @@ function VenueRow({ venue, onEdit, onAliases, onMerge, onDelete }: {
       title={<Link href={venuePath(venue)} className="hover:underline">{venue.name}</Link>}
       meta={(
         <>
-          <span className="admin-row-line">{[venue.city, venue.address].filter(Boolean).join(' · ')}</span>
+          <span className="admin-row-line">{[venue.city, regionLabel(venue.region, venue.country) || null, venue.address].filter(Boolean).join(' · ')}</span>
           <span className="admin-row-line">{counts}</span>
           {venue.aliases.length > 0 && <span className="admin-row-line">Also called {venue.aliases.join(', ')}</span>}
           <span className="admin-row-flags">
