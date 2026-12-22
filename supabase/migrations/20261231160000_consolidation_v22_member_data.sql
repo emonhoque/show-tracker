@@ -758,6 +758,76 @@ begin
 end;
 $$;
 
+-- The member removal preview (WS-Q): counts of the member-owned rows that cascade with the account and were not listed.
+create or replace function private.member_removal_plan(p_user uuid)
+ returns jsonb
+ language plpgsql
+ stable security definer
+ set search_path to ''
+as $function$
+declare
+  v_name text;
+  v_username text;
+  v_avatar text;
+  v_has_profile boolean := false;
+begin
+  if p_user is null or not exists (select 1 from auth.users u where u.id = p_user and not u.is_anonymous) then
+    return jsonb_build_object('status', 'not_found');
+  end if;
+  select true, p.display_name, p.username, p.avatar_url into v_has_profile, v_name, v_username, v_avatar
+    from public.profiles p where p.id = p_user;
+  if not coalesce(v_has_profile, false) then
+    return jsonb_build_object('status', 'not_a_member');
+  end if;
+
+  return jsonb_build_object(
+    'status', 'ok',
+    'is_admin', exists (select 1 from public.app_admins a where a.user_id = p_user),
+    'confirm_with', lower(coalesce(v_username, btrim(v_name))),
+    'has_username', v_username is not null,
+    'delete', jsonb_build_object(
+      'show_costs',     (select count(*) from public.show_costs   where user_id = p_user),
+      'show_costs_claimed', (select count(*) from public.show_costs where user_id = p_user and legacy_user_name is not null),
+      'festival_costs', (select count(*) from public.festival_costs where user_id = p_user),
+      'merch_items',    (select count(*) from public.merch_items  where user_id = p_user),
+      'merch_claimed',  (select count(*) from public.merch_items  where user_id = p_user and legacy_user_name is not null),
+      'merch_images',   (select count(*) from public.merch_item_images i join public.merch_items m on m.id = i.merch_item_id where m.user_id = p_user),
+      'user_badges',    (select count(*) from public.user_badges  where user_id = p_user),
+      'user_artists',   (select count(*) from public.user_artists where user_id = p_user),
+      'rsvps',          (select count(*) from public.rsvps        where user_id = p_user and name is null),
+      'ticket_status',  (select count(*) from public.show_ticket_status  where user_id = p_user),
+      'ticket_private', (select count(*) from public.show_ticket_private where user_id = p_user),
+      'attendance_selections', (select count(*) from public.show_attendance_selections where user_id = p_user),
+      'profile_photo',  case when v_avatar is null then 0 else 1 end),
+    'detach', jsonb_build_object(
+      'rsvps', (select count(*) from public.rsvps where user_id = p_user and name is not null)),
+    'shared_shows', (
+      select count(distinct r.show_id) from public.rsvps r
+       where r.user_id = p_user and r.name is null and r.status = 'going'
+         and exists (select 1 from public.rsvps o where o.show_id = r.show_id and o.status = 'going' and o.id <> r.id)),
+    'release_legacy_identities', (select count(*) from public.legacy_identities where user_id = p_user),
+    'retire_usernames', (select count(*) from public.member_usernames where user_id = p_user),
+    'anonymise_invitations', (select count(*) from public.invitations where used_by = p_user),
+    'anonymise_audit_events', (select count(*) from private.audit_events where actor_id = p_user)
+                            + (select count(*) from private.registration_policy_audit where changed_by = p_user),
+    -- Counts only (WS-Q). These rows go with the account through the foreign keys that cascade from it; the removal does not delete them
+    -- itself, so the plan states them for the administrator and the removal does not compare them.
+    'also_removed', jsonb_build_object(
+      'goals',               (select count(*) from public.member_goals where user_id = p_user),
+      'bucket_list',         (select count(*) from public.artist_bucket_list where user_id = p_user),
+      'explore_progress',    (select count(*) from public.explore_progress where user_id = p_user),
+      'companion_items',     (select count(*) from public.companion_checklist_items where user_id = p_user)
+                           + (select count(*) from public.companion_set_picks where user_id = p_user)
+                           + (select count(*) from public.companion_arrivals where user_id = p_user),
+      'festival_costs',      (select count(*) from public.festival_costs where user_id = p_user),
+      'attendance_reviews',  (select count(*) from public.attendance_reviews where user_id = p_user),
+      'notifications',       (select count(*) from public.notifications where user_id = p_user),
+      'push_devices',        (select count(*) from public.push_subscriptions where user_id = p_user),
+      'calendar_feed',       (select count(*) from private.calendar_feed_credentials where user_id = p_user))
+  );
+end;
+$function$;
+
 do $guard$
 declare
   v_functions text;

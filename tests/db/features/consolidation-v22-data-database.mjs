@@ -131,4 +131,24 @@ export async function consolidationV22Checks(db, ok) {
     const text = `${refused?.message}${refusedGoal?.message}`
     return (refused?.code === '23503' && refusedGoal?.code === '23503' && still === 1 && gone === 0 && !/kept_a|dup_a|Kay|Dee/.test(text)) || JSON.stringify({ refused, refusedGoal, still, gone })
   })
+  // Member removal (WS-Q): the preview states the cascading rows as counts only, and the removal still works.
+  await step('MIG-099: the removal preview counts the V2.2 member data, only as numbers, and removing the member then leaves none of it', async () => {
+    const live = {
+      goals: await count('member_goals', P.kept), bucket_list: await count('artist_bucket_list', P.kept),
+      explore_progress: await count('explore_progress', P.kept), arrivals: await count('companion_arrivals', P.kept),
+    }
+    const plan = (await one('select private.member_removal_plan($1) p', [P.kept])).p
+    const a = plan.also_removed
+    const numbersOnly = Object.values(a).every((v) => Number.isInteger(v))
+    const digest = (await one('select private.member_removal_digest($1) d', [JSON.stringify(plan)])).d
+    await db.exec('begin')
+    await db.query('select private.remove_member_data($1, $2, $3, $4)', [P.kept, ADMIN, plan.confirm_with, digest])
+    await db.query(`select set_config('show_tracker.member_removal', $1, true)`, [P.kept])
+    await db.query('delete from auth.users where id = $1', [P.kept])
+    await db.exec('commit')
+    const left = (await one(`select (select count(*) from public.member_goals where user_id = $1)::int + (select count(*) from public.artist_bucket_list where user_id = $1)::int
+      + (select count(*) from public.explore_progress where user_id = $1)::int + (select count(*) from public.companion_arrivals where user_id = $1)::int n`, [P.kept])).n
+    return (numbersOnly && live.goals > 0 && a.goals === live.goals && a.bucket_list === live.bucket_list && a.explore_progress === live.explore_progress
+      && a.companion_items === live.arrivals && left === 0) || JSON.stringify({ a, live, left })
+  })
 }

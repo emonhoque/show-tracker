@@ -2589,6 +2589,10 @@ test('member removal actions require a session, validate input and map every dat
   assert.ok(impact.notes.some((n) => /2 shows will no longer count/.test(n)))
   assert.deepEqual(describeImpact({ ...preview, delete: delta, detach: { rsvps: 0 }, shared_shows: 0, release_legacy_identities: 0, retire_usernames: 0, anonymise_invitations: 0, anonymise_audit_events: 0 }),
     { deleted: ['Account, profile and sign-in methods'], notes: ['Any unused invitation for their email address is revoked.'], permanent: null })
+  const withExtras = describeImpact({ ...preview, also_removed: { goals: 2, bucket_list: 1, explore_progress: 0, companion_items: 3, notifications: 4, calendar_feed: 1 } })
+  for (const line of ['2 goals', '1 bucket-list artist', '3 concert-day items', '4 notifications', 'Calendar feed link']) assert.ok(withExtras.deleted.includes(line), line)
+  assert.ok(!withExtras.deleted.some((line) => /guide progress/.test(line)))
+  assert.ok(!describeImpact(preview).deleted.some((line) => /goal|bucket|concert-day/.test(line)))
   assert.equal(confirmationMatches('  Fixture_Member ', 'fixture_member'), true)
   assert.equal(confirmationMatches('fixture', 'fixture_member'), false)
   assert.equal(confirmationMatches('', ''), false)
