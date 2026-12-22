@@ -45,7 +45,7 @@ A feature release. It adds sixteen database migrations (MIG-091 to MIG-106); no 
 ### Fixed
 - **Going back** — A list keeps its place reliably: the position was sometimes saved after the next page had already scrolled to its top.
 - **Past shows** — Marking shows no longer skips later pages, and more than 100 can be marked at once.
-- **Recap story** — The last slide scrolls instead of clipping on phones.
+- **Recap story** — The last slide scrolls instead of clipping on phones. A year's badges are counted as on the Recap page and in the Badges drawer: only the highest level of each track.
 - **Posters** — A click or tap outside an enlarged poster closes it again.
 - **Set times editor** — The desktop layout uses the available width.
 

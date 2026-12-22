@@ -218,11 +218,15 @@ export const awardsAchievedIn = (awards: readonly Award[], year: number) =>
   awards.filter((award) => achievementYear(award) === year)
 
 /**
- * Recap's awards for one year: that year's editions, lifetime awards with a recorded achievement date in it, and the
- * year's earned secrets. Never a lifetime award by its recorded year. Highest tiers first.
+ * What one year counts as earned, on the Recap page, in the Badges year drawer and in the story (DR-462): that year's
+ * editions, lifetime awards with a recorded achievement date in it, and the year's earned secrets, with only the highest
+ * tier of each track. Never a lifetime award by its recorded year. The awards keep their order.
  */
+export const yearAwards = (awards: readonly Award[], year: number): Award[] => highestPerTrack(awardsAchievedIn(awards, year))
+
+/** The year's awards as the Recap page lays them: the most prestigious first. */
 export function recapAwards(awards: readonly Award[], year: number): Award[] {
-  return highestPerTrack(awardsAchievedIn(awards, year))
+  return yearAwards(awards, year)
     .sort((a, b) => prestige(b) - prestige(a) || (a.achievedOn ?? '').localeCompare(b.achievedOn ?? '') || a.name.localeCompare(b.name))
 }
 

@@ -294,6 +294,23 @@ test('Recap places lifetime awards by achievement date, never by recorded date; 
   assert.equal(present.countAchievedIn(awards, 2026), 0)
 })
 
+test('one year has one badge count: the story, the Recap page and the Cabinet year drawer hold the same awards', () => {
+  const awards = present.toAwards([
+    row('shows_5', null, '2025-03-01T12:00:00Z', v1('2025-02-28')),
+    row('then_and_now', null, '2025-04-01T12:00:00Z', v1('2025-03-31')),
+    row('shows_10', null, '2025-06-01T12:00:00Z', v1('2025-05-31')),
+    row('first_show', null, '2025-01-05T12:00:00Z', v1('2025-01-04')),
+    row('yearly_warrior', 2025, '2025-12-01T12:00:00Z'),
+    row('shows_25', null, '2026-06-01T12:00:00Z', v1('2026-05-31')),
+  ])
+  const ids = (list) => list.map((award) => award.id)
+  const story = present.yearAwards(awards, 2025)
+  assert.deepEqual(ids(story), ['then_and_now|', 'shows_10|', 'yearly_warrior|2025'], 'the highest tier reached that year, in the order they came')
+  assert.deepEqual(ids(story).sort(), ids(present.recapAwards(awards, 2025)).sort())
+  assert.deepEqual(ids(present.recapAwards(awards, 2025)), ids(present.awardsByYear(awards).find((group) => group.year === 2025).awards))
+  assert.deepEqual(ids(present.yearAwards(awards, 2026)), ['shows_25|'], 'a tier reached the next year counts there')
+})
+
 test('community profile: one entry per track at its highest tier, yearly years listed, newest first', () => {
   const entries = present.profileEntries(present.toAwards([
     row('first_show', null, '2026-01-01T00:00:00Z'), row('shows_10', null, '2026-04-01T00:00:00Z'), row('shows_5', null, '2026-03-01T00:00:00Z'),

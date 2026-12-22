@@ -60,6 +60,8 @@ test("Recap 2.0: Personal by default with identity links, unlinked names, concea
   const badges = {
     awards: await recapAwardsFor([
       achievedIn('first_show', year),
+      achievedIn('shows_5', year),
+      achievedIn('shows_10', year),
       achievedIn('merch_big_spender', year),
       achievedIn('yearly_warrior', year - 1, year - 1),
       { badge_key: 'then_and_now', scope_year: null, unlocked_at: `${year}-01-05T12:00:00Z` },
@@ -82,7 +84,7 @@ test("Recap 2.0: Personal by default with identity links, unlinked names, concea
     assert.match(view.text(), /\$123\.45/)
     const drawer = view.container.querySelector('[aria-labelledby="recap-badges"]')
     const medals = () => [...drawer.querySelectorAll('.cab-well')]
-    assert.deepEqual(medals().map((well) => well.getAttribute('aria-label')).sort(), ['Debut', 'Secret Fixture'],
+    assert.deepEqual(medals().map((well) => well.getAttribute('aria-label')).sort(), ['Double Digits', 'Secret Fixture'],
       'only badges achieved in the selected year: no retired spend badge, no other year, and no historical award placed by its recorded date')
     await view.click('Secret Fixture')
     assert.match(drawer.querySelector('.recap-drawer-text').textContent, /Secret Fixture\s*secret\s*Saw the fixture artist\. Achieved Feb 28/)
@@ -111,6 +113,15 @@ test("Recap 2.0: Personal by default with identity links, unlinked names, concea
     const dialog = view.container.ownerDocument.querySelector('[role="dialog"]')
     assert.ok(dialog, 'the story opens')
     assert.doesNotMatch(dialog.textContent, /Big Spender|\$/, 'no spend badge or amount in the story')
+
+    // DR-462: three tiers of one track and a secret are two badges, on the page and in the story.
+    assert.match(view.container.querySelector('[aria-labelledby="recap-badges"]').textContent, /2 medals/)
+    const next = () => [...dialog.querySelectorAll('button')].find((button) => /^Next/.test(button.textContent.trim() || button.getAttribute('aria-label') || ''))
+    for (let i = 0; i < 20 && next() && !/Badges earned/.test(dialog.textContent); i++) {
+      await act(async () => { next().dispatchEvent(new view.window.MouseEvent('click', { bubbles: true })) })
+      await view.settle()
+    }
+    assert.match(dialog.textContent, /Badges earned\s*2 badges this year/)
   })
 })
 

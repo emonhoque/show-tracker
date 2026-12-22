@@ -12,7 +12,7 @@ import { useIsClient } from '@/lib/hooks/browser-state'
 import { showYear } from '@/lib/show-calendar'
 import type { CostsSummary } from '@/lib/costs'
 import { isLifetime, type AnyRecap, type RecapPeriod } from '@/lib/recap-stats'
-import { accomplishment, artworkKeyOf, awardsAchievedIn, secretArtworkOf, type Award } from '@/lib/achievements/present'
+import { accomplishment, artworkKeyOf, secretArtworkOf, yearAwards, type Award } from '@/lib/achievements/present'
 import { ProfileLoadError } from '@/components/ProfileLoadError'
 import { ProfileShell } from '@/components/ProfileShell'
 import { FinancialPrivacyProvider } from '@/components/FinancialPrivacy'
@@ -185,7 +185,7 @@ export default function RecapPage() {
     if (isLifetime(recapData)) {
       return toStoryRecap(recapData, { id: profile.id, displayName: profile.display_name }, badges.state === 'ready' ? (badges.data.awards ?? []) : [])
     }
-    const awards = badges.state === 'ready' ? awardsAchievedIn(badges.data.awards ?? [], recapData.year) : []
+    const awards = badges.state === 'ready' ? yearAwards(badges.data.awards ?? [], recapData.year) : []
     return toStoryRecap(recapData, { id: profile.id, displayName: profile.display_name }, awards.map(storyBadge))
   }, [recapData, profile, selectedPeriod, badges])
 
