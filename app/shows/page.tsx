@@ -208,7 +208,7 @@ export default function ShowsPage() {
           </div>
           {viewingPast && !listLoading && loadError !== 'initial' && (
             <div className="show-history-entry">
-              <Button asChild variant="outline" size="sm"><Link href="/shows/history"><ListChecks aria-hidden="true" />Mark the past shows you went to</Link></Button>
+              <Button asChild variant="outline"><Link href="/shows/history"><ListChecks aria-hidden="true" />Mark the past shows you went to</Link></Button>
             </div>
           )}
           {listLoading ? (

@@ -678,4 +678,4 @@
 .series-card-header > [data-slot="button"]:hover { background: var(--accent); color: var(--foreground); }
 .series-card-body { gap: 8px; }
 /* The Past tab's entry to the history builder (WS-R, acceptance 5): a small outline button in the shared style, not an oversized banner. */
-.show-history-entry { margin-top: 8px; }
+.show-history-entry { margin-block: 8px 16px; }
