@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Field } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
+import { signOutThisDevice } from '@/lib/sign-out-client'
 
 /**
  * Account email (FT-0353). Shows the address the member signs in with and, while a change waits for its two confirmations, the new
@@ -18,7 +19,9 @@ export function EmailSettings() {
   const [open, setOpen] = useState(false)
   const [sent, setSent] = useState('')
   const [error, setError] = useState('')
+  const [signInAgain, setSignInAgain] = useState(false)
   const [sending, startSend] = useTransition()
+  const [leaving, startLeave] = useTransition()
 
   useEffect(() => {
     let cancelled = false
@@ -32,7 +35,7 @@ export function EmailSettings() {
     setError('')
     startSend(async () => {
       const result = await requestEmailChange(null, data)
-      if (!result.ok) { setError(result.message); return }
+      if (!result.ok) { setError(result.message); setSignInAgain(Boolean(result.signInAgain)); return }
       setSent(result.pending ?? '')
       setView((previous) => previous && !previous.demo ? { ...previous, pending: result.pending } : previous)
     })
@@ -40,8 +43,12 @@ export function EmailSettings() {
   const close = (next: boolean) => {
     if (sending) return
     setOpen(next)
-    if (!next) { setError(''); setSent('') }
+    if (!next) { setError(''); setSent(''); setSignInAgain(false) }
   }
+
+  // Signing in again is the ordinary sign-out and sign-in, so the member comes back with a fresh sign-in (WS-Q, Q-01). Nothing else is offered.
+  const needsSignIn = signInAgain || (view !== null && !view.demo && !view.recent)
+  const signInAgainNow = () => startLeave(async () => { const failure = await signOutThisDevice(); if (failure) setError(failure) })
 
   const body = view?.demo
     ? 'Not available in the demo.'
@@ -69,7 +76,18 @@ export function EmailSettings() {
                 We send a link to your current address and one to the new address. The change happens only after you open both. Until then you keep signing in with your current address.
               </DialogDescription>
             </DialogHeader>
-            {sent ? (
+            {needsSignIn && !sent ? (
+              <>
+                <DialogBody>
+                  <p role="status">For your security, sign in again before changing your email address. You need to have signed in within the last 30 minutes. Signing in again takes a moment and brings you back to the app.</p>
+                  {error && !signInAgain && <p role="alert" className="text-sm text-destructive">{error}</p>}
+                </DialogBody>
+                <DialogFooter>
+                  <Button type="button" variant="outline" disabled={leaving} onClick={() => close(false)}>Cancel</Button>
+                  <Button type="button" loading={leaving} onClick={signInAgainNow}>{leaving ? 'Signing out…' : 'Sign out and sign in again'}</Button>
+                </DialogFooter>
+              </>
+            ) : sent ? (
               <>
                 <DialogBody>
                   <p role="status" className="[overflow-wrap:anywhere]">Open the links sent to {view.email} and to <strong>{sent}</strong>. Opening each one asks you to confirm, then you sign in with the new address.</p>

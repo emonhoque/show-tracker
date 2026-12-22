@@ -53,3 +53,30 @@ export function isLinkOnlySession(claims: { amr?: unknown; is_anonymous?: unknow
   const methods = authMethods(claims)
   return methods.length > 0 && methods.every((method) => EMAIL_LINK_METHODS.includes(method))
 }
+
+/**
+ * When the member last signed in with a primary credential (password or OAuth), in milliseconds, or null when the verified claims
+ * do not say (WS-Q, Q-01). It reads the `timestamp` Auth records on the `amr` entry of that sign-in, which a token refresh keeps
+ * unchanged, so a long-lived session that only refreshes never looks recent. An email link (`otp`) is not a primary credential, so a
+ * link session is never recent. An entry without a numeric timestamp counts for nothing: the answer fails closed.
+ */
+export function lastPrimarySignIn(claims: { amr?: unknown } | null | undefined): number | null {
+  const amr = claims?.amr
+  if (!Array.isArray(amr)) return null
+  let latest: number | null = null
+  for (const entry of amr) {
+    if (!entry || typeof entry !== 'object') continue
+    const { method, timestamp } = entry as { method?: unknown; timestamp?: unknown }
+    if (typeof method !== 'string' || !PRIMARY_AUTH_METHODS.includes(method)) continue
+    if (typeof timestamp !== 'number' || !Number.isFinite(timestamp) || timestamp <= 0) continue
+    const at = timestamp * 1000
+    if (latest === null || at > latest) latest = at
+  }
+  return latest
+}
+
+/** True when the member signed in with a primary credential within `windowMs` before `now` (not in the future beyond a minute of clock skew). */
+export function signedInWithin(claims: { amr?: unknown } | null | undefined, windowMs: number, now: number = Date.now()): boolean {
+  const at = lastPrimarySignIn(claims)
+  return at !== null && at <= now + 60_000 && now - at <= windowMs
+}
