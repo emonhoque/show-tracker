@@ -94,6 +94,17 @@ const PINNED_INCREMENTAL = {
 '20261228100000_creator_show_self_delete.sql': '9667739361d4d81a617c9ad98e82b9da1e9ac0bcfd42f9f25f501dae8eae54ad',
 '20261228110000_festival_expenses.sql': 'ef5d5933872b9936bdc0b4d0c86d90172cb6eafa848c54ca63ce73361e0f32e7',
 '20261228120000_venue_time_zones.sql': '99136b2dd27b8ce0e11e54b00bf23c21a6fc365c3054def17840417f7f8704d7',
+  // V2.2 (MIG-091 to MIG-100): final locally 2026-12-22 (WS-R); applied to hosted development and V2 Prod only on the owner's authorization.
+'20261229100000_festival_mode_remainder.sql': '45714dad95f7bb58810fc315792d4562961af898d32049f18e5826dcb8ba0115',
+  '20261230100000_artist_bucket_list.sql': '9e5bcf2e49375eaebacda772188541730ce2af2c689fef0d0611a5f48b3068a9',
+  '20261231100000_member_goals.sql': '58a835b49c65a84646042290928e4f71ac79bf0c14e133bf870a33d0d5d7febf',
+  '20261231110000_venue_regions.sql': '58817ca8d7bb8859fc92a3c86bbb85628a2682143e996539b461cfa26768da97',
+  '20261231120000_goal_edit.sql': 'e4eda0938f7e668b721a5a8c83c0ee0bed9bed332948320d0057ca48d9aef2ad',
+  '20261231130000_venue_merge_region.sql': '9053c8ac7980737c565c90ac76a50a336e183e86227614a5698fa8cef660d645',
+  '20261231140000_explore.sql': '09870c964d4fe1590adf22316f7118e8fb07aec5f92bf33b8891343e00d94f7e',
+  '20261231150000_past_show_search.sql': 'a9229af5c6cb49620c0af913f530e4c42a1eec195fdef557dd19d56c1c555d9a',
+  '20261231160000_consolidation_v22_member_data.sql': 'cb0becf1c753bfa3ae01421ea530cb8ec50dda3b3bf904b3b82c87a072223220',
+  '20261231170000_artist_popularity.sql': '3159f07732a1a6eee3753e402798ca895edcf9d747930c59f1691cb1362cbb22',
 }
 
 test('incremental migrations: every pinned file is as pinned, and nothing is inserted before an applied one', () => {
