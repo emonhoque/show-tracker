@@ -673,6 +673,13 @@
 .settings-card-flat .privacy-box { padding: 0; border: 0; border-radius: 0; }
 .settings-card-flat .privacy-box + .privacy-box { margin-top: 4px; padding-top: 20px; border-top: 1px solid var(--border); }
 .settings-card-flat .settings-legal .settings-row-icon { display: none; }
+/* From 760px a flat page has no padding for these rows to run into: they keep to its width, as its other rows do. */
+@media (min-width: 760px) {
+  .settings-card-flat .settings-legal { margin-inline: 0; }
+  .settings-card-flat .settings-legal :is(.settings-admin-group-label, .settings-row) { padding-inline: 0; }
+  .settings-card-flat .settings-legal .settings-row:hover { background: transparent; }
+  .settings-card-flat .settings-legal .settings-row:hover .settings-row-label { text-decoration: underline; text-underline-offset: 3px; }
+}
 
 /* Calendar and Offline: their extra rows (status lines, the subscription link, the update actions) line up with the flat rows
    above them (no inset padding) and are divided by the same hairlines instead of sitting in boxes. */
