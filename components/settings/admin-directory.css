@@ -40,9 +40,7 @@
 @container settings-admin (min-width: 40.0625rem) {
   .settings-admin-content .admin-menu-only { display: none; }
 }
-.settings-admin-content .admin-directory,
-.settings-admin-content .admin-directory-page > .admin-directory-bar,
-.settings-admin-content .admin-directory-controls { max-width: 56rem; }
+/* WS-R (acceptance 3): the directories' list, bar and controls once stopped at 56rem while the page header and its actions used the full content width. The content column is already bounded by the profile page, so none of them is capped here. */
 
 /* One Filters control (AdminFilters): the button, then its panel. */
 .admin-filters { display: grid; gap: 10px; justify-items: start; min-width: 0; }
