@@ -64,6 +64,11 @@ export function countMonths(shows: readonly CountedShow[], latestFirst = false):
   return byMonth(counts, latestFirst)
 }
 
+/** "3 shows, you’re going to 2": the count beside a month's heading. The member's part is left out where it is none. */
+export function monthSummary({ shows, mine }: MonthCount, past: boolean): string {
+  return `${shows} show${shows === 1 ? '' : 's'}${mine > 0 ? `, ${past ? 'you went' : 'you’re going'} to ${mine}` : ''}`
+}
+
 /**
  * Counts read from the server, kept true to what the member has answered since: `answered` holds each loaded show's answer
  * when the counts were read. Without a change the counts are returned as they came, in the list's direction.

@@ -734,7 +734,9 @@
   .show-row[data-collapsed] :is(.show-actions[data-bar] > *, .show-expand):not(.artists-seen) { width: 38px; padding-inline: 0; }
 }
 
-/* 2. What each month holds, beside its heading. */
+/* 2. What each month holds, beside its heading: the month leads, the count is quiet text on the same line. */
+.show-month { color: var(--foreground); }
+.show-month-stats { font-size: 0.8125rem; font-weight: 500; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
 
 /* 3. The month index. */
 

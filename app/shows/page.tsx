@@ -11,7 +11,7 @@ import { PageTitleBar } from '@/components/ui/page-title-bar'
 import { Tabs, TabsContent } from '@/components/ui/tabs'
 import { ShowsToolbar, ShowDensityControl } from '@/components/ShowsToolbar'
 import { ShowCard } from '@/components/ShowCard'
-import { monthHeadings, monthLabel, showMonthKey } from '@/lib/show-months'
+import { monthHeadings, monthLabel, monthSummary, showMonthKey } from '@/lib/show-months'
 import { SeriesCard } from '@/components/SeriesCard'
 import { ShowCardSkeleton } from '@/components/ShowCardSkeleton'
 import { AddShowModal } from '@/components/AddShowModal'
@@ -122,6 +122,7 @@ export default function ShowsPage() {
   const shownItems = viewingPast ? view.items : view.items.slice(0, revealed)
   // FT-0356: a heading before the first item of each month, read from the list as rendered (a series card sits under the month of its first date).
   const monthKeys = monthHeadings(shownItems, item => showMonthKey(item.kind === 'series' ? item.shows[0] : item.show))
+  const monthCounts = new Map(view.months?.map(count => [count.month, monthSummary(count, viewingPast)]))
   // The page renders once mounted (proxy.ts already gates unauthenticated requests to this route before it's served).
   // A tab's cards wait for their own list and for the profile, which decides the administrator controls on each card.
   if (profileFailed) return <ProfileLoadError page="Shows" onRetry={retryProfile} />
@@ -243,6 +244,7 @@ export default function ShowsPage() {
                       {monthKeys[index] && (
                         <h2 className="show-month" data-month={monthKeys[index]}>
                           {monthLabel(monthKeys[index])}
+                          {monthCounts.has(monthKeys[index]) && <span className="show-month-stats"> · {monthCounts.get(monthKeys[index])}</span>}
                         </h2>
                       )}
                       {item.kind === 'series' ? (

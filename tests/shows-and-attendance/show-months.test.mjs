@@ -55,7 +55,7 @@ test('the page adds headings only: same list, same keys, no new request, no new 
 })
 
 // ---- What each month holds (V2.2) ----------------------------------------------------------------------------------
-const { countMonths, monthsAfterAnswers, showsBeforeMonth } = await import('../../lib/show-months.ts')
+const { countMonths, monthsAfterAnswers, monthSummary, showsBeforeMonth } = await import('../../lib/show-months.ts')
 const answered = (id, date_time, myStatus = null, extra = {}) => ({ id, date_time, myStatus, ...extra })
 const HISTORY = [
   answered('a', '2026-12-02T01:00:00Z', 'going'), // still 1 December in Boston
@@ -89,6 +89,13 @@ test('an answer given after the counts were read moves only that month, also whe
   const going = (show) => show.myStatus === 'going'
   assert.deepEqual(monthsAfterAnswers(countMonths(HISTORY.filter(going), true), now.filter((show) => show.id !== 'e'), then, going, true), [{ month: '2026-11', shows: 1, mine: 1 }])
   assert.deepEqual(monthsAfterAnswers(counts, [answered('new', '2026-11-20T01:00:00Z', 'going')], then, everything, true), counts, 'a show the server did not count changes nothing')
+})
+
+test('the count beside a heading: singular and plural, both tabs, and no empty claim', () => {
+  assert.equal(monthSummary({ shows: 1, mine: 1 }, true), '1 show, you went to 1')
+  assert.equal(monthSummary({ shows: 3, mine: 2 }, true), '3 shows, you went to 2')
+  assert.equal(monthSummary({ shows: 5, mine: 3 }, false), '5 shows, you’re going to 3')
+  assert.equal(monthSummary({ shows: 4, mine: 0 }, false), '4 shows', 'nothing is said of a month the member has no answer in')
 })
 
 test('how far down the list a month begins', () => {
