@@ -105,6 +105,32 @@ export async function readOverrides(db: SupabaseClient, showIds: readonly string
   return result
 }
 
+// Reads shared within one request. The client a page or route creates lives for that request only, so the memo is keyed on
+// it and is dropped with it; nothing is kept between requests, between members or between clients. Callers must not mutate
+// the shared rows. A failed read is not kept, so a retry in the same request reads again.
+const sharedReads = new WeakMap<object, Map<string, Promise<unknown>>>()
+function shared<T>(db: SupabaseClient, key: string, read: () => Promise<T>): Promise<T> {
+  let reads = sharedReads.get(db)
+  if (!reads) sharedReads.set(db, (reads = new Map()))
+  const held = reads.get(key) as Promise<T> | undefined
+  if (held) return held
+  const started = read()
+  reads.set(key, started)
+  started.catch(() => { if (reads!.get(key) === started) reads!.delete(key) })
+  return started
+}
+const showSetKey = (showIds: readonly string[]) => [...new Set(showIds)].sort().join(',')
+
+/** readLineups, read once per request for the same shows (Home reads the attended shows' lineups for both its totals and its goals). */
+export function sharedLineups(db: SupabaseClient, showIds: readonly string[]): Promise<StatisticsLineupRow[]> {
+  return shared(db, `lineups:${showSetKey(showIds)}`, () => readLineups(db, showIds))
+}
+
+/** readOverrides, read once per request for the same shows. */
+export function sharedOverrides(db: SupabaseClient, showIds: readonly string[]): Promise<Overrides> {
+  return shared(db, `overrides:${showSetKey(showIds)}`, () => readOverrides(db, showIds))
+}
+
 /**
  * One member's stored selections, for server code that works for a member without their session (the badge evaluator).
  * The caller passes a client that may read the selection tables for that member and the member's authenticated id.

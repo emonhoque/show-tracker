@@ -6,7 +6,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { attendedFacts, type GoalShowRow, type GoalVenueRow } from '@/lib/goal-facts'
 import { goalProgress, periodState, type AttendedFact, type GoalContext, type GoalRow, type GoalView } from '@/lib/goals'
 import { showDay } from '@/lib/show-calendar'
-import { idChunks, readAll, readChunks, readLineups, readOverrides } from '@/lib/statistics-read'
+import { idChunks, readAll, readChunks, sharedLineups, sharedOverrides } from '@/lib/statistics-read'
 
 export const GOAL_COLUMNS = 'id, kind, target, artist_id, period_kind, period_start, period_end, created_at, celebrated_at'
 
@@ -25,7 +25,7 @@ export async function readAttendedFacts(db: SupabaseClient, userId: string, now:
     show.rsvps = [{ user_id: userId, name: null, status: 'going' }]
   }
   const ids = shows.map((show) => show.id)
-  const [lineup, overrides] = await Promise.all([readLineups(db, ids), readOverrides(db, ids)])
+  const [lineup, overrides] = await Promise.all([sharedLineups(db, ids), sharedOverrides(db, ids)])
   const venues = new Map<string, GoalVenueRow>()
   for (const chunk of idChunks([...new Set(shows.flatMap((show) => (show.venue_id ? [show.venue_id] : [])))])) {
     for (const row of await readAll<GoalVenueRow>((from, to) => db.from('venues').select('id, name, city, image_url, region, country', { count: 'exact' }).in('id', chunk).order('id').range(from, to), (row) => row.id)) venues.set(row.id, row)

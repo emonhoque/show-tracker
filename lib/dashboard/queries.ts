@@ -7,7 +7,7 @@ import { myTicketFrom, TICKET_EMBEDS, type TicketPrivateRow, type TicketStatusRo
 import type { Release } from '@/lib/types'
 import { withReleaseCredits } from '@/lib/release-credits'
 import { attendanceCounts } from '@/lib/performances'
-import { readAll, readLineups, lineupsByShow, readOverrides, readProjectedBadges } from '@/lib/statistics-read'
+import { readAll, sharedLineups, lineupsByShow, sharedOverrides, readProjectedBadges } from '@/lib/statistics-read'
 import { validTicketUrl } from './format'
 import { RECENT_BADGE_LIMIT, selectUpcomingShows } from './selection'
 import type {
@@ -153,7 +153,7 @@ export async function fetchAttendance(db: Db, userId: string, now: Date): Promis
     .order('id', { ascending: true })
     .range(from, to), (row) => row.id)
   const ids = rows.map((row) => row.id)
-  const [entries, overrides] = await Promise.all([readLineups(db, ids), readOverrides(db, ids)])
+  const [entries, overrides] = await Promise.all([sharedLineups(db, ids), sharedOverrides(db, ids)])
   const lineup = lineupsByShow(entries)
 
   const year = showYear(now)
