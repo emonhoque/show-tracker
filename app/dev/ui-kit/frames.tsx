@@ -338,7 +338,11 @@ function KitShowCard({ show, rsvps, isPast = false, compact }: {
         </div>
         <div className="show-community">
           <ShowAttendance rsvps={rsvps} isPast={isPast} variant={collapsed ? 'compact' : 'detailed'} />
+        </div>
+        <div className="show-bar">
           <ShowRsvp isPast={isPast} status={status}
+            actions={<ShowActions show={cardShow} isPast={isPast} isAdmin={false} hasLineup={false} loading={false} bar withoutMenu={collapsed}
+              onCopyInfo={() => {}} onCopyLink={() => {}} onEditTicket={() => setEditorOpen(true)} />}
             onChange={(next) => {
               setStatus(next)
               setQuestionOpen(next === 'going' && !isPast && !ticket.questionResolved)
@@ -366,10 +370,6 @@ function KitShowCard({ show, rsvps, isPast = false, compact }: {
             {status === 'going' && !showGuestQuestion && (guests > 0 || !collapsed) && <ShowGuests title={show.title} count={guests} onChange={async (count) => setGuests(count)} />}
           </ShowRsvp>
         </div>
-        {!collapsed && (
-          <ShowActions show={cardShow} isPast={isPast} isAdmin={false} hasLineup={false} loading={false}
-            onCopyInfo={() => {}} onCopyLink={() => {}} onEditTicket={() => setEditorOpen(true)} />
-        )}
         {!isPast && (
           <TicketEditorDialog open={editorOpen} onOpenChange={setEditorOpen} show={cardShow} ticket={ticket}
             save={async (edit) => ({ status: edit.status, providerOverride: edit.providerOverride, accessMethod: edit.accessMethod, questionResolved: true })}

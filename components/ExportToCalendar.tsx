@@ -19,9 +19,11 @@ import { Calendar, Download, ExternalLink } from 'lucide-react'
 
 interface ExportToCalendarProps {
   show: Show
+  /** The icon alone (the show card's action bar). The name stays "Calendar" for assistive technology. */
+  iconOnly?: boolean
 }
 
-export function ExportToCalendar({ show }: ExportToCalendarProps) {
+export function ExportToCalendar({ show, iconOnly = false }: ExportToCalendarProps) {
   const [isOpen, setIsOpen] = useState(false)
   const [duration, setDuration] = useState(getDefaultDuration(show))
   const [isExporting, setIsExporting] = useState(false)
@@ -63,9 +65,9 @@ export function ExportToCalendar({ show }: ExportToCalendarProps) {
   return (
     <Dialog open={isOpen} onOpenChange={(next) => { if (!isExporting) setIsOpen(next) }}>
       <DialogTrigger asChild>
-        <ActionButton type="button" data-calendar-trigger>
+        <ActionButton type="button" data-calendar-trigger iconOnly={iconOnly} aria-label={iconOnly ? 'Calendar' : undefined} title={iconOnly ? 'Add to calendar' : undefined}>
           <Calendar aria-hidden="true" />
-          <span className="calendar-trigger-label">Calendar</span>
+          {!iconOnly && <span className="calendar-trigger-label">Calendar</span>}
         </ActionButton>
       </DialogTrigger>
       <DialogContent size="form" busy={isExporting}>

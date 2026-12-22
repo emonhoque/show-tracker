@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { ArrowRight, Copy, Edit, Ellipsis, ExternalLink, FileJson, Link2, ListMusic, ShoppingBag, Ticket, Trash2, Unlink } from 'lucide-react'
+import { ArrowRight, Copy, Edit, Ellipsis, ExternalLink, FileJson, Images, Link2, ListMusic, ShoppingBag, Ticket, Trash2, Unlink } from 'lucide-react'
 import { ActionButton } from '@/components/ui/button'
 import * as DropdownMenu from '@/components/ui/dropdown-menu'
 import { AppleMusicIcon } from '@/components/AppleMusicIcon'
@@ -23,6 +23,13 @@ interface ShowActionsProps {
   canRecordArtists?: boolean
   /** Called after Artists Seen is saved. */
   onArtistsSeenSaved?: () => void
+  /**
+   * The card's action bar (FT-0376): the same actions as icon buttons beside the member's answer, each with its name for
+   * assistive technology and as a tooltip. "Artists Seen" keeps its words. Off, the labelled row of the show page.
+   */
+  bar?: boolean
+  /** Leaves the overflow menu out (a collapsed Compact row, which has never had it). */
+  withoutMenu?: boolean
   loading?: boolean
   onCopyInfo: () => void
   /** Copies the lineup as text; omitted for a show with no lineup. */
@@ -40,7 +47,7 @@ interface ShowActionsProps {
   onRemoveFromSeries?: (show: Show) => void
 }
 
-type ShowMenuProps = Omit<ShowActionsProps, 'hasLineup' | 'canRecordArtists' | 'onArtistsSeenSaved'> & {
+type ShowMenuProps = Omit<ShowActionsProps, 'hasLineup' | 'canRecordArtists' | 'onArtistsSeenSaved' | 'bar' | 'withoutMenu'> & {
   /** `top`: the card's mobile placement beside the title (MAINT-07.4), transparent until hovered. */
   placement?: 'row' | 'top'
 }
@@ -103,34 +110,39 @@ export function ShowActionsMenu({
  * calendar/share actions as 44px secondary ActionButtons, then the overflow
  * menu (ShowActionsMenu). On a phone-width show card the menu sits beside the
  * title instead (ShowCard renders it there and CSS hides this one). Used by
- * ShowCard and the dev-only UI Kit.
+ * ShowCard (as its `bar`), the show page and the dev-only UI Kit.
  */
-export function ShowActions({ hasLineup, canRecordArtists = false, onArtistsSeenSaved, ...menu }: ShowActionsProps) {
+export function ShowActions({ hasLineup, canRecordArtists = false, onArtistsSeenSaved, bar = false, withoutMenu = false, ...menu }: ShowActionsProps) {
   const { show, isPast } = menu
   // The one existing Tickets action, made context-sensitive by the member's own ticket status (Phase 4A).
   const mobile = useIsMobileDevice()
   const tickets = isPast ? null : ticketAction(show, show.myTicket, { mobile })
+  const named = (name: string) => (bar ? { 'aria-label': name, title: name } : {})
   return (
-    <div className="show-actions">
+    <div className="show-actions" data-bar={bar ? '' : undefined}>
       {tickets && (
-        <ActionButton asChild>
-          <a href={tickets.href} target="_blank" rel="noopener noreferrer"><ExternalLink aria-hidden="true" />{tickets.label}</a>
+        <ActionButton asChild iconOnly={bar}>
+          <a href={tickets.href} target="_blank" rel="noopener noreferrer" {...named(tickets.label)}>
+            {bar ? <Ticket aria-hidden="true" /> : <><ExternalLink aria-hidden="true" />{tickets.label}</>}
+          </a>
         </ActionButton>
       )}
-      {!isPast && <ExportToCalendar show={show} />}
-      <ShareShowImage show={show} />
+      {!isPast && <ExportToCalendar show={show} iconOnly={bar} />}
+      <ShareShowImage show={show} iconOnly={bar} />
       {isPast && canRecordArtists && <ArtistsSeen showId={show.id} lineupRevision={show.lineup_revision} needsReview={show.artistsSeenReview} onSaved={onArtistsSeenSaved} />}
       {show.google_photos_url && isPast && (
-        <ActionButton asChild>
-          <a href={show.google_photos_url} target="_blank" rel="noopener noreferrer"><ExternalLink aria-hidden="true" />Photos</a>
+        <ActionButton asChild iconOnly={bar}>
+          <a href={show.google_photos_url} target="_blank" rel="noopener noreferrer" {...named('Photos')}>
+            {bar ? <Images aria-hidden="true" /> : <><ExternalLink aria-hidden="true" />Photos</>}
+          </a>
         </ActionButton>
       )}
       {!hasLineup && show.apple_music_url && (
-        <ActionButton asChild>
-          <a href={show.apple_music_url} target="_blank" rel="noopener noreferrer"><AppleMusicIcon className="size-4" />Apple Music</a>
+        <ActionButton asChild iconOnly={bar}>
+          <a href={show.apple_music_url} target="_blank" rel="noopener noreferrer" {...named('Apple Music')}><AppleMusicIcon className="size-4" />{!bar && 'Apple Music'}</a>
         </ActionButton>
       )}
-      <ShowActionsMenu {...menu} />
+      {!withoutMenu && <ShowActionsMenu {...menu} />}
     </div>
   )
 }

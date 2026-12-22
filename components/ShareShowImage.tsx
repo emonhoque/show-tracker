@@ -25,6 +25,8 @@ import './share-show-image.css'
 interface ShareShowImageProps {
   show: ArtworkSource
   className?: string
+  /** The icon alone at every width (the show card's action bar); by default the word shows from 640px. */
+  iconOnly?: boolean
 }
 
 const FLYER_NOTE = 'The flyer could not be loaded, so the image shows the lineup instead.'
@@ -36,15 +38,15 @@ function useShareable() {
   return useSyncExternalStore(noopSubscribe, canShareImageFile, () => false)
 }
 
-export function ShareShowImage({ show, className }: ShareShowImageProps) {
+export function ShareShowImage({ show, className, iconOnly = false }: ShareShowImageProps) {
   const [open, setOpen] = useState(false)
   const shareable = useShareable()
   const verb = shareable ? 'Share' : 'Download'
   return (
     <>
-      <ActionButton type="button" iconOnly="mobile" aria-label={`${verb} show image`} className={className} onClick={() => setOpen(true)}>
+      <ActionButton type="button" iconOnly={iconOnly || 'mobile'} aria-label={`${verb} show image`} title={iconOnly ? `${verb} show image` : undefined} className={className} onClick={() => setOpen(true)}>
         {shareable ? <Share2 aria-hidden="true" /> : <Download aria-hidden="true" />}
-        <span className="hidden sm:inline">{verb}</span>
+        {!iconOnly && <span className="hidden sm:inline">{verb}</span>}
       </ActionButton>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent size="form" className="show-artwork-dialog">

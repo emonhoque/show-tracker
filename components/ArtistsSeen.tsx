@@ -118,8 +118,8 @@ export function ArtistsSeen({ showId, lineupRevision, needsReview = false, reque
   const flagged = review && review.revision >= (lineupRevision ?? 0) ? review.needed : needsReview
   return (
     <>
-      <ActionButton type="button" onClick={() => setOpen(true)} aria-describedby={flagged ? reviewDescription : undefined}>
-        <ListChecks aria-hidden="true" />Artists Seen
+      <ActionButton type="button" className="artists-seen" title="Artists Seen" onClick={() => setOpen(true)} aria-describedby={flagged ? reviewDescription : undefined}>
+        <ListChecks aria-hidden="true" /><span className="artists-seen-label">Artists Seen</span>
         {flagged && <TriangleAlert aria-hidden="true" className="!size-3.5 text-warning" />}
       </ActionButton>
       {flagged && <span id={reviewDescription} className="sr-only">Lineup changed. Review the artists you saw.</span>}

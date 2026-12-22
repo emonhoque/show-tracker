@@ -686,7 +686,53 @@
 .show-toolbar > .show-result-row { flex: 0 0 100%; order: 1; min-width: 0; flex-wrap: wrap; gap: 8px 12px; margin-block: 2px 10px; }
 .show-result-line { display: flex; flex: 1 1 0; align-items: center; gap: 12px; min-width: 0; }
 
-/* 1. The card's action bar. */
+/* 1. The card's action bar: the answer first and widest, then the direct actions as icons. The bar asks for a comfortable
+   width for the answer; where that and the icons do not fit one line, the icons take the next line and share it. */
+.show-bar { display: contents; }
+.show-actions[data-bar] { flex: 1 0 auto; flex-wrap: nowrap; gap: 6px; margin-block-start: 0; }
+.show-actions[data-bar] > * { flex: 1 0 auto; }
+.show-rsvp-main:has(.show-actions[data-bar]) { flex: 1 1 100%; flex-wrap: wrap; }
+.show-row .show-rsvp-main > .show-rsvp-options { flex: 999 1 10.25rem; width: auto; min-width: 0; }
+.show-row .show-rsvp-main > .show-rsvp-button { flex: 999 1 5rem; }
+/* "Not going" is the long answer: the three words, not the three boxes, sit evenly. */
+.show-row .show-rsvp-options { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.28fr); }
+.show-row .show-rsvp-options .show-rsvp-button { padding-inline: 2px; }
+.show-row .show-rsvp-main > .show-expand { flex: none; }
+@media (max-width: 759.98px) {
+  .show-row .show-actions[data-bar] { margin-block-start: 0; }
+  /* The words say it; the space goes to the Went button. */
+  .show-actions[data-bar] > .artists-seen > .lucide-list-checks { display: none; }
+}
+/* 360px phones: slightly narrower icons (still 44px tall) keep the bar on one line. */
+@media (max-width: 374.98px) {
+  .show-rsvp-main:has(.show-actions[data-bar]), .show-actions[data-bar] { gap: 5px; }
+  .show-actions[data-bar] > :not(.artists-seen) { width: 40px; min-width: 40px; }
+}
+@media (min-width: 760px) {
+  /* One width for the bar on every card, so upcoming and past bars line up down the page. */
+  .show-row:not([data-collapsed]) .show-rsvp-main { flex: 0 1 29rem; }
+  /* Compact rows: the names get the wider share, and between a tablet and a laptop the icons take the bar's second line. */
+  .show-row[data-collapsed] .show-info { grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr) 14rem; }
+  .show-row[data-collapsed] .show-rsvp-options ~ .show-actions[data-bar] { order: 1; }
+}
+@media (min-width: 760px) and (max-width: 1099.98px) {
+  .show-row[data-collapsed] .artists-seen-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+@media (min-width: 960px) {
+  .show-row:not([data-collapsed]) .show-bar { display: block; grid-area: 2 / 1; }
+  .show-row:not([data-collapsed]) .show-community { align-self: stretch; }
+  .show-row:not([data-collapsed]) .show-rsvp { border-top: 0; padding-top: 0; }
+}
+@media (min-width: 1100px) {
+  .show-row[data-collapsed] .show-info { grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr) 22rem; }
+  .show-row[data-collapsed] .show-rsvp-options ~ .show-actions[data-bar] { order: 0; }
+}
+/* With a mouse the ticket line and the icons of a Compact row need no finger-sized box. */
+@media (min-width: 760px) and (pointer: fine) {
+  .show-row:not([data-collapsed]) .show-ticket-status { height: 28px; }
+  .show-row[data-collapsed] :is(.show-actions[data-bar] > *, .show-expand) { min-width: 38px; padding-inline: 10px; }
+  .show-row[data-collapsed] :is(.show-actions[data-bar] > *, .show-expand):not(.artists-seen) { width: 38px; padding-inline: 0; }
+}
 
 /* 2. What each month holds, beside its heading. */
 

@@ -169,14 +169,21 @@ export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelet
           )}
         </div>
 
-        <div className="show-community" ref={communityRef}>
+        <div className="show-community">
           <ShowAttendance rsvps={rsvps} isPast={isPast} variant={collapsed ? (attendanceSummary ? 'summary' : 'compact') : 'detailed'} />
+        </div>
+
+        {/* The action bar (FT-0376): the member's answer and the show's direct actions on one line where they fit, the
+            ticket and guests beneath. */}
+        <div className="show-bar" ref={communityRef}>
           <ShowRsvp
             title={show.title}
             isPast={isPast}
             status={userStatus}
             loading={loading}
             onChange={(status) => void handleRSVP(status)}
+            actions={<ShowActions {...menu} bar withoutMenu={collapsed} hasLineup={artists.length > 0} canRecordArtists={isPast && userStatus === 'going' && artists.length > 0}
+              onArtistsSeenSaved={onArtistsSeenSaved} />}
             expand={compact ? {
               collapsed: !!collapsed,
               label: (collapsed ? 'Expand ' : 'Collapse ') + show.title,
@@ -195,11 +202,6 @@ export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelet
             {isPast && <ArtistsSeenPrompt showId={show.id} status={userStatus} isPast={isPast} lineupSize={artists.length} onSaved={onArtistsSeenSaved} />}
           </ShowRsvp>
         </div>
-
-        {!collapsed && (
-          <ShowActions {...menu} hasLineup={artists.length > 0} canRecordArtists={isPast && userStatus === 'going' && artists.length > 0}
-            onArtistsSeenSaved={onArtistsSeenSaved} />
-        )}
       </div>
       {!isPast && (
         <TicketEditorDialog open={ticketEditorOpen} onOpenChange={setTicketEditorOpen} show={show} ticket={ticket}
