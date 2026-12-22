@@ -212,10 +212,10 @@ test('source: the artist page offers the link to everyone and the editing only t
   assert.match(page, /isSoundCloudProfileUrl\(artist\.soundcloud_url\) && \(\s*<ActionButton asChild className="platform-action" data-platform="soundcloud">\s*<a href=\{artist\.soundcloud_url\} target="_blank" rel="noopener noreferrer"/)
   // V2.2 WS-G (FT-0349): the three profile entries became one Streaming profiles section in Edit Artist; SoundCloud stays administrators only.
   const streaming = readFileSync(new URL('../../components/artists/StreamingProfiles.tsx', import.meta.url), 'utf8')
-  assert.match(streaming, /isAdmin \? \[[\s\S]*id: 'soundcloud'/)
+  assert.match(streaming, /platform\.id === 'spotify' \|\| isAdmin/)
   assert.match(streaming, /\{isAdmin && <ArtistSoundCloudDialog/)
   assert.doesNotMatch(page, /SoundCloud profile…|Add SoundCloud profile/)
-  const order = ['Open in Spotify', 'Open in Apple Music', 'Open in SoundCloud'].map((label) => page.indexOf(label))
+  const order = ['Open on Spotify', 'Open on Apple Music', 'Open on SoundCloud'].map((label) => page.indexOf(label))
   assert.deepEqual([...order].sort((a, b) => a - b), order, 'Spotify, then Apple Music, then SoundCloud')
 })
 

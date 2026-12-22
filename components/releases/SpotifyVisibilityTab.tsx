@@ -203,7 +203,7 @@ export function SpotifyVisibilityTab({
                     <Button variant="outline" onClick={() => onViewArtistReleases(artist.id)}>View releases</Button>
                     {isSpotifyArtistUrl(artist.spotify_url) && (
                       <IconButton asChild variant="outline" label={`Open ${artist.artist_name} on Spotify`}>
-                        <a href={artist.spotify_url} target="_blank" rel="noopener noreferrer" title="Open in Spotify">
+                        <a href={artist.spotify_url} target="_blank" rel="noopener noreferrer" title="Open on Spotify">
                           <SpotifyIcon />
                         </a>
                       </IconButton>

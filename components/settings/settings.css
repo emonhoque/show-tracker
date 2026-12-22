@@ -80,6 +80,10 @@
   .settings-header:has(> .admin-page-actions) > .settings-header-text { flex: 1 1 0; min-height: var(--control-height); align-content: center; }
   .admin-page-views { order: 1; flex: 1 1 100%; }
 }
+/* On a phone the view switch spans its row, on every administration page. */
+@media (max-width: 639.98px) {
+  .admin-page-views > *, .admin-page-views [role='tablist'] { width: 100%; }
+}
 @media (max-width: 759.98px) {
   /* A secondary action keeps its icon and its name for assistive technology. */
   .admin-page-actions .admin-action-secondary { width: var(--control-height); padding-inline: 0; }

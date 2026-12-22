@@ -1,60 +1,46 @@
 'use client'
 
-// One "Streaming profiles" section for Edit Artist (WS-G, FT-0349): Spotify, Apple Music and SoundCloud in one place.
+// One "Streaming profiles" section (WS-G, FT-0349): Spotify, Apple Music and SoundCloud in one place, inside Edit Artist and, on its
+// own, in Artist Management (FT-0363), so linked and unlinked platforms are managed the same way in both.
 // Each row keeps its own dialog and its own saved-at-once behaviour (FT-0323, FT-0324); nothing here changes how a link is
 // found, validated or saved. Spotify is open to any member as it was; Apple Music and SoundCloud stay administrators only.
 
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
-import { AppleMusicIcon } from '@/components/AppleMusicIcon'
-import { SoundCloudIcon } from '@/components/SoundCloudIcon'
-import { SpotifyIcon } from '@/components/SpotifyIcon'
 import { ArtistAppleMusicDialog } from '@/components/ArtistAppleMusicDialog'
 import { ArtistSoundCloudDialog } from '@/components/ArtistSoundCloudDialog'
 import { ArtistSpotifyDialog } from '@/components/ArtistSpotifyDialog'
-import { isAppleMusicArtistUrl } from '@/lib/apple-music'
-import { isSoundCloudProfileUrl } from '@/lib/soundcloud'
-import { isSpotifyArtistUrl, type ArtistIdentity } from '@/lib/entities'
+import { STREAMING_PLATFORMS, type StreamingPlatform as Platform } from '@/components/artists/PlatformLinks'
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import type { ArtistIdentity } from '@/lib/entities'
+import '@/components/detail/detail.css'
 
-type Platform = 'spotify' | 'apple' | 'soundcloud'
-
-export function StreamingProfiles({ artist, isAdmin, disabled, spotifyName, onChanged }: {
+export function StreamingProfiles({ artist, isAdmin, disabled, spotifyName, titled = true, onChanged }: {
   artist: ArtistIdentity
   isAdmin: boolean
   disabled?: boolean
   /** The name Spotify gives the linked profile, when known. */
   spotifyName?: string | null
+  /** false where the surrounding dialog already carries the title. */
+  titled?: boolean
   onChanged: (artist: ArtistIdentity, message: string) => void
 }) {
   const [open, setOpen] = useState<Platform | null>(null)
   const close = (platform: Platform) => (next: boolean) => setOpen(next ? platform : null)
 
-  const rows: Array<{ id: Platform; label: string; icon: React.ReactNode; linked: boolean; status: string; href: string | null; action: string }> = [
-    {
-      id: 'spotify', label: 'Spotify', icon: <SpotifyIcon />, linked: !!artist.spotify_id,
-      status: artist.spotify_id ? spotifyName ?? 'Linked' : 'Not linked',
-      href: isSpotifyArtistUrl(artist.spotify_url) ? artist.spotify_url : null,
-      action: artist.spotify_id ? 'Change' : 'Link',
-    },
-    ...(isAdmin ? [
-      {
-        id: 'apple' as const, label: 'Apple Music', icon: <AppleMusicIcon />, linked: !!artist.apple_music_artist_id,
-        status: artist.apple_music_artist_id ? 'Linked' : 'Not linked',
-        href: isAppleMusicArtistUrl(artist.apple_music_url) ? artist.apple_music_url : null,
-        action: artist.apple_music_artist_id ? 'Change' : 'Link',
-      },
-      {
-        id: 'soundcloud' as const, label: 'SoundCloud', icon: <SoundCloudIcon />, linked: !!artist.soundcloud_url,
-        status: artist.soundcloud_url ? 'Linked' : 'Not linked',
-        href: isSoundCloudProfileUrl(artist.soundcloud_url) ? artist.soundcloud_url : null,
-        action: artist.soundcloud_url ? 'Change' : 'Add',
-      },
-    ] : []),
-  ]
+  // Spotify is open to every member; the other two are for administrators.
+  const rows = STREAMING_PLATFORMS.filter((platform) => platform.id === 'spotify' || isAdmin).map(({ id, label, icon, linked: isLinked, href }) => {
+    const linked = isLinked(artist)
+    return {
+      id, label, icon, linked, href: href(artist),
+      status: linked ? (id === 'spotify' && spotifyName) || 'Linked' : 'Not linked',
+      action: linked ? 'Change' : 'Link',
+    }
+  })
 
   return (
     <fieldset className="streaming-profiles" data-testid="streaming-profiles">
-      <legend className="streaming-profiles-title">Streaming profiles</legend>
+      <legend className={titled ? 'streaming-profiles-title' : 'sr-only'}>Streaming profiles</legend>
       <p className="streaming-profiles-note">Link, change or remove this artist’s profiles. Each change is saved on its own, at once.</p>
       <ul className="streaming-profiles-list">
         {rows.map((row) => (
@@ -76,5 +62,29 @@ export function StreamingProfiles({ artist, isAdmin, disabled, spotifyName, onCh
       {isAdmin && <ArtistAppleMusicDialog open={open === 'apple'} onOpenChange={close('apple')} artist={artist} onDone={onChanged} />}
       {isAdmin && <ArtistSoundCloudDialog open={open === 'soundcloud'} onOpenChange={close('soundcloud')} artist={artist} onDone={onChanged} />}
     </fieldset>
+  )
+}
+
+/** The same section on its own, for a list row (FT-0363). The caller passes the current artist back after each change. */
+export function StreamingProfilesDialog({ artist, onClose, onChanged }: {
+  artist: ArtistIdentity
+  onClose: () => void
+  onChanged: (artist: ArtistIdentity, message: string) => void
+}) {
+  return (
+    <Dialog open onOpenChange={(next) => { if (!next) onClose() }}>
+      <DialogContent size="form">
+        <DialogHeader>
+          <DialogTitle>Streaming profiles</DialogTitle>
+          <DialogDescription>{artist.artist_name}</DialogDescription>
+        </DialogHeader>
+        <DialogBody>
+          <StreamingProfiles artist={artist} isAdmin titled={false} onChanged={onChanged} />
+        </DialogBody>
+        <DialogFooter>
+          <Button type="button" onClick={onClose}>Done</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }

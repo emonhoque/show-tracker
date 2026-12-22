@@ -279,7 +279,7 @@ test('the Spotify artist view shows identity and releases without statistics, tr
   await mount(t, loadPage, routes, async (view) => {
     assert.equal(view.container.querySelector('h1').textContent, 'Guest Without Profile')
     assert.match(view.text(), /Artist · dream sample/)
-    assert.match(spotifyLink(view).textContent, /Open in Spotify/)
+    assert.match(spotifyLink(view).textContent, /Open on Spotify/)
     assert.ok(!view.has('.detail-figures') && !view.has('input[type="radio"]'), 'no attendance figures or history filter')
     assert.equal(view.container.querySelector('a[href="/artists/host-act"]').textContent, 'Host Act')
     assert.ok(!view.has(`a[href="/artists/spotify/${SPOTIFY}"]`), 'no link to itself')

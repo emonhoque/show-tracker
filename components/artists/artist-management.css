@@ -1,5 +1,7 @@
 /* Artist Management (MAINT-18, 18D). Theme tokens only. Layout follows the admin content width, not the window. */
-.artist-row-flags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.artist-row-flags { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 4px; }
+/* On a phone the logos sit under the name, lined up with the text (the negative margins are the glyph's own inset inside its touch target). */
+.artist-row-platforms { margin: -8px 0 -10px -12px; }
 .artist-row-hint { margin-top: 4px; font-size: 0.8125rem; color: var(--muted-foreground); }
 .artist-row-hint a { text-decoration: underline; }
 .artist-row-figures { font-variant-numeric: tabular-nums; }
@@ -32,4 +34,15 @@
   .apple-match-who { grid-template-columns: auto minmax(0, 1fr); }
   .apple-match-who > [data-slot=badge] { grid-column: 2; justify-self: start; }
 }
-.artist-row-platforms { display: flex; flex-wrap: wrap; gap: 4px; }
+/* On a phone the platform tabs and the three states of a platform span the row. On the narrowest ones the names do not fit, so the
+   tabs show the logos instead (the name stays for assistive technology). */
+.artist-platform-logo { display: none; }
+@media (max-width: 40rem) {
+  .artist-links-choice { width: 100%; }
+  .artist-platform-tabs > *, .artist-links-choice > * { padding-inline: 6px; }
+}
+@media (max-width: 24rem) {
+  .artist-platform-logo { display: contents; }
+  .artist-platform-logo svg { width: 1.25rem; height: 1.25rem; }
+  .artist-platform-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}

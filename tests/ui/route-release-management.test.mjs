@@ -156,7 +156,7 @@ test('Release Management: stored metadata opens from a catalog row, and the Appl
     assert.match(dialog.textContent, /Metadata notes.*Missing artwork/)
     assert.match(dialog.textContent, /Apple Music.*Not linked \(optional\)/)
 
-    await press(view, dialogButton(view, 'Find on Apple Music'))
+    await press(view, dialogButton(view, 'Add Apple Music link'))
     assert.deepEqual(reads, [A], 'the release is read once, from its own route')
     assert.match(doc.querySelector('[role="dialog"]').textContent, /Apple Music for “Night Songs”/)
     assert.doesNotMatch(doc.body.textContent, /Stored in Show Tracker/, 'the details dialog closed')
@@ -171,10 +171,10 @@ test('Release Management: when a release’s Apple Music state cannot be read, t
     [`/api/releases/${B}/apple-music`]: json({ counts: counts() }),
   }
   await mount(t, releasesPage(), routes, async (view) => {
-    await choose(view, await menuItem(view, 'Night Songs', 'Find on Apple Music'))
+    await choose(view, await menuItem(view, 'Night Songs', 'Add Apple Music link'))
     assert.equal(alertText(view), 'Release not found', 'the route’s own message')
     assert.match(view.text(), /Night Songs/)
-    await choose(view, await menuItem(view, 'Day Songs', 'Find on Apple Music'))
+    await choose(view, await menuItem(view, 'Day Songs', 'Add Apple Music link'))
     assert.equal(alertText(view), 'Could not load Apple Music status for this release.', 'a body without the release gets the standard message')
     assert.ok(!view.window.document.querySelector('[role="dialog"]'))
   }, {}, 1440)
@@ -204,7 +204,7 @@ test('Release Management: the Spotify tab shows the overview, metadata notes and
     await view.click('Inspect')
     const doc = view.window.document
     assert.match(doc.querySelector('[role="dialog"]').textContent, /Metadata notes.*Missing artwork/)
-    await press(view, dialogButton(view, 'Find on Apple Music'))
+    await press(view, dialogButton(view, 'Add Apple Music link'))
     assert.match(doc.querySelector('[role="dialog"]').textContent, /Apple Music for “Night Songs”/)
     await press(view, [...doc.querySelectorAll('[role="dialog"] button')].find((button) => /Close/.test(button.textContent) || button.getAttribute('aria-label') === 'Close'))
 

@@ -108,6 +108,7 @@ const PINNED_INCREMENTAL = {
   '20261231180000_feature_availability.sql': '9ca6fba58044f6d919acd56e556930155c8f8c71f790247bf785a8c5ef040e09',
   '20261231190000_feature_settings_unseeded.sql': '6334d7ed258a08fcda2b6edeef75ad2228eca0519e0392c6e9553fe5223cca92',
   '20261231200000_countries_badges.sql': '6009517d9c1a80f514e169ebad7c16df54da6bc874a02801bd0b4aba87cba199',
+  '20261231210000_streaming_link_check.sql': '3e1710870e8d70c3fff838c763162cab268a94a5dfa0130d2055e3e6f373d56a',
 }
 
 test('incremental migrations: every pinned file is as pinned, and nothing is inserted before an applied one', () => {

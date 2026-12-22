@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { formatDistanceToNowStrict, parseISO } from 'date-fns'
-import { Ban, Disc3, ExternalLink, MoreHorizontal, Play, RotateCcw, Search, Unlink, UserRound } from 'lucide-react'
+import { Ban, Disc3, Link2, MoreHorizontal, Play, RotateCcw, Unlink, UserRound } from 'lucide-react'
 import { AdminRecordsLoading } from '@/components/AdminWorkspace'
 import { AdminFilters } from '@/components/admin/AdminFilters'
 import { AppleMusicIcon } from '@/components/AppleMusicIcon'
@@ -247,8 +247,14 @@ function ReleaseRow({ row, busy, onApple, onSearching, onUnlink }: {
       )}
       actions={(
         <>
-          <Button variant="outline" className="admin-quick" onClick={onApple} disabled={busy}>
-            <AppleMusicIcon />{linked ? 'Apple Music' : 'Find on Apple Music'}
+          {/* FT-0363: the same wording and logo as an artist's profiles: the logo opens the link, the button manages it. */}
+          {linked && isAppleMusicReleaseUrl(row.apple_music_url) && (
+            <IconButton asChild variant="outline" className="admin-quick" label={`Open ${row.name} on Apple Music`}>
+              <a href={row.apple_music_url} target="_blank" rel="noopener noreferrer" title="Open on Apple Music"><AppleMusicIcon /></a>
+            </IconButton>
+          )}
+          <Button variant="outline" className="admin-quick" onClick={onApple} disabled={busy} aria-label={`${linked ? 'Change' : 'Add'} the Apple Music link for ${row.name}`}>
+            <Link2 aria-hidden="true" />{linked ? 'Change' : 'Link'}
           </Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -258,15 +264,15 @@ function ReleaseRow({ row, busy, onApple, onSearching, onUnlink }: {
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               {linked && isAppleMusicReleaseUrl(row.apple_music_url) && (
-                <DropdownMenuItem asChild><a href={row.apple_music_url} target="_blank" rel="noopener noreferrer"><ExternalLink aria-hidden="true" />Open in Apple Music</a></DropdownMenuItem>
+                <DropdownMenuItem asChild><a href={row.apple_music_url} target="_blank" rel="noopener noreferrer"><AppleMusicIcon />Open on Apple Music</a></DropdownMenuItem>
               )}
               {row.spotify_url && (
-                <DropdownMenuItem asChild><a href={row.spotify_url} target="_blank" rel="noopener noreferrer"><SpotifyIcon />Open in Spotify</a></DropdownMenuItem>
+                <DropdownMenuItem asChild><a href={row.spotify_url} target="_blank" rel="noopener noreferrer"><SpotifyIcon />Open on Spotify</a></DropdownMenuItem>
               )}
               {row.artist_id && (
                 <DropdownMenuItem asChild><Link href={artistPath({ id: row.artist_id, slug: row.artist_slug })}><UserRound aria-hidden="true" />Open artist</Link></DropdownMenuItem>
               )}
-              <DropdownMenuItem onSelect={onApple}><Search aria-hidden="true" />{linked ? 'Change Apple Music link' : 'Search or paste a link'}</DropdownMenuItem>
+              <DropdownMenuItem onSelect={onApple}><Link2 aria-hidden="true" />{linked ? 'Change Apple Music link' : 'Add Apple Music link'}</DropdownMenuItem>
               {linked && <DropdownMenuItem variant="destructive" onSelect={onUnlink}><Unlink aria-hidden="true" />Remove Apple Music link</DropdownMenuItem>}
               {!linked && (row.search_disabled
                 ? <DropdownMenuItem onSelect={() => onSearching(false)}><RotateCcw aria-hidden="true" />Search automatically again</DropdownMenuItem>

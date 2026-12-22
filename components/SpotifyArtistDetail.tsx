@@ -86,7 +86,7 @@ export function SpotifyArtistDetail({ spotifyId }: { spotifyId: string }) {
                 <>
                   <ActionButton asChild>
                     <a href={spotifyArtistUrl(artist.spotifyId)} target="_blank" rel="noopener noreferrer">
-                      <SpotifyIcon />Open in Spotify
+                      <SpotifyIcon />Open on Spotify
                     </a>
                   </ActionButton>
                   {/* Tracking needs Spotify to confirm the artist, so it is offered only when it just did. */}

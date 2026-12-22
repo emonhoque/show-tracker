@@ -679,7 +679,7 @@
 .streaming-profiles-name svg { width: 1.25rem; height: 1.25rem; flex: none; }
 .streaming-profiles-row { padding-block: 0.125rem; }
 .streaming-profiles-status { grid-column: 1; font-size: 0.8125rem; opacity: 0.8; overflow-wrap: anywhere; }
-.streaming-profiles-actions { grid-column: 2; grid-row: 1 / span 2; display: inline-flex; align-items: center; gap: 0.75rem; }
+.streaming-profiles-actions { grid-column: 2; grid-row: 1 / span 2; display: inline-flex; align-items: center; gap: 0.75rem; font-size: 0.875rem; }
 
 /* ---- A festival with its own color (FT-0174): the one group that is an identity of its own, so its page wears the color the way
    Festival Mode does: a tinted masthead, a colored doorway and a mark on each heading. Every other page keeps the plain header. ---- */

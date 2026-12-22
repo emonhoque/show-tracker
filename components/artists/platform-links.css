@@ -1,0 +1,6 @@
+/* The linked-platform logos (FT-0363). One size for all three; the control around each keeps the standard touch target. */
+.platform-links { display: inline-flex; align-items: center; }
+.platform-links .platform-link svg { width: 1.25rem; height: 1.25rem; flex: none; }
+.platform-links .platform-link { color: var(--foreground); }
+.platform-links .platform-link[data-platform='spotify'] { color: var(--palette-success); }
+.platform-links .platform-link-plain { display: inline-flex; align-items: center; justify-content: center; inline-size: var(--action-control-size); block-size: var(--action-control-size); }

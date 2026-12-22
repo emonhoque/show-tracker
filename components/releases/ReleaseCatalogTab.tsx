@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { format, parseISO } from 'date-fns'
-import { Disc3, ExternalLink, Info, MoreHorizontal, UserRound } from 'lucide-react'
+import { Disc3, Info, Link2, MoreHorizontal, UserRound } from 'lucide-react'
 import { AdminRecordsLoading } from '@/components/AdminWorkspace'
 import { AdminFilters } from '@/components/admin/AdminFilters'
 import { AppleMusicIcon } from '@/components/AppleMusicIcon'
@@ -334,14 +334,14 @@ function CatalogReleaseRowItem({
         <>
           {spotifyHref && (
             <IconButton asChild variant="outline" className="admin-quick" label={`Open ${row.name} on Spotify`}>
-              <a href={spotifyHref} target="_blank" rel="noopener noreferrer" title="Open in Spotify">
+              <a href={spotifyHref} target="_blank" rel="noopener noreferrer" title="Open on Spotify">
                 <SpotifyIcon />
               </a>
             </IconButton>
           )}
           {appleHref && (
             <IconButton asChild variant="outline" className="admin-quick" label={`Open ${row.name} on Apple Music`}>
-              <a href={appleHref} target="_blank" rel="noopener noreferrer" title="Open in Apple Music">
+              <a href={appleHref} target="_blank" rel="noopener noreferrer" title="Open on Apple Music">
                 <AppleMusicIcon />
               </a>
             </IconButton>
@@ -361,16 +361,16 @@ function CatalogReleaseRowItem({
               )}
               {spotifyHref && (
                 <DropdownMenuItem asChild>
-                  <a href={spotifyHref} target="_blank" rel="noopener noreferrer"><ExternalLink aria-hidden="true" />Open in Spotify</a>
+                  <a href={spotifyHref} target="_blank" rel="noopener noreferrer"><SpotifyIcon />Open on Spotify</a>
                 </DropdownMenuItem>
               )}
               {appleHref && (
                 <DropdownMenuItem asChild>
-                  <a href={appleHref} target="_blank" rel="noopener noreferrer"><ExternalLink aria-hidden="true" />Open in Apple Music</a>
+                  <a href={appleHref} target="_blank" rel="noopener noreferrer"><AppleMusicIcon />Open on Apple Music</a>
                 </DropdownMenuItem>
               )}
               <DropdownMenuItem onSelect={onApple}>
-                <AppleMusicIcon />{appleHref ? 'Change Apple Music link' : 'Find on Apple Music'}
+                <Link2 aria-hidden="true" />{appleHref ? 'Change Apple Music link' : 'Add Apple Music link'}
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -419,7 +419,7 @@ export function ReleaseDetailsDialog({
                 <dt>Spotify link</dt>
                 <dd>
                   {spotifyHref ? (
-                    <a href={spotifyHref} target="_blank" rel="noopener noreferrer" className="underline">Open in Spotify</a>
+                    <a href={spotifyHref} target="_blank" rel="noopener noreferrer" className="underline">Open on Spotify</a>
                   ) : 'Not stored'}
                 </dd>
               </div>
@@ -494,7 +494,7 @@ export function ReleaseDetailsDialog({
         </DialogBody>
         <DialogFooter>
           <Button type="button" variant="outline" onClick={() => onManageApple(release)}>
-            <AppleMusicIcon />{appleHref ? 'Change Apple Music link' : 'Find on Apple Music'}
+            <Link2 aria-hidden="true" />{appleHref ? 'Change Apple Music link' : 'Add Apple Music link'}
           </Button>
           <Button type="button" onClick={onClose}>Close</Button>
         </DialogFooter>

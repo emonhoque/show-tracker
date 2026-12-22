@@ -152,6 +152,12 @@ test('diagnostics: every database check is explained, classified and linked to a
   const redefined = [...new Set([...RECYCLING.slice(start, RECYCLING.indexOf('\n$$;', start)).matchAll(/select '([a-z_]+)'(?: as id)?,/g)].map((m) => m[1]))]
   assert.deepEqual(redefined.filter((id) => !ids.includes(id)), ['recycled_shows'], 'the redefinition only adds the recycling bin check')
   ids.push('recycled_shows')
+  // MIG-104 (FT-0358): the Spotify-only check became one that any of the three platforms satisfies; nothing else changed.
+  const streaming = source('supabase/migrations/20261231210000_streaming_link_check.sql')
+  const latest = [...new Set([...streaming.matchAll(/select '([a-z_]+)'(?: as id)?,/g)].map((m) => m[1]))]
+  assert.deepEqual(latest.filter((id) => !ids.includes(id)), ['artists_without_streaming'])
+  assert.deepEqual(ids.filter((id) => !latest.includes(id)), ['artists_without_spotify'])
+  ids.splice(ids.indexOf('artists_without_spotify'), 1, 'artists_without_streaming')
   assert.equal(ids.length, diagnostics.DIAGNOSTIC_IDS.length)
   assert.deepEqual([...ids].sort(), [...diagnostics.DIAGNOSTIC_IDS].sort(), 'the database checks and the explanations are the same set')
   const pages = new Set(sections.administrationSections.map((s) => s.href))

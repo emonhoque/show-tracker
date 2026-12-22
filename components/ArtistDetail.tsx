@@ -107,21 +107,21 @@ export function ArtistDetail({ artistId }: { artistId: string }) {
                 <>
                   {isSpotifyArtistUrl(artist.spotify_url) && (
                     <ActionButton asChild className="platform-action" data-platform="spotify">
-                      <a href={artist.spotify_url} target="_blank" rel="noopener noreferrer" aria-label="Open in Spotify" title="Open this artist on Spotify">
+                      <a href={artist.spotify_url} target="_blank" rel="noopener noreferrer" aria-label="Open on Spotify" title="Open this artist on Spotify">
                         <SpotifyIcon /><span className="platform-action-label">Spotify</span>
                       </a>
                     </ActionButton>
                   )}
                   {isAppleMusicArtistUrl(artist.apple_music_url) && (
                     <ActionButton asChild className="platform-action" data-platform="apple-music">
-                      <a href={artist.apple_music_url} target="_blank" rel="noopener noreferrer" aria-label="Open in Apple Music" title="Open this artist on Apple Music">
+                      <a href={artist.apple_music_url} target="_blank" rel="noopener noreferrer" aria-label="Open on Apple Music" title="Open this artist on Apple Music">
                         <AppleMusicIcon /><span className="platform-action-label">Apple Music</span>
                       </a>
                     </ActionButton>
                   )}
                   {isSoundCloudProfileUrl(artist.soundcloud_url) && (
                     <ActionButton asChild className="platform-action" data-platform="soundcloud">
-                      <a href={artist.soundcloud_url} target="_blank" rel="noopener noreferrer" aria-label="Open in SoundCloud" title="Open this artist on SoundCloud">
+                      <a href={artist.soundcloud_url} target="_blank" rel="noopener noreferrer" aria-label="Open on SoundCloud" title="Open this artist on SoundCloud">
                         <SoundCloudIcon /><span className="platform-action-label">SoundCloud</span>
                       </a>
                     </ActionButton>

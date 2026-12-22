@@ -3,13 +3,13 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { act } from 'react'
-import { json, mount, adminPage, adminProfile, alertText, failure, pending } from '../helpers/ui/route-harness.mjs'
+import { json, mount, selectTab, selectedTab, adminPage, adminProfile, alertText, failure, pending } from '../helpers/ui/route-harness.mjs'
 
 const artist = (id, name, extra = {}) => ({
   id, slug: null, artist_name: name, disambiguation: null, spotify_id: null, spotify_url: null, apple_music_artist_id: null,
   apple_music_url: null, image_url: null, is_active: false, created_at: null, show_count: 2, release_count: 1, ...extra,
 })
-const group = (id, name, extra = {}) => ({ id, name, type: 'tour', description: null, artwork_url: null, slug: null, show_count: 3, first_date: null, last_date: null, cities: [], ...extra })
+const group = (id, name, extra = {}) => ({ id, name, type: 'tour', description: null, artwork_url: null, slug: null, show_count: 3, first_date: null, last_date: null, cities: [], places: [], ...extra })
 
 const ARTISTS = 'components/artists/ArtistManagement.tsx'
 const GROUPS = 'components/groups/GroupManagement.tsx'
@@ -94,6 +94,9 @@ test('Artist Management: stopping and starting tracking update the row, and bulk
     // Bulk matching reads the directory again, so a change made elsewhere since the page loaded is what the matcher shows.
     directory = { artists: [artist('a1', 'Lantern Choir'), artist('a3', 'Brand New Act')], counts: true }
     const before = view.requests.filter((request) => request === '/api/artists/directory').length
+    // Bulk matching belongs to the Apple Music tab.
+    assert.doesNotMatch(view.text(), /Match Apple Music/)
+    await selectTab(view, 'Apple Music')
     await view.click('Match Apple Music')
     assert.equal(view.requests.filter((request) => request === '/api/artists/directory').length, before + 1)
     assert.match(view.text(), /Match Apple Music profiles/)
@@ -107,10 +110,35 @@ test('Artist Management: a failed re-read before bulk matching keeps the list an
   let reads = 0
   const routes = { ...base, '/api/artists/directory': () => (reads++ === 0 ? json({ artists: [artist('a1', 'Lantern Choir')], counts: true }) : failure()) }
   await mount(t, adminPage(ARTISTS), routes, async (view) => {
+    await selectTab(view, 'Apple Music')
     await view.click('Match Apple Music')
     assert.match(alertText(view), /Could not refresh the artists before matching/)
     assert.match(view.text(), /Lantern Choir/)
     assert.doesNotMatch(view.text(), /Match Apple Music profiles/)
+  }, {}, 1440)
+})
+
+test('Artist Management: a platform tab opens on the artists without it, switches to the linked ones, and links that platform directly', async (t) => {
+  const directory = { artists: [
+    artist('a1', 'Lantern Choir', { spotify_id: 'sp1', is_active: true, soundcloud_url: 'https://soundcloud.com/lantern-choir' }),
+    artist('a2', 'Quiet Harbour'),
+    artist('a3', 'Night Ferry', { apple_music_artist_id: '1', spotify_id: 'sp3', is_active: true }),
+  ], counts: true }
+  const names = (view) => [...view.container.querySelectorAll('.admin-directory .identity-row-title')].map((node) => node.textContent)
+  const segment = async (view, label) => press(view, [...view.container.querySelectorAll('[role="radiogroup"] input')].find((input) => input.closest('label').textContent.startsWith(label)))
+  await mount(t, adminPage(ARTISTS), { ...base, '/api/artists/directory': json(directory) }, async (view) => {
+    assert.equal(selectedTab(view), 'All')
+    assert.equal((view.text().match(/No streaming link/g) ?? []).length, 1, 'only the artist with none of the three')
+    await selectTab(view, 'Spotify')
+    assert.deepEqual(names(view), ['Quiet Harbour'])
+    assert.match(view.text(), /Not linked \(1\).*Linked \(2\)/)
+    await segment(view, 'Linked')
+    assert.deepEqual(names(view), ['Lantern Choir', 'Night Ferry'])
+    assert.match(view.window.location.search, /view=spotify&links=linked/)
+    await selectTab(view, 'SoundCloud')
+    assert.deepEqual(names(view), ['Night Ferry', 'Quiet Harbour'], 'each tab starts on what is missing')
+    await press(view, view.container.querySelector('[aria-label="Link Night Ferry to SoundCloud"]'))
+    assert.match(view.window.document.querySelector('[role="dialog"]').textContent, /SoundCloud profile for Night Ferry/)
   }, {}, 1440)
 })
 

@@ -1,22 +1,22 @@
 'use client'
 
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useArtistIdentityChoice } from '@/components/ArtistIdentityChoice'
 import Link from 'next/link'
-import { ExternalLink, GitMerge, MoreHorizontal, Music, Pencil, Play, RefreshCw, Square, UserRound } from 'lucide-react'
+import { GitMerge, Link2, MoreHorizontal, Music, Pencil, Play, RefreshCw, Square, UserRound } from 'lucide-react'
 import { AddArtistModal } from '@/components/AddArtistModal'
-import { AdminPageActions, AdminRecordsLoading, AdminWorkspaceLayout } from '@/components/AdminWorkspace'
+import { AdminPageActions, AdminPageViews, AdminRecordsLoading, AdminWorkspaceLayout } from '@/components/AdminWorkspace'
 import { AdminFilters } from '@/components/admin/AdminFilters'
 import { AppleMusicIcon } from '@/components/AppleMusicIcon'
 import { AppleMusicMatcher } from '@/components/artists/AppleMusicMatcher'
 import { ArtistAppleMusicDialog } from '@/components/ArtistAppleMusicDialog'
 import { ArtistSoundCloudDialog } from '@/components/ArtistSoundCloudDialog'
 import { ArtistMergeDialog } from '@/components/artists/ArtistMergeDialog'
-import { SoundCloudIcon } from '@/components/SoundCloudIcon'
 import { ArtistSpotifyDialog } from '@/components/ArtistSpotifyDialog'
 import { ArtistEditDialog } from '@/components/EntityDialogs'
 import { IdentityDecisions } from '@/components/artists/IdentityDecisions'
-import { SpotifyIcon } from '@/components/SpotifyIcon'
+import { PlatformLinks, STREAMING_PLATFORMS } from '@/components/artists/PlatformLinks'
+import { StreamingProfilesDialog } from '@/components/artists/StreamingProfiles'
 import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button, IconButton } from '@/components/ui/button'
@@ -25,15 +25,16 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { IdentityList, IdentityRow, IdentityThumb } from '@/components/ui/identity-row'
 import { SearchField } from '@/components/ui/search-field'
+import { SegmentedControl } from '@/components/ui/segmented-control'
 import { NativeSelect } from '@/components/ui/select'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useToast } from '@/components/ui/toast'
 import {
-  DIRECTORY_FILTERS, DIRECTORY_FILTER_LABELS, DIRECTORY_SORTS, DIRECTORY_SORT_LABELS,
-  countText, duplicateHints, filterArtists, sortArtists, type DirectoryArtist, type DirectoryFilter, type DirectorySort,
+  DIRECTORY_FILTER_LABELS, DIRECTORY_SORTS, DIRECTORY_SORT_LABELS, GENERAL_FILTERS, PLATFORM_FILTERS,
+  countText, directoryStart, duplicateHints, filterArtists, hasStreamingLink, sortArtists,
+  type DirectoryArtist, type DirectoryFilter, type DirectorySort, type DirectoryView, type PlatformState,
 } from '@/lib/artist-directory'
-import { isAppleMusicArtistUrl } from '@/lib/apple-music'
-import { isSoundCloudProfileUrl } from '@/lib/soundcloud'
 import { useLoad } from '@/lib/hooks/use-load'
 import { readResponse } from '@/lib/read-response'
 import { artistPath, isTrustedArtworkUrl, type ArtistIdentity } from '@/lib/entities'
@@ -58,12 +59,8 @@ export default function ArtistManagement() {
 
 type DirectoryData = { artists: DirectoryArtist[]; counts: boolean }
 
-/** FT-0239: Data Management links here with the queue it counted, e.g. ?filter=unlinked&filter=in-lineup. Unknown values are ignored. */
-function initialFilters(): ReadonlySet<DirectoryFilter> {
-  if (typeof window === 'undefined') return new Set()
-  const wanted = new URLSearchParams(window.location.search).getAll('filter')
-  return new Set(DIRECTORY_FILTERS.filter((filter) => wanted.includes(filter)))
-}
+/** The tab, its state and the filters come from the address, e.g. ?view=spotify or ?filter=no-streaming&filter=in-lineup (FT-0239). */
+const initialStart = () => directoryStart(new URLSearchParams(typeof window === 'undefined' ? '' : window.location.search))
 const initialSearch = () => (typeof window === 'undefined' ? '' : (new URLSearchParams(window.location.search).get('q') ?? '').slice(0, 100))
 
 async function readDirectory(signal?: AbortSignal): Promise<DirectoryData> {
@@ -77,13 +74,15 @@ function Directory() {
   const { submit: postWithChoice, dialog: choiceDialog } = useArtistIdentityChoice()
   const { load, reload, setData } = useLoad(readDirectory)
   const [search, setSearch] = useState(() => initialSearch())
-  const [filters, setFilters] = useState<ReadonlySet<DirectoryFilter>>(initialFilters)
+  const [start] = useState(initialStart)
+  const [view, setView] = useState<DirectoryView>(start.view)
+  const [links, setLinks] = useState<PlatformState>(start.links)
+  const [filters, setFilters] = useState<ReadonlySet<DirectoryFilter>>(start.filters)
   const [sort, setSort] = useState<DirectorySort>('name')
   const [visible, setVisible] = useState(PAGE_SIZE)
-  const [linking, setLinking] = useState<DirectoryArtist | null>(null)
+  const [linking, setLinking] = useState<{ platform: Exclude<DirectoryView, 'all'>; artist: DirectoryArtist } | null>(null)
   const [addOpen, setAddOpen] = useState(false)
-  const [appleLinking, setAppleLinking] = useState<DirectoryArtist | null>(null)
-  const [soundcloudLinking, setSoundcloudLinking] = useState<DirectoryArtist | null>(null)
+  const [profilesId, setProfilesId] = useState<string | null>(null)
   const [matching, setMatching] = useState(false)
   const [opening, setOpening] = useState(false)
   const [editing, setEditing] = useState<DirectoryArtist | null>(null)
@@ -96,7 +95,20 @@ function Directory() {
   const artists = useMemo(() => (load.phase === 'ready' ? load.data.artists : []), [load])
   const hints = useMemo(() => duplicateHints(artists), [artists])
   const duplicateIds = useMemo(() => new Set(hints.keys()), [hints])
-  const shown = useMemo(() => sortArtists(filterArtists(artists, { search, filters }, hints), sort), [artists, search, filters, hints, sort])
+  // On a platform's tab, its own state narrows the list together with the search and the filters.
+  const shown = useMemo(() => {
+    const applied = view === 'all' || links === 'everyone' ? filters : new Set([...filters, PLATFORM_FILTERS[view][links]])
+    return sortArtists(filterArtists(artists, { search, filters: applied }, hints), sort)
+  }, [artists, search, filters, hints, sort, view, links])
+
+  // The tab stays in the address, so a reload or a shared link opens the same one.
+  useEffect(() => {
+    const url = new URL(window.location.href)
+    url.searchParams.delete('view'); url.searchParams.delete('links'); url.searchParams.delete('filter')
+    if (view !== 'all') { url.searchParams.set('view', view); if (links !== 'missing') url.searchParams.set('links', links) }
+    for (const filter of filters) url.searchParams.append('filter', filter)
+    window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}`)
+  }, [view, links, filters])
 
   const patch = useCallback((id: string, change: Partial<DirectoryArtist>) => {
     setData((current) => ({ ...current, artists: current.artists.map((artist) => (artist.id === id ? { ...artist, ...change } : artist)) }))
@@ -106,6 +118,11 @@ function Directory() {
     spotify_url: updated.spotify_url, apple_music_artist_id: updated.apple_music_artist_id, apple_music_url: updated.apple_music_url,
     soundcloud_url: updated.soundcloud_url, image_url: updated.image_url, is_active: updated.is_active,
   })
+
+  const onLinked = (updated: ArtistIdentity, message: string) => {
+    merge(updated)
+    showToast({ title: 'Artist updated', description: message, type: 'success', duration: 6000 })
+  }
 
   const toggleFilter = (filter: DirectoryFilter) => {
     setFilters((current) => {
@@ -172,6 +189,9 @@ function Directory() {
 
   const filtered = Boolean(search.trim()) || filters.size > 0
   const page = shown.slice(0, visible)
+  // Read from the list, so the open dialog shows each change as it is saved.
+  const PlatformDialog = linking?.platform === 'apple' ? ArtistAppleMusicDialog : linking?.platform === 'soundcloud' ? ArtistSoundCloudDialog : ArtistSpotifyDialog
+  const profilesArtist = profilesId ? artists.find((artist) => artist.id === profilesId) : undefined
 
   if (matching) {
     return (
@@ -182,16 +202,40 @@ function Directory() {
     )
   }
 
+  const platform = view === 'all' ? null : STREAMING_PLATFORMS.find(({ id }) => id === view)!
+  const linkedCount = platform ? artists.filter(platform.linked).length : 0
+
   return (
     <div className="admin-directory-page">
+      <AdminPageViews>
+        <Tabs value={view} onValueChange={(next) => { setView(next as DirectoryView); setLinks('missing'); setVisible(PAGE_SIZE) }}>
+          <TabsList aria-label="Artists by streaming platform" className="artist-platform-tabs shrink-0">
+            <TabsTrigger value="all">All</TabsTrigger>
+            {/* The names where they fit; on the narrowest phones the logos, with the name kept for assistive technology. */}
+            {STREAMING_PLATFORMS.map(({ id, label, icon }) => (
+              <TabsTrigger key={id} value={id} title={label}><span className="artist-platform-logo">{icon}</span><span className="artist-platform-name">{label}</span></TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
+      </AdminPageViews>
       <AdminPageActions>
-        <Button variant="outline" className="admin-action-secondary" title="Match Apple Music" onClick={() => void openMatcher()} loading={opening} disabled={artists.length === 0}>
-          <AppleMusicIcon /><span className="admin-action-label">Match Apple Music</span>
-        </Button>
+        {view === 'apple' && (
+          <Button variant="outline" className="admin-action-secondary" title="Match Apple Music" onClick={() => void openMatcher()} loading={opening} disabled={artists.length === 0}>
+            <AppleMusicIcon /><span className="admin-action-label">Match Apple Music</span>
+          </Button>
+        )}
         <AddArtistModal open={addOpen} onOpenChange={setAddOpen} onArtistAdded={reload} />
       </AdminPageActions>
-      <IdentityDecisions />
+      {view === 'all' && <IdentityDecisions />}
       {!load.data.counts && <Alert tone="warning">Show and release counts could not be read right now, so they are not shown.</Alert>}
+      {platform && artists.length > 0 && (
+        <SegmentedControl className="artist-links-choice" label={`Artists by ${platform.label} link`} value={links} onValueChange={(next) => { setLinks(next); setVisible(PAGE_SIZE) }}
+          options={[
+            { value: 'missing', label: `Not linked (${artists.length - linkedCount})` },
+            { value: 'linked', label: `Linked (${linkedCount})` },
+            { value: 'everyone', label: 'Everyone' },
+          ]} />
+      )}
       <div className="admin-toolbar">
         <SearchField label="Search artists" placeholder="Artist name or note" value={search} maxLength={100}
           onValueChange={(value) => { setSearch(value); setVisible(PAGE_SIZE) }} />
@@ -200,7 +244,7 @@ function Directory() {
         </NativeSelect>
       <AdminFilters active={filters.size}>
         <ChipGroup label="Filter artists">
-          {DIRECTORY_FILTERS.map((filter) => (
+          {GENERAL_FILTERS.filter((filter) => view === 'all' || filter !== 'no-streaming').map((filter) => (
             <FilterChip key={filter} selected={filters.has(filter)} onClick={() => toggleFilter(filter)}>{DIRECTORY_FILTER_LABELS[filter]}</FilterChip>
           ))}
         </ChipGroup>
@@ -214,13 +258,13 @@ function Directory() {
       {artists.length === 0 ? (
         <EmptyState icon={Music} title="No artists yet" description="Artists appear here once they are added to a show or tracked." actionLabel="Add artist" onAction={() => setAddOpen(true)} />
       ) : shown.length === 0 ? (
-        <EmptyState plain icon={Music} title="No artists match" description="Try a different search or filter." actionLabel={filtered ? 'Clear search and filters' : undefined} onAction={filtered ? clear : undefined} />
+        <EmptyState plain icon={Music} title={platform && !filtered ? (links === 'missing' ? `Every artist is linked to ${platform.label}` : `No artist is linked to ${platform.label} yet`) : 'No artists match'} description={filtered ? 'Try a different search or filter.' : 'Choose another list above.'} actionLabel={filtered ? 'Clear search and filters' : undefined} onAction={filtered ? clear : undefined} />
       ) : (
         <>
           <IdentityList className="admin-directory">
             {page.map((artist) => (
-              <ArtistRow key={artist.id} artist={artist} others={hints.get(artist.id) ?? []} busy={busyId === artist.id}
-                onLink={() => setLinking(artist)} onApple={() => setAppleLinking(artist)} onSoundCloud={() => setSoundcloudLinking(artist)} onEdit={() => setEditing(artist)} onMerge={() => setMergingArtist(artist)}
+              <ArtistRow key={artist.id} artist={artist} platform={platform} others={hints.get(artist.id) ?? []} busy={busyId === artist.id}
+                onLink={(id) => setLinking({ platform: id, artist })} onProfiles={() => setProfilesId(artist.id)} onEdit={() => setEditing(artist)} onMerge={() => setMergingArtist(artist)}
                 onStart={() => void startTracking(artist)} onStop={() => { setStopError(''); setStopping(artist) }} />
             ))}
           </IdentityList>
@@ -232,27 +276,8 @@ function Directory() {
         </>
       )}
 
-      {linking && (
-        <ArtistSpotifyDialog open onOpenChange={(open) => { if (!open) setLinking(null) }} artist={linking}
-          onDone={(updated, message) => {
-            merge(updated)
-            showToast({ title: 'Artist updated', description: message, type: 'success', duration: 6000 })
-          }} />
-      )}
-      {appleLinking && (
-        <ArtistAppleMusicDialog open onOpenChange={(open) => { if (!open) setAppleLinking(null) }} artist={appleLinking}
-          onDone={(updated, message) => {
-            merge(updated)
-            showToast({ title: 'Artist updated', description: message, type: 'success', duration: 6000 })
-          }} />
-      )}
-      {soundcloudLinking && (
-        <ArtistSoundCloudDialog open onOpenChange={(open) => { if (!open) setSoundcloudLinking(null) }} artist={soundcloudLinking}
-          onDone={(updated, message) => {
-            merge(updated)
-            showToast({ title: 'Artist updated', description: message, type: 'success', duration: 6000 })
-          }} />
-      )}
+      {linking && <PlatformDialog open onOpenChange={(open) => { if (!open) setLinking(null) }} artist={linking.artist} onDone={onLinked} />}
+      {profilesArtist && <StreamingProfilesDialog artist={profilesArtist} onClose={() => setProfilesId(null)} onChanged={onLinked} />}
       {editing && (
         <ArtistEditDialog isAdmin open onOpenChange={(open) => { if (!open) setEditing(null) }} value={editing}
           onSaved={(saved) => {
@@ -281,20 +306,20 @@ function Directory() {
   )
 }
 
-function ArtistRow({ artist, others, busy, onLink, onApple, onSoundCloud, onEdit, onMerge, onStart, onStop }: {
+function ArtistRow({ artist, platform, others, busy, onLink, onProfiles, onEdit, onMerge, onStart, onStop }: {
   artist: DirectoryArtist
+  /** The platform whose tab is open; null on All. */
+  platform: (typeof STREAMING_PLATFORMS)[number] | null
   others: DirectoryArtist[]
   busy: boolean
-  onLink: () => void
-  onApple: () => void
-  onSoundCloud: () => void
+  onLink: (platform: Exclude<DirectoryView, 'all'>) => void
+  onProfiles: () => void
   onEdit: () => void
   onMerge: () => void
   onStart: () => void
   onStop: () => void
 }) {
   const linked = Boolean(artist.spotify_id)
-  const appleLinked = Boolean(artist.apple_music_artist_id)
   const tracking = artist.is_active === true
   const art = artist.image_url && isTrustedArtworkUrl(artist.image_url) ? artist.image_url : null
   const profile = artistPath({ id: artist.id, slug: artist.slug })
@@ -307,10 +332,10 @@ function ArtistRow({ artist, others, busy, onLink, onApple, onSoundCloud, onEdit
           {artist.disambiguation && <span>{artist.disambiguation} · </span>}
           <span className="artist-row-figures">{countText(artist.show_count, 'show')} · {countText(artist.release_count, 'release')}</span>
           <span className="artist-row-flags">
-            {!linked && <Badge variant="outline">No Spotify</Badge>}
-            {!appleLinked && <Badge variant="outline">No Apple Music</Badge>}
-            {linked && !tracking && <Badge variant="outline">Tracking off</Badge>}
-            {!artist.image_url && <Badge variant="outline">No artwork</Badge>}
+            {!platform && <PlatformLinks artist={artist} status className="admin-menu-only artist-row-platforms" />}
+            {!platform && !hasStreamingLink(artist) && <Badge variant="outline">No streaming link</Badge>}
+            {(!platform || platform.id === 'spotify') && linked && !tracking && <Badge variant="outline">Tracking off</Badge>}
+            {!platform && !artist.image_url && <Badge variant="outline">No artwork</Badge>}
             {others.length > 0 && <Badge variant="warning">Possible duplicate</Badge>}
           </span>
           {others.length > 0 && (
@@ -326,12 +351,18 @@ function ArtistRow({ artist, others, busy, onLink, onApple, onSoundCloud, onEdit
       )}
       actions={(
         <>
-          <Button variant="outline" className="admin-quick" onClick={onLink} disabled={busy}>
-            <SpotifyIcon />{linked ? 'Spotify' : 'Find on Spotify'}
-          </Button>
-          <Button variant="outline" className="admin-quick" onClick={onApple} disabled={busy}>
-            <AppleMusicIcon />{appleLinked ? 'Apple Music' : 'Find on Apple Music'}
-          </Button>
+          {/* FT-0363: the logos say where the artist is linked and open it; one button manages all three platforms. */}
+          <PlatformLinks artist={artist} status only={platform?.id} className="admin-quick" />
+          {platform ? (
+            <Button variant="outline" onClick={() => onLink(platform.id)} disabled={busy}
+              aria-label={platform.linked(artist) ? `Change the ${platform.label} link for ${artist.artist_name}` : `Link ${artist.artist_name} to ${platform.label}`}>
+              {platform.linked(artist) ? 'Change' : 'Link'}
+            </Button>
+          ) : (
+            <Button variant="outline" className="admin-quick" onClick={onProfiles} disabled={busy} aria-label={`Streaming profiles for ${artist.artist_name}`}>
+              <Link2 aria-hidden="true" />Streaming
+            </Button>
+          )}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <IconButton type="button" label={`More actions for ${artist.artist_name}`} variant="outline" disabled={busy}>
@@ -341,18 +372,8 @@ function ArtistRow({ artist, others, busy, onLink, onApple, onSoundCloud, onEdit
             <DropdownMenuContent align="end">
               <DropdownMenuItem asChild><Link href={profile}><UserRound aria-hidden="true" />Open profile and review shows</Link></DropdownMenuItem>
               <DropdownMenuItem onSelect={onEdit}><Pencil aria-hidden="true" />Edit artist</DropdownMenuItem>
-              <DropdownMenuItem onSelect={onLink}>{linked ? <><RefreshCw aria-hidden="true" />Refresh from Spotify</> : <><SpotifyIcon />Find on Spotify</>}</DropdownMenuItem>
-              {linked && artist.spotify_url && (
-                <DropdownMenuItem asChild><a href={artist.spotify_url} target="_blank" rel="noopener noreferrer"><ExternalLink aria-hidden="true" />Open in Spotify</a></DropdownMenuItem>
-              )}
-              {appleLinked && isAppleMusicArtistUrl(artist.apple_music_url) && (
-                <DropdownMenuItem asChild><a href={artist.apple_music_url} target="_blank" rel="noopener noreferrer"><ExternalLink aria-hidden="true" />Open in Apple Music</a></DropdownMenuItem>
-              )}
-              <DropdownMenuItem onSelect={onApple}><AppleMusicIcon />{appleLinked ? 'Change or remove Apple Music link' : 'Find on Apple Music'}</DropdownMenuItem>
-              {isSoundCloudProfileUrl(artist.soundcloud_url) && (
-                <DropdownMenuItem asChild><a href={artist.soundcloud_url} target="_blank" rel="noopener noreferrer"><ExternalLink aria-hidden="true" />Open in SoundCloud</a></DropdownMenuItem>
-              )}
-              <DropdownMenuItem onSelect={onSoundCloud}><SoundCloudIcon />{artist.soundcloud_url ? 'Change or remove SoundCloud link' : 'Add SoundCloud link'}</DropdownMenuItem>
+              <DropdownMenuItem onSelect={onProfiles}><Link2 aria-hidden="true" />Streaming profiles</DropdownMenuItem>
+              {linked && <DropdownMenuItem onSelect={() => onLink('spotify')}><RefreshCw aria-hidden="true" />Refresh from Spotify</DropdownMenuItem>}
               <DropdownMenuItem onSelect={onMerge}><GitMerge aria-hidden="true" />Merge with another artist…</DropdownMenuItem>
               {tracking
                 ? <DropdownMenuItem variant="destructive" onSelect={onStop}><Square aria-hidden="true" />Stop tracking</DropdownMenuItem>

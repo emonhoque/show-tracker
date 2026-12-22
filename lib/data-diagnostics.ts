@@ -19,10 +19,10 @@ export const DIAGNOSTIC_CLASS_TONES: Record<DiagnosticClass, 'danger' | 'warning
 
 export const DIAGNOSTIC_IDS = [
   'lineup_mirror_mismatch', 'show_time_irregular',
-  'artist_duplicates', 'venue_duplicates', 'shows_without_venue', 'shows_without_lineup', 'shows_without_headliner',
+  'artist_duplicates', 'venue_duplicates', 'shows_without_venue', 'shows_without_lineup',
   'unused_venues', 'empty_groups', 'unused_artists',
-  'shows_without_poster', 'lineup_unlinked', 'artists_without_spotify',
-  'shows_placeholder_venue', 'legacy_unclaimed', 'recycled_shows',
+  'shows_without_poster', 'lineup_unlinked', 'artists_without_streaming',
+  'shows_without_headliner', 'shows_placeholder_venue', 'legacy_unclaimed', 'recycled_shows',
 ] as const
 export type DiagnosticId = (typeof DIAGNOSTIC_IDS)[number]
 
@@ -103,11 +103,12 @@ export const DIAGNOSTICS: Record<DiagnosticId, DiagnosticDefinition> = {
     samples: 'show',
   },
   shows_without_headliner: {
+    // FT-0357: a show without a headliner is valid. This is a count, never something to fix.
     title: 'Shows without a headliner',
-    kind: 'review',
-    what: 'Shows with a lineup where nobody is billed as a headliner.',
-    why: 'Exports and pages lead with the headliners; without one the lineup has no lead name.',
-    action: 'Check the billing and mark the headliners.',
+    kind: 'info',
+    what: 'Shows with a lineup where nobody is billed as a headliner, such as a local bill or a festival day.',
+    why: 'These shows are valid as they are. Pages and exports list the whole lineup.',
+    action: 'Nothing to do.',
     where: { label: 'Show Management', href: showsWith('no_headliner') },
     samples: 'show',
   },
@@ -156,13 +157,14 @@ export const DIAGNOSTICS: Record<DiagnosticId, DiagnosticDefinition> = {
     where: { label: 'Show Management', href: showsWith('unlinked') },
     samples: 'show',
   },
-  artists_without_spotify: {
-    title: 'Artists in lineups without Spotify',
+  // FT-0358: any one of the three platforms is enough. The database counts the same artists the two filters show (MIG-104).
+  artists_without_streaming: {
+    title: 'Artists in lineups without a streaming link',
     kind: 'optional',
-    what: 'Artists that appear in a lineup but have no Spotify profile.',
-    why: 'Without one there is no Spotify link or release tracking. Many local acts have none.',
+    what: 'Artists that appear in a lineup but have no Spotify, Apple Music or SoundCloud profile. One of the three is enough.',
+    why: 'Their page has nowhere to listen. Many local acts have no profile anywhere.',
     action: 'Nothing is required. Link a profile in Artist Management when there is one.',
-    where: { label: 'Artists without Spotify in Artist Management', href: artistsWith('unlinked', 'in-lineup') },
+    where: { label: 'Artists without a streaming link in Artist Management', href: artistsWith('no-streaming', 'in-lineup') },
     samples: 'none',
   },
   shows_placeholder_venue: {
@@ -229,8 +231,8 @@ export const OVERVIEW_COUNT_LINKS: Record<string, string | null> = {
   shows_past: `${ADMIN}/shows?when=past`,
   lineup_entries: `${ADMIN}/shows`,
   artists: `${ADMIN}/artists`,
-  artists_spotify: artistsWith('linked'),
-  artists_apple_music: artistsWith('apple-linked'),
+  artists_spotify: `${ADMIN}/artists?view=spotify&links=linked`,
+  artists_apple_music: `${ADMIN}/artists?view=apple&links=linked`,
   artists_tracked: artistsWith('tracking'),
   releases: `${ADMIN}/releases`,
   releases_apple_music: `${ADMIN}/releases`,
