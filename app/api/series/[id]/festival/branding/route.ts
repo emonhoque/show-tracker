@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server'
 import { uuidParam } from '@/lib/api-schemas'
 import { companionFailure, companionSession, jsonBody, reply } from '@/lib/companion/api.server'
 import { brandingInput } from '@/lib/companion/festival-info'
+import { updateOrInsert } from '@/lib/supabase/update-or-insert'
 
 /*
  * The festival's accent colour (FT-0174, D-06). Used only inside Festival Mode, fitted to each member's own theme. Administrators
@@ -23,9 +24,10 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
       if (error) return companionFailure(error, 'festival branding')
       return reply({ accent: null })
     }
-    const { data, error } = await supabase.from('festival_branding').upsert({ series_id: seriesId.data, accent: parsed.data.accent.toLowerCase() }, { onConflict: 'series_id' }).select('accent').single()
+    const accent = parsed.data.accent.toLowerCase()
+    const { error } = await updateOrInsert(supabase, 'festival_branding', { series_id: seriesId.data }, { accent })
     if (error) return companionFailure(error, 'festival branding')
-    return reply({ accent: data.accent })
+    return reply({ accent })
   } catch (error) {
     console.error('API error:', error instanceof Error ? error.message : 'unknown')
     return reply({ error: 'Internal server error' }, 500)

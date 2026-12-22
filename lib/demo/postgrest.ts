@@ -602,10 +602,9 @@ export class Translator {
         if (!onConflict.length) throw unsupported('an upsert without a primary key')
         if (resolution === 'resolution=ignore-duplicates') conflict = ` on conflict (${onConflict.map(quoteIdent).join(', ')}) do nothing`
         else {
-          const updates = columns.filter((c) => !onConflict.includes(c))
-          conflict = updates.length
-            ? ` on conflict (${onConflict.map(quoteIdent).join(', ')}) do update set ${updates.map((c) => `${quoteIdent(c)} = excluded.${quoteIdent(c)}`).join(', ')}`
-            : ` on conflict (${onConflict.map(quoteIdent).join(', ')}) do nothing`
+          // PostgREST sets every column of the payload, the conflict key included, so the caller needs UPDATE on all of them.
+          // Leaving the key out here once hid a refused save (festival colour, explored guides) from the Demo and its tests.
+          conflict = ` on conflict (${onConflict.map(quoteIdent).join(', ')}) do update set ${columns.map((c) => `${quoteIdent(c)} = excluded.${quoteIdent(c)}`).join(', ')}`
         }
       }
       const insert = `insert into ${from} ${values}${conflict}`

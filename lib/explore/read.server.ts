@@ -6,6 +6,7 @@ import { exploreGuidesFor } from '@/lib/explore/load'
 import { readExploreEnabled } from '@/lib/explore/enabled.server'
 import { summarize, type ExploreSummary } from '@/lib/explore/progress'
 import type { ExploreCatalog, ExploreGuide } from '@/lib/explore/catalog'
+import { updateOrInsert } from '@/lib/supabase/update-or-insert'
 
 // V2.2 WS-K (FT-0329): the server side of Explore Show Tracker. A member's progress is read and written on their own session
 // (own rows only, no administrator exception). The one elevated call is the Expert award, which only the server may make: the guides
@@ -50,7 +51,8 @@ export async function markGuide(db: SupabaseClient, userId: string, isAdmin: boo
   const { catalog, guides } = exploreGuidesFor(isAdmin)
   const guide = guides.find((candidate) => candidate.key === key)
   if (!guide) return { status: 'not_found', awarded: false }
-  const { error } = await db.from('explore_progress').upsert({ guide_key: guide.key, revision: guide.revision }, { onConflict: 'user_id,guide_key' })
+  // The member's own row, by row level security; user_id is the table's default (the caller) and is never sent.
+  const { error } = await updateOrInsert(db, 'explore_progress', { guide_key: guide.key }, { revision: guide.revision })
   if (error) throw error
   const opened = await readOpened(db, userId)
   if (!summarize(catalog, guides, opened).complete) return { status: 'marked', awarded: false }

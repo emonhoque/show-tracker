@@ -21,6 +21,9 @@ const { buildSnapshot } = await import('../../demo/build-snapshot.mjs')
 const { DEMO_ROLES } = await import('../../lib/demo/accounts.ts')
 const { emptyJournal } = await import('../../lib/demo/journal.ts')
 
+const { updateOrInsert } = await import('../../lib/supabase/update-or-insert.ts')
+const { createClient } = await import('@supabase/supabase-js')
+
 const JORDAN = DEMO_ROLES.member.id
 const AVERY = DEMO_ROLES.admin.id
 const BASE = 'https://demo.show-tracker.invalid/rest/v1/'
@@ -97,6 +100,45 @@ test('a visitor change lives only in their journal, and any instance replays it'
   // The baseline itself is untouched on both instances, so a second visitor (no journal) still sees the original.
   assert.equal(await bioOf(instanceA, emptyJournal()), before)
   assert.equal(await bioOf(instanceB, emptyJournal()), before)
+})
+
+// A save that PostgREST would refuse must be refused here too: `upsert` sets every column it is sent, the key included, and these
+// tables grant UPDATE on the value only. The Demo once left the key out, which hid a festival colour nobody could save.
+test('festival colour and explored guides save with the member\'s own grants; an upsert over an ungranted key is refused as in production', async () => {
+  let journal = emptyJournal()
+  const client = (as) => createClient('https://demo.show-tracker.invalid', 'synthetic', { auth: { persistSession: false }, global: { fetch: async (input, init = {}) => {
+    const url = new URL(input)
+    const headers = new Headers(init.headers)
+    const result = await instanceA.executeRest({ method: init.method ?? 'GET', url, headers, body: init.body ? JSON.parse(init.body) : null, role: 'authenticated', claims: claimsFor(as), journal })
+    journal = result.journal
+    return result.response
+  } } })
+  const admin = client(AVERY)
+  const member = client(JORDAN)
+  const { data: groups } = await admin.from('show_series').select('id, name').eq('type', 'festival').order('name')
+  const branded = groups.find((g) => g.name === 'Spring Bloom Festival')
+  const accentOf = async (id) => (await member.from('festival_branding').select('accent').eq('series_id', id).maybeSingle()).data?.accent ?? null
+
+  const refused = await admin.from('festival_branding').upsert({ series_id: branded.id, accent: '#d6336c' }, { onConflict: 'series_id' })
+  assert.equal(refused.error?.code, '42501')
+
+  // Change, remove, then add again: the update path, and the insert path.
+  assert.equal((await updateOrInsert(admin, 'festival_branding', { series_id: branded.id }, { accent: '#d6336c' })).error, null)
+  assert.equal(await accentOf(branded.id), '#d6336c')
+  assert.equal((await admin.from('festival_branding').delete().eq('series_id', branded.id)).error, null)
+  assert.equal(await accentOf(branded.id), null)
+  assert.equal((await updateOrInsert(admin, 'festival_branding', { series_id: branded.id }, { accent: '#2f9e6f' })).error, null)
+  assert.equal(await accentOf(branded.id), '#2f9e6f')
+  // A member who is not an administrator changes nothing.
+  assert.equal((await updateOrInsert(member, 'festival_branding', { series_id: branded.id }, { accent: '#000000' })).error?.code, '42501')
+  assert.equal(await accentOf(branded.id), '#2f9e6f')
+
+  const revisionOf = async (key) => (await member.from('explore_progress').select('revision').eq('guide_key', key).eq('user_id', JORDAN).maybeSingle()).data?.revision ?? null
+  await admin.rpc('set_feature_enabled', { p_feature: 'explore', p_enabled: true })
+  for (const revision of [1, 2]) {
+    assert.equal((await updateOrInsert(member, 'explore_progress', { guide_key: 'your-account' }, { revision })).error, null)
+    assert.equal(await revisionOf('your-account'), revision)
+  }
 })
 
 test('row level security still applies: a member cannot change someone else, and nothing is journalled', async () => {
