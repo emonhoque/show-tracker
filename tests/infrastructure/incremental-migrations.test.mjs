@@ -105,6 +105,7 @@ const PINNED_INCREMENTAL = {
   '20261231150000_past_show_search.sql': 'a9229af5c6cb49620c0af913f530e4c42a1eec195fdef557dd19d56c1c555d9a',
   '20261231160000_consolidation_v22_member_data.sql': 'cb0becf1c753bfa3ae01421ea530cb8ec50dda3b3bf904b3b82c87a072223220',
   '20261231170000_artist_popularity.sql': '3159f07732a1a6eee3753e402798ca895edcf9d747930c59f1691cb1362cbb22',
+  '20261231180000_feature_availability.sql': '9ca6fba58044f6d919acd56e556930155c8f8c71f790247bf785a8c5ef040e09',
 }
 
 test('incremental migrations: every pinned file is as pinned, and nothing is inserted before an applied one', () => {

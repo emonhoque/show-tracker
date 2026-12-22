@@ -25,6 +25,19 @@ export async function exploreChecks(db, ok) {
   for (const [user, username] of [[BEN, 'ben_ex'], [CAL, 'cal_ex']]) await member(user, () => one('select public.set_my_username($1)', [username]))
   const as_ = (user, sql, args = []) => member(user, () => q(sql, args))
   const open = (user, key, revision = 1) => as_(user, 'insert into public.explore_progress (guide_key, revision) values ($1, $2) on conflict (user_id, guide_key) do update set revision = excluded.revision returning revision', [key, revision])
+  // MIG-101: Explore ships off. While it is off nothing new is recorded and nothing is awarded; an administrator turns it on, a member cannot.
+  ok('explore: it is off by default, and any signed-in member can read that (a signed-out caller reads off)',
+    (await member(BEN, () => one("select public.feature_enabled('explore') r"))).r === false && (await q("select public.feature_enabled('explore') r"))[0].r === false)
+  ok('explore: an unknown feature reads as off and cannot be set', (await member(BEN, () => one("select public.feature_enabled('nope') r"))).r === false
+    && (await failure(() => member(ADA, () => one("select public.set_feature_enabled('nope', true)"))))?.code === '22023')
+  ok('explore: while off, no progress is recorded (even for the member themselves)', (await failure(() => open(BEN, 'mark-going')))?.code === '42501')
+  ok('explore: while off, the Expert award is not made', (await q("select public.award_show_tracker_expert($1, $2::jsonb) r", [BEN, '[{"key":"mark-going","revision":1}]']))[0].r === 'disabled')
+  ok('explore: a member cannot change the setting', (await failure(() => member(BEN, () => one("select public.set_feature_enabled('explore', true)"))))?.code === '42501'
+    && (await member(BEN, () => one("select public.feature_enabled('explore') r"))).r === false)
+  ok('explore: an administrator turns it on, and it is recorded; the same value again changes nothing',
+    (await member(ADA, () => one("select public.set_feature_enabled('explore', true) r"))).r.status === 'updated'
+    && (await member(ADA, () => one("select public.set_feature_enabled('explore', true) r"))).r.status === 'unchanged'
+    && (await q("select count(*)::int c from private.audit_changes where entity_type = 'feature_setting'"))[0].c === 1)
 
   ok('explore: a member records a guide as opened; the row is theirs', (await open(BEN, 'mark-going')).length === 1
     && (await as_(BEN, 'select user_id from public.explore_progress'))[0].user_id === BEN)
@@ -77,4 +90,11 @@ export async function exploreChecks(db, ok) {
   ok('explore: administrators read counts, a count of five or more as a number and fewer as hidden', byKey['mark-going@1'] === 6 && byKey['recap@2'] === null, JSON.stringify(byKey))
   ok('explore: the counts name no member', !JSON.stringify(counts.r).includes(BEN) && !JSON.stringify(counts.r).includes('ben_ex'))
   ok('explore: a member cannot read the counts', (await failure(() => member(BEN, () => one('select public.admin_explore_counts()'))))?.code === '42501')
+  // Turning it off keeps what was recorded and stops anything new; turning it on again restores it.
+  await member(ADA, () => one("select public.set_feature_enabled('explore', false)"))
+  ok('explore: off again keeps the recorded progress and refuses new progress',
+    (await q("select count(*)::int c from public.explore_progress where user_id = $1", [BEN]))[0].c >= 1 && !!(await failure(() => open(BEN, 'new-guide'))))
+  ok('explore: off again makes no award', (await q("select public.award_show_tracker_expert($1, $2::jsonb) r", [CAL, '[{"key":"mark-going","revision":1}]']))[0].r === 'disabled')
+  await member(ADA, () => one("select public.set_feature_enabled('explore', true)"))
+  ok('explore: on again restores the progress', (await member(BEN, () => q('select 1 from public.explore_progress'))).length >= 1)
 }
