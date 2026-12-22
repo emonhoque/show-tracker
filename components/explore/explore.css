@@ -16,7 +16,7 @@
 .explore-guide { display: grid; gap: 14px; max-width: 60ch; }
 .explore-guide h2 { margin: 0; font-size: 1rem; font-weight: 600; }
 .explore-guide p, .explore-guide ol { margin: 0; font-size: 0.9375rem; line-height: 1.5; }
-.explore-guide ol { padding-inline-start: 1.25rem; display: grid; gap: 4px; }
+.explore-guide ol { padding-inline-start: 1.25rem; display: grid; gap: 4px; list-style: decimal; }
 .explore-category { margin: 0; font-size: 0.75rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted-foreground); }
 .explore-pager { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; border-top: 1px solid var(--border); padding-top: 12px; }
 .explore-pager a { max-width: 100%; }
