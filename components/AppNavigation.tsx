@@ -18,6 +18,7 @@ import { isLegalPath, isUiKitPath } from '@/lib/supabase/public-paths'
 import { DEMO_REPOSITORY_URL, DEMO_UI } from '@/lib/demo/presentation'
 import { cn } from '@/lib/utils'
 import { EASE, MOTION, prefersReducedMotion } from '@/lib/motion'
+import { useInstalledMode } from '@/lib/install/use-install'
 import { BackToTop } from '@/components/BackToTop'
 import { RecentlyViewedProvider } from '@/components/search/RecentlyViewed'
 
@@ -95,19 +96,30 @@ export function AppNavigation({ member, companion = [], renderedAt = 0, copyrigh
         {/* FT-0273: lets the installed app's launch animation find the header logo (inert after the first document). */}
         <LaunchSplashMeasure />
         <div ref={content} className="min-w-0 flex-1"><OpenCompanions.Provider value={open}>{children}</OpenCompanions.Provider></div>
-        <footer className="shrink-0 border-t border-border px-4 py-3 text-center text-xs/4 text-muted-foreground">
-          <p className="font-semibold">Show Tracker</p>
-          {DEMO_UI ? (
-            <p>Public demo with fictional data · <a href={DEMO_REPOSITORY_URL} className="underline underline-offset-4 hover:text-foreground">Source on GitHub</a></p>
-          ) : (
-            <p>EDM Adoption Clinic · {copyrightYear}</p>
-          )}
-        </footer>
+        <AppFooter copyrightYear={copyrightYear} />
         <MobileNavigation pathname={pathname} entry={entry} />
         <BackToTop />
       </div>
     </GlobalSearchProvider>
     </RecentlyViewedProvider>
+  )
+}
+
+/**
+ * A website's footer: the installed app has none, at any width. The media queries keep it out of the first paint; the hook then takes
+ * it out of the page, and covers an iOS Home Screen app that only says so through `navigator.standalone`.
+ */
+function AppFooter({ copyrightYear }: { copyrightYear: number }) {
+  if (useInstalledMode()) return null
+  return (
+    <footer className="shrink-0 border-t border-border px-4 py-3 text-center text-xs/4 text-muted-foreground [@media(display-mode:standalone)]:hidden [@media(display-mode:window-controls-overlay)]:hidden">
+      <p className="font-semibold">Show Tracker</p>
+      {DEMO_UI ? (
+        <p>Public demo with fictional data · <a href={DEMO_REPOSITORY_URL} className="underline underline-offset-4 hover:text-foreground">Source on GitHub</a></p>
+      ) : (
+        <p>EDM Adoption Clinic · {copyrightYear}</p>
+      )}
+    </footer>
   )
 }
 

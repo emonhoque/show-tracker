@@ -100,6 +100,8 @@ export async function promptInstall(win: Window | undefined = typeof window === 
   }
 }
 
+const INSTALLED_DISPLAY_MODES = ['(display-mode: standalone)', '(display-mode: window-controls-overlay)'] as const
+
 /**
  * Whether this page runs as the installed app: the manifest's `standalone` display (or a desktop app window using
  * window controls overlay), or `navigator.standalone` on iOS. A browser tab cannot tell whether the app is installed.
@@ -109,10 +111,18 @@ export function isInstalledMode(win: Window | undefined = typeof window === 'und
   try {
     if ((win.navigator as Navigator & { standalone?: boolean }).standalone === true) return true
     if (typeof win.matchMedia !== 'function') return false
-    return win.matchMedia('(display-mode: standalone)').matches || win.matchMedia('(display-mode: window-controls-overlay)').matches
+    return INSTALLED_DISPLAY_MODES.some((mode) => win.matchMedia(mode).matches)
   } catch {
     return false
   }
+}
+
+/** Calls back when the running mode changes: a desktop browser can move an open page into the app's window and back. */
+export function subscribeInstalledMode(listener: () => void): () => void {
+  if (typeof window.matchMedia !== 'function') return () => {}
+  const queries = INSTALLED_DISPLAY_MODES.map((mode) => window.matchMedia(mode))
+  for (const query of queries) query.addEventListener?.('change', listener)
+  return () => { for (const query of queries) query.removeEventListener?.('change', listener) }
 }
 
 export function installPlatform(win: Window | undefined = typeof window === 'undefined' ? undefined : window): InstallPlatform {
