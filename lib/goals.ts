@@ -83,13 +83,16 @@ export interface AttendedFact {
   /** The artists the member saw (distinct keys), and the identities among them. */
   artists: readonly string[]
   artistIds: readonly string[]
+  /** When the show starts (an instant), for the bucket list rule: only a show after the artist was listed counts. */
+  startsAt: string
   /** Where the show was, as shown on the Passport (WS-J, FT-0202). Goals never read it. */
   place?: { venueName: string | null; city: string | null; region: string | null; country: string | null }
 }
 
 export interface GoalContext {
   facts: readonly AttendedFact[]
-  bucketList: ReadonlySet<string>
+  /** The member's bucket list: each artist with the instant they were listed. */
+  bucketList: ReadonlyMap<string, string>
 }
 
 /** The first day each key was met, over every attended show ever (the facts are in any order). */
@@ -108,7 +111,12 @@ export function goalCount(goal: Pick<GoalRow, 'kind' | 'artist_id'> & GoalPeriod
     case 'unique_artists': return distinct((fact) => fact.artists)
     case 'cities': return distinct((fact) => [fact.city])
     case 'festivals': return distinct((fact) => [fact.festival])
-    case 'bucket_list': return new Set(inside.flatMap((fact) => fact.artistIds.filter((id) => context.bucketList.has(id)))).size
+    // The bucket list's own rule (lib/bucket-list.ts): a show counts only if it started at or after the artist was listed, so removing an
+    // artist and listing it again starts eligibility again from the new date. Nothing is stored beyond that date (WS-Q, Q-08, Q-09).
+    case 'bucket_list': return new Set(inside.flatMap((fact) => fact.artistIds.filter((id) => {
+      const listed = context.bucketList.get(id)
+      return listed !== undefined && Date.parse(fact.startsAt) >= Date.parse(listed)
+    }))).size
     case 'artist': return goal.artist_id ? inside.filter((fact) => fact.artistIds.includes(goal.artist_id!)).length : 0
     case 'new_artists': {
       const first = firstDays(context.facts, (fact) => fact.artists)

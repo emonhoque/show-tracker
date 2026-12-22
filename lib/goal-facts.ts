@@ -41,6 +41,7 @@ export function attendedFacts(input: GoalFactsInput): AttendedFact[] {
     facts.push({
       id: show.id,
       day: showDay(show.date_time),
+      startsAt: show.date_time,
       venue: venue?.key ?? null,
       city: city?.key ?? null,
       festival: show.festival && show.series_id ? show.series_id : null,

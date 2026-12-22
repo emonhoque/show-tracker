@@ -8,8 +8,9 @@ const { attendedFacts } = await import('../../lib/goal-facts.ts')
 const { buildRecap } = await import('../../lib/recap-stats.ts')
 const { cityAttendanceKey: cityKey } = await import('../../lib/entities.ts')
 
-const fact = (id, day, over = {}) => ({ id, day, venue: 'venue:v1', city: 'boston', festival: null, artists: [], artistIds: [], ...over })
-const ctx = (facts, bucket = []) => ({ facts, bucketList: new Set(bucket) })
+const fact = (id, day, over = {}) => ({ id, day, startsAt: `${day}T20:00:00-05:00`, venue: 'venue:v1', city: 'boston', festival: null, artists: [], artistIds: [], ...over })
+// A bucket list is the artists with the instant each was listed; a plain list is "listed long ago".
+const ctx = (facts, bucket = []) => ({ facts, bucketList: new Map(Array.isArray(bucket) ? bucket.map((id) => [id, '2020-01-01T00:00:00Z']) : Object.entries(bucket)) })
 const goal = (kind, period = yearPeriod(2027), extra = {}) => ({ kind, artist_id: null, ...period, ...extra })
 
 test('shows: counted on their Eastern day, both ends of a year included', () => {
@@ -56,6 +57,17 @@ test('bucket list artists seen: distinct, only listed artists, only in the perio
   assert.equal(goalCount(goal('bucket_list'), ctx(facts, ['x', 'z'])), 1, 'x twice is one; z was last year')
   assert.equal(goalCount(goal('bucket_list', lifetimePeriod()), ctx(facts, ['x', 'z'])), 2)
   assert.equal(goalCount(goal('bucket_list'), ctx(facts, [])), 0)
+})
+
+test('Q-08 and Q-09: bucket list goals count only shows after the artist was listed; listing again restarts from the new date', () => {
+  const facts = [fact('a', '2027-01-10', { artistIds: ['x'] }), fact('b', '2027-03-10', { artistIds: ['y'] }), fact('c', '2027-05-10', { artistIds: ['x'] })]
+  const lifetime = goal('bucket_list', lifetimePeriod())
+  assert.equal(goalCount(lifetime, ctx(facts, { x: '2027-02-01T00:00:00Z', y: '2027-04-01T00:00:00Z' })), 1, 'x counts from its May show; y was seen before it was listed')
+  assert.equal(goalCount(lifetime, ctx(facts, { x: '2027-06-01T00:00:00Z' })), 0, 'removed and listed again after every show: nothing counts yet')
+  const first = [facts[0]]
+  assert.equal(goalCount(lifetime, ctx(first, { x: '2027-01-11T01:00:00Z' })), 1, 'a show that started at the listing instant counts')
+  assert.equal(goalCount(lifetime, ctx(first, { x: '2027-01-11T01:00:01Z' })), 0, 'one second later it does not')
+  assert.equal(goalCount(goal('bucket_list'), ctx(facts, { x: '2026-01-01T00:00:00Z', y: '2026-01-01T00:00:00Z' })), 2, 'and only inside the goal period')
 })
 
 test('a specific artist: shows where they were seen, in the period', () => {

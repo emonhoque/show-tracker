@@ -139,6 +139,9 @@ export function GoalDialog({ open, onOpenChange, year, onCreated, goal }: {
               <MenuSelect value={draft.kind} onValueChange={(value) => setKind(value as GoalKind)}
                 groups={[{ options: (Object.keys(KIND_LABELS) as GoalKind[]).map((kind) => ({ value: kind, label: KIND_LABELS[kind] })) }]} />
             </Field>
+            {draft.kind === 'bucket_list' && (
+              <p className="text-xs text-muted-foreground">Counts shows you attend after you add an artist to your bucket list. If you remove an artist and add them again, counting starts again from then.</p>
+            )}
             {draft.kind === 'artist' && (
               <div className="goal-artist">
                 {artist ? (

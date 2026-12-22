@@ -33,10 +33,10 @@ export async function readAttendedFacts(db: SupabaseClient, userId: string, now:
   return attendedFacts({ userId, now, shows, lineup, overrides, venues })
 }
 
-async function readBucketIds(db: SupabaseClient, userId: string): Promise<Set<string>> {
-  const rows = await readAll<{ artist_id: string }>((from, to) => db.from('artist_bucket_list')
-    .select('artist_id', { count: 'exact' }).eq('user_id', userId).order('artist_id').range(from, to), (row) => row.artist_id)
-  return new Set(rows.map((row) => row.artist_id))
+async function readBucketIds(db: SupabaseClient, userId: string): Promise<Map<string, string>> {
+  const rows = await readAll<{ artist_id: string; created_at: string }>((from, to) => db.from('artist_bucket_list')
+    .select('artist_id, created_at', { count: 'exact' }).eq('user_id', userId).order('artist_id').range(from, to), (row) => row.artist_id)
+  return new Map(rows.map((row) => [row.artist_id, row.created_at]))
 }
 
 export async function readGoalRows(db: SupabaseClient, userId: string): Promise<GoalRow[]> {
@@ -53,7 +53,7 @@ export async function readGoals(db: SupabaseClient, userId: string, now: Date, r
   const artistIds = [...new Set(goals.flatMap((goal) => (goal.artist_id ? [goal.artist_id] : [])))]
   const [facts, bucketList, names] = await Promise.all([
     readAttendedFacts(db, userId, now),
-    needBucket ? readBucketIds(db, userId) : Promise.resolve(new Set<string>()),
+    needBucket ? readBucketIds(db, userId) : Promise.resolve(new Map<string, string>()),
     artistIds.length > 0
       ? db.from('artists').select('id, artist_name').in('id', artistIds).then(({ data }) => new Map((data ?? []).map((row: { id: string; artist_name: string }) => [row.id, row.artist_name])))
       : Promise.resolve(new Map<string, string>()),
