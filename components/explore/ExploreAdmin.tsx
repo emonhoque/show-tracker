@@ -1,5 +1,6 @@
 import { AdminWorkspaceLayout } from '@/components/AdminWorkspace'
 import type { ExploreCatalog } from '@/lib/explore/catalog'
+import { Disclosure } from '@/components/ui/disclosure'
 import '@/components/explore/explore.css'
 
 export interface ExploreCounts { members: number; guides: Array<{ key: string; revision: number; members: number | null }> }
@@ -28,8 +29,7 @@ export function ExploreAdmin({ catalog, counts }: { catalog: ExploreCatalog; cou
         <div><dt>Revised (members explore again)</dt><dd>{updated.length}</dd></div>
       </dl>
       {published.length === 0 ? <p className="explore-empty">No guide is published, so Explore Show Tracker is hidden from members.</p> : (
-        <>
-          <h3 className="explore-admin-heading">Guides</h3>
+        <Disclosure title="Guides" as="h3" summary={`${published.length} published, with how many members opened each`} className="explore-admin-guides">
           <ul className="explore-guides">
             {published.map((guide) => (
               <li key={guide.key} className="explore-admin-row">
@@ -38,7 +38,7 @@ export function ExploreAdmin({ catalog, counts }: { catalog: ExploreCatalog; cou
               </li>
             ))}
           </ul>
-        </>
+        </Disclosure>
       )}
       {catalog.history.length > 0 && (
         <>
