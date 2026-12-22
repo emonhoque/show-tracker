@@ -8,6 +8,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { DetailBackLink } from '@/components/DetailBackLink'
 import { ComingUp } from '@/components/member/ComingUp'
 import { MemberIntro } from '@/components/member/MemberIntro'
+import { MoreBadges } from '@/components/member/MoreBadges'
 import { SharedExperiences, haveSomethingInCommon } from '@/components/member/SharedExperiences'
 import type { MemberProfileData, ProfilePlan } from '@/lib/member-profile-read'
 import { cameBackHere, listState, restoreScroll, useSaveOnLeave } from '@/lib/navigation-history'
@@ -17,7 +18,7 @@ type Answers = Record<string, ProfilePlan['mine']>
 interface Memory { answers: Answers; allPlans: boolean; scrollY: number }
 
 export function MemberProfileView({ data, isOwner }: { data: MemberProfileData; isOwner: boolean }) {
-  const { profile, viewer, totals, shared, unavailable } = data
+  const { profile, viewer, totals, shared, badges, unavailable } = data
   /** The viewer's answers given on this page, over the ones it was loaded with. */
   const [answers, setAnswers] = useState<Answers>({})
   const [allPlans, setAllPlans] = useState(false)
@@ -54,6 +55,8 @@ export function MemberProfileView({ data, isOwner }: { data: MemberProfileData; 
       {plans.length > 0 && (
         <ComingUp plans={plans} viewer={viewer} all={allPlans} onAll={setAllPlans} onAnswer={(id, mine) => setAnswers((current) => ({ ...current, [id]: mine }))} />
       )}
+      {unavailable.includes('badges') && <p className="member-section member-quiet">Badges could not be loaded right now.</p>}
+      {badges.more.length > 0 && <MoreBadges badges={badges.more} />}
     </main>
   )
 }
