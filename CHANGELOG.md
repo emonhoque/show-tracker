@@ -6,17 +6,19 @@ All notable changes to Show Tracker will be documented in this file.
 
 ## [2.2.0] - 2026-12-22
 
-A feature release. It adds twelve database migrations (MIG-091 to MIG-102); no existing member data is removed.
+A feature release. It adds fifteen database migrations (MIG-091 to MIG-105); no existing member data is removed.
 
 ### Added
 - **Account and sign-in** — Sign-out asks first and ends this device only. Members can change their sign-in email in Settings; it needs a password or provider sign-in within the last 30 minutes.
 - **Notification Center** — Swipe actions on touch, press and hold, Undo, a quieter row and an always-visible actions button.
 - **Past shows** — Search and the answer filter cover the whole history on the server. A page of unmarked past shows with a bulk "Went" and an optional Artists Seen offer. Month headings on Upcoming and Past.
 - **Historical onboarding** — An optional history entry in the Home checklist.
-- **Festival Mode** — Stage-change reminders at your own lead, festival information (maps, transport, facilities, policies, announcements), a festival colour, and a staleness line on the saved copy.
+- **Festival Mode** — Stage-change reminders at your own lead, festival information (maps, transport, facilities, policies, announcements), a festival color that its pages wear, and a staleness line on the saved copy.
 - **Groups** — Share group, and a gentler, longer confetti.
-- **Artists** — A private bucket list with optional alerts (off by default); one Streaming profiles section in Edit Artist.
-- **Goals and Concert Passport** — Private personal goals with one claimable celebration, and a Passport of venue, city, region and country stamps. Administrators can set a venue's region and country.
+- **Artists** — A private bucket list beside Goals in Profile, with artists still to see first and optional alerts (off by default); one Streaming profiles section in Edit Artist.
+- **Goals** — Private personal goals with one claimable celebration. A goal for one artist searches Show Tracker first, then Spotify; an artist found on Spotify is added only when the goal is saved, and is not tracked.
+- **Concert Passport** — Venue, city, region and country stamps from the shows you attended, below your goals. Administrators can set a venue's region and country.
+- **Around the World** — A new achievement track for shows in 2, 3, 4 and 5 different countries, from Border Crossing to Mr. Worldwide. Past shows count, and the total always matches the Passport.
 - **Recap and Badges** — A More actions menu, year-over-year lines, annual merchandise counts, a Year earned view, and Festival Lineup order by stored artist popularity. Badges, Recap, Goals and the Passport share one city identity.
 - **Explore Show Tracker** — Twenty-two guides with captures and demonstrations, an Expert badge, and an administrator page with suppressed aggregate counts. It is off by default: an administrator turns it on, and off again, in Administration. Off hides it and refuses its pages and new progress on the server; recorded progress and badges are kept.
 - **Artist popularity** — An administrator-run import of Spotify monthly listeners (Songstats Basic), at most 18 requests a day, resumable, per year. It is optional: without its server-only key the button is disabled and Recap keeps its own order.
@@ -24,14 +26,22 @@ A feature release. It adds twelve database migrations (MIG-091 to MIG-102); no e
 
 ### Changed
 - **Administration** — The pages follow the Settings design language. Shows, Artists, Releases, Venues and Groups share one compact layout: views and actions beside the heading, search, sort and Filters in one toolbar, and more of the list on screen. Possible duplicates in Venue Management is one view instead of a view and a filter.
+- **Artist Management** — A tab for all streaming platforms and one each for Spotify, Apple Music and SoundCloud, opening on the artists still without that link. Linked platforms are logos, and one Streaming profiles dialog links, changes and removes all three.
+- **Venue Management** — A Missing details view with quick filters for location, street address, time zone and artwork.
+- **Locations** — A venue in the United States reads as city and state, any other as city and country. Venues without a country read as typed.
+- **Tours and festivals** — Adding shows that already exist is the first action, with New show beside it.
+- **Data Management** — A show without a headliner is no longer a problem, and an artist needs a streaming link only when all three are missing. Release metadata notes list only data Spotify should have given.
 - **Performance** — The Past search runs in one database call; Home and the shell read once per request.
 - **Account consolidation and member removal** — Both carry or count the new member data (goals, bucket list, Explore progress).
 
 ### Fixed
+- **Past shows** — Marking shows no longer skips later pages, and more than 100 can be marked at once.
 - **Recap story** — The last slide scrolls instead of clipping on phones.
+- **Posters** — A click or tap outside an enlarged poster closes it again.
+- **Set times editor** — The desktop layout uses the available width.
 
 ### Technical
-- Migrations MIG-091 to MIG-102. MIG-101 and MIG-102 hold the Explore availability setting; the previous application ignores all of them. No new dependency, job or recurring cost. New server-only variable: `SONGSTATS_API_KEY`.
+- Migrations MIG-091 to MIG-105. MIG-101 and MIG-102 hold the Explore availability setting; MIG-103 to MIG-105 replace one function each (badge registry, data overview, popularity). The previous application runs with all of them. No new dependency, job or recurring cost. New server-only variable: `SONGSTATS_API_KEY`.
 
 ---
 
