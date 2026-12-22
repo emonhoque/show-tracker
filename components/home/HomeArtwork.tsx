@@ -19,8 +19,8 @@ interface HomeArtworkProps {
  * cropped and nothing is stretched. Decorative: the show's name is always beside it.
  * Not ShowPoster, which is tied to the Shows card (date chips, full-size viewer, shows.css).
  */
-export function HomeArtwork({ src, size }: HomeArtworkProps) {
-  return <ArtworkFrame key={src} src={src} size={size} />
+export function HomeArtwork(props: HomeArtworkProps) {
+  return <ArtworkFrame key={props.src} {...props} />
 }
 
 function ArtworkFrame({ src, size, art }: HomeArtworkProps) {
