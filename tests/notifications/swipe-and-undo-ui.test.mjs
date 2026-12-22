@@ -266,3 +266,39 @@ test('a touch that moves before half a second is a swipe or a scroll, never a ho
     assert.equal(view.has('[role="menu"]'), false)
   })
 })
+
+test('Q-02: every live row has an always-visible actions button that opens the same menu; Escape returns to it, and a Dismissed row has none', async (t) => {
+  const sent = []
+  await mount(t, centerPage, routes([item(A), item(B)], sent), async (view) => {
+    reduced(view)
+    const more = (id) => rowOf(view, id).querySelector('.notification-more')
+    assert.ok(more(A) && more(B), 'a button on every row, with no hover or hold needed')
+    assert.equal(more(A).getAttribute('aria-label'), `Actions: ${item(A).title}`)
+    assert.equal(more(A).getAttribute('aria-expanded'), 'false')
+    const press = async (button) => {
+      await act(async () => { button.dispatchEvent(new view.window.Event('pointerdown', { bubbles: true, cancelable: true })) })
+      await act(async () => { button.dispatchEvent(new view.window.MouseEvent('click', { bubbles: true })) })
+    }
+    await press(more(A))
+    const menu = view.container.querySelector('[role="menu"]')
+    assert.ok(menu, 'it opens the same menu')
+    assert.deepEqual([...menu.querySelectorAll('[role="menuitem"]')].map((button) => button.textContent.trim()), ['Mark read', 'Dismiss'])
+    assert.equal(more(A).getAttribute('aria-expanded'), 'true')
+    await press(more(A))
+    assert.equal(view.has('[role="menu"]'), false, 'pressing it again closes the menu rather than reopening it')
+    await press(more(A))
+    await act(async () => { view.window.document.dispatchEvent(new view.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) })
+    assert.equal(view.has('[role="menu"]'), false)
+    assert.equal(view.window.document.activeElement, more(A), 'Escape puts focus back on the button')
+    await press(more(A))
+    const dismiss = [...view.container.querySelectorAll('[role="menuitem"]')].find((button) => button.textContent.trim() === 'Dismiss')
+    await act(async () => { dismiss.dispatchEvent(new view.window.MouseEvent('click', { bubbles: true })) })
+    await view.settle()
+    assert.deepEqual(sent, [{ action: 'dismiss', ids: [A] }])
+  })
+  await mount(t, centerPage, routes([item(A, { dismissed: true, read: true })], []), async (view) => {
+    reduced(view)
+    await choose(view, 'Dismissed')
+    assert.equal(view.has('.notification-more'), false, 'a dismissed row has Restore instead')
+  })
+})

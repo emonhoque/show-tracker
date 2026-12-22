@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
-  Award, Bell, ChevronsLeftRight, BellOff, BellRing, CalendarClock, CheckCheck, ClipboardCheck, FlaskConical, Inbox, ListChecks, Music, RotateCcw, Settings, X,
+  Award, Bell, ChevronsLeftRight, BellOff, BellRing, CalendarClock, CheckCheck, ClipboardCheck, FlaskConical, Inbox, ListChecks, MoreHorizontal, Music, RotateCcw, Settings, X,
   type LucideIcon,
 } from 'lucide-react'
 import { useNotifications } from '@/components/notifications/NotificationsProvider'
@@ -121,8 +121,12 @@ export function NotificationCenter() {
   useEffect(() => {
     if (!menuId) return
     document.querySelector<HTMLElement>(`[data-notification-id="${menuId}"] [role="menuitem"]`)?.focus({ preventScroll: true })
-    const outside = (event: Event) => { if (!(event.target as Element | null)?.closest?.('.notification-menu')) setMenuId(null) }
-    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') setMenuId(null) }
+    const outside = (event: Event) => { if (!(event.target as Element | null)?.closest?.('.notification-menu, .notification-more')) setMenuId(null) }
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      setMenuId(null)
+      document.querySelector<HTMLElement>(`[data-notification-id="${menuId}"] .notification-more`)?.focus({ preventScroll: true })
+    }
     document.addEventListener('pointerdown', outside, true)
     document.addEventListener('keydown', escape)
     return () => { document.removeEventListener('pointerdown', outside, true); document.removeEventListener('keydown', escape) }
@@ -298,6 +302,13 @@ export function NotificationCenter() {
                           <span className="notification-trailing">
                             <time dateTime={item.at} className="notification-time">{timeOnRow(item.at, now)}</time>
                             {!item.read && <span className="notification-dot" aria-hidden="true" />}
+                            {/* Always visible, so touch, keyboard and switch users have the actions without swiping or pressing and holding (WS-Q, Q-02). */}
+                            {!item.dismissed && (
+                              <IconButton type="button" variant="ghost" className="notification-more" label={`Actions: ${item.title}`} title="Actions" aria-haspopup="menu" aria-expanded={menuId === item.id}
+                                disabled={busy} onClick={() => { menuReady.current = true; setMenuId((current) => (current === item.id ? null : item.id)) }}>
+                                <MoreHorizontal aria-hidden="true" />
+                              </IconButton>
+                            )}
                           </span>
                         </div>
                         {messageLine(item) && <p className="notification-body">{messageLine(item)}</p>}

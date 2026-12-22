@@ -87,6 +87,8 @@
 /* The shared ring (globals.css) outlines the title; the row also takes the hover surface so the focused row reads as a whole. */
 .notification-surface:has(.notification-title:focus-visible) { background: color-mix(in srgb, var(--muted) 55%, var(--card)); }
 .notification-trailing { display: inline-flex; align-items: center; gap: 8px; flex-shrink: 0; margin-top: 2px; }
+.notification-more { position: relative; z-index: 1; flex-shrink: 0; color: var(--muted-foreground); margin-block: -0.5rem; margin-inline-end: -0.5rem; }
+.notification-more svg { width: 1.125rem; height: 1.125rem; }
 .notification-time { font-size: 0.75rem; color: var(--muted-foreground); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .notification-dot { width: 8px; height: 8px; border-radius: 9999px; background: var(--primary-fill, var(--primary)); }
 .notification-body { font-size: 0.875rem; line-height: 1.45; color: var(--muted-foreground); overflow-wrap: anywhere; }
