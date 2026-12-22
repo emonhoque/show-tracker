@@ -126,6 +126,9 @@ export default function ShowsPage() {
   const monthJump = useMonthJump({
     items: view.items, shown: shownItems.length, showThrough: revealThrough,
     expandedSeries: filters.expandedSeries, setExpandedSeries: filters.setExpandedSeries,
+    // `/shows?month=2027-03` (Home's month links) opens the list at that month; Back returns to where the member was instead.
+    arrival: !calendarView && !filters.restored && parseMonth(searchParams.get('month')) ? searchParams.get('month') : null,
+    ready: Boolean(profile) && !viewingPast && !lists.pending.upcoming && !lists.loadError,
   })
   // FT-0356: a heading before the first item of each month, read from the list as rendered (a series card sits under the month of its first date).
   const monthKeys = monthHeadings(shownItems, item => showMonthKey(item.kind === 'series' ? item.shows[0] : item.show))

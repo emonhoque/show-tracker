@@ -15,16 +15,19 @@ interface UseMonthJumpOptions {
   showThrough: (count: number) => void
   expandedSeries: ReadonlySet<string>
   setExpandedSeries: Dispatch<SetStateAction<Set<string>>>
+  /** The month the page was opened at (a month link on Home), gone to once when the list is there. */
+  arrival: string | null
+  ready: boolean
 }
 
 const showsOf = (item: ShowListItem) => (item.kind === 'series' ? item.shows : [item.show])
 
-export function useMonthJump({ items, shown, showThrough, expandedSeries, setExpandedSeries }: UseMonthJumpOptions) {
-  const [target, setTarget] = useState<string | null>(null)
+export function useMonthJump({ items, shown, showThrough, expandedSeries, setExpandedSeries, arrival, ready }: UseMonthJumpOptions) {
+  const [target, setTarget] = useState(arrival)
 
   // Runs after each render that could bring the month closer, until it is there.
   useEffect(() => {
-    if (!target) return
+    if (!target || !ready) return
     const heading = items.findIndex((item) => showMonthKey(showsOf(item)[0]) === target)
     const at = heading >= 0 ? heading : items.findIndex((item) => showsOf(item).some((show) => showMonthKey(show) === target))
     if (at >= shown) return showThrough(at + 1)
