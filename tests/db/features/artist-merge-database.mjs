@@ -33,6 +33,7 @@ const ARTIST_REFERENCES = {
   'member_goals.artist_id': 'repointed; a duplicate goal of the same member is dropped (MIG-093)',
   'discord_artist_follows.artist_id': 'merged: one row per channel, the later posted marker, every release type',
   'artist_identity_decisions.artist_id': 'immutable record: the link is cleared by the foreign key, the Spotify id stays',
+  'artist_popularity.artist_id': 'removed with the merged artist (MIG-100): a snapshot belongs to that artist\'s own Spotify identity, so the kept artist\'s snapshots stand and the next import fills any gap',
 }
 
 export async function artistMergeChecks(db, ok) {
