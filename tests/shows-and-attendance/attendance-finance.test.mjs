@@ -60,7 +60,7 @@ function filtered(table, params) {
   for (const [key, value] of params) {
     if (CONTROL.has(key)) continue
     if (key.startsWith('show_ticket_private.')) continue
-    const [, alias, column] = /^(rsvps|ours)\.(\w+)$/.exec(key) ?? []
+    const [, alias, column] = /^(rsvps|theirs|ours)\.(\w+)$/.exec(key) ?? []
     if (alias) embedded.push([alias, column, value])
     else own.push([key, value])
   }
@@ -73,11 +73,12 @@ function filtered(table, params) {
       byShow.set(show_id, entries)
     }
     rows = rows.map((row) => ({ ...row, rsvps: byShow.get(row.id) ?? [] }))
-    // An inner embed holds only the rows its own filters match, and a show without one is left out; `ours:rsvps!inner` is a second one.
+    // An inner embed holds only the rows its own filters match, and a show without one is left out. As in the real PostgREST, a filter
+    // on `rsvps.` also reaches an aliased second join when the first has no name of its own (found on hosted data: nothing matches).
     if (select.includes('rsvps!inner')) {
-      const aliases = select.includes('ours:rsvps!inner') ? ['rsvps', 'ours'] : ['rsvps']
+      const aliases = [...select.matchAll(/(?:(\w+):)?rsvps!inner/g)].map((match) => match[1] ?? 'rsvps')
       rows = rows.map((row) => ({ ...row, ...Object.fromEntries(aliases.map((alias) => [alias, row.rsvps.filter((r) =>
-        embedded.every(([of, key, value]) => of !== alias || cond(r[key], value)))])) }))
+        embedded.every(([of, key, value]) => (of !== alias && of !== 'rsvps') || cond(r[key], value)))])) }))
         .filter((row) => aliases.every((alias) => row[alias].length > 0))
     }
   }

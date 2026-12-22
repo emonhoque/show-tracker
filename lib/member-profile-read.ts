@@ -143,9 +143,12 @@ export async function readWallPage(
 ): Promise<WallPage> {
   const both = 'together' in view
   if (both && (!viewerId || viewerId === memberId)) return { shows: [], total: 0, next: null }
+  // A shared show joins the answers twice. Both joins need their own name: PostgREST reads a filter on `rsvps.` as applying to every
+  // join of that table that has none, which asks for a row belonging to both people and finds nothing.
+  const theirs = both ? 'theirs' : 'rsvps'
   let query = supabase.from('shows')
-    .select(both ? `${CARD_COLUMNS}, rsvps!inner(status), ours:rsvps!inner(status)` : `${CARD_COLUMNS}, rsvps!inner(status)`, { count: 'exact' })
-    .eq('rsvps.user_id', memberId).eq('rsvps.status', 'going')
+    .select(both ? `${CARD_COLUMNS}, theirs:rsvps!inner(status), ours:rsvps!inner(status)` : `${CARD_COLUMNS}, rsvps!inner(status)`, { count: 'exact' })
+    .eq(`${theirs}.user_id`, memberId).eq(`${theirs}.status`, 'going')
   if (both) query = query.eq('ours.user_id', viewerId!).eq('ours.status', 'going').lt('date_time', now.toISOString())
   else {
     const { start, end } = showYearBounds(view.year)
