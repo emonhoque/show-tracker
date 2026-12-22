@@ -3,7 +3,6 @@
 import { useState, type ReactNode } from 'react'
 import { ExternalLink, Pencil, Plus, Trash2 } from 'lucide-react'
 import { ArtistsSeen, type AttendanceRequest } from '@/components/ArtistsSeen'
-import { EntityFigures } from '@/components/EntityPage'
 import { MemberIdentity } from '@/components/MemberIdentity'
 import { PossibleExistingNote } from '@/components/PossibleExistingNote'
 import { AppleCandidateList } from '@/components/AppleMusicArtistPicker'
@@ -15,14 +14,20 @@ import { ShowLineup } from '@/components/ShowLineup'
 import { UsernameField } from '@/components/UsernameField'
 import { VenueField, type VenueValue } from '@/components/VenueField'
 import { EntityActions } from '@/components/detail/EntityActions'
+import { ArtistsSeenHere } from '@/components/detail/ArtistsSeenHere'
+import { CommunityFacts } from '@/components/detail/CommunityFacts'
 import { EntityArt, EntityHeader } from '@/components/detail/EntityHeader'
+import { PersonalHistory } from '@/components/detail/PersonalHistory'
+import { VenueArt } from '@/components/detail/VenueArt'
 import { Badge } from '@/components/ui/badge'
 import { ActionButton, IconButton } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { IdentityList, IdentityRow, IdentityThumb, SelectedIdentity } from '@/components/ui/identity-row'
 import type { AppleMusicCandidate } from '@/lib/apple-music'
+import { communityFacts, personalHistory } from '@/lib/entity-history'
+import { venueStampOf } from '@/lib/passport-venues'
 import type { SpotifyCandidate } from '@/lib/spotify-suggestions'
-import type { Release, ShowArtist } from '@/lib/types'
+import type { Release, Show, ShowArtist } from '@/lib/types'
 import '@/components/apple-music-picker.css'
 import '@/components/spotify-picker.css'
 import '@/app/shows/shows.css'
@@ -41,6 +46,18 @@ const kitLineup: ShowArtist[] = [
   { artist: 'Sample Support Act', position: 'Support', spotify_id: '', spotify_url: '' },
   { artist: 'The Local Fixture', position: 'Local', artist_id: '00000000-0000-4000-8000-00000000a002', spotify_id: '', spotify_url: '' },
 ]
+
+const KIT_VENUE = '00000000-0000-4000-8000-00000000c001'
+const KIT_NOW = new Date('2026-12-01T00:00:00Z')
+const kitShows = ([
+  ['d1', 'Sample Album Release Show', '2018-11-11T01:00:00Z'], ['d2', 'Fixture Night', '2024-03-10T01:00:00Z'], ['d3', 'Placeholder Fest: Day Two', '2025-06-28T18:00:00Z'],
+  ['d4', 'Mock Tour', '2025-10-22T00:00:00Z'], ['d5', 'Example Headliner: Winter', '2026-03-15T01:00:00Z'], ['d6', 'Demo Choir', '2026-10-22T00:00:00Z'], ['d7', 'New Year Sample', '2027-01-01T02:00:00Z'],
+]).map(([suffix, title, date_time]): Show => ({
+  id: `00000000-0000-4000-8000-0000000000${suffix}`, title, date_time, time_local: '21:00', venue: 'Sample Arena', city: 'Example City', venue_id: KIT_VENUE,
+  created_at: date_time, myStatus: 'going', show_artists: kitLineup,
+}))
+const kitPlace = { id: KIT_VENUE, name: 'Sample Arena', city: 'Example City', image_url: null }
+const kitStamp = (shows: readonly Show[]) => venueStampOf(shows.map((show) => ({ ...show, venue_id: KIT_VENUE, place: kitPlace })), KIT_VENUE, KIT_NOW)
 
 const kitRelease: Release = {
   id: '00000000-0000-4000-8000-00000000b001',
@@ -154,12 +171,12 @@ export function IdentitySpecimens() {
         <UsernameField value={username} onChange={setUsername} current="sample_member" />
       </Specimen>
 
-      <Specimen label="Entity detail header, actions and statistics (monogram, primary + More menu, FigureGroups)" className="max-w-4xl">
+      <Specimen label="Artist header (compact: monogram, primary + More menu, community facts beside it where there is room)" className="max-w-4xl">
         <EntityHeader
+          variant="artist"
           art={<EntityArt name="The Sample Act" shape="round" />}
           title="The Sample Act"
           meta={<><span>Artist · Boston</span><Badge variant="info">Tracked on Music</Badge></>}
-          description="Shared tinted header with monogram fallback, overflow menu and FigureGroup columns."
           actions={(
             <EntityActions
               label="Artist actions"
@@ -170,17 +187,27 @@ export function IdentitySpecimens() {
               ]}
             />
           )}
-          figures={(
-            <EntityFigures
-              stats={{
-                community: { pastShows: 7, upcomingShows: 2, membersAttended: 4, attendances: 11 },
-                personal: { attended: 3, firstAttended: '2024-03-09T00:00:00Z', lastAttended: '2026-10-02T00:00:00Z', upcomingGoing: 1, upcomingMaybe: 1 },
-              }}
-              includeHistorical
-              communityNote="Billed: headlined 5 · support 2 · local support 0"
-            />
-          )}
+          aside={<CommunityFacts facts={communityFacts('artist', { pastShows: 7, upcomingShows: 2, membersAttended: 4, attendances: 11 }, { Headliner: 5, Support: 2, Local: 0, Unspecified: 0 })} />}
         />
+      </Specimen>
+
+      <Specimen label="Your history on a venue page (the sentence; first, latest and next show; the fold leads to Past shows)" className="max-w-4xl">
+        <PersonalHistory kind="venue" id={KIT_VENUE} name="Sample Arena" history={personalHistory('venue', kitShows, KIT_NOW)} />
+      </Specimen>
+
+      <Specimen label="Your history: one show, and none yet" className="grid max-w-4xl gap-6">
+        <PersonalHistory kind="venue" id={KIT_VENUE} name="Sample Arena" history={personalHistory('venue', kitShows.slice(0, 1), KIT_NOW)} />
+        <PersonalHistory kind="artist" id={KIT_ARTIST} name="Example Headliner" history={personalHistory('artist', kitShows.slice(6), KIT_NOW)} />
+      </Specimen>
+
+      <Specimen label="Venue picture: the Passport stamp, the outline of a plan, and no visit" className="flex flex-wrap gap-6 [--detail-art:120px]">
+        <VenueArt image={null} name="Sample Arena" stamp={kitStamp(kitShows)} />
+        <VenueArt image={null} name="Sample Arena" stamp={kitStamp(kitShows.slice(6))} />
+        <VenueArt image={null} name="Sample Arena" />
+      </Specimen>
+
+      <Specimen label="Artists you’ve seen here (more than twelve fold; six on a phone)" className="max-w-4xl">
+        <ArtistsSeenHere artists={kitNames.map((name, index) => ({ key: name, id: index % 4 === 3 ? null : KIT_ARTIST, slug: null, name, image: null, shows: Math.max(1, 6 - index) }))} />
       </Specimen>
 
       <Specimen label="Member identity: linked to the community profile (detailed lists only)" className="flex flex-wrap gap-4">

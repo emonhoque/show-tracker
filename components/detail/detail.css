@@ -401,13 +401,6 @@
 }
 .detail-figures > .figure-group + .figure-group { padding-top: 14px; border-top: 1px solid color-mix(in srgb, var(--show-fill) 18%, var(--border)); }
 
-/* Artist: the photograph leads. Round, larger, lifted off the tint. */
-.detail-header[data-variant='artist'] .detail-art { box-shadow: 0 0 0 4px color-mix(in srgb, var(--show-fill) 30%, transparent), 0 16px 32px -14px rgb(0 0 0 / 0.55); }
-
-/* Venue: the place and its address come first; the address is not fine print. */
-.detail-header[data-variant='venue'] .detail-description { max-width: none; font-size: 0.9375rem; font-weight: 650; white-space: normal; }
-.detail-header[data-variant='venue'] .detail-description:not([data-open]) { display: block; -webkit-line-clamp: unset; overflow: visible; }
-
 /* Tour: the poster is the page; the title may take three lines beside it. */
 .detail-header[data-variant='tour'] { --detail-art: 120px; }
 .detail-header[data-variant='tour'] .detail-art { box-shadow: 0 14px 30px -12px rgb(0 0 0 / 0.6); }
@@ -429,7 +422,7 @@
 
 /* ---- V2.1.6 correction: the approved direction is a header on the page, not a tinted card ----
    No border, no wash, no band: the artwork and the name lead, the figures sit under a hairline, and the artwork's own colour
-   survives in the portrait ring, the figure titles and the quote rule. The artist keeps a clear portrait (see below).
+   survives in the portrait ring, the figure titles and the quote rule.
    */
 .detail-header { padding: 0; overflow: visible; border: 0; border-radius: 0; background: none; }
 .detail-figures {
@@ -440,14 +433,35 @@
 }
 @media (min-width: 760px) { .detail-header { --detail-pad: 0px; } .detail-figures { margin-top: 24px; padding-block: 20px 0; } }
 
-/* Artist: the photograph is a clear, recognisable portrait beside the name, never a faded banner. It is a large round image,
-   ringed in the artist's own colour, on mobile and desktop alike. */
-.detail-header[data-variant='artist'] { --detail-art: 128px; column-gap: 16px; }
-.detail-header[data-variant='artist'] .detail-art { border: 0; }
-.detail-header[data-variant='artist'] .detail-monogram { font-size: 3rem; }
+/* ---- Artist and venue: compact (FT-0377) ----
+   A clear picture beside the name, the actions, and the community facts at the end of the row where there is room. The viewer's own
+   history and the upcoming shows follow at once, so the header stays short on a phone. The artist's portrait is round and ringed in its
+   own colour; a venue's picture is square. */
+.detail-header:is([data-variant='artist'], [data-variant='venue']) { --detail-art: 88px; column-gap: 16px; }
+.detail-header:is([data-variant='artist'], [data-variant='venue']) .detail-actions { margin-top: 14px; }
+.detail-header:is([data-variant='artist'], [data-variant='venue']) .detail-monogram { font-size: 2rem; }
+.detail-header[data-variant='artist'] .detail-art { border: 0; box-shadow: 0 0 0 3px color-mix(in srgb, var(--show-fill) 34%, transparent), 0 12px 26px -14px rgb(0 0 0 / 0.55); }
+.detail-header:is([data-variant='artist'], [data-variant='venue']) .detail-title[data-long] { font-size: clamp(1.25rem, 5vw, 2.25rem); }
+.detail-aside { grid-area: aside; align-self: center; min-width: 0; }
+
+/* Only the More menu (no platform links): it stands beside the name instead of taking a row of its own. */
+@media (max-width: 759.98px) {
+  .detail-header[data-variant='artist']:has(.detail-action-row > :only-child) { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: 'art identity actions'; }
+  .detail-header[data-variant='artist']:has(.detail-action-row > :only-child) .detail-actions { align-self: start; margin-top: 0; }
+}
+@media (max-width: 359.98px) {
+  .detail-header:is([data-variant='artist'], [data-variant='venue']) { --detail-art: 72px; column-gap: 12px; }
+}
 @media (min-width: 760px) {
-  .detail-header[data-variant='artist'] { --detail-art: 224px; column-gap: 32px; }
-  .detail-header[data-variant='artist'] .detail-monogram { font-size: 4.5rem; }
+  .detail-header:is([data-variant='artist'], [data-variant='venue']) { --detail-art: 164px; column-gap: 32px; }
+  .detail-header:is([data-variant='artist'], [data-variant='venue']) .detail-monogram { font-size: 3.5rem; }
+}
+@media (min-width: 1000px) {
+  .detail-header[data-aside] {
+    grid-template-columns: auto minmax(0, 1fr) 270px;
+    grid-template-areas: 'art identity aside' 'art about aside' 'art actions aside';
+    grid-template-rows: auto auto 1fr;
+  }
 }
 
 /* ---- V2.1.6 consistency: figure titles are one neutral, legible colour on every header (not the page's accent) ---- */

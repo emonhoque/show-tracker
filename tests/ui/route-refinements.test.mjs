@@ -144,6 +144,7 @@ test('Seen by me follows a Went change and an Artists Seen save without a reload
     assert.equal(server.artistReads, 1)
     await filter('mine')
     assert.match(view.text(), /0 of 1 show(?!s)/, 'not seen before Went')
+    assert.match(view.text(), /You haven’t seen Aurora Lane yet/)
     await filter('all')
 
     // Went on the past show: the server now counts it (Artists Seen defaults to every billed artist).
@@ -152,6 +153,7 @@ test('Seen by me follows a Went change and an Artists Seen save without a reload
     assert.equal(server.artistReads, 2, 'the page reads its flags again after the RSVP')
     await filter('mine')
     assert.match(view.text(), /1 of 1 show(?!s)/, 'Seen by me lists the show without a reload')
+    assert.match(view.text(), /You’ve seen Aurora Lane once/, 'the sentence that opens the page follows too')
 
     // Artists Seen without this artist: the show leaves Seen by me once saved.
     await press('Expand History Night')
@@ -162,6 +164,7 @@ test('Seen by me follows a Went change and an Artists Seen save without a reload
     assert.equal(server.artistReads, 3, 'the page reads its flags again after Artists Seen is saved')
     assert.match(view.text(), /0 of 1 show(?!s)/, 'deselecting the artist removes the show from Seen by me')
     assert.match(view.text(), /No past show here where you saw this artist/)
+    assert.match(view.text(), /You haven’t seen Aurora Lane yet/, 'going to the show is not claimed as seeing the artist')
 
     // A failed refresh keeps the page as it was, with no error state; the RSVP still clears the flag at once.
     server.sawArtist = true
@@ -174,6 +177,35 @@ test('Seen by me follows a Went change and an Artists Seen save without a reload
     assert.doesNotMatch(alertText(view), /Could not load this artist/)
     await filter('mine')
     assert.match(view.text(), /0 of 1 show(?!s)/)
+  })
+})
+
+test('a venue page says what is mine there: my visits and the artists I saw; nothing empty is shown', async (t) => {
+  const ID = '20000000-0000-4000-8000-000000000d10'
+  const page = (extra) => ({
+    venue: { id: ID, name: 'Sample Hall', city: 'Boston', address: null, image_url: null },
+    stats: { community: { pastShows: 0, upcomingShows: 0, membersAttended: 0, attendances: 0 }, personal: { attended: 0, firstAttended: null, lastAttended: null, upcomingGoing: 0, upcomingMaybe: 0 } },
+    shows: [], seenHere: [], stamp: null, ...extra,
+  })
+  const past = listShow('10000000-0000-4000-8000-000000000d01', 'First Night', '10', { date_time: '2025-02-10T01:00:00Z', myStatus: 'going' })
+  const loadPage = async () => {
+    const { VenueDetail } = await import(new URL('components/VenueDetail.tsx', root).href)
+    return { default: () => createElement(VenueDetail, { venueId: ID }) }
+  }
+  const open = (extra, check) => mount(t, loadPage, { [`/api/venues/${ID}`]: () => json(page(extra)) }, async (view) => { await view.settle(); await check(view) })
+
+  await open({}, async (view) => {
+    assert.match(view.text(), /You haven’t been here yet/)
+    assert.doesNotMatch(view.text(), /Artists you’ve seen here|Members who visited|Total visits/)
+    assert.equal(view.container.querySelector('a[href="/profile/passport"]'), null, 'opening the page gives no stamp')
+  })
+  await open({ shows: [past], seenHere: [{ key: 'a', id: 'a', slug: 'aurora', name: 'Aurora Lane', image: null, shows: 1 }, { key: 'n', id: null, slug: null, name: 'The Larks', image: null, shows: 1 }] }, async (view) => {
+    assert.match(view.text(), /You’ve been here once/)
+    assert.ok([...view.container.querySelectorAll('a')].some((link) => link.getAttribute('href') === '/artists/aurora'))
+    assert.ok(![...view.container.querySelectorAll('a')].some((link) => link.textContent.includes('The Larks')), 'an unlinked name leads nowhere')
+  })
+  await open({ shows: [past], seenHere: null }, async (view) => {
+    assert.match(view.text(), /could not/i, 'a failed read is not shown as nobody')
   })
 })
 

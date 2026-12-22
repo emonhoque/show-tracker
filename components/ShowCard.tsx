@@ -44,11 +44,13 @@ interface ShowCardProps {
   headingLevel?: 'h1' | 'h2' | 'h3' | 'h4'
   /** Hide the "Part of <series>" link where the surrounding page already names the series (series card, series page). */
   hideSeries?: boolean
+  /** Hide the venue line where the surrounding page is the venue's own. */
+  hideVenue?: boolean
   /** On the Shows list, where there is room: the date in a column of its own beside the poster. The list's heading names the month; `month` adds it, for a date in a group that can stand under another one. */
   dateColumn?: 'day' | 'month'
   /** Optional billing pill shown on collapsed cards on an artist detail page. */
   billing?: string | null
-  /** History lists (MAINT-15 part B): a collapsed card shows attendance as one line of counts. */
+  /** A collapsed card shows attendance as one line of counts (an event group's history, or a large crowd). */
   attendanceSummary?: boolean
   /** Offers "Remove from group" in the actions menu when the card is on the series page. */
   onRemoveFromSeries?: (show: Show) => void
@@ -58,7 +60,7 @@ interface ShowCardProps {
   onGuestsUpdate?: (guests: number) => void | Promise<void>
 }
 
-export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelete, onRSVPUpdate, onDuplicate, onAddMerch, onTicketUpdate, compact, detailHref, headingLevel = 'h2', hideSeries = false, dateColumn, billing = null, attendanceSummary = false, onRemoveFromSeries, onArtistsSeenSaved, onGuestsUpdate }: ShowCardProps) {
+export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelete, onRSVPUpdate, onDuplicate, onAddMerch, onTicketUpdate, compact, detailHref, headingLevel = 'h2', hideSeries = false, hideVenue = false, dateColumn, billing = null, attendanceSummary = false, onRemoveFromSeries, onArtistsSeenSaved, onGuestsUpdate }: ShowCardProps) {
   const {
     loading, userStatus, ticket, showQuestion, guests, showGuestQuestion, answerGuestQuestion, saveGuestQuestion, communityRef,
     handleRSVP, answerTicketQuestion, handleCopyShowInfo, handleCopyLineup, handleCopyLink, handleDuplicate,
@@ -149,11 +151,13 @@ export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelet
               </Heading>
               {!collapsed && <div className="show-menu-top"><ShowActionsMenu {...menu} placement="top" /></div>}
             </div>
-            <p className="show-venue">
-              {show.venue_id && !collapsed
-                ? <Link href={venuePath({ id: show.venue_id, slug: show.venue_slug })} className="show-venue-link" prefetch={false}>{show.venue}</Link>
-                : show.venue} · {showPlace(show)}
-            </p>
+            {!hideVenue && (
+              <p className="show-venue">
+                {show.venue_id && !collapsed
+                  ? <Link href={venuePath({ id: show.venue_id, slug: show.venue_slug })} className="show-venue-link" prefetch={false}>{show.venue}</Link>
+                  : show.venue} · {showPlace(show)}
+              </p>
+            )}
             <p className="show-when">
               <time className="show-date" dateTime={show.date_time}>
                 {dateLabel}{time && <>, <span className="whitespace-nowrap">{time}</span></>}

@@ -9,9 +9,18 @@ import { ReleaseCard } from '@/components/ReleaseCard'
 import { ARTIST_RELEASES_PREVIEW, canExpandArtistReleases, visibleArtistReleases } from '@/lib/artist-releases'
 import type { Release } from '@/lib/types'
 
-export function ArtistReleases({ releases, unavailable, artistId, spotifyId }: { releases: Release[]; unavailable?: boolean; artistId?: string; spotifyId?: string }) {
+export function ArtistReleases({ releases, unavailable, artistId, spotifyId, hideEmpty = false }: {
+  releases: Release[]
+  unavailable?: boolean
+  artistId?: string
+  spotifyId?: string
+  /** Leave the section out when there is nothing in it (never when the read failed). */
+  hideEmpty?: boolean
+}) {
   const [expanded, setExpanded] = useState(false)
   const listId = useId()
+  // An artist nobody tracks has no releases to wait for, so there is no empty section either (FT-0377).
+  if (releases.length === 0 && !unavailable && hideEmpty) return null
   const shown = visibleArtistReleases(releases, expanded)
   const hidden = releases.length - ARTIST_RELEASES_PREVIEW
 

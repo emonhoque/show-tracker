@@ -72,6 +72,18 @@ function writeFilter(mine: boolean) {
   window.history.replaceState(null, '', url)
 }
 
+/**
+ * Narrows the history on this page to the viewer's own shows and goes there: the list's heading is scrolled into view and takes the
+ * focus, so a keyboard or a screen reader continues from the list.
+ */
+export function openMyHistory(headingId: string) {
+  writeFilter(true)
+  const heading = document.getElementById(headingId)
+  if (!heading) return
+  heading.focus({ preventScroll: true })
+  heading.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
+}
+
 /** Whether the address asks for the viewer's own history. */
 export function useMineFilter(): boolean {
   return useSearchParams().get(HISTORY_PARAM) === 'mine'
@@ -100,6 +112,7 @@ export function ShowHistory<T extends { id: string; date_time: string }>({
   unit = 'show',
   renderShow,
   personal,
+  headingId: givenId,
 }: {
   shows: readonly T[]
   title?: string
@@ -107,6 +120,8 @@ export function ShowHistory<T extends { id: string; date_time: string }>({
   renderShow: (show: T) => ReactNode
   /** The viewer's own filter: its label ("Seen by me", "I went"), which shows match, and the text when none does. */
   personal?: { label: string; matches: (show: T) => boolean; emptyText: string }
+  /** Set where something else on the page leads to the list (`openMyHistory`). */
+  headingId?: string
 }) {
   const asked = useMineFilter()
   const mine = Boolean(personal) && asked
@@ -116,7 +131,8 @@ export function ShowHistory<T extends { id: string; date_time: string }>({
   const filterKey = mine ? 'mine' : 'all'
   // A new filter starts from the first rows again (adjusted during render, not in an effect).
   if (limit.key !== filterKey) setLimit({ key: filterKey, count: HISTORY_BATCH })
-  const headingId = useId()
+  const ownId = useId()
+  const headingId = givenId ?? ownId
   const listId = useId()
   const sentinel = useRef<HTMLDivElement>(null)
   const { groups, totalCount, remaining } = groupPastShows(listed, limit.count)
@@ -137,7 +153,7 @@ export function ShowHistory<T extends { id: string; date_time: string }>({
   return (
     <section className="detail-section" aria-labelledby={headingId}>
       <div className="detail-section-head">
-        <h2 id={headingId}>{title}</h2>
+        <h2 id={headingId} tabIndex={givenId ? -1 : undefined}>{title}</h2>
         <span className="detail-count" aria-live="polite">{count}</span>
       </div>
       {personal && <HistoryFilter title={title} unit={unit} label={personal.label} mine={mine} />}

@@ -95,12 +95,16 @@ function Description({ text }: { text: string }) {
   )
 }
 
+/** A name longer than this is set smaller on an artist or venue page, so it does not push the shows down a phone screen. */
+const LONG_NAME = 32
+
 /**
  * Shared masthead for artist, venue, event group and community member detail pages (MAINT-13B, refreshed with the show
  * page). DOM order: art, identity (h1, meta), description, actions, figures. The page's own artwork tints it, the way a
  * poster tints the show page and Concert Day (the same accent, fitted to the member's theme); with no usable artwork the
- * entity's id picks one of the fixed colourways, and without either the theme's own accent stays. The figures run along the
- * foot as one tinted band, like the show page's Concert Day doorway.
+ * entity's id picks one of the fixed colourways, and without either the theme's own accent stays. An event group's and My Shows'
+ * figures run along the foot; an artist and a venue are compact (FT-0377): who or where, the actions, and the community facts
+ * beside them where there is room.
  */
 export function EntityHeader({
   art,
@@ -109,6 +113,7 @@ export function EntityHeader({
   description,
   actions,
   figures,
+  aside,
   accentSrc,
   accentSeed,
   brand,
@@ -121,6 +126,8 @@ export function EntityHeader({
   description?: string | null
   actions?: ReactNode
   figures?: ReactNode
+  /** A quiet column beside the name on a wide screen (an artist's or a venue's community facts). */
+  aside?: ReactNode
   /** The artwork the accent is read from (a trusted image URL); omit for none. */
   accentSrc?: string | null
   /** The entity's id: the fixed colourway of a page whose artwork has no colour or no artwork. */
@@ -135,15 +142,16 @@ export function EntityHeader({
   const accent = useCompanionAccent(accentSrc, accentSeed ?? null, brand)
   const Heading = headingLevel === 2 ? 'h2' : 'h1'
   return (
-    <header className="detail-header" style={accent} data-variant={variant} data-branded={brand ? '' : undefined} data-figures={figures ? '' : undefined}>
+    <header className="detail-header" style={accent} data-variant={variant} data-branded={brand ? '' : undefined} data-figures={figures ? '' : undefined} data-aside={aside ? '' : undefined}>
       {art}
       <div className="detail-identity">
-        <Heading className="detail-title">{title}</Heading>
+        <Heading className="detail-title" data-long={title.length > LONG_NAME ? '' : undefined}>{title}</Heading>
         <div className="detail-meta">{meta}</div>
       </div>
       {description && <Description key={description} text={description} />}
       {actions && <div className="detail-actions">{actions}</div>}
       {figures && <div className="detail-figures">{figures}</div>}
+      {aside && <div className="detail-aside">{aside}</div>}
     </header>
   )
 }

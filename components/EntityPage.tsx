@@ -1,7 +1,7 @@
 'use client'
 
 // Shared parts of the artist and venue pages (Phase 6, DEC-137; refreshed in MAINT-13B): loading the page payload
-// through the member's session, community and personal statistics as FigureGroups, and upcoming/past shows.
+// through the member's session, its loading and failure states, and the upcoming and past shows.
 
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
@@ -9,7 +9,6 @@ import { DetailBackLink } from '@/components/DetailBackLink'
 import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
 import { PageMemoryContext, type PageMemory } from '@/lib/page-memory'
 import { ShowHistory } from '@/components/detail/ShowHistory'
-import { FigureGroup, type Figure } from '@/components/ui/figure-group'
 import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
 import { useToast } from '@/components/ui/toast'
@@ -22,12 +21,11 @@ import { useIsClient } from '@/lib/hooks/browser-state'
 import { useShowDensity } from '@/lib/hooks/use-show-density'
 import { showUpdates } from '@/lib/show-client'
 import { showPath } from '@/lib/show-share'
-import { formatBostonDate } from '@/lib/time'
 import type { CommunityStats, PersonalStats } from '@/lib/entity-stats'
 import type { RSVPSummary, Show } from '@/lib/types'
 import type { LucideIcon } from 'lucide-react'
 
-/** `seenByMe`: artist pages only, the viewer's own "Seen by me" flag (MAINT-15 part B). */
+/** `seenByMe`: artist pages only, the viewer's own "Seen by me" flag (MAINT-15 part B); false for a show they attended without seeing the artist. */
 export type LoadedShow = Show & { rsvps: RSVPSummary; seenByMe?: boolean }
 
 /** The personal history filter (MAINT-15 part B). Artist pages: Seen by me; venue and group pages: I went. */
@@ -41,6 +39,8 @@ export const I_WENT = {
   matches: (show: LoadedShow) => show.myStatus === 'going',
   emptyText: 'You have not marked Went on any past show here.',
 }
+/** A past card names who went, up to this many; a larger crowd is a count until the card is opened, so one festival never fills a phone. */
+const NAMES_IN_HISTORY = 12
 export interface EntityStatsPayload { community: CommunityStats; personal: PersonalStats }
 type PageState<T> = { phase: 'loading' } | { phase: 'ready'; data: T } | { phase: 'missing' } | { phase: 'error' }
 
@@ -123,20 +123,22 @@ export function EntityPageFrame({ children, dialogs, onRefresh, memory }: {
   )
 }
 
-export function EntityLoading({ label }: { label: string }) {
+/** `variant`: the masthead that is coming, so the page does not move when it does. */
+export function EntityLoading({ label, variant }: { label: string; variant?: 'artist' | 'venue' }) {
   return (
     <div aria-label={label} className="detail-flow">
       <h1 className="sr-only">{label}</h1>
-      <div className="detail-header" aria-hidden="true">
-        <Skeleton className="detail-art" />
+      <div className="detail-header" data-variant={variant} aria-hidden="true">
+        <Skeleton className={variant === 'artist' ? 'detail-art rounded-full' : 'detail-art'} />
         <div className="detail-identity space-y-2">
           <Skeleton className="h-7 w-48 max-w-full rounded-chip" />
           <Skeleton className="h-4 w-32 rounded-chip" />
         </div>
-        <div className="detail-figures">
-          <Skeleton className="h-12 w-full rounded-control" />
-        </div>
+        {variant
+          ? <div className="detail-actions"><Skeleton className="h-11 w-56 max-w-full rounded-control" /></div>
+          : <div className="detail-figures"><Skeleton className="h-12 w-full rounded-control" /></div>}
       </div>
+      {variant && <Skeleton aria-hidden="true" className="h-8 w-72 max-w-full rounded-chip" />}
       <ShowCardSkeleton />
     </div>
   )
@@ -163,56 +165,6 @@ export function EntityError({ noun, onRetry }: { noun: string; onRetry: () => vo
   )
 }
 
-/**
- * Community and personal statistics rendered as FigureGroups inside EntityHeader.
- * Attendance is a past show with a Going RSVP; each show counts once.
- */
-export function EntityFigures({
-  stats,
-  includeHistorical = false,
-  communityNote,
-}: {
-  stats: EntityStatsPayload
-  includeHistorical?: boolean
-  communityNote?: ReactNode
-}) {
-  const { community, personal } = stats
-  const personalFigures: Figure[] = [
-    { label: 'Attended', value: personal.attended },
-    ...(personal.firstAttended ? [{ label: 'First', value: formatBostonDate(personal.firstAttended), text: true }] : []),
-    ...(personal.lastAttended && personal.attended > 1 ? [{ label: 'Most recent', value: formatBostonDate(personal.lastAttended), text: true }] : []),
-    // An artist page: how many sets, which can exceed the shows when an artist played twice or in a back-to-back set.
-    ...(personal.sets && personal.sets.sets > 0 ? [{ label: 'Sets seen', value: personal.sets.sets }] : []),
-  ]
-  const setNote = personal.sets && personal.sets.sets > 0
-    ? [personal.sets.b2bSets > 0 ? `${personal.sets.b2bSets} back-to-back` : '', ...personal.sets.tags.map(({ tag, count }) => `${tag}${count > 1 ? ` ×${count}` : ''}`)].filter(Boolean).join(' · ')
-    : ''
-  const plans = [
-    personal.upcomingGoing && `Going to ${personal.upcomingGoing}`,
-    personal.upcomingMaybe && `Maybe ${personal.upcomingMaybe}`,
-  ].filter(Boolean).join(' · ')
-
-  return (
-    <>
-      <FigureGroup
-        title="You"
-        figures={personalFigures}
-        note={`${setNote ? `${setNote}. ` : ''}Upcoming: ${plans || 'no plans yet'}`}
-      />
-      <FigureGroup
-        title="Community"
-        note={communityNote}
-        figures={[
-          { label: 'Past shows', value: community.pastShows },
-          { label: 'Upcoming shows', value: community.upcomingShows },
-          { label: includeHistorical ? 'People attended' : 'Members attended', value: community.membersAttended },
-          { label: 'Total attendances', value: community.attendances },
-        ]}
-      />
-    </>
-  )
-}
-
 /** Upcoming shows (soonest first), optional middle section (e.g. releases), then compact year-grouped past history. */
 export function EntityShowSections({
   shows,
@@ -223,7 +175,10 @@ export function EntityShowSections({
   between,
   billingFor,
   personal,
+  hideVenue = false,
+  historyId,
   onPersonalChange,
+  onPlanChange,
 }: {
   shows: LoadedShow[]
   isAdmin: boolean
@@ -233,11 +188,17 @@ export function EntityShowSections({
   between?: ReactNode
   billingFor?: (show: LoadedShow) => string | null
   personal?: typeof SEEN_BY_ME | typeof I_WENT
+  /** A venue's own page does not repeat its name on every card. */
+  hideVenue?: boolean
+  /** The heading id of Past shows, for the summary that leads there. */
+  historyId?: string
   /**
-   * Re-reads personal flags the server derives (Seen by me) after the member changes a past show's RSVP or Artists Seen.
-   * Without it a change shows only after a reload.
+   * Re-reads what the server derives (Seen by me, the community facts, the artists seen at a venue) after the member changes a past
+   * show's RSVP or Artists Seen. Without it a change shows only after a reload.
    */
   onPersonalChange?: () => void
+  /** The same after the answer to an upcoming show, where the server derives something from plans (a venue's outlined stamp). */
+  onPlanChange?: () => void
 }) {
   const router = useRouter()
   const { showToast } = useToast()
@@ -252,14 +213,15 @@ export function EntityShowSections({
   const upcoming = shows.filter((show) => !hasShowStarted(show.date_time))
   const past = shows.filter((show) => hasShowStarted(show.date_time))
 
-  const card = (show: LoadedShow, compact: boolean, headingLevel: 'h3' | 'h4', history = false) => (
+  const card = (show: LoadedShow, compact: boolean, headingLevel: 'h3' | 'h4') => (
     <ShowCard
       key={show.id}
       show={show}
       rsvps={show.rsvps}
       isPast={hasShowStarted(show.date_time)}
       compact={compact}
-      attendanceSummary={history}
+      attendanceSummary={hasShowStarted(show.date_time) && show.rsvps.going.length > NAMES_IN_HISTORY}
+      hideVenue={hideVenue}
       headingLevel={headingLevel}
       billing={billingFor?.(show) ?? null}
       isAdmin={isAdmin}
@@ -271,7 +233,8 @@ export function EntityShowSections({
         // Seen by me needs a Going RSVP: any other answer clears it at once. Going sets it only when Artists Seen includes
         // this artist, which the server decides, so a past show's flags are read again (not awaited: the RSVP is done).
         if (hasShowStarted(show.date_time)) onPersonalChange?.()
-        await updates.updateRsvp(show.id, status, (current) => (status === 'going' ? current : { ...current, seenByMe: false }))
+        else onPlanChange?.()
+        await updates.updateRsvp(show.id, status, (current) => (status === 'going' ? current : { ...current, seenByMe: undefined }))
       }}
       onArtistsSeenSaved={onPersonalChange}
       onTicketUpdate={(myTicket) => updates.updateTicket(show.id, myTicket)}
@@ -299,7 +262,8 @@ export function EntityShowSections({
         <ShowHistory
           shows={past}
           personal={personal}
-          renderShow={(show) => card(show, true, 'h4', true)}
+          headingId={historyId}
+          renderShow={(show) => card(show, true, 'h4')}
         />
       )}
       {management.dialogs}

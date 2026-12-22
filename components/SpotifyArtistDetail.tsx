@@ -66,7 +66,7 @@ export function SpotifyArtistDetail({ spotifyId }: { spotifyId: string }) {
   }
 
   let content
-  if (!mounted || state.phase === 'loading' || record) content = <EntityLoading label="Loading artist" />
+  if (!mounted || state.phase === 'loading' || record) content = <EntityLoading label="Loading artist" variant="artist" />
   else if (state.phase === 'missing') content = <EntityMissing icon={Music} noun="artist" />
   else if (state.phase === 'error' || state.data.record) content = <EntityError noun="artist" onRetry={page.retry} />
   else {
@@ -74,6 +74,7 @@ export function SpotifyArtistDetail({ spotifyId }: { spotifyId: string }) {
     content = (
       <>
         <EntityHeader
+          variant="artist"
           art={<EntityArt src={artist.imageUrl} name={artist.name} shape="round" />}
           title={artist.name}
           accentSrc={artist.imageUrl}

@@ -42,5 +42,5 @@ export function useBucketEntry(artistId: string) {
       return null
     } catch { return 'Could not change your bucket list.' } finally { setBusy(false) }
   }
-  return { entry, ready, busy, toggle }
+  return { entry, ready, busy, toggle, refresh: read }
 }
