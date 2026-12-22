@@ -27,6 +27,8 @@ interface YearChartSeries {
 
 interface TrendColumn {
   label: string
+  /** The label on a narrow screen, where twelve full ones collide. */
+  short: string
   header?: ReactNode
   future?: boolean
 }
@@ -42,6 +44,15 @@ interface RecapChartProps {
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 export const TREND_DEFAULT_SERIES = 4
+
+function ColumnTick({ x = 0, y = 0, payload, columns }: { x?: number | string; y?: number | string; payload?: { index?: number; value?: string }; columns: readonly TrendColumn[] }) {
+  const column = columns[payload?.index ?? -1] ?? columns.find((entry) => entry.label === payload?.value)
+  return (
+    <text x={x} y={y} dy="0.9em" textAnchor="middle" fontSize={12} fill="var(--muted-foreground)">
+      <tspan className="recap-wide">{column?.label}</tspan><tspan className="recap-narrow">{column?.short}</tspan>
+    </text>
+  )
+}
 
 function TrendChart({ series, columns, gridLabel, caption, emptyMessage, initialSelected }: {
   series: YearChartSeries[]
@@ -105,10 +116,10 @@ function TrendChart({ series, columns, gridLabel, caption, emptyMessage, initial
       ) : chartType === 'line' ? (
         <div className="recap-trend-plot" aria-hidden="true">
           <ResponsiveContainer width="100%" height="100%">
-            <LineChart data={chartData} margin={{ top: 12, right: 12, left: -12, bottom: 0 }}>
+            <LineChart data={chartData} accessibilityLayer={false} margin={{ top: 12, right: 12, left: -12, bottom: 0 }}>
               <CartesianGrid vertical={false} stroke="var(--border)" />
-              <XAxis dataKey="label" tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }} tickLine={false} axisLine={{ stroke: 'var(--border)' }} interval={0} minTickGap={0} />
-              <YAxis tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }} tickLine={false} axisLine={false} allowDecimals={false} width={36} />
+              <XAxis dataKey="label" tick={<ColumnTick columns={columns} />} tickLine={false} axisLine={{ stroke: 'var(--border)' }} interval={0} minTickGap={0} />
+              <YAxis tick={{ fontSize: 12, fill: 'var(--muted-foreground)' }} tickLine={false} axisLine={false} allowDecimals={false} width={36} />
               <Tooltip
                 cursor={{ stroke: 'var(--border)' }}
                 contentStyle={{ background: 'var(--popover)', border: '1px solid var(--border)', borderRadius: 8, color: 'var(--popover-foreground)', fontSize: 12, padding: '6px 10px' }}
@@ -117,7 +128,7 @@ function TrendChart({ series, columns, gridLabel, caption, emptyMessage, initial
                 itemSorter={(item) => -(Number(item.value) || 0)}
               />
               {shown.map((entry) => (
-                <Line key={entry.name} type="monotone" dataKey={`member:${entry.name}`} name={entry.displayName} stroke={entry.color}
+                <Line key={entry.name} type="linear" dataKey={`member:${entry.name}`} name={entry.displayName} stroke={entry.color}
                   strokeWidth={2.25} dot={{ r: 2.5, fill: entry.color, strokeWidth: 0 }} activeDot={{ r: 4.5 }} connectNulls={false} isAnimationActive={false} />
               ))}
             </LineChart>
@@ -166,7 +177,7 @@ function TrendChart({ series, columns, gridLabel, caption, emptyMessage, initial
 
 export function RecapChart({ data, year, monthsCovered = 12, initialSelected }: RecapChartProps) {
   const columns = useMemo(
-    () => MONTHS.map((label, index) => ({ label, future: index >= monthsCovered })),
+    () => MONTHS.map((label, index) => ({ label, short: label[0], future: index >= monthsCovered })),
     [monthsCovered],
   )
   const series = useMemo(
@@ -194,6 +205,7 @@ export function RecapYearTrend({ data, years, initialSelected, onPickYear }: {
   const columns = useMemo(
     () => years.map((year) => ({
       label: String(year),
+      short: `’${String(year).slice(2)}`,
       header: (
         <button type="button" className="recap-link" onClick={() => onPickYear(year)} aria-label={`Open ${year}`}>
           {year}
