@@ -128,7 +128,7 @@ test('Recap merchandise (FT-0198): a note under the merch spend with spending, a
       await mount(sub, page('app/profile/recap/page.tsx'), {
         '/api/recap': () => json({ ...recap, availableYears: [year] }), '/api/costs/summary': () => json(summary), '/api/badges': () => json({ awards: [] }),
       }, async (view) => {
-        assert.doesNotMatch(view.text(), /7 items/, 'concealed by default, like every spending figure')
+        assert.match(view.text(), /7 items · 2 signed · 1 limited/, 'the merchandise count stays visible while the spending amounts are concealed (Q-06)')
         await view.click('Reveal spending')
         assert.match(view.text(), expected)
         await selectTab(view, 'Community')

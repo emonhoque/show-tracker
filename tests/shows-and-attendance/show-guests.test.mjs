@@ -177,6 +177,8 @@ test('only the attendee lists and the member\'s own control touch the guest tabl
     'supabase/migrations/20261226100000_recycled_show_check_once_per_query.sql',
     // FT-0058 and FT-0097 (MIG-088, MIG-089): the creator self-delete and festival expense functions repeat the recycling and guest handling they share with the other show records.
     'supabase/migrations/20261228100000_creator_show_self_delete.sql', 'supabase/migrations/20261228110000_festival_expenses.sql', 'tests/db/features/show-self-deletion-database.mjs',
+    // MIG-099 (V2.2) replaces private.consolidate_accounts with the latest definition plus the V2.2 member data, so it repeats the guest handling.
+    'supabase/migrations/20261231160000_consolidation_v22_member_data.sql',
   ])
   const hits = walk(appRoot)
     .filter((file) => /\.(ts|tsx|mjs|sql)$/.test(file) && !file.includes(`${sep}docs${sep}`))

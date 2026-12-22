@@ -563,7 +563,7 @@ test('B-44: Recap excludes upcoming Going shows and anything that is not Going',
     assert.equal(data.personal.totalShows, 2)
     assert.equal(data.community.showsHeld, 5, 'the group count is shows that have happened: the upcoming show is not one of the six')
     assert.equal(data.community.attendances, 2, 'only Going RSVPs on started shows are attendance (Maybe, Not Going and none are not)')
-    const request = calls.find((c) => c.table === 'shows')
+    const request = calls.find((c) => c.table === 'shows' && c.params.getAll('date_time')[0] === 'gte.2026-01-01T05:00:00.000Z') // the year-over-year read of the earlier year is separate
     const bounds = request.params.getAll('date_time')
     assert.deepEqual(bounds, ['gte.2026-01-01T05:00:00.000Z', `lt.${new Date(NOW).toISOString()}`], 'Eastern year start, ended at now')
     assert.ok(s.upcoming)
@@ -579,7 +579,7 @@ test('B-44: Recap for a past year spans exactly that Eastern year (a Dec 31 9 PM
     assert.equal((await recap(2025)).personal.totalShows, 1)
     assert.equal((await recap(2026)).personal.totalShows, 1)
     const years = calls.filter((c) => c.table === 'shows').map((c) => c.params.getAll('date_time')[1])
-    assert.equal(years[0], 'lt.2026-01-01T05:00:00.000Z', 'a past year ends at the next Eastern midnight')
+    assert.ok(years.includes('lt.2026-01-01T05:00:00.000Z'), 'a past year ends at the next Eastern midnight (the earlier year is read separately)')
   })
 })
 
@@ -1259,11 +1259,14 @@ test('paged reads exceed response caps for years of attendance and 200-artist li
 
 test('read failures produce unavailable statistics and never award badges from incomplete history', async () => {
   discoveryFixture(); failedTable = 'show_lineup'
-  await assert.rejects(home(), /complete statistics/)
+  // A client is one request's: its shared reads (sharedLineups) are kept for that client only, so this request starts with a new one.
+  const request = createClient('http://localhost:54321', 'fixture-key', { global: { fetch: (url, init) => handler(new URL(url), init) } })
+  globalThis.routeTestSession = { supabase: request, user: { id: A } }
+  await assert.rejects(fetchAttendance(request, A, new Date(NOW)), /complete statistics/)
   const response = await getRecap(req('/api/recap?year=2026'))
   assert.equal(response.status, 500)
   assert.equal((await getSummary(req('/api/costs/summary?year=2026'))).status, 500)
-  const profile = await readMemberProfile(client, A, new Date(NOW))
+  const profile = await readMemberProfile(request, A, new Date(NOW))
   assert.deepEqual(profile.data.unavailable, ['shows'])
   await assert.rejects(evaluate(), /Could not evaluate badges/)
   assert.deepEqual(store.user_badges, [])

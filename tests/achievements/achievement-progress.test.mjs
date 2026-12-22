@@ -154,7 +154,7 @@ test('the own-achievements route sends hidden secrets as one anonymous count and
   const route = readFileSync(new URL('../../app/api/badges/route.ts', import.meta.url), 'utf8')
   assert.match(route, /hidden: secretsHidden/)
   assert.doesNotMatch(route, /fetchSecretArtistBadges|secret_badge_definitions|spotify/i)
-  assert.match(route, /concepts: conceptViews\(awards, details\.figures\)/)
+  assert.match(route, /concepts: conceptViews\(awards, details\.figures[,)]/)
 })
 
 const markup = (element) => renderToStaticMarkup(element)
