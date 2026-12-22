@@ -435,7 +435,45 @@ test('artwork flyers: only the member\x27s own attended shows, trusted addresses
     show(7, '2026-05-10T01:00:00Z', [going(ME)]),
   ])
   assert.deepEqual(data.personal.flyers, [poster('january'), poster('march')])
-  assert.doesNotMatch(JSON.stringify(data.community), /posters/)
+  // The one poster in the community view is the biggest turnout's (Group highlights); no list of anyone's shows is there.
+  const { mostPeopleInOneShow: turnout, ...community } = data.community
+  assert.deepEqual([turnout.show.title, turnout.count, turnout.show.poster], ['Show 2', 2, poster('january')])
+  assert.doesNotMatch(JSON.stringify(community), /posters/)
+})
+
+test('attended shows: one entry for each show counted, in order, with what its poster and the highlights need', async () => {
+  const { blobHostForStore, TRUSTED_BLOB_STORE_IDS } = await import('../../lib/blob-store.ts')
+  const poster = `https://${blobHostForStore(TRUSTED_BLOB_STORE_IDS[0])}/posters/one.jpg`
+  const shows = [
+    show(3, '2026-03-11T01:00:00Z', [going(ME), going(OTHER)], { festival: true, venue: 'TBA' }),
+    show(1, '2026-01-10T01:00:00Z', [going(ME)], { poster_url: poster, venue_id: vid(1) }),
+    show(2, '2026-01-10T20:00:00Z', [going(ME), going(OTHER)], { poster_url: 'https://example.com/untrusted.jpg' }),
+    show(4, '2026-04-11T01:00:00Z', [going(OTHER)]),
+  ]
+  const lineup = [
+    line(1, 0, 'Main Act', aid(1)), line(1, 1, 'Opener', null, 'Support'), line(1, 2, 'Missed', null, 'Local'),
+    line(2, 0, 'First Billed', null, null), line(2, 1, 'Second Billed', null, null),
+    line(3, 0, 'Day Headliner'), line(3, 1, 'Early Set', null, 'Support'),
+  ].map((row, id) => ({ ...row, id: `line-${id}` }))
+  const data = buildRecap({
+    year: 2026, viewerId: ME, now: NOW, shows, lineup, members,
+    artists: new Map([[aid(1), { id: aid(1), artist_name: 'Main Act', disambiguation: null, image_url: null }]]),
+    venues: new Map([[vid(1), { id: vid(1), name: 'The Named Hall', city: 'Boston', image_url: null }]]),
+    overrides: new Map([[sid(1), new Map([[ME, new Set(['line-0', 'line-1'])]])]]),
+  })
+  const mine = data.personal.shows
+  assert.equal(mine.length, data.personal.totalShows, 'two shows on one day are two entries')
+  assert.deepEqual(mine.map((entry) => [entry.id, entry.venue, entry.poster, entry.festival, entry.solo, entry.acts]), [
+    [sid(1), 'The Named Hall', poster, false, true, ['Opener']],
+    [sid(2), 'Fixture Hall', null, false, false, ['Second Billed']],
+    [sid(3), '', null, true, false, ['Day Headliner', 'Early Set']],
+  ])
+  assert.equal(mine.filter((entry) => entry.solo).length, data.personal.solos)
+  const { showMonth } = await import('../../lib/show-calendar.ts')
+  const byMonth = new Array(12).fill(0)
+  for (const entry of mine) byMonth[showMonth(entry.dateTime)]++
+  assert.deepEqual(byMonth, data.personal.monthlyCounts, 'the poster months hold exactly the counted shows')
+  for (const venue of data.personal.venues.ranking) assert.equal(mine.filter((entry) => entry.venueKey === venue.key).length, venue.count)
 })
 
 // ---- Story ---------------------------------------------------------------------------------------------------------

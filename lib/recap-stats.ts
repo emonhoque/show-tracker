@@ -57,7 +57,7 @@ export interface RecapShowRow {
   venue_id: string | null
   /** Optional trusted display artwork only; never used for artist attendance calculations. */
   show_artists?: unknown
-  /** The show's flyer. Only the member's own attended shows' trusted addresses are returned, for Recap artwork. */
+  /** The show's flyer. Trusted addresses only: the member's own attended shows and the community's biggest turnout. */
   poster_url?: string | null
   /** The show belongs to a Festival group, so it is a festival day (V2.1 Task 6). */
   festival?: boolean
@@ -93,6 +93,20 @@ export interface RecapInput {
 // ---- Output ----------------------------------------------------------------------------------------------------
 
 export interface ShowRef { id: string; title: string; dateTime: string }
+
+/** What a show's poster needs: its trusted address, or the words its generated artwork is drawn from. */
+export interface PosterShow extends ShowRef { venue: string; city: string | null; poster: string | null }
+
+/** One show the member attended: the poster chart, the highlights that point into it and the posters beside a venue. */
+export interface AttendedShow extends PosterShow {
+  /** The venue ranking's key; null for a placeholder venue. */
+  venueKey: string | null
+  festival: boolean
+  /** The other artists the member saw: everyone at a festival, otherwise everyone below the headliner. */
+  acts: string[]
+  /** No other member went. */
+  solo: boolean
+}
 
 /** An attendee. `userId` is set only for a member account with a profile, so only those are ever linked. */
 export interface MemberRef {
@@ -170,6 +184,8 @@ export interface LeaderboardEntry extends MemberRef {
 /** The member's figures that mean the same for a year and for All time. */
 export interface PersonalFigures {
   totalShows: number
+  /** Every attended show, oldest first: exactly `totalShows` of them. */
+  shows: AttendedShow[]
   /** Competition rank among the period's attendees; `tiedWith` counts the others on the same total. */
   rank: { position: number; total: number; tiedWith: number } | null
   firstShow: ShowRef | null
@@ -191,7 +207,7 @@ export interface CommunityFigures {
   attendees: number
   averagePerAttendee: number
   mostPopularDay: Tied<{ day: string; count: number }> | null
-  mostPeopleInOneShow: Tied<{ show: ShowRef; count: number }> | null
+  mostPeopleInOneShow: Tied<{ show: PosterShow; count: number }> | null
   mostActive: Tied<{ member: MemberRef; count: number }> | null
   mostSolos: Tied<{ member: MemberRef; count: number }> | null
   biggestStreak: Tied<{ member: MemberRef; streak: number }> | null
@@ -286,6 +302,13 @@ const CHART_MEMBERS = 8
 const DAY_MS = 86_400_000
 
 const showRef = (show: RecapShowRow): ShowRef => ({ id: show.id, title: show.title, dateTime: show.date_time })
+const posterShow = (show: RecapShowRow, venues: ReadonlyMap<string, RecapVenueRow>): PosterShow & { venueKey: string | null } => {
+  const venue = showVenueOf(show, venues)
+  return {
+    ...showRef(show), venue: venue?.name ?? '', city: venue?.city ?? null, venueKey: venue?.key ?? null,
+    poster: isTrustedArtworkUrl(show.poster_url) ? show.poster_url : null,
+  }
+}
 const dayNumber = (day: string) => {
   const [y, m, d] = day.split('-').map(Number)
   return Date.UTC(y, m - 1, d) / DAY_MS
@@ -710,8 +733,29 @@ function figures(input: Omit<RecapInput, 'year'>) {
     return best ? { member: memberRef(best.item.key), [field]: value(best.item), tiedWith: best.tiedWith } as Tied<{ member: MemberRef } & Record<K, number>> : null
   }
 
+  const attendedShow = (show: RecapShowRow): AttendedShow => {
+    const seen = seenBy(show.id, viewerId, lineupByShow, input.overrides)
+    const lineup = showArtistsOf(show, lineupByShow)
+    // Without a recorded headliner, the first name on the bill is the show's own.
+    const headliners = lineup.some((artist) => artist.billing === 'Headliner')
+    return {
+      ...posterShow(show, venues),
+      festival: show.festival === true,
+      acts: lineup
+        .filter((artist, index) => show.festival || (headliners ? artist.billing !== 'Headliner' : index > 0))
+        .filter((artist) => !seen || seen.has(artist.key))
+        .map((artist) => (artist.artistId && artists.get(artist.artistId)?.artist_name) || artist.name),
+      solo: attendeesByShow.get(show.id)!.length === 1,
+    }
+  }
+  const turnout = (show: RecapShowRow): PosterShow => {
+    const { id, title, dateTime, venue, city, poster } = posterShow(show, venues)
+    return { id, title, dateTime, venue, city, poster }
+  }
+
   const personal: PersonalFigures = {
     totalShows: mine.length,
+    shows: mine.map(attendedShow),
     rank: myEntry
       ? { position: myEntry.rank, total: leaderboard.length, tiedWith: leaderboard.filter((entry) => entry.rank === myEntry.rank).length - 1 }
       : null,
@@ -733,7 +777,7 @@ function figures(input: Omit<RecapInput, 'year'>) {
     attendees: leaderboard.length,
     averagePerAttendee: leaderboard.length > 0 ? attendances / leaderboard.length : 0,
     mostPopularDay: busiestDay(groupWeekdays),
-    mostPeopleInOneShow: crowd ? { show: showRef(crowd.item), count: attendeesByShow.get(crowd.item.id)!.length, tiedWith: crowd.tiedWith } : null,
+    mostPeopleInOneShow: crowd ? { show: turnout(crowd.item), count: attendeesByShow.get(crowd.item.id)!.length, tiedWith: crowd.tiedWith } : null,
     mostActive: memberTop('count', (entry) => entry.totalShows),
     mostSolos: memberTop('count', (entry) => soloCounts.get(entry.key) ?? 0),
     biggestStreak: memberTop('streak', (entry) => monthStreak(monthsByAttendee.get(entry.key)!)?.months ?? 0),
