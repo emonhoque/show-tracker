@@ -7,6 +7,9 @@ import { billingBreakdown, entityShowStats } from '@/lib/entity-stats'
 import { idChunks, readAll, readShowRsvps, readOverrides, rsvpsByShow } from '@/lib/statistics-read'
 import { SHOW_WITH_MEMBER_DATA, shapeShows } from '@/lib/show-read'
 import { isAttended } from '@/lib/attendance'
+import { GOAL_COLUMNS } from '@/lib/goals.server'
+import { goalProgress, periodState, type AttendedFact, type GoalRow } from '@/lib/goals'
+import { showDay } from '@/lib/show-calendar'
 import { artistSetCounts, sawArtistAtShow, type PerformanceEntry } from '@/lib/performances'
 import { withReleaseCredits } from '@/lib/release-credits'
 import { ARTIST_RELEASES_MAX, ARTIST_RELEASES_SINCE } from '@/lib/artist-releases'
@@ -72,10 +75,19 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
       return { releasesError, credited: releasesError ? [] : await withReleaseCredits(supabase, (releases ?? []) as Release[]) }
     }
 
-    const [{ data: artist, error }, { lineup, grouped, rows, rsvps, overrides }, { releasesError, credited }] = await Promise.all([
+    // The viewer's own goals for this artist (FT-0201). The page works without them, so a failed read only leaves the line out.
+    const readGoals = async (): Promise<GoalRow[]> => {
+      const { data: goals, error: goalsError } = await supabase.from('member_goals').select(GOAL_COLUMNS)
+        .eq('user_id', user.id).eq('kind', 'artist').eq('artist_id', id).order('created_at').order('id')
+      if (goalsError) console.error('Error reading artist goals:', goalsError)
+      return goalsError ? [] : (goals ?? []) as GoalRow[]
+    }
+
+    const [{ data: artist, error }, { lineup, grouped, rows, rsvps, overrides }, { releasesError, credited }, goalRows] = await Promise.all([
       supabase.from('artists').select(ARTIST_IDENTITY_COLUMNS).eq('id', id).maybeSingle(),
       readHistory(),
       readReleases(),
+      readGoals(),
     ])
     if (error) {
       console.error('Error reading artist:', error)
@@ -105,17 +117,24 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
     stats.personal.sets = sets
     const shapedShows = await shapeShows(supabase, rows as unknown as Parameters<typeof shapeShows>[1], user.id, rsvps)
     // The viewer's own "Seen by me" flag (MAINT-15 part B): a past Going show whose Artists Seen includes this artist
-    // (default: every billed artist), the same rule as the personal figures. Nobody else's selection is sent.
-    const shows = shapedShows.map((show) => {
-      const mine = (byShow.get(show.id) ?? []).find((rsvp) => rsvp.user_id === user.id)
-      const seen = isAttended(show.date_time, mine?.status ?? null, now) && saw(show.id, user.id)
-      return seen ? { ...show, seenByMe: true } : show
+    // (default: every billed artist), the same rule as the personal figures; false for a show attended without seeing the
+    // artist, absent for any other. Nobody else's selection is sent.
+    const attendedByMe = new Set(mineAttended.map((show) => show.id))
+    const shows = shapedShows.map((show) => (attendedByMe.has(show.id) ? { ...show, seenByMe: saw(show.id, user.id) } : show))
+    // Progress of the running goals, counted by the Goals rules over exactly those shows (lib/goals.ts).
+    const today = showDay(now)
+    const facts: AttendedFact[] = shows.flatMap((show) => ('seenByMe' in show && show.seenByMe
+      ? [{ id: show.id, day: showDay(show.date_time), startsAt: show.date_time, venue: null, city: null, festival: null, artists: [`artist:${id}`], artistIds: [id] }] : []))
+    const goals = goalRows.filter((goal) => periodState(goal, today) === 'active').map((goal) => {
+      const { current, reached } = goalProgress(goal, { facts, bucketList: new Map() })
+      return { id: goal.id, target: goal.target, period_kind: goal.period_kind, period_start: goal.period_start, period_end: goal.period_end, current, reached }
     })
     return NextResponse.json({
       artist,
       stats,
       billing: billingBreakdown(lineup),
       shows,
+      goals,
       releases: credited,
       releasesUnavailable: Boolean(releasesError),
     }, { headers: { 'Cache-Control': 'private, no-store' } })

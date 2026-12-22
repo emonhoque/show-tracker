@@ -29,7 +29,7 @@ let failedMethod = null
 let responseCap = 1000
 const inArguments = new Map()
 const resetStore = () => {
-  store = { rsvps: [], shows: [], show_ticket_status: [], show_costs: [], profiles: [], user_badges: [], secret_badge_definitions: [], merch_items: [], show_lineup: [], venues: [], artists: [], releases: [], member_attendance_state: [], show_attendance_selections: [], show_attendance_entries: [], legacy_identities: [], festival_costs: [], show_series: [] }
+  store = { rsvps: [], shows: [], show_ticket_status: [], show_costs: [], profiles: [], user_badges: [], secret_badge_definitions: [], merch_items: [], show_lineup: [], venues: [], artists: [], releases: [], member_attendance_state: [], show_attendance_selections: [], show_attendance_entries: [], legacy_identities: [], festival_costs: [], show_series: [], member_goals: [] }
   calls = []
   failedTable = null
   failedMethod = null
@@ -49,6 +49,7 @@ function cond(actual, value) {
   }
   else if (op === 'gte') result = Date.parse(actual) >= Date.parse(arg)
   else if (op === 'lt') result = Date.parse(actual) < Date.parse(arg)
+  else if (op === 'ilike') result = String(actual ?? '').toLowerCase().includes(arg.replaceAll('%', '').toLowerCase())
   else if (op === 'is') result = arg === 'null' ? actual == null : false
   else throw new Error(`fake PostgREST: unsupported operator ${op}`)
   return negated ? !result : result
@@ -56,11 +57,13 @@ function cond(actual, value) {
 function filtered(table, params) {
   const select = params.get('select') ?? '*'
   const embedded = []
+  const onPlace = []
   const own = []
   for (const [key, value] of params) {
     if (CONTROL.has(key)) continue
     if (key.startsWith('show_ticket_private.')) continue
     const [, alias, column] = /^(rsvps|theirs|ours)\.(\w+)$/.exec(key) ?? []
+    if (key.startsWith('place.')) { onPlace.push([key.slice('place.'.length), value]); continue }
     if (alias) embedded.push([alias, column, value])
     else own.push([key, value])
   }
@@ -81,6 +84,11 @@ function filtered(table, params) {
         embedded.every(([of, key, value]) => (of !== alias && of !== 'rsvps') || cond(r[key], value)))])) }))
         .filter((row) => aliases.every((alias) => row[alias].length > 0))
     }
+  }
+  // The show's venue record. `!inner` leaves out a show without one, or whose venue its filters do not match.
+  if (table === 'shows' && select.includes('place:venues')) {
+    rows = rows.map((row) => ({ ...row, place: store.venues.find((venue) => venue.id === row.venue_id) ?? null }))
+    if (select.includes('place:venues!inner')) rows = rows.filter((row) => row.place && onPlace.every(([key, value]) => cond(row.place[key], value)))
   }
   const order = params.get('order')
   if (order) {
@@ -120,7 +128,7 @@ const handler = async (url, init) => {
   }
   if (table === 'rpc/member_badges') return respond([], 200, '', 0)
   // MIG-035 functions, in the shape the database returns them. The database suite tests the real ones.
-  if (table === 'rpc/claimed_duplicate_rsvps' || table === 'rpc/attendance_review_shows') return respond([], 200, '', 0)
+  if (table === 'rpc/claimed_duplicate_rsvps' || table === 'rpc/attendance_review_shows' || table === 'rpc/artist_releases') return respond([], 200, '', 0)
   if (table === 'rpc/read_badge_input_epoch') return Response.json('0')
   // MIG-086: Recap's year list, the distinct Eastern years of the shows started before p_before, newest first.
   if (table === 'rpc/started_show_years') {
@@ -267,6 +275,7 @@ const { GET: getMyShows } = await import('../../app/api/costs/shows/route.ts')
 const { GET: getShowCosts, POST: postShowCost } = await import('../../app/api/shows/[id]/costs/route.ts')
 const { PATCH: patchCost, DELETE: deleteCost } = await import('../../app/api/costs/[costId]/route.ts')
 const { GET: getRecap } = await import('../../app/api/recap/route.ts')
+const { GET: getVenuePage } = await import('../../app/api/venues/[id]/route.ts')
 const { NextRequest } = await import('next/server')
 const { PrivateValue, PrivacyToggle, FinancialPrivacyProvider, NothingToConceal } = await import('../../components/FinancialPrivacy.tsx')
 const { ShowCostsCard, showStatusLabel } = await import('../../components/CostsComponents.tsx')
@@ -1156,12 +1165,74 @@ test('"Seen by me" follows my Artists Seen, matches my personal figure, and expo
     const seen = page.shows.filter((show) => show.seenByMe).map((show) => show.id).sort()
     assert.deepEqual(seen, [sid(1), sid(3), sid(4)], 'show 2 was attended, but I did not see this artist there')
     assert.equal(page.stats.personal.attended, seen.length, 'the filter agrees with my personal figure')
-    assert.ok(page.shows.some((show) => show.id === sid(2)), 'All shows still lists it')
+    assert.equal(page.shows.find((show) => show.id === sid(2)).seenByMe, false, 'All shows still lists it, as attended without her')
+    assert.ok(!('seenByMe' in page.shows.find((show) => show.id === sid(5))), 'nothing is said of a show that has not started')
     assert.ok(page.shows.every((show) => !('seenBy' in show) && !('selections' in show)), 'only my own flag is sent')
     assert.doesNotMatch(JSON.stringify(page), new RegExp(entry(4, 'Echo')), "another member's selection never leaves the server")
     // B3: the unlinked "The Larks" and the unlinked "dj nova" never join an identity by name.
     const nova = await (await getArtistPage(req('/api/artists/' + artistId(5)), { params: Promise.resolve({ id: artistId(5) }) })).json()
     assert.deepEqual(nova.shows.map((show) => show.id), [sid(2)], 'only the show that links DJ Nova itself')
+  })
+})
+
+test('an artist page has my own running goals for that artist, counted by the Goals rules', async () => {
+  discoveryFixture()
+  store.show_lineup.forEach((row) => { row.id = crypto.randomUUID() })
+  const goal = (id, extra) => ({ id, user_id: A, kind: 'artist', artist_id: artistId(1), target: 3, period_kind: 'year', period_start: '2026-01-01', period_end: '2026-12-31', created_at: '2026-01-01T00:00:00Z', ...extra })
+  store.member_goals.push(goal('mine'), goal('past', { period_start: '2025-01-01', period_end: '2025-12-31' }), goal('other-artist', { artist_id: artistId(2) }), goal('theirs', { user_id: B }))
+  store.show_attendance_selections.push({ show_id: sid(2), user_id: A })
+  const read = async () => (await getArtistPage(req('/api/artists/' + artistId(1)), { params: Promise.resolve({ id: artistId(1) }) })).json()
+  await withNow(NOW, async () => {
+    const page = await read()
+    assert.deepEqual(page.goals.map(({ id, target, current, reached }) => ({ id, target, current, reached })), [{ id: 'mine', target: 3, current: 3, reached: true }], 'three shows seen; the show where I missed her is not progress')
+    failedTable = 'member_goals'
+    const without = await read()
+    assert.deepEqual([without.goals, without.shows.length], [[], page.shows.length], 'the page works without them')
+  })
+})
+
+test('a venue page has the artists I saw there and my own stamp, and nobody else\'s', async () => {
+  discoveryFixture()
+  store.show_lineup.forEach((row) => { row.id = crypto.randomUUID() })
+  const entry = (show, name) => store.show_lineup.find((row) => row.show_id === sid(show) && row.billed_name === name).id
+  // Venue 1: shows 1 and 4. I missed Glass Pilot at show 4 and kept Aurora Vale; member B kept only Echo there.
+  store.show_attendance_selections.push({ show_id: sid(4), user_id: A }, { show_id: sid(4), user_id: B })
+  store.show_attendance_entries.push({ show_id: sid(4), user_id: A, entry_id: entry(4, 'Aurora Vale') }, { show_id: sid(4), user_id: B, entry_id: entry(4, 'Echo') })
+  const read = async () => {
+    const response = await getVenuePage(req('/api/venues/venue-1?view=page'), { params: Promise.resolve({ id: VENUE }) })
+    assert.equal(response.status, 200)
+    return response.json()
+  }
+  const VENUE = '30000000-0000-4000-8000-000000000001'
+  store.venues[1].id = VENUE
+  for (const show of store.shows) if (show.venue_id === 'venue-1') show.venue_id = VENUE
+  await withNow(NOW, async () => {
+    const page = await read()
+    assert.equal(page.stats.personal.attended, 2)
+    assert.deepEqual(page.seenHere.map(({ name, shows }) => [name, shows]), [['Aurora Vale', 2], ['The Larks', 1], ['Kit Marlow', 1]])
+    assert.deepEqual([page.stamp.key, page.stamp.planned, page.stamp.day], ['venue:' + VENUE, false, '2026-01-09'])
+    assert.doesNotMatch(JSON.stringify(page), new RegExp(entry(4, 'Echo')), "another member's selection never leaves the server")
+
+    // Member B was at show 4 only; someone who was never here gets no stamp and costs no extra read.
+    signInAs(B)
+    const theirs = await read()
+    assert.deepEqual([theirs.seenHere.map(({ name }) => name), theirs.stamp.day], [['Echo'], '2026-04-09'])
+    signInAs('20000000-0000-4000-8000-00000000000c')
+    calls = []
+    const stranger = await read()
+    assert.deepEqual([stranger.seenHere, stranger.stamp], [[], null])
+    assert.ok(!calls.some((call) => call.table === 'show_lineup'))
+
+    // Going to a later show is an outline, not a stamp, and nobody is seen yet.
+    rsvp(addShow(7, '2026-09-10T01:00:00Z', { venue_id: VENUE }), '20000000-0000-4000-8000-00000000000c', 'going')
+    const planned = await read()
+    assert.deepEqual([planned.seenHere, planned.stamp.planned, planned.stamp.day], [[], true, '2026-09-09'])
+
+    // The page works without the extras: a failed lineup read is told apart from "nobody".
+    signInAs(A)
+    failedTable = 'show_lineup'
+    const without = await read()
+    assert.deepEqual([without.seenHere, without.shows.length, without.stamp.planned], [null, 3, false])
   })
 })
 
