@@ -25,6 +25,7 @@ A feature release. It adds sixteen database migrations (MIG-091 to MIG-106); no 
 - **Motion** — Shared timing and easing with one reduced-motion rule.
 
 ### Changed
+- **Home** — Your next show leads the page: how soon it is, its poster, date, time, venue and lineup, who else is going, your ticket, and the one thing to do next, on a colour taken from the poster. Your other plans stand beside it, up to four, then a line of months that opens Shows at that month. Without plans, Home shows the community's next three shows with your answer under each. Your four figures, up to two goals and your latest badges are one section with one This year or All time switch. New music says which of your shows an artist is playing. The greeting is only for new members, the shortcut buttons are gone, and the post-show review and the profile checklist are quiet lines.
 - **Profile** — On phones, Profile opens on your name, your lifetime figures and a list of your sections (Passport, Badges, Goals, Bucket list, Recap, Merch), each with a picture and one current fact, above My Shows. Every section has a way back that returns to the same place in the list. Wider screens keep the tabs, with Bucket list among them. Settings is no longer a tab: it opens from the account menu, or the gear beside your name.
 - **Settings** — On phones, every Settings and Administration page has the same title bar as the Profile sections: its name with the way back beside it, to Settings or Administration. It replaces the large Settings heading, the "All settings" link and the second heading, and holds the page's own actions, such as Add show. On a computer, Privacy no longer scrolls sideways.
 - **Installed app** — The installed app no longer shows the website's footer. A browser tab keeps it.
@@ -43,6 +44,8 @@ A feature release. It adds sixteen database migrations (MIG-091 to MIG-106); no 
 - **Account consolidation and member removal** — Both carry or count the new member data (goals, bucket list, Explore progress).
 
 ### Fixed
+- **Shows under way on Home** — A show left Home the moment it started. It now stays first until Concert Day or Festival Mode closes for it, after midnight and on every festival day included, and then the next show takes its place.
+- **Artwork on Home** — A show without a poster has its generated artwork on Home, as on every other page.
 - **Going back** — A list keeps its place reliably: the position was sometimes saved after the next page had already scrolled to its top.
 - **Past shows** — Marking shows no longer skips later pages, and more than 100 can be marked at once.
 - **Recap story** — Every year plays in the colors of its artwork, and All time in those of your theme; text stays readable on them. The last slide scrolls instead of clipping on phones. A year's badges are counted as on the Recap page and in the Badges drawer: only the highest level of each track.
