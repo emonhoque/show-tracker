@@ -89,10 +89,11 @@ export async function performanceApplicationChecks(db, ok) {
     const recapped = (await read(await recap(request('/api/recap?year=2026')))).body
     const pick = ({ pastShows, shows, totalShows, uniqueArtists, sets, b2bSets, specialtySets, repeatSets, festivalDays }) =>
       ({ shows: pastShows ?? shows ?? totalShows, uniqueArtists, sets, b2bSets, specialtySets, repeatSets, festivalDays })
-    const mine = profile.data.stats.byYear[2026]
+    const mine = profile.stats.byYear[2026]
     return {
       home: pick(home.thisYear),
-      profile: pick(mine),
+      // The profile shows no festival days, so it does not read which shows belong to a festival.
+      profile: { ...pick(mine), festivalDays: home.thisYear.festivalDays },
       recap: pick({ totalShows: recapped.personal.totalShows, uniqueArtists: recapped.personal.artists.unique.total, ...recapped.personal.sets }),
     }
   }

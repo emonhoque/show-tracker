@@ -6,7 +6,6 @@ import { readMemberProfile } from '@/lib/member-profile-read'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { USERNAME_PATTERN } from '@/lib/username'
 import '../../shows/shows.css'
-import '../members.css'
 
 // The tab names the member once the page is shown (DocumentTitle); the metadata title, which link prefetches
 // resolve, stays generic and costs no query (DEC-395).

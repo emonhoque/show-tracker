@@ -91,7 +91,7 @@ export async function attendanceApplicationChecks(db, ok) {
     signIn(ALEX)
     const count = (name) => community.artists.ranking.find((a) => a.name === name)?.count ?? 0
     return {
-      unique: [home.thisYear.uniqueArtists, own.data.stats.byYear[2026].uniqueArtists, review.personal.artists.unique.total, seenByBea.data.stats.byYear[2026].uniqueArtists],
+      unique: [home.thisYear.uniqueArtists, own.stats.byYear[2026].uniqueArtists, review.personal.artists.unique.total, seenByBea.stats.byYear[2026].uniqueArtists],
       community: [count('Aurora Vale'), count('Kit Marlow'), count('The Larks')],
       perArtist: costs.cost_per_artist,
       shows: [home.thisYear.pastShows, review.personal.totalShows, community.attendances],
@@ -363,7 +363,7 @@ export async function attendanceApplicationChecks(db, ok) {
     signIn(ALEX)
     const asOther = await readMemberProfile(globalThis.permissionSession.supabase, CARA)
     // 200 customized shows with one artist, 200 default shows with three.
-    assert.deepEqual([long.allTime.pastShows, long.allTime.uniqueArtists, profile.data.stats.allTime.uniqueArtists, asOther.data.stats.allTime.uniqueArtists], [400, 800, 800, 800])
+    assert.deepEqual([long.allTime.pastShows, long.allTime.uniqueArtists, profile.stats.allTime.uniqueArtists, asOther.stats.allTime.uniqueArtists], [400, 800, 800, 800])
     ok('400 past shows with 200 selections, read in pages of 50: 800 artists for the member and for others', true)
     // V2.2: the Past list's months, read with its first page: the whole list, whatever the page size, and the caller's own answers only.
     const monthsFor = async (path) => (await read(await pastRoute(request(path)))).body

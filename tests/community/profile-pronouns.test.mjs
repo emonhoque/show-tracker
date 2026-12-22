@@ -8,7 +8,6 @@ import { root, json, mount, page, memberProfile, type } from '../helpers/ui/rout
 
 const { PRONOUNS_MAX, pronounsProblem, pronounsSchema } = await import(new URL('lib/member-profile.ts', root).href)
 const { PronounsField } = await import(new URL('components/PronounsField.tsx', root).href)
-const { MemberProfileView } = await import(new URL('components/MemberProfileView.tsx', root).href)
 
 const parse = (value) => pronounsSchema.safeParse(value)
 const value = (value) => { const result = parse(value); assert.ok(result.success, `${JSON.stringify(value)} was refused`); return result.data }
@@ -191,14 +190,16 @@ const baseProfile = (over = {}) => ({
 })
 const viewData = (profile) => ({
   profile,
-  stats: { years: [], allTime: { shows: 0, uniqueArtists: 0, uniqueVenues: 0 }, byYear: {} },
-  upcoming: [], history: [], badges: [], together: null, unavailable: [],
+  viewer: null, totals: { shows: 0, artists: 0, venues: 0, firstAttended: null }, plans: [], shared: null,
+  badges: { featured: [], more: [] }, wall: { years: [], first: null }, unavailable: [],
 })
 
 async function metaOf(t, profile, isOwner = false) {
+  // Loaded here, not above: the page brings the dialog with it, which must first load inside a mounted document (as it does for Edit profile).
+  const { MemberProfileView } = await import(new URL('components/MemberProfileView.tsx', root).href)
   let meta
   await mount(t, async () => ({ default: () => createElement(MemberProfileView, { data: viewData(profile), isOwner }) }), {}, async (view) => {
-    meta = view.container.querySelector('.detail-meta')
+    meta = view.container.querySelector('.member-meta')
     meta = { text: meta.textContent, html: meta.innerHTML, pronouns: [...meta.querySelectorAll('.member-pronouns')].map((e) => e.textContent), page: view.text() }
   })
   return meta
@@ -206,19 +207,19 @@ async function metaOf(t, profile, isOwner = false) {
 
 test('Profile: pronouns appear beside the username in the identity line, as plain text, and nothing appears without them', async (t) => {
   const withPronouns = await metaOf(t, baseProfile({ pronouns: 'they/them' }))
-  assert.equal(withPronouns.text, 'Member · @rowan · they/them')
+  assert.equal(withPronouns.text, '@rowan · they/them')
   assert.deepEqual(withPronouns.pronouns, ['they/them'])
   assert.match(withPronouns.html, /<bdi class="member-pronouns">they\/them<\/bdi>/, 'isolated, so mixed or right-to-left text cannot reorder what is around it')
   assert.ok(!/badge/i.test(withPronouns.html), 'not a badge')
 
   for (const none of [null, undefined, '']) {
     const empty = await metaOf(t, baseProfile({ pronouns: none }))
-    assert.equal(empty.text, 'Member · @rowan', JSON.stringify(none))
+    assert.equal(empty.text, '@rowan', JSON.stringify(none))
     assert.deepEqual(empty.pronouns, [])
     assert.doesNotMatch(empty.page, /Not specified|pronoun/i, 'no placeholder text')
   }
   const noName = await metaOf(t, baseProfile({ username: null, pronouns: 'she/her' }))
-  assert.equal(noName.text, 'Member · she/her')
+  assert.equal(noName.text, 'she/her')
 })
 
 test('Profile: a value is never interpreted, whatever it contains, and a long one stays inside the identity line', async (t) => {
@@ -230,5 +231,5 @@ test('Profile: a value is never interpreted, whatever it contains, and a long on
   const rtl = await metaOf(t, baseProfile({ pronouns: 'هي/ها' }))
   assert.deepEqual(rtl.pronouns, ['هي/ها'])
   const owner = await metaOf(t, baseProfile({ pronouns: 'he/him' }), true)
-  assert.equal(owner.text, 'Member · @rowan · he/him')
+  assert.equal(owner.text, '@rowan · he/him')
 })

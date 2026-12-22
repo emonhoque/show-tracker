@@ -11,7 +11,7 @@
   font-size: 0.875rem;
 }
 
-/* ---- Entity masthead (artist, venue, group, member; phone-first, compact below 760px) ----
+/* ---- Entity masthead (artist, venue, group; phone-first, compact below 760px) ----
    The artwork tints it softly through the same --show variables the show page and Concert Day use (EntityHeader reads them
    from the artwork; the theme's own accent is the fallback). Surfaces stay the application's flat card; the figures run
    along the foot as a tinted band. */
@@ -346,163 +346,6 @@
   min-width: 0;
 }
 
-/* ---- Member split layout, badge shelf and divided show rows ---- */
-
-.detail-split {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 28px;
-}
-
-.detail-rail {
-  min-width: 0;
-}
-
-@media (min-width: 1024px) {
-  .detail-split {
-    grid-template-columns: minmax(0, 1fr) 22rem;
-    align-items: start;
-    column-gap: 40px;
-  }
-
-  .detail-rail {
-    order: 2;
-  }
-}
-
-.detail-shelf {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
-  gap: 14px 8px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.detail-shelf li {
-  display: grid;
-  justify-items: center;
-  align-content: start;
-  gap: 6px;
-  text-align: center;
-  min-width: 0;
-}
-
-.detail-shelf .detail-badge-name {
-  font-size: 0.75rem;
-  font-weight: 700;
-  line-height: 1.25;
-  overflow-wrap: anywhere;
-}
-
-@media (max-width: 759.98px) {
-  .detail-shelf {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-}
-
-.detail-badge-list {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
-  gap: 12px 20px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.detail-badge-list li {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 10px;
-  align-items: center;
-}
-
-.detail-badge-name {
-  font-size: 0.9375rem;
-  font-weight: 750;
-  overflow-wrap: anywhere;
-}
-
-.detail-badge-desc {
-  color: var(--muted-foreground);
-  font-size: 0.8125rem;
-  overflow-wrap: anywhere;
-}
-
-.detail-rows {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  border-top: 1px solid var(--border);
-}
-
-.detail-rows li {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 2px 12px;
-  align-items: center;
-  padding: 10px 0;
-  border-bottom: 1px solid var(--border);
-}
-
-.detail-rows time {
-  grid-column: 1 / -1;
-  color: var(--muted-foreground);
-  font-size: 0.8125rem;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-@media (min-width: 640px) {
-  .detail-rows li {
-    grid-template-columns: 7rem minmax(0, 1fr) auto;
-  }
-
-  .detail-rows time {
-    grid-column: auto;
-  }
-}
-
-/* Rows with a small poster (community profile shows, FC-048 QA-004): the thumbnail spans the date and title
-   lines, so a row keeps its compact height. */
-.detail-rows-thumbs li {
-  grid-template-columns: 32px minmax(0, 1fr) auto;
-  column-gap: 12px;
-}
-
-.detail-rows-thumbs .detail-row-thumb {
-  grid-column: 1;
-  grid-row: 1 / span 2;
-  align-self: center;
-}
-
-.detail-rows-thumbs time {
-  grid-column: 2;
-}
-
-.detail-rows-thumbs li > .min-w-0 {
-  grid-column: 2;
-}
-
-.detail-rows-thumbs li > [data-slot="badge"] {
-  grid-column: 3;
-  grid-row: 1 / span 2;
-}
-
-@media (min-width: 640px) {
-  .detail-rows-thumbs li {
-    grid-template-columns: 32px 7rem minmax(0, 1fr) auto;
-  }
-
-  .detail-rows-thumbs .detail-row-thumb,
-  .detail-rows-thumbs time,
-  .detail-rows-thumbs li > .min-w-0,
-  .detail-rows-thumbs li > [data-slot="badge"] {
-    grid-row: auto;
-    grid-column: auto;
-  }
-}
-
 /* ---- My Shows ledger list ---- */
 
 .detail-ledger {
@@ -565,11 +408,6 @@
 .detail-header[data-variant='venue'] .detail-description { max-width: none; font-size: 0.9375rem; font-weight: 650; white-space: normal; }
 .detail-header[data-variant='venue'] .detail-description:not([data-open]) { display: block; -webkit-line-clamp: unset; overflow: visible; }
 
-/* Member: a ringed portrait, and the bio set as a pull quote. */
-.detail-header[data-variant='member'] { --detail-art: 104px; }
-.detail-header[data-variant='member'] > [data-slot='avatar'] { box-shadow: 0 0 0 4px color-mix(in srgb, var(--show-fill) 30%, transparent), 0 14px 28px -14px rgb(0 0 0 / 0.5); }
-.detail-header[data-variant='member'] .detail-description { padding-inline-start: 12px; border-inline-start: 3px solid color-mix(in srgb, var(--show-fill) 55%, var(--border)); font-size: 0.9375rem; }
-
 /* Tour: the poster is the page; the title may take three lines beside it. */
 .detail-header[data-variant='tour'] { --detail-art: 120px; }
 .detail-header[data-variant='tour'] .detail-art { box-shadow: 0 14px 30px -12px rgb(0 0 0 / 0.6); }
@@ -581,7 +419,6 @@
 
 @media (min-width: 760px) {
   .detail-header { --detail-art: 176px; }
-  .detail-header[data-variant='member'] { --detail-art: 168px; }
   .detail-header[data-variant='tour'] { --detail-art: 200px; }
   .detail-header[data-variant='mine'] { --detail-art: 120px; }
   .detail-title { font-size: clamp(2rem, 4.4vw, 3.25rem); }
@@ -613,19 +450,6 @@
   .detail-header[data-variant='artist'] .detail-monogram { font-size: 4.5rem; }
 }
 
-/* Member: the plain portrait, the bio as written, and what you have done together comes first and large. */
-.detail-header[data-variant='member'] .detail-description { padding: 0; border: 0; font-size: 1rem; }
-.detail-header[data-variant='member'] .detail-figures > .figure-group:last-child { order: -1; padding-bottom: 14px; margin-bottom: 4px; border-bottom: 1px solid var(--border); }
-.detail-header[data-variant='member'] .detail-figures > .figure-group:last-child .figure-group-list > div { flex-direction: row; align-items: baseline; gap: 12px; max-width: none; }
-.detail-header[data-variant='member'] .detail-figures > .figure-group:last-child dd { font-size: 3rem; line-height: 1; }
-.detail-header[data-variant='member'] .detail-figures > .figure-group:last-child dt { font-size: 1rem; color: var(--foreground); font-weight: 700; }
-@media (min-width: 760px) {
-  .detail-header[data-variant='member'] .detail-figures > .figure-group:last-child { padding-inline-start: 0; border-inline-start: 0; }
-  .detail-header[data-variant='member'] .detail-figures { flex-wrap: wrap; }
-  .detail-header[data-variant='member'] .detail-figures > .figure-group:last-child { flex: 1 0 100%; }
-}
-.detail-header[data-variant='member'] .detail-figures > .figure-group:last-child .figure-group-list > div { flex-direction: row-reverse; justify-content: flex-end; }
-
 /* ---- V2.1.6 consistency: figure titles are one neutral, legible colour on every header (not the page's accent) ---- */
 .detail-figures .figure-group-title { color: var(--detail-quiet); font-weight: 750; }
 .detail-figures .figure-group-list dt { font-size: 0.8125rem; color: var(--detail-quiet); }
@@ -647,13 +471,6 @@
   .detail-figures .figure-group-list > [data-text] dd { font-size: 0.9375rem; line-height: 1.4; }
 }
 
-/* Member page, phones: the big "Attended" figures stack number over label so four of them fit in one row instead of overflowing. */
-@media (max-width: 759.98px) {
-  .detail-header[data-variant='member'] .detail-figures > .figure-group:last-child .figure-group-list > div { flex-direction: column; align-items: flex-start; gap: 2px; }
-  .detail-header[data-variant='member'] .detail-figures > .figure-group:last-child dd { font-size: 2rem; }
-  .detail-header[data-variant='member'] .detail-figures > .figure-group:last-child dt { font-size: 0.8125rem; font-weight: 600; }
-}
-
 /* Counts sit together in one compact row on phones (up to four fit; more wrap); dates and text values keep their own lines. */
 @media (max-width: 759.98px) {
   .detail-figures .figure-group-list { display: flex; flex-wrap: wrap; gap: 14px 12px; }
@@ -662,11 +479,6 @@
   .detail-figures .figure-group-list > [data-text] { flex: 0 0 100%; }
   .detail-figures .figure-group-list:has(> div:nth-child(5)) > div:not([data-text]) { flex: 1 1 4.5rem; }
 }
-
-/* Member page: the owner's small edit control sits in the header's top corner, out of the content flow, and the name keeps clear of it. */
-.detail-header[data-variant='member']:has(> .detail-actions) { position: relative; }
-.detail-header[data-variant='member'] > .detail-actions { grid-area: 1 / 1 / -1 / -1; position: absolute; top: 0; inset-inline-end: 0; z-index: 1; }
-.detail-header[data-variant='member']:has(> .detail-actions) .detail-identity { padding-inline-end: 44px; }
 
 /* Edit Artist: the one Streaming profiles section (WS-G, FT-0349). */
 .streaming-profiles { border: 0; margin: 0; padding: 0; min-width: 0; }

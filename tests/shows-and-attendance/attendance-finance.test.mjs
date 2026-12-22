@@ -60,7 +60,8 @@ function filtered(table, params) {
   for (const [key, value] of params) {
     if (CONTROL.has(key)) continue
     if (key.startsWith('show_ticket_private.')) continue
-    if (key.startsWith('rsvps.')) embedded.push([key.slice(6), value])
+    const [, alias, column] = /^(rsvps|ours)\.(\w+)$/.exec(key) ?? []
+    if (alias) embedded.push([alias, column, value])
     else own.push([key, value])
   }
   let rows = store[table].filter((row) => own.every(([key, value]) => cond(row[key], value)))
@@ -72,8 +73,12 @@ function filtered(table, params) {
       byShow.set(show_id, entries)
     }
     rows = rows.map((row) => ({ ...row, rsvps: byShow.get(row.id) ?? [] }))
+    // An inner embed holds only the rows its own filters match, and a show without one is left out; `ours:rsvps!inner` is a second one.
     if (select.includes('rsvps!inner')) {
-      rows = rows.filter((row) => row.rsvps.some((r) => embedded.every(([key, value]) => cond(r[key], value))))
+      const aliases = select.includes('ours:rsvps!inner') ? ['rsvps', 'ours'] : ['rsvps']
+      rows = rows.map((row) => ({ ...row, ...Object.fromEntries(aliases.map((alias) => [alias, row.rsvps.filter((r) =>
+        embedded.every(([of, key, value]) => of !== alias || cond(r[key], value)))])) }))
+        .filter((row) => aliases.every((alias) => row[alias].length > 0))
     }
   }
   const order = params.get('order')
@@ -1115,7 +1120,7 @@ test('B-79: one shared artist total across Home, profiles, Recap, story, summary
     const artistPage = await artistPageResponse.json()
     assert.equal(profile.status, 'ok')
     assert.deepEqual(profile.data.unavailable, [])
-    assert.deepEqual([h.thisYear.uniqueArtists, profile.data.stats.byYear[2026].uniqueArtists, data.personal.artists.unique.total, story.uniqueArtists, Number(artwork.totals[1].value)], [10, 10, 10, 10, 10])
+    assert.deepEqual([h.thisYear.uniqueArtists, profile.stats.byYear[2026].uniqueArtists, data.personal.artists.unique.total, story.uniqueArtists, Number(artwork.totals[1].value)], [10, 10, 10, 10, 10])
     assert.equal(data.personal.artists.ranking.length, 10)
     assert.equal(data.personal.totalShows, 5, 'missing lineup still counts as show attendance')
     assert.equal(data.personal.artistDiversity, 2)
@@ -1241,7 +1246,7 @@ test('paged reads exceed response caps for years of attendance and 200-artist li
     assert.ok(data.community.leaderboard.every((entry) => entry.displayName !== 'Member'), 'every community name loads beyond ordinary response caps')
     const profile = await readMemberProfile(client, A, new Date(NOW))
     assert.deepEqual(profile.data.unavailable, [])
-    assert.equal(profile.data.stats.allTime.uniqueArtists, 200)
+    assert.equal(profile.stats.allTime.uniqueArtists, 200)
     await evaluate()
     assert.ok(store.user_badges.some((row) => row.badge_key === 'shows_100'))
     assert.ok(store.user_badges.some((row) => row.badge_key === 'secret_scale'))
@@ -1301,7 +1306,7 @@ test('audit corrections: profiles and Recap count the same canonical and histori
   Object.assign(store.shows.find(s=>s.id===sid(6)),{venue_id:null,venue:' Historical Hall ',city:' City '})
   await withNow(NOW,async()=>{
     const p=await readMemberProfile(client,A,new Date(NOW)); const r=await recap(2026)
-    assert.deepEqual([p.data.stats.byYear[2026].uniqueVenues,r.personal.venues.unique.total],[4,4])
+    assert.deepEqual([p.stats.byYear[2026].uniqueVenues,r.personal.venues.unique.total],[4,4])
     const base={date_time:'2026-01-10T01:00:00Z',lineup:[]}
     const rows=[{...base,id:'a',venue_id:venueId(1),venue:'Same'}, {...base,id:'b',venue_id:venueId(2),venue:'Same'},
       {...base,id:'c',venue_id:null,venue:'Same',city:'C'}, {...base,id:'d',venue_id:null,venue:'Same',city:'D'},
@@ -1518,16 +1523,19 @@ test('FT-0034: the shows-together count is past Going on both sides, never on th
   await withNow(NOW, async () => {
     const other = await readMemberProfile(client, B, new Date(NOW), A)
     assert.equal(other.status, 'ok')
-    assert.equal(other.data.together, 1)
-    assert.deepEqual(other.data.stats.allTime.shows, 4, 'the member\'s own attended figures are unchanged')
-    assert.equal((await readMemberProfile(client, A, new Date(NOW), A)).data.together, null, 'own profile')
-    assert.equal((await readMemberProfile(client, B, new Date(NOW))).data.together, null, 'no viewer given')
+    assert.equal(other.data.shared.count, 1)
+    assert.equal(other.data.shared.recent.length, 1)
+    assert.deepEqual(other.data.plans.map((plan) => [plan.id, plan.status, plan.mine]), [[future, 'going', 'going']], 'a plan both have answered')
+    assert.deepEqual(other.stats.allTime.shows, 4, 'the member\'s own attended figures are unchanged')
+    const mine = (await readMemberProfile(client, A, new Date(NOW), A)).data
+    assert.deepEqual([mine.shared, mine.viewer], [null, null], 'own profile')
+    assert.equal((await readMemberProfile(client, B, new Date(NOW))).data.shared, null, 'no viewer given')
     const own = JSON.stringify(Object.keys(other.data).sort())
-    assert.equal(own, JSON.stringify(['badges', 'history', 'profile', 'stats', 'together', 'unavailable', 'upcoming']), 'the only new field is the count')
+    assert.equal(own, JSON.stringify(['badges', 'plans', 'profile', 'shared', 'totals', 'unavailable', 'viewer', 'wall']), 'the approved field list')
     // When the member's shows cannot be read at all, no count is offered (never a wrong zero).
     failedTable = 'rsvps'; failedMethod = 'GET'
     const failed = await readMemberProfile(client, B, new Date(NOW), A)
-    assert.deepEqual([failed.data.unavailable, failed.data.together], [['shows'], null])
+    assert.deepEqual([failed.data.unavailable, failed.data.shared], [['shows'], null])
   })
 })
 

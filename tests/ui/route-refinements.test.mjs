@@ -6,7 +6,7 @@ import test from 'node:test'
 import { act, createElement } from 'react'
 import { root, profile, json, pending, mount, failure, page, alertText, selectTab, selectedTab, listShow, cards, type } from '../helpers/ui/route-harness.mjs'
 
-// ---- MAINT-13B: ShowHistory grouping/limit, action promotion, Member profile and My Shows -------------------------
+// ---- MAINT-13B: ShowHistory grouping/limit, action promotion and My Shows -------------------------
 
 // MAINT-15 part B (decision D2) replaces the six-show preview of MAINT-13B §5.4: every past show is listed.
 test('groupPastShows lists every show newest first; rendering in batches never changes the year counts', async () => {
@@ -317,70 +317,6 @@ test('splitEntityActions promotes the first non-destructive menu action only whe
   assert.deepEqual(splitEntityActions(false, [del]), { promoted: null, menuItems: [del] })
   assert.deepEqual(splitEntityActions(false, [false, null, edit]), { promoted: edit, menuItems: [] })
   assert.deepEqual(splitEntityActions(false, [edit, del], false), { promoted: null, menuItems: [edit, del] })
-})
-
-test('MemberProfileView shows visible badge count, omits 0 on unavailable read, limits history to 12 and updates period figures', async (t) => {
-  const { MemberProfileView } = await import(new URL('components/MemberProfileView.tsx', root).href)
-  const mkBadges = (n) => Array.from({ length: n }, (_, i) => ({
-    id: `b${i}`, artworkKey: 'shows_1', name: `Badge ${i + 1}`, description: `Desc ${i + 1}`,
-    years: i === 0 ? [2026] : [], secret: false, recordedAt: '2026-06-01T00:00:00Z',
-  }))
-  const mkHistory = (n) => Array.from({ length: n }, (_, i) => ({
-    id: `h${i}`, title: `Show ${i + 1}`, date_time: `2026-${String(12 - (i % 12)).padStart(2, '0')}-10T01:00:00Z`,
-    venue: 'Venue', city: 'Boston', venue_id: null, poster_url: i === 0 ? 'https://posters.example.test/show-1.jpg' : null, year: i < 10 ? 2026 : 2025,
-  }))
-  const data = {
-    profile: { id: 'u1', displayName: 'Rowan', avatarUrl: null, username: 'rowan', bio: 'Front row.' },
-    stats: {
-      years: [2026, 2025],
-      allTime: { shows: 14, uniqueArtists: 9, uniqueVenues: 4 },
-      byYear: {
-        2026: { shows: 10, uniqueArtists: 7, uniqueVenues: 3 },
-        2025: { shows: 4, uniqueArtists: 3, uniqueVenues: 2 },
-      },
-    },
-    upcoming: [],
-    history: mkHistory(14),
-    badges: mkBadges(5),
-    unavailable: [],
-  }
-  await mount(t, async () => ({ default: () => createElement(MemberProfileView, { data, isOwner: false }) }), {}, async (view) => {
-    assert.match(view.text(), /5 earned/)
-    assert.ok([...view.container.querySelectorAll('button')].some((b) => b.textContent.trim() === 'View all badges (5)'))
-    assert.equal(view.container.querySelectorAll('.detail-rows > li').length, 12, 'preview shows 12 history rows')
-    // FC-048 (QA-004): every row carries a small decorative poster thumbnail; no poster falls back to the show icon.
-    const thumbs = [...view.container.querySelectorAll('.detail-rows-thumbs > li > [data-slot="identity-thumb"][data-kind="show"]')]
-    assert.equal(thumbs.length, 12)
-    assert.ok(thumbs.every((thumb) => thumb.getAttribute('aria-hidden') === 'true'))
-    assert.equal(thumbs[0].querySelector('img')?.getAttribute('src'), 'https://posters.example.test/show-1.jpg')
-    assert.equal(thumbs[1].querySelector('img'), null, 'fallback icon without a poster')
-    await view.click('Show all 14')
-    assert.equal(view.container.querySelectorAll('.detail-rows > li').length, 14)
-    await view.click('2025')
-    assert.match(view.text(), /Attended in 2025/)
-    assert.match(view.text(), /History · 2025/)
-  })
-  // FT-0034: how many shows were attended together, a figure with the member's own figures in the masthead's band, for
-  // another member only, and only with a count.
-  const together = async (count, isOwner = false) => {
-    let text = ''
-    await mount(t, async () => ({ default: () => createElement(MemberProfileView, { data: { ...data, together: count }, isOwner }) }), {}, async (view) => {
-      const group = [...view.container.querySelectorAll('.detail-figures .figure-group')].find((node) => node.querySelector('h2')?.textContent === 'With you')
-      text = group ? `${group.querySelector('dd').textContent} ${group.querySelector('dt').textContent}` : ''
-      assert.ok(!view.container.querySelector('.detail-meta')?.textContent.includes('together'), 'no longer part of the identity line')
-    })
-    return text
-  }
-  assert.equal(await together(1), '1 Show together')
-  assert.equal(await together(12), '12 Shows together')
-  assert.equal(await together(0), '0 Shows together')
-  assert.equal(await together(null), '', 'no count, no figure')
-  assert.equal(await together(3, true), '', 'never on the member\'s own profile')
-  const failedBadges = { ...data, badges: [], unavailable: ['badges'] }
-  await mount(t, async () => ({ default: () => createElement(MemberProfileView, { data: failedBadges, isOwner: false }) }), {}, async (view) => {
-    assert.doesNotMatch(view.text(), /0 earned/, 'never show 0 for an unavailable badge read')
-    assert.match(view.text(), /Badges could not be loaded right now\./)
-  })
 })
 
 test('My Shows links to community profile, labels private spending, and shows month-only Past headings', async (t) => {

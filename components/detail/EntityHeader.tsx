@@ -130,7 +130,7 @@ export function EntityHeader({
   /** 2 where the page already has its own h1 (the Profile pages: the shell's visually hidden title). */
   headingLevel?: 1 | 2
   /** Which page this is (V2.1.6): each keeps the shared masthead but is composed for what it is about. */
-  variant?: 'artist' | 'venue' | 'member' | 'tour' | 'mine'
+  variant?: 'artist' | 'venue' | 'tour' | 'mine'
 }) {
   const accent = useCompanionAccent(accentSrc, accentSeed ?? null, brand)
   const Heading = headingLevel === 2 ? 'h2' : 'h1'
