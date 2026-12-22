@@ -126,7 +126,9 @@ export default async function RootLayout({
 }>) {
   // The proxy keeps this cookie consistent with the session (lib/supabase/proxy.ts), so the document is
   // rendered with the signed-in member's appearance: no script, no hidden body, no theme change after paint.
-  const [cookieStore, { member, introduction, companion, readAt, isAdmin }] = await Promise.all([cookies(), getAccountShell()])
+  const [cookieStore, { member, introduction, companion, readAt, isAdmin, exploreEnabled }] = await Promise.all([cookies(), getAccountShell()])
+  // Explore is offered only when an administrator turned it on and a guide exists for this member; off, the guide catalog is not even consulted.
+  const exploreOffered = Boolean(member) && exploreEnabled && exploreAvailable(isAdmin === true)
   const account = parseAppearanceCookie(cookieStore.get(appearanceCookieName)?.value)
   const { theme_id, appearance_mode } = account?.preferences ?? defaultThemePreferences
   // The shell read the account's saved appearance itself; when the cookie agrees, the browser need not confirm it again.
@@ -144,11 +146,11 @@ export default async function RootLayout({
         {/* FT-0273: the installed app's launch animation; hidden unless the first document of a home-screen launch (lib/launch-splash). */}
         <LaunchSplash holdPossible={Boolean(member) && launchTarget(companion, new Date(readAt)) !== null} />
         <ThemeProvider initialPreferences={account?.preferences ?? null} accountConfirmed={accountConfirmed}>
-          <ExploreAvailabilityProvider available={Boolean(member) && exploreAvailable(isAdmin === true)}>
+          <ExploreAvailabilityProvider available={exploreOffered}>
           <AdminStatusProvider isAdmin={isAdmin}>
           {/* FT-0227: the unread count for the account menu. Off for a signed-out visitor and in Demo Mode (no notifications there). */}
           <NotificationsProvider enabled={Boolean(member) && !demo}>
-          <AppNavigation member={member} companion={companion} renderedAt={readAt} copyrightYear={new Date().getFullYear()} exploreAvailable={Boolean(member) && exploreAvailable(isAdmin === true)}>
+          <AppNavigation member={member} companion={companion} renderedAt={readAt} copyrightYear={new Date().getFullYear()} exploreAvailable={exploreOffered}>
             <ToastProvider>
               <IntroductionStatusProvider status={introduction}>
                 {children}

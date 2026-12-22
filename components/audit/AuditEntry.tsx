@@ -18,7 +18,7 @@ import './audit.css'
 const RECORD_NOUN = {
   show: 'show', lineup: 'show', timetable: 'show', group: 'group', artist: 'artist', venue: 'venue', secret_badge: 'secret badge', badge_backfill: 'backfill', show_import: 'import',
   release: 'release', release_matching: 'setting', invitation: 'invitation',
-  member_history: 'historical identity', account_consolidation: 'consolidation', discord_configuration: 'Discord setting',
+  member_history: 'historical identity', account_consolidation: 'consolidation', discord_configuration: 'Discord setting', feature_setting: 'feature setting',
 } as const
 
 export interface AuditRecordRef { id: string; label: string }

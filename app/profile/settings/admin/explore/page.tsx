@@ -12,5 +12,6 @@ export default async function Page() {
   const { supabase } = await getAuthenticatedUser()
   // Aggregate counts only, from a function that never returns a member (MIG-097).
   const { data } = await supabase.rpc('admin_explore_counts')
-  return <ExploreAdmin catalog={loadExploreCatalog()} counts={(data as ExploreCounts | null) ?? null} />
+  const setting = await supabase.rpc('feature_enabled', { p_feature: 'explore' })
+  return <ExploreAdmin catalog={loadExploreCatalog()} counts={(data as ExploreCounts | null) ?? null} enabled={setting.error ? null : setting.data === true} />
 }

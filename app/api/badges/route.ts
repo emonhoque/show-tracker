@@ -5,6 +5,7 @@ import { evaluateAllForOwnAchievements, getOwnAchievements } from '@/lib/badges'
 import { reconcileHistoricalAchievements } from '@/lib/achievements/reconcile'
 import { collectionTotals, conceptViews, recentAwards } from '@/lib/achievements/present'
 import { exploreAvailable } from '@/lib/explore/load'
+import { readExploreEnabled } from '@/lib/explore/enabled.server'
 import { claimNotifications } from '@/lib/achievements/notify'
 import { resolveEvidence } from '@/lib/achievements/evidence'
 
@@ -40,8 +41,8 @@ export async function GET(request: NextRequest) {
       resolveEvidence(supabase, awards, details.current),
     ])
 
-    // Show Tracker Expert is listed only while a published guide makes it possible to earn (an earned one is always listed).
-    const noGuidePublished = !exploreAvailable(false)
+    // Show Tracker Expert is listed only while Explore is on and a published guide makes it possible to earn (an earned one is always listed).
+    const noGuidePublished = !exploreAvailable(false) || !(await readExploreEnabled(supabase))
     const response = NextResponse.json({
       totals: collectionTotals(awards, noGuidePublished),
       recent: recentAwards(awards, 8),

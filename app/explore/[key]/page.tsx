@@ -9,6 +9,7 @@ import { PageTitleBar } from '@/components/ui/page-title-bar'
 import { exploreGuidesFor } from '@/lib/explore/load'
 import { neighbours } from '@/lib/explore/progress'
 import { memberIsAdmin } from '@/lib/explore/read.server'
+import { readExploreEnabledOnce } from '@/lib/auth/account'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import '../../shows/shows.css'
 import '@/components/explore/explore.css'
@@ -20,6 +21,7 @@ export const metadata: Metadata = { title: 'Explore' }
 export default async function GuidePage({ params }: { params: Promise<{ key: string }> }) {
   const { user } = await getAuthenticatedUser()
   if (!user) redirect('/auth/login')
+  if (!(await readExploreEnabledOnce(user.id))) notFound()
   const { key } = await params
   const { catalog, guides } = exploreGuidesFor(await memberIsAdmin(user.id))
   const guide = guides.find((candidate) => candidate.key === key)

@@ -21,11 +21,13 @@ export const AUDIT_RECORDS = [
   ['account_consolidation', 'Account consolidations'],
   // FT-0317: the one Discord server and where each kind of announcement goes. Ids, a boundary date and a time zone only.
   ['discord_configuration', 'Discord configuration'],
+  // MIG-101: an administrator turning an optional feature (Explore Show Tracker) on or off.
+  ['feature_setting', 'Feature availability'],
 ] as const
 export const AUDIT_ACTIONS = [['created', 'Created'], ['updated', 'Changed'], ['deleted', 'Deleted'], ['import', 'Imports']] as const
 
 export type AuditEntityType = 'show' | 'lineup' | 'group' | 'artist' | 'venue' | 'secret_badge' | 'badge_backfill' | 'show_import'
-  | 'release' | 'release_matching' | 'invitation' | 'member_history' | 'account_consolidation' | 'discord_configuration' | 'timetable'
+  | 'release' | 'release_matching' | 'invitation' | 'member_history' | 'account_consolidation' | 'discord_configuration' | 'timetable' | 'feature_setting'
 export type AuditOperation = 'created' | 'updated' | 'deleted'
 
 export interface AuditLineupEntry {
@@ -69,7 +71,7 @@ export const AUDIT_EXCLUDE_MAX = 20
 
 export const auditQuerySchema = z.object({
   search: z.string().trim().max(100).optional(),
-  record: z.enum(['show', 'group', 'artist', 'venue', 'secret_badge', 'badge_backfill', 'show_import', 'release', 'release_matching', 'invitation', 'member_history', 'account_consolidation', 'discord_configuration']).optional(),
+  record: z.enum(['show', 'group', 'artist', 'venue', 'secret_badge', 'badge_backfill', 'show_import', 'release', 'release_matching', 'invitation', 'member_history', 'account_consolidation', 'discord_configuration', 'feature_setting']).optional(),
   action: z.enum(['created', 'updated', 'deleted', 'import']).optional(),
   actor: z.string().uuid().optional(),
   // FT-0242: people whose changes are left out (comma-separated account ids in the address; up to 20). Events with no person
@@ -135,6 +137,7 @@ const FIELD_LABELS: Record<Exclude<AuditEntityType, 'lineup' | 'timetable'>, Rec
   // MAINT-21 (MIG-051): manual changes only; automatic links are summarized in the matching runs, not logged one by one.
   release: { apple_music_url: 'Apple Music link', apple_music_search: 'Automatic Apple Music search' },
   release_matching: { enabled: 'Automatic matching' },
+  feature_setting: { enabled: 'Available to members' },
   invitation: { token_issued_at: 'Signup link issued', expires_at: 'Link expires' },
   member_history: { association: 'Historical records' },
   account_consolidation: { basis: 'Common ownership verified by' },
@@ -145,7 +148,7 @@ const NOUN: Record<AuditEntityType, string> = {
   show: 'show', lineup: 'lineup', group: 'group', artist: 'artist', venue: 'venue', secret_badge: 'secret badge',
   badge_backfill: 'badge backfill', show_import: 'bulk import', release: 'release', release_matching: 'Apple Music matching',
   invitation: 'invitation', member_history: 'historical identity',
-  account_consolidation: 'account consolidation', discord_configuration: 'Discord setting', timetable: 'times',
+  account_consolidation: 'account consolidation', discord_configuration: 'Discord setting', timetable: 'times', feature_setting: 'feature setting',
 }
 const VERB: Record<AuditOperation, string> = { created: 'Created', updated: 'Updated', deleted: 'Deleted' }
 const IMAGE_FIELDS = new Set(['poster_url', 'artwork_url', 'image_url'])
@@ -323,6 +326,10 @@ export function auditHeadline(event: AuditEvent): AuditHeadline {
   }
   if (change.entity_type === 'discord_configuration') {
     return { title: `${change.operation === 'created' ? 'Set' : 'Changed'} the ${change.entity_label}`, detail: fieldSummary(change), kind: change.operation }
+  }
+  if (change.entity_type === 'feature_setting') {
+    const on = (change.changes.enabled as { to?: boolean } | undefined)?.to === true
+    return { title: `Turned ${on ? 'on' : 'off'} ${change.entity_label}`, detail: '', kind: 'updated' }
   }
   if (change.entity_type === 'release_matching') {
     const on = (change.changes.enabled as { to?: boolean } | undefined)?.to === true

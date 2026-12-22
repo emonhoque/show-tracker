@@ -110,10 +110,10 @@ test('the Expert badge is awarded only by the server, only for a complete non-em
 
 test('Explore stays hidden without a published guide, and costs nothing on Home then', () => {
   const server = read('lib/explore/read.server.ts')
-  assert.match(server, /if \(!exploreGuidesFor\(true\)\.guides\.length\) return null/)
+  assert.match(server, /\|\| !exploreGuidesFor\(true\)\.guides\.length\) return null/)
   const page = read('app/explore/page.tsx')
   assert.match(page, /if \(!state\) notFound\(\)/)
-  assert.match(read('app/layout.tsx'), /exploreAvailable=\{Boolean\(member\) && exploreAvailable\(isAdmin === true\)\}/)
+  assert.match(read('app/layout.tsx'), /exploreAvailable=\{exploreOffered\}/)
   assert.match(read('components/AccountMenu.tsx'), /showExplore && \(/)
 })
 
@@ -171,4 +171,29 @@ test('Q-21: Explore reads administrator status through the shell\'s own cached r
   assert.doesNotMatch(server, /from\('app_admins'\)/, 'no second privileged read of app_admins')
   assert.equal((server.match(/createSupabaseAdminClient\(\)/g) ?? []).length, 1, 'exactly one elevated call: the Expert award')
   assert.match(read('lib/auth/account.ts'), /export const readAdminStatus = cache\(/)
+})
+
+test('MIG-101: Explore is off by default and the server enforces it; off, nothing Explore-specific is read or worked out', () => {
+  const server = read('lib/explore/read.server.ts')
+  const account = read('lib/auth/account.ts')
+  const layout = read('app/layout.tsx')
+  // One setting read per render, shared by the shell, Home and the Explore pages (cached by member), and none at all when no guide is published.
+  assert.match(account, /export const readExploreEnabledOnce = cache\(/)
+  assert.match(account, /if \(!exploreGuidesFor\(true\)\.guides\.length\) return false/)
+  assert.equal((account.match(/readExploreEnabled\w*\(/g) ?? []).length, 2, 'the shell asks the cached read once; nothing else in the shell reads it')
+  // Off: the member's progress, dismissal and administrator reads, and the guide eligibility, are never reached.
+  assert.match(server, /export async function readExplore[\s\S]*?if \(!\(await readExploreEnabledOnce\(userId\)\)\) return null\s+const \{ catalog, guides \} = exploreGuidesFor/)
+  assert.match(server, /export async function readHomeExplore[\s\S]*?if \(!\(await readExploreEnabledOnce\(userId\)\) \|\| !exploreGuidesFor\(true\)\.guides\.length\) return null\s+const \[dismissal, admin\]/)
+  assert.match(server, /export async function markGuide[\s\S]*?if \(!\(await readExploreEnabled\(db\)\)\) return \{ status: 'not_found', awarded: false \}\s+const \{ catalog, guides \} = exploreGuidesFor/)
+  // The layout decides once, from server data; the provider receives a boolean and the client never fetches or polls it.
+  assert.match(layout, /const exploreOffered = Boolean\(member\) && exploreEnabled && exploreAvailable\(isAdmin === true\)/)
+  assert.equal((layout.match(/exploreAvailable\(/g) ?? []).length, 1)
+  assert.doesNotMatch(read('components/explore/ExploreAvailability.tsx'), /fetch\(|useEffect|setInterval/)
+  // Members' direct URLs and requests are refused on the server.
+  assert.match(read('app/explore/[key]/page.tsx'), /readExploreEnabledOnce\(user\.id\)\)\) notFound\(\)/)
+  assert.match(read('app/api/explore/dismiss/route.ts'), /readExploreEnabled\(supabase\)\)\) return NextResponse\.json\(\{ error: 'Not found' \}, \{ status: 404 \}\)/)
+  assert.match(read('app/api/badges/route.ts'), /!exploreAvailable\(false\) \|\| !\(await readExploreEnabled\(supabase\)\)/)
+  // Only an administrator changes it, and the administrator page stays reachable while it is off.
+  assert.match(read('app/api/explore/availability/route.ts'), /adminSession\(\)/)
+  assert.doesNotMatch(read('app/profile/settings/admin/explore/page.tsx'), /readExploreEnabled/)
 })

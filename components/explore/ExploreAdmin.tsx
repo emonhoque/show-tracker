@@ -1,5 +1,6 @@
 import { AdminWorkspaceLayout } from '@/components/AdminWorkspace'
 import type { ExploreCatalog } from '@/lib/explore/catalog'
+import { ExploreAvailabilitySwitch } from '@/components/explore/ExploreAvailabilitySwitch'
 import { Disclosure } from '@/components/ui/disclosure'
 import '@/components/explore/explore.css'
 
@@ -9,7 +10,7 @@ export interface ExploreCounts { members: number; guides: Array<{ key: string; r
  * The administrator's view of Explore Show Tracker (WS-K): the catalog's revision and history, and for each guide how many members
  * opened its current revision. Counts only, never who: a count under five is shown as "fewer than 5", and no member is named.
  */
-export function ExploreAdmin({ catalog, counts }: { catalog: ExploreCatalog; counts: ExploreCounts | null }) {
+export function ExploreAdmin({ catalog, counts, enabled }: { catalog: ExploreCatalog; counts: ExploreCounts | null; enabled: boolean | null }) {
   const published = catalog.guides.filter((guide) => guide.status === 'published')
   const retired = catalog.guides.length - published.length
   const updated = published.filter((guide) => guide.revision > 1)
@@ -21,6 +22,7 @@ export function ExploreAdmin({ catalog, counts }: { catalog: ExploreCatalog; cou
   const title = (key: string) => catalog.guides.find((guide) => guide.key === key)?.title ?? key
   return (
     <AdminWorkspaceLayout section="explore" title="Explore Show Tracker" description="The published catalog, its history and how many members explored each guide. Counts only: no member's reading is shown.">
+      <ExploreAvailabilitySwitch enabled={enabled} />
       <dl className="explore-admin-facts">
         <div><dt>Catalog revision</dt><dd>{catalog.revision}</dd></div>
         <div><dt>Last reviewed against</dt><dd>Version {catalog.reviewedApp}</dd></div>
@@ -28,7 +30,7 @@ export function ExploreAdmin({ catalog, counts }: { catalog: ExploreCatalog; cou
         <div><dt>Guides</dt><dd>{published.length} published, {retired} retired</dd></div>
         <div><dt>Revised (members explore again)</dt><dd>{updated.length}</dd></div>
       </dl>
-      {published.length === 0 ? <p className="explore-empty">No guide is published, so Explore Show Tracker is hidden from members.</p> : (
+      {published.length === 0 ? <p className="explore-empty">No guide is published, so Explore Show Tracker is hidden from members whatever the setting.</p> : (
         <Disclosure title="Guides" as="h3" summary={`${published.length} published, with how many members opened each`} className="explore-admin-guides">
           <ul className="explore-guides">
             {published.map((guide) => (

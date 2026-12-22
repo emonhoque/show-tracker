@@ -1,8 +1,9 @@
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
-import { readAdminStatus } from '@/lib/auth/account'
+import { readAdminStatus, readExploreEnabledOnce } from '@/lib/auth/account'
 import { exploreGuidesFor } from '@/lib/explore/load'
+import { readExploreEnabled } from '@/lib/explore/enabled.server'
 import { summarize, type ExploreSummary } from '@/lib/explore/progress'
 import type { ExploreCatalog, ExploreGuide } from '@/lib/explore/catalog'
 
@@ -31,6 +32,8 @@ export interface ExploreState { catalog: ExploreCatalog; guides: ExploreGuide[];
 
 /** Everything the Explore pages show for a member; null when there is nothing to explore (the pages then answer not found). */
 export async function readExplore(db: SupabaseClient, userId: string, isAdmin: boolean): Promise<ExploreState | null> {
+  // Off: nothing is read or worked out beyond the one (shared) setting read.
+  if (!(await readExploreEnabledOnce(userId))) return null
   const { catalog, guides } = exploreGuidesFor(isAdmin)
   if (guides.length === 0) return null
   const opened = await readOpened(db, userId)
@@ -42,6 +45,8 @@ export async function readExplore(db: SupabaseClient, userId: string, isAdmin: b
  * is explored. An empty catalog never awards (the guide list would be empty and the database refuses it too). Never removes anything.
  */
 export async function markGuide(db: SupabaseClient, userId: string, isAdmin: boolean, key: string): Promise<{ status: 'marked' | 'not_found'; awarded: boolean }> {
+  // While Explore is off nothing is recorded and nothing is awarded (the database refuses both as well).
+  if (!(await readExploreEnabled(db))) return { status: 'not_found', awarded: false }
   const { catalog, guides } = exploreGuidesFor(isAdmin)
   const guide = guides.find((candidate) => candidate.key === key)
   if (!guide) return { status: 'not_found', awarded: false }
@@ -62,7 +67,7 @@ export interface HomeExplore { explored: number; total: number; nextKey: string;
  * explore. The catalog check is a static file, so with no published guide this costs no query at all.
  */
 export async function readHomeExplore(db: SupabaseClient, userId: string): Promise<HomeExplore | null> {
-  if (!exploreGuidesFor(true).guides.length) return null
+  if (!(await readExploreEnabledOnce(userId)) || !exploreGuidesFor(true).guides.length) return null
   const [dismissal, admin] = await Promise.all([
     db.from('explore_home_dismissal').select('user_id').eq('user_id', userId).maybeSingle(),
     memberIsAdmin(userId),
