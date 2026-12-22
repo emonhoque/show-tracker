@@ -115,7 +115,7 @@ test('the job runs the bucket step', async () => {
 const source = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8')
 
 test('private by design: the routes use the member\'s own session, never an elevated client; the list is independent of tracking and follows', () => {
-  for (const file of ['app/api/bucket-list/route.ts', 'app/api/bucket-list/[artistId]/route.ts', 'app/api/bucket-list/artists/route.ts', 'lib/bucket-list.server.ts']) {
+  for (const file of ['app/api/bucket-list/route.ts', 'app/api/bucket-list/[artistId]/route.ts', 'lib/bucket-list.server.ts']) {
     const text = source(file)
     assert.doesNotMatch(text, /createSupabaseAdminClient|service_role|SUPABASE_SECRET/, `${file} has no elevated client`)
     assert.doesNotMatch(text, /user_artists|is_active|discord_artist_follows|\/tracking/, `${file} does not touch tracking or follows`)
@@ -123,6 +123,15 @@ test('private by design: the routes use the member\'s own session, never an elev
   const migration = source('supabase/migrations/20261230100000_artist_bucket_list.sql')
   assert.match(migration, /alerts\s+boolean not null default false/, 'alerts are off by default')
   assert.doesNotMatch(migration.slice(0, migration.indexOf('-- 2. Alert candidates')), /is_admin/, 'no administrator exception on the table or its policies')
+})
+
+test('the list sits beside Goals: still to see first, everyday words, and removing kept in the row menu', () => {
+  const page = source('components/bucket-list/BucketList.tsx')
+  assert.ok(page.indexOf('Still to see') < page.indexOf('>Seen<'))
+  assert.match(page, /<DropdownMenuItem variant="destructive"[^>]*>.*Remove from bucket list/)
+  assert.match(source('app/music/bucket-list/page.tsx'), /redirect\('\/profile\/goals\/bucket-list'\)/, 'the earlier address still works')
+  assert.doesNotMatch(source('components/MusicToolbar.tsx'), /bucket/i)
+  assert.match(source('components/ArtistDetail.tsx'), /'Remove from bucket list' : 'Add to bucket list'/)
 })
 
 test('Streaming profiles are one entry under Edit Artist; the three separate menu entries are gone', () => {

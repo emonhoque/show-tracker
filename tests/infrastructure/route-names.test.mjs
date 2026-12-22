@@ -25,7 +25,7 @@ test('route inventory: /profile and /member exist; the old folders and /communit
     '/profile/settings/admin/audit', '/profile/settings/registration', '/profile/invitations/admin']) {
     assert.ok(profile.includes(route), route)
   }
-  assert.equal(profile.length, 29, 'every page of the former /my-profile tree moved, plus Settings → Offline (V2.1.2), Goals & Passport (V2.2) and Administration → Explore (V2.2)')
+  assert.equal(profile.length, 30, 'every page of the former /my-profile tree moved, plus Settings → Offline (V2.1.2), Goals & Passport and its Bucket list (V2.2), and Administration → Explore (V2.2)')
   // API routes keep their names.
   assert.ok(existsSync(path.join(root, 'app/api/profile')))
 })

@@ -112,7 +112,7 @@ const expected = {
   'app/shows/page.tsx': { layout: 'app/shows/layout.tsx', title: 'Shows' },
   'app/shows/[id]/page.tsx': { record: 'Show' },
   'app/shows/history/page.tsx': 'Past shows you went to',
-  'app/music/bucket-list/page.tsx': 'Bucket list',
+  'app/profile/goals/bucket-list/page.tsx': 'Bucket list',
   'app/artists/[id]/page.tsx': { record: 'Artist' },
   'app/artists/spotify/[spotifyId]/page.tsx': 'Artist',
   'app/venues/[id]/page.tsx': { record: 'Venue' },
@@ -164,7 +164,8 @@ const expected = {
   'app/auth/username/page.tsx': 'Choose a Username',
   'app/dev/ui-kit/page.tsx': 'UI Kit (development only)',
   'app/dev/ui-kit/frame/[name]/page.tsx': 'UI Kit frame (development only)',
-  // Old addresses that only ever redirect to their Settings section render nothing to name.
+  // Old addresses that only ever redirect render nothing to name.
+  'app/music/bucket-list/page.tsx': { redirectOnly: true },
   'app/profile/badges/admin/page.tsx': { redirectOnly: true },
   'app/profile/invitations/admin/page.tsx': { redirectOnly: true },
   'app/profile/settings/admin/invitations/page.tsx': { reexports: 'app/profile/invitations/admin/page.tsx' },
@@ -201,7 +202,7 @@ test('every page has its decided name, resolved by Next.js as "Name - Show Track
       assert.ok(page.startsWith(want.layout.replace('layout.tsx', '')), `${want.layout} wraps ${page}`)
       assert.equal(await resolvedTitle(page, null), `${want.title} - Show Tracker`, page)
     } else if (want.redirectOnly) {
-      assert.match(source, /\n {2}redirect\(settingsRedirectHref\(/, page)
+      assert.match(source, /\n {2}redirect\((?:settingsRedirectHref\(|'\/profile\/)/, page)
       assert.ok(!/\breturn\b/.test(source), `${page} renders nothing`)
     } else {
       assert.equal(source.trim(), `export { default } from '@/${want.reexports.replace(/\.tsx$/, '')}'`, page)

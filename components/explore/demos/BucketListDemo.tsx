@@ -1,9 +1,11 @@
 'use client'
 
 import { useState } from 'react'
-import { Check, Plus, Trash2 } from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import { CheckboxField } from '@/components/ui/form'
+import { Bell, BellOff, Check, MoreHorizontal, Plus, Trash2 } from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
+import { Button, IconButton } from '@/components/ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { IdentityThumb } from '@/components/ui/identity-row'
 import '@/components/bucket-list/bucket-list.css'
 
 // "Your bucket list", interactive (WS-L): the list rows with the Bucket list page's own styles, on made-up artists. Adding, alerts,
@@ -20,18 +22,28 @@ export function BucketListDemo() {
   const set = (name: string, change: Partial<Entry>) => setEntries((list) => list.map((entry) => (entry.name === name ? { ...entry, ...change } : entry)))
   const row = (entry: Entry) => (
     <li key={entry.name} className="bucket-row">
+      <IdentityThumb />
       <div className="bucket-main">
-        <span className="bucket-name">{entry.name}</span>
+        <p className="bucket-title"><span className="bucket-name">{entry.name}</span>
+          {!entry.seen && entry.alerts && <Badge variant="outline"><Bell aria-hidden="true" />Alerts on</Badge>}</p>
         {entry.seen ? <p className="bucket-note"><Check aria-hidden="true" /> Seen after you listed them</p>
           : entry.show ? <p className="bucket-note">{entry.show}</p> : <p className="bucket-note">No upcoming show yet.</p>}
         {!entry.seen && entry.show && <Button type="button" variant="outline" size="sm" className="mt-1 w-fit" onClick={() => set(entry.name, { seen: true })}>I went to this show</Button>}
       </div>
-      <div className="bucket-actions">
-        {!entry.seen && <CheckboxField label="Alert me" description="When a new show lists them." checked={entry.alerts} onChange={(event) => set(entry.name, { alerts: event.target.checked })} />}
-        <Button type="button" variant="ghost" size="sm" onClick={() => setEntries((list) => list.filter((candidate) => candidate.name !== entry.name))}>
-          <Trash2 aria-hidden="true" />Remove<span className="sr-only"> {entry.name}</span>
-        </Button>
-      </div>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <IconButton label={`More options for ${entry.name}`} size="icon" variant="ghost"><MoreHorizontal aria-hidden="true" /></IconButton>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          {!entry.seen && (
+            <DropdownMenuItem onSelect={() => set(entry.name, { alerts: !entry.alerts })}>
+              {entry.alerts ? <><BellOff />Turn off alerts</> : <><Bell />Alert me about new shows</>}
+            </DropdownMenuItem>
+          )}
+          {!entry.seen && <DropdownMenuSeparator />}
+          <DropdownMenuItem variant="destructive" onSelect={() => setEntries((list) => list.filter((candidate) => candidate.name !== entry.name))}><Trash2 />Remove from bucket list</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
     </li>
   )
   return (
@@ -42,7 +54,7 @@ export function BucketListDemo() {
             onClick={() => setEntries((list) => [...list, { name, alerts: false, show: null, seen: false }])}><Plus aria-hidden="true" />{name}</Button>
         ))}
       </div>
-      {open.length > 0 && <ul className="bucket-entries" aria-label="Still to see">{open.map(row)}</ul>}
+      {open.length > 0 && <><h3 className="bucket-heading">Still to see</h3><ul className="bucket-entries">{open.map(row)}</ul></>}
       {done.length > 0 && <><h3 className="bucket-heading">Seen</h3><ul className="bucket-entries">{done.map(row)}</ul></>}
       {entries.length === 0 && <p className="explore-demo-meta">Nothing on your list. Add an artist above.</p>}
       <Button type="button" variant="ghost" className="w-fit" onClick={() => setEntries(START)}>Reset demo</Button>

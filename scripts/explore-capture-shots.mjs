@@ -99,9 +99,9 @@ export const SHOTS = [
   { id: 'artist-top', guide: 'artist-pages', height: 844, run: async ({ go }) => { await go('/artists/night-bureau') } },
   { id: 'artist-more', guide: 'artist-pages', height: 3600, run: async ({ page, go }) => {
     await go('/artists/night-bureau'); return around(page.locator('section').filter({ has: page.getByRole('heading', { name: /Recent releases/ }) }).last(), 6) } },
-  { id: 'bucket-empty', guide: 'bucket-list', height: 700, run: async ({ go }) => { await go('/music/bucket-list') } },
+  { id: 'bucket-empty', guide: 'bucket-list', height: 700, run: async ({ go }) => { await go('/profile/goals/bucket-list') } },
   { id: 'bucket-filled', guide: 'bucket-list', height: 844, run: async ({ page, go }) => {
-    await go('/music/bucket-list'); await addBucket(page, 'Aurora'); await addBucket(page, 'Hollow'); await page.waitForTimeout(800) } },
+    await go('/profile/goals/bucket-list'); await addBucket(page, 'Aurora'); await addBucket(page, 'Hollow'); await page.waitForTimeout(800) } },
   { id: 'music-releases', guide: 'music-releases', height: 844, run: async ({ go }) => { await go('/music') } },
   { id: 'music-artists', guide: 'music-releases', height: 844, run: async ({ page, go }) => {
     await go('/music'); await page.getByRole('tab', { name: 'Artists' }).click(); await page.waitForTimeout(1500) } },

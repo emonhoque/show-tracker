@@ -135,7 +135,7 @@ export function ArtistDetail({ artistId }: { artistId: string }) {
                   icon: <ListChecks aria-hidden="true" />,
                   onSelect: () => void bucket.toggle().then((problem) => showToast(problem
                     ? { title: 'Bucket list', description: problem, type: 'error', duration: 5000 }
-                    : { title: bucket.entry ? 'Removed from your bucket list' : 'Added to your bucket list', description: bucket.entry ? undefined : 'Only you can see it. Turn on alerts from the Bucket list page.', type: 'success', duration: 3500 })),
+                    : { title: bucket.entry ? 'Removed from your bucket list' : 'Added to your bucket list', description: bucket.entry ? undefined : 'Only you can see it. It is in your Profile, under Goals, where you can turn on alerts.', type: 'success', duration: 3500 })),
                 },
                 { label: 'Edit artist', icon: <Pencil aria-hidden="true" />, onSelect: () => setEditing(true) },
                 profile?.is_admin && {

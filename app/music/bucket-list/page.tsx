@@ -1,9 +1,6 @@
-import type { Metadata } from 'next'
-import { BucketList } from '@/components/bucket-list/BucketList'
-import '../../shows/shows.css'
+import { redirect } from 'next/navigation'
 
-export const metadata: Metadata = { title: 'Bucket list' }
-
+// The bucket list lives in Profile, beside Goals. Its earlier address keeps working for saved links and earlier notifications.
 export default function Page() {
-  return <BucketList />
+  redirect('/profile/goals/bucket-list')
 }

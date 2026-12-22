@@ -48,11 +48,13 @@ test('Home: only a member with running goals is read, and only the two closest t
   assert.match(read('app/page.tsx'), /settle\('goals', readHomeGoals/)
 })
 
-test('one Profile tab named "Goals & Passport"; the page holds the goals as their own section', () => {
+test('one Profile tab named "Goals & Passport"; the bucket list is a view beside the goals, not a tab of its own', () => {
   const tabs = read('components/ProfileTabs.tsx')
   assert.equal((tabs.match(/Goals & Passport/g) ?? []).length, 1)
   const page = read('app/profile/goals/page.tsx')
-  assert.match(page, /<GoalsSection \/>/)
+  assert.doesNotMatch(tabs, /bucket/i)
+  assert.match(page, /<GoalsViews current="goals" \/>[\s\S]*<GoalsSection \/>/)
+  assert.match(read('app/profile/goals/bucket-list/page.tsx'), /<GoalsViews current="bucket-list" \/>\s*<BucketList \/>/)
 })
 
 test('templates live only inside the Create goal flow, pre-fill and assign nothing; the artist uses the existing search', () => {
@@ -61,11 +63,11 @@ test('templates live only inside the Create goal flow, pre-fill and assign nothi
   const dialog = read('components/goals/GoalDialog.tsx')
   assert.match(dialog, /GOAL_TEMPLATES/)
   assert.match(dialog, /draftFromTemplate\(GOAL_TEMPLATES\.find/)
-  assert.match(dialog, /\/api\/bucket-list\/artists\?q=/, 'the same artist search the bucket list uses')
+  assert.match(dialog, /<ArtistFinder [^>]*spotify onPick=/, 'the shared finder, with Spotify after our own artists')
+  assert.doesNotMatch(dialog, /fetch\(|\/api\/artists/, 'choosing an artist writes nothing')
   assert.match(dialog, /Start from/)
   assert.match(dialog, /From scratch/)
-  assert.match(dialog, /fetch\(goal \? `\/api\/goals\/\$\{goal\.id\}` : '\/api\/goals', \{\s*method: goal \? 'PATCH' : 'POST'/, 'only the Save button creates or edits anything, in one request')
-  assert.equal((dialog.match(/fetch\(goal/g) ?? []).length, 1)
+  assert.equal((dialog.match(/sendWithChoice\(goal \? `\/api\/goals\/\$\{goal\.id\}` : '\/api\/goals'/g) ?? []).length, 1, 'only the Save button creates or edits anything, in one request')
   assert.match(dialog, /\{!editing && <Field label="Start from">/, 'editing uses the same form without the template starter')
 })
 

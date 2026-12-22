@@ -1,5 +1,6 @@
 import { ProfileShell } from '@/components/ProfileShell'
 import { GoalsSection } from '@/components/goals/GoalsSection'
+import { GoalsViews } from '@/components/goals/GoalsViews'
 import { PassportSection } from '@/components/passport/PassportSection'
 
 // The Profile tab "Goals & Passport" (WS-J). Each feature is its own section, so either can be removed on its own, but they share
@@ -9,6 +10,7 @@ import { PassportSection } from '@/components/passport/PassportSection'
 export default function GoalsPage() {
   return (
     <ProfileShell title="Goals & Passport">
+      <GoalsViews current="goals" />
       <div className="goals-page">
         <GoalsSection />
         <PassportSection />
