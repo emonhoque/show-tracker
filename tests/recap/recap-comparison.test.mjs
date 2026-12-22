@@ -32,6 +32,17 @@ test('missing history and zero values: nothing is invented', () => {
   assert.equal(describeDelta(0, prior({ artists: 0 }), 'artists'), 'same as 2025')
 })
 
+test('Q-07: an earlier year with no recorded shows is told apart from unavailable history', () => {
+  const none = prior({ shows: 0, artists: 0, venues: 0, perMonth: 0 })
+  assert.equal(describeDelta(6, none, 'shows'), 'No shows recorded in 2025')
+  assert.equal(describeDelta(6, prior({ ...none, partial: true }), 'shows'), 'No shows recorded in 2025 so far')
+  for (const figure of ['artists', 'venues', 'perMonth']) assert.equal(describeDelta(6, none, figure), null, 'nothing is compared against nothing')
+  assert.equal(describeDelta(6, null, 'shows'), null, 'unavailable stays silent')
+  const read = readFileSync(new URL('../../lib/recap-comparison.server.ts', import.meta.url), 'utf8')
+  assert.equal((read.match(/return none/g) ?? []).length, 2, 'no catalog shows and no attended shows both return zero recorded, not null')
+  assert.doesNotMatch(read, /created_at|account.*(creat|age)/i, 'whether the year predates the account is never used: earlier history can be imported')
+})
+
 test('the same stretch of the earlier year keeps the Eastern calendar moment, and 29 February becomes 28 February', () => {
   assert.equal(sameMomentInYear(new Date('2026-12-21T23:30:00-05:00'), 2025).toISOString(), '2025-12-22T04:30:00.000Z')
   assert.equal(sameMomentInYear(new Date('2028-02-29T12:00:00-05:00'), 2027).toISOString(), '2027-02-28T17:00:00.000Z')

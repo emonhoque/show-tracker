@@ -29,7 +29,10 @@ export async function readRecapComparison(db: SupabaseClient, userId: string, ye
   const shows = await readAll<RecapShowRow>((from, to) => db.from('shows')
     .select('id, title, date_time, venue, city, venue_id, show_artists, poster_url, series:show_series(type)', { count: 'exact' })
     .gte('date_time', bounds.start.toISOString()).lt('date_time', end.toISOString()).order('date_time').order('id').range(from, to), (row) => row.id)
-  if (shows.length === 0) return null
+  // No show of the earlier year in the catalog, or none the member attended, is zero recorded attendance (a member may also have
+  // imported earlier history later): it is told apart from "unavailable", which stays null (a year that cannot be compared, a failed read).
+  const none: RecapComparison = { year: previous, partial, shows: 0, artists: 0, venues: 0, perMonth: 0 }
+  if (shows.length === 0) return none
   const byShow = rsvpsByShow(await readShowRsvps(db, shows.map((show) => show.id)))
   for (const show of shows) {
     show.rsvps = byShow.get(show.id) ?? []
@@ -37,7 +40,7 @@ export async function readRecapComparison(db: SupabaseClient, userId: string, ye
     show.festival = series?.type === 'festival'
   }
   const mine = shows.filter((show) => showAttendees(show, asOf).includes(userId))
-  if (mine.length === 0) return null
+  if (mine.length === 0) return none
 
   const ids = mine.map((show) => show.id)
   const [lineup, overrides] = await Promise.all([readLineups(db, ids), readOverrides(db, ids)])
