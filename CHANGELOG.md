@@ -17,7 +17,7 @@ A feature release. It adds fifteen database migrations (MIG-091 to MIG-105); no 
 - **Groups** — Share group, and a gentler, longer confetti.
 - **Artists** — A private bucket list beside Goals in Profile, with artists still to see first and optional alerts (off by default); one Streaming profiles section in Edit Artist.
 - **Goals** — Private personal goals with one claimable celebration. A goal for one artist searches Show Tracker first, then Spotify; an artist found on Spotify is added only when the goal is saved, and is not tracked.
-- **Concert Passport** — Venue, city, region and country stamps from the shows you attended, below your goals. Administrators can set a venue's region and country.
+- **Concert Passport** — A booklet with its own Profile tab. Every venue you attended has a stamp, drawn from its name, city and first date, and each city has its pages. A plain list is one tap away. Administrators can set a venue's region and country.
 - **Around the World** — A new achievement track for shows in 2, 3, 4 and 5 different countries, from Border Crossing to Mr. Worldwide. Past shows count, and the total always matches the Passport.
 - **Recap and Badges** — A More actions menu, year-over-year lines, annual merchandise counts, a Year earned view, and Festival Lineup order by stored artist popularity. Badges, Recap, Goals and the Passport share one city identity.
 - **Explore Show Tracker** — Twenty-two guides with captures and demonstrations, an Expert badge, and an administrator page with suppressed aggregate counts. It is off by default: an administrator turns it on, and off again, in Administration. Off hides it and refuses its pages and new progress on the server; recorded progress and badges are kept.
