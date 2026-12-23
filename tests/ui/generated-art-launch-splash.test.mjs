@@ -9,12 +9,23 @@ const splash = await import('../../lib/launch-splash/launch-splash.ts')
 test('the placeholder gets one of eight named gradients, the same each time, and keeps its text short', () => {
   const a = art.generatedShowArt({ id: 'show-1', title: 'A Very Long Festival Title That Must Wrap Across Lines', venue: 'Somewhere', city: 'Boston' })
   assert.deepEqual(a, art.generatedShowArt({ id: 'show-1', title: 'A Very Long Festival Title That Must Wrap Across Lines', venue: 'Somewhere', city: 'Boston' }))
-  assert.ok(a.titleLines.length <= 3)
-  assert.ok(a.titleLines.every((line) => line.length <= art.ART_TITLE_CHARS + 1))
   assert.equal(art.ART_GRADIENTS.length, 8)
   assert.ok(art.ART_GRADIENTS.includes(a.gradient))
   const names = new Set(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l'].map((id) => art.generatedShowArt({ id, title: 'T' }).gradient.name))
   assert.ok(names.size > 3, 'shows spread over the gradients')
+})
+
+test('the placeholder title is as large as it fits in four lines, never splits a short word and never leaves the drawing', () => {
+  assert.deepEqual(art.artTitle('Koi'), { size: 24, lines: ['Koi'] })
+  assert.deepEqual(art.artTitle('Hollow Coast: Slow Tide Tour').lines, ['Hollow', 'Coast:', 'Slow Tide', 'Tour'])
+  // A long title keeps the part before its colon; the full title is always beside the picture.
+  assert.deepEqual(art.artTitle('The Extraordinary Gentlewomen: An Evening of Songs About Leaving Home').lines.join(' '), 'The Extraordinary Gentlewomen')
+  assert.equal(art.artTitle('A title with no colon that runs on and on for far longer than a small picture could ever hold in four lines').lines.at(-1).at(-1), '…')
+  for (const title of ['', '  ', ': Afterbloom and a very long remainder that goes on for a while', 'Antidisestablishmentarianismophonicsoundsystem', '東京事変 ライブツアー 二〇二六 最終公演', 'Ø', 'A B C D E F G H I J K L M N O P Q R S T U V W']) {
+    const { size, lines } = art.artTitle(title)
+    assert.ok(lines.length <= art.ART_TITLE_LINES && size >= 9 && size <= 24, title)
+    assert.ok(lines.every((line) => line && art.letterWidth(line) * size <= 104 + size), title)
+  }
 })
 
 test('the screen reader label says there is no poster', () => {

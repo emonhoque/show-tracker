@@ -494,7 +494,7 @@
 
 /* A generated poster cropped to a square would cut its title and mark, so the hero uses the compact drawing at every size. */
 .recap-hero-tile .generated-art-poster-only { display: none; }
-.recap-hero-tile .generated-art-mark { transform: translate(60px, 80px) scale(2.2) translate(-22px, -22px); }
+.recap-hero-tile .generated-art-mark { transform: translate(60px, 80px) scale(2.6) translate(-19px, -17px); }
 
 /* ---- Highlights: two leads with their pictures, the first and the latest show, then the facts that light up posters ---- */
 

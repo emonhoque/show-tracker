@@ -31,7 +31,8 @@ export const ART_INK_QUIET = '#E8E8F4'
 
 export interface GeneratedArtSpec {
   gradient: (typeof ART_GRADIENTS)[number]
-  titleLines: string[]
+  /** The title's lines, top first, and the size they are set at in the 120 by 160 drawing. */
+  title: { size: number; lines: string[] }
   place: string
 }
 
@@ -72,21 +73,55 @@ export function wrapTitle(title: string, maxChars: number, maxLines: number): st
   return lines
 }
 
-export const ART_TITLE_CHARS = 17
+/** The width of an average heavy Satoshi letter, as a part of its size. A wide script counts almost double. */
+export const LETTER = 0.57
+export const letterWidth = (text: string) => Array.from(text).reduce((sum, letter) => sum + (letter.codePointAt(0)! >= 0x2e80 ? 1.75 : 1), 0) * LETTER
+
+/** Words in as few lines as fit `room` at this size, or null when one word alone is wider. Letter counts only: nothing is measured. */
+export function wrapWords(words: readonly string[], size: number, room: number): string[] | null {
+  const lines: string[] = []
+  for (const word of words) {
+    if (letterWidth(word) * size > room) return null
+    const joined = lines.length > 0 ? `${lines.at(-1)} ${word}` : word
+    if (lines.length > 0 && letterWidth(joined) * size <= room) lines[lines.length - 1] = joined
+    else lines.push(word)
+  }
+  return lines
+}
+
+/** The drawing is 120 wide; the title keeps this much of it. */
+const TITLE_ROOM = 104
+export const ART_TITLE_LINES = 4
+const TITLE_SMALLEST = 9
+/** A longer title drops what follows its colon ("Night Orchard: Afterbloom Tour"): the full title is always beside the picture. */
+const TITLE_LONG = 44
 export const ART_PLACE_CHARS = 28
+
+/** The title as large as it fits in four lines. One too long for the smallest size ends with an ellipsis. */
+export function artTitle(title: string): { size: number; lines: string[] } {
+  const whole = title.replace(/\s+/g, ' ').trim()
+  const words = ((whole.length > TITLE_LONG && whole.split(':')[0].trim()) || whole).split(' ').filter(Boolean)
+  for (let size = words.length < 3 ? 24 : 18; size >= TITLE_SMALLEST; size -= 0.5) {
+    const lines = wrapWords(words, size, TITLE_ROOM)
+    if (lines && lines.length <= ART_TITLE_LINES) return { size, lines }
+  }
+  return { size: TITLE_SMALLEST, lines: wrapTitle(words.join(' '), Math.floor(TITLE_ROOM / (TITLE_SMALLEST * LETTER)), ART_TITLE_LINES) }
+}
 
 function shorten(text: string, maxChars: number): string {
   const letters = Array.from(text.replace(/\s+/g, ' ').trim())
   return letters.length <= maxChars ? letters.join('') : letters.slice(0, maxChars - 1).join('').trimEnd() + '…'
 }
 
-/** The picture for a show. The id is the identity; with no id (a draft, a fixture) the title stands in. */
+/** The gradient of a show. The id is the identity; with no id (a draft, a fixture) the title stands in. */
+export const artGradient = (id: string | null | undefined, title: string) =>
+  ART_GRADIENTS[hashText(id?.trim() || `title:${title.trim().toLowerCase()}`) % ART_GRADIENTS.length]
+
 export function generatedShowArt(input: GeneratedArtInput): GeneratedArtSpec {
-  const identity = input.id?.trim() || `title:${input.title.trim().toLowerCase()}`
   const place = [input.venue?.trim(), input.city?.trim()].filter(Boolean).join(', ')
   return {
-    gradient: ART_GRADIENTS[hashText(identity) % ART_GRADIENTS.length],
-    titleLines: wrapTitle(input.title, ART_TITLE_CHARS, 3),
+    gradient: artGradient(input.id, input.title),
+    title: artTitle(input.title),
     place: shorten(place, ART_PLACE_CHARS),
   }
 }
