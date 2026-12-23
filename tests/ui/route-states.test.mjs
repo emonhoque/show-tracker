@@ -12,7 +12,7 @@ test('Shows: skeletons while loading, the empty message, and an error with a wor
     assert.ok(!view.has('[role="alert"]'))
   })
   await mount(t, page('app/shows/page.tsx'), { '/api/shows/upcoming': json([]), '/api/shows/past': json(none) }, async (view) => {
-    assert.match(view.text(), /No upcoming shows match your search and filters/)
+    assert.match(view.text(), /No upcoming shows yet/, 'nothing is set, so no search or filter is blamed')
     assert.ok(!view.has('[role="alert"]'))
   })
   let working = false
@@ -21,11 +21,11 @@ test('Shows: skeletons while loading, the empty message, and an error with a wor
     '/api/shows/past': () => (working ? json(none) : failure()),
   }, async (view) => {
     assert.match(alertText(view), /Could not load shows/)
-    assert.doesNotMatch(view.text(), /No upcoming shows match/, 'a failed load is not shown as an empty list')
+    assert.doesNotMatch(view.text(), /No upcoming shows/, 'a failed load is not shown as an empty list')
     working = true
     await view.click('Try again')
     assert.ok(!view.has('[role="alert"]'))
-    assert.match(view.text(), /No upcoming shows match/)
+    assert.match(view.text(), /No upcoming shows yet/)
   })
 })
 

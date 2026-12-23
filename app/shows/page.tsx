@@ -4,10 +4,11 @@
 // lists and pages the past one, `useShowsView` derives what is displayed, `useShowsReturn` saves and restores the page on Back.
 import { ShowsLoading } from '@/components/PageLoading'
 import { Fragment, useState } from 'react'
-import { ListChecks, Plus } from 'lucide-react'
+import { CalendarDays, ListChecks, Plus } from 'lucide-react'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { PageTitleBar } from '@/components/ui/page-title-bar'
+import { EmptyState, ErrorState } from '@/components/ui/state-panel'
 import { Tabs, TabsContent } from '@/components/ui/tabs'
 import { ShowsToolbar, ShowDensityControl } from '@/components/ShowsToolbar'
 import { ShowCard } from '@/components/ShowCard'
@@ -60,10 +61,12 @@ export default function ShowsPage() {
   const [grouped, changeGrouped] = useShowGrouping()
   const [isCompact, changeDensity] = useShowDensity()
   const viewingPast = filters.activeTab === 'past'
+  const { showToast } = useToast()
   const lists = useShowLists({
     pastSort: filters.pastSort, restoredPastPages: filters.restoredPastPages, viewingPast,
     pastSearch: filters.pastSearchQuery, pastRsvp: filters.myRsvpFilter,
     onSignInRequired: () => router.push('/auth/login'),
+    onRefreshFailed: () => showToast({ title: 'Could not refresh the list', description: 'What you see may be out of date. Check your connection and reload the page.', type: 'error', duration: 6000 }),
   })
   const view = useShowsView(filters, lists, grouped)
   const calendarView = searchParams.get('view') === 'calendar'
@@ -80,7 +83,6 @@ export default function ShowsPage() {
   })
   const [showAddModal, setShowAddModal] = useState(false)
   const isOffline = !useIsOnline()
-  const { showToast } = useToast()
   const management = useShowManagement({ onChanged: lists.invalidate, isAdmin: profile?.is_admin ?? false })
 
   const handleShowAdded = async () => {
@@ -144,6 +146,15 @@ export default function ShowsPage() {
   // A failed past-only read never hides a loaded Upcoming list.
   const listFailed = loadError === 'initial' || (loadError === 'past' && viewingPast)
   const listLoading = !profile || (viewingPast ? lists.pending.past : lists.pending.upcoming)
+  const clearList = () => {
+    if (viewingPast) filters.setPastSearchQuery('')
+    else {
+      filters.setUpcomingSearchQuery('')
+      filters.setTicketFilter('all')
+      filters.handleClearAllFilters()
+    }
+    filters.setMyRsvpFilter('all')
+  }
   const renderCard = (show: Show, inSeries: boolean) => (
     <ShowCard key={show.id} show={show} isPast={viewingPast}
       rsvps={lists.rsvpsData[show.id] ?? emptyRsvps}
@@ -238,12 +249,15 @@ export default function ShowsPage() {
             <div className="show-list mt-4" aria-label="Loading shows">
               {[0, 1, 2].map(index => <ShowCardSkeleton key={index} compact={isCompact} />)}
             </div>
-          ) : listFailed || loadError === 'more' ? (
-            <div role="alert" className="mt-4 flex items-center gap-3">
-              <p className="text-sm text-muted-foreground">Could not load {loadError === 'more' ? 'more shows' : 'shows'}.</p>
-              <Button type="button" variant="outline" size="sm"
-                onClick={() => void (loadError === 'more' ? loadMorePastShows() : fetchShows())}>Try again</Button>
-            </div>
+          ) : listFailed ? (
+            <ErrorState className="mt-4" title="Could not load shows" description="Check your connection and try again." onRetry={() => void fetchShows()} />
+          ) : items.length === 0 && !(viewingPast && pastShowsPagination.hasNext) ? (
+            filtersActive || searchQuery.trim()
+              ? <EmptyState plain icon={CalendarDays} title="No shows match" description="Try a different search or filter."
+                  actionLabel="Clear search and filters" onAction={clearList} />
+              : viewingPast
+                ? <EmptyState plain icon={CalendarDays} title="No past shows yet" description="A show moves here once it is over." />
+                : <EmptyState plain icon={CalendarDays} title="No upcoming shows yet" description="Add the first one and everyone can answer." actionLabel="Add show" onAction={() => setShowAddModal(true)} />
           ) : null}
           {!listLoading && !listFailed && (
             <>
@@ -280,10 +294,11 @@ export default function ShowsPage() {
                 </div>
               )}
               {viewingPast && (
-                <div ref={sentinelRef} className="my-4 flex justify-center">
+                <div ref={sentinelRef} className="my-4 grid justify-items-center gap-3">
+                  {loadError === 'more' && <Alert tone="danger">Could not load more shows. Check your connection and try again.</Alert>}
                   {pastShowsPagination.hasNext && (
-                    <Button type="button" variant="outline" onClick={loadMorePastShows} disabled={loadingMore}>
-                      {loadingMore ? 'Loading more shows…' : 'Load more shows'}
+                    <Button type="button" variant="outline" onClick={loadMorePastShows} loading={loadingMore}>
+                      {loadingMore ? 'Loading more shows…' : loadError === 'more' ? 'Try again' : 'Load more shows'}
                     </Button>
                   )}
                 </div>
@@ -304,7 +319,7 @@ export default function ShowsPage() {
       {management.dialogs}
 
       {/* PWA Features */}
-      <PWAFeatures onRefresh={fetchShows} />
+      <PWAFeatures onRefresh={lists.refresh} />
         </>
       )}
     </main>

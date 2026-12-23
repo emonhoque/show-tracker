@@ -15,7 +15,7 @@ test('Shows: the count is the whole list where its months are known, and says "l
     assert.equal(count(view), '24 past shows')
   })
   await mount(t, page('app/shows/page.tsx'), { '/api/shows/upcoming': json([]), '/api/shows/past': past(null) }, async (view) => {
-    assert.match(count(view), /^No upcoming shows match/)
+    assert.match(count(view), /^No upcoming shows$/)
     await selectTab(view, 'Past')
     assert.equal(count(view), '2 past shows loaded')
   })

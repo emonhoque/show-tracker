@@ -5,7 +5,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { showUpdates } from '@/lib/show-client'
-import { PAST_PAGE, pastRequests } from '@/lib/show-list-filters'
+import { MAX_RESTORED_PAST, PAST_PAGE, pastRequests } from '@/lib/show-list-filters'
 import type { MonthCount } from '@/lib/show-months'
 import type { Show, RSVPSummary } from '@/lib/types'
 import { useInfiniteScroll } from '@/lib/useInfiniteScroll'
@@ -20,6 +20,8 @@ interface UseShowListsOptions {
   restoredPastPages: number
   /** The session ended (a 401). */
   onSignInRequired: () => void
+  /** The lists on screen could not be read again; they stay as they are. */
+  onRefreshFailed: () => void
   /** The Past tab is showing: only then does scrolling to the end load the next page. */
   viewingPast: boolean
   /** What the Past tab is searched and narrowed by: the server applies it to the whole past history before paging (FT-0345). */
@@ -29,7 +31,7 @@ interface UseShowListsOptions {
 
 const firstPage = { page: 1, limit: PAST_PAGE, total: 0, totalPages: 0, hasNext: false, hasPrev: false }
 
-export function useShowLists({ pastSort, restoredPastPages, onSignInRequired, viewingPast, pastSearch, pastRsvp }: UseShowListsOptions) {
+export function useShowLists({ pastSort, restoredPastPages, onSignInRequired, onRefreshFailed, viewingPast, pastSearch, pastRsvp }: UseShowListsOptions) {
   const [upcomingShows, setUpcomingShows] = useState<Show[]>([])
   const [pastShows, setPastShows] = useState<Show[]>([])
   // Other past dates of series that appear on the loaded pages (grouped view only; the list above, its pages and
@@ -49,6 +51,8 @@ export function useShowLists({ pastSort, restoredPastPages, onSignInRequired, vi
   const [cacheVersion, setCacheVersion] = useState(0)
   const activeRequest = useRef<AbortController | null>(null)
   const restorePages = useRef(restoredPastPages)
+  // The next read replaces lists that are on screen: they stay there until it answers, so nobody loses their place.
+  const quiet = useRef(false)
   // Whether the Upcoming list has arrived since it was last asked for: a past-only read that replaces a full one must fetch it too.
   const upcomingArrived = useRef(false)
   // The search waits for a pause in typing; the list is then read again from the first page with it (the upcoming list is not).
@@ -61,11 +65,14 @@ export function useShowLists({ pastSort, restoredPastPages, onSignInRequired, vi
   }, [pastSearch, typed])
   const pastQuery = useRef({ search: typed, rsvp: pastRsvp })
   const signIn = useRef(onSignInRequired)
-  useEffect(() => { signIn.current = onSignInRequired })
+  const refreshFailed = useRef(onRefreshFailed)
+  useEffect(() => { signIn.current = onSignInRequired; refreshFailed.current = onRefreshFailed })
 
   // `through`: the last past page wanted; `loaded`: the pages already on the list (0 reads it from the start).
   const fetchShows = useCallback(async (through: number = 1, isLoadMore: boolean = false, pastOnly: boolean = false, loaded: number = 0) => {
     if (isLoadMore && activeRequest.current) return
+    const keepShown = quiet.current
+    quiet.current = false
     if (!isLoadMore && !pastOnly) upcomingArrived.current = false
     const both = !isLoadMore && !upcomingArrived.current
     activeRequest.current?.abort()
@@ -77,7 +84,7 @@ export function useShowLists({ pastSort, restoredPastPages, onSignInRequired, vi
       setLoadingMore(true)
     } else {
       setLoadingMore(false)
-      setPending({ upcoming: both, past: true })
+      if (!keepShown) setPending({ upcoming: both, past: true })
     }
 
     // Upcoming shows (with their RSVPs): initial load only.
@@ -167,6 +174,10 @@ export function useShowLists({ pastSort, restoredPastPages, onSignInRequired, vi
         request.abort()
         if (error === signInRequired) {
           signIn.current()
+        } else if (keepShown) {
+          console.error('Error refreshing shows:', error)
+          upcomingArrived.current = true
+          refreshFailed.current()
         } else {
           console.error('Error fetching shows:', error)
           // A failed past-only read says nothing about the Upcoming list, which stays on screen.
@@ -227,12 +238,21 @@ export function useShowLists({ pastSort, restoredPastPages, onSignInRequired, vi
     storeAttendance: (showId, rsvps) => setRsvpsData(prev => ({ ...prev, [showId]: rsvps })),
   })
 
+  // Lists that are on screen are read again behind the page, every past page that was loaded included.
+  const keepLists = () => {
+    if (pending.upcoming || pending.past || loadError === 'initial' || loadError === 'past') return
+    quiet.current = true
+    restorePages.current = Math.min(pastShowsPagination.page, MAX_RESTORED_PAST / PAST_PAGE)
+  }
+
   return {
     upcomingShows, pastShows, pastSeriesExtras, pastSeriesTruncated, rsvpsData,
     pastShowsPagination, pastMonths, pending, loadError, loadingMore,
     fetchShows, loadMorePastShows, sentinelRef, updates,
-    /** Reads both lists again after a show is added, changed or deleted. */
-    invalidate: () => setCacheVersion(prev => prev + 1),
+    /** Reads both lists again after a show is added, changed or deleted; the member stays where they are. */
+    invalidate: () => { keepLists(); setCacheVersion(prev => prev + 1) },
+    /** The same for the installed app's pull to refresh, which waits for the answer. */
+    refresh: () => { keepLists(); return fetchShows() },
     /** A duplicated show appears at the top of the Upcoming list without a new request. */
     addUpcomingShow: (show: Show) => setUpcomingShows(prev => [show, ...prev]),
   }

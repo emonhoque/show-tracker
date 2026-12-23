@@ -12,12 +12,14 @@ import { ShowFormFields, usePosterPicker, useShowFormRefs, type ShowFormValues, 
 import { uploadImage } from '@/lib/image-upload-client'
 import { needsSameActAnswer } from '@/lib/entities'
 import { emptyPresaleDraft, presaleDraftEntered, presaleDraftError, savePresaleDraft } from '@/components/PresaleFields'
+import { Spinner } from '@/components/ui/spinner'
 import { useToast } from '@/components/ui/toast'
 import { DEMO_UI } from '@/lib/demo/presentation'
 
 interface EditShowModalProps {
   open: boolean
   onOpenChange: (open: boolean) => void
+  /** Null while the show is read: the dialog is open and says so. */
   show: Show | null
   onShowUpdated: () => void
   isPast?: boolean
@@ -296,6 +298,7 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
             </DialogDescription>
           </DialogHeader>
 
+          {!show ? <div className="grid min-h-[60dvh] place-items-center"><Spinner size="lg" label="Loading show" /></div> : (
           <form onSubmit={handleSubmit}>
             <ShowFormFields
               form={formData}
@@ -334,6 +337,7 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
               </Button>
             </DialogFooter>
           </form>
+          )}
         </DialogContent>
       </Dialog>
       <DiscardConfirmDialog

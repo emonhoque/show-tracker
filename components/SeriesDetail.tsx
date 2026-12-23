@@ -36,6 +36,7 @@ import { useCompanionAccent } from '@/components/companion/useCompanionAccent'
 import { festivalCompanionPath, festivalDoor } from '@/lib/companion/navigation'
 import { useIsClient, useMediaQuery } from '@/lib/hooks/browser-state'
 import { useAdminStatus } from '@/lib/hooks/use-admin-status'
+import { useFocusAfterShowRemoval } from '@/lib/hooks/use-focus-after-show-removal'
 import { useShowDensity } from '@/lib/hooks/use-show-density'
 import {
   currentFestivalYear, distinctArtistCount, festivalLineup, festivalYears, formatDateSpan, groupSentence, seriesArtwork, seriesCountLabel, seriesTypeLabel, summarizeSeries,
@@ -244,6 +245,8 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
   }, [load, attempt])
 
   const reload = () => setAttempt(count => count + 1)
+  const focusAfter = useFocusAfterShowRemoval()
+  const [removeBusy, setRemoveBusy] = useState(false)
   // A festival's own color (FT-0174) runs through its page; every other group keeps the plain page.
   const brand = state.phase === 'ready' ? state.accent : null
   const brandAccent = useCompanionAccent(null, null, brand)
@@ -259,16 +262,20 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
   })
 
   const removeFromSeries = async () => {
-    if (!removing) return
+    if (!removing || removeBusy) return
     setRemoveError('')
+    setRemoveBusy(true)
     try {
       const response = await fetch(`/api/series/${seriesId}/shows/${removing.id}`, { method: 'DELETE' })
       if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || 'Could not remove the show')
       showToast({ title: 'Removed from group', description: `“${removing.title}” is no longer in this group.`, type: 'success', duration: 4000 })
+      focusAfter.removed(removing.id)
       setRemoving(null)
       reload()
     } catch (error) {
       setRemoveError(error instanceof Error ? error.message : 'Could not remove the show')
+    } finally {
+      setRemoveBusy(false)
     }
   }
 
@@ -477,7 +484,7 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
           seriesId={series.id} seriesName={series.name} onAdded={reload} />
         {addDate && (
           <AddShowModal key={addDate.key} open onOpenChange={(open) => { if (!open) setAddDate(null) }}
-            startFrom={addDate.startFrom} seriesId={series.id}
+            startFrom={addDate.startFrom} seriesId={series.id} asksBeforeClosing
             onShowAdded={() => {
               showToast({ title: 'Show added', description: 'The new show was added to this group.', type: 'success', duration: 4000 })
               reload()
@@ -486,7 +493,8 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
         <ConfirmDialog open={removing !== null} onOpenChange={(open) => { if (!open) setRemoving(null) }}
           title="Remove from group?"
           description={removing ? `“${removing.title}” stays in Shows. It just stops being part of “${series.name}”. RSVPs, tickets and expenses are not affected.` : ''}
-          confirmLabel="Remove" tone="default" error={removeError} onConfirm={() => void removeFromSeries()} />
+          confirmLabel="Remove" loadingLabel="Removing…" loading={removeBusy} tone="default" error={removeError} onConfirm={() => void removeFromSeries()}
+          onCloseAutoFocus={focusAfter.onCloseAutoFocus} />
         <ConfirmDialog open={deletingSeries} onOpenChange={setDeletingSeries}
           title="Delete this group?"
           description={`“${series.name}” will be deleted. Its ${orderedShows.length} show${orderedShows.length === 1 ? ' is' : 's are'} kept, and attendance, day expenses, badges and show counts do not change.${series.type === 'festival' ? ' Expenses members recorded for the whole festival are deleted with it, and cannot be restored.' : ''}`}

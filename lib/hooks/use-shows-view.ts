@@ -67,7 +67,7 @@ export function useShowsView(filters: ShowsFilters, lists: ShowLists, grouped: b
   const total = viewingPast && months && shownCount > 0 ? months.reduce((sum, month) => sum + month.shows, 0) : shownCount
   // In parts, because the tab's name is left out where the line is short (the selected tab says it).
   const countText = shownCount === 0
-    ? { start: `No ${activeTab} shows match your search and filters.${moreToLoad ? ' Load more to look through older shows.' : ''}`, tab: '', end: '' }
+    ? { start: moreToLoad ? `No ${activeTab} shows match your search and filters. Load more to look through older shows.` : `No ${activeTab} shows`, tab: '', end: '' }
     : { start: String(total), tab: ` ${activeTab}`, end: ` show${total === 1 ? '' : 's'}${moreToLoad && !months ? ' loaded' : ''}` }
   // A festival in progress has days on both tabs; its cards then make no claim about the whole festival.
   const otherTabSeries = new Set((viewingPast ? upcomingShows : [...pastShows, ...pastSeriesExtras]).map(show => show.series_id))
