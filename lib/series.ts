@@ -1,8 +1,11 @@
 import { hasShowStarted } from '@/lib/attendance'
+import { selectAttendeeNames } from '@/lib/attendee-names'
+import { currentEdition, festivalEditions } from '@/lib/companion/lifecycle'
 import { displayPerformances, tagLabel } from '@/lib/lineup-display'
 import { showDay } from '@/lib/show-calendar'
 import { showPlace } from '@/lib/place-label'
-import { type SeriesRef, type SeriesType, type Show, type ShowArtist } from '@/lib/types'
+import { memberIdentityKey } from '@/lib/rsvp-attendance'
+import { type MemberIdentity, type RSVPSummary, type SeriesRef, type SeriesType, type Show, type ShowArtist } from '@/lib/types'
 
 // Show series (Phase 5C, DEC-108, DEC-130). A series is a manually assigned container for display and navigation;
 // it never changes what a show is or how anything is counted. Pure and client-safe: the Shows list, the series page
@@ -104,14 +107,10 @@ export interface SeriesSummary {
   goingUpcoming: number
   /** Past dates the member attended (past and Going). */
   attended: number
-  /** Upcoming Going dates for which the member has marked their ticket secured. */
-  ticketsSecured: number
   /** The same figures as calendar days, which is how a festival is described. */
   days: number
   goingDays: number
   attendedDays: number
-  /** Upcoming Going days whose Going shows all have a secured ticket. */
-  ticketedDays: number
 }
 
 const dayCount = (shows: readonly Show[]) => new Set(shows.map((show) => showDay(show.date_time))).size
@@ -122,7 +121,6 @@ export function summarizeSeries(shows: readonly Show[], now: Date = new Date()):
   const cities = new Set(shows.map((show) => show.city.trim().toLowerCase()))
   const going = upcomingShows.filter((show) => show.myStatus === 'going')
   const attended = shows.filter((show) => hasShowStarted(show.date_time, now) && show.myStatus === 'going')
-  const unticketed = going.filter((show) => show.myTicket?.status !== 'secured')
   return {
     count: shows.length,
     upcoming: upcomingShows.length,
@@ -131,11 +129,9 @@ export function summarizeSeries(shows: readonly Show[], now: Date = new Date()):
     places: cities.size > 1 ? `${cities.size} cities` : shows[0] ? showPlace(shows[0]) : '',
     goingUpcoming: going.length,
     attended: attended.length,
-    ticketsSecured: going.length - unticketed.length,
     days: dayCount(shows),
     goingDays: dayCount(going),
     attendedDays: dayCount(attended),
-    ticketedDays: dayCount(going) - dayCount(unticketed),
   }
 }
 
@@ -164,20 +160,127 @@ export function seriesAttendanceLine(
   return mine === summary.days ? `${lead} ${everyDay(mine)}` : `${lead} ${mine} of ${summary.days} days`
 }
 
+// ---- The group page's sentence and a festival's years --------------------------------------------------------------
+
+/** How many dates without a ticket are named; more are a number. */
+const NAMED_DATES = 3
+
+const joined = (parts: readonly string[]) => (parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`)
+
 /**
- * The series page's ticket figure for the member's upcoming Going dates, or null when they have none. A ticket status
- * belongs to a date, and one festival ticket can cover several, so a festival reports the days covered and never a
- * number of tickets.
+ * The member's own part in a group, in one sentence at the top of its page, or null with nothing to say: days for a
+ * festival, stops for a tour, shows otherwise. A ticket status belongs to a date, and one festival ticket can cover
+ * several, so a ticket is only ever named for dates and never counted.
  */
-export function seriesTicketFigure(type: SeriesRef['type'], summary: SeriesSummary): { label: string; value: string } | null {
-  if (summary.goingUpcoming === 0) return null
-  if (type !== 'festival') return { label: 'Tickets secured', value: `${summary.ticketsSecured} of ${summary.goingUpcoming}` }
-  const { goingDays, ticketedDays, days } = summary
-  if (goingDays === 1) return { label: 'Ticket', value: ticketedDays === 1 ? 'Secured' : 'Not yet secured' }
-  const value = ticketedDays < goingDays ? `${ticketedDays} of ${goingDays} days`
-    : goingDays === days ? everyDay(goingDays).replace(/^./, (first) => first.toUpperCase())
-    : `Your ${goingDays} days`
-  return { label: 'Ticket secured for', value }
+export function groupSentence(type: SeriesRef['type'], shows: readonly Show[], now: Date = new Date()): string | null {
+  const festival = type === 'festival'
+  const unit = festival ? 'day' : type === 'tour' ? 'stop' : 'show'
+  const count = (list: readonly Show[]) => (festival ? dayCount(list) : list.length)
+  const past = shows.filter((show) => hasShowStarted(show.date_time, now))
+  const ahead = shows.filter((show) => !hasShowStarted(show.date_time, now))
+  const goingShows = ahead.filter((show) => show.myStatus === 'going')
+  const P = count(past), A = count(ahead), going = count(goingShows)
+  const went = count(past.filter((show) => show.myStatus === 'going'))
+  const every = (total: number) => (total === 2 ? 'both' : `all ${total}`)
+
+  const parts: string[] = []
+  if (went > 0) {
+    parts.push(P === 1 ? (A > 0 ? `you went to the first ${unit}` : 'you went')
+      : `you went to ${went === P ? `${every(P)} ${unit}s` : `${went} of the ${P} ${unit}s`}${A > 0 ? ' so far' : ''}`)
+  }
+  if (going > 0) {
+    parts.push(went > 0
+      ? `you’re going to ${A === 1 ? 'the one' : going === A ? every(A) : `${going} of the ${A}`} ahead`
+      : A === 1 ? (P > 0 ? `you’re going to the ${unit} ahead` : 'you’re going')
+        : `you’re going to ${going === A ? `${every(A)} ${unit}s` : `${going} of the ${A} ${unit}s`}${P > 0 ? ' ahead' : ''}`)
+  }
+  if (parts.length === 0) return null
+  const lead = `${parts.join(', and ').replace(/^y/, 'Y')}.`
+  if (going === 0) return lead
+
+  // A day with two Going shows is covered only when both are.
+  const open = new Map(goingShows.filter((show) => show.myTicket?.status !== 'secured').map((show) => [festival ? showDay(show.date_time) : show.id, show]))
+  if (open.size === 0) return `${lead} ${going === 1 ? 'Ticket secured.' : festival ? `Ticket secured for ${everyDay(going)}.` : 'Tickets secured.'}`
+  const dates = [...open.values()].sort((a, b) => Date.parse(a.date_time) - Date.parse(b.date_time))
+  if (dates.length > NAMED_DATES) return `${lead} ${dates.length === going ? 'No tickets marked yet.' : `No ticket marked yet for ${dates.length} of them.`}`
+  return `${lead} No ticket marked yet for ${joined(dates.map((show) => monthDay(show.date_time)))}.`
+}
+
+export interface FestivalYear<T> { year: number; shows: T[] }
+
+/**
+ * A festival's shows by the year it was held, oldest first, each in time order. Days that belong together (an edition,
+ * lib/companion/lifecycle.ts) are never split, so a festival over New Year's Eve belongs to the year it began; two
+ * weekends of one year are one year.
+ */
+export function festivalYears<T extends { date_time: string }>(shows: readonly T[]): FestivalYear<T>[] {
+  const years: FestivalYear<T>[] = []
+  for (const edition of festivalEditions(shows)) {
+    const held = Number(year(edition[0].date_time))
+    const last = years.at(-1)
+    if (last?.year === held) last.shows.push(...edition)
+    else years.push({ year: held, shows: [...edition] })
+  }
+  return years
+}
+
+/** The year the festival page opens on: the one Festival Mode is about (the next edition, or the one that just ended), else the latest. */
+export function currentFestivalYear<T extends { date_time: string }>(years: readonly FestivalYear<T>[], now: Date = new Date()): FestivalYear<T> | null {
+  const first = currentEdition(years.flatMap((entry) => entry.shows), now)[0]
+  return years.find((entry) => entry.shows.includes(first)) ?? null
+}
+
+// ---- Who's going: people by date -------------------------------------------------------------------------------------
+
+/** A tour or another group needs this many dates ahead for the table to say more than its cards; a festival needs two. */
+const TABLE_DATES = 3
+
+/** The dates of the group page's "Who's going" table: only dates ahead, and none where a table would say no more than the cards. */
+export function whosGoingDates<T extends { date_time: string }>(type: SeriesRef['type'], shows: readonly T[], now: Date = new Date()): T[] {
+  const ahead = shows.filter((show) => !hasShowStarted(show.date_time, now))
+  return ahead.length >= (type === 'festival' ? 2 : TABLE_DATES) ? ahead : []
+}
+
+export interface WhosGoingRow {
+  key: string
+  member: MemberIdentity
+  you: boolean
+  /** One answer for each date, in the order given; null without one. */
+  answers: Array<keyof RSVPSummary | null>
+}
+
+/**
+ * Everyone who answered Going or Maybe to one of these dates, the viewer first and then by name: never ordered or counted
+ * by how much they go. It holds only what each date's own card shows.
+ */
+export function whosGoingRows(dates: readonly { rsvps: RSVPSummary }[], viewerId: string | null | undefined): WhosGoingRow[] {
+  const rows = new Map<string, WhosGoingRow>()
+  dates.forEach(({ rsvps }, index) => {
+    for (const status of ['going', 'maybe', 'not_going'] as const) {
+      for (const member of rsvps[status]) {
+        const key = memberIdentityKey(member)
+        const row = rows.get(key) ?? { key, member, you: !!viewerId && member.userId === viewerId, answers: dates.map(() => null) }
+        row.answers[index] ??= status
+        rows.set(key, row)
+      }
+    }
+  })
+  return [...rows.values()]
+    .filter((row) => row.answers.some((answer) => answer === 'going' || answer === 'maybe'))
+    .sort((a, b) => Number(b.you) - Number(a.you) || a.member.displayName.localeCompare(b.member.displayName, 'en') || a.key.localeCompare(b.key))
+}
+
+/** People named on a closed earlier year; the rest are a number, and every name is on the shows inside. */
+const YEAR_NAMES = 8
+
+/** Who went to any show of a festival's earlier year: "You, Avery and Maya went". */
+export function whoWent(shows: readonly { rsvps: RSVPSummary }[], viewerId: string | null | undefined): string {
+  const people = new Map(shows.flatMap(({ rsvps }) => rsvps.going).map((member) => [memberIdentityKey(member), member]))
+  if (people.size === 0) return 'No attendance recorded'
+  const you = !!viewerId && people.delete(viewerId)
+  const others = [...people.values()].map((member) => member.displayName).sort((a, b) => a.localeCompare(b, 'en'))
+  const { names, more } = selectAttendeeNames(others, others.length, YEAR_NAMES)
+  return `${joined([...(you ? ['You'] : []), ...names, ...(more > 0 ? [`${more} ${more === 1 ? 'other' : 'others'}`] : [])])} went`
 }
 
 // ---- Consolidated festival lineup (FT-0167) ------------------------------------------------------------------------

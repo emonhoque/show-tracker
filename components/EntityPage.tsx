@@ -40,7 +40,7 @@ export const I_WENT = {
   emptyText: 'You have not marked Went on any past show here.',
 }
 /** A past card names who went, up to this many; a larger crowd is a count until the card is opened, so one festival never fills a phone. */
-const NAMES_IN_HISTORY = 12
+export const NAMES_IN_HISTORY = 12
 export interface EntityStatsPayload { community: CommunityStats; personal: PersonalStats }
 type PageState<T> = { phase: 'loading' } | { phase: 'ready'; data: T } | { phase: 'missing' } | { phase: 'error' }
 

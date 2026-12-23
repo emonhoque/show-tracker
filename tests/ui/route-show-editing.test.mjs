@@ -52,14 +52,16 @@ test('Series page: missing and empty states, upcoming-first order, More actions 
   await mount(t, seriesPageComponent, { [seriesUrl]: json({ error: 'Group not found' }, 404) }, async (view) => {
     assert.match(view.text(), /This group doesn.t exist/)
   })
-  await mount(t, seriesPageComponent, { [seriesUrl]: json({ series: SERIES_A, shows: [] }) }, async (view) => {
+  const noneLeft = { [`${seriesUrl}/candidates`]: json({ shows: [] }) }
+  await mount(t, seriesPageComponent, { [seriesUrl]: json({ series: SERIES_A, shows: [] }), ...noneLeft }, async (view) => {
     assert.equal(view.container.querySelector('h1').textContent, 'Winter Tour')
     assert.match(view.text(), /No shows yet/)
-    // FT-0372: adding existing shows is the first visible action and creating one stands beside it, both outside the menu.
-    assert.deepEqual([...view.container.querySelectorAll('[aria-label="Group actions"] button')].map((button) => button.textContent.trim()).filter(Boolean), ['Add shows', 'New show'])
-    assert.match(view.text(), /Add shows that are already in Show Tracker, or create a new one/)
+    // FT-0372: adding existing shows is the first visible action and creating one stands beside it. FT-0378: Share is visible too.
+    assert.deepEqual([...view.container.querySelectorAll('[aria-label="Group actions"] button')].map((button) => button.textContent.trim()).filter(Boolean), ['Add shows', 'New show', 'Share'])
+    assert.ok(view.container.querySelector('button[aria-label="Share group"]'))
+    assert.match(view.text(), /Every show in Show Tracker already belongs to a group/)
     const menuLabels = await openGroupMenu(view)
-    assert.deepEqual(menuLabels, ['Share group', 'Edit group'])
+    assert.deepEqual(menuLabels, ['Edit group'])
   })
   const dates = [
     listShow('10000000-0000-4000-8000-000000000e01', 'Opening Night', '05', { date_time: '2020-01-05T01:00:00Z', myStatus: 'going' }),
@@ -69,17 +71,79 @@ test('Series page: missing and empty states, upcoming-first order, More actions 
     const headings = [...view.container.querySelectorAll('.detail-section-head > h2')].map((node) => node.textContent)
     assert.deepEqual(headings, ['Next stops', 'Past stops'], 'upcoming first, then past history')
     assert.deepEqual(cards(view), ['Closing Night', 'Opening Night'])
-    assert.match(view.text(), /Tickets secured/)
-    assert.match(view.text(), /1 of 1/)
+    assert.equal(view.container.querySelector('.group-say').textContent, 'You went to the first stop, and you’re going to the one ahead. Ticket secured.')
+    assert.ok(!view.has('.detail-figures'), 'one sentence takes the place of the figures')
+    assert.ok(!view.has('.whos-going'), 'one date ahead needs no table')
     assert.ok(!view.has('.series-date, .series-date-actions'), 'no standalone Remove button or spacing wrapper beneath the cards')
     assert.ok(![...view.container.querySelectorAll('button')].some((button) => /Remove from group/.test(button.textContent)), 'the action lives in each card\'s overflow menu')
-    assert.deepEqual(await openGroupMenu(view), ['Share group', 'Edit group'], 'delete is for administrators only')
+    assert.deepEqual(await openGroupMenu(view), ['Edit group'], 'delete is for administrators only')
     assert.ok(![...view.container.querySelectorAll('a.show-series-link')].length, 'the page itself already names the series')
   })
   const adminProfile = json({ ...profile, is_admin: true })
   await mount(t, seriesPageComponent, { [seriesUrl]: json({ series: SERIES_A, shows: dates }), '/api/profile': adminProfile }, async (view) => {
-    assert.deepEqual(await openGroupMenu(view), ['Share group', 'Edit group', 'Delete group'])
+    assert.deepEqual(await openGroupMenu(view), ['Edit group', 'Delete group'])
   })
+})
+
+test('Series page: an empty group picks its first shows on the page, and the choice is what is sent', async (t) => {
+  const seriesUrl = `/api/series/${SERIES_A.id}`
+  const candidates = Array.from({ length: 8 }, (_, i) => listShow(`10000000-0000-4000-8000-0000000009${String(i).padStart(2, '0')}`, `Loose ${i + 1}`, '10'))
+  const press = async (view, node) => { await act(async () => { node.click() }); await view.settle() }
+  const button = (view, text) => [...view.container.querySelectorAll('.group-picker button')].find((node) => node.textContent.trim() === text)
+  let sent = null, failing = true
+  await mount(t, seriesPageComponent, {
+    [seriesUrl]: () => json({ series: SERIES_A, shows: sent ? [candidates[1]] : [] }),
+    [`${seriesUrl}/candidates`]: json({ shows: candidates }),
+    [`${seriesUrl}/shows`]: (init) => { if (failing) return json({ error: 'Someone added it first' }, 409); sent = JSON.parse(init.body); return json({ ok: true }) },
+  }, async (view) => {
+    const boxes = () => [...view.container.querySelectorAll('.group-picker input[type="checkbox"]')]
+    assert.equal(boxes().length, 6, 'the first six, the rest on request')
+    assert.equal(button(view, 'Add selected shows').disabled, true)
+    await press(view, button(view, 'Show 2 more'))
+    assert.equal(boxes().length, 8)
+    await press(view, boxes()[1])
+    await press(view, button(view, 'Add 1 show'))
+    assert.match(alertText(view), /Someone added it first/)
+    assert.equal(boxes()[1].checked, true, 'a failure keeps the choice')
+    failing = false
+    await press(view, button(view, 'Add 1 show'))
+    assert.deepEqual(sent, { show_ids: [candidates[1].id] })
+    assert.deepEqual(cards(view), ['Loose 2'], 'the page shows the group')
+    assert.ok(!view.has('.group-picker'))
+  })
+})
+
+test('Series page: Who’s going lists people by date ahead, the viewer first, and a long list stays short until asked', async (t) => {
+  const seriesUrl = `/api/series/${SERIES_A.id}`
+  const ME = '50000000-0000-4000-8000-000000000001'
+  const member = (id, displayName) => ({ userId: id, displayName, avatarUrl: null, username: null })
+  const me = member(ME, 'Zed Viewer'), alex = member('50000000-0000-4000-8000-000000000002', 'Alex Morgan'), alexR = member('50000000-0000-4000-8000-000000000003', 'Alex Reed')
+  const crowd = ['Bo', 'Cy', 'Di', 'Ed', 'Flo'].map((name) => ({ userId: null, displayName: name, avatarUrl: null }))
+  const day = (n, going, maybe = [], not_going = [], extra = {}) => listShow(`10000000-0000-4000-8000-000000000c0${n}`, `Stop ${n}`, String(9 + n).padStart(2, '0'), { rsvps: { going, maybe, not_going }, ...extra })
+  const past = day(9, [me, alex], [], [], { date_time: '2020-01-05T01:00:00Z', myStatus: 'going' })
+  const ahead = [day(1, [alex, me, ...crowd], [], [], { myStatus: 'going' }), day(2, [], [alexR]), day(3, [alex], [], [alexR])]
+  const table = (view) => [...view.container.querySelectorAll('.whos-going tbody tr')].map((row) => [
+    row.querySelector('.going-person > :last-child').textContent, ...[...row.querySelectorAll('td .sr-only')].map((cell) => cell.textContent),
+  ])
+  await mount(t, seriesPageComponent, { [seriesUrl]: json({ series: SERIES_A, shows: [past, ...ahead], viewerId: ME }) }, async (view) => {
+    assert.deepEqual(table(view).slice(0, 3), [
+      ['You', 'Going', 'No answer', 'No answer'],
+      ['Alex M.', 'Going', 'No answer', 'Going'],
+      ['Alex R.', 'No answer', 'Maybe', 'Not going'],
+    ], 'the past date has no column; namesakes are told apart')
+    assert.equal(table(view).length, 5)
+    const more = [...view.container.querySelectorAll('.whos-going button')].find((node) => /Show all 8 people/.test(node.textContent))
+    await act(async () => { more.click() }); await view.settle()
+    assert.equal(table(view).length, 8)
+    assert.deepEqual([...view.container.querySelectorAll('.detail-section-head > h2')].map((node) => node.textContent), ['Next stop', 'After that', 'Past stops'])
+    assert.ok(view.container.querySelector('article.show-row').compareDocumentPosition(view.container.querySelector('.whos-going')) & 4, 'on a phone the next show comes before the table')
+    assert.match(view.container.querySelector('article[data-collapsed] .show-attendance').textContent, /Zed Viewer.*Alex Morgan/s, 'a past show names who went')
+    await act(async () => { view.container.querySelectorAll('.whos-going thead button')[2].click() })
+    assert.equal(globalThis.document.activeElement.id, `show-${ahead[2].id}`, 'a date leads to its show')
+  })
+  // Two dates of a tour say no more than their cards; nobody going or maybe is not a table either.
+  await mount(t, seriesPageComponent, { [seriesUrl]: json({ series: SERIES_A, shows: ahead.slice(0, 2), viewerId: ME }) }, async (view) => assert.ok(!view.has('.whos-going')))
+  await mount(t, seriesPageComponent, { [seriesUrl]: json({ series: SERIES_A, shows: [1, 2, 3].map((n) => day(n, [], [], [alex])), viewerId: ME }) }, async (view) => assert.ok(!view.has('.whos-going')))
 })
 
 test('Series page: Remove from group lives in the card overflow menu (past and upcoming), detaches without deleting, and cancel or failure keeps the show', async (t) => {

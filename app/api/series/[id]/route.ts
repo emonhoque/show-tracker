@@ -50,7 +50,8 @@ export async function GET(_request: NextRequest, { params }: Ctx) {
     const branding = series.type === 'festival'
       ? (await supabase.from('festival_branding').select('accent').eq('series_id', id.data).maybeSingle()).data ?? null
       : null
-    return NextResponse.json({ series, shows, branding }, { headers: PRIVATE })
+    // `viewerId` is the caller's own id, so the page can write "You" for them.
+    return NextResponse.json({ series, shows, branding, viewerId: user.id }, { headers: PRIVATE })
   } catch (error) {
     console.error('API error:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })

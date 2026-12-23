@@ -832,8 +832,8 @@ test('Music Artists tab reads count, confirms Stop tracking, moves focus cleanly
   })
 })
 
-// MAINT-15 (DEC-275): festival groups keep their day-by-day layout and take the same "I went" filter.
-test('a festival filters its past shows to the ones I went to, day by day, in order, keeping upcoming ones', async (t) => {
+// MAINT-15 (DEC-275): festival groups keep their day-by-day layout and take the same "I went" filter. FT-0378: one year at a time.
+test('a festival opens on its current year, keeps earlier years closed, and filters its past shows to the ones I went to', async (t) => {
   const ID = '20000000-0000-4000-8000-000000000f10'
   const day = (id, title, date, extra) => listShow(id, title, '10', { date_time: date, ...extra })
   const festivalShows = [
@@ -856,24 +856,44 @@ test('a festival filters its past shows to the ones I went to, day by day, in or
     await view.settle()
   }
 
+  const press = async (view, node) => { await act(async () => { node.click() }); await view.settle() }
+  const years = (view) => [...view.container.querySelectorAll('.group-year > h3 > button')]
+
+  // The next year leads; the year that is over is one closed row, opened on request.
   await mount(t, load, festival(festivalShows), async (view) => {
-    const all = days(view)
-    assert.deepEqual(all.slice(0, 3), [['2025-02-07', ['Friday Set']], ['2025-02-08', ['Saturday Early', 'Saturday Late']], ['2025-02-09', ['Sunday Set']]])
-    assert.deepEqual(all[3][1], ['Next Edition'])
+    assert.deepEqual(days(view).map(([, titles]) => titles), [['Next Edition']])
+    assert.deepEqual(cards(view), ['Next Edition'])
+    assert.equal(years(view).length, 1)
+    assert.match(years(view)[0].textContent, /2025.*Feb 7, 2025 – Feb 9, 2025/)
     assert.match(view.text(), /4 past shows/)
+    await press(view, years(view)[0])
+    assert.equal(years(view)[0].getAttribute('aria-expanded'), 'true')
+    assert.deepEqual(cards(view), ['Next Edition', 'Friday Set', 'Saturday Early', 'Saturday Late', 'Sunday Set'])
     await choose(view, 'mine')
     assert.equal(new URL(view.window.location.href).searchParams.get('history'), 'mine')
-    assert.deepEqual(days(view), [['2025-02-08', ['Saturday Early']], ['2025-02-09', ['Sunday Set']], all[3]], 'each show counts on its own; the day with none is hidden')
+    assert.deepEqual(cards(view), ['Next Edition', 'Saturday Early', 'Sunday Set'], 'each show counts on its own; the upcoming one stays')
     assert.match(view.text(), /2 of 4 past shows/)
     await choose(view, 'all')
-    assert.deepEqual(days(view), all)
+    assert.equal(cards(view).length, 5)
     assert.equal(new URL(view.window.location.href).searchParams.get('history'), null)
   })
 
-  // Nothing attended: the days with past shows go, the upcoming day stays, and the page says why.
+  // A festival that is over opens on its latest year, day by day.
+  await mount(t, load, festival([day('10000000-0000-4000-8000-000000000f06', 'Older', '2024-02-10T01:00:00Z', { myStatus: 'going' }), ...festivalShows.slice(0, 4)]), async (view) => {
+    const all = days(view)
+    assert.deepEqual(all, [['2025-02-07', ['Friday Set']], ['2025-02-08', ['Saturday Early', 'Saturday Late']], ['2025-02-09', ['Sunday Set']]])
+    assert.match(view.text(), /5 past shows/)
+    assert.equal(view.container.querySelectorAll('input[type="radio"][value="mine"]').length, 1, 'one filter for the whole page')
+    await choose(view, 'mine')
+    assert.deepEqual(days(view), [['2025-02-08', ['Saturday Early']], ['2025-02-09', ['Sunday Set']]], 'the day with none is hidden')
+    assert.equal(years(view).length, 1, 'the earlier year I was at stays')
+  })
+
+  // Nothing attended: the past year goes, the upcoming day stays, and the page says why.
   await mount(t, load, festival([festivalShows[0], festivalShows[4]]), async (view) => {
     await choose(view, 'mine')
     assert.deepEqual(days(view).map(([, titles]) => titles), [['Next Edition']])
+    assert.equal(years(view).length, 0)
     assert.match(view.text(), /You have not marked Went on any past show here\./)
   })
 
@@ -907,6 +927,9 @@ test('a festival page lists its whole lineup once above its days, with each act\
     assert.match(section.textContent, /Plain Name.*Fri 9 · not linked/s)
     assert.equal(section.querySelector('a[href*="linked-act"]') !== null, true, 'a linked act opens its artist page')
     assert.equal(view.container.querySelectorAll('section[aria-labelledby^="series-day-"]').length, 2, 'the per-day shows are still listed')
+  }, {}, 1280)
+  await mount(t, load, festival(shows), async (view) => {
+    assert.ok(view.container.querySelector('section[aria-labelledby="series-lineup"]').compareDocumentPosition(view.container.querySelector('section[aria-labelledby^="series-day-"]')) & 2, 'on a phone the days come first')
   })
   // One day, no lineup, or another group type: nothing to consolidate.
   await mount(t, load, festival([shows[0]]), async (view) => assert.equal(view.has('section[aria-labelledby="series-lineup"]'), false))
