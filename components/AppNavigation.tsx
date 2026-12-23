@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import { House, MicVocal, Music, Tent, TicketCheck, User, type LucideIcon } from 'lucide-react'
 import { AccountMenu } from '@/components/AccountMenu'
 import { OpenCompanions } from '@/components/companion/AlsoOn'
@@ -20,6 +20,7 @@ import { cn } from '@/lib/utils'
 import { EASE, MOTION, prefersReducedMotion } from '@/lib/motion'
 import { useInstalledMode } from '@/lib/install/use-install'
 import { BackToTop } from '@/components/BackToTop'
+import { usePendingPathname } from '@/lib/navigation-history'
 import { RecentlyViewedProvider } from '@/components/search/RecentlyViewed'
 
 type Destination = { href: string; label: string; icon: LucideIcon; companion?: boolean }
@@ -73,6 +74,8 @@ export function AppNavigation({ member, companion = [], renderedAt = 0, copyrigh
   children: React.ReactNode
 }) {
   const pathname = usePathname()
+  // The tab the member has just chosen is marked at once, while its page is still on the way.
+  const chosen = usePendingPathname() ?? pathname
   const { entry, open } = useCompanionNavState(companion, renderedAt, member !== null)
   const content = useTabSlide<HTMLDivElement>(activeTab(pathname, entry))
   if (pathname === '/auth' || pathname.startsWith('/auth/')) return children
@@ -92,13 +95,13 @@ export function AppNavigation({ member, companion = [], renderedAt = 0, copyrigh
           Skip to content
         </a>
         <LaunchLanding events={companion} signedIn={member !== null} />
-        <GlobalHeader pathname={pathname} member={member} entry={entry} exploreAvailable={exploreAvailable} />
+        <GlobalHeader pathname={pathname} chosen={chosen} member={member} entry={entry} exploreAvailable={exploreAvailable} />
         {/* FT-0273: lets the installed app's launch animation find the header logo (inert after the first document). */}
         <LaunchSplashMeasure />
         {/* Held sideways, a phone's notch takes more than the pages' own 16px at one side: the rest is added here. */}
         <div ref={content} className="min-w-0 flex-1 pl-[max(0px,env(safe-area-inset-left,0px)-16px)] pr-[max(0px,env(safe-area-inset-right,0px)-16px)]"><OpenCompanions.Provider value={open}>{children}</OpenCompanions.Provider></div>
         <AppFooter copyrightYear={copyrightYear} />
-        <MobileNavigation pathname={pathname} entry={entry} />
+        <MobileNavigation pathname={pathname} chosen={chosen} entry={entry} />
         <BackToTop />
       </div>
     </GlobalSearchProvider>
@@ -124,7 +127,13 @@ function AppFooter({ copyrightYear }: { copyrightYear: number }) {
   )
 }
 
-function GlobalHeader({ pathname, member, entry = null, exploreAvailable = false }: { pathname: string; member: AccountIdentity | null; entry?: CompanionEntry | null; exploreAvailable?: boolean }) {
+/** The tab of the page on screen leads to its top, as in any app. A page opened from it, or another view of it, is a navigation. */
+function toTop(event: MouseEvent, isCurrent: boolean) {
+  if (!isCurrent || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return
+  window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'instant' : 'smooth' })
+}
+
+function GlobalHeader({ pathname, chosen = pathname, member, entry = null, exploreAvailable = false }: { pathname: string; chosen?: string; member: AccountIdentity | null; entry?: CompanionEntry | null; exploreAvailable?: boolean }) {
   return (
     <header
       data-slot="app-navigation"
@@ -151,12 +160,14 @@ function GlobalHeader({ pathname, member, entry = null, exploreAvailable = false
         <nav aria-label="Primary" className="mx-auto hidden items-center gap-1 lg:flex">
           {destinationsWith(entry).map((destination) => {
             const { href, label, icon: Icon } = destination
-            const { isCurrent, isActive } = activeState(pathname, destination, entry !== null)
+            const { isActive } = activeState(chosen, destination, entry !== null)
+            const shown = activeState(pathname, destination, entry !== null)
             return (
               <Link
                 key={destination.companion ? 'companion' : href}
                 href={href}
-                aria-current={isCurrent ? 'page' : isActive ? 'location' : undefined}
+                onClick={(event) => toTop(event, shown.isCurrent)}
+                aria-current={shown.isCurrent ? 'page' : shown.isActive ? 'location' : undefined}
                 className={cn(
                   'inline-flex min-h-[var(--control-height)] items-center gap-1.5 rounded-chip px-3 text-[0.8125rem] font-semibold transition-colors',
                   isActive
@@ -220,12 +231,12 @@ function useCompanionTabMotion(entry: CompanionEntry | null) {
   return { shown, nav }
 }
 
-function MobileNavigation({ pathname, entry = null }: { pathname: string; entry?: CompanionEntry | null }) {
+function MobileNavigation({ pathname, chosen = pathname, entry = null }: { pathname: string; chosen?: string; entry?: CompanionEntry | null }) {
   const { shown, nav } = useCompanionTabMotion(entry)
   // The tabs render with the lingering entry; the indicator follows the real one and glides to its new place.
   const items = destinationsWith(shown)
   const barItems = destinationsWith(entry)
-  const current = activeIndex(pathname, entry)
+  const current = activeIndex(chosen, entry)
   // The companion entry marks itself with its raised circle, so the indicator only fades out when it arrives there.
   const showIndicator = current >= 0 && !barItems[current].companion
   return (
@@ -250,13 +261,15 @@ function MobileNavigation({ pathname, entry = null }: { pathname: string; entry?
       </span>
       {items.map((destination) => {
         const { href, label, icon: Icon } = destination
-        const { isCurrent, isActive } = activeState(pathname, destination, shown !== null)
+        const { isActive } = activeState(chosen, destination, shown !== null)
+        const onScreen = activeState(pathname, destination, shown !== null)
         return (
           <Link
             key={destination.companion ? 'companion' : href}
             href={href}
             data-companion-tab={destination.companion ? '' : undefined}
-            aria-current={isCurrent ? 'page' : isActive ? 'location' : undefined}
+            onClick={(event) => toTop(event, onScreen.isCurrent)}
+            aria-current={onScreen.isCurrent ? 'page' : onScreen.isActive ? 'location' : undefined}
             className={cn(
               'focus-inset flex min-h-[52px] min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-1 text-[0.6875rem] leading-[1.15] transition-colors duration-200 motion-reduce:transition-none',
               isActive ? 'font-extrabold text-primary' : 'font-medium text-text-subtle hover:text-foreground',

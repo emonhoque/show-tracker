@@ -3,18 +3,41 @@
 // In-app return navigation (FC-048, QA-011). Records, for each page opened by an in-app link, the page it was opened
 // from, so a detail page's Back control can return there (Home, My Shows, a member profile…) with the browser's own
 // Back instead of always going to Shows; and tells a list page whether the member came back to it with Back, so it can
-// put back what they were looking at. Everything stays in this tab's sessionStorage and holds paths only.
+// put back what they were looking at. Everything stays in this tab (its history entries and sessionStorage) and holds paths only.
+//
+// The origin belongs to the history entry, not to the address: the same show opened twice in one visit has two origins. It is
+// kept in the entry's own state, which survives a reload; the record by address covers an entry whose state was rewritten.
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { usePathname } from 'next/navigation'
+import { NAVIGATE_EVENT, type NavigateDetail } from '@/lib/navigation-event'
 import type { PageMemory } from '@/lib/page-memory'
 
 const ORIGINS_KEY = 'show-tracker-return-origins'
 const MAX_ORIGINS = 50
+/** Where a history entry's own state keeps the page it was opened from. */
+const ENTRY_ORIGIN = '__showTrackerOrigin'
+/** A navigation that never arrives (a lost connection) stops being shown as on its way. */
+const PENDING_LIMIT_MS = 10_000
 
 let previous: string | null = null
 let popPending = false
+/** The entry the member is on, with the page it was opened from; null before the first page and between a Back and its page. */
+let current: { path: string; pathname: string; from: string | null } | null = null
+/** The navigation that has started and not arrived. A replacement (a redirect) takes over the origin of what it replaces. */
+let intent: { type: 'push' | 'replace'; from: string; pathname: string } | null = null
+let pendingPathname: string | null = null
+let pendingTimer: ReturnType<typeof setTimeout> | undefined
 const listeners = new Set<() => void>()
+const notify = () => { for (const listener of listeners) listener() }
+
+function setPending(pathname: string | null) {
+  clearTimeout(pendingTimer)
+  if (pathname !== null) pendingTimer = setTimeout(() => setPending(null), PENDING_LIMIT_MS)
+  if (pathname === pendingPathname) return
+  pendingPathname = pathname
+  notify()
+}
 
 const here = () => window.location.pathname + window.location.search
 
@@ -50,7 +73,29 @@ function writeOrigins(change: (origins: Record<string, string>) => void) {
   } catch {
     // Storage full or unavailable: Back falls back to the page's default destination.
   }
-  for (const listener of listeners) listener()
+  notify()
+}
+
+/** The origin in the current history entry's own state: undefined when it holds none, null when the page has no origin. */
+function entryOrigin(): string | null | undefined {
+  const value = window.history.state?.[ENTRY_ORIGIN]
+  return typeof value === 'string' ? currentAppPath(value) : value === null ? null : undefined
+}
+
+function writeEntryOrigin(from: string | null) {
+  const state = window.history.state
+  // Only on an entry the router has written: without its mark the router would reload the page on a later Back.
+  if (!state?.__NA || state[ENTRY_ORIGIN] === from) return
+  try { window.history.replaceState({ ...state, [ENTRY_ORIGIN]: from }, '') } catch { /* too many writes: the record by address remains */ }
+}
+
+/** The page the entry on screen was opened from. `pathname` is the page being rendered, which may be ahead of the address. */
+function originOf(pathname: string): string | null {
+  if (intent && pathname !== window.location.pathname) return intent.type === 'push' ? intent.from : current?.from ?? null
+  const own = entryOrigin()
+  if (own !== undefined) return own
+  if (current?.pathname === window.location.pathname) return current.from
+  return readOrigins()[here()] ?? null
 }
 
 function navigationType(): string | undefined {
@@ -62,27 +107,69 @@ function navigationType(): string | undefined {
 export function NavigationHistory() {
   const pathname = usePathname()
 
-  useEffect(() => {
-    const onPop = () => { popPending = true }
+  useLayoutEffect(() => {
+    const onPop = () => {
+      popPending = true
+      intent = null
+      const arriving = window.location.pathname
+      setPending(current && current.pathname !== arriving ? arriving : null)
+      if (current?.pathname !== arriving) current = null
+    }
+    const onNavigate = (event: Event) => {
+      const { url, type } = (event as CustomEvent<NavigateDetail>).detail
+      if (type === 'traverse') return
+      const target = new URL(url, window.location.href).pathname
+      popPending = false
+      // One that stayed on its page (a tab in the address) has arrived without this component seeing it.
+      if (intent?.pathname === window.location.pathname) intent = null
+      // The router drops an entry's own marks when it writes the entry again: put the origin back before leaving.
+      if (current?.pathname === window.location.pathname && entryOrigin() === undefined) writeEntryOrigin(current.from)
+      // A redirect before the page arrived: the page still comes from where the member was.
+      intent = type === 'replace' && intent ? { ...intent, pathname: target } : { type, from: here(), pathname: target }
+      setPending(target === window.location.pathname ? null : target)
+    }
     window.addEventListener('popstate', onPop)
-    return () => window.removeEventListener('popstate', onPop)
+    window.addEventListener(NAVIGATE_EVENT, onNavigate)
+    return () => {
+      window.removeEventListener('popstate', onPop)
+      window.removeEventListener(NAVIGATE_EVENT, onNavigate)
+    }
   }, [])
 
-  useEffect(() => {
-    const current = here()
-    if (previous === null) {
-      // A document load. A reload or a Back into this tab keeps the history before it; a new visit does not.
-      const type = navigationType()
-      if (type !== 'reload' && type !== 'back_forward') writeOrigins((origins) => { delete origins[current] })
-    } else if (current !== previous && !popPending) {
-      const from = previous
+  // Before the browser paints, so the way back is named correctly in the page's first frame.
+  useLayoutEffect(() => {
+    const path = here()
+    const arrived = intent
+    intent = null
+    setPending(null)
+    let from: string | null
+    if (previous === null || popPending) {
+      // A document load, or a Back or Forward. A new visit has no page before it; anything else keeps what its entry says.
+      const type = previous === null ? navigationType() : 'back_forward'
+      const returning = type === 'reload' || type === 'back_forward'
+      from = returning ? entryOrigin() ?? (entryOrigin() === null ? null : readOrigins()[path] ?? null) : null
+      if (!returning) writeOrigins((origins) => { delete origins[path] })
+    } else if (path === previous) {
+      return
+    } else {
+      from = arrived?.type === 'replace' ? current?.from ?? null : arrived?.from ?? previous
       writeOrigins((origins) => {
-        delete origins[current]
-        origins[current] = from
+        delete origins[path]
+        if (from !== null) origins[path] = from
       })
+      // The router leaves the page where it was when the new page's top is still in the window, which is behind the pinned
+      // header. A page opens at its top; a return keeps its own position.
+      if (window.scrollY > 0 && !window.location.hash) window.scrollTo({ top: 0, behavior: 'instant' })
     }
+    current = { path, pathname: window.location.pathname, from }
+    writeEntryOrigin(from)
+    notify()
+  }, [pathname])
+
+  // After the page's own effects, which may still ask whether this is a return (`cameBackHere`).
+  useEffect(() => {
     popPending = false
-    previous = current
+    previous = here()
   }, [pathname])
 
   return null
@@ -104,7 +191,16 @@ const subscribe = (listener: () => void) => {
 
 /** The in-app page this one was opened from, or null (a new visit, a shared link, server rendering). */
 export function useReturnOrigin(): string | null {
-  return useSyncExternalStore(subscribe, () => readOrigins()[here()] ?? null, () => null)
+  const pathname = usePathname()
+  return useSyncExternalStore(subscribe, () => originOf(pathname), () => null)
+}
+
+/**
+ * The address the member has chosen and that has not arrived yet, or null. For what answers a tap at once (the active tab);
+ * what a screen reader is told stays with the page that is on screen.
+ */
+export function usePendingPathname(): string | null {
+  return useSyncExternalStore(subscribe, () => pendingPathname, () => null)
 }
 
 /** The member's own pages under /profile, the longer address first. */
@@ -118,6 +214,8 @@ export function originLabel(path: string): string {
   const pathname = currentAppPath(path.split(/[?#]/)[0])
   if (pathname === '/') return 'Home'
   if (pathname === '/shows') return 'Shows'
+  if (pathname === '/shows/history') return 'Past shows'
+  if (/^\/shows\/[^/]+\/day$/.test(pathname)) return 'Concert Day'
   if (pathname.startsWith('/shows/')) return 'Show'
   if (pathname === '/profile') return 'My Shows'
   const section = PROFILE_PAGES.find(([path]) => pathname === path || pathname.startsWith(`${path}/`))
@@ -126,8 +224,12 @@ export function originLabel(path: string): string {
   if (pathname.startsWith('/member/')) return 'Community profile'
   if (pathname.startsWith('/artists/')) return 'Artist'
   if (pathname.startsWith('/venues/')) return 'Venue'
-  if (pathname.startsWith('/series/')) return 'Event'
+  if (/^\/series\/[^/]+\/festival$/.test(pathname)) return 'Festival Mode'
+  if (pathname.startsWith('/series/')) return 'Group'
   if (pathname.startsWith('/music')) return 'Music'
+  if (pathname === '/notifications') return 'Notifications'
+  if (pathname === '/companion') return 'Today'
+  if (pathname === '/explore' || pathname.startsWith('/explore/')) return 'Explore'
   return 'Back'
 }
 
@@ -211,7 +313,9 @@ export function useReturnMemory(key: string): PageMemory {
   const [memory] = useState<PageMemory>(() => new Map(Object.entries(
     (typeof window === 'undefined' ? null : listState.take<Record<string, unknown>>(key, cameBackHere())) ?? {},
   )))
-  const snapshot = useCallback((scrollY: number) => ({ ...Object.fromEntries(memory), scrollY }), [memory])
+  const snapshot = useCallback((scrollY: number) => ({
+    ...Object.fromEntries([...memory].map(([id, value]) => [id, value instanceof Set ? [...value] : value])), scrollY,
+  }), [memory])
   useSaveOnLeave(key, snapshot)
   return memory
 }

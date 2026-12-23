@@ -1,11 +1,10 @@
 'use client'
 
-import { useLayoutEffect } from 'react'
 import Link from 'next/link'
-import { usePathname, useRouter } from 'next/navigation'
+import { useRouter } from 'next/navigation'
 import { ArrowLeft } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { cameBackHere, useReturnOrigin } from '@/lib/navigation-history'
+import { useReturnOrigin } from '@/lib/navigation-history'
 
 export type ParentPage = {
   href: string
@@ -26,13 +25,7 @@ export function BackToParent({ href, label, ownHistory = false, prefetch, onSele
   onSelect?: () => void
 }) {
   const router = useRouter()
-  const pathname = usePathname()
   const fromParent = useReturnOrigin()?.split(/[?#]/)[0] === href && !ownHistory
-  // The router keeps the scroll position when the new page's top is within the window, which is behind the pinned header: a page
-  // opened from a list scrolled a little would start with this bar covered. A return keeps its own position.
-  useLayoutEffect(() => {
-    if (window.scrollY > 0 && !cameBackHere() && !window.location.hash && !window.matchMedia('(min-width: 760px)').matches) window.scrollTo({ top: 0, behavior: 'instant' })
-  }, [pathname])
   return (
     <Button asChild variant="ghost" size="icon" className="profile-back" aria-label={`Back to ${label}`}>
       <Link href={href} prefetch={prefetch} onClick={(event) => {
