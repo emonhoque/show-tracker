@@ -7,6 +7,8 @@ export interface BucketEntryState { alerts: boolean; completed_at: string | null
 /**
  * The member's own bucket list entry for one artist (WS-G), for the artist page. `entry` is null when the artist is not listed
  * and `ready` is false until the first answer, so the page never offers the wrong action. A failed read leaves the action off.
+ * `listed` is true while they are still to see: an artist seen since they were listed can be listed again (MIG-107), and that night
+ * stays under Seen, so the page then offers adding, not removing.
  */
 export function useBucketEntry(artistId: string) {
   const [entry, setEntry] = useState<BucketEntryState | null>(null)
@@ -30,11 +32,13 @@ export function useBucketEntry(artistId: string) {
     return () => controller.abort()
   }, [read])
 
+  const listed = entry !== null && !entry.completed_at
+
   const toggle = async (): Promise<string | null> => {
     if (busy) return null
     setBusy(true)
     try {
-      const response = entry
+      const response = listed
         ? await fetch(`/api/bucket-list/${artistId}`, { method: 'DELETE' })
         : await fetch('/api/bucket-list', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ artist_id: artistId }) })
       if (!response.ok) return ((await response.json().catch(() => ({}))) as { error?: string }).error || 'Could not change your bucket list.'
@@ -42,5 +46,5 @@ export function useBucketEntry(artistId: string) {
       return null
     } catch { return 'Could not change your bucket list.' } finally { setBusy(false) }
   }
-  return { entry, ready, busy, toggle, refresh: read }
+  return { entry, listed, ready, busy, toggle, refresh: read }
 }

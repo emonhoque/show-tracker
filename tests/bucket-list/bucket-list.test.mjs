@@ -181,10 +181,13 @@ test('private by design: the routes use the member\'s own session, never an elev
   assert.doesNotMatch(migration.slice(0, migration.indexOf('-- 2. Alert candidates')), /is_admin/, 'no administrator exception on the table or its policies')
 })
 
-test('the list sits beside Goals: still to see first, everyday words, and removing kept in the row menu', () => {
+test('the list sits beside Goals: still to see first, everyday words, and every action in one place', () => {
   const page = source('components/bucket-list/BucketList.tsx')
-  assert.ok(page.indexOf('Still to see') < page.indexOf('>Seen<'))
-  assert.match(page, /<DropdownMenuItem variant="destructive"[^>]*>.*Remove from bucket list/)
+  assert.ok(page.indexOf("heading('Still to see'") > 0 && page.indexOf("heading('Still to see'") < page.indexOf("heading('Seen'"))
+  assert.match(page, /className="bucket-artist" href=\{`\/artists\/\$\{artist\.artist_id\}`\}/, 'an artist is one tap from their page')
+  assert.match(page, /title="Remove this night from Seen\?"/, 'a night is asked about first; an artist still to see is removed at once')
+  const sheet = source('components/bucket-list/BucketSheet.tsx')
+  for (const words of ['Tell me about new shows', 'Open artist page', 'Remove from bucket list', 'I want to see them again']) assert.ok(sheet.includes(words), words)
   assert.match(source('app/music/bucket-list/page.tsx'), /redirect\('\/profile\/goals\/bucket-list'\)/, 'the earlier address still works')
   assert.doesNotMatch(source('components/MusicToolbar.tsx'), /bucket/i)
   assert.match(source('components/ArtistDetail.tsx'), /'Remove from bucket list' : 'Add to bucket list'/)

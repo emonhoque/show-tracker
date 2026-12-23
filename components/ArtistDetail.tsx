@@ -83,7 +83,7 @@ export function ArtistDetail({ artistId }: { artistId: string }) {
 
   const toggleBucket = () => void bucket.toggle().then((problem) => showToast(problem
     ? { title: 'Bucket list', description: problem, type: 'error', duration: 5000 }
-    : { title: bucket.entry ? 'Removed from your bucket list' : 'Added to your bucket list', description: bucket.entry ? undefined : 'Only you can see it. It is in your Profile, where you can turn on alerts.', type: 'success', duration: 3500 }))
+    : { title: bucket.listed ? 'Removed from your bucket list' : 'Added to your bucket list', description: bucket.listed ? undefined : 'Only you can see it. It is in your Profile, where you can turn on alerts.', type: 'success', duration: 3500 }))
 
   const { state } = page
   let content
@@ -153,7 +153,7 @@ export function ArtistDetail({ artistId }: { artistId: string }) {
               menu={[
                 { label: 'Share artist', icon: <Share2 aria-hidden="true" />, onSelect: () => void share({ title: artist.artist_name, path: artistPath(artist) }) },
                 bucket.ready && !unseen && {
-                  label: bucket.entry ? 'Remove from bucket list' : 'Add to bucket list',
+                  label: bucket.listed ? 'Remove from bucket list' : 'Add to bucket list',
                   icon: <ListChecks aria-hidden="true" />,
                   onSelect: toggleBucket,
                 },

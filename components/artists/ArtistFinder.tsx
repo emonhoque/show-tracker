@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState, useSyncExternalStore, type Ref } from 'react'
+import { useEffect, useState, useSyncExternalStore, type ReactNode, type Ref } from 'react'
 import { ExternalLink } from 'lucide-react'
 import { suggestionMessage, useSuggestionQueue } from '@/components/SpotifyArtistPicker'
 import { Button } from '@/components/ui/button'
@@ -26,7 +26,7 @@ const shows = (count: number | undefined) => (count ? `${count} ${count === 1 ? 
  * Spotify's results follow under their own heading. A Spotify result whose profile Show Tracker already holds is that artist, so it joins
  * the first list and is never offered as a new one. Picking only reports the choice: this component creates nothing.
  */
-export function ArtistFinder({ label, value, onValueChange, action, onPick, spotify = false, note, ref }: {
+export function ArtistFinder({ label, value, onValueChange, action, onPick, spotify = false, note, placeholder = 'Search artists', ref }: {
   label: string
   value: string
   onValueChange: (value: string) => void
@@ -34,8 +34,9 @@ export function ArtistFinder({ label, value, onValueChange, action, onPick, spot
   action: string
   onPick: (choice: ArtistChoice) => void
   spotify?: boolean
-  /** Replaces the button for an artist that cannot be picked, such as "On your list". */
-  note?: (artistId: string) => string | null
+  /** Replaces the button for an artist that cannot be picked, such as "On your list": words, or a control of the caller's own. */
+  note?: (artistId: string) => ReactNode
+  placeholder?: string
   ref?: Ref<HTMLInputElement>
 }) {
   const term = value.trim().slice(0, 100)
@@ -85,7 +86,7 @@ export function ArtistFinder({ label, value, onValueChange, action, onPick, spot
 
   return (
     <div className="artist-finder">
-      <SearchField ref={ref} label={label} value={value} onValueChange={onValueChange} placeholder="Search artists" maxLength={100}
+      <SearchField ref={ref} label={label} value={value} onValueChange={onValueChange} placeholder={placeholder} maxLength={100}
         onKeyDown={(event) => { if (event.key === 'Enter') event.preventDefault() }} />
       {(found || local.length > 0) && (
         <section aria-label="Artists in Show Tracker">
@@ -97,7 +98,7 @@ export function ArtistFinder({ label, value, onValueChange, action, onPick, spot
                 return (
                   <IdentityRow key={artist.id} thumb={<IdentityThumb src={artist.image_url} />} title={artist.artist_name}
                     meta={[artist.disambiguation, artist.lineup_count === undefined ? null : shows(artist.lineup_count), artist.spotify_id ? null : 'No Spotify link'].filter(Boolean).join(' · ') || undefined}
-                    actions={instead ? <span className="artist-finder-note">{instead}</span>
+                    actions={typeof instead === 'string' ? <span className="artist-finder-note">{instead}</span> : instead ? instead
                       : button(artist.artist_name, { id: artist.id, spotify_id: artist.spotify_id, artist_name: artist.artist_name, disambiguation: artist.disambiguation, image_url: artist.image_url })} />
                 )
               })}
