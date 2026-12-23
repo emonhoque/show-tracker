@@ -161,7 +161,8 @@ test('the Festival Lineup is ordered by popularity, the other styles keep the Re
   const input = recapArtworkInput(recap, { displayName: 'Sample Member', includeName: false, includeRank: false, now: new Date('2026-12-30T12:00:00Z') })
   assert.deepEqual(input.festivalBill.map((a) => a.name), ['Famous', 'Quiet', 'Unlisted', 'Once'])
   assert.deepEqual(input.lineup.map((a) => a.name), ['Quiet', 'Famous', 'Unlisted', 'Once'])
-  assert.ok(input.festivalBill.every((a) => Object.keys(a).sort().join() === 'count,name'))
+  assert.deepEqual(input.festivalBill.map((a) => a.billing), ['Support', 'Support', 'Support', 'Headliner'])
+  assert.ok(input.festivalBill.every((a) => Object.keys(a).sort().join() === 'billing,count,name'))
 })
 
 test('a batch request names its year: only the current or the previous year, a known mode, and a new refresh only on the first batch', async () => {

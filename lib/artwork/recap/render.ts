@@ -14,7 +14,7 @@ import { drawYearNumbers } from './year-numbers'
 export const RECAP_STYLES = [
   { id: 'wall', label: 'Poster Wall', line: 'Flyers from your shows' },
   { id: 'numbers', label: 'Year in Numbers', line: 'Totals, months and favorites' },
-  { id: 'lineup', label: 'My Festival Lineup', line: 'Artists, billed by times seen' },
+  { id: 'lineup', label: 'My Festival Lineup', line: 'Artists, by billing and times seen' },
 ] as const
 export type RecapStyleId = (typeof RECAP_STYLES)[number]['id']
 

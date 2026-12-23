@@ -1,97 +1,158 @@
-// Recap artwork (MAINT-08.4, MAINT-14), "My Festival Lineup": billed as a festival in the period's Recap palette
-// (colors.ts). Billing is attendance frequency and nothing else. Artists seen equally often share a tier, a size
-// and a colour, and names are omitted only from the bottom of the bill, always counted.
-import { drawBlock, fitBlock, setType, wrap, write, type Block, type Pen } from '../text'
+// Recap artwork (MAINT-08.4, MAINT-14, FT-0373), "My Festival Lineup": billed as a festival in the period's Recap palette (colors.ts).
+// Three bands that never overlap in size: headliners, support, local support, each artist in the highest billing they had in the
+// period. Inside a band the number of times seen makes the steps. Popularity only orders names inside a step; it never sizes one.
+import type { LineupPosition } from '@/lib/entities'
+import { drawBlock, setType, wrap, write, type Pen } from '../text'
 import type { ArtworkFormat } from '../formats'
 import type { LineupColors } from './colors'
-import type { ArtworkArtist, RecapArtworkInput } from './input'
+import type { BilledArtist, RecapArtworkInput } from './input'
 import {
   bottomOf, brand, fit, measure, number, owner, PAD, periodLine, rankLine, rect, soFar, upper, widthOf, type Report,
 } from './kit'
 
-/**
- * Each size's own type. `max` and `min` are the five billing tiers, top first; the last `min` is the smallest a name
- * is ever set, and neighbouring minimums stay at least 4 px apart so that it holds. `spread` is the most extra air
- * a short bill puts between two tiers.
- */
+/** The page around the bill. `spread` is the most extra air a short bill puts between two bands. */
 const TYPE = {
-  square: { max: [180, 68, 50, 40, 32], min: [52, 42, 36, 32, 28], headline: 96, head: 22, divider: 38, leading: 1.36, spread: 24, who: 30, year: 108, edge: 12 },
-  portrait: { max: [224, 90, 66, 48, 38], min: [60, 46, 40, 34, 30], headline: 124, head: 24, divider: 44, leading: 1.4, spread: 40, who: 34, year: 128, edge: 18 },
-  story: { max: [290, 124, 84, 60, 44], min: [72, 48, 40, 34, 30], headline: 132, head: 26, divider: 50, leading: 1.5, spread: 72, who: 38, year: 144, edge: 20 },
+  square: { head: 22, divider: 38, spread: 34, who: 30, year: 108, edge: 12 },
+  portrait: { head: 24, divider: 44, spread: 56, who: 34, year: 128, edge: 18 },
+  story: { head: 26, divider: 50, spread: 100, who: 38, year: 144, edge: 20 },
 } as const
 type Type = (typeof TYPE)[keyof typeof TYPE]
 
-const STACK_UP_TO = 4
-const STACK_GAP = 14
-const FOOTNOTE = 58
-const SHORT_BILL = 12
+const HEADINGS: Record<LineupPosition, string> = { Headliner: 'Headliners', Support: 'Support', Local: 'Local support' }
+const BANDS = ['Headliner', 'Support', 'Local'] as const
 
-export interface Tier { artists: ArtworkArtist[]; high: number; low: number }
+/** [smallest, largest] size of each band. A band's smallest is always larger than the next band's largest. `lead` is for a crowded page. */
+const SIZES = {
+  square: { Headliner: [42, 190], Support: [32, 40], Local: [28, 30], lead: 92 },
+  portrait: { Headliner: [44, 230], Support: [34, 42], Local: [28, 32], lead: 112 },
+  story: { Headliner: [48, 280], Support: [36, 46], Local: [30, 34], lead: 140 },
+} as const
+const SET = {
+  Headliner: { weight: 900, leading: 1.09, rise: (size: number, tight: boolean) => size * (tight ? 1.125 : 1.25) },
+  Support: { weight: 700, leading: 1.25, rise: (size: number) => size + 4 },
+  Local: { weight: 500, leading: 1.28, rise: (size: number) => size + 2 },
+} as const
+/** The most seen headliners stand one to a line when they are this few. */
+const STACK = 3
+/** Space between two steps of one band. */
+const STEP_GAP = 4
 
-/**
- * One tier for each number of times seen, up to `limit` tiers. A longer run of counts is gathered by joining
- * neighbours below the top, smallest first. One count is never split, and the top tier is exactly the most-seen
- * count, so nobody shares top billing with someone seen less.
- */
-export function billingTiers(lineup: readonly ArtworkArtist[], limit = 5): Tier[] {
-  const groups: ArtworkArtist[][] = []
-  for (const artist of lineup) {
-    const last = groups.at(-1)
+type Limits = Record<LineupPosition, number>
+/** Everyone on the page: the ways to try, in order. First with every step of attendance, then with fewer. */
+const WAYS: ReadonlyArray<{ limits: Limits; stacked?: boolean; tight?: boolean }> = [
+  { limits: { Headliner: 4, Support: 3, Local: 2 }, stacked: true },
+  { limits: { Headliner: 4, Support: 3, Local: 2 } },
+  { limits: { Headliner: 4, Support: 3, Local: 2 }, tight: true },
+  { limits: { Headliner: 4, Support: 2, Local: 1 }, tight: true },
+  { limits: { Headliner: 3, Support: 2, Local: 2 }, stacked: true },
+  { limits: { Headliner: 3, Support: 2, Local: 1 }, tight: true },
+  { limits: { Headliner: 3, Support: 2, Local: 1 } },
+  { limits: { Headliner: 2, Support: 2, Local: 1 } },
+  { limits: { Headliner: 2, Support: 1, Local: 1 } },
+]
+
+/** On a bill of more names than this, "×N" is kept for the most seen of each band, so the marks do not fill the page. */
+const DENSE = 40
+const DENSE_MARKS = 8
+
+/** The least number of times seen that is printed beside a name in this band. A count is marked for everyone who has it or for no one. */
+export function markedFrom(artists: readonly BilledArtist[], dense: boolean): number {
+  if (!dense) return 2
+  let from = Infinity
+  artists.forEach((artist, i) => {
+    if (artist.count > 1 && i < DENSE_MARKS && artist.count !== artists[DENSE_MARKS]?.count) from = artist.count
+  })
+  return from
+}
+
+/** One step for each number of times seen; past `limit` the least seen are gathered first. */
+export function stepsOf(artists: readonly BilledArtist[], limit: number): BilledArtist[][] {
+  const steps: BilledArtist[][] = []
+  for (const artist of artists) {
+    const last = steps.at(-1)
     if (last && last[0].count === artist.count) last.push(artist)
-    else groups.push([artist])
+    else steps.push([artist])
   }
-  while (groups.length > Math.max(2, limit)) {
-    let at = 1
-    for (let i = 2; i < groups.length - 1; i++) {
-      if (groups[i].length + groups[i + 1].length <= groups[at].length + groups[at + 1].length) at = i
-    }
-    groups.splice(at, 2, [...groups[at], ...groups[at + 1]])
+  while (steps.length > limit) {
+    const least = steps.pop()!
+    steps[steps.length - 1] = [...steps[steps.length - 1], ...least]
   }
-  return groups.map((artists) => ({ artists, high: artists[0].count, low: artists[artists.length - 1].count }))
+  return steps
 }
 
-export function timesLabel(high: number, low: number, tiers: number): string {
-  if (high === 1) return tiers === 1 ? 'Once each' : 'Seen once'
-  if (high === low) return high === 2 ? 'Seen twice' : `Seen ${number(high)} times`
-  return `Seen ${number(low)} to ${number(high)} times`
+/** The size of step `i` of `n` (0 is the most seen) at a point `scale` between the tightest page (0) and the roomiest (1). */
+function stepSize(band: LineupPosition, [low, high]: readonly [number, number], i: number, n: number, scale: number, tight: boolean): number {
+  let least = low
+  for (let k = n - 1; k > i; k--) least = SET[band].rise(least, tight)
+  // Only the most seen headliners grow to poster size; the steps under them open up far less.
+  const most = band === 'Headliner' ? (i ? least * 1.5 : high) : high - i * 4
+  return Math.round(Math.min(high, least + Math.max(0, most - least) * scale) / 2) * 2
 }
 
-interface Row { names: string[]; widths: number[]; used: number }
-interface TierSet { blocks: Block[]; rows: Row[]; weight: number; size: number; line: number; height: number; shown: number }
+interface Label { text: string; count: string; rest?: boolean }
+interface Name extends Label { width: number }
+interface Row { names: Name[]; used: number; fixed?: boolean }
+interface StepSet {
+  band: LineupPosition
+  first: boolean
+  size: number
+  line: number
+  rows: Row[]
+  height: number
+  high: number
+  low: number
+  shown: number
+  omitted: number
+}
 
-const separation = (size: number) => size * 0.95
+const separation = (size: number) => size * 0.86
+const trackingAt = (size: number) => (size > 70 ? -0.025 : 0)
+/** "×N": small, raised and in the page's quiet colour, so the name is read first. */
+const markSize = (size: number) => Math.max(22, Math.min(44, Math.round(size * 0.3)))
+const markGap = (size: number) => Math.max(4, size * 0.07)
 
-const rowOf = (names: string[], widths: number[], size: number): Row =>
-  ({ names, widths, used: widths.reduce((sum, width) => sum + width, 0) + separation(size) * (names.length - 1) })
+interface Bill { pen: Pen; format: ArtworkFormat; width: number; marked: Limits; widths: Map<string, number> }
 
-/** Names in order, as many to a row as fit. A name wider than the column takes rows of its own and is never cut. */
-function rowsOf(pen: Pen, names: readonly string[], weight: number, size: number, width: number, widthsOf: Widths): Row[] {
-  setType(pen, weight, size)
-  const measured = (name: string) => {
-    const key = `${weight} ${size} ${name}`
-    return widthsOf.get(key) ?? widthsOf.set(key, pen.ctx.measureText(name).width).get(key)!
-  }
+/** A width scales with its size, so each text is measured once per weight, at 100 px, however many sizes are tried. */
+function across({ pen, widths }: Bill, text: string, weight: number, size: number): number {
+  const tracking = trackingAt(size)
+  const key = `${weight} ${tracking} ${text}`
+  let at100 = widths.get(key)
+  if (at100 === undefined) widths.set(key, at100 = measure(pen, text, weight, 100, tracking))
+  return at100 * size / 100
+}
+const markRoom = (bill: Bill, count: string, size: number) =>
+  (count ? across(bill, count, 500, markSize(size)) + markGap(size) : 0)
+
+const rowOf = (names: Name[], size: number): Row =>
+  ({ names, used: names.reduce((sum, name) => sum + name.width, 0) + separation(size) * (names.length - 1) })
+
+/** Names in order, as many to a row as fit, or one to a row. A name wider than the page takes rows of its own and is never cut. */
+function rowsOf(bill: Bill, names: readonly Label[], weight: number, size: number, single: boolean): Row[] {
   const rows: Row[] = []
-  let current: string[] = []
-  let widths: number[] = []
+  let current: Name[] = []
   let used = 0
   const close = () => {
-    if (current.length) rows.push(rowOf(current, widths, size))
+    if (current.length) rows.push(rowOf(current, size))
     current = []
-    widths = []
     used = 0
   }
-  for (const name of names) {
-    const own = measured(name)
-    if (own > width) {
+  for (const { text, count, rest } of names) {
+    const mark = markRoom(bill, count, size)
+    const width = across(bill, text, weight, size) + mark
+    if (width > bill.width) {
       close()
-      for (const line of wrap(pen, name, width).lines) rows.push(rowOf([line], [pen.ctx.measureText(line).width], size))
+      setType(bill.pen, weight, size, trackingAt(size))
+      const { lines } = wrap(bill.pen, text, bill.width - mark)
+      lines.forEach((line, i) => {
+        const last = i === lines.length - 1
+        rows.push({ ...rowOf([{ text: line, count: last ? count : '', width: across(bill, line, weight, size) + (last ? mark : 0) }], size), fixed: true })
+      })
       continue
     }
-    if (current.length && used + separation(size) + own > width) close()
-    used += (current.length ? separation(size) : 0) + own
-    current.push(name)
-    widths.push(own)
+    if (current.length && (single || used + separation(size) + width > bill.width)) close()
+    used += (current.length ? separation(size) : 0) + width
+    current.push({ text, count, rest, width })
   }
   close()
   return rows
@@ -99,9 +160,11 @@ function rowsOf(pen: Pen, names: readonly string[], weight: number, size: number
 
 /** The same names in the same number of rows, with the row lengths evened out as on a printed bill. */
 function balance(rows: Row[], size: number, width: number): Row[] {
+  // The lines of a name set over several rows stay where they are, and nothing joins them.
+  const at = rows.findIndex((row) => row.fixed)
+  if (at >= 0) return [...balance(rows.slice(0, at), size, width), rows[at], ...balance(rows.slice(at + 1), size, width)]
   if (rows.length < 2) return rows
   const names = rows.flatMap((row) => row.names)
-  const widths = rows.flatMap((row) => row.widths)
   const n = names.length
   // cost[r][i]: the least unevenness with names from i on set in r rows.
   const cost = Array.from({ length: rows.length + 1 }, () => new Array<number>(n + 1).fill(Infinity))
@@ -111,177 +174,136 @@ function balance(rows: Row[], size: number, width: number): Row[] {
     for (let i = n - 1; i >= 0; i--) {
       let used = -separation(size)
       for (let j = i; j < n; j++) {
-        used += widths[j] + separation(size)
-        if (used > width && j > i) break
+        used += names[j].width + separation(size)
+        if (used > width) break
         const value = (width - used) ** 2 + cost[r - 1][j + 1]
         if (value < cost[r][i]) { cost[r][i] = value; next[r][i] = j + 1 }
       }
     }
   }
-  // A name wrapped over several rows cannot be rearranged.
-  if (!Number.isFinite(cost[rows.length][0])) return rows
   const result: Row[] = []
   for (let r = rows.length, i = 0; r > 0; r--) {
     const end = next[r][i]
-    result.push(rowOf(names.slice(i, end), widths.slice(i, end), size))
+    result.push(rowOf(names.slice(i, end), size))
     i = end
   }
   return result
 }
 
-/** The largest size at which each stacked name sets well. Searched once per render. */
-type Largest = Map<string, number>
-type Widths = Map<string, number>
-
-const stacked = (name: string, max: number, min: number) => ({
-  width: 0, weight: 900, max, min, floor: Math.min(28, min), maxLines: name.length > 30 ? 5 : name.length > 14 ? 2 : 1,
-  leading: 0.94, tracking: -0.025, balance: false,
-})
-
-interface Billing { pen: Pen; format: ArtworkFormat; type: Type; width: number; largest: Largest; widths: Widths }
-
-/**
- * A tier at a given size. A few headliners, and on a story a few second-billed names, are stacked one to a line;
- * everything else is set in rows. `maxHeight` keeps as many names from the top as fit.
- */
-function setTier(billing: Billing, artists: readonly ArtworkArtist[], tier: number, size: number, maxHeight = Infinity): TierSet {
-  const { pen, format, type, width, largest } = billing
-  const names = artists.map((artist) => upper(artist.name))
-  const weight = tier < 3 ? 900 : 700
-  const stack = names.length <= STACK_UP_TO && (tier === 0 || (tier === 1 && format.id === 'story'))
-  if (stack) {
-    const best = (name: string) => {
-      const known = largest.get(name)
-      if (known) return known
-      const word = Math.max(...name.split(' ').map((part) => measure(pen, part, 900, 100, -0.025)))
-      const from = Math.max(type.min[0], Math.min(Math.round(type.max[0] * 1.1), Math.floor(width / word * 50) * 2))
-      const found = fitBlock(pen, name, { ...stacked(name, from, type.min[0]), width }).size
-      largest.set(name, found)
-      return found
-    }
-    // Each name takes the size the longest allows, so equals look equal.
-    const shared = Math.min(size, ...names.map(best))
-    // A name too long to stack at this tier's own size is set in rows instead, so its tier is not shrunk.
-    if (shared >= Math.min(size, type.min[tier])) {
-      const blocks = names.map((name) => fitBlock(pen, name, { ...stacked(name, shared, shared), width }))
-      const height = blocks.reduce((sum, block) => sum + block.height + STACK_GAP, -STACK_GAP)
-      if (height <= maxHeight) return { blocks, rows: [], weight, size: shared, line: 0, height, shown: names.length }
-    }
+/** The largest number from `low` to `high` that passes, when `low` does and larger ones pass until they stop. */
+function largest(low: number, high: number, passes: (value: number) => boolean): number {
+  while (low < high) {
+    const middle = Math.ceil((low + high) / 2)
+    if (passes(middle)) low = middle
+    else high = middle - 1
   }
-  const line = size * (tier < 2 ? 1.18 : type.leading)
-  const at = (count: number) => rowsOf(pen, names.slice(0, count), weight, size, width, billing.widths)
-  let rows = at(names.length)
+  return low
+}
+
+/** One step at one size. `maxHeight` keeps as many names from the top as fit and closes with the count of the rest. */
+function setStep(bill: Bill, artists: readonly BilledArtist[], band: LineupPosition, size: number, first: boolean, { single = false, maxHeight = Infinity } = {}): StepSet {
+  const { weight, leading } = SET[band]
+  const line = size * leading
+  const names: Label[] = artists.map((artist) => ({ text: upper(artist.name), count: artist.count >= bill.marked[band] ? `×${number(artist.count)}` : '' }))
+  const make = (keep: number) => rowsOf(bill, keep === names.length ? names : [...names.slice(0, keep), { text: moreLabel(names.length - keep), count: '', rest: true }], weight, size, single)
   let shown = names.length
+  let rows = make(shown)
   if (rows.length * line > maxHeight) {
-    let low = 0
-    let high = names.length - 1
-    while (low < high) {
-      const middle = Math.ceil((low + high) / 2)
-      if (at(middle).length * line <= maxHeight) low = middle
-      else high = middle - 1
-    }
-    shown = low
-    rows = low ? at(low) : []
+    const most = Math.floor(maxHeight / line)
+    shown = largest(0, names.length - 1, (keep) => make(keep).length <= most)
+    rows = most > 0 ? make(shown) : []
   }
-  return { blocks: [], rows, weight, size, line, height: rows.length * line, shown }
+  return { band, first, size, line, rows, height: rows.length * line, high: artists[0].count, low: artists.at(-1)!.count, shown, omitted: names.length - shown }
 }
 
-/** Sizes for `count` tiers at a point between each tier's smallest (0) and largest (1). */
-function sizesAt(type: Type, scale: number, count: number): number[] {
-  const sizes: number[] = []
-  for (let t = 0; t < count; t++) {
-    const wanted = Math.round((type.min[t] + (type.max[t] - type.min[t]) * scale) / 2) * 2
-    // Strictly smaller than the tier above, so billing can always be read from size.
-    sizes.push(t ? Math.min(wanted, sizes[t - 1] - 4) : wanted)
+export const moreLabel = (count: number) => `+${number(count)} more`
+
+function plan(bill: Bill, artists: readonly BilledArtist[], room: number): StepSet[] {
+  const { format, width } = bill
+  const sizes = SIZES[format.id]
+  const bands = BANDS.map((band) => ({ band, artists: artists.filter((artist) => artist.billing === band) })).filter((entry) => entry.artists.length)
+
+  const compose = (scale: number, { limits, stacked = false, tight = false }: (typeof WAYS)[number]): StepSet[] => {
+    const sets: StepSet[] = []
+    for (const { band, artists: billed } of bands) {
+      const [smallest] = sizes[band]
+      const steps = stepsOf(billed, limits[band])
+      steps.forEach((step, i) => {
+        let size = stepSize(band, sizes[band], i, steps.length, scale, tight)
+        const single = stacked && band === 'Headliner' && i === 0 && step.length <= STACK
+        if (single) {
+          // Equals stay equal and no word is split. Two or three names keep to one line each, so that a wrapped name is not read as two
+          // acts; only a name too long for that breaks between its words.
+          const free = width - (step[0].count >= bill.marked.Headliner ? across(bill, `×${number(step[0].count)}`, 500, 44) + 20 : 0)
+          const fits = (parts: string[]) => Math.floor(free / Math.max(...parts.map((part) => across(bill, part, 900, 100))) * 50) * 2
+          const names = step.map((artist) => upper(artist.name))
+          const whole = names.length > 1 ? fits(names) : 0
+          size = Math.max(smallest, Math.min(size, whole >= sizes.lead * 0.6 ? whole : fits(names.flatMap((name) => name.split(' ')))))
+        } else if (band === 'Headliner') size = Math.min(size, Math.round(sizes.lead * (i ? 0.4 : 0.5)) * 2)
+        // Clearly smaller than the step above it, whatever that was set at.
+        if (i) size = Math.max(smallest, Math.min(size, Math.round(sets.at(-1)!.size / (band === 'Headliner' ? (tight ? 1.1 : 1.2) : 1.04) / 2) * 2))
+        sets.push(setStep(bill, step, band, size, i === 0, { single }))
+      })
+    }
+    return sets
   }
-  return sizes
+  for (const way of WAYS) {
+    const at = (point: number) => compose((point / 20) ** 1.4, way)
+    const fitting = (point: number) => heightOf(at(point), format) <= room
+    if (fitting(0)) return at(largest(0, 20, fitting))
+  }
+
+  // Too many for the page. The most seen headliners stay large, every band keeps its place, and each counts its own rest.
+  const small = (band: LineupPosition) => sizes[band][0]
+  const row = (band: LineupPosition) => small(band) * SET[band].leading
+  const free = room - bands.reduce((sum, { band }) => sum + headOf(band, format) + STEP_GAP, 0)
+  const need = { Headliner: 0, Support: 0, Local: 0 }
+  for (const { band, artists: billed } of bands) need[band] = setStep(bill, billed, band, small(band), true).height
+  const local = Math.min(need.Local, Math.max(row('Local') * 2, free * 0.14))
+  const support = Math.min(need.Support, Math.max(row('Support') * 3, free * 0.36))
+  const sets: StepSet[] = []
+  let left = free
+  const add = (set: StepSet) => {
+    sets.push(set)
+    left -= set.height + (set.first ? 0 : STEP_GAP)
+  }
+  for (const { band, artists: billed } of bands) {
+    const steps = stepsOf(billed, 2)
+    let rest = billed
+    if (band === 'Headliner') {
+      // Headliners are the last to be left out: they may take room from support, down to its three rows.
+      const least = Math.min(need.Support, row('Support') * 3)
+      const allowed = Math.max(free - local - support, Math.min(free * 0.62, free - local - least, need.Headliner * 1.3))
+      if (steps.length > 1 && steps[0].length <= STACK) {
+        const after = setStep(bill, steps[1], band, small(band), false).height + STEP_GAP
+        const words = steps[0].flatMap((artist) => upper(artist.name).split(' '))
+        const tries: StepSet[] = []
+        for (let size: number = sizes.lead; size >= small(band) * 1.25; size -= 4) {
+          if (words.some((word) => across(bill, word, 900, size) > width - 60)) continue
+          for (const single of [true, false]) tries.push(setStep(bill, steps[0], band, size, true, { single }))
+        }
+        // The largest that still leaves room for every other headliner; when none does, the largest that fits at all.
+        const lead = tries.find((set) => set.height <= allowed * 0.5 && set.height + after <= allowed) ?? tries.find((set) => set.height <= allowed * 0.45)
+        if (lead) { add(lead); rest = steps[1] }
+      }
+      add(setStep(bill, rest, band, small(band), rest === billed, { maxHeight: allowed - (free - left) }))
+    } else {
+      if (band === 'Support' && steps.length > 1 && steps[0].length <= STACK) {
+        const lead = setStep(bill, steps[0], band, sizes[band][1], true)
+        if (lead.height + row(band) * 2 <= left - local) { add(lead); rest = steps[1] }
+      }
+      add(setStep(bill, rest, band, small(band), rest === billed, { maxHeight: band === 'Support' ? left - local : left }))
+    }
+  }
+  return sets
 }
 
-interface Plan { tiers: Tier[]; sets: TierSet[]; shown: number; omitted: ArtworkArtist[]; height: number }
+/** Headliners need no heading: they head the page. */
+const headOf = (band: LineupPosition, format: ArtworkFormat) => (band === 'Headliner' ? 0 : TYPE[format.id].divider)
+const heightOf = (sets: readonly StepSet[], format: ArtworkFormat) =>
+  sets.reduce((sum, set) => sum + set.height + (set.first ? headOf(set.band, format) : STEP_GAP), 0)
 
-/** Always smaller than the tier actually set above it. */
-const below = (size: number, above?: TierSet) => (above ? Math.min(size, above.size - 4) : size)
-
-function plan(billing: Billing, lineup: readonly ArtworkArtist[], room: number): Plan {
-  const { type } = billing
-  // Every tier carries its heading.
-  const height = (sets: TierSet[]) => sets.reduce((sum, set) => sum + set.height + type.divider, 0)
-  const choices = [5, 4, 3, 2].map((limit) => billingTiers(lineup, limit))
-    .filter((tiers, i, all) => !i || tiers.length !== all[i - 1].length)
-
-  /** Everyone, with the top tier never below `floor`; null when that does not fit. */
-  const whole = (tiers: Tier[], floor: number): Plan | null => {
-    const at = (step: number): Plan | null => {
-      const sizes = sizesAt(type, step / 25, tiers.length)
-      sizes[0] = Math.max(sizes[0], floor)
-      // A single tier of many names may go down to the smallest billing size.
-      if (tiers.length === 1) sizes[0] = Math.max(floor, Math.round((type.min[4] + (type.max[0] - type.min[4]) * (step / 25)) / 2) * 2)
-      const sets: TierSet[] = []
-      tiers.forEach((tier, t) => sets.push(setTier(billing, tier.artists, t, below(sizes[t], sets[t - 1]))))
-      return height(sets) <= room ? { tiers, sets, shown: lineup.length, omitted: [], height: height(sets) } : null
-    }
-    let best = at(0)
-    if (!best) return null
-    for (let low = 1, high = 25; low <= high;) {
-      const middle = Math.ceil((low + high) / 2)
-      const fitted = at(middle)
-      if (fitted) { best = fitted; low = middle + 1 }
-      else high = middle - 1
-    }
-    return best
-  }
-  /** Fills from the top and stops at the first tier that has to be cut. */
-  const cut = (tiers: Tier[], floor: number, scale: number): Plan => {
-    // The upper tiers keep some presence; the lowest is set at its smallest to hold as many names as it can.
-    const sizes = sizesAt(type, scale, tiers.length)
-    if (tiers.length > 1) sizes[tiers.length - 1] = Math.min(type.min[4], sizes[tiers.length - 2] - 4)
-    else sizes[0] = type.min[4]
-    sizes[0] = Math.max(sizes[0], floor)
-    const sets: TierSet[] = []
-    let shown = 0
-    for (let t = 0; t < tiers.length; t++) {
-      const left = room - FOOTNOTE - height(sets) - type.divider
-      const set = setTier(billing, tiers[t].artists, t, below(sizes[t], sets[t - 1]), Math.max(0, left))
-      if (!set.shown || set.height > left) break
-      sets.push(set)
-      shown += set.shown
-      if (set.shown < tiers[t].artists.length) break
-    }
-    return { tiers, sets, shown, omitted: lineup.slice(shown), height: height(sets) + FOOTNOTE }
-  }
-
-  /** One tier per count with the sizes packed close, down to the smallest a name is ever set. */
-  const close = (tiers: Tier[]): Plan | null => {
-    const sets: TierSet[] = []
-    tiers.forEach((tier, t) => {
-      const size = type.min[4] + 4 * (tiers.length - 1 - t)
-      sets.push(setTier(billing, tier.artists, t, below(t ? size : Math.max(size, type.min[1]), sets[t - 1])))
-    })
-    return height(sets) <= room ? { tiers, sets, shown: lineup.length, omitted: [], height: height(sets) } : null
-  }
-
-  // A few headliners stay large: the foot of a long bill is counted off before the top of it shrinks.
-  const floor = lineup.length > 20 && choices[0].length > 1 && choices[0][0].artists.length <= STACK_UP_TO ? type.headline : 0
-  for (const tiers of choices) {
-    // A short bill is not a crowded one: very long names close up its sizes before any counts are gathered.
-    const all = whole(tiers, floor) ?? (tiers === choices[0] && lineup.length <= SHORT_BILL ? close(tiers) : null)
-    if (all) return all
-  }
-  // Too many names for the page: the bill is filled from the top and the rest counted. The most distinct tiers
-  // that reach at least four headings win, at the largest upper type that costs few names.
-  for (const tiers of choices) {
-    const options = [0.3, 0.15, 0].map((scale) => cut(tiers, floor, scale)).filter((option) => option.sets.length >= Math.min(4, tiers.length))
-    const most = Math.max(0, ...options.map((option) => option.shown))
-    const chosen = options.find((option) => option.shown >= most * 0.85)
-    if (chosen) return chosen
-  }
-  const last = choices[choices.length - 1]
-  return whole(last, 0) ?? cut(last, 0, 0)
-}
-
-export const omittedLabel = (count: number) => `+${number(count)} more ${count === 1 ? 'artist' : 'artists'}`
-
-/** A rule on each side of a short label: the festival poster's day heading, here a frequency. */
+/** A rule on each side of a short label: the festival poster's day heading, here a billing. */
 function divider(pen: Pen, type: Type, text: string, centre: number, top: number, width: number, way: LineupColors) {
   const block = fit(pen, upper(text), { width: width - 160, weight: 900, max: type.head, min: type.head, tracking: 0.16 })
   const textWidth = measure(pen, block.lines[0], 900, block.size, 0.16)
@@ -376,51 +398,54 @@ export function drawFestivalLineup(pen: Pen, input: RecapArtworkInput, format: A
   const top = headBottom + type.edge
   const room = footTop - type.edge - top
 
-  const billing: Billing = { pen, format, type, width, largest: new Map(), widths: new Map() }
-  const { tiers, sets, shown, omitted, height } = plan(billing, input.festivalBill, room)
-  // A short bill is aired out between its tiers rather than left bunched at one end.
-  const air = sets.length > 1 ? Math.min(type.spread, Math.max(0, room - height) / sets.length) : 0
-  let y = top + Math.max(0, (room - height - air * Math.max(0, sets.length - 1)) / 2)
-  const colors = [way.lo, way.hi, way.lo, way.hi, way.lo]
-  sets.forEach((set, t) => {
-    const tier = tiers[t]
-    if (t) y += air
-    // The label covers the whole tier, including any of its names counted below.
-    divider(pen, type, timesLabel(tier.high, tier.low, tiers.length), centre, y, width, way)
-    y += type.divider
-    // One colour per tier: a change of colour inside a tier would suggest a difference that is not there.
-    const color = colors[t]
-    for (const block of set.blocks) y = drawBlock(pen, block, centre, y, color, 'center') + STACK_GAP
-    if (set.blocks.length) y -= STACK_GAP
-    for (const row of balance(set.rows, set.size, width)) {
-      const baseline = y + (set.line - set.size) / 2 + set.size * 0.8
+  const artists = input.festivalBill
+  const marks = (band: LineupPosition) => markedFrom(artists.filter((artist) => artist.billing === band), artists.length > DENSE)
+  const bill: Bill = { pen, format, width, marked: { Headliner: marks('Headliner'), Support: marks('Support'), Local: marks('Local') }, widths: new Map() }
+  const sets = plan(bill, artists, room)
+  // A short bill is aired out between its bands rather than left bunched at one end.
+  const spare = Math.max(0, room - heightOf(sets, format))
+  const breaks = sets.filter((set, i) => i && set.first).length
+  const air = Math.min(type.spread, spare / (breaks + 1))
+  let y = top + (spare - air * breaks) / 2
+  const colors = { Headliner: way.lo, Support: way.hi, Local: way.alt }
+  sets.forEach((set, index) => {
+    if (index) y += set.first ? air : STEP_GAP
+    if (set.first && headOf(set.band, format)) {
+      divider(pen, type, HEADINGS[set.band], centre, y, width, way)
+      y += type.divider
+    }
+    const { size } = set
+    for (const row of balance(set.rows, size, width)) {
+      const baseline = y + (set.line - size) / 2 + size * 0.83
       let x = centre - row.used / 2
-      setType(pen, set.weight, set.size)
       row.names.forEach((name, i) => {
         if (i) {
           ctx.fillStyle = way.alt
           ctx.beginPath()
-          ctx.arc(x + separation(set.size) / 2, baseline - set.size * 0.34, Math.max(3.5, set.size * 0.1), 0, Math.PI * 2)
+          ctx.arc(x + separation(size) / 2, baseline - size * 0.34, Math.max(3.5, size * 0.085), 0, Math.PI * 2)
           ctx.fill()
-          x += separation(set.size)
+          x += separation(size)
         }
-        write(pen, name, x, baseline, color)
-        x += row.widths[i]
+        setType(pen, SET[set.band].weight, size, trackingAt(size))
+        write(pen, name.text, x, baseline, name.rest ? way.alt : colors[set.band])
+        if (name.count) {
+          const small = markSize(size)
+          setType(pen, 500, small)
+          write(pen, name.count, x + name.width - across(bill, name.count, 500, small), baseline - (size - small) * 0.72, way.alt)
+        }
+        x += name.width
       })
       y += set.line
     }
   })
-  if (omitted.length) {
-    const text = fit(pen, omittedLabel(omitted.length), { width, weight: 700, max: 28, min: 24 })
-    drawBlock(pen, text, centre, y + 18, way.alt, 'center')
-  }
-  if (!input.lineup.length) {
+  if (!artists.length) {
     setType(pen, 700, 30)
     write(pen, 'No artists recorded', centre, top + room / 2, way.lo, 'center')
   }
+  const shown = sets.reduce((sum, set) => sum + set.shown, 0)
   return {
     artistsShown: shown,
-    artistsOmitted: omitted.length,
-    tiers: sets.map((set, t) => ({ high: tiers[t].high, low: tiers[t].low, size: set.size, shown: set.shown })),
+    artistsOmitted: artists.length - shown,
+    tiers: sets.map(({ band, high, low, size, shown: printed }) => ({ band, high, low, size, shown: printed })),
   }
 }

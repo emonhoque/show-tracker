@@ -54,7 +54,7 @@ const { RECAP_COLORS } = await load('lib/artwork/recap/colors.ts')
 const { recapArtworkInput } = await load('lib/artwork/recap/input.ts')
 const { renderRecap, unavailable, recapFileName, recapStyles } = await load('lib/artwork/recap/render.ts')
 const { balanceByYear, gatherFlyers, spread, WALL_CAP, WALL_POOL } = await load('lib/artwork/recap/flyers.ts')
-const { billingTiers, omittedLabel } = await load('lib/artwork/recap/festival-lineup.ts')
+const { markedFrom, stepsOf } = await load('lib/artwork/recap/festival-lineup.ts')
 const { wallCaption } = await load('lib/artwork/recap/poster-wall.ts')
 const { automaticWall, chosenPool, included, movePoster, showAllPosters, startSelection, togglePoster, wallPositions } = await load('lib/artwork/recap/selection.ts')
 const { brandMarkWidth } = await load('lib/artwork/recap/kit.ts')
@@ -69,7 +69,7 @@ const id = (prefix, n) => `${prefix}0000000-0000-4000-8000-${String(n).padStart(
 const act_ = (n) => `Act ${String.fromCharCode(65 + (n % 26))}${String.fromCharCode(65 + ((n / 26) | 0) % 26)} ${n}`
 
 /** `lineups[i]` is show i's billed names (or `{ name, artist }` for an identity); every show is attended by two members. */
-function year(lineups, { posters = true, venue = (i) => `Hall ${i % 3}`, when = 2025, identities = [] } = {}) {
+function year(lineups, { posters = true, venue = (i) => `Hall ${i % 3}`, when = 2025, identities = [], billing = () => 'Headliner' } = {}) {
   const shows = lineups.map((_, i) => ({
     id: id('2', i), title: `PRIVATE-TITLE ${i}`, venue: venue(i), city: 'Boston', venue_id: null, show_artists: [],
     date_time: new Date(Date.UTC(when, i % 12, 1 + (i % 27), 23)).toISOString(), poster_url: posters ? poster(i) : null,
@@ -78,13 +78,14 @@ function year(lineups, { posters = true, venue = (i) => `Hall ${i % 3}`, when = 
   return buildRecap({
     year: when, viewerId: ME, now: NOW, shows,
     lineup: lineups.flatMap((names, i) => names.map((entry, slot) => ({
-      show_id: shows[i].id, slot, billed_name: entry.name ?? entry, billing: 'Headliner', artist_id: entry.artist ?? null,
+      show_id: shows[i].id, slot, billed_name: entry.name ?? entry, billing: billing(slot, i), artist_id: entry.artist ?? null,
     }))),
     artists: new Map(identities.map((artist) => [artist.id, artist])), venues: new Map(),
     members: new Map([[ME, { display_name: 'Avery' }], [OTHER, { display_name: 'PRIVATE-FRIEND' }]]),
   })
 }
 
+const usual = (slot) => (slot === 0 ? 'Headliner' : slot < 3 ? 'Support' : 'Local')
 const YEARS = {
   typical: year(Array.from({ length: 24 }, (_, i) => ['Vela', i % 4 ? act_(i) : 'Koi', i % 6 ? act_(i + 40) : 'Pallas', act_(i + 80)])),
   huge: year(Array.from({ length: 160 }, (_, i) => [i % 5 ? act_(i) : 'Vela', act_(i + 200), act_(i + 400)])),
@@ -112,6 +113,9 @@ const YEARS = {
     { id: id('4', 2), artist_name: 'Echo', disambiguation: 'DJ', image_url: null },
     { id: id('4', 3), artist_name: 'DJ Nova', disambiguation: null, image_url: null },
   ] }),
+  // Real bills: one headliner, support after it, now and then a local opener.
+  billed: year(Array.from({ length: 12 }, (_, i) => ['Vela', act_(i), act_(i % 5 + 20), act_(i + 40)].slice(i % 3 ? 1 : 0)), { billing: usual }),
+  dense: year(Array.from({ length: 90 }, (_, i) => [act_(i % 60), act_(i + 200), act_(i % 25 + 400), act_(i + 600)]), { billing: usual }),
   current: year(Array.from({ length: 30 }, (_, i) => ['Vela', act_(i)]), { when: 2026 }),
 }
 const inputFor = (recap, extra = {}) => recapArtworkInput(recap, { displayName: 'Avery', includeName: true, now: NOW, ...extra })
@@ -137,7 +141,8 @@ test('input: an allow-list with no other member, title, id, rank, spending or ba
   const input = inputFor({ ...recap, spending: 'PRIVATE-AMOUNT', personal: { ...recap.personal, secret: 'PRIVATE-BADGE' } })
   assert.deepEqual(Object.keys(input).sort(), ['complete', 'festivalBill', 'flyers', 'lineup', 'monthly', 'monthsCovered', 'name', 'shows',
     'showsWithFlyer', 'through', 'topVenues', 'totals', 'year'])
-  for (const artist of [...input.lineup, ...input.festivalBill]) assert.deepEqual(Object.keys(artist).sort(), ['count', 'name'])
+  for (const artist of input.lineup) assert.deepEqual(Object.keys(artist).sort(), ['count', 'name'])
+  for (const artist of input.festivalBill) assert.deepEqual(Object.keys(artist).sort(), ['billing', 'count', 'name'])
   for (const flyer of input.flyers) assert.deepEqual(Object.keys(flyer).sort(), ['shows', 'url'])
   assert.doesNotMatch(JSON.stringify(input), /PRIVATE|0000-4000/)
 })
@@ -341,25 +346,84 @@ test('artwork keeps artists who share a display name apart, with their stored no
   assert.doesNotMatch(JSON.stringify(input), /linked|unresolved/i)
 })
 
-test('Festival Lineup: equal counts share a tier, and omitted artists are counted exactly with no qualifier', () => {
-  for (const recap of [YEARS.typical, YEARS.huge]) {
+const BANDS = ['Headliner', 'Support', 'Local']
+const bill = (...entries) => entries.map(([name, count, billing = 'Headliner']) => ({ name, count, billing }))
+const LINEUP_YEARS = Object.entries(YEARS).filter(([, recap]) => inputFor(recap).lineup.length)
+
+test('Festival Lineup: a higher billing is always larger, attendance sizes inside it, and equals share one size', () => {
+  for (const [name, recap] of LINEUP_YEARS) {
     const input = inputFor(recap)
     for (const format of ARTWORK_FORMATS) {
-      const { report, joined } = draw(input, 'lineup', format.id)
-      assert.equal(report.artistsShown + report.artistsOmitted, input.lineup.length)
-      assert.ok(report.artistsOmitted > 0)
-      assert.ok(joined.includes(omittedLabel(report.artistsOmitted)))
-      assert.doesNotMatch(joined, /also seen|more artists?,/)
-      report.tiers.forEach((tier, i) => {
-        if (!i) return
-        assert.ok(report.tiers[i - 1].low > tier.high, 'a count is split across tiers')
-        assert.ok(report.tiers[i - 1].size > tier.size, 'a lower tier is set no smaller than the one above')
+      const at = `${name} ${format.id}`
+      const { report } = draw(input, 'lineup', format.id)
+      report.tiers.forEach((step, i) => {
+        const above = report.tiers[i - 1]
+        assert.ok(step.size >= 28, `${at}: ${step.size}px`)
+        if (!above) return
+        if (above.band === step.band) {
+          assert.ok(above.low > step.high, `${at}: one number of times seen is split`)
+          assert.ok(above.size >= step.size, `${at}: seen less, set larger`)
+        } else {
+          assert.ok(BANDS.indexOf(above.band) < BANDS.indexOf(step.band), `${at}: ${step.band} is above ${above.band}`)
+          assert.ok(above.size > step.size, `${at}: ${step.band} is as large as ${above.band}`)
+        }
       })
-      assert.ok(report.tiers.at(-1).size >= (format.id === 'square' ? 28 : 30))
+      // Everyone is printed or counted, and every billing keeps its place.
+      assert.equal(report.artistsShown + report.artistsOmitted, input.festivalBill.length, at)
+      assert.deepEqual([...new Set(report.tiers.map((step) => step.band))], BANDS.filter((band) => input.festivalBill.some((artist) => artist.billing === band)), at)
     }
-    for (const limit of [2, 3, 4, 5]) assert.deepEqual(billingTiers(input.lineup, limit).flatMap((tier) => tier.artists), input.lineup)
   }
-  assert.deepEqual([1, 17, 1200].map(omittedLabel), ['+1 more artist', '+17 more artists', '+1,200 more artists'])
+})
+
+test('Festival Lineup: the highest billing of the period counts, and an artist without one is support', () => {
+  const recap = year([['Vela', 'Koi', 'Pallas'], ['Koi', 'Vela', 'Pallas'], ['Koi', 'Vela', 'Pallas']],
+    { billing: (slot, i) => (slot === 0 ? 'Headliner' : slot === 1 ? 'Support' : i === 1 ? 'Support' : 'Local') })
+  assert.deepEqual(Object.fromEntries(inputFor(recap).festivalBill.map((artist) => [artist.name, artist.billing])), { Vela: 'Headliner', Koi: 'Headliner', Pallas: 'Support' })
+  const none = { Headliner: 0, Support: 0, Local: 0 }
+  const unknown = { ...recap, personal: { ...recap.personal, artists: { ...recap.personal.artists, ranking: recap.personal.artists.ranking.map((artist) => ({ ...artist, positions: none })) } } }
+  assert.ok(inputFor(unknown).festivalBill.every((artist) => artist.billing === 'Support'))
+})
+
+test('Festival Lineup: popularity can change the order of equals, never the size of a name', () => {
+  const personal = YEARS.billed.personal
+  const withPopularity = (popularity) => inputFor({ ...YEARS.billed, personal: { ...personal, artists: { ...personal.artists,
+    ranking: personal.artists.ranking.map((artist, i) => ({ ...artist, popularity: popularity(i) })) } } })
+  for (const format of ARTWORK_FORMATS) {
+    const sizes = (input) => {
+      const { texts, report } = draw(input, 'lineup', format.id)
+      return [report.tiers.map((step) => [step.band, step.high, step.low, step.size]), texts.filter((item) => /^ACT |^VELA$/.test(item.text)).map((item) => `${item.text} ${item.size}`).sort()]
+    }
+    assert.deepEqual(sizes(withPopularity((i) => 9e7 - i * 1000)), sizes(withPopularity((i) => i * 1000)), format.id)
+  }
+  assert.notDeepEqual(withPopularity((i) => 9e7 - i * 1000).festivalBill, withPopularity((i) => i * 1000).festivalBill)
+})
+
+test('Festival Lineup: a repeat visit has a small count; a crowded bill keeps only a few of them', () => {
+  const marks = (texts) => texts.filter((item) => /^×[0-9,]+$/.test(item.text))
+  for (const format of ARTWORK_FORMATS) {
+    const input = inputFor(YEARS.billed)
+    const { texts } = draw(input, 'lineup', format.id)
+    assert.equal(marks(texts).length, input.festivalBill.filter((artist) => artist.count > 1).length, format.id)
+    const name = texts.find((item) => item.text === 'VELA')
+    const count = marks(texts).find((item) => item.left > name.right && item.top < name.bottom)
+    assert.equal(count.text, '×4')
+    assert.ok(count.size < name.size * 0.4 && count.color !== name.color, `${format.id}: ${count.size} beside ${name.size}`)
+
+    const dense = draw(inputFor(YEARS.dense), 'lineup', format.id)
+    assert.ok(marks(dense.texts).length <= 24, `${format.id}: ${marks(dense.texts).length} counts`)
+    assert.match(dense.joined, /\+\d+ MORE|\+\d+ more/)
+  }
+  // Everyone seen that often is marked, or no one is.
+  const eight = Array.from({ length: 8 }, (_, i) => [`A${i}`, i < 2 ? 5 : 2])
+  assert.equal(markedFrom(bill(...eight), true), 2)
+  assert.equal(markedFrom(bill(...eight, ['B', 2]), true), 5)
+  assert.equal(markedFrom(bill(...eight.map(([name]) => [name, 3]), ['B', 3]), true), Infinity)
+  assert.equal(markedFrom(bill(['A', 1]), true), Infinity)
+})
+
+test('Festival Lineup: past the most steps, the least seen are gathered first', () => {
+  const steps = stepsOf(bill(['A', 9], ['B', 5], ['C', 5], ['D', 3], ['E', 2], ['F', 1]), 3)
+  assert.deepEqual(steps.map((step) => step.map((artist) => artist.name).join('')), ['A', 'BC', 'DEF'])
 })
 
 test('the same Recap draws the same way, and each choice has its own file name', () => {
