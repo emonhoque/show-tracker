@@ -12,9 +12,11 @@ import { AuthScreen } from './AuthScreen'
  * and saves a choice immediately; Continue writes nothing, so a member's existing preference stays as it is. Both
  * steps stay mounted, so nothing typed is lost going back.
  */
-export function OnboardingFlow({ title, description, children }: {
+export function OnboardingFlow({ title, description, footer, children }: {
   title: string
   description: string
+  /** Under both steps: the way out (LeaveSetup). */
+  footer?: ReactNode
   children: ReactNode
 }) {
   const [step, setStep] = useState<1 | 2>(1)
@@ -54,6 +56,7 @@ export function OnboardingFlow({ title, description, children }: {
         </div>
         {children}
       </div>
+      {footer}
     </AuthScreen>
   )
 }

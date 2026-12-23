@@ -19,7 +19,7 @@
   background: var(--provider-background);
   border-color: var(--provider-border);
   color: var(--provider-text);
-  font: 500 0.875rem/1.25rem "Google Sans", var(--font-sans), sans-serif;
+  font: 500 0.875rem/1.25rem "Google Sans", var(--font-satoshi), sans-serif;
 }
 
 html[data-appearance="dark"] .oauth-provider-button {

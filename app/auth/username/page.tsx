@@ -4,6 +4,7 @@ import { Alert } from '@/components/ui/alert'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { onboardingReturnPath } from '@/lib/username'
 import { AuthScreen } from '../AuthScreen'
+import { LeaveSetup } from '../LeaveSetup'
 import { OnboardingFlow } from '../OnboardingFlow'
 import { UsernameForm } from './UsernameForm'
 
@@ -29,11 +30,12 @@ export default async function ChooseUsername({ searchParams }: { searchParams: P
     return (
       <AuthScreen onboarding title={title} description={description}>
         <Alert tone="danger">Your member profile is unavailable. Contact an administrator if this persists.</Alert>
+        <LeaveSetup />
       </AuthScreen>
     )
   }
   return (
-    <OnboardingFlow title={title} description={description}>
+    <OnboardingFlow title={title} description={description} footer={<LeaveSetup />}>
       <UsernameForm next={next} />
     </OnboardingFlow>
   )

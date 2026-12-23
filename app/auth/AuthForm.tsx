@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input'
 import { OAuthProviderButton } from '@/components/ui/oauth-provider-button'
 import { PasswordInput } from '@/components/ui/password-input'
 import { AuthScreen } from './AuthScreen'
+import { useConnectedSubmit } from '@/lib/hooks/use-connected-submit'
 import { MIN_PASSWORD_LENGTH, passwordRequirement } from '@/lib/auth/password-policy'
 import { registrationClosed, registrationUnavailable, type RegistrationMode } from '@/lib/auth/registration'
 import { cancelRecovery, forgotPassword, login, resetPassword, signup, startOAuth } from './actions'
@@ -60,6 +61,7 @@ export function AuthForm({ mode, token, next = '/', notice, success, registratio
   const [email, setEmail] = useState('')
   const [error, submitForm, pending] = useActionState(details.action, '')
   const [oauthError, submitOAuth, oauthPending] = useActionState(startOAuth, '')
+  const { notConnected, onSubmit } = useConnectedSubmit()
   const isSignup = mode === 'signup'
   const isOpen = registrationMode === 'open'
   const isInviteOnly = registrationMode === 'invite_only'
@@ -85,7 +87,7 @@ export function AuthForm({ mode, token, next = '/', notice, success, registratio
           <Alert>Open the link from your invitation to create an account with a password. You can also use Google or Discord with the email address on your invitation.</Alert>
         )}
         {!needsInvitationLink && !blockedSignup && (
-          <form action={submitForm} className="grid gap-4">
+          <form action={submitForm} onSubmit={onSubmit} className="grid gap-4">
             {mode === 'signup' && <input type="hidden" name="token" value={token} />}
             {mode === 'login' && <input type="hidden" name="next" value={next} />}
             {mode !== 'reset' && (
@@ -112,17 +114,17 @@ export function AuthForm({ mode, token, next = '/', notice, success, registratio
                 <PasswordInput required name="confirmation" autoComplete="new-password" visibilityLabel="password confirmation" />
               </Field>
             )}
-            {error && <Alert tone="danger">{error}</Alert>}
+            {(notConnected || error) && <Alert tone="danger">{notConnected || error}</Alert>}
             <Button type="submit" className="w-full" disabled={oauthPending} loading={pending}>
               {pending ? details.pending : details.submit}
             </Button>
           </form>
         )}
         {supportsOAuth && (
-          <form action={submitOAuth} className="grid gap-3" aria-busy={oauthPending}>
+          <form action={submitOAuth} onSubmit={onSubmit} className="grid gap-3" aria-busy={oauthPending}>
             <input type="hidden" name="next" value={next} />
             {!needsInvitationLink && <p className="auth-method-divider">or</p>}
-            {oauthError && <Alert tone="danger">{oauthError}</Alert>}
+            {(oauthError || (needsInvitationLink && notConnected)) && <Alert tone="danger">{notConnected || oauthError}</Alert>}
             {oauthPending && <p role="status" className="sr-only">Opening your sign-in provider…</p>}
             <OAuthProviderButton provider="google" disabled={pending} />
             <OAuthProviderButton provider="discord" disabled={pending} />

@@ -337,11 +337,11 @@ test('signing out removes every draft and tells other tabs; a tab that is told k
 })
 
 test('every exit from the session clears the drafts: the account menu, Settings, the username page, a lost session and a demo reset', () => {
-  for (const file of ['lib/sign-out-client.ts', 'app/auth/username/UsernameForm.tsx', 'lib/hooks/use-own-profile.ts']) {
+  for (const file of ['lib/sign-out-client.ts', 'lib/hooks/use-own-profile.ts']) {
     assert.match(source(file), /discardAllSettingsDrafts\(\)/, file)
   }
-  // The account menu and Settings share one sign-out path (FT-0354), which is where the drafts are cleared.
-  for (const file of ['components/AccountMenu.tsx', 'components/settings/AccountSettings.tsx']) {
+  // The account menu, Settings and the setup pages share one sign-out path (FT-0354), which is where the drafts are cleared.
+  for (const file of ['components/AccountMenu.tsx', 'components/settings/AccountSettings.tsx', 'app/auth/LeaveSetup.tsx']) {
     assert.match(source(file), /signOutThisDevice\(\)/, file)
   }
   assert.match(source('components/settings/AccountSettings.tsx'), /onConfirm=\{\(\) => \{ discardAllSettingsDrafts\(\); resetForm\.current\?\.submit\(\) \}\}/, 'Reset demo')
