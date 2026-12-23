@@ -495,6 +495,37 @@ test('Copy info text (FT-0207): the menu and the share window copy the same word
   assert.doesNotMatch(text, /Avery|Bea|Going|Went/)
 })
 
+test('the saved image, Copy info and Copy lineup give the day and clock at the venue, and name a zone that is not Eastern (FT-0321)', async () => {
+  const { formatShowAsText, formatLineupAsText } = await load('lib/show-share.ts')
+  const { formatUserTime, formatShowClock } = await load('lib/time.ts')
+  for (const [name, date_time, time_local, venue_time_zone, day, clock] of [
+    ['a late show in Los Angeles is still Friday', '2099-06-06T05:00:00Z', '22:00', 'America/Los_Angeles', 'Fri Jun 5 2099', '10:00 PM PDT'],
+    ['an after-midnight set belongs to its own date', '2099-06-06T08:30:00Z', '01:30', 'America/Los_Angeles', 'Sat Jun 6 2099', '1:30 AM PDT'],
+    ['Tokyo is a day ahead of Boston', '2099-04-01T10:00:00Z', '19:00', 'Asia/Tokyo', 'Wed Apr 1 2099', '7:00 PM GMT+9'],
+    ['just past midnight in London, winter', '2099-01-11T00:30:00Z', '00:30', 'Europe/London', 'Sun Jan 11 2099', '12:30 AM GMT'],
+    ['New Year in Sydney', '2098-12-31T13:15:00Z', '00:15', 'Australia/Sydney', 'Thu Jan 1 2099', '12:15 AM GMT+11'],
+    ['a venue with a half-hour zone', '2099-02-14T15:00:00Z', '20:30', 'Asia/Kolkata', 'Sat Feb 14 2099', '8:30 PM GMT+5:30'],
+    ['Eastern has no label', '2099-06-06T02:00:00Z', '22:00', 'America/New_York', 'Fri Jun 5 2099', '10:00 PM'],
+    ['no zone stays Eastern', '2099-06-06T02:00:00Z', '22:00', null, 'Fri Jun 5 2099', '10:00 PM'],
+    ['an unknown zone stays Eastern', '2099-06-06T02:00:00Z', '22:00', 'Mars/Olympus', 'Fri Jun 5 2099', '10:00 PM'],
+    ['no clock entered', '2099-06-06T05:00:00Z', '', 'America/Los_Angeles', 'Fri Jun 5 2099', ''],
+  ]) {
+    const show = { ...byId('typical'), date_time, time_local, venue_time_zone }
+    const { date, time } = artworkInput(show)
+    assert.equal(`${date.weekday} ${date.month} ${date.day} ${date.year}`, day, name)
+    assert.equal(time, clock, name)
+    const when = [formatUserTime(date_time, '', venue_time_zone), formatShowClock(date_time, time_local, venue_time_zone)].filter(Boolean).join(', ')
+    assert.equal(when.replace(/[,]/g, ''), [day, clock].filter(Boolean).join(' '), `${name}: the show page says the same`)
+    assert.equal(formatShowAsText(show, 'https://tracker.example.test').split('\n')[2], when, name)
+    assert.ok(formatLineupAsText(show).split('\n')[1].startsWith(`${when} · `), name)
+    for (const format of ARTWORK_FORMATS) for (const flyer of [undefined, null]) {
+      const printed = squash(draw(show, format.id, flyer).words.join(' '))
+      assert.ok(printed.includes(squash(`${date.weekday} ${date.month} ${date.day}`)), `${name} ${format.id}`)
+      if (clock) assert.ok(printed.includes(squash(clock)), `${name} ${format.id}: ${printed.slice(0, 80)}`)
+    }
+  }
+})
+
 test('Show image names (FT-0305) and Copy info (FT-0207) in the share window', async (t) => {
   const { dom, window, restore } = installDom({
     extraGlobals: { CustomEvent: null, ResizeObserver: class { observe() {} unobserve() {} disconnect() {} }, navigator: null },

@@ -1,7 +1,7 @@
 import { displayPerformances, performanceText } from '@/lib/lineup-display'
 import { entitySegment, type EntityRef } from '@/lib/entities'
 import { showPlace } from '@/lib/place-label'
-import { formatUserTime } from '@/lib/time'
+import { formatShowClock, formatUserTime } from '@/lib/time'
 import type { Show } from '@/lib/types'
 
 // Show and series locations, and the text a member shares. Pure and client-safe, so the Shows list, the
@@ -26,16 +26,20 @@ export const showUrl = (origin: string, show: EntityRef) => origin + showPath(sh
 
 /** What the shared text is built from: the show page's own fields, so the menu and the share window copy the same words. */
 export type ShowTextSource = Pick<Show, 'id' | 'title' | 'date_time' | 'time_local' | 'venue' | 'city' | 'show_artists'> &
-  Partial<Pick<Show, 'slug' | 'notes' | 'ticket_url' | 'venue_place'>>
+  Partial<Pick<Show, 'slug' | 'notes' | 'ticket_url' | 'venue_place' | 'venue_time_zone'>>
+
+/** The day and clock at the venue (FT-0321), with the zone named when it is not the show zone: "Fri Jun 5, 10:00 PM PDT". */
+const showWhen = (show: Pick<ShowTextSource, 'date_time' | 'time_local' | 'venue_time_zone'>) =>
+  [formatUserTime(show.date_time, '', show.venue_time_zone), formatShowClock(show.date_time, show.time_local, show.venue_time_zone)].filter(Boolean).join(', ')
 
 /**
  * The lineup as plain text for a message (FT-0334): the show and when, then Headliners, Support and Local support, one act a line.
  * A back-to-back set is one line and a set label stays with its act, as everywhere else. Null when there is no lineup.
  */
-export function formatLineupAsText(show: Pick<ShowTextSource, 'title' | 'date_time' | 'time_local' | 'venue' | 'city' | 'show_artists' | 'venue_place'>): string | null {
+export function formatLineupAsText(show: Pick<ShowTextSource, 'title' | 'date_time' | 'time_local' | 'venue' | 'city' | 'show_artists' | 'venue_place' | 'venue_time_zone'>): string | null {
   const performances = displayPerformances(show.show_artists ?? [])
   if (performances.length === 0) return null
-  const lines = [show.title, `${formatUserTime(show.date_time, show.time_local)} · ${show.venue}, ${showPlace(show)}`]
+  const lines = [show.title, `${showWhen(show)} · ${show.venue}, ${showPlace(show)}`]
   const groups = [['Headliner', 'Headliner', 'Headliners'], ['Support', 'Support', 'Support'], ['Local', 'Local support', 'Local support']] as const
   for (const [position, one, many] of groups) {
     const group = performances.filter((performance) => performance.position === position)
@@ -51,7 +55,7 @@ export function formatShowAsText(show: ShowTextSource, origin: string): string {
   const lines = [
     show.title,
     '',
-    formatUserTime(show.date_time, show.time_local),
+    showWhen(show),
     `${show.venue}, ${showPlace(show)}`,
   ]
 

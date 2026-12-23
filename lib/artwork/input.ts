@@ -4,8 +4,9 @@
 // first names that the server already filtered by each member's own opt-out, with a count, never an account or a status.
 import { ATTENDEE_NAME_LIMIT, type AttendeeNames } from '@/lib/attendee-names'
 import { hasShowStarted } from '@/lib/attendance'
+import { isCalendarTimeZone } from '@/lib/calendar-time-zone'
 import { showPlace } from '@/lib/place-label'
-import { formatShowClock } from '@/lib/time'
+import { BOSTON_TZ, formatShowClock } from '@/lib/time'
 import type { Show } from '@/lib/types'
 
 export interface ArtworkAttendees {
@@ -20,7 +21,7 @@ export interface ArtworkInput {
   seed: string
   title: string
   date: { weekday: string; month: string; day: string; year: string } | null
-  /** The show's local clock time, or '' when none was entered. */
+  /** The show's local clock time, with its zone when that is not the show zone ("9:30 PM PDT"), or '' when none was entered. */
   time: string
   venue: string
   city: string
@@ -34,15 +35,17 @@ export interface ArtworkInput {
 
 export type ArtworkSource = Pick<Show,
   'id' | 'title' | 'date_time' | 'time_local' | 'venue' | 'city' | 'poster_url' | 'show_artists'> &
-  Partial<Pick<Show, 'slug' | 'ticket_url' | 'notes' | 'venue_place'>>
+  Partial<Pick<Show, 'slug' | 'ticket_url' | 'notes' | 'venue_place' | 'venue_time_zone'>>
 
 const tidy = (value: string | null | undefined) => (value ?? '').replace(/\s+/g, ' ').trim()
 
-function dateParts(iso: string): ArtworkInput['date'] {
+/** The day in the venue's own zone when it has one (FT-0321), as everywhere in the application; otherwise in the show zone. */
+function dateParts(iso: string, venueZone: string | null | undefined): ArtworkInput['date'] {
   const date = new Date(iso)
   if (Number.isNaN(date.getTime())) return null
+  const timeZone = isCalendarTimeZone(venueZone) ? venueZone : BOSTON_TZ
   const part = (options: Intl.DateTimeFormatOptions) =>
-    new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', ...options }).format(date)
+    new Intl.DateTimeFormat('en-US', { timeZone, ...options }).format(date)
   return {
     weekday: part({ weekday: 'short' }),
     month: part({ month: 'short' }),
@@ -74,12 +77,12 @@ export function artworkInput(show: ArtworkSource, attendees?: AttendeeNames | nu
       return true
     })
 
-  const date = dateParts(show.date_time)
+  const date = dateParts(show.date_time, show.venue_time_zone)
   return {
     seed: show.id,
     title: tidy(show.title),
     date,
-    time: date ? formatShowClock(show.date_time, show.time_local) : '',
+    time: date ? formatShowClock(show.date_time, show.time_local, show.venue_time_zone) : '',
     venue: tidy(show.venue),
     city: tidy(showPlace(show)),
     flyerUrl: show.poster_url || null,
