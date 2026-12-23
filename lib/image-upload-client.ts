@@ -191,6 +191,17 @@ function failureFor(status: number, serverMessage: unknown): ImageUploadError {
 }
 
 /**
+ * The same image as bytes this page holds. iOS 26.5 and later can send an empty request for a file straight from the
+ * photo picker, although the page can read it (WebKit bug 319985).
+ */
+async function inMemoryCopy(file: File): Promise<File> {
+  let bytes: ArrayBuffer
+  try { bytes = await file.arrayBuffer() } catch { throw new ImageUploadError('unreadable') }
+  if (bytes.byteLength === 0 || bytes.byteLength !== file.size) throw new ImageUploadError('unreadable')
+  return new File([bytes], file.name, { type: file.type })
+}
+
+/**
  * Prepares and uploads one image; returns its stored URL. Throws only ImageUploadError (message safe to display).
  * `send` is injectable for tests.
  */
@@ -198,7 +209,7 @@ export async function uploadImage(kind: UploadKind, file: File, send: typeof fet
   // Whatever goes wrong while preparing, the member sees one of this module's fixed messages, never an exception text.
   let prepared: File
   try {
-    prepared = (await prepareImageForUpload(file)).file
+    prepared = await inMemoryCopy((await prepareImageForUpload(file)).file)
   } catch (error) {
     throw error instanceof ImageUploadError ? error : new ImageUploadError('processing-failed')
   }

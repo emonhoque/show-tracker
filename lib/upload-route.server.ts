@@ -42,8 +42,10 @@ export async function handleImageUpload(request: NextRequest, kind: UploadKind):
     let formData: FormData
     try {
       formData = await request.formData()
-    } catch {
-      return NextResponse.json({ error: messages.tooLarge }, { status: 413 })
+    } catch (error) {
+      // Empty or cut off on the way, whatever the image's size: never "too large" (iOS sent empty bodies, WebKit bug 319985).
+      console.warn('Upload body could not be read', { kind, contentLength: request.headers.get('content-length'), reason: error instanceof Error ? error.name : 'unknown' })
+      return NextResponse.json({ error: messages.notReceived }, { status: 400 })
     }
     const file = formData.get('file') as File | null
     if (!file || typeof file === 'string') {
