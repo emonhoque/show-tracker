@@ -58,7 +58,7 @@ export function ShowLineup({ artists, note, seen }: {
           <Music aria-hidden="true" className="size-[18px] shrink-0 text-muted-foreground" />
         )}
         <span className="min-w-0 [overflow-wrap:anywhere]">{artist.artist}</span>
-        {note?.(artist) && <span className="shrink-0 text-xs font-normal text-muted-foreground">{note(artist)}</span>}
+        {note?.(artist) && <span className="min-w-0 text-xs font-normal text-muted-foreground">{note(artist)}</span>}
         {tag && <span className="shrink-0 text-xs font-normal text-muted-foreground">{tag}</span>}
       </>
     )

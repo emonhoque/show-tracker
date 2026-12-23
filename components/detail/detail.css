@@ -588,5 +588,6 @@ html[data-appearance='dark'] .detail-action-row { --spotify-green: #1ed760; }
 .show-page[data-branded] .detail-section-head > h2::before { content: ''; display: inline-block; width: 10px; height: 10px; margin-inline-end: 10px; border-radius: 3px; background: var(--show-fill); }
 .show-page[data-branded] .companion-entry { background: color-mix(in srgb, var(--show-fill) 12%, var(--card)); border-color: color-mix(in srgb, var(--show-fill) 45%, var(--border)); }
 .show-page[data-branded] .companion-entry-note { color: color-mix(in srgb, var(--muted-foreground) 65%, var(--foreground)); }
-.show-page[data-branded] .companion-entry-button { border-color: transparent; background: var(--show-fill); color: var(--show-ink); }
+/* The --bare and --palette values keep Prism's glass (prism.css, outline) from replacing the fill under the ink. */
+.show-page[data-branded] .companion-entry-button { --bare-paint: var(--show-fill); --bare-image: none; --palette-selected: var(--show-fill); border-color: transparent; background: var(--show-fill); color: var(--show-ink); }
 .show-page[data-branded] .companion-entry-button:hover { filter: brightness(1.1); }
