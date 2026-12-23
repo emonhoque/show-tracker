@@ -39,6 +39,7 @@ export const UPLOAD_SERVER_MESSAGES = {
   noFile: 'No file provided',
   invalidType: 'Invalid file type. Only JPEG, PNG, and WebP images are allowed.',
   tooLarge: `The image is too large to upload (${UPLOAD_LIMIT_LABEL} maximum after resizing).`,
+  notReceived: 'The image did not arrive. Choose it again, then retry.',
   notAnImage: 'The file contents do not match an allowed image type.',
   unavailable: 'Uploads are unavailable right now',
 } as const
