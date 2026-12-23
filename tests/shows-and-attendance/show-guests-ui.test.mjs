@@ -61,7 +61,9 @@ test('a Going member adds, changes and clears guests; each press saves, the list
     await view.click('One more guest')
     await view.click('One more guest')
     assert.deepEqual(saved, [1, 2, 3, 4, 5])
-    assert.equal(button(view, 'One more guest').disabled, true, 'five is the limit')
+    assert.equal(button(view, 'One more guest').getAttribute('aria-disabled'), 'true', 'five is the limit')
+    await view.click('One more guest')
+    assert.equal(saved.length, 5, 'and a press beyond it sends nothing')
     await view.click('One fewer guest')
     assert.equal(view.container.querySelector('.show-guests-count').textContent, '4 guests')
     fail = true

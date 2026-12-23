@@ -32,22 +32,24 @@ interface ShowRsvpProps {
  */
 export function ShowRsvp({ isPast, status, loading = false, title, onChange, actions, expand, children }: ShowRsvpProps) {
   const hintId = useId()
+  // While an answer is saved the buttons ignore a press but are not disabled, so the pressed one keeps the keyboard focus.
+  const choose = (next: RsvpStatus | null) => { if (!loading) onChange(next) }
   return (
     <div className="show-rsvp">
       <div className="show-rsvp-main">
         <span id={hintId} className="sr-only">Select the active response again to clear it.</span>
         {isPast ? (
           <ActionButton type="button" className="show-rsvp-button" data-status="going"
-            aria-label="I went" aria-pressed={status === 'going'} aria-describedby={hintId} disabled={loading}
-            onClick={() => onChange(status === 'going' ? null : 'going')}>
+            aria-label="I went" aria-pressed={status === 'going'} aria-describedby={hintId} aria-disabled={loading || undefined}
+            onClick={() => choose(status === 'going' ? null : 'going')}>
             {status === 'going' ? 'Went' : 'I went'}
           </ActionButton>
         ) : (
           <div role="group" aria-label={title ? `Your RSVP for ${title}` : 'Your RSVP'} aria-describedby={hintId} className="show-rsvp-options">
             {rsvpStatusOptions.map(({ value, label }) => (
               <ActionButton type="button" key={value} data-status={value} className="show-rsvp-button"
-                aria-pressed={status === value} disabled={loading}
-                onClick={() => onChange(status === value ? null : value)}>
+                aria-pressed={status === value} aria-disabled={loading || undefined}
+                onClick={() => choose(status === value ? null : value)}>
                 {label}
               </ActionButton>
             ))}

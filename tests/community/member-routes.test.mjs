@@ -183,7 +183,7 @@ test('shared RSVP controls select, change, and clear by pressing the same option
     assert.equal(status, expected)
   }
   render(false, true)
-  assert.ok(controls.every((button) => button.disabled))
+  assert.ok(controls.every((button) => button['aria-disabled'] && !button.disabled), 'a saving answer ignores presses and keeps the keyboard focus')
   render(true)
   assert.equal(controls.length, 1)
   controls[0].onClick()

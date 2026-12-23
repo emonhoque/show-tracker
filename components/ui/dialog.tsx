@@ -178,6 +178,14 @@ function DialogContent({
           const active = document.activeElement instanceof HTMLElement ? document.activeElement : null
           opener.current = active?.closest('[role="menu"]') ? lastMenuTrigger() : active
           onOpenAutoFocus?.(event)
+          if (event.defaultPrevented || !(event.target instanceof HTMLElement)) return
+          // A dialog that starts with a choice opens on the chosen option, not on the first one.
+          const first = event.target.querySelector<HTMLElement>('input:not([type="hidden"]):not(:disabled), select, textarea, button:not(:disabled), a[href]')
+          if (!(first instanceof HTMLInputElement) || first.type !== "radio" || first.checked) return
+          const chosen = first.closest('[role="radiogroup"]')?.querySelector<HTMLElement>("input:checked")
+          if (!chosen) return
+          event.preventDefault()
+          chosen.focus()
         }}
         onCloseAutoFocus={(event) => {
           onCloseAutoFocus?.(event)

@@ -40,12 +40,18 @@ function TabsList({
 
 function TabsTrigger({
   className,
+  onPointerDown,
   ...props
 }: React.ComponentProps<typeof TabsPrimitive.Trigger>) {
   return (
     <TabsPrimitive.Trigger
       data-slot="tabs-trigger"
       className={cn(segmentClasses, "data-[state=active]:bg-accent data-[state=active]:text-selected-foreground data-[state=active]:hover:text-selected-foreground", className)}
+      onPointerDown={(event) => {
+        onPointerDown?.(event)
+        // Radix focuses the tab on a press, which browsers show like a keyboard's focus. Focused here first, it shows no ring.
+        if (event.pointerType === "mouse") event.currentTarget.focus({ focusVisible: false } as FocusOptions)
+      }}
       {...props}
     />
   )

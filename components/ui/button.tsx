@@ -12,7 +12,9 @@ import { cn } from "@/lib/utils"
  *   dense inline rows only. Icon-only buttons are square at the same heights.
  * - Corner radius: `--radius-control` (8px). Icons: 16px. Label: 13px / 500.
  * - Focus: the shared ring from globals.css; no control restates it.
- * - Disabled: 50% opacity, no pointer events. Loading: spinner + aria-busy.
+ * - Disabled: 50% opacity, no pointer events. Loading: spinner, aria-busy and
+ *   aria-disabled: a press does nothing, and the button keeps the keyboard focus
+ *   (a disabled one would lose it).
  * - `data-variant` names the variant for theme materials (app/themes/prism.css).
  * - Toggle buttons (`aria-pressed="true"`) take the selected fill and, for the
  *   bordered variant, a primary border -- the same state filter chips use, so
@@ -20,7 +22,7 @@ import { cn } from "@/lib/utils"
  *   destructive are not toggles.)
  */
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-control text-[0.8125rem] font-medium transition-colors cursor-pointer select-none disabled:pointer-events-none disabled:opacity-50 aria-busy:cursor-progress shrink-0 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-[var(--action-icon-size)]",
+  "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-control text-[0.8125rem] font-medium transition-colors cursor-pointer select-none disabled:pointer-events-none disabled:opacity-50 aria-busy:cursor-progress aria-disabled:opacity-50 shrink-0 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-[var(--action-icon-size)]",
   {
     variants: {
       variant: {
@@ -57,6 +59,12 @@ type ButtonProps = React.ComponentProps<"button"> &
     loading?: boolean
   }
 
+/** Also keeps a loading submit button, and Enter in its form, from sending the form again. */
+const ignorePress = (event: React.MouseEvent) => {
+  event.preventDefault()
+  event.stopPropagation()
+}
+
 function Button({
   className,
   variant,
@@ -78,9 +86,10 @@ function Button({
       data-slot="button"
       data-variant={variant ?? "default"}
       className={classes}
-      disabled={disabled || loading}
+      disabled={disabled && !loading}
       aria-busy={loading || undefined}
       {...props}
+      {...(loading && { 'aria-disabled': true, onClick: ignorePress })}
     >
       {loading && <Loader2 aria-hidden="true" className="motion-safe:animate-spin" />}
       {children}

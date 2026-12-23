@@ -269,7 +269,7 @@
   border-color: var(--rsvp-active);
   background: color-mix(in srgb, var(--rsvp-active) 12%, var(--muted));
 }
-.show-rsvp-button:disabled { opacity: 0.65; }
+.show-rsvp-button:is(:disabled, [aria-disabled='true']) { opacity: 0.65; }
 /* WS-M: the answer changes colour in a short, standard transition (reduced motion: at once, through the tokens); on a touch
    screen the button also gives under the finger. Desktop keeps the colour change only. */
 .show-rsvp-button { transition-property: background-color, border-color, color, transform; transition-duration: var(--motion-fast); transition-timing-function: var(--ease-standard); }
