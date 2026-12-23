@@ -8,14 +8,14 @@ import { placeOfShow, type GoalShowRow, type GoalVenueRow } from '@/lib/goal-fac
 import type { AttendedFact } from '@/lib/goals'
 import { buildPassport, passportCityKey, UNKNOWN_CITY } from '@/lib/passport'
 import { buildBook, type BookStamp, type PlannedVenue } from '@/lib/passport-book'
-import { showDay } from '@/lib/show-calendar'
+import { showDay, venueDay } from '@/lib/show-calendar'
 
 /** A show the member answered Going to, with its venue record. */
 export type GoingShowRow = GoalShowRow & { place: GoalVenueRow | GoalVenueRow[] | null }
 
 function placeOf(row: GoingShowRow) {
   const identity = Array.isArray(row.place) ? row.place[0] : row.place
-  return placeOfShow(row, new Map(identity ? [[identity.id, identity]] : []))
+  return { ...placeOfShow(row, new Map(identity ? [[identity.id, identity]] : [])), zone: identity?.time_zone ?? null }
 }
 
 /** The venues of upcoming Going shows (soonest first), whether or not they already have a stamp. */
@@ -24,7 +24,7 @@ export function plannedVenuesOf(rows: readonly GoingShowRow[]): PlannedVenue[] {
   for (const row of rows) {
     const where = placeOf(row)
     if (!where.venue) continue
-    const show = { id: row.id, slug: row.slug ?? null, day: showDay(row.date_time), title: row.title || 'Untitled show' }
+    const show = { id: row.id, slug: row.slug ?? null, day: showDay(row.date_time), printed: venueDay(row.date_time, where.zone), title: row.title || 'Untitled show' }
     const known = venues.get(where.venue)
     if (known) { known.shows.push(show); continue }
     const { venueName, city, region, country } = where.place
@@ -35,7 +35,7 @@ export function plannedVenuesOf(rows: readonly GoingShowRow[]): PlannedVenue[] {
 
 /** What a page needs to draw a stamp: no shows and nothing else of the Passport. */
 export type VenueStamp = Pick<BookStamp, 'key' | 'name' | 'code' | 'spec' | 'planned'> & {
-  /** The first visit, or the nearest plan of an outline ("2026-03-21"). */
+  /** The first visit, or the nearest plan of an outline, on the venue's own calendar ("2026-03-21"). */
   day: string
 }
 
@@ -48,11 +48,11 @@ export function venueStampOf(rows: readonly GoingShowRow[], venueId: string, now
   const planned: GoingShowRow[] = []
   for (const row of [...rows].sort((a, b) => Date.parse(a.date_time) - Date.parse(b.date_time) || a.id.localeCompare(b.id))) {
     if (!hasShowStarted(row.date_time, now)) { planned.push(row); continue }
-    const { venue, city, place } = placeOf(row)
-    facts.push({ id: row.id, day: showDay(row.date_time), startsAt: row.date_time, venue, city, festival: null, artists: [], artistIds: [], place, show: { title: row.title, slug: row.slug ?? null } })
+    const { venue, city, place, zone } = placeOf(row)
+    facts.push({ id: row.id, day: showDay(row.date_time), startsAt: row.date_time, venue, city, festival: null, artists: [], artistIds: [], place, show: { title: row.title, slug: row.slug ?? null, time_zone: zone } })
   }
   const stamp = buildBook(buildPassport(facts), plannedVenuesOf(planned)).stamps.find((found) => found.key === `venue:${venueId}`)
-  return stamp ? { key: stamp.key, name: stamp.name, code: stamp.code, spec: stamp.spec, planned: stamp.planned, day: stamp.shows[0].day } : null
+  return stamp ? { key: stamp.key, name: stamp.name, code: stamp.code, spec: stamp.spec, planned: stamp.planned, day: stamp.shows[0].printed } : null
 }
 
 /**

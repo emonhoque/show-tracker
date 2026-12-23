@@ -15,7 +15,7 @@ import { readAll } from '@/lib/statistics-read'
 const PLANNED_SHOWS = 60
 
 const GOING_COLUMNS = 'id, slug, title, date_time, venue, city, venue_id, rsvps!inner(status)'
-const PLACE_COLUMNS = 'id, name, city, image_url, region, country'
+const PLACE_COLUMNS = 'id, name, city, image_url, region, country, time_zone'
 
 export interface PassportPageData { passport: Passport; planned: PlannedVenue[]; holder: PassportHolder }
 

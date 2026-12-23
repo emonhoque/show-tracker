@@ -65,7 +65,7 @@ export function portrait(holder: PassportHolder): Element {
 }
 
 function holderPage(page: HTMLElement, { book, passport, holder }: PageContext) {
-  const first = book.visited[0]?.shows[0].day ?? null, newest = book.newest?.shows[0].day ?? null
+  const first = book.visited[0]?.shows[0].printed ?? null, newest = book.newest?.shows[0].printed ?? null
   const entry = (label: string, value: string, className = '') => make('div', className, make('dt', '', label), make('dd', '', value))
   const { venues, cities, regions, countries } = passport.totals
   const signature = hidden(make('span', 'pb-signature', holder.name))
@@ -83,7 +83,7 @@ function holderPage(page: HTMLElement, { book, passport, holder }: PageContext) 
 }
 
 export function stampLabel(stamp: BookStamp): string {
-  const day = longDate(stamp.shows[0].day)
+  const day = longDate(stamp.shows[0].printed)
   return stamp.planned ? `${stamp.name}. Not visited yet. Show on ${day}.` : `${stamp.name}. First visit ${day}.`
 }
 

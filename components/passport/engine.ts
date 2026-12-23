@@ -396,7 +396,7 @@ export class Booklet {
     const button = this.buttonOf(stamp)
     const ink = button?.querySelector<HTMLElement>('.pb-ink'), bloom = button?.querySelector<HTMLElement>('.pb-bloom')
     if (!button || !ink) return
-    const say = () => this.options.onSay(`${stamp.name} stamped. First visit ${longDate(stamp.shows[0].day)}.`)
+    const say = () => this.options.onSay(`${stamp.name} stamped. First visit ${longDate(stamp.shows[0].printed)}.`)
     if (prefersReducedMotion() || typeof button.animate !== 'function') {
       this.settleStamp(stamp)
       bloom?.remove()

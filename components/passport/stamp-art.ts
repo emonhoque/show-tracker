@@ -51,7 +51,7 @@ function drawCrisp(c: CanvasRenderingContext2D, stamp: BookStamp, faces: Record<
   const face = faces[spec.face], sans = faces.sans
   const outline = STAMP_OUTLINES[spec.shape]
   const NAME = plainName(stamp.name).toLocaleUpperCase('en-US')
-  const { monthDay, year } = stampDate(stamp.shows[0].day)
+  const { monthDay, year } = stampDate(stamp.shows[0].printed)
   const day = monthDay.toUpperCase()
   const date = `${day} ${year}`
   const path = (inset: number) => new Path2D(outlinePath(insetOutline(outline, inset)))
@@ -288,5 +288,5 @@ export function plannedOutline(stamp: BookStamp, fonts: StampFonts): SVGElement 
   return svg('svg', { class: 'pb-planned', viewBox: '-96 -96 192 192', 'aria-hidden': 'true' },
     svg('path', { d: outlinePath(insetOutline(STAMP_OUTLINES[stamp.spec.shape], 1.5)) }),
     ...name.lines.map((line, i) => text(line, top + lineHeight * (i + 0.8), name.size, face.family, drawsByLetter(line) ? face.spacing * name.size : 0)),
-    text(stampDate(stamp.shows[0].day).monthDay, top + height - 2, 22, facesOf(fonts).sans.family, 0.8))
+    text(stampDate(stamp.shows[0].printed).monthDay, top + height - 2, 22, facesOf(fonts).sans.family, 0.8))
 }

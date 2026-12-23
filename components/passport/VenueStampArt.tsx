@@ -30,7 +30,7 @@ export function VenueStampArt({ stamp, onFailed }: { stamp: VenueStamp; onFailed
     const node = host.current
     if (!node) return
     const { day, ...rest } = JSON.parse(drawn) as VenueStamp
-    const art: BookStamp = { ...rest, city: '', place: '', page: 0, shows: [{ id: '', slug: null, day, title: '' }] }
+    const art: BookStamp = { ...rest, city: '', place: '', page: 0, shows: [{ id: '', slug: null, day, printed: day, title: '' }] }
     const pictures = new Pictures(FONTS, () => {})
     let gone = false
     void lettering().then(async () => {

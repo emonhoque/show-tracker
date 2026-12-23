@@ -1,4 +1,5 @@
 import { formatInTimeZone, fromZonedTime } from 'date-fns-tz'
+import { isCalendarTimeZone } from '@/lib/calendar-time-zone'
 
 /**
  * The one calendar for show statistics: America/New_York (DEC-117 follow-up, B-42 and B-44).
@@ -11,6 +12,13 @@ export const SHOW_TIME_ZONE = 'America/New_York'
 
 /** Calendar date of an instant in the show time zone, `yyyy-MM-dd`. */
 export const showDay = (value: Date | string) => formatInTimeZone(value, SHOW_TIME_ZONE, 'yyyy-MM-dd')
+
+/**
+ * The day to print for a show: the venue's own day when the venue has a zone, `yyyy-MM-dd`. Only for reading. Everything that
+ * counts (years, badges, goals, the order of stamps) uses `showDay`.
+ */
+export const venueDay = (value: Date | string, venueZone?: string | null) =>
+  formatInTimeZone(value, isCalendarTimeZone(venueZone) ? venueZone : SHOW_TIME_ZONE, 'yyyy-MM-dd')
 
 /** Calendar year of an instant in the show time zone. */
 export const showYear = (value: Date | string) => Number(showDay(value).slice(0, 4))

@@ -16,8 +16,8 @@ const fonts = { sans: 'sans', slab: 'slab' }
 
 test('hostile names are shown as they are typed and create no element or attribute', () => {
   for (const name of HOSTILE) {
-    const facts = [{ id: '1', day: '2026-01-02', startsAt: '', venue: 'venue:1', city: `city:${name}`, festival: null, artists: [], artistIds: [], place: { venueName: name, city: name, region: name, country: 'US' }, show: { title: name, slug: null } }]
-    const plans = [{ key: 'venue:2', name, cityKey: `city:${name}`, cityName: name, region: null, country: null, shows: [{ id: '2', slug: null, day: '2027-01-02', title: name }] }]
+    const facts = [{ id: '1', day: '2026-01-02', startsAt: '2026-01-02T23:00:00Z', venue: 'venue:1', city: `city:${name}`, festival: null, artists: [], artistIds: [], place: { venueName: name, city: name, region: name, country: 'US' }, show: { title: name, slug: null } }]
+    const plans = [{ key: 'venue:2', name, cityKey: `city:${name}`, cityName: name, region: null, country: null, shows: [{ id: '2', slug: null, day: '2027-01-02', printed: '2027-01-02', title: name }] }]
     const passport = buildPassport(facts), book = buildBook(passport, plans)
     const holder = { name, photo: null, since: '2024-01-02', number: '12345678' }
     const context = { book, passport, holder, fonts, waiting: new Set(['venue:1']), picture: () => {}, print: () => 'none' }

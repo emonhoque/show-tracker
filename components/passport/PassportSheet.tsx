@@ -100,15 +100,15 @@ function Venue({ stamp, onShow }: { stamp: BookStamp; onShow: () => void }) {
     <>
       {planned ? <p>Not visited yet. The stamp goes here after the show.</p> : (
         <dl className="pb-facts">
-          <div><dt>First visit</dt><dd>{longDate(shows[0].day)}</dd></div>
-          <div><dt>Latest visit</dt><dd>{longDate(shows[shows.length - 1].day)}</dd></div>
+          <div><dt>First visit</dt><dd>{longDate(shows[0].printed)}</dd></div>
+          <div><dt>Latest visit</dt><dd>{longDate(shows[shows.length - 1].printed)}</dd></div>
           <div><dt>Visits</dt><dd>{shows.length}</dd></div>
         </dl>
       )}
       <h3>{planned ? 'Upcoming' : shows.length === 1 ? 'Show here' : 'Shows here'}</h3>
       <ul className="pb-shows">
         {(planned ? shows : [...shows].reverse()).map((show) => (
-          <li key={show.id}><Link href={showPath(show)} prefetch={false} onClick={onShow}><span>{show.title}</span><span>{longDate(show.day)}</span></Link></li>
+          <li key={show.id}><Link href={showPath(show)} prefetch={false} onClick={onShow}><span>{show.title}</span><span>{longDate(show.printed)}</span></Link></li>
         ))}
       </ul>
     </>

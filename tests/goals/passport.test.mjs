@@ -8,7 +8,7 @@ const { cityIdentity } = await import('../../lib/place-identity.ts')
 const f = (id, day, venue, name, city, region = null, country = null) => {
   if (!country) region = null
   const identity = cityIdentity({ city, region, country })
-  return { id, day, venue, city: identity?.key ?? null, festival: null, artists: [], artistIds: [], place: { venueName: name, city: identity?.name ?? null, region, country } }
+  return { id, day, startsAt: `${day}T23:00:00Z`, venue, city: identity?.key ?? null, festival: null, artists: [], artistIds: [], place: { venueName: name, city: identity?.name ?? null, region, country } }
 }
 const { registerHooks } = await import('node:module')
 const { transpileTsx } = await import('../helpers/app/tsx-loader.mjs')

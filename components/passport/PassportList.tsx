@@ -26,10 +26,10 @@ export function PassportList({ passport }: { passport: Passport }) {
               <ul className="passport-cities">
                 {region.cities.map((city) => (
                   <li key={city.key} className="passport-city">
-                    <p className="passport-city-head"><span className="passport-city-name">{city.name}</span><span className="passport-meta">{plural(city.visits, 'visit')} · since {dayLabel(city.first)}</span></p>
+                    <p className="passport-city-head"><span className="passport-city-name">{city.name}</span><span className="passport-meta">{plural(city.visits, 'visit')} · since {dayLabel(city.venues[0].shows[0].printed)}</span></p>
                     <ul className="passport-venues">
                       {city.venues.map((venue) => (
-                        <li key={venue.key}><span>{venue.name}</span><span className="passport-meta">{plural(venue.visits, 'visit')} · {dayLabel(venue.first)}</span></li>
+                        <li key={venue.key}><span>{venue.name}</span><span className="passport-meta">{plural(venue.visits, 'visit')} · {dayLabel(venue.shows[0].printed)}</span></li>
                       ))}
                     </ul>
                   </li>
