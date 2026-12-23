@@ -96,6 +96,13 @@ A feature release. It adds seventeen database migrations (MIG-091 to MIG-107); n
 - **Signing in** — A form sent without a connection keeps what you typed, a username check that fails no longer blocks Save, and the setup pages always offer Sign out.
 - **Saved shows offline** — A show that is over is under Earlier, not Coming up.
 - **Date fields** — The calendar icon can be seen in dark mode.
+- **Bulk Import** — Starting over, leaving the page and closing an editor ask before they drop your decisions. A package that cannot be read says what to change in plain words, and the results fit a phone.
+- **Administration lists** — Shows keep their year and order in the address, also behind the recycling bin, and Next and Previous lead back to the top of the list. On phones every row has the same actions menu, at the same place.
+- **Release Management** — Opening the Spotify or Apple Music tab from a link no longer draws the page twice. Every release with a note can be opened in the Catalog, and the notes are in plain words.
+- **Integrations & Jobs and Data Management** — When checking again fails, the last results stay with a note that says so. Another year of artist popularity loads without emptying the card.
+- **Audit Log** — An entry names what it changed ("Changed 3 shows and 1 venue"), and the people whose changes you hide can be switched on and off in the filters.
+- **Registration & Members** — The records from the original site are called historical records everywhere.
+- **Settings** — A choice that cannot be saved says so beside it and goes back, no answer looks chosen before yours is known, and Settings pages in the Prism theme no longer have a box in a box.
 - **Recap story** — Every year plays in the colors of its artwork, and All time in those of your theme; text stays readable on them. The last slide shows whole on phones, without clipping or scrolling. A year's badges are counted as on the Recap page and in the Badges drawer: only the highest level of each track.
 - **Posters** — A click or tap outside an enlarged poster closes it again.
 - **Set times editor** — The desktop layout uses the available width.
