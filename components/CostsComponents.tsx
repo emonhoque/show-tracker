@@ -188,7 +188,7 @@ export function ShowCostsCard({ show, isPast, onCostsChanged }: ShowCostsCardPro
                 aria-label={`Details and expenses for ${show.title}`}
                 className="cursor-pointer rounded-control p-1.5 text-muted-foreground after:absolute after:inset-0"
               >
-                <ChevronDown aria-hidden="true" className={`w-4 h-4 transition-transform duration-200 ${expanded ? 'rotate-180' : ''}`} />
+                <ChevronDown aria-hidden="true" className={`w-4 h-4 transition-transform duration-(--motion-base) motion-reduce:transition-none ${expanded ? 'rotate-180' : ''}`} />
               </button>
             </div>
           </div>

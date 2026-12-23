@@ -294,7 +294,7 @@ function MyShowsContent() {
                     <DollarSign aria-hidden="true" className="w-4 h-4" />
                     {spendingTitle}
                   </span>
-                  <ChevronDown aria-hidden="true" className={`w-4 h-4 text-muted-foreground transition-transform duration-200 ${spendingOpen ? 'rotate-180' : ''}`} />
+                  <ChevronDown aria-hidden="true" className={`w-4 h-4 text-muted-foreground transition-transform duration-(--motion-base) motion-reduce:transition-none ${spendingOpen ? 'rotate-180' : ''}`} />
                 </button>
                 <h3 className="spending-panel-title spending-panel-heading">
                   <DollarSign aria-hidden="true" className="w-4 h-4" />
@@ -395,7 +395,7 @@ function MyShowsContent() {
                             <div className="spending-category-track">
                               <PrivateBarFill
                                 percent={Math.max(percentage, 2)}
-                                className="h-full rounded-full bg-primary/70 transition-all duration-300"
+                                className="h-full rounded-full bg-primary/70"
                               />
                             </div>
                           </li>

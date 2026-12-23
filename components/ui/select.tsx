@@ -138,7 +138,7 @@ function MenuSelect({
                     className="min-h-[var(--control-height)] text-xs font-medium text-muted-foreground"
                     onSelect={(event) => { event.preventDefault(); group.toggle?.onToggle() }}
                   >
-                    <ChevronRight aria-hidden="true" className={cn("transition-transform", group.toggle.open && "rotate-90")} />
+                    <ChevronRight aria-hidden="true" className={cn("transition-transform motion-reduce:transition-none", group.toggle.open && "rotate-90")} />
                     {group.toggle.label}
                   </DropdownMenuItem>
                 ) : group.label && (

@@ -17,7 +17,7 @@ export function PWAFeatures({ onRefresh }: PWAFeaturesProps) {
       {/* Pull to refresh indicator: decorative, and never intercepts a tap on the header beneath it */}
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed top-0 left-0 right-0 z-50 flex items-center justify-center transition-all duration-200"
+        className="pointer-events-none fixed top-0 left-0 right-0 z-50 flex items-center justify-center transition-[transform,opacity] duration-(--motion-base) motion-reduce:transition-none"
         style={{
           transform: `translateY(${Math.max(0, pullToRefreshState.pullDistance - 60)}px)`,
           opacity: pullToRefreshState.pullDistance > 20 ? 1 : 0
@@ -25,7 +25,7 @@ export function PWAFeatures({ onRefresh }: PWAFeaturesProps) {
       >
         <div className="bg-card rounded-full p-3 shadow-lg border">
           <RefreshCw
-            className={`w-6 h-6 text-muted-foreground transition-transform duration-200 ${
+            className={`w-6 h-6 text-muted-foreground transition-transform duration-(--motion-base) motion-reduce:transition-none ${
               pullToRefreshState.isRefreshing ? 'animate-spin' : ''
             }`}
             style={{
