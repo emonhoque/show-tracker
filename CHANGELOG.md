@@ -89,6 +89,12 @@ A feature release. It adds seventeen database migrations (MIG-091 to MIG-107); n
 - **Groups** — A new group, a festival color and shows chosen to be added ask before they are dropped, and every change says that it was saved.
 - **Streaming profiles** — Search or paste a link is one control, as elsewhere, and Open is as tall as the buttons beside it.
 - **Community profiles** — A year that cannot be loaded says so right under the years, which stay on the year you see. Long names keep their words whole.
+- **Concert Day and Festival Mode** — The main buttons can be read in the Prism theme, set times and notes ask before they are dropped, and the clock line runs behind the sets instead of through their names. Ten festival days fit a phone's row, the hour lines stand at their hours, and an empty strip under the header is gone.
+- **Concert tab** — Each show says its time and venue, so two on one day can be told apart.
+- **Notifications** — A change that fails says so where you are, the actions menu answers to the arrow keys, and dismissed rows are easier to read.
+- **Messages** — They stay while you read them, and an error stays at least eight seconds.
+- **Signing in** — A form sent without a connection keeps what you typed, a username check that fails no longer blocks Save, and the setup pages always offer Sign out.
+- **Saved shows offline** — A show that is over is under Earlier, not Coming up.
 - **Date fields** — The calendar icon can be seen in dark mode.
 - **Recap story** — Every year plays in the colors of its artwork, and All time in those of your theme; text stays readable on them. The last slide shows whole on phones, without clipping or scrolling. A year's badges are counted as on the Recap page and in the Badges drawer: only the highest level of each track.
 - **Posters** — A click or tap outside an enlarged poster closes it again.
