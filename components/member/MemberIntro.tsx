@@ -1,6 +1,6 @@
 'use client'
 
-import { useId, useState } from 'react'
+import { useId, useState, type CSSProperties } from 'react'
 import Link from 'next/link'
 import { formatInTimeZone } from 'date-fns-tz'
 import { Pencil } from 'lucide-react'
@@ -21,6 +21,9 @@ const Count = ({ value, one, many }: { value: number; one: string; many: string 
   <><b>{value.toLocaleString('en-US')}</b> {value === 1 ? one : many}</>
 )
 
+/** The letters of a name's longest word; a line may also break after a hyphen. */
+const longestWord = (name: string) => Math.max(1, ...name.split(/\s+|(?<=-)/).map((word) => [...word].length))
+
 /** Who the member is: photo, name, their own words, what they have been to in one sentence, and three achievements. */
 export function MemberIntro({ data, isOwner, note }: { data: MemberProfileData; isOwner: boolean; note?: string }) {
   const { profile, totals, badges, unavailable } = data
@@ -28,7 +31,7 @@ export function MemberIntro({ data, isOwner, note }: { data: MemberProfileData; 
     <header className="member-intro">
       <Avatar name={profile.displayName} url={profile.avatarUrl} size={148} />
       <div className="member-name">
-        <h1>{profile.displayName}</h1>
+        <h1 style={{ '--name-word': longestWord(profile.displayName) } as CSSProperties}>{profile.displayName}</h1>
         {(profile.username || profile.pronouns) && (
           <p className="member-meta">
             {profile.username && `@${profile.username}`}

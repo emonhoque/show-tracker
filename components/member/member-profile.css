@@ -1,8 +1,9 @@
 /* The community member profile (components/MemberProfileView.tsx). Semantic theme tokens only; the Tally's strokes keep the brand's
    own colours (components/brand-mark.css). Phone first: one column, with the wider arrangement from 1000px. */
 
-.member-page h1 { font-size: 1.9375rem; font-weight: 800; line-height: 1.05; letter-spacing: -0.03em; overflow-wrap: anywhere; }
-@media (max-width: 479.98px) { .member-page h1 { font-size: clamp(1.375rem, 6.6vw, 1.9375rem); } }
+/* A name is never cut inside a word: its longest word (--name-word, in letters) has to fit the column it stands in. */
+.member-page h1 { --name-size: 1.9375rem; font-size: clamp(1rem, 100cqi / (var(--name-word, 1) * 0.6), var(--name-size)); font-weight: 800; line-height: 1.05; letter-spacing: -0.03em; overflow-wrap: anywhere; }
+@media (max-width: 479.98px) { .member-page h1 { --name-size: clamp(1.375rem, 6.6vw, 1.9375rem); } }
 .member-page h2 { font-size: 1.25rem; font-weight: 800; line-height: 1.2; letter-spacing: var(--tracking-headline); }
 .member-page h3 { margin-bottom: 8px; font-size: 1rem; font-weight: 800; line-height: 1.25; }
 .member-page a:has(.member-poster) { color: inherit; text-decoration: none; }
@@ -20,7 +21,7 @@
 .member-top { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; }
 .member-intro { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px 16px; align-items: center; min-width: 0; }
 .member-intro > [data-slot='avatar'] { --avatar-size: 88px !important; font-size: 1.75rem; }
-.member-name { min-width: 0; }
+.member-name { container-type: inline-size; min-width: 0; }
 .member-meta { margin-top: 5px; color: var(--muted-foreground); font-weight: 600; overflow-wrap: anywhere; }
 .member-edit { grid-column: 3; align-self: start; }
 .member-about, .member-medals { grid-column: 1 / -1; min-width: 0; }
@@ -123,7 +124,7 @@
 @media (min-width: 1000px) {
   .member-top { gap: 48px; }
   .member-top[data-shared] { grid-template-columns: 300px minmax(0, 1fr); }
-  .member-page h1 { font-size: 3.125rem; }
+  .member-page h1 { --name-size: 3.125rem; }
   .member-page h2 { font-size: 1.5rem; }
   .member-page h3 { font-size: 1.0625rem; }
 
