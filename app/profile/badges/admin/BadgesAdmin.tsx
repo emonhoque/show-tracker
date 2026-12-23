@@ -172,7 +172,9 @@ function BadgeWorkspace() {
 
   const filtered = Boolean(query.trim()) || scopes.size > 0 || statuses.size > 0
   const opener = (definition: BadgeDefinition, open: (definition: BadgeDefinition) => void) => () => {
-    actionTrigger.current = document.querySelector<HTMLElement>(`[data-badge-actions="${definition.id}"]`)
+    // The row's own Edit button when it was pressed, otherwise the menu the entry was in.
+    actionTrigger.current = document.activeElement?.closest<HTMLElement>('.admin-quick')
+      ?? document.querySelector<HTMLElement>(`[data-badge-actions="${definition.id}"]`)
     open(definition)
   }
 

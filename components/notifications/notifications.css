@@ -4,13 +4,8 @@
 
 .show-page.notification-page { max-width: min(var(--app-content-width), 52rem); padding-bottom: 32px; }
 .notification-title-block { min-width: 0; }
-.notification-heading {
-  font-size: 1.375rem;
-  font-weight: var(--font-weight-headline);
-  line-height: var(--leading-headline);
-  letter-spacing: var(--tracking-headline);
-}
-@media (min-width: 1024px) { .notification-heading { font-size: 1.625rem; } }
+/* The shared page title: 24px, as in PageTitleBar. */
+.notification-heading { font-size: 1.5rem; line-height: 2rem; font-weight: var(--font-weight-label, 700); }
 
 /* Filters: the view as one segmented control (full width on a phone), the category as a scrolling row of chips. */
 .notification-toolbar { display: grid; gap: 10px; margin-bottom: 20px; }
