@@ -321,5 +321,5 @@
   font-weight: 700;
   text-decoration: none;
 }
-.my-shows-profile-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+@media (hover: hover) { .my-shows-profile-link:hover { text-decoration: underline; text-underline-offset: 3px; } }
 .my-shows-profile-link svg { width: 16px; height: 16px; }

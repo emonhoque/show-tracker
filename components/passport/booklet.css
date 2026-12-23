@@ -115,8 +115,9 @@ html[data-appearance="dark"] .pb-code { color: color-mix(in srgb, var(--pb-tint)
 .pb-art { position: absolute; left: calc(var(--u) * (-96 - var(--l))); top: calc(var(--u) * (-96 - var(--t))); width: calc(var(--u) * 192); height: calc(var(--u) * 192); pointer-events: none; }
 .pb-art > * { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .pb-art img:not([src]) { visibility: hidden; }
-.pb-ink, .pb-art .pb-planned { transition: transform .18s cubic-bezier(.22, 1, .36, 1); }
+.pb-ink, .pb-art .pb-planned { transition: transform var(--motion-base) cubic-bezier(.22, 1, .36, 1); }
 @media (hover: hover) { .pb-stamp:hover :is(.pb-ink, .pb-planned) { transform: scale(1.025); } }
+.pb-stamp { --press-opacity: 1; }
 .pb-stamp:active :is(.pb-ink, .pb-planned) { transform: scale(.975); }
 .pb-waiting { cursor: default; }
 .pb-waiting .pb-ink { opacity: 0; }

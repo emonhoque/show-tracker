@@ -176,7 +176,8 @@
 .detail-action-row:has(> .detail-action-main) { flex-wrap: nowrap; align-items: flex-start; }
 .detail-action-main { display: var(--action-group, flex); min-width: 0; }
 .detail-action-main + * { flex: var(--action-slot, none); border-color: var(--bare-paint, revert-layer); }
-.detail-action-main + :not(:hover) { background-color: var(--bare-paint, revert-layer); }
+@media (hover: hover) { .detail-action-main + :not(:hover) { background-color: var(--bare-paint, revert-layer); } }
+@media (hover: none) { .detail-action-main + * { background-color: var(--bare-paint, revert-layer); } }
 .detail-action-main + :active { background-color: var(--bare-press, revert-layer); }
 
 /* MAINT-20 acceptance correction: compact, subtly branded platform links (Spotify, Apple Music) on the artist page. The
@@ -192,11 +193,17 @@
   background: var(--bare-paint, color-mix(in srgb, var(--platform-tone) 10%, var(--background)));
   border-color: var(--bare-paint, color-mix(in srgb, var(--platform-tone) 38%, var(--background)));
 }
-.platform-action:hover,
 .platform-action:focus-visible {
   color: var(--bare-logo, var(--platform-tone));
   background: var(--bare-paint, color-mix(in srgb, var(--platform-tone) 18%, var(--background)));
   border-color: var(--bare-paint, color-mix(in srgb, var(--platform-tone) 55%, var(--background)));
+}
+@media (hover: hover) {
+  .platform-action:hover {
+    color: var(--bare-logo, var(--platform-tone));
+    background: var(--bare-paint, color-mix(in srgb, var(--platform-tone) 18%, var(--background)));
+    border-color: var(--bare-paint, color-mix(in srgb, var(--platform-tone) 55%, var(--background)));
+  }
 }
 @media (hover: hover) { .platform-action:hover { background: var(--bare-hover, color-mix(in srgb, var(--platform-tone) 18%, var(--background))); } }
 .platform-action:active { background: var(--bare-press, color-mix(in srgb, var(--platform-tone) 18%, var(--background))); }
@@ -587,7 +594,6 @@ html[data-appearance='dark'] .detail-action-row { --spotify-green: #1ed760; }
 @media (min-width: 760px) { .detail-header[data-branded] { --detail-pad: 28px; } }
 .show-page[data-branded] .detail-section-head > h2::before { content: ''; display: inline-block; width: 10px; height: 10px; margin-inline-end: 10px; border-radius: 3px; background: var(--show-fill); }
 .show-page[data-branded] .companion-entry { background: color-mix(in srgb, var(--show-fill) 12%, var(--card)); border-color: color-mix(in srgb, var(--show-fill) 45%, var(--border)); }
-.show-page[data-branded] .companion-entry-note { color: color-mix(in srgb, var(--muted-foreground) 65%, var(--foreground)); }
 /* The --bare and --palette values keep Prism's glass (prism.css, outline) from replacing the fill under the ink. */
 .show-page[data-branded] .companion-entry-button { --bare-paint: var(--show-fill); --bare-image: none; --palette-selected: var(--show-fill); border-color: transparent; background: var(--show-fill); color: var(--show-ink); }
-.show-page[data-branded] .companion-entry-button:hover { filter: brightness(1.1); }
+@media (hover: hover) { .show-page[data-branded] .companion-entry-button:hover { filter: brightness(1.1); } }

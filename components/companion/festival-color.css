@@ -7,7 +7,7 @@
   padding: 16px;
   border: 1px solid color-mix(in srgb, var(--show-fill) 32%, var(--border)); border-radius: var(--radius-card);
   background: color-mix(in srgb, var(--show-fill) 13%, var(--card));
-  transition: background-color 200ms ease, border-color 200ms ease;
+  transition: background-color var(--motion-base) ease, border-color var(--motion-base) ease;
 }
 .festival-color-preview[data-own] { border-color: color-mix(in srgb, var(--show-fill) 55%, var(--border)); background: color-mix(in srgb, var(--show-fill) 24%, var(--card)); }
 .festival-color-preview p { grid-column: 1 / -1; font-size: 1.375rem; font-weight: 800; line-height: 1.15; letter-spacing: var(--tracking-headline); overflow-wrap: anywhere; }

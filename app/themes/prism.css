@@ -199,8 +199,13 @@ html[data-color-theme="prism"] :is([data-slot="button"], [data-slot="action-butt
   box-shadow: inset 0 1px 0 var(--glass-rim-soft);
 }
 
-html[data-color-theme="prism"] :is([data-slot="button"], [data-slot="action-button"], [data-slot="icon-button"]):is([data-variant="outline"], [data-variant="secondary"]):is(:hover, [aria-pressed="true"]):not([data-status][aria-pressed="true"]) {
+html[data-color-theme="prism"] :is([data-slot="button"], [data-slot="action-button"], [data-slot="icon-button"]):is([data-variant="outline"], [data-variant="secondary"])[aria-pressed="true"]:not([data-status]) {
   background-color: var(--palette-selected);
+}
+@media (hover: hover) {
+  html[data-color-theme="prism"] :is([data-slot="button"], [data-slot="action-button"], [data-slot="icon-button"]):is([data-variant="outline"], [data-variant="secondary"]):hover:not([data-status][aria-pressed="true"]) {
+    background-color: var(--palette-selected);
+  }
 }
 
 html[data-color-theme="prism"] :is([data-slot="button"], [data-slot="action-button"], [data-slot="icon-button"])[data-variant="outline"][aria-pressed="true"]:not([data-status]) {
@@ -216,11 +221,19 @@ html[data-color-theme="prism"] .platform-action[data-slot="action-button"][data-
     linear-gradient(var(--glass-tint), var(--glass-tint)));
 }
 
-html[data-color-theme="prism"] .platform-action[data-slot="action-button"][data-variant="outline"]:not([data-status][aria-pressed="true"]):is(:hover, :focus-visible) {
+html[data-color-theme="prism"] .platform-action[data-slot="action-button"][data-variant="outline"]:not([data-status][aria-pressed="true"]):focus-visible {
   border-color: var(--bare-paint, color-mix(in srgb, var(--platform-tone) 55%, var(--palette-surface)));
   background-image: var(--bare-image,
     linear-gradient(color-mix(in srgb, var(--platform-tone) 16%, transparent), color-mix(in srgb, var(--platform-tone) 16%, transparent)),
     linear-gradient(var(--glass-tint), var(--glass-tint)));
+}
+@media (hover: hover) {
+  html[data-color-theme="prism"] .platform-action[data-slot="action-button"][data-variant="outline"]:not([data-status][aria-pressed="true"]):hover {
+    border-color: var(--bare-paint, color-mix(in srgb, var(--platform-tone) 55%, var(--palette-surface)));
+    background-image: var(--bare-image,
+      linear-gradient(color-mix(in srgb, var(--platform-tone) 16%, transparent), color-mix(in srgb, var(--platform-tone) 16%, transparent)),
+      linear-gradient(var(--glass-tint), var(--glass-tint)));
+  }
 }
 
 html[data-color-theme="prism"] [data-slot="segmented-control"],

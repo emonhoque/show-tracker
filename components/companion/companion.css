@@ -12,8 +12,10 @@
   --show-2: var(--muted-foreground);
   --show-2-fill: var(--muted-foreground);
   --show-2-ink: var(--background);
-  padding-bottom: max(32px, env(safe-area-inset-bottom));
+  /* Quiet text on a tint: muted alone falls below 4.5:1 in Crimson Light. A festival's own colour tints more, so it mixes further. */
+  --tint-quiet: color-mix(in srgb, var(--muted-foreground) 65%, var(--foreground));
 }
+.show-page.companion-page { padding-bottom: max(32px, env(safe-area-inset-bottom)); }
 .companion-body { display: grid; gap: 16px; }
 .companion-body > * { min-width: 0; }
 
@@ -26,7 +28,7 @@
   background: color-mix(in srgb, var(--show-fill) 13%, var(--card));
   border: 1px solid color-mix(in srgb, var(--show-fill) 32%, var(--border));
   border-radius: var(--radius-card);
-  transition: background-color 700ms ease, border-color 700ms ease;
+  transition: background-color var(--motion-slow) ease, border-color var(--motion-slow) ease;
 }
 .companion-hero-top { grid-area: top; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 16px; align-items: center; padding: 18px 20px; }
 .companion-hero-days { grid-area: days; padding: 0 20px 14px; }
@@ -85,15 +87,15 @@
 .companion-onnow-list .companion-onnow-name { font-size: clamp(1.4rem, 5vw, 2rem); }
 .companion-onnow-name small { display: block; margin-top: 2px; font-size: 0.9rem; font-weight: 600; letter-spacing: 0; color: var(--muted-foreground); }
 .companion-meter { height: 8px; overflow: hidden; border-radius: 4px; background: color-mix(in srgb, var(--foreground) 14%, transparent); }
-.companion-meter i { display: block; height: 100%; border-radius: 4px; background: var(--show-fill); transition: width 600ms ease; }
+.companion-meter i { display: block; height: 100%; border-radius: 4px; background: var(--show-fill); transition: width var(--motion-slow) ease; }
 .companion-meter-caption { font-size: 0.875rem; font-weight: 600; color: var(--muted-foreground); overflow-wrap: anywhere; }
 
 /* ---- The member's ticket strip ---- */
-.companion-tickets { border-top: 1px solid color-mix(in srgb, var(--show-fill) 28%, var(--border)); background: color-mix(in srgb, var(--show-fill) 9%, transparent); transition: background-color 700ms ease, border-color 700ms ease; }
+.companion-tickets { border-top: 1px solid color-mix(in srgb, var(--show-fill) 28%, var(--border)); background: color-mix(in srgb, var(--show-fill) 9%, transparent); transition: background-color var(--motion-slow) ease, border-color var(--motion-slow) ease; }
 .companion-tickets-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 24px; padding: 16px 20px 20px; }
 @media (min-width: 760px) { .companion-tickets-bar { padding: 20px 32px 24px; } }
 .companion-tickets-info { display: flex; align-items: center; gap: 14px; flex: 1 1 260px; min-width: 0; }
-.companion-tickets-icon { display: grid; flex: none; width: 44px; height: 44px; place-items: center; border-radius: 12px; background: color-mix(in srgb, var(--show-fill) 18%, var(--card)); color: var(--show); transition: background-color 700ms ease, color 700ms ease; }
+.companion-tickets-icon { display: grid; flex: none; width: 44px; height: 44px; place-items: center; border-radius: 12px; background: color-mix(in srgb, var(--show-fill) 18%, var(--card)); color: var(--show); transition: background-color var(--motion-slow) ease, color var(--motion-slow) ease; }
 .companion-tickets-icon svg { width: 22px; height: 22px; }
 .companion-tickets-title { font-size: 1.0625rem; font-weight: 800; line-height: 1.25; }
 .companion-tickets-detail { font-size: 0.875rem; color: var(--muted-foreground); overflow-wrap: anywhere; }
@@ -101,8 +103,8 @@
 .companion-tickets-extra { display: grid; gap: 10px; padding: 0 20px 18px; }
 @media (min-width: 760px) { .companion-tickets-extra { padding: 0 32px 22px; } }
 .companion-big-button { flex: 1 1 220px; max-width: 340px; min-height: 56px; padding-inline: 28px; border-radius: 12px; font-size: 1.0625rem; }
-.companion-big-button[data-accent] { background: var(--show-fill); color: var(--show-ink); border-color: transparent; transition: background-color 700ms ease, color 700ms ease; }
-.companion-big-button[data-accent]:hover { filter: brightness(1.1); }
+.companion-big-button[data-accent] { background: var(--show-fill); color: var(--show-ink); border-color: transparent; transition: background-color var(--motion-slow) ease, color var(--motion-slow) ease; }
+@media (hover: hover) { .companion-big-button[data-accent]:hover { filter: brightness(1.1); } }
 .companion-tickets-edit { min-height: 56px; padding-inline: 20px; border-radius: 12px; }
 .companion-big-button svg { width: 20px; height: 20px; }
 .companion-big-button[aria-pressed="true"] { color: var(--color-success); border-color: var(--color-success); background: color-mix(in srgb, var(--color-success) 12%, transparent); }
@@ -152,7 +154,7 @@
 .companion-info-text { max-width: 68ch; font-size: 0.9375rem; line-height: 1.5; color: var(--muted-foreground); white-space: pre-wrap; overflow-wrap: anywhere; }
 .companion-info-text[data-clamped] { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
 .companion-info-more, .companion-info-link { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin-bottom: -8px; font-size: 0.875rem; font-weight: 700; color: var(--foreground); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--show-fill) 60%, var(--border)); text-decoration-thickness: 2px; text-underline-offset: 4px; cursor: pointer; }
-.companion-info-more:hover, .companion-info-link:hover { text-decoration-color: var(--show-fill); }
+@media (hover: hover) { .companion-info-more:hover, .companion-info-link:hover { text-decoration-color: var(--show-fill); } }
 .companion-info-link svg { width: 14px; height: 14px; }
 .companion-info-date { margin-top: 4px; font-size: 0.8125rem; color: var(--muted-foreground); }
 .companion-info-saved { display: flex; gap: 8px; font-size: 0.875rem; color: var(--muted-foreground); }
@@ -181,16 +183,18 @@
 .companion-info-hint { font-size: 0.875rem; color: var(--muted-foreground); }
 .companion-info-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 44px; padding: 8px 0; text-align: start; font-weight: 600; cursor: pointer; }
 .companion-info-row > span { min-width: 0; overflow-wrap: anywhere; }
-.companion-info-row:hover > span { text-decoration: underline; text-underline-offset: 3px; }
+@media (hover: hover) { .companion-info-row:hover > span { text-decoration: underline; text-underline-offset: 3px; } }
 .companion-info-row svg { flex: none; width: 16px; height: 16px; color: var(--muted-foreground); }
 
 /* ---- A festival with its own color (data-branded). The poster tints one card of an ordinary show; a festival's color runs through
    the page: the header, the day switch, the checklist, the headings. Text on the tint is mixed toward the foreground so it stays
    readable in all five themes. ---- */
-.companion-page[data-branded] { --brand-quiet: color-mix(in srgb, var(--muted-foreground) 55%, var(--foreground)); }
-.companion-page[data-branded] .companion-hero { --muted-foreground: var(--brand-quiet); background: color-mix(in srgb, var(--show-fill) 24%, var(--card)); border-color: color-mix(in srgb, var(--show-fill) 55%, var(--border)); }
+.companion-page[data-branded] { --tint-quiet: color-mix(in srgb, var(--muted-foreground) 55%, var(--foreground)); }
+.companion-page :is(.companion-hero, .companion-live, .companion-slot[data-state='now']) { --muted-foreground: var(--tint-quiet); }
+.companion-page[data-branded] .companion-hero { background: color-mix(in srgb, var(--show-fill) 24%, var(--card)); border-color: color-mix(in srgb, var(--show-fill) 55%, var(--border)); }
 .companion-page[data-branded] .companion-days > label { border-color: color-mix(in srgb, var(--show-fill) 40%, var(--border)); }
-.companion-page[data-branded] .companion-days > label:has(:checked), .companion-page[data-branded] .companion-days > label:has(:checked):hover { background: var(--show-fill); color: var(--show-ink); }
+.companion-page[data-branded] .companion-days > label:has(:checked) { background: var(--show-fill); color: var(--show-ink); }
+@media (hover: hover) { .companion-page[data-branded] .companion-days > label:has(:checked):hover { background: var(--show-fill); color: var(--show-ink); } }
 .companion-page[data-branded] [data-slot='progress-fill'] { background: var(--show-fill); }
 .companion-page[data-branded] :is(.companion-layout, .companion-live-stack) > .show-detail-section { border-color: color-mix(in srgb, var(--show-fill) 30%, var(--border)); }
 .companion-page[data-branded] :is(.companion-layout, .companion-live-stack) > .show-detail-section h2::before { content: ''; display: inline-block; width: 10px; height: 10px; margin-inline-end: 10px; border-radius: 3px; background: var(--show-fill); }
@@ -201,7 +205,7 @@
 .companion-rail { position: relative; }
 .companion-rail-spine, .companion-rail-fill { position: absolute; left: calc(76px + 9px); top: 0; width: 2px; }
 .companion-rail-spine { bottom: 0; background: var(--border); }
-.companion-rail-fill { height: 0; background: var(--show); transition: height 600ms ease; }
+.companion-rail-fill { height: 0; background: var(--show); transition: height var(--motion-slow) ease; }
 .companion-slots { list-style: none; padding: 0; margin: 0; }
 .companion-slot { position: relative; display: grid; grid-template-columns: 76px 20px minmax(0, 1fr); align-items: start; }
 .companion-slot-time { display: grid; align-content: start; justify-items: end; padding: 1px 12px 0 0; font-size: 0.875rem; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -217,7 +221,7 @@
 .companion-slot-name { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-weight: 700; overflow-wrap: anywhere; }
 .companion-slot-meta { font-size: 0.8125rem; color: var(--muted-foreground); overflow-wrap: anywhere; }
 .companion-slot-warning { display: flex; gap: 6px; align-items: flex-start; font-size: 0.8125rem; overflow-wrap: anywhere; }
-.companion-rail-now { position: absolute; left: 0; right: 0; top: 0; z-index: 2; height: 2px; background: var(--show); pointer-events: none; transition: top 600ms ease; }
+.companion-rail-now { position: absolute; left: 0; right: 0; top: 0; z-index: 2; height: 2px; background: var(--show); pointer-events: none; transition: top var(--motion-slow) ease; }
 .companion-rail-now span { position: absolute; left: 0; top: -11px; min-width: 64px; padding: 2px 8px; border-radius: 999px; background: var(--show-fill); color: var(--show-ink); font-size: 0.75rem; font-weight: 800; text-align: center; font-variant-numeric: tabular-nums; }
 @media (max-width: 419.98px) {
   .companion-slot { grid-template-columns: 72px 16px minmax(0, 1fr); }
@@ -242,15 +246,15 @@
 .companion-lane-label span { font-size: 0.75rem; color: var(--muted-foreground); }
 .companion-lane-track { position: relative; list-style: none; margin: 0; padding: 0; height: calc(var(--rows, 1) * var(--row-height)); background-image: linear-gradient(to right, var(--border) 1px, transparent 1px); background-size: calc(60px * 2.4) 100%; /* one hour at PX_PER_MINUTE (lib/companion/grid.ts) */ }
 .companion-cell { position: absolute; height: calc(var(--row-height) - 12px); }
-.companion-tile { position: relative; display: grid; align-content: start; gap: 2px; width: 100%; height: 100%; padding: 8px 10px; overflow: hidden; border: 1px dashed var(--border); border-radius: var(--radius-control); background: var(--card); color: var(--foreground); text-align: left; font: inherit; cursor: pointer; transition: background-color 150ms ease, border-color 150ms ease; }
+.companion-tile { position: relative; display: grid; align-content: start; gap: 2px; width: 100%; height: 100%; padding: 8px 10px; overflow: hidden; border: 1px dashed var(--border); border-radius: var(--radius-control); background: var(--card); color: var(--foreground); text-align: left; font: inherit; cursor: pointer; transition: background-color var(--motion-fast) ease, border-color var(--motion-fast) ease; }
 .companion-tile[data-kind="other"] { cursor: default; border-style: solid; background: var(--muted); }
-.companion-tile:hover:not([data-kind="other"]):not(:disabled) { background: var(--accent); }
+@media (hover: hover) { .companion-tile:hover:not([data-kind="other"]):not(:disabled) { background: var(--accent); } }
 .companion-tile[aria-pressed="true"] { border-style: solid; border-color: var(--show-fill); background: var(--show-fill); color: var(--show-ink); }
 /* Offline (FT-0275): read-only tiles look like the interactive ones and keep the planned state, without a pointer or hover. */
 .companion-tile[data-readonly] { cursor: default; }
-.companion-tile[data-readonly]:hover { background: var(--card); }
+@media (hover: hover) { .companion-tile[data-readonly]:hover { background: var(--card); } }
 .companion-tile[data-planned] { border-style: solid; border-color: var(--show-fill); background: var(--show-fill); color: var(--show-ink); }
-.companion-tile[data-planned]:hover { background: var(--show-fill); }
+@media (hover: hover) { .companion-tile[data-planned]:hover { background: var(--show-fill); } }
 .companion-tile[data-planned] .companion-tile-people [data-slot="avatar"] { outline-color: var(--show-fill); }
 .companion-tile[data-clash] { background-image: repeating-linear-gradient(135deg, transparent 0 7px, color-mix(in srgb, currentColor 22%, transparent) 7px 9px); }
 .companion-tile[data-state="now"] { outline: 2px solid var(--show-2); outline-offset: 1px; }
@@ -300,9 +304,9 @@
   background: var(--card);
   border: 1px solid var(--border);
   border-radius: var(--radius-card);
-  transition: background-color 150ms ease-out;
+  transition: background-color var(--motion-fast) ease-out;
 }
-.companion-hub-link:hover { background: var(--accent); }
+@media (hover: hover) { .companion-hub-link:hover { background: var(--accent); } }
 
 @media (prefers-reduced-motion: reduce) {
   .companion-hero, .companion-tickets, .companion-tickets-icon, .companion-big-button, .companion-meter i,
@@ -317,14 +321,14 @@
    ===================================================================================================================== */
 
 /* A block that opens and closes smoothly; closed it is inert (no focus, no assistive technology). */
-.companion-collapse { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 300ms ease; }
+.companion-collapse { display: grid; grid-template-rows: 0fr; transition: grid-template-rows var(--motion-slow) ease; }
 .companion-collapse[data-open] { grid-template-rows: 1fr; }
 .companion-collapse > div { min-height: 0; overflow: hidden; }
 
 /* The hero contracts in Live Mode: a small poster, a one-line title that opens the rest, the details it opens. */
-.companion-hero-poster { transition: width 300ms ease, height 300ms ease; }
+.companion-hero-poster { transition: width var(--motion-slow) ease, height var(--motion-slow) ease; }
 .companion-hero-board, .companion-hero-arrive, .companion-hero-tickets { min-width: 0; }
-.companion-hero[data-compact] .companion-hero-top { align-items: start; gap: 12px; padding: 10px 12px 10px 14px; transition: padding 300ms ease, gap 300ms ease; }
+.companion-hero[data-compact] .companion-hero-top { align-items: start; gap: 12px; padding: 10px 12px 10px 14px; transition: padding var(--motion-slow) ease, gap var(--motion-slow) ease; }
 .companion-hero[data-compact] .companion-hero-poster { width: 40px !important; height: 50px !important; }
 .companion-hero[data-compact] .companion-title { font-size: 1.0625rem; line-height: 1.2; letter-spacing: 0; }
 .companion-hero[data-compact] .companion-hero-days { padding: 0 14px 10px; }
@@ -332,7 +336,7 @@
 .companion-title-toggle { max-width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 44px; padding: 0; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .companion-hero-info > * { min-width: 0; }
 .companion-title-toggle > span { min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
-.companion-title-toggle svg { flex: none; width: 18px; height: 18px; color: var(--muted-foreground); transition: transform 200ms ease; }
+.companion-title-toggle svg { flex: none; width: 18px; height: 18px; color: var(--muted-foreground); transition: transform var(--motion-base) ease; }
 .companion-title-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
 .companion-hero-extra { display: grid; gap: 3px; padding-bottom: 8px; }
 .companion-hero[data-compact] .companion-hero-extra { padding-bottom: 12px; }
@@ -349,7 +353,7 @@
 .companion-arrive { display: grid; gap: 8px; padding: 14px 20px 18px; border-top: 1px solid color-mix(in srgb, var(--show-fill) 28%, var(--border)); }
 @media (min-width: 760px) { .companion-arrive { padding: 18px 32px 22px; } }
 .companion-arrive-button { min-height: 56px; width: 100%; border-radius: 12px; font-size: 1.0625rem; font-weight: 700; background: var(--show-fill); color: var(--show-ink); }
-.companion-arrive-button:hover { filter: brightness(1.08); }
+@media (hover: hover) { .companion-arrive-button:hover { filter: brightness(1.08); } }
 .companion-arrive-button svg { width: 20px; height: 20px; }
 @media (min-width: 760px) { .companion-arrive-button { width: auto; min-width: 260px; justify-self: start; } }
 .companion-arrive-hint { font-size: 0.875rem; color: var(--muted-foreground); }
@@ -446,7 +450,7 @@
 .companion-editor-warning { display: flex; align-items: flex-start; gap: 6px; margin: 0; font-size: 0.875rem; color: var(--foreground); }
 .companion-editor-warning svg { flex: none; width: 1em; height: 1em; margin-top: 0.2em; color: var(--color-warning, var(--muted-foreground)); }
 .companion-editor-more { display: inline-flex; align-items: center; gap: 4px; justify-self: start; min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--muted-foreground); font: inherit; font-size: 0.875rem; font-weight: 600; }
-.companion-editor-more svg { width: 1em; height: 1em; transition: transform 160ms ease; }
+.companion-editor-more svg { width: 1em; height: 1em; transition: transform var(--motion-fast) ease; }
 .companion-editor-more[aria-expanded="true"] svg { transform: rotate(180deg); }
 .companion-editor-extra { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 .companion-editor-hint { margin: 10px 2px 0; font-size: 0.875rem; color: var(--muted-foreground); }
@@ -515,9 +519,9 @@
 .companion-editor-length { display: grid; justify-items: start; font-size: 0.875rem; line-height: 1.25; font-variant-numeric: tabular-nums; }
 .companion-editor-length small { font-size: 0.75rem; color: var(--muted-foreground); }
 .companion-editor-length button { min-height: 44px; padding: 0; border: 0; background: none; color: var(--primary); font: inherit; font-weight: 600; text-align: start; cursor: pointer; }
-.companion-editor-length button:hover { text-decoration: underline; }
+@media (hover: hover) { .companion-editor-length button:hover { text-decoration: underline; } }
 .companion-editor-actions { display: flex; color: var(--muted-foreground); }
-.companion-editor-toggle svg { transition: transform 160ms ease; }
+.companion-editor-toggle svg { transition: transform var(--motion-fast) ease; }
 .companion-editor-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
 .companion-editor-under { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 6px 0 4px 13px; }
 .companion-editor-under .companion-editor-artist { min-height: var(--chip-height); font-size: 0.8125rem; }

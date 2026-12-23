@@ -7,7 +7,7 @@
 .bucket-head h2 { font-size: 1.25rem; font-weight: 800; line-height: 1.2; letter-spacing: -0.012em; }
 .bucket-head span { font-size: 0.875rem; font-weight: 500; color: var(--muted-foreground); }
 .bucket-goal { display: inline-flex; align-items: center; min-height: 32px; font-size: 0.8125rem; font-weight: 600; color: var(--muted-foreground); }
-.bucket-list :is(.bucket-goal, .bucket-artist, .bucket-next, .bucket-note a, .bucket-date a, .bucket-saw p a):hover { text-decoration: underline; text-underline-offset: 3px; }
+@media (hover: hover) { .bucket-list :is(.bucket-goal, .bucket-artist, .bucket-next, .bucket-note a, .bucket-date a, .bucket-saw p a):hover { text-decoration: underline; text-underline-offset: 3px; } }
 .bucket-artist { overflow-wrap: anywhere; }
 .bucket-note { margin: 2px 0 0; display: block; font-size: 0.8125rem; color: var(--muted-foreground); }
 .bucket-note svg { display: inline; width: 1em; height: 1em; vertical-align: -0.125em; }
@@ -42,7 +42,7 @@
 /* A to Z. */
 .bucket-letters { display: flex; flex-wrap: wrap; gap: 2px; }
 .bucket-letters button { min-width: 36px; height: 40px; border: 0; border-radius: var(--radius-control); background: none; font-size: 0.9375rem; font-weight: 700; color: var(--foreground); cursor: pointer; }
-.bucket-letters button:hover { background: var(--muted); }
+@media (hover: hover) { .bucket-letters button:hover { background: var(--muted); } }
 .bucket-alphabet { columns: 2; column-gap: 14px; }
 .bucket-alphabet section { display: grid; grid-template-columns: 18px minmax(0, 1fr); padding-bottom: 6px; }
 .bucket-alphabet h3 { padding-top: 13px; font-size: 0.8125rem; font-weight: 750; line-height: 18px; color: var(--muted-foreground); scroll-margin-top: 96px; }
@@ -104,7 +104,8 @@
 .bucket-sheet-top p { margin: 0; }
 .bucket-sheet-top p + p { margin-top: 6px; }
 .bucket-sheet-top a { text-underline-offset: 3px; }
-.bucket-sheet-top a:hover, .bucket-sheet-top .bucket-note a { text-decoration: underline; }
+.bucket-sheet-top .bucket-note a { text-decoration: underline; }
+@media (hover: hover) { .bucket-sheet-top a:hover { text-decoration: underline; } }
 .bucket-sheet-top .bucket-date { flex-wrap: wrap; gap: 0 10px; }
 .bucket-alerts { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 60px; margin-top: 16px; padding: 10px 0; border-block: 1px solid var(--border); cursor: pointer; }
 .bucket-alerts b, .bucket-alerts small { display: block; }
@@ -112,7 +113,7 @@
 .bucket-alerts small { margin-top: 2px; font-size: 0.8125rem; line-height: 1.4; color: var(--muted-foreground); }
 .bucket-actions { display: grid; margin-top: 8px; }
 .bucket-actions > * { display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 0; border: 0; background: none; font-size: 0.9375rem; font-weight: 600; text-align: start; color: inherit; cursor: pointer; }
-.bucket-actions > *:hover { text-decoration: underline; text-underline-offset: 3px; }
+@media (hover: hover) { .bucket-actions > *:hover { text-decoration: underline; text-underline-offset: 3px; } }
 .bucket-actions > [aria-disabled='true'] { opacity: 0.5; cursor: default; }
 .bucket-actions svg { width: 18px; height: 18px; color: var(--muted-foreground); }
 

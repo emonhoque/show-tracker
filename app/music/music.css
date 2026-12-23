@@ -39,20 +39,30 @@
   box-shadow: none;
 }
 
-.music-icon-action:hover {
-  background: var(--accent);
+@media (hover: hover) {
+  .music-icon-action:hover {
+    background: var(--accent);
+  }
 }
 
-.music-spotify-action,
-.music-spotify-action:hover {
+.music-spotify-action {
   color: var(--palette-success);
+}
+@media (hover: hover) {
+  .music-spotify-action:hover {
+    color: var(--palette-success);
+  }
 }
 
 /* MAINT-20: the Apple Music profile link takes the text colour so it keeps its contrast in every theme. MAINT-21 uses the
    same treatment for release links. */
-.music-apple-action,
-.music-apple-action:hover {
+.music-apple-action {
   color: var(--foreground);
+}
+@media (hover: hover) {
+  .music-apple-action:hover {
+    color: var(--foreground);
+  }
 }
 
 .release-weeks {
@@ -247,11 +257,13 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-card);
   background: var(--card);
-  transition: background-color 120ms;
+  transition: background-color var(--motion-fast);
 }
 
-.music-artist-grid > .identity-row:hover {
-  background: color-mix(in srgb, var(--muted) 55%, var(--card));
+@media (hover: hover) {
+  .music-artist-grid > .identity-row:hover {
+    background: color-mix(in srgb, var(--muted) 55%, var(--card));
+  }
 }
 
 @media (max-width: 359px) {
@@ -298,12 +310,12 @@
 
 /* Artist links and tracklists (Phase 6). */
 .release-artist-link { color: inherit; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); text-underline-offset: 3px; }
-.release-artist-link:hover { color: var(--foreground); text-decoration-color: currentColor; }
+@media (hover: hover) { .release-artist-link:hover { color: var(--foreground); text-decoration-color: currentColor; } }
 .release-artist-link:focus-visible { border-radius: 4px; }
 .release-tracklist { grid-column: 1 / -1; min-width: 0; }
 .release-tracklist-toggle { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding-inline: 4px; color: var(--muted-foreground); font-size: 0.8125rem; font-weight: 600; cursor: pointer; border-radius: var(--radius-control, 8px); }
-.release-tracklist-toggle:hover { color: var(--foreground); }
-.release-tracklist-toggle svg { transition: transform 150ms ease; }
+@media (hover: hover) { .release-tracklist-toggle:hover { color: var(--foreground); } }
+.release-tracklist-toggle svg { transition: transform var(--motion-fast) ease; }
 .release-tracklist-toggle svg[data-open] { transform: rotate(180deg); }
 @media (prefers-reduced-motion: reduce) { .release-tracklist-toggle svg { transition: none; } }
 .release-tracklist-note { padding: 4px 4px 8px; color: var(--muted-foreground); font-size: 0.8125rem; }

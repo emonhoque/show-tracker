@@ -31,8 +31,20 @@ let pendingTimer: ReturnType<typeof setTimeout> | undefined
 const listeners = new Set<() => void>()
 const notify = () => { for (const listener of listeners) listener() }
 
+/** The link that was pressed, and when: it keeps its pressed look until the page it leads to arrives (app/globals.css). */
+let pressed: { link: Element; at: number } | null = null
+const PENDING_MARK = 'data-nav-pending'
+
+function markPressedLink(pathname: string) {
+  const link = pressed && performance.now() - pressed.at < 1000 ? pressed.link : null
+  pressed = null
+  // The bars mark the chosen tab instead.
+  if (link instanceof HTMLAnchorElement && link.pathname === pathname && !link.closest('[data-slot="app-navigation"]')) link.setAttribute(PENDING_MARK, '')
+}
+
 function setPending(pathname: string | null) {
   clearTimeout(pendingTimer)
+  for (const link of document.querySelectorAll(`[${PENDING_MARK}]`)) link.removeAttribute(PENDING_MARK)
   if (pathname !== null) pendingTimer = setTimeout(() => setPending(null), PENDING_LIMIT_MS)
   if (pathname === pendingPathname) return
   pendingPathname = pathname
@@ -127,10 +139,17 @@ export function NavigationHistory() {
       // A redirect before the page arrived: the page still comes from where the member was.
       intent = type === 'replace' && intent ? { ...intent, pathname: target } : { type, from: here(), pathname: target }
       setPending(target === window.location.pathname ? null : target)
+      if (type === 'push' && target !== window.location.pathname) markPressedLink(target)
     }
+    const onClick = (event: MouseEvent) => {
+      const link = event.target instanceof Element ? event.target.closest('a[href]') : null
+      pressed = link ? { link, at: performance.now() } : null
+    }
+    window.addEventListener('click', onClick, true)
     window.addEventListener('popstate', onPop)
     window.addEventListener(NAVIGATE_EVENT, onNavigate)
     return () => {
+      window.removeEventListener('click', onClick, true)
       window.removeEventListener('popstate', onPop)
       window.removeEventListener(NAVIGATE_EVENT, onNavigate)
     }

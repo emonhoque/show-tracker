@@ -1,5 +1,5 @@
 /* Rebuilding a concert history (WS-E, FT-0075). Theme tokens only; the Settings language: plain headings, hairline rows. */
-.history-builder { display: grid; gap: 12px; align-content: start; padding-bottom: 5rem; }
+.show-page.history-builder { display: grid; gap: 12px; align-content: start; padding-bottom: 5rem; }
 .history-lead { max-width: 60ch; font-size: 0.875rem; color: var(--muted-foreground); }
 .history-count { font-size: 0.8125rem; color: var(--muted-foreground); font-variant-numeric: tabular-nums; min-height: 1.25rem; }
 .history-skeleton { display: grid; gap: 8px; }
@@ -30,7 +30,7 @@
 /* The button at the right edge stands above the bar while there is one, instead of on it. */
 @media (max-width: 1279px) { body:has(.history-bar) [data-slot='back-to-top'] { bottom: calc(5.75rem + var(--app-nav-bottom, 0px)); } }
 .history-bar-problem { flex: 1 1 100%; font-weight: 400; }
-@media (min-width: 760px) { .history-builder { padding-bottom: 2rem; } }
+@media (min-width: 760px) { .show-page.history-builder { padding-bottom: 2rem; } }
 @media (min-width: 1024px) { .history-bar { bottom: 16px; } }
 
 .history-row-done { flex-wrap: wrap; align-items: center; }

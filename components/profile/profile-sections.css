@@ -1,7 +1,7 @@
 /* The Profile sections on phones (FT-0374): the shared identity rows, 60px tall whether or not their facts have arrived. */
 .profile-sections { border-block: 1px solid var(--border); }
 .profile-sections li + li { border-top: 1px solid var(--border); }
-.profile-section { gap: 14px; min-height: 60px; padding: 7px 0; color: var(--foreground); text-decoration: none; -webkit-touch-callout: none; }
+.identity-row.profile-section { gap: 14px; min-height: 60px; padding: 7px 0; color: var(--foreground); text-decoration: none; -webkit-touch-callout: none; }
 .profile-section .identity-row-title, .profile-section .identity-row-meta { display: block; }
 .profile-section .identity-row-title { line-height: 20px; }
 .profile-section .identity-row-meta { min-height: 18px; line-height: 18px; }
@@ -9,7 +9,8 @@
   content: ''; display: block; width: 8.5rem; max-width: 80%; height: 10px; margin-top: 4px; border-radius: var(--radius-chip); background: var(--muted);
 }
 .profile-section > svg { flex: none; width: 16px; height: 16px; color: var(--muted-foreground); }
-.profile-section:active { background: var(--accent); }
+.profile-section { --press-opacity: 1; }
+.profile-section:is(:active, [data-nav-pending]) { background: var(--accent); }
 @media (hover: hover) { .profile-section:hover { background: var(--accent); } }
 
 .profile-section-art { flex: none; display: grid; place-items: center; width: 44px; height: 44px; }

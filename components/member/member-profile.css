@@ -5,7 +5,7 @@
 .member-page h2 { font-size: 1.25rem; font-weight: 800; line-height: 1.2; letter-spacing: var(--tracking-headline); }
 .member-page h3 { margin-bottom: 8px; font-size: 1rem; font-weight: 800; line-height: 1.25; }
 .member-page a:has(.member-poster) { color: inherit; text-decoration: none; }
-.member-page a:has(.member-poster):hover .member-title { text-decoration: underline; text-underline-offset: 3px; }
+@media (hover: hover) { .member-page a:has(.member-poster):hover .member-title { text-decoration: underline; text-underline-offset: 3px; } }
 .member-quiet { color: var(--muted-foreground); font-size: 0.875rem; line-height: 1.45; }
 
 /* ---- Titles (the poster itself: profile-poster.css) ---- */
@@ -30,7 +30,8 @@
 .member-about .member-quiet { margin-top: 6px; }
 .member-medals ul { display: grid; grid-template-columns: repeat(3, minmax(0, 96px)); gap: 8px; }
 .member-medals button { display: grid; justify-items: center; align-content: start; gap: 4px; width: 100%; min-height: 44px; padding: 4px 2px; border-radius: 10px; cursor: pointer; text-align: center; font-size: 0.8125rem; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
-.member-medals button:is(:hover, [aria-expanded='true']) > span:last-child { text-decoration: underline; text-underline-offset: 3px; }
+.member-medals button[aria-expanded='true'] > span:last-child { text-decoration: underline; text-underline-offset: 3px; }
+@media (hover: hover) { .member-medals button:hover > span:last-child { text-decoration: underline; text-underline-offset: 3px; } }
 .member-medals p:not(:empty) { margin-top: 6px; }
 
 .member-shared { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; align-content: start; margin-inline: -16px; padding: 22px 16px; border-block: 1px solid var(--border); background: var(--card); }
@@ -52,7 +53,7 @@
 .member-last .member-poster { margin-bottom: 4px; }
 .member-last time { color: var(--muted-foreground); font-size: 0.75rem; }
 .member-artists p { font-size: 1.0625rem; font-weight: 700; line-height: 1.4; overflow-wrap: anywhere; }
-.member-artists a:hover { text-decoration: underline; text-underline-offset: 3px; }
+@media (hover: hover) { .member-artists a:hover { text-decoration: underline; text-underline-offset: 3px; } }
 
 /* ---- Sections below ---- */
 .member-section { margin-top: 36px; min-width: 0; }
@@ -67,15 +68,15 @@
 .member-gallery .member-show-text { margin-top: 8px; }
 .member-gallery .member-place { margin-top: 2px; }
 .member-place a { padding-block: 4px; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); text-underline-offset: 3px; }
-.member-place a:hover { color: var(--foreground); }
+@media (hover: hover) { .member-place a:hover { color: var(--foreground); } }
 .member-answers { display: grid; justify-items: start; gap: 2px; margin-top: 6px; }
 .member-mine { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; cursor: pointer; text-align: start; font-size: 0.8125rem; font-weight: 650; line-height: 1.2; }
-.member-mine:hover { text-decoration: underline; text-underline-offset: 3px; }
+@media (hover: hover) { .member-mine:hover { text-decoration: underline; text-underline-offset: 3px; } }
 .member-plan-list { border-top: 1px solid var(--border); }
 .member-plan-list > li { position: relative; display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border); }
 /* The whole row opens the show; the venue and the answer stay their own controls above it. */
 .member-plan-list .member-title::after { content: ''; position: absolute; inset: 0; }
-.member-plan-list .member-title:hover { text-decoration: underline; text-underline-offset: 3px; }
+@media (hover: hover) { .member-plan-list .member-title:hover { text-decoration: underline; text-underline-offset: 3px; } }
 .member-plan-list :is(.member-place a, .member-mine) { position: relative; z-index: 1; }
 .member-plan-list .member-answers { justify-items: end; margin: 0; }
 .member-plan-list .member-poster { border-radius: 6px; }

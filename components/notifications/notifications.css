@@ -2,7 +2,7 @@
    shared component (DESIGN §12) and every colour a theme token, so all five themes and both appearances apply unchanged. Phone first,
    one column. The Center follows the V2.1.6 language: the page header and a filter row, then one heading per day over one bordered group of rows, each led by a bare category icon. */
 
-.notification-page { max-width: min(var(--app-content-width), 52rem); padding-bottom: 32px; }
+.show-page.notification-page { max-width: min(var(--app-content-width), 52rem); padding-bottom: 32px; }
 .notification-title-block { min-width: 0; }
 .notification-heading {
   font-size: 1.375rem;
@@ -60,7 +60,7 @@
   gap: 4px 12px;
   align-items: start;
   padding: 14px 16px;
-  transition: background-color 120ms;
+  transition: background-color var(--motion-fast);
 }
 @media (hover: hover) { .notification-surface:hover { background: color-mix(in srgb, var(--muted) 55%, var(--card)); } }
 /* Unread is the louder state: a heavier title, a stronger icon, a dot and a light tint (and "Unread" for assistive technology). */
@@ -120,7 +120,7 @@
 }
 .notification-menu button { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding-inline: 12px; border-radius: calc(var(--radius-control, 8px) - 2px); font-size: 0.8125rem; font-weight: 600; white-space: nowrap; }
 .notification-menu button svg { width: 16px; height: 16px; }
-.notification-menu button:hover { background: var(--muted); }
+@media (hover: hover) { .notification-menu button:hover { background: var(--muted); } }
 
 /* The swipe tip: touch screens only (a mouse has the hover buttons), until the member has swiped once or hides it. */
 .notification-hint { display: none; align-items: center; gap: 10px; margin-bottom: 14px; padding: 6px 6px 6px 14px; border: 1px solid var(--border); border-radius: var(--radius-control, 8px); background: var(--muted); color: var(--muted-foreground); font-size: 0.8125rem; }
@@ -146,7 +146,7 @@
   background: var(--popover);
   color: var(--popover-foreground);
   box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
-  animation: undo-in 160ms ease-out;
+  animation: undo-in var(--motion-fast) ease-out;
 }
 .undo-notice-text { flex: 1 1 auto; min-width: 0; font-size: 0.875rem; font-weight: 600; }
 .undo-notice-action { color: var(--primary); font-weight: 700; }

@@ -21,10 +21,10 @@
 .home-section-header > .info-popover { margin-inline-end: auto; }
 .home-section-link { padding-inline: 4px; color: var(--muted-foreground); }
 .home-section-link:last-child { margin-inline-end: -4px; }
-.home-section-link:hover { color: var(--foreground); }
+@media (hover: hover) { .home-section-link:hover { color: var(--foreground); } }
 @media (max-width: 359.98px) { .home-section-header { column-gap: 6px; } .home-section-link svg { display: none; } }
 .home-more-link { display: inline-flex; align-items: center; justify-self: start; gap: 6px; min-height: 44px; color: var(--muted-foreground); font-size: 0.875rem; font-weight: 600; }
-.home-more-link:hover { color: var(--foreground); }
+@media (hover: hover) { .home-more-link:hover { color: var(--foreground); } }
 .home-more-link svg { width: 1rem; height: 1rem; }
 .home-quiet { color: var(--muted-foreground); font-size: 0.875rem; }
 .home-nowrap { white-space: nowrap; }
@@ -70,7 +70,7 @@
   border: 1px solid color-mix(in srgb, var(--show-fill) 26%, var(--border));
   border-radius: var(--radius-card);
   background: var(--home-lead-surface);
-  transition: background-color var(--motion-standard, 200ms), border-color var(--motion-standard, 200ms);
+  transition: background-color var(--motion-base), border-color var(--motion-base);
 }
 .home-lead[data-status='maybe'] { border-style: dashed; }
 .home-lead-poster .home-art { --art-max-w: clamp(96px, 31vw, 122px); --art-max-h: 170px; }
@@ -90,7 +90,7 @@
 .home-lead-actions:empty { display: none; }
 .home-lead-actions > * { flex: 1 1 auto; min-height: 44px; }
 .home-lead-actions > :not(:first-child), .home-lead .home-rsvp + .home-lead-actions > * { background: color-mix(in srgb, var(--background) 60%, transparent); }
-.home-lead .home-lead-actions > :hover { background-image: linear-gradient(color-mix(in srgb, var(--foreground) 6%, transparent) 0 0); }
+@media (hover: hover) { .home-lead .home-lead-actions > :hover { background-image: linear-gradient(color-mix(in srgb, var(--foreground) 6%, transparent) 0 0); } }
 
 /* ---- Also coming up ---- */
 
@@ -114,7 +114,7 @@
 .home-months { display: flex; flex-wrap: wrap; align-items: center; gap: 0 4px; padding-top: 4px; border-top: 1px solid var(--border); font-size: 0.875rem; }
 .home-months > b { margin-inline-end: 8px; }
 .home-months > a { display: inline-flex; align-items: center; gap: 4px; min-width: 44px; min-height: 44px; padding-inline: 9px; border-radius: 8px; font-weight: 650; }
-.home-months > a:hover { background: var(--muted); }
+@media (hover: hover) { .home-months > a:hover { background: var(--muted); } }
 .home-months small { color: var(--muted-foreground); font-size: inherit; font-weight: 500; }
 
 /* ---- Nothing planned ---- */
@@ -127,7 +127,7 @@
 .home-community > li > div { display: grid; align-content: start; gap: 3px; min-width: 0; color: var(--muted-foreground); font-size: 0.875rem; overflow-wrap: anywhere; }
 .home-community .home-community-date { color: var(--foreground); font-weight: 650; }
 .home-community h3 { color: var(--foreground); font-size: 1.0625rem; font-weight: 750; line-height: 1.2; }
-.home-community h3 a:hover { text-decoration: underline; text-underline-offset: 3px; }
+@media (hover: hover) { .home-community h3 a:hover { text-decoration: underline; text-underline-offset: 3px; } }
 .home-community :is(.home-rsvp, .home-answer-days) { margin-top: 8px; }
 .home-community .home-answer-days { justify-self: start; min-height: 44px; }
 
@@ -161,7 +161,7 @@
 
 .info-popover { position: relative; display: inline-flex; }
 .info-popover-button { display: grid; place-items: center; width: 44px; height: 44px; margin-inline-start: -6px; border-radius: 999px; color: var(--muted-foreground); cursor: pointer; }
-.info-popover-button:hover { color: var(--foreground); }
+@media (hover: hover) { .info-popover-button:hover { color: var(--foreground); } }
 .info-popover-button svg { width: 16px; height: 16px; }
 .info-popover-panel {
   position: absolute; z-index: 30; inset-block-start: calc(100% - 4px); inset-inline-start: -84px; width: max-content; max-width: min(18rem, calc(100vw - 32px));
@@ -175,7 +175,7 @@
 .home-music .release-tiles { margin-top: 8px; }
 .home-music .release-tiles .release-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 12px; }
 .home-music .release-tiles .release-card { min-width: 0; gap: 7px; }
-.home-music .release-body { min-width: 0; padding: 0; gap: 0; font-size: 0.8125rem; line-height: 1.35; }
+.home-music .release-tiles .release-body { min-width: 0; padding: 0; gap: 0; font-size: 0.8125rem; line-height: 1.35; }
 .home-music :is(.release-title, .release-artist) { overflow-wrap: anywhere; }
 .home-music .release-tiles .release-title { font-size: 0.875rem; }
 /* "Single, Dec 19": the details as one line of text. */
@@ -188,11 +188,11 @@
 .home-music .release-tiles .release-card > .release-actions { gap: 0; margin: 0; }
 .home-music .release-tiles .release-actions > .music-icon-action { border-color: transparent; background: none; backdrop-filter: none; }
 .home-music .release-actions > .music-icon-action > svg { box-sizing: content-box; width: 18px; height: 18px; padding: 6px; border-radius: 8px; background: color-mix(in srgb, var(--card) 94%, transparent); }
-.home-music .release-actions > .music-icon-action:hover > svg { background: var(--accent); }
+@media (hover: hover) { .home-music .release-actions > .music-icon-action:hover > svg { background: var(--accent); } }
 .home-release-show { display: flex; align-items: center; gap: 5px; font-weight: 650; }
 .home-release-show svg { flex: none; width: 14px; height: 14px; color: var(--color-success); }
 .home-release-show a { padding-block: 3px; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); }
-.home-release-show a:hover { text-decoration-color: currentColor; }
+@media (hover: hover) { .home-release-show a:hover { text-decoration-color: currentColor; } }
 @media (max-width: 1023.98px) { .home-release-show svg { display: none; } }
 
 /* ---- Loading: the space each part usually takes ---- */

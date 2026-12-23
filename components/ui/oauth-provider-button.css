@@ -36,8 +36,10 @@ html[data-appearance="dark"] .oauth-provider-button {
   }
 }
 
-.oauth-provider-button:hover {
-  background: color-mix(in srgb, var(--provider-background), var(--provider-text) 5%);
+@media (hover: hover) {
+  .oauth-provider-button:hover {
+    background: color-mix(in srgb, var(--provider-background), var(--provider-text) 5%);
+  }
 }
 
 .oauth-provider-button:active {

@@ -79,7 +79,7 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .intro-step {
-    animation: intro-step-in 200ms ease-out;
+    animation: intro-step-in var(--motion-base) ease-out;
   }
 }
 

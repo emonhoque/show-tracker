@@ -78,7 +78,7 @@ span.cal-day { color: var(--muted-foreground); font-weight: 500; }
 .cal-num { display: inline-grid; place-items: center; min-width: 1.625rem; height: 1.625rem; padding: 0 4px; border-radius: 999px; line-height: 1; font-variant-numeric: tabular-nums; }
 .cal-cell[data-today] .cal-num { background: var(--primary-fill); color: var(--primary-foreground); font-weight: 800; }
 button.cal-day { cursor: pointer; }
-button.cal-day:hover { background: color-mix(in srgb, var(--accent) 80%, transparent); }
+@media (hover: hover) { button.cal-day:hover { background: color-mix(in srgb, var(--accent) 80%, transparent); } }
 button.cal-day { --focus-ring-offset: -2px; }
 .cal-grid tr:last-child > :first-child .cal-day { border-end-start-radius: 13px; }
 .cal-grid tr:last-child > :last-child .cal-day { border-end-end-radius: 13px; }
@@ -177,7 +177,7 @@ button.cal-day > .cal-rsvp { position: absolute; top: 3px; inset-inline-end: 1px
 .cal-row-time [data-slot="badge"] { text-transform: none; letter-spacing: 0; }
 .cal-row-title { font-size: 0.9375rem; font-weight: 800; overflow-wrap: anywhere; }
 .cal-row-title a { color: inherit; text-decoration: none; }
-.cal-row-title a:hover { text-decoration: underline; text-underline-offset: 3px; }
+@media (hover: hover) { .cal-row-title a:hover { text-decoration: underline; text-underline-offset: 3px; } }
 .cal-row-title a:focus-visible { border-radius: 4px; }
 /* The whole row opens the show; its own button lies above the link. */
 .cal-agenda li, .cal-week-show { position: relative; isolation: isolate; }
@@ -193,7 +193,8 @@ button.cal-day > .cal-rsvp { position: absolute; top: 3px; inset-inline-end: 1px
 .cal-week { display: grid; margin: 0; padding: 0; list-style: none; border: 1px solid var(--border); border-radius: 14px; background: var(--card); overflow: hidden; }
 .cal-week-day { position: relative; display: grid; align-content: start; gap: 6px; min-width: 0; padding: 10px 12px; }
 .cal-week-day + .cal-week-day { border-top: 1px solid var(--border); }
-.cal-week-day[data-today] { background: color-mix(in srgb, var(--primary) 8%, var(--card)); }
+.cal-week { --cal-quiet: color-mix(in srgb, var(--muted-foreground) 65%, var(--foreground)); }
+.cal-week-day[data-today] { --muted-foreground: var(--cal-quiet); background: color-mix(in srgb, var(--primary) 8%, var(--card)); }
 .cal-week-day[data-today] .cal-week-heading strong { display: inline-grid; place-items: center; min-width: 1.75rem; height: 1.75rem; padding: 0 4px; border-radius: 999px; background: var(--primary-fill); color: var(--primary-foreground); }
 .cal-week-heading { display: flex; align-items: baseline; gap: 6px; font-size: 0.8125rem; }
 .cal-week-weekday { color: var(--muted-foreground); font-size: 0.6875rem; font-weight: 700; letter-spacing: 0.2px; text-transform: uppercase; }

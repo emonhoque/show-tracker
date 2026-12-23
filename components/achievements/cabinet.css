@@ -198,13 +198,13 @@ html[data-appearance='dark'] .cab-pick .cab-ring .cab-ring-on { stroke: var(--li
   --tw-exit-translate-y: 100%;
 }
 .cab-detail > [data-slot='dialog-close'] { --ring: #fff; top: 6px; color: var(--cab-ink); }
-.cab-detail > [data-slot='dialog-close']:hover { background: #fff2; }
+@media (hover: hover) { .cab-detail > [data-slot='dialog-close']:hover { background: #fff2; } }
 .cab-detail-scroll { max-height: calc(92vh - env(safe-area-inset-top, 0px)); max-height: calc(92dvh - env(safe-area-inset-top, 0px)); overflow: hidden auto; overscroll-behavior: contain; }
 
 .cab-stage { display: grid; align-content: start; justify-items: center; gap: 10px; padding: 6px 12px 18px; color: var(--cab-ink); background: var(--cab-grain), radial-gradient(70% 60% at 50% 42%, color-mix(in srgb, var(--rim) 70%, transparent), transparent), var(--cab-felt); }
 .cab-stage-bar { display: flex; align-items: center; width: 100%; min-height: 44px; padding-inline-end: 48px; font-size: 0.875rem; font-weight: 600; }
 .cab-stage-bar button { display: grid; flex: none; place-items: center; width: 44px; height: 44px; border-radius: var(--radius-control, 8px); cursor: pointer; }
-.cab-stage-bar button:hover { background: #fff2; }
+@media (hover: hover) { .cab-stage-bar button:hover { background: #fff2; } }
 .cab-stage-bar svg { width: 20px; height: 20px; }
 .cab-stage-bar span { min-width: 0; padding-inline: 4px; }
 .cab-stage-bar > span:first-child { padding-inline-start: 8px; }
@@ -258,7 +258,7 @@ button.cab-coin { cursor: pointer; }
 @media (min-width: 900px) {
   .cab-detail { max-width: 54rem; }
   .cab-detail > [data-slot='dialog-close'] { --ring: var(--palette-primary); color: var(--muted-foreground); }
-  .cab-detail > [data-slot='dialog-close']:hover { background: var(--accent); color: var(--foreground); }
+  @media (hover: hover) { .cab-detail > [data-slot='dialog-close']:hover { background: var(--accent); color: var(--foreground); } }
   .cab-detail-scroll { display: grid; grid-template-columns: 25rem minmax(0, 1fr); height: min(34rem, 88vh); overflow: hidden; }
   .cab-stage { grid-template-rows: auto 1fr; align-content: stretch; padding-bottom: 24px; overflow: hidden auto; }
   .cab-stage-bar { padding-inline-end: 0; }
@@ -294,7 +294,7 @@ button.cab-coin { cursor: pointer; }
   --tw-exit-scale: 1;
 }
 .cab-reveal > [data-slot='dialog-close'] { top: calc(0.75rem + env(safe-area-inset-top, 0px)); color: var(--cab-ink); }
-.cab-reveal > [data-slot='dialog-close']:hover { background: #fff2; }
+@media (hover: hover) { .cab-reveal > [data-slot='dialog-close']:hover { background: #fff2; } }
 .cab-reveal-medal { perspective: 900px; filter: drop-shadow(0 18px 18px #0008); }
 .cab-reveal-medal .achievement-medal { inline-size: clamp(150px, 34vmin, 260px) !important; block-size: clamp(150px, 34vmin, 260px) !important; }
 .cab-reveal-text { display: grid; gap: 6px; max-width: 34rem; margin-top: 22px; }
@@ -304,9 +304,9 @@ button.cab-coin { cursor: pointer; }
 .cab-reveal-text [data-slot='dialog-description'] { color: var(--cab-ink); font-size: 1rem; }
 .cab-reveal-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 24px; }
 .cab-reveal-actions > button { font-weight: 700; border: 1px solid #ffffff55; background: #ffffff1c; color: var(--cab-ink); }
-.cab-reveal-actions > button:hover { background: #ffffff30; color: var(--cab-ink); }
+@media (hover: hover) { .cab-reveal-actions > button:hover { background: #ffffff30; color: var(--cab-ink); } }
 .cab-reveal-actions > .cab-reveal-keep { border-color: transparent; background: var(--cab-ink); color: #1c1810; }
-.cab-reveal-actions > .cab-reveal-keep:hover { background: #fff; color: #1c1810; }
+@media (hover: hover) { .cab-reveal-actions > .cab-reveal-keep:hover { background: #fff; color: #1c1810; } }
 .cab-reveal-actions > p { display: flex; flex: 1 1 100%; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 4px; color: var(--cab-quiet); font-size: 0.875rem; }
 .cab-reveal-actions > p button { color: var(--cab-ink); text-decoration: underline; text-underline-offset: 3px; }
 

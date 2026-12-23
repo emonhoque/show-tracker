@@ -72,14 +72,14 @@
   line-height: 1.25;
 }
 .whos-going thead button b { color: var(--foreground); font-size: 1.0625rem; font-weight: 800; font-variant-numeric: tabular-nums; }
-.whos-going thead button:hover { background: color-mix(in srgb, var(--foreground) 8%, transparent); }
+@media (hover: hover) { .whos-going thead button:hover { background: color-mix(in srgb, var(--foreground) 8%, transparent); } }
 .going-under { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .whos-going tbody :is(th, td) { height: 32px; padding: 0; border-top: 1px solid color-mix(in srgb, var(--border) 70%, transparent); vertical-align: middle; }
 .whos-going tbody td { text-align: center; }
 .going-person { display: flex; align-items: center; gap: 8px; min-width: 0; padding-inline-end: 8px; font-weight: 600; }
 .going-person > :not([data-slot='avatar']) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .going-person > a { padding-block: 5px; }
-.going-person > a:hover { text-decoration: underline; text-underline-offset: 3px; }
+@media (hover: hover) { .going-person > a:hover { text-decoration: underline; text-underline-offset: 3px; } }
 .whos-going tr[data-you] .going-person { font-weight: 800; }
 
 /* Three shapes as well as three colours. */
@@ -115,7 +115,7 @@
 .group-year { border-bottom: 1px solid var(--border); }
 .group-year > h3 > button { display: grid; grid-template-columns: auto minmax(0, 1fr) 20px; align-items: center; gap: 2px 16px; width: 100%; min-height: 56px; padding: 8px 4px 8px 0; text-align: start; }
 .group-year > h3 > button > b { font-size: 1.25rem; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
-.group-year > h3 > button:hover > b { text-decoration: underline; text-underline-offset: 4px; }
+@media (hover: hover) { .group-year > h3 > button:hover > b { text-decoration: underline; text-underline-offset: 4px; } }
 .group-year-text { display: grid; min-width: 0; font-size: 0.875rem; font-weight: 650; line-height: 1.35; overflow-wrap: anywhere; }
 .group-year-text > span { color: var(--muted-foreground); font-weight: 500; }
 .group-year > h3 svg { width: 18px; height: 18px; color: var(--muted-foreground); }

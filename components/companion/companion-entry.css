@@ -22,7 +22,8 @@
 .companion-entry-icon svg { width: 20px; height: 20px; }
 .companion-entry-text { flex: 1 1 14rem; min-width: 0; }
 .companion-entry-title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-weight: 700; }
-.companion-entry-note { font-size: 0.8125rem; color: var(--muted-foreground); }
+/* Muted text alone falls below 4.5:1 on the tint in Crimson Light. */
+.companion-entry-note { font-size: 0.8125rem; color: color-mix(in srgb, var(--muted-foreground) 65%, var(--foreground)); }
 .companion-entry-button { flex: 1 0 100%; }
 @media (min-width: 560px) {
   .companion-entry { padding: 14px 22px; }
@@ -39,7 +40,7 @@
   background: color-mix(in srgb, var(--show-fill, var(--primary-fill)) 8%, transparent);
   color: inherit; font-size: 0.875rem; text-decoration: none;
 }
-.companion-line:hover { background: color-mix(in srgb, var(--show-fill, var(--primary-fill)) 16%, transparent); }
+@media (hover: hover) { .companion-line:hover { background: color-mix(in srgb, var(--show-fill, var(--primary-fill)) 16%, transparent); } }
 .companion-line { --focus-ring-offset: -3px; }
 .companion-line:focus-visible { border-radius: 0 0 calc(var(--radius-card, 14px) - 1px) calc(var(--radius-card, 14px) - 1px); }
 .companion-line > svg { flex: none; width: 18px; height: 18px; color: var(--show, var(--primary)); }

@@ -35,7 +35,7 @@
 .audit-text { grid-area: text; display: grid; min-width: 0; overflow-wrap: anywhere; }
 .audit-title { font-size: 0.875rem; font-weight: 600; color: var(--foreground); }
 .audit-meta { font-size: 0.8125rem; color: var(--muted-foreground); }
-.audit-chevron { grid-area: chevron; width: 1rem; height: 1rem; color: var(--muted-foreground); transition: transform 150ms; }
+.audit-chevron { grid-area: chevron; width: 1rem; height: 1rem; color: var(--muted-foreground); transition: transform var(--motion-fast); }
 .audit-summary[aria-expanded='true'] .audit-chevron { transform: rotate(180deg); }
 .audit-detail { border-top: 1px solid var(--border); padding: 12px 14px 14px; font-size: 0.875rem; }
 .audit-detail[hidden] { display: none; }

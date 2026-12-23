@@ -155,9 +155,11 @@
   text-decoration: none;
 }
 
-.settings-inline-link:hover {
-  text-decoration: underline;
-  text-underline-offset: 3px;
+@media (hover: hover) {
+  .settings-inline-link:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
 }
 
 .settings-text-link:focus-visible,
@@ -232,10 +234,10 @@
 .settings-item-action:first-child { border-radius: var(--radius-card, 14px) var(--radius-card, 14px) 0 0; }
 .settings-item-action:last-child { border-radius: 0 0 var(--radius-card, 14px) var(--radius-card, 14px); }
 .settings-item-action:only-child { border-radius: var(--radius-card, 14px); }
-.settings-item-action:hover { background: var(--muted); }
+@media (hover: hover) { .settings-item-action:hover { background: var(--muted); } }
 .settings-item-action .settings-item-text > span { display: block; }
 .settings-item-chevron { width: 16px; height: 16px; color: var(--muted-foreground); }
-.settings-item-action:hover .settings-item-chevron { color: var(--foreground); }
+@media (hover: hover) { .settings-item-action:hover .settings-item-chevron { color: var(--foreground); } }
 /* Session and demo reset are set apart from the preferences above them. */
 .settings-session-group { margin-top: 4px; }
 .settings-session-group .settings-signout:first-child { border-top: 0; }
@@ -339,8 +341,10 @@
   color: var(--foreground);
 }
 
-.settings-row:hover {
-  background: var(--muted);
+@media (hover: hover) {
+  .settings-row:hover {
+    background: var(--muted);
+  }
 }
 
 .settings-row {
@@ -388,8 +392,10 @@
   color: var(--muted-foreground);
 }
 
-.settings-row:hover .settings-row-chevron {
-  color: var(--foreground);
+@media (hover: hover) {
+  .settings-row:hover .settings-row-chevron {
+    color: var(--foreground);
+  }
 }
 
 /* ---- Administration categories (MAINT-22, 22E): static labels, never controls ---- */
@@ -528,8 +534,10 @@
     padding: 4px 8px;
   }
 
-  .settings-nav .settings-nav-link:hover {
-    color: var(--foreground);
+  @media (hover: hover) {
+    .settings-nav .settings-nav-link:hover {
+      color: var(--foreground);
+    }
   }
 
   .settings-nav .settings-nav-link[aria-current='page'] {
@@ -607,7 +615,7 @@
 .settings-admin-content .figure-group-list { gap: 12px 20px; }
 .settings-admin-content .figure-group-list > div { flex: 1 1 5rem; max-width: none; padding: 0; background: transparent; }
 .settings-admin-content .figure-group-list dt { font-size: 0.8125rem; }
-.settings-admin-content .figure-group-list dd { font-size: 1.375rem; }
+.settings-admin-content .figure-group-list > :not([data-text]) dd { font-size: 1.375rem; }
 /* WS-C (DEC-726): sections and panels are plain. A disclosure is a hairline-led section, the group of them one bordered
    list, a filter panel and a card have no box of their own, and an icon beside a disclosure's title has no tile. */
 .settings-admin-content .disclosure { border: 0; border-top: 1px solid var(--border); border-radius: 0; background: transparent; }
@@ -646,8 +654,10 @@
 .settings-card-flat .settings-group:has(> form.settings-editor) { border-top: 1px solid var(--border); }
 .settings-card-flat .settings-editor { max-width: none; padding: 14px 0; border-bottom: 1px solid var(--border); }
 .settings-card-flat .settings-item-action { border-radius: 0; padding-inline: 0; }
-.settings-card-flat .settings-item-action:hover { background: transparent; }
-.settings-card-flat .settings-item-action:hover .settings-item-value { text-decoration: underline; text-underline-offset: 3px; }
+@media (hover: hover) {
+  .settings-card-flat .settings-item-action:hover { background: transparent; }
+  .settings-card-flat .settings-item-action:hover .settings-item-value { text-decoration: underline; text-underline-offset: 3px; }
+}
 .settings-card-flat .settings-identity { padding: 0; background: transparent; grid-template-columns: auto minmax(0, 1fr); }
 .settings-card-flat .settings-identity [data-slot='avatar'] { width: 64px; height: 64px; }
 .settings-card-flat .settings-identity-actions > * { flex: 0 1 auto; }
@@ -677,8 +687,10 @@
 @media (min-width: 760px) {
   .settings-card-flat .settings-legal { margin-inline: 0; }
   .settings-card-flat .settings-legal :is(.settings-admin-group-label, .settings-row) { padding-inline: 0; }
-  .settings-card-flat .settings-legal .settings-row:hover { background: transparent; }
-  .settings-card-flat .settings-legal .settings-row:hover .settings-row-label { text-decoration: underline; text-underline-offset: 3px; }
+  @media (hover: hover) {
+    .settings-card-flat .settings-legal .settings-row:hover { background: transparent; }
+    .settings-card-flat .settings-legal .settings-row:hover .settings-row-label { text-decoration: underline; text-underline-offset: 3px; }
+  }
 }
 
 /* Calendar and Offline: their extra rows (status lines, the subscription link, the update actions) line up with the flat rows

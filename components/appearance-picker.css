@@ -84,8 +84,10 @@
   cursor: pointer;
 }
 
-.theme-option:hover {
-  background: var(--muted);
+@media (hover: hover) {
+  .theme-option:hover {
+    background: var(--muted);
+  }
 }
 
 .theme-option[data-selected='true'] {

@@ -350,7 +350,7 @@ html[data-appearance="dark"] .scrollbar-thin::-webkit-scrollbar-thumb:hover {
   100% { transform: translateX(0); }
 }
 
-@media (max-width: 639px) {
+@media (max-width: 639px) and (prefers-reduced-motion: no-preference) {
   .scroll-hint-bounce {
     animation: scroll-hint 1s ease-in-out 0.5s 1;
   }
@@ -377,6 +377,20 @@ html[data-appearance="dark"] .scrollbar-thin::-webkit-scrollbar-thumb:hover {
 @media (prefers-reduced-motion: reduce) {
   :root { --motion-fast: 0.01ms; --motion-base: 0.01ms; --motion-slow: 0.01ms; }
 }
+
+/* While a page still shows its placeholders its height is not known: the footer waits, instead of standing at the foot of the window and
+   jumping away. */
+.app-shell:has(main [data-slot='skeleton']) > footer { visibility: hidden; }
+
+/* Everything that can be pressed gives a little under a finger or the mouse button, and a link that was followed stays that way until
+   its page arrives (data-nav-pending, lib/navigation-history.ts), so a tap is answered at once. Hover belongs to a mouse only: on a
+   touch screen it would stay on after the tap. A control with a press of its own sets --press-opacity to 1. */
+html { -webkit-tap-highlight-color: transparent; }
+:where(a[href], button, summary, [role='button'], [role^='menuitem'], [role='option'], [role='tab'], label:has(input:is([type='checkbox'], [type='radio']))):active:not(:disabled, [aria-disabled='true'], [aria-busy='true'], :has(:where(a[href], button, summary):active)),
+:where(a)[data-nav-pending] {
+  opacity: var(--press-opacity, 0.7);
+}
+@media (hover: hover) { :root { --press-opacity: 0.85; } }
 
 /* Radix dialogs and menus animate through data-state variants, which out-rank a plain
    motion-reduce utility, so reduced motion is honoured here instead. */
@@ -405,6 +419,6 @@ html[data-appearance="dark"] .scrollbar-thin::-webkit-scrollbar-thumb:hover {
 /* Member name linking to the community profile (Phase 6A): quiet until hovered or focused. */
 /* MAINT-15 D-04: a profile link is at least 24px tall (WCAG 2.5.8), whatever the name's text size. */
 .member-identity-link { display: inline-flex; align-items: center; min-height: 24px; color: inherit; text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 3px; transition: text-decoration-color var(--motion-fast) var(--ease-standard); }
-.member-identity-link:hover { text-decoration-color: currentColor; }
+@media (hover: hover) { .member-identity-link:hover { text-decoration-color: currentColor; } }
 .member-identity-link:focus-visible { border-radius: 4px; text-decoration-color: currentColor; }
 @media (prefers-reduced-motion: reduce) { .member-identity-link { transition: none; } }

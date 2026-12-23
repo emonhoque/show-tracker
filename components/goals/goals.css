@@ -5,7 +5,7 @@
 .goals ul { list-style: none; margin: 0; padding: 0; }
 .goals small { font-size: 0.8125rem; font-weight: 500; color: var(--muted-foreground); }
 .goals a { text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); text-underline-offset: 3px; }
-.goals a:hover { text-decoration-color: currentColor; }
+@media (hover: hover) { .goals a:hover { text-decoration-color: currentColor; } }
 .goals-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .goals .goals-heading { font-size: 1.25rem; font-weight: 800; line-height: 1.2; margin-bottom: -10px; }
 .goals-heading span { font-size: 0.875rem; font-weight: 500; color: var(--muted-foreground); }
@@ -86,7 +86,7 @@
 .goal-starts li { border-bottom: 1px solid var(--border); }
 .goal-starts button { display: grid; grid-template-columns: 84px minmax(0, 1fr) auto; align-items: center; gap: 16px; width: 100%; min-height: 76px; padding: 12px 0; border: 0; background: none; color: inherit; text-align: start; cursor: pointer; }
 .goal-starts button:focus-visible { border-radius: 8px; }
-.goal-starts button:hover b { text-decoration: underline; text-underline-offset: 3px; }
+@media (hover: hover) { .goal-starts button:hover b { text-decoration: underline; text-underline-offset: 3px; } }
 .goal-starts b { display: block; font-size: 1rem; font-weight: 700; line-height: 1.25; }
 .goal-starts button > svg { width: 18px; height: 18px; color: var(--muted-foreground); }
 .goal-start-pictures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; align-items: center; }
@@ -124,7 +124,7 @@
 /* In the dialogs, which are outside the page. */
 .goal-pieces { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .goal-pieces a { display: grid; grid-template-columns: 40px minmax(0, 1fr); align-items: center; gap: 12px; min-height: 44px; padding: 3px 0; font-size: 0.875rem; line-height: 1.35; }
-.goal-pieces a:hover b { text-decoration: underline; text-underline-offset: 3px; }
+@media (hover: hover) { .goal-pieces a:hover b { text-decoration: underline; text-underline-offset: 3px; } }
 .goal-pieces .member-poster { border-radius: 4px; }
 .goal-pieces b { display: block; font-weight: 700; overflow-wrap: anywhere; }
 .goal-pieces small { font-size: 0.8125rem; color: var(--muted-foreground); }

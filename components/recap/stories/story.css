@@ -108,9 +108,11 @@
   background: transparent;
 }
 
-.story-frame .story-control:hover:not(:disabled) {
-  color: var(--story-text);
-  background: rgb(255 255 255 / 0.12);
+@media (hover: hover) {
+  .story-frame .story-control:hover:not(:disabled) {
+    color: var(--story-text);
+    background: rgb(255 255 255 / 0.12);
+  }
 }
 
 .story-frame .story-control:disabled {
@@ -884,8 +886,10 @@
   background: var(--story-text);
 }
 
-.story-frame .story-share-button:hover {
-  background: rgb(255 255 255 / 0.86);
+@media (hover: hover) {
+  .story-frame .story-share-button:hover {
+    background: rgb(255 255 255 / 0.86);
+  }
 }
 
 .story-nav {

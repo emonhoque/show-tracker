@@ -150,12 +150,14 @@
   background: var(--card, var(--background));
   color: var(--foreground);
   cursor: pointer;
-  transition: border-color 150ms ease, background-color 150ms ease;
+  transition: border-color var(--motion-fast) ease, background-color var(--motion-fast) ease;
 }
 
-.demo-role:hover {
-  border-color: var(--primary);
-  background: var(--accent);
+@media (hover: hover) {
+  .demo-role:hover {
+    border-color: var(--primary);
+    background: var(--accent);
+  }
 }
 
 .demo-role-icon {

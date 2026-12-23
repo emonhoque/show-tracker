@@ -259,7 +259,7 @@
   font-weight: 650;
 }
 
-.show-rsvp-button:hover, .show-expand:hover { background: var(--accent); color: var(--foreground); }
+@media (hover: hover) { .show-rsvp-button:hover, .show-expand:hover { background: var(--accent); color: var(--foreground); } }
 .show-rsvp-button[aria-pressed="true"] { color: var(--foreground); background: var(--accent); }
 .show-rsvp-button[data-status="going"][aria-pressed="true"] { --rsvp-active: var(--palette-success); }
 .show-rsvp-button[data-status="maybe"][aria-pressed="true"] { --rsvp-active: var(--palette-warning); }
@@ -275,6 +275,7 @@
 .show-rsvp-button { transition-property: background-color, border-color, color, transform; transition-duration: var(--motion-fast); transition-timing-function: var(--ease-standard); }
 @media (pointer: coarse) {
   .show-rsvp-button:active:not(:disabled) { transform: scale(0.96); }
+  .show-rsvp-button { --press-opacity: 1; }
 }
 
 @media (min-width: 760px) {
@@ -406,7 +407,8 @@
   .show-menu-top { display: flex; position: absolute; inset-block-start: -8px; inset-inline-end: -8px; }
   .show-row:has(.show-menu-top) .show-menu-trigger-row { display: none; }
   .show-menu-trigger { color: var(--muted-foreground); }
-  .show-menu-trigger:hover, .show-menu-trigger[data-state="open"] { color: var(--foreground); }
+  .show-menu-trigger[data-state="open"] { color: var(--foreground); }
+  @media (hover: hover) { .show-menu-trigger:hover { color: var(--foreground); } }
   /* Expanded Compact: the collapse control already holds the corner (.show-expand), so the menu sits just left of it,
      on the same line. */
   .show-row[data-compact] .show-menu-top { inset-block-start: -2px; inset-inline-end: 0; }
@@ -455,18 +457,18 @@
 
 /* The show title links to its page (Detailed and expanded Compact). It keeps the title's type and colour. */
 .show-title-link { color: inherit; text-decoration: none; }
-.show-title-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+@media (hover: hover) { .show-title-link:hover { text-decoration: underline; text-underline-offset: 3px; } }
 .show-title-link:focus-visible { border-radius: 4px; }
 
 .show-series { margin: 2px 0 0; font-size: 0.8125rem; color: var(--muted-foreground); }
 .show-series-link { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
-.show-series-link:hover { color: var(--foreground); }
+@media (hover: hover) { .show-series-link:hover { color: var(--foreground); } }
 .show-series-link:focus-visible { border-radius: 4px; }
 /* Billing pill on collapsed artist-page cards (MAINT-13B). */
 .show-billing { display: block; width: fit-content; margin-top: 4px; padding: 1px 8px; border-radius: 999px; background: var(--muted); font-size: 0.75rem; font-weight: 700; }
 /* Venue identity link (Phase 6): the same quiet underline as the series link. */
 .show-venue-link { color: inherit; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); text-underline-offset: 3px; }
-.show-venue-link:hover { color: var(--foreground); text-decoration-color: currentColor; }
+@media (hover: hover) { .show-venue-link:hover { color: var(--foreground); text-decoration-color: currentColor; } }
 .show-venue-link:focus-visible { border-radius: 4px; }
 
 /* Series card (Shows list, grouped view): a collapsed header that expands to its matching dates. */
@@ -481,7 +483,7 @@
 /* The group name is a link to the group's page, and looks like one: the quiet underlined link style of venue names
    (DESIGN "Links in existing surfaces"). The rest of the header expands and collapses the group (FC-050). */
 .series-card-link { color: inherit; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); text-underline-offset: 3px; }
-.series-card-link:hover { text-decoration-color: currentColor; }
+@media (hover: hover) { .series-card-link:hover { text-decoration-color: currentColor; } }
 .series-card-link:focus-visible { border-radius: 4px; }
 .series-card-meta { margin: 2px 0 0; font-size: 0.8125rem; color: var(--muted-foreground); }
 /* A very long single word breaks inside the card and never widens the page. */
@@ -495,6 +497,7 @@
 
 /* Dedicated show page (/shows/[id]): the existing Detailed card, then the member's own expenses. */
 .show-detail { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+.show-detail.detail-flow { gap: 28px; }
 .show-detail-back { margin-block: 8px 4px; }
 .show-detail-section {
   padding: 18px 20px;
@@ -564,7 +567,7 @@
   color: color-mix(in srgb, var(--show) 72%, var(--foreground));
 }
 .show-hero-series > svg { flex: none; width: 16px; height: 16px; }
-.show-hero-series:hover > span { text-decoration: underline; text-underline-offset: 3px; }
+@media (hover: hover) { .show-hero-series:hover > span { text-decoration: underline; text-underline-offset: 3px; } }
 .show-hero-info > .show-hero-series { justify-self: start; min-height: 30px; }
 /* Its own positioning box, so that a long festival opens scrolled to the day the page is about. */
 .show-hero-days { position: relative; display: flex; flex: 1 0 100%; gap: 4px; min-width: 0; padding: 3px 3px 7px; margin-inline: -3px; overflow-x: auto; scrollbar-width: none; }
@@ -574,7 +577,7 @@
   border: 1px solid transparent; border-radius: 9px; background: color-mix(in srgb, var(--foreground) 6%, transparent);
   color: inherit; font-size: 0.875rem; font-weight: 650; line-height: 1.15; text-decoration: none; white-space: nowrap; font-variant-numeric: tabular-nums;
 }
-.show-hero-days > a:hover { background: color-mix(in srgb, var(--foreground) 13%, transparent); }
+@media (hover: hover) { .show-hero-days > a:hover { background: color-mix(in srgb, var(--foreground) 13%, transparent); } }
 .show-hero-days > a[aria-current] { border-color: var(--show); background: color-mix(in srgb, var(--show-fill) 24%, var(--background)); font-weight: 800; }
 .show-hero-days small { font-size: 0.75rem; font-weight: 500; }
 
@@ -602,6 +605,8 @@
 
 /* ---- You ---- */
 .show-plan { min-width: 0; }
+/* 13px text on the show's own tint: a little stronger than the muted colour, which is just under 4.5 in Crimson light. */
+.show-plan :is(.show-ticket-status, .show-guests-add) { color: color-mix(in srgb, var(--muted-foreground) 80%, var(--foreground)); }
 .show-plan .show-rsvp { gap: 10px; }
 /* SH-05: at 320px the ticket line's single unbroken label made the page scroll sideways; it now wraps inside the plan. */
 .show-plan .show-ticket-status { height: auto; min-height: var(--control-height-compact, 36px); padding-block: 6px; white-space: normal; text-align: start; }
@@ -758,7 +763,7 @@
 .show-rsvp-options { gap: 0; padding: 3px; border: 1px solid var(--border); border-radius: calc(var(--radius-control, 10px) + 3px); background: var(--muted); }
 .show-rsvp-options .show-rsvp-button { border-color: transparent; border-radius: var(--radius-control, 10px); }
 .show-rsvp-options .show-rsvp-button:not([aria-pressed="true"]) { background: transparent; }
-.show-rsvp-options .show-rsvp-button:not([aria-pressed="true"]):hover { background: color-mix(in srgb, var(--foreground) 8%, transparent); }
+@media (hover: hover) { .show-rsvp-options .show-rsvp-button:not([aria-pressed="true"]):hover { background: color-mix(in srgb, var(--foreground) 8%, transparent); } }
 .show-rsvp-options .show-rsvp-button[aria-pressed="true"] { border-color: var(--rsvp-active); }
 
 .show-rsvp-main:has(.show-rsvp-options) { min-width: 0; }
@@ -775,7 +780,7 @@
 .series-card-title { font-size: 1rem; font-weight: 750; letter-spacing: -0.01em; line-height: 1.25; }
 .series-card-meta { margin-top: 3px; line-height: 1.35; }
 .series-card-header > [data-slot="button"] { border-color: transparent; background: transparent; color: var(--muted-foreground); }
-.series-card-header > [data-slot="button"]:hover { background: var(--accent); color: var(--foreground); }
+@media (hover: hover) { .series-card-header > [data-slot="button"]:hover { background: var(--accent); color: var(--foreground); } }
 .series-card-body { gap: 8px; }
 
 /* ==== V2.2 Shows list refinements (FT-0376). Each numbered block stands alone: removing one leaves the others working. ==== */
@@ -851,7 +856,7 @@
 .show-months-year:not(:first-child) { margin-inline-start: 14px; }
 .show-months button { height: var(--action-control-size); padding-inline: 7px; border-radius: var(--radius-control); font-weight: 600; color: var(--muted-foreground); cursor: pointer; }
 .show-months button > span { font-weight: 400; }
-.show-months button:hover { color: var(--foreground); text-decoration: underline; text-underline-offset: 3px; }
+@media (hover: hover) { .show-months button:hover { color: var(--foreground); text-decoration: underline; text-underline-offset: 3px; } }
 .show-month { scroll-margin-top: calc(var(--app-nav-top, 0px) + 12px); }
 @media (pointer: fine) {
   .show-result-line:has(.show-months) { scrollbar-width: thin; margin-block: 0; }

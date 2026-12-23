@@ -83,9 +83,11 @@
   overflow-wrap: anywhere;
 }
 
-.recap-link:hover {
-  color: var(--primary);
-  text-decoration-color: currentColor;
+@media (hover: hover) {
+  .recap-link:hover {
+    color: var(--primary);
+    text-decoration-color: currentColor;
+  }
 }
 
 .recap-link:focus-visible {
@@ -715,7 +717,7 @@ button.recap-fact[aria-pressed='true'] { background: color-mix(in srgb, var(--pr
 .recap-drawer-text .cab-sub { display: block; font-size: 0.875rem; line-height: 1.45; }
 .recap-drawer-secret { display: inline-block; margin-inline-start: 6px; padding: 0 5px; border: 1px solid color-mix(in srgb, var(--cab-ink) 50%, transparent); border-radius: 5px; font-size: 0.8125rem; line-height: 1.4; }
 .recap-drawer .recap-drawer-more { justify-self: start; border-color: color-mix(in srgb, var(--cab-ink) 40%, transparent); color: var(--cab-ink); background: transparent; }
-.recap-drawer .recap-drawer-more:hover { background: color-mix(in srgb, var(--cab-ink) 14%, transparent); }
+@media (hover: hover) { .recap-drawer .recap-drawer-more:hover { background: color-mix(in srgb, var(--cab-ink) 14%, transparent); } }
 
 @media (max-width: 719px) {
   .recap-wells:not([data-all]) > :nth-child(n + 9) { display: none; }
