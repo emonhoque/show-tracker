@@ -13,7 +13,7 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { useToast } from '@/components/ui/toast'
 import { EntityActions } from '@/components/detail/EntityActions'
 import { EntityArt, EntityHeader } from '@/components/detail/EntityHeader'
-import { AppleMusicIcon } from '@/components/AppleMusicIcon'
+import { AppleMusicIcon, AppleMusicLogo } from '@/components/AppleMusicIcon'
 import { SoundCloudIcon } from '@/components/SoundCloudIcon'
 import { CommunityFacts } from '@/components/detail/CommunityFacts'
 import { PAST_SHOWS_ID, PersonalHistory } from '@/components/detail/PersonalHistory'
@@ -130,7 +130,7 @@ export function ArtistDetail({ artistId }: { artistId: string }) {
                   {isAppleMusicArtistUrl(artist.apple_music_url) && (
                     <ActionButton asChild className="platform-action" data-platform="apple-music">
                       <a href={artist.apple_music_url} target="_blank" rel="noopener noreferrer" aria-label="Open on Apple Music" title="Open this artist on Apple Music">
-                        <AppleMusicIcon /><span className="platform-action-label">Apple Music</span>
+                        <AppleMusicLogo className="platform-logo" /><AppleMusicIcon /><span className="platform-action-label">Apple Music</span>
                       </a>
                     </ActionButton>
                   )}
