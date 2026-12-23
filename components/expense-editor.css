@@ -30,11 +30,15 @@
   display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; font-size: 0.875rem;
   color: var(--muted-foreground);
 }
-.expense-draft-main { display: grid; grid-template-columns: minmax(0, 8.5rem) minmax(0, 1fr) auto; gap: 8px; align-items: start; }
+/* On a phone the category has its own line: beside it the amount had no room for its figures and lay over Remove. */
+.expense-draft-main { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: start; }
+.expense-draft-category { grid-column: 1 / -1; }
 @media (min-width: 40rem) {
   .expense-draft-main { grid-template-columns: 11rem minmax(0, 1fr) auto; }
+  .expense-draft-category { grid-column: auto; }
 }
 .expense-draft-amount { position: relative; min-width: 0; }
+.expense-draft-amount [role='group'] { grid-template-columns: minmax(0, 1fr); }
 .expense-draft-currency {
   position: absolute; left: 0.625rem; top: calc(var(--control-height) / 2); transform: translateY(-50%);
   font-size: 0.875rem; color: var(--muted-foreground); pointer-events: none;
