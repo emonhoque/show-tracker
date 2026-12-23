@@ -503,7 +503,7 @@
   border-radius: 14px;
 }
 .show-detail-section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin-bottom: 8px; }
-.entity-releases { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); }
+.entity-releases { display: grid; align-items: start; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); }
 
 /* The narrowest phones (320px). A smaller poster gives the text column room for a long word, and a word that still
    does not fit is hyphenated where the browser can. Collapsed Compact rows keep their own poster size. */
