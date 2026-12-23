@@ -32,6 +32,8 @@
 }
 .admin-selection p { flex: 1 1 10rem; font-size: 0.875rem; font-weight: 600; }
 @media (min-width: 1024px) { .admin-selection { bottom: 8px; } }
+/* The button at the right edge stands above the bar while there is one, instead of on it. */
+@media (max-width: 1279px) { body:has(.admin-selection) [data-slot='back-to-top'] { bottom: calc(5.75rem + var(--app-nav-bottom, 0px)); } }
 
 /* MAINT-19B: independent filter groups share one toolbar. When the panel is wide enough for them to share a row, a
    hairline separates the groups; narrower, they wrap naturally and the gap separates them. Theme tokens only. */

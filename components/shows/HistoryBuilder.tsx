@@ -9,11 +9,15 @@ import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { ShowAttendance } from '@/components/ShowAttendance'
 import { PageTitleBar } from '@/components/ui/page-title-bar'
+import { useToast } from '@/components/ui/toast'
 import { SearchField } from '@/components/ui/search-field'
 import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
+import { hasShowStarted } from '@/lib/attendance'
 import { MAX_HISTORY_BATCH } from '@/lib/history-marking'
 import { showPlace } from '@/lib/place-label'
+import { normalizeSearchText } from '@/lib/search'
+import { matchesShowSearch } from '@/lib/show-list-filters'
 import { formatUserTime } from '@/lib/time'
 import type { RSVPSummary, Show as ListedShow } from '@/lib/types'
 import '@/app/shows/shows.css'
@@ -48,7 +52,14 @@ export function HistoryBuilder() {
   const restored = useRef(false)
   const [marking, setMarking] = useState(false)
   const [marked, setMarked] = useState<Show[]>([])
-  const [problem, setProblem] = useState('')
+  // Each message stands beside the control that failed: the list is long, and one above it would be out of sight.
+  const [markProblem, setMarkProblem] = useState('')
+  const [undoProblem, setUndoProblem] = useState('')
+  const [moreFailed, setMoreFailed] = useState(false)
+  const { showToast } = useToast()
+  const markedSection = useRef<HTMLElement | null>(null)
+  /** The keyboard's place after the pressed control has gone: the section's heading, or the Undo at this position. */
+  const focusMarked = useRef<'heading' | number | null>(null)
   const [adding, setAdding] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const request = useRef<AbortController | null>(null)
@@ -64,8 +75,9 @@ export function HistoryBuilder() {
     request.current?.abort()
     const controller = new AbortController()
     request.current = controller
+    setMoreFailed(false)
+    setLoadingMore(append)
     if (!append) setLoad({ phase: 'loading' })
-    else setLoadingMore(true)
     try {
       const page = async (number: number) => {
         const response = await fetch(`/api/shows/past?page=${number}&limit=${PAGE}&sort=latest&rsvp=none${query ? `&search=${encodeURIComponent(query)}` : ''}`,
@@ -91,7 +103,10 @@ export function HistoryBuilder() {
       setHasNext(answer.hasNext)
       setLoad({ phase: 'ready' })
     } catch {
-      if (!controller.signal.aborted) setLoad({ phase: 'error' })
+      if (controller.signal.aborted) return
+      // What is already listed stays.
+      if (append) setMoreFailed(true)
+      else setLoad({ phase: 'error' })
     } finally {
       if (request.current === controller) setLoadingMore(false)
     }
@@ -135,7 +150,7 @@ export function HistoryBuilder() {
     const ids = shows.filter((show) => selected.has(show.id)).map((show) => show.id)
     if (ids.length === 0 || marking) return
     setMarking(true)
-    setProblem('')
+    setMarkProblem('')
     const done = new Set<string>()
     // What the server confirmed leaves the list, whether or not a later part failed.
     const settle = () => {
@@ -156,11 +171,15 @@ export function HistoryBuilder() {
         for (const result of data.results as Array<{ show_id: string; ok: boolean }>) if (result.ok) done.add(result.show_id)
       }
       const failed = ids.length - done.size
-      if (failed > 0) setProblem(`${failed} ${failed === 1 ? 'show' : 'shows'} could not be marked. ${failed === 1 ? 'It is' : 'They are'} still ticked: try again.`)
+      if (failed > 0) setMarkProblem(`${failed} ${failed === 1 ? 'show' : 'shows'} could not be marked. ${failed === 1 ? 'It is' : 'They are'} still ticked: try again.`)
+      else {
+        focusMarked.current = 'heading'
+        showToast({ title: `${done.size} ${done.size === 1 ? 'show' : 'shows'} marked as Went`, description: 'Choose the artists you saw, or undo one, at the end of the list.', type: 'success', duration: 5000 })
+      }
     } catch {
-      setProblem(done.size > 0
+      setMarkProblem(done.size > 0
         ? `${done.size} marked. The rest could not be marked and are still ticked: check your connection and try again.`
-        : 'Could not mark those shows. Nothing was changed that you can see here; check your connection and try again.')
+        : 'Could not mark those shows. Check your connection and try again.')
     } finally {
       settle()
       setMarking(false)
@@ -168,15 +187,44 @@ export function HistoryBuilder() {
   }
 
   const unmark = async (show: Show) => {
-    setProblem('')
+    setUndoProblem('')
     try {
       const response = await fetch('/api/rsvp/remove', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ show_id: show.id }) })
       if (!response.ok) throw new Error('remove')
+      focusMarked.current = marked.findIndex((item) => item.id === show.id)
       setMarked((current) => current.filter((item) => item.id !== show.id))
-      setAttempt((value) => value + 1)
+      // The show goes back to its date without reading the list again, so the member stays where they are. One the search leaves
+      // out, or older than what is loaded, waits until it is searched for or loaded.
+      if (!matchesShowSearch(show, normalizeSearchText(query))) return
+      setTotal((current) => current + 1)
+      setShows((current) => {
+        const at = Date.parse(show.date_time)
+        const place = current.findIndex((item) => Date.parse(item.date_time) < at)
+        if (place < 0) return hasNext ? current : [...current, show]
+        return [...current.slice(0, place), show, ...current.slice(place)]
+      })
     } catch {
-      setProblem(`Could not undo ${show.title}. Try again.`)
+      setUndoProblem(`Could not undo ${show.title}. Try again.`)
     }
+  }
+  useEffect(() => {
+    const target = focusMarked.current
+    focusMarked.current = null
+    if (target === null) return
+    const undos = markedSection.current?.querySelectorAll<HTMLElement>('[data-undo]')
+    const next = target === 'heading' ? markedSection.current?.querySelector<HTMLElement>('h2') : undos?.[Math.min(target, undos.length - 1)]
+    ;(next ?? document.getElementById('main-content'))?.focus({ preventScroll: true })
+  }, [marked])
+
+  // A past show added here is what the member came to mark: it is searched for, so it stands ready to be ticked.
+  const showAdded = (created: ListedShow | null) => {
+    showToast({ title: 'Show added', type: 'success', duration: 4000 })
+    if (created?.title && hasShowStarted(created.date_time)) {
+      const search = created.title.slice(0, 100).trim()
+      setTyped(search)
+      setQuery(search)
+    }
+    setAttempt((value) => value + 1)
   }
 
   return (
@@ -188,8 +236,6 @@ export function HistoryBuilder() {
 
       <SearchField label="Search past shows" placeholder="Title, artist, venue or city" value={typed} maxLength={100}
         onValueChange={setTyped} onClear={() => { setTyped(''); setQuery('') }} />
-
-      {problem && <Alert tone="danger" className="history-problem">{problem}</Alert>}
 
       <p role="status" className="history-count">
         {load.phase === 'ready' ? `${total} past ${total === 1 ? 'show' : 'shows'} not marked yet${query ? ' match' : ''}${marked.length > 0 ? ` · ${marked.length} marked now` : ''}` : load.phase === 'loading' ? 'Loading shows' : ''}
@@ -233,14 +279,16 @@ export function HistoryBuilder() {
               )
             })}
           </ul>
-          {hasNext && <Button type="button" variant="outline" className="history-more" loading={loadingMore} onClick={() => void loadMore()}>Load more</Button>}
+          {moreFailed && <Alert tone="danger">Could not load more shows. Check your connection and try again.</Alert>}
+          {hasNext && <Button type="button" variant="outline" className="history-more" loading={loadingMore} onClick={() => void loadMore()}>{moreFailed ? 'Try again' : 'Load more'}</Button>}
         </>
       )}
 
       {marked.length > 0 && (
-        <section className="history-marked" aria-labelledby="history-marked-title">
-          <h2 id="history-marked-title" className="history-marked-title">Marked just now</h2>
+        <section ref={markedSection} className="history-marked" aria-labelledby="history-marked-title">
+          <h2 id="history-marked-title" tabIndex={-1} className="history-marked-title">Marked just now</h2>
           <p className="history-lead">Each is now Went. Choose the artists you saw, or undo one.</p>
+          {undoProblem && <Alert tone="danger">{undoProblem}</Alert>}
           <ul className="history-list">
             {marked.map((show) => (
               <li key={show.id} className="history-row history-row-done">
@@ -250,7 +298,7 @@ export function HistoryBuilder() {
                 </span>
                 <span className="history-row-actions">
                   {lineupOf(show).length > 1 && <ArtistsSeen showId={show.id} lineupRevision={show.lineup_revision} />}
-                  <Button type="button" variant="ghost" onClick={() => void unmark(show)} aria-label={`Undo Went for ${show.title}`}><Undo2 aria-hidden="true" />Undo</Button>
+                  <Button type="button" variant="ghost" data-undo="" onClick={() => void unmark(show)} aria-label={`Undo Went for ${show.title}`}><Undo2 aria-hidden="true" />Undo</Button>
                 </span>
               </li>
             ))}
@@ -260,12 +308,13 @@ export function HistoryBuilder() {
 
       {shownTicks > 0 && (
         <div className="history-bar" role="region" aria-label="Mark selected shows">
+          {markProblem && <Alert tone="danger" className="history-bar-problem">{markProblem}</Alert>}
           <span>{shownTicks} {shownTicks === 1 ? 'show' : 'shows'} ticked</span>
           <Button type="button" loading={marking} onClick={() => void mark()}>{marking ? 'Marking…' : `Mark ${shownTicks} as went`}</Button>
         </div>
       )}
 
-      <AddShowModal open={adding} onOpenChange={setAdding} onShowAdded={() => setAttempt((value) => value + 1)} />
+      <AddShowModal open={adding} onOpenChange={setAdding} onShowAdded={showAdded} />
     </main>
   )
 }

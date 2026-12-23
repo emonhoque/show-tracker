@@ -28,6 +28,9 @@
   padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--radius-card, 14px); background: var(--card); box-shadow: 0 6px 20px color-mix(in srgb, var(--foreground) 12%, transparent);
   font-size: 0.875rem; font-weight: 600;
 }
+/* The button at the right edge stands above the bar while there is one, instead of on it. */
+@media (max-width: 1279px) { body:has(.history-bar) [data-slot='back-to-top'] { bottom: calc(5.75rem + var(--app-nav-bottom, 0px)); } }
+.history-bar-problem { flex: 1 1 100%; font-weight: 400; }
 @media (min-width: 760px) { .history-builder { padding-bottom: 2rem; } }
 @media (min-width: 1024px) { .history-bar { bottom: 16px; } }
 

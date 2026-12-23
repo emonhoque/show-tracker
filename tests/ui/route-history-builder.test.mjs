@@ -43,7 +43,10 @@ test('History: lists only unmarked past shows, marks the ticked ones together, a
     asked.length = 0
     await view.click('Undo Went for First Gig')
     assert.deepEqual(sent[1], ['remove', A])
-    assert.equal(asked.length, 1, 'the list is read again so the show is back')
+    assert.equal(asked.length, 0, 'the show is back at its date without reading the list again, so the member stays where they are')
+    assert.deepEqual([...view.container.querySelectorAll('.history-row-link .history-row-title')].map((title) => title.textContent), ['Third Gig', 'First Gig'])
+    assert.match(view.text(), /2 past shows not marked yet/)
+    assert.equal(view.window.document.activeElement.getAttribute('aria-label'), 'Undo Went for Second Gig', 'the keyboard goes to the Undo that is left')
   })
 })
 
