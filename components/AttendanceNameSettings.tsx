@@ -33,7 +33,8 @@ export function AttendanceNameSettings() {
   }, [])
 
   const change = async (choice: Choice) => {
-    if (choice === saved) return
+    // The choices stay enabled while one saves, so the keyboard keeps its place.
+    if (choice === saved || saving) return
     const previous = saved
     setSaved(choice)
     setSaving(true)
@@ -56,7 +57,7 @@ export function AttendanceNameSettings() {
 
   return (
     <div className="settings-form settings-form-wide privacy-box">
-      <fieldset className="privacy-group" disabled={state !== 'ready' || saving} aria-busy={saving || state === 'loading'}>
+      <fieldset className="privacy-group" disabled={state !== 'ready'} aria-busy={saving || state === 'loading'}>
         <legend className="privacy-group-title">Your name on show artwork and Discord reminders</legend>
         <p className={cn('privacy-group-lead', state === 'loading' && 'min-h-[3lh] sm:min-h-[2lh]')} role="status">
           {state === 'loading' ? 'Loading your preference…'

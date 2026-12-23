@@ -30,7 +30,8 @@ export function ExpenseVisibilitySettings() {
   }, [])
 
   const change = async (choice: Choice) => {
-    if (choice === saved) return
+    // The choices stay enabled while one saves, so the keyboard keeps its place.
+    if (choice === saved || saving) return
     const previous = saved
     setSaved(choice)
     setSaving(true)
@@ -53,7 +54,7 @@ export function ExpenseVisibilitySettings() {
 
   return (
     <div className="settings-form settings-form-wide privacy-box">
-      <fieldset className="privacy-group" disabled={state !== 'ready' || saving} aria-busy={saving || state === 'loading'}>
+      <fieldset className="privacy-group" disabled={state !== 'ready'} aria-busy={saving || state === 'loading'}>
         <legend className="privacy-group-title">Expense visibility</legend>
         <p className={cn('privacy-group-lead', state === 'loading' && 'min-h-[2lh] sm:min-h-0')} role="status">
           {state === 'loading' ? 'Loading your preference…'
@@ -63,7 +64,8 @@ export function ExpenseVisibilitySettings() {
         </p>
         <SegmentedControl
           label="Expense amounts"
-          value={saved ?? 'hidden'}
+          // Neither choice is selected until the saved one is known.
+          value={(saved ?? '') as Choice}
           onValueChange={(choice) => void change(choice)}
           options={[
             { value: 'hidden', label: 'Hidden by default', icon: <EyeOff aria-hidden="true" /> },

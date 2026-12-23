@@ -417,7 +417,7 @@
 
 /* Settings → Privacy: the Privacy Policy and Terms of Service rows close the card (FC-041). */
 .settings-legal { display: grid; margin: 16px -16px -16px; }
-.settings-legal .settings-admin-group-label { padding: 14px 16px 6px; border-top: 1px solid var(--border); }
+.settings-legal .settings-section-title { padding: 14px 16px 6px; border-top: 1px solid var(--border); }
 .settings-legal .settings-rows { margin: 0; }
 
 /* ---- Appearance: five compact previews, in one row when there is room ---- */
@@ -513,7 +513,7 @@
   .settings-admin-directory { margin: 0 -24px -24px; }
   .settings-admin-directory .settings-admin-group-label { padding-inline: 24px; }
   .settings-legal { margin: 24px -24px -24px; }
-  .settings-legal .settings-admin-group-label { padding-inline: 24px; }
+  .settings-legal .settings-section-title { padding-inline: 24px; }
 
   .settings-nav li + li {
     margin-top: 1px;
@@ -569,6 +569,8 @@
 
 /* MAINT-19E: explanatory panels (Privacy) get a wider measure than form fields, still capped for readable lines. */
 .settings-form-wide { max-width: 44rem; }
+/* On a flat page every hairline ends at the same edge; the text inside keeps its own reading width. */
+.settings-card-flat .settings-form-wide { max-width: none; }
 .privacy-group { display: grid; gap: 12px; min-width: 0; margin: 0; padding: 0; border: 0; }
 .privacy-box { padding: 16px; border: 1px solid var(--border); border-radius: var(--radius-card, 14px); }
 .privacy-group-title { padding: 0 0 4px; font-size: 1rem; font-weight: 800; line-height: 1.25; letter-spacing: var(--tracking-headline); color: var(--foreground); }
@@ -622,10 +624,12 @@
 .settings-admin-content .disclosure-trigger { padding-inline: 0; border-radius: 0; }
 .settings-admin-content .disclosure-panel { padding: 4px 0 14px; border-top: 0; }
 .settings-admin-content .disclosure-icon { background: transparent; width: 20px; height: 20px; color: var(--muted-foreground); }
+@media (max-width: 639px) { .settings-admin-content .disclosure[data-has-icon='true'] .disclosure-status { padding-left: 32px; } }
 .settings-admin-content .admin-cards { border: 1px solid var(--border); border-radius: var(--radius-card, 14px); gap: 0; padding-inline: 14px; }
 .settings-admin-content .admin-cards > li:first-child > .disclosure { border-top: 0; }
 .settings-admin-content .admin-cards .disclosure-trigger { padding-inline: 0; }
-.settings-admin-content .admin-card { padding: 0; border: 0; border-radius: 0; background: transparent; }
+.settings-admin-content .admin-card { padding: 14px 0; border: 0; border-radius: 0; background: transparent; }
+.settings-admin-content .admin-cards > .admin-card + .admin-card { border-top: 1px solid var(--border); }
 .settings-admin-content .admin-more-filters { padding: 0; border: 0; background: transparent; }
 .settings-admin-content .admin-pair { border-radius: var(--radius-card, 14px); }
 .settings-admin-content > * + * { margin-top: 16px; }
@@ -683,14 +687,13 @@
 .settings-card-flat .privacy-box { padding: 0; border: 0; border-radius: 0; }
 .settings-card-flat .privacy-box + .privacy-box { margin-top: 4px; padding-top: 20px; border-top: 1px solid var(--border); }
 .settings-card-flat .settings-legal .settings-row-icon { display: none; }
-/* From 760px a flat page has no padding for these rows to run into: they keep to its width, as its other rows do. */
-@media (min-width: 760px) {
-  .settings-card-flat .settings-legal { margin-inline: 0; }
-  .settings-card-flat .settings-legal :is(.settings-admin-group-label, .settings-row) { padding-inline: 0; }
-  @media (hover: hover) {
-    .settings-card-flat .settings-legal .settings-row:hover { background: transparent; }
-    .settings-card-flat .settings-legal .settings-row:hover .settings-row-label { text-decoration: underline; text-underline-offset: 3px; }
-  }
+/* A flat page has no padding for these rows to run into: they keep to its width, as its other rows do. */
+.settings-card-flat .settings-legal { margin-inline: 0; }
+.settings-card-flat .settings-legal :is(.settings-section-title, .settings-row) { padding-inline: 0; }
+.settings-card-flat .settings-legal .settings-section-title { padding-top: 20px; }
+@media (hover: hover) {
+  .settings-card-flat .settings-legal .settings-row:hover { background: transparent; }
+  .settings-card-flat .settings-legal .settings-row:hover .settings-row-label { text-decoration: underline; text-underline-offset: 3px; }
 }
 
 /* Calendar and Offline: their extra rows (status lines, the subscription link, the update actions) line up with the flat rows
@@ -711,4 +714,4 @@
 @media (max-width: 559.98px) { .settings-card-flat .settings-identity-actions > * { flex: 0 1 auto; } }
 
 /* A group that follows another shares its hairline: the last row's bottom rule is the only line between them. */
-.settings-card-flat .settings-group + .settings-group { border-top: 0; margin-top: 0; }
+.settings-card-flat :is(.settings-group, .settings-account-group) + .settings-group { border-top: 0; margin-top: 0; }

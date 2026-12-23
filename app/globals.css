@@ -201,6 +201,10 @@ html[data-appearance="dark"] {
   main[tabindex='-1']:focus {
     outline: none;
   }
+  /* Nor does a heading that takes the focus when its page, step or dialog opens. */
+  :where(h1, h2, h3, h4)[tabindex='-1']:focus {
+    outline: none;
+  }
 
   /* On <body>, so what stands beside the shell (the offline notice) also clears the bottom bar. */
   body:has(.app-shell) {

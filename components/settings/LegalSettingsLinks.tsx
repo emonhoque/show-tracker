@@ -11,7 +11,7 @@ const documents = [
 export function LegalSettingsLinks() {
   return (
     <section aria-labelledby="settings-legal-heading" className="settings-legal">
-      <h3 id="settings-legal-heading" className="settings-admin-group-label">Legal</h3>
+      <h3 id="settings-legal-heading" className="settings-section-title">Legal</h3>
       <ul className="settings-rows">
         {documents.map(({ href, label, summary, Icon }) => (
           <li key={href}>

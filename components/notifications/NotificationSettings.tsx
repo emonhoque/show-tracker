@@ -227,7 +227,7 @@ export function NotificationSettings() {
             <Label htmlFor={`${quietId}-lead`}>Show reminders</Label>
             <NativeSelect id={`${quietId}-lead`} value={own.reminderLead} disabled={demo}
               onChange={(event) => void changeSettings({ reminderLead: event.target.value as ReminderLead })}>
-              {choices.reminderLeads.map((lead) => <option key={lead.id} value={lead.id}>{lead.label} ({lead.summary})</option>)}
+              {choices.reminderLeads.map((lead) => <option key={lead.id} value={lead.id}>{lead.id === 'off' ? lead.label : `${lead.label} (${lead.summary})`}</option>)}
             </NativeSelect>
           </div>
 

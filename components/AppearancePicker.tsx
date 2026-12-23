@@ -37,7 +37,7 @@ export function AppearancePicker({ headingId = 'appearance-heading', description
 }) {
   const { theme: resolvedAppearance, preferences, accountStatus, savePreferences } = useTheme()
   const [saving, setSaving] = useState(false)
-  const [saveFailed, setSaveFailed] = useState(false)
+  const [saveFailed, setSaveFailed] = useState<'mode' | 'theme' | null>(null)
   const groupName = useId()
   const disabled = saving || accountStatus === 'loading'
   // The groups are disabled while a choice saves, which drops keyboard focus to the page. It goes back to the control
@@ -55,8 +55,8 @@ export function AppearancePicker({ headingId = 'appearance-heading', description
   async function changePreferences(patch: Partial<ThemePreferences>) {
     inUse.current = rootRef.current?.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null
     setSaving(true)
-    setSaveFailed(false)
-    setSaveFailed(!(await savePreferences(patch)))
+    setSaveFailed(null)
+    if (!(await savePreferences(patch))) setSaveFailed('theme_id' in patch ? 'theme' : 'mode')
     setSaving(false)
   }
 
@@ -66,9 +66,13 @@ export function AppearancePicker({ headingId = 'appearance-heading', description
   const followingDefault = preferences.theme_id === null
   const activeThemeLabel = themeRegistry[preferences.theme_id ?? defaultThemeId].label
 
+  // Beside the choice that went back, where the member is looking; at the end of the page it was below the screen.
+  const failure = <FieldError>Could not save your preference. Try again.</FieldError>
+
   const colorThemes = (
     <fieldset className="appearance-group" disabled={disabled}>
       <legend className="appearance-legend">Color theme</legend>
+      {saveFailed === 'theme' && failure}
       <div className="appearance-themes">
         {choices.map((choice) => {
           const palette = resolvePalette(choice.value, resolvedAppearance)
@@ -132,6 +136,7 @@ export function AppearancePicker({ headingId = 'appearance-heading', description
   const appearanceMode = (
     <fieldset className="appearance-group appearance-mode" disabled={disabled}>
       <legend className="appearance-legend">Appearance mode</legend>
+      {saveFailed === 'mode' && failure}
       <SegmentedControl
         label="Appearance mode"
         value={preferences.appearance_mode}
@@ -167,7 +172,6 @@ export function AppearancePicker({ headingId = 'appearance-heading', description
       </div>
       {appearanceMode}
       {colorThemes}
-      {saveFailed && <FieldError>Could not save your preference. Try again.</FieldError>}
     </div>
   )
 }

@@ -70,7 +70,7 @@ export function ReminderTimingChoice() {
       <NativeSelect id={`${id}-lead`} value={loaded?.lead ?? ''} disabled={state !== 'ready' || saving || loaded?.demo}
         onChange={(event) => void change(event.target.value)} aria-busy={state === 'loading'}>
         {loaded === null && <option value="">Loading…</option>}
-        {loaded?.leads.map((lead) => <option key={lead.id} value={lead.id}>{lead.label} ({lead.summary})</option>)}
+        {loaded?.leads.map((lead) => <option key={lead.id} value={lead.id}>{lead.id === 'off' ? lead.label : `${lead.label} (${lead.summary})`}</option>)}
       </NativeSelect>
       <p className="intro-preference-note" role={error ? 'alert' : undefined}>
         {error || 'Leave it as it is, or change it. More notification choices are in Settings.'}

@@ -55,7 +55,7 @@ export function EmailSettings() {
     : failed ? 'Could not load your email address.' : view === null ? 'Loading…' : view.email ?? 'Not available.'
 
   return (
-    <div className="settings-item" role="group" aria-labelledby="settings-email-heading">
+    <div className="settings-item settings-signout" role="group" aria-labelledby="settings-email-heading">
       <span className="settings-item-icon" aria-hidden="true"><Mail /></span>
       <div className="settings-item-text">
         <h3 id="settings-email-heading" className="settings-item-title">Email address</h3>

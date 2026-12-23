@@ -167,7 +167,7 @@ function ProfileEditor({ profile, accountId, initial, saving, setSaving, save, o
   }
 
   return (
-    <form onSubmit={submit} aria-busy={saving || undefined}>
+    <form noValidate onSubmit={submit} aria-busy={saving || undefined}>
       <DialogBody>
         {restored && <RestoredDraftNotice subject="profile" onDiscard={discardRestored} />}
         <ProfileAvatar name={name} url={photo === null ? null : profile.avatar_url} disabled={saving}
