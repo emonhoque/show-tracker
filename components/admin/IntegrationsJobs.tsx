@@ -27,6 +27,7 @@ import { Card, Facts, ago, environmentLabel, setLabel } from './IntegrationCard'
 import { IntegrationsOverview } from './IntegrationsOverview'
 import { PopularityCard } from './PopularityCard'
 import './admin-directories.css'
+import '@/components/releases/release-management.css'
 
 // MAINT-22 (22C): Integrations & Jobs. One card per real integration or job, each with an honest state taken from facts
 // that already exist (GET /api/admin/integrations). The only controls are the existing Apple Music matching actions

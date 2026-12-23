@@ -54,6 +54,12 @@
   .admin-directory .identity-row { flex-wrap: nowrap; align-items: center; }
   .admin-directory .identity-row-actions { flex: none; padding-inline-start: 0; }
 }
+/* The recycling bin's rows have two full buttons and no menu, so they stand under the text until both fit beside it. */
+@container settings-admin (max-width: 56rem) {
+  .admin-directory.admin-bin-list .identity-row { flex-wrap: wrap; align-items: flex-start; }
+  .admin-directory.admin-bin-list .identity-row-text { flex: 1 1 10rem; }
+  .admin-directory.admin-bin-list .identity-row-actions { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 8px; }
+}
 @container settings-admin (min-width: 40.0625rem) {
   .settings-admin-content .admin-menu-only { display: none; }
 }

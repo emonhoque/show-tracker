@@ -10,6 +10,9 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useIsClient, useMediaQuery } from '@/lib/hooks/browser-state'
 import { DEMO_ADMIN_NOTICES, DEMO_UI } from '@/lib/demo/presentation'
 import { type AdministrationSection } from '@/lib/settings-sections'
+// Shared by the administration pages. Loaded with the frame, so a page looks the same opened directly, reloaded or reached from another.
+import '@/components/admin/admin-directories.css'
+import '@/components/settings/admin-directory.css'
 
 /** The place for a page's actions in the title bar, which is the page's heading below 760px. */
 export const SettingsTitleActions = createContext<HTMLElement | null>(null)

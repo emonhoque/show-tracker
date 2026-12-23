@@ -120,7 +120,7 @@ export function RecyclingBin() {
       )}
       {page && page.shows.length > 0 && (
         <>
-          <IdentityList className="admin-directory admin-show-list">
+          <IdentityList className="admin-directory admin-show-list admin-bin-list">
             {page.shows.map((show) => <BinRow key={show.id} show={show} selected={selected.has(show.id)} busy={busy} onToggle={() => toggle(show.id)}
               onRestore={() => void restore([show])} onPurge={() => setPurging([show])} />)}
           </IdentityList>
