@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useId, useState, type CSSProperties, type KeyboardEvent } from 'react'
+import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type Ref } from 'react'
 import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react'
 import { AchievementMedal } from '@/components/achievements/AchievementMedal'
 import { AchievementProgress } from '@/components/achievements/AchievementProgress'
@@ -84,6 +84,16 @@ export function AchievementDetail({ subject, evidence, qualifying, onClose, onSt
   const [last, setLast] = useState(subject)
   if (subject && subject !== last) setLast(subject)
   const shown = subject ?? last
+  const shownKey = !shown ? null : shown.kind === 'concept' ? shown.concept.id : shown.awards[0].key
+  // The body is drawn anew for each achievement: the button that was pressed gives way to its successor, which takes the keyboard over.
+  const content = useRef<HTMLDivElement>(null)
+  const pressed = useRef<1 | -1 | null>(null)
+  useEffect(() => {
+    if (pressed.current === null) return
+    content.current?.querySelector<HTMLElement>(`[data-step="${pressed.current}"]`)?.focus({ preventScroll: true })
+    pressed.current = null
+  }, [shownKey])
+  const step = onStep && ((by: 1 | -1) => { pressed.current = by; onStep(by) })
   const keys = (event: KeyboardEvent) => {
     if (!onStep || event.altKey || event.metaKey || event.ctrlKey || (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')) return
     event.preventDefault()
@@ -95,13 +105,13 @@ export function AchievementDetail({ subject, evidence, qualifying, onClose, onSt
         const medal = (event.currentTarget as HTMLElement).querySelector<HTMLElement>('.cab-coin')
         if (medal) { event.preventDefault(); medal.focus({ preventScroll: true }) }
       }}>
-        {shown && <DetailBody key={shown.kind === 'concept' ? shown.concept.id : shown.awards[0].key} subject={shown} evidence={evidence} qualifying={qualifying} onStep={onStep} />}
+        {shown && <DetailBody key={shownKey} ref={content} subject={shown} evidence={evidence} qualifying={qualifying} onStep={step} />}
       </DialogContent>
     </Dialog>
   )
 }
 
-function DetailBody({ subject, onStep, ...details }: DetailRecords & { subject: DetailSubject; onStep?: (by: 1 | -1) => void }) {
+function DetailBody({ subject, onStep, ref, ...details }: DetailRecords & { subject: DetailSubject; ref: Ref<HTMLDivElement>; onStep?: (by: 1 | -1) => void }) {
   const { title, drawer, choose, faces } = facesOf(subject)
   const [chosen, setChosen] = useState(() => {
     const asked = subject.select ? faces.findIndex((face) => face.id === subject.select || face.award?.id === subject.select) : -1
@@ -112,12 +122,12 @@ function DetailBody({ subject, onStep, ...details }: DetailRecords & { subject: 
   const { award, progress } = face
   const choice = (index: number) => ({ 'aria-pressed': index === chosen, onClick: () => { setChosen(index); setOver(false) } })
   return (
-    <div className="cab-detail-scroll">
+    <div ref={ref} className="cab-detail-scroll">
       <div className="cab-stage" style={drawerTones(drawer) as CSSProperties}>
         <div className="cab-stage-bar">
-          {onStep && <button type="button" aria-label="Previous achievement" onClick={() => onStep(-1)}><ChevronLeft aria-hidden="true" /></button>}
+          {onStep && <button type="button" aria-label="Previous achievement" data-step="-1" onClick={() => onStep(-1)}><ChevronLeft aria-hidden="true" /></button>}
           <span>{drawerLabel(drawer)}{choose === 'tier' ? ` · ${title}` : ''}</span>
-          {onStep && <button type="button" aria-label="Next achievement" onClick={() => onStep(1)}><ChevronRight aria-hidden="true" /></button>}
+          {onStep && <button type="button" aria-label="Next achievement" data-step="1" onClick={() => onStep(1)}><ChevronRight aria-hidden="true" /></button>}
         </div>
         {award ? (
           <TurningMedal key={face.id} artKey={award.secret ? null : artworkKeyOf(award)} over={over} onTurn={setOver} front={<AwardMedal award={award} size={160} loading="eager" />}>

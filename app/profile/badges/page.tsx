@@ -20,6 +20,8 @@ import { closestToEarning, type Award, type CollectionTotals, type ConceptView }
 import type { EvidenceLabels } from '@/lib/achievements/evidence'
 import type { QualifyingRecords } from '@/lib/achievements/qualifying'
 import { isModalBusy } from '@/lib/modal-busy'
+import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
+import { useRememberedIn } from '@/lib/page-memory'
 import '@/components/achievements/achievements.css'
 import '@/components/achievements/cabinet.css'
 
@@ -53,10 +55,12 @@ export default function BadgesPage() {
   const { profile, loadFailed: profileFailed, retry: retryProfile } = useOwnProfile<Profile>()
   const [data, setData] = useState<BadgesPayload | null>(null)
   const [loadError, setLoadError] = useState(false)
-  const [by, setBy] = useState<'kind' | 'year'>('kind')
-  const [query, setQuery] = useState('')
-  const [status, setStatus] = useState<StatusFilter>('all')
-  const [open, setOpen] = useState<string | null>(CATEGORY_ORDER[0])
+  // Coming back with Back from a show or an artist finds the cabinet as it was left.
+  const memory = useReturnMemory('badges')
+  const [by, setBy] = useRememberedIn<'kind' | 'year'>(memory, 'by', 'kind')
+  const [query, setQuery] = useRememberedIn(memory, 'query', '')
+  const [status, setStatus] = useRememberedIn<StatusFilter>(memory, 'status', 'all')
+  const [open, setOpen] = useRememberedIn<string | null>(memory, 'open', CATEGORY_ORDER[0])
   /** A drawer another page linked to: brought into view once, when it is there. */
   const [linked, setLinked] = useState<string | null>(null)
   const [subject, setSubject] = useState<DetailSubject | null>(null)
@@ -104,7 +108,7 @@ export default function BadgesPage() {
       console.error('Error fetching achievements:', err)
       setLoadError(true)
     }
-  }, [])
+  }, [setBy, setOpen])
 
   // Loaded alongside the profile, not after it: the route verifies the session itself (P9-27).
   useEffect(() => {
@@ -118,6 +122,7 @@ export default function BadgesPage() {
   }), [fetchBadges, left])
 
   const shown = !!data && !!profile
+  useReturnedScroll(memory, mounted && shown)
   useEffect(() => {
     if (!linked || !shown) return
     const drawer = document.querySelector<HTMLElement>(`[data-drawer="${linked}"]`)

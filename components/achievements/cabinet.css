@@ -310,6 +310,15 @@ button.cab-coin { cursor: pointer; }
 .cab-reveal-actions > p { display: flex; flex: 1 1 100%; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 4px; color: var(--cab-quiet); font-size: 0.875rem; }
 .cab-reveal-actions > p button { color: var(--cab-ink); text-decoration: underline; text-underline-offset: 3px; }
 
+/* A phone held sideways: the medal beside its words, so both buttons are on the screen when it arrives. */
+@media (min-width: 560px) and (max-height: 479.98px) {
+  .cab-reveal { grid-template-columns: auto minmax(0, 26rem); justify-content: center; align-content: safe center; column-gap: 36px; padding: calc(12px + env(safe-area-inset-top, 0px)) calc(52px + env(safe-area-inset-right, 0px)) calc(12px + env(safe-area-inset-bottom, 0px)) calc(24px + env(safe-area-inset-left, 0px)); text-align: start; }
+  .cab-reveal-medal { grid-row: 1 / span 2; align-self: center; }
+  .cab-reveal-text { align-self: end; justify-self: start; margin-top: 0; }
+  .cab-reveal-actions { align-self: start; justify-self: start; justify-content: flex-start; margin-top: 14px; }
+  .cab-reveal-actions > p { justify-content: flex-start; }
+}
+
 /* ---- Movement: the medal alone. None of it runs with reduced motion. ---- */
 @media (prefers-reduced-motion: no-preference) {
   .cab-reveal:not([data-still]) .cab-reveal-medal .achievement-medal { animation: cab-arrive 1400ms cubic-bezier(0.15, 0.7, 0.2, 1) backwards; }
