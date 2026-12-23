@@ -179,6 +179,10 @@ button.cal-day > .cal-rsvp { position: absolute; top: 3px; inset-inline-end: 1px
 .cal-row-title a { color: inherit; text-decoration: none; }
 .cal-row-title a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .cal-row-title a:focus-visible { border-radius: 4px; }
+/* The whole row opens the show; its own button lies above the link. */
+.cal-agenda li, .cal-week-show { position: relative; isolation: isolate; }
+.cal-row-title a::after { content: ""; position: absolute; inset: 0; z-index: 1; }
+.cal-row-action { position: relative; z-index: 2; justify-self: start; }
 .cal-row-venue { font-size: 0.8125rem; color: var(--muted-foreground); overflow-wrap: anywhere; }
 .cal-agenda-rsvp { display: inline-flex; align-items: center; gap: 4px; width: fit-content; font-size: 0.75rem; font-weight: 700; color: color-mix(in srgb, var(--palette-success) 85%, var(--foreground)); }
 .cal-agenda-rsvp[data-status="maybe"] { color: color-mix(in srgb, var(--palette-warning) 85%, var(--foreground)); }

@@ -191,11 +191,11 @@ export function ShowCalendar({ month, day, onMonthChange, onDayChange, span = 'm
               />
             )}
             {weekView ? (
-              <ActionButton type="button" className="cal-today" disabled={shownWeek} onClick={() => onWeekChange?.(today)}>
+              <ActionButton type="button" className="cal-today" aria-disabled={shownWeek || undefined} onClick={() => { if (!shownWeek) onWeekChange?.(today) }}>
                 Today
               </ActionButton>
             ) : (
-              <ActionButton type="button" className="cal-today" disabled={month === currentMonth && day === null} onClick={() => onMonthChange(currentMonth)}>
+              <ActionButton type="button" className="cal-today" aria-disabled={(month === currentMonth && day === null) || undefined} onClick={() => { if (month !== currentMonth || day !== null) onMonthChange(currentMonth) }}>
                 Today
               </ActionButton>
             )}
@@ -373,7 +373,7 @@ export function ShowCalendar({ month, day, onMonthChange, onDayChange, span = 'm
                           </p>
                         )}
                         {day && !isPast && (
-                          <div>
+                          <div className="cal-row-action">
                             <ExportToCalendar show={show} />
                           </div>
                         )}
