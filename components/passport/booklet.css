@@ -157,7 +157,7 @@ html[data-appearance="dark"] .pb-code { color: color-mix(in srgb, var(--pb-tint)
 .pb-foil { position: absolute; left: 4%; right: 0; text-shadow: 0 -.6px 0 var(--pb-foil-low), 0 .7px 0 rgba(255, 255, 255, .14); }
 .pb-issuer { top: 9%; font-weight: 700; font-size: calc(var(--u) * 17); letter-spacing: .01em; }
 .pb-title { top: 67.5%; font-weight: 800; font-size: calc(var(--u) * 33); line-height: 1.02; letter-spacing: -.015em; }
-.pb-who { bottom: 8%; padding-inline: 8%; font-weight: 500; font-size: calc(var(--u) * 17); line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pb-who { bottom: 8%; padding-inline: 8%; font-weight: 500; font-size: calc(var(--u) * 17); line-height: 1.25; text-wrap: balance; overflow-wrap: anywhere; }
 .pb-cover svg { position: absolute; left: 20%; width: 64%; top: 18.5%; overflow: visible; fill: none; stroke: var(--pb-foil); }
 .pb-cover svg .pb-low { stroke: #000; opacity: .42; }
 .pb-cover svg .pb-high { stroke: #fff; opacity: .16; }

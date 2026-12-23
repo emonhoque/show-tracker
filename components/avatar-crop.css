@@ -13,6 +13,13 @@
   user-select: none;
 }
 
+/* Each part of the editor keeps its own height and the body scrolls: in a low window the picture must not lie over its controls. */
+[data-slot='dialog-body']:has(> .avatar-crop-stage) { grid-auto-rows: max-content; }
+
+@media (max-height: 479.98px) {
+  .avatar-crop-stage { width: min(100%, 18rem, max(9rem, 100dvh - 12.5rem)); }
+}
+
 .avatar-crop-stage:active {
   cursor: grabbing;
 }
