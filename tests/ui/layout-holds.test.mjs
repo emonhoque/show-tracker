@@ -1,0 +1,30 @@
+// Layout rules that broke once without any test noticing: each is one line in a stylesheet or a frame.
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import test from 'node:test'
+
+const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8').replaceAll('\r\n', '\n')
+
+test('the administration frame brings the sheets its pages share, so a page opened directly has them', () => {
+  const frame = read('components/AdminWorkspace.tsx')
+  assert.match(frame, /import '@\/components\/admin\/admin-directories\.css'/)
+  assert.match(frame, /import '@\/components\/settings\/admin-directory\.css'/)
+})
+
+test('the bottom bar height is known beside the app shell too, where the offline notice stands', () => {
+  assert.match(read('app/globals.css'), /body:has\(\.app-shell\) \{\s*--app-nav-bottom: calc\(53px/)
+  assert.match(read('components/offline/offline.css'), /bottom: calc\(16px \+ var\(--app-nav-bottom/)
+})
+
+test('page content keeps clear of a notch at either side', () => {
+  const shell = read('components/AppNavigation.tsx')
+  assert.match(shell, /ref=\{content\} className="[^"]*safe-area-inset-left[^"]*safe-area-inset-right/)
+})
+
+test('on a phone the expense amount shares its line with Remove only', () => {
+  assert.match(read('components/expense-editor.css'), /\.expense-draft-main \{ display: grid; grid-template-columns: minmax\(0, 1fr\) auto;[^}]*\}\n\.expense-draft-category \{ grid-column: 1 \/ -1; \}/)
+})
+
+test('the date icon follows color-scheme and is not inverted on top of it', () => {
+  assert.doesNotMatch(read('app/globals.css'), /calendar-picker-indicator[^}]*filter/)
+})
