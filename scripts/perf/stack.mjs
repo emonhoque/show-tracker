@@ -3,6 +3,7 @@
 //   node scripts/perf/stack.mjs start                      builds the empty stack from supabase/migrations (about 40 seconds)
 //   node scripts/perf/stack.mjs seed [shows] [upcoming]    creates the members and the data in it (a few seconds; once for each start)
 //   node scripts/perf/stack.mjs clone <member> <copies>    more members with the same records (ordinary2, ordinary3 ...), so that measurements can run side by side
+//   node scripts/perf/stack.mjs edge                       the rare cases (partial attendance, joint sets, old names, the bin), once, for same.mjs
 //   node scripts/perf/stack.mjs stop                       removes the stack and its data
 //
 // The members small, ordinary, large (an administrator) and extreme went to 1, 8, 40 and 100 percent of the past shows.
@@ -124,6 +125,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
   if (command === 'start') start()
   else if (command === 'seed') await seed(Number(shows), Number(upcoming))
   else if (command === 'clone') await clone(shows, Number(process.argv[4] ?? 3))
+  else if (command === 'edge') console.log(psql(fs.readFileSync(new URL('./edge.sql', import.meta.url), 'utf8'), ['-1']))
   else if (command === 'stop') { cli(['stop', '--no-backup']); console.log('stopped') }
-  else throw new Error('start, seed, clone or stop')
+  else throw new Error('start, seed, clone, edge or stop')
 }
