@@ -9,6 +9,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useOwnProfile } from '@/lib/hooks/use-own-profile'
 import { useIsClient } from '@/lib/hooks/browser-state'
+import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
+import { useRememberedIn } from '@/lib/page-memory'
 import { showYear } from '@/lib/show-calendar'
 import type { CostsSummary } from '@/lib/costs'
 import { isLifetime, type AnyRecap, type RecapPeriod } from '@/lib/recap-stats'
@@ -74,16 +76,18 @@ export default function RecapPage() {
   const router = useRouter()
   const { profile, loadFailed: profileFailed, retry: retryProfile } = useOwnProfile<Profile>()
   const [currentYear] = useState(() => showYear(new Date()))
-  const [selectedPeriod, setSelectedPeriod] = useState<RecapPeriod>(currentYear)
+  // Coming back with Back finds the period, the tab and the place as they were.
+  const memory = useReturnMemory('recap')
+  const [selectedPeriod, setSelectedPeriod] = useRememberedIn<RecapPeriod>(memory, 'period', currentYear)
   const [availableYears, setAvailableYears] = useState<number[]>(() => [currentYear])
-  const [recapLoad, setRecapLoad] = useState<PeriodLoad<AnyRecap>>({ state: 'loading', period: currentYear })
-  const [spendingLoad, setSpendingLoad] = useState<PeriodLoad<CostsSummary>>({ state: 'loading', period: currentYear })
+  const [recapLoad, setRecapLoad] = useState<PeriodLoad<AnyRecap>>({ state: 'loading', period: selectedPeriod })
+  const [spendingLoad, setSpendingLoad] = useState<PeriodLoad<CostsSummary>>({ state: 'loading', period: selectedPeriod })
   const [badges, setBadges] = useState<Load<OwnBadges>>({ state: 'loading' })
   const copy = useCopy()
   const [showStoryPlayer, setShowStoryPlayer] = useState(false)
   const [showArtwork, setShowArtwork] = useState(false)
   // The tab survives a period change: switching periods keeps the member on the view they were reading.
-  const [tab, setTab] = useState<RecapTab>('personal')
+  const [tab, setTab] = useRememberedIn<RecapTab>(memory, 'tab', 'personal')
 
   const periodRef = useRef<RecapPeriod>(selectedPeriod)
   const communityTab = useRef<HTMLButtonElement>(null)
@@ -162,7 +166,7 @@ export default function RecapPage() {
     setShowStoryPlayer(false)
     setShowArtwork(false)
     setSelectedPeriod(next)
-  }, [])
+  }, [setSelectedPeriod])
 
   const awardsList: Load<Award[]> = useMemo(() => {
     if (badges.state !== 'ready') return badges
@@ -172,6 +176,7 @@ export default function RecapPage() {
   const recapData = recapLoad.state === 'ready' && recapLoad.period === selectedPeriod && recapLoad.data.year === selectedPeriod
     ? recapLoad.data
     : null
+  useReturnedScroll(memory, mounted && Boolean(profile) && recapData !== null)
   const loading = recapLoad.period !== selectedPeriod || recapLoad.state === 'loading'
   const loadError = recapLoad.period === selectedPeriod && recapLoad.state === 'error'
   const spending: Load<CostsSummary> = spendingLoad.period !== selectedPeriod
@@ -215,7 +220,8 @@ export default function RecapPage() {
     communityTab.current?.focus()
   }
   const isAllTime = selectedPeriod === 'all'
-  const years = availableYears.includes(currentYear) ? availableYears : [currentYear, ...availableYears]
+  // The chosen year is offered before the answer that lists the others arrives.
+  const years = [...new Set([currentYear, ...(selectedPeriod === 'all' ? [] : [selectedPeriod]), ...availableYears])].sort((a, b) => b - a)
 
   return (
     <>

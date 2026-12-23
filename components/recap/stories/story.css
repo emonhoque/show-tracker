@@ -25,6 +25,8 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  /* The type below is measured against the card as well as the window: a low window makes a narrow card. */
+  container-type: inline-size;
   color: var(--story-text);
   background:
     radial-gradient(120% 70% at var(--story-x, 15%) var(--story-y, 0%), var(--story-glow), transparent 62%),
@@ -42,7 +44,7 @@
 .story-frame[data-tone='4'] { --story-x: 0%; --story-y: 55%; --story-x2: 100%; --story-y2: 20%; }
 .story-frame[data-tone='5'] { --story-x: 70%; --story-y: 0%; --story-x2: 20%; --story-y2: 100%; --story-glow-soft: color-mix(in oklab, var(--story-light) 66%, transparent); }
 
-@media (min-width: 640px) {
+@media (min-width: 640px) and (min-height: 500px) {
   .story-frame {
     inset: 50% auto auto 50%;
     width: min(460px, calc((100dvh - 48px) * 9 / 16));
@@ -233,19 +235,23 @@
 
 .story-year {
   margin-top: auto;
-  color: transparent;
-  font-size: clamp(6rem, 34vw, 9.5rem);
+  /* An outline drawn first and covered inside by a black fill, which `lighten` takes away again: the font's digits are made of
+     overlapping shapes, and a plain outline would draw their inner contours too. */
+  color: #000;
+  mix-blend-mode: lighten;
+  paint-order: stroke fill;
+  font-size: min(clamp(6rem, 34vw, 9.5rem), 34cqi);
   font-weight: 900;
-  letter-spacing: -0.06em;
+  letter-spacing: -0.045em;
   line-height: 0.82;
   font-variant-numeric: tabular-nums;
-  -webkit-text-stroke: 2px var(--story-accent);
+  -webkit-text-stroke: 4px var(--story-accent);
 }
 
 .story-year.story-year-word {
   white-space: normal;
   text-transform: uppercase;
-  font-size: clamp(4.5rem, 27vw, 8rem);
+  font-size: min(clamp(4.5rem, 27vw, 8rem), 28cqi);
   line-height: 0.86;
 }
 
@@ -286,12 +292,17 @@
 }
 
 .story-slide-stat .story-headline {
-  font-size: clamp(5rem, 30vw, 8rem);
+  font-size: min(clamp(5rem, 30vw, 8rem), calc((100cqi - 56px) * 0.3505));
   line-height: 0.88;
 }
 
+/* A short month with a descender (April, May, July) stays clear of the line below it. */
+.story-slide-stat .story-headline[data-tail] {
+  padding-bottom: 0.12em;
+}
+
 .story-slide-stat .story-headline-long {
-  font-size: clamp(2.75rem, 13vw, 4rem);
+  font-size: min(clamp(2.75rem, 13vw, 4rem), 14cqi);
   line-height: 1;
 }
 
@@ -459,7 +470,7 @@
 
 .story-spot-name {
   max-width: 100%;
-  font-size: clamp(2.25rem, 11vw, 3.25rem);
+  font-size: min(clamp(2.25rem, 11vw, 3.25rem), 11.4cqi);
   font-weight: 850;
   letter-spacing: -0.035em;
   line-height: 1;
@@ -467,7 +478,7 @@
 }
 
 .story-spot-name-long {
-  font-size: clamp(1.75rem, 8vw, 2.375rem);
+  font-size: min(clamp(1.75rem, 8vw, 2.375rem), 8.4cqi);
 }
 
 .story-spot-meta {
@@ -710,6 +721,7 @@
   min-width: 0;
   height: 44px;
   padding: 0 14px;
+  isolation: isolate;
 }
 
 .story-rank-fill {
@@ -752,9 +764,15 @@
   font-weight: 850;
 }
 
+/* The bar ends anywhere before, under or after the number: the number inverts what is behind it. */
+.story-rank-row[data-you] .story-rank-count {
+  color: #fff;
+  mix-blend-mode: difference;
+}
+
 .story-rank-headline {
   color: var(--story-accent);
-  font-size: clamp(3.5rem, 20vw, 5.5rem);
+  font-size: min(clamp(3.5rem, 20vw, 5.5rem), 20cqi);
 }
 
 /* ---- Chart extras ---- */
@@ -1028,4 +1046,54 @@
 
 .story-slide-outro[data-compact] .story-card > div[data-wide] dd {
   font-size: calc(1.125rem - 0.25rem * var(--story-tight));
+}
+
+/* ---- Lists and the comparison fit their stage too ----
+   With ordinary names --story-tight stays 0, the look above; long ones tighten the rows only as far as needed. */
+
+.story-slide-list, .story-slide-comparison { --story-tight: 0 }
+.story-slide-list .story-list { gap: calc(10px - 8px * var(--story-tight)); margin-top: calc(10px - 6px * var(--story-tight)) }
+.story-slide-list .story-list-item { padding-block: calc(8px - 5px * var(--story-tight)) }
+.story-slide-list .story-list-art { width: calc(52px - 16px * var(--story-tight)); height: calc(52px - 16px * var(--story-tight)) }
+.story-slide-list .story-list-label { font-size: calc(1rem - 0.125rem * var(--story-tight)); line-height: calc(1.25 - 0.08 * var(--story-tight)) }
+.story-slide-list .story-list-detail { line-height: calc(1.35 - 0.15 * var(--story-tight)) }
+.story-slide-list[data-compact] { padding-inline: 16px }
+.story-slide-list[data-compact] .story-list-item { display: grid; grid-template-columns: auto minmax(0, 1fr); row-gap: 0 }
+.story-slide-list[data-compact] .story-list-art { grid-row: 1 / span 2 }
+.story-slide-list[data-compact] .story-list-value { grid-column: 2 }
+.story-slide-comparison .story-rank-list { gap: calc(8px - 4px * var(--story-tight)) }
+.story-slide-comparison .story-rank-bar { height: calc(44px - 8px * var(--story-tight)) }
+
+/* ---- A phone held sideways ----
+   The whole screen instead of the card, type by its height, and the parts side by side. The bars keep clear of the camera and corners. */
+
+@media (min-width: 640px) and (max-height: 499.98px) {
+  .story-frame { padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px); }
+}
+
+@media (min-width: 560px) and (max-height: 499.98px) {
+  .story-slide { gap: 6px; padding-block: 4px }
+  .story-slide-intro { padding-block: 8px }
+  .story-year, .story-year.story-year-word { font-size: 24svh }
+  .story-intro-foot { margin-top: 8px; gap: 4px }
+  .story-intro-headline { max-width: none; font-size: 2rem }
+  .story-slide-stat .story-headline { font-size: 20svh }
+  .story-slide-stat .story-headline-long { font-size: 15svh }
+  .story-headline.story-rank-headline { font-size: 12svh }
+  .story-slide-badges .story-icon, .story-slide-stat .story-icon, .story-slide-comparison .story-footnote { display: none }
+  .story-ribbon { margin-top: 4px }
+  .story-spot-art, .story-spot-art.story-spot-art-flyer { width: auto; height: 28svh }
+  .story-bars { height: 24svh }
+  .story-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 24px; max-width: 640px; margin-top: 4px }
+  .story-rank-list { display: grid; grid-template-rows: repeat(3, auto); grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px 20px; max-width: 640px; margin-top: 4px }
+  .story-slide-comparison .story-rank-bar { height: 28px }
+  .story-slide-badges .story-medals { grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 8px 10px; max-width: 640px; margin-top: 4px }
+  .story-slide-badges .achievement-medal { zoom: 0.64 }
+  .story-slide-badges .story-medal { gap: 2px }
+  .story-slide-outro .story-card, .story-slide-outro[data-compact] .story-card { max-width: 640px; grid-template-columns: repeat(6, minmax(0, 1fr)) }
+  .story-slide-outro .story-card > div[data-wide] { grid-column: span 3 }
+  .story-bottom { flex-direction: row; align-items: center; padding: 4px 12px 8px }
+  .story-nav { flex: 1 }
+  .story-share { flex: none; flex-wrap: nowrap }
+  .story-frame .story-share-button { min-width: 0 }
 }

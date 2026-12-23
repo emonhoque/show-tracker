@@ -59,7 +59,7 @@ test('it opens up again when the stage grows, and leaves a stage without a size 
 })
 
 test('the stylesheet hides and cuts nothing to make it fit, and the icon keeps its shape', () => {
-  const rules = css.slice(css.indexOf('/* ---- The closing card fits its stage ----'))
+  const rules = css.slice(css.indexOf('/* ---- The closing card fits its stage ----'), css.indexOf('/* ---- A phone held sideways ----'))
   assert.ok(rules.length > 500)
   assert.doesNotMatch(rules, /display:\s*none|visibility|overflow|ellipsis|line-clamp|nowrap/)
   assert.match(css, /\n\.story-icon \{\n {2}display: grid;\n {2}flex: none;/)

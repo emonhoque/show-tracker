@@ -76,7 +76,7 @@ function StatSlideView({ slide }: { slide: StatSlide }) {
     <div className={`story-slide story-slide-stat${slide.months ? ' story-slide-average' : ''}`}>
       <span className="story-anim story-icon story-icon-sm" style={step(0)}><Icon aria-hidden="true" /></span>
       <h2 className="story-anim story-eyebrow" style={step(1)}>{slide.title}</h2>
-      <p className={`story-anim story-headline${long ? ' story-headline-long' : ''}`} style={step(2)}>
+      <p className={`story-anim story-headline${long ? ' story-headline-long' : ''}`} data-tail={!long && /[gjpqy]/.test(slide.headline) ? '' : undefined} style={step(2)}>
         {slide.headline}
         {slide.unit && <span className="story-unit">{slide.unit}</span>}
       </p>
@@ -157,8 +157,10 @@ function SpotlightSlideView({ slide }: { slide: SpotlightSlide }) {
 }
 
 function ListSlideView({ slide }: { slide: ListSlide }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useFitSlide(ref)
   return (
-    <div className="story-slide story-slide-list">
+    <div ref={ref} className="story-slide story-slide-list">
       <h2 className="story-anim story-eyebrow" style={step(0)}>{slide.title}</h2>
       {slide.subtext && <p className="story-anim story-subtext" style={step(1)}>{slide.subtext}</p>}
       <ul className="story-list">
@@ -204,8 +206,10 @@ function BadgesSlideView({ slide }: { slide: BadgesSlide }) {
 
 function ComparisonSlideView({ slide }: { slide: ComparisonSlide }) {
   const max = Math.max(1, ...slide.entries.map((e) => e.shows))
+  const ref = useRef<HTMLDivElement>(null)
+  useFitSlide(ref)
   return (
-    <div className="story-slide story-slide-comparison">
+    <div ref={ref} className="story-slide story-slide-comparison">
       <h2 className="story-anim story-eyebrow" style={step(0)}>{slide.title}</h2>
       <p className="story-anim story-headline story-rank-headline" style={step(1)}>{slide.headline}</p>
       <p className="story-anim story-subtext" style={step(2)}>{slide.subtext}</p>

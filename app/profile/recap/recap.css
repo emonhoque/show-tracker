@@ -1101,7 +1101,7 @@ button.recap-fact[aria-pressed='true'] { background: color-mix(in srgb, var(--pr
 .recap-method summary {
   display: flex;
   align-items: center;
-  min-height: 28px;
+  min-height: 36px;
   color: var(--foreground);
   font-weight: 700;
   cursor: pointer;
