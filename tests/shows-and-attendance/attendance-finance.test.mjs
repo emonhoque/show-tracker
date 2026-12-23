@@ -239,6 +239,7 @@ const stubs = {
   '@/lib/auth/claims': 'export const claimLegacyIdentities = async () => {}',
   '@/components/ui/toast': 'export const useToast = () => ({ showToast() {} })',
   'server-only': '',
+  'next/navigation': 'export const useRouter = () => ({ push() {}, replace() {}, refresh() {} }); export const usePathname = () => "/shows"',
   // My Shows titles link to the show page (UX correction B), so the card imports next/link.
   'next/link': `import { createElement } from ${JSON.stringify(import.meta.resolve('react'))}
     export default function Link({ href, children, prefetch, ...rest }) { return createElement('a', { href: String(href), ...rest }, children) }`,
