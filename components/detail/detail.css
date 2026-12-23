@@ -174,7 +174,8 @@
 }
 /* The More menu keeps its place at the end of the first row; only the actions beside it wrap (AV-15). */
 .detail-action-row:has(> .detail-action-main) { flex-wrap: nowrap; align-items: flex-start; }
-.detail-action-main { min-width: 0; }
+.detail-action-main { display: var(--action-group, flex); min-width: 0; }
+.detail-action-main + * { flex: var(--action-slot, none); }
 
 /* MAINT-20 acceptance correction: compact, subtly branded platform links (Spotify, Apple Music) on the artist page. The
    tint is the theme's own success (Spotify) or danger (Apple Music) text colour mixed into the surface, so the label keeps
@@ -182,8 +183,9 @@
    icons remain (each link keeps its full accessible name and its title): see the end of the artist and venue header below. */
 .platform-action {
   --platform-tone: var(--foreground);
+  flex: var(--action-slot, none);
   gap: 6px;
-  padding-inline: 12px;
+  padding-inline: var(--platform-pad, 12px);
   color: var(--platform-tone);
   background: color-mix(in srgb, var(--platform-tone) 10%, var(--background));
   border-color: color-mix(in srgb, var(--platform-tone) 38%, var(--background));
@@ -466,31 +468,36 @@
 
 /* The actions fit the room they have, not the screen's: beside the picture and the community facts it is narrow on a wide screen too.
    Each width is what that many labels, the bucket list button (the action after the platforms) and the menu need on one row, in rem so
-   that it grows with the text. Platform labels go together, never one by one; a venue's two buttons close up instead. */
+   that it grows with the text. Platform labels go together, never one by one, and the icons and the menu then share the whole width in
+   equal slots; the bucket list button keeps its own width, or takes a full second row. A venue's two buttons close up instead. */
 .detail-header:is([data-variant='artist'], [data-variant='venue']) .detail-actions:has(.detail-action-main) { container: actions / inline-size; }
+.platform-action-label { display: var(--platform-label, block); }
+@container actions (width < 36rem) {
+  .detail-action-row:has(.platform-action ~ .platform-action ~ .platform-action + :not(.platform-action)) { --action-group: contents; --action-slot: 1 1 0; --platform-label: none; --platform-pad: 0; }
+}
+@container actions (width < 30rem) {
+  .detail-action-row:has(.platform-action ~ .platform-action + :not(.platform-action)) { --action-group: contents; --action-slot: 1 1 0; --platform-label: none; --platform-pad: 0; }
+}
+@container actions (width < 25rem) {
+  .detail-action-row:has(.platform-action ~ .platform-action ~ .platform-action) { --action-group: contents; --action-slot: 1 1 0; --platform-label: none; --platform-pad: 0; }
+  /* Three icons, the bucket list button and the menu, on a 390px phone. */
+  .platform-action ~ .platform-action ~ .platform-action + :not(.platform-action) { padding-inline: 10px; }
+}
+@container actions (width < 22.35rem) {
+  .detail-action-row:has(.platform-action ~ .platform-action ~ .platform-action + :not(.platform-action)) { flex-wrap: wrap; }
+  .platform-action ~ .platform-action ~ .platform-action + :not(.platform-action) { order: 1; flex: 1 0 100%; }
+}
+@container actions (width < 21.5rem) {
+  .detail-action-row:has(.platform-action + :not(.platform-action)) { --action-group: contents; --action-slot: 1 1 0; --platform-label: none; --platform-pad: 0; }
+}
 @container actions (width < 20.5rem) {
-  .platform-action { width: var(--action-control-size); padding-inline: 0; }
-  .platform-action-label { display: none; }
+  .detail-action-row:has(.platform-action ~ .platform-action) { --action-group: contents; --action-slot: 1 1 0; --platform-label: none; --platform-pad: 0; }
   [data-variant='venue'] .detail-action-main > * { padding-inline: 8px; }
   [data-variant='venue'] .detail-action-main > a > svg { display: none; }
 }
-@container actions (width < 21.5rem) {
-  .detail-action-main:has(> .platform-action + :not(.platform-action)) .platform-action { width: var(--action-control-size); padding-inline: 0; }
-  .detail-action-main:has(> .platform-action + :not(.platform-action)) .platform-action-label { display: none; }
-}
-@container actions (width < 25rem) {
-  .detail-action-main:has(> .platform-action ~ .platform-action ~ .platform-action) .platform-action { width: var(--action-control-size); padding-inline: 0; }
-  .detail-action-main:has(> .platform-action ~ .platform-action ~ .platform-action) .platform-action-label { display: none; }
-  /* Three icons, the bucket list button and the menu, on a 390px phone. */
-  .detail-action-main > .platform-action ~ .platform-action ~ .platform-action + :not(.platform-action) { padding-inline: 10px; }
-}
-@container actions (width < 30rem) {
-  .detail-action-main:has(> .platform-action ~ .platform-action + :not(.platform-action)) .platform-action { width: var(--action-control-size); padding-inline: 0; }
-  .detail-action-main:has(> .platform-action ~ .platform-action + :not(.platform-action)) .platform-action-label { display: none; }
-}
-@container actions (width < 36rem) {
-  .detail-action-main:has(> .platform-action ~ .platform-action ~ .platform-action + :not(.platform-action)) .platform-action { width: var(--action-control-size); padding-inline: 0; }
-  .detail-action-main:has(> .platform-action ~ .platform-action ~ .platform-action + :not(.platform-action)) .platform-action-label { display: none; }
+@container actions (width < 19.75rem) {
+  .detail-action-row:has(.platform-action ~ .platform-action + :not(.platform-action)) { flex-wrap: wrap; }
+  .platform-action ~ .platform-action + :not(.platform-action) { order: 1; flex: 1 0 100%; }
 }
 
 /* ---- V2.1.6 consistency: figure titles are one neutral, legible colour on every header (not the page's accent) ---- */
