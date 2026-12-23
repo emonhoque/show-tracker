@@ -42,6 +42,12 @@ A feature release. It adds seventeen database migrations (MIG-091 to MIG-107); n
 - **Shows without a poster** — The generated artwork has a title you can read, from the show card up, and the image you save of such a show now has the same colours as the artwork in the app.
 - **My Shows** — Every upcoming show is listed whichever year is selected; the year chooses the past shows and the spending.
 - **Administration** — The pages follow the Settings design language. Shows, Artists, Releases, Venues and Groups share one compact layout: views and actions beside the heading, search, sort and Filters in one toolbar, and more of the list on screen. Possible duplicates in Venue Management is one view instead of a view and a filter.
+- **Moving between pages** — On a phone or tablet, the page you open moves in a short way from the right and the one you go back to from the left, while the bars stay still. If a page takes longer than a moment, a thin line under the top bar shows that it is on its way. With Reduce Motion the pages stand still. Computers have the line only.
+- **Show menu** — The choices of a show are in the same four groups everywhere: your evening, sharing, changing and removing. Edit is Edit show, Delete is Move to recycling bin, and Duplicate asks before it adds a show for everyone.
+- **Start times** — New and changed shows offer every half hour. A show that starts between them keeps its own time in the list, so an edit never rounds it.
+- **Festival timetable** — On a phone, each set names its stage while several stages are shown.
+- **Passport** — A stamp and its venue page print the day at the venue, also for a late show in another time zone. What counts, and in what order, is unchanged.
+- **Integrations & Jobs** — The overview says what needs a look, red for a failure and amber for something to check, and has one line for each integration. Healthy ones are plain text. All Apple Music matching controls are here; Releases keeps a one-line summary with Run a batch and Retry failed. The notice about the retired web posts to Discord is gone.
 - **Artist Management** — A tab for all streaming platforms and one each for Spotify, Apple Music and SoundCloud, opening on the artists still without that link. Linked platforms are logos, and one Streaming profiles dialog links, changes and removes all three.
 - **Venue Management** — A Missing details view with quick filters for location, street address, time zone and artwork.
 - **Locations** — A venue in the United States reads as city and state, any other as city and country. Venues without a country read as typed.
@@ -67,7 +73,7 @@ A feature release. It adds seventeen database migrations (MIG-091 to MIG-107); n
 - **Calendar** — The whole row opens its show, not only the title.
 - **My Shows** — Saving an expense keeps the list, the opened row and your place; the page used to go back to its top. A quick change of year always ends on the year you chose, with that year's figures only. The years go back to your first show, All time opens at once with a long history, and hidden amounts can always be revealed.
 - **Going back** — The link at the top of a page names the page it returns to, also from Notifications, a group, Concert Day and Festival Mode, and after you open the same show twice. Concert Day leads to its show and Festival Mode to its group when you open them directly.
-- **Keeping your place** — A show, Concert Day, Festival Mode with its day and view, Past shows you went to, and the lists in Administration are where you left them when you come back.
+- **Keeping your place** — A show, Concert Day, Festival Mode with its day and view, Past shows you went to, and the lists in Administration are where you left them when you come back. So are Merch with its filters, Notifications with its view, Settings, and Integrations & Jobs.
 - **Bottom bar** — The tab you tap is marked at once, and tapping the tab you are on goes to the top. Pages open at their top.
 - **Taps** — Links and buttons answer the moment they are touched, and a link stays marked until its page arrives. On touch screens nothing keeps a hover color after a tap.
 - **Loading** — Pages wait in the shape they will have, so less moves when they arrive, and the footer no longer flashes up on a page that is still empty.
