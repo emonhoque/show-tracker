@@ -66,6 +66,9 @@ A feature release. It adds seventeen database migrations (MIG-091 to MIG-107); n
 - **Edit show** — A show that starts at half past, or at any minute, shows its own time instead of an empty field, and long venue names wrap.
 - **Calendar** — The whole row opens its show, not only the title.
 - **My Shows** — Saving an expense keeps the list, the opened row and your place; the page used to go back to its top. A quick change of year always ends on the year you chose, with that year's figures only. The years go back to your first show, All time opens at once with a long history, and hidden amounts can always be revealed.
+- **Going back** — The link at the top of a page names the page it returns to, also from Notifications, a group, Concert Day and Festival Mode, and after you open the same show twice. Concert Day leads to its show and Festival Mode to its group when you open them directly.
+- **Keeping your place** — A show, Concert Day, Festival Mode with its day and view, Past shows you went to, and the lists in Administration are where you left them when you come back.
+- **Bottom bar** — The tab you tap is marked at once, and tapping the tab you are on goes to the top. Pages open at their top.
 - **Coming back in Profile** — Recap, Badges, Goals and the Bucket list keep the year, the tab, the filters and the place you left, and My Shows its opened rows.
 - **Merch** — Saving or deleting an item keeps your place. A linked show fills in the day of the show, no longer the day after it. An empty collection offers one way to start.
 - **Goals** — A changed goal asks before it is dropped, a refused target is marked at its field, and adding, saving or removing a goal says so.
