@@ -57,6 +57,14 @@ A feature release. It adds seventeen database migrations (MIG-091 to MIG-107); n
 - **Day and time in shared shows** — The saved image, Copy info and Copy lineup give the day and time at the venue. A late show in another time zone could be given as the next day, in Eastern time.
 - **Going back** — A list keeps its place reliably: the position was sometimes saved after the next page had already scrolled to its top.
 - **Past shows** — Marking shows no longer skips later pages, and more than 100 can be marked at once.
+- **Notification settings** — Two quick changes are both kept; the second used to put the first one back. Without a connection, the page says so and its buttons keep working.
+- **Expenses on phones** — Remove can be pressed while amounts are hidden, and a typed amount can be read. The amount field used to lie over it.
+- **Offline on phones** — The "You're offline" notice stands above the bottom bar, not on it.
+- **Phones held sideways** — Pages keep clear of the notch, as the header and the bottom bar already did.
+- **Administration** — The recycling bin can be read on a phone. Integrations & Jobs, Data Management, Bulk Import and Releases look the same however you open them.
+- **Festivals** — A festival of many days is no longer wider than a phone, and Open Festival Mode can be read in the Prism theme.
+- **Artist pages** — An open tracklist no longer stretches the release beside it.
+- **Date fields** — The calendar icon can be seen in dark mode.
 - **Recap story** — Every year plays in the colors of its artwork, and All time in those of your theme; text stays readable on them. The last slide shows whole on phones, without clipping or scrolling. A year's badges are counted as on the Recap page and in the Badges drawer: only the highest level of each track.
 - **Posters** — A click or tap outside an enlarged poster closes it again.
 - **Set times editor** — The desktop layout uses the available width.
