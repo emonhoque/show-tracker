@@ -601,7 +601,7 @@ test('no client-side storage, cookie or analytics: the account-level claim is th
 
 test('the copy describes implemented member features only', async () => {
   const { INTRODUCTION_STEPS } = await import('../../components/introduction/WelcomeIntroduction.tsx')
-  const copy = INTRODUCTION_STEPS.map((s) => [s.title, s.description, ...s.points.map((p) => p.text)].join(' ')).join(' ')
+  const copy = INTRODUCTION_STEPS.map((s) => [s.title, s.description, ...s.points.flatMap((p) => [p.title, p.text])].join(' ')).join(' ')
   assert.doesNotMatch(copy, /\bAI\b|artificial|assistant|journal|administrat|admin|subscri|quiet hours|changes to shows|every record|all of your|migrated|imported|rebuilt|new design/i)
   // Named features exist under these names in the application.
   for (const [said, path, implemented] of [

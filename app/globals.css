@@ -378,6 +378,8 @@ html[data-appearance="dark"] .scrollbar-thin::-webkit-scrollbar-thumb:hover {
   :root { --motion-fast: 0.01ms; --motion-base: 0.01ms; --motion-slow: 0.01ms; }
 }
 
+/* The raised Concert or Festival button stands into the page above the bar: the footer's words keep clear of it. */
+@media (max-width: 1023.98px) { .app-shell:has([data-companion-circle='active']) > footer { padding-bottom: 44px; } }
 /* While a page still shows its placeholders its height is not known: the footer waits, instead of standing at the foot of the window and
    jumping away. */
 .app-shell:has(main [data-slot='skeleton']) > footer { visibility: hidden; }

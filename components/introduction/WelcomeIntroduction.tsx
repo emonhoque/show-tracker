@@ -87,7 +87,7 @@ export const INTRODUCTION_STEPS: readonly IntroductionStep[] = [
     title: 'Music, discovery and calendar',
     description: 'Keep up with new releases, and find your way around the group’s shows.',
     points: [
-      { icon: Disc3, title: 'Music', text: 'Music shows new releases from every artist the group tracks, and anyone can track an artist.' },
+      { icon: Disc3, title: 'Music', text: 'New releases from every artist the group tracks. Anyone can track an artist.' },
       { icon: Library, title: 'Pages', text: 'Artists, venues and groups such as tours and festivals each have a page with their shows and statistics.' },
       { icon: CalendarDays, title: 'Calendar', text: 'Switch Shows to Calendar to browse by month or week, with your Going and Maybe shows marked.' },
       { icon: UserRound, title: 'Members', text: 'Open a member’s profile to see their shows, and how many you’ve been to together.' },
@@ -98,9 +98,9 @@ export const INTRODUCTION_STEPS: readonly IntroductionStep[] = [
     title: 'Your collection, Recap and privacy',
     description: 'Profile is where your own history lives, and Recap tells its story. You decide what others see.',
     points: [
-      { icon: Ticket, title: 'My Shows', text: 'My Shows lists the shows you’ve marked, upcoming and past.' },
-      { icon: Wallet, title: 'Spending', text: 'Spending adds up what you’ve recorded, hidden until you choose to reveal it.' },
-      { icon: Wallet, title: 'Merch', text: 'Merch keeps a catalogue of what you’ve bought, with photos.' },
+      { icon: Ticket, title: 'My Shows', text: 'The shows you’ve marked, upcoming and past.' },
+      { icon: Wallet, title: 'Spending', text: 'What you’ve recorded, added up and hidden until you choose to reveal it.' },
+      { icon: Wallet, title: 'Merch', text: 'What you’ve bought, with photos.' },
       { icon: Trophy, title: 'Badges and Recap', text: 'Badges mark your milestones, and Recap tells the story of a year or All time.' },
     ],
   },
