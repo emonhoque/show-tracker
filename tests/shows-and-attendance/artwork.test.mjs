@@ -29,7 +29,8 @@ const { artworkInput, artworkFileName } = await load('lib/artwork/input.ts')
 const { ARTWORK_FORMATS, DEFAULT_ARTWORK_FORMAT } = await load('lib/artwork/formats.ts')
 const { renderArtwork } = await load('lib/artwork/render.ts')
 const { NEUTRAL_PALETTE, paletteFromPixels } = await load('lib/artwork/palette.ts')
-const { COLORWAYS, colorwayFor } = await load('lib/artwork/billing.ts')
+const { COLORWAYS, colorwayFor, showColorway } = await load('lib/artwork/billing.ts')
+const { ART_GRADIENTS, generatedShowArt } = await load('lib/artwork/generated-show-art.ts')
 
 const flyerFor = (show) => {
   const size = FLYERS[show.poster_url?.replace('synthetic:', '')]
@@ -238,6 +239,23 @@ const readable = (palette, label) => {
   // The softest text on the ground is the 84% white of support and local acts.
   assert.ok(contrast(ground.map((channel) => channel * 0.16 + 255 * 0.84), ground) >= 4.5, `${label}: text on ground`)
 }
+
+test('the image of a show without a flyer has the colours of its placeholder, and all of its text is readable on them', () => {
+  const seen = new Set()
+  for (let i = 0; i < 200; i += 1) {
+    const { gradient } = generatedShowArt({ id: `show-${i}`, title: 'Any' })
+    const way = showColorway(`show-${i}`, 'Any')
+    assert.equal(way.ground, gradient.from)
+    seen.add(gradient.name)
+    for (const [ink, ground] of [[way.hi, way.ground], [way.hi, way.end], [way.lo, way.ground], [way.lo, way.end], [way.on, way.hi]]) {
+      assert.ok(contrast(hex(ink), hex(ground)) >= 4.5, `${gradient.name}: ${ink} on ${ground}`)
+    }
+  }
+  assert.equal(seen.size, ART_GRADIENTS.length)
+  const { log } = draw(byId('festival'), 'square', null)
+  const way = showColorway(byId('festival').id, byId('festival').title)
+  assert.deepEqual(log.find(([kind]) => kind === 'rect').at(-1).stops, [[0, way.ground], [1, way.end]])
+})
 
 test('text stays readable on any sampled palette and on every colorway', () => {
   readable(NEUTRAL_PALETTE, 'neutral')

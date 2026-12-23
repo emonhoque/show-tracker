@@ -1,12 +1,13 @@
 // "Billing": a festival-style lineup poster for shows without a usable flyer. The names are the artwork,
-// sized by billing, in one of four fixed colorways.
+// sized by billing, on the gradient the show's placeholder has in the application.
 import type { ArtworkFormat } from './formats'
+import { artGradient } from './generated-show-art'
 import type { ArtworkInput } from './input'
 import {
   drawBlock, drawFlow, fitAttendees, fitBlock, fitFlow, setType, titleAddsNothing, titleRemainder, writeBrand, type Block, type Flow, type Pen,
 } from './text'
 
-/** `on` is the text color on the `hi` band. Every text pair is 4.5:1 or better. */
+/** Four fixed colorways for an artist without a picture and for the companion's accent. Every text pair is 4.5:1 or better. */
 export const COLORWAYS = [
   { ground: '#1b128c', hi: '#d9ff43', lo: '#ffffff', on: '#1b128c' },
   { ground: '#0a3a2c', hi: '#ffb2c8', lo: '#f1fff8', on: '#0a3a2c' },
@@ -20,7 +21,19 @@ export function colorwayFor(seed: string) {
   return COLORWAYS[hash % COLORWAYS.length]
 }
 
-type Colorway = (typeof COLORWAYS)[number]
+const mix = (a: string, b: string, part: number) => `#${[1, 3, 5].map((i) =>
+  Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - part) + parseInt(b.slice(i, i + 2), 16) * part).toString(16).padStart(2, '0')).join('')}`
+
+/** The gradient's far end is held back, so that white and the accent stay readable on all of it. */
+const REACH = 0.42
+
+/** A show's saved image takes the gradient of its placeholder: `ground` to `end`, `hi` the accent and the band, `on` the text on it. */
+export function showColorway(seed: string, title: string) {
+  const { from, to, accent } = artGradient(seed, title)
+  return { ground: from, end: mix(from, to, REACH), hi: accent, lo: '#ffffff', on: mix(from, '#000000', 0.35) }
+}
+
+type Colorway = ReturnType<typeof showColorway>
 
 const PAD = 56
 const STACK_GAP = 14
@@ -52,11 +65,15 @@ function footerBand(pen: Pen, input: ArtworkInput, format: ArtworkFormat, way: C
 
 export function drawBilling(pen: Pen, input: ArtworkInput, format: ArtworkFormat) {
   const { ctx } = pen
-  const way = colorwayFor(input.seed)
+  const way = showColorway(input.seed, input.title)
   const width = format.width - PAD * 2
   const centre = format.width / 2
   const square = format.id === 'square'
-  ctx.fillStyle = way.ground
+  // The same direction as the placeholder's gradient.
+  const ground = ctx.createLinearGradient(format.width * 0.2, 0, format.width * 0.8, format.height)
+  ground.addColorStop(0, way.ground)
+  ground.addColorStop(1, way.end)
+  ctx.fillStyle = ground
   ctx.fillRect(0, 0, format.width, format.height)
   const bandTop = footerBand(pen, input, format, way)
 

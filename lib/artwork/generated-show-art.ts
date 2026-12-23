@@ -15,16 +15,19 @@ export interface GeneratedArtInput {
   city?: string | null
 }
 
-/** The eight gradients, dark enough for white text in every theme. Names are the owner's review names. */
+/**
+ * The eight gradients, dark enough for white text in every theme. Names are the owner's review names. `accent` is the second colour
+ * of the show's saved image (billing.ts), readable on the gradient; the placeholder itself does not use it.
+ */
 export const ART_GRADIENTS = [
-  { name: 'Midnight Violet', from: '#2b1b6b', to: '#7a3fb5' },
-  { name: 'Ember', from: '#7a1f1a', to: '#e0612c' },
-  { name: 'Deep Ocean', from: '#0b2e5c', to: '#1f8fa8' },
-  { name: 'Forest Night', from: '#0f3b2a', to: '#4f9a5e' },
-  { name: 'Rosewood', from: '#5c1a3a', to: '#c2506f' },
-  { name: 'Dusk', from: '#3a2160', to: '#e07a5f' },
-  { name: 'Slate Teal', from: '#1f2f3f', to: '#2f8f8b' },
-  { name: 'Plum Wine', from: '#3d1230', to: '#8a2f5f' },
+  { name: 'Midnight Violet', from: '#2b1b6b', to: '#7a3fb5', accent: '#e2c9ff' },
+  { name: 'Ember', from: '#7a1f1a', to: '#e0612c', accent: '#ffd08a' },
+  { name: 'Deep Ocean', from: '#0b2e5c', to: '#1f8fa8', accent: '#8be9f2' },
+  { name: 'Forest Night', from: '#0f3b2a', to: '#4f9a5e', accent: '#d3f58a' },
+  { name: 'Rosewood', from: '#5c1a3a', to: '#c2506f', accent: '#ffc0d0' },
+  { name: 'Dusk', from: '#3a2160', to: '#e07a5f', accent: '#ffc2a3' },
+  { name: 'Slate Teal', from: '#1f2f3f', to: '#2f8f8b', accent: '#96f0dc' },
+  { name: 'Plum Wine', from: '#3d1230', to: '#8a2f5f', accent: '#ffb3d6' },
 ] as const
 export const ART_INK = '#FFFFFF'
 export const ART_INK_QUIET = '#E8E8F4'

@@ -1,5 +1,11 @@
 // A recording canvas for the artwork layout tests (show and Recap).
 
+class Gradient {
+  stops = []
+  constructor(line) { this.line = line }
+  addColorStop(at, color) { this.stops.push([at, color]) }
+}
+
 /** A canvas that records ink boxes. Glyphs are 0.6em wide, wider than Satoshi sets them. Stroked lines drawn between a
  *  save() and its restore() are one mark (the Tally mark, DEC-500): its strokes, colour and ink box, round caps included. */
 export function recorder() {
@@ -33,6 +39,7 @@ export function recorder() {
       marks.push({ strokes, color: strokes[0].color, left: box(Math.min, (p) => p[0]), right: box(Math.max, (p) => p[0]),
         top: box(Math.min, (p) => p[1]), bottom: box(Math.max, (p) => p[1]) })
     },
+    createLinearGradient(...line) { return new Gradient(line) },
     beginPath() { path = [] }, moveTo(x, y) { path.push([x, y]) }, lineTo(x, y) { path.push([x, y]) },
     stroke() {
       const stroke = { points: path, color: this.strokeStyle, width: this.lineWidth, cap: this.lineCap }
