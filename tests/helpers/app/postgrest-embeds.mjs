@@ -5,7 +5,12 @@ import { parseSelect } from '../../../lib/demo/postgrest.ts'
 /** How the tables hang together: [the other table, this side's column, the other side's column, many?]. */
 const LINKS = {
   shows: { rsvps: ['id', 'show_id', true], show_lineup: ['id', 'show_id', true], show_costs: ['id', 'show_id', true], show_ticket_status: ['id', 'show_id', true],
-    show_ticket_private: ['id', 'show_id', true], venues: ['venue_id', 'id'], show_series: ['series_id', 'id'] },
+    show_ticket_private: ['id', 'show_id', true], venues: ['venue_id', 'id'], show_series: ['series_id', 'id'],
+    show_schedule_items: ['id', 'show_id', true], show_companion: ['id', 'show_id'], companion_checklist_items: ['id', 'show_id', true] },
+  show_schedule_items: { companion_set_picks: ['id', 'item_id', true] },
+  artists: { artist_bucket_list: ['id', 'artist_id', true], artist_bucket_history: ['id', 'artist_id', true] },
+  legacy_identities: { invitation_legacy_identities: ['id', 'legacy_identity_id', true] },
+  invitation_legacy_identities: { invitations: ['invitation_id', 'id'] },
   show_lineup: { artists: ['artist_id', 'id'], shows: ['show_id', 'id'] },
   show_series: { shows: ['id', 'series_id', true] },
   festival_costs: { show_series: ['series_id', 'id'] },
@@ -31,6 +36,7 @@ export function withEmbeds(store, table, rows, params, matches) {
       if (node.kind !== 'embed') continue
       const link = LINKS[source]?.[node.relation]
       const name = node.alias ?? node.relation
+      if (!link && own.some((row) => Object.hasOwn(row, name))) continue // the fixture's rows already carry it
       const path = prefix + name
       const [here, there, many] = link ?? ['id', 'missing', true]
       // As in the real PostgREST, a filter on the table's own name also reaches an aliased join of it (found on hosted data).
@@ -46,4 +52,24 @@ export function withEmbeds(store, table, rows, params, matches) {
     return found
   }
   return expand(rows, table, parseSelect(params.get('select') ?? '*'), '')
+}
+
+/** The filters of PostgREST that the readers use, on one value. */
+export function matches(actual, value) {
+  const [, negated, op, arg] = /^(not\.)?(\w+)\.(.*)$/s.exec(value)
+  const at = (text) => (Number.isNaN(Date.parse(text)) ? text : Date.parse(text))
+  const found = {
+    eq: () => String(actual) === arg, neq: () => String(actual) !== arg, is: () => (arg === 'null' ? actual == null : String(actual) === arg),
+    in: () => arg.slice(1, -1).split(',').map((item) => item.replace(/^"|"$/g, '')).includes(String(actual)),
+    gte: () => at(actual) >= at(arg), gt: () => at(actual) > at(arg), lte: () => at(actual) <= at(arg), lt: () => at(actual) < at(arg),
+  }[op]
+  if (!found) throw new Error(`joined reads: unsupported operator ${op}`)
+  return negated ? !found() : found()
+}
+
+/** What a GET of `table` with these parameters answers over plain rows: its own filters, then the joins it names, each with theirs. */
+export function selectRows(store, table, params) {
+  const embeds = embedPaths(params.get('select'))
+  const own = [...params].filter(([key]) => !CONTROL.has(key) && !(key.includes('.') && embeds.has(key.slice(0, key.lastIndexOf('.')))))
+  return withEmbeds(store, table, (store[table] ?? []).filter((row) => own.every(([key, value]) => matches(row[key], value))), params, matches)
 }

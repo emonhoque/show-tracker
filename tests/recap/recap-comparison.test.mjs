@@ -39,7 +39,7 @@ test('Q-07: an earlier year with no recorded shows is told apart from unavailabl
   for (const figure of ['artists', 'venues', 'perMonth']) assert.equal(describeDelta(6, none, figure), null, 'nothing is compared against nothing')
   assert.equal(describeDelta(6, null, 'shows'), null, 'unavailable stays silent')
   const read = readFileSync(new URL('../../lib/recap-comparison.server.ts', import.meta.url), 'utf8')
-  assert.equal((read.match(/return none/g) ?? []).length, 2, 'no catalog shows and no attended shows both return zero recorded, not null')
+  assert.match(read, /if \(found\.length === 0\) return \{ year: previous, partial, shows: 0, artists: 0, venues: 0, perMonth: 0 \}/, 'no attended show, in the catalog or not, returns zero recorded, not null')
   assert.doesNotMatch(read, /created_at|account.*(creat|age)/i, 'whether the year predates the account is never used: earlier history can be imported')
 })
 
@@ -60,5 +60,6 @@ test('annual Personal only: the route adds the comparison for a year, never for 
   }
   const server = read('lib/recap-comparison.server.ts')
   assert.doesNotMatch(server, /service[_-]?role|createServiceClient|SECRET_KEY/i, 'on the member\'s own session')
-  assert.match(server, /showAttendees\(show, asOf\)\.includes\(userId\)/, 'the same attendance rule as the Recap')
+  assert.match(server, /\.eq\('mine\.user_id', userId\)\.eq\('mine\.status', 'going'\)/, 'only the member\'s own Going answers')
+  assert.match(server, /buildRecap\(\{[^\n]*now: asOf/, 'counted by the Recap itself, at the same stretch of the year')
 })

@@ -53,7 +53,7 @@ export type ShowWithMemberData = Show & { rsvps: RSVPSummary }
  * The RSVPs of rows read with SHOW_WITH_PEOPLE, without the claimed duplicates (B-81), as readShowRsvps answers them. Only a show
  * with a name-only answer can hold a duplicate, so the database is asked about those shows alone, and usually about none.
  */
-export async function rowRsvps(supabase: SupabaseClient, rows: readonly Row[]): Promise<StatisticsRsvp[]> {
+export async function rowRsvps(supabase: SupabaseClient, rows: ReadonlyArray<{ id: string; rsvps?: Array<Omit<StatisticsRsvp, 'show_id'>> | null }>): Promise<StatisticsRsvp[]> {
   const all = rows.flatMap((show) => (show.rsvps ?? []).map(({ id, user_id, name, status }) => ({ id, show_id: show.id, user_id, name, status })))
     .sort((a, b) => (a.id < b.id ? -1 : 1))
   const named = all.filter((rsvp) => rsvp.user_id === null).map((rsvp) => rsvp.show_id)

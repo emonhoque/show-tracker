@@ -193,23 +193,23 @@ test('a failed read is reported as a failure, never as an empty result', async (
 })
 
 test('attendance: own past Going shows; unique artists are case-insensitive; years use the show time zone', async () => {
-  const rows = [
-    { id: 'one', date_time: '2026-06-01T02:00:00Z' },
-    { id: 'two', date_time: '2026-01-01T03:00:00Z' },
-    { id: 'three', date_time: '2025-08-01T02:00:00Z' },
-  ]
-  const lineup = [
+  const entries = [
     { show_id: 'one', slot: 0, artist_id: null, billed_name: 'Aurora ', billing: 'Headliner' },
     { show_id: 'one', slot: 1, artist_id: null, billed_name: 'Bex', billing: 'Support' },
     { show_id: 'two', slot: 0, artist_id: null, billed_name: 'aurora', billing: 'Headliner' },
+    { show_id: 'ahead', slot: 0, artist_id: null, billed_name: 'Not seen yet', billing: 'Headliner' },
   ]
-  const { db, calls } = mockDb((call) => (call.table.startsWith('rpc/')
-    ? { data: [], error: null, count: 0 }
-    : { data: call.table === 'shows' ? rows : lineup, error: null, count: 3 }))
+  const rows = [
+    ['one', '2026-06-01T02:00:00Z'], ['two', '2026-01-01T03:00:00Z'], ['three', '2025-08-01T02:00:00Z'],
+    ['ahead', new Date(NOW.getTime() + 60_000).toISOString()],
+  ].map(([id, date_time]) => ({ id, date_time, lineup: entries.filter((entry) => entry.show_id === id) }))
+  const { db, calls } = mockDb((call) => (call.table === 'shows' ? { data: rows, error: null, count: rows.length } : { data: [], error: null, count: 0 }))
   const stats = await queries.fetchAttendance(db, USER, NOW)
   const [call] = calls
-  assert.ok(has(call, 'eq', 'rsvps.user_id', USER) && has(call, 'eq', 'rsvps.status', 'going'))
-  assert.ok(has(call, 'lt', 'date_time', NOW.toISOString()), 'only shows already past')
+  assert.equal(call.table, 'shows')
+  assert.ok(has(call, 'eq', 'mine.user_id', USER) && has(call, 'eq', 'mine.status', 'going'))
+  for (const own of calls.slice(1)) assert.ok(has(own, 'eq', 'user_id', USER), `${own.table}: the member's own rows`)
+  // The read holds the shows ahead as well (the goals count toward them); only shows already past are counted here.
   assert.equal(stats.year, 2026)
   // 2026-01-01T03:00Z is still Dec 31, 2025 in Boston, so it is not this year.
   // V2.1 Task 6: the set figures come with the show and artist figures; this fixture has no back-to-back, labelled or festival sets.

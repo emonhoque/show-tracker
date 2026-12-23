@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { registerHooks } from 'node:module'
 import test from 'node:test'
 import '../helpers/app/load-app-typescript.mjs'
+import { embedPaths, selectRows } from '../helpers/app/postgrest-embeds.mjs'
 
 registerHooks({
   resolve(specifier, context, next) {
@@ -56,28 +57,26 @@ function world(places, over = {}) {
 /** Enough of the client for the evaluator: the member's tables, the filters it uses, and the writers. Records every table it reads. */
 function fakeDb({ venues, shows }, held = []) {
   const reads = [], corrections = []
-  const rsvp = (show) => ({ id: show.id, show_id: show.id, user_id: ME, name: null, status: show.status })
-  const tables = {
-    shows: () => shows.map((show) => ({ ...show, rsvps: [rsvp(show)] })),
-    rsvps: () => shows.map(rsvp), venues: () => venues, user_badges: () => held,
+  const store = {
+    shows, venues, get user_badges() { return held.map((row) => ({ user_id: ME, ...row })) }, show_lineup: [], show_series: [], legacy_identities: [],
+    rsvps: shows.map((show) => ({ id: show.id, show_id: show.id, user_id: ME, name: null, status: show.status })),
   }
   return {
     reads, held, corrections,
     from(table) {
+      const params = new URLSearchParams()
       reads.push(table)
-      let rows = tables[table]?.() ?? []
+      let window = null
+      const filter = (op) => (column, value) => { params.append(column, `${op}.${value}`); return query }
       const query = {
-        select: () => query, order: () => query, overrideTypes: () => query,
-        eq(column, value) {
-          if (column === 'rsvps.status') rows = rows.filter((row) => row.rsvps[0].status === value)
-          else if (!column.includes('.') && column !== 'user_id') rows = rows.filter((row) => row[column] === value)
-          return query
+        select(columns) { params.set('select', columns); for (const path of embedPaths(columns)) if (path === 'venues') reads.push('venues'); return query },
+        order: () => query, overrideTypes: () => query, eq: filter('eq'), is: filter('is'), lt: filter('lt'),
+        in(column, values) { params.append(column, `in.(${values.join(',')})`); return query },
+        range(from, to) { window = [from, to + 1]; return query },
+        then(resolve, reject) {
+          const rows = selectRows(store, table, params)
+          return Promise.resolve({ data: window ? rows.slice(...window) : rows, error: null, count: rows.length }).then(resolve, reject)
         },
-        in(column, values) { rows = rows.filter((row) => values.includes(row[column])); return query },
-        is(column, value) { rows = rows.filter((row) => (row[column] ?? null) === value); return query },
-        lt(column, value) { rows = rows.filter((row) => Date.parse(row[column]) < Date.parse(value)); return query },
-        range(from, to) { const all = rows; rows = all.slice(from, to + 1); query.count = all.length; return query },
-        then: (resolve, reject) => Promise.resolve({ data: rows, error: null, count: query.count ?? rows.length }).then(resolve, reject),
       }
       return query
     },
@@ -176,7 +175,7 @@ test('like every other track, an earned tier stays when attendance is removed; i
   assert.deepEqual([after.count, after.passport], [1, 1])
 })
 
-test('no extra read: the venues are read once, with the city', async () => {
+test('no extra read: the venues come joined to the shows, once, with the city', async () => {
   const { reads } = await evaluate(world(['boston', 'toronto']))
   assert.equal(reads.filter((table) => table === 'venues').length, 1)
 })

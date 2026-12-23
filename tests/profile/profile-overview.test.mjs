@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { registerHooks } from 'node:module'
 import test, { mock } from 'node:test'
 import { createClient } from '@supabase/supabase-js'
+import { embedPaths, selectRows } from '../helpers/app/postgrest-embeds.mjs'
 import '../helpers/app/load-app-typescript.mjs'
 
 registerHooks({ resolve: (specifier, context, next) => (specifier === 'server-only' ? { shortCircuit: true, url: 'data:text/javascript,' } : next(specifier, context)) })
@@ -79,8 +80,9 @@ function stand(store, broken = null) {
       fetch: async (input, init) => {
         const url = new URL(String(input)), table = url.pathname.replace('/rest/v1/', '')
         asked.push({ table, method: init?.method ?? 'GET', params: url.searchParams })
-        if (table === broken) return Response.json({ code: 'XX000', message: 'synthetic failure' }, { status: 500 })
-        const rows = store[table] ?? []
+        const joined = [...embedPaths(url.searchParams.get('select'))]
+        if (table === broken || joined.some((path) => path.split('.').at(-1) === broken)) return Response.json({ code: 'XX000', message: 'synthetic failure' }, { status: 500 })
+        const rows = table.startsWith('rpc/') ? [] : selectRows(store, table, url.searchParams)
         if (new Headers(init?.headers).get('accept')?.includes('vnd.pgrst.object')) return Response.json(rows[0] ?? null, { status: 200 })
         return Response.json(rows, { headers: { 'Content-Range': `0-${Math.max(rows.length - 1, 0)}/${rows.length}` } })
       },
@@ -88,20 +90,24 @@ function stand(store, broken = null) {
   })
   return { client, asked, count: (table) => asked.filter((entry) => entry.table === table).length }
 }
-const SHOW = '20000000-0000-4000-8000-000000000001', ARTIST = '30000000-0000-4000-8000-000000000001'
+const SHOW = '20000000-0000-4000-8000-000000000001', OTHER_SHOW = '20000000-0000-4000-8000-000000000002', ARTIST = '30000000-0000-4000-8000-000000000001'
 const store = {
-  rsvps: [{ id: 'r1', show_id: SHOW, status: 'going' }],
-  shows: [{ id: SHOW, slug: 'one', title: 'One', date_time: '2026-05-10T00:00:00Z', venue: 'Sample Hall', city: 'Boston', venue_id: null, series_id: null, series: null }],
+  // The attended night, and one of another member's that is never this member's.
+  rsvps: [{ id: 'r1', show_id: SHOW, user_id: ME, status: 'going' }, { id: 'r2', show_id: OTHER_SHOW, user_id: 'someone-else', status: 'going' }],
+  shows: [{ id: SHOW, slug: 'one', title: 'One', date_time: '2026-05-10T00:00:00Z', venue: 'Sample Hall', city: 'Boston', venue_id: null, series_id: null },
+    { id: OTHER_SHOW, slug: 'two', title: 'Two', date_time: '2026-05-11T00:00:00Z', venue: 'Other Hall', city: 'Austin', venue_id: null, series_id: null }],
   show_lineup: [{ id: 'l1', show_id: SHOW, slot: 1, billed_name: 'Sample Act', billing: null, artist_id: ARTIST, added_revision: 0, set_tag: null, b2b_group: null }],
   artists: [{ id: ARTIST, artist_name: 'Sample Act', image_url: '/act.webp' }],
-  member_goals: [{ id: 'g1', kind: 'shows', target: 4, artist_id: null, period_kind: 'year', period_start: '2026-01-01', period_end: '2026-12-31', created_at: '2026-01-01T00:00:00Z', celebrated_at: null }],
-  merch_items: [{ id: 'm1', merch_item_images: [{ image_url: '/second.webp', display_order: 1 }, { image_url: '/first.webp', display_order: 0 }] }],
+  member_goals: [{ id: 'g1', user_id: ME, kind: 'shows', target: 4, artist_id: null, period_kind: 'year', period_start: '2026-01-01', period_end: '2026-12-31', created_at: '2026-01-01T00:00:00Z', celebrated_at: null }],
+  merch_items: [{ id: 'm1', user_id: ME, merch_item_images: [{ image_url: '/second.webp', display_order: 1 }, { image_url: '/first.webp', display_order: 0 }] }],
 }
 
 test('wide screens read the lifetime figures alone', async () => {
   const { client, asked } = stand(store)
   assert.deepEqual(await readProfileOverview(client, ME, NOW, false), { figures: { shows: 1, artists: 1, venues: 1, since: 2026 }, sections: null })
-  assert.deepEqual([...new Set(asked.map((entry) => entry.table))].sort(), ['rpc/attendance_overrides', 'rsvps', 'show_lineup', 'shows'])
+  assert.deepEqual([...new Set(asked.map((entry) => entry.table))].sort(), ['show_attendance_entries', 'show_attendance_selections', 'shows'])
+  const shows = asked.find((entry) => entry.table === 'shows').params
+  assert.deepEqual([shows.get('mine.user_id'), shows.get('mine.status')], [`eq.${ME}`, 'eq.going'], 'the member\'s own Going answers find the shows')
 })
 
 test('the phone list reads the attended shows once for four sections, only the member\'s own rows, no price, and writes nothing', async () => {
@@ -114,12 +120,13 @@ test('the phone list reads the attended shows once for four sections, only the m
   assert.deepEqual(sections.merch, { items: 1, image: '/first.webp' })
   assert.deepEqual([sections.badges.latest, sections.badges.discovered, sections.badges.total > 0], [null, 0, true])
   assert.deepEqual(sections.bucketList, { open: 0, seen: 0, image: null, next: null })
-  for (const table of ['rsvps', 'shows', 'show_lineup', 'rpc/attendance_overrides', 'member_goals', 'user_badges', 'artist_bucket_list', 'merch_items', 'artists']) assert.equal(count(table), 1, `${table} is read once`)
-  for (const table of ['rsvps', 'member_goals', 'user_badges', 'artist_bucket_list', 'merch_items']) {
+  for (const table of ['shows', 'member_goals', 'user_badges', 'artist_bucket_list', 'merch_items', 'artists']) assert.equal(count(table), 1, `${table} is read once`)
+  for (const table of ['show_attendance_selections', 'show_attendance_entries']) assert.equal(count(table), 1, `${table} is read once, for the attended shows and the bucket list`)
+  for (const table of ['show_attendance_selections', 'member_goals', 'user_badges', 'artist_bucket_list', 'merch_items']) {
     assert.equal(asked.find((entry) => entry.table === table).params.get('user_id'), `eq.${ME}`, `${table}: the member's own rows`)
   }
   assert.doesNotMatch(asked.find((entry) => entry.table === 'merch_items').params.get('select'), /price|\*/)
-  assert.deepEqual(asked.filter((entry) => !['GET', 'HEAD'].includes(entry.method)).map((entry) => entry.table).sort(), ['rpc/attendance_overrides', 'rpc/feature_enabled'], 'the only POSTs are two read functions')
+  assert.deepEqual(asked.filter((entry) => !['GET', 'HEAD'].includes(entry.method)).map((entry) => entry.table).sort(), ['rpc/feature_enabled'], 'the only POST is a read function')
 })
 
 test('a section that cannot be read is null and leaves the others; without the attended shows there are no figures', async () => {

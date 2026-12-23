@@ -7,7 +7,7 @@ import { attendedFacts, type GoalShowRow, type GoalVenueRow } from '@/lib/goal-f
 import { buildGoalPage, type GoalChance, type GoalPage } from '@/lib/goal-page'
 import { goalProgress, periodState, type AttendedFact, type BucketWindow, type GoalContext, type GoalPeriod, type GoalRow, type GoalView } from '@/lib/goals'
 import { showDay } from '@/lib/show-calendar'
-import { idChunks, readAll, readChunks, sharedLineups, sharedOverrides } from '@/lib/statistics-read'
+import { readAll, readChunks, readGoingShows, readOwnOverrides } from '@/lib/statistics-read'
 
 export const GOAL_COLUMNS = 'id, kind, target, artist_id, period_kind, period_start, period_end, created_at, celebrated_at'
 
@@ -21,25 +21,15 @@ export async function readAttendedFacts(db: SupabaseClient, userId: string, now:
  * by the same rules as if they had happened. A plan is only ever drawn beside a goal; it never counts.
  */
 async function readGoingFacts(db: SupabaseClient, userId: string, now: Date, withAhead: boolean): Promise<{ past: AttendedFact[]; ahead: AttendedFact[] }> {
-  const going = await readAll<{ id: string; show_id: string }>((from, to) => db.from('rsvps')
-    .select('id, show_id', { count: 'exact' }).eq('user_id', userId).eq('status', 'going').order('id').range(from, to), (row) => row.id)
-  if (going.length === 0) return { past: [], ahead: [] }
-  const shows = (await readChunks([...new Set(going.map((row) => row.show_id))], (ids) => readAll<GoalShowRow>((from, to) => {
-    const own = db.from('shows').select('id, slug, title, date_time, venue, city, venue_id, poster_url, series_id, series:show_series(type)', { count: 'exact' }).in('id', ids)
-    return (withAhead ? own : own.lt('date_time', now.toISOString())).order('id').range(from, to)
-  }, (row) => row.id))).flat()
-  if (shows.length === 0) return { past: [], ahead: [] }
-  for (const show of shows) {
-    const series = Array.isArray(show.series) ? show.series[0] : show.series
-    show.festival = series?.type === 'festival'
-    show.rsvps = [{ user_id: userId, name: null, status: 'going' }]
-  }
-  const ids = shows.map((show) => show.id)
-  const [lineup, overrides] = await Promise.all([sharedLineups(db, ids), sharedOverrides(db, ids)])
-  const venues = new Map<string, GoalVenueRow>()
-  for (const chunk of idChunks([...new Set(shows.flatMap((show) => (show.venue_id ? [show.venue_id] : [])))])) {
-    for (const row of await readAll<GoalVenueRow>((from, to) => db.from('venues').select('id, name, city, image_url, region, country, time_zone', { count: 'exact' }).in('id', chunk).order('id').range(from, to), (row) => row.id)) venues.set(row.id, row)
-  }
+  const reading = readGoingShows(db, userId)
+  const [going, own] = await Promise.all([reading, readOwnOverrides(db, userId, reading, now)])
+  const shows: GoalShowRow[] = going.filter((show) => withAhead || Date.parse(show.date_time) < now.getTime()).map(({ lineup: _lineup, place: _place, ...show }) => {
+    void _lineup; void _place
+    return { ...show, festival: show.series?.type === 'festival', rsvps: [{ user_id: userId, name: null, status: 'going' }] }
+  })
+  const lineup = going.flatMap((show) => show.lineup)
+  const venues = new Map<string, GoalVenueRow>(going.flatMap((show) => (show.place ? [[show.place.id, show.place] as const] : [])))
+  const overrides = new Map([...own].map(([showId, selected]) => [showId, new Map([[userId, selected]])]))
   const past = attendedFacts({ userId, now, shows, lineup, overrides, venues })
   if (!withAhead) return { past, ahead: [] }
   const started = new Set(past.map((fact) => fact.id))
@@ -98,13 +88,13 @@ export async function readGoals(db: SupabaseClient, userId: string, now: Date, r
  * member's own, read on their session. Without a goal it says instead where each template would start.
  */
 export async function readGoalPage(db: SupabaseClient, userId: string, now: Date): Promise<GoalPage> {
-  const rows = await readGoalRows(db, userId)
   const today = showDay(now)
-  const wanted = [...new Set(rows.flatMap((goal) => (goal.artist_id ? [goal.artist_id] : [])))]
-  const running = [...new Set(rows.flatMap((goal) => (goal.artist_id && periodState(goal, today) !== 'ended' ? [goal.artist_id] : [])))]
-  const [{ past, ahead }, bucketList, chances] = await Promise.all([
-    readGoingFacts(db, userId, now, true), readBucketWindows(db, userId), readChances(db, userId, running, now),
+  const goals = readGoalRows(db, userId)
+  const [rows, { past, ahead }, bucketList, chances] = await Promise.all([
+    goals, readGoingFacts(db, userId, now, true), readBucketWindows(db, userId),
+    goals.then((own) => readChances(db, userId, [...new Set(own.flatMap((goal) => (goal.artist_id && periodState(goal, today) !== 'ended' ? [goal.artist_id] : [])))], now)),
   ])
+  const wanted = [...new Set(rows.flatMap((goal) => (goal.artist_id ? [goal.artist_id] : [])))]
   const page = buildGoalPage({ goals: rows, context: { facts: past, bucketList }, ahead, chances, now })
   const ids = [...new Set([...wanted, ...Object.values(page.artists).flatMap((artist) => (artist.id ? [artist.id] : []))])]
   const artists = new Map((await readChunks(ids, (chunk) => readAll<{ id: string; artist_name: string; image_url: string | null }>((from, to) => db.from('artists')
@@ -120,16 +110,13 @@ export async function readGoalPage(db: SupabaseClient, userId: string, now: Date
 
 /** The next show of each artist that the member has not said Going to. */
 async function readChances(db: SupabaseClient, userId: string, artistIds: readonly string[], now: Date): Promise<Map<string, GoalChance[]>> {
-  type Row = { id: string; artist_id: string; shows: { id: string; slug: string | null; date_time: string; venue: string; venue_zone: { time_zone: string | null } | null } }
+  type Row = { id: string; artist_id: string; shows: { id: string; slug: string | null; date_time: string; venue: string; venue_zone: { time_zone: string | null } | null; mine: Array<{ status: string }> | null } }
   const rows = (await readChunks([...artistIds], (ids) => readAll<Row>((from, to) => db.from('show_lineup')
-    .select('id, artist_id, shows!inner(id, slug, date_time, venue, venue_zone:venues(time_zone))', { count: 'exact' })
-    .in('artist_id', ids).gte('shows.date_time', now.toISOString()).order('id').range(from, to).overrideTypes<Row[], { merge: false }>(), (row) => row.id))).flat()
-  if (rows.length === 0) return new Map()
-  const answers = new Map((await readChunks([...new Set(rows.map((row) => row.shows.id))], (ids) => readAll<{ id: string; show_id: string; status: string }>((from, to) => db.from('rsvps')
-    .select('id, show_id, status', { count: 'exact' }).eq('user_id', userId).in('show_id', ids).order('id').range(from, to), (row) => row.id))).flat().map((row) => [row.show_id, row.status]))
+    .select('id, artist_id, shows!inner(id, slug, date_time, venue, venue_zone:venues(time_zone), mine:rsvps(status))', { count: 'exact' })
+    .in('artist_id', ids).eq('shows.mine.user_id', userId).gte('shows.date_time', now.toISOString()).order('id').range(from, to).overrideTypes<Row[], { merge: false }>(), (row) => row.id))).flat()
   const chances = new Map<string, GoalChance[]>()
   for (const { artist_id, shows: show } of rows.sort((a, b) => Date.parse(a.shows.date_time) - Date.parse(b.shows.date_time))) {
-    const answer = answers.get(show.id)
+    const answer = show.mine?.[0]?.status
     if (answer === 'going' || answer === 'not_going') continue
     chances.set(artist_id, [...(chances.get(artist_id) ?? []), { id: show.id, slug: show.slug, date_time: show.date_time, venue: show.venue, time_zone: show.venue_zone?.time_zone ?? null, maybe: answer === 'maybe' }])
   }

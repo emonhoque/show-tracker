@@ -6,24 +6,22 @@ import { registerHooks } from 'node:module'
 import test from 'node:test'
 import { createClient } from '@supabase/supabase-js'
 import { NextRequest } from 'next/server.js'
+import { selectRows } from '../helpers/app/postgrest-embeds.mjs'
 import '../helpers/app/load-app-typescript.mjs'
 
 const ME = '0e000000-0000-4000-8000-000000000001'
 const ACT = '0e000000-0000-4000-8000-000000000a01', NEW = '0e000000-0000-4000-8000-000000000a02'
 const NIGHT = '0e000000-0000-4000-8000-000000000b01', CLOSED = '0e000000-0000-4000-8000-000000000c01'
 
-/** PostgREST as these reads use it: `eq` and `in` filters, one object or a list with its count, and the two functions. */
+const act = { artist_name: 'Fixture Band', image_url: null }
+/** PostgREST as these reads use it: its filters and joins (postgrest-embeds.mjs), one object or a list with its count, and the two functions. */
 function stand(tables) {
   const asked = []
   const client = createClient('http://localhost:54321', 'fixture-key', { auth: { persistSession: false }, global: { fetch: async (input, init) => {
     const url = new URL(String(input)), table = url.pathname.replace('/rest/v1/', ''), method = init?.method ?? 'GET'
     asked.push({ table, method, params: url.searchParams, body: init?.body ? JSON.parse(init.body) : null })
     if (table === 'rpc/relist_bucket_artist') return Response.json(tables.relist?.() ?? false)
-    let rows = tables[table] ?? []
-    for (const [column, filter] of url.searchParams) {
-      if (filter.startsWith('eq.')) rows = rows.filter((row) => !(column in row) || String(row[column]) === filter.slice(3))
-      if (filter.startsWith('in.(')) rows = rows.filter((row) => filter.slice(4, -1).split(',').includes(String(row[column])))
-    }
+    const rows = table.startsWith('rpc/') ? [] : selectRows({ artists: [{ id: ACT, ...act }, { id: NEW, artist_name: 'New Band', image_url: null }], ...tables }, table, url.searchParams)
     if (method === 'POST' && !table.startsWith('rpc/')) return new Response(null, { status: 201 })
     if (method === 'DELETE') return new Response(null, { status: 204 })
     if (new Headers(init?.headers).get('accept')?.includes('vnd.pgrst.object')) return rows[0] ? Response.json(rows[0]) : Response.json({ code: 'PGRST116', details: 'The result contains 0 rows' }, { status: 406 })
@@ -41,7 +39,6 @@ const { GET, POST } = await import('../../app/api/bucket-list/route.ts')
 const { DELETE } = await import('../../app/api/bucket-list/history/[id]/route.ts')
 const { readGoals } = await import('../../lib/goals.server.ts')
 
-const act = { artist_name: 'Fixture Band', image_url: null }
 const entry = (created_at) => ({ user_id: ME, artist_id: ACT, created_at, alerts: true, artists: act })
 const closed = { id: CLOSED, user_id: ME, artist_id: ACT, listed_at: '2026-01-01T00:00:00Z', ended_at: '2026-06-01T00:00:00Z', artists: act }
 const attended = {
@@ -82,9 +79,12 @@ test('the list then holds the artist to see and the earlier night with its show,
   assert.deepEqual([entries.length, entries[0].completed_at, entries[0].alerts, entries[0].times_before], [1, null, true, 1])
   assert.deepEqual(earlier, [{ id: CLOSED, artist_id: ACT, listed_at: '2026-01-01T00:00:00Z', artist_name: 'Fixture Band', image_url: null,
     show: { id: NIGHT, title: 'Fixture Night', date_time: '2026-03-10T20:00:00Z', venue: 'Fixture Hall', city: 'Boston', venue_time_zone: null, slug: 'fixture-night', poster_url: '/p.webp' } }])
-  for (const table of ['artist_bucket_list', 'artist_bucket_history', 'member_goals', 'rsvps']) {
+  for (const table of ['artist_bucket_list', 'artist_bucket_history', 'member_goals', 'show_attendance_selections']) {
     for (const item of asked.filter((one) => one.table === table)) assert.equal(item.params.get('user_id'), `eq.${ME}`, `${table}: the member's own rows`)
   }
+  const lineups = asked.filter((one) => one.table === 'show_lineup')
+  assert.equal(lineups.length, 2)
+  for (const item of lineups) assert.deepEqual([item.params.get('listed.entry.user_id'), item.params.get('show.mine.user_id')], [`eq.${ME}`, `eq.${ME}`], 'found through the member\'s own list, with their own answers')
 })
 
 test('a bucket list goal keeps what it counted when the artist is listed again, and counts the artist once when they are seen again', async () => {

@@ -29,21 +29,22 @@ export async function GET(request: NextRequest) {
     const now = new Date()
     // Completes any historical reconciliation still pending for this member (a failed or interrupted sign-in step). It never
     // throws and costs one read when nothing is pending.
-    await reconcileHistoricalAchievements(user.id, now)
-    const { inputs } = await evaluateAllForOwnAchievements(user.id, now, acknowledge ? 'badges' : 'recap')
+    // The evaluation reads meanwhile and writes nothing before it is over; what it changed makes the evaluation read again.
+    const reconciled = reconcileHistoricalAchievements(user.id, now).then(({ status }) => status !== 'nothing' && status !== 'unavailable')
+    const { inputs } = await evaluateAllForOwnAchievements(user.id, now, acknowledge ? 'badges' : 'recap', reconciled)
+    // The rest needs the evaluation to be over, and nothing of each other. A claim that fails is logged and delivers nothing.
     // The progress details describe the same moment the evaluation read, so its records are reused, not read again.
-    const { awards, secretsHidden, details } = await getOwnAchievements(supabase, user.id, acknowledge ? now : undefined, inputs)
-    if (!details) {
+    // Show Tracker Expert is listed only while Explore is on and a published guide makes it possible to earn (an earned one is always listed).
+    const [{ awards, secretsHidden, details }, claim, noGuidePublished] = await Promise.all([
+      getOwnAchievements(supabase, user.id, acknowledge ? now : undefined, inputs),
+      acknowledge ? claimNotifications(supabase, { includeArtwork: false, userId: user.id }) : null,
+      acknowledge && exploreAvailable(false) ? readExploreEnabled(supabase).then((on) => !on) : true,
+    ])
+    if (!details || !claim) {
       return NextResponse.json({ awards: awards.map((award) => ({ ...award, evidence: null })) },
         { headers: { 'Cache-Control': 'private, no-store' } })
     }
-    const [claim, evidence] = await Promise.all([
-      claimNotifications(supabase, { includeArtwork: false, userId: user.id }),
-      resolveEvidence(supabase, awards, details.current),
-    ])
-
-    // Show Tracker Expert is listed only while Explore is on and a published guide makes it possible to earn (an earned one is always listed).
-    const noGuidePublished = !exploreAvailable(false) || !(await readExploreEnabled(supabase))
+    const evidence = await resolveEvidence(supabase, awards, details.current)
     const response = NextResponse.json({
       totals: collectionTotals(awards, noGuidePublished),
       recent: recentAwards(awards, 1),

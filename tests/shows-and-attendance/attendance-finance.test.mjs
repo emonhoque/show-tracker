@@ -26,6 +26,7 @@ const cid = (n) => `40000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 let store
 let calls
 let failedTable = null
+let failedJoin = null
 let failedMethod = null
 let responseCap = 1000
 const inArguments = new Map()
@@ -33,6 +34,7 @@ const resetStore = () => {
   store = { rsvps: [], shows: [], show_ticket_status: [], show_costs: [], profiles: [], user_badges: [], secret_badge_definitions: [], merch_items: [], show_lineup: [], venues: [], artists: [], releases: [], member_attendance_state: [], show_attendance_selections: [], show_attendance_entries: [], legacy_identities: [], festival_costs: [], show_series: [], member_goals: [] }
   calls = []
   failedTable = null
+  failedJoin = null
   failedMethod = null
   responseCap = 1000
   inArguments.clear()
@@ -147,7 +149,9 @@ const handler = async (url, init) => {
     }
     return Response.json(true)
   }
-  if (table === failedTable && (!failedMethod || failedMethod === (init?.method ?? 'GET'))) return Response.json({ code: 'XX000', message: 'synthetic read failure' }, { status: 500 })
+  // A table that cannot be read also fails the read it is joined to, where a test says so.
+  const joinFails = failedJoin !== null && [...embedPaths(url.searchParams.get('select'))].some((path) => path.split('.').at(-1) === failedJoin)
+  if ((table === failedTable || joinFails) && (!failedMethod || failedMethod === (init?.method ?? 'GET'))) return Response.json({ code: 'XX000', message: 'synthetic read failure' }, { status: 500 })
   if (!(table in store)) throw new Error(`fake PostgREST: unknown table ${table}`)
   const method = init?.method ?? 'GET'
   const headers = new Headers(init?.headers)
@@ -518,7 +522,9 @@ function seedAttendance() {
   const lastYear = addShow(7, '2026-01-01T02:00:00Z'); rsvp(lastYear, A, 'going') // Dec 31, 9 PM EST: 2025
   return { going1, going2, maybe, notGoing, none, upcoming, lastYear }
 }
-const home = async () => (await fetchAttendance(client, A, new Date(NOW)))
+// A client is one request's: what it has read is kept for that request alone (lib/statistics-read.ts).
+const requestClient = () => createClient('http://localhost:54321', 'fixture-key', { global: { fetch: (url, init) => handler(new URL(url), init) } })
+const home = async () => (await fetchAttendance(requestClient(), A, new Date(NOW)))
 const recap = async (year) => {
   const data = await json(await getRecap(req(`/api/recap?year=${year}`)))
   // Drain the route's fire-and-forget evaluation before the next fixture replaces its database.
@@ -1308,8 +1314,8 @@ test('paged reads exceed response caps for years of attendance and 200-artist li
 })
 
 test('read failures produce unavailable statistics and never award badges from incomplete history', async () => {
-  discoveryFixture(); failedTable = 'show_lineup'
-  // A client is one request's: its shared reads (sharedLineups) are kept for that client only, so this request starts with a new one.
+  discoveryFixture(); failedTable = failedJoin = 'show_lineup'
+  // A client is one request's: its shared reads are kept for that client only, so this request starts with a new one.
   const request = createClient('http://localhost:54321', 'fixture-key', { global: { fetch: (url, init) => handler(new URL(url), init) } })
   globalThis.routeTestSession = { supabase: request, user: { id: A } }
   await assert.rejects(fetchAttendance(request, A, new Date(NOW)), /complete statistics/)

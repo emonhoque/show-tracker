@@ -15,7 +15,7 @@ import { myTicketFrom, TICKET_EMBEDS, type TicketPrivateRow, type TicketStatusRo
 import type { Release, SeriesRef, ShowArtist } from '@/lib/types'
 import { withReleaseCredits } from '@/lib/release-credits'
 import { attendanceCounts } from '@/lib/performances'
-import { readAll, readAttendanceMembers, readShowRsvps, sharedLineups, lineupsByShow, sharedOverrides, readProjectedBadges } from '@/lib/statistics-read'
+import { readAll, readAttendanceMembers, readGoingShows, readOwnOverrides, readShowRsvps, readProjectedBadges, type GoingShow } from '@/lib/statistics-read'
 import { validTicketUrl } from './format'
 import { RECENT_BADGE_LIMIT, currentDay, remainingDays, selectPlans, toPlans } from './selection'
 import type {
@@ -218,37 +218,20 @@ export async function fetchGoing(db: Db, userId: string, showIds: readonly strin
 /** The shows whose people Home names: the lead, and the next two, which are written out when there are no more. */
 export const peopleShows = (plans: readonly Plan[], now: Date, count = 3) => plans.slice(0, count).flatMap((plan) => remainingDays(plan, now).map((day) => day.id))
 
-interface AttendedRow {
-  id: string
-  date_time: string
-  /** The show's group, when it has one: a Festival group makes it a festival day. */
-  series?: { type: string | null } | Array<{ type: string | null }> | null
-}
-
-const isFestivalDay = (row: AttendedRow) => (Array.isArray(row.series) ? row.series[0] : row.series)?.type === 'festival'
-
 /** Past shows the member RSVP'd Going to, and the distinct artists across them, for this year and all time. */
 export async function fetchAttendance(db: Db, userId: string, now: Date): Promise<AttendanceStats> {
-  const rows = await readAll<AttendedRow>((from, to) => db.from('shows')
-    .select('id, date_time, series:show_series(type), rsvps!inner(status)', { count: 'exact' })
-    .eq('rsvps.user_id', userId)
-    .eq('rsvps.status', 'going')
-    .lt('date_time', now.toISOString())
-    .order('date_time', { ascending: false })
-    .order('id', { ascending: true })
-    .range(from, to), (row) => row.id)
-  const ids = rows.map((row) => row.id)
-  const [entries, overrides] = await Promise.all([sharedLineups(db, ids), sharedOverrides(db, ids)])
-  const lineup = lineupsByShow(entries)
+  const going = readGoingShows(db, userId)
+  const [shows, selected] = await Promise.all([going, readOwnOverrides(db, userId, going, now)])
+  const rows = shows.filter((show) => Date.parse(show.date_time) < now.getTime())
 
   const year = showYear(now)
   // The one counting engine (lib/performances.ts): shows are shows, artists are distinct identities, sets are performances.
-  const tally = (shows: AttendedRow[]) => {
+  const tally = (shows: GoingShow[]) => {
     const counts = attendanceCounts(shows.map((show) => ({
       id: show.id,
-      festival: isFestivalDay(show),
-      lineup: lineup.get(show.id) ?? [],
-      selected: overrides.get(show.id)?.get(userId),
+      festival: show.series?.type === 'festival',
+      lineup: show.lineup,
+      selected: selected.get(show.id),
     })))
     return {
       pastShows: counts.showsAttended, uniqueArtists: counts.uniqueArtists, sets: counts.sets, b2bSets: counts.b2bSets,

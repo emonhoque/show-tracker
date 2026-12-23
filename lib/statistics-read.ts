@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { ArtistEntry, Overrides, Selections } from '@/lib/artist-attendance'
+import { artistKey, type ArtistEntry, type Overrides, type Selections } from '@/lib/artist-attendance'
 import type { AwardRow } from '@/lib/achievements/present'
 
 /** The most rows one request asks for. The hosted API serves at most 1000 rows; a server with a lower limit is noticed and followed. */
@@ -17,6 +17,15 @@ const CHUNK_CONCURRENCY = 4
  */
 export function readChunks<T, R>(ids: readonly T[], read: (chunk: T[]) => Promise<R>): Promise<R[]> {
   return together(idChunks(ids), read)
+}
+
+/**
+ * The same for a database function: its ids travel in the request body, where the address's length does not limit them, so a long
+ * history is one or two calls. Not for attendance_review_shows, which answers at most CHUNK shows.
+ */
+const FUNCTION_CHUNK = 1000
+function callChunks<T, R>(ids: readonly T[], read: (chunk: T[]) => Promise<R>): Promise<R[]> {
+  return together(Array.from({ length: Math.ceil(ids.length / FUNCTION_CHUNK) }, (_, i) => ids.slice(i * FUNCTION_CHUNK, (i + 1) * FUNCTION_CHUNK)), read)
 }
 
 /** Runs independent reads, at most CHUNK_CONCURRENCY at once, and returns their results in order. The first failure fails them all. */
@@ -90,7 +99,7 @@ export interface StatisticsLineupRow extends ArtistEntry { id: string; show_id: 
 
 export async function readLineups(db: SupabaseClient, showIds: readonly string[]): Promise<StatisticsLineupRow[]> {
   const chunks = await readChunks([...new Set(showIds)], (ids) => readAll<StatisticsLineupRow>((from, to) => db.from('show_lineup')
-    .select('id, show_id, slot, billed_name, billing, artist_id, added_revision, set_tag, b2b_group', { count: 'exact' }).in('show_id', ids)
+    .select(LINEUP_COLUMNS, { count: 'exact' }).in('show_id', ids)
     .order('show_id').order('slot').range(from, to), (row) => `${row.show_id}:${row.slot}`))
   return chunks.flat()
 }
@@ -111,7 +120,7 @@ export function lineupsByShow(rows: readonly StatisticsLineupRow[]): Map<string,
  */
 export async function readOverrides(db: SupabaseClient, showIds: readonly string[]): Promise<Overrides> {
   const result = new Map<string, Map<string, ReadonlySet<string>>>()
-  const chunks = await readChunks([...new Set(showIds)], (ids) => readAll<{ show_id: string; user_id: string; entry_ids: string[] }>((from, to) => db
+  const chunks = await callChunks([...new Set(showIds)], (ids) => readAll<{ show_id: string; user_id: string; entry_ids: string[] }>((from, to) => db
     .rpc('attendance_overrides', { p_show_ids: ids }, { count: 'exact' })
     .order('show_id').order('user_id').range(from, to), (row) => `${row.show_id}:${row.user_id}`))
   for (const rows of chunks) {
@@ -138,20 +147,56 @@ function shared<T>(db: SupabaseClient, key: string, read: () => Promise<T>): Pro
   started.catch(() => { if (reads!.get(key) === started) reads!.delete(key) })
   return started
 }
-const showSetKey = (showIds: readonly string[]) => [...new Set(showIds)].sort().join(',')
+/** The columns of a lineup entry, for a read that joins the lineup to its show. */
+export const LINEUP_COLUMNS = 'id, show_id, slot, billed_name, billing, artist_id, added_revision, set_tag, b2b_group'
+export const bySlot = (a: { slot: number }, b: { slot: number }) => a.slot - b.slot
 
-/** readLineups, read once per request for the same shows (Home reads the attended shows' lineups for both its totals and its goals). */
-export function sharedLineups(db: SupabaseClient, showIds: readonly string[]): Promise<StatisticsLineupRow[]> {
-  return shared(db, `lineups:${showSetKey(showIds)}`, () => readLineups(db, showIds))
-}
-
-/** readOverrides, read once per request for the same shows. */
-export function sharedOverrides(db: SupabaseClient, showIds: readonly string[]): Promise<Overrides> {
-  return shared(db, `overrides:${showSetKey(showIds)}`, () => readOverrides(db, showIds))
+export interface GoingShow {
+  id: string; slug: string | null; title: string; date_time: string; venue: string | null; city: string | null
+  venue_id: string | null; poster_url: string | null; series_id: string | null
+  series: { type: string | null } | null
+  lineup: StatisticsLineupRow[]
+  /** The show's venue record, when it has one. */
+  place: { id: string; name: string; city: string; image_url: string | null; region: string | null; country: string | null; time_zone: string | null } | null
 }
 
 /**
- * One member's stored selections, for server code that works for a member without their session (the badge evaluator).
+ * Every show the member answered Going to, past and ahead, in time order, each with its lineup, venue and group: the one read that
+ * Home's figures, the goals, the Passport and the Profile count from. The database finds the shows and joins them, so a long history
+ * asks no more than a short one, and it is read once per request however many of those want it. On the member's own session.
+ */
+export function readGoingShows(db: SupabaseClient, userId: string): Promise<GoingShow[]> {
+  return shared(db, `going:${userId}`, async () => {
+    const shows = await readAll<GoingShow>((from, to) => db.from('shows')
+      .select(`id, slug, title, date_time, venue, city, venue_id, poster_url, series_id, series:show_series(type), mine:rsvps!inner(status), lineup:show_lineup(${LINEUP_COLUMNS}), place:venues(id, name, city, image_url, region, country, time_zone)`, { count: 'exact' })
+      .eq('mine.user_id', userId).eq('mine.status', 'going')
+      .order('date_time').order('id').range(from, to).overrideTypes<GoingShow[], { merge: false }>(), (row) => row.id)
+    return shows.map((show) => ({ ...show, lineup: [...(show.lineup ?? [])].sort(bySlot) }))
+  })
+}
+
+/** The member's own stored selections, read once per request on their session (row-level security shows them no one else's). */
+export const ownSelections = (db: SupabaseClient, userId: string) => shared(db, `selections:${userId}`, () => readSelections(db, userId))
+
+/**
+ * What the member's own selections change on their past Going shows, exactly as public.attendance_overrides answers it (MIG-035): only
+ * entries still on the lineup count, and a selection that covers every one of them is the default and is left out.
+ */
+export async function readOwnOverrides(db: SupabaseClient, userId: string, shows: Promise<ReadonlyArray<{ id: string; date_time: string; lineup: readonly StatisticsLineupRow[] }>>, now: Date): Promise<Map<string, ReadonlySet<string>>> {
+  const [selections, own] = await Promise.all([ownSelections(db, userId), shows])
+  const result = new Map<string, ReadonlySet<string>>()
+  for (const show of own) {
+    const selected = selections.get(show.id)
+    if (!selected || Date.parse(show.date_time) >= now.getTime()) continue
+    const billed = show.lineup.filter((entry) => artistKey(entry) !== null)
+    const picked = billed.filter((entry) => selected.has(entry.id))
+    if (picked.length < billed.length) result.set(show.id, new Set(picked.map((entry) => entry.id)))
+  }
+  return result
+}
+
+/**
+ * One member's stored selections: on their own session, or for server code that works for a member without it (the badge evaluator).
  * The caller passes a client that may read the selection tables for that member and the member's authenticated id.
  */
 export async function readSelections(db: SupabaseClient, userId: string): Promise<Selections> {
@@ -173,7 +218,7 @@ export async function readSelections(db: SupabaseClient, userId: string): Promis
  */
 export async function readClaimedDuplicates(db: SupabaseClient, showIds: readonly string[]): Promise<ReadonlySet<string>> {
   const result = new Set<string>()
-  const chunks = await readChunks([...new Set(showIds)], (ids) => readAll<{ rsvp_id: string }>((from, to) => db
+  const chunks = await callChunks([...new Set(showIds)], (ids) => readAll<{ rsvp_id: string }>((from, to) => db
     .rpc('claimed_duplicate_rsvps', { p_show_ids: ids }, { count: 'exact' })
     .order('rsvp_id').range(from, to), (row) => row.rsvp_id))
   for (const rows of chunks) for (const row of rows) result.add(row.rsvp_id)
