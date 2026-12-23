@@ -1,19 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { memberGet } from '@/lib/supabase/member-get'
 import { showToCalendarEvent, serializeCalendar, validateShowForCalendar, getDefaultDuration } from '@/lib/calendar'
 import { ianaTimezoneParam, uuidParam } from '@/lib/api-schemas'
 import type { VenuePlace } from '@/lib/place-label'
 
-export async function GET(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export const GET = memberGet(async ({ supabase }, request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }) => {
   try {
-    const { supabase, user } = await getAuthenticatedUser()
-    if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
-
     const parsedId = uuidParam.safeParse((await params).id)
     if (!parsedId.success) return NextResponse.json({ error: 'Invalid show ID' }, { status: 400 })
     const id = parsedId.data
@@ -94,7 +87,7 @@ export async function GET(
       { status: 500 }
     )
   }
-}
+})
 
 // Handle OPTIONS for CORS if needed
 export async function OPTIONS() {

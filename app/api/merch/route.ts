@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { memberGet } from '@/lib/supabase/member-get'
 import {
   validateMerchName,
   validateArtistName,
@@ -16,13 +17,8 @@ import { parsePagination, uuidParam } from '@/lib/api-schemas'
 import { readJsonObject, optionalUuid, containsPattern } from '@/lib/request-input'
 
 // GET /api/merch — List the signed-in member's own merch items
-export async function GET(request: NextRequest) {
+export const GET = memberGet(async ({ supabase, user }, request: NextRequest) => {
   try {
-    const { supabase, user } = await getAuthenticatedUser()
-    if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
-
     const { searchParams } = new URL(request.url)
     const category = searchParams.get('category')
     const artist = searchParams.get('artist')
@@ -132,7 +128,7 @@ export async function GET(request: NextRequest) {
     console.error('API error:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
-}
+})
 
 // POST /api/merch — Create a new merch item owned by the signed-in member
 export async function POST(request: NextRequest) {

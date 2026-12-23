@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { uuidParam } from '@/lib/api-schemas'
 import { readAttendanceSheet, saveSelection, selectionSaveSchema } from '@/lib/attendance-selection'
 import { logStatisticsError } from '@/lib/statistics-read'
-import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { memberGet } from '@/lib/supabase/member-get'
 import { getActiveMember } from '@/lib/active-member.server'
 
 /*
@@ -16,10 +16,8 @@ import { getActiveMember } from '@/lib/active-member.server'
 
 const noStore = { headers: { 'Cache-Control': 'private, no-store' } }
 
-export async function GET(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+export const GET = memberGet(async ({ supabase, user }, _request: NextRequest, { params }: { params: Promise<{ id: string }> }) => {
   try {
-    const { supabase, user } = await getAuthenticatedUser()
-    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     const showId = uuidParam.safeParse((await params).id)
     if (!showId.success) return NextResponse.json({ error: 'Invalid show ID' }, { status: 400 })
 
@@ -30,7 +28,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
     logStatisticsError('attendance read', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
-}
+})
 
 export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {

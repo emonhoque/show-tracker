@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { memberGet } from '@/lib/supabase/member-get'
 import { SERIES_COLUMNS } from '@/lib/series'
 import { seriesCreateSchema } from '@/lib/series-schemas'
 import type { SeriesRef } from '@/lib/types'
@@ -9,11 +10,8 @@ const PRIVATE = { 'Cache-Control': 'private, no-store' }
 type SeriesRow = SeriesRef & { shows: { date_time: string }[] | null }
 
 /** Every series, with how many dates it has and its first/last date, for the Part of field. Empty series are included. */
-export async function GET() {
+export const GET = memberGet(async ({ supabase }) => {
   try {
-    const { supabase, user } = await getAuthenticatedUser()
-    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-
     const { data, error } = await supabase
       .from('show_series')
       .select(`${SERIES_COLUMNS}, shows(date_time)`)
@@ -33,7 +31,7 @@ export async function GET() {
     console.error('API error:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
-}
+})
 
 /**
  * Creates an empty series. Placing a show in it is the show's own save (Add/Edit Show send `series_id`) or the

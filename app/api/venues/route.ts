@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { memberGet } from '@/lib/supabase/member-get'
 import { searchQueryParam } from '@/lib/api-schemas'
 import { VENUE_COLUMNS, entityWriteError, isMissingTableError } from '@/lib/entities'
 import { venueFieldsSchema } from '@/lib/entity-schemas'
@@ -10,10 +11,8 @@ import { venueFieldsSchema } from '@/lib/entity-schemas'
 
 const likePattern = (query: string) => `%${query.replace(/[\\%_]/g, (c) => '\\' + c)}%`
 
-export async function GET(request: NextRequest) {
+export const GET = memberGet(async ({ supabase }, request: NextRequest) => {
   try {
-    const { supabase, user } = await getAuthenticatedUser()
-    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     const parsed = searchQueryParam.safeParse(new URL(request.url).searchParams.get('q'))
     if (!parsed.success) return NextResponse.json({ error: 'Query parameter is required' }, { status: 400 })
 
@@ -64,7 +63,7 @@ export async function GET(request: NextRequest) {
     console.error('Error in GET /api/venues:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
-}
+})
 
 export async function POST(request: NextRequest) {
   try {

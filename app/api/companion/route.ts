@@ -1,4 +1,5 @@
-import { companionSession, reply } from '@/lib/companion/api.server'
+import { reply } from '@/lib/companion/api.server'
+import { memberGet } from '@/lib/supabase/member-get'
 import { readCompanionNav } from '@/lib/companion/read.server'
 
 /*
@@ -8,13 +9,11 @@ import { readCompanionNav } from '@/lib/companion/read.server'
  *
  * GET  { events: CompanionNavEvent[] }
  */
-export async function GET() {
+export const GET = memberGet(async ({ supabase, user }) => {
   try {
-    const session = await companionSession()
-    if (!session) return reply({ error: 'Unauthorized' }, 401)
-    return reply({ events: await readCompanionNav(session.supabase, session.userId) })
+    return reply({ events: await readCompanionNav(supabase, user.id) })
   } catch (error) {
     console.error('API error:', error instanceof Error ? error.message : 'unknown')
     return reply({ error: 'Internal server error' }, 500)
   }
-}
+})

@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { uuidParam } from '@/lib/api-schemas'
 import { COST_CATEGORIES, MAX_AMOUNT_MINOR } from '@/lib/costs'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { memberGet } from '@/lib/supabase/member-get'
 
 // Festival-wide expenses (FT-0097, DEC-573, MIG-089): the signed-in member's own expenses for a whole festival (a pass, lodging,
 // travel), next to the expenses of its single days. Owner-only by the database (RLS), exactly like show expenses: `user_id` is
@@ -11,11 +12,8 @@ import { getAuthenticatedUser } from '@/lib/supabase/server'
 type Ctx = { params: Promise<{ id: string }> }
 const PRIVATE = { 'Cache-Control': 'private, no-store' }
 
-export async function GET(_request: NextRequest, { params }: Ctx) {
+export const GET = memberGet(async ({ supabase, user }, _request: NextRequest, { params }: Ctx) => {
   try {
-    const { supabase, user } = await getAuthenticatedUser()
-    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-
     const id = uuidParam.safeParse((await params).id)
     if (!id.success) return NextResponse.json({ error: 'Invalid group ID' }, { status: 400 })
 
@@ -35,7 +33,7 @@ export async function GET(_request: NextRequest, { params }: Ctx) {
     console.error('API error:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
-}
+})
 
 const category = z.enum(COST_CATEGORIES.map((c) => c.value) as [string, ...string[]])
 const amount = z.number().int().min(1).max(MAX_AMOUNT_MINOR)

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { goalBody } from '@/lib/goal-schema'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { memberGet } from '@/lib/supabase/member-get'
 import { GOAL_MAX } from '@/lib/goals'
 import { readGoalPage } from '@/lib/goals.server'
 import { ensureSpotifyArtist } from '@/lib/spotify-identity.server'
@@ -9,17 +10,15 @@ import { ensureSpotifyArtist } from '@/lib/spotify-identity.server'
 // security (own rows only, no administrator exception) is the gate; there is no elevated client here. Progress is computed per read.
 // An artist picked from Spotify is found or added last, once the goal itself is known to be valid (lib/spotify-identity.server.ts).
 
-export async function GET() {
+export const GET = memberGet(async ({ supabase, user }) => {
   try {
-    const { supabase, user } = await getAuthenticatedUser()
-    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     const page = await readGoalPage(supabase, user.id, new Date())
     return NextResponse.json({ ...page, max: GOAL_MAX }, { headers: { 'Cache-Control': 'private, no-store' } })
   } catch (error) {
     console.error('Error in GET /api/goals:', error)
     return NextResponse.json({ error: 'Could not load your goals' }, { status: 500 })
   }
-}
+})
 
 export async function POST(request: NextRequest) {
   try {

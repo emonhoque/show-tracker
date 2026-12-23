@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { uuidParam } from '@/lib/api-schemas'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { memberGet } from '@/lib/supabase/member-get'
 import { BUCKET_LIST_MAX } from '@/lib/bucket-list'
 import { readBucketList } from '@/lib/bucket-list.server'
 import { periodState } from '@/lib/goals'
@@ -13,10 +14,8 @@ import { showDay } from '@/lib/show-calendar'
 
 const addSchema = z.object({ artist_id: uuidParam, alerts: z.boolean().optional() })
 
-export async function GET(request: NextRequest) {
+export const GET = memberGet(async ({ supabase, user }, request: NextRequest) => {
   try {
-    const { supabase, user } = await getAuthenticatedUser()
-    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     const artist = request.nextUrl.searchParams.get('artist')
     const only = artist ? uuidParam.safeParse(artist) : null
     if (only && !only.success) return NextResponse.json({ error: 'Invalid artist ID' }, { status: 400 })
@@ -26,7 +25,7 @@ export async function GET(request: NextRequest) {
     console.error('Error in GET /api/bucket-list:', error)
     return NextResponse.json({ error: 'Could not load your bucket list' }, { status: 500 })
   }
-}
+})
 
 /** The member's running goals about this list or one artist, for the list page. The list works without them, so a failed read only leaves them out. */
 async function relatedGoals(supabase: Awaited<ReturnType<typeof getAuthenticatedUser>>['supabase'], userId: string) {

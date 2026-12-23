@@ -2,7 +2,7 @@ import 'server-only'
 import { notFound, redirect } from 'next/navigation'
 import { uuidParam } from '@/lib/api-schemas'
 import { isEntitySlug } from '@/lib/entities'
-import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { readAsMember, type MemberSession } from '@/lib/supabase/server'
 
 // Readable detail-page addresses (MAINT-15 part A, MIG-043). The page parameter is a UUID or a slug; the UUID stays the
 // identity the page and its API use. Everything is read through the member's own session, so a slug is never a
@@ -53,17 +53,25 @@ export async function resolveNamedEntityPage(type: EntityRouteType, param: strin
   const slug = uuid.success ? null : param.toLowerCase()
   if (slug !== null && !isEntitySlug(slug)) notFound()
 
-  const { supabase, user } = await getAuthenticatedUser()
+  const found = await readAsMember(({ supabase }) => findEntity(supabase, type, uuid.success ? uuid.data : null, slug ?? ''))
   // Signed-out requests never reach here (proxy.ts sends them to sign in); without a session nothing is resolved.
-  if (!user) {
+  if (!found.user) {
     if (uuid.success) return { id: uuid.data, name: null }
     notFound()
   }
+  if (!found.value) notFound()
+  const { id, current, name } = found.value
+  if (current && current !== param) redirect(`${route.base}/${current}${suffix}${query(search)}`)
+  return { id, name }
+}
 
+/** The entity behind a UUID or a slug, its current slug and its name; null when there is none the member can read. */
+async function findEntity(supabase: MemberSession['supabase'], type: EntityRouteType, uuid: string | null, slug: string) {
+  const route = ROUTES[type]
   let id: string
   let direct: Record<string, unknown> | null = null
-  if (uuid.success) {
-    id = uuid.data
+  if (uuid) {
+    id = uuid
   } else {
     // The usual address is the entity's current slug: one read, through the member's session, gives the id, the slug
     // and the name. Only an earlier slug, or one this read cannot see, goes on to the resolver and the read by id.
@@ -75,7 +83,7 @@ export async function resolveNamedEntityPage(type: EntityRouteType, param: strin
     } else {
       const { data, error } = await supabase.rpc('resolve_entity_slug', { p_type: type, p_slug: slug })
       if (error) throw new Error('Could not resolve the address', { cause: error })
-      if (typeof data !== 'string') notFound()
+      if (typeof data !== 'string') return null
       id = data
     }
   }
@@ -84,9 +92,8 @@ export async function resolveNamedEntityPage(type: EntityRouteType, param: strin
     ? { data: direct, error: null }
     : await supabase.from(route.table).select(`slug, ${route.name}`).eq('id', id).maybeSingle()
   const row = data as Record<string, unknown> | null
-  if (!error && !row) notFound()
+  if (!error && !row) return null
   const current = !error && typeof row?.slug === 'string' && isEntitySlug(row.slug) ? row.slug : null
-  if (current && current !== param) redirect(`${route.base}/${current}${suffix}${query(search)}`)
   const name = !error && typeof row?.[route.name] === 'string' ? (row[route.name] as string).trim() || null : null
-  return { id, name }
+  return { id, current, name }
 }

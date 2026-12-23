@@ -24,7 +24,7 @@ globalThis.auditAdmin = {
   from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: admin ? { user_id: PERSON } : null }) }) }) }),
 }
 const stubs = {
-  '@/lib/supabase/server': 'export const getAuthenticatedUser = async () => globalThis.auditSession',
+  '@/lib/supabase/server': 'export const getAuthenticatedUser = async () => globalThis.auditSession; export const readAsMember = async (read) => { const { supabase, user } = globalThis.auditSession; return user ? { supabase, user, value: await read({ supabase, user }) } : { supabase, user: null } }',
   '@/lib/supabase/admin': 'export const createSupabaseAdminClient = () => globalThis.auditAdmin',
   'server-only': '',
 }

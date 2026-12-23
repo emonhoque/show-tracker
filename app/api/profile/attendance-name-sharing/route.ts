@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { memberGet } from '@/lib/supabase/member-get'
 
 // The member's own "share my name" preference for what is shown outside the application: show images and Discord reminders
 // (FT-0305, FT-0306). Stored in public.member_preferences, which is owner-only (RLS); the save function always writes the
@@ -10,9 +11,7 @@ import { getAuthenticatedUser } from '@/lib/supabase/server'
 const patchSchema = z.strictObject({ share_attendance_names: z.boolean() })
 const noStore = { 'Cache-Control': 'private, no-store' }
 
-export async function GET() {
-  const { supabase, user } = await getAuthenticatedUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+export const GET = memberGet(async ({ supabase, user }) => {
   const { data, error } = await supabase.from('member_preferences')
     .select('share_attendance_names').eq('user_id', user.id).maybeSingle()
   if (error) {
@@ -20,7 +19,7 @@ export async function GET() {
     return NextResponse.json({ error: 'Your preference could not be loaded.' }, { status: 503 })
   }
   return NextResponse.json({ share_attendance_names: data?.share_attendance_names !== false }, { headers: noStore })
-}
+})
 
 export async function PATCH(request: Request) {
   const { supabase, user } = await getAuthenticatedUser()

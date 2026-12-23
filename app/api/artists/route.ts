@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { memberGet } from '@/lib/supabase/member-get'
 import { getActiveMember } from '@/lib/active-member.server'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 import { getArtist, mapSpotifyArtistToArtist, isSpotifyConfigured } from '@/lib/spotify'
@@ -18,13 +18,8 @@ import {
 // no Spotify profile makes the server answer 409 `choice_required` and create nothing; the person chooses "different
 // artist" (recorded, reviewed by an administrator) or, for an administrator only, links the profile to that artist.
 
-export async function GET() {
+export const GET = memberGet(async ({ supabase }) => {
   try {
-    const { supabase, user } = await getAuthenticatedUser()
-    if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
-
     const { data: artists, error } = await supabase
       .from('artists')
       .select('*')
@@ -41,7 +36,7 @@ export async function GET() {
     console.error('Error in GET /api/artists:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
-}
+})
 
 export async function POST(request: NextRequest) {
   try {

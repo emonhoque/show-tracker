@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { memberGet } from '@/lib/supabase/member-get'
 import { normalizeUsername, usernameSaveError, type UsernameAvailability } from '@/lib/username'
 import { isProfileSetupComplete, usernameGateCookie } from '@/lib/username-gate'
 
@@ -11,9 +12,7 @@ import { isProfileSetupComplete, usernameGateCookie } from '@/lib/username-gate'
 
 const PRIVATE = { 'Cache-Control': 'private, no-store' }
 
-export async function GET(request: NextRequest) {
-  const { supabase, user } = await getAuthenticatedUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+export const GET = memberGet(async ({ supabase, user }, request: NextRequest) => {
   const check = normalizeUsername(new URL(request.url).searchParams.get('u'))
   if (!check.ok) return NextResponse.json({ status: check.reason satisfies UsernameAvailability, message: check.message }, { headers: PRIVATE })
 
@@ -22,7 +21,7 @@ export async function GET(request: NextRequest) {
   const status: UsernameAvailability = !data ? 'available' : data.user_id === user.id ? 'current' : 'taken'
   const message = status === 'available' ? 'Available.' : status === 'current' ? 'This username is yours.' : 'That username is taken. Choose another.'
   return NextResponse.json({ status, message, username: check.username }, { headers: PRIVATE })
-}
+})
 
 export async function POST(request: NextRequest) {
   const { supabase, user } = await getAuthenticatedUser()

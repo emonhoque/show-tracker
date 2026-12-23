@@ -16,8 +16,18 @@ function findTypeScript(base) {
   return null
 }
 
+// A read-only route starts its reads beside the session check (lib/supabase/member-get.ts, tested in tests/auth/member-get.test.mjs).
+// The suites replace the session itself, so here the wrapper asks whatever session the suite provides, and then runs the handler.
+const MEMBER_GET = 'data:text/javascript,' + encodeURIComponent(`
+  import { getAuthenticatedUser } from '@/lib/supabase/server'
+  export const memberGet = (handler) => async (request, context) => {
+    const { supabase, user } = await getAuthenticatedUser()
+    return user ? handler({ supabase, user }, request, context) : Response.json({ error: 'Unauthorized' }, { status: 401, headers: { 'Cache-Control': 'private, no-store' } })
+  }`)
+
 registerHooks({
   resolve(specifier, context, nextResolve) {
+    if (specifier === '@/lib/supabase/member-get') return { url: MEMBER_GET, shortCircuit: true }
     const fromApp = context.parentURL && sourceRoots.some(root => context.parentURL.startsWith(root))
     if (fromApp && specifier.startsWith('@/')) {
       const base = new URL(specifier.slice(2), repoRoot)

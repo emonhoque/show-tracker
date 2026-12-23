@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { uuidParam } from '@/lib/api-schemas'
-import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { memberGet } from '@/lib/supabase/member-get'
 import { GOAL_KINDS, PERIOD_KINDS, periodProblem } from '@/lib/goals'
 import { readGoalStart } from '@/lib/goals.server'
 
@@ -14,10 +14,8 @@ const query = z.object({
 }).refine((goal) => (goal.kind === 'artist') === Boolean(goal.artist_id))
   .refine((goal) => periodProblem({ period_kind: goal.period_kind, period_start: goal.period_start ?? null, period_end: goal.period_end ?? null }) === null)
 
-export async function GET(request: NextRequest) {
+export const GET = memberGet(async ({ supabase, user }, request: NextRequest) => {
   try {
-    const { supabase, user } = await getAuthenticatedUser()
-    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     const parsed = query.safeParse(Object.fromEntries(request.nextUrl.searchParams))
     if (!parsed.success) return NextResponse.json({ error: 'Invalid request' }, { status: 400 })
     const { kind, artist_id, period_kind, period_start, period_end } = parsed.data
@@ -27,4 +25,4 @@ export async function GET(request: NextRequest) {
     console.error('Error in GET /api/goals/start:', error)
     return NextResponse.json({ error: 'Could not count that' }, { status: 500 })
   }
-}
+})

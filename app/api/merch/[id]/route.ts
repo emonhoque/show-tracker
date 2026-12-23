@@ -1,6 +1,7 @@
 import { uuidParam } from '@/lib/api-schemas'
 import { NextRequest, NextResponse } from 'next/server'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { memberGet } from '@/lib/supabase/member-get'
 import {
   validateMerchName,
   validateArtistName,
@@ -16,16 +17,9 @@ import { parsePriceToMinor } from '@/lib/merch'
 import { readJsonObject, optionalUuid } from '@/lib/request-input'
 
 // GET /api/merch/[id] — Get a single merch item owned by the signed-in member
-export async function GET(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export const GET = memberGet(async ({ supabase }, request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }) => {
   try {
-    const { supabase, user } = await getAuthenticatedUser()
-    if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
-
     const parsedId = uuidParam.safeParse((await params).id)
     if (!parsedId.success) return NextResponse.json({ error: 'Invalid item ID' }, { status: 400 })
     const id = parsedId.data
@@ -80,7 +74,7 @@ export async function GET(
     console.error('API error:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
-}
+})
 
 // PUT /api/merch/[id] — Update a merch item owned by the signed-in member
 export async function PUT(

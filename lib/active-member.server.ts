@@ -1,5 +1,5 @@
 import 'server-only'
-import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { readAsMember, type getAuthenticatedUser } from '@/lib/supabase/server'
 
 /**
  * The session check for every handler that then works with the secret-key client (SEC-041 (c)).
@@ -11,13 +11,14 @@ import { getAuthenticatedUser } from '@/lib/supabase/server'
  * profile through their own session. Row-level security answers that read only for an active member, so an inactive
  * account gets no user, exactly as a signed-out visitor does (the handlers already answer 401).
  *
+ * The profile is read beside the Auth server's check of the same session and counts only once that check has passed (readAsMember),
+ * so the second question costs no second wait.
+ *
  * The read fails closed: an error is treated as "not a member". Handlers that use only the person's own session
  * keep `getAuthenticatedUser`; the database already enforces membership for them.
  */
 export async function getActiveMember(): ReturnType<typeof getAuthenticatedUser> {
-  const session = await getAuthenticatedUser()
-  if (!session.user) return session
-  const { data, error } = await session.supabase.from('profiles').select('id').eq('id', session.user.id).maybeSingle()
-  if (error || !data) return { supabase: session.supabase, user: null }
-  return session
+  const found = await readAsMember(({ supabase, user }) => Promise.resolve(supabase.from('profiles').select('id').eq('id', user.id).maybeSingle()))
+  if (!found.user || found.value.error || !found.value.data) return { supabase: found.supabase, user: null }
+  return { supabase: found.supabase, user: found.user }
 }

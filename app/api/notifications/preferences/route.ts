@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { memberGet } from '@/lib/supabase/member-get'
 import { demoRestriction } from '@/lib/demo/restrictions'
 import { isDemoMode } from '@/lib/supabase/project-guard'
 import { MEMBER_CATEGORIES, REMINDER_LEADS } from '@/lib/notifications/categories'
@@ -36,9 +37,7 @@ async function read(supabase: Awaited<ReturnType<typeof getAuthenticatedUser>>['
   }
 }
 
-export async function GET() {
-  const { supabase, user } = await getAuthenticatedUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+export const GET = memberGet(async ({ supabase, user }) => {
   if (isDemoMode()) {
     const defaults = effectiveChoices([])
     const own = effectiveSettings(null)
@@ -53,7 +52,7 @@ export async function GET() {
   const result = await read(supabase, user.id)
   if (!result) return NextResponse.json({ error: 'Your notification choices could not be loaded.' }, { status: 503 })
   return NextResponse.json(result, { headers: noStore })
-}
+})
 
 export async function PUT(request: Request) {
   const { supabase, user } = await getAuthenticatedUser()

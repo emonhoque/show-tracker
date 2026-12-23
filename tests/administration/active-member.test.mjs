@@ -35,7 +35,7 @@ const makeSession = () => ({
   },
 })
 const stubs = {
-  '@/lib/supabase/server': 'export const getAuthenticatedUser = async () => globalThis.activeSession',
+  '@/lib/supabase/server': 'export const getAuthenticatedUser = async () => globalThis.activeSession; export const readAsMember = async (read) => { const { supabase, user } = await getAuthenticatedUser(); return user ? { supabase, user, value: await read({ supabase, user }) } : { supabase, user: null } }',
   '@/lib/supabase/admin': 'export const createSupabaseAdminClient = (...args) => globalThis.activeAdmin(...args)',
   'server-only': '',
 }
@@ -126,8 +126,8 @@ test('every route handler that uses the secret key checks an active member, an a
   let elevated = 0
   for (const file of files('app/api')) {
     const source = readFileSync(join(root, file), 'utf8')
-    for (const part of source.split(/^(?=export (?:async )?function )/m)) {
-      const name = /^export (?:async )?function (\w+)/.exec(part)?.[1]
+    for (const part of source.split(/^(?=export (?:async function|function|const) )/m)) {
+      const name = /^export (?:async function|function|const) (\w+)/.exec(part)?.[1]
       if (!name || !(/createSupabaseAdminClient\(/.test(part) || ELEVATED_LIBRARY.test(part))) continue
       elevated += 1
       if (CREDENTIAL_GATED.has(file)) continue

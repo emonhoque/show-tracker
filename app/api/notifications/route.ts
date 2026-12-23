@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { memberGet } from '@/lib/supabase/member-get'
 import { demoRestriction } from '@/lib/demo/restrictions'
 import { isDemoMode } from '@/lib/supabase/project-guard'
 import { FEED_COLUMNS, toFeedItem, type FeedRow } from '@/lib/notifications/feed'
@@ -39,9 +40,7 @@ const patchSchema = z.strictObject({
   .refine((body) => body.unread === undefined || (body.action === 'restore' && body.if_read_at !== undefined), { message: 'Restoring as unread needs the read guard.' })
   .refine((body) => body.all !== true || body.action === 'read' || body.action === 'dismiss' || (body.action === 'unread' && body.if_read_at !== undefined) || (body.action === 'restore' && body.if_dismissed_at !== undefined), { message: 'All needs the guard of the change it undoes.' })
 
-export async function GET(request: NextRequest) {
-  const { supabase, user } = await getAuthenticatedUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+export const GET = memberGet(async ({ supabase }, request: NextRequest) => {
   if (isDemoMode()) return NextResponse.json({ items: [], unread: 0, nextBefore: null, demo: true, scheduled: false }, { headers: noStore })
   const parsed = listSchema.safeParse(Object.fromEntries(request.nextUrl.searchParams))
   if (!parsed.success) return NextResponse.json({ error: 'Invalid request.' }, { status: 400 })
@@ -70,7 +69,7 @@ export async function GET(request: NextRequest) {
     // Whether scheduled notifications run, so an empty Center only mentions what can arrive (availability.ts).
     scheduled: scheduledNotificationsActive(),
   }, { headers: noStore })
-}
+})
 
 export async function PATCH(request: NextRequest) {
   const { supabase, user } = await getAuthenticatedUser()

@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { uuidParam } from '@/lib/api-schemas'
 import { readWallPage } from '@/lib/member-profile-read'
 import { logStatisticsError } from '@/lib/statistics-read'
-import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { memberGet } from '@/lib/supabase/member-get'
 
 const querySchema = z.object({
   year: z.coerce.number().int().min(1900).max(2200).optional(),
@@ -16,9 +16,7 @@ const querySchema = z.object({
  * poster wall of their community profile. Who the viewer is comes from the session; everything is read as that member, so the
  * database decides what they may see. Only show-level fields and whether the viewer was there too are returned.
  */
-export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { supabase, user } = await getAuthenticatedUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+export const GET = memberGet(async ({ supabase, user }, request: NextRequest, { params }: { params: Promise<{ id: string }> }) => {
   const id = uuidParam.safeParse((await params).id)
   const query = querySchema.safeParse(Object.fromEntries(request.nextUrl.searchParams))
   if (!id.success || !query.success) return NextResponse.json({ error: 'Invalid request' }, { status: 400 })
@@ -29,4 +27,4 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     logStatisticsError('member shows', error)
     return NextResponse.json({ error: 'Could not load these shows' }, { status: 500 })
   }
-}
+})

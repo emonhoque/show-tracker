@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { fromZonedTime } from 'date-fns-tz'
-import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { memberGet } from '@/lib/supabase/member-get'
 import { VENUE_PLACE_EMBED } from '@/lib/place-label'
 import { SHOW_TIME_ZONE, isCalendarDay } from '@/lib/show-calendar'
 
@@ -14,13 +14,8 @@ export const dynamic = 'force-dynamic'
 
 const MAX_SHOWS = 100
 
-export async function GET(request: NextRequest) {
+export const GET = memberGet(async ({ supabase }, request: NextRequest) => {
   try {
-    const { supabase, user } = await getAuthenticatedUser()
-    if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
-
     const date = new URL(request.url).searchParams.get('date')
     if (!isCalendarDay(date)) return NextResponse.json({ error: 'Invalid date' }, { status: 400 })
     const next = new Date(Date.UTC(Number(date.slice(0, 4)), Number(date.slice(5, 7)) - 1, Number(date.slice(8, 10)) + 1))
@@ -53,4 +48,4 @@ export async function GET(request: NextRequest) {
     console.error('API error:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
-}
+})
