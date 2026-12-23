@@ -175,7 +175,7 @@ export function ShowHistory<T extends { id: string; date_time: string }>({
         <>
           <div ref={sentinel} aria-hidden="true" />
           <ActionButton type="button" className="detail-more" aria-controls={listId} onClick={more}>
-            Show {Math.min(HISTORY_BATCH, remaining)} more <span className="detail-count">({remaining} left)</span>
+            Show {Math.min(HISTORY_BATCH, remaining)} more{remaining > HISTORY_BATCH && <> <span className="detail-count">({remaining} left)</span></>}
           </ActionButton>
         </>
       )}

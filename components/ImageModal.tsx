@@ -106,10 +106,10 @@ export function ImageModal({ open, onOpenChange, src, alt, images, trigger }: Im
         }}
       >
         <DialogTitle className="sr-only">
-          {alt} - Click outside or press escape to close
+          {alt}
         </DialogTitle>
         <DialogDescription className="sr-only">
-          Image viewer for {alt}. Use the close button or press escape to close this modal.
+          Enlarged image.
         </DialogDescription>
         <div 
           className="relative w-full h-full flex items-center justify-center [--ring:#fff]"

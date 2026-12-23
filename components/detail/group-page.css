@@ -73,7 +73,7 @@
 }
 .whos-going thead button b { color: var(--foreground); font-size: 1.0625rem; font-weight: 800; font-variant-numeric: tabular-nums; }
 @media (hover: hover) { .whos-going thead button:hover { background: color-mix(in srgb, var(--foreground) 8%, transparent); } }
-.going-under { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.going-under { max-width: 100%; overflow-wrap: anywhere; }
 .whos-going tbody :is(th, td) { height: 32px; padding: 0; border-top: 1px solid color-mix(in srgb, var(--border) 70%, transparent); vertical-align: middle; }
 .whos-going tbody td { text-align: center; }
 .going-person { display: flex; align-items: center; gap: 8px; min-width: 0; padding-inline-end: 8px; font-weight: 600; }

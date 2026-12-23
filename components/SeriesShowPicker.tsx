@@ -19,7 +19,7 @@ interface Candidate {
   venue_place?: VenuePlace | null
 }
 
-export function useSeriesShowPicker({ active, seriesId, onAdded }: { active: boolean; seriesId: string; onAdded: () => void }) {
+export function useSeriesShowPicker({ active, seriesId, onAdded }: { active: boolean; seriesId: string; onAdded: (count: number) => void }) {
   const [query, setQuery] = useState('')
   const [candidates, setCandidates] = useState<Candidate[] | null>(null)
   const [loadFailed, setLoadFailed] = useState(false)
@@ -63,7 +63,7 @@ export function useSeriesShowPicker({ active, seriesId, onAdded }: { active: boo
         body: JSON.stringify({ show_ids: [...selected] }),
       })
       if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || 'Could not add the shows')
-      onAdded()
+      onAdded(selected.size)
     } catch (caught) {
       setError(failureText(caught, 'Could not add the shows'))
     } finally {

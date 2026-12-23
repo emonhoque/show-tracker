@@ -19,7 +19,8 @@
 .music-tools {
   grid-column: 1 / -1;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
   align-items: center;
   gap: 8px;
 }
@@ -270,9 +271,18 @@
   .release-card { --release-art-size: 56px; }
 }
 
+@media (max-width: 759.98px) {
+  .music-toolbar { grid-template-columns: auto minmax(0, 1fr); }
+  .music-range { white-space: normal; }
+  /* Several platform links go under the name instead of squeezing it into a column of letters. */
+  .music-artist-grid > .identity-row { flex-wrap: wrap; }
+  .music-artist-grid > .identity-row > .identity-row-text { flex: 1 1 5.5rem; }
+  .music-artist-grid > .identity-row > .identity-row-actions { margin-inline-start: auto; }
+}
+
 @media (min-width: 760px) {
   .music-toolbar {
-    grid-template-columns: auto minmax(0, 28rem) minmax(0, 1fr);
+    grid-template-columns: auto minmax(0, 28rem) minmax(max-content, 1fr);
     gap: 12px;
     padding-block: 4px 8px;
   }

@@ -69,7 +69,7 @@ test('Series page: missing and empty states, upcoming-first order, More actions 
   ]
   await mount(t, seriesPageComponent, { [seriesUrl]: json({ series: SERIES_A, shows: dates }) }, async (view) => {
     const headings = [...view.container.querySelectorAll('.detail-section-head > h2')].map((node) => node.textContent)
-    assert.deepEqual(headings, ['Next stops', 'Past stops'], 'upcoming first, then past history')
+    assert.deepEqual(headings, ['Next stop', 'Past stops'], 'upcoming first, then past history')
     assert.deepEqual(cards(view), ['Closing Night', 'Opening Night'])
     assert.equal(view.container.querySelector('.group-say').textContent, 'You went to the first stop, and you’re going to the one ahead. Ticket secured.')
     assert.ok(!view.has('.detail-figures'), 'one sentence takes the place of the figures')

@@ -117,7 +117,7 @@ export function ShowLineup({ artists, note, seen }: {
       })}
     </dl>
     {long && (
-      <Button type="button" variant="ghost" size="sm" className="-ms-3" aria-expanded={all} onClick={() => setAll(!all)}>
+      <Button type="button" variant="ghost" size="sm" className="-ms-2.5" aria-expanded={all} onClick={() => setAll(!all)}>
         {all ? 'Show fewer' : `Show all ${distinctArtistCount(artists)} artists`}
       </Button>
     )}

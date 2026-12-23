@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { Check } from 'lucide-react'
 import { useCompanionAccent } from '@/components/companion/useCompanionAccent'
 import { Button } from '@/components/ui/button'
+import { DiscardConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Field } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
@@ -40,6 +41,15 @@ export function FestivalColorDialog({ festivalId, name, accent, poster, onClose,
   const valid = HEX.test(typed)
   const preview = useCompanionAccent(poster, festivalId, own && valid ? typed : null)
 
+  const [discardOpen, setDiscardOpen] = useState(false)
+  const changed = own !== (accent !== null) || (own && typed !== (accent ?? FESTIVAL_COLORS[4].value).toLowerCase())
+  const requestClose = () => {
+    if (saving) return
+    if (changed) setDiscardOpen(true)
+    else onClose()
+  }
+  const askFirst = (event: Event) => { if (changed) { event.preventDefault(); requestClose() } }
+
   const save = async (event: React.FormEvent) => {
     event.preventDefault()
     event.stopPropagation()
@@ -61,8 +71,9 @@ export function FestivalColorDialog({ festivalId, name, accent, poster, onClose,
   }
 
   return (
-    <Dialog open onOpenChange={(open) => { if (!open && !saving) onClose() }}>
-      <DialogContent size="form" busy={saving}>
+    <>
+    <Dialog open onOpenChange={(open) => { if (!open) requestClose() }}>
+      <DialogContent size="form" busy={saving} onEscapeKeyDown={askFirst} onInteractOutside={askFirst}>
         <DialogHeader>
           <DialogTitle>Festival color</DialogTitle>
           <DialogDescription>Colors Festival Mode and the festival’s page for everyone. Each member sees it adjusted to their own theme, so text stays readable.</DialogDescription>
@@ -100,11 +111,13 @@ export function FestivalColorDialog({ festivalId, name, accent, poster, onClose,
             </div>
           </DialogBody>
           <DialogFooter error={error}>
-            <Button type="button" variant="outline" onClick={onClose} disabled={saving}>Cancel</Button>
+            <Button type="button" variant="outline" onClick={requestClose} disabled={saving}>Cancel</Button>
             <Button type="submit" loading={saving}>Save</Button>
           </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>
+    <DiscardConfirmDialog open={discardOpen} onOpenChange={setDiscardOpen} subject="group" onDiscard={onClose} />
+    </>
   )
 }

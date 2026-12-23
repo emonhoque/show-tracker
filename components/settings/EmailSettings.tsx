@@ -80,7 +80,7 @@ export function EmailSettings() {
               <>
                 <DialogBody>
                   <p role="status">For your security, sign in again before changing your email address. You need to have signed in within the last 30 minutes. Signing in again takes a moment and brings you back to the app.</p>
-                  {error && !signInAgain && <p role="alert" className="text-sm text-destructive">{error}</p>}
+                  {error && !signInAgain && <p role="alert" className="text-sm text-danger">{error}</p>}
                 </DialogBody>
                 <DialogFooter>
                   <Button type="button" variant="outline" disabled={leaving} onClick={() => close(false)}>Cancel</Button>

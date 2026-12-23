@@ -30,7 +30,7 @@ export function HomeExplore({ explore }: { explore: HomeExploreData }) {
       <p>
         <Link href={`/explore/${explore.nextKey}`}>Explore Show Tracker</Link>
         <span className="text-muted-foreground"> · {explore.explored} of {explore.total} explored</span>
-        {error && <span role="alert" className="text-destructive"> · {error}</span>}
+        {error && <span role="alert" className="text-danger"> · {error}</span>}
       </p>
       <IconButton label="Close Explore on Home" size="icon" variant="ghost" onClick={() => void close()}><X aria-hidden="true" /></IconButton>
     </section>

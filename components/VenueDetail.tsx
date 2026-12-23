@@ -149,7 +149,7 @@ export function VenueDetail({ venueId }: { venueId: string }) {
     )
     dialogs = (
       <>
-        <VenueEditDialog open={editing} onOpenChange={setEditing} value={venue}
+        <VenueEditDialog canSetTimeZone={profile?.is_admin ?? false} open={editing} onOpenChange={setEditing} value={venue}
           onSaved={(saved) => {
             // The shows below write their place from the same record, so they follow a changed region or country at once.
             const venue_place = { region: saved.region ?? null, country: saved.country ?? null }

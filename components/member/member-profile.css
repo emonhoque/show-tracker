@@ -2,6 +2,7 @@
    own colours (components/brand-mark.css). Phone first: one column, with the wider arrangement from 1000px. */
 
 .member-page h1 { font-size: 1.9375rem; font-weight: 800; line-height: 1.05; letter-spacing: -0.03em; overflow-wrap: anywhere; }
+@media (max-width: 479.98px) { .member-page h1 { font-size: clamp(1.375rem, 6.6vw, 1.9375rem); } }
 .member-page h2 { font-size: 1.25rem; font-weight: 800; line-height: 1.2; letter-spacing: var(--tracking-headline); }
 .member-page h3 { margin-bottom: 8px; font-size: 1rem; font-weight: 800; line-height: 1.25; }
 .member-page a:has(.member-poster) { color: inherit; text-decoration: none; }
@@ -94,6 +95,8 @@
 .member-both { display: inline-flex; }
 .member-both > * + * { margin-inline-start: -5px; }
 .member-wall { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 8px; }
+.member-wall[data-stale] { opacity: 0.45; }
+.member-wall { transition: opacity var(--motion-fast); }
 .member-wall > li { position: relative; min-width: 0; }
 .member-wall a { display: block; border-radius: 4px; }
 .member-wall-art { position: relative; display: block; }
@@ -104,6 +107,7 @@
 .member-wall-text > span:last-child { color: var(--muted-foreground); }
 .member-wall-more { width: 100%; margin-top: 14px; }
 .member-wall-failed { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 14px; }
+.member-wall-failed:has(+ .member-wall) { margin-block: 0 14px; }
 
 @media (hover: hover) {
   .member-arrows { display: flex; }

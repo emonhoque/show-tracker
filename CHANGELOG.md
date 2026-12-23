@@ -84,7 +84,10 @@ A feature release. It adds seventeen database migrations (MIG-091 to MIG-107); n
 - **Phones held sideways** — Pages keep clear of the notch, as the header and the bottom bar already did.
 - **Administration** — The recycling bin can be read on a phone. Integrations & Jobs, Data Management, Bulk Import and Releases look the same however you open them.
 - **Festivals** — A festival of many days is no longer wider than a phone, and Open Festival Mode can be read in the Prism theme.
-- **Artist pages** — An open tracklist no longer stretches the release beside it.
+- **Artist pages** — An open tracklist no longer stretches the release beside it, and a release of an earlier year says its year.
+- **Music on phones** — An artist with several platform links keeps a readable name, and on tablets the search no longer covers the text beside it. Add artist works again after Spotify was unavailable once.
+- **Groups** — A new group, a festival color and shows chosen to be added ask before they are dropped, and every change says that it was saved.
+- **Community profiles** — A year that cannot be loaded says so right under the years, which stay on the year you see. Long names keep their words whole.
 - **Date fields** — The calendar icon can be seen in dark mode.
 - **Recap story** — Every year plays in the colors of its artwork, and All time in those of your theme; text stays readable on them. The last slide shows whole on phones, without clipping or scrolling. A year's badges are counted as on the Recap page and in the Badges drawer: only the highest level of each track.
 - **Posters** — A click or tap outside an enlarged poster closes it again.

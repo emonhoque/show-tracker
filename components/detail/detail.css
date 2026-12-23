@@ -568,7 +568,7 @@ html[data-appearance='dark'] .detail-action-row { --spotify-green: #1ed760; }
 /* Edit Artist: the one Streaming profiles section (WS-G, FT-0349). */
 .streaming-profiles { border: 0; margin: 0; padding: 0; min-width: 0; }
 .streaming-profiles-title { font-size: 0.875rem; font-weight: 500; padding: 0; }
-.streaming-profiles-note { margin: 0.25rem 0 0; font-size: 0.8125rem; color: var(--muted-foreground, inherit); opacity: 0.85; }
+.streaming-profiles-note { margin: 0.25rem 0 0; font-size: 0.8125rem; color: var(--muted-foreground, inherit); }
 .streaming-profiles-list { list-style: none; margin: 0.5rem 0 0; padding: 0; display: grid; gap: 0.5rem; }
 .streaming-profiles-row { display: grid; grid-template-columns: minmax(7rem, 1fr) auto; align-items: center; gap: 0.25rem 0.75rem; }
 .streaming-profiles-name { display: inline-flex; align-items: center; gap: 0.5rem; font-size: 0.875rem; }

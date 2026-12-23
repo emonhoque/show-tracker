@@ -112,6 +112,8 @@ test('the page: another year and more of it are read when asked for, and a failu
     await view.click('202560'); await view.settle()
     assert.match(view.text(), /2025 could not be loaded\./)
     assert.equal(tiles(), 2, 'what was there stays')
+    assert.match(view.container.querySelector('.member-years [aria-pressed="true"]').textContent, /^2026/, 'and the marked year is the one whose posters are shown')
+    assert.ok(view.container.querySelector('.member-wall-failed + .member-wall'), 'the message stands above them')
     fail = false
     await view.click('Try again'); await view.settle()
     assert.equal(tiles(), 36)

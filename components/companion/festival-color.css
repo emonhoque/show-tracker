@@ -11,6 +11,7 @@
 }
 .festival-color-preview[data-own] { border-color: color-mix(in srgb, var(--show-fill) 55%, var(--border)); background: color-mix(in srgb, var(--show-fill) 24%, var(--card)); }
 .festival-color-preview p { grid-column: 1 / -1; font-size: 1.375rem; font-weight: 800; line-height: 1.15; letter-spacing: var(--tracking-headline); overflow-wrap: anywhere; }
+@media (max-width: 359.98px) { .festival-color-preview { grid-template-columns: minmax(0, 1fr); } .festival-color-button { justify-self: start; } }
 .festival-color-days { display: flex; gap: 4px; font-size: 0.8125rem; }
 .festival-color-days > * { padding: 6px 12px; border-radius: 999px; font-style: normal; font-weight: 700; }
 .festival-color-days b { background: var(--accent); }

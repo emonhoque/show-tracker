@@ -44,7 +44,7 @@ function SeriesDialogForm({ open, onOpenChange, series, onSaved }: SeriesDialogP
   const [discardOpen, setDiscardOpen] = useState(false)
   const nameRef = useRef<HTMLInputElement>(null)
 
-  const isDirty = Boolean(series) && (
+  const isDirty = (
     name !== (series?.name ?? '') ||
     type !== (series?.type ?? '') ||
     description !== (series?.description ?? '') ||
@@ -161,7 +161,7 @@ function SeriesDialogForm({ open, onOpenChange, series, onSaved }: SeriesDialogP
           </form>
         </DialogContent>
       </Dialog>
-      {series && <DiscardConfirmDialog open={discardOpen} onOpenChange={setDiscardOpen} subject="group" onDiscard={() => onOpenChange(false)} />}
+      <DiscardConfirmDialog open={discardOpen} onOpenChange={setDiscardOpen} subject="group" onDiscard={() => onOpenChange(false)} />
     </>
   )
 }

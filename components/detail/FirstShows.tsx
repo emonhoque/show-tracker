@@ -33,7 +33,7 @@ export function FirstShows({ seriesId, onAdded }: { seriesId: string; onAdded: (
       </div>
       <SearchField value={query} onValueChange={(next) => { setQuery(next); setLimit(FIRST) }} label="Search shows to add" placeholder="Title, venue or city" />
       <div aria-live="polite" aria-busy={candidates === null}><SeriesShowList picker={picker} limit={limit} /></div>
-      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+      {error && <p role="alert" className="text-sm text-danger">{error}</p>}
       <div className="group-picker-actions">
         <Button type="button" onClick={() => void save()} disabled={selected.size === 0} loading={saving}>{selected.size === 0 ? 'Add selected shows' : saveLabel}</Button>
         {!loadFailed && rest > 0 && <ActionButton type="button" onClick={() => setLimit(limit + 12)}>Show {Math.min(12, rest)} more</ActionButton>}

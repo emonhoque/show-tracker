@@ -67,6 +67,7 @@ export function PosterWall({ member, viewer, years, first, together, ref }: Prop
     }
   }, [member.id])
 
+  const section = useRef<HTMLElement>(null)
   const choose = (next: WallChoice) => {
     setChoice(next)
     if (pages[next]?.shows.length) {
@@ -80,34 +81,44 @@ export function PosterWall({ member, viewer, years, first, together, ref }: Prop
   const failed = state === 'failed' || (state === 'ready' && page.shows.length === 0)
   const name = shown === 'together' ? 'Shows together' : String(shown)
   const waiting = page.next === null ? 0 : page.total - page.shows.length
+  // Another year that could not be read: its message stands above, and the chip goes back to the year whose posters are still there.
+  const otherFailed = failed && choice !== shown
+  const marked = otherFailed ? shown : choice
+  const tryAgain = () => {
+    void load(choice, pages[choice]?.shows.length ? pages[choice] : undefined)
+    // The button goes with its message, so the keyboard moves to the year that is loading.
+    requestAnimationFrame(() => section.current?.querySelector<HTMLElement>('.member-years [aria-pressed="true"]')?.focus({ preventScroll: true }))
+  }
+  const failure = (
+    <div className="member-wall-failed" role="alert">
+      <p>{choice === 'together' ? 'Shows together' : choice} could not be loaded.</p>
+      <ActionButton type="button" onClick={tryAgain}>Try again</ActionButton>
+    </div>
+  )
   return (
-    <section className="member-section" aria-labelledby="member-wall">
+    <section ref={section} className="member-section" aria-labelledby="member-wall">
       <div className="member-section-head">
         <h2 id="member-wall">Past shows</h2>
       </div>
       {(years.length > 1 || (viewer && together > 0 && together < first.total)) && (
         <ChipGroup label="Year" scroll className="member-years">
           {viewer && together > 0 && (
-            <FilterChip selected={choice === 'together'} count={together} onClick={() => choose('together')}
+            <FilterChip selected={marked === 'together'} count={together} onClick={() => choose('together')}
               icon={<Both member={member} viewer={viewer} />}>With you</FilterChip>
           )}
           {years.map(({ year, shows }) => (
-            <FilterChip key={year} selected={choice === year} count={shows} className="tabular-nums" onClick={() => choose(year)}>{year}</FilterChip>
+            <FilterChip key={year} selected={marked === year} count={shows} className="tabular-nums" onClick={() => choose(year)}>{year}</FilterChip>
           ))}
         </ChipGroup>
       )}
       <p className="sr-only" role="status">
         {state === 'loading' ? 'Loading shows' : failed ? '' : `${name}: ${page.shows.length} of ${page.total} shows`}
       </p>
-      <ul className="member-wall" aria-label={name} aria-busy={state === 'loading'}>
+      {otherFailed && failure}
+      <ul className="member-wall" aria-label={name} aria-busy={state === 'loading'} data-stale={state === 'loading' && choice !== shown ? '' : undefined}>
         {page.shows.map((show) => <Tile key={show.id} show={show} member={member} viewer={viewer} />)}
       </ul>
-      {failed ? (
-        <div className="member-wall-failed" role="alert">
-          <p>{choice === 'together' ? 'Shows together' : choice} could not be loaded.</p>
-          <ActionButton type="button" onClick={() => void load(choice, pages[choice]?.shows.length ? pages[choice] : undefined)}>Try again</ActionButton>
-        </div>
-      ) : waiting > 0 && (
+      {failed ? !otherFailed && failure : waiting > 0 && (
         <ActionButton type="button" className="member-wall-more" loading={state === 'loading'} onClick={() => void load(shown, page)}>
           Show {wallPageSize(waiting)} more
         </ActionButton>

@@ -3,7 +3,7 @@
 import { useId, useState, type ReactNode } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
-import { format, parseISO } from 'date-fns'
+import { format, isThisYear, parseISO } from 'date-fns'
 import { ChevronDown, Music } from 'lucide-react'
 import { ActionButton } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -97,7 +97,7 @@ export function ReleaseCard({
         </p>
         <div className="release-meta">
           {releaseType && <Badge className="capitalize">{releaseType}</Badge>}
-          <time dateTime={release.release_date}>{format(parseISO(release.release_date), 'MMM d')}</time>
+          <time dateTime={release.release_date}>{releaseDay(release.release_date)}</time>
           {release.total_tracks != null && (
             <span>{release.total_tracks} {release.total_tracks === 1 ? 'track' : 'tracks'}</span>
           )}
@@ -137,6 +137,9 @@ function CreditName({ credit, current }: { credit: ReleaseCredit; current: boole
 }
 
 interface Track { id: string; name: string; number: number; disc: number; durationMs: number; spotifyUrl: string | null; artists: string[] }
+
+/** "Dec 18", and "May 31, 2019" for a release of another year. */
+const releaseDay = (value: string) => { const day = parseISO(value); return format(day, isThisYear(day) ? 'MMM d' : 'MMM d, yyyy') }
 
 const duration = (ms: number) => {
   const seconds = Math.round(ms / 1000)

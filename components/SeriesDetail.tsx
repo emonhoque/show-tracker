@@ -446,7 +446,7 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
             {upcoming.length > 0 && (
               <section aria-labelledby="series-upcoming" className="detail-section">
                 <div className="detail-section-head">
-                  <h2 id="series-upcoming">{nextAlone ? `Next ${unit}` : series.type === 'tour' ? 'Next stops' : 'Upcoming shows'}</h2>
+                  <h2 id="series-upcoming">{nextAlone ? `Next ${unit}` : series.type === 'tour' ? (upcoming.length === 1 ? 'Next stop' : 'Next stops') : 'Upcoming shows'}</h2>
                 </div>
                 <div className="show-list">{(nextAlone ? upcoming.slice(0, 1) : upcoming).map(show => card(show, mounted && isCompact, 'h3'))}</div>
               </section>
@@ -476,13 +476,14 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
 
     dialogs = (
       <>
-        <SeriesDialog open={editingSeries} onOpenChange={setEditingSeries} series={series} onSaved={reload} />
+        <SeriesDialog open={editingSeries} onOpenChange={setEditingSeries} series={series} onSaved={() => { reload(); showToast({ title: 'Group saved', type: 'success', duration: 4000 }) }} />
         {choosingColor && (
           <FestivalColorDialog festivalId={series.id} name={series.name} accent={accent} poster={seriesArtwork(series, orderedShows)}
-            onClose={() => setChoosingColor(false)} onSaved={() => { setChoosingColor(false); reload() }} />
+            onClose={() => setChoosingColor(false)} onSaved={() => { setChoosingColor(false); reload(); showToast({ title: 'Festival color saved', type: 'success', duration: 4000 }) }} />
         )}
         <SeriesAddShowsDialog open={addingExisting} onOpenChange={setAddingExisting}
-          seriesId={series.id} seriesName={series.name} onAdded={reload} />
+          seriesId={series.id} seriesName={series.name}
+          onAdded={(count) => { reload(); showToast({ title: count === 1 ? '1 show added' : `${count} shows added`, type: 'success', duration: 4000 }) }} />
         {addDate && (
           <AddShowModal key={addDate.key} open onOpenChange={(open) => { if (!open) setAddDate(null) }}
             startFrom={addDate.startFrom} seriesId={series.id} asksBeforeClosing

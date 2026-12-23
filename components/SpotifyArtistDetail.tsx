@@ -18,6 +18,7 @@ import { failureText } from '@/lib/failure-text'
 import { useIsClient } from '@/lib/hooks/browser-state'
 import { artistPath, spotifyArtistUrl } from '@/lib/entities'
 import type { Release } from '@/lib/types'
+import { Alert } from '@/components/ui/alert'
 import { PossibleExistingNote } from '@/components/PossibleExistingNote'
 import type { LookalikeArtist } from '@/lib/unlinked-lookalikes'
 import { useArtistIdentityChoice } from '@/components/ArtistIdentityChoice'
@@ -104,7 +105,7 @@ export function SpotifyArtistDetail({ spotifyId }: { spotifyId: string }) {
           )}
         />
 
-        {trackError && <p role="alert" className="detail-quiet">{trackError}</p>}
+        {trackError && <Alert tone="danger">{trackError}</Alert>}
         {!detailsUnavailable && possibleExisting && possibleExisting.length > 0 && <p className="detail-quiet"><PossibleExistingNote artists={possibleExisting} /></p>}
         <p className="detail-quiet">
           This artist has no Show Tracker profile yet, so there is no show history here.

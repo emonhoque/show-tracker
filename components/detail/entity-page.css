@@ -47,7 +47,7 @@ html[data-appearance='dark'] .venue-stamp { --stamp-paper: #cfc5b0; --stamp-edge
 .entity-highlight { display: block; color: inherit; }
 .entity-highlight-text { display: grid; gap: 1px; margin-top: 7px; font-size: 0.875rem; line-height: 1.25; }
 .entity-highlight-text b { font-size: 1.125rem; font-weight: 800; letter-spacing: -0.01em; line-height: 1.2; font-variant-numeric: tabular-nums; }
-.entity-highlight-name { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-weight: 700; overflow-wrap: anywhere; }
+.entity-highlight-name { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; font-weight: 700; overflow-wrap: anywhere; }
 @media (hover: hover) { .entity-highlight:hover .entity-highlight-name { text-decoration: underline; text-underline-offset: 3px; } }
 .entity-highlight-when { color: var(--muted-foreground); font-size: 0.8125rem; }
 /* A plan is an outline, here as on the Passport. */
