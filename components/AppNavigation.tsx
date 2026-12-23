@@ -95,7 +95,8 @@ export function AppNavigation({ member, companion = [], renderedAt = 0, copyrigh
         <GlobalHeader pathname={pathname} member={member} entry={entry} exploreAvailable={exploreAvailable} />
         {/* FT-0273: lets the installed app's launch animation find the header logo (inert after the first document). */}
         <LaunchSplashMeasure />
-        <div ref={content} className="min-w-0 flex-1"><OpenCompanions.Provider value={open}>{children}</OpenCompanions.Provider></div>
+        {/* Held sideways, a phone's notch takes more than the pages' own 16px at one side: the rest is added here. */}
+        <div ref={content} className="min-w-0 flex-1 pl-[max(0px,env(safe-area-inset-left,0px)-16px)] pr-[max(0px,env(safe-area-inset-right,0px)-16px)]"><OpenCompanions.Provider value={open}>{children}</OpenCompanions.Provider></div>
         <AppFooter copyrightYear={copyrightYear} />
         <MobileNavigation pathname={pathname} entry={entry} />
         <BackToTop />
