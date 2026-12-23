@@ -4,19 +4,24 @@
 //
 // Requests go one at a time to a production build, with the session of the member. `rounds` is the portable figure: times the round trip of the
 // hosted database, it is the least a member can wait.
-import { APP, bench, browser, depth, dump, median, p95, save, signedIn } from './lib.mjs'
+import { APP, bench, browser, depth, dump, isMain, median, p95, save, signedIn } from './lib.mjs'
 
-const [label = 'run', members = 'ordinary,extreme', repsText = '5', filter = ''] = process.argv.slice(2)
-const day = new Date(Date.now() + 864e5).toISOString().slice(0, 7)
-const year = new Date().getFullYear()
-const { show, past, festivalDay, festival, group, venue, artist } = bench
-const GET = [
+/** Every address a member's pages read. */
+export function reads({ show, past, festivalDay, festival, group, venue, artist }) {
+  const day = new Date(Date.now() + 864e5).toISOString().slice(0, 7)
+  const year = new Date().getFullYear()
+  return [
   '/api/profile', '/api/profile/preferences', '/api/profile/overview', '/api/profile/expense-visibility', '/api/shows/upcoming', '/api/shows/past',
   '/api/shows/past?search=night', `/api/shows/month?month=${day}`, `/api/shows/${show.id}`, `/api/shows/${past.id}`, `/api/shows/${show.id}/costs`, `/api/shows/${show.id}/presales`,
   `/api/shows/${festivalDay.id}/companion`, '/api/companion', `/api/series/${group.id}`, `/api/series/${festival.id}`, `/api/series/${festival.id}/festival`, `/api/series/${group.id}/costs`,
-  `/api/artists/${artist.id}`, `/api/artists/${artist.id}/spotify`, `/api/venues/${venue.id}`, '/api/releases', '/api/notifications', '/api/badges', '/api/goals', '/api/bucket-list', '/api/merch', '/api/merch/stats',
-  '/api/costs/shows', '/api/costs/summary', `/api/recap?year=${year}`, '/api/recap?year=all', '/api/offline/snapshot', '/api/calendar/subscription', '/api/search?q=synthetic', `/api/rsvps/${show.id}`,
+  `/api/artists/${artist.id}`, `/api/artists/${artist.id}/spotify`, `/api/venues/${venue.id}`, `/api/venues/${venue.id}?view=page`, '/api/releases', '/api/notifications', '/api/badges', '/api/goals', '/api/bucket-list', '/api/merch', '/api/merch/stats',
+  '/api/costs/shows', '/api/costs/shows?year=all&include=summary', '/api/costs/summary', '/api/costs/summary?year=all', `/api/recap?year=${year}`, '/api/recap?year=all', '/api/offline/snapshot', '/api/calendar/subscription', '/api/search?q=synthetic', `/api/rsvps/${show.id}`,
 ]
+}
+
+async function main([label = 'run', members = 'ordinary,extreme', repsText = '5', filter = '']) {
+const { past, festival } = bench
+const GET = reads(bench)
 const out = {}
 const instance = await browser()
 // The members side by side: the proxy keeps their calls apart.
@@ -46,3 +51,5 @@ await Promise.all(members.split(',').map(async (member) => {
 }))
 await instance.close()
 save(`endpoints-${label}`, { label, reps: Number(repsText), out })
+}
+if (isMain(import.meta.url)) await main(process.argv.slice(2))
