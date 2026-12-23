@@ -10,7 +10,6 @@ import { ProfileLoadError } from '@/components/ProfileLoadError'
 import { ShowAttendance } from '@/components/ShowAttendance'
 import { Button } from '@/components/ui/button'
 import { Disclosure } from '@/components/ui/disclosure'
-import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
 import { ArrivalCall, ArrivalToggle } from '@/components/companion/ArrivalControl'
 import { GettingThere } from '@/components/companion/GettingThere'
@@ -18,7 +17,7 @@ import { LiveBoard } from '@/components/companion/LiveBoard'
 import { useArrival } from '@/components/companion/useArrival'
 import { CopySchedule } from '@/components/companion/CopySchedule'
 import { formatScheduleText } from '@/lib/companion/copy'
-import { CompanionBoard, CompanionHero } from '@/components/companion/CompanionHero'
+import { CompanionBoard, CompanionHero, CompanionLoading } from '@/components/companion/CompanionHero'
 import { DayOfDetailsDialog } from '@/components/companion/DayOfDetailsDialog'
 import { ReadinessChecklist } from '@/components/companion/ReadinessChecklist'
 import { AlsoOn } from '@/components/companion/AlsoOn'
@@ -133,11 +132,7 @@ export function ConcertDay({ showId, saved }: {
   let content: React.ReactNode
   if (!mounted || state.phase === 'loading') {
     content = (
-      <div aria-label="Loading the day" className="grid gap-4">
-        <h1 className="sr-only">Loading the day</h1>
-        <Skeleton className="h-64 w-full rounded-card" />
-        <Skeleton className="h-48 w-full rounded-card" />
-      </div>
+      <CompanionLoading label="Loading the day" />
     )
   } else if (state.phase === 'missing') {
     content = (

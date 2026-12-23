@@ -347,8 +347,9 @@ export function NotificationCenter() {
           <h1 className="notification-heading">Notifications</h1>
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          {filter !== 'dismissed' && unread > 0 && (
-            <Button variant="outline" disabled={busy} onClick={() => void markAllRead()}><CheckCheck aria-hidden="true" />Mark all read</Button>
+          {/* Its room is kept while nothing is unread, or not known yet, so the filters under it stay where they are. */}
+          {filter !== 'dismissed' && (
+            <Button variant="outline" className={unread > 0 ? undefined : 'invisible'} disabled={busy || unread === 0} onClick={() => void markAllRead()}><CheckCheck aria-hidden="true" />Mark all read</Button>
           )}
           <IconButton variant="outline" label="Notification settings" title="Notification settings" onClick={() => router.push('/profile/settings/notifications')}><Settings /></IconButton>
         </div>

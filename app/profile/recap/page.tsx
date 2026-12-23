@@ -293,7 +293,7 @@ export default function RecapPage() {
               )}
             </Tabs>
 
-            <details className="recap-method">
+            {!loading && <details className="recap-method">
               <summary>How Recap counts</summary>
               <ul>
                 <li>A show counts as attended once it has started and the member’s response is Went. Maybe, Didn’t go and upcoming shows never count.</li>
@@ -318,7 +318,7 @@ export default function RecapPage() {
                 <li>Spending is yours alone and comes from the expenses you recorded; it is never part of the community figures, your story or the copied summary.</li>
                 <li>Per artist attendance divides attended spending by the artists recorded at each attended show, estimating one artist for a show with no lineup. That estimate affects spending only.</li>
               </ul>
-            </details>
+            </details>}
           </div>
         </FinancialPrivacyProvider>
       </ProfileShell>

@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Switch } from '@/components/ui/form'
+import { Skeleton } from '@/components/ui/skeleton'
 import { useBrowserOnline } from '@/lib/offline/connectivity'
 import { OFFLINE_MAX_AGE_DAYS, OFFLINE_WINDOW_DAYS, savedAtText } from '@/lib/offline/snapshot'
 import {
@@ -113,7 +114,14 @@ export function OfflineSettings() {
     load()
   }
 
-  if (status.kind === 'loading') return <p className="privacy-group-lead" role="status">Checking what this device has saved…</p>
+  if (status.kind === 'loading') {
+    return (
+      <div className="grid gap-3">
+        <p className="privacy-group-lead" role="status">Checking what this device has saved…</p>
+        <Skeleton aria-hidden="true" className="h-[21rem] rounded-card" />
+      </div>
+    )
+  }
   if (status.kind === 'unsupported') {
     return (
       <p className="privacy-group-lead" role="status">

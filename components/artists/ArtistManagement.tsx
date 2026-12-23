@@ -187,7 +187,7 @@ function Directory() {
     }
   }
 
-  if (load.phase === 'loading') return <AdminRecordsLoading label="Loading artists" />
+  if (load.phase === 'loading') return <AdminRecordsLoading label="Loading artists" toolbar />
   if (load.phase === 'error') {
     return <ErrorState title="Could not load artists" description="Check your connection and try again." onRetry={reload} />
   }

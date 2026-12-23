@@ -126,17 +126,15 @@ export function EntityPageFrame({ children, dialogs, onRefresh, memory }: {
 /** `variant`: the masthead that is coming, so the page does not move when it does. */
 export function EntityLoading({ label, variant }: { label: string; variant?: 'artist' | 'venue' }) {
   return (
-    <div aria-label={label} className="detail-flow">
+    <div role="status" aria-label={label} className="detail-flow">
       <h1 className="sr-only">{label}</h1>
       <div className="detail-header" data-variant={variant} aria-hidden="true">
-        <Skeleton className={variant === 'artist' ? 'detail-art rounded-full' : 'detail-art'} />
+        <Skeleton className="detail-art" data-shape={variant === 'artist' ? 'round' : variant ? undefined : 'poster'} />
         <div className="detail-identity space-y-2">
           <Skeleton className="h-7 w-48 max-w-full rounded-chip" />
           <Skeleton className="h-4 w-32 rounded-chip" />
         </div>
-        {variant
-          ? <div className="detail-actions"><Skeleton className="h-11 w-56 max-w-full rounded-control" /></div>
-          : <div className="detail-figures"><Skeleton className="h-12 w-full rounded-control" /></div>}
+        <div className="detail-actions"><Skeleton className="h-11 w-56 max-w-full rounded-control" /></div>
       </div>
       {variant && <Skeleton aria-hidden="true" className="h-8 w-72 max-w-full rounded-chip" />}
       <ShowCardSkeleton />

@@ -4,6 +4,7 @@ import { useId, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { IdentityThumb } from '@/components/ui/identity-row'
+import { Skeleton } from '@/components/ui/skeleton'
 import { boardOf, clockParts, type Board } from '@/lib/companion/board'
 import { keepEndTogether, remainingParts } from '@/lib/companion/live'
 import { MetaLine } from '@/components/companion/MetaLine'
@@ -82,6 +83,29 @@ export function CompanionHero({ poster, posterKind = 'show', art, title, venue, 
       {arrive && <div className="companion-hero-arrive"><Collapse open={!compact}>{arrive}</Collapse></div>}
       <div className="companion-hero-tickets"><Collapse open={open}>{tickets}</Collapse></div>
     </header>
+  )
+}
+
+/** The header that is coming, with the first section under it, so the page does not move when it does. */
+export function CompanionLoading({ label, days = false }: { label: string; days?: boolean }) {
+  return (
+    <div role="status" aria-label={label} className="grid gap-4">
+      <h1 className="sr-only">{label}</h1>
+      <div className="companion-hero" aria-hidden="true">
+        <div className="companion-hero-top">
+          <Skeleton className="companion-hero-poster h-[120px] w-24" />
+          <div className="companion-hero-info gap-2">
+            <Skeleton className="h-8 w-4/5 rounded-chip" />
+            <Skeleton className="h-4 w-40 max-w-full rounded-chip" />
+            <Skeleton className="h-9 w-32 max-w-full rounded-control" />
+          </div>
+        </div>
+        {days && <div className="companion-hero-days"><Skeleton className="h-11 rounded-control" /></div>}
+        <div className="companion-hero-board"><div className="companion-board w-full"><Skeleton className="h-16 rounded-control" /></div></div>
+        <div className="companion-hero-tickets"><div className="companion-tickets"><Skeleton className="h-11 rounded-control" /></div></div>
+      </div>
+      <Skeleton aria-hidden="true" className="h-64 rounded-card" />
+    </div>
   )
 }
 

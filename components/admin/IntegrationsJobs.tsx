@@ -97,7 +97,7 @@ function Dashboard() {
   return (
     <div className="admin-directory-page">
       <div className="admin-directory-bar">
-        <p className="admin-directory-count" role="status">{facts ? `Checked ${formatAdminTimestamp(facts.generated_at)} · ${environmentLabel(facts.environment)}` : 'Integrations & Jobs'}</p>
+        <p className="admin-directory-count" role="status">{facts ? `Checked ${formatAdminTimestamp(facts.generated_at)} · ${environmentLabel(facts.environment)}` : load.phase === 'loading' ? 'Checking…' : 'Not checked'}</p>
         <Button variant="outline" onClick={reload} loading={refreshing}><RefreshCw aria-hidden="true" />Check again</Button>
       </div>
       <Tabs value={tab} onValueChange={(value) => openTab(value as IntegrationTab)} className="gap-5">

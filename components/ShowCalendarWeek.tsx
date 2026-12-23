@@ -6,7 +6,7 @@
 
 import Link from 'next/link'
 import { Check } from 'lucide-react'
-import { Spinner } from '@/components/ui/spinner'
+import { Skeleton } from '@/components/ui/skeleton'
 import { hasShowStarted } from '@/lib/attendance'
 import { showPlace } from '@/lib/place-label'
 import { showPath } from '@/lib/show-share'
@@ -41,12 +41,6 @@ export function ShowCalendarWeek({ days, byDay, loading, today }: Props) {
       <p role="status" className="cal-summary sr-only">
         {loading ? 'Loading shows…' : total === 0 ? `No shows ${weekLabel(days)}.` : `${total} ${total === 1 ? 'show' : 'shows'} ${weekLabel(days)}.`}
       </p>
-      {loading && (
-        <p className="flex items-center gap-2 text-sm text-muted-foreground" aria-hidden="true">
-          <Spinner />
-          Loading shows…
-        </p>
-      )}
       <ol role="list" className="cal-week" aria-busy={loading} aria-label={weekLabel(days)}>
         {days.map((day) => {
           const list = byDay.get(day) ?? []
@@ -59,7 +53,7 @@ export function ShowCalendarWeek({ days, byDay, loading, today }: Props) {
                 <span className="sr-only">{format(day, { weekday: 'long', month: 'long', day: 'numeric' })}{isToday ? ', today' : ''}</span>
               </h3>
               {list.length === 0 ? (
-                <p className="cal-week-none">{loading ? '' : 'No shows'}</p>
+                loading ? <Skeleton aria-hidden="true" className="h-5 w-32 max-w-full rounded-chip" /> : <p className="cal-week-none">No shows</p>
               ) : (
                 <ul role="list" className="cal-week-shows">
                   {list.map((show) => {

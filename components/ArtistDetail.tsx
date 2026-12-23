@@ -120,7 +120,7 @@ export function ArtistDetail({ artistId }: { artistId: string }) {
             <EntityActions
               label="Artist actions"
               promote={false}
-              primary={(onPlatform || (unseen && bucket.ready)) && (
+              primary={(onPlatform || unseen) && (
                 <>
                   {isSpotifyArtistUrl(artist.spotify_url) && (
                     <ActionButton asChild className="platform-action" data-platform="spotify">
@@ -143,6 +143,8 @@ export function ArtistDetail({ artistId }: { artistId: string }) {
                       </a>
                     </ActionButton>
                   )}
+                  {/* Its room is there before the answer, so the page does not move when it comes. */}
+                  {unseen && !bucket.ready && <ActionButton type="button" disabled className="invisible"><ListPlus aria-hidden="true" />Add to bucket list</ActionButton>}
                   {unseen && bucket.ready && (
                     <ActionButton type="button" loading={bucket.busy} onClick={toggleBucket}>
                       {!bucket.busy && (bucket.entry ? <ListChecks aria-hidden="true" /> : <ListPlus aria-hidden="true" />)}

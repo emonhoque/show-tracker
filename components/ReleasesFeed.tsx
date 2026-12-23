@@ -8,6 +8,7 @@ import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
 import { AddArtistModal } from '@/components/AddArtistModal'
 import { ReleaseCard } from '@/components/ReleaseCard'
 import { ReleaseCardSkeleton } from '@/components/ReleaseCardSkeleton'
+import { Skeleton } from '@/components/ui/skeleton'
 import { ReleaseEmptyState } from '@/components/ReleaseEmptyState'
 import { ReleaseErrorState } from '@/components/ReleaseErrorState'
 import { MusicToolbar } from '@/components/MusicToolbar'
@@ -323,8 +324,9 @@ export function ReleasesFeed({ limit = 50, days = 30, weeks = 0, rangeLabel }: R
 
         <TabsContent value="releases">
           {isLoading ? (
-            <div className="release-tiles">
-              <div className="release-grid" role="status">
+            <div className="release-weeks release-tiles" role="status">
+              {weeks > 0 && <Skeleton aria-hidden="true" className="h-11 w-48 rounded-control" />}
+              <div className="release-grid">
                 <span className="sr-only">Loading releases</span>
                 {Array.from({ length: 6 }, (_, index) => <ReleaseCardSkeleton key={index} layout="tile" />)}
               </div>

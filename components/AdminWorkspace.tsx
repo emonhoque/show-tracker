@@ -80,10 +80,11 @@ export function AdminColumns({ children }: { children: ReactNode }) {
   return <div className="settings-admin-columns">{children}</div>
 }
 
-export function AdminRecordsLoading({ label }: { label: string }) {
+export function AdminRecordsLoading({ label, toolbar = false }: { label: string; /** The page draws its search and count with the list. */ toolbar?: boolean }) {
   return (
     <div role="status" className="grid gap-2">
       <span className="sr-only">{label}</span>
+      {toolbar && <><Skeleton className="h-11 rounded-control" /><Skeleton className="h-5 w-32 rounded-chip" /></>}
       <Skeleton className="h-15 rounded-card" />
       <Skeleton className="h-15 rounded-card" />
     </div>

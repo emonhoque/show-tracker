@@ -83,7 +83,7 @@ function Directory() {
 
   const chosen = groups.filter((group) => selected.has(group.id))
 
-  if (load.phase === 'loading') return <AdminRecordsLoading label="Loading groups" />
+  if (load.phase === 'loading') return <AdminRecordsLoading label="Loading groups" toolbar />
   if (load.phase === 'error') {
     return <ErrorState title="Could not load groups" description="Check your connection and try again." onRetry={reload} />
   }

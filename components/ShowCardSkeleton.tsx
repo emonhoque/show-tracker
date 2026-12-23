@@ -1,6 +1,6 @@
 export function ShowCardSkeleton({ compact = false }: { compact?: boolean }) {
   return (
-    <div aria-hidden="true" className="show-row motion-safe:animate-pulse" data-collapsed={compact ? '' : undefined}>
+    <div data-slot="skeleton" aria-hidden="true" className="show-row motion-safe:animate-pulse" data-collapsed={compact ? '' : undefined}>
       <div className="show-poster" />
       <div className="show-info">
         <div className="show-summary space-y-2">

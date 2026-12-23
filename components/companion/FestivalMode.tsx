@@ -14,7 +14,6 @@ import { ChipGroup, FilterChip } from '@/components/ui/chip'
 import { Disclosure } from '@/components/ui/disclosure'
 import { useArriveOnChange } from '@/components/useArriveOnChange'
 import { SegmentedControl } from '@/components/ui/segmented-control'
-import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
 import { useToast } from '@/components/ui/toast'
 import { ArrivalCall, ArrivalToggle } from '@/components/companion/ArrivalControl'
@@ -23,7 +22,7 @@ import { LiveBoard } from '@/components/companion/LiveBoard'
 import { useArrival } from '@/components/companion/useArrival'
 import { CopySchedule } from '@/components/companion/CopySchedule'
 import { formatPlanText, formatScheduleText } from '@/lib/companion/copy'
-import { CompanionBoard, CompanionHero } from '@/components/companion/CompanionHero'
+import { CompanionBoard, CompanionHero, CompanionLoading } from '@/components/companion/CompanionHero'
 import { DayOfDetailsDialog } from '@/components/companion/DayOfDetailsDialog'
 import { ReadinessChecklist } from '@/components/companion/ReadinessChecklist'
 import { AlsoOn } from '@/components/companion/AlsoOn'
@@ -215,11 +214,7 @@ export function FestivalMode({ seriesId, saved, initialDay = null }: {
   let content: React.ReactNode
   if (!mounted || state.phase === 'loading') {
     content = (
-      <div aria-label="Loading the festival" className="grid gap-4">
-        <h1 className="sr-only">Loading the festival</h1>
-        <Skeleton className="h-64 w-full rounded-card" />
-        <Skeleton className="h-64 w-full rounded-card" />
-      </div>
+      <CompanionLoading label="Loading the festival" days />
     )
   } else if (state.phase === 'missing') {
     content = (
