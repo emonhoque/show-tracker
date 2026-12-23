@@ -50,12 +50,12 @@ test('the Goals row is the running goal closest to done; ended, upcoming and rea
 test('the bucket list row names the artist still to see who plays soonest, on the day at the venue', () => {
   const entry = (artist_name, upcoming = [], completed_at = null) => ({ artist_name, image_url: `/${artist_name}.webp`, completed_at, upcoming })
   const later = { date_time: '2027-04-23T17:00:00Z', venue_time_zone: null }, soon = { date_time: '2027-02-06T03:00:00Z', venue_time_zone: 'America/New_York' }
-  const summary = bucketSummary([entry('A'), entry('B', [later]), entry('C', [soon]), entry('D', [], '2026-01-01T00:00:00Z')])
+  const summary = bucketSummary({ entries: [entry('A'), entry('B', [later]), entry('C', [soon]), entry('D', [], '2026-01-01T00:00:00Z')], earlier: [] })
   assert.deepEqual([summary.open, summary.seen, summary.image], [3, 1, '/C.webp'])
   assert.equal(say('bucketList', summary), '3 still to see, C on Feb 5')
-  assert.equal(say('bucketList', bucketSummary([entry('A')])), '1 still to see')
-  assert.equal(say('bucketList', bucketSummary([entry('D', [], '2026-01-01T00:00:00Z'), entry('E', [], '2026-01-02T00:00:00Z')])), 'All 2 seen')
-  assert.equal(say('bucketList', bucketSummary([])), 'No artists yet')
+  assert.equal(say('bucketList', bucketSummary({ entries: [entry('A')], earlier: [] })), '1 still to see')
+  assert.equal(say('bucketList', bucketSummary({ entries: [entry('D', [], '2026-01-01T00:00:00Z'), entry('E', [], '2026-01-02T00:00:00Z')], earlier: [] })), 'All 2 seen')
+  assert.equal(say('bucketList', bucketSummary({ entries: [], earlier: [] })), 'No artists yet')
   assert.equal(say('bucketList', { open: 1, seen: 0, image: null, next: { artist: 'A', startsAt: soon.date_time, timeZone: 'Not/AZone' } }), '1 still to see, A on Feb 5')
 })
 

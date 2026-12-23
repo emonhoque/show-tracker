@@ -179,6 +179,8 @@ test('only the attendee lists and the member\'s own control touch the guest tabl
     'supabase/migrations/20261228100000_creator_show_self_delete.sql', 'supabase/migrations/20261228110000_festival_expenses.sql', 'tests/db/features/show-self-deletion-database.mjs',
     // MIG-099 (V2.2) replaces private.consolidate_accounts with the latest definition plus the V2.2 member data, so it repeats the guest handling.
     'supabase/migrations/20261231160000_consolidation_v22_member_data.sql',
+    // MIG-107 (FT-0140) replaces it once more, adding only the bucket list's history.
+    'supabase/migrations/20270101000000_bucket_list_history.sql',
   ])
   const hits = walk(appRoot)
     .filter((file) => /\.(ts|tsx|mjs|sql)$/.test(file) && !file.includes(`${sep}docs${sep}`))

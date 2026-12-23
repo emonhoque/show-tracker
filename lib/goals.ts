@@ -13,7 +13,8 @@
 //   * new_venues: the same, for venues.
 //   * cities: distinct cities of the attended shows in the period.
 //   * festivals: distinct festival groups attended in the period. A festival of several days counts once.
-//   * bucket_list: distinct artists on the member's bucket list seen in the period. An artist counts once.
+//   * bucket_list: distinct artists from the member's bucket list seen in the period, at a show inside one of their listings
+//     (lib/bucket-list.ts). An artist counts once, however many times they were listed and seen.
 //   * artist: the number of attended shows in the period where that one artist was seen.
 //   * a member's artist figures include only the artists they saw (the artist selection of a show), exactly as the Recap.
 
@@ -87,49 +88,55 @@ export interface AttendedFact {
   startsAt: string
   /** Where the show was, as shown on the Passport (WS-J, FT-0202). Goals never read it. */
   place?: { venueName: string | null; city: string | null; region: string | null; country: string | null }
-  /** The show itself, as a Passport stamp lists it. Goals never read it. */
-  show?: { title: string; slug: string | null }
+  /** The show itself, as a Passport stamp and the Goals page show it. Goals never count by it. */
+  show?: { title: string; slug: string | null; venue?: string | null; city?: string | null; poster_url?: string | null; time_zone?: string | null }
+  /** The names of `artists`, for the Goals page. Goals never count by them. */
+  people?: ReadonlyArray<{ key: string; name: string; artistId: string | null }>
 }
+
+/** One listing of an artist: from its date until the member listed them again, or still open. */
+export interface BucketWindow { from: string; until: string | null }
 
 export interface GoalContext {
   facts: readonly AttendedFact[]
-  /** The member's bucket list: each artist with the instant they were listed. */
-  bucketList: ReadonlyMap<string, string>
+  /** The member's bucket list: each artist with their listings. One removed from the list is not in it. */
+  bucketList: ReadonlyMap<string, readonly BucketWindow[]>
 }
 
-/** The first day each key was met, over every attended show ever (the facts are in any order). */
-function firstDays(facts: readonly AttendedFact[], keys: (fact: AttendedFact) => readonly string[]): Map<string, string> {
-  const first = new Map<string, string>()
-  for (const fact of facts) for (const key of keys(fact)) if (!first.has(key) || fact.day < first.get(key)!) first.set(key, fact.day)
-  return first
+/** One thing a goal counted, with the show it counted at. `key` is what is counted once: the artist, venue, city or festival. */
+export interface GoalPiece { fact: AttendedFact; key: string | null }
+
+/** Whether a show falls in one of an artist's listings: at or after its date, before the next one. Between a removal and a new listing nothing counts. */
+export const inListing = (windows: readonly BucketWindow[] | undefined, startsAt: string) => Boolean(windows?.some(({ from, until }) =>
+  Date.parse(startsAt) >= Date.parse(from) && (until === null || Date.parse(startsAt) < Date.parse(until))))
+
+/**
+ * What a goal has counted, oldest first: the one rule behind its number and its pictures. Something counted once counts at the first
+ * show that qualifies; a new artist or venue only when that was the member's first ever encounter (over every show, not just the period's).
+ */
+export function goalPieces(goal: Pick<GoalRow, 'kind' | 'artist_id'> & GoalPeriod, context: GoalContext): GoalPiece[] {
+  const facts = [...context.facts].sort((a, b) => a.day.localeCompare(b.day) || Date.parse(a.startsAt) - Date.parse(b.startsAt) || a.id.localeCompare(b.id))
+  const inside = facts.filter((fact) => inPeriod(goal, fact.day))
+  const once = (from: readonly AttendedFact[], keys: (fact: AttendedFact) => readonly (string | null)[]) => {
+    const first = new Map<string, GoalPiece>()
+    for (const fact of from) for (const key of keys(fact)) if (key !== null && !first.has(key)) first.set(key, { fact, key })
+    return [...first.values()]
+  }
+  const everFirst = (keys: (fact: AttendedFact) => readonly (string | null)[]) => once(facts, keys).filter((piece) => inPeriod(goal, piece.fact.day))
+  switch (goal.kind) {
+    case 'shows': return inside.map((fact) => ({ fact, key: null }))
+    case 'artist': return goal.artist_id ? inside.filter((fact) => fact.artistIds.includes(goal.artist_id!)).map((fact) => ({ fact, key: null })) : []
+    case 'unique_artists': return once(inside, (fact) => fact.artists)
+    case 'cities': return once(inside, (fact) => [fact.city])
+    case 'festivals': return once(inside, (fact) => [fact.festival])
+    case 'bucket_list': return once(inside, (fact) => fact.artistIds.filter((id) => inListing(context.bucketList.get(id), fact.startsAt)))
+    case 'new_artists': return everFirst((fact) => fact.artists)
+    case 'new_venues': return everFirst((fact) => [fact.venue])
+  }
 }
 
 /** How far a goal has come: a whole number, never negative. */
-export function goalCount(goal: Pick<GoalRow, 'kind' | 'artist_id'> & GoalPeriod, context: GoalContext): number {
-  const inside = context.facts.filter((fact) => inPeriod(goal, fact.day))
-  const distinct = (pick: (fact: AttendedFact) => readonly (string | null)[]) => new Set(inside.flatMap((fact) => pick(fact).filter((key): key is string => key !== null))).size
-  switch (goal.kind) {
-    case 'shows': return inside.length
-    case 'unique_artists': return distinct((fact) => fact.artists)
-    case 'cities': return distinct((fact) => [fact.city])
-    case 'festivals': return distinct((fact) => [fact.festival])
-    // The bucket list's own rule (lib/bucket-list.ts): a show counts only if it started at or after the artist was listed, so removing an
-    // artist and listing it again starts eligibility again from the new date. Nothing is stored beyond that date (WS-Q, Q-08, Q-09).
-    case 'bucket_list': return new Set(inside.flatMap((fact) => fact.artistIds.filter((id) => {
-      const listed = context.bucketList.get(id)
-      return listed !== undefined && Date.parse(fact.startsAt) >= Date.parse(listed)
-    }))).size
-    case 'artist': return goal.artist_id ? inside.filter((fact) => fact.artistIds.includes(goal.artist_id!)).length : 0
-    case 'new_artists': {
-      const first = firstDays(context.facts, (fact) => fact.artists)
-      return [...first.values()].filter((day) => inPeriod(goal, day)).length
-    }
-    case 'new_venues': {
-      const first = firstDays(context.facts, (fact) => (fact.venue ? [fact.venue] : []))
-      return [...first.values()].filter((day) => inPeriod(goal, day)).length
-    }
-  }
-}
+export const goalCount = (goal: Pick<GoalRow, 'kind' | 'artist_id'> & GoalPeriod, context: GoalContext): number => goalPieces(goal, context).length
 
 /** A goal as the API returns it: the row, the artist's name, its progress and where its period stands. */
 export interface GoalView extends GoalRow {

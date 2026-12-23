@@ -30,6 +30,7 @@ const ARTIST_REFERENCES = {
   'merch_items.artist_id': 'repointed',
   'user_artists.artist_id': 'merged: one follow per member, the earlier date',
   'artist_bucket_list.artist_id': 'merged: one entry per member, the earlier date, alerts on if either had them (MIG-092)',
+  'artist_bucket_history.artist_id': 'repointed; two entries of a member who listed either artist again become one closed and one open listing (MIG-107)',
   'member_goals.artist_id': 'repointed; a duplicate goal of the same member is dropped (MIG-093)',
   'discord_artist_follows.artist_id': 'merged: one row per channel, the later posted marker, every release type',
   'artist_identity_decisions.artist_id': 'immutable record: the link is cleared by the foreign key, the Spotify id stays',
@@ -236,6 +237,22 @@ export async function artistMergeChecks(db, ok) {
   await step('a merge cannot be repeated: the source no longer exists', async () => {
     const again = await merge(ADA, plan.digest, { spotify: 'source' })
     return again.status === 'not_found' || JSON.stringify(again)
+  })
+
+  await step('earlier listings (MIG-107): they move with their dates, and two entries of a member who listed either artist again become one closed and one open listing', async () => {
+    const [from, to] = ['f1382000-0000-4000-8000-0000000000e1', 'f1382000-0000-4000-8000-0000000000e2']
+    await db.query("insert into public.artists (id, artist_name, is_active) values ($1, 'Relist Fixture (live)', false), ($2, 'Relist Fixture', false)", [from, to])
+    // Ben: listed the source, saw it, listed it again; the target is on his list too, from in between. Cal: only an earlier listing of the source, and an entry for the target.
+    await db.query(`insert into public.artist_bucket_history (user_id, artist_id, listed_at, ended_at) values ($1, $3, '2025-01-01', '2025-06-01'), ($2, $3, '2025-02-01', '2025-07-01')`, [BEN, CAL, from])
+    await db.query(`insert into public.artist_bucket_list (user_id, artist_id, alerts, created_at) values ($1, $3, true, '2025-06-01'), ($1, $4, false, '2025-03-01'), ($2, $4, false, '2025-04-01')`, [BEN, CAL, from, to])
+    const ready = await preview(ADA, from, to)
+    const done = await merge(ADA, ready.digest, {}, from, to)
+    const day = (value) => value.toISOString().slice(0, 10)
+    const closed = async (user) => (await q('select listed_at, ended_at from public.artist_bucket_history where user_id = $1 and artist_id = $2 order by listed_at', [user, to])).map((r) => `${day(r.listed_at)} ${day(r.ended_at)}`).join()
+    const open = async (user) => (await q('select created_at, alerts from public.artist_bucket_list where user_id = $1 and artist_id = $2', [user, to])).map((r) => `${day(r.created_at)} ${r.alerts}`).join()
+    const result = [done.status, await closed(BEN), await open(BEN), await closed(CAL), await open(CAL)]
+    const left = Number((await one('select (select count(*) from public.artist_bucket_history where artist_id = $1) + (select count(*) from public.artist_bucket_list where artist_id = $1) n', [from])).n)
+    return (JSON.stringify(result) === JSON.stringify(['merged', '2025-01-01 2025-06-01,2025-03-01 2025-06-01', '2025-06-01 true', '2025-02-01 2025-07-01', '2025-04-01 false']) && left === 0) || JSON.stringify({ result, left })
   })
 
   // -- No automatic merging ----------------------------------------------------------------------------------------------------

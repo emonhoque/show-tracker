@@ -65,13 +65,13 @@ export function goalsSummary(goals: readonly GoalView[]): NonNullable<ProfileSum
 
 interface BucketRow { artist_name: string; image_url: string | null; completed_at: string | null; upcoming: ReadonlyArray<{ date_time: string; venue_time_zone: string | null }> }
 
-export function bucketSummary(entries: readonly BucketRow[]): NonNullable<ProfileSummaries['bucketList']> {
+export function bucketSummary({ entries, earlier }: { entries: readonly BucketRow[]; earlier: readonly unknown[] }): NonNullable<ProfileSummaries['bucketList']> {
   const open = entries.filter((entry) => !entry.completed_at)
   const next = open.filter((entry) => entry.upcoming.length > 0)
     .sort((a, b) => Date.parse(a.upcoming[0].date_time) - Date.parse(b.upcoming[0].date_time))[0]
   return {
     open: open.length,
-    seen: entries.length - open.length,
+    seen: entries.length - open.length + earlier.length,
     image: (next ?? open.find((entry) => entry.image_url) ?? entries.find((entry) => entry.image_url))?.image_url ?? null,
     next: next ? { artist: next.artist_name, startsAt: next.upcoming[0].date_time, timeZone: next.upcoming[0].venue_time_zone } : null,
   }

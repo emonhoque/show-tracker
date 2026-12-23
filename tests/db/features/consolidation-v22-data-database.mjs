@@ -47,14 +47,16 @@ export async function consolidationV22Checks(db, ok) {
   await db.query(`insert into public.explore_progress (user_id, guide_key, revision) values ($1, 'one', 1), ($1, 'two', 2), ($2, 'one', 3), ($2, 'two', 1), ($2, 'three', 1)`, [P.kept, P.dup])
   await db.query(`insert into public.explore_home_dismissal (user_id) values ($1)`, [P.dup])
   await db.query(`insert into public.companion_arrivals (user_id, show_id, arrived_at) values ($1, $2, '2026-01-01T20:00:00Z'), ($3, $2, '2026-01-02T20:00:00Z'), ($3, $4, '2026-01-02T21:00:00Z')`, [P.kept, shows[0], P.dup, shows[1]])
-  const before = await Promise.all(['member_goals', 'artist_bucket_list', 'explore_progress', 'explore_home_dismissal', 'companion_arrivals'].map(async (t) => [t, (await count(t, P.kept)) + (await count(t, P.dup))]))
+  // MIG-107: the duplicate listed A and C again after seeing them; the kept account listed A again once too.
+  await db.query(`insert into public.artist_bucket_history (user_id, artist_id, listed_at, ended_at) values ($1, $2, '2024-01-01', '2025-01-01'), ($3, $2, '2024-03-01', '2026-05-01'), ($3, $4, '2025-06-01', '2026-06-01')`, [P.kept, A, P.dup, C])
+  const before = await Promise.all(['member_goals', 'artist_bucket_list', 'artist_bucket_history', 'explore_progress', 'explore_home_dismissal', 'companion_arrivals'].map(async (t) => [t, (await count(t, P.kept)) + (await count(t, P.dup))]))
   await db.query(`update auth.sessions set created_at = now() - interval '2 hours' where user_id = $1`, [P.dup])
   const first = await run(P)
 
   await step('MIG-099: the preview counts the goals that are identical, differ only in target or fall beyond the limit, and the other V2.2 rows', async () => {
     const p = first.plan
     return (p.goals.secondary === 4 && p.goals.identical === 1 && p.goals.same_period_other_target === 1 && p.goals.beyond_limit === 0
-      && p.bucket_list.secondary === 2 && p.bucket_list.both === 1 && p.explore_progress.secondary === 3 && p.explore_progress.both === 2 && p.explore_progress.secondary_ahead === 1
+      && p.bucket_list.secondary === 2 && p.bucket_list.both === 1 && p.bucket_list.earlier === 2 && p.explore_progress.secondary === 3 && p.explore_progress.both === 2 && p.explore_progress.secondary_ahead === 1
       && p.explore_dismissal.secondary === 1 && p.explore_dismissal.both === 0 && p.arrivals.secondary === 2 && p.arrivals.both === 1) || JSON.stringify(first.plan)
   })
   await step('MIG-099: goals: the identical goal stands once with its celebration, a goal with another target is archived, distinct goals move', async () => {
@@ -72,6 +74,11 @@ export async function consolidationV22Checks(db, ok) {
     const byArtist = Object.fromEntries(rows.map((r) => [r.artist_id, r]))
     return (rows.length === 3 && byArtist[A].alerts === false && byArtist[A].d === '2025-01-01' && byArtist[B].alerts === true && byArtist[C].d === '2026-06-01'
       && (await count('artist_bucket_list', P.dup)) === 0) || JSON.stringify(rows)
+  })
+  await step('MIG-107: earlier listings: every one moves to the kept account with both of its dates, and none is invented for the archived entry', async () => {
+    const rows = (await q('select listed_at::date::text a, ended_at::date::text b from public.artist_bucket_history where user_id = $1 order by listed_at', [P.kept])).map((r) => `${r.a} ${r.b}`).join()
+    const moved = (await one(`select count(*)::int n from private.consolidation_archive where consolidation_id = $1 and source = 'artist_bucket_history' and reason = 'moved'`, [first.done.consolidation_id])).n
+    return (rows === '2024-01-01 2025-01-01,2024-03-01 2026-05-01,2025-06-01 2026-06-01' && moved === 2 && (await count('artist_bucket_history', P.dup)) === 0) || JSON.stringify({ rows, moved })
   })
   await step('MIG-099: Explore progress keeps every guide at the higher revision; the Home dismissal and the check-ins carry over', async () => {
     const progress = Object.fromEntries((await q('select guide_key, revision from public.explore_progress where user_id = $1', [P.kept])).map((r) => [r.guide_key, r.revision]))
@@ -124,6 +131,9 @@ export async function consolidationV22Checks(db, ok) {
     await db.query(`insert into public.artist_bucket_list (user_id, artist_id) values ($1, $2)`, [P.kept, D])
     const refused = await failure(() => member(ADMIN, () => one('select public.delete_unused_artist($1)', [D])))
     await db.query('delete from public.artist_bucket_list where artist_id = $1', [D])
+    await db.query(`insert into public.artist_bucket_history (user_id, artist_id, listed_at, ended_at) values ($1, $2, '2025-01-01', '2026-01-01')`, [P.kept, D])
+    const refusedEarlier = await failure(() => member(ADMIN, () => one('select public.delete_unused_artist($1)', [D])))
+    await db.query('delete from public.artist_bucket_history where artist_id = $1', [D])
     await goal(P.kept, 'artist', 1, D, 'lifetime')
     const refusedGoal = await failure(() => member(ADMIN, () => one('select public.delete_unused_artist($1)', [D])))
     const still = (await one('select count(*)::int n from public.artists where id = $1', [D])).n
@@ -131,12 +141,12 @@ export async function consolidationV22Checks(db, ok) {
     await member(ADMIN, () => one('select public.delete_unused_artist($1)', [D]))
     const gone = (await one('select count(*)::int n from public.artists where id = $1', [D])).n
     const text = `${refused?.message}${refusedGoal?.message}`
-    return (refused?.code === '23503' && refusedGoal?.code === '23503' && still === 1 && gone === 0 && !/kept_a|dup_a|Kay|Dee/.test(text)) || JSON.stringify({ refused, refusedGoal, still, gone })
+    return (refused?.code === '23503' && refusedGoal?.code === '23503' && refusedEarlier?.code === '23503' && still === 1 && gone === 0 && !/kept_a|dup_a|Kay|Dee/.test(text)) || JSON.stringify({ refused, refusedGoal, still, gone })
   })
   // Member removal (WS-Q): the preview states the cascading rows as counts only, and the removal still works.
   await step('MIG-099: the removal preview counts the V2.2 member data, only as numbers, and removing the member then leaves none of it', async () => {
     const live = {
-      goals: await count('member_goals', P.kept), bucket_list: await count('artist_bucket_list', P.kept),
+      goals: await count('member_goals', P.kept), bucket_list: (await count('artist_bucket_list', P.kept)) + (await count('artist_bucket_history', P.kept)),
       explore_progress: await count('explore_progress', P.kept), arrivals: await count('companion_arrivals', P.kept),
     }
     const plan = (await one('select private.member_removal_plan($1) p', [P.kept])).p
@@ -148,7 +158,7 @@ export async function consolidationV22Checks(db, ok) {
     await db.query(`select set_config('show_tracker.member_removal', $1, true)`, [P.kept])
     await db.query('delete from auth.users where id = $1', [P.kept])
     await db.exec('commit')
-    const left = (await one(`select (select count(*) from public.member_goals where user_id = $1)::int + (select count(*) from public.artist_bucket_list where user_id = $1)::int
+    const left = (await one(`select (select count(*) from public.member_goals where user_id = $1)::int + (select count(*) from public.artist_bucket_list where user_id = $1)::int + (select count(*) from public.artist_bucket_history where user_id = $1)::int
       + (select count(*) from public.explore_progress where user_id = $1)::int + (select count(*) from public.companion_arrivals where user_id = $1)::int n`, [P.kept])).n
     return (numbersOnly && live.goals > 0 && a.goals === live.goals && a.bucket_list === live.bucket_list && a.explore_progress === live.explore_progress
       && a.companion_items === live.arrivals && left === 0) || JSON.stringify({ a, live, left })

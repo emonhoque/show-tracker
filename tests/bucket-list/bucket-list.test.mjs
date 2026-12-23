@@ -17,7 +17,7 @@ const NOW = new Date('2027-03-01T12:00:00Z')
 const A = 'a0000000-0000-4000-8000-000000000001'
 const row = (show, over = {}) => ({ id: `e-${show}`, show_id: show, slot: 0, billing: 'Headliner', artist_id: A, billed_name: 'Fixture Band', set_tag: null, b2b_group: null, ...over })
 const show = (id, when) => ({ id, title: `Show ${id}`, date_time: when, venue: 'Hall', city: 'City' })
-const run = (over) => deriveBucketList({ entries: [{ artist_id: A, created_at: '2027-01-01T00:00:00Z', alerts: false }], lineup: [], grouped: [], shows: [], myStatus: new Map(), selections: new Map(), now: NOW, ...over })[0]
+const run = (over) => deriveBucketList({ entries: [{ artist_id: A, created_at: '2027-01-01T00:00:00Z', alerts: false }], lineup: [], grouped: [], shows: [], myStatus: new Map(), selections: new Map(), now: NOW, ...over }).entries[0]
 
 test('an open entry with no shows has no completion and no upcoming shows', () => {
   const s = run({})
@@ -28,6 +28,14 @@ test('confirmed attendance after the artist was listed completes the entry; the 
   const s = run({ lineup: [row('s1')], shows: [show('s1', '2027-02-01T20:00:00Z')], myStatus: new Map([['s1', 'going']]) })
   assert.equal(s.completed_show_id, 's1')
   assert.equal(s.completed_at, '2027-02-01T20:00:00Z')
+})
+
+test('the soonest shows are named, and one the member is going to is always among them', () => {
+  const ids = ['u1', 'u2', 'u3', 'u4', 'u5']
+  const base = { lineup: ids.map((id) => row(id)), shows: ids.map((id, i) => show(id, `2027-0${4 + i}-01T20:00:00Z`)) }
+  assert.deepEqual([run(base).upcoming.map((s) => s.id), run(base).upcoming_total], [['u1', 'u2', 'u3'], 5])
+  assert.deepEqual(run({ ...base, myStatus: new Map([['u2', 'going'], ['u5', 'going']]) }).upcoming.map((s) => s.id), ['u1', 'u2', 'u3'])
+  assert.deepEqual(run({ ...base, myStatus: new Map([['u5', 'going']]) }).upcoming.map((s) => [s.id, s.going]), [['u1', false], ['u2', false], ['u5', true]])
 })
 
 test('each show carries its venue\'s zone, so its day is the day there', () => {
@@ -78,6 +86,54 @@ test('upcoming shows are soonest first and capped at three', () => {
   const when = { u1: '2027-03-10T20:00:00Z', u2: '2027-03-11T20:00:00Z', u3: '2027-03-12T20:00:00Z', u4: '2027-03-13T20:00:00Z' }
   const s = run({ lineup: ids.map((id) => row(id)), shows: ids.map((id) => show(id, when[id])) })
   assert.deepEqual(s.upcoming.map((u) => u.id), ['u1', 'u2', 'u3'])
+})
+
+// ---- Listing an artist again (MIG-107) ----------------------------------------------------------------------------------------------
+
+const list = (over) => deriveBucketList({ entries: [], history: [], lineup: [], grouped: [], shows: [], myStatus: new Map(), selections: new Map(), now: NOW, ...over })
+const nights = (...days) => ({
+  lineup: days.map((day) => row(day)), shows: days.map((day) => show(day, `${day}T20:00:00Z`)), myStatus: new Map(days.map((day) => [day, 'going'])),
+})
+const open = (created_at, artist_id = A) => ({ artist_id, created_at, alerts: false })
+const cycle = (id, listed_at, ended_at, artist_id = A) => ({ id, artist_id, listed_at, ended_at })
+
+test('listed again: the earlier listing keeps its own dates and night, and the artist is still to see', () => {
+  const { entries: [entry], earlier } = list({ entries: [open('2026-06-01T00:00:00Z')], history: [cycle('c1', '2026-01-01T00:00:00Z', '2026-06-01T00:00:00Z')], ...nights('2026-03-10') })
+  assert.equal(entry.completed_at, null)
+  assert.equal(entry.created_at, '2026-06-01T00:00:00Z')
+  assert.deepEqual([entry.times_before, entry.last_before.id], [1, '2026-03-10'])
+  assert.deepEqual(earlier.map((item) => [item.id, item.listed_at, item.show.id]), [['c1', '2026-01-01T00:00:00Z', '2026-03-10']])
+})
+
+test('listed and seen three times: three separate nights, newest first, each with the show that completed it', () => {
+  const { entries: [entry], earlier } = list({
+    entries: [open('2026-10-01T00:00:00Z')],
+    history: [cycle('c1', '2026-01-01T00:00:00Z', '2026-06-01T00:00:00Z'), cycle('c2', '2026-06-01T00:00:00Z', '2026-10-01T00:00:00Z')],
+    ...nights('2026-03-10', '2026-04-10', '2026-07-10', '2026-12-10'),
+  })
+  assert.equal(entry.completed_show_id, '2026-12-10')
+  assert.deepEqual(earlier.map((item) => item.show.id), ['2026-07-10', '2026-03-10'], 'the first night of each listing, as for an open entry')
+})
+
+test('a night completes one listing only, however the listings came to overlap', () => {
+  const overlap = { history: [cycle('c1', '2026-01-01T00:00:00Z', '2026-06-01T00:00:00Z'), cycle('c2', '2026-02-01T00:00:00Z', '2026-06-01T00:00:00Z')] }
+  const one = list({ entries: [open('2026-01-15T00:00:00Z')], ...overlap, ...nights('2026-03-10') })
+  assert.equal(one.earlier.length, 1)
+  assert.equal(one.entries[0].completed_at, null, 'the open entry does not take a night an earlier listing holds')
+  const two = list({ entries: [open('2026-06-01T00:00:00Z')], ...overlap, ...nights('2026-03-10', '2026-04-10') })
+  assert.deepEqual(two.earlier.map((item) => item.show.id).sort(), ['2026-03-10', '2026-04-10'])
+})
+
+test('an earlier listing follows the attendance, as an open one does: a corrected answer or Artists Seen takes its night away, and nothing is made up', () => {
+  const base = { entries: [open('2026-06-01T00:00:00Z')], history: [cycle('c1', '2026-01-01T00:00:00Z', '2026-06-01T00:00:00Z')], ...nights('2026-03-10') }
+  assert.deepEqual(list({ ...base, myStatus: new Map([['2026-03-10', 'not_going']]) }).earlier, [])
+  assert.deepEqual(list({ ...base, selections: new Map([['2026-03-10', new Set(['someone-else'])]]) }).earlier, [])
+  assert.deepEqual(list({ ...base, ...nights('2026-06-10') }).earlier, [], 'a night after the listing ended is not its own')
+})
+
+test('an earlier listing stays when the artist is no longer on the list', () => {
+  const { entries, earlier } = list({ history: [cycle('c1', '2026-01-01T00:00:00Z', '2026-06-01T00:00:00Z')], ...nights('2026-03-10') })
+  assert.deepEqual([entries.length, earlier.length], [0, 1])
 })
 
 // ---- Alerts --------------------------------------------------------------------------------------------------------------------------

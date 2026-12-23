@@ -69,7 +69,42 @@ export async function bucketListChecks(db, ok) {
   const direct = await failure(() => as_(BEN, 'select * from public.notification_bucket_list_candidates(now())'))
   ok('bucket list alerts: members cannot call the alert read', !!direct)
 
+  // Listing an artist again (MIG-107): the earlier listing is closed with its dates, never replaced.
+  const relist = async (user, artist = ARTIST_A) => (await as_(user, 'select public.relist_bucket_artist($1) r', [artist]))[0].r
+  const history = () => db.query('select user_id, artist_id, listed_at, ended_at from public.artist_bucket_history order by listed_at').then((r) => r.rows)
+  const entry = async () => (await db.query('select alerts, created_at from public.artist_bucket_list where user_id = $1 and artist_id = $2', [BEN, ARTIST_A])).rows[0]
+  await as_(BEN, 'update public.artist_bucket_list set alerts = true where artist_id = $1', [ARTIST_A])
+  await db.query("update public.artist_bucket_list set created_at = now() - interval '60 days' where user_id = $1", [BEN])
+  const listed = (await entry()).created_at
+  ok('listing again: refused while no show since the entry was attended (the entry keeps its date)', (await relist(BEN)) === false && (await history()).length === 0 && +(await entry()).created_at === +listed)
+  await db.query("insert into public.rsvps (show_id, user_id, status) values ($1, $2, 'maybe')", [PAST, BEN])
+  ok('listing again: a Maybe is not attendance', (await relist(BEN)) === false)
+  await db.query("update public.rsvps set status = 'going' where show_id = $1 and user_id = $2", [PAST, BEN])
+  ok('listing again: another member cannot do it for them', (await relist(CAL)) === false && (await history()).length === 0)
+  ok('listing again: after an attended show it starts a new entry', (await relist(BEN)) === true)
+  const [closed, ...more] = await history(), now = await entry()
+  ok('listing again: the closed listing keeps the original date and ends where the new one starts; the alert choice stays',
+    more.length === 0 && closed.user_id === BEN && closed.artist_id === ARTIST_A && +closed.listed_at === +listed && +closed.ended_at === +now.created_at && +now.created_at > +listed && now.alerts === true, JSON.stringify({ closed, now }))
+  ok('listing again: a second press changes nothing (the new entry has no show of its own)', (await relist(BEN)) === false && (await history()).length === 1)
+  ok('earlier listings: private to the member, with no administrator exception',
+    (await as_(BEN, 'select 1 from public.artist_bucket_history')).length === 1 && (await as_(CAL, 'select 1 from public.artist_bucket_history')).length === 0 && (await as_(ADA, 'select 1 from public.artist_bucket_history')).length === 0)
+  const written = [
+    await failure(() => as_(BEN, "insert into public.artist_bucket_history (user_id, artist_id, listed_at, ended_at) values ($1, $2, '2020-01-01', '2021-01-01')", [BEN, ARTIST_B])),
+    await failure(() => as_(BEN, "update public.artist_bucket_history set listed_at = '2020-01-01'")),
+  ]
+  ok('earlier listings: nobody can invent or change one, their own included', written.every((e) => /permission denied/.test(e?.message ?? '')), JSON.stringify(written))
+  const anon = [await failure(() => as('anon', null, () => q('select * from public.artist_bucket_history'))), await failure(() => as('anon', null, () => q('select public.relist_bucket_artist($1)', [ARTIST_A]))),
+    await failure(() => as('service_role', null, () => q('select public.relist_bucket_artist($1)', [ARTIST_A])))]
+  ok('earlier listings: a signed-out caller and the service role reach neither', anon.every((e) => /permission denied/.test(e?.message ?? '')), JSON.stringify(anon))
+  await as_(BEN, 'delete from public.artist_bucket_list where artist_id = $1', [ARTIST_A])
+  ok('earlier listings: removing the open entry leaves them', (await history()).length === 1)
+  await as_(CAL, 'delete from public.artist_bucket_history')
+  ok('earlier listings: another member cannot remove one', (await history()).length === 1)
+  await as_(BEN, 'delete from public.artist_bucket_history')
+  ok('earlier listings: the member removes their own', (await history()).length === 0)
+
   await as_(BEN, 'insert into public.artist_bucket_list (artist_id) values ($1)', [ARTIST_B])
+  await db.query("insert into public.artist_bucket_history (user_id, artist_id, listed_at, ended_at) values ($1, $2, '2025-01-01', '2026-01-01')", [BEN, ARTIST_B])
   await db.query('delete from public.artists where id = $1', [ARTIST_B])
-  ok('bucket list: removing the artist removes its entries', (await db.query('select 1 from public.artist_bucket_list where artist_id = $1', [ARTIST_B])).rows.length === 0)
+  ok('bucket list: removing the artist removes its entries', (await db.query('select 1 from public.artist_bucket_list where artist_id = $1', [ARTIST_B])).rows.length === 0 && (await history()).length === 0)
 }

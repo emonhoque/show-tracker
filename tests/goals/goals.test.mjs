@@ -10,7 +10,7 @@ const { cityAttendanceKey: cityKey } = await import('../../lib/entities.ts')
 
 const fact = (id, day, over = {}) => ({ id, day, startsAt: `${day}T20:00:00-05:00`, venue: 'venue:v1', city: 'boston', festival: null, artists: [], artistIds: [], ...over })
 // A bucket list is the artists with the instant each was listed; a plain list is "listed long ago".
-const ctx = (facts, bucket = []) => ({ facts, bucketList: new Map(Array.isArray(bucket) ? bucket.map((id) => [id, '2020-01-01T00:00:00Z']) : Object.entries(bucket)) })
+const ctx = (facts, bucket = []) => ({ facts, bucketList: new Map((Array.isArray(bucket) ? bucket.map((id) => [id, '2020-01-01T00:00:00Z']) : Object.entries(bucket)).map(([id, listed]) => [id, Array.isArray(listed) ? listed : [{ from: listed, until: null }]])) })
 const goal = (kind, period = yearPeriod(2027), extra = {}) => ({ kind, artist_id: null, ...period, ...extra })
 
 test('shows: counted on their Eastern day, both ends of a year included', () => {

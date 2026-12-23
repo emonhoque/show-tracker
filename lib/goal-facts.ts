@@ -8,7 +8,7 @@ import { cityIdentity, countedCountry } from '@/lib/place-identity'
 import type { AttendedFact } from '@/lib/goals'
 
 /** A venue as read for the Passport: the Recap's row plus the optional region and country an administrator set. */
-export interface GoalVenueRow extends RecapVenueRow { region?: string | null; country?: string | null }
+export interface GoalVenueRow extends RecapVenueRow { region?: string | null; country?: string | null; time_zone?: string | null }
 
 export interface GoalShowRow extends RecapShowRow {
   /** The Festival or other group the show belongs to; a festival is the group, not each day. */
@@ -56,7 +56,11 @@ export function attendedFacts(input: GoalFactsInput): AttendedFact[] {
       artists: artists.map((artist) => artist.key),
       artistIds: artists.flatMap((artist) => (artist.artistId ? [artist.artistId] : [])),
       place,
-      show: { title: show.title, slug: show.slug ?? null },
+      show: {
+        title: show.title, slug: show.slug ?? null, venue: show.venue, city: show.city, poster_url: show.poster_url ?? null,
+        time_zone: (show.venue_id ? input.venues.get(show.venue_id)?.time_zone : null) ?? null,
+      },
+      people: artists.map(({ key, name, artistId }) => ({ key, name, artistId })),
     })
   }
   return facts.sort((a, b) => a.day.localeCompare(b.day) || a.id.localeCompare(b.id))
