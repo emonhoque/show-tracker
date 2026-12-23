@@ -215,10 +215,11 @@ function Directory() {
       <AdminPageViews>
         <Tabs value={view} onValueChange={(next) => { setView(next as DirectoryView); setLinks('missing'); setVisible(PAGE_SIZE) }}>
           <TabsList aria-label="Artists by streaming platform" className="artist-platform-tabs shrink-0">
-            <TabsTrigger value="all">All</TabsTrigger>
+            {/* One list below, filtered: there is no panel of its own for a tab to name. */}
+            <TabsTrigger value="all" aria-controls={undefined}>All</TabsTrigger>
             {/* The names where they fit; on the narrowest phones the logos, with the name kept for assistive technology. */}
             {STREAMING_PLATFORMS.map(({ id, label, icon }) => (
-              <TabsTrigger key={id} value={id} title={label}><span className="artist-platform-logo">{icon}</span><span className="artist-platform-name">{label}</span></TabsTrigger>
+              <TabsTrigger key={id} value={id} title={label} aria-controls={undefined}><span className="artist-platform-logo">{icon}</span><span className="artist-platform-name">{label}</span></TabsTrigger>
             ))}
           </TabsList>
         </Tabs>

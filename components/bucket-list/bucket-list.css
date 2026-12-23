@@ -10,6 +10,8 @@
 @media (hover: hover) { .bucket-list :is(.bucket-goal, .bucket-artist, .bucket-next, .bucket-note a, .bucket-date a, .bucket-saw p a):hover { text-decoration: underline; text-underline-offset: 3px; } }
 .bucket-artist { overflow-wrap: anywhere; }
 .bucket-note { margin: 2px 0 0; display: block; font-size: 0.8125rem; color: var(--muted-foreground); }
+/* A taller line to press; the rows stay as high as they were. */
+.bucket-note a { display: inline-block; max-width: 100%; margin-block: -6px; padding-block: 6px; }
 .bucket-note svg { display: inline; width: 1em; height: 1em; vertical-align: -0.125em; }
 .bucket-problem { margin: 0; font-size: 0.875rem; color: var(--color-danger); }
 
