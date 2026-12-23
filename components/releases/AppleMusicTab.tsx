@@ -345,7 +345,9 @@ function MatchingPanel({ counts, refresh, onRan }: { counts: ReleaseCounts | nul
     const data = await send('switch', { method: 'PATCH', body: JSON.stringify({ enabled }) })
     if (!data) return
     read()
-    showToast({ title: enabled ? 'Automatic matching on' : 'Automatic matching off', description: enabled ? 'Releases are searched in small batches on the schedule.' : 'No further automatic searches. Links already made are kept.', type: 'success', duration: 5000 })
+    showToast({ title: enabled ? 'Automatic matching on' : 'Automatic matching off', description: enabled
+      ? matchingScheduler(status, now) === 'calling' ? 'Releases are searched in small batches on the schedule.' : 'Releases are searched once the scheduler calls. Until then, run a batch by hand.'
+      : 'No further automatic searches. Links already made are kept.', type: 'success', duration: 5000 })
   }
   const runNow = async () => {
     const data = await send('run', { method: 'POST', body: JSON.stringify({ action: 'run' }) })

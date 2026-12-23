@@ -102,7 +102,7 @@ export function useShowManagement({ onChanged, onDeleted, isAdmin = false }: {
       }
       showToast(byCreator
         ? { title: 'Show deleted', description: 'It is kept in the recycling bin, where an administrator can restore it.', type: 'success', duration: 5000 }
-        : { title: 'Moved to the recycling bin', description: 'You can restore it from Settings → Administration → Recycling bin.', type: 'success', duration: 5000 })
+        : { title: 'Moved to the recycling bin', description: 'You can restore it from Settings → Administration → Shows → Recycling bin.', type: 'success', duration: 5000 })
       const id = deleting.id
       focusAfter.removed(id)
       setDeleting(null)

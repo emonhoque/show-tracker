@@ -253,7 +253,7 @@ function Directory({ missing, onMissing, onAdd, onMerge }: {
         </ChipGroup>
       )}
       <p className="admin-directory-count" role="status">
-        {!page ? 'Loading venues' : [countLabel(page.total, 'venue'), listed ? MISSING_COUNT_TEXT[listed] : filtered ? 'match' : ''].filter(Boolean).join(' ')}
+        {!page ? 'Loading venues' : [countLabel(page.total, 'venue'), listed ? MISSING_COUNT_TEXT[listed] : filtered ? (page.total === 1 ? 'matches' : 'match') : ''].filter(Boolean).join(' ')}
       </p>
 
       {load.phase === 'loading' && <AdminRecordsLoading label="Loading venues" />}
@@ -276,7 +276,7 @@ function Directory({ missing, onMissing, onAdd, onMerge }: {
             ))}
           </IdentityList>
           <DirectoryPager offset={page.offset} limit={page.limit} total={page.total} noun="Venue"
-            onPage={(next) => { setOffset(next); listTop.current?.scrollIntoView({ block: 'start' }) }} />
+            onPage={setOffset} />
         </>
       )}
 

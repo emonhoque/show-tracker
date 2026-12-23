@@ -53,13 +53,13 @@ export const RELEASE_INCONSISTENCY_LABELS: Record<ReleaseInconsistencyId, string
 }
 
 export const RELEASE_INCONSISTENCY_DESCRIPTIONS: Record<ReleaseInconsistencyId, string> = {
-  missing_owner: 'This release row has no primary artist_id reference.',
+  missing_owner: 'The release is not connected to an artist here.',
   owner_no_spotify: 'The primary artist record has no Spotify artist ID linked.',
-  invalid_spotify_id: 'The stored spotify_id does not match a standard 22-character Spotify album ID.',
+  invalid_spotify_id: 'The stored ID does not look like a Spotify album ID (22 letters and digits).',
   missing_spotify_url: 'No Spotify album URL is stored on this release.',
   missing_artwork: 'No trusted artwork URL is stored on this release.',
   missing_track_count: 'The stored track count is missing or zero.',
-  missing_release_type: 'Spotify release_type (album, single, ep, compilation) is not recorded.',
+  missing_release_type: 'It is not recorded whether this is an album, a single, an EP or a compilation.',
 }
 
 export interface ReleaseCatalogCredit {

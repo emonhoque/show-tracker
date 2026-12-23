@@ -2,13 +2,14 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { AlertTriangle, CheckCircle2 } from 'lucide-react'
+import { AlertTriangle, ArrowRight, CheckCircle2, Disc3, Info, MoreHorizontal, UserRound } from 'lucide-react'
 import { AdminRecordsLoading } from '@/components/AdminWorkspace'
 import { ReleaseAppleMusicDialog, readReleaseAppleMusic } from '@/components/releases/ReleaseAppleMusicDialog'
 import { SpotifyIcon } from '@/components/SpotifyIcon'
 import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button, IconButton } from '@/components/ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { IdentityList, IdentityRow, IdentityThumb } from '@/components/ui/identity-row'
 import { ErrorState } from '@/components/ui/state-panel'
 import { useToast } from '@/components/ui/toast'
@@ -25,9 +26,12 @@ import '@/components/settings/admin-directory.css'
 
 export function SpotifyVisibilityTab({
   onViewArtistReleases,
+  onViewNotes,
   externalRefresh,
 }: {
   onViewArtistReleases: (artistId: string) => void
+  /** Opens the catalog on every release with a metadata note. */
+  onViewNotes: () => void
   externalRefresh: number
 }) {
   const { showToast } = useToast()
@@ -93,7 +97,7 @@ export function SpotifyVisibilityTab({
           <Badge variant={sp.configured ? 'success' : 'warning'}>{sp.configured ? 'Configured' : 'Not configured'}</Badge>
         </div>
         <p className="release-matching-fine">
-          Spotify is the authoritative source for release discovery, artwork, track counts and credited artists. V2 keeps no separate sync run table: the timestamps below come directly from each artist&apos;s last check time and stored release records.
+          Spotify is the authoritative source for release discovery, artwork, track counts and credited artists. The times below come from each artist&apos;s own last check.
         </p>
         <dl className="release-matching-figures">
           <div><dt>Stored releases</dt><dd>{data.total_all}</dd></div>
@@ -137,8 +141,12 @@ export function SpotifyVisibilityTab({
         {data.inconsistency_total === 0 ? (
           <p className="release-matching-fine">Every stored release has its artist, Spotify ID and link, artwork, track count and type.</p>
         ) : issuesLoad.phase === 'loading' ? (
-          <p className="release-matching-fine">Loading metadata notes…</p>
+          <p className="release-matching-fine" role="status">Loading metadata notes…</p>
+        ) : issuesLoad.phase === 'error' ? (
+          <ErrorState title="Could not load the metadata notes" description="Check your connection and try again."
+            onRetry={() => { setIssuesLoad({ phase: 'loading' }); setAttempt((n) => n + 1) }} />
         ) : (
+          <>
           <IdentityList className="admin-directory">
             {issueRows.map((row) => {
               const art = row.image_url && isTrustedArtworkUrl(row.image_url) ? row.image_url : null
@@ -160,16 +168,33 @@ export function SpotifyVisibilityTab({
                   )}
                   actions={(
                     <>
-                      <Button variant="outline" onClick={() => setInspecting(row)}>Inspect</Button>
+                      <Button variant="outline" className="admin-quick" aria-label={`Inspect ${row.name}`} onClick={() => setInspecting(row)}>Inspect</Button>
                       {ownerHref && (
-                        <Button variant="ghost" asChild><Link href={ownerHref}>Artist</Link></Button>
+                        <Button variant="ghost" className="admin-quick" asChild><Link href={ownerHref} aria-label={`Artist of ${row.name}`}>Artist</Link></Button>
                       )}
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <IconButton type="button" variant="outline" className="admin-menu-only" label={`Actions for ${row.name}`}><MoreHorizontal aria-hidden="true" /></IconButton>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuItem onSelect={() => setInspecting(row)}><Info aria-hidden="true" />View stored metadata</DropdownMenuItem>
+                          {ownerHref && (
+                            <DropdownMenuItem asChild><Link href={ownerHref}><UserRound aria-hidden="true" />Open artist profile</Link></DropdownMenuItem>
+                          )}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
                     </>
                   )}
                 />
               )
             })}
           </IdentityList>
+          {data.inconsistency_total > issueRows.length && (
+            <div className="release-matching-actions">
+              <Button variant="outline" onClick={onViewNotes}>Show all {data.inconsistency_total} in Catalog<ArrowRight aria-hidden="true" /></Button>
+            </div>
+          )}
+          </>
         )}
       </section>
 
@@ -201,14 +226,25 @@ export function SpotifyVisibilityTab({
                 )}
                 actions={(
                   <>
-                    <Button variant="outline" onClick={() => onViewArtistReleases(artist.id)}>View releases</Button>
+                    <Button variant="outline" className="admin-quick" aria-label={`View releases by ${artist.artist_name}`} onClick={() => onViewArtistReleases(artist.id)}>View releases</Button>
                     {isSpotifyArtistUrl(artist.spotify_url) && (
-                      <IconButton asChild variant="outline" label={`Open ${artist.artist_name} on Spotify`}>
+                      <IconButton asChild variant="outline" className="admin-quick" label={`Open ${artist.artist_name} on Spotify`}>
                         <a href={artist.spotify_url} target="_blank" rel="noopener noreferrer" title="Open on Spotify">
                           <SpotifyIcon />
                         </a>
                       </IconButton>
                     )}
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <IconButton type="button" variant="outline" className="admin-menu-only" label={`Actions for ${artist.artist_name}`}><MoreHorizontal aria-hidden="true" /></IconButton>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem onSelect={() => onViewArtistReleases(artist.id)}><Disc3 aria-hidden="true" />View releases</DropdownMenuItem>
+                        {isSpotifyArtistUrl(artist.spotify_url) && (
+                          <DropdownMenuItem asChild><a href={artist.spotify_url} target="_blank" rel="noopener noreferrer"><SpotifyIcon />Open on Spotify</a></DropdownMenuItem>
+                        )}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
                   </>
                 )}
               />

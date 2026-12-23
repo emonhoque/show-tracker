@@ -70,8 +70,8 @@ export const DIAGNOSTICS: Record<DiagnosticId, DiagnosticDefinition> = {
     title: 'Artists with the same name',
     kind: 'review',
     what: 'Groups of artists whose names are the same once case, accents and punctuation are ignored.',
-    why: 'Two records can be one act (for example one tracked by Spotify ID and one from a lineup, B-91), or two different acts that share a name.',
-    action: 'Review only. Nothing is merged here; B-91 stays open for its Phase 9 remediation. Use Possible duplicates in Artist Management to compare them; if two records are one act, an administrator can merge them there by hand, after a preview.',
+    why: 'Two records can be one act (for example one tracked by its Spotify profile and one from a lineup), or two different acts that share a name.',
+    action: 'Review only. Nothing is merged here. Use Possible duplicates in Artist Management to compare them; if two records are one act, an administrator can merge them there by hand, after a preview.',
     where: { label: 'Possible duplicates in Artist Management', href: artistsWith('conflicts') },
     samples: 'artist_group',
   },
@@ -177,7 +177,7 @@ export const DIAGNOSTICS: Record<DiagnosticId, DiagnosticDefinition> = {
     samples: 'none',
   },
   legacy_unclaimed: {
-    title: 'Unclaimed V1 identities',
+    title: 'Unclaimed historical names',
     kind: 'info',
     what: 'Members from the original site whose history is not yet linked to an account.',
     why: 'Their attendance is kept and joins their account when they claim it.',
@@ -220,6 +220,17 @@ export function diagnosticSummary(overview: DataOverview): Record<DiagnosticClas
   return summary
 }
 
+/** The class with its count, as a phrase: "1 confirmed issue", "0 confirmed issues", "3 need review". */
+export function diagnosticClassCount(kind: DiagnosticClass, count: number): string {
+  const one = count === 1
+  switch (kind) {
+    case 'issue': return `${count} confirmed ${one ? 'issue' : 'issues'}`
+    case 'review': return `${count} ${one ? 'needs' : 'need'} review`
+    case 'optional': return `${count} with optional information missing`
+    case 'info': return `${count} for information`
+  }
+}
+
 /**
  * FT-0239: where each total leads: the page, filtered the way the total was counted. A total with no queue behind it
  * (attendance records) is not a link.
@@ -250,5 +261,5 @@ export const OVERVIEW_COUNT_LABELS: Array<[string, string]> = [
   ['artists', 'Artists'], ['artists_spotify', 'Artists on Spotify'], ['artists_apple_music', 'Artists on Apple Music'],
   ['artists_tracked', 'Artists tracked'], ['releases', 'Releases'], ['releases_apple_music', 'Releases on Apple Music'],
   ['venues', 'Venues'], ['venue_aliases', 'Other venue names'], ['groups', 'Groups'], ['member_accounts', 'Member accounts'],
-  ['legacy_identities', 'V1 identities'], ['attendance_going', 'Attendance records'], ['achievement_records', 'Badges earned'],
+  ['legacy_identities', 'Historical names'], ['attendance_going', 'Attendance records'], ['achievement_records', 'Badges earned'],
 ]

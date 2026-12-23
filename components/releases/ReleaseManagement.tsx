@@ -6,6 +6,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { AppleMusicDirectory } from '@/components/releases/AppleMusicTab'
 import { CatalogDirectory, initialCatalogParams } from '@/components/releases/ReleaseCatalogTab'
 import { SpotifyVisibilityTab } from '@/components/releases/SpotifyVisibilityTab'
+import { useStartAddress } from '@/lib/hooks/use-start-address'
 
 // MAINT-22 (AC-04): generalized Release Management. Default view is the tracked release catalog (Spotify remains the
 // authoritative source for discovery, artwork and metadata). Dedicated tabs expose Spotify tracking/metadata visibility
@@ -14,15 +15,15 @@ import { SpotifyVisibilityTab } from '@/components/releases/SpotifyVisibilityTab
 type ReleaseTab = 'catalog' | 'spotify' | 'apple-music'
 const RELEASE_TABS: readonly ReleaseTab[] = ['catalog', 'spotify', 'apple-music']
 
-function initialTab(): ReleaseTab {
-  if (typeof window === 'undefined') return 'catalog'
-  const raw = new URLSearchParams(window.location.search).get('tab')
+function initialTab(params: URLSearchParams): ReleaseTab {
+  const raw = params.get('tab')
   return RELEASE_TABS.includes(raw as ReleaseTab) ? (raw as ReleaseTab) : 'catalog'
 }
 
 export default function ReleaseManagement() {
-  const [tab, setTab] = useState<ReleaseTab>(initialTab)
-  const [seed] = useState(initialCatalogParams)
+  const address = useStartAddress()
+  const [tab, setTab] = useState<ReleaseTab>(() => initialTab(address()))
+  const [seed, setSeed] = useState(() => initialCatalogParams(address()))
   const [catalogArtistId, setCatalogArtistId] = useState(seed.artistId)
   const [catalogRefresh, setCatalogRefresh] = useState(0)
 
@@ -35,6 +36,12 @@ export default function ReleaseManagement() {
 
   const openArtistInCatalog = (artistId: string) => {
     setCatalogArtistId(artistId)
+    setTab('catalog')
+  }
+
+  const openNotesInCatalog = () => {
+    setSeed({ q: '', type: 'all', year: '', artistId: '', issuesOnly: true })
+    setCatalogArtistId('')
     setTab('catalog')
   }
 
@@ -60,7 +67,7 @@ export default function ReleaseManagement() {
         </TabsContent>
 
         <TabsContent value="spotify">
-          <SpotifyVisibilityTab onViewArtistReleases={openArtistInCatalog} externalRefresh={catalogRefresh} />
+          <SpotifyVisibilityTab onViewArtistReleases={openArtistInCatalog} onViewNotes={openNotesInCatalog} externalRefresh={catalogRefresh} />
         </TabsContent>
 
         <TabsContent value="apple-music">

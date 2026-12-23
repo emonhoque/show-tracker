@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import { format, parseISO } from 'date-fns'
 import { Play, Square, TrendingUp } from 'lucide-react'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -23,6 +24,8 @@ interface Status {
 type Load = { phase: 'loading' } | { phase: 'error' } | { phase: 'ready'; status: Status }
 type Mode = 'resume' | 'refresh'
 
+const day = (value: string) => { try { return format(parseISO(value), 'MMM d, yyyy') } catch { return value } }
+
 const STOP: Record<string, string> = {
   finished: 'Nothing is left to fetch for this year.',
   limit: 'Run more when you like.',
@@ -44,6 +47,8 @@ export function PopularityCard() {
   const [error, setError] = useState('')
   const [attempt, setAttempt] = useState(0)
   const stopping = useRef(false)
+  /** The year on the card: it stays while another one loads, and when that one cannot be read. */
+  const shownYear = useRef<number | null>(null)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -52,9 +57,16 @@ export function PopularityCard() {
         if (!response.ok) throw new Error()
         const status = await response.json() as Status
         if (!Array.isArray(status.years) || typeof status.year !== 'number') throw new Error()
+        shownYear.current = status.year
         setLoad({ phase: 'ready', status })
       })
-      .catch((caught) => { if (!(caught instanceof DOMException && caught.name === 'AbortError')) setLoad({ phase: 'error' }) })
+      .catch(() => {
+        if (controller.signal.aborted) return
+        const shown = shownYear.current
+        if (shown === null) { setLoad({ phase: 'error' }); return }
+        setError(`The figures${year ? ` for ${year}` : ''} could not be read. Try again.`)
+        if (year && year !== shown) setYear(shown)
+      })
     return () => controller.abort()
   }, [attempt, year])
 
@@ -92,6 +104,8 @@ export function PopularityCard() {
       summary={load.phase === 'loading' ? 'Loading' : 'Status could not be read'} lede="The import status is not available right now." />
   }
   const s = load.status
+  const chosenYear = year ?? s.year
+  const changing = chosenYear !== s.year
   const waiting = mode === 'refresh' ? s.stale + Math.max(0, s.tracked - s.done) : Math.max(0, s.tracked - s.done)
   const idle = mode === 'refresh' && s.stale === 0 ? s.done + Math.max(0, s.tracked - s.done) : waiting
   return (
@@ -102,20 +116,20 @@ export function PopularityCard() {
         <>
           {busy
             ? <Button variant="outline" onClick={() => { stopping.current = true }}><Square aria-hidden="true" />Stop after this batch</Button>
-            : <Button onClick={() => void run(s.year)} disabled={!s.configured || idle === 0 || s.attempted >= s.cap}><Play aria-hidden="true" />{mode === 'refresh' && s.stale === 0 ? 'Start a new refresh' : 'Run today\'s allowance'}</Button>}
+            : <Button onClick={() => void run(s.year)} disabled={!s.configured || changing || idle === 0 || s.attempted >= s.cap}><Play aria-hidden="true" />{mode === 'refresh' && s.stale === 0 ? 'Start a new refresh' : 'Run today\'s allowance'}</Button>}
         </>
       )}>
-      <SegmentedControl label="Year to import" value={String(s.year)} onValueChange={(value) => { setLoad({ phase: 'loading' }); setYear(Number(value)) }}
+      <SegmentedControl label="Year to import" value={String(chosenYear)} onValueChange={(value) => { setError(''); setYear(Number(value)) }}
         options={s.years.map((y) => ({ value: String(y), label: String(y) }))} />
       <SegmentedControl label="Import mode" value={mode} onValueChange={setMode}
         options={[{ value: 'resume', label: 'Resume' }, { value: 'refresh', label: 'Refresh' }]} />
       <Facts rows={[
         ['Provider key', setLabel(s.configured)],
         [`Artists with a ${s.year} snapshot`, `${s.done} of ${s.tracked}`],
-        ['Refresh under way', s.refresh_since ? `since ${s.refresh_since} · ${s.stale} older figures left` : 'None'],
+        ['Refresh under way', s.refresh_since ? `since ${day(s.refresh_since)} · ${s.stale} older figures left` : 'None'],
         ['Provider has no figure', String(s.unavailable)],
         ['Requests this period', `${s.attempted} of ${s.cap}${s.period_ends ? ` · renews ${formatAdminTimestamp(s.period_ends)}` : ''}`],
-        ['Last retrieved', s.last_retrieved ?? 'Never'],
+        ['Last retrieved', s.last_retrieved ? day(s.last_retrieved) : 'Never'],
       ]} />
       {s.tracked > 0 && <ProgressBar value={s.done} max={s.tracked} label={`Artists with a ${s.year} snapshot`} size="sm" />}
       {error && <Alert tone="danger">{error}</Alert>}

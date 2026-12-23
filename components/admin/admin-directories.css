@@ -66,7 +66,9 @@
 }
 .admin-facts dt { color: var(--muted-foreground); }
 .admin-facts dd { margin: 0; color: var(--foreground); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
-.admin-card-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.admin-card-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+/* A long link label wraps instead of widening the page. */
+.admin-card-actions > a[data-slot='button'] { max-width: 100%; height: auto; min-height: var(--control-height); padding-block: 6px; white-space: normal; }
 .admin-runs { width: 100%; border-collapse: collapse; font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
 .admin-runs th, .admin-runs td { padding: 6px 8px; border-top: 1px solid var(--border); text-align: left; vertical-align: top; }
 .admin-runs th { color: var(--muted-foreground); font-weight: 600; }

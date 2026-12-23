@@ -39,11 +39,7 @@ import '@/components/settings/admin-directory.css'
 // MAINT-22 (AC-04): the Catalog tab of Release Management, the general tracked release catalog (Spotify is the
 // authoritative source for discovery, artwork and metadata), with the release details dialog the Spotify tab shares.
 
-export function initialCatalogParams() {
-  if (typeof window === 'undefined') {
-    return { q: '', type: 'all' as ReleaseCatalogType, year: '', artistId: '', issuesOnly: false }
-  }
-  const params = new URLSearchParams(window.location.search)
+export function initialCatalogParams(params: URLSearchParams) {
   const rawType = params.get('type')
   const rawYear = params.get('year') ?? ''
   const rawArtist = params.get('artist') ?? ''
@@ -444,7 +440,7 @@ export function ReleaseDetailsDialog({
                 </dd>
               </div>
               <div className="contents">
-                <dt>Owner last checked</dt>
+                <dt>Artist last checked</dt>
                 <dd>{release.artist_last_checked ? formatAdminTimestamp(release.artist_last_checked) : 'Never'}</dd>
               </div>
               <div className="contents">

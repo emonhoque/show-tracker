@@ -169,7 +169,7 @@ test('diagnostics: every database check is explained, classified and linked to a
     assert.doesNotMatch(d.action, /automatic(ally)? (repair|fix|delete)/i)
   }
   assert.equal(diagnostics.DIAGNOSTICS.artist_duplicates.kind, 'review')
-  assert.match(diagnostics.DIAGNOSTICS.artist_duplicates.action, /Review only\. Nothing is merged here; B-91/)
+  assert.match(diagnostics.DIAGNOSTICS.artist_duplicates.action, /Review only\. Nothing is merged here\./)
   assert.equal(diagnostics.DIAGNOSTICS.shows_without_poster.kind, 'optional')
   assert.equal(diagnostics.DIAGNOSTICS.lineup_mirror_mismatch.kind, 'issue')
   // Filters named by the links exist in Show Management.

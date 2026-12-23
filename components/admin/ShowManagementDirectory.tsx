@@ -28,6 +28,7 @@ import {
 } from '@/lib/admin-directories'
 import { artistPath, isTrustedArtworkUrl, venuePath } from '@/lib/entities'
 import { failureText } from '@/lib/failure-text'
+import { useStartAddress } from '@/lib/hooks/use-start-address'
 import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
 import { useRememberedIn } from '@/lib/page-memory'
 import { settingsHref } from '@/lib/settings-sections'
@@ -58,9 +59,7 @@ const EMPTY: Filters = { q: '', when: 'all', year: '', sort: 'date_desc', flag: 
 type Load = { phase: 'loading' } | { phase: 'error' } | { phase: 'ready'; page: ShowDirectoryPage }
 
 /** Filters carried in the address (from Venue Management, Data Management, or a refresh). */
-function initialFilters(): Filters {
-  if (typeof window === 'undefined') return EMPTY
-  const params = new URLSearchParams(window.location.search)
+function initialFilters(params: URLSearchParams): Filters {
   const entity = (id: string | null, label: string | null): EntityOption | null => (id && /^[0-9a-f-]{36}$/i.test(id) ? { id, label: label || 'Selected' } : null)
   const flag = params.get('flag')
   const when = params.get('when')
@@ -68,6 +67,8 @@ function initialFilters(): Filters {
     ...EMPTY,
     q: params.get('q') ?? '',
     when: SHOW_WHEN.includes(when as ShowWhen) ? (when as ShowWhen) : 'all',
+    year: /^\d{4}$/.test(params.get('year') ?? '') ? params.get('year')! : '',
+    sort: SHOW_SORTS.includes(params.get('sort') as ShowSort) ? (params.get('sort') as ShowSort) : EMPTY.sort,
     flag: SHOW_FLAGS.includes(flag as ShowFlag) ? (flag as ShowFlag) : null,
     venue: entity(params.get('venue'), params.get('venue_name')),
     artist: entity(params.get('artist'), params.get('artist_name')),
@@ -79,6 +80,8 @@ function addressFor(filters: Filters) {
   const params = new URLSearchParams()
   if (filters.q.trim()) params.set('q', filters.q.trim())
   if (filters.when !== 'all') params.set('when', filters.when)
+  if (filters.year) params.set('year', filters.year)
+  if (filters.sort !== EMPTY.sort) params.set('sort', filters.sort)
   if (filters.flag) params.set('flag', filters.flag)
   for (const key of ['venue', 'artist', 'group'] as const) {
     const value = filters[key]
@@ -90,16 +93,19 @@ function addressFor(filters: Filters) {
 type View = 'shows' | 'recycling'
 
 /** FT-0304: the recycling bin is a second view of this page (?view=recycling), so the address can link straight to it. */
-function initialView(): View {
-  if (typeof window === 'undefined') return 'shows'
-  return new URLSearchParams(window.location.search).get('view') === 'recycling' ? 'recycling' : 'shows'
+function initialView(params: URLSearchParams): View {
+  return params.get('view') === 'recycling' ? 'recycling' : 'shows'
 }
 
 export default function ShowManagementDirectory() {
-  const [view, setView] = useState<View>(initialView)
+  const address = useStartAddress()
+  const [view, setView] = useState<View>(() => initialView(address()))
+  /** The list's own address while the recycling bin is open, so its search and filters are there on the way back. */
+  const listAddress = useRef('')
   const choose = (next: View) => {
+    if (next === 'recycling') listAddress.current = window.location.search
     setView(next)
-    window.history.replaceState(window.history.state, '', next === 'recycling' ? `${window.location.pathname}?view=recycling` : window.location.pathname)
+    window.history.replaceState(window.history.state, '', `${window.location.pathname}${next === 'recycling' ? '?view=recycling' : listAddress.current}`)
   }
   return (
     <AdminWorkspaceLayout section="show-management" title="Show Management">
@@ -115,7 +121,8 @@ export default function ShowManagementDirectory() {
 function Directory() {
   const { showToast } = useToast()
   const memory = useReturnMemory('admin:shows')
-  const [filters, setFilters] = useRememberedIn<Filters>(memory, 'filters', initialFilters)
+  const address = useStartAddress()
+  const [filters, setFilters] = useRememberedIn<Filters>(memory, 'filters', () => initialFilters(address()))
   const [query, setQuery] = useState(filters.q)
   const [offset, setOffset] = useRememberedIn(memory, 'offset', 0)
   const [load, setLoad] = useState<Load>({ phase: 'loading' })
@@ -265,7 +272,7 @@ function Directory() {
       </AdminFilters>
       </div>
       <p className="admin-directory-count" role="status">
-        {page ? (filtered ? `${countLabel(page.total, 'show')} match` : countLabel(page.total, 'show')) : 'Loading shows'}
+        {page ? (filtered ? `${countLabel(page.total, 'show')} ${page.total === 1 ? 'matches' : 'match'}` : countLabel(page.total, 'show')) : 'Loading shows'}
       </p>
 
       {load.phase === 'loading' && <AdminRecordsLoading label="Loading shows" />}
@@ -286,7 +293,7 @@ function Directory() {
             ))}
           </IdentityList>
           <DirectoryPager offset={page.offset} limit={page.limit} total={page.total} noun="Show"
-            onPage={(next) => { setOffset(next); listTop.current?.scrollIntoView({ block: 'start' }) }} />
+            onPage={setOffset} />
         </>
       )}
 
@@ -373,7 +380,7 @@ function ShowRow({ show, selected, onToggle, onEdit, onDelete, onFilter }: {
       )}
       actions={(
         <>
-          <Button variant="outline" className="admin-quick" onClick={onEdit}><Pencil aria-hidden="true" />Edit</Button>
+          <Button variant="outline" className="admin-quick" aria-label={`Edit ${show.title}`} onClick={onEdit}><Pencil aria-hidden="true" />Edit</Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <IconButton type="button" label={`More actions for ${show.title}`} variant="outline"><MoreHorizontal aria-hidden="true" /></IconButton>

@@ -22,7 +22,7 @@ import { formatAdminTimestamp } from '@/lib/admin-time'
 import { INTEGRATION_TABS, INTEGRATION_TAB_LABELS, integrationTabFromSearch, integrationTabHref, type IntegrationTab } from '@/lib/admin-integrations-tabs'
 import type { DiscordSettings } from '@/lib/discord-admin'
 import { failureText } from '@/lib/failure-text'
-import { MATCHING_PACE, STOP_LABEL, estimateBackfill, matchingAttention, schedulerLine, type MatchingRun } from '@/lib/release-apple-music'
+import { MATCHING_PACE, STOP_LABEL, estimateBackfill, matchingAttention, matchingScheduler, schedulerLine, type MatchingRun } from '@/lib/release-apple-music'
 import { DiscordTab, type DiscordLoad } from './DiscordAdmin'
 import { Card, Facts, ago, environmentLabel, setLabel } from './IntegrationCard'
 import { IntegrationsOverview } from './IntegrationsOverview'
@@ -55,7 +55,8 @@ function Dashboard() {
   const [attempt, setAttempt] = useState(0)
   const [discordAttempt, setDiscordAttempt] = useState(0)
   const [refreshing, setRefreshing] = useState(false)
-  const reload = useCallback(() => { setRefreshing(true); setAttempt((value) => value + 1); setDiscordAttempt((value) => value + 1) }, [])
+  const [stale, setStale] = useState(false)
+  const reload = useCallback(() => { setRefreshing(true); setStale(false); setAttempt((value) => value + 1); setDiscordAttempt((value) => value + 1) }, [])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -65,7 +66,11 @@ function Dashboard() {
         if (!response.ok || !data?.spotify) throw new Error('load')
         setLoad({ phase: 'ready', facts: data as IntegrationFacts })
       })
-      .catch(() => { if (!controller.signal.aborted) setLoad((current) => (current.phase === 'ready' ? current : { phase: 'error' })) })
+      .catch(() => {
+        if (controller.signal.aborted) return
+        setLoad((current) => (current.phase === 'ready' ? current : { phase: 'error' }))
+        if (attempt > 0) setStale(true)
+      })
       .finally(() => { if (!controller.signal.aborted) setRefreshing(false) })
     return () => controller.abort()
   }, [attempt])
@@ -79,7 +84,11 @@ function Dashboard() {
         if (!response.ok || !data?.destinations || !data?.bots) throw new Error('load')
         setDiscord({ phase: 'ready', settings: data as DiscordSettings, at: new Date().toISOString() })
       })
-      .catch(() => { if (!controller.signal.aborted) setDiscord((current) => (current.phase === 'ready' ? current : { phase: 'error' })) })
+      .catch(() => {
+        if (controller.signal.aborted) return
+        setDiscord((current) => (current.phase === 'ready' ? current : { phase: 'error' }))
+        if (discordAttempt > 0) setStale(true)
+      })
     return () => controller.abort()
   }, [discordAttempt])
 
@@ -96,10 +105,14 @@ function Dashboard() {
 
   return (
     <div className="admin-directory-page">
-      <div className="admin-directory-bar">
-        <p className="admin-directory-count" role="status">{facts ? `Checked ${formatAdminTimestamp(facts.generated_at)} · ${environmentLabel(facts.environment)}` : load.phase === 'loading' ? 'Checking…' : 'Not checked'}</p>
-        <Button variant="outline" onClick={reload} loading={refreshing}><RefreshCw aria-hidden="true" />Check again</Button>
-      </div>
+      {/* When nothing could be read, the message below has its own Try again. */}
+      {(load.phase !== 'error' || tab === 'discord') && (
+        <div className="admin-directory-bar">
+          <p className="admin-directory-count" role="status">{facts ? `Checked ${formatAdminTimestamp(facts.generated_at)} · ${environmentLabel(facts.environment)}` : load.phase === 'loading' ? 'Checking…' : ''}</p>
+          <Button variant="outline" onClick={reload} loading={refreshing}><RefreshCw aria-hidden="true" />Check again</Button>
+        </div>
+      )}
+      {stale && facts && <Alert tone="danger">Not everything could be checked again. What you see is from the last check that worked.</Alert>}
       <Tabs value={tab} onValueChange={(value) => openTab(value as IntegrationTab)} className="gap-5">
         <TabsList aria-label="Integrations & Jobs" className="w-full sm:w-fit">
           {INTEGRATION_TABS.map((id) => <TabsTrigger key={id} value={id} className="px-2 sm:px-3.5">{INTEGRATION_TAB_LABELS[id]}</TabsTrigger>)}
@@ -211,7 +224,11 @@ function ReleaseMatchingCard({ status, cronConfigured, now, onChanged }: { statu
     if (!data) return
     showToast({
       title: enabled ? 'Automatic matching on' : 'Automatic matching off',
-      description: enabled ? 'Releases are searched in small batches on the schedule.' : 'No further automatic searches. Links already made are kept.',
+      description: enabled
+        ? status && matchingScheduler(status, now) === 'calling'
+          ? 'Releases are searched in small batches on the schedule.'
+          : 'Releases are searched once the scheduler calls. Until then, run a batch by hand.'
+        : 'No further automatic searches. Links already made are kept.',
       type: 'success', duration: 5000,
     })
     onChanged()
