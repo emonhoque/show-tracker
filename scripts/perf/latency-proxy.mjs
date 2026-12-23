@@ -3,14 +3,16 @@
 //
 //   node scripts/perf/latency-proxy.mjs [delayMs]
 //
-// The default, 70 ms, plus the few milliseconds the local database needs, is the median production round trip read from Vercel on
-// 2026-12-23 (84 ms, p95 362 ms). GET /__dump returns and clears the record; GET /__delay?ms=0 changes the delay.
+// The default, 40 ms, plus the few milliseconds the local database needs, is a member's read on production as the gateway log had it on
+// 2026-12-23: 46 ms median, 30 of them network and gateway (functions and database both in us-east-1). Hosted development is in us-west-2:
+// use 130 to see what a Preview feels like.
+// Each call is attributed to the member whose session it carries, or whose id it names, so that several measurements can run side by side. GET /__dump?member=<id> returns and clears that member's record; GET /__delay?ms=0 changes the delay.
 import http from 'node:http'
 import { API, PROXY_PORT } from './stack.mjs'
 
 const origin = new URL(API)
 const agent = new http.Agent({ keepAlive: true, maxSockets: 64 })
-let delay = Number(process.argv[2] ?? 70)
+let delay = Number(process.argv[2] ?? 40)
 let rows = []
 
 const kindOf = (path) => {
@@ -23,7 +25,11 @@ const kindOf = (path) => {
 
 http.createServer((req, res) => {
   const url = new URL(req.url, 'http://local')
-  if (url.pathname === '/__dump') { const out = rows; rows = []; res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(out)); return }
+  if (url.pathname === '/__dump') {
+    const member = url.searchParams.get('member')
+    const out = member ? rows.filter((row) => row.of.includes(member)) : rows
+    rows = member ? rows.filter((row) => !row.of.includes(member)) : []
+    res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(out)); return }
   if (url.pathname === '/__delay') { delay = Number(url.searchParams.get('ms')); res.end(String(delay)); return }
   const started = performance.now()
   const chunks = []
@@ -38,7 +44,9 @@ http.createServer((req, res) => {
         res.writeHead(answer.statusCode ?? 502, answer.headers)
         res.end(bytes)
         // `db` is the time of the database and PostgREST alone, without the added round trip.
-        rows.push({ kind: kindOf(req.url), at: Math.round(started), end: Math.round(performance.now()), db: Math.round((performance.now() - sent) * 10) / 10, status: answer.statusCode, bytes: bytes.length,
+        const token = /^Bearer (ey[^.]+)\.([^.]+)\./.exec(req.headers.authorization ?? '')
+        const of = token ? JSON.parse(Buffer.from(token[2], 'base64url').toString()).sub ?? '' : `${req.url} ${Buffer.concat(chunks).toString().slice(0, 4000)}`
+        rows.push({ of, kind: kindOf(req.url), at: Math.round(started), end: Math.round(performance.now()), db: Math.round((performance.now() - sent) * 10) / 10, status: answer.statusCode, bytes: bytes.length,
           query: decodeURIComponent(url.search).slice(1, 400) })
       })
     })

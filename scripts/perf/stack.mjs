@@ -2,6 +2,7 @@
 //
 //   node scripts/perf/stack.mjs start                      builds the empty stack from supabase/migrations (about 40 seconds)
 //   node scripts/perf/stack.mjs seed [shows] [upcoming]    creates the members and the data in it (a few seconds; once for each start)
+//   node scripts/perf/stack.mjs clone <member> <copies>    more members with the same records (ordinary2, ordinary3 ...), so that measurements can run side by side
 //   node scripts/perf/stack.mjs stop                       removes the stack and its data
 //
 // The members small, ordinary, large (an administrator) and extreme went to 1, 8, 40 and 100 percent of the past shows.
@@ -87,10 +88,42 @@ async function seed(shows, upcoming) {
   console.log(JSON.stringify(facts))
 }
 
+async function clone(member, copies) {
+  const bench = JSON.parse(fs.readFileSync(path.join(DIR, 'bench.json'), 'utf8'))
+  const secret = fs.readFileSync(path.join(DIR, 'app.env'), 'utf8').match(/^export SUPABASE_SECRET_KEY='(.*)'$/m)[1]
+  for (let i = 2; i <= copies + 1; i++) {
+    const name = `${member}${i}`
+    if (bench.users[name]) continue
+    const answer = await fetch(`${API}/auth/v1/admin/users`, {
+      method: 'POST', headers: { apikey: secret, 'content-type': 'application/json' },
+      body: JSON.stringify({ email: `${name}@example.test`, password: bench.password, email_confirm: true, user_metadata: { profile_setup_complete: true, display_name: `Bench ${name}` } }),
+    })
+    const { id } = await answer.json()
+    if (!id) throw new Error(`could not create ${name}`)
+    // Every public table with the member's records, copied as they are; triggers rest, because the copies are already consistent.
+    psql(`set session_replication_role = replica;
+      insert into public.member_usernames select (jsonb_populate_record(m, jsonb_build_object('user_id', '${id}', 'username', '${name}'))).* from public.member_usernames m where user_id = '${bench.users[member]}';
+      update public.profiles set username = '${name}' where id = '${id}';
+      do $$ declare t record; begin
+        for t in select c.table_name, exists (select 1 from information_schema.columns i where i.table_schema = 'public' and i.table_name = c.table_name and i.column_name = 'id' and i.data_type = 'uuid') as own_id
+          from information_schema.columns c join information_schema.tables b on b.table_schema = 'public' and b.table_name = c.table_name and b.table_type = 'BASE TABLE'
+          where c.table_schema = 'public' and c.column_name = 'user_id' and c.table_name not in ('member_usernames', 'app_admins', 'notifications', 'push_subscriptions')
+        loop
+          execute format('delete from public.%I where user_id = %L', t.table_name, '${id}');
+          execute format('insert into public.%1$I select (jsonb_populate_record(r, jsonb_build_object(''user_id'', %2$L::text)%3$s)).* from public.%1$I r where user_id = %4$L',
+            t.table_name, '${id}', case when t.own_id then ' || jsonb_build_object(''id'', gen_random_uuid())' else '' end, '${bench.users[member]}');
+        end loop; end $$;`, ['-U', 'supabase_admin'])
+    bench.users[name] = id
+    console.log(name, psql(`select count(*) from public.rsvps where user_id = '${id}'`), 'answers')
+  }
+  fs.writeFileSync(path.join(DIR, 'bench.json'), JSON.stringify(bench, null, 2))
+}
+
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
   const [command, shows = '900', upcoming = '60'] = process.argv.slice(2)
   if (command === 'start') start()
   else if (command === 'seed') await seed(Number(shows), Number(upcoming))
+  else if (command === 'clone') await clone(shows, Number(process.argv[4] ?? 3))
   else if (command === 'stop') { cli(['stop', '--no-backup']); console.log('stopped') }
-  else throw new Error('start, seed or stop')
+  else throw new Error('start, seed, clone or stop')
 }

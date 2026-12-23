@@ -14,7 +14,8 @@ export const GOOD = { latency: 40, down: 20e6 / 8, up: 8e6 / 8, cpu: 4 }
 /** Slow reception: the profile of the earlier passes, for comparison. */
 export const SLOW = { latency: 150, down: 1.6e6 / 8, up: 750e3 / 8, cpu: 4 }
 
-export const dump = async () => (await fetch(`${PROXY}/__dump`)).json()
+/** The member's Supabase calls since the last time, and forgets them. */
+export const dump = async (member) => (await (await fetch(`${PROXY}/__dump?member=${bench.users[member]}`)).json()).map(({ of: _of, ...row }) => row)
 export const quantile = (values, q) => {
   const sorted = values.filter((v) => v != null).sort((a, b) => a - b)
   return sorted.length ? sorted[Math.min(sorted.length - 1, Math.ceil(q * sorted.length) - 1)] : null

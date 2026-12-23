@@ -14,25 +14,25 @@ const GET = [
   '/api/profile', '/api/profile/preferences', '/api/profile/overview', '/api/profile/expense-visibility', '/api/shows/upcoming', '/api/shows/past',
   '/api/shows/past?search=night', `/api/shows/month?month=${day}`, `/api/shows/${show.id}`, `/api/shows/${past.id}`, `/api/shows/${show.id}/costs`, `/api/shows/${show.id}/presales`,
   `/api/shows/${festivalDay.id}/companion`, '/api/companion', `/api/series/${group.id}`, `/api/series/${festival.id}`, `/api/series/${festival.id}/festival`, `/api/series/${group.id}/costs`,
-  `/api/artists/${artist.id}`, `/api/artists/${artist.id}/spotify`, `/api/venues/${venue.id}`, '/api/releases', '/api/notifications', '/api/notifications?summary=1', '/api/badges', '/api/goals', '/api/bucket-list', '/api/merch', '/api/merch/stats',
+  `/api/artists/${artist.id}`, `/api/artists/${artist.id}/spotify`, `/api/venues/${venue.id}`, '/api/releases', '/api/notifications', '/api/badges', '/api/goals', '/api/bucket-list', '/api/merch', '/api/merch/stats',
   '/api/costs/shows', '/api/costs/summary', `/api/recap?year=${year}`, '/api/recap?year=all', '/api/offline/snapshot', '/api/calendar/subscription', '/api/search?q=synthetic', `/api/rsvps/${show.id}`,
 ]
 const out = {}
 const instance = await browser()
-await Promise.all([]) // one member after another: the proxy's record belongs to one request at a time
-for (const member of members.split(',')) {
+// The members side by side: the proxy keeps their calls apart.
+await Promise.all(members.split(',').map(async (member) => {
   const context = await signedIn(instance, member)
   out[member] = {}
   for (const path of GET) {
     if (filter && !path.includes(filter)) continue
     const runs = []
     for (let i = 0; i <= Number(repsText); i++) {
-      await dump()
+      await dump(member)
       const started = performance.now()
       const answer = await context.request.get(APP + path)
       const body = await answer.body()
       const ms = performance.now() - started
-      const rows = await dump()
+      const rows = await dump(member)
       if (i > 0) runs.push({ ms, status: answer.status(), kb: body.length / 1024, calls: rows.length, rounds: depth(rows), db: rows.reduce((sum, r) => sum + r.db, 0), slowest: Math.max(0, ...rows.map((r) => r.db)), read: rows.reduce((sum, r) => sum + r.bytes, 0) / 1024, kinds: rows.map((r) => r.kind) })
     }
     const of = (key) => median(runs.map((r) => r[key]))
@@ -43,6 +43,6 @@ for (const member of members.split(',')) {
     console.log(`${member.padEnd(9)}${key.padEnd(42)}${String(r.status).padEnd(5)}${String(r.ms).padStart(5)} ms (p95 ${r.p95})  rounds ${r.rounds}  calls ${String(r.calls).padStart(2)}  db ${String(r.db).padStart(4)} (max ${r.slowest})  ${r.kb} KB, read ${r.readKb} KB`)
   }
   await context.close()
-}
+}))
 await instance.close()
 save(`endpoints-${label}`, { label, reps: Number(repsText), out })
