@@ -4,6 +4,7 @@
 // (lib/profile-photo.server.ts); nothing here relaxes that. Pure geometry is separate from the browser calls so it can
 // be tested without a canvas.
 
+import { decodeImage, type DecodedImage } from '@/lib/image-decode'
 import { MAX_IMAGE_PIXELS, MAX_IMAGE_SIDE } from '@/lib/image-limits'
 import { avatarMimeTypes, maxAvatarBytes } from '@/lib/profile-avatar'
 import { readImageInfo } from '@/lib/show-import/images'
@@ -95,25 +96,24 @@ export async function decodeAvatarSource(file: File): Promise<HTMLCanvasElement>
   if (info.width > MAX_IMAGE_SIDE || info.height > MAX_IMAGE_SIDE || info.width * info.height > MAX_IMAGE_PIXELS) {
     throw new AvatarImageError('That image has too many pixels to prepare. Choose a smaller one.')
   }
-  if (typeof createImageBitmap !== 'function') throw new AvatarImageError('Your browser could not prepare that image. Try a different browser.')
-  let bitmap: ImageBitmap
+  let image: DecodedImage
   try {
-    bitmap = await createImageBitmap(new Blob([bytes as BlobPart], { type: info.type }), { imageOrientation: 'from-image' })
+    image = await decodeImage(bytes, info.type)
   } catch {
     throw new AvatarImageError('That image could not be read. It may be damaged. Try a different image.')
   }
   try {
-    const scale = Math.min(1, AVATAR_WORKING_SIDE / Math.max(bitmap.width, bitmap.height))
+    const scale = Math.min(1, AVATAR_WORKING_SIDE / Math.max(image.width, image.height))
     const canvas = document.createElement('canvas')
-    canvas.width = Math.max(1, Math.round(bitmap.width * scale))
-    canvas.height = Math.max(1, Math.round(bitmap.height * scale))
+    canvas.width = Math.max(1, Math.round(image.width * scale))
+    canvas.height = Math.max(1, Math.round(image.height * scale))
     const context = canvas.getContext('2d')
     if (!context) throw new AvatarImageError('Your browser could not prepare that image. Try a different browser.')
     context.imageSmoothingQuality = 'high'
-    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+    context.drawImage(image.source, 0, 0, canvas.width, canvas.height)
     return canvas
   } finally {
-    bitmap.close()
+    image.release()
   }
 }
 

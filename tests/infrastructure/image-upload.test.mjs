@@ -4,7 +4,7 @@
 // The real image-processing path (decode, orientation, transparency, re-encode) needs a browser: see
 // .local/phase-9/bundle7/7b-corrections/VERIFICATION-RECORD.md for the Chromium run that exercises it.
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { registerHooks } from 'node:module'
 import test from 'node:test'
 import { stubResolution } from '../helpers/app/tsx-loader.mjs'
@@ -49,8 +49,8 @@ const form = (body, extraHeaders = {}) => {
 
 // ---- The payload budget -----------------------------------------------------------------------------------------------
 
-test('three limits stay distinct: 10 MiB original, 4,000,000-byte processed image, 4.5 MB platform body', () => {
-  assert.equal(limits.MAX_ORIGINAL_IMAGE_BYTES, 10 * 1024 * 1024)
+test('three limits stay distinct: 20 MiB original, 4,000,000-byte processed image, 4.5 MB platform body', () => {
+  assert.equal(limits.MAX_ORIGINAL_IMAGE_BYTES, 20 * 1024 * 1024)
   assert.equal(limits.MAX_UPLOAD_IMAGE_BYTES, 4_000_000)
   assert.equal(limits.PLATFORM_REQUEST_BODY_BYTES, 4_500_000)
   assert.ok(limits.MAX_UPLOAD_IMAGE_BYTES <= 4 * 1024 * 1024, 'at most 4 MB, as the assignment requires')
@@ -227,10 +227,12 @@ test('a Blob failure is a generic 500 and the route never leaks the exception', 
 const UNSAFE = /json|unexpected token|syntax|<\/?html|<!doctype|stack|at \w+ \(|undefined|null|\[object|request en/i
 const respond = (body, init = {}) => async () => new Response(body, init)
 
-test('selection checks: supported type and the 10 MB original limit, with plain messages', () => {
+test('selection checks: supported type and the 20 MB original limit, with plain messages', () => {
   assert.equal(client.checkPickedImage({ type: 'image/jpeg', size: limits.MAX_ORIGINAL_IMAGE_BYTES }), null)
   assert.equal(client.checkPickedImage({ type: 'image/webp', size: 1 }), null)
-  assert.match(client.checkPickedImage({ type: 'image/jpeg', size: limits.MAX_ORIGINAL_IMAGE_BYTES + 1 }), /larger than 10 MB/)
+  assert.match(client.checkPickedImage({ type: 'image/jpeg', size: limits.MAX_ORIGINAL_IMAGE_BYTES + 1 }), /larger than 20 MB/)
+  assert.equal(client.checkPickedImage({ type: 'image/jpeg', size: 12_000_000 }), null, 'a phone photo iOS converted from HEIC')
+  assert.match(client.checkPickedImage({ type: 'image/heic', size: 10 }), /JPEG, PNG and WebP/)
   assert.match(client.checkPickedImage({ type: 'image/gif', size: 10 }), /JPEG, PNG and WebP/)
   assert.match(client.checkPickedImage({ type: 'application/pdf', size: 10 }), /JPEG, PNG and WebP/)
 })
@@ -349,6 +351,55 @@ test('the diagnostics for a failure carry only the status and a code: no URL, bo
     console.warn = warn
   }
   assert.deepEqual(seen, [['Image upload refused', { status: 500, code: 'server' }]])
+})
+
+// ---- Phones ------------------------------------------------------------------------------------------------------------
+
+test('no image picker accepts image/*: an iPhone would hand over the original HEIC photo instead of a JPEG', () => {
+  assert.equal(limits.IMAGE_ACCEPT, 'image/jpeg,image/png,image/webp')
+  for (const name of ['ui/image-dropzone', 'MerchFormFields']) {
+    const inputs = readFileSync(new URL(`components/${name}.tsx`, root), 'utf8').match(/<input\b[^>]*?type="file"[^>]*/g)
+    assert.ok(inputs?.length, name)
+    for (const input of inputs) assert.match(input, /accept=\{IMAGE_ACCEPT\}/, name)
+  }
+  for (const entry of readdirSync(new URL('components/', root), { recursive: true })) {
+    if (String(entry).endsWith('.tsx')) assert.doesNotMatch(readFileSync(new URL(`components/${String(entry).replaceAll('\\', '/')}`, root), 'utf8'), /accept="image\/\*"/, String(entry))
+  }
+})
+
+test('a large photo is drawn from an <img>, never from a full-size bitmap; a damaged one is refused; nothing leaks', async (t) => {
+  const { decodeImage } = await import('../../lib/image-decode.ts')
+  const bitmaps = []
+  let closed = 0
+  let damaged = false
+  const revoked = []
+  class FakeImage {
+    naturalWidth = 4284
+    naturalHeight = 5712
+    set src(value) { this.url = value; queueMicrotask(() => this.onload()) }
+    removeAttribute() { this.url = null }
+  }
+  globalThis.Image = FakeImage
+  globalThis.createImageBitmap = async (_blob, options) => {
+    bitmaps.push(options)
+    if (damaged) throw new DOMException('The source image could not be decoded.', 'InvalidStateError')
+    return { close: () => { closed++ } }
+  }
+  t.after(() => { delete globalThis.Image; delete globalThis.createImageBitmap })
+  t.mock.method(URL, 'createObjectURL', () => 'blob:photo')
+  t.mock.method(URL, 'revokeObjectURL', (url) => revoked.push(url))
+
+  const image = await decodeImage(new Uint8Array(8), 'image/jpeg')
+  assert.ok(image.source instanceof FakeImage)
+  assert.deepEqual([image.width, image.height], [4284, 5712])
+  assert.deepEqual(bitmaps, [{ resizeWidth: 1, resizeHeight: 1 }], 'the check keeps one pixel, not the photo')
+  assert.equal(closed, 1)
+  assert.deepEqual(revoked, [], 'the photo stays readable until drawing is finished')
+  image.release()
+  assert.deepEqual(revoked, ['blob:photo'])
+
+  damaged = true
+  await assert.rejects(decodeImage(new Uint8Array(8), 'image/jpeg'))
 })
 
 // ---- Callers -------------------------------------------------------------------------------------------------------------
