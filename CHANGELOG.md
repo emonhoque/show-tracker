@@ -65,6 +65,13 @@ A feature release. It adds seventeen database migrations (MIG-091 to MIG-107); n
 - **Unsaved text** — New show on a group page, a presale and your expenses ask before they drop what you typed.
 - **Edit show** — A show that starts at half past, or at any minute, shows its own time instead of an empty field, and long venue names wrap.
 - **Calendar** — The whole row opens its show, not only the title.
+- **My Shows** — Saving an expense keeps the list, the opened row and your place; the page used to go back to its top. A quick change of year always ends on the year you chose, with that year's figures only. The years go back to your first show, All time opens at once with a long history, and hidden amounts can always be revealed.
+- **Coming back in Profile** — Recap, Badges, Goals and the Bucket list keep the year, the tab, the filters and the place you left, and My Shows its opened rows.
+- **Merch** — Saving or deleting an item keeps your place. A linked show fills in the day of the show, no longer the day after it. An empty collection offers one way to start.
+- **Goals** — A changed goal asks before it is dropped, a refused target is marked at its field, and adding, saving or removing a goal says so.
+- **Recap story** — It uses the whole screen of a phone held sideways, and nothing is cut in a low window. Your own number in How you compare can be read, and the year's outline is clean.
+- **Profile photo** — In a low window the zoom and rotate buttons no longer lie under the picture.
+- **Messages without a connection** — They name what did not work instead of the browser's "Failed to fetch".
 - **Expenses on phones** — Remove can be pressed while amounts are hidden, and a typed amount can be read. The amount field used to lie over it.
 - **Offline on phones** — The "You're offline" notice stands above the bottom bar, not on it.
 - **Phones held sideways** — Pages keep clear of the notch, as the header and the bottom bar already did.
