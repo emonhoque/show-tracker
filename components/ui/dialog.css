@@ -240,11 +240,13 @@
   min-height: 44px;
   padding: 0;
   border: 0;
+  border-radius: var(--radius-control);
   background: none;
   color: inherit;
   font: inherit;
   text-align: start;
   cursor: pointer;
+  --focus-ring-offset: -2px;
 }
 .presale-section-title { font-size: 0.9375rem; font-weight: 800; }
 .presale-section-optional { font-weight: 500; color: var(--muted-foreground); }

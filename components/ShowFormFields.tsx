@@ -102,13 +102,16 @@ export function useShowFormRefs(): ShowFormRefs {
   }
 }
 
-/** The start times a show can take: 3:00 PM through 2:00 PM the next day. */
-const TIME_OPTIONS = Array.from({ length: 24 }, (_, index) => {
-  const hour = (15 + index) % 24
-  const value = `${hour.toString().padStart(2, '0')}:00`
-  const label = new Date(`2000-01-01T${value}`).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })
-  return { value, label }
+const timeOption = (value: string) => ({
+  value, label: new Date(`2000-01-01T${value}`).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true }),
 })
+/** The start times offered: 3:00 PM through 2:00 PM the next day. */
+const TIME_OPTIONS = Array.from({ length: 24 }, (_, index) => timeOption(`${((15 + index) % 24).toString().padStart(2, '0')}:00`))
+/** An imported show can start at any minute: its own time is listed too, so the field never looks empty. */
+const timeOptions = (own: string) => {
+  const value = own.slice(0, 5)
+  return !/^\d{2}:\d{2}$/.test(value) || TIME_OPTIONS.some((option) => option.value === own) ? TIME_OPTIONS : [{ ...timeOption(value), value: own }, ...TIME_OPTIONS]
+}
 
 interface ShowFormFieldsProps {
   form: ShowFormValues
@@ -184,7 +187,7 @@ export function ShowFormFields({
           <Field label="Time" required className="min-w-0">
             <NativeSelect ref={timeRef} value={form.time_local} onChange={(e) => onChange('time_local', e.target.value)}>
               <option value="">Select time</option>
-              {TIME_OPTIONS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+              {timeOptions(form.time_local).map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
             </NativeSelect>
           </Field>
         </div>

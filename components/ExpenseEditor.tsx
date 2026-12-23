@@ -17,6 +17,7 @@ import { Field } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { NativeSelect } from '@/components/ui/select'
 import { useToast } from '@/components/ui/toast'
+import { useUnsavedGuard } from '@/lib/hooks/use-unsaved-guard'
 import { COST_CATEGORIES, formatMinorUnits, getCategoryLabel, type CostCategory, type CostRecord } from '@/lib/costs'
 import {
   buildChanges, changeCounts, changeSummary, draftError, draftState, draftTotal, draftsFrom, hasChanges, newDraft,
@@ -65,12 +66,8 @@ export function ExpenseList<T extends CostRecord>({ showId, costs, onChange, end
     element?.focus()
   }, [drafts, fields])
 
-  useEffect(() => {
-    if (!dirty) return
-    const warn = (event: BeforeUnloadEvent) => { event.preventDefault() }
-    window.addEventListener('beforeunload', warn)
-    return () => window.removeEventListener('beforeunload', warn)
-  }, [dirty])
+  // Leaving with typed expenses asks first, like Cancel: a link, signing out, or closing the page.
+  const guard = useUnsavedGuard(dirty)
 
   const start = (mode: 'add' | 'edit') => {
     const next = draftsFrom(costs)
@@ -261,9 +258,9 @@ export function ExpenseList<T extends CostRecord>({ showId, costs, onChange, end
           <Button type="button" loading={saving} onClick={() => void save()}>{saving ? 'Saving…' : 'Save changes'}</Button>
         </div>
       </div>
-      <ConfirmDialog open={discardOpen} onOpenChange={setDiscardOpen}
+      <ConfirmDialog open={discardOpen || guard.pending} onOpenChange={(open) => { if (open) return; setDiscardOpen(false); guard.stay() }}
         title="Discard changes?" description={`Your expense changes for this ${subject} have not been saved.`}
-        cancelLabel="Keep editing" confirmLabel="Discard" onConfirm={finish} />
+        cancelLabel="Keep editing" confirmLabel="Discard" onConfirm={() => { if (guard.pending) guard.leave(); else finish() }} />
     </div>
   )
 }

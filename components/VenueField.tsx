@@ -106,8 +106,8 @@ export function VenueField({ value, onChange, disabled, venueRef, cityRef }: {
           <div className="flex min-w-0 items-start gap-2">
             <MapPin className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
             <div className="min-w-0">
-              <p className="truncate font-medium">{linked?.name ?? value.venue}</p>
-              <p className="truncate text-sm text-muted-foreground">
+              <p className="[overflow-wrap:anywhere] font-medium">{linked?.name ?? value.venue}</p>
+              <p className="[overflow-wrap:anywhere] text-sm text-muted-foreground">
                 {[linked?.address, linked ? placeLabel(linked) : value.city].filter(Boolean).join(' · ')}
               </p>
             </div>
@@ -145,12 +145,12 @@ export function VenueField({ value, onChange, disabled, venueRef, cityRef }: {
             {results.map((venue) => (
               <li key={venue.id} className="flex items-center justify-between gap-2 rounded border bg-background p-2">
                 <div className="min-w-0">
-                  <p className="truncate text-sm font-medium">{venue.name}</p>
-                  <p className="truncate text-xs text-muted-foreground">
+                  <p className="[overflow-wrap:anywhere] text-sm font-medium">{venue.name}</p>
+                  <p className="[overflow-wrap:anywhere] text-xs text-muted-foreground">
                     {[venue.address, placeLabel(venue)].filter(Boolean).join(' · ')}
                     {typeof venue.show_count === 'number' && ` · ${venue.show_count} ${venue.show_count === 1 ? 'show' : 'shows'}`}
                   </p>
-                  {venue.matched_alias && <p className="truncate text-xs text-muted-foreground">Also called {venue.matched_alias}</p>}
+                  {venue.matched_alias && <p className="[overflow-wrap:anywhere] text-xs text-muted-foreground">Also called {venue.matched_alias}</p>}
                 </div>
                 <Button type="button" size="sm" disabled={disabled} onClick={() => choose(venue)}
                   aria-label={`Use ${venue.name}, ${placeLabel(venue)}`}>

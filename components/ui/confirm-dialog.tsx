@@ -100,6 +100,7 @@ export type DiscardSubject =
   | "venue"
   | "group"
   | "ticket"
+  | "presale"
   | "profile"
   | "badge"
 

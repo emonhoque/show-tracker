@@ -12,7 +12,9 @@ import { AccountSettings } from '@/components/settings/AccountSettings'
 import { AdminLinks } from '@/components/settings/AdminLinks'
 import { CalendarSettings } from '@/components/settings/CalendarSettings'
 import { LegalSettingsLinks } from '@/components/settings/LegalSettingsLinks'
-import { settingsTitleId, useSettingsFocus, useSettingsSection, useUnsavedGuard } from '@/components/settings/navigation'
+import { settingsTitleId, useSettingsFocus, useSettingsSection } from '@/components/settings/navigation'
+import { useUnsavedGuard } from '@/lib/hooks/use-unsaved-guard'
+import { isSettingsPath } from '@/lib/settings-sections'
 import { useSettingsSummaries } from '@/components/settings/useSettingsSummaries'
 import { SettingsTitleActions } from '@/components/AdminWorkspace'
 import { SettingsLayout, SettingsPanel, settingsSidebarQuery, settingsTitleBar } from '@/components/settings/SettingsLayout'
@@ -42,7 +44,7 @@ export default function SettingsWorkspace({ children }: { children?: ReactNode }
   const ready = mounted ? profile : null
   const { section, navigate } = useSettingsSection(ready ? ready.is_admin : null)
   const [communityUnsaved, setCommunityUnsaved] = useState(false)
-  const { pending, leave, stay } = useUnsavedGuard(communityUnsaved)
+  const { pending, leave, stay } = useUnsavedGuard(communityUnsaved, isSettingsPath)
   useSettingsFocus(section)
   const [titleActions, setTitleActions] = useState<HTMLElement | null>(null)
   const sidebar = useMediaQuery(settingsSidebarQuery)

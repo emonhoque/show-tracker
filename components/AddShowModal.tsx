@@ -11,6 +11,7 @@ import {
   validateTime
 } from '@/lib/validation'
 import { Button } from '@/components/ui/button'
+import { DiscardConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import type { SeriesRef, Show, ShowArtist } from '@/lib/types'
 import { ShowFormFields, usePosterPicker, useShowFormRefs, type ShowFormValues, type ShowTextField } from '@/components/ShowFormFields'
@@ -23,17 +24,20 @@ import { DEMO_UI } from '@/lib/demo/presentation'
 interface AddShowModalProps {
   open: boolean
   onOpenChange: (open: boolean) => void
-  onShowAdded: () => void
+  /** Called with the show as it was saved, where the answer held it. */
+  onShowAdded: (created: Show | null) => void
   /**
    * "Add date" from a series: starts from this show's details (never its date or time, which stay blank) and puts
    * the new show in `seriesId`. The caller remounts the modal (a new `key`) each time it opens with a different start.
    */
   startFrom?: Show | null
   seriesId?: string
+  /** The caller drops the form when it closes, so closing with something typed asks first. Elsewhere the text waits for the next opening. */
+  asksBeforeClosing?: boolean
 }
 
-export function AddShowModal({ open, onOpenChange, onShowAdded, startFrom, seriesId }: AddShowModalProps) {
-  const [formData, setFormData] = useState<ShowFormValues>({
+export function AddShowModal({ open, onOpenChange, onShowAdded, startFrom, seriesId, asksBeforeClosing = false }: AddShowModalProps) {
+  const [initial] = useState<ShowFormValues>({
     title: startFrom?.title ?? '',
     date_local: '',
     time_local: '',
@@ -46,6 +50,8 @@ export function AddShowModal({ open, onOpenChange, onShowAdded, startFrom, serie
     notes: startFrom?.notes ?? '',
     series_id: seriesId ?? ''
   })
+  const [formData, setFormData] = useState(initial)
+  const [discardOpen, setDiscardOpen] = useState(false)
   const [createdSeries, setCreatedSeries] = useState<SeriesRef | null>(null)
   const [showArtists, setShowArtists] = useState<ShowArtist[]>(startFrom?.show_artists ?? [])
   const [saving, setSaving] = useState(false)
@@ -148,8 +154,8 @@ export function AddShowModal({ open, onOpenChange, onShowAdded, startFrom, serie
 
       // The presale needs the new show's id. If it is refused (for example a start less than 30 minutes away) the show stays
       // saved, and the member is told where to add the presale instead.
+      const created = await response.json().catch(() => null) as Show | null
       if (presaleEntered) {
-        const created = await response.json().catch(() => null) as { id?: string } | null
         try {
           if (!created?.id) throw new Error('The new show could not be found.')
           await savePresaleDraft(created.id, presale)
@@ -180,7 +186,7 @@ export function AddShowModal({ open, onOpenChange, onShowAdded, startFrom, serie
       setPresale(emptyPresaleDraft())
       poster.remove()
       onOpenChange(false)
-      onShowAdded()
+      onShowAdded(created?.id ? created : null)
     } catch (error) {
       console.error('Error creating show:', error)
       const message = error instanceof Error ? error.message : 'Could not create show'
@@ -197,8 +203,17 @@ export function AddShowModal({ open, onOpenChange, onShowAdded, startFrom, serie
     setFormData(prev => ({ ...prev, [field]: value }))
   }
 
+  const typed = (Object.keys(initial) as (keyof ShowFormValues)[]).some((field) => formData[field] !== initial[field]) ||
+    JSON.stringify(showArtists) !== JSON.stringify(startFrom?.show_artists ?? []) || presaleDraftEntered(presale) || poster.file !== null
+  const requestClose = () => {
+    if (saving || uploading) return
+    if (asksBeforeClosing && typed) setDiscardOpen(true)
+    else onOpenChange(false)
+  }
+
   return (
-    <Dialog open={open} onOpenChange={(next) => { if (!saving && !uploading) onOpenChange(next) }}>
+    <>
+    <Dialog open={open} onOpenChange={(next) => { if (next) onOpenChange(true); else requestClose() }}>
       <DialogContent size="complex" busy={saving || uploading}>
         <DialogHeader>
           <DialogTitle>Add show</DialogTitle>
@@ -242,7 +257,7 @@ export function AddShowModal({ open, onOpenChange, onShowAdded, startFrom, serie
             <Button
               type="button"
               variant="outline"
-              onClick={() => onOpenChange(false)}
+              onClick={requestClose}
               disabled={saving || uploading}
             >
               Cancel
@@ -254,5 +269,7 @@ export function AddShowModal({ open, onOpenChange, onShowAdded, startFrom, serie
         </form>
       </DialogContent>
     </Dialog>
+    <DiscardConfirmDialog open={discardOpen} onOpenChange={setDiscardOpen} subject="show" onDiscard={() => onOpenChange(false)} />
+    </>
   )
 }

@@ -105,7 +105,7 @@ export function ShowPresales({ showId }: { showId: string }) {
             return (
               <li key={presale.id} className="grid gap-2 rounded-control border border-border p-3">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className={cancelled ? 'font-semibold line-through' : 'font-semibold'}>{PRESALE_TYPE_LABELS[presale.presale_type]} presale</span>
+                  <span className={cancelled ? 'font-semibold line-through' : 'font-semibold'}>{PRESALE_TYPE_LABELS[presale.presale_type]}{presale.presale_type === 'general_sale' ? '' : ' presale'}</span>
                   <span className="text-sm text-muted-foreground">{presale.provider}</span>
                   <Badge variant={STATE_TONE[presale.reminder_state]} className="ms-auto">{REMINDER_STATE_LABELS[presale.reminder_state]}</Badge>
                 </div>
@@ -141,7 +141,7 @@ export function ShowPresales({ showId }: { showId: string }) {
       <ConfirmDialog open={cancelling !== null} onOpenChange={(open) => { if (!open) setCancelling(null) }}
         title="Cancel this presale?"
         description="Its Discord reminder is cancelled too, and any announcement already posted is removed, so nothing more is posted for this presale."
-        confirmLabel="Cancel presale" loadingLabel="Cancelling…" loading={cancelBusy} error={cancelError} onConfirm={() => void confirmCancel()} />
+        cancelLabel="Keep presale" confirmLabel="Cancel presale" loadingLabel="Cancelling…" loading={cancelBusy} error={cancelError} onConfirm={() => void confirmCancel()} />
     </section>
   )
 }
