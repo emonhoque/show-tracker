@@ -289,6 +289,35 @@ test('Year in Numbers: every month is labelled, and no rank notation or "Next:" 
   }
 })
 
+test('Year in Numbers: the totals stand in one row across the page, at one size', () => {
+  for (const recap of [YEARS.typical, YEARS.huge, YEARS.one]) for (const format of ARTWORK_FORMATS) {
+    const input = inputFor(recap)
+    const { texts } = draw(input, 'numbers', format.id)
+    // The venue band at the foot can carry the same word.
+    const labels = input.totals.map(({ label }) => texts.filter((item) => item.text === label.toUpperCase()).sort((a, b) => a.top - b.top)[0])
+    const values = input.totals.map(({ value }, i) => texts.find((item) => item.text === value && Math.abs(item.left - labels[i].left) <= 5))
+    assert.ok(values.every(Boolean), format.id)
+    assert.equal(new Set(values.map((item) => item.size)).size, 1, format.id)
+    assert.equal(new Set(labels.map((item) => Math.round(item.top))).size, 1, format.id)
+    assert.ok(Math.max(values.at(-1).right, labels.at(-1).right) > format.width - 72, `${format.id}: the row ends at the margin`)
+  }
+})
+
+test('Year in Numbers: a year of one or two shows sets every artist at one size, down to the foot of the page', () => {
+  const few = year([['Vela', 'Koi', 'Pallas'], ['Vela', 'Lumen']])
+  for (const format of ARTWORK_FORMATS) {
+    const input = inputFor(few)
+    const { texts, report, words } = draw(input, 'numbers', format.id)
+    const names = input.lineup.map((artist) => texts.find((item) => item.text === artist.name.toUpperCase()))
+    assert.deepEqual([report.artistsShown, report.artistsOmitted, new Set(names.map((item) => item.size)).size], [4, 0, 1], format.id)
+    assert.ok(names[0].size > 60, `${format.id}: ${names[0].size}px`)
+    assert.ok(words.includes('MOST SEEN FIRST'), format.id)
+  }
+  // Too many names for that keep the usual list, with the rest counted.
+  const { report } = draw(inputFor(year([Array.from({ length: 60 }, (_, i) => act_(i))])), 'numbers', 'square')
+  assert.ok(report.artistsShown > 0 && report.artistsShown + report.artistsOmitted === 60)
+})
+
 test('Year in Numbers: a group of equal counts is listed as far as it fits and the rest of it counted exactly', () => {
   const input = inputFor(YEARS.partial)
   assert.deepEqual(input.lineup.map((artist) => artist.count), [4, 2, 2, 2, 2, 2, 2, 2])
