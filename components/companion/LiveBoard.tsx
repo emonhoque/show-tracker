@@ -78,7 +78,7 @@ export function LiveBoard({ state, empty, scope, notice }: {
     body = <Upcoming performance={state.next} minutes={state.minutes} lead="Up next" />
   } else {
     const several = state.current.length > 1
-    label = <><Badge variant="success">On now</Badge>{state.final ? ' · Final set' : several ? ` · ${state.current.length} sets` : ''}</>
+    label = <><Badge variant="success" className="companion-on-now">On now</Badge>{state.final ? ' · Final set' : several ? ` · ${state.current.length} sets` : ''}</>
     body = (
       <>
         <div className="companion-live-current" data-several={several ? '' : undefined}>

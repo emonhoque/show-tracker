@@ -191,7 +191,7 @@ export function CompanionBoard({ start, window, schedule, now, dayText, went = f
   return (
     <div className="companion-board">
       <p className="companion-board-label" aria-live="polite">
-        <Badge variant="success">On now</Badge>
+        <Badge variant="success" className="companion-on-now">On now</Badge>
         {several ? ` across ${new Set(board.current.map((set) => set.stage)).size} stages` : first.stage ? ` ${first.stage}` : ''}
       </p>
       {several ? (
