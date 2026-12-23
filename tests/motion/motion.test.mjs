@@ -32,7 +32,7 @@ test('the companion tab grows and shrinks only after the first render, never del
   assert.match(nav, /MOTION\.slow/)
   // The indicator follows the real entry, so the active tab is right the moment eligibility changes.
   assert.match(nav, /const current = activeIndex\(chosen, entry\)/)
-  assert.match(nav, /const chosen = usePendingPathname\(\) \?\? pathname/, 'a chosen tab is marked at once, before its page arrives')
+  assert.match(nav, /const pending = usePendingPathname\(\)\s+const chosen = pending \?\? pathname/, 'a chosen tab is marked at once, before its page arrives')
   assert.match(nav, /aria-current=\{onScreen\.isCurrent/, 'while a screen reader is told the page that is on screen')
 })
 

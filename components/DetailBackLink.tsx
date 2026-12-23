@@ -19,6 +19,7 @@ export function DetailBackLink({ href = '/shows', label = 'Shows' }: { href?: st
       <ActionButton asChild variant="ghost" className="-ms-3 font-bold">
         <Link
           href={origin ?? href}
+          data-nav-back=""
           onClick={origin ? (event) => {
             if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return
             event.preventDefault()

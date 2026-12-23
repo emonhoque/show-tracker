@@ -12,6 +12,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExter
 import { usePathname } from 'next/navigation'
 import { NAVIGATE_EVENT, type NavigateDetail } from '@/lib/navigation-event'
 import type { PageMemory } from '@/lib/page-memory'
+import type { NavigationStart } from '@/lib/page-motion'
 
 const ORIGINS_KEY = 'show-tracker-return-origins'
 const MAX_ORIGINS = 50
@@ -33,6 +34,10 @@ const notify = () => { for (const listener of listeners) listener() }
 
 /** The link that was pressed, and when: it keeps its pressed look until the page it leads to arrives (app/globals.css). */
 let pressed: { link: Element; at: number } | null = null
+/** How the newest navigation began (`navigationStart`). */
+let start: NavigationStart = null
+/** The app's own back arrows go back through the browser's history, which looks like any other Back: they are known by their press. */
+const recentPress = (selector: string) => pressed !== null && performance.now() - pressed.at < 1000 && pressed.link.closest(selector) !== null
 const PENDING_MARK = 'data-nav-pending'
 
 function markPressedLink(pathname: string) {
@@ -123,6 +128,8 @@ export function NavigationHistory() {
     const onPop = () => {
       popPending = true
       intent = null
+      start = recentPress('[data-nav-back]') ? 'back' : null
+      pressed = null
       const arriving = window.location.pathname
       setPending(current && current.pathname !== arriving ? arriving : null)
       if (current?.pathname !== arriving) current = null
@@ -132,6 +139,9 @@ export function NavigationHistory() {
       if (type === 'traverse') return
       const target = new URL(url, window.location.href).pathname
       popPending = false
+      // A redirect of a page that has not arrived still arrives the way the member asked for it.
+      if (type === 'push') start = recentPress('[data-nav-back]') ? 'back' : recentPress('[data-slot="app-navigation"]') ? 'tab' : 'push'
+      else if (intent === null || pendingPathname === null) start = null
       // One that stayed on its page (a tab in the address) has arrived without this component seeing it.
       if (intent?.pathname === window.location.pathname) intent = null
       // The router drops an entry's own marks when it writes the entry again: put the origin back before leaving.
@@ -202,6 +212,9 @@ export function cameBackHere(): boolean {
   if (typeof window === 'undefined') return false
   return popPending || (previous === null && navigationType() === 'back_forward')
 }
+
+/** How the navigation that led to the page now arriving began, for the way it moves in (components/usePageMotion.ts). */
+export const navigationStart = (): NavigationStart => start
 
 const subscribe = (listener: () => void) => {
   listeners.add(listener)

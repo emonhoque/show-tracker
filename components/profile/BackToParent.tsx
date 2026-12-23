@@ -28,7 +28,7 @@ export function BackToParent({ href, label, ownHistory = false, prefetch, onSele
   const fromParent = useReturnOrigin()?.split(/[?#]/)[0] === href && !ownHistory
   return (
     <Button asChild variant="ghost" size="icon" className="profile-back" aria-label={`Back to ${label}`}>
-      <Link href={href} prefetch={prefetch} onClick={(event) => {
+      <Link href={href} prefetch={prefetch} data-nav-back="" onClick={(event) => {
         // Already prevented: the unsaved-changes question is open, and its answer decides (components/settings/navigation.ts).
         if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return
         if (!onSelect && !fromParent) return

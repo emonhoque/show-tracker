@@ -398,6 +398,17 @@ html { -webkit-tap-highlight-color: transparent; }
 }
 @media (hover: hover) { :root { --press-opacity: 0.85; } }
 
+/* The line under the header while a page is on its way (components/AppNavigation.tsx). It waits 0.4 seconds, so an ordinary page never
+   shows it, then creeps towards the end without reaching it. With reduced motion it is simply there. Only transform moves. */
+[data-nav-progress] {
+  position: absolute; inset-inline: 0; bottom: -1px; height: 2px; pointer-events: none;
+  background: var(--primary); transform-origin: left; opacity: 0;
+  animation: nav-progress 8s cubic-bezier(0.1, 0.6, 0.2, 1) 400ms forwards;
+}
+@keyframes nav-progress { from { opacity: 1; transform: scaleX(0.08); } to { opacity: 1; transform: scaleX(0.92); } }
+@media (prefers-reduced-motion: reduce) { [data-nav-progress] { animation: nav-progress-still 1ms 400ms forwards; } }
+@keyframes nav-progress-still { to { opacity: 1; } }
+
 /* Radix dialogs and menus animate through data-state variants, which out-rank a plain
    motion-reduce utility, so reduced motion is honoured here instead. */
 @media (prefers-reduced-motion: reduce) {

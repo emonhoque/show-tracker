@@ -111,7 +111,7 @@ test('return navigation: the origin belongs to the history entry, redirects add 
   Object.defineProperty(window, 'scrollY', { get: () => top, configurable: true })
   window.history.replaceState({ __NA: true }, '', '/')
   globalThis.navTest = { pathname: '/', backs: 0, h: createElement }
-  const { NavigationHistory, usePendingPathname } = await import(new URL('lib/navigation-history.ts?entries', root).href)
+  const { NavigationHistory, navigationStart, usePendingPathname } = await import(new URL('lib/navigation-history.ts?entries', root).href)
   const { NAVIGATE_EVENT } = await import(new URL('lib/navigation-event.ts', root).href)
   const { useReturnOrigin } = await import(new URL('lib/navigation-history.ts?entries', root).href)
   const { createRoot } = await import('react-dom/client')
@@ -175,6 +175,35 @@ test('return navigation: the origin belongs to the history entry, redirects add 
   await start('/music', 'push')
   await arrive('/music')
   assert.equal(pending, null)
+
+  // How a navigation began decides which way its page moves in: an ordinary link or a script, a tab, the app's own back arrow (which
+  // goes back through the history like any other Back), the browser's own Back (no movement), and a redirect.
+  const pressLink = async (html) => {
+    const holder = window.document.body.appendChild(window.document.createElement('div'))
+    holder.innerHTML = html
+    holder.addEventListener('click', (event) => event.preventDefault())
+    await act(async () => { holder.querySelector('a').click() })
+    holder.remove()
+  }
+  await pressLink('<a href="/shows/a">A show</a>')
+  await go('/shows/a')
+  assert.equal(navigationStart(), 'push')
+  await pressLink('<a href="/music" data-nav-back="">Music</a>')
+  await back()
+  assert.equal(navigationStart(), 'back')
+  await go('/shows/a')
+  await back()
+  assert.equal(navigationStart(), null)
+  await pressLink('<nav data-slot="app-navigation"><a href="/shows">Shows</a></nav>')
+  await go('/shows')
+  assert.equal(navigationStart(), 'tab')
+  await start('/shows/c', 'replace')
+  await arrive('/shows/c', 'replace')
+  assert.equal(navigationStart(), null, 'a redirect of a page already open')
+  await start('/shows/00000000-0000-4000-8000-000000000001', 'push')
+  await start('/shows/d', 'replace')
+  assert.equal(navigationStart(), 'push', 'a redirect on the way still arrives as it was asked for')
+  await arrive('/shows/d')
 
   // A page opens at its top, also when the one before it was scrolled a little; a return is left where it was.
   top = 40

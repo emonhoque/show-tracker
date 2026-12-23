@@ -10,7 +10,7 @@ import { isCompanionPath, useCompanionNavState, type CompanionEntry } from '@/co
 import { LaunchLanding } from '@/components/companion/LaunchLanding'
 import { BrandMark } from '@/components/BrandMark'
 import { LaunchSplashMeasure } from '@/components/launch-splash/LaunchSplashMeasure'
-import { useTabSlide, type ActiveTab } from '@/components/useTabSlide'
+import { usePageMotion } from '@/components/usePageMotion'
 import { GlobalSearchButton, GlobalSearchProvider } from '@/components/GlobalSearch'
 import type { AccountIdentity } from '@/lib/auth/account'
 import type { CompanionNavEvent } from '@/lib/companion/navigation'
@@ -21,6 +21,7 @@ import { EASE, MOTION, prefersReducedMotion } from '@/lib/motion'
 import { useInstalledMode } from '@/lib/install/use-install'
 import { BackToTop } from '@/components/BackToTop'
 import { usePendingPathname } from '@/lib/navigation-history'
+import type { ActiveTab } from '@/lib/page-motion'
 import { RecentlyViewedProvider } from '@/components/search/RecentlyViewed'
 
 type Destination = { href: string; label: string; icon: LucideIcon; companion?: boolean }
@@ -75,9 +76,10 @@ export function AppNavigation({ member, companion = [], renderedAt = 0, copyrigh
 }) {
   const pathname = usePathname()
   // The tab the member has just chosen is marked at once, while its page is still on the way.
-  const chosen = usePendingPathname() ?? pathname
+  const pending = usePendingPathname()
+  const chosen = pending ?? pathname
   const { entry, open } = useCompanionNavState(companion, renderedAt, member !== null)
-  const content = useTabSlide<HTMLDivElement>(activeTab(pathname, entry))
+  const content = usePageMotion<HTMLDivElement>(pathname, activeTab(pathname, entry))
   if (pathname === '/auth' || pathname.startsWith('/auth/')) return children
   if (isUiKitPath(pathname)) return children
   // The privacy policy and terms of service are public pages with their own frame (app/(legal)/layout.tsx).
@@ -95,7 +97,7 @@ export function AppNavigation({ member, companion = [], renderedAt = 0, copyrigh
           Skip to content
         </a>
         <LaunchLanding events={companion} signedIn={member !== null} />
-        <GlobalHeader pathname={pathname} chosen={chosen} member={member} entry={entry} exploreAvailable={exploreAvailable} />
+        <GlobalHeader pathname={pathname} chosen={chosen} waiting={pending !== null} member={member} entry={entry} exploreAvailable={exploreAvailable} />
         {/* FT-0273: lets the installed app's launch animation find the header logo (inert after the first document). */}
         <LaunchSplashMeasure />
         {/* Held sideways, a phone's notch takes more than the pages' own 16px at one side: the rest is added here. */}
@@ -133,7 +135,7 @@ function toTop(event: MouseEvent, isCurrent: boolean) {
   window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'instant' : 'smooth' })
 }
 
-function GlobalHeader({ pathname, chosen = pathname, member, entry = null, exploreAvailable = false }: { pathname: string; chosen?: string; member: AccountIdentity | null; entry?: CompanionEntry | null; exploreAvailable?: boolean }) {
+function GlobalHeader({ pathname, chosen = pathname, waiting = false, member, entry = null, exploreAvailable = false }: { pathname: string; chosen?: string; waiting?: boolean; member: AccountIdentity | null; entry?: CompanionEntry | null; exploreAvailable?: boolean }) {
   return (
     <header
       data-slot="app-navigation"
@@ -194,6 +196,9 @@ function GlobalHeader({ pathname, chosen = pathname, member, entry = null, explo
           />
         </div>
       </div>
+      {/* A page that takes longer than 0.4 seconds: a thin line that never says how far it is, because nobody knows. The page's name is
+          announced when it arrives. */}
+      {waiting && <span aria-hidden="true" data-nav-progress />}
     </header>
   )
 }
