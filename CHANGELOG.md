@@ -69,6 +69,10 @@ A feature release. It adds seventeen database migrations (MIG-091 to MIG-107); n
 - **Going back** — The link at the top of a page names the page it returns to, also from Notifications, a group, Concert Day and Festival Mode, and after you open the same show twice. Concert Day leads to its show and Festival Mode to its group when you open them directly.
 - **Keeping your place** — A show, Concert Day, Festival Mode with its day and view, Past shows you went to, and the lists in Administration are where you left them when you come back.
 - **Bottom bar** — The tab you tap is marked at once, and tapping the tab you are on goes to the top. Pages open at their top.
+- **Taps** — Links and buttons answer the moment they are touched, and a link stays marked until its page arrives. On touch screens nothing keeps a hover color after a tap.
+- **Loading** — Pages wait in the shape they will have, so less moves when they arrive, and the footer no longer flashes up on a page that is still empty.
+- **Reduce Motion** — The last arrows and bars that still moved with it on now stand still.
+- **Readable text** — Notes on Concert Day, Festival Mode, the week view and a show's own answer are stronger in Crimson light.
 - **Coming back in Profile** — Recap, Badges, Goals and the Bucket list keep the year, the tab, the filters and the place you left, and My Shows its opened rows.
 - **Merch** — Saving or deleting an item keeps your place. A linked show fills in the day of the show, no longer the day after it. An empty collection offers one way to start.
 - **Goals** — A changed goal asks before it is dropped, a refused target is marked at its field, and adding, saving or removing a goal says so.
