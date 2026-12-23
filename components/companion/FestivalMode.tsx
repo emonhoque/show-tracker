@@ -139,6 +139,14 @@ export function FestivalMode({ seriesId, saved, initialDay = null }: {
   const dayIndex = !data ? 0 : chosenIndex >= 0 ? chosenIndex : defaultDay(data.days, now)
   const currentDay = data?.days[dayIndex]
   // Picking another day eases the day's area in (opacity only; nothing is remounted).
+  // A long festival's days scroll sideways: the chosen one is brought into the row (the row alone moves, never the page).
+  const shownDay = currentDay?.show.id
+  useEffect(() => {
+    const chosen = document.querySelector<HTMLElement>('.companion-days label:has(:checked)')
+    const row = chosen?.parentElement
+    if (!chosen || !row || row.scrollWidth <= row.clientWidth) return
+    row.scrollLeft += chosen.getBoundingClientRect().left - row.getBoundingClientRect().left - (row.clientWidth - chosen.offsetWidth) / 2
+  }, [shownDay])
   const dayArea = useArriveOnChange<HTMLDivElement>(currentDay?.show.id ?? null)
   // The festival's own color, when an administrator chose one, replaces the poster's and colors more of the page (data-branded).
   const accent = useCompanionAccent(currentDay?.show.poster_url ?? data?.festival.artwork_url, currentDay?.show.id ?? null, data?.branding?.accent ?? null)
@@ -247,6 +255,8 @@ export function FestivalMode({ seriesId, saved, initialDay = null }: {
     const isPast = hasShowStarted(show.date_time, now)
     const windowOpen = isWindowOpen(day.window, now)
     const ended = companionPhase(show.date_time, day.window, now) === 'ended'
+    // The whole festival is over: nothing is left to get ready for, as on Concert Day.
+    const over = companionPhase(data.days[data.days.length - 1].show.date_time, data.days[data.days.length - 1].window, now) === 'ended'
     const first = data.days[0].show.date_time
     const last = data.days[data.days.length - 1].show.date_time
     const span = showDay(first) === showDay(last)
@@ -266,7 +276,7 @@ export function FestivalMode({ seriesId, saved, initialDay = null }: {
     const noTimes = (
       <p className="flex items-start gap-2 text-sm text-muted-foreground">
         <CalendarClock aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-        <span>No set times for this day yet. Gates open around {clockOf(show.date_time)}.{readOnly ? '' : ' If you know the set times, add them for everyone.'}</span>
+        <span>{ended ? 'No set times were added for this day.' : `No set times for this day yet. Gates open around ${clockOf(show.date_time)}.`}{readOnly ? '' : ' If you know the set times, add them for everyone.'}</span>
       </p>
     )
 
@@ -346,7 +356,7 @@ export function FestivalMode({ seriesId, saved, initialDay = null }: {
       <>
         {lines.length > 0 && <ul className="companion-know">{lines.map((line, index) => <li key={`${index}-${line}`}>{line}</li>)}</ul>}
         {data.festival.description && <p className="companion-note">{data.festival.description}</p>}
-        {lines.length === 0 && !data.festival.description && <p className="text-sm text-muted-foreground">No festival information yet. Check the festival’s bag, ID and re-entry rules before you go.</p>}
+        {lines.length === 0 && !data.festival.description && <p className="text-sm text-muted-foreground">{over ? 'Nothing was added for this festival.' : 'Nothing here yet. Check the festival’s bag, ID and re-entry rules before you go.'}</p>}
         {live && isAdmin && !readOnly && <Button type="button" variant="outline" size="sm" className="mt-3" onClick={() => setEditing({ kind: 'details', day })}><Pencil aria-hidden="true" />Edit</Button>}
       </>
     )
@@ -374,7 +384,7 @@ export function FestivalMode({ seriesId, saved, initialDay = null }: {
               onValueChange={(id) => setChosenDay(id)}
               options={data.days.map((festivalDay) => ({ value: festivalDay.show.id, label: dayLabel(festivalDay.show.date_time) }))} />
           ) : null}
-          board={<CompanionBoard start={show.date_time} window={day.window} schedule={day.schedule} now={now} dayText={today} />}
+          board={<CompanionBoard start={show.date_time} window={day.window} schedule={day.schedule} now={now} dayText={today} went={going} what="day" />}
           tickets={(
             <TicketStrip key={show.id} show={show} isPast={isPast} ended={ended} readOnly={readOnly}
               onRsvp={(status) => updates.updateRsvp(show.id, status)} onTicket={(ticket) => updates.updateTicket(show.id, ticket)}
@@ -395,7 +405,7 @@ export function FestivalMode({ seriesId, saved, initialDay = null }: {
                   {editInfo && <div className="mt-3">{editInfo}</div>}
                 </Disclosure>
               )}
-              <Disclosure as="h2" title="Festival checklist" className="companion-disclosure">{checklistBody}</Disclosure>
+              {!over && <Disclosure as="h2" title="Festival checklist" className="companion-disclosure">{checklistBody}</Disclosure>}
               <Disclosure as="h2" title="Know before you go" className="companion-disclosure">{detailsBody}</Disclosure>
               <Disclosure as="h2" title="Getting there" className="companion-disclosure">{whereBody}</Disclosure>
             </div>
@@ -410,10 +420,12 @@ export function FestivalMode({ seriesId, saved, initialDay = null }: {
               <h2 id="festival-getting-there-title" className="mb-3 text-base font-bold">Getting there</h2>
               {whereBody}
             </section>
-            <section className="show-detail-section companion-area-checklist" aria-labelledby="festival-checklist-title">
-              <h2 id="festival-checklist-title" className="mb-3 text-base font-bold">Festival checklist</h2>
-              {checklistBody}
-            </section>
+            {!over && (
+              <section className="show-detail-section companion-area-checklist" aria-labelledby="festival-checklist-title">
+                <h2 id="festival-checklist-title" className="mb-3 text-base font-bold">Festival checklist</h2>
+                {checklistBody}
+              </section>
+            )}
             <section className="show-detail-section companion-area-details" aria-labelledby="festival-details-title">
               <div className="show-detail-section-head">
                 <h2 id="festival-details-title" className="text-base font-bold">Know before you go</h2>

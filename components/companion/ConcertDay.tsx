@@ -170,7 +170,7 @@ export function ConcertDay({ showId, saved }: {
     const noTimes = (
       <p className="flex items-start gap-2 text-sm text-muted-foreground">
         <CalendarClock aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-        <span>No times yet. The show starts at {clockOf(show.date_time)}.{readOnly ? '' : ' If you know the set times, add them for everyone.'}</span>
+        <span>{ended ? 'No set times were added.' : `No times yet. The show ${isPast ? 'started' : 'starts'} at ${clockOf(show.date_time)}.`}{readOnly ? '' : ' If you know the set times, add them for everyone.'}</span>
       </p>
     )
 
@@ -209,7 +209,7 @@ export function ConcertDay({ showId, saved }: {
       <>
         {lines.length > 0
           ? <ul className="companion-know">{lines.map((line, index) => <li key={`${index}-${line}`}>{line}</li>)}</ul>
-          : <p className="text-sm text-muted-foreground">No day-of information yet. Check the venue’s bag and ID policy before you leave.</p>}
+          : <p className="text-sm text-muted-foreground">{ended ? 'Nothing was added for this show.' : 'Nothing here yet. Check the venue’s bag and ID policy before you leave.'}</p>}
         {show.notes && <p className="companion-note">{show.notes}</p>}
         {live && isAdmin && !readOnly && <Button type="button" variant="outline" size="sm" className="mt-3" onClick={() => setEditing('details')}><Pencil aria-hidden="true" />Edit</Button>}
       </>
@@ -241,7 +241,7 @@ export function ConcertDay({ showId, saved }: {
               )}
             </>
           )}
-          board={<CompanionBoard start={show.date_time} window={data.window} schedule={data.schedule} now={now} dayText={today} />}
+          board={<CompanionBoard start={show.date_time} window={data.window} schedule={data.schedule} now={now} dayText={today} went={going} />}
           tickets={(
             <TicketStrip show={show} isPast={isPast} ended={ended} readOnly={readOnly}
               onRsvp={(status) => updates.updateRsvp(show.id, status)} onTicket={(ticket) => updates.updateTicket(show.id, ticket)}

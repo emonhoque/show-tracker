@@ -22,7 +22,7 @@ import { festivalCompanionPath, showCompanionPath, type CompanionNavEvent } from
 
 const ITEM_COLUMNS = 'id, show_id, kind, label, entry_id, stage, starts_at, ends_at'
 
-type ShowRow = { id: string; slug: string | null; title: string; date_time: string; series_id: string | null }
+type ShowRow = { id: string; slug: string | null; title: string; date_time: string; venue?: string; series_id: string | null }
 type Planner = MemberIdentity & { userId: string }
 
 async function readSchedules(supabase: SupabaseClient, showIds: readonly string[]): Promise<ScheduleItem[]> {
@@ -144,12 +144,12 @@ export async function readCompanionNav(supabase: SupabaseClient, viewerId: strin
     // One read: the member's own Going shows near now, widened by FESTIVAL_REACH_DAYS so that a festival edition whose only
     // Going day is later (or earlier) in the edition still qualifies. Nothing Going means no tab.
     const reach = FESTIVAL_REACH_DAYS * 24 * 3_600_000
-    const { data: going, error } = await supabase.from('shows').select('id, slug, title, date_time, series_id, rsvps!inner(status)')
+    const { data: going, error } = await supabase.from('shows').select('id, slug, title, date_time, venue, series_id, rsvps!inner(status)')
       .eq('rsvps.user_id', viewerId).eq('rsvps.status', 'going')
       .gte('date_time', new Date(Date.parse(range.from) - reach).toISOString())
       .lte('date_time', new Date(Date.parse(range.to) + reach).toISOString()).order('date_time')
     if (error) throw error
-    const goingShows = ((going ?? []) as ShowRow[]).map(({ id, slug, title, date_time, series_id }) => ({ id, slug, title, date_time, series_id }))
+    const goingShows = ((going ?? []) as ShowRow[]).map(({ id, slug, title, date_time, venue, series_id }) => ({ id, slug, title, date_time, venue, series_id }))
     if (goingShows.length === 0) return []
     const planning = new Set(goingShows.map((show) => show.id))
     const [nearFrom, nearTo] = [Date.parse(range.from), Date.parse(range.to)]
@@ -185,7 +185,7 @@ export async function readCompanionNav(supabase: SupabaseClient, viewerId: strin
     for (const show of concerts) {
       if (!planning.has(show.id) || companions.get(show.id)?.hidden) continue
       const window = windowOf(show)
-      if (relevant(window)) events.push({ kind: 'show', id: show.id, title: show.title, href: showCompanionPath(show), ...window, launch: [launchWindow(show.date_time, entriesOf(show))] })
+      if (relevant(window)) events.push({ kind: 'show', id: show.id, title: show.title, href: showCompanionPath(show), startsAt: show.date_time, venue: show.venue, ...window, launch: [launchWindow(show.date_time, entriesOf(show))] })
     }
     for (const group of festivals) {
       // One edition at a time: last year's days never stretch this year's window (lib/companion/lifecycle.ts).

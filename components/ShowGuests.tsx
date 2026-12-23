@@ -49,7 +49,7 @@ export function ShowGuests({ title, count, onChange }: GuestControl & { title: s
   if (count === 0) {
     return (
       <div ref={line} className="show-guests">
-        <ActionButton type="button" variant="ghost" className="show-guests-add" data-guests-next="" aria-disabled={busy || undefined} aria-label={`Bring guests to ${title}`} onClick={() => { setEditing(true); void change(1) }}>
+        <ActionButton type="button" variant="ghost" className="show-guests-add" data-guests-next="" aria-disabled={busy || undefined} aria-label={`Bringing guests? ${title}`} onClick={() => { setEditing(true); void change(1) }}>
           <UserPlus aria-hidden="true" />Bringing guests?
         </ActionButton>
       </div>

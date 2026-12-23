@@ -1,6 +1,6 @@
 'use client'
 
-import { useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { IdentityThumb } from '@/components/ui/identity-row'
@@ -54,8 +54,17 @@ export function CompanionHero({ poster, posterKind = 'show', art, title, venue, 
   const [expanded, setExpanded] = useState(false)
   const detailsId = useId()
   const open = !compact || expanded
+  // Arriving and undoing take the pressed button away with the layout it belongs to: the keyboard goes to what replaces it.
+  const header = useRef<HTMLElement>(null)
+  const switched = useRef(false)
+  useEffect(() => {
+    if (!switched.current) return
+    switched.current = false
+    header.current?.querySelector<HTMLElement>(compact ? '.companion-title-toggle' : '.companion-arrive-button')?.focus({ preventScroll: true })
+  }, [compact])
   return (
-    <header className="companion-hero" data-compact={compact ? '' : undefined}>
+    <header ref={header} className="companion-hero" data-compact={compact ? '' : undefined}
+      onClickCapture={(event) => { switched.current = Boolean((event.target as Element).closest('.companion-arrive-button, .companion-arrived-toggle')) }}>
       <div className="companion-hero-top">
         <IdentityThumb src={poster} kind={posterKind} size={96} className="companion-hero-poster" generated={art} />
         <div className="companion-hero-info">
@@ -126,12 +135,15 @@ function Next({ next }: { next: { label: string; stage: string | null; startsAt:
  * What is happening now, in one block: a countdown on the day, the set that is on, or the quiet hand-off in between.
  * `dayText` names the day before the window opens ("Fri, Dec 18").
  */
-export function CompanionBoard({ start, window, schedule, now, dayText }: {
+export function CompanionBoard({ start, window, schedule, now, dayText, went = false, what = 'show' }: {
   start: string
   window: CompanionWindow
   schedule: readonly ScheduleItem[]
   now: Date
   dayText: string
+  /** The member was marked Going, so a show that is over thanks them. */
+  went?: boolean
+  what?: 'show' | 'day'
 }) {
   const board: Board = boardOf(start, window, schedule, now)
   if (board.kind === 'upcoming') {
@@ -145,7 +157,7 @@ export function CompanionBoard({ start, window, schedule, now, dayText }: {
   if (board.kind === 'ended') {
     return (
       <div className="companion-board">
-        <p className="companion-board-label" aria-live="polite">This show is over. Thanks for going.</p>
+        <p className="companion-board-label" aria-live="polite">This {what} is over.{went ? ' Thanks for going.' : ''}</p>
       </div>
     )
   }

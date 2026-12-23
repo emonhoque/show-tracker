@@ -177,3 +177,26 @@ test('the table adds doors first and can be put in time order', async (t) => {
     assert.equal(button('Sort by time'), undefined)
   } })
 })
+
+test('typed times are not dropped without a question; looking around asks nothing', async (t) => {
+  const puts = []
+  await mountEditor(t, { puts, festival: false, run: async ({ view, doc, click, button }) => {
+    await click(button('More'))
+    await click(button('Cancel'))
+    assert.equal(doc.querySelector('[role="dialog"]'), null, 'nothing changed, so it closes')
+    await click(button('Open editor'))
+    const name = doc.querySelector('[role="dialog"] .companion-editor-name')
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(view.window.HTMLInputElement.prototype, 'value').set.call(name, 'Someone Else')
+      name.dispatchEvent(new view.window.Event('input', { bubbles: true }))
+    })
+    await click(button('Cancel'))
+    assert.match(doc.body.textContent, /Discard changes\?.*changes to this schedule/)
+    await click(button('Keep editing'))
+    assert.equal(doc.querySelector('[role="dialog"] .companion-editor-name').value, 'Someone Else')
+    await click(button('Cancel'))
+    await click(button('Discard'))
+    assert.equal(doc.querySelector('[role="dialog"]'), null)
+    assert.equal(puts.length, 0)
+  } })
+})

@@ -28,3 +28,11 @@ test('on a phone the expense amount shares its line with Remove only', () => {
 test('the date icon follows color-scheme and is not inverted on top of it', () => {
   assert.doesNotMatch(read('app/globals.css'), /calendar-picker-indicator[^}]*filter/)
 })
+
+test('the event pages: the clock line runs under the sets, and the hour lines follow the scale the grid is drawn in', () => {
+  const css = read('components/companion/companion.css')
+  for (const line of ['rail', 'grid', 'tall-grid']) assert.match(css, new RegExp(`\\.companion-${line}-now \\{[^}]*z-index: 0;`), line)
+  for (const set of ['slot-body', 'cell', 'tall-cell']) assert.match(css, new RegExp(`\\.companion-${set} \\{[^}]*z-index: 1;`), set)
+  assert.match(css, /calc\(60px \* var\(--px-min, 2\.4\)\)/)
+  assert.match(read('components/companion/FestivalSchedule.tsx'), /'--px-min' as string\]: fitted/)
+})

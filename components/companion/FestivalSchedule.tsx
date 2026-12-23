@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowRightLeft, Check, Plus, TriangleAlert } from 'lucide-react'
 import { Avatar } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
@@ -129,7 +129,7 @@ export function FestivalSchedule({ items, now, live, showStart, lineup, planning
         ) : (
           wide && grid ? (
             <div ref={watchGrid} className="companion-grid-scroll" role="region" aria-label="Stage grid, scrolls sideways" tabIndex={0}>
-              <div className="companion-grid" style={{ ['--grid-width' as string]: `${grid.width}px` }}>
+              <div className="companion-grid" style={{ ['--grid-width' as string]: `${grid.width}px`, ['--px-min' as string]: fitted }}>
                 <div className="companion-grid-axis">
                   <span className="companion-grid-corner" />
                   <div className="companion-grid-hours" aria-hidden="true">
@@ -173,7 +173,7 @@ export function FestivalSchedule({ items, now, live, showStart, lineup, planning
                   {tall.hours.filter((hour) => nowY === null || Math.abs((tall.at(hour) ?? 0) - nowY) >= 24).map((hour) => (
                     <span key={hour} style={{ top: tall.at(hour) ?? 0 }}>{clockOf(new Date(hour).toISOString()).replace(':00', '')}</span>
                   ))}
-                  {nowY !== null && <span className="companion-tall-grid-now-tag" style={{ top: nowY }}>{clockOf(now.toISOString())}</span>}
+                  {nowY !== null && <span className="companion-tall-grid-now-tag" style={{ top: nowY }}>{clockOf(now.toISOString()).replace(/ [AP]M$/, '')}</span>}
                 </div>
                 {tall.lanes.map((lane) => (
                   <ol key={lane.stage ?? NO_STAGE} className="companion-tall-lane-track" aria-label={lane.stage ?? NO_STAGE} style={{ height: tall.height }}>
@@ -185,7 +185,7 @@ export function FestivalSchedule({ items, now, live, showStart, lineup, planning
                     ))}
                   </ol>
                 ))}
-                {nowY !== null && <div className="companion-tall-grid-now" style={{ top: `calc(var(--head) + ${nowY}px)` }} aria-hidden="true" />}
+                {nowY !== null && <div className="companion-tall-grid-now" style={{ top: nowY }} aria-hidden="true" />}
               </div>
             </div>
           ) : null
@@ -249,9 +249,9 @@ function Tile({ cell, lineup, isNow, isNext, planning, clash }: { cell: { item: 
     )
   }
   return (
-    <button type="button" className="companion-tile" aria-pressed={isMine} disabled={planning.busy.has(item.id)}
+    <button type="button" className="companion-tile" aria-pressed={isMine} aria-disabled={planning.busy.has(item.id) || undefined}
       data-state={isNow ? 'now' : isNext ? 'next' : undefined} data-clash={clash ? '' : undefined}
-      onClick={() => planning.onToggle(item, !isMine)}>
+      onClick={() => { if (!planning.busy.has(item.id)) planning.onToggle(item, !isMine) }}>
       {/* One fixed name ("Plan <set>") whose state is aria-pressed: the label never contradicts the state. */}
       <span className="sr-only">Plan </span>
       {body}
@@ -273,20 +273,36 @@ function MyDay({ planned, lineup, overlaps, labelOf, planning, currentIds, nextI
   onOpenGrid: () => void
   labelledBy: string
 }) {
+  // A removed set leaves with its button: the keyboard moves to the next one, or to the way back to the grid.
+  const area = useRef<HTMLDivElement>(null)
+  const focusNext = useRef<string | null>(null)
+  useEffect(() => {
+    if (focusNext.current === null) return
+    const target = area.current?.querySelector<HTMLElement>(focusNext.current ? `[data-remove="${focusNext.current}"]` : '.companion-empty button')
+    focusNext.current = null
+    target?.focus({ preventScroll: true })
+  }, [planned.length])
+  const removeSet = (item: ScheduleItem) => {
+    if (planning.busy.has(item.id)) return
+    const index = planned.indexOf(item)
+    focusNext.current = (planned[index + 1] ?? planned[index - 1])?.id ?? ''
+    planning.onToggle(item, false)
+  }
   if (planned.length === 0) {
     return (
-      <div className="companion-empty">
+      <div ref={area}>
+        <div className="companion-empty">
         <p className="text-sm text-muted-foreground">
           {planning.readOnly ? 'Nothing planned for this day was saved on this device.' : 'Nothing planned for this day yet. Choose the sets you want to see on the grid and they appear here in order.'}
         </p>
         <Button type="button" variant="outline" size="sm" onClick={onOpenGrid}>Open the grid</Button>
-      </div>
+      </div></div>
     )
   }
   const changes = stageChanges(planned)
   const between = new Map(changes.map((change) => [change.to.id, change]))
   return (
-    <ol className="companion-itinerary" aria-labelledby={labelledBy}>
+    <div ref={area}><ol className="companion-itinerary" aria-labelledby={labelledBy}>
       {planned.map((item) => {
         const change = between.get(item.id)
         const clash = overlaps.get(item.id)
@@ -320,7 +336,7 @@ function MyDay({ planned, lineup, overlaps, labelOf, planning, currentIds, nextI
                 </div>
               </div>
               {!planning.readOnly && (
-                <Button type="button" variant="ghost" size="sm" disabled={planning.busy.has(item.id)} onClick={() => planning.onToggle(item, false)}>
+                <Button type="button" variant="ghost" size="sm" data-remove={item.id} aria-disabled={planning.busy.has(item.id) || undefined} onClick={() => removeSet(item)}>
                   Remove<span className="sr-only"> {item.label} from my plan</span>
                 </Button>
               )}
@@ -328,6 +344,6 @@ function MyDay({ planned, lineup, overlaps, labelOf, planning, currentIds, nextI
           </li>
         )
       })}
-    </ol>
+    </ol></div>
   )
 }

@@ -77,7 +77,15 @@ export function ScheduleRail({ items, now, live, showStart, lineup, labelledBy }
           }
         }
       }
-      if (line.current) line.current.style.top = `${y}px`
+      if (line.current) {
+        line.current.style.top = `${y}px`
+        const top = element.getBoundingClientRect().top + y
+        const covers = [...element.querySelectorAll('.companion-slot-time > span')].some((label) => {
+          const box = label.getBoundingClientRect()
+          return box.height > 0 && box.top < top + 11 && box.bottom > top - 13
+        })
+        line.current.toggleAttribute('data-covers', covers)
+      }
       if (fill.current) fill.current.style.height = `${clockLine ? y : 0}px`
     }
     place()

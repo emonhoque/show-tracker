@@ -45,3 +45,8 @@ test('after the start the strip says "I went" for a member who was not marked, a
     assert.equal(view.container.querySelector('.companion-went'), null)
   })
 })
+
+test('during the show a Going member without a ticket link has no strip at all, not an empty one', async (t) => {
+  const show = listShow(SHOW_ID, 'Strip Night', '15', { myStatus: 'going', myTicket: resolved })
+  await mount(t, strip(show, { isPast: true }), routes, async (view) => assert.equal(view.container.querySelector('.companion-tickets'), null))
+})

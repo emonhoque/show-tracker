@@ -9,12 +9,13 @@ import { EmptyState, ErrorState } from '@/components/ui/state-panel'
 import { useNow } from '@/components/companion/useCompanionNav'
 import { isWindowOpen } from '@/lib/companion/lifecycle'
 import type { CompanionNavEvent } from '@/lib/companion/navigation'
+import { clockOf } from '@/lib/companion/schedule'
 import { untilText } from '@/lib/companion/status'
 import { useIsClient } from '@/lib/hooks/browser-state'
 
 /*
  * The companion hub (FT-0171): the navigation's one companion entry leads here when several shows or festivals the member
- * plans to attend are on at once. It lists what is on now, then what opens within the next day, and says plainly when
+ * plans to attend are on at once. It lists what is open now, then what opens within the next day, and says plainly when
  * nothing is on.
  */
 export function CompanionHub({ initialEvents }: { initialEvents: CompanionNavEvent[] }) {
@@ -54,13 +55,13 @@ export function CompanionHub({ initialEvents }: { initialEvents: CompanionNavEve
   } else if (open.length === 0 && soon.length === 0) {
     content = (
       <EmptyState icon={Sparkles} title="Nothing on today"
-        description="On the day of a show you’re going to, Concert Day Mode opens here with the schedule, your ticket, directions and a checklist."
+        description="On the day of a show you’re going to, Concert Day opens here with the schedule, your ticket, directions and a checklist."
         actionLabel="Browse shows" onAction={() => router.push('/shows')} />
     )
   } else {
     content = (
       <div className="grid gap-6">
-        {open.length > 0 && <EventList title="On now" events={open} now={now} />}
+        {open.length > 0 && <EventList title="Open now" events={open} now={now} />}
         {soon.length > 0 && <EventList title="Coming up" events={soon} now={now} />}
       </div>
     )
@@ -92,7 +93,7 @@ function EventList({ title, events, now }: { title: string; events: CompanionNav
                 <span className="grid min-w-0 flex-1">
                   <span className="font-semibold [overflow-wrap:anywhere]">{event.title}</span>
                   <span className="text-sm text-muted-foreground">
-                    {event.kind === 'festival' ? 'Festival Mode' : 'Concert Day'}{opens > 0 ? ` · opens ${untilText(opens)}` : ''}
+                    {[event.kind === 'festival' ? 'Festival Mode' : 'Concert Day', event.startsAt && `Show ${clockOf(event.startsAt)}`, event.venue].filter(Boolean).join(' · ')}{opens > 0 ? ` · opens ${untilText(opens)}` : ''}
                   </span>
                 </span>
                 <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />

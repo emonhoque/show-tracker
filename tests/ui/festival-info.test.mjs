@@ -116,3 +116,17 @@ test('the festival color: a swatch, a typed code or the poster; a bad code is re
       assert.equal(saved, 2)
     })
 })
+
+test('a typed entry is not dropped without a question: Back returns to the list only after Discard', async (t) => {
+  await mountPart(t, 'FestivalInfo', 'FestivalInfoDialog', { festivalId: 'f1', info, onClose: () => {}, onChanged: () => {} }, {}, async ({ doc, click, button, type }) => {
+    await click(button('Add facility'))
+    await click(button('Back'))
+    assert.ok(button('Add facility'), 'nothing typed, nothing asked')
+    await click(button('Add facility'))
+    await type(doc.querySelector('[role="dialog"] input'), 'Water refills')
+    await click(button('Back'))
+    assert.match(text(doc), /Discard changes\?/)
+    await click(button('Discard'))
+    assert.ok(button('Add facility'), 'the list again')
+  })
+})

@@ -138,7 +138,7 @@ test('No closes the question and Dismiss closes it: neither saves a guest count,
       assert.equal(state.status, 'going')
       assert.equal(view.container.querySelector('.show-guests-count'), null)
       assert.equal(view.container.querySelector('.show-attendance-guests'), null)
-      assert.ok(button(view, 'Bring guests to Guest Night'), 'the manual offer stays on the show page')
+      assert.ok(button(view, 'Bringing guests? Guest Night'), 'the manual offer stays on the show page')
       assert.equal(view.container.querySelector('[data-status="going"]').getAttribute('aria-pressed'), 'true')
     })
   }
@@ -189,7 +189,7 @@ test('opening a show that already has a Going RSVP never asks; the quiet manual 
   await mount(t, showPage, state.routes, async (view) => {
     assert.equal(question(view), null)
     assert.equal(ticketQuestion(view), null)
-    assert.ok(button(view, 'Bring guests to Guest Night'))
+    assert.ok(button(view, 'Bringing guests? Guest Night'))
   })
 })
 

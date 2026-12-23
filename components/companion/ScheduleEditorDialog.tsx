@@ -3,7 +3,8 @@
 import { useId, useRef, useState, useSyncExternalStore } from 'react'
 import { ArrowDownUp, ChevronDown, DoorOpen, Mic, Plus, Trash2, TriangleAlert } from 'lucide-react'
 import { Button, IconButton } from '@/components/ui/button'
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { DiscardConfirmDialog } from '@/components/ui/confirm-dialog'
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, focusDialogTitle } from '@/components/ui/dialog'
 import { Field } from '@/components/ui/form'
 import { ChipGroup, FilterChip } from '@/components/ui/chip'
 import { Input } from '@/components/ui/input'
@@ -72,6 +73,11 @@ function ScheduleEditor({ open, onOpenChange, showId: openedShowId, showTitle, s
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const wide = useWide()
+  // Compared by what would be saved, so opening More or adding an empty row is not a change.
+  const written = JSON.stringify(rows.filter((row) => !isEmptyRow(row)).map(({ id, kind, label, entryId, stage, day, start, end }) => [id, kind, label, entryId, stage, day, start, end]))
+  const [opened] = useState(written)
+  const [discardOpen, setDiscardOpen] = useState(false)
+  const close = () => { if (written !== opened) setDiscardOpen(true); else onOpenChange(false) }
   const list = useRef<HTMLOListElement>(null)
   // The row just added gets the keyboard, so adding an act is: Add set, type its name, set its times.
   const [freshKey, setFreshKey] = useState<string | null>(null)
@@ -209,10 +215,10 @@ function ScheduleEditor({ open, onOpenChange, showId: openedShowId, showTitle, s
   ) : null
 
   return (
-    <Dialog open={open} onOpenChange={(next) => { if (!saving) onOpenChange(next) }}>
-      <DialogContent size="complex" busy={saving} className={wide ? 'companion-editor-dialog' : undefined}>
+    <Dialog open={open} onOpenChange={(next) => { if (!next && !saving) close() }}>
+      <DialogContent size="complex" busy={saving} onOpenAutoFocus={wide ? undefined : focusDialogTitle} className={wide ? 'companion-editor-dialog' : undefined}>
         <DialogHeader tools={wide ? viewControls : undefined}>
-          <DialogTitle>Edit schedule</DialogTitle>
+          <DialogTitle tabIndex={-1}>Edit schedule</DialogTitle>
           <DialogDescription>
             Set times for {showTitle}, Eastern time, to the minute.{wide ? '' : ` Add the acts in running order, top to bottom${byStage ? ', one stage at a time' : ''}.`} Everyone in the group sees them.
           </DialogDescription>
@@ -395,10 +401,11 @@ function ScheduleEditor({ open, onOpenChange, showId: openedShowId, showTitle, s
             </div>
           </DialogBody>
           <DialogFooter error={error}>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>Cancel</Button>
+            <Button type="button" variant="outline" onClick={close} disabled={saving}>Cancel</Button>
             <Button type="submit" loading={saving}>Save schedule</Button>
           </DialogFooter>
         </form>
+        <DiscardConfirmDialog open={discardOpen} onOpenChange={setDiscardOpen} subject="schedule" onDiscard={() => onOpenChange(false)} />
       </DialogContent>
     </Dialog>
   )

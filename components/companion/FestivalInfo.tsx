@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from 'react'
 import { Bus, ChevronRight, Clock, ExternalLink, Map, Megaphone, Plus, ShieldCheck, Tent, TriangleAlert, type LucideIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { ConfirmDialog } from '@/components/ui/confirm-dialog'
+import { ConfirmDialog, DiscardConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Field } from '@/components/ui/form'
 import { Input, Textarea } from '@/components/ui/input'
@@ -127,13 +127,19 @@ export function FestivalInfoDialog({ festivalId, info, onClose, onChanged }: {
 }) {
   const [editing, setEditing] = useState<{ item: FestivalInfoItem | null; kind: FestivalInfoKind } | null>(null)
   const [busy, setBusy] = useState(false)
+  // A typed entry is not dropped without a question; what follows the answer is where the member was going: the list, or out.
+  const [dirty, setDirty] = useState(false)
+  const [asking, setAsking] = useState<'list' | 'page' | null>(null)
+  const leave = (to: 'list' | 'page') => { setDirty(false); setEditing(null); if (to === 'page') onClose() }
+  const tryLeave = (to: 'list' | 'page') => { if (dirty) setAsking(to); else leave(to) }
   // One dialog that shows the list or one entry, so closing it always returns to the button that opened it.
   return (
-    <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose() }}>
+    <Dialog open onOpenChange={(open) => { if (!open && !busy) tryLeave('page') }}>
       <DialogContent size="form" busy={busy}>
         {editing
-          ? <EntryForm festivalId={festivalId} item={editing.item} kind={editing.kind} onBusy={setBusy} onBack={() => setEditing(null)} onSaved={() => { setEditing(null); onChanged() }} />
+          ? <EntryForm festivalId={festivalId} item={editing.item} kind={editing.kind} onBusy={setBusy} onDirty={setDirty} onBack={() => tryLeave('list')} onSaved={() => { leave('list'); onChanged() }} />
           : <EntryList info={info} onEdit={setEditing} onClose={onClose} />}
+        <DiscardConfirmDialog open={asking !== null} onOpenChange={(open) => { if (!open) setAsking(null) }} subject="entry" onDiscard={() => { if (asking) leave(asking) }} />
       </DialogContent>
     </Dialog>
   )
@@ -186,15 +192,21 @@ function EntryList({ info, onEdit: setEditing, onClose }: {
   )
 }
 
-function EntryForm({ festivalId, item, kind, onBusy, onBack, onSaved }: {
+function EntryForm({ festivalId, item, kind, onBusy, onDirty, onBack, onSaved }: {
   festivalId: string
   item: FestivalInfoItem | null
   kind: FestivalInfoKind
   onBusy: (busy: boolean) => void
+  onDirty: (dirty: boolean) => void
   onBack: () => void
   onSaved: () => void
 }) {
-  const [form, setForm] = useState({ kind: item?.kind ?? kind, title: item?.title ?? '', body: item?.body ?? '', url: item?.url ?? '' })
+  const [initial] = useState({ kind: item?.kind ?? kind, title: item?.title ?? '', body: item?.body ?? '', url: item?.url ?? '' })
+  const [form, setFields] = useState(initial)
+  const setForm = (next: typeof form) => {
+    setFields(next)
+    onDirty(next.kind !== initial.kind || next.title !== initial.title || next.body !== initial.body || next.url !== initial.url)
+  }
   const [saving, setSaving] = useState(false)
   const [removing, setRemoving] = useState(false)
   const [confirming, setConfirming] = useState(false)
