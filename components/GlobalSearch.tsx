@@ -145,7 +145,7 @@ export function SearchPanel({ load = fetchGroups, onResultClick }: {
         value={text}
         onValueChange={setText}
         label="Search everything"
-        placeholder="Shows, artists, venues, groups, members…"
+        placeholder="Search everything"
         maxLength={SEARCH_MAX}
         enterKeyHint="search"
       />
