@@ -55,6 +55,7 @@ const stubs = {
   '@/components/ArtistsSeen': 'export const ArtistsSeenPrompt = () => null',
   '@/components/ShowActions': 'export const ShowActions = () => globalThis.routeTestCardControls.actions; export const ShowActionsMenu = () => globalThis.routeTestCardControls.menu',
   '@/components/TicketEditorDialog': 'export const TicketEditorDialog = () => null',
+  '@/components/DuplicateShowDialog': 'export const DuplicateShowDialog = () => null',
   '@vercel/blob': `
     export const put = (...args) => globalThis.routeTestBlob.put(...args)
     export const del = (...args) => globalThis.routeTestBlob.del(...args)
