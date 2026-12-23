@@ -274,6 +274,33 @@ test('companion addresses use the slug, and show pages offer the link until a da
   assert.equal(navigation.offersCompanionLink(START, at('2027-06-14T00:00:00Z')), false)
 })
 
+test('the doorway of a show or a festival edition follows the lifecycle, and editions stay apart (FT-0379, DR-470)', () => {
+  const day = (id, start) => ({ id, date_time: start })
+  const { companionDoor, festivalDoor, editionOfShow } = navigation
+  // 10 PM in Los Angeles is 1 AM Eastern: it opens twelve hours before, at 10 AM there, and stays a day after the start.
+  const late = [day('la', '2027-06-13T05:00:00Z')]
+  assert.deepEqual(companionDoor(late, at('2027-06-12T16:59:00Z')), { opensAt: '2027-06-12T17:00:00.000Z', open: false })
+  assert.equal(companionDoor(late, at('2027-06-12T17:00:00Z')).open, true)
+  assert.equal(companionDoor(late, at('2027-06-14T04:59:00Z')).open, true)
+  assert.equal(companionDoor(late, at('2027-06-14T05:00:00Z')), null)
+  assert.equal(companionDoor([], at('2027-06-14T05:00:00Z')), null)
+
+  const last = [day('a', '2026-06-12T20:00:00Z'), day('b', '2026-06-13T20:00:00Z')]
+  const next = [day('c', '2027-06-11T20:00:00Z'), day('d', '2027-06-12T18:00:00Z'), day('e', '2027-06-13T02:00:00Z'), day('f', '2027-06-13T20:00:00Z')]
+  const group = [...next, ...last]
+  assert.deepEqual(editionOfShow(group, 'e').map((one) => one.id), ['c', 'd', 'e', 'f'])
+  assert.deepEqual(editionOfShow(group, 'a').map((one) => one.id), ['a', 'b'])
+  assert.deepEqual(editionOfShow(group, 'none'), [])
+  // Months before: last year's days opened long ago, this edition has not.
+  assert.deepEqual(festivalDoor(group, at('2027-01-01T12:00:00Z')), { opensAt: '2027-06-11T10:00:00.000Z', open: false })
+  // From the first day's morning to a day after the last start, the nights between included, from every day of it.
+  for (const when of ['2027-06-11T10:00:00Z', '2027-06-12T09:00:00Z', '2027-06-14T19:59:00Z']) {
+    assert.equal(festivalDoor(group, at(when)).open, true, when)
+    assert.equal(companionDoor(editionOfShow(group, 'f'), at(when)).open, true, when)
+  }
+  assert.equal(festivalDoor(group, at('2027-06-14T20:00:00Z')), null)
+})
+
 test('map links are plain searches built from the venue\'s own text, in Google Maps and Apple Maps', () => {
   const venue = { name: 'The  Hall', address: '1 Main St', city: 'Boston' }
   assert.equal(maps.mapsSearchUrl(venue), 'https://www.google.com/maps/search/?api=1&query=The+Hall%2C+1+Main+St%2C+Boston')

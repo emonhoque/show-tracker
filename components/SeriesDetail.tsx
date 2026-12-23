@@ -33,7 +33,7 @@ import { hasShowStarted } from '@/lib/attendance'
 import { CompanionEntry } from '@/components/companion/CompanionEntry'
 import { FestivalColorDialog } from '@/components/companion/FestivalColorDialog'
 import { useCompanionAccent } from '@/components/companion/useCompanionAccent'
-import { festivalCompanionPath, hasCompanionOpened, offersCompanionLink } from '@/lib/companion/navigation'
+import { festivalCompanionPath, festivalDoor } from '@/lib/companion/navigation'
 import { useIsClient, useMediaQuery } from '@/lib/hooks/browser-state'
 import { useAdminStatus } from '@/lib/hooks/use-admin-status'
 import { useShowDensity } from '@/lib/hooks/use-show-density'
@@ -320,6 +320,7 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
     const festival = series.type === 'festival'
     const years = festival ? festivalYears(orderedShows) : []
     const held = currentFestivalYear(years)
+    const door = festival ? festivalDoor(orderedShows) : null
     // A festival's header and table are about the year the page is on; every other group's are about all of it.
     const about = held?.shows ?? orderedShows
     const summary = summarizeSeries(about)
@@ -407,10 +408,10 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
           aside={roomBeside && going}
         />
 
-        {series.type === 'festival' && mounted && orderedShows.some((show) => offersCompanionLink(show.date_time)) && (
+        {door && (
           // Festival Mode (FT-0174): the same doorway as Concert Day, offered until the last day is over.
           <CompanionEntry kind="festival" href={festivalCompanionPath(series)}
-            open={orderedShows.some(show => hasCompanionOpened(show.date_time))}
+            open={door.open}
             note="The whole festival’s timetable, and your plan for every day." />
         )}
 
