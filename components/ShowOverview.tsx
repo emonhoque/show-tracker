@@ -1,13 +1,14 @@
 'use client'
 
-// The body of the dedicated show page (/shows/[id]). It is the page's own layout, not the list card: a poster-led
-// masthead (the poster tints it softly, as it tints Concert Day), the way into Concert Day or Festival Mode on the
-// masthead's foot, then the lineup beside the member's own plan. Every behaviour is the list card's: the same
-// interactions hook, RSVP, ticket, guest, attendance and action components (DEC-130). Lists keep ShowCard.
+// The body of the dedicated show page (/shows/[id]). It is the page's own layout, not the list card: one header says what, you and
+// who (FT-0379). The poster tints it softly, as it tints Concert Day. It holds the festival's days, the facts, the member's own
+// answer and ticket, one row of actions, the lineup and, from a tablet up, everyone's names along its foot; a phone has the names
+// right under it. Every behaviour is the list card's: the same interactions hook, RSVP, ticket, guest, attendance and action
+// components (DEC-130). Lists keep ShowCard.
 
-import { useId } from 'react'
+import { useEffect, useId, useMemo, useRef } from 'react'
 import Link from 'next/link'
-import { CalendarDays, MapPin, Users } from 'lucide-react'
+import { Lock, Route, Tent } from 'lucide-react'
 import type { MyTicket } from '@/lib/tickets'
 import type { RSVPSummary, Show } from '@/lib/types'
 import { Badge } from '@/components/ui/badge'
@@ -16,21 +17,28 @@ import { ShowActions } from '@/components/ShowActions'
 import { ShowAttendance } from '@/components/ShowAttendance'
 import { ShowGuests } from '@/components/ShowGuests'
 import { ShowLineup } from '@/components/ShowLineup'
-import { CopyButton } from '@/components/ui/copy-button'
 import { ShowPoster } from '@/components/ShowPoster'
 import { ShowRsvp } from '@/components/ShowRsvp'
-import { ArtistsSeenPrompt } from '@/components/ArtistsSeen'
+import { ArtistsSeen, ArtistsSeenPrompt, useSeenArtists } from '@/components/ArtistsSeen'
 import { TicketEditorDialog } from '@/components/TicketEditorDialog'
 import { TicketQuestion } from '@/components/TicketQuestion'
 import { TicketStatusLine } from '@/components/TicketStatusLine'
-import { CompanionEntry } from '@/components/companion/CompanionEntry'
+import { CompanionEntry, CompanionLine } from '@/components/companion/CompanionEntry'
 import { useCompanionAccent } from '@/components/companion/useCompanionAccent'
-import { festivalCompanionPath, hasCompanionOpened, offersCompanionLink, showCompanionPath } from '@/lib/companion/navigation'
+import { useNow } from '@/components/companion/useCompanionNav'
+import { companionDoor, editionOfShow, festivalCompanionPath, showCompanionPath } from '@/lib/companion/navigation'
 import { venuePath } from '@/lib/entities'
+import { useMediaQuery } from '@/lib/hooks/browser-state'
 import { useShowInteractions } from '@/lib/hooks/use-show-interactions'
 import { showPlace } from '@/lib/place-label'
-import { formatLineupAsText, seriesPath } from '@/lib/show-share'
-import { formatDaysUntilShow, formatShowClock, formatUserTime } from '@/lib/time'
+import { seriesPath, showPath } from '@/lib/show-share'
+import { formatDaysUntilShow, formatFestivalDay, formatOpening, formatShowClock, formatUserTime } from '@/lib/time'
+
+/** This many people first, on every screen; the rest on request. */
+const NAMES_FIRST = 12
+
+/** What the page needs of a festival's other days. */
+export type FestivalDay = Pick<Show, 'id' | 'slug' | 'title' | 'date_time' | 'time_local' | 'venue_time_zone'>
 
 interface ShowOverviewProps {
   show: Show
@@ -44,12 +52,14 @@ interface ShowOverviewProps {
   onAddMerch?: (show: Show) => void
   onTicketUpdate?: (ticket: MyTicket) => void | Promise<void>
   onGuestsUpdate?: (guests: number) => void | Promise<void>
-  /** The sections under the lineup: presales and the member's expenses. */
+  /** Every show of this festival day's festival: undefined while it is read, null when it could not be (the page then knows this day alone). */
+  festivalDays?: readonly FestivalDay[] | null
+  /** The sections under the header: presales and the member's expenses. */
   children?: React.ReactNode
 }
 
 export function ShowOverview({
-  show, rsvps, isPast, isAdmin = false, onEdit, onDelete, onRSVPUpdate, onDuplicate, onAddMerch, onTicketUpdate, onGuestsUpdate, children,
+  show, rsvps, isPast, isAdmin = false, onEdit, onDelete, onRSVPUpdate, onDuplicate, onAddMerch, onTicketUpdate, onGuestsUpdate, festivalDays, children,
 }: ShowOverviewProps) {
   const {
     loading, userStatus, ticket, showQuestion, guests, showGuestQuestion, answerGuestQuestion, saveGuestQuestion, communityRef,
@@ -61,14 +71,22 @@ export function ShowOverview({
   const lineupId = useId()
   const planId = useId()
   const goingId = useId()
+  // From here the names stand along the header's foot; on a phone they are a section of their own right under it (shows.css).
+  const wide = useMediaQuery('(min-width: 560px)')
+  const now = useNow()
 
   const artists = show.show_artists ?? []
   const hasLineup = artists.length > 0
-  const countdown = isPast ? null : formatDaysUntilShow(show.date_time)
+  const countdown = isPast ? null : formatDaysUntilShow(show.date_time, now, show.venue_time_zone)
   const time = formatShowClock(show.date_time, show.time_local, show.venue_time_zone)
-  const going = rsvps.going.length
-  const maybe = rsvps.maybe.length
-  const crowd = [going > 0 && `${going} ${isPast ? 'went' : 'going'}`, !isPast && maybe > 0 && `${maybe} maybe`].filter(Boolean).join(' · ')
+  const canRecordArtists = isPast && userStatus === 'going' && hasLineup
+  const { seen, reload: reloadSeen } = useSeenArtists(show.id, canRecordArtists, show.lineup_revision)
+
+  const festival = show.series?.type === 'festival' ? show.series : null
+  const edition = useMemo(() => (festival && festivalDays ? editionOfShow(festivalDays, show.id) : []), [festival, festivalDays, show.id])
+  // A festival day's doorway is its whole edition's: Festival Mode opens with the first day, from every day's page.
+  const door = companionDoor(edition.length > 0 ? edition : [show], now)
+  const dayDoor = door && <DayDoor show={show} open={door.open} opensAt={door.opensAt} flush={wide} />
   const menu = {
     show, isPast, isAdmin, loading,
     onCopyInfo: handleCopyShowInfo,
@@ -81,57 +99,45 @@ export function ShowOverview({
     onEditTicket: () => openTicketEditor('menu'),
   }
 
+  const people = (headingHidden: boolean) => (
+    <>
+      <h2 id={goingId} className={headingHidden ? 'sr-only' : 'show-panel-title'}>{isPast ? 'Who went' : 'Who’s going'}</h2>
+      <ShowAttendance rsvps={rsvps} isPast={isPast} variant="detailed" limit={NAMES_FIRST} />
+    </>
+  )
+
   return (
     <article className="show-overview" style={accent} aria-labelledby={titleId}>
       <header className="show-hero">
+        {festival && (
+          <div className="show-hero-strip">
+            <Link href={seriesPath(festival)} className="show-hero-series"><Tent aria-hidden="true" /><span>{festival.name}</span></Link>
+            {festivalDays === undefined ? <div className="show-hero-days" data-pending="" aria-hidden="true" />
+              : edition.length > 1 && <FestivalDays name={festival.name} days={edition} showId={show.id} />}
+          </div>
+        )}
         <div className="show-hero-main">
           <div className="show-hero-poster"><ShowPoster src={show.poster_url} title={show.title} id={show.id} venue={show.venue} city={showPlace(show)} /></div>
           <div className="show-hero-info">
-            <div className="show-hero-eyebrow">
-              {show.series && <Link href={seriesPath(show.series)} className="show-hero-series">{show.series.name}</Link>}
-              {isPast ? <Badge variant="neutral">Past</Badge> : countdown && <Badge variant="info">{countdown}</Badge>}
-            </div>
+            {show.series && !festival && <Link href={seriesPath(show.series)} className="show-hero-series"><Route aria-hidden="true" /><span>{show.series.name}</span></Link>}
             <h1 id={titleId} className="show-hero-title">{show.title}</h1>
-            <ul className="show-hero-facts">
-              <li>
-                <CalendarDays aria-hidden="true" />
-                <time dateTime={show.date_time}>{formatUserTime(show.date_time, '', show.venue_time_zone)}{time && <>, <span className="whitespace-nowrap">{time}</span></>}</time>
-              </li>
-              <li>
-                <MapPin aria-hidden="true" />
-                <span>
-                  {show.venue_id
-                    ? <Link href={venuePath({ id: show.venue_id, slug: show.venue_slug })} className="show-venue-link">{show.venue}</Link>
-                    : show.venue} · {showPlace(show)}
-                </span>
-              </li>
-              {crowd && <li><Users aria-hidden="true" /><span>{crowd}</span></li>}
-            </ul>
-            <ShowActions {...menu} hasLineup={hasLineup} canRecordArtists={isPast && userStatus === 'going' && hasLineup} />
+            <p className="show-hero-fact">
+              <time dateTime={show.date_time}>{formatUserTime(show.date_time, '', show.venue_time_zone)}{time && <>, <span className="whitespace-nowrap">{time}</span></>}</time>
+              {' '}{isPast ? <Badge variant="neutral">Past</Badge> : countdown && <Badge variant="info">{countdown}</Badge>}
+            </p>
+            <p className="show-hero-fact" data-place="">
+              {show.venue_id
+                ? <Link href={venuePath({ id: show.venue_id, slug: show.venue_slug })} className="show-venue-link">{show.venue}</Link>
+                : show.venue} · {showPlace(show)}
+            </p>
           </div>
-        </div>
-        {offersCompanionLink(show.date_time) && <DayDoor show={show} />}
-      </header>
 
-      <div className="show-body">
-        <div className="show-main">
-          {(hasLineup || show.notes) && (
-            <section className="show-detail-section" aria-labelledby={lineupId}>
-              <div className="flex items-center justify-between gap-2">
-                <h2 id={lineupId} className="show-panel-title">{hasLineup ? 'Lineup' : 'Notes'}</h2>
-                {hasLineup && <CopyButton what="Lineup" getText={() => formatLineupAsText(show) ?? ''} variant="ghost" size="sm" />}
-              </div>
-              {hasLineup && <ShowLineup artists={artists} />}
-              {show.notes && <p className={`${hasLineup ? 'mt-3 ' : ''}whitespace-pre-wrap break-words text-sm text-muted-foreground`}>{show.notes}</p>}
-            </section>
-          )}
-          {children}
-        </div>
-
-        <aside className="show-side" aria-label="Your plan and who is going" ref={communityRef}>
-          <section className="show-detail-section show-plan" aria-labelledby={planId}>
-            <h2 id={planId} className="show-panel-title">{isPast ? 'Your night' : 'Your plan'}</h2>
-            <ShowRsvp title={show.title} isPast={isPast} status={userStatus} loading={loading} onChange={(status) => void handleRSVP(status)}>
+          <section className="show-hero-you show-plan" aria-labelledby={planId} ref={communityRef}>
+            <h2 id={planId} className="sr-only">{isPast ? 'Your night' : 'Your plan'}</h2>
+            <ShowRsvp title={show.title} isPast={isPast} status={userStatus} loading={loading} onChange={(status) => void handleRSVP(status)}
+              actions={canRecordArtists && (
+                <ArtistsSeen showId={show.id} lineupRevision={show.lineup_revision} needsReview={show.artistsSeenReview} progress={seen} onSaved={reloadSeen} />
+              )}>
               {!isPast && (
                 <div className="show-ticket" aria-live="polite">
                   {showQuestion && <TicketQuestion onAnswer={answerTicketQuestion} />}
@@ -140,15 +146,29 @@ export function ShowOverview({
                 </div>
               )}
               {guests && userStatus === 'going' && !showGuestQuestion && <ShowGuests title={show.title} {...guests} />}
-              {isPast && <ArtistsSeenPrompt showId={show.id} status={userStatus} isPast={isPast} lineupSize={artists.length} />}
+              {isPast && <ArtistsSeenPrompt showId={show.id} status={userStatus} isPast={isPast} lineupSize={artists.length} onSaved={reloadSeen} />}
             </ShowRsvp>
           </section>
-          <section className="show-detail-section" aria-labelledby={goingId}>
-            <h2 id={goingId} className="show-panel-title">{isPast ? 'Who went' : 'Who’s going'}</h2>
-            <ShowAttendance rsvps={rsvps} isPast={isPast} variant="detailed" />
-          </section>
-        </aside>
-      </div>
+
+          <ShowActions {...menu} hasLineup={hasLineup} />
+
+          {/* The day is here: on a phone the doorway goes above the lineup. */}
+          {!wide && door?.open && <div className="show-hero-door">{dayDoor}</div>}
+
+          {(hasLineup || show.notes) && (
+            <section className="show-hero-bill" aria-labelledby={lineupId}>
+              <h2 id={lineupId} className="sr-only">{hasLineup ? 'Lineup' : 'Notes'}</h2>
+              {hasLineup && <ShowLineup artists={artists} seen={seen?.entries} />}
+              {hasLineup && seen && <p className="show-hero-private"><Lock aria-hidden="true" />Only you can see which artists you saw.</p>}
+              {show.notes && <p className="show-hero-notes">{show.notes}</p>}
+            </section>
+          )}
+        </div>
+        {wide && <section className="show-hero-people" aria-labelledby={goingId}>{people(true)}</section>}
+        {(wide || !door?.open) && dayDoor}
+      </header>
+      {!wide && <section className="show-detail-section" aria-labelledby={goingId}>{people(false)}</section>}
+      <div className="show-body">{children}</div>
       {!isPast && (
         <TicketEditorDialog open={ticketEditorOpen} onOpenChange={setTicketEditorOpen} show={show} ticket={ticket}
           restoreFocus={restoreTicketFocus}
@@ -159,15 +179,36 @@ export function ShowOverview({
 }
 
 /**
- * The way into the day-of page, on the masthead's foot: Concert Day Mode (FT-0172), or Festival Mode for a festival day
- * (FT-0174). Offered until a day after the start, so it says whether the day has opened yet.
+ * The other days of the same edition, one tap away. Two shows on one day also say their time. A long festival scrolls sideways,
+ * opening on the day the page is about.
  */
-function DayDoor({ show }: { show: Show }) {
-  const festival = show.series?.type === 'festival'
-  const open = hasCompanionOpened(show.date_time)
-  const href = festival && show.series ? festivalCompanionPath(show.series) : showCompanionPath(show)
-  const note = festival
-    ? 'The whole festival’s timetable, and your plan for every day.'
-    : open ? 'Countdown, set times, your ticket and the way there.' : 'Opens on the morning of the show: set times, your ticket and the way there.'
-  return <CompanionEntry kind={festival ? 'festival' : 'concert'} href={href} open={open} note={note} flush />
+function FestivalDays({ name, days, showId }: { name: string; days: readonly FestivalDay[]; showId: string }) {
+  const row = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const here = row.current?.querySelector<HTMLElement>('[aria-current]')
+    if (row.current && here) row.current.scrollLeft = here.offsetLeft - (row.current.clientWidth - here.offsetWidth) / 2
+  }, [showId, days])
+  const labels = days.map((day) => formatFestivalDay(day.date_time, day.venue_time_zone))
+  return (
+    <nav ref={row} className="show-hero-days" aria-label={`Days of ${name}`}>
+      {days.map((day, index) => (
+        <Link key={day.id} href={showPath(day)} title={day.title} aria-current={day.id === showId ? 'page' : undefined}>
+          {labels[index]}
+          {labels.indexOf(labels[index]) !== labels.lastIndexOf(labels[index]) && <small>{formatShowClock(day.date_time, day.time_local, day.venue_time_zone)}</small>}
+        </Link>
+      ))}
+    </nav>
+  )
+}
+
+/**
+ * The way into the day-of page: Concert Day Mode (FT-0172), or Festival Mode for a festival day (FT-0174). One line until it opens,
+ * then the full doorway, until a day after the last start. When that is comes from lib/companion/navigation.ts alone.
+ */
+function DayDoor({ show, open, opensAt, flush }: { show: Show; open: boolean; opensAt: string; flush: boolean }) {
+  const festival = show.series?.type === 'festival' ? show.series : null
+  const kind = festival ? 'festival' : 'concert'
+  const href = festival ? festivalCompanionPath(festival) : showCompanionPath(show)
+  if (!open) return <CompanionLine kind={kind} href={href} opens={formatOpening(opensAt, show.venue_time_zone)} note={festival ? 'The whole timetable, and your plan for every day' : 'Set times, your ticket and the way there'} />
+  return <CompanionEntry kind={kind} href={href} open note={festival ? 'The whole festival’s timetable, and your plan for every day.' : 'Countdown, set times, your ticket and the way there.'} flush={flush} />
 }

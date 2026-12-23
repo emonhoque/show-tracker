@@ -117,29 +117,33 @@ export function ShowActions({ hasLineup, canRecordArtists = false, onArtistsSeen
   // The one existing Tickets action, made context-sensitive by the member's own ticket status (Phase 4A).
   const mobile = useIsMobileDevice()
   const tickets = isPast ? null : ticketAction(show, show.myTicket, { mobile })
-  const named = (name: string) => (bar ? { 'aria-label': name, title: name } : {})
+  const named = (name: string) => (bar ? { 'aria-label': name, title: name } : { title: name })
+  const photos = isPast ? show.google_photos_url : null
+  const music = hasLineup ? null : show.apple_music_url
+  // How many buttons share the row: the show page's header decides from it when the labels give way to icons.
+  const count = [tickets, !isPast, true, isPast && canRecordArtists, photos, music, !withoutMenu].filter(Boolean).length
   return (
-    <div className="show-actions" data-bar={bar ? '' : undefined}>
+    <div className="show-actions" data-bar={bar ? '' : undefined} data-count={bar ? undefined : count}>
       {tickets && (
         <ActionButton asChild iconOnly={bar}>
           <a href={tickets.href} target="_blank" rel="noopener noreferrer" {...named(tickets.label)}>
-            {bar ? <Ticket aria-hidden="true" /> : <><ExternalLink aria-hidden="true" />{tickets.label}</>}
+            {bar ? <Ticket aria-hidden="true" /> : <><ExternalLink aria-hidden="true" className="show-action-out" /><Ticket aria-hidden="true" className="show-action-ticket" /><span className="show-action-label">{tickets.label}</span></>}
           </a>
         </ActionButton>
       )}
       {!isPast && <ExportToCalendar show={show} iconOnly={bar} />}
       <ShareShowImage show={show} iconOnly={bar} />
       {isPast && canRecordArtists && <ArtistsSeen showId={show.id} lineupRevision={show.lineup_revision} needsReview={show.artistsSeenReview} onSaved={onArtistsSeenSaved} />}
-      {show.google_photos_url && isPast && (
+      {photos && (
         <ActionButton asChild iconOnly={bar}>
-          <a href={show.google_photos_url} target="_blank" rel="noopener noreferrer" {...named('Photos')}>
-            {bar ? <Images aria-hidden="true" /> : <><ExternalLink aria-hidden="true" />Photos</>}
+          <a href={photos} target="_blank" rel="noopener noreferrer" {...named('Photos')}>
+            {bar ? <Images aria-hidden="true" /> : <><Images aria-hidden="true" /><span className="show-action-label">Photos</span></>}
           </a>
         </ActionButton>
       )}
-      {!hasLineup && show.apple_music_url && (
+      {music && (
         <ActionButton asChild iconOnly={bar}>
-          <a href={show.apple_music_url} target="_blank" rel="noopener noreferrer" {...named('Apple Music')}><AppleMusicIcon className="size-4" />{!bar && 'Apple Music'}</a>
+          <a href={music} target="_blank" rel="noopener noreferrer" {...named('Apple Music')}><AppleMusicIcon className="size-4" />{!bar && <span className="show-action-label">Apple Music</span>}</a>
         </ActionButton>
       )}
       {!withoutMenu && <ShowActionsMenu {...menu} />}

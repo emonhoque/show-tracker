@@ -58,7 +58,7 @@ export const SHOTS = [
   { id: 'going-card', guide: 'say-going', height: 3000, run: async ({ page, go }) => {
     await go('/shows'); return around(page.locator('article').filter({ has: page.getByRole('group', { name: /Your RSVP for Night Bureau/ }) }), 6) } },
   { id: 'going-page', guide: 'say-going', height: 2400, run: async ({ page, go }) => {
-    await go('/shows/glass-pilots-2026-12-25'); return around(page.locator('section.show-detail-section').filter({ has: page.getByRole('heading', { name: 'Your plan' }) }), 6) } },
+    await go('/shows/glass-pilots-2026-12-25'); return around(page.locator('.show-hero-you'), 6) } },
   { id: 'expenses-hidden', guide: 'costs-merch', height: 2400, run: async ({ page, go }) => {
     await go('/shows/glass-pilots-2026-12-25'); return around(page.locator('section.show-detail-section').filter({ has: page.getByRole('heading', { name: 'Your expenses' }) }), 6) } },
   { id: 'expenses-revealed', guide: 'costs-merch', height: 2400, run: async ({ page, go }) => {

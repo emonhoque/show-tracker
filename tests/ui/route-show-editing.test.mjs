@@ -34,7 +34,7 @@ test('Show page: loading, missing, error with retry, and the Detailed card as th
     assert.equal(view.container.querySelectorAll('article.show-overview').length, 1, 'the page is one show overview, not a list card')
     assert.equal(view.container.querySelectorAll('article.show-row').length, 0)
     assert.ok(view.container.querySelector('.show-hero h1'), 'the title is the masthead heading')
-    assert.ok(view.container.querySelector('.show-body .show-plan'), 'the member\'s plan sits in the body beside the lineup')
+    assert.ok(view.container.querySelector('.show-hero .show-plan'), 'the member\'s plan sits in the header (tests/ui/show-page.test.mjs)')
   })
 })
 

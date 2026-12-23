@@ -65,9 +65,9 @@ export function ExportToCalendar({ show, iconOnly = false }: ExportToCalendarPro
   return (
     <Dialog open={isOpen} onOpenChange={(next) => { if (!isExporting) setIsOpen(next) }}>
       <DialogTrigger asChild>
-        <ActionButton type="button" data-calendar-trigger iconOnly={iconOnly} aria-label={iconOnly ? 'Calendar' : undefined} title={iconOnly ? 'Add to calendar' : undefined}>
+        <ActionButton type="button" data-calendar-trigger iconOnly={iconOnly} aria-label={iconOnly ? 'Calendar' : undefined} title="Add to calendar">
           <Calendar aria-hidden="true" />
-          {!iconOnly && <span className="calendar-trigger-label">Calendar</span>}
+          {!iconOnly && <span className="show-action-label">Calendar</span>}
         </ActionButton>
       </DialogTrigger>
       <DialogContent size="form" busy={isExporting}>

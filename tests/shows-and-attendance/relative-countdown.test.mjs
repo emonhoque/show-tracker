@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import '../helpers/app/load-app-typescript.mjs'
 
-const { formatDaysUntilShow } = await import('../../lib/time.ts')
+const { formatDaysUntilShow, formatFestivalDay, formatOpening } = await import('../../lib/time.ts')
 
 // December is Eastern Standard Time (UTC-5): a clock of 21:00 in Boston is 02:00 UTC the next day.
 const boston = (date, clock) => new Date(`${date}T${clock}:00-05:00`)
@@ -41,6 +41,13 @@ test('a venue in another zone counts in its own days and evenings', () => {
   assert.equal(formatDaysUntilShow(late, boston('2026-12-19', '12:00'), zone), 'Tonight')
   assert.equal(formatDaysUntilShow(late, boston('2026-12-18', '12:00'), zone), 'Tomorrow')
   assert.equal(formatDaysUntilShow(new Date('2026-12-19T22:00:00Z'), boston('2026-12-19', '12:00'), zone), 'Today', '2 PM there')
+})
+
+test('an opening and a festival day read in the venue’s own zone, and another zone than the show zone is named', () => {
+  assert.equal(formatOpening('2026-12-31T11:00:00Z'), 'Thu Dec 31, 6 AM')
+  assert.equal(formatOpening('2027-01-02T18:30:00Z', 'America/Los_Angeles'), 'Sat Jan 2, 10:30 AM PST')
+  assert.equal(formatFestivalDay('2027-04-25T03:00:00Z'), 'Sat 24')
+  assert.equal(formatFestivalDay('2027-04-25T03:00:00Z', 'Europe/London'), 'Sun 25')
 })
 
 test('the daylight-saving change does not shift the count', () => {

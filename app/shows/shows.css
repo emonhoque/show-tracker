@@ -533,59 +533,74 @@
 .show-guest-question .show-guests-count { min-width: 2.5rem; font-size: 1rem; }
 .show-guest-dismiss { flex: 1 1 auto; }
 
-/* Dedicated show page (/shows/[id]): the page's own layout, between the list card and Concert Day. A poster-led masthead
-   (the poster tints it softly, the way it tints Concert Day, through the same --show variables with the theme accent as
-   the fallback), the day-of doorway on its foot, then the lineup beside the member's plan. Surfaces stay the application's
-   own flat cards; nothing here sets a colour of its own. */
+/* Dedicated show page (/shows/[id], FT-0379): the page's own layout, between the list card and Concert Day. One header says what, you
+   and who: a festival's days, the poster and the facts, the member's answer, one row of actions and the lineup, then everyone's names
+   and the day-of doorway on its foot. The poster tints it softly, the way it tints Concert Day, through the same --show variables with
+   the theme accent as the fallback. The screen sizes match the component's own (560px: names along the foot; 960px: the answer at the
+   right). Semantic theme tokens only. */
 .show-overview {
   --show: var(--primary);
   --show-fill: var(--primary-fill);
+  --show-line: color-mix(in srgb, var(--show-fill) 26%, var(--border));
   display: grid;
-  gap: 20px;
+  gap: 16px;
   min-width: 0;
 }
-
 .show-hero {
   overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--show-fill) 26%, var(--border));
+  min-width: 0;
+  border: 1px solid var(--show-line);
   border-radius: var(--radius-card);
   background:
     linear-gradient(135deg, color-mix(in srgb, var(--show-fill) 15%, transparent), transparent 62%),
     var(--card);
 }
-.show-hero-main { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 16px 20px; padding: 18px; align-items: start; }
-.show-hero-poster {
-  --show-poster-width: clamp(104px, 28vw, 208px);
-  --show-poster-height: 280px;
+
+/* ---- The festival and its days ---- */
+.show-hero-strip { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 16px; padding: 4px 14px; border-bottom: 1px solid var(--show-line); }
+.show-hero-series {
+  display: inline-flex; align-items: center; gap: 7px; min-width: 0; min-height: 40px;
+  font-size: 0.875rem; font-weight: 700; line-height: 1.25; text-decoration: none; overflow-wrap: anywhere;
+  color: color-mix(in srgb, var(--show) 72%, var(--foreground));
 }
+.show-hero-series > svg { flex: none; width: 16px; height: 16px; }
+.show-hero-series:hover > span { text-decoration: underline; text-underline-offset: 3px; }
+.show-hero-info > .show-hero-series { justify-self: start; min-height: 30px; }
+/* Its own positioning box, so that a long festival opens scrolled to the day the page is about. */
+.show-hero-days { position: relative; display: flex; flex: 1 0 100%; gap: 4px; min-width: 0; padding: 3px 3px 7px; margin-inline: -3px; overflow-x: auto; scrollbar-width: none; }
+.show-hero-days[data-pending] { min-height: 54px; }
+.show-hero-days > a {
+  display: grid; flex: 1 0 auto; place-content: center; justify-items: center; min-width: 58px; min-height: 44px; padding: 2px 10px;
+  border: 1px solid transparent; border-radius: 9px; background: color-mix(in srgb, var(--foreground) 6%, transparent);
+  color: inherit; font-size: 0.875rem; font-weight: 650; line-height: 1.15; text-decoration: none; white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+.show-hero-days > a:hover { background: color-mix(in srgb, var(--foreground) 13%, transparent); }
+.show-hero-days > a[aria-current] { border-color: var(--show); background: color-mix(in srgb, var(--show-fill) 24%, var(--background)); font-weight: 800; }
+.show-hero-days small { font-size: 0.75rem; font-weight: 500; }
+
+/* ---- What ---- */
+.show-hero-main { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px 14px; padding: 14px; align-items: start; }
+.show-hero-main > :is(.show-hero-you, .show-actions, .show-hero-door, .show-hero-bill) { grid-column: 1 / -1; }
+.show-hero-poster { --show-poster-width: 104px; --show-poster-height: 156px; }
 .show-hero-poster .show-poster {
   border: 1px solid color-mix(in srgb, var(--foreground) 14%, transparent);
   border-radius: var(--radius-control);
   box-shadow: 0 12px 28px -14px rgb(0 0 0 / 0.5);
 }
-.show-hero-info { display: flex; flex-direction: column; gap: 10px; min-width: 0; align-self: stretch; }
-.show-hero-eyebrow { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: 1.5rem; empty-cells: hide; }
-.show-hero-eyebrow:empty { display: none; }
-.show-hero-series { font-size: 0.8125rem; font-weight: 700; color: var(--show); text-decoration: none; overflow-wrap: anywhere; }
-.show-hero-series:hover { text-decoration: underline; text-underline-offset: 3px; }
+.show-hero-info { display: grid; gap: 5px; min-width: 0; align-self: center; }
 .show-hero-title {
-  font-size: clamp(1.5rem, 5.4vw, 2.625rem);
+  font-size: 1.5rem;
   font-weight: var(--font-weight-headline);
-  line-height: var(--leading-headline);
+  line-height: 1.1;
   letter-spacing: var(--tracking-headline);
   overflow-wrap: anywhere;
   text-wrap: balance;
 }
-.show-hero-facts { display: grid; gap: 6px; font-size: 0.9375rem; font-weight: 600; }
-.show-hero-facts li { display: flex; align-items: baseline; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
-.show-hero-facts svg { flex: none; width: 16px; height: 16px; align-self: center; color: var(--show); }
-.show-hero-info .show-actions { margin-block-start: auto; padding-block-start: 6px; }
+.show-hero-fact { font-size: 0.9375rem; font-weight: 700; line-height: 1.4; overflow-wrap: anywhere; }
+.show-hero-fact[data-place] { font-weight: 500; }
+.show-hero-fact [data-slot="badge"] { margin-inline-start: 2px; vertical-align: 0.06em; }
 
-.show-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; min-width: 0; }
-.show-main, .show-side { display: grid; gap: 20px; min-width: 0; align-content: start; }
-.show-side { order: -1; }
-.show-panel-title { margin-bottom: 12px; font-size: 0.9375rem; font-weight: 700; }
-.show-side .show-attendance { border: 0; padding: 0; }
+/* ---- You ---- */
 .show-plan { min-width: 0; }
 .show-plan .show-rsvp { gap: 10px; }
 /* SH-05: at 320px the ticket line's single unbroken label made the page scroll sideways; it now wraps inside the plan. */
@@ -593,33 +608,118 @@
 .show-plan .show-ticket-status-text { overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
 .show-plan .show-rsvp-main { flex: 1 0 100%; }
 .show-plan .show-rsvp-options { flex: 1; }
+.show-hero-you .show-rsvp { gap: 4px; }
+.show-hero-you .show-rsvp-main { gap: 8px; }
+/* After the show: Went, then Artists Seen with its count in the rest of the line. */
+.show-hero-you .show-rsvp-main > .show-rsvp-button { flex: 0 0 auto; min-width: 104px; font-size: 0.875rem; }
+.show-hero-you .show-rsvp-main > .show-rsvp-button:not(:last-child) { min-width: 84px; }
+.show-hero-you .artists-seen { flex: 1 1 0; min-width: 0; padding-inline: 10px; }
+.artists-seen-progress { font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+/* ---- One row of actions ----
+   As on the artist, venue and group pages the room they have decides, not the screen, in rem so that it grows with the text. What is
+   only an icon shares the rest of the row in equal slots; the first action keeps its words longest. Every name stays for assistive
+   technology, and every target its full size. */
+.show-hero .show-actions { container: show-hero-actions / inline-size; flex-wrap: nowrap; min-width: 0; }
+.show-hero .show-action-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.show-action-ticket { display: none; }
+.show-hero .show-actions > :first-child { flex: 0 1 auto; min-width: 0; }
+@container show-hero-actions (width < 38rem) {
+  .show-hero .show-actions[data-count='5'] > :not(:first-child) { flex: 1 1 0; min-width: var(--action-control-size); padding-inline: 0; }
+  .show-hero .show-actions[data-count='5'] > :not(:first-child) > .show-action-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+@container show-hero-actions (width < 30rem) {
+  .show-hero .show-actions[data-count='4'] > :not(:first-child) { flex: 1 1 0; min-width: var(--action-control-size); padding-inline: 0; }
+  .show-hero .show-actions[data-count='4'] > :not(:first-child) > .show-action-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+@container show-hero-actions (width < 18rem) {
+  .show-hero .show-actions[data-count='3'] > :not(:first-child) { flex: 1 1 0; min-width: var(--action-control-size); padding-inline: 0; }
+  .show-hero .show-actions[data-count='3'] > :not(:first-child) > .show-action-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+@container show-hero-actions (width < 20rem) {
+  .show-hero .show-actions[data-count='5'] > :first-child { flex: 1 1 0; min-width: var(--action-control-size); padding-inline: 0; }
+  .show-hero .show-actions[data-count='5'] > :first-child > .show-action-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .show-hero .show-actions[data-count='5'] .show-action-out { display: none; }
+  .show-hero .show-actions[data-count='5'] .show-action-ticket { display: block; }
+}
+@container show-hero-actions (width < 18.5rem) {
+  .show-hero .show-actions[data-count='4'] > :first-child { flex: 1 1 0; min-width: var(--action-control-size); padding-inline: 0; }
+  .show-hero .show-actions[data-count='4'] > :first-child > .show-action-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .show-hero .show-actions[data-count='4'] .show-action-out { display: none; }
+  .show-hero .show-actions[data-count='4'] .show-action-ticket { display: block; }
+}
+
+/* ---- The lineup ---- */
+.show-hero-bill { min-width: 0; }
+.show-hero-bill dl > div { gap: 2px 8px; }
+.show-hero-bill dl > :not(:first-child) { margin-block-start: 2px; }
+.show-hero-bill dd { gap: 0 6px; margin-inline-start: -6px; }
+.show-hero-bill [data-role="Headliner"] dd :is(a, [class*="min-h-9"]) { font-size: 1rem; font-weight: 750; }
+.lineup-set { display: inline-flex; min-width: 0; max-width: 100%; align-items: center; }
+.lineup-mark { flex: none; margin-inline-end: 6px; font-size: 0.75rem; color: var(--muted-foreground); }
+.lineup-mark > svg { width: 15px; height: 15px; margin-inline-start: -2px; color: var(--color-rsvp-going); }
+/* What the member did not see recedes: the name in the quiet text color, its picture faded. */
+.lineup-set[data-seen="false"] :is(a, [class*="min-h-9"]) { color: var(--muted-foreground); font-weight: 500; }
+.lineup-set[data-seen="false"] :is(img, svg) { opacity: 0.55; }
+.show-hero-private { display: flex; align-items: center; gap: 6px; margin-block-start: 6px; font-size: 0.8125rem; color: var(--muted-foreground); }
+.show-hero-private > svg { flex: none; width: 13px; height: 13px; }
+.show-hero-notes { margin-block-start: 6px; font-size: 0.875rem; color: var(--muted-foreground); white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* ---- The names: along the foot of the header, or in a section of their own on a phone ---- */
+.show-overview .show-attendance[data-variant="detailed"] { border: 0; padding: 0; }
+.show-attendance-more { justify-self: start; margin-inline-start: -12px; }
+.show-hero-people { padding: 12px 14px; border-top: 1px solid var(--show-line); }
+
+/* ---- Below the header: presales, then the member's own expenses ---- */
+.show-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; min-width: 0; }
+.show-panel-title { margin-bottom: 8px; font-size: 0.9375rem; font-weight: 700; }
+
+@media (max-width: 349.98px) {
+  .show-hero-main { gap: 10px 12px; padding: 12px; }
+  .show-hero-poster { --show-poster-width: 84px; --show-poster-height: 126px; }
+  .show-hero-title { font-size: 1.3125rem; hyphens: auto; }
+  .show-hero-fact { font-size: 0.875rem; }
+  .show-hero-you .show-rsvp-options { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.28fr); }
+  .show-hero-you .show-rsvp-options .show-rsvp-button { padding-inline: 2px; }
+  .show-hero-you .artists-seen { gap: 5px; padding-inline: 6px; }
+  .show-hero-you .artists-seen > .lucide-list-checks { display: none; }
+  /* Each billing's label stands above its names. */
+  .show-hero-bill dl > div { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .show-hero-bill dt { padding-block: 4px 0; }
+}
 
 @media (min-width: 560px) {
-  .show-hero-main { padding: 22px; gap: 20px 28px; }
+  .show-hero-strip { flex-wrap: nowrap; padding: 2px 22px; }
+  .show-hero-days { flex: 0 1 auto; padding: 3px; margin: 0; }
+  .show-hero-days[data-pending] { min-height: 50px; }
+  .show-hero-days > a { min-width: 74px; }
+  .show-hero-series { flex: 0 1 auto; }
+  .show-hero-strip > .show-hero-series { min-width: 9rem; }
+  .show-hero-main { grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto auto 1fr; gap: 14px 28px; padding: 22px; }
+  .show-hero-poster { --show-poster-width: 180px; --show-poster-height: 270px; grid-row: 1 / 5; }
+  .show-hero-main > :is(.show-hero-info, .show-hero-you, .show-actions, .show-hero-bill) { grid-column: 2; }
+  .show-hero-info { gap: 7px; }
+  .show-hero-title { font-size: clamp(1.75rem, 4.6vw, 2.5rem); }
+  .show-hero-fact { font-size: 1rem; }
+  .show-hero-you { max-width: 26.25rem; }
+  .show-hero-people { padding: 12px 22px; }
+  .show-hero-people .show-attendance { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 34px; }
+  .show-hero-people .show-attendance-group { display: flex; flex-wrap: nowrap; align-items: flex-start; gap: 0 14px; max-width: 100%; }
+  .show-hero-people .show-attendance-heading { flex: none; min-height: 28px; align-items: center; }
+  .show-hero-people .show-attendance-members { gap: 0 14px; }
+  .show-hero-people .show-attendance-members > li { min-height: 28px; display: flex; align-items: center; }
 }
 @media (min-width: 960px) {
-  .show-hero-main { padding: 28px 32px; gap: 20px 36px; }
-  .show-body { grid-template-columns: minmax(0, 1fr) clamp(18rem, 33%, 23rem); gap: 24px; }
-  .show-side { order: 0; }
-}
-@media (max-width: 359.98px) {
-  .show-hero-main { grid-template-columns: minmax(0, 1fr); }
-  .show-hero-poster { --show-poster-width: 96px; }
-}
-
-/* Phones: the poster and the facts share the first rows; the action row spans the masthead under them. */
-@media (max-width: 559.98px) {
-  .show-hero-main { row-gap: 10px; }
-  .show-hero-info { display: contents; }
-  .show-hero-poster { grid-column: 1; grid-row: 1 / span 3; }
-  .show-hero-info > :is(.show-hero-eyebrow, .show-hero-title, .show-hero-facts) { grid-column: 2; }
-  .show-hero-info > .show-actions { grid-column: 1 / -1; margin-block-start: 4px; }
-}
-
-/* Show page header, phones: Calendar shows its icon alone so Open tickets, Calendar, Share and the menu stay on one row. The name stays "Calendar" for assistive tech. */
-@media (max-width: 559.98px) {
-  .show-hero-info .show-actions [data-calendar-trigger] { width: var(--action-control-size); padding-inline: 0; }
-  .show-hero-info .show-actions .calendar-trigger-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .show-overview { gap: 20px; }
+  .show-hero-strip { padding-inline: 28px; }
+  .show-hero-main { grid-template-columns: auto minmax(0, 1fr) 21.5rem; grid-template-rows: auto auto 1fr; gap: 14px 32px; padding: 24px 28px; }
+  .show-hero-poster { --show-poster-width: 208px; --show-poster-height: 312px; grid-row: 1 / 4; }
+  .show-hero-main > .show-hero-you { grid-column: 3; grid-row: 1 / 4; align-self: stretch; max-width: none; padding-inline-start: 28px; border-inline-start: 1px solid var(--show-line); }
+  .show-hero-you .show-rsvp { gap: 8px; }
+  .show-hero-people { padding: 13px 28px; }
+  .show-hero .companion-entry[data-flush] { padding-inline: 28px; }
+  .show-body { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: 20px; }
+  .show-body > :only-child { grid-column: 1 / -1; }
 }
 
 /* ==== V2.1.6 Shows list refinement (visual only; filters, posters, member names, ticket indicators and actions are unchanged) ==== */

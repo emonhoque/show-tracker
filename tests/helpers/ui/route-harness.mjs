@@ -136,7 +136,7 @@ export async function mount(t, loadPage, routes, run, storage = {}, viewportWidt
     IS_REACT_ACT_ENVIRONMENT: true, getComputedStyle: window.getComputedStyle.bind(window),
     requestAnimationFrame: window.requestAnimationFrame.bind(window), cancelAnimationFrame: window.cancelAnimationFrame.bind(window),
     matchMedia: (query) => ({
-      get matches() { return query === '(min-width: 760px)' && viewportWidth >= 760 },
+      get matches() { const width = /^\(min-width: (560|760)px\)$/.exec(query)?.[1]; return width !== undefined && viewportWidth >= Number(width) },
       addEventListener(_event, listener) { mediaListeners.add(listener) },
       removeEventListener(_event, listener) { mediaListeners.delete(listener) },
       addListener(listener) { mediaListeners.add(listener) },

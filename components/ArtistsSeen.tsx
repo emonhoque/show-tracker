@@ -50,6 +50,37 @@ export const setsOf = (sheet: AttendanceSheet): AttendancePerformance[] => sheet
   selected: artist.selected, isNew: artist.isNew, planned: false, startsAt: null, stage: null,
 }))
 
+/** What the member saw at one show, as a page shows it: the lineup entries seen, and the count over sets (a back-to-back set is one). */
+export interface SeenArtists { entries: ReadonlySet<string>; seen: number; total: number }
+
+export function seenFrom(sheet: AttendanceSheet): SeenArtists | null {
+  if (!sheet.eligible) return null
+  const rows = setsOf(sheet), seen = rows.filter((row) => row.selected)
+  return { entries: new Set(seen.flatMap((row) => row.entryIds)), seen: seen.length, total: rows.length }
+}
+
+/**
+ * The signed-in member's own Artists Seen for a show page (FT-0379): the read the sheet uses, never anyone else's. Null until it
+ * is read, when the show is not one they went to, and when the read fails: the page then simply has no marks.
+ */
+export function useSeenArtists(showId: string, enabled: boolean, lineupRevision?: number): { seen: SeenArtists | null; reload: () => void } {
+  const [held, setHeld] = useState<{ showId: string; seen: SeenArtists | null } | null>(null)
+  const [attempt, setAttempt] = useState(0)
+  useEffect(() => {
+    if (!enabled) return
+    const request = new AbortController()
+    fetch(`/api/shows/${showId}/attendance`, { cache: 'no-store', signal: request.signal })
+      .then(async (response) => {
+        if (!response.ok) throw new Error('load failed')
+        const sheet = await response.json() as AttendanceSheet
+        if (!request.signal.aborted) setHeld({ showId, seen: seenFrom(sheet) })
+      })
+      .catch(() => { if (!request.signal.aborted) setHeld(null) })
+    return () => request.abort()
+  }, [showId, enabled, lineupRevision, attempt])
+  return { seen: enabled && held?.showId === showId ? held.seen : null, reload: useCallback(() => setAttempt((count) => count + 1), []) }
+}
+
 export const draftFrom = (sheet: AttendanceSheet): Draft =>
   ({ custom: sheet.custom, picked: new Set(setsOf(sheet).filter((row) => row.selected).map((row) => row.key)) })
 
@@ -104,10 +135,12 @@ export function ShowReviewDialog({ showId, request = overNetwork, onClose, onDon
  * "Artists Seen", in the action row of a past show the member marked Going, with the sheet it opens. The caller decides
  * eligibility for display; the server decides it for every save.
  */
-export function ArtistsSeen({ showId, lineupRevision, needsReview = false, request = overNetwork, onSaved }: {
+export function ArtistsSeen({ showId, lineupRevision, needsReview = false, progress, request = overNetwork, onSaved }: {
   showId: string
   lineupRevision?: number
   needsReview?: boolean
+  /** The count beside the words ("3 of 4"), where a page has read it. */
+  progress?: Pick<SeenArtists, 'seen' | 'total'> | null
   request?: AttendanceRequest
   /** Called after a selection is saved, so a page can re-read what depends on it (an artist page's Seen by me). */
   onSaved?: () => void
@@ -120,6 +153,7 @@ export function ArtistsSeen({ showId, lineupRevision, needsReview = false, reque
     <>
       <ActionButton type="button" className="artists-seen" title="Artists Seen" onClick={() => setOpen(true)} aria-describedby={flagged ? reviewDescription : undefined}>
         <ListChecks aria-hidden="true" /><span className="artists-seen-label">Artists Seen</span>
+        {progress && <span className="artists-seen-progress">{progress.seen} of {progress.total}</span>}
         {flagged && <TriangleAlert aria-hidden="true" className="!size-3.5 text-warning" />}
       </ActionButton>
       {flagged && <span id={reviewDescription} className="sr-only">Lineup changed. Review the artists you saw.</span>}

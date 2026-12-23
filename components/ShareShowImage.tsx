@@ -25,7 +25,7 @@ import './share-show-image.css'
 interface ShareShowImageProps {
   show: ArtworkSource
   className?: string
-  /** The icon alone at every width (the show card's action bar); by default the word shows from 640px. */
+  /** The icon alone (the show card's action bar); by default the word stands beside it, and the row it is in decides when it gives way. */
   iconOnly?: boolean
 }
 
@@ -44,9 +44,9 @@ export function ShareShowImage({ show, className, iconOnly = false }: ShareShowI
   const verb = shareable ? 'Share' : 'Download'
   return (
     <>
-      <ActionButton type="button" iconOnly={iconOnly || 'mobile'} aria-label={`${verb} show image`} title={iconOnly ? `${verb} show image` : undefined} className={className} onClick={() => setOpen(true)}>
+      <ActionButton type="button" iconOnly={iconOnly} aria-label={`${verb} show image`} title={`${verb} show image`} className={className} onClick={() => setOpen(true)}>
         {shareable ? <Share2 aria-hidden="true" /> : <Download aria-hidden="true" />}
-        {!iconOnly && <span className="hidden sm:inline">{verb}</span>}
+        {!iconOnly && <span className="show-action-label">{verb}</span>}
       </ActionButton>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent size="form" className="show-artwork-dialog">

@@ -1,10 +1,10 @@
 'use client'
 
-// The dedicated show page (/shows/[uuid], P5-09 to P5-11). ShowOverview lays it out as a page: masthead, the way into
-// Concert Day, lineup beside the member's plan. It uses the same interactions, RSVP, ticket, attendance and action
-// components as the Shows list card, so the behaviour is one implementation (DEC-130). Presales and the member's own
-// expenses, which only they can see, sit under the lineup. Journal entries arrive with Phase 7; nothing
-// stands in for them. Artist, venue and member names are not links until those pages exist (P5-13).
+// The dedicated show page (/shows/[uuid], P5-09 to P5-11). ShowOverview lays it out as a page: one header with the facts, the
+// member's own answer, the lineup and the names (FT-0379), then presales and the member's own expenses, which only they can see. It
+// uses the same interactions, RSVP, ticket, attendance and action components as the Shows list card, so the behaviour is one
+// implementation (DEC-130). A festival day also reads its festival, for the other days and for when Festival Mode opens; without that
+// read the page works on its own day. Journal entries arrive with Phase 7; nothing stands in for them.
 
 import { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -15,7 +15,7 @@ import { useToast } from '@/components/ui/toast'
 import { PWAFeatures } from '@/components/PWAFeatures'
 import { recentOf, useRecordRecentlyViewed } from '@/components/search/RecentlyViewed'
 import { ProfileLoadError } from '@/components/ProfileLoadError'
-import { ShowOverview } from '@/components/ShowOverview'
+import { ShowOverview, type FestivalDay } from '@/components/ShowOverview'
 import { ShowCardSkeleton } from '@/components/ShowCardSkeleton'
 import { ShowExpenses } from '@/components/ShowExpenses'
 import { ShowPresales } from '@/components/ShowPresales'
@@ -60,6 +60,22 @@ export function ShowDetail({ showId }: { showId: string }) {
     return () => request.abort()
   }, [load, attempt])
 
+  // The festival's days, with the read its own page uses.
+  const festivalId = state.phase === 'ready' && state.show.series?.type === 'festival' ? state.show.series.id : null
+  const [festival, setFestival] = useState<{ id: string; days: FestivalDay[] | null }>()
+  useEffect(() => {
+    if (!festivalId) return
+    const request = new AbortController()
+    fetch(`/api/series/${festivalId}`, { signal: request.signal })
+      .then(async (response) => {
+        if (!response.ok) throw new Error('Could not load the festival')
+        const { shows } = await response.json() as { shows: FestivalDay[] }
+        if (!request.signal.aborted) setFestival({ id: festivalId, days: shows })
+      })
+      .catch(() => { if (!request.signal.aborted) setFestival({ id: festivalId, days: null }) })
+    return () => request.abort()
+  }, [festivalId, attempt])
+
   // Changing the show reloads it; deleting it leaves the page for the list.
   const management = useShowManagement({ onChanged: () => setAttempt(count => count + 1), onDeleted: () => router.replace('/shows'), isAdmin: profile?.is_admin ?? false })
 
@@ -101,6 +117,7 @@ export function ShowDetail({ showId }: { showId: string }) {
         <ShowOverview
           show={show} rsvps={show.rsvps} isPast={hasShowStarted(show.date_time)}
           isAdmin={profile?.is_admin ?? false}
+          festivalDays={festival?.id === festivalId ? festival?.days : undefined}
           onEdit={management.editShow}
           onDelete={() => management.requestDelete(show)}
           onAddMerch={hasShowStarted(show.date_time) ? management.addMerch : undefined}

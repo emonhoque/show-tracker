@@ -89,6 +89,28 @@ export function formatShowClock(utcDate: string | Date, userTimeInput: string, v
   return clock && showZoneLabel(utcDate, venueZone) ? `${clock} ${showZoneLabel(utcDate, venueZone)}` : clock
 }
 
+/** A festival day in a row of days: "Sat 24", in the venue's own zone. */
+export function formatFestivalDay(instant: string | Date, venueZone?: string | null): string {
+  try {
+    return format(toZonedTime(new Date(instant), isCalendarTimeZone(venueZone) ? venueZone : BOSTON_TZ), 'EEE d')
+  } catch (error) {
+    console.error('Error formatting a festival day:', error)
+    return ''
+  }
+}
+
+/** When something opens, short and in the venue's own zone: "Thu Dec 31, 6 AM"; a venue outside the show zone adds its zone ("10:30 AM PST"). */
+export function formatOpening(instant: string | Date, venueZone?: string | null): string {
+  try {
+    const at = toZonedTime(new Date(instant), isCalendarTimeZone(venueZone) ? venueZone : BOSTON_TZ)
+    const zone = showZoneLabel(instant, venueZone)
+    return `${format(at, at.getMinutes() ? 'EEE MMM d, h:mm a' : 'EEE MMM d, h a')}${zone ? ` ${zone}` : ''}`
+  } catch (error) {
+    console.error('Error formatting an opening time:', error)
+    return ''
+  }
+}
+
 /** "CDT" for a venue in another zone than the show zone, so a time that is not Eastern says so; '' for the show zone or an unknown zone. */
 export function showZoneLabel(utcDate: string | Date, venueZone?: string | null): string {
   if (!isCalendarTimeZone(venueZone) || venueZone === BOSTON_TZ) return ''
