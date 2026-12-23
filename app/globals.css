@@ -202,9 +202,13 @@ html[data-appearance="dark"] {
     outline: none;
   }
 
+  /* On <body>, so what stands beside the shell (the offline notice) also clears the bottom bar. */
+  body:has(.app-shell) {
+    --app-nav-bottom: calc(53px + env(safe-area-inset-bottom, 0px));
+  }
+
   .app-shell {
     --app-nav-top: calc(57px + env(safe-area-inset-top, 0px));
-    --app-nav-bottom: calc(53px + env(safe-area-inset-bottom, 0px));
     --app-sticky-header-offset: 0px;
     min-height: 100dvh;
     padding-bottom: var(--app-nav-bottom);
@@ -217,6 +221,9 @@ html[data-appearance="dark"] {
   @media (min-width: 1024px) {
     .app-shell {
       --app-nav-top: calc(65px + env(safe-area-inset-top, 0px));
+    }
+
+    body:has(.app-shell) {
       --app-nav-bottom: 0px;
     }
   }
@@ -248,34 +255,7 @@ html[data-appearance="dark"] {
     }
   }
   
-  /* Fix calendar icon color - only invert in dark mode */
-  html[data-appearance="dark"] input[type="date"]::-webkit-calendar-picker-indicator {
-    filter: invert(1);
-    cursor: pointer;
-  }
-  
-  /* For Firefox - only invert in dark mode */
-  html[data-appearance="dark"] input[type="date"]::-moz-calendar-picker-indicator {
-    filter: invert(1);
-    cursor: pointer;
-  }
-  
-  /* For other browsers - only invert in dark mode */
-  html[data-appearance="dark"] input[type="date"]::-ms-calendar-picker-indicator {
-    filter: invert(1);
-    cursor: pointer;
-  }
-
-  @media (prefers-color-scheme: dark) {
-    html[data-appearance="system"] input[type="date"]::-webkit-calendar-picker-indicator,
-    html[data-appearance="system"] input[type="date"]::-moz-calendar-picker-indicator,
-    html[data-appearance="system"] input[type="date"]::-ms-calendar-picker-indicator {
-      filter: invert(1);
-      cursor: pointer;
-    }
-  }
-  
-  /* Ensure calendar icon is visible in light mode */
+  /* The date picker's icon follows `color-scheme`, which each appearance sets: no filter on top of it. */
   input[type="date"]::-webkit-calendar-picker-indicator {
     cursor: pointer;
   }
