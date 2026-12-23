@@ -479,6 +479,7 @@ html[data-appearance='dark'] .detail-action-row { --spotify-green: #1ed760; }
 .detail-header:is([data-variant='artist'], [data-variant='venue']) .detail-monogram { font-size: 2rem; }
 .detail-header[data-variant='artist'] .detail-art { border: 0; box-shadow: 0 0 0 3px color-mix(in srgb, var(--show-fill) 34%, transparent), 0 12px 26px -14px rgb(0 0 0 / 0.55); }
 .detail-header:is([data-variant='artist'], [data-variant='venue']) .detail-title[data-long] { font-size: clamp(1.25rem, 5vw, 2.25rem); }
+@media (max-width: 479.98px) { .detail-header[data-variant='tour'] .detail-title[data-long] { font-size: clamp(1.25rem, 5vw, 1.5rem); } }
 .detail-aside { grid-area: aside; align-self: center; min-width: 0; }
 
 /* Only the More menu (no platform links): it stands beside the name instead of taking a row of its own. */
