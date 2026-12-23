@@ -73,7 +73,7 @@ test('marking one read, dismissing, and marking all read send exactly that, and 
     assert.equal(view.container.querySelectorAll('.notification-item').length, 1, 'a dismissed notification leaves the main list')
     await view.click('Mark all read')
     assert.deepEqual(sent[2], { action: 'read', all: true })
-    assert.match(view.container.querySelector('[role="alert"]').textContent, /could not be updated/)
+    assert.match(globalThis.routeStatesToasts.at(-1).description, /could not be updated/, 'said beside the member, not above the list')
     assert.equal(view.container.querySelectorAll('.notification-item').length, 1)
   })
 })

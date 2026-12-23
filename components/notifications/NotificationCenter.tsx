@@ -10,12 +10,12 @@ import {
 import { useNotifications } from '@/components/notifications/NotificationsProvider'
 import { SwipeRow } from '@/components/notifications/SwipeRow'
 import { UndoNotice } from '@/components/notifications/UndoNotice'
-import { Alert } from '@/components/ui/alert'
 import { Button, IconButton } from '@/components/ui/button'
 import { ChipGroup, FilterChip } from '@/components/ui/chip'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
+import { useToast } from '@/components/ui/toast'
 import { failureText } from '@/lib/failure-text'
 import { MEMBER_CATEGORIES } from '@/lib/notifications/categories'
 import { emptyCenterText } from '@/lib/notifications/availability'
@@ -64,9 +64,9 @@ export function NotificationCenter() {
   const [failed, setFailed] = useState(false)
   const [loadingMore, setLoadingMore] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [message, setMessage] = useState('')
+  const { showToast } = useToast()
   const [announce, setAnnounce] = useState('')
-  const [undo, setUndo] = useState<{ key: number; message: string; run: () => Promise<Saved | null> } | null>(null)
+  const [undo, setUndo] = useState<{ key: number; message: string; run: () => Promise<Saved | null>; focus: string } | null>(null)
   const [undoing, setUndoing] = useState(false)
   const focusAfter = useRef<string | null>(null)
   const undoCount = useRef(0)
@@ -74,7 +74,24 @@ export function NotificationCenter() {
   const [menuId, setMenuId] = useState<string | null>(null)
   const menuReady = useRef(false)
   // The menu appears under the resting finger, and letting go sends a click to whatever is there: a click this soon is that one, not a choice.
-  const choose = (run: () => void) => { if (!menuReady.current) return; setMenuId(null); run() }
+  const choose = (id: string, run: () => void) => {
+    if (!menuReady.current) return
+    setMenuId(null)
+    document.querySelector<HTMLElement>(`[data-notification-id="${id}"] .notification-more`)?.focus({ preventScroll: true })
+    run()
+  }
+  /** The arrow keys, Home and End move between the choices of an open menu; Tab leaves it. */
+  const moveInMenu = (event: React.KeyboardEvent<HTMLElement>) => {
+    const choices = [...event.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+    const at = choices.indexOf(document.activeElement as HTMLElement)
+    const next = event.key === 'ArrowDown' || event.key === 'ArrowRight' ? (at + 1) % choices.length
+      : event.key === 'ArrowUp' || event.key === 'ArrowLeft' ? (at - 1 + choices.length) % choices.length
+        : event.key === 'Home' ? 0 : event.key === 'End' ? choices.length - 1 : -1
+    if (event.key === 'Tab') setMenuId(null)
+    if (next < 0) return
+    event.preventDefault()
+    choices[next]?.focus({ preventScroll: true })
+  }
   // The swipe hint (shown on touch screens only, by CSS) stays until the member has swiped once or closed it; kept on this device.
   const [hintSeen, setHintSeen] = useState(true)
   useEffect(() => { queueMicrotask(() => { try { setHintSeen(localStorage.getItem(HINT_KEY) === '1') } catch { setHintSeen(false) } }) }, [])
@@ -149,9 +166,10 @@ export function NotificationCenter() {
       if (!response.ok) throw new Error('Could not load')
       const page = await response.json() as Page
       setItems((current) => [...(current ?? []), ...page.items.filter((item) => !(current ?? []).some((existing) => existing.id === item.id))])
+      if (!page.nextBefore) focusAfter.current = page.items[0]?.id ?? 'page' // the button is gone: on to the first row it brought
       setNextBefore(page.nextBefore); setUnread(page.unread)
     } catch {
-      setMessage('More notifications could not be loaded. Try again.')
+      showToast({ title: 'Older notifications not loaded', description: 'Check your connection and try again.', type: 'error' })
     } finally {
       setLoadingMore(false)
     }
@@ -161,7 +179,7 @@ export function NotificationCenter() {
   const commit = async (body: Record<string, unknown>, apply: (list: FeedItem[]) => FeedItem[], keepalive = false): Promise<Saved | null> => {
     const previous = latest.current
     setItems((current) => apply(current ?? []))
-    setBusy(true); setMessage('')
+    setBusy(true)
     try {
       const response = await fetch('/api/notifications', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, keepalive, body: JSON.stringify(body) })
       const saved = await response.json().catch(() => ({})) as Saved & { error?: string }
@@ -170,22 +188,25 @@ export function NotificationCenter() {
       return saved
     } catch (error) {
       setItems(previous)
-      setMessage(failureText(error, 'Your notifications could not be updated. Try again.'))
+      // Beside the member, not above a list they may have scrolled far down.
+      showToast({ title: 'Not saved', description: failureText(error, 'Your notifications could not be updated. Try again.'), type: 'error' })
       return null
     } finally {
       setBusy(false)
     }
   }
 
-  const offerUndo = (text: string, run: () => Promise<Saved | null>, announcement: string) => {
+  /** `focus`: the row Undo brings back, where the keyboard goes when the notice closes with its button. */
+  const offerUndo = (text: string, run: () => Promise<Saved | null>, announcement: string, focus = 'page') => {
     setAnnounce(announcement)
     undoCount.current += 1
-    setUndo({ key: undoCount.current, message: text, run })
+    setUndo({ key: undoCount.current, message: text, run, focus })
   }
   const runUndo = async () => {
     const pending = undo
     if (!pending || undoing) return
     setUndoing(true)
+    focusAfter.current = pending.focus
     const saved = await pending.run()
     setUndoing(false); setUndo(null)
     setAnnounce(saved ? 'Undone.' : 'Could not undo. Try again.')
@@ -209,13 +230,13 @@ export function NotificationCenter() {
     if (leaves) focusFrom(item.id)
     const saved = await commit({ action: 'read', ids: [item.id] }, (list) => (leaves ? list.filter((row) => row.id !== item.id) : list.map((row) => (row.id === item.id ? { ...row, read: true } : row))))
     if (saved?.at && saved.ids?.includes(item.id)) {
-      offerUndo('Marked as read', () => commit({ action: 'unread', ids: [item.id], if_read_at: saved.at }, (list) => reinstate(list, [{ ...item, read: false }])), `Marked as read: ${item.title}. Undo is available.`)
+      offerUndo('Marked as read', () => commit({ action: 'unread', ids: [item.id], if_read_at: saved.at }, (list) => reinstate(list, [{ ...item, read: false }])), `Marked as read: ${item.title}. Undo is available.`, item.id)
     }
   }
   const markUnread = async (item: FeedItem) => {
     const saved = await commit({ action: 'unread', ids: [item.id] }, (list) => list.map((row) => (row.id === item.id ? { ...row, read: false } : row)))
     if (saved?.ids?.includes(item.id)) {
-      offerUndo('Marked as unread', () => commit({ action: 'read', ids: [item.id] }, (list) => reinstate(list, [{ ...item, read: true }])), `Marked as unread: ${item.title}. Undo is available.`)
+      offerUndo('Marked as unread', () => commit({ action: 'read', ids: [item.id] }, (list) => reinstate(list, [{ ...item, read: true }])), `Marked as unread: ${item.title}. Undo is available.`, item.id)
     }
   }
   const toggleRead = (item: FeedItem) => (item.read ? markUnread(item) : markRead(item))
@@ -225,12 +246,13 @@ export function NotificationCenter() {
     if (saved?.at && saved.ids?.includes(item.id)) {
       // Dismissing also marked an unread row read; Undo clears that mark too, but only the one the dismissal made.
       const body = item.read ? { action: 'restore', ids: [item.id], if_dismissed_at: saved.at } : { action: 'restore', ids: [item.id], if_dismissed_at: saved.at, if_read_at: saved.at, unread: true }
-      offerUndo('Dismissed', () => commit(body, (list) => reinstate(list, [{ ...item, dismissed: false }])), `Dismissed: ${item.title}. Undo is available.`)
+      offerUndo('Dismissed', () => commit(body, (list) => reinstate(list, [{ ...item, dismissed: false }])), `Dismissed: ${item.title}. Undo is available.`, item.id)
     }
   }
   const restore = (item: FeedItem) => { focusFrom(item.id); return commit({ action: 'restore', ids: [item.id] }, (list) => list.filter((row) => row.id !== item.id)) }
   const markAllRead = async () => {
     const unreadRows = (items ?? []).filter((item) => !item.read)
+    focusAfter.current = 'page' // the button leaves with the last unread notification
     const saved = await commit({ action: 'read', all: true }, (list) => (filter === 'unread' ? [] : list.map((row) => ({ ...row, read: true }))))
     if (saved?.at && saved.updated > 0) {
       // Undo names the stamp, not a list, so it also reaches the notifications that were not loaded on this page.
@@ -249,7 +271,7 @@ export function NotificationCenter() {
         <div className="notification-group-card">
           {[0, 1, 2].map((row) => (
             <div key={row} className="notification-skeleton-row">
-              <Skeleton className="size-10 rounded-full" />
+              <Skeleton className="size-5 rounded-chip" />
               <div className="grid flex-1 gap-2"><Skeleton className="h-4 w-3/5" /><Skeleton className="h-3.5 w-4/5" /></div>
             </div>
           ))}
@@ -308,12 +330,12 @@ export function NotificationCenter() {
                             {/* The one set of controls on every screen (WS-R, owner acceptance 1 and 11): always visible, so touch, keyboard and switch users
                                 have the actions without swiping or pressing and holding, and a mouse has no second, hover-only set to collide with it. */}
                             {item.dismissed ? (
-                              <IconButton type="button" variant="ghost" className="notification-more" label={`Restore: ${item.title}`} title="Restore" disabled={busy} onClick={() => void restore(item)}>
+                              <IconButton type="button" variant="ghost" className="notification-more" label={`Restore: ${item.title}`} title="Restore" aria-disabled={busy || undefined} onClick={() => { if (!busy) void restore(item) }}>
                                 <RotateCcw aria-hidden="true" />
                               </IconButton>
                             ) : (
                               <IconButton type="button" variant="ghost" className="notification-more" label={`Actions: ${item.title}`} title="Actions" aria-haspopup="menu" aria-expanded={menuId === item.id}
-                                disabled={busy} onClick={() => { menuReady.current = true; setMenuId((current) => (current === item.id ? null : item.id)) }}>
+                                aria-disabled={busy || undefined} onClick={() => { if (busy) return; menuReady.current = true; setMenuId((current) => (current === item.id ? null : item.id)) }}>
                                 <MoreHorizontal aria-hidden="true" />
                               </IconButton>
                             )}
@@ -323,9 +345,9 @@ export function NotificationCenter() {
                         {contextLine(item) && <p className="notification-reason">{contextLine(item)}</p>}
                       </div>
                       {menuId === item.id && (
-                        <div role="menu" aria-label={`Actions: ${item.title}`} className="notification-menu">
-                          <button type="button" role="menuitem" onClick={() => choose(() => void toggleRead(item))}><ReadIcon aria-hidden="true" />{readLabel}</button>
-                          <button type="button" role="menuitem" onClick={() => choose(() => void dismiss(item))}><X aria-hidden="true" />Dismiss</button>
+                        <div role="menu" aria-label={`Actions: ${item.title}`} className="notification-menu" onKeyDown={moveInMenu}>
+                          <button type="button" role="menuitem" onClick={() => choose(item.id, () => void toggleRead(item))}><ReadIcon aria-hidden="true" />{readLabel}</button>
+                          <button type="button" role="menuitem" onClick={() => choose(item.id, () => void dismiss(item))}><X aria-hidden="true" />Dismiss</button>
                         </div>
                       )}
                     </SwipeRow>
@@ -349,7 +371,7 @@ export function NotificationCenter() {
         <div className="flex shrink-0 items-center gap-2">
           {/* Its room is kept while nothing is unread, or not known yet, so the filters under it stay where they are. */}
           {filter !== 'dismissed' && (
-            <Button variant="outline" className={unread > 0 ? undefined : 'invisible'} disabled={busy || unread === 0} onClick={() => void markAllRead()}><CheckCheck aria-hidden="true" />Mark all read</Button>
+            <Button variant="outline" className={unread > 0 ? undefined : 'invisible'} disabled={unread === 0} aria-disabled={busy || undefined} onClick={() => { if (!busy) void markAllRead() }}><CheckCheck aria-hidden="true" />Mark all read</Button>
           )}
           <IconButton variant="outline" label="Notification settings" title="Notification settings" onClick={() => router.push('/profile/settings/notifications')}><Settings /></IconButton>
         </div>
@@ -367,7 +389,6 @@ export function NotificationCenter() {
       </div>
       <p role="status" className="sr-only">{unread === 0 ? 'No unread notifications' : `${unread} unread notification${unread === 1 ? '' : 's'}`}</p>
       <p aria-live="polite" className="sr-only">{announce}</p>
-      {message && <Alert tone="danger" className="notification-error">{message}</Alert>}
       {content}
       {undo && <UndoNotice key={undo.key} message={undo.message} working={undoing} onUndo={() => void runUndo()} onClose={() => setUndo(null)} />}
     </main>

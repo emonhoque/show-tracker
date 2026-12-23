@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useState, type Ref } from 'react'
 import { Check, X } from 'lucide-react'
+import { Label } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { USERNAME_HELP, normalizeUsername, type UsernameAvailability } from '@/lib/username'
 
@@ -19,12 +20,14 @@ export interface UsernameFieldProps {
   disabled?: boolean
   error?: string
   label?: string
-  onAvailability?: (status: UsernameAvailability | 'checking' | null) => void
+  required?: boolean
+  /** `unknown`: the check itself failed. Saving stays possible, because the server checks the name again. */
+  onAvailability?: (status: UsernameAvailability | 'checking' | 'unknown' | null) => void
 }
 
-export function UsernameField({ ref, value, onChange, current, name, disabled, error, label = 'Username', onAvailability }: UsernameFieldProps) {
+export function UsernameField({ ref, value, onChange, current, name, disabled, error, label = 'Username', required = false, onAvailability }: UsernameFieldProps) {
   const id = useId()
-  const [answer, setAnswer] = useState<{ q: string; status: UsernameAvailability; message: string } | null>(null)
+  const [answer, setAnswer] = useState<{ q: string; status: UsernameAvailability | 'unknown'; message: string } | null>(null)
   const local = normalizeUsername(value)
   const typed = value.trim().toLowerCase()
 
@@ -38,13 +41,13 @@ export function UsernameField({ ref, value, onChange, current, name, disabled, e
         if (!response.ok) throw new Error(body.error || 'Could not check that username.')
         setAnswer({ q: local.username, status: body.status, message: body.message })
       } catch (caught) {
-        if ((caught as Error).name !== 'AbortError') setAnswer(null)
+        if ((caught as Error).name !== 'AbortError') setAnswer({ q: local.username, status: 'unknown', message: 'Could not check that username. It is checked again when you save.' })
       }
     }, 350)
     return () => { controller.abort(); clearTimeout(timer) }
   }, [local.ok, local.ok ? local.username : '', current]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  let status: UsernameAvailability | 'checking' | null = null
+  let status: UsernameAvailability | 'checking' | 'unknown' | null = null
   let message = USERNAME_HELP
   if (!typed) status = null
   else if (!local.ok) { status = local.reason; message = local.message }
@@ -59,8 +62,8 @@ export function UsernameField({ ref, value, onChange, current, name, disabled, e
   const describedBy = `${id}-status${error ? ` ${id}-error` : ''}`
 
   return (
-    <div className="space-y-1.5" data-slot="username-field">
-      <label htmlFor={id} className="text-sm font-medium">{label}</label>
+    <div className="grid gap-1.5" data-slot="username-field">
+      <Label htmlFor={id}>{label}{required && <span aria-hidden="true" className="ms-0.5 text-danger">*</span>}</Label>
       <div className="relative">
         <span aria-hidden="true" className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-muted-foreground">@</span>
         <Input
@@ -75,6 +78,7 @@ export function UsernameField({ ref, value, onChange, current, name, disabled, e
           spellCheck={false}
           maxLength={24}
           disabled={disabled}
+          required={required}
           aria-invalid={bad || Boolean(error) || undefined}
           aria-describedby={describedBy}
           className="ps-7"

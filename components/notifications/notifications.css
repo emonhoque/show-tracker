@@ -17,7 +17,6 @@
 .notification-filter { width: 100%; }
 .notification-filter > * { flex: 1 1 0; }
 @media (min-width: 640px) { .notification-filter { width: fit-content; } .notification-filter > * { flex: 0 0 auto; } }
-.notification-error { margin-bottom: 12px; }
 .notification-lead { margin-bottom: 14px; font-size: 0.8125rem; color: var(--muted-foreground); }
 
 /* A timeline: one heading per day with its count, and under it one bordered group whose rows are divided by hairlines. */
@@ -66,7 +65,6 @@
 /* Unread is the louder state: a heavier title, a stronger icon, a dot and a light tint (and "Unread" for assistive technology). */
 .notification-item[data-read="false"] .notification-surface { background: color-mix(in srgb, var(--primary) 5%, var(--card)); }
 @media (hover: hover) { .notification-item[data-read="false"] .notification-surface:hover { background: color-mix(in srgb, var(--primary) 9%, var(--card)); } }
-.notification-item[data-dismissed="true"] .notification-text { opacity: 0.75; }
 
 .notification-icon { grid-area: icon; display: grid; place-items: center; width: 1.25rem; height: 1.25rem; margin-top: 1px; color: var(--muted-foreground); }
 .notification-icon svg { width: 20px; height: 20px; }
@@ -129,7 +127,7 @@
 @media (pointer: coarse) { .notification-hint { display: flex; } }
 
 .notification-skeleton { display: grid; gap: 8px; }
-.notification-skeleton-row { display: flex; align-items: center; gap: 12px; padding: 14px; border-top: 1px solid var(--border); }
+.notification-skeleton-row { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-top: 1px solid var(--border); }
 .notification-skeleton-row:first-child { border-top: 0; }
 
 /* The Undo notice: above the phone's bottom bar, centred, never over the page's own controls for more than six seconds. */

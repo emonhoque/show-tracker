@@ -205,7 +205,7 @@ test('a change the server refuses offers no Undo, and a refused Undo says so and
     refuse = true
     await view.click('Undo')
     assert.deepEqual(ids(view), [B], 'still dismissed')
-    assert.match(view.container.querySelector('[role="alert"]').textContent, /could not be updated/)
+    assert.match(globalThis.routeStatesToasts.at(-1).description, /could not be updated/)
     assert.match(view.container.querySelector('[aria-live="polite"]').textContent, /Could not undo/)
   })
 })
