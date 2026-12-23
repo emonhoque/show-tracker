@@ -1,7 +1,8 @@
 'use client'
 
 import { MerchLoading } from '@/components/PageLoading'
-import { useState, useEffect, useCallback, useMemo } from 'react'
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
+import { failureText } from '@/lib/failure-text'
 import { useOwnProfile } from '@/lib/hooks/use-own-profile'
 import { ProfileLoadError } from '@/components/ProfileLoadError'
 import { ProfileShell } from '@/components/ProfileShell'
@@ -43,7 +44,7 @@ function MerchContent() {
   const mounted = useIsClient()
   const { profile, loadFailed: profileFailed, retry: retryProfile } = useOwnProfile<Profile>()
   const [allItems, setAllItems] = useState<MerchItem[]>([])
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [stats, setStats] = useState<MerchStats | null>(null)
   // Starts loading so the first paint holds the statistics row's place (an empty first paint, then the row, shifted the page).
@@ -74,9 +75,12 @@ function MerchContent() {
 
   const { showToast } = useToast()
 
-  const fetchMerch = useCallback(async () => {
-    setLoading(true)
-    setError(null)
+  // After a change the collection is read again quietly: the cards, the place and the focus stay.
+  const fetchMerch = useCallback(async (quiet = false) => {
+    if (!quiet) {
+      setLoading(true)
+      setError(null)
+    }
 
     try {
       const res = await fetch('/api/merch')
@@ -84,12 +88,17 @@ function MerchContent() {
 
       const data = await res.json()
       setAllItems(data.items || [])
+      setError(null)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Your collection could not be loaded.')
+      if (quiet) {
+        showToast({ title: 'Your collection could not be refreshed', description: 'What you see may be out of date. Check your connection and reload the page.', type: 'error' })
+        return
+      }
+      setError(failureText(err, 'Your collection could not be loaded.'))
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [showToast])
 
   // Filters are applied client-side to the one fetched collection, so
   // changing a filter is instant and never re-requests or flashes skeletons.
@@ -158,6 +167,18 @@ function MerchContent() {
     setShowDeleteDialog(true)
   }
 
+  // Once the item's card and its menu button are gone, the keyboard goes on from the card that takes its place.
+  const afterDelete = useRef<string | null>(null)
+  const layout = useRef<HTMLDivElement>(null)
+  const focusAfterDelete = (event: Event) => {
+    if (afterDelete.current === null) return
+    const next = layout.current?.querySelector<HTMLElement>(afterDelete.current ? `[data-merch-item="${afterDelete.current}"] .merch-card-menu` : '[data-merch-add], [data-slot="state-panel"] button')
+    afterDelete.current = null
+    if (!next) return
+    event.preventDefault()
+    next.focus({ preventScroll: true })
+  }
+
   const handleDeleteConfirm = async () => {
     if (!deletingItemId) return
     setDeleting(true)
@@ -167,9 +188,12 @@ function MerchContent() {
       if (!res.ok) throw new Error('Could not delete item')
 
       showToast({ title: 'Item deleted', type: 'success' })
+      const index = items.findIndex((item) => item.id === deletingItemId)
+      afterDelete.current = (items[index + 1] ?? items[index - 1])?.id ?? ''
+      setAllItems((all) => all.filter((item) => item.id !== deletingItemId))
       setShowDeleteDialog(false)
       setDeletingItemId(null)
-      fetchMerch()
+      fetchMerch(true)
       fetchStats()
     } catch {
       showToast({ title: 'Delete failed', description: 'Could not delete the item.', type: 'error' })
@@ -179,12 +203,12 @@ function MerchContent() {
   }
 
   const handleItemAdded = () => {
-    fetchMerch()
+    fetchMerch(true)
     fetchStats()
   }
 
   const handleItemUpdated = () => {
-    fetchMerch()
+    fetchMerch(true)
     fetchStats()
   }
 
@@ -215,10 +239,11 @@ function MerchContent() {
   return (
     <>
       <ProfileShell title="Merch">
-        <div className="merch-layout">
+        <div ref={layout} className="merch-layout">
           <MerchStatsBar stats={stats} loading={statsLoading} />
 
-          <MerchFilters
+          {/* An empty collection has nothing to search or sort: its own state offers the first item. */}
+          {(hasCollection || loading) && <MerchFilters
             search={search}
             onSearchChange={setSearch}
             selectedCategory={selectedCategory}
@@ -248,13 +273,13 @@ function MerchContent() {
               <>
                 {/* Only when some item has a price to conceal (FC-048, QA-017). */}
                 {hasPrices && <PrivacyToggle subject="merch prices" />}
-                <ActionButton type="button" variant="default" onClick={() => setShowAddModal(true)}>
+                <ActionButton type="button" variant="default" data-merch-add="" onClick={() => setShowAddModal(true)}>
                   <Plus aria-hidden="true" />
                   Add Item
                 </ActionButton>
               </>
             }
-          />
+          />}
 
           {loading ? (
             <div className="merch-grid" aria-hidden="true">
@@ -263,7 +288,7 @@ function MerchContent() {
               ))}
             </div>
           ) : error ? (
-            <MerchErrorState error={error} onRetry={fetchMerch} />
+            <MerchErrorState error={error} onRetry={() => void fetchMerch()} />
           ) : items.length === 0 ? (
             <MerchEmptyState
               onAddItem={() => setShowAddModal(true)}
@@ -305,6 +330,7 @@ function MerchContent() {
         itemName={deletingItemName}
         onConfirm={handleDeleteConfirm}
         loading={deleting}
+        onCloseAutoFocus={focusAfterDelete}
       />
     </>
   )

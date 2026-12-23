@@ -10,6 +10,8 @@ import {
   useGoingShows, useMerchFormRefs, type MerchFormValues,
 } from '@/components/MerchFormFields'
 import { requestAchievementCheck } from '@/lib/achievements/client'
+import { failureText } from '@/lib/failure-text'
+import { showDay } from '@/lib/show-calendar'
 import type { MerchItem } from '@/lib/types'
 
 interface EditMerchModalProps {
@@ -165,7 +167,7 @@ export function EditMerchModal({ open, onOpenChange, item, onItemUpdated }: Edit
       onItemUpdated()
       onOpenChange(false)
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Could not update item'
+      const message = failureText(err, 'Could not update item')
       setError(message)
     } finally {
       setSaving(false)
@@ -233,7 +235,7 @@ export function EditMerchModal({ open, onOpenChange, item, onItemUpdated }: Edit
               onSelectShow={(s) => {
                 setSelectedShowId(s.id)
                 if (s.date_time && !formData.purchase_date) {
-                  updateField('purchase_date', new Date(s.date_time).toISOString().split('T')[0])
+                  updateField('purchase_date', showDay(s.date_time))
                 }
               }}
               onClearShow={() => setSelectedShowId('')}

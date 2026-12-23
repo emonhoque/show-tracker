@@ -53,7 +53,7 @@ export function MerchCard({ item, onEdit, onDelete }: MerchCardProps) {
 
   return (
     <>
-      <article className="merch-card">
+      <article className="merch-card" data-merch-item={item.id}>
         {primaryImage ? (
           <button
             type="button"
