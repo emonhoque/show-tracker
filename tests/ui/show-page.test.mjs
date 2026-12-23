@@ -145,14 +145,47 @@ test('The actions keep their names and their order; what only an administrator m
     await act(async () => { trigger.dispatchEvent(new view.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })) }); await view.settle()
     return [...view.window.document.querySelectorAll('[role="menuitem"]')].map(words)
   }
-  const member = ['Copy info', 'Copy lineup', 'Copy link', 'Your ticket', 'Edit', 'Duplicate']
+  const member = ['Your ticket', 'Copy info', 'Copy link', 'Copy lineup', 'Edit show', 'Duplicate']
   await visit(t, show, async (view) => {
     const row = view.container.querySelector('.show-hero .show-actions')
     assert.equal(row.dataset.count, String(row.querySelectorAll(':scope > :is(a, button)').length), 'the count the layout decides from is the real one')
     assert.deepEqual(all(view, '.show-hero .show-actions .show-action-label').map(words), ['Tickets', 'Calendar', 'Download'])
     assert.deepEqual(await menu(view), member)
   })
-  await visit(t, show, async (view) => { assert.deepEqual(await menu(view), [...member, 'Export JSON', 'Delete']) }, { routes: { '/api/profile': json({ ...profile, is_admin: true }) } })
+  await visit(t, show, async (view) => { assert.deepEqual(await menu(view), [...member, 'Export JSON', 'Move to recycling bin'])
+    assert.deepEqual([...view.window.document.querySelectorAll('[role="menu"] [role="group"]')].map((group) => group.getAttribute('aria-label')), ['Your evening', 'Share', 'Change', 'Remove'])
+    assert.equal(view.window.document.querySelectorAll('[role="menu"] [role="separator"]').length, 3, 'a line between the groups, none at the ends')
+  }, { routes: { '/api/profile': json({ ...profile, is_admin: true }) } })
+})
+
+test('Duplicate asks before it adds a second show for everyone, and sends one request (FT-0370)', async (t) => {
+  const show = listShow(id(51), 'Twice', '10', { show_artists: [entry(0, 'Kestrel')] })
+  let calls = 0; let answer = () => json({ error: 'Could not duplicate show' }, 500)
+  await visit(t, show, async (view) => {
+    const doc = view.window.document
+    const press = async (label, times = 1) => {
+      const node = [...doc.querySelectorAll('[role="dialog"] button, [role="menuitem"]')].find((entry) => words(entry) === label)
+      assert.ok(node, label)
+      await act(async () => { for (let n = 0; n < times; n += 1) node.dispatchEvent(new view.window.MouseEvent('click', { bubbles: true, cancelable: true })) }); await view.settle()
+    }
+    const open = async () => {
+      await act(async () => { view.container.querySelector('button[aria-label="More options for Twice"]').dispatchEvent(new view.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })) }); await view.settle()
+      await press('Duplicate')
+    }
+    const dialog = () => doc.querySelector('[role="dialog"]')
+    await open()
+    assert.match(dialog().textContent, /Everyone will see a second/)
+    assert.equal(calls, 0, 'nothing is added until the member confirms')
+    await press('Cancel')
+    assert.deepEqual([calls, dialog()], [0, null])
+    await open()
+    await press('Add copy', 2)
+    assert.equal(calls, 1, 'a second press adds nothing')
+    assert.match(dialog().textContent, /Could not duplicate show/, 'a failure stays in the question')
+    answer = () => json({ ...show, id: id(52) })
+    await press('Add copy')
+    assert.deepEqual([calls, dialog()], [2, null])
+  }, { routes: { [`/api/shows/${show.id}/duplicate`]: () => { calls += 1; return answer() } } })
 })
 
 test('A festival page: an edition that is over never makes the next one read as open (DR-470)', async (t) => {

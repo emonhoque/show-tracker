@@ -41,6 +41,11 @@ export function useShowInteractions({ show, isPast, onRSVPUpdate, onTicketUpdate
   // answer to either never changes the RSVP.
   const [guestAsk, setGuestAsk] = useState(false)
   const [ticketEditorOpen, setTicketEditorOpen] = useState(false)
+  // Duplicate adds a second show for everyone, so it asks first (FT-0370). A failure stays in the question, to try again.
+  const [duplicateOpen, setDuplicateOpen] = useState(false)
+  const [duplicateError, setDuplicateError] = useState<string | undefined>()
+  /** Set at once on the first press, so a second press before the screen updates cannot add a second copy. */
+  const duplicateInFlight = useRef(false)
   const ticketOpener = useRef<'line' | 'menu'>('menu')
   // The element that holds the RSVP controls: focus returns to its Going button after an answer.
   const communityRef = useRef<HTMLDivElement>(null)
@@ -64,24 +69,33 @@ export function useShowInteractions({ show, isPast, onRSVPUpdate, onTicketUpdate
   }
   const handleCopyLink = () => { void copy(showUrl(window.location.origin, show), 'Link') }
 
+  const requestDuplicate = () => {
+    setDuplicateError(undefined)
+    setDuplicateOpen(true)
+  }
   const handleDuplicate = async () => {
-    if (!onDuplicate) return
+    if (!onDuplicate || duplicateInFlight.current) return
+    duplicateInFlight.current = true
     setLoading(true)
+    setDuplicateError(undefined)
     try {
       const response = await fetch(`/api/shows/${show.id}/duplicate`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
       })
       if (!response.ok) {
-        const error = await response.json()
-        showToast({ title: 'Duplicate failed', description: error.error || 'Could not duplicate show', type: 'error', duration: 4000 })
+        const error = await response.json().catch(() => ({}))
+        setDuplicateError(error.error || 'Could not duplicate the show')
         return
       }
-      onDuplicate(await response.json())
+      const copied = await response.json()
+      setDuplicateOpen(false)
+      onDuplicate(copied)
     } catch (error) {
       console.error('Error duplicating show:', error)
-      showToast({ title: 'Duplicate failed', description: 'Could not duplicate show', type: 'error', duration: 4000 })
+      setDuplicateError('Could not duplicate the show. Check your connection and try again.')
     } finally {
+      duplicateInFlight.current = false
       setLoading(false)
     }
   }
@@ -188,7 +202,8 @@ export function useShowInteractions({ show, isPast, onRSVPUpdate, onTicketUpdate
     loading, userStatus, ticket, showQuestion,
     guests, showGuestQuestion, answerGuestQuestion, saveGuestQuestion,
     communityRef,
-    handleRSVP, answerTicketQuestion, handleCopyShowInfo, handleCopyLineup, handleCopyLink, handleDuplicate,
+    handleRSVP, answerTicketQuestion, handleCopyShowInfo, handleCopyLineup, handleCopyLink,
+    duplicate: { open: duplicateOpen, onOpenChange: setDuplicateOpen, request: requestDuplicate, onConfirm: handleDuplicate, error: duplicateError },
     ticketEditorOpen, setTicketEditorOpen, openTicketEditor, restoreTicketFocus,
   }
 }

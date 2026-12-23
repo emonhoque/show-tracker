@@ -20,6 +20,7 @@ import { ShowLineup } from '@/components/ShowLineup'
 import { ShowPoster } from '@/components/ShowPoster'
 import { ShowRsvp } from '@/components/ShowRsvp'
 import { ArtistsSeen, ArtistsSeenPrompt, useSeenArtists } from '@/components/ArtistsSeen'
+import { DuplicateShowDialog } from '@/components/DuplicateShowDialog'
 import { TicketEditorDialog } from '@/components/TicketEditorDialog'
 import { TicketQuestion } from '@/components/TicketQuestion'
 import { TicketStatusLine } from '@/components/TicketStatusLine'
@@ -63,7 +64,7 @@ export function ShowOverview({
 }: ShowOverviewProps) {
   const {
     loading, userStatus, ticket, showQuestion, guests, showGuestQuestion, answerGuestQuestion, saveGuestQuestion, communityRef,
-    handleRSVP, answerTicketQuestion, handleCopyShowInfo, handleCopyLineup, handleCopyLink, handleDuplicate,
+    handleRSVP, answerTicketQuestion, handleCopyShowInfo, handleCopyLineup, handleCopyLink, duplicate,
     ticketEditorOpen, setTicketEditorOpen, openTicketEditor, restoreTicketFocus,
   } = useShowInteractions({ show, isPast, onRSVPUpdate, onTicketUpdate, onGuestsUpdate, onDuplicate })
   const accent = useCompanionAccent(show.poster_url, show.id)
@@ -93,7 +94,7 @@ export function ShowOverview({
     onCopyLineup: (show.show_artists?.length ?? 0) > 0 ? handleCopyLineup : undefined,
     onCopyLink: handleCopyLink,
     onEdit,
-    onDuplicate: onDuplicate ? handleDuplicate : undefined,
+    onDuplicate: onDuplicate ? duplicate.request : undefined,
     onAddMerch,
     onDelete,
     onEditTicket: () => openTicketEditor('menu'),
@@ -173,6 +174,10 @@ export function ShowOverview({
         <TicketEditorDialog open={ticketEditorOpen} onOpenChange={setTicketEditorOpen} show={show} ticket={ticket}
           restoreFocus={restoreTicketFocus}
           onSaved={async (saved) => { await onTicketUpdate?.(saved) }} />
+      )}
+      {onDuplicate && !isPast && (
+        <DuplicateShowDialog open={duplicate.open} onOpenChange={duplicate.onOpenChange} show={show}
+          onConfirm={duplicate.onConfirm} loading={loading} error={duplicate.error} />
       )}
     </article>
   )

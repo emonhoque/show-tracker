@@ -179,8 +179,8 @@ test('Series page: Remove from group lives in the card overflow menu (past and u
       assert.ok(item.querySelector('svg'), 'with an icon')
       assert.notEqual(item.getAttribute('data-variant'), 'destructive', 'not styled as Delete')
       const labels = items.map((entry) => entry.textContent.trim())
-      assert.ok(labels.indexOf('Remove from group') < labels.indexOf('Delete'), 'kept apart from, and before, the destructive Delete')
-      assert.equal(items.find((entry) => entry.textContent.trim() === 'Delete').getAttribute('data-variant'), 'destructive')
+      assert.ok(labels.indexOf('Remove from group') < labels.indexOf('Move to recycling bin'), 'kept apart from, and before, the destructive entry')
+      assert.equal(items.find((entry) => entry.textContent.trim() === 'Move to recycling bin').getAttribute('data-variant'), 'destructive')
       await act(async () => { doc().dispatchEvent(new (win().KeyboardEvent)('keydown', { key: 'Escape', bubbles: true })) })
       await view.settle()
     }

@@ -14,6 +14,7 @@ import { ArtistsSeenPrompt } from '@/components/ArtistsSeen'
 import { ShowActions, ShowActionsMenu } from '@/components/ShowActions'
 import { ShowAttendance } from '@/components/ShowAttendance'
 import { isCompactCardSurfaceClick } from '@/lib/compact-show-card'
+import { DuplicateShowDialog } from '@/components/DuplicateShowDialog'
 import { TicketEditorDialog } from '@/components/TicketEditorDialog'
 import { GuestQuestion } from '@/components/GuestQuestion'
 import { TicketQuestion } from '@/components/TicketQuestion'
@@ -63,7 +64,7 @@ interface ShowCardProps {
 export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelete, onRSVPUpdate, onDuplicate, onAddMerch, onTicketUpdate, compact, detailHref, headingLevel = 'h2', hideSeries = false, hideVenue = false, dateColumn, billing = null, attendanceSummary = false, onRemoveFromSeries, onArtistsSeenSaved, onGuestsUpdate }: ShowCardProps) {
   const {
     loading, userStatus, ticket, showQuestion, guests, showGuestQuestion, answerGuestQuestion, saveGuestQuestion, communityRef,
-    handleRSVP, answerTicketQuestion, handleCopyShowInfo, handleCopyLineup, handleCopyLink, handleDuplicate,
+    handleRSVP, answerTicketQuestion, handleCopyShowInfo, handleCopyLineup, handleCopyLink, duplicate,
     ticketEditorOpen, setTicketEditorOpen, openTicketEditor, restoreTicketFocus,
   } = useShowInteractions({ show, isPast, onRSVPUpdate, onTicketUpdate, onGuestsUpdate, onDuplicate })
   const [isHighlighted, setIsHighlighted] = useState(false)
@@ -117,7 +118,7 @@ export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelet
     onCopyLineup: (show.show_artists?.length ?? 0) > 0 ? handleCopyLineup : undefined,
     onCopyLink: handleCopyLink,
     onEdit,
-    onDuplicate: onDuplicate ? handleDuplicate : undefined,
+    onDuplicate: onDuplicate ? duplicate.request : undefined,
     onAddMerch,
     onDelete,
     onEditTicket: () => openTicketEditor('menu'),
@@ -217,6 +218,10 @@ export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelet
         <TicketEditorDialog open={ticketEditorOpen} onOpenChange={setTicketEditorOpen} show={show} ticket={ticket}
           restoreFocus={restoreTicketFocus}
           onSaved={async (saved) => { await onTicketUpdate?.(saved) }} />
+      )}
+      {onDuplicate && !isPast && (
+        <DuplicateShowDialog open={duplicate.open} onOpenChange={duplicate.onOpenChange} show={show}
+          onConfirm={duplicate.onConfirm} loading={loading} error={duplicate.error} />
       )}
     </article>
   )

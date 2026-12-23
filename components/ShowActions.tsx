@@ -1,7 +1,8 @@
 'use client'
 
+import { Fragment } from 'react'
 import Link from 'next/link'
-import { ArrowRight, Copy, Edit, Ellipsis, ExternalLink, FileJson, Images, Link2, ListMusic, ShoppingBag, Ticket, Trash2, Unlink } from 'lucide-react'
+import { ArrowRight, Copy, CopyPlus, Edit, Ellipsis, ExternalLink, FileJson, Images, Link2, ListMusic, ShoppingBag, Ticket, Trash2, Unlink } from 'lucide-react'
 import { ActionButton } from '@/components/ui/button'
 import * as DropdownMenu from '@/components/ui/dropdown-menu'
 import { AppleMusicIcon } from '@/components/AppleMusicIcon'
@@ -57,11 +58,39 @@ type ShowMenuProps = Omit<ShowActionsProps, 'hasLineup' | 'canRecordArtists' | '
  * actions. One 44px icon-only trigger (horizontal ellipsis). Every item keeps
  * its own condition, so placement never changes what a member or an
  * administrator is offered.
+ *
+ * Four groups with a line between them (FT-0370): your evening, share, change, remove. An empty group leaves no line.
  */
 export function ShowActionsMenu({
   show, isPast, isAdmin = false, loading = false, placement = 'row',
   onCopyInfo, onCopyLineup, onCopyLink, onEdit, onDuplicate, onAddMerch, onDelete, onEditTicket, detailHref, onRemoveFromSeries,
 }: ShowMenuProps) {
+  const { DropdownMenuItem: Item } = DropdownMenu
+  const groups = [
+    { name: 'Your evening', items: [
+      detailHref && <Item key="open" asChild><Link href={detailHref}><ArrowRight />Open show page</Link></Item>,
+      onEditTicket && !isPast && <Item key="ticket" onSelect={onEditTicket}><Ticket />Your ticket</Item>,
+      onAddMerch && isPast && <Item key="merch" onSelect={() => onAddMerch(show)}><ShoppingBag />Add merch</Item>,
+    ] },
+    { name: 'Share', items: [
+      <Item key="info" onSelect={onCopyInfo}><Copy />Copy info</Item>,
+      <Item key="link" onSelect={onCopyLink}><Link2 />Copy link</Item>,
+      onCopyLineup && <Item key="lineup" onSelect={onCopyLineup}><ListMusic />Copy lineup</Item>,
+    ] },
+    { name: 'Change', items: [
+      onEdit && <Item key="edit" onSelect={() => onEdit(show)}><Edit />Edit show</Item>,
+      onDuplicate && !isPast && <Item key="duplicate" onSelect={onDuplicate} disabled={loading}><CopyPlus />Duplicate</Item>,
+      onRemoveFromSeries && <Item key="group" onSelect={() => onRemoveFromSeries(show)}><Unlink />Remove from group</Item>,
+      isAdmin && <Item key="export" asChild><a href={`/api/shows/${show.id}/export`} download><FileJson />Export JSON</a></Item>,
+    ] },
+    // Administrators always; the member who added the show only while the 60-minute window the server reported is open
+    // (FT-0058). Each reads what its own confirmation says: only an administrator can take a show back out of the bin.
+    { name: 'Remove', items: [
+      onDelete && (isAdmin || offersSelfDelete(show)) && (
+        <Item key="delete" variant="destructive" onSelect={() => onDelete(show.id)}><Trash2 />{isAdmin ? 'Move to recycling bin' : 'Delete show'}</Item>
+      ),
+    ] },
+  ].filter((group) => group.items.some(Boolean))
   return (
     <DropdownMenu.DropdownMenu>
       <DropdownMenu.DropdownMenuTrigger asChild>
@@ -71,35 +100,12 @@ export function ShowActionsMenu({
         </ActionButton>
       </DropdownMenu.DropdownMenuTrigger>
       <DropdownMenu.DropdownMenuContent align={placement === 'top' ? 'end' : 'start'}>
-        {detailHref && (
-          <DropdownMenu.DropdownMenuItem asChild><Link href={detailHref}><ArrowRight />Open show page</Link></DropdownMenu.DropdownMenuItem>
-        )}
-        <DropdownMenu.DropdownMenuItem onSelect={onCopyInfo}><Copy />Copy info</DropdownMenu.DropdownMenuItem>
-        {onCopyLineup && <DropdownMenu.DropdownMenuItem onSelect={onCopyLineup}><ListMusic />Copy lineup</DropdownMenu.DropdownMenuItem>}
-        <DropdownMenu.DropdownMenuItem onSelect={onCopyLink}><Link2 />Copy link</DropdownMenu.DropdownMenuItem>
-        {onEditTicket && !isPast && <DropdownMenu.DropdownMenuItem onSelect={onEditTicket}><Ticket />Your ticket</DropdownMenu.DropdownMenuItem>}
-        {onEdit && <DropdownMenu.DropdownMenuItem onSelect={() => onEdit(show)}><Edit />Edit</DropdownMenu.DropdownMenuItem>}
-        {onDuplicate && !isPast && (
-          <DropdownMenu.DropdownMenuItem onSelect={onDuplicate} disabled={loading}><Copy />Duplicate</DropdownMenu.DropdownMenuItem>
-        )}
-        {isPast && onAddMerch && (
-          <DropdownMenu.DropdownMenuItem onSelect={() => onAddMerch(show)}><ShoppingBag />Add merch</DropdownMenu.DropdownMenuItem>
-        )}
-        {onRemoveFromSeries && (
-          <DropdownMenu.DropdownMenuItem onSelect={() => onRemoveFromSeries(show)}><Unlink />Remove from group</DropdownMenu.DropdownMenuItem>
-        )}
-        {isAdmin && (
-          <DropdownMenu.DropdownMenuItem asChild>
-            <a href={`/api/shows/${show.id}/export`} download><FileJson />Export JSON</a>
-          </DropdownMenu.DropdownMenuItem>
-        )}
-        {/* Administrators always; the member who added the show only while the 60-minute window the server reported is open (FT-0058). */}
-        {(isAdmin || offersSelfDelete(show)) && onDelete && (
-          <>
-            <DropdownMenu.DropdownMenuSeparator />
-            <DropdownMenu.DropdownMenuItem variant="destructive" onSelect={() => onDelete(show.id)}><Trash2 />Delete</DropdownMenu.DropdownMenuItem>
-          </>
-        )}
+        {groups.map((group, index) => (
+          <Fragment key={group.name}>
+            {index > 0 && <DropdownMenu.DropdownMenuSeparator />}
+            <DropdownMenu.DropdownMenuGroup aria-label={group.name}>{group.items}</DropdownMenu.DropdownMenuGroup>
+          </Fragment>
+        ))}
       </DropdownMenu.DropdownMenuContent>
     </DropdownMenu.DropdownMenu>
   )
