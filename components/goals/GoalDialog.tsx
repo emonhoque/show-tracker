@@ -9,10 +9,13 @@ import { Field, FieldError } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { MenuSelect, NativeSelect } from '@/components/ui/select'
 import { IdentityThumb, SelectedIdentity } from '@/components/ui/identity-row'
+import { periodNote, startNote } from '@/lib/goal-words'
 import {
-  GOAL_MAX, GOAL_TARGET_MAX, GOAL_TEMPLATES, draftFromTemplate, periodProblem, yearPeriod,
+  GOAL_MAX, GOAL_TARGET_MAX, GOAL_TEMPLATES, draftFromTemplate, goalTitle, periodProblem, yearPeriod,
   type GoalDraft, type GoalKind, type GoalView, type PeriodKind,
 } from '@/lib/goals'
+import { useGoalStart } from './useGoalStart'
+import './goals.css'
 
 const KIND_LABELS: Record<GoalKind, string> = {
   shows: 'Shows attended',
@@ -27,14 +30,27 @@ const KIND_LABELS: Record<GoalKind, string> = {
 const PERIOD_LABELS: Record<PeriodKind, string> = { year: 'A calendar year', lifetime: 'All time', custom: 'Custom dates' }
 const SCRATCH = 'scratch'
 
+/** What a new goal opens with: a suggestion, an ended goal set again for `year`, or an artist to see. The member can still change all of it. */
+export interface GoalSeed { template?: string | null; again?: GoalView; artist?: ArtistChoice; year?: number }
+
+const artistOf = (goal: GoalView): ArtistChoice | null => (goal.artist_id ? { id: goal.artist_id, spotify_id: null, artist_name: goal.artist_name ?? 'Artist', disambiguation: null, image_url: goal.artist_image ?? null } : null)
+function seeded(seed: GoalSeed | null | undefined, year: number): { start: string; draft: GoalDraft; artist: ArtistChoice | null } {
+  const template = GOAL_TEMPLATES.find((item) => item.label === seed?.template) ?? null
+  const draft = draftFromTemplate(template, seed?.year ?? year)
+  if (seed?.again) return { start: SCRATCH, artist: artistOf(seed.again), draft: { ...draft, kind: seed.again.kind, target: String(seed.again.target), artist_id: seed.again.artist_id } }
+  if (seed?.artist) return { start: SCRATCH, artist: seed.artist, draft: { ...draft, kind: 'artist', target: '1', artist_id: seed.artist.id } }
+  return { start: template?.label ?? SCRATCH, draft, artist: null }
+}
+
 /**
  * The Create goal flow (FT-0201). It starts from nothing or from a template: choosing a template only fills the fields below, which
  * the member can change before confirming (the target, the period and, for an artist goal, the artist). Nothing is created until
  * "Add goal", and nothing is ever assigned automatically. The artist is found with the shared finder: artists already in Show Tracker first,
  * then Spotify. An artist picked from Spotify is only a choice in this form; the server adds it when the goal is saved, never before.
- * The same form edits a goal (`goal`): it opens with that goal's values and saves them in place.
+ * The same form edits a goal (`goal`): it opens with that goal's values and saves them in place. Its first line reads the goal back as it
+ * will be written, with how far the member's own shows already take it.
  */
-export function GoalDialog({ open, onOpenChange, year, onCreated, goal }: {
+export function GoalDialog({ open, onOpenChange, year, onCreated, goal, seed }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   /** The current Eastern calendar year, never a fixed one. */
@@ -42,6 +58,8 @@ export function GoalDialog({ open, onOpenChange, year, onCreated, goal }: {
   onCreated: () => void
   /** The goal being edited; none creates a new one. */
   goal?: GoalView | null
+  /** What a new goal starts from; nothing starts from scratch. */
+  seed?: GoalSeed | null
 }) {
   const editing = Boolean(goal)
   const [start, setStart] = useState(SCRATCH)
@@ -57,12 +75,13 @@ export function GoalDialog({ open, onOpenChange, year, onCreated, goal }: {
   useEffect(() => {
     if (!open) return
     queueMicrotask(() => {
-      setStart(SCRATCH)
-      setDraft(goal ? { kind: goal.kind, target: String(goal.target), period_kind: goal.period_kind, period_start: goal.period_start ?? '', period_end: goal.period_end ?? '', artist_id: goal.artist_id } : draftFromTemplate(null, year))
-      setArtist(goal?.artist_id ? { id: goal.artist_id, spotify_id: null, artist_name: goal.artist_name ?? 'Artist', disambiguation: null, image_url: null } : null)
+      const fresh = seeded(seed, year)
+      setStart(fresh.start)
+      setDraft(goal ? { kind: goal.kind, target: String(goal.target), period_kind: goal.period_kind, period_start: goal.period_start ?? '', period_end: goal.period_end ?? '', artist_id: goal.artist_id } : fresh.draft)
+      setArtist(goal ? artistOf(goal) : fresh.artist)
       setTyped(''); setError(''); setSaving(false)
     })
-  }, [open, year, goal])
+  }, [open, year, goal, seed])
 
   // The search and the chosen artist replace each other, so focus follows to the control that took its place.
   const pick = (choice: ArtistChoice | null) => {
@@ -93,11 +112,16 @@ export function GoalDialog({ open, onOpenChange, year, onCreated, goal }: {
     return own && !list.includes(own) ? [...list, own].sort((a, b) => b - a) : list
   }, [year, draftYear])
 
+  // The goal read back as it will be written. An artist who is only on Spotify has no shows here, so that goal starts from zero.
+  const target = Number(draft.target)
+  const period = { period_kind: draft.period_kind, period_start: draft.period_kind === 'lifetime' ? null : draft.period_start, period_end: draft.period_kind === 'lifetime' ? null : draft.period_end }
+  const counted = useGoalStart({ kind: draft.kind, artistId: artist?.id ?? null, ...period }, open)
+  const current = draft.kind === 'artist' && artist && !artist.id ? 0 : counted
+  const readable = Number.isInteger(target) && target >= 1 && target <= GOAL_TARGET_MAX && periodProblem(period) === null && (draft.kind !== 'artist' || artist !== null)
+
   const submit = async () => {
-    const target = Number(draft.target)
     if (!Number.isInteger(target) || target < 1 || target > GOAL_TARGET_MAX) return setError(`Enter a target from 1 to ${GOAL_TARGET_MAX.toLocaleString('en-US')}.`)
     if (draft.kind === 'artist' && !artist) return setError('Choose an artist.')
-    const period = { period_kind: draft.period_kind, period_start: draft.period_kind === 'lifetime' ? null : draft.period_start, period_end: draft.period_kind === 'lifetime' ? null : draft.period_end }
     const problem = periodProblem(period)
     if (problem) return setError(problem)
     setSaving(true)
@@ -126,6 +150,12 @@ export function GoalDialog({ open, onOpenChange, year, onCreated, goal }: {
         </DialogHeader>
         <DialogBody>
           <form className="goal-form" onSubmit={(event) => { event.preventDefault(); void submit() }}>
+            <p className="goal-preview" aria-live="polite">
+              {readable ? <>
+                <b>{goalTitle({ kind: draft.kind, target }, artist?.artist_name)}</b>
+                <span>{periodNote(period, new Date())}.{current === null ? '' : ` ${startNote(current, target)}`}</span>
+              </> : <span>Your goal, as it will read, shows here.</span>}
+            </p>
             {!editing && <Field label="Start from">
               <MenuSelect value={start} onValueChange={choose} groups={[
                 { options: [{ value: SCRATCH, label: 'From scratch' }] },
@@ -137,7 +167,7 @@ export function GoalDialog({ open, onOpenChange, year, onCreated, goal }: {
                 groups={[{ options: (Object.keys(KIND_LABELS) as GoalKind[]).map((kind) => ({ value: kind, label: KIND_LABELS[kind] })) }]} />
             </Field>
             {draft.kind === 'bucket_list' && (
-              <p className="text-xs text-muted-foreground">Counts shows you attend after you add an artist to your bucket list. If you remove an artist and add them again, counting starts again from then.</p>
+              <p className="text-xs text-muted-foreground">Counts shows you attend after you add an artist to your bucket list. If you add someone again after seeing them, the night you saw them still counts.</p>
             )}
             {draft.kind === 'artist' && (
               <div className="goal-artist">

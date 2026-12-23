@@ -1,42 +1,62 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Check, Pencil, Plus, Trash2 } from 'lucide-react'
+import Link from 'next/link'
+import { Check, Images, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react'
+import { ArtistPicture } from '@/components/artists/ArtistPicture'
+import { ProfilePoster } from '@/components/member/ProfilePoster'
 import { Button, IconButton } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
-import { ProgressBar } from '@/components/ui/progress'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ErrorState } from '@/components/ui/state-panel'
 import { fireConfetti } from '@/lib/confetti'
-import { goalTitle, periodLabel, type GoalView } from '@/lib/goals'
+import type { GoalPage, GoalPageGoal } from '@/lib/goal-page'
+import { againYear, aheadSentence, nearDay, nightLine, periodNote, shortTitle } from '@/lib/goal-words'
+import { goalTitle, periodLabel, yearPeriod } from '@/lib/goals'
 import { showYear } from '@/lib/show-calendar'
-import { GoalDialog } from './GoalDialog'
+import { showPath } from '@/lib/show-share'
+import { GoalDialog, type GoalSeed } from './GoalDialog'
+import { GoalProof, type GoalPictures } from './GoalProof'
+import { GoalSheet } from './GoalSheet'
+import { GoalStarts } from './GoalStarts'
 import './goals.css'
 
-type State = { phase: 'loading' } | { phase: 'error' } | { phase: 'ready'; goals: GoalView[]; max: number }
+type State = { phase: 'loading' } | { phase: 'error' } | { phase: 'ready'; page: GoalPage; max: number; now: Date }
+
+const BUCKET_LIST = '/profile/goals/bucket-list'
+const nearest = (a: GoalPageGoal, b: GoalPageGoal) => b.current / b.target - a.current / a.target || a.created_at.localeCompare(b.created_at)
 
 /**
- * The member's personal goals (FT-0201): quiet progress lines computed on the server from the same attendance rules as the Recap.
- * A goal that is reached shows a check. Its celebration (one short burst of the existing confetti) plays only for the session that
- * first claims it: the claim is saved on the server, so it is never repeated on another visit, session or device.
+ * The member's personal goals (FT-0201), private to them. Each is drawn from what it counted (GoalProof), with one sentence about the
+ * member's own plans; the numbers come from the server, by the same attendance rules as the Recap. The running ones come first, nearest to
+ * done first, then those that start later, those that were reached, each with the night that did it, and those that ended.
+ * A goal that is reached is celebrated once: its card leads the page for that visit, and one short burst of the existing confetti plays for
+ * the session that first claims it. The claim is saved on the server, so it is never repeated on another visit, session or device.
  */
 export function GoalsSection() {
   const [state, setState] = useState<State>({ phase: 'loading' })
-  const [adding, setAdding] = useState(false)
-  const [editing, setEditing] = useState<GoalView | null>(null)
-  const [removing, setRemoving] = useState<GoalView | null>(null)
+  const [adding, setAdding] = useState<GoalSeed | null>(null)
+  const [editing, setEditing] = useState<GoalPageGoal | null>(null)
+  const [opened, setOpened] = useState<string | null>(null)
+  const [removing, setRemoving] = useState<GoalPageGoal | null>(null)
   const [removeBusy, setRemoveBusy] = useState(false)
   const [removeError, setRemoveError] = useState('')
+  /** Goals whose celebration belongs to this visit. */
+  const [won, setWon] = useState<ReadonlySet<string>>(new Set())
   const claimed = useRef(new Set<string>())
-  const rows = useRef(new Map<string, HTMLElement>())
-  const year = showYear(new Date())
+  const cards = useRef(new Map<string, HTMLElement>())
+  const section = useRef<HTMLElement>(null)
 
   const load = useCallback(async () => {
     try {
       const response = await fetch('/api/goals', { headers: { 'Cache-Control': 'no-cache' } })
       const data = await response.json().catch(() => null)
       if (!response.ok || !Array.isArray(data?.goals)) throw new Error('load')
-      setState({ phase: 'ready', goals: data.goals, max: data.max })
+      const { max, ...page } = data as GoalPage & { max: number }
+      const fresh = page.goals.filter((goal) => goal.reached && !goal.celebrated_at)
+      if (fresh.length > 0) setWon((before) => new Set([...before, ...fresh.map((goal) => goal.id)]))
+      setState({ phase: 'ready', page, max, now: new Date() })
     } catch { setState({ phase: 'error' }) }
   }, [])
   useEffect(() => { queueMicrotask(() => void load()) }, [load])
@@ -45,7 +65,7 @@ export function GoalsSection() {
   // plays for the whole visit however many goals were reached.
   useEffect(() => {
     if (state.phase !== 'ready') return
-    const waiting = state.goals.filter((goal) => goal.reached && !goal.celebrated_at && !claimed.current.has(goal.id))
+    const waiting = state.page.goals.filter((goal) => goal.reached && !goal.celebrated_at && !claimed.current.has(goal.id))
     if (waiting.length === 0) return
     for (const goal of waiting) claimed.current.add(goal.id)
     void (async () => {
@@ -54,7 +74,7 @@ export function GoalsSection() {
         try {
           const response = await fetch(`/api/goals/${goal.id}/celebrate`, { method: 'POST' })
           const data = response.ok ? await response.json() as { celebrate?: boolean } : null
-          if (data?.celebrate && !played) { played = true; fireConfetti(rows.current.get(goal.id)) }
+          if (data?.celebrate && !played) { played = true; fireConfetti(cards.current.get(goal.id)) }
         } catch { claimed.current.delete(goal.id) /* the next visit asks again */ }
       }
     })()
@@ -72,59 +92,130 @@ export function GoalsSection() {
     setRemoveBusy(false)
   }
 
-  const goals = state.phase === 'ready' ? state.goals : []
-  const order = (goal: GoalView) => (goal.state === 'ended' && !goal.reached ? 2 : goal.reached ? 1 : 0)
-  const sorted = [...goals].sort((a, b) => order(a) - order(b))
-  const full = state.phase === 'ready' && goals.length >= state.max
+  if (state.phase === 'loading') return <section className="goals" aria-label="Your goals"><Skeleton className="h-11 w-full" /><Skeleton className="h-40 w-full" /><Skeleton className="h-40 w-full" /></section>
+  if (state.phase === 'error') return <section className="goals" aria-label="Your goals"><ErrorState title="Could not load your goals" description="Check your connection and try again." onRetry={() => { setState({ phase: 'loading' }); void load() }} /></section>
+
+  const { page: { goals, starts, shows, artists }, max, now } = state
+  const pictures: GoalPictures = { shows, artists, now }
+  const year = showYear(now)
+  const full = goals.length >= max
+  const just = goals.filter((goal) => goal.reached && won.has(goal.id))
+  const running = goals.filter((goal) => !goal.reached && goal.state === 'active').sort(nearest)
+  const later = goals.filter((goal) => !goal.reached && goal.state === 'upcoming').sort((a, b) => (a.period_start ?? '').localeCompare(b.period_start ?? ''))
+  const reached = goals.filter((goal) => goal.reached && !won.has(goal.id)).sort((a, b) => shows[b.finish!.show].date_time.localeCompare(shows[a.finish!.show].date_time))
+  const ended = goals.filter((goal) => !goal.reached && goal.state === 'ended').sort((a, b) => (b.period_end ?? '').localeCompare(a.period_end ?? ''))
+  const next = againYear(now)
+  const title = (goal: GoalPageGoal) => goalTitle(goal, goal.artist_name)
+  const askRemove = (goal: GoalPageGoal) => { setRemoveError(''); setRemoving(goal) }
+
+  const menu = (goal: GoalPageGoal) => (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild><IconButton label={`More options for ${title(goal)}`} size="icon" variant="ghost" className="goal-menu"><MoreHorizontal aria-hidden="true" /></IconButton></DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuItem onSelect={() => setOpened(goal.id)}><Images />See what counted</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => setEditing(goal)}><Pencil />Edit goal</DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem variant="destructive" onSelect={() => askRemove(goal)}><Trash2 />Remove goal</DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+  /** An artist goal shows the artist, any other the poster of the night that reached it. */
+  const winner = (goal: GoalPageGoal, sizes: string) => (goal.kind === 'artist'
+    ? <ArtistPicture id={goal.artist_id} name={goal.artist_name ?? 'Artist'} src={goal.artist_image} className="goal-winner" />
+    : <ProfilePoster show={shows[goal.finish!.show]} sizes={sizes} />)
+
+  const item = (goal: GoalPageGoal) => {
+    const ahead = aheadSentence(goal, shows, now)
+    return (
+      <li key={goal.id} className="goal-item">
+        <div className="goal-item-head">
+          <h3>{title(goal)}</h3>
+          <p className="goal-note">{periodNote(goal, now)}</p>
+        </div>
+        <p className="goal-count"><b>{goal.current.toLocaleString('en-US')}</b> of {goal.target.toLocaleString('en-US')}</p>
+        {menu(goal)}
+        <div className="goal-item-proof"><GoalProof goal={goal} pictures={pictures} onOpen={() => setOpened(goal.id)} /></div>
+        <p className="goal-ahead">
+          {ahead.before}{ahead.show && <Link href={showPath(ahead.show)}>{ahead.show.name}</Link>}{ahead.after}
+          {goal.kind === 'bucket_list' && <> <Link href={BUCKET_LIST}>Open bucket list</Link></>}
+          {goal.listed && <> They’re on your <Link href={BUCKET_LIST}>bucket list</Link>.</>}
+        </p>
+      </li>
+    )
+  }
 
   return (
-    <section className="goals" aria-labelledby="goals-heading">
-      <div className="goals-head">
-        <h2 id="goals-heading">Goals</h2>
-        {state.phase === 'ready' && goals.length > 0 && (
-          <Button type="button" variant="outline" size="sm" disabled={full} onClick={() => setAdding(true)}><Plus aria-hidden="true" />Add goal</Button>
-        )}
-      </div>
-      {state.phase === 'loading' && <Skeleton className="h-24 w-full" />}
-      {state.phase === 'error' && <ErrorState title="Could not load your goals" description="Check your connection and try again." onRetry={() => { setState({ phase: 'loading' }); void load() }} />}
-      {state.phase === 'ready' && goals.length === 0 && (
-        <div className="goal-empty">
-          <p className="goal-note">No goals yet. Set a target for shows, artists, venues and more. Only you see your goals.</p>
-          <Button type="button" onClick={() => setAdding(true)}><Plus aria-hidden="true" />Add goal</Button>
+    <section ref={section} className="goals" aria-label="Your goals">
+      {goals.length === 0 && starts ? <GoalStarts starts={starts} pictures={pictures} onStart={(template) => setAdding({ template })} /> : (
+        <div className="goals-top">
+          <p className="goal-note">Only you see your goals.</p>
+          <Button type="button" variant="outline" disabled={full} data-goal-add="" onClick={() => setAdding({})}><Plus aria-hidden="true" />Add goal</Button>
         </div>
       )}
-      {sorted.length > 0 && (
-        <ul className="goal-list motion-arrive">
-          {sorted.map((goal) => (
-            <li key={goal.id} className="goal-row" data-reached={goal.reached ? '' : undefined} ref={(node) => { if (node) rows.current.set(goal.id, node); else rows.current.delete(goal.id) }}>
-              <div className="goal-main">
-                <p className="goal-title">{goalTitle(goal, goal.artist_name)}</p>
-                <p className="goal-period">{periodLabel(goal, year)}{goal.state === 'upcoming' ? ' · not started' : goal.state === 'ended' && !goal.reached ? ' · ended' : ''}</p>
-              </div>
-              <p className="goal-figure">
-                {goal.reached && <Check aria-hidden="true" />}
-                <span>{Math.min(goal.current, goal.target)} of {goal.target}</span>
-                {goal.reached && <span className="sr-only"> reached</span>}
-              </p>
-              <ProgressBar className="goal-bar" value={Math.min(goal.current, goal.target)} max={goal.target} size="sm" tone={goal.reached ? 'success' : 'primary'} decorative />
-              <div className="goal-actions">
-                <IconButton label={`Edit goal: ${goalTitle(goal, goal.artist_name)}`} size="icon" variant="ghost" onClick={() => setEditing(goal)}>
-                  <Pencil aria-hidden="true" />
-                </IconButton>
-                <IconButton label={`Remove goal: ${goalTitle(goal, goal.artist_name)}`} size="icon" variant="ghost" onClick={() => { setRemoveError(''); setRemoving(goal) }}>
-                  <Trash2 aria-hidden="true" />
-                </IconButton>
-              </div>
-            </li>
-          ))}
+      {full && <p className="goal-note">You have {max} goals, the most you can keep. Remove one to add another.</p>}
+
+      {just.map((goal) => {
+        const show = shows[goal.finish!.show]
+        return (
+          <section key={goal.id} className="goal-won motion-arrive" aria-label="Goal reached" ref={(node) => { if (node) cards.current.set(goal.id, node); else cards.current.delete(goal.id) }}>
+            {winner(goal, '(min-width: 760px) 190px, 116px')}
+            <div>
+              <p className="goal-won-label">Goal reached</p>
+              <h2>{title(goal)}</h2>
+              <p><Link href={showPath(show)}>{shortTitle(show.title)}</Link>{show.venue && ` at ${show.venue}`} made it {goal.target.toLocaleString('en-US')} of {goal.target.toLocaleString('en-US')}.</p>
+            </div>
+            {menu(goal)}
+          </section>
+        )
+      })}
+
+      {running.length > 0 && <><h2 className="sr-only">Under way</h2><ul className="goal-items motion-arrive">{running.map(item)}</ul></>}
+      {later.length > 0 && <><h2 className="goals-heading">Starting later</h2><ul className="goal-items motion-arrive">{later.map(item)}</ul></>}
+
+      {reached.length > 0 && <>
+        <h2 className="goals-heading">Reached <span>{reached.length}</span></h2>
+        <ul className="goals-reached motion-arrive">
+          {reached.map((goal) => {
+            const show = shows[goal.finish!.show]
+            return (
+              <li key={goal.id}>
+                <button type="button" className="goal-proof" aria-label={`${title(goal)}: see what counted`} onClick={() => setOpened(goal.id)}>{winner(goal, '80px')}</button>
+                <div>
+                  <h3>{title(goal)}</h3>
+                  <p className="goal-note"><Check aria-hidden="true" />{periodLabel(goal, year)}, reached {nearDay(show, now)}</p>
+                  <p className="goal-note"><Link href={showPath(show)}>{nightLine(show)}</Link></p>
+                </div>
+                {menu(goal)}
+              </li>
+            )
+          })}
         </ul>
-      )}
-      {full && <p className="goal-note">You have {state.phase === 'ready' ? state.max : 12} goals, the most you can keep. Remove one to add another.</p>}
-      <GoalDialog open={adding} onOpenChange={setAdding} year={year} onCreated={() => void load()} />
+      </>}
+
+      {ended.length > 0 && <>
+        <h2 className="goals-heading">Ended</h2>
+        <ul className="goals-ended motion-arrive">
+          {ended.map((goal) => {
+            const taken = goals.some((other) => other.kind === goal.kind && other.artist_id === goal.artist_id && other.period_kind === 'year' && other.period_start === yearPeriod(next).period_start)
+            return (
+              <li key={goal.id}>
+                <div><h3>{title(goal)}</h3><p className="goal-note">{periodLabel(goal, year)}, {goal.current.toLocaleString('en-US')} of {goal.target.toLocaleString('en-US')}</p></div>
+                {!taken && !full && <Button type="button" variant="outline" onClick={() => setAdding({ again: goal, year: next })}>Set it for {next}<span className="sr-only">: {title(goal)}</span></Button>}
+                {menu(goal)}
+              </li>
+            )
+          })}
+        </ul>
+      </>}
+
+      <GoalSheet goal={goals.find((goal) => goal.id === opened) ?? null} pictures={pictures} onClose={() => setOpened(null)}
+        onEdit={(goal) => { setOpened(null); setEditing(goal) }} onRemove={(goal) => { setOpened(null); askRemove(goal) }} />
+      <GoalDialog open={adding !== null} onOpenChange={(open) => { if (!open) setAdding(null) }} year={year} seed={adding} onCreated={() => void load()} />
       <GoalDialog open={editing !== null} onOpenChange={(open) => { if (!open) setEditing(null) }} year={year} goal={editing} onCreated={() => void load()} />
       <ConfirmDialog open={removing !== null} onOpenChange={(open) => { if (!open) setRemoving(null) }} title="Remove this goal?"
-        description={removing ? <><strong>{goalTitle(removing, removing.artist_name)}</strong> ({periodLabel(removing, year)}) will be removed. Your shows and history are not affected.</> : ''}
-        confirmLabel="Remove goal" loadingLabel="Removing…" loading={removeBusy} error={removeError} onConfirm={() => void remove()} />
+        description={removing ? <><strong>{title(removing)}</strong> ({periodLabel(removing, year)}) will be removed. Your shows and history are not affected.</> : ''}
+        confirmLabel="Remove goal" loadingLabel="Removing…" loading={removeBusy} error={removeError} onConfirm={() => void remove()}
+        onCloseAutoFocus={(event) => { event.preventDefault(); section.current?.querySelector<HTMLElement>('[data-goal-add]:not(:disabled), .goal-first button')?.focus({ preventScroll: true }) }} />
     </section>
   )
 }

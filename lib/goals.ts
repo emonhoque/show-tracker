@@ -141,6 +141,8 @@ export const goalCount = (goal: Pick<GoalRow, 'kind' | 'artist_id'> & GoalPeriod
 /** A goal as the API returns it: the row, the artist's name, its progress and where its period stands. */
 export interface GoalView extends GoalRow {
   artist_name: string | null
+  /** Only where the page draws the artist. */
+  artist_image?: string | null
   current: number
   reached: boolean
   state: 'upcoming' | 'active' | 'ended'

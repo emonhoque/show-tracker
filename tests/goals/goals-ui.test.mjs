@@ -34,9 +34,13 @@ test('Goals and the bucket list are two Profile sections with their own pages, a
   assert.match(read('app/profile/goals/bucket-list/page.tsx'), /<ProfileShell title="Bucket list">\s*<BucketList \/>\s*<\/ProfileShell>/)
 })
 
-test('templates live only inside the Create goal flow, pre-fill and assign nothing; the artist uses the existing search', () => {
+test('templates are the Create goal flow and the first page of a member without goals; they pre-fill and assign nothing; the artist uses the existing search', () => {
   const section = read('components/goals/GoalsSection.tsx')
   assert.doesNotMatch(section, /GOAL_TEMPLATES|draftFromTemplate/, 'the Goals list never shows templates')
+  assert.match(section, /goals\.length === 0 && starts \? <GoalStarts/)
+  const starts = read('components/goals/GoalStarts.tsx')
+  assert.match(starts, /onStart\(template\.label\)/, 'choosing one opens the form')
+  assert.doesNotMatch(starts, /fetch\(/, 'and saves nothing')
   const dialog = read('components/goals/GoalDialog.tsx')
   assert.match(dialog, /GOAL_TEMPLATES/)
   assert.match(dialog, /draftFromTemplate\(GOAL_TEMPLATES\.find/)

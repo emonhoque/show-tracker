@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from 'react'
 import { ExternalLink, Pencil, Plus, Trash2 } from 'lucide-react'
 import { ArtistsSeen, type AttendanceRequest } from '@/components/ArtistsSeen'
+import { ArtistPicture } from '@/components/artists/ArtistPicture'
 import { MemberIdentity } from '@/components/MemberIdentity'
 import { PossibleExistingNote } from '@/components/PossibleExistingNote'
 import { AppleCandidateList } from '@/components/AppleMusicArtistPicker'
@@ -215,6 +216,10 @@ export function IdentitySpecimens() {
         <MemberIdentity member={{ userId: null, displayName: 'Unclaimed Name', avatarUrl: null }} link />
       </Specimen>
 
+      <Specimen label="Artist picture (Goals, Bucket list: fills its box; without a picture the name is the picture, or the initials when small)" className="flex flex-wrap items-end gap-4 [&>span]:w-28 [&>[data-small]]:w-12">
+        {['Night Example', 'The Local Fixture', 'Sample Orchestra of the Northern Harbor', 'Mock'].map((name) => <ArtistPicture key={name} name={name} />)}
+        {['Night Example', 'The Local Fixture'].map((name) => <ArtistPicture key={name} name={name} small />)}
+      </Specimen>
       <Specimen label="Identity rows and selected identity (artist, venue, show, group, release)" className="grid max-w-md gap-4">
         <Card>
           <CardContent className="py-2">
