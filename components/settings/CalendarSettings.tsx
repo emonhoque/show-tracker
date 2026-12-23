@@ -24,9 +24,22 @@ export function CalendarSettings() {
   const { state, busy, error, run: runRequest } = useCalendarSubscription()
   const [confirm, setConfirm] = useState<'replace' | 'turn-off' | null>(null)
   const linkField = useRef<HTMLInputElement>(null)
+  const turnOn = useRef<HTMLButtonElement>(null)
+  const changed = useRef(false)
 
   const run = async (method: 'POST' | 'DELETE') => {
-    if (await runRequest(method)) setConfirm(null)
+    if (!await runRequest(method)) return
+    changed.current = confirm !== null
+    setConfirm(null)
+  }
+
+  /** After a change the button that asked may be gone: the keyboard goes to the new link, or to the button that turns it on again. */
+  const focusAfterChange = (event: Event) => {
+    const target = changed.current ? linkField.current ?? turnOn.current : null
+    changed.current = false
+    if (!target) return
+    event.preventDefault()
+    target.focus()
   }
 
   const copy = async (url: string) => {
@@ -119,7 +132,7 @@ export function CalendarSettings() {
 
         <div className="calendar-actions settings-block">
           {!status.active
-            ? <Button type="button" disabled={busy} onClick={() => void run('POST')}><CalendarCheck aria-hidden="true" />Turn on calendar subscription</Button>
+            ? <Button ref={turnOn} type="button" loading={busy} onClick={() => void run('POST')}>{!busy && <CalendarCheck aria-hidden="true" />}Turn on calendar subscription</Button>
             : (
               <>
                 <Button type="button" variant="outline" disabled={busy} onClick={() => setConfirm('replace')}><RefreshCw aria-hidden="true" />Replace link</Button>
@@ -162,6 +175,7 @@ export function CalendarSettings() {
         loading={busy}
         error={error || undefined}
         onConfirm={() => void run(confirm === 'replace' ? 'POST' : 'DELETE')}
+        onCloseAutoFocus={focusAfterChange}
       />
     </div>
   )

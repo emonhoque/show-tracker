@@ -192,7 +192,7 @@ export function NotificationSettings() {
               {state.state === 'ready' && <Button onClick={turnOn} disabled={busy}>Turn on for this device</Button>}
               {state.state === 'enabled' && (
                 <>
-                  <Button variant="outline" onClick={sendTest} disabled={busy}>Send a test</Button>
+                  <Button variant="outline" aria-disabled={busy || undefined} onClick={() => { if (!busy) void sendTest() }}>Send a test</Button>
                   <Button variant="ghost" onClick={turnOff} disabled={busy}>Turn off for this device</Button>
                 </>
               )}

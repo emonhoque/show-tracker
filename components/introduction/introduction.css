@@ -193,6 +193,15 @@
 /* Privacy step: the same label, supporting text and segmented-control type as Settings (a 14 px medium label, 13 px muted lead, 12 px
    reassurance), not the page-title scale the Settings legend uses elsewhere. Behaviour and wording are unchanged. */
 .intro-privacy .privacy-group { gap: 0.5rem; }
+/* The two choices are the ones of Settings, and its sheet is not loaded on the page the tour opens over: what they need from it. */
+.intro-privacy .privacy-group { display: grid; min-width: 0; }
+.intro-privacy :is(.privacy-group-lead, .settings-note, .settings-more, .privacy-group-notes) { max-width: 60ch; color: var(--muted-foreground); }
+.intro-privacy .settings-more { font-size: 0.875rem; }
+.intro-privacy .settings-more > summary { display: flex; align-items: center; min-height: 36px; width: fit-content; cursor: pointer; list-style: none; color: var(--primary); font-weight: 600; }
+.intro-privacy .settings-more > summary::-webkit-details-marker { display: none; }
+.intro-privacy .settings-more > summary::after { content: ''; width: 6px; height: 6px; margin: -3px 0 0 8px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); }
+.intro-privacy .settings-more[open] > summary::after { margin-top: 3px; transform: rotate(-135deg); }
+.intro-privacy .privacy-group-notes { display: grid; gap: 6px; margin: 6px 0 0; padding: 12px 0 0 1.1rem; border-top: 1px solid var(--border); list-style: disc; }
 .intro-privacy .privacy-group-title { padding: 0; font-size: 0.875rem; font-weight: 500; line-height: 1.35; letter-spacing: normal; }
 .intro-privacy .privacy-group-lead { font-size: 0.8125rem; line-height: 1.4; }
 .intro-privacy [data-slot="segmented-control"] > label { font-size: 0.875rem; font-weight: 500; }

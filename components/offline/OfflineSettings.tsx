@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { CloudOff, CloudDownload, RefreshCw, Trash2 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -67,6 +67,7 @@ export function OfflineSettings() {
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   const [confirm, setConfirm] = useState(false)
+  const removed = useRef(false)
 
   const load = useCallback(() => { void readStatus().then(setStatus) }, [])
 
@@ -94,6 +95,7 @@ export function OfflineSettings() {
   const remove = async () => {
     setBusy(true)
     await setOfflinePaused(true)
+    removed.current = true
     setBusy(false)
     setConfirm(false)
     setMessage('Removed from this device. Saving is off until you turn it on again.')
@@ -158,7 +160,7 @@ export function OfflineSettings() {
                 {on && !saved && (status.syncedAt ? `Nothing coming up to save. ${lastUpdated}.` : 'Nothing saved yet. It’s saved the next time Show Tracker updates while you’re online.')}
               </p>
             </div>
-            <Switch checked={on} disabled={busy} onCheckedChange={(value) => void resume(value)} aria-labelledby="offline-saving-label" />
+            <Switch id="offline-saving" checked={on} aria-disabled={busy || undefined} onCheckedChange={(value) => { if (!busy) void resume(value) }} aria-labelledby="offline-saving-label" />
           </div>
 
           {on && status.incomplete > 0 && (
@@ -167,8 +169,8 @@ export function OfflineSettings() {
 
           {on && (
             <div className="calendar-actions settings-block">
-              <Button type="button" variant="outline" disabled={busy || !online} onClick={() => void update()}>
-                <RefreshCw aria-hidden="true" />{busy ? 'Updating…' : 'Update now'}
+              <Button type="button" variant="outline" loading={busy} disabled={!online} onClick={() => void update()}>
+                {!busy && <RefreshCw aria-hidden="true" />}{busy ? 'Updating…' : 'Update now'}
               </Button>
               {saved && (
                 <Button type="button" variant="outline" disabled={busy} onClick={() => setConfirm(true)}>
@@ -206,7 +208,14 @@ export function OfflineSettings() {
       <ConfirmDialog open={confirm} onOpenChange={(open) => { if (!open) setConfirm(false) }}
         title="Remove saved shows from this device?"
         description="Your shows stay in your account. This device stops saving them for offline use until you turn saving on again."
-        confirmLabel="Remove" loadingLabel="Removing…" tone="default" loading={busy} onConfirm={() => void remove()} />
+        confirmLabel="Remove" loadingLabel="Removing…" tone="default" loading={busy} onConfirm={() => void remove()}
+        onCloseAutoFocus={(event) => {
+          // Removed: the button that asked is gone, so the keyboard goes to the switch that turns saving on again.
+          if (!removed.current) return
+          removed.current = false
+          event.preventDefault()
+          document.getElementById('offline-saving')?.focus()
+        }} />
     </div>
   )
 }
