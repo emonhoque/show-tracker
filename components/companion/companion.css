@@ -272,8 +272,10 @@
 /* On the festival's color: the time at full strength, and the Now and Next tags on a chip of their own. */
 .companion-tile:is([aria-pressed="true"], [data-planned]) .companion-tile-time { opacity: 1; }
 .companion-tile:is([aria-pressed="true"], [data-planned]) [data-slot="badge"] { background: var(--card); }
+.companion-tile-stage { min-width: 0; overflow: hidden; font-size: 0.75rem; text-overflow: ellipsis; white-space: nowrap; }
 .companion-tile-foot { display: flex; align-items: center; gap: 6px; margin-top: auto; padding-right: 22px; }
 .companion-tile-people { display: inline-flex; align-items: center; }
+.companion-tile-people:empty { display: none; }
 .companion-tile-people > * + * { margin-left: -6px; }
 .companion-tile-people [data-slot="avatar"] { outline: 2px solid var(--card); font-size: 0.5625rem; }
 .companion-tile[aria-pressed="true"] .companion-tile-people [data-slot="avatar"] { outline-color: var(--show-fill); }

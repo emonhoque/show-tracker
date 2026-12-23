@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button'
 import { ChipGroup, FilterChip } from '@/components/ui/chip'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { ArtistArt } from '@/components/companion/ArtistArt'
-import { layoutGrid, layoutTallGrid, PX_PER_MINUTE, TALL_PX_PER_MINUTE } from '@/lib/companion/grid'
+import { layoutGrid, layoutTallGrid, PX_PER_MINUTE, TALL_PX_PER_MINUTE, stageFits } from '@/lib/companion/grid'
 import { useMediaQuery } from '@/lib/hooks/browser-state'
 import { artworkOf, showsTimelineNow } from '@/lib/companion/live'
 import { plannerText, type SchedulePlanning } from '@/lib/companion/planning'
@@ -43,6 +43,8 @@ function tileNeed(label: string): number {
   const text = Math.max(word * NAME_CHAR + 28, Math.ceil(Math.max(6, label.length) / 2) * NAME_CHAR * 1.45 + 28, TIME_CHARS * 6.6)
   return Math.min(260, Math.ceil(text + 24))
 }
+/** How many lines the name takes in a tile of that width. A tile is often wider than that, never narrower. */
+const nameLines = (label: string, width: number) => Math.ceil((label.length * NAME_CHAR) / Math.max(1, width - 24 - 28))
 function columnMinWidth(labels: readonly string[], columns: number): number {
   return Math.max(...labels.map(tileNeed), tileNeed('')) * columns
 }
@@ -175,16 +177,17 @@ export function FestivalSchedule({ items, now, live, showStart, lineup, planning
                   ))}
                   {nowY !== null && <span className="companion-tall-grid-now-tag" style={{ top: nowY }}>{clockOf(now.toISOString()).replace(/ [AP]M$/, '')}</span>}
                 </div>
-                {tall.lanes.map((lane) => (
+                {tall.lanes.map((lane) => { const tileWidth = columnMinWidth(lane.cells.map((cell) => cell.item.label), 1); return (
                   <ol key={lane.stage ?? NO_STAGE} className="companion-tall-lane-track" aria-label={lane.stage ?? NO_STAGE} style={{ height: tall.height }}>
                     {lane.cells.map((cell) => (
                       <li key={cell.item.id} style={{ top: cell.top, height: cell.height, left: `${(cell.column / lane.columns) * 100}%`, width: `${100 / lane.columns}%` }} className="companion-tall-cell" data-short={cell.short ? '' : undefined}>
                         <Tile cell={cell} lineup={lineup} isNow={currentIds.has(cell.item.id)} isNext={nextIds.has(cell.item.id)} planning={planning}
+                          stage={tall.lanes.length < 2 ? undefined : stageFits(cell.height, nameLines(cell.item.label, tileWidth), !cell.short) ? 'shown' : 'spoken'}
                           clash={overlaps.get(cell.item.id)?.map((id) => labelOf.get(id)).filter(Boolean).join(', ') ?? null} />
                       </li>
                     ))}
                   </ol>
-                ))}
+                ) })}
                 {nowY !== null && <div className="companion-tall-grid-now" style={{ top: nowY }} aria-hidden="true" />}
               </div>
             </div>
@@ -205,7 +208,16 @@ export function FestivalSchedule({ items, now, live, showStart, lineup, planning
   )
 }
 
-function Tile({ cell, lineup, isNow, isNext, planning, clash }: { cell: { item: ScheduleItem }; lineup?: readonly ShowArtist[]; isNow: boolean; isNext: boolean; planning: SchedulePlanning; clash: string | null }) {
+function Tile({ cell, lineup, isNow, isNext, planning, clash, stage }: {
+  cell: { item: ScheduleItem }
+  lineup?: readonly ShowArtist[]
+  isNow: boolean
+  isNext: boolean
+  planning: SchedulePlanning
+  clash: string | null
+  /** On a phone the stage names scroll away with the page, so with several stages each set names its own; one too short only says it. */
+  stage?: 'shown' | 'spoken'
+}) {
   const { item } = cell
   const from = clockOf(item.starts_at)
   const until = item.ends_at ? clockOf(item.ends_at) : null
@@ -221,6 +233,7 @@ function Tile({ cell, lineup, isNow, isNext, planning, clash }: { cell: { item: 
         <span className="companion-tile-name">{item.label}</span>
       </span>
       <span className="companion-tile-time">{range}</span>
+      {stage && item.stage && <span className={stage === 'shown' ? 'companion-tile-stage' : 'sr-only'}>{item.stage}</span>}
       <span className="companion-tile-foot">
         <span className="companion-tile-people" aria-hidden="true">
           {others.slice(0, 3).map((member) => <Avatar key={member.userId} name={member.displayName} url={member.avatarUrl} size={20} />)}
