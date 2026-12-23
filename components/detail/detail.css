@@ -166,16 +166,20 @@
   margin-top: 10px;
 }
 
-.detail-action-row {
+.detail-action-row,
+.detail-action-main {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
 }
+/* The More menu keeps its place at the end of the first row; only the actions beside it wrap (AV-15). */
+.detail-action-row:has(> .detail-action-main) { flex-wrap: nowrap; align-items: flex-start; }
+.detail-action-main { min-width: 0; }
 
 /* MAINT-20 acceptance correction: compact, subtly branded platform links (Spotify, Apple Music) on the artist page. The
    tint is the theme's own success (Spotify) or danger (Apple Music) text colour mixed into the surface, so the label keeps
-   its contrast in every theme; the overflow menu stays neutral. Below 360px the label hides and the icon alone remains (the
-   link keeps its full accessible name). */
+   its contrast in every theme; the overflow menu stays neutral. Where the labels do not fit on one row they all hide and the
+   icons remain (each link keeps its full accessible name and its title): see the end of the artist and venue header below. */
 .platform-action {
   --platform-tone: var(--foreground);
   gap: 6px;
@@ -193,10 +197,6 @@
 .platform-action[data-platform="spotify"] { --platform-tone: var(--palette-success); }
 .platform-action[data-platform="apple-music"] { --platform-tone: var(--palette-danger); }
 .platform-action[data-platform="soundcloud"] { --platform-tone: var(--palette-warning); }
-@media (max-width: 359.98px) {
-  .platform-action { width: var(--action-control-size); padding-inline: 0; }
-  .platform-action-label { display: none; }
-}
 
 .detail-figures {
   grid-area: figures;
@@ -462,6 +462,35 @@
     grid-template-areas: 'art identity aside' 'art about aside' 'art actions aside';
     grid-template-rows: auto auto 1fr;
   }
+}
+
+/* The actions fit the room they have, not the screen's: beside the picture and the community facts it is narrow on a wide screen too.
+   Each width is what that many labels, the bucket list button (the action after the platforms) and the menu need on one row, in rem so
+   that it grows with the text. Platform labels go together, never one by one; a venue's two buttons close up instead. */
+.detail-header:is([data-variant='artist'], [data-variant='venue']) .detail-actions:has(.detail-action-main) { container: actions / inline-size; }
+@container actions (width < 20.5rem) {
+  .platform-action { width: var(--action-control-size); padding-inline: 0; }
+  .platform-action-label { display: none; }
+  [data-variant='venue'] .detail-action-main > * { padding-inline: 8px; }
+  [data-variant='venue'] .detail-action-main > a > svg { display: none; }
+}
+@container actions (width < 21.5rem) {
+  .detail-action-main:has(> .platform-action + :not(.platform-action)) .platform-action { width: var(--action-control-size); padding-inline: 0; }
+  .detail-action-main:has(> .platform-action + :not(.platform-action)) .platform-action-label { display: none; }
+}
+@container actions (width < 25rem) {
+  .detail-action-main:has(> .platform-action ~ .platform-action ~ .platform-action) .platform-action { width: var(--action-control-size); padding-inline: 0; }
+  .detail-action-main:has(> .platform-action ~ .platform-action ~ .platform-action) .platform-action-label { display: none; }
+  /* Three icons, the bucket list button and the menu, on a 390px phone. */
+  .detail-action-main > .platform-action ~ .platform-action ~ .platform-action + :not(.platform-action) { padding-inline: 10px; }
+}
+@container actions (width < 30rem) {
+  .detail-action-main:has(> .platform-action ~ .platform-action + :not(.platform-action)) .platform-action { width: var(--action-control-size); padding-inline: 0; }
+  .detail-action-main:has(> .platform-action ~ .platform-action + :not(.platform-action)) .platform-action-label { display: none; }
+}
+@container actions (width < 36rem) {
+  .detail-action-main:has(> .platform-action ~ .platform-action ~ .platform-action + :not(.platform-action)) .platform-action { width: var(--action-control-size); padding-inline: 0; }
+  .detail-action-main:has(> .platform-action ~ .platform-action ~ .platform-action + :not(.platform-action)) .platform-action-label { display: none; }
 }
 
 /* ---- V2.1.6 consistency: figure titles are one neutral, legible colour on every header (not the page's accent) ---- */
