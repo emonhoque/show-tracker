@@ -4,6 +4,16 @@ All notable changes to Show Tracker will be documented in this file.
 
 ---
 
+## [2.1.8] - 2026-12-23
+
+A second fix for uploading photos from an iPhone. No migration.
+
+### Fixed
+- **Uploads from an iPhone** — Recent iOS versions could send an empty request instead of the chosen photo, whatever its size, when the app was installed. Posters, artwork and merchandise photos are now read by the page before they are sent, and the app's background worker no longer handles uploads.
+- **A misleading message** — An image that did not arrive was reported as too large. The message now says that it did not arrive.
+
+---
+
 ## [2.1.7] - 2026-12-22
 
 A fix for uploading photos from an iPhone. No migration.
