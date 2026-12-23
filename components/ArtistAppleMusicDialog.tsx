@@ -11,6 +11,7 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Field } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
+import { SegmentedControl } from '@/components/ui/segmented-control'
 import {
   appleFailureMessage, appleSearchClient, isAppleMusicArtistUrl, type AppleMusicCandidate, type AppleSearchFailure,
 } from '@/lib/apple-music'
@@ -187,10 +188,8 @@ function ArtistAppleMusicForm({ open, onOpenChange, artist, onDone }: Parameters
           )}
           {choosing && (
             <div className="apple-picker">
-              <div className="apple-actions" role="group" aria-label="How to choose the profile">
-                <Button type="button" variant="outline" aria-pressed={mode === 'search'} onClick={() => { setMode('search'); setError(''); setHolder(null) }}>Search Apple Music</Button>
-                <Button type="button" variant="outline" aria-pressed={mode === 'url'} onClick={() => { setMode('url'); setError(''); setHolder(null) }}>Paste a link or number</Button>
-              </div>
+              <SegmentedControl label="How to choose the profile" value={mode} onValueChange={(next) => { setMode(next); setError(''); setHolder(null) }}
+                options={[{ value: 'search', label: 'Search Apple Music' }, { value: 'url', label: 'Paste a link or number' }]} className="w-full" />
               {mode === 'search' ? (
                 <>
                   <div className="apple-picker-form">

@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { CheckboxField, Field } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
+import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { SpotifyArtistPicker, SpotifyCandidateList, useSuggestionQueue } from '@/components/SpotifyArtistPicker'
 import { SpotifyIcon } from '@/components/SpotifyIcon'
@@ -179,10 +180,8 @@ function ArtistSpotifyForm({ open, onOpenChange, artist, onDone }: Parameters<ty
           )}
           {choosing && (
             <>
-              <div className="spotify-actions" role="group" aria-label="How to choose the profile">
-                <Button type="button" variant="outline" aria-pressed={mode === 'search'} onClick={() => { setMode('search'); setSelected(null); setError(''); setHolder(null) }}>Search Spotify</Button>
-                <Button type="button" variant="outline" aria-pressed={mode === 'paste'} onClick={() => { setMode('paste'); setSelected(null); setError(''); setHolder(null) }}>Paste a link or ID</Button>
-              </div>
+              <SegmentedControl label="How to choose the profile" value={mode} onValueChange={(next) => { setMode(next); setSelected(null); setError(''); setHolder(null) }}
+                options={[{ value: 'search', label: 'Search Spotify' }, { value: 'paste', label: 'Paste a link or ID' }]} className="w-full" />
               {mode === 'search' ? (
                 <SpotifyArtistPicker name={artist.artist_name} queue={queue} value={selected?.id ?? null} onChange={(candidate) => { setSelected(candidate); setError(''); setHolder(null) }} autoSearch />
               ) : (

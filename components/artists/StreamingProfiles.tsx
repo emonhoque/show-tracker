@@ -49,7 +49,7 @@ export function StreamingProfiles({ artist, isAdmin, disabled, spotifyName, titl
             <span className="streaming-profiles-status" data-linked={row.linked}>{row.status}</span>
             <span className="streaming-profiles-actions">
               {row.href && (
-                <a className="spotify-link" href={row.href} target="_blank" rel="noopener noreferrer">Open<span className="sr-only"> {row.label} (opens in a new tab)</span></a>
+                <Button asChild variant="ghost" size="sm"><a href={row.href} target="_blank" rel="noopener noreferrer">Open<span className="sr-only"> {row.label} (opens in a new tab)</span></a></Button>
               )}
               <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={() => setOpen(row.id)}>
                 {row.action}<span className="sr-only"> {row.label} profile</span>

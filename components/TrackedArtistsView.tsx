@@ -8,7 +8,7 @@ import { IconButton } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { IdentityRow, IdentityThumb } from '@/components/ui/identity-row'
-import { Spinner } from '@/components/ui/spinner'
+import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
 import { useToast } from '@/components/ui/toast'
 import { artistPath } from '@/lib/entities'
@@ -105,10 +105,16 @@ export function TrackedArtistsView({
   return (
     <>
       {loading ? (
-        <p role="status" className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
-          <Spinner />
-          Loading artists…
-        </p>
+        <div role="status" aria-label="Loading artists">
+          <ul className="music-artist-grid" aria-hidden="true">
+            {Array.from({ length: 8 }, (_, index) => (
+              <li key={index} className="identity-row">
+                <Skeleton className="size-[52px] shrink-0 rounded-full" />
+                <div className="identity-row-text grid gap-2"><Skeleton className="h-4 w-3/5 rounded-chip" /><Skeleton className="h-3.5 w-2/5 rounded-chip" /></div>
+              </li>
+            ))}
+          </ul>
+        </div>
       ) : error ? (
         <ErrorState title="Could not load artists" description={error} onRetry={onRetry} />
       ) : artists.length === 0 ? (

@@ -123,7 +123,7 @@ export async function DELETE(_request: NextRequest, { params }: { params: Promis
 
     const { data, error } = await supabase.from('venues').delete().eq('id', id).select('id')
     if (error) {
-      if (error.code === '23503') return NextResponse.json({ error: 'Shows use this venue, so it cannot be deleted.' }, { status: 409 })
+      if (error.code === '23503' || error.code === '23001') return NextResponse.json({ error: 'Shows use this venue, so it cannot be deleted.' }, { status: 409 })
       const mapped = entityWriteError(error)
       if (mapped.status === 500) console.error('Error deleting venue:', error)
       return NextResponse.json({ error: mapped.message }, { status: mapped.status })

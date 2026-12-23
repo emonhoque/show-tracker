@@ -174,6 +174,7 @@ export function entityWriteError(error: { code?: string; message?: string } | nu
     case '22023': return { status: 400, message: error.message ?? 'Invalid request.' }
     case '22P02': return { status: 400, message: 'Invalid identifier.' }
     case '23514': return { status: 400, message: 'One of the values is not allowed.' }
+    case '23001': // PostgreSQL 18 and later name a refused delete this way.
     case '23503': return { status: 409, message: error.message?.startsWith('update or delete') ? 'This is still used by a show.' : error.message ?? 'This is still in use.' }
     case '23505': return { status: 409, message: 'That already exists.' }
     case 'PT409': return { status: 409, message: error.message ?? 'This changed since you opened it. Reload and try again.' }

@@ -195,9 +195,9 @@ export function MemberHistoryDialog({ target, onClose }: { target: HistoryTarget
                 {selected.length > 0 && (
                   <ul aria-label="Chosen names" className="flex flex-wrap gap-2">
                     {selected.map((chosen) => (
-                      <li key={chosen.id}>
-                        <Button type="button" variant="outline" size="sm" aria-label={'Remove ' + chosen.legacy_name + ' from the choice'}
-                          onClick={() => setSelected((current) => current.filter((other) => other.id !== chosen.id))}>{chosen.legacy_name} <X aria-hidden="true" /></Button>
+                      <li key={chosen.id} className="min-w-0 max-w-full">
+                        <Button type="button" variant="outline" size="sm" className="h-auto min-h-9 max-w-full whitespace-normal py-1.5 text-start" aria-label={'Remove ' + chosen.legacy_name + ' from the choice'}
+                          onClick={() => setSelected((current) => current.filter((other) => other.id !== chosen.id))}><span className="min-w-0 [overflow-wrap:anywhere]">{chosen.legacy_name}</span> <X aria-hidden="true" /></Button>
                       </li>
                     ))}
                   </ul>
