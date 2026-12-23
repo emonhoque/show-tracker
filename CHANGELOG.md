@@ -59,6 +59,12 @@ A feature release. It adds seventeen database migrations (MIG-091 to MIG-107); n
 - **Past shows** — Marking shows no longer skips later pages, and more than 100 can be marked at once.
 - **Notification settings** — Two quick changes are both kept; the second used to put the first one back. Without a connection, the page says so and its buttons keep working.
 - **Signing out without a connection** — It says that it did not work and keeps your saved shows. The app used to be replaced by an error page.
+- **Shows** — Saving an edit, deleting a show or pulling to refresh keeps the list and your place in it, with every past show you had loaded. When more past shows cannot be loaded, the message stands beside the button. An empty list offers a way to clear the search and filters, and Edit opens at once.
+- **Mark attendance** — Marking says what was done, a failed one says so in the bar, a failed Load more keeps the list, and Undo puts the show back without moving you. A past show added here is found for you, ready to tick, and the arrow to the top no longer covers the button.
+- **Keyboard** — A button that is saving keeps the focus, as do your answer, guests, the lineup editor and a list you remove a show from. A dialog that starts with a choice opens on the chosen option.
+- **Unsaved text** — New show on a group page, a presale and your expenses ask before they drop what you typed.
+- **Edit show** — A show that starts at half past, or at any minute, shows its own time instead of an empty field, and long venue names wrap.
+- **Calendar** — The whole row opens its show, not only the title.
 - **Expenses on phones** — Remove can be pressed while amounts are hidden, and a typed amount can be read. The amount field used to lie over it.
 - **Offline on phones** — The "You're offline" notice stands above the bottom bar, not on it.
 - **Phones held sideways** — Pages keep clear of the notch, as the header and the bottom bar already did.
