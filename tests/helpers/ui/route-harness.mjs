@@ -70,7 +70,7 @@ const stubs = {
         return Loaded ? createElement(Loaded, props) : options.loading ? options.loading() : null
       }
     }`,
-  '@/components/ui/toast': 'export const useToast = () => ({ showToast(toast) { (globalThis.routeStatesToasts ??= []).push(toast) } })',
+  '@/components/ui/toast': 'const showToast = (toast) => { (globalThis.routeStatesToasts ??= []).push(toast) }; export const useToast = () => ({ showToast })',
   '@/components/PWAFeatures': 'export const PWAFeatures = () => null',
   '@/app/auth/actions': 'export const signOut = async () => globalThis.routeSignOut?.()',
   // Only the Registration Settings server-render test uses these.
