@@ -12,6 +12,7 @@ import { formatInTimeZone } from 'date-fns-tz'
 import { ShowFormFields, usePosterPicker, useShowFormRefs, type ShowFormValues, type ShowTextField } from '@/components/ShowFormFields'
 import { uploadImage } from '@/lib/image-upload-client'
 import { needsSameActAnswer } from '@/lib/entities'
+import { withoutSeconds } from '@/lib/show-start-times'
 import { emptyPresaleDraft, presaleDraftEntered, presaleDraftError, savePresaleDraft } from '@/components/PresaleFields'
 import { Spinner } from '@/components/ui/spinner'
 import { useToast } from '@/components/ui/toast'
@@ -75,7 +76,7 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
     const initial = {
       title: show.title,
       date_local: bostonDate,
-      time_local: show.time_local, // Use the stored time_local directly
+      time_local: withoutSeconds(show.time_local), // The stored clock itself, never rounded
       city: show.city,
       venue: show.venue,
       venue_id: show.venue_id ?? null,
