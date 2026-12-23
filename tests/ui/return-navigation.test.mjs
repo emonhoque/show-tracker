@@ -300,3 +300,21 @@ test('return navigation: the position saved on leaving is the member\'s own, not
   await act(() => reactRoot.render(createElement(Next)))
   assert.deepEqual(listState.take('list:fixture', true), { scrollY: 640 })
 })
+
+test('return navigation: every page that scrolls remembers its place', async () => {
+  const pages = {
+    'app/page.tsx > HomeDashboard': 'components/home/HomeDashboard.tsx', calendar: 'app/shows/page.tsx', 'my shows': 'app/profile/page.tsx',
+    badges: 'app/profile/badges/page.tsx', recap: 'app/profile/recap/page.tsx', merch: 'app/profile/merch/page.tsx', music: 'components/ReleasesFeed.tsx',
+    goals: 'components/goals/GoalsSection.tsx', bucket: 'components/bucket-list/BucketList.tsx', history: 'components/shows/HistoryBuilder.tsx',
+    notifications: 'components/notifications/NotificationCenter.tsx', settings: 'components/settings/SettingsWorkspace.tsx',
+    show: 'components/ShowDetail.tsx', 'artist and venue': 'components/EntityPage.tsx', series: 'components/SeriesDetail.tsx',
+    'concert day': 'components/companion/ConcertDay.tsx', 'festival mode': 'components/companion/FestivalMode.tsx',
+    integrations: 'components/admin/IntegrationsJobs.tsx', data: 'components/admin/DataManagement.tsx', 'admin shows': 'components/admin/ShowManagementDirectory.tsx',
+    'admin venues': 'components/admin/VenueManagement.tsx', 'admin artists': 'components/artists/ArtistManagement.tsx', 'admin groups': 'components/groups/GroupManagement.tsx',
+    releases: 'components/releases/ReleaseCatalogTab.tsx', 'audit log': 'components/audit/AuditLog.tsx',
+  }
+  const { readFile } = await import('node:fs/promises')
+  for (const [name, path] of Object.entries(pages)) {
+    assert.match(await readFile(new URL(path, root), 'utf8'), /useReturnMemory\(|<ReturnScroll /, `${name} (${path})`)
+  }
+})

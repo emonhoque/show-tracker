@@ -9,6 +9,7 @@ import { AppleMusicIcon } from '@/components/AppleMusicIcon'
 import { SpotifyIcon } from '@/components/SpotifyIcon'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import { ReturnScroll } from '@/components/ReturnScroll'
 import { ErrorState } from '@/components/ui/state-panel'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
@@ -35,6 +36,7 @@ type Load = { phase: 'loading' } | { phase: 'error' } | { phase: 'ready'; facts:
 export default function IntegrationsJobs() {
   return (
     <AdminWorkspaceLayout section="integrations" title="Integrations & Jobs" description="Spotify, Apple Music, Discord and the background jobs behind them. No secret is ever shown.">
+      <ReturnScroll pageKey="admin:integrations" />
       <Dashboard />
     </AdminWorkspaceLayout>
   )

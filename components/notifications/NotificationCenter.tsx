@@ -23,6 +23,8 @@ import type { FeedItem } from '@/lib/notifications/feed'
 import { groupByDay, timeOnRow } from '@/lib/notifications/groups'
 import { contextLine, messageLine } from '@/lib/notifications/row-text'
 import { useIsClient } from '@/lib/hooks/browser-state'
+import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
+import { useRememberedIn } from '@/lib/page-memory'
 
 /*
  * The Notification Center (FT-0227): everything the member was told, as a day-by-day timeline, newest first. Unread rows are
@@ -57,9 +59,14 @@ export function NotificationCenter() {
   // The page counts from its own responses (the account menu's count is kept in step), so it never depends on the shared poller being on.
   const [unread, setCount] = useState(0)
   const setUnread = useCallback((count: number) => { setCount(count); setSharedUnread(count) }, [setSharedUnread])
-  const [filter, setFilter] = useState<Filter>('all')
-  const [category, setCategory] = useState('')
+  // The view, how far it was read and the place on the page come back with Back.
+  const memory = useReturnMemory('notifications')
+  const [filter, setFilter] = useRememberedIn<Filter>(memory, 'filter', 'all')
+  const [category, setCategory] = useRememberedIn(memory, 'category', '')
   const [items, setItems] = useState<FeedItem[] | null>(null)
+  useReturnedScroll(memory, items !== null)
+  const [firstPage] = useState(() => Math.min(50, Math.max(25, Number(memory.get('rows')) || 25)))
+  useEffect(() => { if (items) memory.set('rows', items.length) }, [memory, items])
   const [nextBefore, setNextBefore] = useState<string | null>(null)
   const [failed, setFailed] = useState(false)
   const [loadingMore, setLoadingMore] = useState(false)
@@ -107,11 +114,12 @@ export function NotificationCenter() {
   const request = useRef<AbortController | null>(null)
 
   const query = useCallback((before?: string) => {
-    const params = new URLSearchParams({ filter, limit: '25' })
+    // The server gives at most 50 at a time.
+    const params = new URLSearchParams({ filter, limit: String(before ? 25 : firstPage) })
     if (category) params.set('category', category)
     if (before) params.set('before', before)
     return `/api/notifications?${params}`
-  }, [filter, category])
+  }, [filter, category, firstPage])
 
   useEffect(() => {
     request.current?.abort()

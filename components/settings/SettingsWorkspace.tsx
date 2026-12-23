@@ -8,6 +8,7 @@ import { CommunityProfileSettings } from '@/components/CommunityProfileSettings'
 import type { EditableProfile } from '@/components/EditProfileDialog'
 import { ExpenseVisibilitySettings } from '@/components/ExpenseVisibilitySettings'
 import { ProfileShell } from '@/components/ProfileShell'
+import { ReturnScroll } from '@/components/ReturnScroll'
 import { AccountSettings } from '@/components/settings/AccountSettings'
 import { AdminLinks } from '@/components/settings/AdminLinks'
 import { CalendarSettings } from '@/components/settings/CalendarSettings'
@@ -137,6 +138,8 @@ export default function SettingsWorkspace({ children }: { children?: ReactNode }
   return (
     <ProfileShell {...settingsTitleBar(section)} wideTitle="Settings" titleId={settingsTitleId} kind="settings"
       actions={administration && <div ref={setTitleActions} />} mainClassName="settings-main">
+      {/* The administration pages remember their own place, with their search and filters. */}
+      {!administration && <ReturnScroll key={section ?? 'menu'} pageKey={`settings:${section ?? 'menu'}`} />}
       <SettingsLayout section={section} showAdministration={ready?.is_admin === true}
         unsaved={communityUnsaved ? ['account'] : []} summaries={summaries} onNavigate={navigate}>
         {opened.map((id) => <div key={id} hidden={id !== shown}>{panel(id)}</div>)}

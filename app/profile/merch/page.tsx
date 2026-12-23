@@ -4,6 +4,8 @@ import { MerchLoading } from '@/components/PageLoading'
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { failureText } from '@/lib/failure-text'
 import { useOwnProfile } from '@/lib/hooks/use-own-profile'
+import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
+import { useRememberedIn } from '@/lib/page-memory'
 import { ProfileLoadError } from '@/components/ProfileLoadError'
 import { ProfileShell } from '@/components/ProfileShell'
 import { MerchCard } from '@/components/MerchCard'
@@ -50,13 +52,15 @@ function MerchContent() {
   // Starts loading so the first paint holds the statistics row's place (an empty first paint, then the row, shifted the page).
   const [statsLoading, setStatsLoading] = useState(true)
 
-  // Filters
-  const [search, setSearch] = useState('')
-  const [selectedCategory, setSelectedCategory] = useState('')
-  const [selectedArtist, setSelectedArtist] = useState('')
-  const [signedOnly, setSignedOnly] = useState(false)
-  const [customOnly, setCustomOnly] = useState(false)
-  const [showLinkedOnly, setShowLinkedOnly] = useState(false)
+  // Filters, kept with the place on the page for a return with Back.
+  const memory = useReturnMemory('merch')
+  useReturnedScroll(memory, !loading && Boolean(profile))
+  const [search, setSearch] = useRememberedIn(memory, 'search', '')
+  const [selectedCategory, setSelectedCategory] = useRememberedIn(memory, 'category', '')
+  const [selectedArtist, setSelectedArtist] = useRememberedIn(memory, 'artist', '')
+  const [signedOnly, setSignedOnly] = useRememberedIn(memory, 'signed', false)
+  const [customOnly, setCustomOnly] = useRememberedIn(memory, 'custom', false)
+  const [showLinkedOnly, setShowLinkedOnly] = useRememberedIn(memory, 'linked', false)
 
   // Sort (FT-0114): a device-local choice, restored on the next visit. A price order is applied only while prices are
   // revealed (DEC-012), and they are concealed on every visit, so a saved price order shows newest added until Reveal.
