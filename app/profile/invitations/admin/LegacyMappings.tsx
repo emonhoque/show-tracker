@@ -89,7 +89,7 @@ export function LegacyMappings({ id }: { id: string }) {
       const { applied } = await response.json().catch(() => ({}))
       setResults((current) => current?.filter((result) => result.id !== identity.id) ?? null)
       searchInput.current?.focus()
-      showToast({ title: 'Legacy identity approved', description: applied ? 'Their historical records were added to their account.' : undefined, type: 'success' })
+      showToast({ title: 'Name approved', description: applied ? 'Their historical records were added to their account.' : undefined, type: 'success' })
       await loadMappings()
     } catch {
       showToast({ title: 'Could not approve identity', description: 'Check your connection and try again.', type: 'error' })
@@ -112,7 +112,7 @@ export function LegacyMappings({ id }: { id: string }) {
       setMapped((current) => current.filter((identity) => identity.id !== removeTarget.id))
       removeTrigger.current = null
       setRemoveTarget(null)
-      showToast({ title: 'Legacy identity removed', type: 'success' })
+      showToast({ title: 'Approval removed', type: 'success' })
     } catch {
       setRemoveError('Could not remove identity. Check your connection and try again.')
     } finally {
@@ -125,8 +125,8 @@ export function LegacyMappings({ id }: { id: string }) {
   return (
     <section id={'legacy-' + id} aria-labelledby={'legacy-title-' + id} className="mt-3 grid gap-4 rounded-card border border-border bg-muted/40 p-3">
       <div>
-        <h3 id={'legacy-title-' + id} className="text-sm font-bold">Legacy identities</h3>
-        <p className="mt-0.5 text-sm text-muted-foreground">Approve unclaimed names to add their historical records to the account created with this invitation link, or one that signs in only with Google or Discord at this email address. For any other account, use Historical records under Registration &amp; Members.</p>
+        <h3 id={'legacy-title-' + id} className="text-sm font-bold">Historical records</h3>
+        <p className="mt-0.5 text-sm text-muted-foreground">Approve unclaimed names to add their historical records to the account created with this invitation link, or one that signs in only with Google or Discord at this email address. For any other account, use Historical records in its menu on the Members tab.</p>
       </div>
       <div className="grid gap-2">
         <h4 className="text-sm font-bold">Approved names</h4>
@@ -155,7 +155,7 @@ export function LegacyMappings({ id }: { id: string }) {
       <div className="grid gap-2">
         <h4 className="text-sm font-bold">Find unclaimed names</h4>
         <form className="flex gap-2" onSubmit={(event) => { event.preventDefault(); void searchIdentities() }}>
-          <SearchField ref={searchInput} label="Search legacy display names" placeholder="Display name" wrapperClassName="flex-1"
+          <SearchField ref={searchInput} label="Search historical names" placeholder="Display name" wrapperClassName="flex-1"
             value={query} onValueChange={(value) => {
               if (searching) return
               setQuery(value)
@@ -164,7 +164,7 @@ export function LegacyMappings({ id }: { id: string }) {
             }} readOnly={searching} />
           <Button type="submit" variant="outline" loading={searching}>Search</Button>
         </form>
-        {searchFailed && <Alert tone="danger">Could not search legacy names. Try searching again.</Alert>}
+        {searchFailed && <Alert tone="danger">Could not search historical names. Try searching again.</Alert>}
         {available?.length === 0 && <p role="status" className="text-sm text-muted-foreground">No available names match this search.</p>}
         {Boolean(available?.length) && (
           <ul className="divide-y divide-border border-y border-border">
@@ -182,7 +182,7 @@ export function LegacyMappings({ id }: { id: string }) {
         )}
       </div>
       <ConfirmDialog open={Boolean(removeTarget)} onOpenChange={(open) => { if (!open && !removing) setRemoveTarget(null) }}
-        title="Remove legacy identity?" description={<>Withdraw approval for future claims of <strong className="[overflow-wrap:anywhere]">{removeTarget?.legacy_name}</strong> through this invitation.</>}
+        title="Remove this approval?" description={<>Withdraw approval for future claims of <strong className="[overflow-wrap:anywhere]">{removeTarget?.legacy_name}</strong> through this invitation.</>}
         confirmLabel="Remove approval" loadingLabel="Removing…" loading={removing} error={removeError} onConfirm={removeMapping}
         onCloseAutoFocus={(event) => {
           event.preventDefault()

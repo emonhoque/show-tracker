@@ -89,7 +89,7 @@ function FestivalLineup({ shows }: { shows: LoadedShow[] }) {
     <section aria-labelledby="series-lineup" className="detail-section">
       <div className="detail-section-head">
         <h2 id="series-lineup">Festival lineup</h2>
-        <span className="detail-count">{plural(distinctArtistCount(entries), 'act')} across {plural(days, 'day')}</span>
+        <span className="detail-count">{plural(distinctArtistCount(entries), 'artist')} across {plural(days, 'day')}</span>
       </div>
       <ShowLineup artists={entries} note={note} />
     </section>

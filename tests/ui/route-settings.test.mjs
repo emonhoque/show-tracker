@@ -628,9 +628,15 @@ test('B-122: invitations are emailed by default, show their latest email and all
     assert.match(view.text(), /39 of 40 invitation emails left in the last 24 hours\./)
     assert.match(view.text(), /Email accepted for delivery/)
     assert.doesNotMatch(view.text(), /delivered/i)
-    // Pending and expired rows have the actions menu; a used row does not.
-    for (const id of [PENDING, EXPIRED]) assert.ok(doc.querySelector(`[data-invitation-actions="${id}"]`), id)
-    assert.equal(doc.querySelector(`[data-invitation-actions="${USED}"]`), null)
+    // Every row has the actions menu on a phone; a used row's menu only repeats the button beside it, so wider lists leave it out.
+    const actions = (id) => doc.querySelector(`[data-invitation-actions="${id}"]`)
+    for (const id of [PENDING, EXPIRED]) assert.equal(actions(id).classList.contains('admin-menu-only'), false, id)
+    assert.equal(actions(USED).classList.contains('admin-menu-only'), true)
+    actions(USED).focus()
+    await send(actions(USED), new view.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+    assert.deepEqual([...doc.querySelectorAll('[role="menuitem"]')].map((item) => item.textContent.trim()), ['Historical records'], 'a used invitation cannot be renewed or revoked')
+    await send(doc.querySelector('[role="menu"]'), new view.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+    assert.equal(doc.querySelectorAll('[role="menuitem"]').length, 0)
 
     await view.click('Invite member')
     assert.match(dialog().textContent, /Only administrators see this\. It is never included in the email\./)
@@ -651,8 +657,8 @@ test('B-122: invitations are emailed by default, show their latest email and all
     trigger.focus()
     await send(trigger, new view.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
     const items = [...doc.querySelectorAll('[role="menuitem"]')]
-    assert.deepEqual(items.map((item) => item.textContent.trim()), ['Email a new link…', 'Get a new link to copy…', 'Revoke invitation…'])
-    await press(items[1])
+    assert.deepEqual(items.map((item) => item.textContent.trim()), ['Historical records', 'Email a new link…', 'Get a new link to copy…', 'Revoke invitation…'])
+    await press(items[2])
     assert.match(dialog().textContent, /Get a new link\?/)
     assert.match(dialog().textContent, /The current link stops working right away/)
     await press(button('Create new link', dialog()))

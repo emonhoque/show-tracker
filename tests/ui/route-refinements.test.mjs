@@ -920,7 +920,7 @@ test('a festival page lists its whole lineup once above its days, with each act\
     const section = view.container.querySelector('section[aria-labelledby="series-lineup"]')
     assert.ok(section, 'a multi-day festival gets a lineup section')
     assert.ok(section.compareDocumentPosition(view.container.querySelector('section[aria-labelledby^="series-day-"]')) & 4, 'it sits above the days')
-    assert.match(section.textContent, /Festival lineup.*2 acts across 2 days/)
+    assert.match(section.textContent, /Festival lineup.*2 artists across 2 days/)
     const names = [...section.querySelectorAll('dd a, dd span.inline-flex')].map((el) => el.textContent)
     assert.equal(names.filter((text) => text.startsWith('Linked Act')).length, 1, 'a linked act appears once')
     assert.match(section.textContent, /Linked Act.*Fri 9, Sat 10/s)

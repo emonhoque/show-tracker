@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Ban, Check, ChevronDown, Copy, Link2, Mail, MoreHorizontal, Plus, Send, X } from 'lucide-react'
+import { Ban, Check, ChevronDown, Copy, History, Link2, Mail, MoreHorizontal, Plus, Send, X } from 'lucide-react'
 import { AdminRecordsLoading } from '@/components/AdminWorkspace'
 import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -244,22 +244,26 @@ export function InvitationWorkspace({ records, inviteRequest = 0 }: {
                     )}
                     actions={(
                       <>
-                        <Button type="button" variant="outline" aria-expanded={expanded}
-                          aria-controls={expanded ? 'legacy-' + invitation.id : undefined}
+                        <Button type="button" variant="outline" className="admin-quick" aria-expanded={expanded}
+                          aria-label={`Historical records for ${invitation.email}`} aria-controls={expanded ? 'legacy-' + invitation.id : undefined}
                           onClick={() => setExpandedId(expanded ? null : invitation.id)}>
-                          Legacy identities
+                          Historical records
                           <ChevronDown aria-hidden="true" className={expanded ? 'rotate-180' : undefined} />
                         </Button>
-                        {/* Rows without the menu keep its space so the Legacy identities buttons line up. */}
-                        {renewable(invitation.status) ? (
-                          <DropdownMenu>
+                        {/* On a phone the menu holds the button too. Beside it, a row with nothing else to offer keeps the menu's space. */}
+                        <DropdownMenu>
                             <DropdownMenuTrigger asChild>
-                              <IconButton type="button" variant="outline" label={`More actions for the invitation to ${invitation.email}`}
+                              <IconButton type="button" variant="outline" className={renewable(invitation.status) ? undefined : 'admin-menu-only'}
+                                label={`More actions for the invitation to ${invitation.email}`}
                                 data-invitation-actions={invitation.id}>
                                 <MoreHorizontal aria-hidden="true" />
                               </IconButton>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end">
+                              <DropdownMenuItem onSelect={() => setExpandedId(expanded ? null : invitation.id)}>
+                                <History aria-hidden="true" />{expanded ? 'Hide historical records' : 'Historical records'}
+                              </DropdownMenuItem>
+                              {renewable(invitation.status) && (<>
                               <DropdownMenuItem onSelect={() => {
                                 renewTrigger.current = document.querySelector<HTMLElement>(`[data-invitation-actions="${invitation.id}"]`)
                                 setRenewTarget({ invitation, email: true })
@@ -279,9 +283,10 @@ export function InvitationWorkspace({ records, inviteRequest = 0 }: {
                               }}>
                                 <Ban aria-hidden="true" />Revoke invitation…
                               </DropdownMenuItem>
+                              </>)}
                             </DropdownMenuContent>
-                          </DropdownMenu>
-                        ) : <span className="invitation-action-spacer" aria-hidden="true" />}
+                        </DropdownMenu>
+                        {!renewable(invitation.status) && <span className="invitation-action-spacer admin-quick" aria-hidden="true" />}
                       </>
                     )}
                   />
@@ -519,7 +524,7 @@ function NewLinkDialog({ target, onClose, onIssued, returnFocus }: {
           <DialogTitle>{issued ? 'New link ready' : emailIt ? 'Email a new link?' : 'Get a new link?'}</DialogTitle>
           <DialogDescription className="[overflow-wrap:anywhere]">
             {issued ? `The previous link for ${issued.email} no longer works.`
-              : `${emailIt ? `A new signup link will be emailed to ${invitation?.email}.` : `A new signup link for ${invitation?.email} will be shown here to copy. Nothing is emailed.`} The current link stops working right away. The note and legacy identities stay with the invitation.`}
+              : `${emailIt ? `A new signup link will be emailed to ${invitation?.email}.` : `A new signup link for ${invitation?.email} will be shown here to copy. Nothing is emailed.`} The current link stops working right away. The note and the approved names stay with the invitation.`}
           </DialogDescription>
         </DialogHeader>
         {issued ? (

@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
-import { CheckboxField, Field } from '@/components/ui/form'
+import { CheckboxField, Field, FieldDescription } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -154,7 +154,7 @@ function ArtistSpotifyForm({ open, onOpenChange, artist, onDone }: Parameters<ty
           <DialogTitle>Spotify profile for {artist.artist_name}</DialogTitle>
           <DialogDescription>
             {linked
-              ? 'This artist is linked to Spotify. Refresh to fetch Spotify’s current artwork, choose a different profile, or (administrators) remove the link.'
+              ? `This artist is linked to Spotify. Refresh to fetch Spotify’s current artwork${isAdmin ? ', choose a different profile, or remove the link' : ' or choose a different profile'}.`
               : 'Choose the Spotify profile for this artist. Its shows, follows and history stay with it, and its name is not changed.'}
           </DialogDescription>
         </DialogHeader>
@@ -187,14 +187,18 @@ function ArtistSpotifyForm({ open, onOpenChange, artist, onDone }: Parameters<ty
               ) : (
                 <div className="spotify-picker">
                   <div className="spotify-picker-form">
-                    <Field label="Spotify artist link or ID" description="For example https://open.spotify.com/artist/… , spotify:artist:… or the 22-character artist ID. The link itself is not opened by Show Tracker: only its artist ID is checked with Spotify.">
-                      <Input value={pasted} maxLength={500} inputMode="url" autoComplete="off" spellCheck={false} placeholder="https://open.spotify.com/artist/…"
+                    <Field label="Spotify artist link or ID">
+                      <Input value={pasted} aria-describedby={`spotify-paste-help-${generated}`} maxLength={500} inputMode="url" autoComplete="off" spellCheck={false} placeholder="https://open.spotify.com/artist/…"
                         aria-invalid={parsedPaste ? !parsedPaste.ok : undefined}
                         onChange={(event) => { setPasted(event.target.value); setSelected(null); setError(''); setHolder(null) }}
                         onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); if (parsedPaste?.ok && !checking) void check() } }} />
                     </Field>
                     <Button type="button" variant="outline" loading={checking} onClick={() => void check()} disabled={!parsedPaste?.ok}>Check</Button>
                   </div>
+                  {/* Under both, so the button stands beside the field and not at the end of this text. */}
+                  <FieldDescription id={`spotify-paste-help-${generated}`}>
+                    For example https://open.spotify.com/artist/… , spotify:artist:… or the 22-character artist ID. The link itself is not opened by Show Tracker: only its artist ID is checked with Spotify.
+                  </FieldDescription>
                   <p className="spotify-picker-status" role="status">
                     {parsedPaste && !parsedPaste.ok ? parsedPaste.error
                       : checking ? 'Checking Spotify…'

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Archive, ArchiveRestore, Award, Ban, Lock, MoreHorizontal, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react'
 import { AchievementMedal } from '@/components/achievements/AchievementMedal'
-import { AdminRecordsLoading, AdminWorkspaceLayout } from '@/components/AdminWorkspace'
+import { AdminPageActions, AdminRecordsLoading, AdminWorkspaceLayout } from '@/components/AdminWorkspace'
 import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button, IconButton } from '@/components/ui/button'
@@ -38,7 +38,7 @@ const plural = (count: number, one: string, many = `${one}s`) => `${count} ${cou
 
 export default function BadgesAdminPage() {
   return (
-    <AdminWorkspaceLayout section="secret-badges" title="Secret badges" description="Badges members unlock by seeing selected artists or owning their merch.">
+    <AdminWorkspaceLayout section="secret-badges" title="Secret Badges" description="Badges members unlock by seeing selected artists or owning their merch.">
       <BadgeWorkspace />
     </AdminWorkspaceLayout>
   )
@@ -177,17 +177,16 @@ function BadgeWorkspace() {
   }
 
   return (
-    <div className="badge-catalog">
-      <div className="badge-catalog-head">
+    <div className="admin-directory-page">
+      <AdminPageActions>
         <Button ref={createButton} type="button" onClick={() => setCreating(true)}><Plus aria-hidden="true" />Create badge</Button>
-      </div>
-      <div className="badge-catalog-controls">
+      </AdminPageActions>
+      <div className="admin-toolbar">
         <SearchField ref={recordsSearch} label="Search badge catalog" placeholder="Name, description or key" value={query} maxLength={100} onValueChange={setQuery} />
         <NativeSelect aria-label="Sort badges" value={sort} onChange={(event) => setSort(event.target.value as Sort)}>
           {(Object.keys(SORT_LABELS) as Sort[]).filter((value) => value !== 'earned' || countsAvailable)
             .map((value) => <option key={value} value={value}>{SORT_LABELS[value]}</option>)}
         </NativeSelect>
-      </div>
       <AdminFilters active={scopes.size + statuses.size}>
       <div className="admin-filter-toolbar">
         <ChipGroup label="Filter by unlock type">
@@ -202,8 +201,9 @@ function BadgeWorkspace() {
         </ChipGroup>
       </div>
       </AdminFilters>
+      </div>
       {!loading && !loadFailed && definitions.length > 0 && (
-        <p className="badge-catalog-count" role="status">
+        <p className="admin-directory-count" role="status">
           {records.length === definitions.length ? plural(definitions.length, 'badge') : `${records.length} of ${plural(definitions.length, 'badge')}`}
         </p>
       )}

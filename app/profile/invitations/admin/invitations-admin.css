@@ -21,8 +21,10 @@
 .member-row-cell { min-width: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .member-row-label { color: var(--muted-foreground); }
 .member-table-head { display: none; }
-.member-row-actions { grid-column: 1 / -1; display: flex; justify-content: flex-end; }
-@container settings-admin (min-width: 46rem) { .member-row-actions { grid-column: auto; } }
+/* On a narrow panel the menu stands at the end of the name's line, as in the other lists. */
+.member-row-actions { grid-column: 1 / -1; grid-row: 1; justify-self: end; align-self: center; }
+@container settings-admin (max-width: 45.9375rem) { .member-row-identity { grid-row: 1; padding-inline-end: calc(var(--action-control-size) + 8px); } }
+@container settings-admin (min-width: 46rem) { .member-row-actions { grid-column: auto; grid-row: auto; } }
 @container settings-admin (min-width: 46rem) {
   .member-table-head, .member-row {
     grid-template-columns: minmax(12rem, 1.6fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 1fr) var(--action-control-size);

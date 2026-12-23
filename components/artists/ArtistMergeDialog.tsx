@@ -13,7 +13,7 @@ import { Input } from '@/components/ui/input'
 import { NativeSelect } from '@/components/ui/select'
 import { countLabel } from '@/lib/admin-directories'
 import {
-  MERGE_PROFILE_LABELS, mergeMovements, type ArtistMergePlan, type ArtistMergeSide, type MergeProfileField,
+  MERGE_PROFILE_LABELS, mergeDroppedLabel, mergeMovements, type ArtistMergePlan, type ArtistMergeSide, type MergeProfileField,
 } from '@/lib/artist-merge'
 import { failureText } from '@/lib/failure-text'
 import { showPath } from '@/lib/show-share'
@@ -23,6 +23,8 @@ import { formatBostonDate } from '@/lib/time'
 // two different profiles collide, and types MERGE. The preview carries a digest; if anything it counted changed, the database
 // refuses and this dialog reads the preview again. Nothing here is automatic: the "same name" shortcuts only fill the search.
 
+/** The shows named in the refusal; the rest are counted. */
+const SHARED_SHOWN = 5
 const CONFIRMATION = 'MERGE'
 
 interface Candidate { id: string; name: string; disambiguation: string | null }
@@ -144,9 +146,10 @@ export function ArtistMergeDialog({ artist, suggestions, onClose, onMerged }: {
                 <Alert tone="danger">
                   {countLabel(plan.shared_shows.length, 'show')} list{plan.shared_shows.length === 1 ? 's' : ''} both artists, so merging would bill one act twice. Edit the lineup of each first:
                   <ul className="admin-merge-summary">
-                    {plan.shared_shows.slice(0, 5).map((show) => (
+                    {plan.shared_shows.slice(0, SHARED_SHOWN).map((show) => (
                       <li key={show.id}>{show.recycled ? show.title : <Link href={showPath({ id: show.id, slug: show.slug })} className="underline">{show.title}</Link>} ({formatBostonDate(show.date_time)}{show.recycled ? ', in the recycling bin: restore or permanently delete it first' : ''})</li>
                     ))}
+                    {plan.shared_shows.length > SHARED_SHOWN && <li>and {countLabel(plan.shared_shows.length - SHARED_SHOWN, 'more show')}</li>}
                   </ul>
                 </Alert>
               )}
@@ -174,7 +177,7 @@ export function ArtistMergeDialog({ artist, suggestions, onClose, onMerged }: {
                 </Field>
               ))}
               {Object.keys(plan.dropped).length > 0 && (
-                <p className="admin-card-lede">Not carried over, and recorded in the audit log: {Object.entries(plan.dropped).map(([key, value]) => `${key.replace(/_/g, ' ')} (${value})`).join(', ')}.</p>
+                <p className="admin-card-lede">Not carried over, and recorded in the audit log: {Object.entries(plan.dropped).map(([key, value]) => `${mergeDroppedLabel(key)} (${value})`).join(', ')}.</p>
               )}
               {plan.source.counts.secret_achievements > 0 && (
                 <Alert tone="warning">A secret achievement is tied to {plan.source.name}’s Spotify profile. The merge is refused if that profile would be dropped.</Alert>

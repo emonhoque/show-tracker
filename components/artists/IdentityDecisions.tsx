@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
+import { Disclosure } from '@/components/ui/disclosure'
 import { useToast } from '@/components/ui/toast'
 import { artistPath } from '@/lib/entities'
 import { failureText } from '@/lib/failure-text'
@@ -71,15 +72,13 @@ export function IdentityDecisions() {
   if (error) return <p role="alert" className="text-sm text-danger">{error}</p>
   if (decisions.length === 0) return null
   return (
-    <details className="rounded-control border border-border px-3 py-2" data-testid="identity-decisions" open>
-      <summary className="cursor-pointer text-sm font-medium">
-        {decisions.length === 1 ? '1 artist choice to review' : `${decisions.length} artist choices to review`}
-      </summary>
-      <p className="mt-1 text-xs text-muted-foreground">
+    <div data-testid="identity-decisions">
+    <Disclosure as="h3" defaultOpen title={decisions.length === 1 ? '1 artist choice to review' : `${decisions.length} artist choices to review`}>
+      <p className="admin-card-lede">
         A member added a Spotify artist next to an artist with the same name and no Spotify profile, and said they are different.
-        Confirm it, or dismiss it if nothing more is needed. If they are the same act, link the Spotify profile to the existing artist from its row below.
+        Confirm it, or dismiss it if nothing more is needed. If they are the same act, use “Merge with another artist…” in the artist’s menu below.
       </p>
-      <ul className="mt-2 grid gap-2">
+      <ul className="grid gap-3">
         {decisions.map((decision) => (
           <li key={decision.id} className="flex flex-wrap items-center justify-between gap-2">
             <span className="min-w-0 text-sm">
@@ -95,12 +94,13 @@ export function IdentityDecisions() {
               </span>
             </span>
             <span className="flex gap-2">
-              <Button type="button" size="sm" variant="outline" disabled={busyId === decision.id} onClick={() => void review(decision, 'dismiss')}>Dismiss</Button>
-              <Button type="button" size="sm" disabled={busyId === decision.id} onClick={() => void review(decision, 'keep_separate')}>Keep separate</Button>
+              <Button type="button" size="sm" variant="outline" disabled={busyId === decision.id} aria-label={`Dismiss the choice about ${decision.artist_name ?? 'a removed artist'}`} onClick={() => void review(decision, 'dismiss')}>Dismiss</Button>
+              <Button type="button" size="sm" disabled={busyId === decision.id} aria-label={`Keep ${decision.artist_name ?? 'the artist'} separate`} onClick={() => void review(decision, 'keep_separate')}>Keep separate</Button>
             </span>
           </li>
         ))}
       </ul>
-    </details>
+    </Disclosure>
+    </div>
   )
 }

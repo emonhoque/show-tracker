@@ -12,6 +12,7 @@ import { Input, Textarea } from '@/components/ui/input'
 import { SearchField } from '@/components/ui/search-field'
 import { NativeSelect } from '@/components/ui/select'
 import { ErrorState } from '@/components/ui/state-panel'
+import { formatAdminTimestamp } from '@/lib/admin-time'
 import { useLoad } from '@/lib/hooks/use-load'
 import { readResponse } from '@/lib/read-response'
 
@@ -366,7 +367,7 @@ export function EditBadgeDialog({ definition, onClose, onSaved, onCloseAutoFocus
                 onNameChange={setName} onDescriptionChange={setDescription} onScopeChange={setScope} />
               <p className="text-xs text-muted-foreground">Badge key <span className="font-mono [overflow-wrap:anywhere]">{definition.key}</span> (never changes)</p>
               {definition.revoked_at && (
-                <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">Revoked {new Date(definition.revoked_at).toLocaleString()}{definition.revoked_reason ? `: ${definition.revoked_reason}` : ''}</p>
+                <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">Revoked {formatAdminTimestamp(definition.revoked_at)}{definition.revoked_reason ? `: ${definition.revoked_reason}` : ''}</p>
               )}
             </DialogBody>
             <DialogFooter error={error}>
@@ -541,7 +542,7 @@ export function ReactivateBadgeDialog({ definition, onClose, onReactivated, onCl
           <DialogBody>
             {definition.revoked_at && (
               <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
-                Revoked {new Date(definition.revoked_at).toLocaleString()}{definition.revoked_reason ? `: ${definition.revoked_reason}` : ''}
+                Revoked {formatAdminTimestamp(definition.revoked_at)}{definition.revoked_reason ? `: ${definition.revoked_reason}` : ''}
               </p>
             )}
             <ul className="badge-revoke-consequences">

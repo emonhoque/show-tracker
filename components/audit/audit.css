@@ -1,22 +1,31 @@
 /* Audit log (MAINT-11). Theme tokens only. Narrow layouts follow the admin content width, not the window. */
 
+/* It takes the focus when one record is chosen; it is a line of text, not a control. */
+.audit-record-line:focus { outline: none; }
 .audit-filters { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 8px; }
-.audit-filter-fields { display: grid; grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.audit-filter-fields { display: grid; grid-column: 1 / -1; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.audit-filter-fields > :nth-child(-n+3), .audit-filter-people { grid-column: 1 / -1; }
+.audit-filter-people { display: grid; gap: 6px; min-width: 0; }
+.audit-filter-people > p { font-size: 0.875rem; font-weight: 500; line-height: 1.375; }
 .audit-filter-fields:not([data-open]) { display: none; }
 .audit-search-label { display: none; font-size: 0.875rem; font-weight: 500; line-height: 1.375; }
 @container settings-admin (min-width: 34rem) {
-  .audit-filter-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .audit-filter-fields { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .audit-filter-fields > :nth-child(-n+3) { grid-column: span 2; }
+  .audit-filter-fields > :nth-child(4), .audit-filter-fields > :nth-child(5) { grid-column: span 3; }
 }
-/* From 40rem: two rows of four. Search and the date range first, then the four filters. Display contents lets the fields
+/* From 40rem: Search and the date range first, then the filters. Display contents lets the fields
    join the toolbar grid, and order puts From and To beside Search. */
 @container settings-admin (min-width: 40rem) {
-  .audit-filters { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-  .audit-filters > :first-child { grid-column: span 2; order: 0; }
+  .audit-filters { grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 12px; }
+  .audit-filters > :first-child { order: 0; }
   .audit-filter-toggle { display: none; }
   .audit-filter-fields, .audit-filter-fields:not([data-open]) { display: contents; }
-  .audit-filter-fields > :nth-child(5) { order: 1; }
-  .audit-filter-fields > :nth-child(6) { order: 2; }
-  .audit-filter-fields > :nth-child(-n+4) { order: 3; }
+  .audit-filters > :first-child { grid-column: span 6; }
+  .audit-filter-fields > :nth-child(4) { grid-column: span 3; order: 1; }
+  .audit-filter-fields > :nth-child(5) { grid-column: span 3; order: 2; }
+  .audit-filter-fields > :nth-child(-n+3) { grid-column: span 4; order: 3; }
+  .audit-filter-people { order: 4; }
   .audit-search-label { display: block; }
 }
 

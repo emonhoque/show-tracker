@@ -31,7 +31,7 @@ test('invitations are a full-width history with an Invite member dialog; members
   const invitations = read('app/profile/invitations/admin/InvitationsAdmin.tsx')
   assert.match(invitations, /Invite member/)
   assert.match(invitations, /function InviteDialog/)
-  assert.match(invitations, /Legacy identities/)
+  assert.match(invitations, /Historical records/)
   assert.match(invitations, /formatAdminTimestamp/)
   const members = read('app/profile/settings/registration/RegistrationMembers.tsx')
   for (const text of ['Joined', 'Last sign-in', 'Sign-in methods', 'Administrators', 'Avatar']) assert.ok(members.includes(text), text)

@@ -155,6 +155,10 @@ const IMAGE_FIELDS = new Set(['poster_url', 'artwork_url', 'image_url'])
 const LINK_FIELDS = new Set(['ticket_url', 'spotify_url', 'apple_music_url', 'soundcloud_url', 'google_photos_url'])
 
 const quoted = (label: string) => `“${label}”`
+const RECORD_WORDS: Partial<Record<AuditEntityType, string>> = {
+  show: 'show', group: 'group', artist: 'artist', venue: 'venue', secret_badge: 'secret badge', release: 'release', invitation: 'invitation',
+  discord_configuration: 'Discord setting', feature_setting: 'feature setting',
+}
 const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`
 
 /** A show's calendar day, already computed in the application's time zone. */
@@ -272,7 +276,14 @@ export function auditHeadline(event: AuditEvent): AuditHeadline {
     }
   }
   if (records.size > 1) {
-    return { title: `Changed ${records.size} records`, detail: 'One action', kind: 'updated' }
+    // One or two kinds are named ("Changed 3 shows and 1 venue"); more would be a list, which opens below.
+    const kinds = new Map<string, number>()
+    for (const key of records) {
+      const kind = RECORD_WORDS[key.slice(0, key.indexOf(':')) as AuditEntityType] ?? 'record'
+      kinds.set(kind, (kinds.get(kind) ?? 0) + 1)
+    }
+    const named = kinds.size <= 2 ? [...kinds].map(([kind, count]) => plural(count, kind)).join(' and ') : `${records.size} records`
+    return { title: `Changed ${named}`, detail: '', kind: 'updated' }
   }
 
   const show = shows[0]
@@ -401,6 +412,18 @@ export function isAuditImage(url: string): boolean {
   return isTrustedBlobUrl(url) || /^https:\/\/i\.scdn\.co\/[^\s]+$/.test(url)
 }
 
+/** "20:00" as "8:00 PM". */
+const clock12 = (time: string) => { const hour = Number(time.slice(0, 2)); return `${hour % 12 || 12}:${time.slice(3, 5)} ${hour < 12 ? 'AM' : 'PM'}` }
+
+/** The listed time is the start's own clock at the venue: in the start's row already, unless the venue is in another time zone. */
+function repeatsStart(change: AuditChange): boolean {
+  const start = change.changes.date_time as { from?: string; to?: string } | undefined
+  const listed = change.changes.time_local as { from?: string; to?: string } | undefined
+  if (!start || !listed) return false
+  return (['from', 'to'] as const).every((side) => listed[side] === undefined || listed[side] === null
+    || Boolean(start[side] && formatAdminTimestamp(start[side], '').includes(` ${clock12(String(listed[side]))}`)))
+}
+
 function fieldValue(field: string, value: unknown): AuditValue {
   if (value === undefined || value === null) return null
   if (typeof value === 'boolean') return { text: value ? 'On' : 'Off' }
@@ -411,6 +434,7 @@ function fieldValue(field: string, value: unknown): AuditValue {
   const text = String(value)
   if (IMAGE_FIELDS.has(field) && isAuditImage(text)) return { image: text }
   if (field === 'date_time') return { text: formatAdminTimestamp(text, text) }
+  if (field === 'time_local' && /^\d{2}:\d{2}/.test(text)) return { text: clock12(text) }
   if (field === 'ticket_provider') return { text: getTicketProvider(text)?.name ?? text }
   if (field === 'type') return { text: SERIES_TYPE_LABELS[text as keyof typeof SERIES_TYPE_LABELS] ?? text }
   if (field === 'scope') return { text: text === 'year' ? 'Yearly' : text === 'lifetime' ? 'Lifetime' : text }
@@ -423,7 +447,9 @@ function fieldValue(field: string, value: unknown): AuditValue {
 
 /** One row per recorded field of a show, group, artist, venue, secret badge or backfill summary. */
 export function auditFieldRows(change: AuditChange): AuditFieldRow[] {
-  return orderedFields(change).map(([field, label]) => {
+  const fields = orderedFields(change)
+  const shown = repeatsStart(change) ? fields.filter(([field]) => field !== 'time_local') : fields
+  return shown.map(([field, label]) => {
     const stored = change.changes[field] as { from?: unknown; to?: unknown; redacted?: boolean }
     if (stored.redacted) {
       const verb = stored.from === 'empty' ? 'Added' : stored.to === 'empty' ? 'Removed' : 'Edited'

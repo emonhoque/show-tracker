@@ -73,6 +73,7 @@ function Directory() {
   const [creating, setCreating] = useState(false)
   const [editing, setEditing] = useState<DirectoryGroup | null>(null)
   const [removing, setRemoving] = useState<DirectoryGroup[] | null>(null)
+  const searchField = useRef<HTMLInputElement>(null)
 
   const groups = useMemo(() => (load.phase === 'ready' ? load.data : []), [load])
   const shown = useMemo(() => sortGroups(filterGroups(groups, { search, types, sizes }), sort), [groups, search, types, sizes, sort])
@@ -97,7 +98,7 @@ function Directory() {
         <Button type="button" onClick={() => setCreating(true)}><Plus aria-hidden="true" />Add group</Button>
       </AdminPageActions>
       <div className="admin-toolbar">
-        <SearchField label="Search groups" placeholder="Group name or city" value={search} maxLength={100}
+        <SearchField ref={searchField} label="Search groups" placeholder="Group name or city" value={search} maxLength={100}
           onValueChange={(value) => { setSearch(value); setVisible(PAGE_SIZE) }} />
         <NativeSelect aria-label="Sort groups" value={sort} onChange={(event) => setSort(event.target.value as GroupSort)}>
           {GROUP_SORTS.map((value) => <option key={value} value={value}>{GROUP_SORT_LABELS[value]}</option>)}
@@ -165,7 +166,7 @@ function Directory() {
           }} />
       )}
       {removing && (
-        <RemoveGroupsDialog groups={removing} onClose={() => setRemoving(null)}
+        <RemoveGroupsDialog groups={removing} onClose={() => setRemoving(null)} returnFocus={() => searchField.current?.focus()}
           onRemoved={(ids) => {
             setData((current) => current.filter((group) => !ids.includes(group.id)))
             setSelected((current) => new Set([...current].filter((id) => !ids.includes(id))))
@@ -229,23 +230,29 @@ async function deleteGroup(id: string): Promise<{ ok: boolean; error?: string }>
 }
 
 /** One confirmation for one or many groups, then each group's own result. Cancel has the initial focus. */
-function RemoveGroupsDialog({ groups, onClose, onRemoved }: {
+function RemoveGroupsDialog({ groups, onClose, onRemoved, returnFocus }: {
   groups: DirectoryGroup[]
   onClose: () => void
+  /** After a removal the row the dialog came from is gone. */
+  returnFocus: () => void
   onRemoved: (ids: string[]) => void
 }) {
   const { showToast } = useToast()
   const [busy, setBusy] = useState(false)
   const [outcomes, setOutcomes] = useState<RemovalOutcome[] | null>(null)
   const cancelRef = useRef<HTMLButtonElement>(null)
+  const removed = useRef(false)
   const summary = removalSummary(groups)
 
   const confirm = async () => {
     setBusy(true)
     const results = await removeGroups(groups, deleteGroup)
-    setOutcomes(results)
-    setBusy(false)
     const done = results.filter((result) => result.ok)
+    removed.current = done.length > 0
+    setBusy(false)
+    // The message below says it when everything worked; the results stay open only when something did not.
+    if (done.length === results.length) onClose()
+    else setOutcomes(results)
     if (done.length > 0) {
       onRemoved(done.map((result) => result.id))
       showToast({ title: done.length === 1 ? 'Group removed' : 'Groups removed', description: `${done.length} of ${results.length} removed. Their shows were kept.`, type: done.length === results.length ? 'success' : 'info', duration: 5000 })
@@ -256,7 +263,8 @@ function RemoveGroupsDialog({ groups, onClose, onRemoved }: {
   const noun = groups.length === 1 ? 'group' : 'groups'
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose() }}>
-      <DialogContent size="confirm" busy={busy} onOpenAutoFocus={(event) => { event.preventDefault(); cancelRef.current?.focus() }}>
+      <DialogContent size="confirm" busy={busy} onOpenAutoFocus={(event) => { event.preventDefault(); cancelRef.current?.focus() }}
+        onCloseAutoFocus={(event) => { if (removed.current) { event.preventDefault(); returnFocus() } }}>
         <DialogHeader>
           <DialogTitle>{outcomes ? 'Removal finished' : `Remove ${groups.length} ${noun}?`}</DialogTitle>
           <DialogDescription>

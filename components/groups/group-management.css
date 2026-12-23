@@ -5,5 +5,9 @@
 .group-row-flags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 .group-removal-list { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; max-height: 14rem; overflow-y: auto; }
 .group-removal-list li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--border); font-size: 0.875rem; overflow-wrap: anywhere; }
+.group-removal-list li > span:first-child { min-width: 0; }
 .group-removal-list li > span:last-child { flex-shrink: 0; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+/* A reason is a sentence: it stands under the name instead of beside it. */
+.group-removal-list li[data-ok='false'] { flex-direction: column; gap: 2px; }
+.group-removal-result[data-ok='false'] > span:first-child { font-weight: 600; }
 .group-removal-result[data-ok='false'] > span:last-child { color: var(--color-danger); }
