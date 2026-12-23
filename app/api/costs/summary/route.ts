@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { memberGet } from '@/lib/supabase/member-get'
 import { logStatisticsError } from '@/lib/statistics-read'
 import { buildSpendingSummary } from '@/lib/spending-summary'
 import { fetchMemberYear, requestedYear } from '@/lib/member-spending'
@@ -16,13 +16,8 @@ import { readMerchFigures } from '@/lib/merch-figures.server'
  * to a day, so the most and least expensive show stay day-level and no amount is counted twice. `festival_spend` says how much
  * of the total they are.
  */
-export async function GET(request: NextRequest) {
+export const GET = memberGet(async ({ supabase, user }, request: NextRequest) => {
   try {
-    const { supabase, user } = await getAuthenticatedUser()
-    if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
-
     const now = new Date()
     const param = new URL(request.url).searchParams.get('year')
     const year = param === 'all' ? param : requestedYear(param, now)
@@ -44,4 +39,4 @@ export async function GET(request: NextRequest) {
     logStatisticsError('cost summary', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
-}
+})

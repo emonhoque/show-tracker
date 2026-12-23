@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getAuthenticatedUser } from '@/lib/supabase/server'
+import type { MemberSession } from '@/lib/supabase/server'
+import { memberGet } from '@/lib/supabase/member-get'
 import { VENUE_PLACE_EMBED, type VenuePlace } from '@/lib/place-label'
 import { globalSearchQuery, searchGroups, type SearchRows } from '@/lib/global-search'
 
@@ -8,7 +9,7 @@ import { globalSearchQuery, searchGroups, type SearchRows } from '@/lib/global-s
 
 const PRIVATE = { 'Cache-Control': 'private, no-store' }
 
-type Session = Awaited<ReturnType<typeof getAuthenticatedUser>>['supabase']
+type Session = MemberSession['supabase']
 
 /**
  * The region and country behind the found shows and venues, which public.global_search does not return, so a place reads as it does
@@ -29,10 +30,8 @@ async function readPlaces(supabase: Session, rows: SearchRows): Promise<Map<stri
   return places
 }
 
-export async function GET(request: NextRequest) {
+export const GET = memberGet(async ({ supabase }, request: NextRequest) => {
   try {
-    const { supabase, user } = await getAuthenticatedUser()
-    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401, headers: PRIVATE })
     const parsed = globalSearchQuery.safeParse(new URL(request.url).searchParams.get('q'))
     if (!parsed.success) {
       return NextResponse.json({ error: 'Search with 2 to 60 characters.' }, { status: 400, headers: PRIVATE })
@@ -50,4 +49,4 @@ export async function GET(request: NextRequest) {
     console.error('Unexpected failure in GET /api/search')
     return NextResponse.json({ error: 'Internal server error' }, { status: 500, headers: PRIVATE })
   }
-}
+})

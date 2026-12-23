@@ -13,6 +13,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { transpileTsx, stubResolution } from '../helpers/app/tsx-loader.mjs'
 import { installDom } from '../helpers/ui/jsdom-env.mjs'
 import '../helpers/app/load-app-typescript.mjs'
+import { embedPaths, withEmbeds } from '../helpers/app/postgrest-embeds.mjs'
 
 const root = new URL('../../', import.meta.url)
 const A = '20000000-0000-4000-8000-00000000000a' // the signed-in member
@@ -55,41 +56,9 @@ function cond(actual, value) {
   return negated ? !result : result
 }
 function filtered(table, params) {
-  const select = params.get('select') ?? '*'
-  const embedded = []
-  const onPlace = []
-  const own = []
-  for (const [key, value] of params) {
-    if (CONTROL.has(key)) continue
-    if (key.startsWith('show_ticket_private.')) continue
-    const [, alias, column] = /^(rsvps|theirs|ours)\.(\w+)$/.exec(key) ?? []
-    if (key.startsWith('place.')) { onPlace.push([key.slice('place.'.length), value]); continue }
-    if (alias) embedded.push([alias, column, value])
-    else own.push([key, value])
-  }
-  let rows = store[table].filter((row) => own.every(([key, value]) => cond(row[key], value)))
-  if (table === 'shows' && select.includes('rsvps')) {
-    const byShow = new Map()
-    for (const { show_id, name, status, user_id } of store.rsvps) {
-      const entries = byShow.get(show_id) ?? []
-      entries.push({ name, status, user_id })
-      byShow.set(show_id, entries)
-    }
-    rows = rows.map((row) => ({ ...row, rsvps: byShow.get(row.id) ?? [] }))
-    // An inner embed holds only the rows its own filters match, and a show without one is left out. As in the real PostgREST, a filter
-    // on `rsvps.` also reaches an aliased second join when the first has no name of its own (found on hosted data: nothing matches).
-    if (select.includes('rsvps!inner')) {
-      const aliases = [...select.matchAll(/(?:(\w+):)?rsvps!inner/g)].map((match) => match[1] ?? 'rsvps')
-      rows = rows.map((row) => ({ ...row, ...Object.fromEntries(aliases.map((alias) => [alias, row.rsvps.filter((r) =>
-        embedded.every(([of, key, value]) => (of !== alias && of !== 'rsvps') || cond(r[key], value)))])) }))
-        .filter((row) => aliases.every((alias) => row[alias].length > 0))
-    }
-  }
-  // The show's venue record. `!inner` leaves out a show without one, or whose venue its filters do not match.
-  if (table === 'shows' && select.includes('place:venues')) {
-    rows = rows.map((row) => ({ ...row, place: store.venues.find((venue) => venue.id === row.venue_id) ?? null }))
-    if (select.includes('place:venues!inner')) rows = rows.filter((row) => row.place && onPlace.every(([key, value]) => cond(row.place[key], value)))
-  }
+  const embeds = embedPaths(params.get('select'))
+  const own = [...params].filter(([key]) => !CONTROL.has(key) && !(key.includes('.') && embeds.has(key.slice(0, key.lastIndexOf('.')))))
+  let rows = withEmbeds(store, table, store[table].filter((row) => own.every(([key, value]) => cond(row[key], value))), params, cond)
   const order = params.get('order')
   if (order) {
     const keys = order.split(',').map((part) => part.split('.'))
@@ -219,11 +188,13 @@ const handler = async (url, init) => {
   }
   throw new Error(`fake PostgREST: unsupported method ${method}`)
 }
-const client = createClient('http://localhost:54321', 'fixture-key', {
+// A client is one request's: what a request reads once is kept on it, so every request the suite makes has its own.
+const request = () => createClient('http://localhost:54321', 'fixture-key', {
   global: { fetch: (url, init) => handler(new URL(url), init) },
 })
-globalThis.routeTestSession = { supabase: client, user: { id: A } }
-const signInAs = (id) => { globalThis.routeTestSession = { supabase: client, user: { id } } }
+const client = new Proxy({}, { get: (_, key) => { const db = request(); return typeof db[key] === 'function' ? db[key].bind(db) : db[key] } })
+globalThis.routeTestSession = { supabase: client, request, user: { id: A } }
+const signInAs = (id) => { globalThis.routeTestSession = { supabase: client, request, user: { id } } }
 
 // ---- Module wiring: stub the session and the privileged client, load components as TSX -----------------------
 
@@ -231,7 +202,7 @@ const stubs = {
   // The membership probe is covered in tests/administration/active-member.test.mjs; here the session stands for an active member.
   '@/lib/active-member.server': "import { getAuthenticatedUser } from '@/lib/supabase/server'; export const getActiveMember = () => getAuthenticatedUser()",
   '@/lib/supabase/server': `
-    export const getAuthenticatedUser = async () => globalThis.routeTestSession
+    export const getAuthenticatedUser = async () => ({ ...globalThis.routeTestSession, supabase: globalThis.routeTestSession.request?.() ?? globalThis.routeTestSession.supabase })
     export const createSupabaseServerClient = async () => globalThis.routeTestSession.supabase
   `,
   // The badge engine keeps the secret-key client (E3); here it reads the same fake PostgREST as the session.
@@ -1508,7 +1479,9 @@ test('GET /api/costs/shows lists every upcoming show whatever year is chosen, wh
     assert.ok(windows.length > 0)
     calls = []
     await getMyShows(req('/api/costs/shows?year=2026'))
-    assert.equal(calls.filter((call) => call.table === 'shows').length, 1, 'the current year and what is to come are one read')
+    const reads = calls.filter((call) => call.table === 'shows')
+    assert.equal(reads.length, 2, 'one read by the member\'s Going answers and one by their expenses')
+    for (const call of reads) assert.deepEqual(call.params.getAll('date_time').map((bound) => bound.split('.')[0]), ['gte'], 'the current year and what is to come are one read')
   })
 })
 

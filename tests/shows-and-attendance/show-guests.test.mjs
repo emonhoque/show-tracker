@@ -157,7 +157,7 @@ const appRoot = new URL('../../', import.meta.url).pathname.replace(/^\/([A-Za-z
 
 test('only the attendee lists and the member\'s own control touch the guest table or function; every attendance reader is untouched', () => {
   const allowed = new Set([
-    'app/api/shows/[id]/guests/route.ts', 'lib/show-guests.server.ts', 'lib/show-guests.ts', 'tests/shows-and-attendance/show-guests.test.mjs', 'tests/shows-and-attendance/series-calendar.test.mjs',
+    'app/api/shows/[id]/guests/route.ts', 'lib/show-guests.server.ts', 'lib/show-guests.ts', 'lib/show-read.ts', 'tests/shows-and-attendance/show-guests.test.mjs', 'tests/shows-and-attendance/series-calendar.test.mjs',
     'tests/db/features/show-guests-database.mjs', 'tests/db/baseline.test.mjs', 'tests/local-auth/localreg.mjs', 'demo/seed.mjs',
     'supabase/migrations/20261219130000_show_guest_attendance.sql',
     // Account consolidation moves a duplicate's counts to the kept account's answer, and says so in the archive.
@@ -191,5 +191,5 @@ test('only the attendee lists and the member\'s own control touch the guest tabl
   const readers = walk(appRoot)
     .filter((file) => /\.(ts|tsx)$/.test(file) && /readShowGuests|show-guests\.server/.test(readFileSync(file, 'utf8')))
     .map((file) => relative(appRoot, file).split(sep).join('/')).sort()
-  assert.deepEqual(readers, ['app/api/rsvps/[show_id]/route.ts', 'lib/show-guests.server.ts', 'lib/show-read.ts'])
+  assert.deepEqual(readers, ['app/api/rsvps/[show_id]/route.ts', 'lib/show-guests.server.ts'], 'lib/show-read.ts reads them joined to its RSVPs')
 })

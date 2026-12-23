@@ -1,20 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getAuthenticatedUser } from '@/lib/supabase/server'
-import { fetchRsvpMemberIdentities, rsvpDisplayName } from '@/lib/rsvp-display'
+import { memberGet } from '@/lib/supabase/member-get'
+import { rsvpDisplayName } from '@/lib/rsvp-display'
 import { hasShowStarted } from '@/lib/attendance'
 import { fetchMemberYear, requestedYear } from '@/lib/member-spending'
 import { withCurrentLineupArtists } from '@/lib/show-read'
 import { buildSpendingSummary } from '@/lib/spending-summary'
-import { idChunks, readAll } from '@/lib/statistics-read'
+import { memberDirectory, readAttendanceMembers } from '@/lib/statistics-read'
 import { type FestivalWithCosts, type MyShowStatus, type ShowCost, type ShowMemberRef, type ShowWithCosts } from '@/lib/costs'
 
-export async function GET(request: NextRequest) {
+export const GET = memberGet(async ({ supabase, user }, request: NextRequest) => {
   try {
-    const { supabase, user } = await getAuthenticatedUser()
-    if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
-
     const now = new Date()
     // `year=all` is every show of the member's, whatever its date (the same rule as the spending summary, MAINT-14).
     const searchParams = new URL(request.url).searchParams
@@ -31,7 +26,8 @@ export async function GET(request: NextRequest) {
     // show with expenses stays listed, editable, after attendance or the RSVP is removed. Maybe, Not Going
     // or no RSVP without an expense is not listed. The year chooses the past shows, the festival-wide expenses and the summary;
     // what is still to come is listed whole, whatever the year (FT-0374).
-    const data = await fetchMemberYear(supabase, user.id, year, now)
+    void memberDirectory(supabase)
+    const data = await fetchMemberYear(supabase, user.id, year, { upcomingFrom: now, people: true })
     if (!data.ok) {
       return NextResponse.json({ error: data.message }, { status: 500 })
     }
@@ -48,33 +44,21 @@ export async function GET(request: NextRequest) {
       costs: festival.costs,
       total_cents: festival.costs.reduce((sum, cost) => sum + cost.amount_minor, 0),
     }))
-    // Show each linked artist's current artwork without rewriting any saved lineup (MAINT-18).
-    const [shows, summary] = await Promise.all([
-      // By start, so a future year asked for by hand still lists its shows among the others in order.
-      withCurrentLineupArtists(supabase, [...data.shows, ...data.beyond.shows].sort((a, b) => Date.parse(a.date_time) - Date.parse(b.date_time) || a.id.localeCompare(b.id))),
-      withSummary ? buildSpendingSummary(supabase, user.id, data, year, now) : Promise.resolve(undefined),
+    // Show each linked artist's current artwork without rewriting any saved lineup (MAINT-18). By start, so a future year asked for
+    // by hand still lists its shows among the others in order.
+    const shows = withCurrentLineupArtists([...data.shows, ...data.beyond.shows].sort((a, b) => Date.parse(a.date_time) - Date.parse(b.date_time) || a.id.localeCompare(b.id)))
+    // People are listed in the order they answered (the id only breaks a tie). The timestamps are one format, so text order is time order.
+    const allRsvps = shows.flatMap((show) => (show.people ?? []).map((rsvp) => ({ ...rsvp, show_id: show.id })))
+      .sort((a, b) => (a.updated_at === b.updated_at ? (a.id < b.id ? -1 : 1) : a.updated_at < b.updated_at ? -1 : 1))
+    // Names and usernames only, so each member name can open their community profile (UX-B); nothing else about a member reaches this response.
+    const [summary, profiles] = await Promise.all([
+      withSummary ? buildSpendingSummary(supabase, user.id, data, year, now) : undefined,
+      readAttendanceMembers(supabase, allRsvps),
     ])
     if (shows.length === 0) {
       const empty = NextResponse.json({ upcoming: [], past: [], festivals, ...(summary ? { summary } : {}) })
       empty.headers.set('Cache-Control', 'private, no-store')
       return empty
-    }
-
-    // Read in pages and in chunks of show ids: a whole history is more shows than one query string or one response can carry.
-    // People are listed in the order they answered (the id only breaks a tie, so the pages are stable).
-    type RsvpRow = { id: string; show_id: string; name: string | null; status: 'going' | 'maybe' | 'not_going'; user_id: string | null }
-    let allRsvps: RsvpRow[] = []
-    let rsvpsFailed = false
-    try {
-      for (const ids of idChunks(shows.map(s => s.id))) {
-        allRsvps = allRsvps.concat(await readAll<RsvpRow>(
-          (from, to) => supabase.from('rsvps').select('id, show_id, name, status, user_id', { count: 'exact' }).in('show_id', ids).order('updated_at').order('id').range(from, to),
-          (row) => row.id,
-        ))
-      }
-    } catch (error) {
-      console.error('Error fetching show RSVPs:', error)
-      rsvpsFailed = true
     }
 
     const costsByShow: Record<string, ShowCost[]> = {}
@@ -85,12 +69,6 @@ export async function GET(request: NextRequest) {
       costsByShow[cost.show_id].push(cost)
     }
 
-    if (rsvpsFailed) {
-      return NextResponse.json({ error: 'Could not load RSVPs' }, { status: 500 })
-    }
-    // The same profile read as before, now with the username, so each member name can open their community profile (UX-B).
-    // Names and usernames only; nothing else about a member reaches this response.
-    const profiles = await fetchRsvpMemberIdentities(supabase, allRsvps)
     const profileNames = new Map(Array.from(profiles, ([id, profile]) => [id, profile.display_name]))
 
     const rsvpsByShow: Record<string, { going: ShowMemberRef[]; maybe: ShowMemberRef[]; not_going: ShowMemberRef[] }> = {}
@@ -139,4 +117,4 @@ export async function GET(request: NextRequest) {
     console.error('API error:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
-}
+})

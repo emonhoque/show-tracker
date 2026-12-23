@@ -1,11 +1,10 @@
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { summarizeRsvps } from '@/lib/rsvp-display'
-import { readShowGuests } from '@/lib/show-guests.server'
 import { readSelfDeleteWindows } from '@/lib/show-self-delete.server'
 import { SERIES_EMBED } from '@/lib/series'
 import {
-  idChunks, logStatisticsError, readAll, readAttendanceMembers, readAttendanceReviewShows, readShowRsvps, rsvpsByShow,
+  memberDirectory, readAttendanceMembers, readAttendanceReviewShows, readClaimedDuplicates, rsvpsByShow,
   type StatisticsRsvp,
 } from '@/lib/statistics-read'
 import { isAttended } from '@/lib/attendance'
@@ -18,109 +17,110 @@ import type { RSVPSummary, Show } from '@/lib/types'
 // indicators, and the member's private ticket record. Used by the upcoming list and the dedicated show page,
 // always through the member's own session client, so RLS decides what is visible (never the service role).
 
+/**
+ * What every show is shaped from, read with the show itself in the one query that finds it: who answered and how many guests they
+ * bring, the venue's address and zone, and the linked artists' current identity. The database joins them, each table under its own
+ * row-level security, instead of the application asking for each after it knows the ids.
+ */
+const VENUE_LINK = 'venue_link:venues(slug, time_zone, region, country)'
+export const LINEUP_LINKS = 'lineup_links:show_lineup(artists(id, slug, spotify_id, spotify_url, image_url))'
+/** A `shows` select without the ticket records (the Past list never shows them). */
+export const SHOW_WITH_PEOPLE = `*, ${SERIES_EMBED}, rsvps(id, user_id, name, status, rsvp_guests(guests)), ${VENUE_LINK}, ${LINEUP_LINKS}`
 /** A `shows` select that carries everything the card needs. */
-export const SHOW_WITH_MEMBER_DATA = `*, ${SERIES_EMBED}, ${TICKET_EMBEDS}`
+export const SHOW_WITH_MEMBER_DATA = `${SHOW_WITH_PEOPLE}, ${TICKET_EMBEDS}`
 
+type Guests = { guests: number }
+type EmbeddedRsvp = Omit<StatisticsRsvp, 'show_id'> & { rsvp_guests?: Guests | Guests[] | null }
+type LineupLink = { artists: ({ id: string } & LineupArtistFields) | null }
 type Row = Record<string, unknown> & {
   id: string
   date_time: string
+  created_at?: string
+  rsvps?: EmbeddedRsvp[] | null
+  venue_link?: ({ slug: string; time_zone: string | null } & VenuePlace) | null
+  lineup_links?: LineupLink[] | null
   show_ticket_status?: TicketStatusRow[] | null
   show_ticket_private?: TicketPrivateRow[] | null
 }
+export type ShowRow = Row
+
+/** Only a show added in the last hour can still be deleted by the member who added it (MIG-088), so older ones are not asked about. */
+const SELF_DELETE_ASKED_MS = 24 * 3_600_000
 
 export type ShowWithMemberData = Show & { rsvps: RSVPSummary }
 
-/** Shapes rows read with SHOW_WITH_MEMBER_DATA (the private embed filtered to the viewer by the caller). */
+/**
+ * The RSVPs of rows read with SHOW_WITH_PEOPLE, without the claimed duplicates (B-81), as readShowRsvps answers them. Only a show
+ * with a name-only answer can hold a duplicate, so the database is asked about those shows alone, and usually about none.
+ */
+export async function rowRsvps(supabase: SupabaseClient, rows: readonly Row[]): Promise<StatisticsRsvp[]> {
+  const all = rows.flatMap((show) => (show.rsvps ?? []).map(({ id, user_id, name, status }) => ({ id, show_id: show.id, user_id, name, status })))
+    .sort((a, b) => (a.id < b.id ? -1 : 1))
+  const named = all.filter((rsvp) => rsvp.user_id === null).map((rsvp) => rsvp.show_id)
+  if (named.length === 0) return all
+  const duplicates = await readClaimedDuplicates(supabase, named)
+  return all.filter((rsvp) => !duplicates.has(rsvp.id))
+}
+
+const guestsOf = (rsvp: EmbeddedRsvp) => (Array.isArray(rsvp.rsvp_guests) ? rsvp.rsvp_guests[0] : rsvp.rsvp_guests)?.guests ?? 0
+
+/**
+ * Shapes rows read with SHOW_WITH_MEMBER_DATA (the private embed filtered to the viewer by the caller) or SHOW_WITH_PEOPLE. What is
+ * left to ask runs at once, and a caller that starts memberDirectory beside its own read has the names by now.
+ */
 export async function shapeShows(supabase: SupabaseClient, rows: Row[], viewerId: string, projectedRsvps?: StatisticsRsvp[]): Promise<ShowWithMemberData[]> {
-  const rsvps = projectedRsvps ?? await readShowRsvps(supabase, rows.map((show) => show.id))
-  const byShow = rsvpsByShow(rsvps)
   const now = new Date()
   const eligible = rows.filter((show) => isAttended(show.date_time,
-    byShow.get(show.id)?.find((rsvp) => rsvp.user_id === viewerId)?.status ?? null, now))
-  const [profiles, reviewShows, slugs, guests, selfDelete] = await Promise.all([
-    readAttendanceMembers(supabase, rsvps),
+    show.rsvps?.find((rsvp) => rsvp.user_id === viewerId)?.status ?? null, now))
+  const recent = rows.filter((show) => !show.created_at || now.getTime() - Date.parse(show.created_at) < SELF_DELETE_ASKED_MS)
+  void memberDirectory(supabase)
+  const reading = projectedRsvps ?? rowRsvps(supabase, rows)
+  const [rsvps, profiles, reviewShows, selfDelete] = await Promise.all([
+    reading,
+    Promise.resolve(reading).then((found) => readAttendanceMembers(supabase, found)),
     readAttendanceReviewShows(supabase, eligible.map((show) => show.id)),
-    readLinkSlugs(supabase, rows),
-    readShowGuests(supabase, rows.map((show) => show.id)),
-    readSelfDeleteWindows(supabase, rows.map((show) => show.id)),
+    readSelfDeleteWindows(supabase, recent.map((show) => show.id)),
   ])
-  return rows.map(({ show_ticket_status, show_ticket_private, ...show }) => ({
-    ...show,
-    ...withLinkSlugs(show, slugs),
-    ...summarizeRsvps(byShow.get(show.id) ?? [], profiles, viewerId, ticketStatusByMember(show_ticket_status), guests.get(show.id)),
-    ...(guests.get(show.id)?.get(viewerId) ? { myGuests: guests.get(show.id)!.get(viewerId) } : {}),
-    myTicket: myTicketFrom(show_ticket_status, show_ticket_private, viewerId),
-    ...(reviewShows.has(show.id) ? { artistsSeenReview: true } : {}),
-    ...(selfDelete.has(show.id) ? { selfDelete: selfDelete.get(show.id) } : {}),
-  })) as unknown as ShowWithMemberData[]
+  const byShow = rsvpsByShow(rsvps)
+  return rows.map(({ show_ticket_status, show_ticket_private, rsvps: answers, venue_link, lineup_links, ...show }) => {
+    const guests = new Map((answers ?? []).flatMap((rsvp) => (rsvp.user_id && guestsOf(rsvp) ? [[rsvp.user_id, guestsOf(rsvp)] as const] : [])))
+    return {
+      ...show,
+      ...withLinks(show, venue_link, lineup_links),
+      ...summarizeRsvps(byShow.get(show.id) ?? [], profiles, viewerId, ticketStatusByMember(show_ticket_status), guests),
+      ...(guests.get(viewerId) ? { myGuests: guests.get(viewerId) } : {}),
+      myTicket: myTicketFrom(show_ticket_status, show_ticket_private, viewerId),
+      ...(reviewShows.has(show.id) ? { artistsSeenReview: true } : {}),
+      ...(selfDelete.has(show.id) ? { selfDelete: selfDelete.get(show.id) } : {}),
+    }
+  }) as unknown as ShowWithMemberData[]
 }
 
-type LinkSlugs = { venues: Map<string, string>; venueZones: Map<string, string>; venuePlaces: Map<string, VenuePlace>; artists: Map<string, LineupArtistFields> }
 type LineupJson = Array<Record<string, unknown> & { artist_id?: string | null }>
+const linkedArtists = (links: readonly LineupLink[] | null | undefined) =>
+  new Map((links ?? []).flatMap(({ artists: artist }) => (artist ? [[artist.id, artist] as const] : [])))
 
 /**
- * Readable addresses of the venues and lineup artists the shows link to (MAINT-15), plus the linked artists' current
- * Spotify identity and artwork (MAINT-18, decision 6), read under the member's session. A failure is not fatal: the
- * links then use UUIDs, which the pages redirect to the current slug, and the stored lineup copies are shown as saved.
+ * The readable addresses of the venue and lineup artists a show links to (MAINT-15), plus the linked artists' current Spotify
+ * identity and artwork (MAINT-18, decision 6). An unlinked entry, or one whose record the member cannot read, is shown as saved.
  */
-async function readLinkSlugs(supabase: SupabaseClient, rows: Row[]): Promise<LinkSlugs> {
-  const slugs: LinkSlugs = { venues: new Map(), venueZones: new Map(), venuePlaces: new Map(), artists: new Map() }
-  const venueIds = new Set<string>()
-  const artistIds = new Set<string>()
-  for (const row of rows) {
-    if (typeof row.venue_id === 'string') venueIds.add(row.venue_id)
-    for (const entry of (Array.isArray(row.show_artists) ? row.show_artists as LineupJson : [])) {
-      if (typeof entry.artist_id === 'string') artistIds.add(entry.artist_id)
-    }
-  }
-  // Venues and artists are independent reads, so they run together (P9-27); a failure in either keeps the fallback above.
-  const readVenues = async () => {
-    for (const chunk of idChunks([...venueIds])) {
-      const found = await readAll<{ id: string; slug: string; time_zone: string | null } & VenuePlace>((from, to) => supabase.from('venues')
-        .select('id, slug, time_zone, region, country', { count: 'exact' }).in('id', chunk).order('id').range(from, to), (row) => row.id)
-      for (const row of found) {
-        slugs.venues.set(row.id, row.slug)
-        if (row.time_zone) slugs.venueZones.set(row.id, row.time_zone)
-        if (row.country) slugs.venuePlaces.set(row.id, { region: row.region, country: row.country })
-      }
-    }
-  }
-  const readArtists = async () => {
-    for (const chunk of idChunks([...artistIds])) {
-      const found = await readAll<{ id: string } & LineupArtistFields>((from, to) => supabase.from('artists')
-        .select('id, slug, spotify_id, spotify_url, image_url', { count: 'exact' }).in('id', chunk).order('id').range(from, to), (row) => row.id)
-      for (const row of found) slugs.artists.set(row.id, { slug: row.slug, spotify_id: row.spotify_id, spotify_url: row.spotify_url, image_url: row.image_url })
-    }
-  }
-  // Both settle before the maps are used, so neither is still being filled when the shows are shaped.
-  for (const result of await Promise.allSettled([readVenues(), readArtists()])) {
-    if (result.status === 'rejected') logStatisticsError('link slugs', result.reason)
-  }
-  return slugs
-}
-
-function withLinkSlugs(show: Record<string, unknown>, slugs: LinkSlugs) {
-  const venue = typeof show.venue_id === 'string' ? slugs.venues.get(show.venue_id) : undefined
-  const zone = typeof show.venue_id === 'string' ? slugs.venueZones.get(show.venue_id) : undefined
-  const place = typeof show.venue_id === 'string' ? slugs.venuePlaces.get(show.venue_id) : undefined
+function withLinks(show: Record<string, unknown>, venue: Row['venue_link'], links: Row['lineup_links']) {
   const lineup = Array.isArray(show.show_artists) ? show.show_artists as LineupJson : null
   return {
-    ...(venue ? { venue_slug: venue } : {}),
-    ...(zone ? { venue_time_zone: zone } : {}),
-    ...(place ? { venue_place: place } : {}),
-    ...(lineup ? { show_artists: overlayLineup(lineup, slugs.artists) } : {}),
+    ...(venue?.slug ? { venue_slug: venue.slug } : {}),
+    ...(venue?.time_zone ? { venue_time_zone: venue.time_zone } : {}),
+    ...(venue?.country ? { venue_place: { region: venue.region, country: venue.country } } : {}),
+    ...(lineup ? { show_artists: overlayLineup(lineup, linkedArtists(links)) } : {}),
   }
 }
 
 /**
- * The same presentation overlay for a surface that reads shows by its own select (the Costs page): the lineup shows each
- * linked artist's current Spotify identity and artwork. Billed names, positions and every other field are unchanged,
- * and a failed read leaves the stored copies as saved.
+ * The same presentation overlay for a surface that reads shows by its own select with LINEUP_LINKS (My Shows): the lineup shows
+ * each linked artist's current Spotify identity and artwork. Billed names, positions and every other field are unchanged.
  */
-export async function withCurrentLineupArtists<T extends { show_artists?: unknown }>(supabase: SupabaseClient, shows: T[]): Promise<T[]> {
-  const slugs = await readLinkSlugs(supabase, shows as unknown as Row[])
-  return shows.map((show) => Array.isArray(show.show_artists)
-    ? { ...show, show_artists: overlayLineup(show.show_artists as LineupJson, slugs.artists) } : show)
+export function withCurrentLineupArtists<T extends { show_artists?: unknown; lineup_links?: LineupLink[] | null }>(shows: readonly T[]): Omit<T, 'lineup_links'>[] {
+  return shows.map(({ lineup_links, ...show }) => (Array.isArray(show.show_artists)
+    ? { ...show, show_artists: overlayLineup(show.show_artists as LineupJson, linkedArtists(lineup_links)) } : show)) as Omit<T, 'lineup_links'>[]
 }
 
 export type ReadShowResult =
@@ -129,6 +129,7 @@ export type ReadShowResult =
   | { status: 'error' }
 
 export async function readShow(supabase: SupabaseClient, viewerId: string, id: string): Promise<ReadShowResult> {
+  void memberDirectory(supabase)
   const { data, error } = await supabase
     .from('shows')
     .select(SHOW_WITH_MEMBER_DATA)

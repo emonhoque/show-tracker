@@ -27,9 +27,10 @@ function client(tables) {
     from(table) {
       const filters = []
       let joined = null
+      let grouped = false
       let ordered = null
       const builder = {
-        select(columns) { if (/rsvps!inner/.test(columns)) joined = 'rsvps'; return builder },
+        select(columns) { if (/rsvps!inner/.test(columns)) joined = 'rsvps'; grouped = /group:show_series\(.*days:shows\(/.test(columns); return builder },
         eq(column, value) { filters.push([column, (v) => v === value]); return builder },
         in(column, values) { filters.push([column, (v) => values.includes(v)]); return builder },
         gte(column, value) { filters.push([column, (v) => Date.parse(v) >= Date.parse(value)]); return builder },
@@ -47,6 +48,10 @@ function client(tables) {
                 [joined]: (tables[joined] ?? []).filter((r) => r.show_id === row.id && nested.every(([column, test]) => test(r[column.split('.')[1]]))),
               })).filter((row) => row[joined].length > 0)
             }
+            if (grouped) rows = rows.map((row) => {
+              const group = (tables.show_series ?? []).find((series) => series.id === row.series_id)
+              return { ...row, group: group ? { ...group, days: tables.shows.filter((day) => day.series_id === group.id) } : null }
+            })
             if (ordered) rows.sort((a, b) => String(a[ordered]).localeCompare(String(b[ordered])))
             resolve({ data: rows, error: null })
           } catch (error) { reject(error) }

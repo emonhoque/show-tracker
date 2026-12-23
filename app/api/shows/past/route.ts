@@ -1,11 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getAuthenticatedUser } from '@/lib/supabase/server'
-import { shapeShows } from '@/lib/show-read'
+import { memberGet } from '@/lib/supabase/member-get'
+import { shapeShows, SHOW_WITH_PEOPLE, type ShowRow } from '@/lib/show-read'
 import { parsePagination } from '@/lib/api-schemas'
-import { SERIES_EMBED } from '@/lib/series'
 import { z } from 'zod'
 import { pastShowMonths, pastShowPage } from '@/lib/past-shows.server'
-import { logStatisticsError } from '@/lib/statistics-read'
+import { logStatisticsError, memberDirectory } from '@/lib/statistics-read'
 import { PAST_RSVP_FILTERS } from '@/lib/show-list-filters'
 
 const sortModes = z.enum(['soonest', 'latest'])
@@ -13,13 +12,8 @@ const sortModes = z.enum(['soonest', 'latest'])
 /** Most extra past dates returned for series that appear on the page. Beyond this the grouped view falls back to the page alone. */
 const SERIES_COMPLETION_LIMIT = 300
 
-export async function GET(request: NextRequest) {
+export const GET = memberGet(async ({ supabase, user }, request: NextRequest) => {
   try {
-    const { supabase, user } = await getAuthenticatedUser()
-    if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
-
     const { searchParams } = new URL(request.url)
     const sort = sortModes.safeParse(searchParams.get('sort') ?? 'latest')
     if (!sort.success) return NextResponse.json({ error: 'Invalid show sort' }, { status: 400 })
@@ -39,6 +33,7 @@ export async function GET(request: NextRequest) {
     const narrowed = search !== '' || rsvp !== 'all'
     const now = new Date().toISOString()
 
+    void memberDirectory(supabase)
     // `months=1` with the first page: what every month of the same list holds, in the same answer instead of a request of its
     // own, and read at the same time as the page. Without it the list still loads; the headings only lose their counts.
     const monthsRead = searchParams.get('months') === '1' && page === 1
@@ -61,15 +56,15 @@ export async function GET(request: NextRequest) {
     const { data: read, error: showsError, count: readCount } = pageIds && pageIds.length === 0
       ? { data: [], error: null, count: 0 }
       : await (pageIds
-        ? supabase.from('shows').select(`*, ${SERIES_EMBED}`, { count: 'exact' }).in('id', pageIds)
-        : supabase.from('shows').select(`*, ${SERIES_EMBED}`, { count: 'exact' })
+        ? supabase.from('shows').select(SHOW_WITH_PEOPLE, { count: 'exact' }).in('id', pageIds)
+        : supabase.from('shows').select(SHOW_WITH_PEOPLE, { count: 'exact' })
           .lt('date_time', now)
           .order('date_time', { ascending: sort.data === 'soonest' })
           .order('id', { ascending: true })
           .range(offset, offset + limit - 1))
     const count = narrowedPage ? narrowedPage.total : readCount
     // Rows read by id come back in no promised order: put them in the list's order.
-    const shows = pageIds && read ? [...read].sort((a, b) => pageIds.indexOf(a.id) - pageIds.indexOf(b.id)) : read
+    const shows = pageIds && read ? [...read as unknown as ShowRow[]].sort((a, b) => pageIds.indexOf(a.id) - pageIds.indexOf(b.id)) : read
 
     if (showsError) {
       console.error('Database error:', showsError)
@@ -79,20 +74,22 @@ export async function GET(request: NextRequest) {
       )
     }
 
-    const rows = shows ?? []
+    const rows = (shows ?? []) as unknown as ShowRow[]
+    const shaping = shapeShows(supabase, rows, user.id)
+    shaping.catch(() => {}) // awaited below; a failure while the rest of the series is read is not unhandled
 
     // Grouped view only (`group=1`): the rest of the past dates of any series that appears on this page, in ONE query,
     // so a series card can show its complete past history. They are returned apart from `shows`, so the ungrouped
     // list, its page boundaries and its offsets are exactly what they were. Capped; past the cap the client shows
     // this page's dates only (`seriesShowsTruncated`) rather than a silently incomplete group.
-    let extraRows: typeof rows = []
+    let extraRows: ShowRow[] = []
     let seriesShowsTruncated = false
     if (searchParams.get('group') === '1') {
       const seriesIds = [...new Set(rows.map((show) => show.series_id).filter((value): value is string => Boolean(value)))]
       if (seriesIds.length > 0) {
         const { data: extra, error: extraError } = await supabase
           .from('shows')
-          .select(`*, ${SERIES_EMBED}`)
+          .select(SHOW_WITH_PEOPLE)
           .in('series_id', seriesIds)
           .lt('date_time', new Date().toISOString())
           .not('id', 'in', `(${rows.map((show) => show.id).join(',')})`)
@@ -104,20 +101,19 @@ export async function GET(request: NextRequest) {
           seriesShowsTruncated = true
         } else {
           seriesShowsTruncated = (extra?.length ?? 0) > SERIES_COMPLETION_LIMIT
-          extraRows = seriesShowsTruncated ? [] : (extra ?? [])
+          extraRows = seriesShowsTruncated ? [] : (extra ?? []) as unknown as ShowRow[]
         }
       }
     }
 
-    const shaped = await shapeShows(supabase, [...rows, ...extraRows], user.id)
-    const processedShows = shaped.slice(0, rows.length)
+    const [processedShows, seriesShows] = await Promise.all([shaping, shapeShows(supabase, extraRows, user.id)])
 
     const totalPages = Math.ceil((count || 0) / limit)
     const months = await monthsRead
 
     const response = NextResponse.json({
       shows: processedShows,
-      ...(searchParams.get('group') === '1' ? { seriesShows: shaped.slice(rows.length), seriesShowsTruncated } : {}),
+      ...(searchParams.get('group') === '1' ? { seriesShows, seriesShowsTruncated } : {}),
       ...(months ? { months } : {}),
       pagination: {
         page,
@@ -142,4 +138,4 @@ export async function GET(request: NextRequest) {
       { status: 500 }
     )
   }
-}
+})

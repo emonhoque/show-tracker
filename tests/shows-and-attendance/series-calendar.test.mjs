@@ -383,17 +383,16 @@ test('calendar month route: marks only the caller\'s own RSVP and still serves t
   const urls = []
   handleRequest = (url) => {
     urls.push(url)
-    if (url.pathname.endsWith('/rsvps')) return Response.json([{ show_id: SHOW, status: 'going' }], { headers: { 'Content-Range': '0-0/1' } })
-    return Response.json([{ id: SHOW, date_time: '2026-12-31T04:30:00Z' }, { id: other, date_time: '2026-12-20T04:30:00Z' }])
+    return Response.json([{ id: SHOW, date_time: '2026-12-31T04:30:00Z', mine: [{ status: 'going' }] }, { id: other, date_time: '2026-12-20T04:30:00Z', mine: [] }])
   }
   let body = await (await monthRoute.GET(new Request('http://x/api/shows/month?month=2026-12'))).json()
-  const rsvpUrl = urls.find((url) => url.pathname.endsWith('/rsvps'))
-  assert.equal(read(rsvpUrl).get('user_id'), 'eq.' + me, 'identity comes from the session, never the request')
-  assert.equal(read(rsvpUrl).get('show_id'), `in.(${SHOW},${other})`)
-  assert.equal(read(rsvpUrl).get('select'), 'show_id,status', 'no other member, name or ticket data is read')
+  assert.equal(urls.length, 1, 'the answers come with the shows')
+  assert.equal(read(urls[0]).get('mine.user_id'), 'eq.' + me, 'identity comes from the session, never the request')
+  assert.match(read(urls[0]).get('select'), /,\s*mine:rsvps\(status\)$/, 'no other member, name or ticket data is read')
+  assert.equal(body.shows.some((show) => 'mine' in show), false)
   assert.deepEqual(body.shows.map((show) => show.myStatus), ['going', null])
 
-  handleRequest = (url) => url.pathname.endsWith('/rsvps') ? Response.json({ message: 'boom' }, { status: 500 }) : Response.json([{ id: SHOW, date_time: '2026-12-31T04:30:00Z' }])
+  handleRequest = (url) => /rsvps/.test(read(url).get('select')) ? Response.json({ message: 'boom' }, { status: 500 }) : Response.json([{ id: SHOW, date_time: '2026-12-31T04:30:00Z' }])
   const originalError = console.error
   console.error = () => {}
   try {
@@ -403,12 +402,12 @@ test('calendar month route: marks only the caller\'s own RSVP and still serves t
   } finally { console.error = originalError }
   assert.deepEqual(body.shows.map((show) => show.myStatus), [null])
 
-  // An empty month answers with no shows and reads no RSVPs at all.
+  // An empty month answers with no shows and asks nothing more.
   const reads = []
   handleRequest = (url) => { reads.push(url.pathname); return Response.json([]) }
   body = await (await monthRoute.GET(new Request('http://x/api/shows/month?month=2026-12'))).json()
   assert.deepEqual(body.shows, [])
-  assert.equal(reads.some((path) => path.endsWith('/rsvps')), false)
+  assert.deepEqual(reads.map((path) => path.split('/').pop()), ['shows'])
 })
 
 test('Add Show and Edit Show: series_id is validated, optional on edit, cleared only when named, and a missing series is a clean 400', async () => {

@@ -31,8 +31,11 @@ const stubs = {
   // The membership probe is covered in tests/administration/active-member.test.mjs; here the session stands for an active member.
   '@/lib/active-member.server': "import { getAuthenticatedUser } from '@/lib/supabase/server'; export const getActiveMember = () => getAuthenticatedUser()",
   '@/lib/supabase/server': `
-    export const getAuthenticatedUser = async () => globalThis.routeTestSession
+    // A client is one request's, as in the application, so what one request remembers never answers the next.
+    const session = () => { const own = globalThis.routeTestSession; return own?.supabase ? { ...own, supabase: Object.create(own.supabase) } : own }
+    export const getAuthenticatedUser = async () => session()
     export const createSupabaseServerClient = async () => globalThis.routeTestSession.supabase
+    export const readAsMember = async (read) => { const { supabase, user } = session(); return user ? { supabase, user, value: await read({ supabase, user }) } : { supabase, user: null } }
   `,
   '@/lib/auth/claims': 'export const claimLegacyIdentities = async () => {}',
   // Email-link sessions (AUTH-D02): the route under test decides what to do with them; the clients are the test's own.
@@ -448,12 +451,6 @@ test('attendance feeds resolve every member identity with one restricted profile
     }
     assert.equal(init.method, 'GET')
     if (url.pathname === '/rest/v1/shows') {
-      return Response.json([
-        { id: show, title: 'One' }, { id: showTwo, title: 'Two' },
-        { id: '10000000-0000-4000-8000-000000000010', title: 'Empty' },
-      ], { headers: { 'Content-Range': '0-2/3' } }) // the upcoming list is read in verified pages (an exact count)
-    }
-    if (url.pathname === '/rest/v1/rsvps') {
       const rows = [
         { show_id: show, user_id: claimed, name: null, status: 'going' },
         { show_id: show, user_id: duplicate, name: null, status: 'going' },
@@ -464,14 +461,17 @@ test('attendance feeds resolve every member identity with one restricted profile
         { show_id: showTwo, user_id: other, name: null, status: 'going' },
         { show_id: showTwo, user_id: null, name: 'legacy member', status: 'going' },
       ].map((row, i) => ({ id: uuid(50 + i), ...row }))
-      return Response.json(rows, { headers: { 'Content-Range': '0-7/8' } })
+      // The answers come joined to their shows.
+      return Response.json([
+        { id: show, title: 'One' }, { id: showTwo, title: 'Two' },
+        { id: '10000000-0000-4000-8000-000000000010', title: 'Empty' },
+      ].map((own) => ({ ...own, rsvps: rows.filter((row) => row.show_id === own.id) })), { headers: { 'Content-Range': '0-2/3' } }) // the upcoming list is read in verified pages (an exact count)
     }
     assert.equal(url.pathname, '/rest/v1/profiles')
     profileRequests++
-    // Only the attendance fields are requested, for the distinct UUIDs of every show at once.
+    // Only the attendance fields are requested, once for every show together.
     assert.equal(url.searchParams.get('select'), 'id,display_name,username,avatar_url')
-    assert.deepEqual(url.searchParams.get('id').match(/^in\.\((.*)\)$/)[1].split(',').sort(),
-      [claimed, duplicate, member, other].sort())
+    assert.equal(url.searchParams.get('id'), null, 'the community is small enough to be read whole, beside the shows')
     // Even if the database returned more, none of it reaches the response.
     return Response.json([
       { id: claimed, display_name: 'Sam', avatar_url: photo, email: 'leak@example.test', is_admin: true, theme_id: 'x' },
@@ -520,12 +520,13 @@ test('UI Kit attendance fixtures are synthetic and cover each presentation case'
   assert.doesNotMatch(JSON.stringify(members), /@|https?:\/\//)
 })
 
-test('attendance feeds skip the profile lookup when no response belongs to a member', async () => {
+test('attendance feeds look no member up when no response belongs to one', async () => {
   handleRequest = (url) => {
-    if (url.pathname === '/rest/v1/shows') return Response.json([{ id: show }], { headers: { 'Content-Range': '0-0/1' } })
     if (url.pathname === '/rest/v1/rpc/claimed_duplicate_rsvps') return Response.json([], { headers: { 'Content-Range': '*/0' } })
-    assert.equal(url.pathname, '/rest/v1/rsvps')
-    return Response.json([{ id: uuid(80), show_id: show, user_id: null, name: 'legacy member', status: 'going' }],
+    // The directory starts beside the shows, before anyone knows who answered. A community too large for it is not read by id either.
+    if (url.pathname === '/rest/v1/profiles') { assert.equal(url.searchParams.get('id'), null); return Response.json([], { headers: { 'Content-Range': '*/900' } }) }
+    assert.equal(url.pathname, '/rest/v1/shows')
+    return Response.json([{ id: show, rsvps: [{ id: uuid(80), user_id: null, name: 'legacy member', status: 'going' }] }],
       { headers: { 'Content-Range': '0-0/1' } })
   }
   const [only] = await (await getUpcomingShows()).json()

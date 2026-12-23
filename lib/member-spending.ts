@@ -1,7 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { showYear, showYearBounds } from '@/lib/show-calendar'
 import { VENUE_PLACE_EMBED, type VenuePlace } from '@/lib/place-label'
-import { idChunks, readAll, logStatisticsError } from '@/lib/statistics-read'
+import { readAll, logStatisticsError } from '@/lib/statistics-read'
+import { LINEUP_LINKS, type withCurrentLineupArtists } from '@/lib/show-read'
 import type { FestivalCost, ShowCost } from '@/lib/costs'
 import { festivalsInPeriod, groupFestivalCosts, type FestivalGroup } from '@/lib/festival-costs'
 
@@ -32,7 +33,11 @@ export interface MemberShowRow {
   venue_place: VenuePlace | null
   poster_url: string | null
   show_artists: Array<{ artist: string; position: string; image_url?: string }> | null
+  /** Only when asked for (`people`): everyone's answers, and the linked artists' current identity. */
+  people?: MemberShowRsvp[]
+  lineup_links?: Parameters<typeof withCurrentLineupArtists>[0][number]['lineup_links']
 }
+export interface MemberShowRsvp { id: string; name: string | null; status: 'going' | 'maybe' | 'not_going'; user_id: string | null; updated_at: string }
 
 export type MemberYear =
   | {
@@ -54,25 +59,20 @@ export function requestedYear(param: string | null, now: Date): number | null {
 /**
  * With `upcomingFrom`, the same history also answers which of the member's shows start from then on, whatever the year (FT-0374: My
  * Shows lists every upcoming show). They are returned apart, in `beyond`, so the year's own figures never count another year's show.
+ *
+ * The shows are found by the member's own Going answers and own expenses, in the database, so nothing waits for a list of ids and a
+ * long history asks no more than a short one. `people` adds what the My Shows cards draw (see MemberShowRow).
  */
-export async function fetchMemberYear(db: SupabaseClient, userId: string, year: number | 'all', upcomingFrom?: Date): Promise<MemberYear> {
+export async function fetchMemberYear(db: SupabaseClient, userId: string, year: number | 'all', { upcomingFrom, people = false }: { upcomingFrom?: Date; people?: boolean } = {}): Promise<MemberYear> {
   try {
-    const [rsvps, costs, festivalCosts] = await Promise.all([
-      readAll<{ show_id: string; status: string }>((from, to) => db.from('rsvps').select('show_id, status', { count: 'exact' }).eq('user_id', userId).order('show_id').range(from, to), (row) => row.show_id),
-      readAll<ShowCost>((from, to) => db.from('show_costs').select('*', { count: 'exact' }).eq('user_id', userId).order('id').range(from, to), (row) => row.id),
-      readAll<FestivalCost>((from, to) => db.from('festival_costs').select('*', { count: 'exact' }).eq('user_id', userId).order('id').range(from, to), (row) => row.id),
-    ])
-    const festivals = festivalsInPeriod(await readFestivals(db, festivalCosts), year)
-    const statusByShow = new Map<string, string>(rsvps.map((r) => [r.show_id, r.status]))
-    const allCosts = costs
-    const goingIds = [...statusByShow].filter(([, status]) => status === 'going').map(([showId]) => showId)
-    const showIds = [...new Set([...goingIds, ...allCosts.map((c) => c.show_id)])]
-    if (showIds.length === 0) return { ok: true, shows: [], statusByShow, costs: [], festivals, beyond: { shows: [], costs: [] } }
-
     const bounds = year === 'all' ? null : showYearBounds(year)
-    const read = (ids: string[], start: Date | null, end: Date | null) =>
+    const columns = `id, title, date_time, time_local, venue, city, poster_url, show_artists, ${VENUE_PLACE_EMBED}${people ? `, people:rsvps(id, name, status, user_id, updated_at), ${LINEUP_LINKS}` : ''}`
+    const read = (mine: 'going' | 'costed', start: Date | null, end: Date | null) =>
       readAll<MemberShowRow>((from, to) => {
-        let query = db.from('shows').select(`id, title, date_time, time_local, venue, city, poster_url, show_artists, ${VENUE_PLACE_EMBED}`, { count: 'exact' }).in('id', ids)
+        const found = db.from('shows')
+        let query = mine === 'going'
+          ? found.select(`${columns}, going:rsvps!inner(status)`, { count: 'exact' }).eq('going.user_id', userId).eq('going.status', 'going')
+          : found.select(`${columns}, costed:show_costs!inner(id)`, { count: 'exact' }).eq('costed.user_id', userId)
         if (start) query = query.gte('date_time', start.toISOString())
         if (end) query = query.lt('date_time', end.toISOString())
         return query.order('date_time').order('id').range(from, to) as unknown as PromiseLike<{ data: MemberShowRow[] | null; error: { message: string } | null; count: number | null }>
@@ -82,8 +82,21 @@ export async function fetchMemberYear(db: SupabaseClient, userId: string, year: 
       : !upcomingFrom ? [[bounds.start, bounds.end]]
       : bounds.end > upcomingFrom ? [[bounds.start < upcomingFrom ? bounds.start : upcomingFrom, null]]
       : [[bounds.start, bounds.end], [upcomingFrom, null]]
-    const rows: MemberShowRow[] = []
-    for (const ids of idChunks(showIds)) rows.push(...(await Promise.all(ranges.map(([start, end]) => read(ids, start, end)))).flat())
+    const [rsvps, costs, festivalCosts, found] = await Promise.all([
+      readAll<{ show_id: string; status: string }>((from, to) => db.from('rsvps').select('show_id, status', { count: 'exact' }).eq('user_id', userId).order('show_id').range(from, to), (row) => row.show_id),
+      readAll<ShowCost>((from, to) => db.from('show_costs').select('*', { count: 'exact' }).eq('user_id', userId).order('id').range(from, to), (row) => row.id),
+      readAll<FestivalCostRow>((from, to) => db.from('festival_costs').select('*, series:show_series(id, slug, name, days:shows(id, date_time))', { count: 'exact' }).eq('user_id', userId).is('series.days.recycled_at', null).order('id').range(from, to), (row) => row.id),
+      Promise.all(ranges.flatMap(([start, end]) => [read('going', start, end), read('costed', start, end)])),
+    ])
+    const festivals = festivalsInPeriod(groupFestivals(festivalCosts), year)
+    const statusByShow = new Map<string, string>(rsvps.map((r) => [r.show_id, r.status]))
+    const allCosts = costs
+    // A Going show with expenses is found twice; the joins that found it are not part of the row.
+    const rows = [...new Map(found.flat().map((row) => {
+      const { going: _going, costed: _costed, ...show } = row as MemberShowRow & { going?: unknown; costed?: unknown }
+      void _going; void _costed
+      return [show.id, show as MemberShowRow] as const
+    })).values()]
     rows.sort((a, b) => Date.parse(a.date_time) - Date.parse(b.date_time) || a.id.localeCompare(b.id))
     const isInYear = (show: MemberShowRow) => !bounds || (Date.parse(show.date_time) >= bounds.start.getTime() && Date.parse(show.date_time) < bounds.end.getTime())
     const costsOf = (shows: MemberShowRow[]) => {
@@ -99,21 +112,11 @@ export async function fetchMemberYear(db: SupabaseClient, userId: string, year: 
   }
 }
 
+type FestivalCostRow = FestivalCost & { series: { id: string; slug: string | null; name: string; days: Array<{ id: string; date_time: string }> | null } | null }
+
 /** The member's festival-wide expenses with their festivals and every live day of each (the festival's year is its first day's). */
-async function readFestivals(db: SupabaseClient, costs: FestivalCost[]): Promise<FestivalGroup[]> {
-  if (costs.length === 0) return []
-  const seriesIds = [...new Set(costs.map((cost) => cost.series_id))]
-  const series = new Map<string, { id: string; slug: string | null; name: string }>()
-  const days = new Map<string, Array<{ id: string; date_time: string }>>()
-  for (const ids of idChunks(seriesIds)) {
-    for (const row of await readAll<{ id: string; slug: string | null; name: string }>((from, to) => db.from('show_series').select('id, slug, name', { count: 'exact' }).in('id', ids).order('id').range(from, to), (row) => row.id)) {
-      series.set(row.id, row)
-    }
-    for (const row of await readAll<{ id: string; series_id: string; date_time: string }>((from, to) => db.from('shows').select('id, series_id, date_time', { count: 'exact' }).in('series_id', ids).is('recycled_at', null).order('id').range(from, to), (row) => row.id)) {
-      const list = days.get(row.series_id)
-      if (list) list.push({ id: row.id, date_time: row.date_time })
-      else days.set(row.series_id, [{ id: row.id, date_time: row.date_time }])
-    }
-  }
-  return groupFestivalCosts(costs, series, days)
+function groupFestivals(rows: readonly FestivalCostRow[]): FestivalGroup[] {
+  const series = new Map(rows.flatMap((row) => (row.series ? [[row.series_id, { id: row.series.id, slug: row.series.slug, name: row.series.name }] as const] : [])))
+  const days = new Map(rows.flatMap((row) => (row.series?.days?.length ? [[row.series_id, row.series.days] as const] : [])))
+  return groupFestivalCosts(rows.map(({ series: _series, ...cost }) => { void _series; return cost as FestivalCost }), series, days)
 }

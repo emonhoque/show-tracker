@@ -1,15 +1,11 @@
 import { NextResponse } from 'next/server'
-import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { memberGet } from '@/lib/supabase/member-get'
 import { SHOW_WITH_MEMBER_DATA, shapeShows } from '@/lib/show-read'
-import { readAll } from '@/lib/statistics-read'
+import { memberDirectory, readAll } from '@/lib/statistics-read'
 
-export async function GET() {
+export const GET = memberGet(async ({ supabase, user }) => {
   try {
-    const { supabase, user } = await getAuthenticatedUser()
-    if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
-
+    void memberDirectory(supabase)
     // Get shows where date_time >= now (using current timestamp)
     const now = new Date()
     // Read in verified pages of 500 (exact counts): a server row limit, a changed total or an overlapping page fails the read
@@ -51,4 +47,4 @@ export async function GET() {
       { status: 500 }
     )
   }
-}
+})

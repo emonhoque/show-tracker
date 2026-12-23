@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { uuidParam } from '@/lib/api-schemas'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { memberGet } from '@/lib/supabase/member-get'
 import { VENUE_COLUMNS, entityWriteError } from '@/lib/entities'
 import { venuePatchSchema } from '@/lib/entity-schemas'
 import { entityShowStats } from '@/lib/entity-stats'
-import { SHOW_WITH_MEMBER_DATA, shapeShows } from '@/lib/show-read'
-import { lineupsByShow, readAll, readLineups, readOverrides, readShowRsvps, rsvpsByShow } from '@/lib/statistics-read'
+import { rowRsvps, SHOW_WITH_MEMBER_DATA, shapeShows } from '@/lib/show-read'
+import { lineupsByShow, memberDirectory, readAll, readLineups, readOverrides, rsvpsByShow } from '@/lib/statistics-read'
 import { isAttended } from '@/lib/attendance'
 import { artistsSeenHere } from '@/lib/artists-seen-here'
 import { readVenueStamp } from '@/lib/passport.server'
@@ -24,37 +25,40 @@ async function readId(params: Promise<{ id: string }>) {
  * personal statistics, and what is the viewer's alone: the artists they saw there and their Passport stamp (FT-0377). All of it
  * is read through the member's session.
  */
-export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+export const GET = memberGet(async ({ supabase, user }, request: NextRequest, { params }: { params: Promise<{ id: string }> }) => {
   try {
-    const { supabase, user } = await getAuthenticatedUser()
-    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     const id = await readId(params)
     if (!id) return NextResponse.json({ error: 'Invalid venue ID' }, { status: 400 })
+    const wantsPage = new URL(request.url).searchParams.get('view') === 'page'
+    // Every show at the venue (MAINT-15 part B): complete pages, verified against the exact count, or a visible error. Read beside
+    // the venue itself.
+    if (wantsPage) void memberDirectory(supabase)
+    const showsRead = !wantsPage ? null : readAll<Record<string, unknown> & { id: string }>((from, to) => supabase
+      .from('shows')
+      .select(SHOW_WITH_MEMBER_DATA, { count: 'exact' })
+      .eq('show_ticket_private.user_id', user.id)
+      .eq('venue_id', id)
+      .order('date_time', { ascending: true })
+      .order('id', { ascending: true })
+      .range(from, to), (row) => row.id)
+    showsRead?.catch(() => {}) // reported below, once the venue itself is known to exist
     const { data, error } = await supabase.from('venues').select(VENUE_COLUMNS).eq('id', id).maybeSingle()
     if (error) {
       console.error('Error reading venue:', error)
       return NextResponse.json({ error: 'Could not load the venue' }, { status: 500 })
     }
     if (!data) return NextResponse.json({ error: 'Venue not found' }, { status: 404 })
-    if (new URL(request.url).searchParams.get('view') !== 'page') return NextResponse.json({ venue: data })
+    if (!showsRead) return NextResponse.json({ venue: data })
 
-    // Every show at the venue (MAINT-15 part B): complete pages, verified against the exact count, or a visible error.
     let rows: Array<Record<string, unknown> & { id: string }>
     try {
-      rows = await readAll<Record<string, unknown> & { id: string }>((from, to) => supabase
-        .from('shows')
-        .select(SHOW_WITH_MEMBER_DATA, { count: 'exact' })
-        .eq('show_ticket_private.user_id', user.id)
-        .eq('venue_id', id)
-        .order('date_time', { ascending: true })
-        .order('id', { ascending: true })
-        .range(from, to), (row) => row.id)
+      rows = await showsRead
     } catch (showsError) {
       console.error('Error reading venue shows:', showsError)
       return NextResponse.json({ error: 'Could not load venue shows' }, { status: 500 })
     }
     const showRows = rows as unknown as Parameters<typeof shapeShows>[1]
-    const rsvps = await readShowRsvps(supabase, showRows.map((show) => show.id))
+    const rsvps = await rowRsvps(supabase, showRows)
     const byShow = rsvpsByShow(rsvps)
     const now = new Date()
     const stats = entityShowStats(showRows.map((show) => ({ ...show, rsvps: byShow.get(show.id) ?? [] })), user.id, now)
@@ -85,7 +89,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     console.error('Error in GET /api/venues/[id]:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
-}
+})
 
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {

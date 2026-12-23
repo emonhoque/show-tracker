@@ -2,7 +2,7 @@ import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { trustedAvatarUrl } from '@/lib/avatar-url'
 import { SERIES_COLUMNS } from '@/lib/series'
-import { idChunks } from '@/lib/statistics-read'
+import { idChunks, memberDirectory, readAttendanceMembers } from '@/lib/statistics-read'
 import { readShow, shapeShows, SHOW_WITH_MEMBER_DATA, type ShowWithMemberData } from '@/lib/show-read'
 import type { MemberIdentity, SeriesRef } from '@/lib/types'
 import type { ChecklistRow } from '@/lib/companion/checklist'
@@ -61,13 +61,9 @@ async function readScheduleEdits(supabase: SupabaseClient, showIds: readonly str
       if (error) throw error
       rows.push(...(data as typeof rows))
     }
-    const names = new Map<string, string>()
-    for (const ids of idChunks([...new Set(rows.map((row) => row.edited_by).filter((id): id is string => !!id))])) {
-      // Only the display name is read: never a username, an address or a photo.
-      const { data } = await supabase.from('profiles').select('id, display_name').in('id', ids)
-      for (const profile of (data ?? []) as Array<{ id: string; display_name: string }>) names.set(profile.id, profile.display_name)
-    }
-    for (const row of rows) edits.set(row.show_id, { by: row.edited_by ? names.get(row.edited_by) ?? null : null, at: row.edited_at })
+    const editors = await readAttendanceMembers(supabase, rows.map((row) => ({ user_id: row.edited_by })))
+    // Only the display name goes any further: never a username, an address or a photo.
+    for (const row of rows) edits.set(row.show_id, { by: row.edited_by ? editors.get(row.edited_by)?.display_name ?? null : null, at: row.edited_at })
   } catch (error) {
     console.error('Timetable edit read failed:', error instanceof Error ? error.message : 'unknown')
   }
@@ -103,13 +99,7 @@ async function readPicks(supabase: SupabaseClient, itemIds: readonly string[], v
     if (error) throw new Error('Could not read planned sets', { cause: error })
     rows.push(...(data as typeof rows))
   }
-  const userIds = [...new Set(rows.map((row) => row.user_id))]
-  const profiles = new Map<string, { display_name: string; avatar_url: string | null; username: string | null }>()
-  for (const ids of idChunks(userIds)) {
-    // Only these columns are ever read, as for RSVPs (lib/rsvp-display.ts).
-    const { data } = await supabase.from('profiles').select('id, display_name, avatar_url, username').in('id', ids)
-    for (const profile of (data ?? []) as Array<{ id: string; display_name: string; avatar_url: string | null; username: string | null }>) profiles.set(profile.id, profile)
-  }
+  const profiles = await readAttendanceMembers(supabase, rows)
   const planners: Record<string, Planner[]> = {}
   const mine: string[] = []
   for (const row of rows) {
@@ -144,32 +134,23 @@ export async function readCompanionNav(supabase: SupabaseClient, viewerId: strin
     // One read: the member's own Going shows near now, widened by FESTIVAL_REACH_DAYS so that a festival edition whose only
     // Going day is later (or earlier) in the edition still qualifies. Nothing Going means no tab.
     const reach = FESTIVAL_REACH_DAYS * 24 * 3_600_000
-    const { data: going, error } = await supabase.from('shows').select('id, slug, title, date_time, venue, series_id, rsvps!inner(status)')
+    const { data: going, error } = await supabase.from('shows').select('id, slug, title, date_time, venue, series_id, rsvps!inner(status), group:show_series(id, slug, name, type, days:shows(id, slug, title, date_time, series_id))')
       .eq('rsvps.user_id', viewerId).eq('rsvps.status', 'going')
       .gte('date_time', new Date(Date.parse(range.from) - reach).toISOString())
       .lte('date_time', new Date(Date.parse(range.to) + reach).toISOString()).order('date_time')
     if (error) throw error
-    const goingShows = ((going ?? []) as ShowRow[]).map(({ id, slug, title, date_time, venue, series_id }) => ({ id, slug, title, date_time, venue, series_id }))
+    type Festival = { id: string; slug: string | null; name: string }
+    const found = (going ?? []) as unknown as Array<ShowRow & { group: (Festival & { type: string | null; days: ShowRow[] | null }) | null }>
+    const goingShows = found.map(({ id, slug, title, date_time, venue, series_id }) => ({ id, slug, title, date_time, venue, series_id }))
     if (goingShows.length === 0) return []
     const planning = new Set(goingShows.map((show) => show.id))
     const [nearFrom, nearTo] = [Date.parse(range.from), Date.parse(range.to)]
     const nearShows = goingShows.filter((show) => { const at = Date.parse(show.date_time); return at >= nearFrom && at <= nearTo })
 
-    const seriesIds = [...new Set(goingShows.map((show) => show.series_id).filter((id): id is string => !!id))]
-    let festivals: Array<{ id: string; slug: string | null; name: string }> = []
-    let festivalDays: ShowRow[] = []
-    if (seriesIds.length) {
-      const { data: groups, error: groupError } = await supabase.from('show_series').select('id, slug, name, type').in('id', seriesIds)
-      if (groupError) throw groupError
-      festivals = ((groups ?? []) as Array<{ id: string; slug: string | null; name: string; type: string | null }>).filter((group) => group.type === 'festival')
-      if (festivals.length) {
-        // Every day of the festival, planned or not: the festival's window runs from its first day to its last.
-        const { data: days, error: dayError } = await supabase.from('shows').select('id, slug, title, date_time, series_id')
-          .in('series_id', festivals.map((group) => group.id)).order('date_time')
-        if (dayError) throw dayError
-        festivalDays = (days ?? []) as ShowRow[]
-      }
-    }
+    // Every day of a festival, planned or not, arrives with its group: the festival's window runs from its first day to its last.
+    const groups = new Map(found.flatMap(({ group }) => (group?.type === 'festival' ? [[group.id, group] as const] : [])))
+    const festivals: Festival[] = [...groups.values()]
+    const festivalDays = [...groups.values()].flatMap((group) => group.days ?? []).sort((a, b) => Date.parse(a.date_time) - Date.parse(b.date_time))
     const festivalIds = new Set(festivals.map((group) => group.id))
     const concerts = nearShows.filter((show) => !show.series_id || !festivalIds.has(show.series_id))
     const allIds = [...new Set([...concerts, ...festivalDays].map((show) => show.id))]
@@ -257,6 +238,7 @@ export async function readShowCompanion(supabase: SupabaseClient, viewerId: stri
  */
 export async function readShowCompanions(supabase: SupabaseClient, viewerId: string, showIds: readonly string[]): Promise<ShowCompanion[]> {
   const shows: ShowWithMemberData[] = []
+  void memberDirectory(supabase)
   for (const chunk of idChunks([...new Set(showIds)])) {
     const { data: rows, error } = await supabase.from('shows').select(SHOW_WITH_MEMBER_DATA)
       .eq('show_ticket_private.user_id', viewerId).in('id', chunk).order('date_time')
@@ -364,6 +346,7 @@ export interface FestivalCompanion {
 
 export async function readFestivalCompanion(supabase: SupabaseClient, viewerId: string, seriesId: string, now: Date = new Date()): Promise<CompanionRead<FestivalCompanion>> {
   try {
+    void memberDirectory(supabase)
     // The group and its day starts are independent reads: one round trip of waiting, not two.
     const [{ data: group, error }, { data: starts, error: startError }] = await Promise.all([
       supabase.from('show_series').select(SERIES_COLUMNS).eq('id', seriesId).maybeSingle(),
