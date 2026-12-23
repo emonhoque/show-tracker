@@ -124,4 +124,6 @@
 
 /* ---- An empty group: its first shows ---- */
 .group-picker { max-width: 640px; }
+/* The first six shows are on their way: the button under them stays where it will be. */
+.group-picker > [aria-busy='true'] { min-height: 19rem; }
 .group-picker-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
