@@ -113,7 +113,7 @@
 .bucket-actions { display: grid; margin-top: 8px; }
 .bucket-actions > * { display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 0; border: 0; background: none; font-size: 0.9375rem; font-weight: 600; text-align: start; color: inherit; cursor: pointer; }
 .bucket-actions > *:hover { text-decoration: underline; text-underline-offset: 3px; }
-.bucket-actions > *:disabled { opacity: 0.5; cursor: default; }
+.bucket-actions > [aria-disabled='true'] { opacity: 0.5; cursor: default; }
 .bucket-actions svg { width: 18px; height: 18px; color: var(--muted-foreground); }
 
 /* The compact rows: the Explore demo's example list (components/explore/demos/BucketListDemo.tsx). */

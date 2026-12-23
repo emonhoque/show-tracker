@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { ProfilePoster } from '@/components/member/ProfilePoster'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, focusDialogTitle } from '@/components/ui/dialog'
 import type { GoalPageGoal, PagePiece } from '@/lib/goal-page'
 import { fullDay, periodNote } from '@/lib/goal-words'
 import { goalTitle } from '@/lib/goals'
@@ -21,9 +21,9 @@ export function GoalSheet({ goal, pictures, onClose, onEdit, onRemove }: {
   return (
     <Dialog open={goal !== null} onOpenChange={(open) => { if (!open) onClose() }}>
       {goal && (
-        <DialogContent size="form">
+        <DialogContent size="form" onOpenAutoFocus={focusDialogTitle}>
           <DialogHeader>
-            <DialogTitle>{goalTitle(goal, goal.artist_name)}</DialogTitle>
+            <DialogTitle tabIndex={-1}>{goalTitle(goal, goal.artist_name)}</DialogTitle>
             <DialogDescription>{goal.current.toLocaleString('en-US')} of {goal.target.toLocaleString('en-US')}. {periodNote(goal, pictures.now)}.</DialogDescription>
           </DialogHeader>
           <DialogBody>

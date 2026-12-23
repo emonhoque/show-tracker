@@ -14,8 +14,11 @@ import { ErrorState } from '@/components/ui/state-panel'
 import { useToast } from '@/components/ui/toast'
 import { arrangeBucket, byLetter, nameList, nextShow, showsInOrder, timeOnList, type PageEarlier, type PageEntry, type SeenNight } from '@/lib/bucket-list-page'
 import { shortDay, times } from '@/lib/entity-history'
+import { failureText } from '@/lib/failure-text'
 import { againYear, nearDay } from '@/lib/goal-words'
 import { useMediaQuery } from '@/lib/hooks/browser-state'
+import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
+import { useRememberedIn } from '@/lib/page-memory'
 import { showYear } from '@/lib/show-calendar'
 import { showPath } from '@/lib/show-share'
 import { formatDaysUntilShow } from '@/lib/time'
@@ -43,21 +46,30 @@ export function BucketList() {
   const [opened, setOpened] = useState<{ entry: string } | { night: string } | null>(null)
   const [removing, setRemoving] = useState<SeenNight | null>(null)
   const [goalFor, setGoalFor] = useState<GoalSeed | null>(null)
-  const [allDated, setAllDated] = useState(false)
-  const [everyone, setEveryone] = useState(false)
-  const [allSeen, setAllSeen] = useState(false)
+  const memory = useReturnMemory('bucket-list')
+  const [allDated, setAllDated] = useRememberedIn(memory, 'dated', false)
+  const [everyone, setEveryone] = useRememberedIn(memory, 'everyone', false)
+  const [allSeen, setAllSeen] = useRememberedIn(memory, 'seen', false)
+  useReturnedScroll(memory, state.phase === 'ready')
   const wide = useMediaQuery('(min-width: 1000px)')
   const searchRef = useRef<HTMLInputElement>(null)
   const { showToast } = useToast()
 
-  const load = useCallback(async () => {
+  /** The night whose removal was asked about: its picture gets the keyboard back, or the search once the night is gone. */
+  const asked = useRef<string | null>(null)
+  const section = useRef<HTMLElement>(null)
+
+  const load = useCallback(async (quiet = false) => {
     try {
       const response = await fetch('/api/bucket-list', { headers: { 'Cache-Control': 'no-cache' } })
       const data = await response.json().catch(() => null)
       if (!response.ok || !Array.isArray(data?.entries)) throw new Error('load')
       setState({ phase: 'ready', entries: data.entries, earlier: data.earlier ?? [], goals: data.goals ?? [], max: data.max, now: new Date() })
-    } catch { setState({ phase: 'error' }) }
-  }, [])
+    } catch {
+      if (quiet) showToast({ title: 'Your bucket list could not be refreshed', description: 'What you see may be out of date. Check your connection and reload the page.', type: 'error' })
+      else setState({ phase: 'error' })
+    }
+  }, [showToast])
   useEffect(() => { queueMicrotask(() => void load()) }, [load])
 
   const call = async (url: string, init: RequestInit, failure: string) => {
@@ -66,10 +78,10 @@ export function BucketList() {
     try {
       const response = await fetch(url, { ...init, headers: { 'Content-Type': 'application/json' } })
       if (!response.ok) throw new Error(((await response.json().catch(() => ({}))) as { error?: string }).error || failure)
-      await load()
+      await load(true)
       return true
     } catch (error) {
-      const text = error instanceof Error ? error.message : failure
+      const text = failureText(error, failure)
       setProblem(text); showToast({ title: 'Bucket list', description: text, type: 'error', duration: 5000 })
       return false
     } finally { setBusy(false) }
@@ -132,7 +144,7 @@ export function BucketList() {
     : full && !entries.some((entry) => entry.artist_id === id) ? 'Your list is full' : null)
 
   return (
-    <section className="bucket-list" aria-label="Your bucket list" aria-busy={busy || undefined}>
+    <section ref={section} className="bucket-list" aria-label="Your bucket list" aria-busy={busy || undefined}>
       <ArtistFinder ref={searchRef} label="Find or add an artist" placeholder="Find or add an artist" value={typed} onValueChange={setTyped} action="Add" note={found}
         onPick={(artist) => void add(artist, artist.id !== null && seenIds.has(artist.id))} />
       {full && <p className="bucket-note">Your list is full ({entries.length} artists). Remove one to add another.</p>}
@@ -211,7 +223,7 @@ export function BucketList() {
         <ul className="bucket-seen motion-arrive">
           {(allSeen ? older : older.slice(0, SEEN_FIRST)).map((night) => (
             <li key={night.key}>
-              <button type="button" className="bucket-picture" aria-label={`Options for ${night.artist_name}, seen ${shortDay(night.show)}`} onClick={() => setOpened({ night: night.key })}><ProfilePoster show={night.show} sizes="80px" /></button>
+              <button type="button" className="bucket-picture" data-night={night.key} aria-label={`Options for ${night.artist_name}, seen ${shortDay(night.show)}`} onClick={() => setOpened({ night: night.key })}><ProfilePoster show={night.show} sizes="80px" /></button>
               <div>
                 <h3>{name(night)}</h3>
                 <p className="bucket-note"><Link href={showPath(night.show)}>{[shortDay(night.show), night.show.venue].filter(Boolean).join(', ')}</Link></p>
@@ -232,12 +244,17 @@ export function BucketList() {
           const show = nextShow(entry) // the year they play next, or the one there is still time in
           setGoalFor({ artist: { id: entry.artist_id, spotify_id: null, artist_name: entry.artist_name, disambiguation: null, image_url: entry.image_url }, year: show ? showYear(show.date_time) : againYear(now) })
         }}
-        onRemove={(item) => { if (item.entry) void remove(item.entry); else { setOpened(null); setRemoving(item.night) } }} />
+        onRemove={(item) => { if (item.entry) void remove(item.entry); else { asked.current = item.night.key; setOpened(null); setRemoving(item.night) } }} />
       <GoalDialog open={goalFor !== null} onOpenChange={(next) => { if (!next) setGoalFor(null) }} year={showYear(now)} seed={goalFor}
-        onCreated={() => { showToast({ title: 'Goal added', description: goalFor?.artist?.artist_name, type: 'success', duration: 3500 }); void load() }} />
+        onCreated={() => { showToast({ title: 'Goal added', description: goalFor?.artist?.artist_name, type: 'success', duration: 3500 }); void load(true) }} />
       <ConfirmDialog open={removing !== null} onOpenChange={(next) => { if (!next) setRemoving(null) }} title="Remove this night from Seen?"
         description={removing ? <><strong>{removing.artist_name}</strong>, {shortDay(removing.show)}, leaves your list. A goal about your bucket list that counted it can go down. Your attendance is not affected.</> : ''}
-        confirmLabel="Remove from Seen" loadingLabel="Removing…" loading={busy} onConfirm={() => { if (removing) void removeNight(removing) }} />
+        confirmLabel="Remove from Seen" loadingLabel="Removing…" loading={busy} onConfirm={() => { if (removing) void removeNight(removing) }}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault()
+          const night = section.current?.querySelector<HTMLElement>(`[data-night="${asked.current}"]`)
+          ;(night ?? searchRef.current)?.focus({ preventScroll: true })
+        }} />
     </section>
   )
 }

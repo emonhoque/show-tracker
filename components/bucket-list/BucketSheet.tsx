@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { RotateCcw, Target, Trash2, User } from 'lucide-react'
 import { ArtistPicture } from '@/components/artists/ArtistPicture'
 import { Badge } from '@/components/ui/badge'
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle, focusDialogTitle } from '@/components/ui/dialog'
 import { Switch } from '@/components/ui/form'
 import { showsInOrder, type PageEntry, type SeenNight, type UpcomingShow } from '@/lib/bucket-list-page'
 import { shortDay, times } from '@/lib/entity-history'
@@ -47,9 +47,9 @@ export function BucketSheet({ opened, goal, listed, busy, now, onClose, onAlerts
   return (
     <Dialog open={opened !== null} onOpenChange={(open) => { if (!open) onClose() }}>
       {opened && artist && (
-        <DialogContent size="form">
+        <DialogContent size="form" onOpenAutoFocus={focusDialogTitle}>
           <DialogHeader>
-            <DialogTitle>{artist.artist_name}</DialogTitle>
+            <DialogTitle tabIndex={-1}>{artist.artist_name}</DialogTitle>
             <DialogDescription>{opened.entry ? `On your list since ${day(opened.entry.created_at)}` : `Listed ${day(opened.night.listed_at)}`}</DialogDescription>
           </DialogHeader>
           <DialogBody>
@@ -70,14 +70,14 @@ export function BucketSheet({ opened, goal, listed, busy, now, onClose, onAlerts
             {opened.entry && (
               <label className="bucket-alerts">
                 <span><b>Tell me about new shows</b><small id="bucket-alerts-note">One notification when a new show lists {artist.artist_name}.</small></span>
-                <Switch checked={opened.entry.alerts} disabled={busy} aria-label="Tell me about new shows" aria-describedby="bucket-alerts-note" onCheckedChange={(alerts) => onAlerts(opened.entry, alerts)} />
+                <Switch checked={opened.entry.alerts} aria-disabled={busy || undefined} aria-label="Tell me about new shows" aria-describedby="bucket-alerts-note" onCheckedChange={(alerts) => onAlerts(opened.entry, alerts)} />
               </label>
             )}
             <div className="bucket-actions">
-              {opened.night && !listed && <Action icon={<RotateCcw />} disabled={busy} onClick={() => onAgain(opened.night)}>I want to see them again</Action>}
+              {opened.night && !listed && <Action icon={<RotateCcw />} busy={busy} onClick={() => onAgain(opened.night)}>I want to see them again</Action>}
               {opened.entry && !goal && <Action icon={<Target />} onClick={() => onGoal(opened.entry)}>Set a goal to see them</Action>}
               <Link href={`/artists/${artist.artist_id}`}><User aria-hidden="true" />Open artist page</Link>
-              <Action icon={<Trash2 />} disabled={busy} onClick={() => onRemove(opened)}>{opened.entry ? 'Remove from bucket list' : 'Remove from Seen'}</Action>
+              <Action icon={<Trash2 />} busy={busy} onClick={() => onRemove(opened)}>{opened.entry ? 'Remove from bucket list' : 'Remove from Seen'}</Action>
             </div>
           </DialogBody>
         </DialogContent>
@@ -87,6 +87,7 @@ export function BucketSheet({ opened, goal, listed, busy, now, onClose, onAlerts
 }
 
 const day = (instant: string) => shortDay({ date_time: instant, venue_time_zone: null })
-const Action = ({ icon, children, ...props }: { icon: ReactNode; disabled?: boolean; onClick: () => void; children: ReactNode }) => (
-  <button type="button" {...props}><span aria-hidden="true">{icon}</span>{children}</button>
+/** While something is saved it does nothing but keeps the keyboard, which the browser would take from a disabled control. */
+const Action = ({ icon, busy = false, onClick, children }: { icon: ReactNode; busy?: boolean; onClick: () => void; children: ReactNode }) => (
+  <button type="button" aria-disabled={busy || undefined} onClick={() => { if (!busy) onClick() }}><span aria-hidden="true">{icon}</span>{children}</button>
 )

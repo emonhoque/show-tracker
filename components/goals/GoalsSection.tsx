@@ -10,10 +10,12 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ErrorState } from '@/components/ui/state-panel'
+import { useToast } from '@/components/ui/toast'
 import { fireConfetti } from '@/lib/confetti'
 import type { GoalPage, GoalPageGoal } from '@/lib/goal-page'
 import { againYear, aheadSentence, nearDay, nightLine, periodNote, shortTitle } from '@/lib/goal-words'
 import { goalTitle, periodLabel, yearPeriod } from '@/lib/goals'
+import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
 import { showYear } from '@/lib/show-calendar'
 import { showPath } from '@/lib/show-share'
 import { GoalDialog, type GoalSeed } from './GoalDialog'
@@ -47,8 +49,12 @@ export function GoalsSection() {
   const claimed = useRef(new Set<string>())
   const cards = useRef(new Map<string, HTMLElement>())
   const section = useRef<HTMLElement>(null)
+  /** The goal whose menu gets the keyboard back when its dialog closes, however the dialog was opened. */
+  const edited = useRef<string | null>(null)
+  const { showToast } = useToast()
+  useReturnedScroll(useReturnMemory('goals'), state.phase === 'ready')
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (quiet = false) => {
     try {
       const response = await fetch('/api/goals', { headers: { 'Cache-Control': 'no-cache' } })
       const data = await response.json().catch(() => null)
@@ -57,8 +63,11 @@ export function GoalsSection() {
       const fresh = page.goals.filter((goal) => goal.reached && !goal.celebrated_at)
       if (fresh.length > 0) setWon((before) => new Set([...before, ...fresh.map((goal) => goal.id)]))
       setState({ phase: 'ready', page, max, now: new Date() })
-    } catch { setState({ phase: 'error' }) }
-  }, [])
+    } catch {
+      if (quiet) showToast({ title: 'Your goals could not be refreshed', description: 'What you see may be out of date. Check your connection and reload the page.', type: 'error' })
+      else setState({ phase: 'error' })
+    }
+  }, [showToast])
   useEffect(() => { queueMicrotask(() => void load()) }, [load])
 
   // Claim the celebration of every reached goal not yet celebrated, one at a time. Only a claim the server grants counts, and one burst
@@ -87,7 +96,8 @@ export function GoalsSection() {
       const response = await fetch(`/api/goals/${removing.id}`, { method: 'DELETE' })
       if (!response.ok && response.status !== 404) throw new Error('remove')
       setRemoving(null)
-      await load()
+      showToast({ title: 'Goal removed', description: goalTitle(removing, removing.artist_name), type: 'success', duration: 3500 })
+      await load(true)
     } catch { setRemoveError('Could not remove the goal. Try again.') }
     setRemoveBusy(false)
   }
@@ -106,14 +116,15 @@ export function GoalsSection() {
   const ended = goals.filter((goal) => !goal.reached && goal.state === 'ended').sort((a, b) => (b.period_end ?? '').localeCompare(a.period_end ?? ''))
   const next = againYear(now)
   const title = (goal: GoalPageGoal) => goalTitle(goal, goal.artist_name)
+  const edit = (goal: GoalPageGoal) => { edited.current = goal.id; setEditing(goal) }
   const askRemove = (goal: GoalPageGoal) => { setRemoveError(''); setRemoving(goal) }
 
   const menu = (goal: GoalPageGoal) => (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild><IconButton label={`More options for ${title(goal)}`} size="icon" variant="ghost" className="goal-menu"><MoreHorizontal aria-hidden="true" /></IconButton></DropdownMenuTrigger>
+      <DropdownMenuTrigger asChild><IconButton label={`More options for ${title(goal)}`} size="icon" variant="ghost" className="goal-menu" data-goal-menu={goal.id}><MoreHorizontal aria-hidden="true" /></IconButton></DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <DropdownMenuItem onSelect={() => setOpened(goal.id)}><Images />See what counted</DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => setEditing(goal)}><Pencil />Edit goal</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => edit(goal)}><Pencil />Edit goal</DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem variant="destructive" onSelect={() => askRemove(goal)}><Trash2 />Remove goal</DropdownMenuItem>
       </DropdownMenuContent>
@@ -209,9 +220,12 @@ export function GoalsSection() {
       </>}
 
       <GoalSheet goal={goals.find((goal) => goal.id === opened) ?? null} pictures={pictures} onClose={() => setOpened(null)}
-        onEdit={(goal) => { setOpened(null); setEditing(goal) }} onRemove={(goal) => { setOpened(null); askRemove(goal) }} />
-      <GoalDialog open={adding !== null} onOpenChange={(open) => { if (!open) setAdding(null) }} year={year} seed={adding} onCreated={() => void load()} />
-      <GoalDialog open={editing !== null} onOpenChange={(open) => { if (!open) setEditing(null) }} year={year} goal={editing} onCreated={() => void load()} />
+        onEdit={(goal) => { setOpened(null); edit(goal) }} onRemove={(goal) => { setOpened(null); askRemove(goal) }} />
+      <GoalDialog open={adding !== null} onOpenChange={(open) => { if (!open) setAdding(null) }} year={year} seed={adding}
+        onCreated={(name) => { showToast({ title: 'Goal added', description: name, type: 'success', duration: 3500 }); void load(true) }} />
+      <GoalDialog open={editing !== null} onOpenChange={(open) => { if (!open) setEditing(null) }} year={year} goal={editing}
+        onCreated={(name) => { showToast({ title: 'Goal saved', description: name, type: 'success', duration: 3500 }); void load(true) }}
+        onCloseAutoFocus={(event) => { event.preventDefault(); section.current?.querySelector<HTMLElement>(`[data-goal-menu="${edited.current}"]`)?.focus({ preventScroll: true }) }} />
       <ConfirmDialog open={removing !== null} onOpenChange={(open) => { if (!open) setRemoving(null) }} title="Remove this goal?"
         description={removing ? <><strong>{title(removing)}</strong> ({periodLabel(removing, year)}) will be removed. Your shows and history are not affected.</> : ''}
         confirmLabel="Remove goal" loadingLabel="Removing…" loading={removeBusy} error={removeError} onConfirm={() => void remove()}

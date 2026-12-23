@@ -4,11 +4,13 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useArtistIdentityChoice } from '@/components/ArtistIdentityChoice'
 import { ArtistFinder, type ArtistChoice } from '@/components/artists/ArtistFinder'
 import { Button } from '@/components/ui/button'
+import { DiscardConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Field, FieldError } from '@/components/ui/form'
+import { Field } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { MenuSelect, NativeSelect } from '@/components/ui/select'
 import { IdentityThumb, SelectedIdentity } from '@/components/ui/identity-row'
+import { failureText } from '@/lib/failure-text'
 import { periodNote, startNote } from '@/lib/goal-words'
 import {
   GOAL_MAX, GOAL_TARGET_MAX, GOAL_TEMPLATES, draftFromTemplate, goalTitle, periodProblem, yearPeriod,
@@ -42,6 +44,8 @@ function seeded(seed: GoalSeed | null | undefined, year: number): { start: strin
   return { start: template?.label ?? SCRATCH, draft, artist: null }
 }
 
+const written = (draft: GoalDraft, artist: ArtistChoice | null) => JSON.stringify([draft.kind, draft.target, draft.period_kind, draft.period_start, draft.period_end, artist?.id ?? artist?.spotify_id ?? null])
+
 /**
  * The Create goal flow (FT-0201). It starts from nothing or from a template: choosing a template only fills the fields below, which
  * the member can change before confirming (the target, the period and, for an artist goal, the artist). Nothing is created until
@@ -50,16 +54,19 @@ function seeded(seed: GoalSeed | null | undefined, year: number): { start: strin
  * The same form edits a goal (`goal`): it opens with that goal's values and saves them in place. Its first line reads the goal back as it
  * will be written, with how far the member's own shows already take it.
  */
-export function GoalDialog({ open, onOpenChange, year, onCreated, goal, seed }: {
+export function GoalDialog({ open, onOpenChange, year, onCreated, goal, seed, onCloseAutoFocus }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   /** The current Eastern calendar year, never a fixed one. */
   year: number
-  onCreated: () => void
+  /** Saved: called with the goal's title. */
+  onCreated: (title: string) => void
   /** The goal being edited; none creates a new one. */
   goal?: GoalView | null
   /** What a new goal starts from; nothing starts from scratch. */
   seed?: GoalSeed | null
+  /** Where the keyboard goes when the control that opened this is gone by then. */
+  onCloseAutoFocus?: (event: Event) => void
 }) {
   const editing = Boolean(goal)
   const [start, setStart] = useState(SCRATCH)
@@ -67,7 +74,14 @@ export function GoalDialog({ open, onOpenChange, year, onCreated, goal, seed }: 
   const [artist, setArtist] = useState<ArtistChoice | null>(null)
   const [typed, setTyped] = useState('')
   const [saving, setSaving] = useState(false)
-  const [error, setError] = useState('')
+  const [error, setErrorText] = useState('')
+  /** The target's own message stands at the target, any other above the buttons. */
+  const [targetError, setTargetError] = useState('')
+  const setError = (text: string) => { setErrorText(text); setTargetError('') }
+  const targetRef = useRef<HTMLInputElement>(null)
+  /** What the form opened with: closing asks first once it differs. */
+  const [initial, setInitial] = useState('')
+  const [discardOpen, setDiscardOpen] = useState(false)
   const { submit: sendWithChoice, dialog: choiceDialog } = useArtistIdentityChoice()
   const changeRef = useRef<HTMLButtonElement>(null)
   const searchRef = useRef<HTMLInputElement>(null)
@@ -76,10 +90,13 @@ export function GoalDialog({ open, onOpenChange, year, onCreated, goal, seed }: 
     if (!open) return
     queueMicrotask(() => {
       const fresh = seeded(seed, year)
+      const opened = goal ? { kind: goal.kind, target: String(goal.target), period_kind: goal.period_kind, period_start: goal.period_start ?? '', period_end: goal.period_end ?? '', artist_id: goal.artist_id } : fresh.draft
+      const who = goal ? artistOf(goal) : fresh.artist
       setStart(fresh.start)
-      setDraft(goal ? { kind: goal.kind, target: String(goal.target), period_kind: goal.period_kind, period_start: goal.period_start ?? '', period_end: goal.period_end ?? '', artist_id: goal.artist_id } : fresh.draft)
-      setArtist(goal ? artistOf(goal) : fresh.artist)
-      setTyped(''); setError(''); setSaving(false)
+      setDraft(opened)
+      setArtist(who)
+      setInitial(written(opened, who))
+      setTyped(''); setErrorText(''); setTargetError(''); setSaving(false); setDiscardOpen(false)
     })
   }, [open, year, goal, seed])
 
@@ -119,11 +136,21 @@ export function GoalDialog({ open, onOpenChange, year, onCreated, goal, seed }: 
   const current = draft.kind === 'artist' && artist && !artist.id ? 0 : counted
   const readable = Number.isInteger(target) && target >= 1 && target <= GOAL_TARGET_MAX && periodProblem(period) === null && (draft.kind !== 'artist' || artist !== null)
 
+  const changed = open && initial !== '' && written(draft, artist) !== initial
+  const requestClose = () => { if (changed) setDiscardOpen(true); else onOpenChange(false) }
+  const askFirst = (event: Event) => { if (changed) { event.preventDefault(); setDiscardOpen(true) } }
+
   const submit = async () => {
-    if (!Number.isInteger(target) || target < 1 || target > GOAL_TARGET_MAX) return setError(`Enter a target from 1 to ${GOAL_TARGET_MAX.toLocaleString('en-US')}.`)
-    if (draft.kind === 'artist' && !artist) return setError('Choose an artist.')
+    if (saving) return
+    if (!Number.isInteger(target) || target < 1 || target > GOAL_TARGET_MAX) {
+      setErrorText(''); setTargetError(`Enter a target from 1 to ${GOAL_TARGET_MAX.toLocaleString('en-US')}.`)
+      targetRef.current?.focus()
+      return
+    }
+    if (draft.kind === 'artist' && !artist) { searchRef.current?.focus(); return setError('Choose an artist.') }
     const problem = periodProblem(period)
     if (problem) return setError(problem)
+    setError('')
     setSaving(true)
     try {
       const chosen = draft.kind !== 'artist' ? {} : artist?.id ? { artist_id: artist.id } : { spotify_artist_id: artist?.spotify_id }
@@ -132,9 +159,9 @@ export function GoalDialog({ open, onOpenChange, year, onCreated, goal, seed }: 
       if (!response) { setSaving(false); return }
       if (!response.ok) throw new Error(((await response.json().catch(() => ({}))) as { error?: string }).error || (editing ? 'Could not save the goal.' : 'Could not add the goal.'))
       onOpenChange(false)
-      onCreated()
+      onCreated(goalTitle({ kind: draft.kind, target }, artist?.artist_name))
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : editing ? 'Could not save the goal.' : 'Could not add the goal.')
+      setError(failureText(failure, editing ? 'Could not save the goal.' : 'Could not add the goal.'))
       setSaving(false)
     }
   }
@@ -142,8 +169,8 @@ export function GoalDialog({ open, onOpenChange, year, onCreated, goal, seed }: 
   return (
     <>
     {choiceDialog}
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent size="form" busy={saving}>
+    <Dialog open={open} onOpenChange={(next) => { if (next) onOpenChange(true); else requestClose() }}>
+      <DialogContent size="form" busy={saving} onEscapeKeyDown={askFirst} onInteractOutside={askFirst} onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader>
           <DialogTitle>{editing ? 'Edit goal' : 'Add a goal'}</DialogTitle>
           <DialogDescription>{editing ? 'Change anything. Progress is recounted for the new target and period. Only you see your goals.' : 'Start from a suggestion or from scratch, then change anything. Only you see your goals.'}</DialogDescription>
@@ -181,8 +208,8 @@ export function GoalDialog({ open, onOpenChange, year, onCreated, goal, seed }: 
                 )}
               </div>
             )}
-            <Field label={draft.kind === 'artist' ? 'Times to see them' : 'Target'}>
-              <Input type="number" inputMode="numeric" min={1} max={GOAL_TARGET_MAX} step={1} value={draft.target} onChange={(event) => change({ target: event.target.value })} />
+            <Field label={draft.kind === 'artist' ? 'Times to see them' : 'Target'} error={targetError || undefined}>
+              <Input ref={targetRef} type="number" inputMode="numeric" min={1} max={GOAL_TARGET_MAX} step={1} value={draft.target} onChange={(event) => change({ target: event.target.value })} />
             </Field>
             <Field label="Period">
               <MenuSelect value={draft.period_kind} onValueChange={(value) => setPeriodKind(value as PeriodKind)}
@@ -201,16 +228,16 @@ export function GoalDialog({ open, onOpenChange, year, onCreated, goal, seed }: 
                 <Field label="Until"><Input type="date" value={draft.period_end} onChange={(event) => change({ period_end: event.target.value })} /></Field>
               </div>
             )}
-            {error && <FieldError>{error}</FieldError>}
             <button type="submit" hidden aria-hidden="true" tabIndex={-1} />
           </form>
         </DialogBody>
-        <DialogFooter>
-          <Button type="button" variant="outline" disabled={saving} onClick={() => onOpenChange(false)}>Cancel</Button>
-          <Button type="button" disabled={saving} aria-busy={saving || undefined} onClick={() => void submit()}>{saving ? (editing ? 'Saving…' : 'Adding…') : editing ? 'Save goal' : 'Add goal'}</Button>
+        <DialogFooter error={error}>
+          <Button type="button" variant="outline" disabled={saving} onClick={requestClose}>Cancel</Button>
+          <Button type="button" loading={saving} onClick={() => void submit()}>{saving ? (editing ? 'Saving…' : 'Adding…') : editing ? 'Save goal' : 'Add goal'}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
+    <DiscardConfirmDialog open={discardOpen} onOpenChange={setDiscardOpen} subject="goal" onDiscard={() => onOpenChange(false)} />
     </>
   )
 }
