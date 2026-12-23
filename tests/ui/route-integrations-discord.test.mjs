@@ -279,14 +279,15 @@ test('Music and System: a healthy or unmonitored card has no label, a failing on
 test('matching controls: a batch, a retry and the switch use the one route; a switch that fails keeps its question open', async (t) => {
   const sent = []
   let allow = false
+  let on = true
   const failing = facts({ release_matching: { ...facts().release_matching, scheduler_called_at: '2026-12-17T11:58:00Z', last_scheduled_run: null, counts: { ...facts().release_matching.counts, failed: 2 } } })
   const table = {
     ...routes({ factsBody: json(failing) }).table, '/api/admin/popularity': failure(),
     '/api/releases/apple-music/matching': (init) => {
       const method = init?.method ?? 'GET'
-      if (method === 'GET') return json({ ...failing.release_matching, enabled: !allow })
+      if (method === 'GET') return json({ ...failing.release_matching, enabled: on })
       sent.push([method, JSON.parse(init.body)])
-      if (method === 'PATCH') return allow ? json({ enabled: false }) : failure()
+      if (method === 'PATCH') { if (allow) on = JSON.parse(init.body).enabled; return allow ? json({ enabled: on }) : failure() }
       return json(JSON.parse(init.body).action === 'run' ? { status: 'ok', linked: 3, unmatched: 1, ambiguous: 0, failed: 0 } : { retried: 2 })
     },
   }
@@ -304,7 +305,9 @@ test('matching controls: a batch, a retry and the switch use the one route; a sw
     await press(view, dialogButton(view, 'Turn off'))
     assert.equal(dialog(view), null)
     assert.match(panel(view), /Matching off/, 'the card follows what was read after the change')
-    assert.deepEqual(sent, [['POST', { action: 'run' }], ['POST', { action: 'retry_failed' }], ['PATCH', { enabled: false }], ['PATCH', { enabled: false }]])
+    await view.click('Turn on automatic matching')
+    assert.match(panel(view), /Matching on/)
+    assert.deepEqual(sent, [['POST', { action: 'run' }], ['POST', { action: 'retry_failed' }], ['PATCH', { enabled: false }], ['PATCH', { enabled: false }], ['PATCH', { enabled: true }]])
   })
 })
 

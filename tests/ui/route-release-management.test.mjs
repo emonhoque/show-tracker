@@ -1,4 +1,4 @@
-// Release Management: the Catalog, Spotify and Apple Music tabs, the matching panel, and the one read of a release's Apple Music state.
+// Release Management: the Catalog, Spotify and Apple Music tabs, the line on automatic matching, and the one read of a release's Apple Music state.
 // Rendered with the shared jsdom harness (tests/helpers/ui/route-harness.mjs): real page, stubbed fetch, no network.
 import assert from 'node:assert/strict'
 import test from 'node:test'
@@ -241,7 +241,7 @@ test('Release Management: switching tabs keeps the address in step', async (t) =
   }, {}, 1440)
 })
 
-test('Release Management: the Apple Music tab lists releases by status, pages them in, and shows the matching panel', async (t) => {
+test('Release Management: the Apple Music tab lists releases by status, pages them in, and says how matching stands', async (t) => {
   const asked = []
   const all = [appleRow(A, 'Night Songs'), appleRow(B, 'Day Songs', { apple_music_id: '123', apple_music_url: 'https://music.apple.com/us/album/day-songs/123', status: 'manual', link_method: 'manual' })]
   const list = (_init, url) => {
@@ -254,9 +254,8 @@ test('Release Management: the Apple Music tab lists releases by status, pages th
     assert.deepEqual(asked[0], { status: 'all', sort: 'newest', offset: '0', limit: '50' })
     assert.match(view.text(), /Night Songs/)
     assert.doesNotMatch(view.text(), /Day Songs/)
-    assert.match(view.text(), /1 of 2 releases/)
-    assert.match(view.text(), /Automatic Apple Music matching.*Off/)
-    assert.match(view.text(), /Linked1 of 2/)
+    assert.match(view.text(), /Show more \(1 remaining\)/)
+    assert.match(view.text(), /Matching off · 1 of 2 linked/)
 
     await view.click('Show more (1 remaining)')
     assert.equal(asked.at(-1).offset, '1', 'the next page starts after the rows already shown')
@@ -290,7 +289,8 @@ test('Release Management: turning a release’s automatic search off posts the c
     await choose(view, await menuItem(view, 'Night Songs', "Don't search automatically"))
     assert.deepEqual(posts, [{ search_disabled: true }])
     assert.match(view.text(), /Night Songs.*Don't search/, 'the row shows its new status')
-    assert.match(view.text(), /Don't search1/, 'and the counts follow')
+    await openFilters(view)
+    assert.match(chip(view, "Don't search").textContent, /1$/, 'and the counts follow')
     const toasts = globalThis.routeStatesToasts.map((toast) => toast.title)
     assert.ok(toasts.includes('Automatic search off'))
   }, {}, 1440)
@@ -325,7 +325,7 @@ test('Release Management: removing an Apple Music link, and the messages when a 
   }, {}, 1440)
 })
 
-test('Release Management: the matching panel shows its states, switches on, and says when the status cannot be read', async (t) => {
+test('Release Management: the line on matching runs a batch, leads to the other controls, and says when the status cannot be read', async (t) => {
   await mount(t, releasesPage('?tab=apple-music'), { ...base, '/api/releases/apple-music': pending, '/api/releases/apple-music/matching': pending }, async (view) => {
     assert.match(view.text(), /Loading automatic matching…/)
   })
@@ -334,20 +334,18 @@ test('Release Management: the matching panel shows its states, switches on, and 
     assert.match(view.text(), /Automatic matching status could not be read\./)
     working = true
     await view.click('Try again')
-    assert.match(view.text(), /Automatic Apple Music matching.*Off/)
+    assert.match(view.text(), /Matching off/)
   }, {}, 1440)
 
   const bodies = []
-  let status = matching()
+  const status = matching()
   const panel = (init) => {
-    if (init?.method === 'PATCH') { bodies.push(JSON.parse(init.body)); status = matching({ enabled: true }); return json({ ok: true }) }
     if (init?.method === 'POST') { bodies.push(JSON.parse(init.body)); return json({ status: 'done', linked: 1, unmatched: 0, ambiguous: 0, failed: 0 }) }
     return json(status)
   }
   await mount(t, releasesPage('?tab=apple-music'), { ...base, '/api/releases/apple-music': json({ releases: [appleRow(A, 'Night Songs')], total: 1, offset: 0, limit: 50, counts: counts({ all: 1 }) }), '/api/releases/apple-music/matching': panel }, async (view) => {
-    await view.click('Turn on automatic matching')
-    assert.deepEqual(bodies, [{ enabled: true }])
-    assert.match(view.text(), /Automatic Apple Music matching.*On/)
+    assert.doesNotMatch(view.text(), /Turn on automatic matching/, 'the switch is on Integrations & Jobs')
+    assert.ok([...view.container.querySelectorAll('a')].some((link) => link.textContent === 'Matching controls' && link.getAttribute('href').endsWith('/integrations?tab=music')))
     await view.click('Run a batch now')
     assert.deepEqual(bodies.at(-1), { action: 'run' })
     assert.ok(globalThis.routeStatesToasts.some((toast) => toast.title === 'Batch finished' && /1 searched: 1 linked, 0 without a match\./.test(toast.description)))
