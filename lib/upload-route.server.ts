@@ -54,7 +54,7 @@ export async function handleImageUpload(request: NextRequest, kind: UploadKind):
       return NextResponse.json({ error: messages.invalidType }, { status: 400 })
     }
 
-    // The processed-image limit (not the 10 MB original limit, which only the browser can apply before preparing the image).
+    // The processed-image limit (not the 20 MB original limit, which only the browser can apply before preparing the image).
     if (file.size > MAX_UPLOAD_IMAGE_BYTES) {
       return NextResponse.json({ error: messages.tooLarge }, { status: 413 })
     }

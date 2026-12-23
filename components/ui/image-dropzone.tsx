@@ -4,6 +4,7 @@ import * as React from 'react'
 import Image from 'next/image'
 import { ImagePlus } from 'lucide-react'
 
+import { IMAGE_ACCEPT } from '@/lib/image-limits'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 
@@ -70,7 +71,7 @@ function ImageDropzone({
           data-focus-proxy=""
           className="relative flex cursor-pointer flex-col items-center gap-1.5 rounded-control border-2 border-dashed border-border p-4 text-center text-sm text-muted-foreground transition-colors hover:border-primary hover:bg-accent hover:text-foreground"
         >
-          <input id={id} type="file" accept="image/*" onChange={onSelect} className="sr-only" />
+          <input id={id} type="file" accept={IMAGE_ACCEPT} onChange={onSelect} className="sr-only" />
           <ImagePlus aria-hidden="true" className="size-5" />
           <span>Click to upload or drag and drop</span>
           <span className="text-xs">{hint}</span>
@@ -89,7 +90,7 @@ function ImageDropzone({
           <div className="flex gap-2">
             <Button asChild variant="outline" className="relative flex-1">
               <label htmlFor={`${id}-change`} data-focus-proxy="">
-                <input id={`${id}-change`} type="file" accept="image/*" onChange={onSelect} className="sr-only" />
+                <input id={`${id}-change`} type="file" accept={IMAGE_ACCEPT} onChange={onSelect} className="sr-only" />
                 Change image
               </label>
             </Button>
