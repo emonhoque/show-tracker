@@ -10,6 +10,7 @@ import { AdminWorkspaceLayout } from '@/components/AdminWorkspace'
 import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { FigureGroup } from '@/components/ui/figure-group'
 import { CheckboxField, Field } from '@/components/ui/form'
 import { Textarea } from '@/components/ui/input'
@@ -24,6 +25,7 @@ import {
   assessShow, buildBatch, canonicalEntity, effectiveVenue, entityKey, initialEntityState, plannedEntities, showDraftsFrom, summarize,
   type EntityKind, type EntityState, type ImportBatch, type PosterState, type Resolution, type ResolveResult, type ReviewContext, type ShowAssessment, type ShowDraft,
 } from '@/lib/show-import/review'
+import { useUnsavedGuard } from '@/lib/hooks/use-unsaved-guard'
 import { showPath } from '@/lib/show-share'
 import { SuggestionQueue } from '@/lib/spotify-suggestions'
 import { EntityResolution } from './EntityResolution'
@@ -51,9 +53,18 @@ type Phase =
   | { name: 'unknown'; error: string; checking: boolean; note: string; prepared: PreparedImport }
 
 export default function BulkImportAdmin() {
+  // The review lives in this page only: closing the tab or leaving by a link drops every decision, so both ask first.
+  const [open, setOpen] = useState<false | 'review' | 'import'>(false)
+  const { pending, leave, stay } = useUnsavedGuard(open !== false)
   return (
     <AdminWorkspaceLayout section="bulk-import" title="Bulk Import" description="Import many shows at once. Nothing is saved until you approve the summary.">
-      <BulkImport />
+      <BulkImport onOpenChange={setOpen} />
+      <ConfirmDialog open={pending} onOpenChange={(next) => { if (!next) stay() }}
+        title={open === 'import' ? 'Leave while the import runs?' : 'Leave this review?'}
+        description={open === 'import'
+          ? 'The import may still finish. The audit log shows what was saved.'
+          : 'The package and every decision you made for it are dropped. Nothing has been imported.'}
+        cancelLabel={open === 'import' ? 'Stay here' : 'Keep reviewing'} confirmLabel="Leave" tone="destructive" onConfirm={leave} />
     </AdminWorkspaceLayout>
   )
 }
@@ -62,7 +73,7 @@ function newOperationId(): string {
   return crypto.randomUUID()
 }
 
-function BulkImport() {
+function BulkImport({ onOpenChange }: { onOpenChange: (open: false | 'review' | 'import') => void }) {
   const [phase, setPhase] = useState<Phase>({ name: 'start' })
   const [pasteText, setPasteText] = useState('')
   const [pkg, setPkg] = useState<OpenedPackage | null>(null)
@@ -76,6 +87,7 @@ function BulkImport() {
   const [editing, setEditing] = useState<string | null>(null)
   const [matching, setMatching] = useState<string | null>(null)
   const [approved, setApproved] = useState(false)
+  const [startingOver, setStartingOver] = useState(false)
   // Spotify suggestions for this review session: cached by name, capped and paced (MAINT-18, decision 5).
   const [queue, setQueue] = useState(() => new SuggestionQueue())
   const operation = useRef<string>('')
@@ -90,18 +102,17 @@ function BulkImport() {
   useEffect(() => () => queue.dispose(), [queue])
   const freshQueue = () => setQueue(new SuggestionQueue())
 
-  const busy = phase.name === 'preparing' || phase.name === 'importing'
+  const previousPhase = useRef<Phase['name'] | null>(null)
   useEffect(() => {
+    const from = previousPhase.current
+    previousPhase.current = phase.name
     if (phase.name === 'paste') pasteField.current?.focus()
-    else stepHeading.current?.focus()
+    // The first page has its own controls: it takes the focus only when a review or a result was closed.
+    else if (phase.name !== 'start' || from === 'review' || from === 'confirm' || from === 'done') stepHeading.current?.focus()
   }, [phase.name])
+  const running = phase.name === 'importing' || phase.name === 'unknown'
   const dirty = Boolean(manifest) && phase.name !== 'done'
-  useEffect(() => {
-    if (!busy && !dirty) return
-    const warn = (event: BeforeUnloadEvent) => { event.preventDefault() }
-    window.addEventListener('beforeunload', warn)
-    return () => window.removeEventListener('beforeunload', warn)
-  }, [busy, dirty])
+  useEffect(() => { onOpenChange(running ? 'import' : dirty ? 'review' : false) }, [onOpenChange, running, dirty])
 
   // ---- The review model ---------------------------------------------------------------------------------------------
 
@@ -466,7 +477,7 @@ function BulkImport() {
       <div className="import-flow">
         {picker}
         <section className="import-start" aria-labelledby="import-start-heading">
-          <h2 id="import-start-heading" className="import-section-title">Choose a package</h2>
+          <h2 id="import-start-heading" className="import-section-title" ref={phase.name === 'start' ? stepHeading : undefined} tabIndex={-1}>Choose a package</h2>
           <p className="import-muted">
             Choose a ZIP package or a shows.json file, or paste JSON. Review the package and approve the final summary to save changes.
           </p>
@@ -514,9 +525,9 @@ function BulkImport() {
     return (
       <div className="import-flow">
         <Alert tone="success">
-          <p className="import-strong">
+          <h2 className="import-strong" ref={stepHeading} tabIndex={-1}>
             {phase.previous ? 'This import already completed.' : `New ${result.counts.shows} · Updated ${result.counts.updated ?? 0}${phase.outcomes ? ` · Unchanged ${phase.outcomes.unchanged} · Skipped ${phase.outcomes.skipped}` : ''}`}
-          </p>
+          </h2>
           <p>
             {phase.previous
               ? 'The result below is from the completed import.'
@@ -528,7 +539,7 @@ function BulkImport() {
             <li key={show.id}>
               <CheckCircle2 aria-hidden="true" className="import-result-icon" />
               <Link href={showPath({ id: show.id, slug: show.slug })} className="import-link">{show.title}</Link>
-              <Badge variant="outline">{show.updated ? 'Updated' : 'New'}</Badge>
+              <Badge variant="outline" className="import-result-kind">{show.updated ? 'Updated' : 'New'}</Badge>
               <span className="import-muted">{new Date(show.date_time).toLocaleDateString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', year: 'numeric' })}{show.poster ? '' : ' · no poster'}</span>
             </li>
           ))}
@@ -562,13 +573,13 @@ function BulkImport() {
       <div className="import-flow">
         {phase.name === 'failed' ? (
           <Alert tone="danger">
-            <p className="import-strong">The import did not complete.</p>
+            <h2 className="import-strong" ref={stepHeading} tabIndex={-1}>The import did not complete.</h2>
             <p>{phase.error}</p>
             <p>Show changes were not saved. Refresh matches if any shows changed, or go back to your review.</p>
           </Alert>
         ) : (
           <Alert tone="warning">
-            <p className="import-strong">The result of the import is not known yet.</p>
+            <h2 className="import-strong" ref={stepHeading} tabIndex={-1}>The result of the import is not known yet.</h2>
             <p>{phase.error} Check the status before making another approval.</p>
             {phase.note && <p role="status">{phase.note}</p>}
           </Alert>
@@ -684,7 +695,11 @@ function BulkImport() {
             Continue to the summary ({selectedCount})
           </Button>
           <Button variant="outline" onClick={() => void resolve(manifest, true)}>Refresh matches</Button>
-          <Button variant="ghost" onClick={reset}>Start over</Button>
+          <Button variant="ghost" onClick={() => setStartingOver(true)}>Start over…</Button>
+          <ConfirmDialog open={startingOver} onOpenChange={setStartingOver} title="Start over?"
+            description="The package and every decision you made for it are dropped. Nothing has been imported."
+            cancelLabel="Keep reviewing" confirmLabel="Start over" tone="destructive"
+            onConfirm={() => { setStartingOver(false); reset() }} />
         </div>
       </section>
       <EntityResolution manifest={manifest} resolved={resolved} entities={entities} shows={shows} queue={queue} onResolve={setResolution} onPick={pick}
