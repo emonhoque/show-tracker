@@ -11,8 +11,12 @@ export const PageMemoryContext = createContext<PageMemory | null>(null)
 
 /** `useState` that comes back with Back when the page around it has a memory. `id` must be unique on that page. */
 export function useRemembered<T>(id: string, initial: T) {
-  const memory = useContext(PageMemoryContext)
-  const [value, setValue] = useState<T>(() => (memory?.has(id) ? memory.get(id) as T : initial))
+  return useRememberedIn(useContext(PageMemoryContext), id, initial)
+}
+
+/** The same for the page that owns the memory, which stands outside its own provider. */
+export function useRememberedIn<T>(memory: PageMemory | null, id: string, initial: T | (() => T)) {
+  const [value, setValue] = useState<T>(() => (memory?.has(id) ? memory.get(id) as T : initial instanceof Function ? initial() : initial))
   useEffect(() => { memory?.set(id, value) }, [memory, id, value])
   return [value, setValue] as const
 }

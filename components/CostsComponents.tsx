@@ -14,6 +14,7 @@ import { PrivateValue } from '@/components/FinancialPrivacy'
 import { showPath } from '@/lib/show-share'
 import { formatDaysUntilShow, formatShowClock } from '@/lib/time'
 import { artistPath, memberPath } from '@/lib/entities'
+import { useRemembered } from '@/lib/page-memory'
 import { showPlace, type VenuePlace } from '@/lib/place-label'
 import { cn } from '@/lib/utils'
 
@@ -98,7 +99,7 @@ function AttendeeChip({ member }: { member: ShowMemberRef }) {
 }
 
 export function ShowCostsCard({ show, isPast, onCostsChanged }: ShowCostsCardProps) {
-  const [expanded, setExpanded] = useState(false)
+  const [expanded, setExpanded] = useRemembered(`costs:${show.id}`, false)
   const [costs, setCosts] = useState<ShowCost[]>(show.costs)
   const [posterOpen, setPosterOpen] = useState(false)
   const panelId = useId()

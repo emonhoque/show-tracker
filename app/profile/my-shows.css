@@ -49,6 +49,22 @@
   max-width: 100%;
 }
 
+.my-shows-reveal {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+/* Another year is loading: the panel keeps its size and its figures are covered, so nothing moves and no year shows another's. */
+.spending-panel-body[data-waiting] {
+  border-radius: var(--radius-control, 8px);
+  background: var(--muted);
+}
+
+.spending-panel-body[data-waiting] > * {
+  visibility: hidden;
+}
+
 .my-shows-none {
   color: var(--muted-foreground);
   font-size: 0.875rem;

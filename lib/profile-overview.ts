@@ -5,7 +5,13 @@ import type { SecretArtwork } from '@/lib/achievements/image'
 import type { AttendedFact, GoalKind, GoalView, PeriodKind } from '@/lib/goals'
 import { showYear } from '@/lib/show-calendar'
 
-export interface LifetimeFigures { shows: number; artists: number; venues: number }
+export interface LifetimeFigures {
+  shows: number
+  artists: number
+  venues: number
+  /** The Eastern calendar year of the first attended show, null before it: My Shows offers the years from here. */
+  since: number | null
+}
 
 /** One entry per section of the phone list. A section that could not be read is null: its row still opens it, without a fact. */
 export interface ProfileSummaries {
@@ -35,6 +41,7 @@ export function lifetimeFigures(facts: readonly AttendedFact[]): LifetimeFigures
     shows: facts.length,
     artists: new Set(facts.flatMap((fact) => fact.artists)).size,
     venues: new Set(facts.flatMap((fact) => (fact.venue ? [fact.venue] : []))).size,
+    since: facts.length ? Math.min(...facts.map((fact) => Number(fact.day.slice(0, 4)))) : null,
   }
 }
 

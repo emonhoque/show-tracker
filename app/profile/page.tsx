@@ -1,7 +1,7 @@
 'use client'
 
 import { ProfileMastheadLoading } from '@/components/PageLoading'
-import { Fragment, useState, useEffect, useCallback, useRef, type ReactNode } from 'react'
+import { Fragment, useState, useEffect, useCallback, useMemo, useRef, type ReactNode } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useOwnProfile } from '@/lib/hooks/use-own-profile'
@@ -37,7 +37,8 @@ import { EntityHeader } from '@/components/detail/EntityHeader'
 import { CostCategoryIcon } from '@/components/CategoryIcon'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
 import { useIsClient, useMediaQuery } from '@/lib/hooks/browser-state'
-import { cameBackHere, listState, restoreScroll, useSaveOnLeave } from '@/lib/navigation-history'
+import { restoreScroll, useReturnMemory } from '@/lib/navigation-history'
+import { PageMemoryContext, useRememberedIn } from '@/lib/page-memory'
 import '@/components/detail/detail.css'
 import './my-shows.css'
 
@@ -52,9 +53,31 @@ interface Profile {
 const fmtUSD = (value: number) =>
   '$' + value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
-/** The month a past show is listed under: its name within one year, name and year across All time (so March 2025 and March 2026 stay apart). */
-const easternMonth = (iso: string, withYear: boolean) =>
-  new Date(iso).toLocaleDateString('en-US', { month: 'long', ...(withYear ? { year: 'numeric' as const } : {}), timeZone: 'America/New_York' })
+// Made once: a formatter costs far more than the date it writes, and a long history has hundreds of rows.
+const MONTH = new Intl.DateTimeFormat('en-US', { month: 'long', timeZone: 'America/New_York' })
+const MONTH_AND_YEAR = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric', timeZone: 'America/New_York' })
+
+/** Past shows under their months, in the order they come: the month's name within one year, name and year across All time (so March 2025 and March 2026 stay apart). */
+function byMonth(shows: readonly ShowWithCosts[], withYear: boolean): Array<[string, ShowWithCosts[]]> {
+  const months = new Map<string, ShowWithCosts[]>()
+  for (const show of shows) {
+    const label = (withYear ? MONTH_AND_YEAR : MONTH).format(new Date(show.date_time))
+    const month = months.get(label)
+    if (month) month.push(show)
+    else months.set(label, [show])
+  }
+  return [...months]
+}
+
+/** One answer, kept with the year it is for, so its figures and shows never stand under another year. */
+interface YearHistory {
+  year: number | 'all'
+  summary: CostsSummary
+  upcoming: ShowWithCosts[]
+  past: ShowWithCosts[]
+  festivals: FestivalWithCosts[]
+}
+const NONE: never[] = []
 
 /** From here the sections are tabs above the page; below it they are the list on it (profile-shell.css, profile-sections.css). */
 const TABS_QUERY = '(min-width: 760px)'
@@ -76,19 +99,17 @@ export default function ProfilePage() {
 function MyShowsContent() {
   const mounted = useIsClient()
   const { profile, loadFailed: profileFailed, retry: retryProfile } = useOwnProfile<Profile>()
-  // A return with Back puts back the year and the scroll position (FC-048, QA-011).
-  const [restored] = useState(() => typeof window === 'undefined' ? null : listState.take<{ year: number | 'all'; open: boolean; scrollY: number }>('my-shows', cameBackHere()))
-  const restoreScrollY = useRef(restored?.scrollY ?? null)
+  // A return with Back puts back the year, the spending panel, the opened rows and the scroll position (FC-048, QA-011).
+  const memory = useReturnMemory('my-shows')
+  const [returnTo] = useState(() => memory.get('scrollY') as number | undefined)
+  const restoreScrollY = useRef(returnTo ?? null)
   // The latest year opens first; All time is one chip away (the same lists and summary, every show recorded).
-  const [selectedYear, setSelectedYear] = useState<number | 'all'>(() => restored?.year ?? showYear(new Date()))
-  const [summary, setSummary] = useState<CostsSummary | null>(null)
-  const [upcoming, setUpcoming] = useState<ShowWithCosts[]>([])
-  const [past, setPast] = useState<ShowWithCosts[]>([])
-  const [festivals, setFestivals] = useState<FestivalWithCosts[]>([])
+  const [selectedYear, setSelectedYear] = useRememberedIn<number | 'all'>(memory, 'year', () => showYear(new Date()))
+  const [history, setHistory] = useState<YearHistory | null>(null)
   // The first paint already shows the loading state: starting from false drew an empty page and then the skeleton (a layout shift).
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(false)
-  const [spendingOpen, setSpendingOpen] = useState(restored?.open ?? false)
+  const [spendingOpen, setSpendingOpen] = useRememberedIn(memory, 'open', false)
 
   const router = useRouter()
 
@@ -117,32 +138,43 @@ function MyShowsContent() {
 
   // Load the signed-in member's own profile (replaces the old localStorage
   // identity gate, P1-APP-10).
-  const fetchData = useCallback(async () => {
-    setLoading(true)
-    setLoadError(false)
+  // Only the newest request counts: another year chosen meanwhile, or another save, takes its place. A quiet one (after an expense is
+  // saved) leaves what is on the page, so the opened row, the focus and the place stay.
+  const request = useRef<AbortController | null>(null)
+  const wanted = useRef<number | 'all' | null>(null)
+  const fetchData = useCallback(async (quiet = false) => {
+    request.current?.abort()
+    const controller = new AbortController()
+    request.current = controller
+    if (!quiet) {
+      setLoading(true)
+      setLoadError(false)
+    }
     try {
       // One request: the lists and the spending summary come from the same history read.
-      const showsRes = await fetch(`/api/costs/shows?year=${selectedYear}&include=summary`)
+      const showsRes = await fetch(`/api/costs/shows?year=${selectedYear}&include=summary`, { signal: controller.signal })
       // A failed load is an error, never an empty history.
       if (!showsRes.ok) throw new Error('Could not load your shows')
 
       const data = await showsRes.json()
+      if (controller.signal.aborted) return
       if (!data.summary) throw new Error('Could not load your spending summary')
-      setSummary(data.summary)
-      setUpcoming(data.upcoming || [])
-      setPast(data.past || [])
-      setFestivals(data.festivals || [])
+      setHistory({ year: selectedYear, summary: data.summary, upcoming: data.upcoming || NONE, past: data.past || NONE, festivals: data.festivals || NONE })
     } catch (error) {
+      if (controller.signal.aborted) return
       console.error('Error fetching data:', error)
-      setLoadError(true)
+      // The saved expense is already on its row; only the totals around it wait for the next load.
+      if (!quiet) setLoadError(true)
     } finally {
-      setLoading(false)
+      if (!controller.signal.aborted) setLoading(false)
     }
   }, [selectedYear])
 
-  const snapshot = useCallback((scrollY: number) => ({ year: selectedYear, open: spendingOpen, scrollY }), [selectedYear, spendingOpen])
-  useSaveOnLeave('my-shows', snapshot)
-  const listReady = mounted && Boolean(profile) && Boolean(summary) && !loading
+  const current = history?.year === selectedYear ? history : null
+  const { upcoming, past, festivals } = current ?? { upcoming: NONE, past: NONE, festivals: NONE }
+  // While another year loads, the panel keeps its size with its figures covered; after a failure there is no panel.
+  const summary = (current ?? (loading ? history : null))?.summary ?? null
+  const listReady = mounted && Boolean(profile) && Boolean(current) && !loading
   // The section list is there before the shows are, so a return to it does not wait for them.
   const sectionsReady = mounted && Boolean(profile)
   useEffect(() => {
@@ -154,8 +186,17 @@ function MyShowsContent() {
 
   // Loaded alongside the profile, not after it: the routes verify the session themselves (P9-27).
   useEffect(() => {
-    queueMicrotask(() => fetchData())
+    let active = true
+    wanted.current = selectedYear
+    queueMicrotask(() => { if (active) void fetchData() })
+    return () => {
+      active = false
+      wanted.current = null
+      request.current?.abort()
+    }
   }, [selectedYear, fetchData])
+  // A row may still be saving when the member chooses another year or leaves: it then asks for nothing.
+  const reloadQuietly = useCallback(() => { if (wanted.current === selectedYear) void fetchData(true) }, [selectedYear, fetchData])
 
   // The figures hold their place while they load; when they cannot be read there are none to show.
   const figures = overview?.figures ?? null
@@ -165,14 +206,19 @@ function MyShowsContent() {
   const spendingTitle = allTime ? 'All-time spending' : `${selectedYear} Spending`
   const thisYear = showYear(new Date())
 
-  const generateYearOptions = () => {
-    const currentYear = showYear(new Date())
-    const years = []
-    for (let year = currentYear; year >= 2023; year--) {
-      years.push(year)
-    }
-    return years
-  }
+  // From this year back to the member's first show. Without the figures, the latest few years.
+  const firstYear = figures ? figures.since ?? thisYear : figuresLoading ? thisYear : thisYear - 3
+  const earliest = Math.min(firstYear, allTime ? thisYear : selectedYear)
+  const years = Array.from({ length: Math.max(1, thisYear - earliest + 1) }, (_, i) => thisYear - i)
+  const months = useMemo(() => byMonth(past, allTime), [past, allTime])
+
+  const hasPanel = summary !== null && (summary.total_attended_shows > 0 || summary.total_spend > 0)
+  // The way to show the amounts is in the spending panel (FC-048); a year without the panel offers it on the first list that has amounts.
+  const hasAmounts = (list: ReadonlyArray<{ total_cents: number }>) => list.some((entry) => entry.total_cents > 0)
+  const revealOn = hasPanel ? null : hasAmounts(festivals) ? 'festivals' : hasAmounts(upcoming) ? 'upcoming' : hasAmounts(past) ? 'past' : null
+  const countAnd = (list: 'festivals' | 'upcoming' | 'past', count: number) => (revealOn === list
+    ? <div className="my-shows-reveal"><PrivacyToggle subject="spending amounts" /><span className="detail-count">{count}</span></div>
+    : <span className="detail-count">{count}</span>)
 
   if (profileFailed) return <ProfileLoadError page="Profile" onRetry={retryProfile} />
 
@@ -220,7 +266,7 @@ function MyShowsContent() {
 
         <div className="my-shows-head">
           <h2>My Shows</h2>
-          <YearSelector years={generateYearOptions()} value={selectedYear} onValueChange={setSelectedYear} allTime="All time" />
+          <YearSelector years={years} value={selectedYear} onValueChange={setSelectedYear} allTime="All time" />
         </div>
 
         {/* Spending summary -- redesigned hierarchy (hero total, then
@@ -230,7 +276,7 @@ function MyShowsContent() {
         {/* Until the summary arrives its collapsed panel's height is held (phones only: on wide screens the panel sits beside the list),
             so the list below does not jump down when the panel appears. */}
         {!summary && !loadError && <div className="my-shows-reserve" aria-hidden="true" />}
-        {summary && (summary.total_attended_shows > 0 || summary.total_spend > 0) && (
+        {summary && hasPanel && (
           <SpendingPrivacyScope empty={!hasRecordedSpending(summary)}>
           <div className="my-shows-sidebar">
             <div className="spending-panel">
@@ -259,7 +305,7 @@ function MyShowsContent() {
               {/* Reveal / Hide lives inside the collapsible summary (FC-048, QA-003), so it no longer takes a row
                   of its own above the collapsed panel on mobile; it is absent when the member's preference is
                   "always shown" or the year has no expenses (QA-017). */}
-              <div id="spending-panel-body" className={`spending-panel-body lg:flex ${spendingOpen ? 'flex' : 'hidden'}`}>
+              <div id="spending-panel-body" data-waiting={current ? undefined : ''} aria-busy={!current || undefined} className={`spending-panel-body lg:flex ${spendingOpen ? 'flex' : 'hidden'}`}>
                 <div className="spending-panel-privacy">
                   <p className="text-xs text-muted-foreground">Only you can see your spending.</p>
                   <PrivacyToggle subject="spending amounts" />
@@ -375,7 +421,7 @@ function MyShowsContent() {
           ) : loadError ? (
             <ErrorState title="Your shows could not be loaded" description="Check your connection and try again." onRetry={() => void fetchData()} />
           ) : upcoming.length === 0 && past.length === 0 && festivals.length === 0 ? (
-            <EmptyState
+            !allTime && (selectedYear !== thisYear || (figures?.shows ?? 0) > 0) ? <p className="my-shows-none">No shows in {selectedYear}.</p> : <EmptyState
               icon={CalendarDays}
               title="No shows yet"
               description="Shows you are going to, or have recorded an expense for, appear here."
@@ -383,17 +429,17 @@ function MyShowsContent() {
               onAction={() => router.push('/shows')}
             />
           ) : (
-            <>
+            <PageMemoryContext value={memory}>
               {/* Whole-festival expenses (FT-0097): by festival, apart from the days' own expenses and counted once. */}
               {festivals.length > 0 && (
                 <section className="detail-section" aria-labelledby="my-shows-festivals">
                   <div className="detail-section-head">
                     <h2 id="my-shows-festivals">Festival-wide expenses</h2>
-                    <span className="detail-count">{festivals.length}</span>
+                    {countAnd('festivals', festivals.length)}
                   </div>
                   <div className="grid gap-3">
                     {festivals.map(festival => (
-                      <FestivalCostsCard key={festival.series_id} festival={festival} onCostsChanged={fetchData} />
+                      <FestivalCostsCard key={festival.series_id} festival={festival} onCostsChanged={reloadQuietly} />
                     ))}
                   </div>
                 </section>
@@ -404,7 +450,7 @@ function MyShowsContent() {
                 <section className="detail-section" aria-labelledby="my-shows-upcoming">
                   <div className="detail-section-head">
                     <h2 id="my-shows-upcoming">Upcoming</h2>
-                    <span className="detail-count">{upcoming.length}</span>
+                    {countAnd('upcoming', upcoming.length)}
                   </div>
                   <div className="detail-ledger">
                     {upcoming.map(show => (
@@ -412,7 +458,7 @@ function MyShowsContent() {
                         key={show.id}
                         show={show}
                         isPast={false}
-                        onCostsChanged={fetchData}
+                        onCostsChanged={reloadQuietly}
                       />
                     ))}
                   </div>
@@ -427,29 +473,21 @@ function MyShowsContent() {
                 <section className="detail-section" aria-labelledby="my-shows-past">
                   <div className="detail-section-head">
                     <h2 id="my-shows-past">{pastTitle}</h2>
-                    <span className="detail-count">{past.length}</span>
+                    {countAnd('past', past.length)}
                   </div>
                   <div className="detail-ledger">
-                    {[...new Set(past.map(show => easternMonth(show.date_time, allTime)))].map(monthLabel => {
-                      const monthShows = past.filter(show => easternMonth(show.date_time, allTime) === monthLabel)
-                      return (
-                        <Fragment key={monthLabel}>
-                          <h3 className="detail-ledger-month">{monthLabel}</h3>
-                          {monthShows.map(show => (
-                            <ShowCostsCard
-                              key={show.id}
-                              show={show}
-                              isPast={true}
-                              onCostsChanged={fetchData}
-                            />
-                          ))}
-                        </Fragment>
-                      )
-                    })}
+                    {months.map(([label, shows]) => (
+                      <Fragment key={label}>
+                        <h3 className="detail-ledger-month">{label}</h3>
+                        {shows.map(show => (
+                          <ShowCostsCard key={show.id} show={show} isPast={true} onCostsChanged={reloadQuietly} />
+                        ))}
+                      </Fragment>
+                    ))}
                   </div>
                 </section>
               )}
-            </>
+            </PageMemoryContext>
           )}
         </div>
       </div>
