@@ -23,6 +23,7 @@ const stubs = {
     const follow = (path) => { if (window.location.pathname.startsWith('/profile/settings') && path.startsWith('/profile/settings')) window.history.pushState(null, '', path) };
     const router = { push(path) { (globalThis.routeStatesPushed ??= []).push(path); follow(path) }, replace(path) { (globalThis.routeStatesReplaced ??= []).push(path); follow(path) }, refresh() {}, back() {}, prefetch() {} } // stable, like Next's: pages list it as an effect dependency
     export const useRouter = () => router
+    export const unstable_rethrow = (error) => { if (String(error?.digest).startsWith('NEXT_REDIRECT')) throw error }
     export const usePathname = () => useSyncExternalStore(subscribe, () => window.location.pathname, () => '/')
     // Like Next's app router (next/dist/client/components/app-router.js): every history entry it owns carries __NA; a
     // pushState or replaceState whose data carries __NA or _N is taken for the router's own write and does NOT update
@@ -71,7 +72,7 @@ const stubs = {
     }`,
   '@/components/ui/toast': 'export const useToast = () => ({ showToast(toast) { (globalThis.routeStatesToasts ??= []).push(toast) } })',
   '@/components/PWAFeatures': 'export const PWAFeatures = () => null',
-  '@/app/auth/actions': 'export const signOut = async () => {}',
+  '@/app/auth/actions': 'export const signOut = async () => globalThis.routeSignOut?.()',
   // Only the Registration Settings server-render test uses these.
   '@/lib/admin': 'export const requireAdmin = async () => globalThis.routeStatesAccess ?? ({ ok: true, userId: "fixture-admin" })',
   // The reset page reads the isolated recovery session, not the ordinary one (AUTH-D02).

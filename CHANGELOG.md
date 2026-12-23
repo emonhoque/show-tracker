@@ -58,6 +58,7 @@ A feature release. It adds seventeen database migrations (MIG-091 to MIG-107); n
 - **Going back** — A list keeps its place reliably: the position was sometimes saved after the next page had already scrolled to its top.
 - **Past shows** — Marking shows no longer skips later pages, and more than 100 can be marked at once.
 - **Notification settings** — Two quick changes are both kept; the second used to put the first one back. Without a connection, the page says so and its buttons keep working.
+- **Signing out without a connection** — It says that it did not work and keeps your saved shows. The app used to be replaced by an error page.
 - **Expenses on phones** — Remove can be pressed while amounts are hidden, and a typed amount can be read. The amount field used to lie over it.
 - **Offline on phones** — The "You're offline" notice stands above the bottom bar, not on it.
 - **Phones held sideways** — Pages keep clear of the notch, as the header and the bottom bar already did.
