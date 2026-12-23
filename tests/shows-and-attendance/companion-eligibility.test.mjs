@@ -48,9 +48,10 @@ function client(tables) {
                 [joined]: (tables[joined] ?? []).filter((r) => r.show_id === row.id && nested.every(([column, test]) => test(r[column.split('.')[1]]))),
               })).filter((row) => row[joined].length > 0)
             }
+            const withInformation = (row) => ({ ...row, schedule: (tables.show_schedule_items ?? []).filter((item) => item.show_id === row.id), companion: (tables.show_companion ?? []).find((own) => own.show_id === row.id) ?? null })
             if (grouped) rows = rows.map((row) => {
               const group = (tables.show_series ?? []).find((series) => series.id === row.series_id)
-              return { ...row, group: group ? { ...group, days: tables.shows.filter((day) => day.series_id === group.id) } : null }
+              return { ...withInformation(row), group: group ? { ...group, days: tables.shows.filter((day) => day.series_id === group.id).map(withInformation) } : null }
             })
             if (ordered) rows.sort((a, b) => String(a[ordered]).localeCompare(String(b[ordered])))
             resolve({ data: rows, error: null })

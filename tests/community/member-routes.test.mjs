@@ -1898,9 +1898,9 @@ test('costs summary keeps its response contract, including spend_by_category emo
     const result = (rows) => Response.json(rows, { headers: { 'Content-Range': `0-${Math.max(rows.length - 1, 0)}/${rows.length}` } })
     if (url.pathname === '/rest/v1/rsvps') return result([{ show_id: show, status: 'going' }])
     if (url.pathname === '/rest/v1/shows') {
-      return result([{ id: show, title: 'Fixture show', date_time: '2026-06-01T00:00:00Z', show_artists: [] }])
+      return result([{ id: show, title: 'Fixture show', date_time: '2026-06-01T00:00:00Z', show_artists: [], lineup: [] }])
     }
-    if (url.pathname === '/rest/v1/show_lineup' || url.pathname === '/rest/v1/rpc/attendance_overrides') return result([])
+    if (['/rest/v1/show_attendance_selections', '/rest/v1/show_attendance_entries'].includes(url.pathname)) return result([])
     // No festival is involved here: its tables answer empty, and so does the member's merchandise (FT-0198).
     if (url.pathname === '/rest/v1/show_series' || url.pathname === '/rest/v1/festival_costs' || url.pathname === '/rest/v1/merch_items') return result([])
     assert.equal(url.pathname, '/rest/v1/show_costs')
@@ -1930,9 +1930,9 @@ test('costs summary carries only the signed-in member\'s own merchandise counts,
     if (url.pathname === '/rest/v1/merch_items') {
       seen.push(url.searchParams.get('user_id'))
       return result([
-        { id: 'm1', quantity: 2, is_signed: true, is_limited_edition: false, purchase_date: null, show_id: show },
-        { id: 'm2', quantity: 1, is_signed: false, is_limited_edition: true, purchase_date: '2026-09-09', show_id: null },
-        { id: 'm3', quantity: 5, is_signed: false, is_limited_edition: false, purchase_date: '2025-01-01', show_id: null },
+        { id: 'm1', quantity: 2, is_signed: true, is_limited_edition: false, purchase_date: null, show: { date_time: '2026-06-01T00:00:00Z' } },
+        { id: 'm2', quantity: 1, is_signed: false, is_limited_edition: true, purchase_date: '2026-09-09', show: null },
+        { id: 'm3', quantity: 5, is_signed: false, is_limited_edition: false, purchase_date: '2025-01-01', show: null },
       ])
     }
     if (url.pathname === '/rest/v1/shows') return result([{ id: show, date_time: '2026-06-01T00:00:00Z' }])

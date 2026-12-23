@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { showYear, showYearBounds } from '@/lib/show-calendar'
 import { VENUE_PLACE_EMBED, type VenuePlace } from '@/lib/place-label'
-import { readAll, logStatisticsError } from '@/lib/statistics-read'
+import { LINEUP_COLUMNS, readAll, logStatisticsError, type StatisticsLineupRow } from '@/lib/statistics-read'
 import { LINEUP_LINKS, type withCurrentLineupArtists } from '@/lib/show-read'
 import type { FestivalCost, ShowCost } from '@/lib/costs'
 import { festivalsInPeriod, groupFestivalCosts, type FestivalGroup } from '@/lib/festival-costs'
@@ -36,6 +36,8 @@ export interface MemberShowRow {
   /** Only when asked for (`people`): everyone's answers, and the linked artists' current identity. */
   people?: MemberShowRsvp[]
   lineup_links?: Parameters<typeof withCurrentLineupArtists>[0][number]['lineup_links']
+  /** Only when asked for (`lineups`), for the spending summary's cost per artist. */
+  lineup?: StatisticsLineupRow[] | null
 }
 export interface MemberShowRsvp { id: string; name: string | null; status: 'going' | 'maybe' | 'not_going'; user_id: string | null; updated_at: string }
 
@@ -63,10 +65,10 @@ export function requestedYear(param: string | null, now: Date): number | null {
  * The shows are found by the member's own Going answers and own expenses, in the database, so nothing waits for a list of ids and a
  * long history asks no more than a short one. `people` adds what the My Shows cards draw (see MemberShowRow).
  */
-export async function fetchMemberYear(db: SupabaseClient, userId: string, year: number | 'all', { upcomingFrom, people = false }: { upcomingFrom?: Date; people?: boolean } = {}): Promise<MemberYear> {
+export async function fetchMemberYear(db: SupabaseClient, userId: string, year: number | 'all', { upcomingFrom, people = false, lineups = false }: { upcomingFrom?: Date; people?: boolean; lineups?: boolean } = {}): Promise<MemberYear> {
   try {
     const bounds = year === 'all' ? null : showYearBounds(year)
-    const columns = `id, title, date_time, time_local, venue, city, poster_url, show_artists, ${VENUE_PLACE_EMBED}${people ? `, people:rsvps(id, name, status, user_id, updated_at), ${LINEUP_LINKS}` : ''}`
+    const columns = `id, title, date_time, time_local, venue, city, poster_url, show_artists, ${VENUE_PLACE_EMBED}${people ? `, people:rsvps(id, name, status, user_id, updated_at), ${LINEUP_LINKS}` : ''}${lineups ? `, lineup:show_lineup(${LINEUP_COLUMNS})` : ''}`
     const read = (mine: 'going' | 'costed', start: Date | null, end: Date | null) =>
       readAll<MemberShowRow>((from, to) => {
         const found = db.from('shows')
