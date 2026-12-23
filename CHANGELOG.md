@@ -4,6 +4,19 @@ All notable changes to Show Tracker will be documented in this file.
 
 ---
 
+## [2.1.7] - 2026-12-22
+
+A fix for uploading photos from an iPhone. No migration.
+
+### Fixed
+- **Photos from an iPhone** — Posters and artist, venue and group artwork can be uploaded from an iPhone's photo library. The picker used to take the original HEIC photo, which cannot be uploaded; the iPhone now converts it to JPEG first.
+- **Large photos** — Posters, artwork and merchandise photos can be up to 20 MB before they are resized, up from 10 MB, because a converted iPhone photo is several times larger than the original. Resizing uses much less memory on phones, also for profile photos.
+
+### Technical
+- The upload stays at most 4 MB, below the hosting platform's request limit, and the server's checks are unchanged.
+
+---
+
 ## [2.1.6] - 2026-12-20
 
 A visual refinement release. No migration, no new feature and nothing removed: every preference, control, statistic and section is where it was.
