@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { goalBody } from '@/lib/goal-schema'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { GOAL_MAX } from '@/lib/goals'
-import { readGoals } from '@/lib/goals.server'
+import { readGoalPage } from '@/lib/goals.server'
 import { ensureSpotifyArtist } from '@/lib/spotify-identity.server'
 
 // Personal concert goals (WS-J, FT-0201): the member's own, private goals. Everything runs on the member's session, so row-level
@@ -13,8 +13,8 @@ export async function GET() {
   try {
     const { supabase, user } = await getAuthenticatedUser()
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    const goals = await readGoals(supabase, user.id, new Date())
-    return NextResponse.json({ goals, max: GOAL_MAX }, { headers: { 'Cache-Control': 'private, no-store' } })
+    const page = await readGoalPage(supabase, user.id, new Date())
+    return NextResponse.json({ ...page, max: GOAL_MAX }, { headers: { 'Cache-Control': 'private, no-store' } })
   } catch (error) {
     console.error('Error in GET /api/goals:', error)
     return NextResponse.json({ error: 'Could not load your goals' }, { status: 500 })
