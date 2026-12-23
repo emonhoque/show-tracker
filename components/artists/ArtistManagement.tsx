@@ -37,6 +37,8 @@ import {
 } from '@/lib/artist-directory'
 import { failureText } from '@/lib/failure-text'
 import { useLoad } from '@/lib/hooks/use-load'
+import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
+import { useRememberedIn } from '@/lib/page-memory'
 import { readResponse } from '@/lib/read-response'
 import { artistPath, isTrustedArtworkUrl, type ArtistIdentity } from '@/lib/entities'
 import './artist-management.css'
@@ -74,13 +76,15 @@ function Directory() {
   const { showToast } = useToast()
   const { submit: postWithChoice, dialog: choiceDialog } = useArtistIdentityChoice()
   const { load, reload, setData } = useLoad(readDirectory)
-  const [search, setSearch] = useState(() => initialSearch())
+  const memory = useReturnMemory('admin:artists')
+  useReturnedScroll(memory, load.phase === 'ready')
+  const [search, setSearch] = useRememberedIn(memory, 'search', initialSearch)
   const [start] = useState(initialStart)
   const [view, setView] = useState<DirectoryView>(start.view)
   const [links, setLinks] = useState<PlatformState>(start.links)
   const [filters, setFilters] = useState<ReadonlySet<DirectoryFilter>>(start.filters)
-  const [sort, setSort] = useState<DirectorySort>('name')
-  const [visible, setVisible] = useState(PAGE_SIZE)
+  const [sort, setSort] = useRememberedIn<DirectorySort>(memory, 'sort', 'name')
+  const [visible, setVisible] = useRememberedIn(memory, 'visible', PAGE_SIZE)
   const [linking, setLinking] = useState<{ platform: Exclude<DirectoryView, 'all'>; artist: DirectoryArtist } | null>(null)
   const [addOpen, setAddOpen] = useState(false)
   const [profilesId, setProfilesId] = useState<string | null>(null)

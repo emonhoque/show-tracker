@@ -29,6 +29,8 @@ import {
 } from '@/lib/admin-directories'
 import { isTrustedArtworkUrl, venuePath, type VenueIdentity } from '@/lib/entities'
 import { failureText } from '@/lib/failure-text'
+import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
+import { useRememberedIn } from '@/lib/page-memory'
 import { formatBostonDate } from '@/lib/time'
 import { placeLabel } from '@/lib/place-label'
 import {
@@ -144,16 +146,17 @@ function Directory({ missing, onMissing, onAdd, onMerge }: {
   onMerge: (venue: MergeVenue) => void
 }) {
   const { showToast } = useToast()
-  const [query, setQuery] = useState('')
-  const [q, setQ] = useState('')
-  const [sort, setSort] = useState<VenueSort>(missing ? 'shows' : 'name')
+  const memory = useReturnMemory(`admin:venues:${missing ? 'missing' : 'all'}`)
+  const [q, setQ] = useRememberedIn(memory, 'q', '')
+  const [query, setQuery] = useState(q)
+  const [sort, setSort] = useRememberedIn<VenueSort>(memory, 'sort', missing ? 'shows' : 'name')
   // FT-0239: Data Management links here with the queue it counted (?filter=unused).
-  const [filter, setFilter] = useState<VenueFilter | null>(() => {
+  const [filter, setFilter] = useRememberedIn<VenueFilter | null>(memory, 'filter', () => {
     if (missing) return null
     const wanted = new URLSearchParams(window.location.search).get('filter')
     return LIST_FILTERS.find((value) => value === wanted) ?? null
   })
-  const [offset, setOffset] = useState(0)
+  const [offset, setOffset] = useRememberedIn(memory, 'offset', 0)
   const [attempt, setAttempt] = useState(0)
   const [load, setLoad] = useState<Load<VenueDirectoryPage & Partial<Pick<VenueMissingPage, 'counts'>> & { missing: MissingFilter | null }>>({ phase: 'loading' })
   const [editing, setEditing] = useState<{ venue: VenueIdentity; startOn?: VenueField } | null>(null)
@@ -162,6 +165,7 @@ function Directory({ missing, onMissing, onAdd, onMerge }: {
   const [deleteBusy, setDeleteBusy] = useState(false)
   const [deleteError, setDeleteError] = useState('')
   const listTop = useRef<HTMLDivElement>(null)
+  useReturnedScroll(memory, load.phase === 'ready')
   /** The place in the list of a venue just saved: if it leaves the list, the keyboard goes on from there. */
   const savedAt = useRef<number | null>(null)
   const reload = useCallback(() => setAttempt((value) => value + 1), [])
@@ -170,7 +174,7 @@ function Directory({ missing, onMissing, onAdd, onMerge }: {
     if (query === q) return
     const timer = setTimeout(() => { setQ(query); setOffset(0) }, 300)
     return () => clearTimeout(timer)
-  }, [query, q])
+  }, [query, q, setQ, setOffset])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -188,7 +192,7 @@ function Directory({ missing, onMissing, onAdd, onMerge }: {
       })
       .catch(() => { if (!controller.signal.aborted) setLoad({ phase: 'error' }) })
     return () => controller.abort()
-  }, [q, sort, filter, missing, offset, attempt])
+  }, [q, sort, filter, missing, offset, setOffset, attempt])
 
   const page = load.phase === 'ready' ? load.data : null
   // What the list on screen was read for: until the next answer arrives, its words belong to the filter before.

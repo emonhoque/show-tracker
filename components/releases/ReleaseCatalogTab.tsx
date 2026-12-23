@@ -25,6 +25,8 @@ import { formatAdminTimestamp } from '@/lib/admin-time'
 import { appleReleaseLinkMatches } from '@/lib/apple-music-release'
 import { artistPath, isTrustedArtworkUrl, spotifyArtistPath } from '@/lib/entities'
 import { failureText } from '@/lib/failure-text'
+import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
+import { useRememberedIn } from '@/lib/page-memory'
 import { releaseTypeLabel, type ReleaseDirectoryRow } from '@/lib/release-apple-music'
 import {
   RELEASE_CATALOG_SORTS, RELEASE_CATALOG_SORT_LABELS, RELEASE_CATALOG_TYPES, RELEASE_CATALOG_TYPE_LABELS,
@@ -72,25 +74,29 @@ export function CatalogDirectory({
   const { showToast } = useToast()
   const [load, setLoad] = useState<CatalogLoad>({ phase: 'loading' })
   const [attempt, setAttempt] = useState(0)
-  const [search, setSearch] = useState(initial.q)
-  const [query, setQuery] = useState(initial.q.trim())
-  const [type, setType] = useState<ReleaseCatalogType>(initial.type)
-  const [year, setYear] = useState(initial.year)
-  const [issuesOnly, setIssuesOnly] = useState(initial.issuesOnly)
-  const [sort, setSort] = useState<ReleaseCatalogSort>('newest')
-  const [offset, setOffset] = useState(0)
+  const memory = useReturnMemory('admin:releases')
+  useReturnedScroll(memory, load.phase === 'ready')
+  const [query, setQuery] = useRememberedIn(memory, 'query', initial.q.trim())
+  const [search, setSearch] = useState(query)
+  const [type, setType] = useRememberedIn<ReleaseCatalogType>(memory, 'type', initial.type)
+  const [year, setYear] = useRememberedIn(memory, 'year', initial.year)
+  const [issuesOnly, setIssuesOnly] = useRememberedIn(memory, 'issuesOnly', initial.issuesOnly)
+  const [sort, setSort] = useRememberedIn<ReleaseCatalogSort>(memory, 'sort', 'newest')
+  const [offset, setOffset] = useRememberedIn(memory, 'offset', 0)
   const [inspecting, setInspecting] = useState<ReleaseCatalogRow | null>(null)
   const [appleRow, setAppleRow] = useState<ReleaseDirectoryRow | null>(null)
   const [loadingAppleId, setLoadingAppleId] = useState<string | null>(null)
   const [actionError, setActionError] = useState('')
 
   useEffect(() => {
+    // Only a changed search starts at the first page: the page the list came back to, or one just chosen, stays.
+    if (search.trim() === query) return
     const timer = setTimeout(() => {
       setQuery(search.trim())
       setOffset(0)
     }, 300)
     return () => clearTimeout(timer)
-  }, [search])
+  }, [search, query, setQuery, setOffset])
 
   const reload = useCallback(() => setAttempt((n) => n + 1), [])
 

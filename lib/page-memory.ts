@@ -16,7 +16,13 @@ export function useRemembered<T>(id: string, initial: T) {
 
 /** The same for the page that owns the memory, which stands outside its own provider. */
 export function useRememberedIn<T>(memory: PageMemory | null, id: string, initial: T | (() => T)) {
-  const [value, setValue] = useState<T>(() => (memory?.has(id) ? memory.get(id) as T : initial instanceof Function ? initial() : initial))
+  const [value, setValue] = useState<T>(() => {
+    const first = initial instanceof Function ? initial() : initial
+    if (!memory?.has(id)) return first
+    const kept = memory.get(id)
+    // A set is kept as a list (`useReturnMemory`), because the memory is written as JSON.
+    return (first instanceof Set && Array.isArray(kept) ? new Set(kept) : kept) as T
+  })
   useEffect(() => { memory?.set(id, value) }, [memory, id, value])
   return [value, setValue] as const
 }

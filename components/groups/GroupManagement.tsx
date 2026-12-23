@@ -23,6 +23,8 @@ import {
   filterGroups, removalSummary, removeGroups, showCountText, sortGroups,
   type DirectoryGroup, type GroupSizeFilter, type GroupSort, type GroupTypeFilter, type RemovalOutcome,
 } from '@/lib/group-directory'
+import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
+import { useRememberedIn } from '@/lib/page-memory'
 import { seriesPath } from '@/lib/show-share'
 import { isTrustedBlobUrl } from '@/lib/blob-store'
 import { useLoad } from '@/lib/hooks/use-load'
@@ -60,11 +62,13 @@ function dateText(group: DirectoryGroup) {
 function Directory() {
   const { showToast } = useToast()
   const { load, reload, setData } = useLoad(readGroups)
-  const [search, setSearch] = useState('')
-  const [types, setTypes] = useState<ReadonlySet<GroupTypeFilter>>(new Set())
-  const [sizes, setSizes] = useState<ReadonlySet<GroupSizeFilter>>(new Set())
-  const [sort, setSort] = useState<GroupSort>('name')
-  const [visible, setVisible] = useState(PAGE_SIZE)
+  const memory = useReturnMemory('admin:groups')
+  useReturnedScroll(memory, load.phase === 'ready')
+  const [search, setSearch] = useRememberedIn(memory, 'search', '')
+  const [types, setTypes] = useRememberedIn<ReadonlySet<GroupTypeFilter>>(memory, 'types', new Set())
+  const [sizes, setSizes] = useRememberedIn<ReadonlySet<GroupSizeFilter>>(memory, 'sizes', new Set())
+  const [sort, setSort] = useRememberedIn<GroupSort>(memory, 'sort', 'name')
+  const [visible, setVisible] = useRememberedIn(memory, 'visible', PAGE_SIZE)
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
   const [creating, setCreating] = useState(false)
   const [editing, setEditing] = useState<DirectoryGroup | null>(null)

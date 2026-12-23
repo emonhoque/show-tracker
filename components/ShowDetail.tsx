@@ -23,6 +23,8 @@ import { useShowManagement } from '@/components/ShowManagement'
 import { hasShowStarted } from '@/lib/attendance'
 import { useIsClient } from '@/lib/hooks/browser-state'
 import { useAdminStatus } from '@/lib/hooks/use-admin-status'
+import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
+import { PageMemoryContext } from '@/lib/page-memory'
 import { showUpdates } from '@/lib/show-client'
 import { showPath } from '@/lib/show-share'
 import type { RSVPSummary, Show } from '@/lib/types'
@@ -36,6 +38,8 @@ export function ShowDetail({ showId }: { showId: string }) {
   const { showToast } = useToast()
   const { profile, loadFailed: profileFailed, retry: retryProfile } = useAdminStatus()
   const [state, setState] = useState<State>({ phase: 'loading' })
+  const memory = useReturnMemory(`show:${showId}`)
+  useReturnedScroll(memory, state.phase === 'ready')
   const [attempt, setAttempt] = useState(0)
 
   const load = useCallback(async (signal?: AbortSignal) => {
@@ -139,7 +143,7 @@ export function ShowDetail({ showId }: { showId: string }) {
   return (
     <main id="main-content" tabIndex={-1} className="show-page">
       <DetailBackLink />
-      <div className="show-detail">{content}</div>
+      <PageMemoryContext value={memory}><div className="show-detail">{content}</div></PageMemoryContext>
       {management.dialogs}
       <PWAFeatures onRefresh={() => setAttempt(count => count + 1)} />
     </main>

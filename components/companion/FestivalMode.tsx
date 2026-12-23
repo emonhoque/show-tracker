@@ -45,8 +45,10 @@ import { dayWord } from '@/lib/companion/status'
 import { failureText } from '@/lib/failure-text'
 import { useIsClient } from '@/lib/hooks/browser-state'
 import { useAdminStatus } from '@/lib/hooks/use-admin-status'
+import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
 import { useOfflineMode } from '@/lib/offline/mode'
 import { rememberOnlineFestival } from '@/lib/offline/write-through'
+import { PageMemoryContext, useRememberedIn } from '@/lib/page-memory'
 import { seriesPath } from '@/lib/show-share'
 import { showPlace } from '@/lib/place-label'
 import { showDay } from '@/lib/show-calendar'
@@ -92,13 +94,15 @@ export function FestivalMode({ seriesId, saved, initialDay = null }: {
   const { profile, loadFailed: profileFailed, retry: retryProfile } = useAdminStatus({ enabled: !readOnly })
   const [state, setState] = useState<State>(saved ? { phase: 'ready', data: saved } : { phase: 'loading' })
   const [attempt, setAttempt] = useState(0)
-  const [chosenDay, setChosenDay] = useState<string | null>(initialDay)
+  const memory = useReturnMemory(`festival:${seriesId}`)
+  useReturnedScroll(memory, state.phase === 'ready')
+  const [chosenDay, setChosenDay] = useRememberedIn<string | null>(memory, 'day', initialDay)
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set())
   // The day an editor was opened for, fixed while it is open.
   const [editing, setEditing] = useState<{ kind: 'schedule'; day: FestivalDay; lineup: LineupEntry[] } | { kind: 'details'; day: FestivalDay } | { kind: 'info' } | { kind: 'color' } | null>(null)
   const [openingEditor, setOpeningEditor] = useState(false)
-  // What the live board follows: every stage, one stage or the member's own plan (V2.1.3). Chosen per visit, never stored.
-  const [scope, setScope] = useState<string>('all')
+  // What the live board follows: every stage, one stage or the member's own plan (V2.1.3). Chosen per visit; Back is the same visit.
+  const [scope, setScope] = useRememberedIn(memory, 'scope', 'all')
   const isAdmin = profile?.is_admin ?? false
 
   const load = useCallback(async (signal?: AbortSignal) => {
@@ -456,8 +460,8 @@ export function FestivalMode({ seriesId, saved, initialDay = null }: {
 
   return (
     <main id="main-content" tabIndex={-1} className="show-page companion-page" style={accent} data-branded={data?.branding?.accent ? '' : undefined}>
-      <DetailBackLink />
-      <div className="companion-body">{content}</div>
+      <DetailBackLink href={data ? seriesPath(data.festival) : `/series/${seriesId}`} label="Group" />
+      <PageMemoryContext value={memory}><div className="companion-body">{content}</div></PageMemoryContext>
       {!readOnly && <PWAFeatures onRefresh={reload} />}
     </main>
   )

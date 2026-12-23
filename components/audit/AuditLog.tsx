@@ -13,6 +13,8 @@ import { SearchField } from '@/components/ui/search-field'
 import { NativeSelect } from '@/components/ui/select'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
 import { useLoad } from '@/lib/hooks/use-load'
+import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
+import { useRememberedIn } from '@/lib/page-memory'
 import { readResponse } from '@/lib/read-response'
 import { AUDIT_ACTIONS, AUDIT_EXCLUDE_MAX, AUDIT_RECORDS, auditDays, auditPersonLabel, type AuditPage, type AuditPerson } from '@/lib/audit'
 import './audit.css'
@@ -33,13 +35,14 @@ export default function AuditLogAdmin() {
 }
 
 function AuditLog() {
-  const [filters, setFilters] = useState<Filters>(NO_FILTERS)
-  const [search, setSearch] = useState('')
-  const [record, setRecord] = useState<AuditRecordRef | null>(null)
-  const [filtersOpen, setFiltersOpen] = useState(false)
+  const memory = useReturnMemory('admin:audit')
+  const [filters, setFilters] = useRememberedIn<Filters>(memory, 'filters', NO_FILTERS)
+  const [search, setSearch] = useState(filters.search.trim())
+  const [record, setRecord] = useRememberedIn<AuditRecordRef | null>(memory, 'record', null)
+  const [filtersOpen, setFiltersOpen] = useRememberedIn(memory, 'filtersOpen', false)
   const [actors, setActors] = useState<AuditPerson[]>([])
   /** FT-0242: people whose changes are hidden from the list. Display only; the log itself is unchanged. */
-  const [hidden, setHidden] = useState<string[]>([])
+  const [hidden, setHidden] = useRememberedIn<string[]>(memory, 'hidden', [])
   const [loadingMore, setLoadingMore] = useState(false)
   const [moreFailed, setMoreFailed] = useState(false)
   const older = useRef<AbortController | null>(null)
@@ -67,6 +70,7 @@ function AuditLog() {
     return page
   }, [query])
   const { load, reload, setData } = useLoad(read)
+  useReturnedScroll(memory, load.phase === 'ready')
   const [shownRead, setShownRead] = useState(() => read)
   if (shownRead !== read) {
     setShownRead(() => read)

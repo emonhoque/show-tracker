@@ -36,6 +36,7 @@ import { liveStateOf } from '@/lib/companion/live'
 import { dayWord } from '@/lib/companion/status'
 import { clockOf, detailLines } from '@/lib/companion/schedule'
 import { useIsClient } from '@/lib/hooks/browser-state'
+import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
 import { useOfflineMode } from '@/lib/offline/mode'
 import { rememberOnlineShow } from '@/lib/offline/write-through'
 import { useAdminStatus } from '@/lib/hooks/use-admin-status'
@@ -75,6 +76,7 @@ export function ConcertDay({ showId, saved }: {
   const [state, setState] = useState<State>(saved ? { phase: 'ready', data: saved } : { phase: 'loading' })
   const [attempt, setAttempt] = useState(0)
   const [editing, setEditing] = useState<'schedule' | 'details' | null>(null)
+  useReturnedScroll(useReturnMemory(`concert-day:${showId}`), state.phase === 'ready')
   const isAdmin = profile?.is_admin ?? false
   const loaded = state.phase === 'ready' ? state.data.show : null
   const accent = useCompanionAccent(loaded?.poster_url, loaded?.id ?? null)
@@ -299,7 +301,7 @@ export function ConcertDay({ showId, saved }: {
 
   return (
     <main id="main-content" tabIndex={-1} className="show-page companion-page" style={accent}>
-      <DetailBackLink />
+      <DetailBackLink href={loaded ? showPath(loaded) : `/shows/${showId}`} label="Show" />
       <div className="companion-body">{content}</div>
       {!readOnly && <PWAFeatures onRefresh={reload} />}
     </main>

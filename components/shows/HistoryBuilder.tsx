@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
-import { ArrowLeft, CalendarDays, Plus, Undo2 } from 'lucide-react'
+import { CalendarDays, Plus, Undo2 } from 'lucide-react'
 import { AddShowModal } from '@/components/AddShowModal'
+import { DetailBackLink } from '@/components/DetailBackLink'
 import { ArtistsSeen } from '@/components/ArtistsSeen'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -15,6 +16,9 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
 import { hasShowStarted } from '@/lib/attendance'
 import { MAX_HISTORY_BATCH } from '@/lib/history-marking'
+import { useIsClient } from '@/lib/hooks/browser-state'
+import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
+import { useRememberedIn } from '@/lib/page-memory'
 import { showPlace } from '@/lib/place-label'
 import { normalizeSearchText } from '@/lib/search'
 import { matchesShowSearch } from '@/lib/show-list-filters'
@@ -24,6 +28,8 @@ import '@/app/shows/shows.css'
 import './history-builder.css'
 
 const PAGE = 40
+/** How much of a long list a return reads again at once. */
+const MAX_RETURN_PAGES = 5
 /** The ticks survive opening a show and coming back (this tab only; nothing is sent anywhere). */
 const TICKS_KEY = 'show-tracker-history-ticks'
 
@@ -41,8 +47,31 @@ const detail = (show: Show) => `${formatUserTime(show.date_time, '', show.venue_
  * still unmarked. A show that is not listed is added with the usual form.
  */
 export function HistoryBuilder() {
-  const [typed, setTyped] = useState('')
-  const [query, setQuery] = useState('')
+  // What the member left behind is only known in the browser, so the server draws the page as it opens.
+  return useIsClient() ? <Builder /> : (
+    <main id="main-content" tabIndex={-1} className="show-page history-builder">
+      <DetailBackLink />
+      <PageTitleBar title={TITLE} />
+      <p className="history-lead">{LEAD}</p>
+      <ListLoading />
+    </main>
+  )
+}
+
+const TITLE = 'Past shows you went to'
+const LEAD = 'Tick the past shows you went to and mark them all at once. Only shows you have not answered yet are listed, so you can leave and pick this up later. Not listed? Add the show.'
+
+function ListLoading() {
+  return <div className="history-skeleton" role="status"><span className="sr-only">Loading shows</span><Skeleton className="h-16 rounded-card" /><Skeleton className="h-16 rounded-card" /><Skeleton className="h-16 rounded-card" /></div>
+}
+
+function Builder() {
+  // Back from a show: the search, as many shows as were listed, those just marked, and the place in the list.
+  const memory = useReturnMemory('history')
+  const [query, setQuery] = useRememberedIn(memory, 'query', '')
+  const [typed, setTyped] = useState(query)
+  /** Pages to read at once on a return; the first answer uses it up. */
+  const returnPages = useRef(Math.min(MAX_RETURN_PAGES, Math.ceil(Number(memory.get('listed') ?? 0) / PAGE)))
   const [load, setLoad] = useState<Load>({ phase: 'loading' })
   const [shows, setShows] = useState<Show[]>([])
   const [total, setTotal] = useState(0)
@@ -51,7 +80,7 @@ export function HistoryBuilder() {
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
   const restored = useRef(false)
   const [marking, setMarking] = useState(false)
-  const [marked, setMarked] = useState<Show[]>([])
+  const [marked, setMarked] = useRememberedIn<Show[]>(memory, 'marked', [])
   // Each message stands beside the control that failed: the list is long, and one above it would be out of sight.
   const [markProblem, setMarkProblem] = useState('')
   const [undoProblem, setUndoProblem] = useState('')
@@ -63,13 +92,15 @@ export function HistoryBuilder() {
   const [adding, setAdding] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const request = useRef<AbortController | null>(null)
+  useReturnedScroll(memory, load.phase === 'ready')
+  useEffect(() => { if (load.phase === 'ready') memory.set('listed', shows.length) }, [memory, load.phase, shows.length])
 
   useEffect(() => {
     const wanted = typed.trim()
     if (wanted === query) return
     const timer = setTimeout(() => setQuery(wanted), 300)
     return () => clearTimeout(timer)
-  }, [typed, query])
+  }, [typed, query, setQuery])
 
   const read = useCallback(async (pageNumber: number, append: boolean, alreadyListed = 0) => {
     request.current?.abort()
@@ -86,8 +117,11 @@ export function HistoryBuilder() {
         if (!response.ok || !Array.isArray(data?.shows)) throw new Error('load')
         return { shows: data.shows as Show[], total: (data.pagination?.total ?? data.shows.length) as number, hasNext: Boolean(data.pagination?.hasNext) }
       }
-      let answer = await page(pageNumber)
-      const found = answer.shows
+      const together = append ? 1 : Math.max(1, returnPages.current)
+      const answers = await Promise.all(Array.from({ length: together }, (_, index) => page(pageNumber + index)))
+      if (!controller.signal.aborted) returnPages.current = 1
+      let answer = answers[answers.length - 1]
+      const found = answers.flatMap((each) => each.shows)
       // After some shows were marked, this page may hold mostly shows already listed: the one after it comes along, so "Load more" is worth a press.
       if (alreadyListed > PAGE / 2 && answer.hasNext) {
         answer = await page(pageNumber + 1)
@@ -229,10 +263,10 @@ export function HistoryBuilder() {
 
   return (
     <main id="main-content" tabIndex={-1} className="show-page history-builder">
-      <PageTitleBar title="Past shows you went to"
+      <DetailBackLink />
+      <PageTitleBar title={TITLE}
         actions={<Button type="button" variant="outline" onClick={() => setAdding(true)}><Plus aria-hidden="true" />Add a show</Button>} />
-      <Button asChild variant="ghost" className="history-back"><Link href="/shows"><ArrowLeft aria-hidden="true" />Shows</Link></Button>
-      <p className="history-lead">Tick the past shows you went to and mark them all at once. Only shows you have not answered yet are listed, so you can leave and pick this up later. Not listed? Add the show.</p>
+      <p className="history-lead">{LEAD}</p>
 
       <SearchField label="Search past shows" placeholder="Title, artist, venue or city" value={typed} maxLength={100}
         onValueChange={setTyped} onClear={() => { setTyped(''); setQuery('') }} />
@@ -241,9 +275,7 @@ export function HistoryBuilder() {
         {load.phase === 'ready' ? `${total} past ${total === 1 ? 'show' : 'shows'} not marked yet${query ? ' match' : ''}${marked.length > 0 ? ` · ${marked.length} marked now` : ''}` : load.phase === 'loading' ? 'Loading shows' : ''}
       </p>
 
-      {load.phase === 'loading' && (
-        <div className="history-skeleton" role="status"><span className="sr-only">Loading shows</span><Skeleton className="h-16 rounded-card" /><Skeleton className="h-16 rounded-card" /><Skeleton className="h-16 rounded-card" /></div>
-      )}
+      {load.phase === 'loading' && <ListLoading />}
       {load.phase === 'error' && <ErrorState title="Could not load past shows" description="Check your connection and try again." onRetry={() => setAttempt((value) => value + 1)} />}
       {load.phase === 'ready' && shows.length === 0 && (
         query

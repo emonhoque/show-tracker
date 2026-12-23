@@ -15,6 +15,7 @@ import {
   type DataOverview, type DiagnosticCheck, type DiagnosticDefinition, type DiagnosticId,
 } from '@/lib/data-diagnostics'
 import { artistPath, venuePath } from '@/lib/entities'
+import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
 import { seriesPath, showPath } from '@/lib/show-share'
 import { formatBostonDate } from '@/lib/time'
 import './admin-directories.css'
@@ -35,6 +36,7 @@ export default function DataManagement() {
 
 function Overview() {
   const [load, setLoad] = useState<Load>({ phase: 'loading' })
+  useReturnedScroll(useReturnMemory('admin:data'), load.phase === 'ready')
   const [attempt, setAttempt] = useState(0)
   const [checking, setChecking] = useState(false)
   const check = useCallback(() => { setChecking(true); setAttempt((value) => value + 1) }, [])

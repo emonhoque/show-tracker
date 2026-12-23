@@ -30,6 +30,8 @@ import {
 } from '@/lib/release-apple-music'
 import { safeDate } from '@/components/releases/ReleaseCatalogTab'
 import { failureText } from '@/lib/failure-text'
+import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
+import { useRememberedIn } from '@/lib/page-memory'
 import './release-management.css'
 import '@/components/settings/admin-directory.css'
 
@@ -46,10 +48,12 @@ export function AppleMusicDirectory({ onChanged }: { onChanged: () => void }) {
   const { showToast } = useToast()
   const [load, setLoad] = useState<Load>({ phase: 'loading' })
   const [attempt, setAttempt] = useState(0)
-  const [search, setSearch] = useState('')
-  const [query, setQuery] = useState('')
-  const [status, setStatus] = useState<ReleaseStatusFilter>('all')
-  const [sort, setSort] = useState<ReleaseSort>('newest')
+  const memory = useReturnMemory('admin:releases:apple-music')
+  useReturnedScroll(memory, load.phase === 'ready')
+  const [query, setQuery] = useRememberedIn(memory, 'query', '')
+  const [search, setSearch] = useState(query)
+  const [status, setStatus] = useRememberedIn<ReleaseStatusFilter>(memory, 'status', 'all')
+  const [sort, setSort] = useRememberedIn<ReleaseSort>(memory, 'sort', 'newest')
   const [more, setMore] = useState(false)
   const [editing, setEditing] = useState<ReleaseDirectoryRow | null>(null)
   const [unlinking, setUnlinking] = useState<ReleaseDirectoryRow | null>(null)
@@ -62,7 +66,7 @@ export function AppleMusicDirectory({ onChanged }: { onChanged: () => void }) {
   useEffect(() => {
     const timer = setTimeout(() => setQuery(search.trim()), 300)
     return () => clearTimeout(timer)
-  }, [search])
+  }, [search, setQuery])
 
   const url = useCallback((offset: number) => {
     const params = new URLSearchParams({ status, sort, offset: String(offset), limit: String(50) })

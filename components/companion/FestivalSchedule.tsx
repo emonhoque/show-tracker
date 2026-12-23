@@ -13,6 +13,7 @@ import { useMediaQuery } from '@/lib/hooks/browser-state'
 import { artworkOf, showsTimelineNow } from '@/lib/companion/live'
 import { plannerText, type SchedulePlanning } from '@/lib/companion/planning'
 import { clockOf, nowAndNext, overlapsOf, performanceEnd, sortSchedule, stageChanges, stagesOf, type ScheduleItem } from '@/lib/companion/schedule'
+import { useRemembered } from '@/lib/page-memory'
 import type { ShowArtist } from '@/lib/types'
 
 /*
@@ -58,8 +59,8 @@ export function FestivalSchedule({ items, now, live, showStart, lineup, planning
   planning: SchedulePlanning
   labelledBy: string
 }) {
-  const [view, setView] = useState<View>('grid')
-  const [filter, setFilter] = useState<Filter>('all')
+  const [view, setView] = useRemembered<View>('timetable:view', 'grid')
+  const [filter, setFilter] = useRemembered<Filter>(`timetable:filter:${showStart}`, 'all')
   const mine = planning.mine
   const planned = sortSchedule(items.filter((item) => item.kind === 'set' && mine.has(item.id)))
   const overlaps = overlapsOf(planned)

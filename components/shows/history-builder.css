@@ -1,6 +1,5 @@
 /* Rebuilding a concert history (WS-E, FT-0075). Theme tokens only; the Settings language: plain headings, hairline rows. */
 .history-builder { display: grid; gap: 12px; align-content: start; padding-bottom: 5rem; }
-.history-back { justify-self: start; margin-inline-start: -8px; }
 .history-lead { max-width: 60ch; font-size: 0.875rem; color: var(--muted-foreground); }
 .history-count { font-size: 0.8125rem; color: var(--muted-foreground); font-variant-numeric: tabular-nums; min-height: 1.25rem; }
 .history-skeleton { display: grid; gap: 8px; }

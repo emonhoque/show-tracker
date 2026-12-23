@@ -28,6 +28,8 @@ import {
 } from '@/lib/admin-directories'
 import { artistPath, isTrustedArtworkUrl, venuePath } from '@/lib/entities'
 import { failureText } from '@/lib/failure-text'
+import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
+import { useRememberedIn } from '@/lib/page-memory'
 import { settingsHref } from '@/lib/settings-sections'
 import { seriesPath, showPath } from '@/lib/show-share'
 import { formatUserTime } from '@/lib/time'
@@ -112,9 +114,10 @@ export default function ShowManagementDirectory() {
 
 function Directory() {
   const { showToast } = useToast()
-  const [filters, setFilters] = useState<Filters>(initialFilters)
+  const memory = useReturnMemory('admin:shows')
+  const [filters, setFilters] = useRememberedIn<Filters>(memory, 'filters', initialFilters)
   const [query, setQuery] = useState(filters.q)
-  const [offset, setOffset] = useState(0)
+  const [offset, setOffset] = useRememberedIn(memory, 'offset', 0)
   const [load, setLoad] = useState<Load>({ phase: 'loading' })
   const [attempt, setAttempt] = useState(0)
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
@@ -126,6 +129,7 @@ function Directory() {
   const [moreFilters, setMoreFilters] = useState(Boolean(filters.venue || filters.artist || filters.group))
   const [groups, setGroups] = useState<EntityOption[] | null>(null)
   const listTop = useRef<HTMLDivElement>(null)
+  useReturnedScroll(memory, load.phase === 'ready')
 
   const reload = useCallback(() => setAttempt((value) => value + 1), [])
   const management = useShowManagement({ onChanged: reload })
@@ -135,7 +139,7 @@ function Directory() {
     if (query === filters.q) return
     const timer = setTimeout(() => { setFilters((current) => ({ ...current, q: query })); setOffset(0) }, 300)
     return () => clearTimeout(timer)
-  }, [query, filters.q])
+  }, [query, filters.q, setFilters, setOffset])
 
   useEffect(() => {
     window.history.replaceState(window.history.state, '', addressFor(filters))
