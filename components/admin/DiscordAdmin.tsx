@@ -45,23 +45,16 @@ async function save(url: string, body: Record<string, unknown>): Promise<Saved> 
   }
 }
 
-export function DiscordTab({ load, onLoaded, onRetry, retired }: {
+export function DiscordTab({ load, onLoaded, onRetry }: {
   load: DiscordLoad
   /** The settings after a save (the routes answer with them), so the page and the Overview agree without another read. */
   onLoaded: (settings: DiscordSettings) => void
   onRetry: () => void
-  /** The retired web-to-Discord notice card, kept as it was (its removal awaits the owner). */
-  retired: ReactNode
 }) {
   const [changes, setChanges] = useState(0)
   if (load.phase === 'loading') return <AdminRecordsLoading label="Loading Discord settings" />
   if (load.phase === 'error') {
-    return (
-      <div className="grid gap-4">
-        <ErrorState title="Could not load the Discord settings" description="Check your connection and try again." onRetry={onRetry} />
-        {retired}
-      </div>
-    )
+    return <ErrorState title="Could not load the Discord settings" description="Check your connection and try again." onRetry={onRetry} />
   }
   const { settings, at } = load
   const saved = (next: DiscordSettings) => { onLoaded(next); setChanges((n) => n + 1) }
@@ -91,19 +84,13 @@ export function DiscordTab({ load, onLoaded, onRetry, retired }: {
         </div>
       </section>
       <Disclosure as="h2" title="Bots" summary={botSummary}
-        status={<Badge variant={counts.failed ? 'danger' : counts.uncertain ? 'warning' : 'neutral'}>{counts.failed ? 'Needs a look' : counts.uncertain ? 'Check the channel' : 'No failures'}</Badge>}>
+        status={counts.failed ? <Badge variant="danger">Needs a look</Badge> : counts.uncertain ? <Badge variant="warning">Check the channel</Badge> : undefined}>
         <p className="admin-card-lede">When each bot last asked for work and how many deliveries wait, failed or are uncertain. That shows the bot asked for work, not that Discord received a message.</p>
         <ul className="admin-cards">
           {DISCORD_BOTS.map((bot) => <BotCard key={bot.kind} bot={bot} settings={settings} now={at} />)}
         </ul>
       </Disclosure>
       <DeliveryHistory reloadKey={changes} />
-      {retired && (
-        <Disclosure as="h2" title="Retired web-to-Discord notice" summary="Old notice, no longer used" status={<Badge variant="outline">Retired</Badge>}>
-          <p className="admin-card-lede">Before Event Bot, the website posted a notice when a show was added. It is retired and kept here only until the owner decides to remove it.</p>
-          <ul className="admin-cards">{retired}</ul>
-        </Disclosure>
-      )}
     </div>
   )
 }
@@ -149,7 +136,7 @@ function ServerCard({ settings, onSaved }: { settings: DiscordSettings; onSaved:
   return (
     <Disclosure as="h2" title="Authorized server"
       summary={server ? <>Server <span className="discord-id">{server.guild_id}</span> · {server.time_zone}</> : 'Not set, so nothing is announced'}
-      status={<Badge variant={server ? 'info' : 'warning'}>{server ? 'Server set' : 'Not set'}</Badge>}>
+      status={server ? undefined : <Badge variant="warning">Not set</Badge>}>
       <p className="admin-card-lede">
         {server
           ? 'Bots work only for this server. Records from any other server are never delivered.'
@@ -283,11 +270,7 @@ function DestinationCard({ kind, settings, onSaved }: { kind: DiscordKind; setti
 
   return (
     <Disclosure title={label} summary={destinationSummary(kind, settings)}
-      status={(
-        <Badge variant={effective.state === 'not_set' ? 'neutral' : effective.state === 'no_server' ? 'warning' : 'info'}>
-          {effective.state === 'not_set' ? 'Not set' : effective.state === 'no_server' ? 'Needs a server' : effective.state === 'fallback' ? 'Uses the shows channel' : 'Channel set'}
-        </Badge>
-      )}>
+      status={effective.state === 'no_server' ? <Badge variant="warning">Needs a server</Badge> : effective.state === 'not_set' ? <Badge variant="neutral">Not set</Badge> : undefined}>
       <p className="admin-card-lede">{KIND_LEDE[kind]}</p>
       {kind === 'shows' && <ShowsGuidance set={Boolean(record.channel_id)} />}
       <form className="discord-form" onSubmit={submit} noValidate aria-label={`${label} destination`}>
@@ -333,20 +316,17 @@ function DestinationCard({ kind, settings, onSaved }: { kind: DiscordKind; setti
 function BotCard({ bot, settings, now }: { bot: (typeof DISCORD_BOTS)[number]; settings: DiscordSettings; now: string }) {
   const record = settings.bots[bot.kind]
   const activity = botActivity(bot.kind, settings, now)
-  const count = (value: number, tone: 'danger' | 'warning' | 'info') => <Badge variant={value > 0 ? tone : 'neutral'}>{value}</Badge>
+  const count = (value: number, tone: 'danger' | 'warning') => (value > 0 ? <Badge variant={tone}>{value}</Badge> : '0')
   return (
     <li className="admin-card">
       <div className="admin-card-head">
         <h3 className="admin-card-title">{bot.name}</h3>
-        <span className="discord-count-list">
-          <Badge variant="outline">{KIND_LABELS[bot.kind]}</Badge>
-          <Badge variant={activity.phase === 'asked' ? 'info' : 'neutral'}>{activity.label}</Badge>
-        </span>
+        <span className="discord-note">{KIND_LABELS[bot.kind]}</span>
       </div>
       <p className="admin-card-lede">{bot.does}</p>
       <Facts rows={[
         ['Last asked for work', activity.text],
-        ['Pending', count(record.pending, 'info')],
+        ['Pending', String(record.pending)],
         ['Failed', count(record.failed, 'danger')],
         ['Uncertain', count(record.uncertain, 'warning')],
       ]} />
@@ -358,9 +338,8 @@ function BotCard({ bot, settings, now }: { bot: (typeof DISCORD_BOTS)[number]; s
 // -- The delivery history -------------------------------------------------------------------------------------------
 
 type History = { phase: 'loading' } | { phase: 'error' } | { phase: 'ready'; data: DeliveryPage; at: number }
-const STATUS_TONES: Record<DeliveryStatus, 'info' | 'success' | 'danger' | 'warning' | 'outline'> = {
-  pending: 'info', claiming: 'info', sent: 'success', failed: 'danger', uncertain: 'warning', cancelled: 'outline',
-}
+/** Only a delivery to look at has a label; the rest are ordinary words. */
+const STATUS_TONES: Partial<Record<DeliveryStatus, 'danger' | 'warning'>> = { failed: 'danger', uncertain: 'warning' }
 
 /** A show announcement still Pending after its scheduled time. The database cancels one more than 12 hours late when Event Bot first claims it. */
 const isOverdue = (row: { kind: string; status: string; scheduled_for: string | null }, now: number) =>
@@ -423,29 +402,28 @@ function DeliveryHistory({ reloadKey }: { reloadKey: number }) {
           <>
             {history.data.rows.some((row) => isOverdue(row, history.at)) && <p className="discord-note" data-guidance="overdue">Overdue show announcements. {OVERDUE_RULE}</p>}
             <div className="admin-runs-wrap">
-              <table className="admin-runs discord-deliveries">
+              <table className="admin-runs admin-runs-stack discord-deliveries" role="table">
                 <caption className="sr-only">Discord delivery history, page {history.data.page} of {pages}</caption>
-                <thead>
-                  <tr>
-                    <th scope="col">Announcement</th><th scope="col">Status</th><th scope="col">Scheduled</th><th scope="col">Next attempt</th>
-                    <th scope="col">Sent</th><th scope="col">Attempts</th><th scope="col">Last error</th>
+                <thead role="rowgroup">
+                  <tr role="row">
+                    {['Announcement', 'Status', 'Scheduled', 'Next attempt', 'Sent', 'Attempts', 'Last error'].map((name) => <th key={name} scope="col" role="columnheader">{name}</th>)}
                   </tr>
                 </thead>
-                <tbody>
+                <tbody role="rowgroup">
                   {history.data.rows.map((row, index) => (
-                    <tr key={`${row.kind}-${row.title}-${row.scheduled_for}-${index}`}>
-                      <td><span className="discord-title"><strong>{row.title}</strong><span>{KIND_LABELS[row.kind]}</span></span></td>
-                      <td>
+                    <tr key={`${row.kind}-${row.title}-${row.scheduled_for}-${index}`} role="row">
+                      <td role="cell"><span className="discord-title"><strong>{row.title}</strong><span>{KIND_LABELS[row.kind]}</span></span></td>
+                      <td role="cell" data-label="Status">
                         <span className="discord-count-list">
-                          <Badge variant={STATUS_TONES[row.status]}>{STATUS_LABELS[row.status]}</Badge>
+                          {STATUS_TONES[row.status] ? <Badge variant={STATUS_TONES[row.status]}>{STATUS_LABELS[row.status]}</Badge> : STATUS_LABELS[row.status]}
                           {isOverdue(row, history.at) && <Badge variant="warning">Overdue</Badge>}
                         </span>
                       </td>
-                      <td>{formatAdminTimestamp(row.scheduled_for, 'Not scheduled')}</td>
-                      <td>{formatAdminTimestamp(row.next_attempt_at, 'None')}</td>
-                      <td>{formatAdminTimestamp(row.sent_at, 'Not sent')}</td>
-                      <td>{row.attempts}</td>
-                      <td className="discord-error">{row.last_error ?? 'None'}</td>
+                      <td role="cell" data-label="Scheduled">{formatAdminTimestamp(row.scheduled_for, 'Not scheduled')}</td>
+                      <td role="cell" data-label="Next attempt">{formatAdminTimestamp(row.next_attempt_at, 'None')}</td>
+                      <td role="cell" data-label="Sent">{formatAdminTimestamp(row.sent_at, 'Not sent')}</td>
+                      <td role="cell" data-label="Attempts">{row.attempts}</td>
+                      <td role="cell" data-label="Last error" className="discord-error">{row.last_error ?? 'None'}</td>
                     </tr>
                   ))}
                 </tbody>

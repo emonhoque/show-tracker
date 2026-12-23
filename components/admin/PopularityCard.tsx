@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { ProgressBar } from '@/components/ui/progress'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { useToast } from '@/components/ui/toast'
+import { flagFor } from '@/lib/admin-integrations'
 import { formatAdminTimestamp } from '@/lib/admin-time'
 import { Card, Facts, setLabel } from './IntegrationCard'
 import { failureText } from '@/lib/failure-text'
@@ -100,8 +101,8 @@ export function PopularityCard() {
   }
 
   if (load.phase !== 'ready') {
-    return <Card title="Artist popularity" icon={<TrendingUp aria-hidden="true" />} state="unknown"
-      summary={load.phase === 'loading' ? 'Loading' : 'Status could not be read'} lede="The import status is not available right now." />
+    return <Card title="Artist popularity" icon={<TrendingUp aria-hidden="true" />} flag={load.phase === 'error' ? flagFor('unknown') : null}
+      summary={load.phase === 'loading' ? 'Loading…' : 'The import status could not be read'} lede="The import status is not available right now." />
   }
   const s = load.status
   const chosenYear = year ?? s.year
@@ -109,8 +110,8 @@ export function PopularityCard() {
   const waiting = mode === 'refresh' ? s.stale + Math.max(0, s.tracked - s.done) : Math.max(0, s.tracked - s.done)
   const idle = mode === 'refresh' && s.stale === 0 ? s.done + Math.max(0, s.tracked - s.done) : waiting
   return (
-    <Card title="Artist popularity" icon={<TrendingUp aria-hidden="true" />} state={s.configured ? 'on_demand' : 'not_configured'}
-      summary={`${s.done} of ${s.tracked} artists for ${s.year}`}
+    <Card title="Artist popularity" icon={<TrendingUp aria-hidden="true" />} 
+      summary={`${s.configured ? '' : 'Off, provider key not set · '}${s.done} of ${s.tracked} artists for ${s.year}`}
       lede="Orders artists seen equally often in the Festival Lineup artwork by Spotify monthly listeners. Choose the year: resuming fetches artists with no figure for that year; refreshing replaces that year's older figures and never touches another year. Run today's allowance does the whole day in one press; nothing is scheduled. The artwork reads what is stored and never calls the provider."
       actions={(
         <>

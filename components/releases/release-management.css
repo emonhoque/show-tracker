@@ -14,6 +14,10 @@
   display: grid; gap: 10px; min-width: 0; padding: 12px;
   border: 1px solid var(--border); border-radius: var(--radius-card, 12px); background: var(--card);
 }
+/* Release Management: how matching stands in a line, with the two actions that change the list below it. */
+.release-matching-summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; min-width: 0; padding-bottom: 12px; border-bottom: 1px solid var(--border); font-size: 0.875rem; }
+.release-matching-summary > .release-matching-text { flex: 1 1 16rem; min-width: 0; }
+.release-matching-summary > [role='alert'], .release-matching-summary > [data-slot='alert'] { flex-basis: 100%; }
 .release-matching-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
 .release-matching-title { display: inline-flex; align-items: center; gap: 8px; margin-right: 4px; font-size: 1rem; font-weight: 600; color: var(--foreground); }
 .release-matching-title svg { width: 1.125rem; height: 1.125rem; flex: none; }

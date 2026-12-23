@@ -100,7 +100,6 @@ export async function GET(request?: Request) {
       cron_secret_configured: Boolean(process.env.CRON_SECRET),
       apple_music: { artists, linked: appleLinked },
       release_matching: (matching.data as MatchingStatus | null) ?? null,
-      discord: { production: process.env.VERCEL_ENV === 'production', configured: Boolean(process.env.DISCORD_BOT_API_URL) },
       badge_backfill: { last: ((backfill.data as AuditPage | null)?.events ?? []).slice(0, 1).map(run)[0] ?? null },
       bulk_import: { recent: ((imports.data as AuditPage | null)?.events ?? []).slice(0, 5).map(run) },
       notifications: await notificationFacts(supabase, { host: request?.headers.get('host') ?? '' }),

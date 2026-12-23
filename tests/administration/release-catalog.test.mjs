@@ -125,12 +125,16 @@ test('UI & operational split: ReleaseManagement tabs, Integrations & Jobs contro
   }
 
   const ij = source('components/admin/IntegrationsJobs.tsx')
-  assert.match(ij, /method:\s*'PATCH'/)
-  assert.match(ij, /runAction\('run'\)/)
-  assert.match(ij, /runAction\('retry_failed'\)/)
-  assert.match(ij, /ProgressBar/)
-  assert.match(ij, /Shared Apple budget/)
-  assert.match(ij, /Schedule pace/)
+  assert.match(ij, /<ReleaseMatchingCard/)
+  const card = source('components/admin/ReleaseMatchingCard.tsx')
+  for (const control of [/toggle\(true\)/, /toggle\(false\)/, /void run\(\)/, /void retry\(\)/, /ProgressBar/, /Shared Apple budget/, /Schedule pace/]) assert.match(card, control)
+  // V2.2 UI audit: the full controls are in one place; Releases keeps a line, a batch, a retry and the way there.
+  const summary = source('components/releases/MatchingSummary.tsx')
+  assert.match(appleTab, /<MatchingSummary/)
+  assert.match(summary, /void run\(\)/)
+  assert.match(summary, /void retry\(\)/)
+  assert.match(summary, /integrationTabHref\('music'/)
+  assert.doesNotMatch(summary, /toggle|ConfirmDialog/, 'the switch is on Integrations & Jobs only')
 
   const dm = source('components/admin/DataManagement.tsx')
   assert.match(dm, /\/profile\/settings\/admin\/releases\?tab=spotify/)
