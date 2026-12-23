@@ -27,6 +27,7 @@ import {
   countLabel, showGaps, type DirectoryShow, type ShowDirectoryPage, type ShowFlag, type ShowSort, type ShowWhen,
 } from '@/lib/admin-directories'
 import { artistPath, isTrustedArtworkUrl, venuePath } from '@/lib/entities'
+import { failureText } from '@/lib/failure-text'
 import { settingsHref } from '@/lib/settings-sections'
 import { seriesPath, showPath } from '@/lib/show-share'
 import { formatUserTime } from '@/lib/time'
@@ -436,7 +437,7 @@ function AddToGroup({ open, onOpenChange, groups, showIds, onDone }: {
       setGroupId('')
       onDone(group.label, data.added ?? showIds.length)
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not add the shows to the group.')
+      setError(failureText(caught, 'Could not add the shows to the group.'))
     } finally {
       setBusy(false)
     }

@@ -12,6 +12,7 @@ import {
   FESTIVAL_INFO_KINDS, INFO_BODY_MAX, INFO_TITLE_MAX, isInfoUrl, itemsOfKind,
   type FestivalInfoItem, type FestivalInfoKind,
 } from '@/lib/companion/festival-info'
+import { failureText } from '@/lib/failure-text'
 import { savedAtText } from '@/lib/offline/snapshot'
 
 /*
@@ -218,7 +219,7 @@ function EntryForm({ festivalId, item, kind, onBusy, onBack, onSaved }: {
       await call(item ? `${base}/${item.id}` : base, { method: item ? 'PATCH' : 'POST', body: JSON.stringify(payload) })
       onSaved()
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not save this entry.')
+      setError(failureText(caught, 'Could not save this entry.'))
     } finally {
       setSaving(false)
       onBusy(false)
@@ -234,7 +235,7 @@ function EntryForm({ festivalId, item, kind, onBusy, onBack, onSaved }: {
       onSaved()
     } catch (caught) {
       setConfirming(false)
-      setError(caught instanceof Error ? caught.message : 'Could not remove this entry.')
+      setError(failureText(caught, 'Could not remove this entry.'))
     } finally {
       setRemoving(false)
       onBusy(false)

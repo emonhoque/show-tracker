@@ -24,6 +24,7 @@ import { useToast } from '@/components/ui/toast'
 import { formatAdminTimestamp } from '@/lib/admin-time'
 import { appleReleaseLinkMatches } from '@/lib/apple-music-release'
 import { artistPath, isTrustedArtworkUrl, spotifyArtistPath } from '@/lib/entities'
+import { failureText } from '@/lib/failure-text'
 import { releaseTypeLabel, type ReleaseDirectoryRow } from '@/lib/release-apple-music'
 import {
   RELEASE_CATALOG_SORTS, RELEASE_CATALOG_SORT_LABELS, RELEASE_CATALOG_TYPES, RELEASE_CATALOG_TYPE_LABELS,
@@ -123,7 +124,7 @@ export function CatalogDirectory({
     try {
       setAppleRow((await readReleaseAppleMusic(row.id)).release)
     } catch (error) {
-      setActionError(error instanceof Error ? error.message : 'Could not open Apple Music details.')
+      setActionError(failureText(error, 'Could not open Apple Music details.'))
     } finally {
       setLoadingAppleId(null)
     }

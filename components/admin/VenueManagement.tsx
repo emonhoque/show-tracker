@@ -28,6 +28,7 @@ import {
   type VenueSort,
 } from '@/lib/admin-directories'
 import { isTrustedArtworkUrl, venuePath, type VenueIdentity } from '@/lib/entities'
+import { failureText } from '@/lib/failure-text'
 import { formatBostonDate } from '@/lib/time'
 import { placeLabel } from '@/lib/place-label'
 import {
@@ -218,7 +219,7 @@ function Directory({ missing, onMissing, onAdd, onMerge }: {
       setDeleting(null)
       reload()
     } catch (caught) {
-      setDeleteError(caught instanceof Error ? caught.message : 'Could not delete the venue.')
+      setDeleteError(failureText(caught, 'Could not delete the venue.'))
     } finally {
       setDeleteBusy(false)
     }
@@ -370,7 +371,7 @@ function AliasDialog({ venue, onClose, onChanged }: { venue: DirectoryVenue; onC
       changed.current = true
       if (method === 'POST') setText('')
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not save the change.')
+      setError(failureText(caught, 'Could not save the change.'))
     } finally {
       setBusy(null)
     }
@@ -529,7 +530,7 @@ function MergeDialog({ source: first, target: second, pair, onClose, onMerged }:
       if (!response.ok) throw new Error(data.error || 'The venues could not be merged. Nothing was changed.')
       onMerged(target, data.shows_moved ?? sourceShows)
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'The venues could not be merged. Nothing was changed.')
+      setError(failureText(caught, 'The venues could not be merged. Nothing was changed.'))
     } finally {
       setBusy(false)
     }

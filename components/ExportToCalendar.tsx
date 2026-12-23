@@ -5,6 +5,7 @@ import { ActionButton } from '@/components/ui/button'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { NativeSelect } from '@/components/ui/select'
 import { Field } from '@/components/ui/form'
+import { failureText } from '@/lib/failure-text'
 import { showPlace } from '@/lib/place-label'
 import { Show } from '@/lib/types'
 import {
@@ -56,7 +57,7 @@ export function ExportToCalendar({ show, iconOnly = false }: ExportToCalendarPro
       setIsOpen(false)
     } catch (error) {
       console.error('Export error:', error)
-      setValidationError(error instanceof Error ? error.message : 'Could not export to calendar')
+      setValidationError(failureText(error, 'Could not export to calendar'))
     } finally {
       setIsExporting(false)
     }

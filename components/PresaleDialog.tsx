@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { DiscardConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { PresaleFields, emptyPresaleDraft, presaleDraftError, savePresaleDraft, type PresaleDraft } from '@/components/PresaleFields'
+import { failureText } from '@/lib/failure-text'
 import { PRESALE_REMINDER_LEAD_MINUTES, presaleLocalValue, type ShowPresale } from '@/lib/presales'
 
 interface PresaleDialogProps {
@@ -49,7 +50,7 @@ function PresaleForm({ open, onOpenChange, showId, presale, onSaved }: PresaleDi
       onSaved()
       onOpenChange(false)
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Something went wrong. Try again.')
+      setError(failureText(caught, 'Something went wrong. Try again.'))
     } finally {
       setSaving(false)
     }

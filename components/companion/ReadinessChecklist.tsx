@@ -7,6 +7,7 @@ import { CheckboxField } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { ProgressBar } from '@/components/ui/progress'
 import { fireConfetti } from '@/lib/confetti'
+import { failureText } from '@/lib/failure-text'
 import { READ_ONLY_MESSAGE } from '@/lib/offline/mode'
 import {
   CHECKLIST_CUSTOM_MAX, CHECKLIST_LABEL_MAX, checklistLines, checklistProgress, type ChecklistBuiltin, type ChecklistRow,
@@ -64,7 +65,7 @@ export function ReadinessChecklist({ target, rows, tickets, onChanged, headingId
       return true
     } catch (caught) {
       if (revert) onChanged((current) => revert([...current]))
-      setError(caught instanceof Error ? caught.message : 'Could not save the checklist.')
+      setError(failureText(caught, 'Could not save the checklist.'))
       return false
     } finally {
       setBusy((current) => { const next = new Set(current); next.delete(key); return next })

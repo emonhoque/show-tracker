@@ -13,6 +13,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { DiscardConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { failureText } from '@/lib/failure-text'
 import type { SeriesRef, Show, ShowArtist } from '@/lib/types'
 import { ShowFormFields, usePosterPicker, useShowFormRefs, type ShowFormValues, type ShowTextField } from '@/components/ShowFormFields'
 import { SimilarShowsNotice } from '@/components/SimilarShowsNotice'
@@ -162,7 +163,7 @@ export function AddShowModal({ open, onOpenChange, onShowAdded, startFrom, serie
         } catch (presaleError) {
           showToast({
             title: 'Show added, presale not saved',
-            description: `${presaleError instanceof Error ? presaleError.message : 'Could not save the presale.'} Add it from the show page.`,
+            description: `${failureText(presaleError, 'Could not save the presale.')} Add it from the show page.`,
             type: 'error', duration: 8000,
           })
         }
@@ -189,7 +190,7 @@ export function AddShowModal({ open, onOpenChange, onShowAdded, startFrom, serie
       onShowAdded(created?.id ? created : null)
     } catch (error) {
       console.error('Error creating show:', error)
-      const message = error instanceof Error ? error.message : 'Could not create show'
+      const message = failureText(error, 'Could not create show')
       // A series made from this form already exists even though the show did not save: say so, and keep it selected.
       setError(createdSeries && createdSeries.id === formData.series_id
         ? `${message} The group “${createdSeries.name}” was created and is still selected, so saving again adds this show to it.`

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { addDays, format, parseISO, startOfWeek, subWeeks } from 'date-fns'
 import { ChevronDown, ChevronRight, SearchX } from 'lucide-react'
+import { failureText } from '@/lib/failure-text'
 import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
 import { AddArtistModal } from '@/components/AddArtistModal'
 import { ReleaseCard } from '@/components/ReleaseCard'
@@ -240,7 +241,7 @@ export function ReleasesFeed({ limit = 50, days = 30, weeks = 0, rangeLabel }: R
       if (announce) {
         showToast({
           title: 'Refresh failed',
-          description: cause instanceof Error ? cause.message : 'Could not refresh releases from Spotify',
+          description: failureText(cause, 'Could not refresh releases from Spotify'),
           type: 'error',
           duration: 4000,
         })

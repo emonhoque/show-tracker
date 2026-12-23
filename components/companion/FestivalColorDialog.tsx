@@ -8,6 +8,7 @@ import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, Dia
 import { Field } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { SegmentedControl } from '@/components/ui/segmented-control'
+import { failureText } from '@/lib/failure-text'
 import './festival-color.css'
 
 /*
@@ -53,7 +54,7 @@ export function FestivalColorDialog({ festivalId, name, accent, poster, onClose,
       if (!response.ok) throw new Error(body.error || 'Could not save the color.')
       onSaved()
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not save the color.')
+      setError(failureText(caught, 'Could not save the color.'))
     } finally {
       setSaving(false)
     }

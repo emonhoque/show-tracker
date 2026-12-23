@@ -18,6 +18,7 @@ import {
   type EditorRow,
 } from '@/lib/companion/schedule-editor'
 import { formatInTimeZone } from 'date-fns-tz'
+import { failureText } from '@/lib/failure-text'
 import { SHOW_TIME_ZONE } from '@/lib/show-calendar'
 
 /*
@@ -172,7 +173,7 @@ function ScheduleEditor({ open, onOpenChange, showId: openedShowId, showTitle, s
       onSaved()
       onOpenChange(false)
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not save the schedule.')
+      setError(failureText(caught, 'Could not save the schedule.'))
     } finally {
       setSaving(false)
     }

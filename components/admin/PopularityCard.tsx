@@ -9,6 +9,7 @@ import { SegmentedControl } from '@/components/ui/segmented-control'
 import { useToast } from '@/components/ui/toast'
 import { formatAdminTimestamp } from '@/lib/admin-time'
 import { Card, Facts, setLabel } from './IntegrationCard'
+import { failureText } from '@/lib/failure-text'
 
 // WS-H (FT-0355): the artist popularity import. An administrator chooses the year and whether to resume or refresh, then starts
 // today's run: it repeats the same small batch until the day's request budget is used, the provider asks to slow down, or
@@ -79,7 +80,7 @@ export function PopularityCard() {
       }
       showToast({ title: `${fetched} ${fetched === 1 ? 'artist' : 'artists'} updated for ${chosen}`, description: STOP[stop] ?? STOP.limit, type: ['error', 'rate_limited', 'busy'].includes(stop) ? 'info' : 'success', duration: 6000 })
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Something went wrong. Try again.')
+      setError(failureText(caught, 'Something went wrong. Try again.'))
     } finally {
       setBusy(false)
       setAttempt((value) => value + 1)

@@ -21,6 +21,7 @@ import {
 import { formatAdminTimestamp } from '@/lib/admin-time'
 import { INTEGRATION_TABS, INTEGRATION_TAB_LABELS, integrationTabFromSearch, integrationTabHref, type IntegrationTab } from '@/lib/admin-integrations-tabs'
 import type { DiscordSettings } from '@/lib/discord-admin'
+import { failureText } from '@/lib/failure-text'
 import { MATCHING_PACE, STOP_LABEL, estimateBackfill, matchingAttention, schedulerLine, type MatchingRun } from '@/lib/release-apple-music'
 import { DiscordTab, type DiscordLoad } from './DiscordAdmin'
 import { Card, Facts, ago, environmentLabel, setLabel } from './IntegrationCard'
@@ -197,7 +198,7 @@ function ReleaseMatchingCard({ status, cronConfigured, now, onChanged }: { statu
       if (!response.ok) throw new Error(typeof data.error === 'string' ? data.error : 'Something went wrong. Try again.')
       return data
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Something went wrong. Try again.')
+      setError(failureText(caught, 'Something went wrong. Try again.'))
       return null
     } finally {
       setBusy(null)

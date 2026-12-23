@@ -8,6 +8,7 @@ import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, Dia
 import { Field } from '@/components/ui/form'
 import { ImageDropzone } from '@/components/ui/image-dropzone'
 import { NativeSelect } from '@/components/ui/select'
+import { failureText } from '@/lib/failure-text'
 import { UPLOAD_HINT } from '@/lib/image-limits'
 import { checkPickedImage, uploadImage } from '@/lib/image-upload-client'
 import { SERIES_DESCRIPTION_MAX, SERIES_NAME_MAX, SERIES_TYPE_LABELS } from '@/lib/series'
@@ -100,7 +101,7 @@ function SeriesDialogForm({ open, onOpenChange, series, onSaved }: SeriesDialogP
       onSaved(body.series as SeriesRef)
       onOpenChange(false)
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Something went wrong. Try again.')
+      setError(failureText(caught, 'Something went wrong. Try again.'))
     } finally {
       setSaving(false)
     }

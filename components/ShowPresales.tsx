@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { CopyButton } from '@/components/ui/copy-button'
 import { DEMO_UI } from '@/lib/demo/presentation'
+import { failureText } from '@/lib/failure-text'
 import {
   ANNOUNCEMENT_STATE_LABELS, PRESALE_REMINDER_LEAD_MINUTES, PRESALE_TYPE_LABELS, REMINDER_STATE_LABELS, formatPresaleStart,
   type PresaleReminderState, type ShowPresale,
@@ -69,7 +70,7 @@ export function ShowPresales({ showId }: { showId: string }) {
       setCancelling(null)
       reload()
     } catch (caught) {
-      setCancelError(caught instanceof Error ? caught.message : 'Something went wrong. Try again.')
+      setCancelError(failureText(caught, 'Something went wrong. Try again.'))
     } finally {
       setCancelBusy(false)
     }

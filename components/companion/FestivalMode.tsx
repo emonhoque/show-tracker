@@ -42,6 +42,7 @@ import { festivalStaleness } from '@/lib/companion/festival-info'
 import type { FestivalCompanion, FestivalDay } from '@/lib/companion/read.server'
 import { clockOf, detailLines, stagesOf, type LineupEntry, type ScheduleItem } from '@/lib/companion/schedule'
 import { dayWord } from '@/lib/companion/status'
+import { failureText } from '@/lib/failure-text'
 import { useIsClient } from '@/lib/hooks/browser-state'
 import { useAdminStatus } from '@/lib/hooks/use-admin-status'
 import { useOfflineMode } from '@/lib/offline/mode'
@@ -171,7 +172,7 @@ export function FestivalMode({ seriesId, saved, initialDay = null }: {
       if (!response.ok) throw new Error(body.error || 'Could not save your plan.')
     } catch (caught) {
       apply(!planned)
-      showToast({ title: 'Plan not saved', description: caught instanceof Error ? caught.message : 'Could not save your plan.', type: 'error', duration: 4000 })
+      showToast({ title: 'Plan not saved', description: failureText(caught, 'Could not save your plan.'), type: 'error', duration: 4000 })
     } finally {
       setBusy((current) => { const next = new Set(current); next.delete(item.id); return next })
     }

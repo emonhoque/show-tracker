@@ -15,6 +15,7 @@ import { SearchField } from '@/components/ui/search-field'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
 import { useToast } from '@/components/ui/toast'
 import { DIRECTORY_PAGE_SIZE, countLabel } from '@/lib/admin-directories'
+import { failureText } from '@/lib/failure-text'
 import { PURGE_CONFIRMATION, dependencySummary, sumDependencies, type RecycledPage, type RecycledShow } from '@/lib/show-recycling'
 import { formatBostonDate } from '@/lib/time'
 import './admin-directories.css'
@@ -212,7 +213,7 @@ function PurgeDialog({ shows, onClose, onDone, onStale }: { shows: RecycledShow[
       if (!response.ok) throw new Error(data.error || 'The shows could not be deleted. Nothing was changed.')
       onDone(data.count ?? shows.length)
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'The shows could not be deleted. Nothing was changed.')
+      setError(failureText(caught, 'The shows could not be deleted. Nothing was changed.'))
     } finally {
       setBusy(false)
     }

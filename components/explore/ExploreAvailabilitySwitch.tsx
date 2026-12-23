@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { Switch } from '@/components/ui/form'
 import { IdentityList, IdentityRow } from '@/components/ui/identity-row'
 import { useToast } from '@/components/ui/toast'
+import { failureText } from '@/lib/failure-text'
 
 /**
  * Available to members (V2.2 release decision). Off by default. Off hides every entry and refuses the pages, new progress and the
@@ -35,7 +36,7 @@ export function ExploreAvailabilitySwitch({ enabled, published }: { enabled: boo
       router.refresh()
     } catch (caught) {
       setOn(!next)
-      setError(caught instanceof Error ? caught.message : 'Something went wrong. Try again.')
+      setError(failureText(caught, 'Something went wrong. Try again.'))
     } finally { setBusy(false) }
   }
   const state = on

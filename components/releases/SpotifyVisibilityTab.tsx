@@ -14,6 +14,7 @@ import { ErrorState } from '@/components/ui/state-panel'
 import { useToast } from '@/components/ui/toast'
 import { formatAdminTimestamp } from '@/lib/admin-time'
 import { artistPath, isSpotifyArtistUrl, isTrustedArtworkUrl } from '@/lib/entities'
+import { failureText } from '@/lib/failure-text'
 import { releaseTypeLabel, type ReleaseDirectoryRow } from '@/lib/release-apple-music'
 import { RELEASE_INCONSISTENCY_LABELS, type ReleaseCatalogPage, type ReleaseCatalogRow } from '@/lib/release-directory'
 import { ReleaseDetailsDialog, safeDate, type CatalogLoad } from '@/components/releases/ReleaseCatalogTab'
@@ -42,7 +43,7 @@ export function SpotifyVisibilityTab({
     try {
       setAppleRow((await readReleaseAppleMusic(row.id)).release)
     } catch (error) {
-      setActionError(error instanceof Error ? error.message : 'Could not open Apple Music details.')
+      setActionError(failureText(error, 'Could not open Apple Music details.'))
     }
   }
 

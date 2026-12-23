@@ -6,6 +6,7 @@ import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, Dia
 import { Field, Switch } from '@/components/ui/form'
 import { Textarea } from '@/components/ui/input'
 import { DAY_OF_DETAILS_MAX } from '@/lib/companion/schedule'
+import { failureText } from '@/lib/failure-text'
 
 /*
  * The administrator's day-of information for one show (FT-0172): "Know before you go" text (bag and ID policy, entry,
@@ -46,7 +47,7 @@ function DayOfDetailsForm({ open, onOpenChange, showId, showTitle, details, auto
       onSaved()
       onOpenChange(false)
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not save the day-of information.')
+      setError(failureText(caught, 'Could not save the day-of information.'))
     } finally {
       setSaving(false)
     }

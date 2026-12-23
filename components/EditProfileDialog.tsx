@@ -11,6 +11,7 @@ import { Field } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { PronounsField } from '@/components/PronounsField'
 import { RestoredDraftNotice } from '@/components/settings/RestoredDraftNotice'
+import { failureText } from '@/lib/failure-text'
 import { pronounsSchema } from '@/lib/member-profile'
 import { displayNameSchema } from '@/lib/profile'
 import { discardSettingsDraft, readSettingsDraft, saveSettingsDraft } from '@/lib/settings-drafts-browser'
@@ -159,7 +160,7 @@ function ProfileEditor({ profile, accountId, initial, saving, setSaving, save, o
       // Only an edited value is sent, so renaming from a stale dialog never erases pronouns another session saved.
       onSaved(await save(parsed.data, photo, pronounsParsed.data === (profile.pronouns ?? null) ? undefined : pronounsParsed.data))
     } catch (error) {
-      setSaveError(error instanceof Error ? error.message : 'Could not save your profile. Try again.')
+      setSaveError(failureText(error, 'Could not save your profile. Try again.'))
     } finally {
       setSaving(false)
     }

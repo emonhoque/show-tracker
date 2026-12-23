@@ -35,6 +35,7 @@ import {
   countText, directoryStart, duplicateHints, filterArtists, hasStreamingLink, sortArtists,
   type DirectoryArtist, type DirectoryFilter, type DirectorySort, type DirectoryView, type PlatformState,
 } from '@/lib/artist-directory'
+import { failureText } from '@/lib/failure-text'
 import { useLoad } from '@/lib/hooks/use-load'
 import { readResponse } from '@/lib/read-response'
 import { artistPath, isTrustedArtworkUrl, type ArtistIdentity } from '@/lib/entities'
@@ -145,7 +146,7 @@ function Directory() {
       patch(artist.id, { is_active: true })
       showToast({ title: 'Tracking started', description: `New releases by “${artist.artist_name}” will appear on Music.`, type: 'success', duration: 4000 })
     } catch (error) {
-      setActionError(`${artist.artist_name}: ${error instanceof Error ? error.message : 'Could not start tracking.'}`)
+      setActionError(`${artist.artist_name}: ${failureText(error, 'Could not start tracking.')}`)
     } finally {
       setBusyId(null)
     }
@@ -161,7 +162,7 @@ function Directory() {
       showToast({ title: 'Tracking stopped', description: `“${stopping.artist_name}” keeps its shows and stored releases.`, type: 'success', duration: 4000 })
       setStopping(null)
     } catch (error) {
-      setStopError(error instanceof Error ? error.message : 'Could not stop tracking.')
+      setStopError(failureText(error, 'Could not stop tracking.'))
     } finally {
       setBusyId(null)
     }

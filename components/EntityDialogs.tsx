@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState, type ComponentProps } from 'react'
+import { failureText } from '@/lib/failure-text'
 import { knownTimeZones, normalizeTimeZoneInput, suggestTimeZone } from '@/lib/venue-time-zone'
 import { COUNTRIES, countryName, normalizeCountryInput, suggestRegion } from '@/lib/venue-region'
 import { Button } from '@/components/ui/button'
@@ -146,7 +147,7 @@ function ArtistEditForm({ open, onOpenChange, value, onSaved, isAdmin = false }:
       onSaved(data.artist)
       onOpenChange(false)
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not save the artist.')
+      setError(failureText(caught, 'Could not save the artist.'))
     } finally {
       setSaving(false)
     }
@@ -353,7 +354,7 @@ function VenueEditForm({ open, onOpenChange, value, onSaved, canSetTimeZone = fa
       onSaved(venue)
       onOpenChange(false)
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not save the venue.')
+      setError(failureText(caught, 'Could not save the venue.'))
     } finally {
       setSaving(false)
     }

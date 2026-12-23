@@ -27,6 +27,7 @@ import { ProfileLoadError } from '@/components/ProfileLoadError'
 import { ArtistReleases } from '@/components/ArtistReleases'
 import { SpotifyIcon } from '@/components/SpotifyIcon'
 import { useBucketEntry } from '@/components/bucket-list/useBucketEntry'
+import { failureText } from '@/lib/failure-text'
 import { useIsClient, useMediaQuery } from '@/lib/hooks/browser-state'
 import { useAdminStatus } from '@/lib/hooks/use-admin-status'
 import { isAppleMusicArtistUrl } from '@/lib/apple-music'
@@ -75,7 +76,7 @@ export function ArtistDetail({ artistId }: { artistId: string }) {
       showToast({ title: 'Artist deleted', description: 'Nothing referenced this artist.', type: 'success', duration: 4000 })
       router.replace('/shows')
     } catch (error) {
-      setDeleteError(error instanceof Error ? error.message : 'Could not delete the artist')
+      setDeleteError(failureText(error, 'Could not delete the artist'))
     } finally {
       setDeleteBusy(false)
     }

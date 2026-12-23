@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { failureText } from '@/lib/failure-text'
 import { approvedEnrichment, buildUpdate, describeEnrichment, type EnrichmentChoice } from '@/lib/show-import/enrichment'
 import { EnrichmentEditor } from './EnrichmentEditor'
 import Link from 'next/link'
@@ -214,7 +215,7 @@ function BulkImport() {
       operation.current = newOperationId()
       setPhase({ name: 'review' })
     } catch (error) {
-      setPhase({ name: 'resolve-failed', error: error instanceof Error ? error.message : 'Could not check the package against Show Tracker.' })
+      setPhase({ name: 'resolve-failed', error: failureText(error, 'Could not check the package against Show Tracker.') })
     }
   }
 
@@ -411,7 +412,7 @@ function BulkImport() {
         if (!uploads.has(upload.sha256)) uploads.set(upload.sha256, upload)
       }
     } catch (error) {
-      setPhase({ name: 'failed', error: error instanceof Error ? error.message : 'A poster could not be prepared.', prepared: null })
+      setPhase({ name: 'failed', error: failureText(error, 'A poster could not be prepared.'), prepared: null })
       return
     }
     const batch = buildBatch(createContext, hashes)

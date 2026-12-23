@@ -6,6 +6,7 @@ import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { DiscardConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { failureText } from '@/lib/failure-text'
 import { SeriesRef, Show, ShowArtist } from '@/lib/types'
 import { formatInTimeZone } from 'date-fns-tz'
 import { ShowFormFields, usePosterPicker, useShowFormRefs, type ShowFormValues, type ShowTextField } from '@/components/ShowFormFields'
@@ -197,7 +198,7 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
         } catch (presaleError) {
           showToast({
             title: 'Changes saved, presale not saved',
-            description: `${presaleError instanceof Error ? presaleError.message : 'Could not save the presale.'} Add it from the show page.`,
+            description: `${failureText(presaleError, 'Could not save the presale.')} Add it from the show page.`,
             type: 'error', duration: 8000,
           })
         }
@@ -208,7 +209,7 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
       onShowUpdated()
     } catch (error) {
       console.error('Error updating show:', error)
-      const message = error instanceof Error ? error.message : 'Could not update show'
+      const message = failureText(error, 'Could not update show')
       setError(createdSeries && createdSeries.id === formData.series_id
         ? `${message} The group “${createdSeries.name}” was created and is still selected, so saving again adds this show to it.`
         : message)

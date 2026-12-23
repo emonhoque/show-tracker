@@ -103,6 +103,7 @@ export type DiscardSubject =
   | "presale"
   | "profile"
   | "badge"
+  | "goal"
 
 /**
  * Shared confirmation shown when closing a modified Edit dialog.

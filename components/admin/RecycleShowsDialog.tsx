@@ -8,6 +8,7 @@ import { CheckboxField, Field } from '@/components/ui/form'
 import { Textarea } from '@/components/ui/input'
 import { AdminRecordsLoading } from '@/components/AdminWorkspace'
 import { countLabel } from '@/lib/admin-directories'
+import { failureText } from '@/lib/failure-text'
 import { RECYCLE_NOTE_MAX, dependencySummary, sumDependencies, type RecyclePreview } from '@/lib/show-recycling'
 
 // FT-0310: moving one or many shows to the recycling bin. The administrator first reads what the shows hold (read from the
@@ -67,7 +68,7 @@ export function RecycleShowsDialog({ shows, onClose, onDone }: {
       }
       onDone(data.count ?? count)
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'The shows could not be moved. Nothing was changed.')
+      setError(failureText(caught, 'The shows could not be moved. Nothing was changed.'))
     } finally {
       setBusy(false)
     }

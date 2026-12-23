@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/input'
 import { UsernameField } from '@/components/UsernameField'
 import { RestoredDraftNotice } from '@/components/settings/RestoredDraftNotice'
+import { failureText } from '@/lib/failure-text'
 import { BIO_MAX, bioLength } from '@/lib/member-profile'
 import { discardSettingsDraft, readSettingsDraft, saveSettingsDraft } from '@/lib/settings-drafts-browser'
 
@@ -130,7 +131,7 @@ export function CommunityProfileSettings({ username: savedUsername, bio: savedBi
       finish('username')
       setStatus(savedUsername ? 'Username changed. Your previous profile link still leads to you.' : 'Username saved.')
     } catch (caught) {
-      setUsernameError(caught instanceof Error ? caught.message : 'Could not save your username.')
+      setUsernameError(failureText(caught, 'Could not save your username.'))
     } finally {
       usernamePending.current = false
       setUsernameBusy(false)
@@ -156,7 +157,7 @@ export function CommunityProfileSettings({ username: savedUsername, bio: savedBi
       finish('bio')
       setStatus('Bio saved.')
     } catch (caught) {
-      setBioError(caught instanceof Error ? caught.message : 'Could not save your bio.')
+      setBioError(failureText(caught, 'Could not save your bio.'))
     } finally {
       bioPending.current = false
       setBioBusy(false)

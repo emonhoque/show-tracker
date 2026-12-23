@@ -8,6 +8,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { ChevronDown, Layers, ListPlus, Palette, Pencil, Plus, Route, Share2, Tent, Trash2 } from 'lucide-react'
 import { DetailBackLink } from '@/components/DetailBackLink'
+import { failureText } from '@/lib/failure-text'
 import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
 import { PageMemoryContext, useRemembered } from '@/lib/page-memory'
 import { EntityActions } from '@/components/detail/EntityActions'
@@ -273,7 +274,7 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
       setRemoving(null)
       reload()
     } catch (error) {
-      setRemoveError(error instanceof Error ? error.message : 'Could not remove the show')
+      setRemoveError(failureText(error, 'Could not remove the show'))
     } finally {
       setRemoveBusy(false)
     }
@@ -288,7 +289,7 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
       showToast({ title: 'Group deleted', description: 'Its shows were kept.', type: 'success', duration: 4000 })
       router.replace('/shows')
     } catch (error) {
-      setDeleteError(error instanceof Error ? error.message : 'Could not delete the group')
+      setDeleteError(failureText(error, 'Could not delete the group'))
     } finally {
       setDeleteBusy(false)
     }

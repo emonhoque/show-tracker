@@ -16,6 +16,7 @@ import { ChipGroup, FilterChip } from '@/components/ui/chip'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
+import { failureText } from '@/lib/failure-text'
 import { MEMBER_CATEGORIES } from '@/lib/notifications/categories'
 import { emptyCenterText } from '@/lib/notifications/availability'
 import type { FeedItem } from '@/lib/notifications/feed'
@@ -169,7 +170,7 @@ export function NotificationCenter() {
       return saved
     } catch (error) {
       setItems(previous)
-      setMessage(error instanceof Error ? error.message : 'Your notifications could not be updated. Try again.')
+      setMessage(failureText(error, 'Your notifications could not be updated. Try again.'))
       return null
     } finally {
       setBusy(false)

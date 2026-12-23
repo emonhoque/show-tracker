@@ -23,6 +23,7 @@ import {
   type EntityStatsPayload, type LoadedShow,
 } from '@/components/EntityPage'
 import { ProfileLoadError } from '@/components/ProfileLoadError'
+import { failureText } from '@/lib/failure-text'
 import { useIsClient, useMediaQuery } from '@/lib/hooks/browser-state'
 import { useAdminStatus } from '@/lib/hooks/use-admin-status'
 import { isTrustedArtworkUrl, type VenueIdentity } from '@/lib/entities'
@@ -71,7 +72,7 @@ export function VenueDetail({ venueId }: { venueId: string }) {
       showToast({ title: 'Venue deleted', description: 'No show used this venue.', type: 'success', duration: 4000 })
       router.replace('/shows')
     } catch (error) {
-      setDeleteError(error instanceof Error ? error.message : 'Could not delete the venue')
+      setDeleteError(failureText(error, 'Could not delete the venue'))
     } finally {
       setDeleteBusy(false)
     }

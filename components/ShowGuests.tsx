@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Check, Minus, Pencil, Plus, UserPlus } from 'lucide-react'
 import { ActionButton } from '@/components/ui/button'
 import { useToast } from '@/components/ui/toast'
+import { failureText } from '@/lib/failure-text'
 import { MAX_GUESTS, guestsText } from '@/lib/show-guests'
 
 export interface GuestControl {
@@ -39,7 +40,7 @@ export function ShowGuests({ title, count, onChange }: GuestControl & { title: s
       await onChange(next)
     } catch (error) {
       moveFocus.current = false
-      showToast({ title: 'Guests not saved', description: error instanceof Error ? error.message : 'Could not save guests', type: 'error', duration: 4000 })
+      showToast({ title: 'Guests not saved', description: failureText(error, 'Could not save guests'), type: 'error', duration: 4000 })
     } finally {
       setBusy(false)
     }

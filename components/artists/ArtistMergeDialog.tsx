@@ -15,6 +15,7 @@ import { countLabel } from '@/lib/admin-directories'
 import {
   MERGE_PROFILE_LABELS, mergeMovements, type ArtistMergePlan, type ArtistMergeSide, type MergeProfileField,
 } from '@/lib/artist-merge'
+import { failureText } from '@/lib/failure-text'
 import { showPath } from '@/lib/show-share'
 import { formatBostonDate } from '@/lib/time'
 
@@ -58,7 +59,7 @@ export function ArtistMergeDialog({ artist, suggestions, onClose, onMerged }: {
         setPlan(data as ArtistMergePlan)
         setLoadError('')
       })
-      .catch((caught) => { if (!controller.signal.aborted) setLoadError(caught instanceof Error ? caught.message : 'The artists could not be read.') })
+      .catch((caught) => { if (!controller.signal.aborted) setLoadError(failureText(caught, 'The artists could not be read.')) })
     return () => controller.abort()
   }, [sourceId, targetId, attempt])
 
@@ -95,7 +96,7 @@ export function ArtistMergeDialog({ artist, suggestions, onClose, onMerged }: {
       }
       onMerged(plan.target.name, `${countLabel(data.entries_moved ?? 0, 'lineup entry', 'lineup entries')} on ${countLabel(data.shows_affected ?? 0, 'show')} and ${countLabel(data.releases_moved ?? 0, 'release')} now belong to “${plan.target.name}”.`)
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'The artists could not be merged. Nothing was changed.')
+      setError(failureText(caught, 'The artists could not be merged. Nothing was changed.'))
     } finally {
       setBusy(false)
     }

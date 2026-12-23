@@ -14,6 +14,7 @@ import { EntityArt, EntityHeader } from '@/components/detail/EntityHeader'
 import { EntityError, EntityLoading, EntityMissing, EntityPageFrame, useEntityPage } from '@/components/EntityPage'
 import { ArtistReleases } from '@/components/ArtistReleases'
 import { SpotifyIcon } from '@/components/SpotifyIcon'
+import { failureText } from '@/lib/failure-text'
 import { useIsClient } from '@/lib/hooks/browser-state'
 import { artistPath, spotifyArtistUrl } from '@/lib/entities'
 import type { Release } from '@/lib/types'
@@ -60,7 +61,7 @@ export function SpotifyArtistDetail({ spotifyId }: { spotifyId: string }) {
       showToast({ title: 'Artist tracked', description: `“${body.artist_name}” is now on the Music page.`, type: 'success', duration: 4000 })
       router.replace(artistPath(body))
     } catch (error) {
-      setTrackError(error instanceof Error ? error.message : 'Could not track the artist')
+      setTrackError(failureText(error, 'Could not track the artist'))
       setTracking(false)
     }
   }

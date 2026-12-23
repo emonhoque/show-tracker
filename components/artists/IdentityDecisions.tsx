@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { useToast } from '@/components/ui/toast'
 import { artistPath } from '@/lib/entities'
+import { failureText } from '@/lib/failure-text'
 
 // WP-02 (B-91, MIG-053): the administrator's review of members' "this is a different artist" choices. A member who adds
 // a Spotify artist next to a same-name artist without a Spotify profile says they are different acts; the choice is
@@ -42,7 +43,7 @@ export function IdentityDecisions() {
         setDecisions(Array.isArray(data.decisions) ? data.decisions : [])
         setError('')
       } catch (caught) {
-        if (current) setError(caught instanceof Error ? caught.message : 'Could not load the decisions.')
+        if (current) setError(failureText(caught, 'Could not load the decisions.'))
       }
     })()
     return () => { current = false }
@@ -60,7 +61,7 @@ export function IdentityDecisions() {
       setDecisions((current) => current.filter((item) => item.id !== decision.id))
       showToast({ title: action === 'keep_separate' ? 'Kept separate' : 'Dismissed', description: 'The decision was closed.', type: 'success', duration: 3000 })
     } catch (caught) {
-      showToast({ title: 'Not saved', description: caught instanceof Error ? caught.message : 'Could not save the review.', type: 'error', duration: 4000 })
+      showToast({ title: 'Not saved', description: failureText(caught, 'Could not save the review.'), type: 'error', duration: 4000 })
       reload()
     } finally {
       setBusyId(null)

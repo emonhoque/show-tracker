@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Field } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import type { VenueIdentity } from '@/lib/entities'
+import { failureText } from '@/lib/failure-text'
 import { placeLabel } from '@/lib/place-label'
 
 // The venue part of Add and Edit Show (Phase 6, DEC-137). A show links to a venue identity, picked from the venues
@@ -92,7 +93,7 @@ export function VenueField({ value, onChange, disabled, venueRef, cityRef }: {
       choose(data.venue)
       setAddress('')
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not create the venue.')
+      setError(failureText(caught, 'Could not create the venue.'))
     } finally {
       setCreating(false)
     }

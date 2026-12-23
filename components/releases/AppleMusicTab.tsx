@@ -29,6 +29,7 @@ import {
   type MatchingStatus, type ReleaseCounts, type ReleaseDirectory, type ReleaseDirectoryRow, type ReleaseSort, type ReleaseStatusFilter,
 } from '@/lib/release-apple-music'
 import { safeDate } from '@/components/releases/ReleaseCatalogTab'
+import { failureText } from '@/lib/failure-text'
 import './release-management.css'
 import '@/components/settings/admin-directory.css'
 
@@ -130,7 +131,7 @@ export function AppleMusicDirectory({ onChanged }: { onChanged: () => void }) {
         type: 'success', duration: 4000,
       })
     } catch (error) {
-      setActionError(`${row.name}: ${error instanceof Error ? error.message : 'Could not update the release.'}`)
+      setActionError(`${row.name}: ${failureText(error, 'Could not update the release.')}`)
     } finally {
       setBusyId(null)
     }
@@ -150,7 +151,7 @@ export function AppleMusicDirectory({ onChanged }: { onChanged: () => void }) {
       })
       setUnlinking(null)
     } catch (error) {
-      setUnlinkError(error instanceof Error ? error.message : 'Could not remove the link.')
+      setUnlinkError(failureText(error, 'Could not remove the link.'))
     } finally {
       setBusyId(null)
     }
@@ -328,7 +329,7 @@ function MatchingPanel({ counts, refresh, onRan }: { counts: ReleaseCounts | nul
       if (!response.ok) throw new Error(typeof data.error === 'string' ? data.error : 'Something went wrong. Try again.')
       return data
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Something went wrong. Try again.')
+      setError(failureText(caught, 'Something went wrong. Try again.'))
       return null
     } finally {
       setBusy(null)

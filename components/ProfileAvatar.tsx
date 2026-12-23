@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { AvatarCropDialog } from '@/components/AvatarCropDialog'
 import { AVATAR_ORIGINAL_LIMIT_LABEL, checkAvatarPick, type CropState } from '@/lib/avatar-crop'
+import { failureText } from '@/lib/failure-text'
 import { avatarMimeTypes } from '@/lib/profile-avatar'
 
 async function saveProfilePhoto(file: File | null): Promise<string | null> {
@@ -95,7 +96,7 @@ export function ProfileAvatar({
       setConfirmOpen(false)
       setStatus(file ? 'Profile photo updated.' : 'Profile photo removed.')
     } catch (cause) {
-      const message = cause instanceof Error ? cause.message : 'Could not save your profile photo. Try again.'
+      const message = failureText(cause, 'Could not save your profile photo. Try again.')
       if (file) setError(message)
       else setRemoveError(message)
     } finally {

@@ -11,6 +11,7 @@ import { NativeSelect } from '@/components/ui/select'
 import { SearchField } from '@/components/ui/search-field'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { useToast } from '@/components/ui/toast'
+import { failureText } from '@/lib/failure-text'
 import type { ShowArtist } from '@/lib/types'
 import { LINEUP_MAX, artistIdentityLabel, isTrustedArtworkUrl, needsSameActAnswer, type ArtistIdentity } from '@/lib/entities'
 import { matchesSearch } from '@/lib/search'
@@ -182,7 +183,7 @@ export function ShowArtistsManager({ showArtists, onArtistsChange: onChange, sav
       if (!response.ok || !data.artist) throw new Error(data.error || 'Could not create the artist.')
       pickIdentity(data.artist as ArtistIdentity)
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Could not create the artist.'
+      const message = failureText(error, 'Could not create the artist.')
       setCreateError(message)
       showToast({ title: 'Artist not added', description: message, type: 'error', duration: 4000 })
     } finally {
@@ -201,7 +202,7 @@ export function ShowArtistsManager({ showArtists, onArtistsChange: onChange, sav
       setSpotifyResults(Array.isArray(data.artists) ? data.artists : [])
     } catch (error) {
       setSpotifyResults([])
-      showToast({ title: 'Search failed', description: error instanceof Error ? error.message : 'Spotify search failed.', type: 'error', duration: 4000 })
+      showToast({ title: 'Search failed', description: failureText(error, 'Spotify search failed.'), type: 'error', duration: 4000 })
     } finally {
       setSpotifySearching(false)
     }

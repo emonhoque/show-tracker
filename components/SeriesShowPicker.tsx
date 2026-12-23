@@ -6,6 +6,7 @@
 import { useEffect, useState } from 'react'
 import { CheckboxField } from '@/components/ui/form'
 import { Spinner } from '@/components/ui/spinner'
+import { failureText } from '@/lib/failure-text'
 import { showPlace, type VenuePlace } from '@/lib/place-label'
 import { formatUserTime } from '@/lib/time'
 
@@ -64,7 +65,7 @@ export function useSeriesShowPicker({ active, seriesId, onAdded }: { active: boo
       if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || 'Could not add the shows')
       onAdded()
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not add the shows')
+      setError(failureText(caught, 'Could not add the shows'))
     } finally {
       setSaving(false)
     }
