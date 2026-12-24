@@ -2,12 +2,15 @@
 
 import { useEffect, useState } from 'react'
 import { usePathname } from 'next/navigation'
-import { WelcomeIntroduction } from '@/components/introduction/WelcomeIntroduction'
+import dynamic from 'next/dynamic'
 import { DEMO_UI } from '@/lib/demo/presentation'
 import { automaticInvitationAllowed, installEnvironment, recordInvitationShown, type InstallEnvironment } from '@/lib/install/client'
 import { claimIntroduction, finishIntroduction, isIntroductionFinished } from '@/lib/introduction-client'
 import { isModalBusy } from '@/lib/modal-busy'
 import { isUsernameGatedRequest } from '@/lib/username-gate'
+
+/** Shown once in an account's life, so its code comes only when this session is the one to show it. */
+const WelcomeIntroduction = dynamic(() => import('@/components/introduction/WelcomeIntroduction').then((module) => module.WelcomeIntroduction), { ssr: false })
 
 /**
  * Presents the one-time introduction (MAINT-16, DEC-278). The root layout mounts this only for a signed-in account whose

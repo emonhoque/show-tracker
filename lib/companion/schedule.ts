@@ -1,5 +1,4 @@
 import { formatInTimeZone, fromZonedTime } from 'date-fns-tz'
-import { z } from 'zod'
 import { SHOW_TIME_ZONE, showDay } from '@/lib/show-calendar'
 
 /*
@@ -157,27 +156,3 @@ export function endAfter(startIso: string, day: string, clock: string): string |
   const [year, month, date] = day.split('-').map(Number)
   return fromEditorTime(new Date(Date.UTC(year, month - 1, date + 1)).toISOString().slice(0, 10), clock)
 }
-
-const trimmed = (max: number) => z.string().trim().min(1).max(max)
-
-export const scheduleItemInput = z.strictObject({
-  id: z.uuid().optional(),
-  kind: z.enum(SCHEDULE_KINDS),
-  label: trimmed(SCHEDULE_LABEL_MAX),
-  entry_id: z.uuid().nullable().optional(),
-  stage: z.string().trim().max(SCHEDULE_STAGE_MAX).nullable().optional().transform((value) => value || null),
-  starts_at: z.iso.datetime({ offset: true }),
-  ends_at: z.iso.datetime({ offset: true }).nullable().optional(),
-}).refine((item) => !item.ends_at || time(item.ends_at) > time(item.starts_at), { message: 'An end time must be after its start.', path: ['ends_at'] })
-  .refine((item) => !item.entry_id || item.kind === 'set', { message: 'Only a set can name a lineup artist.', path: ['entry_id'] })
-
-export const scheduleSaveInput = z.strictObject({
-  items: z.array(scheduleItemInput).max(SCHEDULE_MAX_ITEMS),
-  known_ids: z.array(z.uuid()).max(SCHEDULE_MAX_ITEMS).default([]),
-})
-
-export const dayOfDetailsInput = z.strictObject({
-  details: z.string().max(DAY_OF_DETAILS_MAX * 2).nullable().transform((value) => value?.trim() || null)
-    .refine((value) => value === null || value.length <= DAY_OF_DETAILS_MAX, { message: `Day-of information can be at most ${DAY_OF_DETAILS_MAX.toLocaleString('en-US')} characters.` }),
-  auto_tab: z.boolean(),
-})

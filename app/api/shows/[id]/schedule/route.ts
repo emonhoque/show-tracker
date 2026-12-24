@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server'
 import { uuidParam } from '@/lib/api-schemas'
 import { companionFailure, companionSession, jsonBody, reply } from '@/lib/companion/api.server'
-import { scheduleSaveInput } from '@/lib/companion/schedule'
+import { scheduleSaveInput } from '@/lib/companion/schedule-schemas'
 
 /*
  * A show's published timetable (FT-0171).

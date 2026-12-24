@@ -3,7 +3,7 @@ import { uuidParam } from '@/lib/api-schemas'
 import { companionFailure, companionSession, jsonBody, reply } from '@/lib/companion/api.server'
 import { memberGet } from '@/lib/supabase/member-get'
 import { readShowCompanion } from '@/lib/companion/read.server'
-import { dayOfDetailsInput } from '@/lib/companion/schedule'
+import { dayOfDetailsInput } from '@/lib/companion/schedule-schemas'
 
 /*
  * Concert Day Mode for one show (FT-0172).

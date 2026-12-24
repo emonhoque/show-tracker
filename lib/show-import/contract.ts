@@ -7,18 +7,15 @@
 // NOT contract errors: the review reports them per show so the administrator can correct them.
 import { z } from 'zod'
 import { TICKET_PROVIDERS } from '@/lib/ticket-providers'
+import { BILLINGS } from '@/lib/show-import/billing'
 import { IMPORT_LIMITS } from '@/lib/show-import/limits'
 
 export { IMPORT_LIMITS }
+export { BILLINGS, BILLING_POSITION, type Billing } from '@/lib/show-import/billing'
 
 export const IMPORT_SCHEMA_VERSION = 1
 export const MANIFEST_FILENAME = 'shows.json'
 export const POSTER_FOLDER = 'posters'
-
-export const BILLINGS = ['headliner', 'support', 'local'] as const
-export type Billing = (typeof BILLINGS)[number]
-/** Contract billing to the lineup position the application stores. */
-export const BILLING_POSITION = { headliner: 'Headliner', support: 'Support', local: 'Local' } as const
 
 export const GROUP_TYPES = ['tour', 'festival', 'other'] as const
 

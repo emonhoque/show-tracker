@@ -8,6 +8,7 @@ import { existsSync } from 'node:fs'
 import { registerHooks } from 'node:module'
 import test from 'node:test'
 import { StrictMode, act, createElement, useState } from 'react'
+import { dynamicStub } from '../helpers/ui/dynamic-stub.mjs'
 import { installDom } from '../helpers/ui/jsdom-env.mjs'
 import { stubResolution, transpileTsx } from '../helpers/app/tsx-loader.mjs'
 import '../helpers/app/load-app-typescript.mjs'
@@ -20,6 +21,7 @@ registerHooks({
       'next/navigation': `export const usePathname = () => globalThis.introPath ?? '/'
         export const useRouter = () => ({ push() {}, refresh() {}, replace() {} })
         export const useSearchParams = () => new URLSearchParams()`,
+      'next/dynamic': dynamicStub(JSON.stringify(react)),
       'next/link': `import { createElement } from ${JSON.stringify(react)}
         export default function Link({ href, children, prefetch, ...rest }) { return createElement('a', { href: String(href), ...rest }, children) }`,
     }, specifier)

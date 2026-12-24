@@ -7,6 +7,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { registerHooks } from 'node:module'
 import test from 'node:test'
 import { StrictMode, act, createElement, useState } from 'react'
+import { dynamicStub } from '../helpers/ui/dynamic-stub.mjs'
 import { installDom } from '../helpers/ui/jsdom-env.mjs'
 import { stubResolution, transpileTsx } from '../helpers/app/tsx-loader.mjs'
 import '../helpers/app/load-app-typescript.mjs'
@@ -29,6 +30,7 @@ registerHooks({
       'next/navigation': `export const usePathname = () => globalThis.introPath ?? '/'
         export const useRouter = () => ({ push() {}, refresh() {}, replace() {} })
         export const useSearchParams = () => new URLSearchParams()`,
+      'next/dynamic': dynamicStub(JSON.stringify(react)),
       'next/link': `import { createElement } from ${JSON.stringify(react)}
         export default function Link({ href, children, prefetch, ...rest }) { return createElement('a', { href: String(href), ...rest }, children) }`,
     }, specifier)
@@ -623,7 +625,7 @@ test('the copy describes implemented member features only', async () => {
         [/Replay the tour/, 'components/introduction/ReplayIntroduction.tsx', /Replay the tour/],
     [/tours and festivals/, 'lib/series.ts', /tour: 'Tour', festival: 'Festival'/],
     [/My Shows[\s\S]*Merch[\s\S]*Badges[\s\S]*Recap/, 'components/ProfileTabs.tsx', /'My Shows'[\s\S]*'Badges'[\s\S]*'Recap'[\s\S]*'Merch'/],
-    [/hidden until you choose to reveal it/, 'app/profile/page.tsx', /Spending is concealed by default/],
+    [/hidden until you choose to reveal it/, 'app/profile/ProfilePage.tsx', /Spending is concealed by default/],
     [/All time/, 'components/recap/RecapAllTime.tsx', /All time/],
   ]) {
     assert.match(copy, said, `the copy says ${said}`)

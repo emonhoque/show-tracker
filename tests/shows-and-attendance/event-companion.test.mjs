@@ -46,6 +46,7 @@ registerHooks({
 
 const lifecycle = await import('../../lib/companion/lifecycle.ts')
 const schedule = await import('../../lib/companion/schedule.ts')
+const scheduleInputs = await import('../../lib/companion/schedule-schemas.ts')
 const status = await import('../../lib/companion/status.ts')
 const checklist = await import('../../lib/companion/checklist.ts')
 const navigation = await import('../../lib/companion/navigation.ts')
@@ -172,19 +173,19 @@ test('times read and enter in the show time zone, including a set that runs past
 
 test('the request schemas keep to their shape', () => {
   const valid = { kind: 'set', label: ' Alpha ', stage: '', starts_at: START, ends_at: '2027-06-13T01:00:00.000Z', entry_id: ITEM }
-  const parsed = schedule.scheduleItemInput.parse(valid)
+  const parsed = scheduleInputs.scheduleItemInput.parse(valid)
   assert.equal(parsed.label, 'Alpha')
   assert.equal(parsed.stage, null)
   for (const bad of [
     { ends_at: START }, { ends_at: '2027-06-12T23:00:00.000Z' }, { kind: 'doors' }, { kind: 'headliner' }, { label: '   ' },
     { label: 'x'.repeat(201) }, { stage: 'x'.repeat(81) }, { starts_at: '2027-06-12 20:00' }, { entry_id: 'nope' }, { show_id: SHOW },
-  ]) assert.equal(schedule.scheduleItemInput.safeParse({ ...valid, ...bad }).success, false, JSON.stringify(bad))
-  assert.deepEqual(schedule.scheduleSaveInput.parse({ items: [] }), { items: [], known_ids: [] })
-  assert.equal(schedule.scheduleSaveInput.safeParse({ items: Array.from({ length: 301 }, () => valid) }).success, false)
-  assert.deepEqual(schedule.dayOfDetailsInput.parse({ details: '   ', auto_tab: true }), { details: null, auto_tab: true })
-  assert.equal(schedule.dayOfDetailsInput.parse({ details: ' Gate B ', auto_tab: false }).details, 'Gate B')
-  assert.equal(schedule.dayOfDetailsInput.safeParse({ details: 'x'.repeat(2001), auto_tab: true }).success, false)
-  assert.equal(schedule.dayOfDetailsInput.safeParse({ details: 'x', auto_tab: true, hidden: true }).success, false)
+  ]) assert.equal(scheduleInputs.scheduleItemInput.safeParse({ ...valid, ...bad }).success, false, JSON.stringify(bad))
+  assert.deepEqual(scheduleInputs.scheduleSaveInput.parse({ items: [] }), { items: [], known_ids: [] })
+  assert.equal(scheduleInputs.scheduleSaveInput.safeParse({ items: Array.from({ length: 301 }, () => valid) }).success, false)
+  assert.deepEqual(scheduleInputs.dayOfDetailsInput.parse({ details: '   ', auto_tab: true }), { details: null, auto_tab: true })
+  assert.equal(scheduleInputs.dayOfDetailsInput.parse({ details: ' Gate B ', auto_tab: false }).details, 'Gate B')
+  assert.equal(scheduleInputs.dayOfDetailsInput.safeParse({ details: 'x'.repeat(2001), auto_tab: true }).success, false)
+  assert.equal(scheduleInputs.dayOfDetailsInput.safeParse({ details: 'x', auto_tab: true, hidden: true }).success, false)
 })
 
 // ---- Status ----------------------------------------------------------------------------------------------------------
