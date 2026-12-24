@@ -772,3 +772,27 @@ test('Settings: Calendar says so when no gateway is configured, when it cannot l
     assert.ok(!view.has('#calendar-subscription-link'))
   })
 })
+
+// A phone's page brings what the directory says of each category, so nothing is asked for and nothing on it changes after it is drawn.
+test('Settings: the phone directory opens with what is saved now and asks again only after a category was open', async (t) => {
+  const { PageAnswersProvider } = await import(new URL('lib/page-answers.tsx', root).href)
+  const facts = { '/api/notifications/preferences': (on) => ({ categories: [{ inApp: on }, { push: true }] }), '/api/calendar/subscription': (on) => ({ available: true, active: on }), '/api/profile/expense-visibility': (on) => ({ show_expenses_by_default: on }) }
+  const now = Object.fromEntries(Object.entries(facts).map(([url, answer]) => [url, json(answer(true))]))
+  const answers = { '/api/profile': JSON.stringify(memberProfile), ...Object.fromEntries(Object.entries(facts).map(([url, answer]) => [url, JSON.stringify(answer(false))])) }
+  const Phone = async () => {
+    const { default: Settings } = await settingsPage()
+    const at = Date.now()
+    return { default: () => createElement(PageAnswersProvider, { member: memberProfile.id, at, phone: true, answers }, createElement(Settings)) }
+  }
+  await mount(t, Phone, { ...settingsRoutes(memberProfile), ...now }, async (view) => {
+    const said = (id) => view.container.querySelector(`${category(id)} .settings-row-desc`).textContent
+    const read = () => view.requests.filter((url) => url in facts)
+    assert.deepEqual(['notifications', 'calendar', 'privacy'].map(said), ['1 of 2 on', 'Not subscribed', 'Spending hidden by default'])
+    assert.deepEqual(read(), [], 'the page brought the answers')
+    await follow(view, category('appearance'))
+    await act(async () => { window.history.pushState(null, '', '/profile/settings') })
+    await view.settle()
+    assert.deepEqual(read().sort(), Object.keys(facts).sort(), 'a choice may have changed meanwhile')
+    assert.deepEqual(['notifications', 'calendar', 'privacy'].map(said), ['All on', 'Subscribed', 'Spending shown'])
+  })
+})
