@@ -21,7 +21,7 @@ import { rootPageTitle } from '@/lib/page-title'
 export const metadata: Metadata = { title: rootPageTitle('Home') }
 
 // The router keeps Home for a while, so its tab shows it at once; HomeKept has it read again behind what is shown.
-export const unstable_dynamicStaleTime = 300
+export const unstable_dynamicStaleTime = 1800
 
 /** How long a tap waits for Home itself. In that time the page comes whole; after it, as it is, each part following behind its skeleton. */
 const TAP_PATIENCE_MS = 400

@@ -1,6 +1,7 @@
 'use client'
 
 import { expectAnswers, onPageRequest, whenIdle, type LaterAnswer, type LaterAnswers } from '@/lib/page-answers'
+import { TABS_QUERY } from '@/lib/profile-overview'
 import { FRAME_HEADER, isTabPage, TAB_PAGES, tabAnswersUrl, tabAnswerUrls, type TabPage } from '@/lib/tab-answers'
 
 /*
@@ -28,17 +29,42 @@ let timer: ReturnType<typeof setTimeout> | undefined
 const wanted = new Set<TabPage>()
 /** Until when the router has a page's frame. */
 const ready = new Map<TabPage, number>()
-const pressed = new Map<TabPage, number>()
+const asked = new Map<TabPage, number>()
 
 const isReady = (page: TabPage, margin = 0) => (ready.get(page) ?? 0) > Date.now() + margin
 const savesData = () => (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData === true
 
 /** Call it when a page has opened: the frames that are missing or about to expire are fetched once it has settled. Returns what ends it. */
-export function keepTabsReady(from: Router) {
+export function keepTabsReady(from: Router, member: string) {
   router = from
   onPageRequest(pageRequested)
   soon()
-  return () => { clearTimeout(timer); router = null }
+  // Before the link's own handler, so what the page will ask for is already on its way when it appears.
+  const down = (event: Event) => pressed(event, member, true)
+  const click = (event: Event) => pressed(event, member, false)
+  document.addEventListener('pointerdown', down, true)
+  document.addEventListener('click', click, true)
+  return () => {
+    clearTimeout(timer)
+    router = null
+    document.removeEventListener('pointerdown', down, true)
+    document.removeEventListener('click', click, true)
+  }
+}
+
+/**
+ * A link to a tab's page is chosen. In the navigation it counts from the moment the finger lands: nothing else starts there. In a page a
+ * touch is as often the beginning of a scroll, so only the finished tap counts.
+ */
+function pressed(event: Event, member: string, landing: boolean) {
+  const link = (event.target as Element | null)?.closest?.('a[href]')
+  const href = link?.getAttribute('href')
+  if (!link || !href || href === window.location.pathname) return
+  const navigation = link.closest('[data-slot="app-navigation"]') !== null
+  if (landing && !navigation) return
+  if (isTabPage(href) && isReady(href)) askAhead(href, member)
+  // Without its frame the whole page is asked for, as soon as the finger lands. A finished tap does that by itself.
+  else if (landing) router?.prefetch(href, WHOLE)
 }
 
 function soon() {
@@ -72,15 +98,10 @@ function pageRequested(url: URL, init: RequestInit | undefined) {
   }
 }
 
-/** A tab is pressed. Its page's data is asked for now if the frame is here; otherwise the whole page is, as soon as the finger lands. */
-export function pressTab(href: string, member: string | null, wide: boolean) {
-  if (!isTabPage(href) || !member || !isReady(href)) {
-    router?.prefetch(href, WHOLE)
-    return
-  }
-  if (Date.now() - (pressed.get(href) ?? 0) < SAME_PRESS_MS) return
-  pressed.set(href, Date.now())
-  expectAnswers(member, askForAnswers(href, !wide))
+function askAhead(page: TabPage, member: string) {
+  if (Date.now() - (asked.get(page) ?? 0) < SAME_PRESS_MS) return
+  asked.set(page, Date.now())
+  expectAnswers(member, askForAnswers(page, !window.matchMedia(TABS_QUERY).matches))
 }
 
 /** One request for all of a page's answers. Each is null when it does not come, and the page then asks for it itself. */
@@ -88,9 +109,11 @@ function askForAnswers(page: TabPage, sections: boolean): LaterAnswers {
   const give = new Map<string, (answer: LaterAnswer | null) => void>()
   const answers = Object.fromEntries(tabAnswerUrls(page, sections).map((url) =>
     [url, new Promise<LaterAnswer | null>((resolve) => { give.set(url, resolve) })]))
+  let url: string | null = null
   void readLines(tabAnswersUrl(page, sections), (line) => {
-    const [url, text] = JSON.parse(line) as [string, string]
-    give.get(url)?.({ text })
+    if (url === null) { url = line; return }
+    give.get(url)?.({ text: line })
+    url = null
   }).catch(() => {}).finally(() => { for (const resolve of give.values()) resolve(null) })
   return answers
 }

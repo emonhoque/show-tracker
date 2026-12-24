@@ -167,14 +167,16 @@ function askedFor({ pathname, search }: URL): string {
 export function expectAnswers(member: string, later: LaterAnswers) {
   if (typeof window === 'undefined' || member !== account || shown.has(later)) return
   shown.add(later)
-  for (const [url, answer] of Object.entries(later)) {
+  for (const [url, coming] of Object.entries(later)) {
+    // What React hands over with a page can be waited for but is not a full promise (its `then` returns nothing); this one is.
+    const answer = new Promise<LaterAnswer | null>((resolve) => { coming.then(resolve, () => resolve(null)) })
     onTheirWay.set(url, answer)
     const over = () => { if (onTheirWay.get(url) === answer) onTheirWay.delete(url) }
-    answer.then((read) => {
+    void answer.then((read) => {
       if (onTheirWay.get(url) !== answer) return // something was changed meanwhile
       if (read?.more) expectAnswers(member, read.more)
       setTimeout(over, read ? JUST_ARRIVED_MS : 0)
-    }, over)
+    })
   }
 }
 
@@ -186,7 +188,7 @@ async function arriving(url: URL, signal: AbortSignal | null | undefined): Promi
   let stop = () => {}
   const aborted = new Promise<never>((_, reject) => { stop = () => reject(signal?.reason); signal?.addEventListener('abort', stop, { once: true }) })
   try {
-    const read = await Promise.race([answer.catch(() => null), aborted])
+    const read = await Promise.race([answer, aborted])
     // Not read, or something was changed while it was on its way: asked for again.
     if (!read || onTheirWay.get(askedFor(url)) !== answer) return null
     return new Response(read.text, { status: 200, headers: { 'Content-Type': 'application/json' } })

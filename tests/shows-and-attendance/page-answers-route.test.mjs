@@ -23,7 +23,7 @@ registerHooks({
 const { NextRequest } = await import('next/server.js')
 const { GET } = await import(new URL('app/api/page-answers/route.ts', root).href)
 const ask = (query) => GET(new NextRequest(`http://localhost/api/page-answers?${query}`))
-const lines = async (response) => (await response.text()).trim().split('\n').filter(Boolean).map((line) => JSON.parse(line))
+const lines = async (response) => (await response.text()).split(/\n(?=\/api)|\n$/).filter(Boolean).map((answer) => answer.split('\n'))
 
 test.beforeEach(() => { globalThis.member = 'ann'; globalThis.routes = {} })
 
@@ -42,9 +42,9 @@ test('an answer is sent as soon as it is there', async () => {
   let arrive
   globalThis.routes['shows/upcoming'] = () => new Promise((resolve) => { arrive = resolve })
   const reader = (await ask('page=%2Fshows')).body.getReader()
-  assert.match(new TextDecoder().decode((await reader.read()).value), /^\["\/api\/shows\/past/)
+  assert.match(new TextDecoder().decode((await reader.read()).value), /^\/api\/shows\/past/)
   arrive(Response.json([]))
-  assert.equal(new TextDecoder().decode((await reader.read()).value), '["/api/shows/upcoming","[]"]\n')
+  assert.equal(new TextDecoder().decode((await reader.read()).value), '/api/shows/upcoming\n[]\n')
   assert.equal((await reader.read()).done, true)
 })
 
