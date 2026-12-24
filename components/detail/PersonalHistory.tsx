@@ -4,7 +4,7 @@
 // poster and number. Everything comes from the shows the page already holds (lib/entity-history.ts); the full list is Past shows below.
 
 import { useId, type ReactNode } from 'react'
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import { Target } from 'lucide-react'
 import { openMyHistory } from '@/components/detail/ShowHistory'
 import { ProfilePoster } from '@/components/member/ProfilePoster'

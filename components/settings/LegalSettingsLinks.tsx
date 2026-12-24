@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import { ChevronRight, FileText, Shield } from 'lucide-react'
 
 // Settings → Privacy (FC-041): the public Privacy Policy and Terms of Service. Members reach them here; signed-out

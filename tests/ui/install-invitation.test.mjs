@@ -24,7 +24,7 @@ registerHooks({
       'next/dynamic': dynamicStub(JSON.stringify(react)),
       // Drawn on a canvas, which jsdom has not; the welcome's stamps are checked in tests/community/introduction.test.mjs.
       '@/components/passport/VenueStampArt': 'export const VenueStampArt = () => null',
-      'next/link': `import { createElement } from ${JSON.stringify(react)}
+      '@/components/PressLink': `import { createElement } from ${JSON.stringify(react)}
         export default function Link({ href, children, prefetch, ...rest }) { return createElement('a', { href: String(href), ...rest }, children) }`,
     }, specifier)
     if (stubbed) return stubbed

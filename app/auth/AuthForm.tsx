@@ -1,7 +1,7 @@
 'use client'
 
 import { useActionState, useState, type ReactNode } from 'react'
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import { ArrowLeft, Mail } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Alert } from '@/components/ui/alert'

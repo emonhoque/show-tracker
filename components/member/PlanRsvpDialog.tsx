@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import { GuestQuestion } from '@/components/GuestQuestion'
 import { ShowRsvp } from '@/components/ShowRsvp'
 import { TicketQuestion } from '@/components/TicketQuestion'

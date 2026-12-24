@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import { Bell, Check, MoreHorizontal, Plus } from 'lucide-react'
 import { ArtistFinder } from '@/components/artists/ArtistFinder'
 import { ArtistPicture } from '@/components/artists/ArtistPicture'

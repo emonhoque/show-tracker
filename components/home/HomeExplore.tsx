@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import { X } from 'lucide-react'
 import { IconButton } from '@/components/ui/button'
 import type { HomeExplore as HomeExploreData } from '@/lib/explore/read.server'

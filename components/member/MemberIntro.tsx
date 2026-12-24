@@ -1,7 +1,7 @@
 'use client'
 
 import { useId, useState, type CSSProperties } from 'react'
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import { formatInTimeZone } from 'date-fns-tz'
 import { Pencil } from 'lucide-react'
 import { AchievementMedal } from '@/components/achievements/AchievementMedal'

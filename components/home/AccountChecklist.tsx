@@ -1,6 +1,6 @@
 'use client'
 
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import { UserRound } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import type { ChecklistItem } from '@/lib/account-checklist'

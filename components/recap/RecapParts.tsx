@@ -4,7 +4,7 @@
 // graceful fallback, names in a sentence, and the section heading.
 import { Fragment, useState, type ReactNode } from 'react'
 import Image from 'next/image'
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import { formatInTimeZone } from 'date-fns-tz'
 import { History, RefreshCw } from 'lucide-react'
 import { SHOW_TIME_ZONE } from '@/lib/show-calendar'

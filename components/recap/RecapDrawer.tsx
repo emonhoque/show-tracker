@@ -4,7 +4,7 @@
 // the chosen one named underneath. A way in, not a second badge browser: the link opens the same drawer on Badges. It
 // reads the collection without acknowledging anything, and a new medal's reveal never happens here.
 import { useState, type CSSProperties } from 'react'
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import { AchievementMedal } from '@/components/achievements/AchievementMedal'
 import { formatAchievedOn, formatRecorded } from '@/components/achievements/format'
 import { Button } from '@/components/ui/button'

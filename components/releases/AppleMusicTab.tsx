@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import { formatDistanceToNowStrict, parseISO } from 'date-fns'
 import { Ban, Disc3, Link2, MoreHorizontal, RotateCcw, Unlink, UserRound } from 'lucide-react'
 import { AdminRecordsLoading } from '@/components/AdminWorkspace'

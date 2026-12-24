@@ -50,7 +50,7 @@ const stubs = {
     }
     export const useSearchParams = () => new URLSearchParams(useSyncExternalStore(subscribe, () => globalThis.routeStatesSearch ?? window.routerSearch ?? window.location.search, () => globalThis.routeStatesSearch ?? ''))
     export const redirect = (path) => { throw new Error('redirect:' + path) }`,
-  'next/link': `import { createElement } from ${reactUrl}
+  '@/components/PressLink': `import { createElement } from ${reactUrl}
     export default function Link({ href, children, prefetch, onNavigate, onClick, ...rest }) {
       const click = (event) => {
         onClick?.(event)

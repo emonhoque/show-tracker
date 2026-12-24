@@ -1,7 +1,7 @@
 'use client'
 
 import { useImperativeHandle, useState, useTransition, type Ref, type RefObject } from 'react'
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import { Bell, Compass, LogOut, Palette, Settings, User } from 'lucide-react'
 import { SignOutDialog } from '@/components/SignOutDialog'
 import { Avatar } from '@/components/ui/avatar'

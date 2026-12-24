@@ -18,7 +18,7 @@ registerHooks({
     const stubbed = stubResolution({
       'server-only': '',
       '@/lib/supabase/server': 'export const getAuthenticatedUser = async () => globalThis.checklistSession',
-      'next/link': `import { createElement } from ${JSON.stringify(react)}
+      '@/components/PressLink': `import { createElement } from ${JSON.stringify(react)}
         export default function Link({ href, children, prefetch, ...rest }) { return createElement('a', { href: String(href), ...rest }, children) }`,
     }, specifier)
     if (stubbed) return stubbed

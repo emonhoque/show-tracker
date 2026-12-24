@@ -14,7 +14,7 @@ import { recorder } from '../helpers/ui/canvas-recorder.mjs'
 const root = new URL('../../', import.meta.url)
 const reactUrl = JSON.stringify(import.meta.resolve('react'))
 const stubs = {
-  'next/link': `import { createElement } from ${reactUrl}
+  '@/components/PressLink': `import { createElement } from ${reactUrl}
     export default function Link({ href, children }) { return createElement('a', { href: String(href) }, children) }`,
   'next/image': `import { createElement } from ${reactUrl}
     export default function Image({ src, alt }) { return createElement('img', { src: String(src), alt }) }`,

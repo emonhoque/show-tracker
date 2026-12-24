@@ -5,7 +5,7 @@
 // then. Counts of merchandise are not money and stay visible (WS-Q, Q-06). Nothing here reaches the community, the story,
 // the artwork or the copied summary.
 import type { ReactNode } from 'react'
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import { Lock } from 'lucide-react'
 import { formatMinorUnits, hasRecordedSpending, type CostsSummary } from '@/lib/costs'
 import type { MerchFigures } from '@/lib/merch-figures'

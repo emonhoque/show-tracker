@@ -7,7 +7,7 @@
 // components (DEC-130). Lists keep ShowCard.
 
 import { useEffect, useId, useMemo, useRef } from 'react'
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import { Lock, Route, Tent } from 'lucide-react'
 import type { MyTicket } from '@/lib/tickets'
 import type { RSVPSummary, Show } from '@/lib/types'

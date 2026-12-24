@@ -1,7 +1,7 @@
 'use client'
 
 import { useMemo, useRef, useState } from 'react'
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import { Layers, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react'
 import { AdminPageActions, AdminRecordsLoading, AdminWorkspaceLayout } from '@/components/AdminWorkspace'
 import { AdminFilters } from '@/components/admin/AdminFilters'

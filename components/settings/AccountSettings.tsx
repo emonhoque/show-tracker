@@ -1,7 +1,7 @@
 'use client'
 
 import { useRef, useState, useTransition, type ReactNode } from 'react'
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import { useRouter } from 'next/navigation'
 import { ChevronRight, LogOut, RotateCcw } from 'lucide-react'
 import { SignOutDialog } from '@/components/SignOutDialog'

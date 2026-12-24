@@ -1,7 +1,7 @@
 'use client'
 
 import { useRef } from 'react'
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import { ActionButton } from '@/components/ui/button'
 import { planClock, planDates, planDayCount } from '@/lib/dashboard/selection'
 import type { GoingByShow, Loaded, Plan } from '@/lib/dashboard/types'

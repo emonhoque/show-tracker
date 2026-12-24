@@ -10,7 +10,7 @@
 // (FinancialPrivacy), and nothing here is shown to anyone else.
 
 import { useCallback, useEffect, useId, useState, type ReactNode } from 'react'
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import { CostCategoryIcon } from '@/components/CategoryIcon'
 import { ExpenseList } from '@/components/ExpenseEditor'
 import { FinancialPrivacyProvider, PrivacyToggle, PrivateValue } from '@/components/FinancialPrivacy'

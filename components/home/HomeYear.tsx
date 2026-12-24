@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import { ArrowRight } from 'lucide-react'
 import { AchievementMedal } from '@/components/achievements/AchievementMedal'
 import { ProgressBar } from '@/components/ui/progress'

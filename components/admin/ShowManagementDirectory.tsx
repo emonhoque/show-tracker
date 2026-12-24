@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import { CalendarDays, ExternalLink, FileUp, Layers, MapPin, MoreHorizontal, Pencil, Plus, Trash2, UserRound, X } from 'lucide-react'
 import { AddShowModal } from '@/components/ShowForms'
 import { useOnceOpen } from '@/lib/hooks/use-once-open'

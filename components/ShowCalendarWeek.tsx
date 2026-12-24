@@ -4,7 +4,7 @@
 // with the time, title, venue and the member's own RSVP. Seven columns from 900px; one day below another on a phone.
 // The same shows, past marking and RSVP shapes as the month grid; it reads and changes nothing itself.
 
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import { Check } from 'lucide-react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { hasShowStarted } from '@/lib/attendance'

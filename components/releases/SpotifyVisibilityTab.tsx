@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import { AlertTriangle, ArrowRight, CheckCircle2, Disc3, Info, MoreHorizontal, UserRound } from 'lucide-react'
 import { AdminRecordsLoading } from '@/components/AdminWorkspace'
 import { ReleaseAppleMusicDialog, readReleaseAppleMusic } from '@/components/releases/ReleaseAppleMusicDialog'

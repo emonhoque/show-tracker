@@ -6,7 +6,7 @@
 // lib/hooks/use-calendar-subscription.ts). Settings → Calendar stays the place to manage it with the full help text.
 
 import { useEffect, useRef, useState } from 'react'
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import { CalendarCheck, CalendarPlus, CalendarX2, Check, Copy, RefreshCw } from 'lucide-react'
 import { ActionButton, Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'

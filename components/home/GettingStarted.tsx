@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import { Check, ChevronRight } from 'lucide-react'
 import { SeenOnScreen } from '@/components/install/HomeInstallInvitation'
 import { useIntroductionStatus } from '@/components/introduction/IntroductionStatus'

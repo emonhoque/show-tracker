@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import { Play, RotateCcw } from 'lucide-react'
 import { AppleMusicIcon } from '@/components/AppleMusicIcon'
 import { Alert } from '@/components/ui/alert'

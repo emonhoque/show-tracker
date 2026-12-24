@@ -1,7 +1,7 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import { ExternalLink } from 'lucide-react'
 import { SoundCloudIcon } from '@/components/SoundCloudIcon'
 import { Alert } from '@/components/ui/alert'

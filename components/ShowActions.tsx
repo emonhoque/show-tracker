@@ -1,7 +1,7 @@
 'use client'
 
 import { Fragment, useState } from 'react'
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import { ArrowRight, Copy, CopyPlus, Edit, Ellipsis, ExternalLink, FileJson, Images, Link2, ListMusic, ShoppingBag, Ticket, Trash2, Unlink } from 'lucide-react'
 import { ActionButton } from '@/components/ui/button'
 import * as DropdownMenu from '@/components/ui/dropdown-menu'

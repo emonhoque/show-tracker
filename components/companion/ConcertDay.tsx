@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import { useRouter } from 'next/navigation'
 import { CalendarClock, CalendarX, ChevronRight, Pencil, Plus, Tent } from 'lucide-react'
 import { DetailBackLink } from '@/components/DetailBackLink'

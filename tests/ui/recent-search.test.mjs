@@ -13,7 +13,7 @@ const react = import.meta.resolve('react') // before the hooks: inside them this
 registerHooks({
   resolve(specifier, context, next) {
     const stubbed = stubResolution({
-      'next/link': `import { createElement } from ${JSON.stringify(react)}
+      '@/components/PressLink': `import { createElement } from ${JSON.stringify(react)}
         export default function Link({ href, children, prefetch, ...rest }) { return createElement('a', { href: String(href), ...rest }, children) }`,
       'next/image': `import image from ${JSON.stringify(new URL('node_modules/next/image.js', root).href)}; export default image.default`,
       'next/navigation': 'export const usePathname = () => "/"',

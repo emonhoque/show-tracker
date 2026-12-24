@@ -2,7 +2,7 @@
 
 import { memo, useState, useId } from 'react'
 import Image from 'next/image'
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 
 import { Badge, badgeVariants } from '@/components/ui/badge'
 import { ChevronDown, Music, DollarSign, Users } from 'lucide-react'

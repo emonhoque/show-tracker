@@ -1,7 +1,7 @@
 'use client'
 
 import { useId, useState } from 'react'
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import { ActionButton } from '@/components/ui/button'
 import { IdentityThumb } from '@/components/ui/identity-row'
 import type { ArtistSeenHere } from '@/lib/artists-seen-here'

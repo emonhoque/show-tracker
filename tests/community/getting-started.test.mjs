@@ -14,7 +14,7 @@ const react = import.meta.resolve('react')
 registerHooks({
   resolve(specifier, context, next) {
     const stubbed = stubResolution({
-      'next/link': `import { createElement } from ${JSON.stringify(react)}
+      '@/components/PressLink': `import { createElement } from ${JSON.stringify(react)}
         export default function Link({ href, children, prefetch, ...rest }) { return createElement('a', { href: String(href), ...rest }, children) }`,
       '@/components/introduction/IntroductionStatus': 'export const useIntroductionStatus = () => globalThis.introductionStatus',
       '@/lib/notifications/push-client': `export const deviceLabel = () => 'iPhone'

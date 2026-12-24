@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { PlanRsvpDialog } from '@/components/member/PlanRsvpDialog'
 import { ProfilePoster } from '@/components/member/ProfilePoster'

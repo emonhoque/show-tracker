@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect, useId } from 'react'
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import type { Show, RSVPSummary } from '@/lib/types'
 import { formatUserTime, formatShowClock, formatDaysUntilShow } from '@/lib/time'
 import { ShowPoster } from '@/components/ShowPoster'

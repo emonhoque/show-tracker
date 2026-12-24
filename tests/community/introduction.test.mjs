@@ -34,7 +34,7 @@ registerHooks({
       // The stamp is drawn on a canvas, which jsdom has not; what is asked for is what counts here.
       '@/components/passport/VenueStampArt': `import { createElement } from ${JSON.stringify(react)}
         export const VenueStampArt = ({ stamp }) => createElement('i', { 'data-stamp': stamp.name, 'data-planned': String(stamp.planned) })`,
-      'next/link': `import { createElement } from ${JSON.stringify(react)}
+      '@/components/PressLink': `import { createElement } from ${JSON.stringify(react)}
         export default function Link({ href, children, prefetch, ...rest }) { return createElement('a', { href: String(href), ...rest }, children) }`,
     }, specifier)
     if (stubbed) return stubbed

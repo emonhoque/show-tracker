@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import { DEMO_UI } from '@/lib/demo/presentation'
 import { DemoPrivacy } from '../DemoLegal'
 

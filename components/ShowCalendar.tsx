@@ -11,7 +11,7 @@
 // summary of what is on screen; the agenda lists the poster, a countdown and the member's own RSVP.
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import Image from 'next/image'
 import { CalendarDays, Check, ChevronLeft, ChevronRight } from 'lucide-react'
 import { ActionButton, Button } from '@/components/ui/button'

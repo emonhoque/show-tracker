@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import { CalendarDays, CircleCheck, ExternalLink, GitMerge, MapPin, MoreHorizontal, Pencil, Plus, Tags, Trash2, X } from 'lucide-react'
 import { AdminPageActions, AdminPageViews, AdminRecordsLoading, AdminWorkspaceLayout } from '@/components/AdminWorkspace'
 import { AdminFilters } from '@/components/admin/AdminFilters'

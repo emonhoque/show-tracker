@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import { artistPath } from '@/lib/entities'
 import type { LookalikeArtist } from '@/lib/unlinked-lookalikes'
 

@@ -4,7 +4,7 @@
 // answers each date's own card shows and says nothing the cards do not: no totals, no ranking, nothing about past dates.
 
 import { useId } from 'react'
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import { Check } from 'lucide-react'
 import { Avatar } from '@/components/ui/avatar'
 import { ActionButton } from '@/components/ui/button'

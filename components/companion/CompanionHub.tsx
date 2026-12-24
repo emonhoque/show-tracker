@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import { useRouter } from 'next/navigation'
 import { ChevronRight, MicVocal, Sparkles, Tent } from 'lucide-react'
 import { Skeleton } from '@/components/ui/skeleton'

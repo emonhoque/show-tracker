@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useRef, type PointerEvent } from 'react'
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { longDate, type BookStamp, type PassportBook } from '@/lib/passport-book'
 import { showPath } from '@/lib/show-share'

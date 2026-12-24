@@ -2,7 +2,7 @@
 
 import { useId, useState, type ReactNode } from 'react'
 import Image from 'next/image'
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import { format, isThisYear, parseISO } from 'date-fns'
 import { ChevronDown, Music } from 'lucide-react'
 import { ActionButton } from '@/components/ui/button'

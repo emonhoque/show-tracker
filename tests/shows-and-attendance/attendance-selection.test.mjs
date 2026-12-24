@@ -19,7 +19,7 @@ registerHooks({
   resolve(specifier, context, next) {
     const stubbed = stubResolution({
       '@/components/ui/toast': 'export const useToast = () => ({ showToast: (toast) => globalThis.attendanceToasts.push(toast) })',
-      'next/link': `import { createElement } from ${JSON.stringify(react)}
+      '@/components/PressLink': `import { createElement } from ${JSON.stringify(react)}
         export default function Link({ href, children, prefetch, ...rest }) { return createElement('a', { href: String(href), ...rest }, children) }`,
       'next/image': `import image from ${JSON.stringify(new URL('node_modules/next/image.js', root).href)}; export default image.default`,
       'server-only': '',

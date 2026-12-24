@@ -1,7 +1,7 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import { RotateCcw, Target, Trash2, User } from 'lucide-react'
 import { ArtistPicture } from '@/components/artists/ArtistPicture'
 import { Badge } from '@/components/ui/badge'

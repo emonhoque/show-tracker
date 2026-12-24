@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef } from 'react'
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import { usePathname } from 'next/navigation'
 import { Ticket, BarChart3, ListChecks, Trophy, ShoppingBag, Stamp, Target } from 'lucide-react'
 import { revealTabbed } from '@/lib/reveal-tabbed'

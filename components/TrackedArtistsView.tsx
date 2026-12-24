@@ -1,7 +1,7 @@
 'use client'
 
 import { useMemo, useRef, useState } from 'react'
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import { MoreHorizontal, Music, SearchX, UserMinus } from 'lucide-react'
 import { PlatformLinks } from '@/components/artists/PlatformLinks'
 import { IconButton } from '@/components/ui/button'

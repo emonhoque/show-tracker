@@ -1,6 +1,6 @@
 'use client'
 
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import { formatInTimeZone } from 'date-fns-tz'
 import { ExternalLink } from 'lucide-react'
 import { ActionButton } from '@/components/ui/button'

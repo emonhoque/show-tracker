@@ -1,5 +1,5 @@
 import { Suspense, type ReactNode } from 'react'
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import { ArrowRight } from 'lucide-react'
 import { HomeInstallInvitation } from '@/components/install/HomeInstallInvitation'
 import { ReturnScroll } from '@/components/ReturnScroll'

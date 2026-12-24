@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import { Ticket } from 'lucide-react'
 import { ReleaseCard } from '@/components/ReleaseCard'
 import type { HomeRelease } from '@/lib/dashboard/types'

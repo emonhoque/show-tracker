@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import { Avatar } from '@/components/ui/avatar'
 import { TicketIndicator } from '@/components/TicketIndicator'
 import type { MemberIdentity as Member } from '@/lib/types'

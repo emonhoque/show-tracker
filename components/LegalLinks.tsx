@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import { cn } from '@/lib/utils'
 
 const linkClass = 'inline-flex min-h-6 items-center underline-offset-4 hover:text-foreground hover:underline'

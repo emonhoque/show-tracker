@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import dynamic from 'next/dynamic'
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import { EntityArt } from '@/components/detail/EntityHeader'
 import { longDate } from '@/lib/passport-book'
 import type { VenueStamp } from '@/lib/passport-venues'

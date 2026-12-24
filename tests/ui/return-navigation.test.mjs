@@ -12,7 +12,7 @@ import '../helpers/app/load-app-typescript.mjs'
 const root = new URL('../../', import.meta.url)
 const stubs = {
   'next/navigation': 'export const usePathname = () => globalThis.navTest.pathname; export const useRouter = () => ({ back: () => { globalThis.navTest.backs += 1 } })',
-  'next/link': 'export default function Link({ href, children, ...rest }) { return globalThis.navTest.h("a", { href, ...rest }, children) }',
+  '@/components/PressLink': 'export default function Link({ href, children, ...rest }) { return globalThis.navTest.h("a", { href, ...rest }, children) }',
 }
 registerHooks({
   resolve: (specifier, context, next) => stubResolution(stubs, specifier) ?? next(

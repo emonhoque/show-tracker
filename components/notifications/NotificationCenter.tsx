@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import { useRouter } from 'next/navigation'
 import {
   Award, Bell, ChevronsLeftRight, BellOff, BellRing, CalendarClock, CheckCheck, ClipboardCheck, FlaskConical, Inbox, ListChecks, MoreHorizontal, Music, RotateCcw, Settings, X,

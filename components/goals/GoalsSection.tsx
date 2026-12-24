@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import { Check, Images, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react'
 import { ArtistPicture } from '@/components/artists/ArtistPicture'
 import { ProfilePoster } from '@/components/member/ProfilePoster'

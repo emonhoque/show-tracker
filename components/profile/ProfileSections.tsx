@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, type ReactNode } from 'react'
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import { ChevronRight } from 'lucide-react'
 import { AchievementMedal } from '@/components/achievements/AchievementMedal'
 import { PROFILE_SECTIONS } from '@/components/ProfileTabs'

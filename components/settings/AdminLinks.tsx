@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import { ChevronRight } from 'lucide-react'
 import { administrationIcons } from '@/components/settings/admin-icons'
 import { administrationByGroup } from '@/lib/settings-sections'

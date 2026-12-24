@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import { formatInTimeZone } from 'date-fns-tz'
 import { ProfilePoster } from '@/components/member/ProfilePoster'
 import { SharedTally } from '@/components/member/SharedTally'

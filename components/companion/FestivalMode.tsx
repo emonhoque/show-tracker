@@ -2,7 +2,7 @@
 
 import { festivalTicketLine } from '@/lib/companion/festival-ticket-line'
 import { useEffect, useState, type ComponentProps } from 'react'
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import { useRouter } from 'next/navigation'
 import { CalendarClock, CalendarX, ChevronRight, Palette, Pencil, Plus } from 'lucide-react'
 import { DetailBackLink } from '@/components/DetailBackLink'

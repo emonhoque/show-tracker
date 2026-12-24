@@ -216,7 +216,7 @@ const stubs = {
   'server-only': '',
   'next/navigation': 'export const useRouter = () => ({ push() {}, replace() {}, refresh() {} }); export const usePathname = () => "/shows"',
   // My Shows titles link to the show page (UX correction B), so the card imports next/link.
-  'next/link': `import { createElement } from ${JSON.stringify(import.meta.resolve('react'))}
+  '@/components/PressLink': `import { createElement } from ${JSON.stringify(import.meta.resolve('react'))}
     export default function Link({ href, children, prefetch, ...rest }) { return createElement('a', { href: String(href), ...rest }, children) }`,
   'next/image': `import imageModule from ${JSON.stringify(new URL('node_modules/next/image.js', root).href)};
     export default imageModule.default`,

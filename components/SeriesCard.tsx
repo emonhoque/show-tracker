@@ -1,7 +1,7 @@
 'use client'
 
 import { useId, type ReactNode } from 'react'
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import { ChevronDown } from 'lucide-react'
 import { ActionButton } from '@/components/ui/button'
 import { isCompactCardSurfaceClick } from '@/lib/compact-show-card'

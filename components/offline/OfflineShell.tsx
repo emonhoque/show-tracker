@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import { usePathname } from 'next/navigation'
 import { CloudOff, HardDriveDownload, SearchX } from 'lucide-react'
 import { ConcertDay } from '@/components/companion/ConcertDay'

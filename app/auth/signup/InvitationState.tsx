@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, type ReactNode } from 'react'
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import { CircleCheck, Hourglass, Link as LinkIcon, MailCheck, X, type LucideIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { StatePanel } from '@/components/ui/state-panel'

@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import { isDemoMode } from '@/lib/supabase/project-guard'
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import { Mail } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { StatePanel } from '@/components/ui/state-panel'

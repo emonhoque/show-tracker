@@ -2,7 +2,7 @@
 
 import { ProfileMastheadLoading } from '@/components/PageLoading'
 import { Fragment, useState, useEffect, useCallback, useMemo, useRef, type ReactNode } from 'react'
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import { useRouter } from 'next/navigation'
 import { useOwnProfile } from '@/lib/hooks/use-own-profile'
 import { ProfileLoadError } from '@/components/ProfileLoadError'

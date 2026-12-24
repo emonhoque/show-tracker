@@ -37,7 +37,7 @@ const stubs = {
   '@/lib/discord': 'export const discordService = { sendNotificationAsync() {} }',
   'next/headers': 'export const cookies = async () => ({ set() {}, get() {}, delete() {} })',
   'next/navigation': 'export function redirect(path) { throw new Error("REDIRECT " + path) } export function notFound() { throw new Error("NOT_FOUND") }',
-  'next/link': `import { createElement } from ${JSON.stringify(import.meta.resolve('react'))}
+  '@/components/PressLink': `import { createElement } from ${JSON.stringify(import.meta.resolve('react'))}
     export default function Link({ href, children, prefetch, ...rest }) { return createElement('a', { href: String(href), ...rest }, children) }`,
   'next/image': `import { createElement } from ${JSON.stringify(import.meta.resolve('react'))}
     export default function Image({ src, alt, width, height, ...rest }) { return createElement('img', { src, alt, width, height, ...rest }) }`,

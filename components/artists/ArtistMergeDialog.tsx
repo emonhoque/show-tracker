@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import { ArrowLeftRight } from 'lucide-react'
 import { AdminRecordsLoading } from '@/components/AdminWorkspace'
 import { EntitySearchFilter, type EntityOption } from '@/components/admin/EntitySearchFilter'

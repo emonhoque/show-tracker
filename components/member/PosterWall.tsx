@@ -1,7 +1,7 @@
 'use client'
 
 import { memo, useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react'
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import { ProfilePoster } from '@/components/member/ProfilePoster'
 import { Avatar } from '@/components/ui/avatar'
 import { ActionButton } from '@/components/ui/button'

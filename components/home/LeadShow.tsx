@@ -1,7 +1,7 @@
 'use client'
 
 import { useRef } from 'react'
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import { ExternalLink, MicVocal, Tent, Ticket, TicketCheck } from 'lucide-react'
 import { useCompanionAccent } from '@/components/companion/useCompanionAccent'
 import { Badge } from '@/components/ui/badge'
