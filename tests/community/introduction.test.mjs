@@ -31,6 +31,9 @@ registerHooks({
         export const useRouter = () => ({ push() {}, refresh() {}, replace() {} })
         export const useSearchParams = () => new URLSearchParams()`,
       'next/dynamic': dynamicStub(JSON.stringify(react)),
+      // The stamp is drawn on a canvas, which jsdom has not; what is asked for is what counts here.
+      '@/components/passport/VenueStampArt': `import { createElement } from ${JSON.stringify(react)}
+        export const VenueStampArt = ({ stamp }) => createElement('i', { 'data-stamp': stamp.name, 'data-planned': String(stamp.planned) })`,
       'next/link': `import { createElement } from ${JSON.stringify(react)}
         export default function Link({ href, children, prefetch, ...rest }) { return createElement('a', { href: String(href), ...rest }, children) }`,
     }, specifier)
@@ -554,7 +557,7 @@ test('no client-side storage, cookie or analytics: the account-level claim is th
   assert.doesNotMatch(source('components/introduction/WelcomeIntroduction.tsx'), /introduction-client|claimIntroduction|fetch\(/)
   // DEC-827: nothing tried in the welcome can reach the server. The samples import drawings, controls and their own sample data only.
   const imported = [...source('components/introduction/WelcomeSamples.tsx').matchAll(/from '([^']+)'/g)].map(([, path]) => path)
-  assert.deepEqual(imported.filter((path) => !/^(?:react|lucide-react|@\/components\/ui\/|@\/components\/artwork\/|@\/lib\/artwork\/generated-show-art$|@\/lib\/welcome\/sample$)/.test(path)), [])
+  assert.deepEqual(imported.filter((path) => !/^(?:react|lucide-react|@\/components\/ui\/|@\/components\/artwork\/|@\/lib\/artwork\/generated-show-art$|@\/lib\/welcome\/sample$|next\/dynamic$|@\/components\/achievements\/(?:AchievementMedal|MedalPlace)$|@\/lib\/achievements\/(?:cabinet|medal-svg)$|@\/lib\/passport-stamps$)/.test(path)), [])
   assert.doesNotMatch(source('components/introduction/WelcomeSamples.tsx') + source('lib/welcome/sample.ts'), /fetch\(|\/api\/|use server/)
   assert.doesNotMatch(source('components/introduction/ReplayIntroduction.tsx'), /claimIntroduction|finishIntroduction|fetch\(|\/api\/|useRouter/)
   assert.match(source('app/layout.tsx'), /introduction === 'pending' && <IntroductionGate \/>/, 'only a never-offered account mounts the gate')
@@ -666,8 +669,21 @@ test('everything in the samples can be tried, is remembered while the welcome is
     assert.match(text(), /Seen at EDC Las Vegas/, 'the bucket list follows')
 
     await click('Continue')
+    // The member's real drawings: the Passport's stamps, the medals and their engraved backs, and an empty place with its ring.
+    const stamps = () => [...dialog().querySelectorAll('[data-stamp]')].map((stamp) => `${stamp.dataset.stamp}: ${stamp.dataset.planned === 'true' ? 'outline' : 'ink'}`)
+    assert.deepEqual(stamps(), ['Big Night Live: ink', 'MGM Music Hall at Fenway: ink', 'Legend Valley: ink', 'Roadrunner: outline'])
+    assert.match(text(), /Roadrunner, Boston, not yet/)
     await click('After a first show at Roadrunner')
+    assert.equal(stamps()[3], 'Roadrunner: ink')
     assert.match(text(), /Inked: a new venue/)
+    await act(async () => [...dialog().querySelectorAll('input[type="radio"]')].find((input) => input.parentElement.textContent === 'Badges').click())
+    assert.deepEqual([...dialog().querySelectorAll('.achievement-medal-art')].map((image) => image.getAttribute('src').split('/').pop()), ['first_show-earned.webp', 'festival_debut-earned.webp'])
+    assert.equal(dialog().querySelectorAll('.cab-well[data-empty] .cab-mark').length, 2)
+    assert.equal(dialog().querySelectorAll('.cab-ring').length, 1)
+    await click('Debut')
+    assert.match(dialog().querySelector('.sample-engraving').textContent, /Big Night Live/)
+    await click('Debut')
+    assert.equal(dialog().querySelector('.sample-engraving'), null, 'and back to the front')
     for (const tab of ['Badges', 'Goals', 'Recap']) {
       await act(async () => [...dialog().querySelectorAll('input[type="radio"]')].find((input) => input.parentElement.textContent === tab).click())
     }

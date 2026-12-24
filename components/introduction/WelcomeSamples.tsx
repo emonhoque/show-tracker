@@ -1,16 +1,23 @@
 'use client'
 
 import type { CSSProperties, ReactNode } from 'react'
+import dynamic from 'next/dynamic'
 import {
-  Bookmark, Check, CircleCheck, CircleDashed, CloudOff, Eye, EyeOff, Medal, QrCode, Shirt, Star, Tent, Ticket, TicketCheck,
+  Bookmark, Check, CircleCheck, CloudOff, Eye, EyeOff, QrCode, Shirt, Star, Tent, Ticket, TicketCheck,
 } from 'lucide-react'
+import { AchievementMedal } from '@/components/achievements/AchievementMedal'
+import { MedalPlace, ProgressRing } from '@/components/achievements/MedalPlace'
 import { GeneratedShowArt } from '@/components/artwork/GeneratedShowArt'
-import { Button } from '@/components/ui/button'
+import { ActionButton, Button } from '@/components/ui/button'
 import { SegmentedControl } from '@/components/ui/segmented-control'
+import { drawerTones } from '@/lib/achievements/cabinet'
+import { medalBack } from '@/lib/achievements/medal-svg'
 import { generatedShowArt } from '@/lib/artwork/generated-show-art'
+import { STAMP_INKS, stampSpec, type StampInk, type StampShape } from '@/lib/passport-stamps'
 import {
   countdownTo, NIGHT_TIMES, PAST, RELEASE, SAMPLE, stillAhead, TIMETABLE, UPCOMING, type WelcomeEvent,
 } from '@/lib/welcome/sample'
+import '@/components/achievements/cabinet.css'
 
 /*
  * Something to try in each step of the welcome (DEC-827, DEC-828). Drawings with sample data (lib/welcome/sample.ts): no
@@ -198,18 +205,25 @@ export function MusicSample({ tried, change }: SampleProps) {
   )
 }
 
+/** The drawing and its lettering load when the stamps are looked at. */
+const VenueStampArt = dynamic(() => import('@/components/passport/VenueStampArt').then((module) => module.VenueStampArt), { ssr: false })
+
+/** Drawn like the member's own (VenueStampArt); only the look is chosen here, so that the four differ. */
+const stampOf = (event: WelcomeEvent, code: string, shape: StampShape, ink: StampInk['id']) => ({
+  event, art: { key: `welcome:${event.venue}`, name: event.venue, code, day: event.first, spec: { ...stampSpec(event.venue), shape, ink: STAMP_INKS.find(({ id }) => id === ink)! } },
+})
 const STAMPS = [
-  { event: PAST.illeniumClub, shape: 'rect', color: '#d6336c', turn: -4 },
-  { event: PAST.illeniumHall, shape: 'oval', color: '#1c7ed6', turn: 3 },
-  { event: PAST.lostLands, shape: 'round', color: '#e0612c', turn: -2 },
-  { event: UPCOMING.roadrunner, shape: 'rect', color: '#2f8f8b', turn: 5, next: true },
-] as const
+  stampOf(PAST.illeniumClub, 'BOS', 'circle', 'red'),
+  stampOf(PAST.illeniumHall, 'BOS', 'rect', 'blue'),
+  stampOf(PAST.lostLands, 'THO', 'hexagon', 'green'),
+  stampOf(UPCOMING.roadrunner, 'BOS', 'pick', 'violet'),
+]
 
 const MEDALS = [
-  { id: 'debut', name: 'Debut', icon: Ticket, state: 'won', color: '#c98a00', engraved: 'Big Night Live, Mar 1, 2020', say: 'Your first show, engraved on the back.' },
-  { id: 'festival', name: 'Festival Debut', icon: Tent, state: 'won', color: '#d9561f', engraved: 'Lost Lands, Sep 2024', say: 'Your first festival: Lost Lands, at Legend Valley.' },
-  { id: 'ten', name: 'Double Digits', icon: Medal, state: 'near', color: '#77778a', engraved: '5 of 10 shows', say: 'Five of ten shows: the ring closes as you get nearer.' },
-  { id: 'next', name: 'Still to earn', icon: CircleDashed, state: 'empty', color: '#77778a', engraved: 'A place for every medal', say: 'Every medal has its place in the drawer before you earn it.' },
+  { id: 'debut', artKey: 'first_show', name: 'Debut', engraved: ['Big Night Live', 'Mar 1, 2020'], say: 'Your first show, engraved on the back.' },
+  { id: 'festival', artKey: 'festival_debut', name: 'Festival Debut', engraved: ['Lost Lands', 'Sep 20, 2024'], say: 'Your first festival: Lost Lands, at Legend Valley.' },
+  { id: 'ten', artKey: 'shows_10', name: 'Double Digits', progress: { current: 5, threshold: 10, text: '5 of 10 shows' }, say: 'Five of ten shows: the ring closes as you get nearer.' },
+  { id: 'next', artKey: 'shows_25', name: 'Veteran', say: 'Every medal has its place in the drawer before you earn it.' },
 ] as const
 
 const YEARS: readonly (readonly [string, readonly WelcomeEvent[]])[] = [
@@ -220,12 +234,12 @@ function Passport({ tried, change }: SampleProps) {
   return (
     <>
       <ul className="sample-stamps" aria-label="Venue stamps">
-        {STAMPS.map(({ event, shape, color, turn, ...rest }) => {
-          const waiting = 'next' in rest && !tried.inked
+        {STAMPS.map(({ event, art }) => {
+          const next = event === UPCOMING.roadrunner, planned = next && !tried.inked
           return (
-            <li key={event.venue} data-shape={shape} data-waiting={waiting ? '' : undefined} data-fresh={'next' in rest && tried.inked ? '' : undefined}
-              style={{ '--stamp': color, '--turn': `${turn}deg` } as CSSProperties}>
-              <b>{event.venue}</b><span>{event.city}</span><span>{waiting ? 'Not yet' : 'next' in rest ? 'First visit' : event.when}</span>
+            <li key={art.key} data-fresh={next && tried.inked ? '' : undefined}>
+              <span className="sr-only">{event.venue}, {event.city}, {planned ? 'not yet' : next ? 'first visit' : event.when}</span>
+              <VenueStampArt stamp={{ ...art, planned }} onFailed={() => {}} />
             </li>
           )
         })}
@@ -238,18 +252,30 @@ function Passport({ tried, change }: SampleProps) {
   )
 }
 
+/** The Badges page's own drawer: medals lie in it, and what is still to earn has its place. */
 function Badges({ tried, change }: SampleProps) {
   return (
     <>
-      <ul className="sample-drawer" aria-label="Badges">
-        {MEDALS.map(({ id, name, icon: Icon, state, color, engraved }) => {
+      <ul className="cab-drawer cab-felt sample-drawer" aria-label="Badges" style={drawerTones('milestones') as CSSProperties}>
+        {MEDALS.map((medal) => {
+          const { id, artKey, name } = medal
           const turned = tried.turned === id
+          const back = turned && 'engraved' in medal ? medalBack({ artKey, idPrefix: `welcome-${id}` }) : null
           return (
             <li key={id}>
-              <button type="button" aria-pressed={turned} aria-label={name} data-state={state} style={{ '--medal': color } as CSSProperties}
+              <button type="button" className="cab-well" aria-pressed={turned} aria-label={name} data-empty={'engraved' in medal ? undefined : ''}
                 onClick={() => change({ turned: turned ? null : id })}>
-                {turned ? <i key="back" className="sample-turns">{engraved}</i> : <><span className="sample-disc" aria-hidden="true"><Icon /></span>{name}</>}
+                {!('engraved' in medal) ? <><MedalPlace artKey={artKey} />{'progress' in medal && <ProgressRing progress={medal.progress} />}</>
+                  : back ? (
+                    <span key="back" className="sample-back sample-turns" style={{ color: back.ink }}>
+                      {/* The drawing comes from bundled constants (lib/achievements/medal-svg.ts). */}
+                      <span aria-hidden="true" dangerouslySetInnerHTML={{ __html: back.svg }} />
+                      <span className="sample-engraving"><b>{medal.engraved[0]}</b>{medal.engraved[1]}</span>
+                    </span>
+                  ) : <AchievementMedal artKey={artKey} size={96} loading="eager" className={turned ? undefined : 'sample-front'} />}
               </button>
+              <b>{name}</b>
+              <span className="cab-sub">{'engraved' in medal ? medal.engraved[1] : 'progress' in medal ? medal.progress.text : 'Not earned yet'}</span>
             </li>
           )
         })}
@@ -320,21 +346,23 @@ export function HistorySample(props: SampleProps) {
 }
 
 export function YoursSample({ tried, change }: SampleProps) {
+  const Icon = tried.revealed ? EyeOff : Eye
   return (
     <Sample>
+      {/* As beside every total in the application (PrivacyToggle): the control has a place of its own and the amounts line up. */}
+      <div className="sample-head">
+        <p className="sample-label">Spending</p>
+        <ActionButton type="button" aria-label={`${tried.revealed ? 'Hide' : 'Reveal'} amounts`} onClick={() => change({ revealed: !tried.revealed })}>
+          <Icon aria-hidden="true" />{tried.revealed ? 'Hide' : 'Reveal'}
+        </ActionButton>
+      </div>
       <ul className="sample-spending" aria-label="Spending">
-        {SAMPLE.spending.map(({ id, title, note, amount }, index) => (
+        {SAMPLE.spending.map(({ id, title, note, amount }) => (
           <li key={id} className="sample-row">
             {id === 'ticket' ? <Art title={UPCOMING.roadrunner.title} className="sample-cover" /> : <span className="sample-cover sample-merch" aria-hidden="true"><Shirt /></span>}
             <span className="sample-text"><b>{title}</b><span>{id === 'ticket' && <TicketCheck aria-hidden="true" />}{note}</span></span>
             <span className="sample-amount">
               {tried.revealed ? amount : <><span aria-hidden="true">$••</span><span className="sr-only">Amount hidden</span></>}
-              {index === 0 && (
-                <Button type="button" variant="ghost" size="icon" className="size-11" aria-pressed={tried.revealed}
-                  aria-label={tried.revealed ? 'Hide amounts' : 'Reveal amounts'} onClick={() => change({ revealed: !tried.revealed })}>
-                  {tried.revealed ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
-                </Button>
-              )}
             </span>
           </li>
         ))}

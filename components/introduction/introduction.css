@@ -180,7 +180,7 @@
 .sample-kind svg { width: 15px; height: 15px; }
 
 /* 2. The night: the ticket, the times and what to pack; or one stage of a festival. */
-.sample-pass { display: grid; grid-template-columns: 52px minmax(0, 1fr); align-items: center; gap: 10px; padding: 10px; border-radius: 12px; background: var(--primary-fill, var(--primary)); color: var(--primary-foreground); }
+.sample-pass { display: grid; grid-template-columns: 52px minmax(0, 1fr); align-items: center; gap: 10px; padding: 10px; border-radius: 12px; background: var(--primary-fill); color: var(--primary-foreground); }
 .sample-pass b { display: block; font-size: 1rem; }
 .sample-code { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 8px; background: #fff; color: #000; }
 .sample-code svg { width: 36px; height: 36px; }
@@ -190,7 +190,7 @@
 .sample .sample-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .sample-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding-inline: 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--sample-surface); color: var(--foreground); font-size: 0.875rem; font-weight: 650; }
 .sample-chip svg { width: 15px; height: 15px; }
-.sample-chip[aria-pressed='true']:not([data-tick]) { border-color: transparent; background: var(--primary-fill, var(--primary)); color: var(--primary-foreground); }
+.sample-chip[aria-pressed='true']:not([data-tick]) { border-color: transparent; background: var(--primary-fill); color: var(--primary-foreground); }
 .sample-chip[data-tick] > span { display: grid; place-items: center; width: 18px; height: 18px; border: 1.5px solid var(--muted-foreground); border-radius: 50%; }
 .sample-chip[data-tick] svg { width: 12px; height: 12px; stroke-width: 3; }
 .sample-chip[data-tick][aria-pressed='true'] > span { border-color: var(--color-success); background: var(--color-success); color: var(--background); }
@@ -207,28 +207,31 @@
 .sample-bucket > svg { width: 20px; height: 20px; }
 .sample-bucket[data-done] > svg { color: var(--color-success); }
 
-/* 4. History. Stamps carry an ink of their own, mixed toward the text colour so it reads on light and dark. */
-.sample .sample-stamps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 12px; padding: 6px; }
-.sample-stamps li {
-  --ink: color-mix(in oklab, var(--stamp) 68%, var(--foreground));
-  display: grid; place-content: center; gap: 1px; aspect-ratio: 4 / 3; padding: 8px; border: 2.5px solid var(--ink);
-  background: color-mix(in oklab, var(--stamp) 10%, transparent); color: var(--ink); font-size: 0.6875rem; font-weight: 700; letter-spacing: 0.03em; line-height: 1.2; text-align: center;
-  text-transform: uppercase; rotate: var(--turn);
+/* 4. History. The stamps are the Passport's own drawing on a page of its paper, which has these colours in every theme
+   (entity-page.css); the badges lie in the Badges page's own drawer (cabinet.css). */
+.sample .sample-stamps {
+  --stamp-paper: #f2eddf;
+  --stamp-edge: #d5ccb6;
+  --stamp-soft: #5a5140;
+  display: grid; grid-template-columns: repeat(2, minmax(0, 9.5rem)); justify-content: space-evenly; gap: 2px; padding: 8px 6px; border-radius: 10px;
+  background: repeating-radial-gradient(circle at 12% 116%, transparent 0 7px, color-mix(in srgb, var(--stamp-edge) 45%, transparent) 7px 8px), var(--stamp-paper);
+  box-shadow: inset 0 0 0 1px var(--stamp-edge);
 }
-.sample-stamps b { font-size: 0.75rem; font-weight: 900; line-height: 1.05; overflow-wrap: anywhere; }
-.sample-stamps li[data-shape='rect'] { border-radius: 6px; outline: 1.5px solid var(--ink); outline-offset: -6px; }
-.sample-stamps li[data-shape='oval'] { border-radius: 40% / 50%; }
-.sample-stamps li[data-shape='round'] { border-radius: 50%; }
-.sample-stamps li[data-waiting] { --ink: var(--muted-foreground); border-style: dashed; outline-style: dashed; background: none; }
-.sample .sample-drawer { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; padding: 10px; border-radius: 12px; background: color-mix(in oklab, #1c7ed6 14%, transparent); box-shadow: inset 0 2px 8px rgb(0 0 0 / 0.2); }
-.sample-drawer button { display: grid; align-content: center; justify-items: center; gap: 6px; width: 100%; aspect-ratio: 3 / 4; padding: 6px 4px; border-radius: 10px; background: var(--card); color: var(--foreground); font-size: 0.6875rem; font-weight: 700; line-height: 1.15; text-align: center; overflow-wrap: anywhere; }
-.sample-drawer button[aria-pressed='true'] { background: var(--primary-fill, var(--primary)); color: var(--primary-foreground); }
-.sample-drawer i { font-weight: 600; }
-.sample-disc { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, color-mix(in oklab, var(--medal) 60%, #fff), var(--medal)); color: #fff; }
-.sample-disc svg { width: 20px; height: 20px; }
-[data-state='near'] > .sample-disc { padding: 4px; background: conic-gradient(var(--foreground) 50%, var(--border) 0); }
-[data-state='near'] > .sample-disc svg { width: 34px; height: 34px; padding: 7px; border-radius: 50%; background: var(--card); color: var(--muted-foreground); }
-[data-state='empty'] > .sample-disc { border: 2px dashed var(--sample-line); background: none; color: var(--muted-foreground); }
+html[data-appearance='dark'] .sample .sample-stamps { --stamp-paper: #cfc5b0; --stamp-edge: #a0967f; --stamp-soft: #40382a; }
+@media (prefers-color-scheme: dark) { html[data-appearance='system'] .sample .sample-stamps { --stamp-paper: #cfc5b0; --stamp-edge: #a0967f; --stamp-soft: #40382a; } }
+.sample-stamps li { min-width: 0; }
+.sample-stamps .venue-stamp-art { display: block; width: 100%; aspect-ratio: 1; }
+.sample-stamps .venue-stamp-art > :is(img, svg) { display: block; width: 100%; height: 100%; }
+.sample-stamps .venue-stamp-art path { fill: none; stroke: var(--stamp-soft); stroke-width: 2.6; stroke-dasharray: 0.1 5.4; stroke-linecap: round; }
+.sample-stamps .venue-stamp-art text { fill: var(--stamp-soft); }
+.sample .sample-drawer { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 10px; padding: 16px 12px; border-radius: 10px; }
+.sample-drawer li { display: grid; align-content: start; justify-items: center; gap: 2px; min-width: 0; text-align: center; }
+.sample-drawer .cab-well { width: min(112px, 100%); }
+.sample-drawer li > b { margin-top: 6px; font-size: 0.875rem; line-height: 1.2; }
+.sample-back { position: absolute; inset: 0; filter: drop-shadow(0 3px 3px #0007); }
+.sample-back svg { display: block; width: 100%; height: 100%; }
+.sample-engraving { position: absolute; inset: 18%; display: grid; place-content: center; font-size: 0.6875rem; font-weight: 700; line-height: 1.15; text-shadow: 0 1px 0 #ffffff80; }
+.sample-engraving b { font-size: 0.75rem; font-weight: 850; }
 .sample .sample-goal { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
 .sample-goal li { aspect-ratio: 3 / 4; border: 1px dashed var(--sample-line); border-radius: 5px; }
 .sample-goal li[data-state='done'] { border: 0; }
@@ -247,16 +250,17 @@
 .sample-noposter b { color: var(--foreground); }
 
 /* 5. Yours. */
+.sample-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .sample .sample-spending { display: grid; gap: 10px; }
 .sample-spending .sample-row { min-height: 44px; }
 .sample-merch { background: linear-gradient(160deg, #7a1f1a, #e0612c); color: #fff; }
 .sample-merch svg { width: 20px; height: 20px; }
-.sample-amount { display: inline-flex; align-items: center; justify-content: end; gap: 2px; font-size: 0.9375rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.sample-amount { text-align: end; font-size: 0.9375rem; font-weight: 800; font-variant-numeric: tabular-nums; }
 
 /* A touch answers with one short movement, never a loop; Reduce Motion leaves it out. */
 @media (prefers-reduced-motion: no-preference) {
   .sample-arrives { animation: sample-arrives 0.4s cubic-bezier(0.2, 0.8, 0.2, 1); }
-  .sample-stamps li[data-fresh] { animation: sample-inks 0.4s cubic-bezier(0.2, 0.8, 0.2, 1); }
+  .sample-stamps li[data-fresh] img { animation: sample-inks 0.4s cubic-bezier(0.2, 0.8, 0.2, 1); }
   .sample-turns { animation: sample-turns 0.35s ease; }
 }
 @keyframes sample-arrives { from { opacity: 0; transform: translateY(12px) scale(0.98); } }

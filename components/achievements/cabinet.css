@@ -4,7 +4,8 @@
 
 .cab,
 .cab-detail,
-.cab-reveal {
+.cab-reveal,
+.sample-drawer { /* the welcome's sample drawer (WelcomeSamples.tsx) */
   --cab-ink: #fbf7ec;
   --cab-quiet: #fbf7ecd9;
   --cab-grain: url('/achievements/felt.png');
