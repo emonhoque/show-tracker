@@ -3,11 +3,11 @@
 import { memo, useState, useId } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
-import { formatInTimeZone } from 'date-fns-tz'
+
 import { Badge, badgeVariants } from '@/components/ui/badge'
 import { ChevronDown, Music, DollarSign, Users } from 'lucide-react'
 import { ImageModal } from '@/components/ImageModal'
-import { GeneratedShowArt } from '@/components/artwork/GeneratedShowArt'
+import { SmallShowArt } from '@/components/artwork/GeneratedShowArt'
 import { ExpenseList } from '@/components/ExpenseEditor'
 import { WholeFestivalExpenses } from '@/components/FestivalExpenses'
 import { formatMinorUnits, type FestivalWithCosts, type MyShowStatus, type ShowCardArtist, type ShowCost, type ShowMemberRef } from '@/lib/costs'
@@ -15,7 +15,9 @@ import { PrivateValue } from '@/components/FinancialPrivacy'
 import { showPath } from '@/lib/show-share'
 import { formatDaysUntilShow, formatShowClock } from '@/lib/time'
 import { artistPath, memberPath } from '@/lib/entities'
+import { useOnceOpen } from '@/lib/hooks/use-once-open'
 import { useRemembered } from '@/lib/page-memory'
+import { SHOW_TIME_ZONE } from '@/lib/show-calendar'
 import { showPlace, type VenuePlace } from '@/lib/place-label'
 import { cn } from '@/lib/utils'
 
@@ -57,6 +59,9 @@ export function showStatusLabel(isPast: boolean, status: MyShowStatus): string |
   if (status === 'not_going') return 'Not going'
   return 'No RSVP'
 }
+
+/** "Fri, Jul 10, 2026". Made once: a formatter costs far more than the date it writes. */
+const ROW_DATE = new Intl.DateTimeFormat('en-US', { timeZone: SHOW_TIME_ZONE, weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -106,6 +111,7 @@ export const ShowCostsCard = memo(function ShowCostsCard({ show, festival, isPas
   const [expanded, setExpanded] = useRemembered(`costs:${show.id}`, false)
   const [costs, setCosts] = useState<ShowCost[]>(show.costs)
   const [posterOpen, setPosterOpen] = useState(false)
+  const posterMounted = useOnceOpen(posterOpen)
   const panelId = useId()
 
   // Resync local costs when the parent passes a new list (adjusted during render)
@@ -116,7 +122,7 @@ export const ShowCostsCard = memo(function ShowCostsCard({ show, festival, isPas
   }
 
   // The venue's date and the time as entered, as on the show cards: never the viewer's time zone.
-  const dateStr = formatInTimeZone(show.date_time, 'America/New_York', 'EEE, MMM d, yyyy')
+  const dateStr = ROW_DATE.format(new Date(show.date_time))
   const timeStr = formatShowClock(show.date_time, show.time_local)
 
   const totalCents = costs.reduce((acc, cost) => acc + cost.amount_minor, 0)
@@ -157,7 +163,7 @@ export const ShowCostsCard = memo(function ShowCostsCard({ show, festival, isPas
           <div className="flex-1 min-w-0 flex items-center gap-3 max-[360px]:gap-2 py-2.5 px-3 max-[360px]:px-2">
             {!show.poster_url && (
               <div className="w-14 h-14 max-[360px]:w-11 max-[360px]:h-11 rounded-control overflow-hidden shrink-0" aria-hidden="true">
-                <GeneratedShowArt decorative id={show.id} title={show.title} venue={show.venue} city={showPlace(show)} />
+                <SmallShowArt id={show.id} title={show.title} />
               </div>
             )}
 
@@ -251,7 +257,7 @@ export const ShowCostsCard = memo(function ShowCostsCard({ show, festival, isPas
         )}
       </div>
 
-      {show.poster_url && (
+      {show.poster_url && posterMounted && (
         <ImageModal
           open={posterOpen}
           onOpenChange={setPosterOpen}

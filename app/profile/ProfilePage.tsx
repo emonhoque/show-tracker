@@ -38,6 +38,7 @@ import { CostCategoryIcon } from '@/components/CategoryIcon'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
 import { useIsClient, useMediaQuery } from '@/lib/hooks/browser-state'
 import { useGradualCount } from '@/lib/hooks/use-progressive-reveal'
+import { remembered } from '@/lib/remembered'
 import { restoreScroll, useReturnMemory } from '@/lib/navigation-history'
 import { answerKeeper, keptAnswer, useFirstAnswer, useOpensDrawn } from '@/lib/page-answers'
 import { PageMemoryContext, useRememberedIn } from '@/lib/page-memory'
@@ -59,11 +60,14 @@ const fmtUSD = (value: number) =>
 const MONTH = new Intl.DateTimeFormat('en-US', { month: 'long', timeZone: 'America/New_York' })
 const MONTH_AND_YEAR = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric', timeZone: 'America/New_York' })
 
+const monthOf = remembered((iso) => MONTH.format(new Date(iso)))
+const monthAndYearOf = remembered((iso) => MONTH_AND_YEAR.format(new Date(iso)))
+
 /** Past shows under their months, in the order they come: the month's name within one year, name and year across All time (so March 2025 and March 2026 stay apart). */
 function byMonth(shows: readonly ShowWithCosts[], withYear: boolean): Array<[string, ShowWithCosts[]]> {
   const months = new Map<string, ShowWithCosts[]>()
   for (const show of shows) {
-    const label = (withYear ? MONTH_AND_YEAR : MONTH).format(new Date(show.date_time))
+    const label = (withYear ? monthAndYearOf : monthOf)(show.date_time)
     const month = months.get(label)
     if (month) month.push(show)
     else months.set(label, [show])
@@ -113,6 +117,7 @@ function MyShowsContent() {
   const restoreScrollY = useRef(returnTo ?? null)
   // The latest year opens first; All time is one chip away (the same lists and summary, every show recorded).
   const [selectedYear, setSelectedYear] = useRememberedIn<number | 'all'>(memory, 'year', () => showYear(new Date()))
+  const [openedYear] = useState(selectedYear)
   const first = useFirstAnswer<YearAnswer>(yearHistoryUrl(selectedYear))
   const [history, setHistory] = useState<YearHistory | null>(() => first && historyOf(selectedYear, first.data))
   // The first paint already shows the loading state: starting from false drew an empty page and then the skeleton (a layout shift).
@@ -243,13 +248,6 @@ function MyShowsContent() {
   const firstYear = figures ? figures.since ?? thisYear : figuresLoading ? thisYear : thisYear - 3
   const earliest = Math.min(firstYear, allTime ? thisYear : selectedYear)
   const years = Array.from({ length: Math.max(1, thisYear - earliest + 1) }, (_, i) => thisYear - i)
-  // The first rows are drawn at once and the others right after them, so a long year does not hold back the page. A page returned to is
-  // whole at once, so the saved position exists.
-  const { count: rows } = useGradualCount(upcoming.length + past.length, {
-    list: String(selectedYear), first: FIRST_ROWS, step: MORE_ROWS, restored: returnTo === undefined ? null : Number.POSITIVE_INFINITY,
-  })
-  const pastRows = Math.max(0, rows - upcoming.length)
-  const months = useMemo(() => byMonth(past.slice(0, pastRows), allTime), [past, pastRows, allTime])
 
   const hasPanel = summary !== null && (summary.total_attended_shows > 0 || summary.total_spend > 0)
   // The way to show the amounts is in the spending panel (FC-048); a year without the panel offers it on the first list that has amounts.
@@ -469,6 +467,7 @@ function MyShowsContent() {
             />
           ) : (
             <PageMemoryContext value={memory}>
+              <GradualRows total={upcoming.length + past.length} list={String(selectedYear)} whole={returnTo !== undefined && selectedYear === openedYear}>{(rows) => (<>
               {/* Every upcoming show, whatever year is chosen */}
               {upcoming.length > 0 && (
                 <section className="detail-section" aria-labelledby="my-shows-upcoming">
@@ -501,7 +500,7 @@ function MyShowsContent() {
                     {countAnd('past', past.length)}
                   </div>
                   <div className="detail-ledger">
-                    {months.map(([label, shows]) => (
+                    {byMonth(past.slice(0, Math.max(0, rows - upcoming.length)), allTime).map(([label, shows]) => (
                       <Fragment key={label}>
                         <h3 className="detail-ledger-month">{label}</h3>
                         {shows.map(show => (
@@ -512,12 +511,22 @@ function MyShowsContent() {
                   </div>
                 </section>
               )}
+              </>)}</GradualRows>
             </PageMemoryContext>
           )}
         </div>
       </div>
     </ProfileShell>
   )
+}
+
+/**
+ * The first rows are drawn at once and the others right after them, so a long year does not hold back the page. A page returned to is
+ * whole at once, so the saved position exists. The count lives here: each step draws the lists again, not the page around them.
+ */
+function GradualRows({ total, list, whole, children }: { total: number; list: string; whole: boolean; children: (rows: number) => ReactNode }) {
+  const { count } = useGradualCount(total, { list, first: FIRST_ROWS, step: MORE_ROWS, restored: whole ? Number.POSITIVE_INFINITY : null })
+  return children(count)
 }
 
 /** A year without recorded expenses has nothing to conceal: its zero figures show and no Reveal / Hide is offered. */
