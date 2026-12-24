@@ -148,6 +148,7 @@ export function RecapStoryPlayer({ recap, onClose, initialSlideIndex = 0 }: Reca
             target.focus()
           }}
         >
+          <span className="status-bar-edge" aria-hidden="true" />
           <DialogPrimitive.Title className="sr-only">
             {recap.year === 'all' ? 'Your all-time recap story' : `Your ${recap.year} recap story`}
           </DialogPrimitive.Title>

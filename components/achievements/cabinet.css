@@ -290,7 +290,9 @@ button.cab-coin { cursor: pointer; }
   border-radius: 0;
   color: var(--cab-ink);
   text-align: center;
-  background: var(--cab-grain), radial-gradient(60% 45% at 50% 36%, color-mix(in srgb, var(--rim) 80%, transparent), transparent), color-mix(in srgb, var(--deep) 80%, var(--rim));
+  background: var(--cab-grain), radial-gradient(60% 45% at 50% 36%, color-mix(in srgb, var(--rim) 80%, transparent), transparent), var(--status-bar-edge);
+  --status-bar-edge: color-mix(in srgb, var(--deep) 80%, var(--rim));
+  --status-bar-fade: 40px;
   --tw-enter-scale: 1;
   --tw-exit-scale: 1;
 }

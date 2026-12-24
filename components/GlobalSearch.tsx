@@ -245,7 +245,7 @@ export function GlobalSearchProvider({ children, load }: { children: React.React
           onEscapeKeyDown={(event) => {
             if ((event.target as HTMLInputElement | null)?.value) event.preventDefault()
           }}
-          className="top-0 left-0 flex h-[100dvh] max-w-none translate-x-0 translate-y-0 flex-col gap-2 rounded-none border-0 p-4 pt-[calc(0.75rem+env(safe-area-inset-top,0px))] pb-[env(safe-area-inset-bottom,0px)] sm:top-[10dvh] sm:left-[50%] sm:h-[min(36rem,80dvh)] sm:max-w-xl sm:translate-x-[-50%] sm:rounded-card sm:border sm:p-4"
+          className="global-search-dialog top-0 left-0 flex h-[100dvh] max-w-none translate-x-0 translate-y-0 flex-col gap-2 rounded-none border-0 p-4 pt-[calc(0.75rem+env(safe-area-inset-top,0px))] pb-[env(safe-area-inset-bottom,0px)] sm:top-[10dvh] sm:left-[50%] sm:h-[min(36rem,80dvh)] sm:max-w-xl sm:translate-x-[-50%] sm:rounded-card sm:border sm:p-4"
         >
           <div className="flex items-center justify-between gap-2">
             <DialogTitle>Search</DialogTitle>

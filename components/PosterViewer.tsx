@@ -34,6 +34,7 @@ export function PosterViewer({ open, onOpenChange, src, title }: { open: boolean
         </DialogDescription>
         {/* Mounted only while open, so every opening starts fitted with nothing carried over. */}
         <Stage src={src} title={title} onClose={() => onOpenChange(false)} />
+        <span className="status-bar-edge" aria-hidden="true" />
       </DialogContent>
     </Dialog>
   )

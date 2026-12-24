@@ -18,6 +18,8 @@
   --story-faint: rgb(255 255 255 / 0.16);
   --story-glow: var(--story-light);
   --story-glow-soft: color-mix(in oklab, var(--story-light) 49%, transparent);
+  --status-bar-edge: var(--story-ink);
+  --status-bar-fade: 72px;
 
   position: fixed;
   inset: 0;
@@ -54,6 +56,9 @@
     border-radius: 22px;
     padding: 0;
   }
+
+  /* A card in the middle of the screen does not reach the status bar. */
+  .story-frame > .status-bar-edge { display: none; }
 }
 
 /* ---- Top: progress and toolbar ---- */
@@ -63,6 +68,13 @@
   flex-direction: column;
   gap: 6px;
   padding: 12px 12px 0;
+}
+
+/* Over the status bar's strip, which fades behind it, but not over its first pixels: there iOS reads the strip's colour (globals.css). */
+@supports (-webkit-touch-callout: none) {
+  @media (display-mode: standalone) {
+    .story-top { position: relative; margin-top: 12px; padding-top: 0; }
+  }
 }
 
 .story-progress {

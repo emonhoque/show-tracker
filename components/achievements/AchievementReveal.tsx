@@ -53,6 +53,7 @@ export function AchievementReveal({ award, open, remaining, still, onSeen, onKee
             event.preventDefault();
             (event.currentTarget as HTMLElement).querySelector<HTMLElement>('[data-first]')?.focus({ preventScroll: true })
           }}>
+          <span className="status-bar-edge" aria-hidden="true" />
           <div className="cab-reveal-medal"><AwardMedal award={award} size={160} loading="eager" /></div>
           <div className="cab-reveal-text">
             <p>New medal</p>

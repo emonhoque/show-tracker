@@ -445,3 +445,23 @@ html { -webkit-tap-highlight-color: transparent; }
 #device-choices[data-cards] ~ * [data-undecided='cards'],
 #device-choices[data-merch] ~ * [data-undecided='merch'] { visibility: hidden; }
 #device-choices[data-swipe-hint] ~ * [data-undecided='tip'] { display: none; }
+
+/* The installed app on an iPhone or iPad (DEC-846). iOS colours its status bar from the colour of a pinned layer at the top of the page, and
+   a layer over the whole screen keeps the colour that was there before it. So a full-screen surface with a colour of its own carries this
+   strip along its top edge: iOS reads its colour, and to the eye it only fades into the surface under it. Gone with the surface, and
+   then the app's own bar counts again. An element, because iOS does not count a ::before. More than 10px high, or it does not count. */
+.status-bar-edge { display: none; }
+@supports (-webkit-touch-callout: none) {
+  @media (display-mode: standalone) {
+    .status-bar-edge {
+      display: block;
+      position: fixed;
+      inset: 0 0 auto;
+      height: calc(var(--status-bar-fade, 12px) + env(safe-area-inset-top, 0px));
+      pointer-events: none;
+      background-color: var(--status-bar-edge);
+      -webkit-mask-image: linear-gradient(#000 env(safe-area-inset-top, 0px), transparent);
+      mask-image: linear-gradient(#000 env(safe-area-inset-top, 0px), transparent);
+    }
+  }
+}

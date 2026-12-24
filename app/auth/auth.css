@@ -155,6 +155,11 @@
     .auth-welcome-narrow[data-browser] {
       display: none;
     }
+
+    /* Stays where it is, having no offset; iOS colours its status bar only from a sticky or fixed layer (DEC-846). */
+    .auth-welcome {
+      position: sticky;
+    }
   }
 }
 
