@@ -34,14 +34,15 @@ export const GET = memberGet(async ({ supabase, user }, request: NextRequest) =>
     }
     const { statusByShow } = data
     const costs = [...data.costs, ...data.beyond.costs]
-    // The member's festival-wide expenses (FT-0097), one entry per festival whose first day is in the period. They are listed
-    // beside the shows, never inside a day, and a festival never adds a show to the list.
+    // The member's festival-wide expenses (FT-0097), one entry per festival whose first day is in the period. They are kept
+    // beside the shows, never in a day's own expenses or total, and a festival never adds a show to the list.
     const festivals: FestivalWithCosts[] = data.festivals.map((festival) => ({
       series_id: festival.series.id,
       slug: festival.series.slug,
       name: festival.series.name,
       first_day: festival.days.length ? festival.days.reduce((first, day) => (Date.parse(day.date_time) < Date.parse(first) ? day.date_time : first), festival.days[0].date_time) : null,
       day_count: festival.days.length,
+      show_ids: festival.days.map((day) => day.id),
       costs: festival.costs,
       total_cents: festival.costs.reduce((sum, cost) => sum + cost.amount_minor, 0),
     }))

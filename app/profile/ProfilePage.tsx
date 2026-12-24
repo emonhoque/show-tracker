@@ -17,7 +17,6 @@ import {
   yearHistoryUrl,
 } from '@/lib/costs'
 import { ShowCostsCard } from '@/components/CostsComponents'
-import { FestivalCostsCard } from '@/components/FestivalExpenses'
 import { memberPath } from '@/lib/entities'
 import { profileOverviewUrl, type ProfileOverview } from '@/lib/profile-overview'
 import { settingsPath } from '@/lib/settings-sections'
@@ -194,6 +193,8 @@ function MyShowsContent() {
 
   const current = history?.year === selectedYear ? history : null
   const { upcoming, past, festivals } = current ?? { upcoming: NONE, past: NONE, festivals: NONE }
+  // Whole-festival expenses (FT-0097) stand inside the opened row of each of the festival's days, never as entries of their own.
+  const festivalOf = useMemo(() => new Map(festivals.flatMap((festival) => festival.show_ids.map((day) => [day, festival] as const))), [festivals])
   // While another year loads, the panel keeps its size with its figures covered; after a failure there is no panel.
   const summary = (current ?? (loading ? history : null))?.summary ?? null
   const listReady = mounted && Boolean(profile) && Boolean(current) && !loading
@@ -254,8 +255,8 @@ function MyShowsContent() {
   const hasPanel = summary !== null && (summary.total_attended_shows > 0 || summary.total_spend > 0)
   // The way to show the amounts is in the spending panel (FC-048); a year without the panel offers it on the first list that has amounts.
   const hasAmounts = (list: ReadonlyArray<{ total_cents: number }>) => list.some((entry) => entry.total_cents > 0)
-  const revealOn = hasPanel ? null : hasAmounts(festivals) ? 'festivals' : hasAmounts(upcoming) ? 'upcoming' : hasAmounts(past) ? 'past' : null
-  const countAnd = (list: 'festivals' | 'upcoming' | 'past', count: number) => (revealOn === list
+  const revealOn = hasPanel ? null : hasAmounts(upcoming) ? 'upcoming' : hasAmounts(past) ? 'past' : null
+  const countAnd = (list: 'upcoming' | 'past', count: number) => (revealOn === list
     ? <div className="my-shows-reveal"><PrivacyToggle subject="spending amounts" /><span className="detail-count">{count}</span></div>
     : <span className="detail-count">{count}</span>)
 
@@ -459,7 +460,7 @@ function MyShowsContent() {
             </div>
           ) : loadError ? (
             <ErrorState title="Your shows could not be loaded" description="Check your connection and try again." onRetry={() => void fetchData()} />
-          ) : upcoming.length === 0 && past.length === 0 && festivals.length === 0 ? (
+          ) : upcoming.length === 0 && past.length === 0 ? (
             !allTime && (selectedYear !== thisYear || (figures?.shows ?? 0) > 0) ? <p className="my-shows-none">No shows in {selectedYear}.</p> : <EmptyState
               icon={CalendarDays}
               title="No shows yet"
@@ -469,21 +470,6 @@ function MyShowsContent() {
             />
           ) : (
             <PageMemoryContext value={memory}>
-              {/* Whole-festival expenses (FT-0097): by festival, apart from the days' own expenses and counted once. */}
-              {festivals.length > 0 && (
-                <section className="detail-section" aria-labelledby="my-shows-festivals">
-                  <div className="detail-section-head">
-                    <h2 id="my-shows-festivals">Festival-wide expenses</h2>
-                    {countAnd('festivals', festivals.length)}
-                  </div>
-                  <div className="grid gap-3">
-                    {festivals.map(festival => (
-                      <FestivalCostsCard key={festival.series_id} festival={festival} onCostsChanged={reloadQuietly} />
-                    ))}
-                  </div>
-                </section>
-              )}
-
               {/* Every upcoming show, whatever year is chosen */}
               {upcoming.length > 0 && (
                 <section className="detail-section" aria-labelledby="my-shows-upcoming">
@@ -496,6 +482,7 @@ function MyShowsContent() {
                       <ShowCostsCard
                         key={show.id}
                         show={show}
+                        festival={festivalOf.get(show.id)}
                         isPast={false}
                         onCostsChanged={reloadQuietly}
                       />
@@ -519,7 +506,7 @@ function MyShowsContent() {
                       <Fragment key={label}>
                         <h3 className="detail-ledger-month">{label}</h3>
                         {shows.map(show => (
-                          <ShowCostsCard key={show.id} show={show} isPast={true} onCostsChanged={reloadQuietly} />
+                          <ShowCostsCard key={show.id} show={show} festival={festivalOf.get(show.id)} isPast={true} onCostsChanged={reloadQuietly} />
                         ))}
                       </Fragment>
                     ))}

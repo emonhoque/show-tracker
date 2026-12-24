@@ -79,6 +79,23 @@ test('My Shows: the years go back to the first show, and hidden amounts without 
   })
 })
 
+test('My Shows: whole-festival expenses are inside the opened row of a festival day, never an entry of their own', async (t) => {
+  const festival = { series_id: id(900), slug: 'fixture-fest', name: 'Fixture Fest', first_day: `${thisYear}-01-02T01:00:00Z`, day_count: 1, show_ids: [id(1)], total_cents: 40000,
+    costs: [{ id: id(901), series_id: id(900), category: 'travel', amount_minor: 40000, currency: 'USD', note: 'Train' }] }
+  await mount(t, page('app/profile/ProfilePage.tsx'), {
+    '/api/profile/overview': overview(),
+    '/api/costs/shows': json({ upcoming: [], past: [costShow(1, 'Fest day', `${thisYear}-01-02T01:00:00Z`), costShow(2, 'Club night', `${thisYear}-01-01T01:00:00Z`)], festivals: [festival], summary: summary({ total_attended_shows: 2, total_spend: 400, festival_spend: 400 }) }),
+  }, async (view) => {
+    assert.doesNotMatch(view.text(), /Festival-wide expenses|Whole festival|Train/)
+    await view.click('Details and expenses for Club night')
+    assert.doesNotMatch(view.text(), /Whole festival/, 'a show outside the festival says nothing')
+    await view.click('Details and expenses for Fest day')
+    assert.match(view.text(), /Whole festival[\s\S]*Fixture Fest[\s\S]*Train/)
+    assert.doesNotMatch(view.text(), /\$400/, 'amounts stay hidden until revealed')
+    assert.ok(view.container.querySelector('a[href="/series/fixture-fest/festival"], a[href="/series/fixture-fest"]'), 'the way to edit them is the festival page')
+  })
+})
+
 test('My Shows: reading again after a save keeps the list and the opened row', async (t) => {
   let asked = 0
   let open

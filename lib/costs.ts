@@ -251,6 +251,8 @@ export interface FestivalWithCosts {
   first_day: string | null
   /** How many live days the festival has. */
   day_count: number
+  /** Its live days, so My Shows can show the festival's expenses inside the row of a day that is listed. */
+  show_ids: string[]
   costs: FestivalCost[]
   total_cents: number
 }

@@ -9,7 +9,8 @@ import { ChevronDown, Music, DollarSign, Users } from 'lucide-react'
 import { ImageModal } from '@/components/ImageModal'
 import { GeneratedShowArt } from '@/components/artwork/GeneratedShowArt'
 import { ExpenseList } from '@/components/ExpenseEditor'
-import { formatMinorUnits, type MyShowStatus, type ShowCardArtist, type ShowCost, type ShowMemberRef } from '@/lib/costs'
+import { WholeFestivalExpenses } from '@/components/FestivalExpenses'
+import { formatMinorUnits, type FestivalWithCosts, type MyShowStatus, type ShowCardArtist, type ShowCost, type ShowMemberRef } from '@/lib/costs'
 import { PrivateValue } from '@/components/FinancialPrivacy'
 import { showPath } from '@/lib/show-share'
 import { formatDaysUntilShow, formatShowClock } from '@/lib/time'
@@ -38,6 +39,8 @@ interface ShowCostsCardProps {
       not_going: ShowMemberRef[]
     }
   }
+  /** The festival this show is a day of, when the member recorded expenses for the whole festival. */
+  festival?: FestivalWithCosts
   isPast: boolean
   onCostsChanged: () => void
 }
@@ -99,7 +102,7 @@ function AttendeeChip({ member }: { member: ShowMemberRef }) {
 }
 
 /** A row draws again only when its own show changed: a long year adds its rows a few at a time. */
-export const ShowCostsCard = memo(function ShowCostsCard({ show, isPast, onCostsChanged }: ShowCostsCardProps) {
+export const ShowCostsCard = memo(function ShowCostsCard({ show, festival, isPast, onCostsChanged }: ShowCostsCardProps) {
   const [expanded, setExpanded] = useRemembered(`costs:${show.id}`, false)
   const [costs, setCosts] = useState<ShowCost[]>(show.costs)
   const [posterOpen, setPosterOpen] = useState(false)
@@ -238,6 +241,12 @@ export const ShowCostsCard = memo(function ShowCostsCard({ show, isPast, onCosts
 
               <ExpenseList showId={show.id} costs={costs} onChange={handleCostsSaved} />
             </div>
+
+            {festival && festival.costs.length > 0 && (
+              <div className="px-4 py-3 border-t border-border">
+                <WholeFestivalExpenses series={{ id: festival.series_id, slug: festival.slug, name: festival.name }} costs={festival.costs} />
+              </div>
+            )}
           </div>
         )}
       </div>
