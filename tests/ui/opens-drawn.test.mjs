@@ -13,8 +13,11 @@ const root = new URL('../../', import.meta.url)
 registerHooks({
   resolve(specifier, context, next) {
     if (specifier === 'next/navigation') return next('next/navigation.js', context)
-    if (specifier.startsWith('@/')) for (const end of ['.tsx', '.ts']) {
-      const url = new URL(specifier.slice(2) + end, root)
+    const from = context.parentURL ?? ''
+    const own = specifier.startsWith('@/') ? new URL(specifier.slice(2), root)
+      : specifier.startsWith('.') && from.startsWith(root.href) && !from.includes('/node_modules/') ? new URL(specifier, from) : null
+    if (own) for (const end of ['.tsx', '.ts']) {
+      const url = new URL(own.href + end)
       if (existsSync(url)) return { shortCircuit: true, url: url.href }
     }
     return next(specifier, context)
