@@ -7,7 +7,7 @@ export const COUNTRIES: ReadonlyArray<{ code: string; name: string }> = [
   ['NL', 'Netherlands'], ['BE', 'Belgium'], ['ES', 'Spain'], ['PT', 'Portugal'], ['IT', 'Italy'], ['CH', 'Switzerland'], ['AT', 'Austria'],
   ['DK', 'Denmark'], ['NO', 'Norway'], ['SE', 'Sweden'], ['FI', 'Finland'], ['IS', 'Iceland'], ['PL', 'Poland'], ['CZ', 'Czechia'],
   ['HU', 'Hungary'], ['GR', 'Greece'], ['TR', 'Turkey'], ['JP', 'Japan'], ['KR', 'South Korea'], ['CN', 'China'], ['HK', 'Hong Kong'],
-  ['TW', 'Taiwan'], ['SG', 'Singapore'], ['TH', 'Thailand'], ['IN', 'India'], ['AE', 'United Arab Emirates'], ['IL', 'Israel'],
+  ['TW', 'Taiwan'], ['SG', 'Singapore'], ['MY', 'Malaysia'], ['TH', 'Thailand'], ['IN', 'India'], ['AE', 'United Arab Emirates'], ['IL', 'Israel'],
   ['AU', 'Australia'], ['NZ', 'New Zealand'], ['BR', 'Brazil'], ['AR', 'Argentina'], ['CL', 'Chile'], ['CO', 'Colombia'], ['ZA', 'South Africa'],
   ['PR', 'Puerto Rico'],
 ].map(([code, name]) => ({ code, name }))

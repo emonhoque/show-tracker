@@ -9,6 +9,7 @@ test('country input: empty clears, names and codes resolve, unknown is rejected'
   assert.equal(normalizeCountryInput('  '), null)
   assert.equal(normalizeCountryInput('us'), 'US')
   assert.equal(normalizeCountryInput('United States'), 'US')
+  assert.equal(normalizeCountryInput('Malaysia'), 'MY')
   assert.equal(normalizeCountryInput('Atlantis'), undefined)
 })
 
