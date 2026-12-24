@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { isNewMember } from '@/lib/introduction'
 
 /**
  * The optional account checklist on Home (FT-0018). A short, calm list of genuinely unfinished optional profile items for
@@ -26,18 +27,41 @@ export function checklistItems(profile: { avatar_url?: string | null; bio?: stri
 }
 
 /**
- * What Home shows: the unfinished items, or none when the member closed the checklist or has nothing left. Throws on a read
- * failure so the caller can treat it as "show nothing" (a checklist is never worth an error panel).
+ * Getting started (FT-0380): a new member's list at the top of Home, in place of the line at its foot and closed by the same choice. A
+ * finished item stays, ticked, until all of them are. `Turn on notifications` is added by the browser, which alone knows the device.
  */
-export async function readAccountChecklist(supabase: SupabaseClient, userId: string): Promise<ChecklistItem[]> {
+export interface StartItem { id: 'going' | 'history' | 'photo'; label: string; href: string; done: boolean }
+
+/** Null: Home could not read it, so its item is left out rather than shown as unfinished. */
+export interface StartFacts { going: boolean | null; history: boolean | null }
+
+export function startItems(profile: { avatar_url?: string | null } | null, facts: StartFacts): StartItem[] {
+  return [
+    ...(facts.going === null ? [] : [{ id: 'going' as const, label: 'Say Going to a show', href: '/shows', done: facts.going }]),
+    ...(facts.history === null ? [] : [{ id: 'history' as const, label: 'Add the shows you’ve already been to', href: HISTORY_PAGE, done: facts.history }]),
+    ...(profile ? [{ id: 'photo' as const, label: 'Add a photo', href: ACCOUNT_SETTINGS, done: Boolean(profile.avatar_url) }] : []),
+  ]
+}
+
+/** `start` is null for a member who finished onboarding before Getting started existed; a new member who closed it has an empty one. */
+export interface HomeChecklist { items: ChecklistItem[]; start: StartItem[] | null }
+
+/**
+ * What Home shows: the unfinished items, or none when the member closed the checklist or has nothing left. Throws on a read
+ * failure so the caller can treat it as "show nothing" (a checklist is never worth an error panel). `facts` is what Home reads
+ * anyway, awaited for a new member only, so Getting started costs no request of its own.
+ */
+export async function readAccountChecklist(supabase: SupabaseClient, userId: string, facts?: Promise<StartFacts>): Promise<HomeChecklist> {
   const [profile, preferences, history] = await Promise.all([
     supabase.from('profiles').select('avatar_url, bio').eq('id', userId).maybeSingle(),
-    supabase.from('member_preferences').select('account_checklist_dismissed_at').eq('user_id', userId).maybeSingle(),
+    supabase.from('member_preferences').select('account_checklist_dismissed_at, introduction_claimed_at').eq('user_id', userId).maybeSingle(),
     supabase.from('rsvps').select('show_id').eq('user_id', userId).eq('status', 'going').limit(1),
   ])
   if (profile.error) throw new Error(profile.error.message)
   if (preferences.error) throw new Error(preferences.error.message)
-  if (preferences.data?.account_checklist_dismissed_at) return []
+  const isNew = facts !== undefined && isNewMember(preferences.data?.introduction_claimed_at)
+  if (preferences.data?.account_checklist_dismissed_at) return { items: [], start: isNew ? [] : null }
+  if (isNew) return { items: [], start: startItems(profile.data, await facts) }
   // A failed history read is treated as "has some": the offer is optional and never worth an error.
-  return checklistItems(profile.data, history.error ? true : (history.data?.length ?? 0) > 0)
+  return { items: checklistItems(profile.data, history.error ? true : (history.data?.length ?? 0) > 0), start: null }
 }

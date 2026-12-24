@@ -9,6 +9,7 @@ import {
   fetchPlans, fetchProfile, fetchSecretBadgeRows, peopleShows, recentBadgesFrom, settle,
 } from '@/lib/dashboard/queries'
 import { readAccountChecklist } from '@/lib/account-checklist'
+import { DEMO_UI } from '@/lib/demo/presentation'
 import { readHomeGoals } from '@/lib/goals.server'
 import { readHomeExplore } from '@/lib/explore/read.server'
 import { HomeAchievementCheck } from '@/components/achievements/HomeAchievementCheck'
@@ -41,7 +42,12 @@ export default async function HomePage() {
       return { counts: countBadges(awards, now), recent: recentBadgesFrom(awards, watermark) }
     }))
   const releases = settle('releases', fetchHomeReleases(supabase, now, plans.then((read) => (read.ok ? read.value.artists : []))))
-  const checklist = settle('checklist', readAccountChecklist(supabase, user.id))
+  // Getting started reads what the page already has. Never in Demo Mode, whose accounts are not new members.
+  const startFacts = DEMO_UI ? undefined : Promise.all([plans, attendance]).then(([mine, history]) => ({
+    going: mine.ok ? mine.value.plans.some((plan) => plan.days.some((day) => day.status === 'going')) : null,
+    history: history.ok ? history.value.allTime.pastShows > 0 : null,
+  }))
+  const checklist = settle('checklist', readAccountChecklist(supabase, user.id, startFacts))
   const reviews = settle('reviews', fetchReviewPrompts(supabase, user.id, now))
   const goals = settle('goals', readHomeGoals(supabase, user.id, now))
   const explore = settle('explore', readHomeExplore(supabase, user.id))

@@ -1,0 +1,23 @@
+/* A new member's start on Home (FT-0380): Getting started, and the installed app's one offer of notifications. Theme roles only. */
+
+.home-start, .home-offer { display: grid; gap: 10px; min-width: 0; padding: 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--card); }
+.home-start-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.home-start h2 { font-size: 1rem; font-weight: 700; line-height: 1.3; }
+.home-start ul { display: grid; gap: 2px; }
+.home-start-item { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 44px; padding: 4px; border-radius: 8px; font-size: 0.9375rem; font-weight: 600; line-height: 1.35; }
+.home-start-item > svg { width: 1rem; height: 1rem; color: var(--muted-foreground); }
+.home-start-item.is-done { color: var(--muted-foreground); text-decoration: line-through; }
+.home-start-mark { display: grid; place-items: center; width: 22px; height: 22px; border: 2px solid var(--border); border-radius: 50%; }
+.is-done .home-start-mark { border-color: var(--color-success); background: var(--color-success); color: var(--background); }
+.home-start-mark svg { width: 14px; height: 14px; stroke-width: 3; }
+.home-start-error { color: var(--destructive); font-size: 0.875rem; }
+@media (hover: hover) { a.home-start-item:hover { background: var(--accent); } }
+
+.home-offer { padding: 16px; }
+.home-offer-head { display: flex; align-items: flex-start; gap: 14px; }
+.home-offer-head img { flex: none; width: 48px; height: 48px; }
+.home-offer-head > div { display: grid; gap: 4px; min-width: 0; }
+.home-offer h2 { font-size: 1.0625rem; font-weight: 750; line-height: 1.3; }
+.home-offer p { color: var(--muted-foreground); font-size: 0.875rem; line-height: 1.45; }
+.home-offer-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+@media (max-width: 479px) { .home-offer-actions > * { flex: 1 1 auto; } }

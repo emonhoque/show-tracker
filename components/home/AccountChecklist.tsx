@@ -1,10 +1,10 @@
 'use client'
 
-import { useState } from 'react'
 import Link from 'next/link'
 import { UserRound } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import type { ChecklistItem } from '@/lib/account-checklist'
+import { useCloseChecklist } from './use-close-checklist'
 import './account-checklist.css'
 
 /**
@@ -13,27 +13,8 @@ import './account-checklist.css'
  * progress is shown, and nothing else on the page depends on it. Absent when nothing is left or it was closed.
  */
 export function AccountChecklist({ items }: { items: ChecklistItem[] }) {
-  const [closed, setClosed] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const { closed, busy, error, close } = useCloseChecklist()
   if (closed || items.length === 0) return null
-
-  const dismiss = async () => {
-    setBusy(true)
-    setError('')
-    try {
-      const response = await fetch('/api/profile/account-checklist', { method: 'POST' })
-      if (!response.ok) throw new Error()
-      // The card disappears under the pointer or focus: hand focus back to the page, not the document body.
-      const main = document.getElementById('main-content')
-      setClosed(true)
-      main?.focus({ preventScroll: true })
-    } catch {
-      setError('This could not be closed. Try again.')
-    } finally {
-      setBusy(false)
-    }
-  }
 
   return (
     <div className="account-checklist" role="region" aria-labelledby="account-checklist-title">
@@ -44,7 +25,7 @@ export function AccountChecklist({ items }: { items: ChecklistItem[] }) {
           <li key={item.id}><Link href={item.href} className="account-checklist-link">{item.label}</Link></li>
         ))}
       </ul>
-      <Button type="button" variant="ghost" size="sm" className="account-checklist-hide" disabled={busy} onClick={() => void dismiss()}>
+      <Button type="button" variant="ghost" size="sm" className="account-checklist-hide" disabled={busy} onClick={() => void close()}>
         {busy ? 'Closing…' : 'Hide this'}
       </Button>
       {error && <p role="alert" className="account-checklist-error">{error}</p>}

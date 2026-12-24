@@ -72,7 +72,7 @@ export function HomeInstallInvitation() {
  * Calls `onSeen` once its content is actually on screen: at least half of it in the viewport while the tab is showing.
  * Without IntersectionObserver, a showing tab counts as seen.
  */
-function SeenOnScreen({ onSeen, children }: { onSeen: () => void; children: ReactNode }) {
+export function SeenOnScreen({ onSeen, children }: { onSeen: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null)
   const seen = useRef(onSeen)
   useEffect(() => { seen.current = onSeen })

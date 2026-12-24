@@ -5,6 +5,7 @@ import { Bell } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/form'
 import { NativeSelect } from '@/components/ui/select'
+import { recordAppOffer } from '@/lib/notifications/app-offer'
 import { deviceLabel, enablePush, readPushState } from '@/lib/notifications/push-client'
 import { PUSH_COPY, type PushState } from '@/lib/notifications/push-support'
 
@@ -96,7 +97,9 @@ export function NotificationsHere() {
       if (!response.ok) throw new Error()
       const data = await response.json() as PushInfo
       setInfo(data)
-      setState((await readPushState(data.configured)).state)
+      const next = (await readPushState(data.configured)).state
+      setState(next)
+      if (next === 'ready') recordAppOffer() // offered here in the installed app, so Home does not offer it again
     } catch {
       setState('unavailable')
     }

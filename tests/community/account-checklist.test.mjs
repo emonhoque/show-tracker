@@ -55,7 +55,7 @@ test('the items are the unfinished optional profile items only: a photo and a bi
 })
 
 /** A client double for the two reads, recording what was asked. */
-function reads({ profile = { avatar_url: null, bio: null }, dismissed = null, profileError = null, preferencesError = null, going = [{ show_id: 's1' }] } = {}) {
+function reads({ profile = { avatar_url: null, bio: null }, dismissed = null, welcomed = null, profileError = null, preferencesError = null, going = [{ show_id: 's1' }] } = {}) {
   const asked = []
   return {
     asked,
@@ -66,7 +66,7 @@ function reads({ profile = { avatar_url: null, bio: null }, dismissed = null, pr
         limit: async () => ({ data: going, error: null }),
         maybeSingle: async () => table === 'profiles'
           ? { data: profileError ? null : profile, error: profileError }
-          : { data: preferencesError ? null : (dismissed ? { account_checklist_dismissed_at: dismissed } : null), error: preferencesError },
+          : { data: preferencesError ? null : (dismissed || welcomed ? { account_checklist_dismissed_at: dismissed, introduction_claimed_at: welcomed } : null), error: preferencesError },
       }
       return chain
     },
@@ -75,14 +75,14 @@ function reads({ profile = { avatar_url: null, bio: null }, dismissed = null, pr
 
 test('the read: the member\'s own rows only; a closed checklist offers nothing; a failed read throws so Home shows nothing', async () => {
   const open = reads()
-  assert.deepEqual((await readAccountChecklist(open, USER)).map((i) => i.id), ['photo', 'bio'])
+  assert.deepEqual((await readAccountChecklist(open, USER)).items.map((i) => i.id), ['photo', 'bio'])
   assert.deepEqual(open.asked.filter((a) => a.includes('=')), [`id = ${USER}`, `user_id = ${USER}`, `user_id = ${USER}`, 'status = going'])
   // V2.2 (DEC-733): a member with no Going answer yet is offered the optional history page; a member who has some is not.
-  const fresh = await readAccountChecklist(reads({ going: [] }), USER)
+  const { items: fresh } = await readAccountChecklist(reads({ going: [] }), USER)
   assert.deepEqual(fresh.map((i) => [i.id, i.href]).at(-1), ['history', '/shows/history'])
   assert.equal(checklistItems({ avatar_url: 'x', bio: 'y' }).length, 0)
-  assert.deepEqual(await readAccountChecklist(reads({ dismissed: '2026-12-19T10:00:00Z', going: [] }), USER), [], 'closing the checklist closes this item too')
-  assert.deepEqual(await readAccountChecklist(reads({ dismissed: '2026-12-19T10:00:00Z' }), USER), [], 'closed for good')
+  assert.deepEqual(await readAccountChecklist(reads({ dismissed: '2026-12-19T10:00:00Z', going: [] }), USER), { items: [], start: null }, 'closing the checklist closes this item too')
+  assert.deepEqual(await readAccountChecklist(reads({ dismissed: '2026-12-19T10:00:00Z' }), USER), { items: [], start: null }, 'closed for good')
   await assert.rejects(readAccountChecklist(reads({ profileError: { message: 'boom' } }), USER), /boom/)
   await assert.rejects(readAccountChecklist(reads({ preferencesError: { message: 'denied' } }), USER), /denied/)
 })
@@ -168,10 +168,10 @@ test('the card: plain links and one way to close it; no count, percentage or pro
 })
 
 test('the dismissal is stored on the account, never in the browser, and Home never fails because of the checklist', () => {
-  for (const path of ['components/home/AccountChecklist.tsx', 'lib/account-checklist.ts', 'app/api/profile/account-checklist/route.ts']) {
+  for (const path of ['components/home/AccountChecklist.tsx', 'components/home/use-close-checklist.ts', 'lib/account-checklist.ts', 'app/api/profile/account-checklist/route.ts']) {
     assert.doesNotMatch(source(path), /localStorage|sessionStorage|document\.cookie|cookies\(\)/, path)
   }
   const home = source('components/home/HomeDashboard.tsx')
-  assert.match(home, /if \(items\.ok && items\.value\.length > 0\) return <AccountChecklist items=\{items\.value\} \/>/, 'a failed read renders nothing, not an error panel')
-  assert.match(source('app/page.tsx'), /settle\('checklist', readAccountChecklist\(supabase, user\.id\)\)/)
+  assert.match(home, /if \(list\.ok && list\.value\.items\.length > 0\) return <AccountChecklist items=\{list\.value\.items\} \/>/, 'a failed read renders nothing, not an error panel')
+  assert.match(source('app/page.tsx'), /settle\('checklist', readAccountChecklist\(supabase, user\.id, startFacts\)\)/)
 })

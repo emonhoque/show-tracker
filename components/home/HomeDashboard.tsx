@@ -3,7 +3,7 @@ import Link from 'next/link'
 import { ArrowRight } from 'lucide-react'
 import { HomeInstallInvitation } from '@/components/install/HomeInstallInvitation'
 import { ReturnScroll } from '@/components/ReturnScroll'
-import type { ChecklistItem } from '@/lib/account-checklist'
+import type { HomeChecklist } from '@/lib/account-checklist'
 import type { ReviewPrompt } from '@/lib/attendance-review/trigger'
 import { firstName } from '@/lib/dashboard/format'
 import type { AttendanceStats, BadgeCounts, DashboardBadge, DashboardPlans, GoingByShow, HomeRelease, Loaded, Plan } from '@/lib/dashboard/types'
@@ -15,6 +15,7 @@ import { HomeExplore } from './HomeExplore'
 import { HomePlans } from './HomePlans'
 import { CommunitySkeleton, PlansSkeleton, ReleasesSkeleton, YearSkeleton } from './HomeSkeletons'
 import { HomeYear } from './HomeYear'
+import { NewMemberStart } from './NewMemberStart'
 import { NewMusic } from './NewMusic'
 import { ReviewCard } from './ReviewCard'
 import { SectionError } from './SectionError'
@@ -37,8 +38,8 @@ export interface HomeDashboardProps {
   /** The running goals closest to done, only for a member who has goals. A failed read shows nothing. */
   goals: Promise<Loaded<GoalView[]>>
   releases: Promise<Loaded<HomeRelease[]>>
-  /** FT-0018: the optional account checklist. A failed read shows nothing. */
-  checklist: Promise<Loaded<ChecklistItem[]>>
+  /** FT-0018: the optional account checklist, or a new member's Getting started (FT-0380). A failed read shows nothing. */
+  checklist: Promise<Loaded<HomeChecklist>>
   /** V2.1 Task 6: shows the member could review now (optional post-show review). A failed read shows nothing. */
   reviews: Promise<Loaded<ReviewPrompt[]>>
   /** V2.2 WS-K: Explore Show Tracker; nothing unless a guide is published and not closed. A failed read shows nothing. */
@@ -54,8 +55,12 @@ export function HomeDashboard(props: HomeDashboardProps) {
     <main id="main-content" tabIndex={-1} className="home-page">
       <ReturnScroll pageKey="home" />
       <h1 className="sr-only">Home</h1>
-      {/* Together, so the review card never pushes a next show that is already on screen; it does not wait long for the card. */}
-      <Suspense fallback={<PlansSkeleton />}><Review reviews={props.reviews} plans={props.plans} /><Plans {...props} /></Suspense>
+      {/* Together, so neither card above the next show ever pushes it once it is on screen; it does not wait long for them. */}
+      <Suspense fallback={<PlansSkeleton />}>
+        <Start checklist={props.checklist} plans={props.plans} />
+        <Review reviews={props.reviews} plans={props.plans} />
+        <Plans {...props} />
+      </Suspense>
       <HomeInstallInvitation />
       <Suspense fallback={<YearSkeleton />}><Year {...props} /></Suspense>
       <section aria-labelledby="home-music-title" className="home-music">
@@ -67,12 +72,19 @@ export function HomeDashboard(props: HomeDashboardProps) {
   )
 }
 
-/** How long the next show waits for the review card once it is ready itself; a slower card is left for the next visit. */
-const REVIEW_PATIENCE_MS = 400
+/** How long the next show waits for a card above it once it is ready itself; a slower card is left for the next visit. */
+const CARD_PATIENCE_MS = 400
+
+const lateAfter = (plans: Promise<unknown>) => plans.then(() => new Promise<null>((resolve) => { setTimeout(resolve, CARD_PATIENCE_MS, null) }))
+
+/** For a new member only: Getting started, and the installed app's one offer of notifications. */
+async function Start({ checklist, plans }: Pick<HomeDashboardProps, 'checklist' | 'plans'>) {
+  const result = await Promise.race([checklist, lateAfter(plans)])
+  return result?.ok && result.value.start ? <NewMemberStart items={result.value.start} /> : null
+}
 
 async function Review({ reviews, plans }: Pick<HomeDashboardProps, 'reviews' | 'plans'>) {
-  const late = plans.then(() => new Promise<null>((resolve) => { setTimeout(resolve, REVIEW_PATIENCE_MS, null) }))
-  const result = await Promise.race([reviews, late])
+  const result = await Promise.race([reviews, lateAfter(plans)])
   return result?.ok && result.value.length > 0 ? <ReviewCard prompts={result.value} /> : null
 }
 
@@ -143,9 +155,9 @@ async function Music({ releases }: Pick<HomeDashboardProps, 'releases'>) {
   return <NewMusic releases={result.value} />
 }
 
-/** One quiet line at the foot, never two: finishing the profile first, then Explore. */
+/** One quiet line at the foot, never two: finishing the profile first, then Explore. A new member has Getting started instead of the first. */
 async function Foot({ checklist, explore }: Pick<HomeDashboardProps, 'checklist' | 'explore'>) {
-  const [items, guide] = await Promise.all([checklist, explore])
-  if (items.ok && items.value.length > 0) return <AccountChecklist items={items.value} />
+  const [list, guide] = await Promise.all([checklist, explore])
+  if (list.ok && list.value.items.length > 0) return <AccountChecklist items={list.value.items} />
   return guide.ok && guide.value ? <HomeExplore explore={guide.value} /> : null
 }
