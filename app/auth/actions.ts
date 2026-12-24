@@ -38,13 +38,14 @@ type ServerSupabase = Awaited<ReturnType<typeof createSupabaseServerClient>>
  * The username step (MAINT-01, DEC-139) for redirects issued by a server action. Such a redirect renders the next page
  * inside the same POST, which the page gate in the proxy (GET only) never sees, so it is applied here: a member without a
  * username goes to choose one first, keeping the destination. A failed read sends them on unchanged (the proxy asks on
- * the next page), as the proxy does. Onboarding pages are left alone (profile setup asks for the username itself).
+ * the next page), as the proxy does. Onboarding pages are left alone (profile setup asks for the username itself): nothing is read for them.
  */
-async function withUsernameStep(supabase: ServerSupabase, userId: string, destination: string): Promise<string> {
-  const pathname = new URL(destination, 'http://local').pathname
-  if (!isUsernameGatedRequest('GET', pathname)) return destination
-  const { data, error } = await supabase.from('profiles').select('username').eq('id', userId).maybeSingle()
-  if (error || !data) return destination
+const readUsername = async (supabase: ServerSupabase, userId: string, destination: string) =>
+  isUsernameGatedRequest('GET', new URL(destination, 'http://local').pathname) ? supabase.from('profiles').select('username').eq('id', userId).maybeSingle() : null
+
+async function withUsernameStep(read: Awaited<ReturnType<typeof readUsername>>, userId: string, destination: string): Promise<string> {
+  if (!read || read.error || !read.data) return destination
+  const { data } = read
   if (!data.username) return USERNAME_ONBOARDING_PATH + '?' + new URLSearchParams({ next: destination })
   const marker = usernameGateCookie(userId)
   ;(await cookies()).set(marker.name, marker.value, marker.options)
@@ -67,10 +68,16 @@ export async function login(_: AuthOutcome, form: FormData): Promise<AuthOutcome
 /** What follows every password sign-in: the member's own history and appearance, then the page they asked for or what setup still needs. */
 async function enter(supabase: ServerSupabase, user: User, next: string): Promise<never> {
   await forgetAddress()
-  await claimLegacyIdentities(supabase)
+  const destination = profileSetupDestination(user, next)
+  // The session is stored. These three do not depend on each other (claiming history writes nothing of the member's profile), so they run
+  // together; the next page is drawn after all of them, as before.
+  const [preferences, username] = await Promise.all([
+    fetchAppearancePreferences(supabase, user.id),
+    readUsername(supabase, user.id, destination),
+    claimLegacyIdentities(supabase),
+  ])
   // Apply this member's preferences before the next page renders, replacing any other member's (MAINT-02, SEC-022).
   const cookieStore = await cookies()
-  const preferences = await fetchAppearancePreferences(supabase, user.id)
   if (preferences) {
     const cookie = appearanceCookie(user.id, preferences)
     cookieStore.set(cookie.name, cookie.value, cookie.options)
@@ -78,7 +85,7 @@ async function enter(supabase: ServerSupabase, user: User, next: string): Promis
     cookieStore.delete(appearanceCookieName)
   }
   // Replace, so Back does not return a signed-in member to the sign-in form.
-  redirect(await withUsernameStep(supabase, user.id, profileSetupDestination(user, next)), 'replace')
+  redirect(await withUsernameStep(username, user.id, destination), 'replace')
 }
 
 export async function signOut() {
