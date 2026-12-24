@@ -30,9 +30,13 @@ only figures of the same session can be compared. `node scripts/perf/stack.mjs s
 | `opens.mjs [member] [filter] [compact]` | What does the server draw before any code runs, and does the browser agree with it (a phone in Tokyo set to French)? |
 | `actions.mjs <label> [member] [reps]` | What does an answer cost, and going back after it? Does the offline page open? |
 | `same.mjs <second build>` | Does the second build give the same answers as the first, address by address? |
+| `requests.mjs <from> [link selectors]` | Which requests are sent, and when, on opening a page and after each tap? |
+| `tables.mjs <load\|tap> <time\|cost> <title=file> ...` | The results of several states side by side, as tables for a report |
 | `chunks.mjs [paths]` | Which scripts does a page download, and what is in them? |
 | `cpu.mjs`, `trace.mjs`, `shift.mjs` `<from> '<link selector>' [member]` | Where does the time after one tap go, and what moves? |
 | `db-scale.mjs`, `demo-requests.mjs` | The earlier pass: the past search at size, and calls for each page in Demo Mode |
+
+`PERF_FRESH=1` empties the kept answers on the device before every tap, as on a new device; without it a tap finds what the member had before.
 
 `PERF_TOUCH_MS=80` lets a finger rest on a link before it lifts, as a real one does; a tap is always timed from the lift.
 
