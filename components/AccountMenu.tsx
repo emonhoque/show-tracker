@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, useState, useTransition } from 'react'
+import { useImperativeHandle, useState, useTransition, type Ref, type RefObject } from 'react'
 import Link from 'next/link'
 import { Bell, Compass, LogOut, Palette, Settings, User } from 'lucide-react'
 import { SignOutDialog } from '@/components/SignOutDialog'
@@ -15,20 +15,31 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { useTheme } from '@/components/ThemeProvider'
 import { defaultThemeId, themeRegistry } from '@/lib/theme-registry'
-import { useNotifications } from '@/components/notifications/NotificationsProvider'
 import { settingsHref } from '@/lib/settings-sections'
 import { requestUnsavedExitDecision } from '@/lib/confirm-unsaved-exit'
 import { signOutThisDevice } from '@/lib/sign-out-client'
-import { cn } from '@/lib/utils'
 
 const compactItemClass = 'min-h-11 px-3 py-1.5'
 
+/** Stands where Radix expects its own trigger, and hands it the button of the page's header, which is there long before this file is. */
+function HeaderButton({ button, ref }: { button: RefObject<HTMLButtonElement | null>; ref?: Ref<HTMLButtonElement> }) {
+  useImperativeHandle(ref, () => button.current!)
+  return null
+}
+
 /**
- * The shared account menu (MAINT-05, DEC-109). The avatar opens a menu with the member's name, My profile,
- * Settings, Appearance and Sign out. Used by the desktop navigation and the mobile Home header; the caller
- * passes the trigger's size and placement. Sign out asks first, then ends this device's session only (FT-0354).
+ * The shared account menu (MAINT-05, DEC-109): the member's name, My profile, Settings, Appearance and Sign out. Its button is in the
+ * page's header (AccountMenuButton.tsx), which loads this file once the page has loaded and says when the menu is open. Sign out asks
+ * first, then ends this device's session only (FT-0354).
  */
-export function AccountMenu({ displayName, avatarUrl, profileHref = null, username = null, showExplore = false, avatarSize, triggerClassName }: {
+export function AccountMenu({ id, labelledBy, open, onOpenChange: setOpen, trigger, unread, displayName, avatarUrl, profileHref = null, username = null, showExplore = false }: {
+  id: string
+  /** The button's id. */
+  labelledBy: string
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  trigger: RefObject<HTMLButtonElement | null>
+  unread: number
   displayName: string | null
   avatarUrl: string | null
   /** The member's community profile: the name at the top of the menu opens it. */
@@ -37,17 +48,12 @@ export function AccountMenu({ displayName, avatarUrl, profileHref = null, userna
   username?: string | null
   /** Explore Show Tracker has a published guide for this member (WS-K). */
   showExplore?: boolean
-  avatarSize: number
-  triggerClassName?: string
 }) {
-  const [open, setOpen] = useState(false)
-  const { unread } = useNotifications()
   const { preferences } = useTheme()
   const themeLabel = themeRegistry[preferences.theme_id ?? defaultThemeId].label
   const [confirming, setConfirming] = useState(false)
   const [signOutError, setSignOutError] = useState('')
   const [signingOut, startSignOut] = useTransition()
-  const trigger = useRef<HTMLButtonElement>(null)
   const performSignOut = () => {
     setSignOutError('')
     startSignOut(async () => { setSignOutError(await signOutThisDevice()) })
@@ -73,20 +79,8 @@ export function AccountMenu({ displayName, avatarUrl, profileHref = null, userna
         scrollbar and shifts the layout sideways while the menu is open (MAINT-05 acceptance finding). Escape,
         outside-click dismissal, keyboard navigation and focus return do not depend on the lock. */}
     <DropdownMenu modal={false} open={open} onOpenChange={setOpen}>
-      <DropdownMenuTrigger asChild>
-        <button
-          ref={trigger}
-          type="button"
-          aria-label={unread > 0 ? `Account menu, ${unread} unread notification${unread === 1 ? '' : 's'}` : 'Account menu'}
-          className={cn('relative rounded-full', triggerClassName)}
-        >
-          {known
-            ? <Avatar name={displayName ?? ''} url={avatarUrl} size={avatarSize} className="text-xs" />
-            : <span aria-hidden="true" style={{ width: avatarSize, height: avatarSize }} className="grid place-items-center rounded-full bg-primary-fill text-primary-foreground"><User className="size-4" /></span>}
-          {unread > 0 && <span aria-hidden="true" data-slot="unread-dot" className="absolute -right-0.5 -top-0.5 size-3 rounded-full border-2 border-background bg-primary-fill" />}
-        </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" sideOffset={8} collisionPadding={8} className="w-64 max-w-[calc(100vw-1rem)]">
+      <DropdownMenuTrigger asChild><HeaderButton button={trigger} /></DropdownMenuTrigger>
+      <DropdownMenuContent id={id} aria-labelledby={labelledBy} align="end" sideOffset={8} collisionPadding={8} className="w-64 max-w-[calc(100vw-1rem)]">
         {profileHref ? (
           // The name and photo open the member's community profile, the page other members see.
           <DropdownMenuItem asChild className="min-h-0 gap-3 px-3 py-2">

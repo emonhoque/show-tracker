@@ -11,7 +11,7 @@ import {
   Search,
   Trash2,
 } from 'lucide-react'
-import { AccountMenu } from '@/components/AccountMenu'
+import { AccountMenuButton } from '@/components/AccountMenuButton'
 import { AppearancePicker } from '@/components/AppearancePicker'
 import { BrandMark } from '@/components/BrandMark'
 import { EditProfileDialog } from '@/components/EditProfileDialog'
@@ -521,8 +521,8 @@ export function UiKit() {
           </DropdownMenu>
         </Specimen>
         <Specimen label="Account menu (32px avatar in a 44px target · no profile)" className="flex flex-wrap items-center gap-6">
-          <AccountMenu displayName="Sample Member" avatarUrl={null} avatarSize={32} triggerClassName="grid size-[var(--control-height)] place-items-center hover:bg-accent" />
-          <AccountMenu displayName={null} avatarUrl={null} avatarSize={32} triggerClassName="grid size-[var(--control-height)] place-items-center hover:bg-accent" />
+          <AccountMenuButton displayName="Sample Member" avatarUrl={null} avatarSize={32} triggerClassName="grid size-[var(--control-height)] place-items-center hover:bg-accent" />
+          <AccountMenuButton displayName={null} avatarUrl={null} avatarSize={32} triggerClassName="grid size-[var(--control-height)] place-items-center hover:bg-accent" />
           <p className="max-w-md text-sm text-muted-foreground">
             Links are live and Sign out calls the real action (it only redirects here, without a session).
           </p>

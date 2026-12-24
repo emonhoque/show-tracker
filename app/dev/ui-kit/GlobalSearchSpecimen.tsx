@@ -5,7 +5,7 @@
 import { useEffect } from 'react'
 import { RecentlyViewedProvider } from '@/components/search/RecentlyViewed'
 import { recentStorageKey, type RecentItem } from '@/lib/recent-search'
-import { GlobalSearchButton, GlobalSearchProvider, type SearchLoader } from '@/components/GlobalSearch'
+import { GlobalSearchButton, GlobalSearchProvider, type SearchLoader } from '@/components/search/SearchOpener'
 import type { SearchGroup } from '@/lib/global-search'
 
 const groups: SearchGroup[] = [

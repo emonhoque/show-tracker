@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import { House, MicVocal, Music, Tent, TicketCheck, User, type LucideIcon } from 'lucide-react'
-import { AccountMenu } from '@/components/AccountMenu'
+import { AccountMenuButton } from '@/components/AccountMenuButton'
 import { OpenCompanions } from '@/components/companion/AlsoOn'
 import { isCompanionPath, useCompanionNavState, type CompanionEntry } from '@/components/companion/useCompanionNav'
 import { LaunchLanding } from '@/components/companion/LaunchLanding'
@@ -12,7 +12,7 @@ import { BrandMark } from '@/components/BrandMark'
 import { LaunchSplashMeasure } from '@/components/launch-splash/LaunchSplashMeasure'
 import { usePageMotion } from '@/components/usePageMotion'
 import { keepTabsReady } from '@/lib/tabs-ahead'
-import { GlobalSearchButton, GlobalSearchProvider } from '@/components/GlobalSearch'
+import { GlobalSearchButton, GlobalSearchProvider } from '@/components/search/SearchOpener'
 import type { AccountIdentity } from '@/lib/auth/account'
 import type { CompanionNavEvent } from '@/lib/companion/navigation'
 import { isLegalPath, isUiKitPath } from '@/lib/supabase/public-paths'
@@ -23,7 +23,7 @@ import { useInstalledMode } from '@/lib/install/use-install'
 import { BackToTop } from '@/components/BackToTop'
 import { usePendingPathname } from '@/lib/navigation-history'
 import type { ActiveTab } from '@/lib/page-motion'
-import { RecentlyViewedProvider } from '@/components/search/RecentlyViewed'
+import { RecentlyViewedProvider } from '@/components/search/RecentAccount'
 
 type Destination = { href: string; label: string; icon: LucideIcon; companion?: boolean }
 
@@ -190,7 +190,7 @@ function GlobalHeader({ pathname, chosen = pathname, waiting = false, member, en
         </nav>
         <div className="flex shrink-0 items-center gap-1">
           <GlobalSearchButton responsiveLabel />
-          <AccountMenu
+          <AccountMenuButton
             displayName={member?.displayName ?? null}
             avatarUrl={member?.avatarUrl ?? null}
             profileHref={member?.profileHref ?? null}
