@@ -54,7 +54,7 @@ registerHooks({
 
 const route = await import('../../app/api/profile/introduction/route.ts')
 const { readIntroductionStatus } = await import('../../lib/introduction.ts')
-const { getAccountShell } = await import('../../lib/auth/account.ts')
+const { getAccountIdentity, getAccountShell } = await import('../../lib/auth/account.ts')
 const client = await import('../../lib/introduction-client.ts')
 const { isUsernameGatedRequest } = await import('../../lib/username-gate.ts')
 
@@ -195,6 +195,11 @@ test('the shell: one verified session; identity and status fail independently; n
   globalThis.introAdminClient = adminClient({ data: null, error: null })
   assert.deepEqual(await getShell(), { member, introduction: 'pending', companion: [], isAdmin: false, exploreEnabled: false })
   assert.deepEqual(asked, ['profiles'], 'one call answers both')
+  // The page for a missing address is part of every full load and names the member too: it asks the very same question, which one render answers once.
+  asked = []
+  assert.deepEqual(await getAccountIdentity(), member)
+  assert.deepEqual(asked, ['profiles'], 'the joined call, which the shell has already made')
+  assert.match(source('lib/auth/account.ts'), /getAccountIdentity[\s\S]{0,500}readIdentityAndIntroduction\(/)
   globalThis.introAdminClient = adminClient({ data: { user_id: USER }, error: null })
   assert.deepEqual(await getShell(), { member, introduction: 'pending', companion: [], isAdmin: true, exploreEnabled: false })
   // A failed check is not an answer: the page asks for itself.

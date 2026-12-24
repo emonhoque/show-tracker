@@ -100,7 +100,10 @@ async function readIdentityAndIntroduction(supabase: SupabaseClient, userId: str
 export async function getAccountIdentity(): Promise<AccountIdentity | null> {
   try {
     const session = await signedInMember()
-    return session ? await readAccountIdentity(session.supabase, session.userId) : null
+    if (!session) return null
+    // The page for a missing address is part of every full load, so this shares the shell's read (readOwnAccountOnce) instead of asking again.
+    const [member] = await readIdentityAndIntroduction(session.supabase, session.userId)
+    return member
   } catch {
     return null
   }
