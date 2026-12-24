@@ -22,7 +22,7 @@ const stubs = {
   'next/navigation': `
     import { useSyncExternalStore } from ${reactUrl}
     const follow = (path) => { if (window.location.pathname.startsWith('/profile/settings') && path.startsWith('/profile/settings')) window.history.pushState(null, '', path) };
-    const router = { push(path) { (globalThis.routeStatesPushed ??= []).push(path); follow(path) }, replace(path) { (globalThis.routeStatesReplaced ??= []).push(path); follow(path) }, refresh() {}, back() {}, prefetch() {} } // stable, like Next's: pages list it as an effect dependency
+    const router = { push(path) { (globalThis.routeStatesPushed ??= []).push(path); follow(path) }, replace(path) { (globalThis.routeStatesReplaced ??= []).push(path); follow(path) }, refresh() {}, back() {}, prefetch(path, options) { (globalThis.routeStatesPrefetched ??= []).push([path, options?.kind]) } } // stable, like Next's: pages list it as an effect dependency
     export const useRouter = () => router
     export const unstable_rethrow = (error) => { if (String(error?.digest).startsWith('NEXT_REDIRECT')) throw error }
     export const usePathname = () => useSyncExternalStore(subscribe, () => window.location.pathname, () => '/')

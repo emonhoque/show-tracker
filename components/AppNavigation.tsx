@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { usePathname } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
 import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import { House, MicVocal, Music, Tent, TicketCheck, User, type LucideIcon } from 'lucide-react'
 import { AccountMenu } from '@/components/AccountMenu'
@@ -237,6 +237,7 @@ function useCompanionTabMotion(entry: CompanionEntry | null) {
 }
 
 function MobileNavigation({ pathname, chosen = pathname, entry = null }: { pathname: string; chosen?: string; entry?: CompanionEntry | null }) {
+  const router = useRouter()
   const { shown, nav } = useCompanionTabMotion(entry)
   // The tabs render with the lingering entry; the indicator follows the real one and glides to its new place.
   const items = destinationsWith(shown)
@@ -273,6 +274,9 @@ function MobileNavigation({ pathname, chosen = pathname, entry = null }: { pathn
             key={destination.companion ? 'companion' : href}
             href={href}
             data-companion-tab={destination.companion ? '' : undefined}
+            // The whole page is asked for when the finger lands, not when it lifts. Not Home, whose answer is never kept: a touch
+            // that slides off would leave it a copy that is no longer fresh.
+            onTouchStart={href === '/' || onScreen.isCurrent ? undefined : () => router.prefetch(href, { kind: 'full' })}
             onClick={(event) => toTop(event, onScreen.isCurrent)}
             aria-current={onScreen.isCurrent ? 'page' : onScreen.isActive ? 'location' : undefined}
             className={cn(
