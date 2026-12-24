@@ -2,6 +2,7 @@
 
 import { useEffect } from 'react'
 import { COMPANION_REFRESH } from '@/lib/companion/navigation'
+import { dropKept } from '@/lib/kept/store'
 import { readOfflineCopy } from '@/lib/offline/store'
 import { OFFLINE_SHELL_ID, OFFLINE_STALE_EVENT, syncOfflineCopy } from '@/lib/offline/sync'
 
@@ -20,7 +21,8 @@ export function OfflineSync({ signedIn }: { signedIn: boolean }) {
   useEffect(() => {
     if (typeof window === 'undefined' || document.getElementById(OFFLINE_SHELL_ID)) return
     if (!signedIn) {
-      void readOfflineCopy().then((copy) => { if (copy.status === 'ok') void syncOfflineCopy({ force: true }) })
+      // The kept answers go with the copy when the server confirms it (clearOfflineCopy); without a copy, at once.
+      void readOfflineCopy().then((copy) => { void (copy.status === 'ok' ? syncOfflineCopy({ force: true }) : dropKept(null)) })
       return
     }
     let changeTimer: ReturnType<typeof setTimeout> | undefined

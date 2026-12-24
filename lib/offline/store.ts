@@ -1,5 +1,7 @@
 'use client'
 
+import { dropKept } from '@/lib/kept/store'
+import { deviceDatabase, request } from '@/lib/offline/database'
 import { offlineEnvironment } from '@/lib/offline/environment'
 import { isExpired, isOfflineSnapshot, type OfflineRecord } from '@/lib/offline/snapshot'
 
@@ -40,67 +42,9 @@ export type ReadResult =
   | { status: 'ok'; record: OfflineRecord }
   | { status: 'none' | 'unavailable' | 'expired' | 'damaged' }
 
-let opening: Promise<IDBDatabase | null> | null = null
-
-function request<T>(req: IDBRequest<T>): Promise<T> {
-  return new Promise((resolve, reject) => {
-    req.onsuccess = () => resolve(req.result)
-    req.onerror = () => reject(req.error)
-  })
-}
-
-function done(transaction: IDBTransaction): Promise<void> {
-  return new Promise((resolve, reject) => {
-    transaction.oncomplete = () => resolve()
-    transaction.onabort = () => reject(transaction.error ?? new DOMException('Aborted', 'AbortError'))
-    transaction.onerror = () => reject(transaction.error)
-  })
-}
-
-/** The database, or null where the browser offers none. One connection per page, reopened after the browser closes it. */
-function database(): Promise<IDBDatabase | null> {
-  if (typeof indexedDB === 'undefined') return Promise.resolve(null)
-  opening ??= new Promise<IDBDatabase | null>((resolve) => {
-    try {
-      const open = indexedDB.open(DATABASE, 1)
-      open.onupgradeneeded = () => {
-        if (!open.result.objectStoreNames.contains(STORE)) open.result.createObjectStore(STORE)
-      }
-      open.onsuccess = () => {
-        const db = open.result
-        // Another tab upgrading, or the browser dropping the connection (a known Safari fault): open again next time.
-        db.onversionchange = () => { db.close(); opening = null }
-        db.onclose = () => { opening = null }
-        resolve(db)
-      }
-      open.onerror = () => { opening = null; resolve(null) }
-      open.onblocked = () => { opening = null; resolve(null) }
-    } catch {
-      opening = null
-      resolve(null)
-    }
-  })
-  return opening
-}
-
-/** Runs one transaction; after a dropped connection it opens a new one and tries once more. */
-async function withStore<T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) => Promise<T>): Promise<T> {
-  for (let attempt = 0; ; attempt += 1) {
-    const db = await database()
-    if (!db) throw new DOMException('IndexedDB is not available', 'NotSupportedError')
-    try {
-      const transaction = db.transaction(STORE, mode)
-      const finished = done(transaction)
-      const result = await work(transaction.objectStore(STORE))
-      await finished
-      return result
-    } catch (error) {
-      const name = error instanceof DOMException ? error.name : ''
-      if (attempt === 0 && (name === 'InvalidStateError' || name === 'UnknownError')) { opening = null; continue }
-      throw error
-    }
-  }
-}
+const offlineDatabase = deviceDatabase(DATABASE, 1, [STORE])
+const withStore = <T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) => Promise<T>): Promise<T> =>
+  offlineDatabase.run([STORE], mode, (store) => work(store(STORE)))
 
 function announce(type: 'changed' | 'cleared') {
   try {
@@ -199,9 +143,11 @@ export async function updateOfflineCopy(userId: string, change: (record: Offline
 
 /**
  * Deletes the copy and the saved posters, and raises the clear counter so no refresh under way can restore them. Used at
- * sign-out, when another member signs in, when the server says the session is gone, and from Settings.
+ * sign-out, when another member signs in, when the server says the session is gone, and from Settings. The kept answers
+ * (lib/kept/store.ts) go with it: there is one way to clear this device, and no caller can forget half of it.
  */
 export async function clearOfflineCopy(): Promise<void> {
+  const answers = dropKept(null)
   try {
     await withStore('readwrite', async (store) => {
       const current = await request(store.get('epoch'))
@@ -217,6 +163,7 @@ export async function clearOfflineCopy(): Promise<void> {
   } catch {
     // As above.
   }
+  await answers
   announce('cleared')
 }
 
