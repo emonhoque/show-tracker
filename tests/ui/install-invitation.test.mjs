@@ -642,7 +642,8 @@ test('the gate offers the install step only where an automatic invitation is all
   }
 
   introductionClient.resetIntroductionClientForTests()
-  await withDom({ userAgent: UA.safariIphone, touch: 5, prompt: false }, async (ctx) => {
+  await withDom({ userAgent: UA.chromeAndroid, touch: 5 }, async (ctx) => {
+    firePrompt(ctx.window)
     await ctx.render(createElement(IntroductionGate))
     assert.equal(ctx.stored(), null, 'nothing recorded before the step is reached')
     assert.equal(await lastTitle(ctx), 'Install Show Tracker')
@@ -652,13 +653,15 @@ test('the gate offers the install step only where an automatic invitation is all
   })
 
   introductionClient.resetIntroductionClientForTests()
-  await withDom({ userAgent: UA.safariIphone, touch: 5, prompt: false }, async (ctx) => {
+  await withDom({ userAgent: UA.chromeAndroid, touch: 5 }, async (ctx) => {
+    firePrompt(ctx.window)
     ctx.window.localStorage.setItem(prefs.INSTALL_PREFERENCE_KEY, JSON.stringify({ version: 1, status: 'never', since: 1 }))
     await ctx.render(createElement(IntroductionGate))
     assert.notEqual(await lastTitle(ctx), 'Install Show Tracker', 'Don\'t ask again: no install block')
   })
 
-  for (const options of [{ userAgent: UA.firefoxWindows, prompt: false }, { userAgent: UA.chromeWindows, display: 'standalone' }, { userAgent: UA.chromeWindows }]) {
+  // An iPhone was offered it before the welcome, as the last part of setting up (setup-screen.test.mjs).
+  for (const options of [{ userAgent: UA.safariIphone, touch: 5, prompt: false }, { userAgent: UA.firefoxWindows, prompt: false }, { userAgent: UA.chromeWindows, display: 'standalone' }, { userAgent: UA.chromeWindows }]) {
     introductionClient.resetIntroductionClientForTests()
     await withDom(options, async (ctx) => {
       await ctx.render(createElement(IntroductionGate))

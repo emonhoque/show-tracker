@@ -9,7 +9,10 @@ import { Field } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { PronounsField } from '@/components/PronounsField'
 import { UsernameField } from '@/components/UsernameField'
+import { DEMO_UI } from '@/lib/demo/presentation'
 import { useConnectedSubmit } from '@/lib/hooks/use-connected-submit'
+import { automaticInvitationAllowed } from '@/lib/install/client'
+import { useInstallEnvironment } from '@/lib/install/use-install'
 import { pronounsProblem } from '@/lib/member-profile'
 import { suggestUsername } from '@/lib/username'
 import { saveProfile } from './actions'
@@ -38,12 +41,14 @@ export function ProfileForm({ displayName, avatarUrl, username: currentUsername,
   const [usernameStatus, setUsernameStatus] = useState<string | null>(null)
   const [pronouns, setPronouns] = useState('')
   const [pronounsOpen, setPronounsOpen] = useState(false)
+  const offersHomeScreen = useInstallEnvironment()?.platform === 'ios' && automaticInvitationAllowed({ demo: DEMO_UI })
   const needsUsername = !currentUsername
   const usernameBlocked = needsUsername && (!username.trim() || ['taken', 'reserved', 'invalid', 'checking'].includes(usernameStatus ?? ''))
 
   return (
     <form action={submit} className="auth-profile" onSubmit={(event) => { if (avatarPending) event.preventDefault(); else onSubmit(event) }}>
       <input type="hidden" name="next" value={next} />
+      {offersHomeScreen && <input type="hidden" name="home_screen" value="yes" />}
       {keepGoogleAvatar && <input type="hidden" name="keep_google_avatar" value="yes" />}
       <div className="auth-identity">
         <ProfileAvatar compact name={name} url={avatar} disabled={pending} onPendingChange={setAvatarPending}

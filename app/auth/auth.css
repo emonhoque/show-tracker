@@ -126,8 +126,22 @@
 }
 
 .auth-welcome-brand,
-.auth-welcome-wide {
+.auth-welcome-wide,
+.auth-welcome-narrow[data-app] {
   display: none;
+}
+
+/* Only the web app on an iPhone or iPad keeps its own sign-in; the stylesheet knows it before any script, so the words never change in view. */
+@supports (-webkit-touch-callout: none) {
+  @media (display-mode: standalone) {
+    .auth-welcome-narrow[data-app] {
+      display: grid;
+    }
+
+    .auth-welcome-narrow[data-browser] {
+      display: none;
+    }
+  }
 }
 
 @media (min-width: 52rem) {
@@ -163,7 +177,8 @@
     margin-inline: 0;
   }
 
-  .auth-welcome-narrow {
+  .auth-welcome-narrow,
+  .auth-welcome-narrow[data-app] {
     display: none;
   }
 
@@ -240,6 +255,54 @@
 .auth-address span {
   min-inline-size: 0;
   overflow-wrap: anywhere;
+}
+
+/* Adding the app to the Home Screen: the icon it gets there, and the steps with the symbols the iPhone shows. */
+.auth-app-tile {
+  display: grid;
+  justify-items: center;
+  gap: 0.625rem;
+  padding: 1.25rem;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-card);
+  background: var(--card);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.auth-steps {
+  display: grid;
+  gap: 0.625rem;
+  counter-reset: step;
+}
+
+.auth-steps li {
+  display: grid;
+  grid-template-columns: 1.75rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  font-size: 0.875rem;
+  line-height: 1.4;
+  counter-increment: step;
+}
+
+.auth-steps li::before {
+  content: counter(step);
+  display: grid;
+  place-items: center;
+  block-size: 1.75rem;
+  border-radius: 50%;
+  background: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 800;
+}
+
+.auth-steps svg {
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
 }
 
 /* The code from the email: one field, so a paste, a password manager and the iPhone's own suggestion all fill it. */

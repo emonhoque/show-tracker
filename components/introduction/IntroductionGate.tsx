@@ -23,7 +23,8 @@ export function IntroductionGate() {
   const eligible = isUsernameGatedRequest('GET', pathname)
   const [claimed, setClaimed] = useState(false)
   const [open, setOpen] = useState(false)
-  // FC-054: whether the last step offers installation, decided once as the introduction opens (the step list stays fixed).
+  // FC-054: whether the last step offers installation, decided once as the introduction opens (the step list stays fixed). On an iPhone
+  // or iPad it was offered before the welcome, as the last part of setting up (app/auth/home-screen).
   const [install, setInstall] = useState<InstallEnvironment | null>(null)
 
   useEffect(() => {
@@ -41,7 +42,8 @@ export function IntroductionGate() {
     if (!claimed || open || isIntroductionFinished()) return
     const release = () => {
       if (isModalBusy()) return false
-      setInstall(automaticInvitationAllowed({ demo: DEMO_UI }) ? installEnvironment() : null)
+      const environment = installEnvironment()
+      setInstall(environment.platform !== 'ios' && automaticInvitationAllowed({ demo: DEMO_UI }) ? environment : null)
       setOpen(true)
       return true
     }

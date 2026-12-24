@@ -167,6 +167,7 @@ const expected = {
   'app/auth/reset-password/page.tsx': 'Reset Password',
   'app/auth/verify-email/page.tsx': 'Check Your Email',
   'app/auth/setup-profile/page.tsx': 'Set Up Profile',
+  'app/auth/home-screen/page.tsx': 'Add to Home Screen',
   'app/auth/username/page.tsx': 'Choose a Username',
   'app/dev/ui-kit/page.tsx': 'UI Kit (development only)',
   'app/dev/ui-kit/frame/[name]/page.tsx': 'UI Kit frame (development only)',

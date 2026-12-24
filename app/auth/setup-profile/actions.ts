@@ -71,5 +71,6 @@ export async function saveProfile(_: string, form: FormData) {
     ;(await cookies()).set(cookie.name, cookie.value, cookie.options)
   }
 
-  redirect(next)
+  // An iPhone or iPad that can still add the app is offered that first; the page moves on by itself anywhere else.
+  redirect(form.get('home_screen') === 'yes' ? '/auth/home-screen?' + new URLSearchParams({ next }) : next)
 }

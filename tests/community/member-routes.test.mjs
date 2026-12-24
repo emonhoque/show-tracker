@@ -845,6 +845,8 @@ test('profile setup saves only the session profile and prompts only until comple
   }
   await assert.rejects(saveProfile('', data), { message: '/profile' })
   assert.deepEqual(requests, ['/rest/v1/profiles', 'completion'])
+  data.set('home_screen', 'yes')
+  await assert.rejects(saveProfile('', data), { message: '/auth/home-screen?next=%2Fprofile' }, 'an iPhone is offered the Home Screen first')
   session.user.user_metadata.profile_setup_complete = true
   assert.equal(profileSetupDestination(session.user, '/profile'), '/profile')
 })
@@ -1746,7 +1748,7 @@ test('a sign-up code confirms the address and is discarded; only the password op
     try { return { returned: await confirmSignupCode(null, form) } } catch (error) { return { location: error.message } }
   }
   const verified = [['verifyOtp', { type: 'signup', email: 'new@example.test', token: '482913' }], ['signOut', 'local']]
-  assert.equal((await enter({ password: 'fixture-password' })).location, '/auth/setup-profile', 'a new member goes on to setup')
+  assert.equal((await enter({ password: 'fixture-password' })).location, '/auth/setup-profile?next=%2F', 'a new member goes on to setup')
   assert.deepEqual(calls, [...verified, ['signInWithPassword', { email: 'new@example.test', password: 'fixture-password' }]])
 
   calls.length = 0

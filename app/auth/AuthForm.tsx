@@ -220,6 +220,7 @@ export function AuthForm({ mode, token, next = '/', notice, success, registratio
   return (
     <>
       <AuthWelcome name="Show Tracker" headline="Every show, kept together"
+        inApp={{ name: 'Welcome to the app', detail: 'Sign in once. The app keeps you signed in, separately from your browser.' }}
         text="Plans, tickets, new music and every night you were there, for the members of your group." />
       {screen}
     </>

@@ -7,6 +7,7 @@ import { mount, root } from '../helpers/ui/route-harness.mjs'
 const { ProfileForm } = await import(new URL('app/auth/setup-profile/ProfileForm.tsx', root).href)
 const { UsernameForm } = await import(new URL('app/auth/username/UsernameForm.tsx', root).href)
 const { suggestUsername } = await import(new URL('lib/username.ts', root).href)
+const { INSTALL_PREFERENCE_KEY } = await import(new URL('lib/install/preferences.ts', root).href)
 
 const form = (props) => async () => ({ default: () => createElement(ProfileForm, {
   displayName: '', avatarUrl: null, googleAvatarUrl: null, sharesName: true, next: '/', ...props,
@@ -107,4 +108,51 @@ test('the username screen suggests one from the name the group already knows', a
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 400)) })
     assert.match(view.text(), /Available\. Your profile will be \/member\/mira_okafor/)
   })
+})
+
+// ---- The Home Screen step: iPhone and iPad only ----------------------------------------------------------------------------
+
+const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Mobile/15E148 Safari/604.1'
+const ANDROID = 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36'
+const on = (userAgent, load, standalone = false) => async () => {
+  Object.defineProperty(window.navigator, 'userAgent', { value: userAgent, configurable: true })
+  Object.defineProperty(window.navigator, 'standalone', { value: standalone, configurable: true })
+  return load()
+}
+const homeScreen = async () => {
+  const { HomeScreenStep } = await import(new URL('app/auth/home-screen/HomeScreenStep.tsx', root).href)
+  return { default: () => createElement(HomeScreenStep, { next: '/shows' }) }
+}
+const stored = (view) => JSON.parse(view.window.localStorage.getItem(INSTALL_PREFERENCE_KEY) ?? 'null')
+
+test('setup asks for the Home Screen step on an iPhone only, and not where it was already answered', async (t) => {
+  await mount(t, on(IPHONE, form()), available, async (view) => assert.equal(field(view, 'home_screen').value, 'yes'))
+  await mount(t, on(ANDROID, form()), available, async (view) => assert.equal(field(view, 'home_screen'), null))
+  await mount(t, on(IPHONE, form(), true), available, async (view) => assert.equal(field(view, 'home_screen'), null, 'already in the app'))
+  await mount(t, on(IPHONE, form()), available, async (view) => assert.equal(field(view, 'home_screen'), null, 'Don’t ask again'),
+    { [INSTALL_PREFERENCE_KEY]: JSON.stringify({ version: 1, status: 'never', since: 1 }) })
+})
+
+test('the Home Screen step shows the iPhone’s steps, counts as the one invitation, and leaves the welcome to the app', async (t) => {
+  globalThis.routeStatesReplaced = []
+  await mount(t, on(IPHONE, homeScreen), {}, async (view) => {
+    assert.match(view.text(), /Add it to your Home Screen[\s\S]*Tap Share[\s\S]*Add to Home Screen/)
+    assert.equal(stored(view).status, 'snoozed', 'Home does not repeat it')
+    assert.equal(view.container.querySelector('a').getAttribute('href'), '/shows', 'Not now goes on')
+    await press(view, 'I’ve added it')
+    assert.match(view.text(), /Open it from your Home Screen/)
+    assert.equal(stored(view).status, 'never')
+    assert.deepEqual(globalThis.routeStatesReplaced, [], 'the browser does not go on by itself, which would use up the welcome')
+  })
+})
+
+test('anywhere else the Home Screen step shows nothing and goes on: Android installs from the welcome', async (t) => {
+  for (const [userAgent, standalone] of [[ANDROID, false], [IPHONE, true]]) {
+    globalThis.routeStatesReplaced = []
+    await mount(t, on(userAgent, homeScreen, standalone), {}, async (view) => {
+      assert.equal(view.text().trim(), '')
+      assert.deepEqual(globalThis.routeStatesReplaced, ['/shows'])
+      assert.equal(stored(view), null)
+    })
+  }
 })
