@@ -99,21 +99,25 @@ function forgetChanged(pathname: string) {
 /** How often something was changed: a page drawn under an earlier number may show what is no longer so. */
 export const changesSoFar = () => changes
 
-/** The device's answers for this member have been read into `kept`. */
+/** The device's answers for this member are being read into `kept`, and have been. */
+let opening = false
 let opened = false
+/** They are read within this time: a member who opens the application and taps at once is shown them too. */
+const READ_DEVICE_MS = 300
 let hearing = false
 
 function useAccount(id: string | null) {
   useEffect(() => {
-    if (id !== account) { forgetAnswers(); opened = false }
+    if (id !== account) { forgetAnswers(); opening = false; opened = false }
     const before = account
     account = id
     if (!id) return
     watchRequests()
     if (DEMO_UI || before === id) return
     if (!hearing) { hearing = true; onKeptEnded(forgetAnswers) }
-    whenIdle(() => {
-      if (account !== id) return
+    const readDevice = () => {
+      if (account !== id || opening) return
+      opening = true
       void openKept(id).then((answers) => {
         if (account !== id) return
         // What this tab has read since is newer, so it goes last.
@@ -122,7 +126,9 @@ function useAccount(id: string | null) {
         for (const [url, answer] of [...answers, ...read]) kept.set(url, answer)
         opened = true
       })
-    })
+    }
+    whenIdle(readDevice, READ_DEVICE_MS)
+    document.addEventListener('pointerdown', readDevice, { capture: true, once: true }) // sooner, when a finger lands first
   }, [id])
 }
 

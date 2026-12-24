@@ -64,6 +64,19 @@ test('yesterday\'s answers are there again, without what may not stay on the dev
   await soon(() => [LIST, MUSIC, MONEY].map((url) => after.keptAnswer(url)), [[LIST], [MUSIC], null])
 })
 
+test('a finger that lands before the quiet moment has the device read at once', async () => {
+  const idle = globalThis.requestIdleCallback
+  let wait = 0
+  globalThis.requestIdleCallback = (_, { timeout }) => { wait = timeout } // the page never gets quiet
+  try {
+    const app = await open(ANN)
+    assert.equal(app.keptAnswer(LIST), null)
+    assert.ok(wait > 0 && wait <= 300, `read after ${wait} ms at the latest`)
+    window.document.body.dispatchEvent(new window.Event('pointerdown', { bubbles: true }))
+    await soon(() => app.keptAnswer(LIST), [LIST])
+  } finally { globalThis.requestIdleCallback = idle }
+})
+
 test('a change takes from the device what it may have touched', async () => {
   const app = await open(ANN)
   await soon(() => app.keptAnswer(LIST), [LIST])
