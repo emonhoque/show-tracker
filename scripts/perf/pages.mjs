@@ -6,11 +6,11 @@
 //
 // `screen` is the time until nine tenths of the text that ends up in the first screen is there: what the member looks at. `content` is the same for
 // the whole of <main>, the part below the screen included. A skeleton or a spinner has no text, so it never counts. For a tap the clock starts at the press. `feedback` is the first change on the screen after the press. Run it against a production build.
-import { APP, GOOD, SLOW, bench, browser, dump, median, p95, save, signedIn, throttle } from './lib.mjs'
+import { APP, GOOD, RECENT, SLOW, bench, browser, dump, median, p95, save, signedIn, throttle } from './lib.mjs'
 
 const [label = 'run', what = 'both', measured = 'ordinary', repsText = '3', filter = '', profileName = 'good', lanesText = '4'] = process.argv.slice(2)
 const reps = Number(repsText)
-const profile = profileName === 'slow' ? SLOW : GOOD
+const profile = { slow: SLOW, recent: RECENT }[profileName] ?? GOOD
 const { show, past, festival, group, venue, artist } = bench
 const LOADS = {
   home: '/', shows: '/shows', show: `/shows/${show.slug}`, 'past show': `/shows/${past.slug}`, artist: `/artists/${artist.slug}`, venue: `/venues/${venue.slug}`,
@@ -44,11 +44,11 @@ const watch = () => {
     if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; note() }) }
   }).observe(document, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class', 'data-pending', 'aria-current', 'aria-busy', 'style'] })
   const on = (type, read) => { try { new PerformanceObserver((list) => list.getEntries().forEach(read)).observe({ type, buffered: true }) } catch { /* not in this browser */ } }
-  on('layout-shift', (e) => { if (!e.hadRecentInput) w.shift += e.value })
+  on('layout-shift', (e) => { if (!e.hadRecentInput && e.startTime >= w.press) w.shift += e.value })
   on('longtask', (e) => w.long.push({ at: e.startTime, ms: e.duration }))
   on('largest-contentful-paint', (e) => { w.lcp = e.startTime })
   on('paint', (e) => { if (e.name === 'first-contentful-paint') w.fcp = e.startTime })
-  addEventListener('pointerdown', () => { w.press = performance.now(); w.feedback = 0 }, true)
+  addEventListener('pointerdown', () => { w.shift = 0; w.press = performance.now(); w.feedback = 0 }, true)
 }
 
 /** Runs in the page at the end: the state, with for every sample how much of the text now in the first screen it already held. */
@@ -68,8 +68,11 @@ async function quiet(page, traffic, ms = 700, limit = 15000) {
   const started = Date.now()
   let last = Date.now(), seen = ''
   while (Date.now() - started < limit) {
-    const now = `${traffic.open}:${traffic.rows.length}:${await page.evaluate(() => window.__perf?.samples.length ?? 0).catch(() => 0)}`
-    if (now !== seen || traffic.open > 0) { seen = now; last = Date.now() }
+    // The page answers only once its main thread is free: the time that took is not a quiet time.
+    const asked = Date.now()
+    const samples = await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => done(window.__perf?.samples.length ?? 0)))).catch(() => 0)
+    const now = `${traffic.open}:${traffic.rows.length}:${samples}`
+    if (now !== seen || traffic.open > 0 || Date.now() - asked > 120) { seen = now; last = Date.now() }
     if (Date.now() - last > ms) return
     await page.waitForTimeout(60)
   }

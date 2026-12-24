@@ -17,8 +17,11 @@ export const GOOD = { latency: 40, down: 20e6 / 8, up: 8e6 / 8, cpu: 4 }
 /** Slow reception: the profile of the earlier passes, for comparison. */
 export const SLOW = { latency: 150, down: 1.6e6 / 8, up: 750e3 / 8, cpu: 4 }
 
+/** The same good network on a recent phone, whose processor is about as fast as this computer's; the other profiles stand for a mid-range one. */
+export const RECENT = { ...GOOD, cpu: 1 }
+
 /** The member's Supabase calls since the last time, and forgets them. */
-export const dump = async (member) => (await (await fetch(`${PROXY}/__dump?member=${bench.users[member]}`)).json()).map(({ of: _of, ...row }) => row)
+export const dump = async (member) => (await (await fetch(`${PROXY}/__dump?member=${bench.users[member]}`)).json()).map((row) => Object.fromEntries(Object.entries(row).filter(([key]) => key !== 'of')))
 export const quantile = (values, q) => {
   const sorted = values.filter((v) => v != null).sort((a, b) => a - b)
   return sorted.length ? sorted[Math.min(sorted.length - 1, Math.ceil(q * sorted.length) - 1)] : null
@@ -31,8 +34,11 @@ export async function browser() {
   return chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, headless: true })
 }
 
+/** The pages read the user agent once, to bring a phone what it lists (app/profile/page.tsx). */
+const PHONE = 'Mozilla/5.0 (Linux; Android 16; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/144.0.0.0 Mobile Safari/537.36'
+
 export async function signedIn(instance, member, options = {}) {
-  const context = await instance.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, serviceWorkers: 'block', ...options })
+  const context = await instance.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, userAgent: PHONE, serviceWorkers: 'block', ...options })
   const page = await context.newPage()
   await page.goto(`${APP}/auth/login`)
   await page.fill('input[name=email]', `${member}@example.test`)

@@ -10,7 +10,6 @@ import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto'
 import { uuid_ossp } from '@electric-sql/pglite/contrib/uuid_ossp'
 import { unaccent } from '@electric-sql/pglite/contrib/unaccent'
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
 import '../../tests/helpers/app/load-app-typescript.mjs'
 import { seedMembers } from '../../tests/helpers/database/synthetic-members.mjs'
 
