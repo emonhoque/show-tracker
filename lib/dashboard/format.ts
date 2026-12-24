@@ -3,6 +3,9 @@ import { format, parseISO } from 'date-fns'
 /** `Saturday, December 19, 2026`. Date-only strings carry no time zone, so nothing shifts. */
 export const formatFullDate = (date: string) => format(parseISO(date), 'EEEE, MMMM d, yyyy')
 
+/** `Saturday, December 19`, where the year goes without saying. */
+export const formatWeekday = (date: string) => format(parseISO(date), 'EEEE, MMMM d')
+
 /** The welcome uses the first name only: "Alex Morgan" becomes "Alex". Null when there is no name. */
 export function firstName(displayName: string | null): string | null {
   return displayName?.trim().split(/\s+/u)[0] || null

@@ -238,8 +238,11 @@ test('the sets sheet and the post-show review', async (t) => {
         prompt('c', 'Club', [show('c', 'Club night', '2026-12-10T02:00:00Z')]),
       ]
       const view = await mount(createElement(ReviewCard, { prompts, request }))
-      assert.match(text(), /How was the festival\?.*if you like/)
-      assert.match(text(), /Fest Day 1.*Fest Day 2/)
+      assert.match(text(), /How was Fest\?.*if you like/)
+      assert.deepEqual([...document.querySelectorAll('.review-card-item')].map((row) => [...row.querySelectorAll('.review-card-show > span')].map((part) => part.textContent)),
+        [['Day 1', 'Friday, December 4'], ['Day 2', 'Saturday, December 5']], 'the festival is named once, in the heading')
+      assert.deepEqual([...document.querySelectorAll('.review-card-item button')].map((review) => review.getAttribute('aria-label')),
+        ['Review Fest Day 1, Friday, December 4, 2026', 'Review Fest Day 2, Saturday, December 5, 2026'], 'each button still says all of it')
       assert.doesNotMatch(text(), /Club night/, 'only the oldest prompt shows at once')
       assert.doesNotMatch(text(), /badge/i, 'no talk of badges or counts on the card')
       await click(button('Not now'))
@@ -275,4 +278,20 @@ test('a plain save from the show page also records the review, silently and with
   const source = readFileSync(new URL('lib/attendance-selection.ts', root), 'utf8')
   const plain = source.slice(source.indexOf('export async function saveSelection'))
   assert.match(plain, /saved\.ok && !input\.review\) \{[\s\S]*?recordReview\(supabase, showId, 'confirmed'\)\.catch\(\(\) => null\)[\s\S]*?return \{ \.\.\.saved, review: null \}/)
+})
+
+test('a festival is named once: its name and each day’s own part come from the titles, or not at all', async () => {
+  const { festivalDayNames } = await import(new URL('lib/attendance-review/day-names.ts', root).href)
+  const cases = [
+    [['Live Test Festival: Day One', 'Live Test Festival: Day Two', 'Live Test Festival: Day Three'], 'Live Test Festival', ['Day One', 'Day Two', 'Day Three']],
+    [['Riverside Fest 2027: Day 2', 'Riverside Fest 2027: Day 3'], 'Riverside Fest 2027', ['Day 2', 'Day 3']],
+    [['Fest Day 1', 'Fest Day 2'], 'Fest', ['Day 1', 'Day 2']],
+    [['Fest (Saturday)', 'Fest (Sunday)'], 'Fest', ['Saturday', 'Sunday']],
+    [['Harbor Lights - Friday', 'Harbor Lights - Saturday'], 'Harbor Lights', ['Friday', 'Saturday']],
+    [['Harbor Lights', 'Harbor Lights'], 'Harbor Lights', ['', '']],
+  ]
+  for (const [titles, festival, days] of cases) assert.deepEqual(festivalDayNames(titles), { festival, days }, titles[0])
+  for (const titles of [['Fest: Day 1'], [], ['Fest Day 1', null], ['Fest Day 1', 'Closing party'], ['The Night Before', 'The Afterparty'], ['Fest', 'Fest Day 2']]) {
+    assert.equal(festivalDayNames(titles), null, `keeps the titles whole: ${titles.join(' / ')}`)
+  }
 })
