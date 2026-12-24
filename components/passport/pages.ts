@@ -6,7 +6,7 @@ import { PRINT_TINTS } from '@/lib/passport-print'
 import type { Passport } from '@/lib/passport'
 import { STAMP_OUTLINES, stableHash, outlinePath, insetOutline } from '@/lib/passport-stamps'
 import { TALLY_DARK_GROUND, TALLY_STROKES, TALLY_STROKE_WIDTH } from '@/lib/brand/tally'
-import { foilRings, portraitRings, type FixedPrint } from '@/components/passport/print'
+import { FOIL_CENTRE, foilRings, portraitRings, type FixedPrint } from '@/components/passport/print'
 import { plannedOutline, random, svg, type StampFonts } from '@/components/passport/stamp-art'
 import type { PagePrint } from '@/lib/passport-print'
 
@@ -132,10 +132,11 @@ export function backEndpaper(context: PageContext): HTMLElement {
   return element
 }
 
+/** The same cover as PassportCover.tsx, which the server sends. */
 export function buildCover(holder: PassportHolder): HTMLButtonElement {
   const rings = foilRings()
   const mark = (className: string, dy: number) => svg('g', { class: className, transform: `translate(0 ${dy})` },
-    svg('path', { 'stroke-width': 0.7, d: rings }), svg('circle', { r: 86.5, 'stroke-width': 1.5 }), svg('circle', { r: 45, 'stroke-width': 1.5 }))
+    svg('path', { 'stroke-width': 0.7, d: rings }), svg('circle', { r: FOIL_CENTRE.outer, 'stroke-width': 1.5 }), svg('circle', { r: FOIL_CENTRE.inner, 'stroke-width': 1.5 }))
   // The application's own mark in its own colours, inside the foil ring. The cover is dark in every appearance.
   const tally = svg('g', { transform: 'translate(-33.6 -34.5) scale(.69)' }, ...TALLY_STROKES.map(({ id, from, to }) => (
     svg('line', { x1: from[0], y1: from[1], x2: to[0], y2: to[1], stroke: TALLY_DARK_GROUND[id], 'stroke-width': TALLY_STROKE_WIDTH, 'stroke-linecap': 'round' }))))

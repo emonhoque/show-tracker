@@ -31,9 +31,10 @@ export function VenueStampArt({ stamp, onFailed }: { stamp: VenueStamp; onFailed
     if (!node) return
     const { day, ...rest } = JSON.parse(drawn) as VenueStamp
     const art: BookStamp = { ...rest, city: '', place: '', page: 0, shows: [{ id: '', slug: null, day, printed: day, title: '' }] }
-    const pictures = new Pictures(FONTS, () => {})
+    const letters = lettering()
+    const pictures = new Pictures(FONTS, letters, () => {})
     let gone = false
-    void lettering().then(async () => {
+    void letters.then(async () => {
       if (gone) return
       if (art.planned) { node.replaceChildren(plannedOutline(art, FONTS)); return }
       pictures.setScale(node.clientWidth / STAMP_BOX)

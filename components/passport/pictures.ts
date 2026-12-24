@@ -20,7 +20,12 @@ export class Pictures {
   /** While a page moves, less of each frame is taken. */
   moving = false
 
-  constructor(private fonts: StampFonts, private onDrawn: (stamp: BookStamp, url: string) => void) {}
+  /** Stamps are drawn on a canvas, which does not wait for a font by itself. */
+  private lettered = false
+
+  constructor(private fonts: StampFonts, lettering: Promise<unknown>, private onDrawn: (stamp: BookStamp, url: string) => void) {
+    void lettering.then(() => { this.lettered = true; if (this.queue.length) this.wake() })
+  }
 
   /** Pixels per page unit: enough for the screen, never more than three. */
   setScale(unit: number) { this.scale = Math.min(3, Math.max(2, Math.ceil(unit * (window.devicePixelRatio || 1) * 4) / 4)) }
@@ -41,7 +46,7 @@ export class Pictures {
     return new Promise((resolve) => this.waiters.set(stamp.key, [...(this.waiters.get(stamp.key) ?? []), resolve]))
   }
 
-  private wake() { if (!this.timer && !this.gone) this.timer = setTimeout(this.work, 0) }
+  private wake() { if (!this.timer && !this.gone && this.lettered) this.timer = setTimeout(this.work, 0) }
 
   private work = () => {
     this.timer = undefined

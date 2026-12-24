@@ -19,6 +19,8 @@ export interface BookletOptions {
   passport: Passport
   holder: PassportHolder
   fonts: StampFonts
+  /** Resolves when those fonts are here, or are not coming. The closed cover does without them; stamps are drawn after it. */
+  lettering: Promise<unknown>
   /** Open at this page at once (coming back from a show). */
   startPage: number | null
   onPlace: (place: BookletPlace) => void
@@ -65,6 +67,9 @@ export class Booklet {
   private turnTo: BookStamp | null
   private pictures: Pictures
   private context: PageContext
+  private lettered = false
+  /** A page with outlines was built before the fonts came: its outlines were measured with others. */
+  private mismeasured = false
   private listeners = new AbortController()
   private observer: ResizeObserver | null = null
 
@@ -84,7 +89,12 @@ export class Booklet {
     this.waiting = moments.waiting
     this.turnTo = moments.turnTo && options.startPage === null ? book.newest : null
     this.seen = new Set(book.visited.map((stamp) => stamp.key).filter((key) => !this.waiting.has(key)))
-    this.pictures = new Pictures(fonts, (stamp, url) => this.showPicture(stamp, url))
+    this.pictures = new Pictures(fonts, options.lettering, (stamp, url) => this.showPicture(stamp, url))
+    void options.lettering.then(() => {
+      if (this.gone) return
+      this.lettered = true
+      if (this.mismeasured && !this.turn && !this.presses.size) this.rest()
+    })
     this.context = {
       book, passport, holder, fonts, waiting: this.waiting, print: this.pictures.print,
       picture: (image, stamp) => {
@@ -142,7 +152,9 @@ export class Booklet {
     if (page === COVER) return this.cover
     let node = this.nodes.get(page)
     if (!node) {
-      node = page === BACK ? backEndpaper(this.context) : buildPage(this.options.book.pages[page], page, this.size.spread && page % 2 === 0, this.context)
+      const content = page === BACK ? null : this.options.book.pages[page]
+      if (!this.lettered && content?.kind === 'city' && content.stamps.some((stamp) => stamp.planned)) this.mismeasured = true
+      node = content ? buildPage(content, page, this.size.spread && page % 2 === 0, this.context) : backEndpaper(this.context)
       this.nodes.set(page, node)
     }
     return node
@@ -159,6 +171,8 @@ export class Booklet {
   }
   private rest() {
     const { pos, left, right } = this
+    // Never under a reader's focus: outlines with other letters are better than a lost place.
+    if (this.mismeasured && this.lettered && !this.shaker.contains(document.activeElement)) { this.mismeasured = false; this.clear(true) }
     this.fill(right, this.rightOf(pos))
     this.fill(left, this.leftOf(pos))
     left.element.hidden = !this.size.spread || pos === 0

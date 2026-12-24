@@ -33,9 +33,15 @@ html[data-appearance="dark"] :is(.pb, .pb-sheet) {
 .pb-stage svg, .pb-stage img { max-width: none; }
 /* The same size as engine.ts gives the closed booklet. */
 .pb-shape { justify-self: center; margin: 10px 0 18px; width: min(100% - 30px, max(270px, var(--room) * .69922), 520px); aspect-ratio: 358 / 512; border-radius: 2px 13px 13px 2px; background: var(--pb-cover); }
+/* With its cover (PassportCover.tsx): on phones the engine's booklet is 6px wider than its cover, for the spine. */
+.pb-shape[data-cover] { container-type: inline-size; position: relative; margin-inline-start: 6px; background: none; --bw: 100%; --spine: 0px; }
+.pb-shape > .pb-floor { inset-inline-start: -6px; }
+.pb-shape > .pb-cover { --u: calc(100cqw / 358); --rad: calc(var(--u) * 13); }
 @media (min-width: 900px) {
   .pb-table { --room: max(420px, 100dvh - 292px); }
   .pb-shape { width: min((100% - 96px) / 2, var(--room) * .69922, 500px); }
+  .pb-shape[data-cover] { margin-inline-start: 0; }
+  .pb-shape > .pb-floor { inset-inline-start: 0; }
 }
 /* On a phone the booklet, its buttons and the bars fill the screen exactly, so there is nothing to scroll and a swipe only turns pages. */
 @media (max-width: 759.98px) {

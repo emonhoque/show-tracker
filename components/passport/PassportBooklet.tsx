@@ -5,6 +5,7 @@ import { AlignLeft, ChevronLeft, ChevronRight } from 'lucide-react'
 import { Booklet, type BookletPlace } from '@/components/passport/engine'
 import { passportMono, signatureHand } from '@/components/passport/fonts'
 import { stampSans, stampSlab } from '@/components/passport/stamp-fonts'
+import { PassportCover } from '@/components/passport/PassportCover'
 import { BookletShape } from '@/components/passport/PassportLoading'
 import { PassportSheet, type SheetContent } from '@/components/passport/PassportSheet'
 import { Button } from '@/components/ui/button'
@@ -13,7 +14,7 @@ import type { Passport } from '@/lib/passport'
 import { buildBook, type PassportHolder, type PlannedVenue } from '@/lib/passport-book'
 
 const FONTS = { sans: stampSans.style.fontFamily, slab: stampSlab.style.fontFamily }
-/** The booklet is shown with the fonts it has after this long; the stamps then use the system's. */
+/** The stamps are drawn with the fonts there are after this long; those not here yet are then the system's. */
 const FONT_WAIT = 1500
 
 /** Where the booklet was open when a show was opened from it, so that Back returns to that page. In memory only. */
@@ -40,6 +41,8 @@ export function PassportBooklet({ accountId, passport, planned, holder, openAt }
   const [place, setPlace] = useState<BookletPlace>(CLOSED)
   const [said, setSaid] = useState('')
   const [ready, setReady] = useState(false)
+  // Coming back to an open page is a moment's wait with nothing on the cover: it is not where the member was.
+  const [returning] = useState(() => left?.accountId === accountId)
   const [sheet, setSheet] = useState<{ open: boolean; content: SheetContent | null }>({ open: false, content: null })
   const later = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
@@ -48,16 +51,20 @@ export function PassportBooklet({ accountId, passport, planned, holder, openAt }
     let engine: Booklet | null = null
     const back = left?.accountId === accountId ? left.page : null
     const forget = setTimeout(() => { left = null }, 0)
-    void lettering().then(() => {
+    const letters = lettering(), startPage = openAt.current ?? back
+    const open = () => {
       if (gone || !stage.current) return
       engine = booklet.current = new Booklet({
-        stage: stage.current, accountId, book, passport, holder, fonts: FONTS, startPage: openAt.current ?? back,
+        stage: stage.current, accountId, book, passport, holder, fonts: FONTS, lettering: letters, startPage,
         onPlace: (next) => { openAt.current = next.pages[0] ?? null; setPlace(next) },
         onSay: setSaid,
         onStamp: (stamp) => setSheet({ open: true, content: { kind: 'venue', stamp, picture: engine?.picture(stamp) ?? null, outline: stamp.planned && engine ? engine.outline(stamp) : null } }),
       })
       setReady(true)
-    })
+    }
+    // A closed booklet can be used at once; its letters are here before a page is turned. An open one shows its stamps first thing.
+    if (startPage === null) queueMicrotask(open)
+    else void letters.then(open)
     return () => {
       gone = true
       clearTimeout(forget)
@@ -82,7 +89,7 @@ export function PassportBooklet({ accountId, passport, planned, holder, openAt }
     <section aria-label="Booklet" className={cn('pb-booklet', stampSans.variable, stampSlab.variable, passportMono.variable, signatureHand.variable)}>
       <div className="pb-table">
         <div ref={stage} className="pb-stage" role="group" aria-label="Concert Passport, arrow keys turn pages" tabIndex={-1} />
-        {!ready && <BookletShape />}
+        {!ready && (returning ? <BookletShape /> : <PassportCover name={holder.name} />)}
       </div>
       <nav className="pb-nav" aria-label="Passport pages">
         <Button type="button" variant="outline" aria-disabled={place.atStart} onClick={() => booklet.current?.previous()}><ChevronLeft aria-hidden="true" />Previous</Button>

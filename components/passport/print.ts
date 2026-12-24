@@ -47,7 +47,11 @@ const CONTINUED = () => ring(175, 282, 8, 74, 7, 9, 0.25) + ring(175, 282, 72, 1
 const ROSETTE = () => ring(175, 262, 14, 60, 8, 9) + ring(175, 262, 58, 112, 16, 9, 0.2)
 
 export const portraitRings = () => ring(56, 66, 20, 38, 8, 9) + ring(56, 66, 37, 50, 18, 7) + ring(56, 66, 49, 98, 28, 8)
-export const foilRings = () => ring(0, 0, 58, 84, 24, 4) + ring(0, 0, 47, 58, 36, 3)
+let foil: string | undefined
+/** The cover's rosette. Worked out once: it is drawn on the page, on the cover and in every copy of it. */
+export const foilRings = () => (foil ??= ring(0, 0, 58, 84, 24, 4) + ring(0, 0, 47, 58, 36, 3))
+/** The two plain circles that hold it. */
+export const FOIL_CENTRE = { outer: 86.5, inner: 45 } as const
 
 const drawing = (viewBox: string, body: string) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}" fill="none">${body}</svg>`
 const page = (field: string, fieldTint: string, medallion: string, medallionTint: string) => drawing(`0 0 ${WIDTH} ${HEIGHT}`,
