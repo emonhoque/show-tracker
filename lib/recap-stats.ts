@@ -382,8 +382,19 @@ export function showAttendees(show: RecapShowRow, now: Date): string[] {
 
 export interface ShowArtist { key: string; name: string; billing: string | null; artistId: string | null; jsonImage: string | null }
 
-/** The distinct artists of one show, from the authoritative normalized lineup. */
-export function showArtistsOf(show: RecapShowRow, lineupByShow: ReadonlyMap<string, RecapLineupRow[]>): ShowArtist[] {
+/** Worked out once per show and set of lineups: every attendee of a show asks for the same artists. */
+const artistsOfLineups = new WeakMap<ReadonlyMap<string, RecapLineupRow[]>, Map<RecapShowRow, readonly ShowArtist[]>>()
+
+/** The distinct artists of one show, from the authoritative normalized lineup. `lineupByShow` is complete before the first call. */
+export function showArtistsOf(show: RecapShowRow, lineupByShow: ReadonlyMap<string, RecapLineupRow[]>): readonly ShowArtist[] {
+  let known = artistsOfLineups.get(lineupByShow)
+  if (!known) artistsOfLineups.set(lineupByShow, known = new Map())
+  let artists = known.get(show)
+  if (!artists) known.set(show, artists = readShowArtists(show, lineupByShow))
+  return artists
+}
+
+function readShowArtists(show: RecapShowRow, lineupByShow: ReadonlyMap<string, RecapLineupRow[]>): ShowArtist[] {
   // Retain trusted display artwork from billing JSON, without deriving identities, billing or credits from it.
   const json = Array.isArray(show.show_artists) ? show.show_artists as Array<Record<string, unknown>> : []
   return artistsAtShow(lineupByShow.get(show.id) ?? []).map((artist) => {
@@ -541,7 +552,10 @@ const monthRef = (value: number): MonthRef => ({ year: Math.floor(value / 12), m
 
 function countBy<T>(items: readonly T[], key: (item: T) => number): Map<number, number> {
   const counts = new Map<number, number>()
-  for (const item of items) counts.set(key(item), (counts.get(key(item)) ?? 0) + 1)
+  for (const item of items) {
+    const value = key(item)
+    counts.set(value, (counts.get(value) ?? 0) + 1)
+  }
   return counts
 }
 
@@ -647,7 +661,11 @@ function figures(input: Omit<RecapInput, 'year'>) {
   for (const show of shows) {
     const keys = showAttendees(show, now)
     attendeesByShow.set(show.id, keys)
-    for (const key of keys) showsByAttendee.set(key, [...(showsByAttendee.get(key) ?? []), show])
+    for (const key of keys) {
+      const theirs = showsByAttendee.get(key)
+      if (theirs) theirs.push(show)
+      else showsByAttendee.set(key, [show])
+    }
     for (const rsvp of show.rsvps ?? []) {
       const key = attendeeKey(rsvp)
       if (key && !rsvp.user_id && !nameOf.has(key)) nameOf.set(key, rsvp.name!.trim())
