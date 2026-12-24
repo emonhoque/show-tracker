@@ -5,12 +5,11 @@ import { usePathname } from 'next/navigation'
 import dynamic from 'next/dynamic'
 import { DEMO_UI } from '@/lib/demo/presentation'
 import { automaticInvitationAllowed, installEnvironment, recordInvitationShown, type InstallEnvironment } from '@/lib/install/client'
+import { loadWelcome } from '@/components/introduction/load-welcome'
 import { claimIntroduction, finishIntroduction, isIntroductionFinished } from '@/lib/introduction-client'
 import { isModalBusy } from '@/lib/modal-busy'
 import { isUsernameGatedRequest } from '@/lib/username-gate'
 
-/** Shown once in an account's life, so its code comes only when this session is the one to show it. */
-const loadWelcome = () => import('@/components/introduction/WelcomeIntroduction').then((module) => module.WelcomeIntroduction)
 const WelcomeIntroduction = dynamic(loadWelcome, { ssr: false })
 
 /**

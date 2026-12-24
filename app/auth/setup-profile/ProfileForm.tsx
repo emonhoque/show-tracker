@@ -1,6 +1,6 @@
 'use client'
 
-import { useActionState, useState } from 'react'
+import { useActionState, useEffect, useState } from 'react'
 import { ArrowRight, ChevronRight } from 'lucide-react'
 import { ProfileAvatar } from '@/components/ProfileAvatar'
 import { Button } from '@/components/ui/button'
@@ -9,10 +9,12 @@ import { Field } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { PronounsField } from '@/components/PronounsField'
 import { UsernameField } from '@/components/UsernameField'
+import { prepareFirstHome } from '@/components/introduction/load-welcome'
 import { DEMO_UI } from '@/lib/demo/presentation'
 import { useConnectedSubmit } from '@/lib/hooks/use-connected-submit'
 import { automaticInvitationAllowed } from '@/lib/install/client'
 import { useInstallEnvironment } from '@/lib/install/use-install'
+import { whenIdle } from '@/lib/page-answers'
 import { pronounsProblem } from '@/lib/member-profile-rules'
 import { suggestUsername } from '@/lib/username'
 import { saveProfile } from './actions'
@@ -32,6 +34,7 @@ export function ProfileForm({ displayName, avatarUrl, username: currentUsername,
   const [error, submit, pending] = useActionState(saveProfile, '')
   const { notConnected, onSubmit } = useConnectedSubmit()
   const [name, setName] = useState(displayName)
+  useEffect(() => whenIdle(prepareFirstHome), [])
   const [avatar, setAvatar] = useState(avatarUrl ?? googleAvatarUrl)
   const [keepGoogleAvatar, setKeepGoogleAvatar] = useState(Boolean(googleAvatarUrl))
   const [avatarPending, setAvatarPending] = useState(false)
