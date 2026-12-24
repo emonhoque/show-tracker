@@ -35,7 +35,7 @@ export function ProfileSections({ summaries, loading = false, preview }: {
                 onClick={preview ? (event) => event.preventDefault() : undefined}>
                 <span className="profile-section-art" aria-hidden="true"><SectionArt section={section} summaries={summaries} /></span>
                 <span className="identity-row-text">
-                  <span className="identity-row-title">{section.label}</span>
+                  <span className="identity-row-title">{section.key === 'passport' ? 'Concert Passport' : section.label}</span>
                   {(fact || loading) && <span className="identity-row-meta" data-waiting={fact ? undefined : ''}>{fact}</span>}
                 </span>
                 <ChevronRight aria-hidden="true" />

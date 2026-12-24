@@ -40,7 +40,7 @@ test('the rows are links before their facts arrive and stay links when the facts
     assert.ok(rows(view).every((row) => row.querySelector('[data-waiting]')), 'each holds its line')
   })
   await mount(t, page('app/profile/ProfilePage.tsx'), { ...shows, '/api/profile/overview': failure }, async (view) => {
-    assert.deepEqual(rows(view).map((row) => row.textContent), ['Passport', 'Badges', 'Goals', 'Bucket list', 'Recap', 'Merch'])
+    assert.deepEqual(rows(view).map((row) => row.textContent), ['Concert Passport', 'Badges', 'Goals', 'Bucket list', 'Recap', 'Merch'])
     assert.ok(!view.has('.detail-figures'), 'no figures are claimed')
     assert.match(view.text(), /No shows yet/, 'My Shows does not depend on them')
   })
