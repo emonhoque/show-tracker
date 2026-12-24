@@ -120,10 +120,39 @@ test('the development worker (retire mode) installs neither handler, so a local 
   assert.deepEqual([typeof production.listeners.push, typeof production.listeners.notificationclick], ['function', 'function'])
 })
 
-test('the push handlers add no cache, network, storage or message-passing access to the worker', () => {
+// A window that answers opens the address itself; `answers: false` is one that is still starting, signed out or on the offline page.
+const talking = (url, { answers = true, focused = false } = {}) => ({ url, focused, answers })
+function talkingWorker(windows) {
+  const listeners = {}
+  const log = { messages: [], navigated: [], focused: [], opened: [] }
+  class Channel { constructor() { this.port1 = { close() {} }; this.port2 = { postMessage: (data) => queueMicrotask(() => this.port1.onmessage?.({ data })) } } }
+  vm.runInNewContext(source, { caches: {}, fetch: () => { throw new Error('network used') }, Request: class {}, Response, URL, Headers, Promise, MessageChannel: Channel,
+    setTimeout: (fn, ms) => setTimeout(fn, ms / 100), clearTimeout,
+    self: { location: { hostname: 'tracker.example.test', href: `${ORIGIN}/sw.js`, origin: ORIGIN }, addEventListener: (type, handler) => { listeners[type] = handler }, registration: {},
+      clients: { openWindow: async (target) => { log.opened.push(target) }, matchAll: async () => windows.map((window) => ({ ...window,
+        focus: async () => { log.focused.push(window.url) },
+        postMessage: (data, [port]) => { log.messages.push(JSON.parse(JSON.stringify(data))); if (window.answers) port.postMessage('opening') },
+        navigate: async (target) => { log.navigated.push(target); return { focus: async () => { log.focused.push(target) } } } })) } } })
+  return { log, listeners }
+}
+
+test('an open window is brought to the front and opens the link itself; it is told the path and nothing else', async () => {
+  const sw = talkingWorker([talking(`${ORIGIN}/profile`), talking(`${ORIGIN}/shows`, { focused: true })])
+  await click(sw, '/shows/1?tab=lineup')
+  assert.deepEqual(sw.log, { messages: [{ type: 'open-path', path: '/shows/1?tab=lineup' }], navigated: [], focused: [`${ORIGIN}/shows`], opened: [] })
+})
+
+test('a window that does not answer is loaded at the link, as before', async () => {
+  const sw = talkingWorker([talking(`${ORIGIN}/auth/login`, { answers: false })])
+  await click(sw, 'https://evil.example/')
+  assert.deepEqual([sw.log.messages[0].path, sw.log.navigated, sw.log.opened], ['/notifications', [`${ORIGIN}/notifications`], []])
+})
+
+test('the push handlers add no cache, network or storage access to the worker, and pass one message: the path to open', () => {
   const start = source.indexOf('// Web Push (FT-0227)')
   const end = source.indexOf('async function publicAsset')
   const section = source.slice(start, end)
   assert.ok(start > 0 && end > start)
-  assert.doesNotMatch(section, /\bcaches\b|\bfetch\s*\(|indexedDB|localStorage|sessionStorage|postMessage|XMLHttpRequest|importScripts|BroadcastChannel/)
+  assert.doesNotMatch(section, /\bcaches\b|\bfetch\s*\(|indexedDB|localStorage|sessionStorage|XMLHttpRequest|importScripts|BroadcastChannel/)
+  assert.deepEqual(section.match(/postMessage\((?!.*'function')[^\r\n]*/g), ["postMessage({ type: 'open-path', path: target.slice(self.location.origin.length) }, [port2]);"])
 })

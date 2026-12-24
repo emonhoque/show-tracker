@@ -2,6 +2,7 @@
 
 import { useEffect } from 'react'
 import { COMPANION_REFRESH } from '@/lib/companion/navigation'
+import { useNotificationOpens } from '@/components/offline/useNotificationOpens'
 import { dropKept } from '@/lib/kept/store'
 import { readOfflineCopy } from '@/lib/offline/store'
 import { OFFLINE_SHELL_ID, OFFLINE_STALE_EVENT, syncOfflineCopy } from '@/lib/offline/sync'
@@ -18,6 +19,7 @@ const CHECK_EVERY_MS = 5 * 60_000
 const AFTER_CHANGE_MS = 2_000
 
 export function OfflineSync({ signedIn }: { signedIn: boolean }) {
+  useNotificationOpens(signedIn)
   useEffect(() => {
     if (typeof window === 'undefined' || document.getElementById(OFFLINE_SHELL_ID)) return
     if (!signedIn) {

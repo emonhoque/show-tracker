@@ -295,7 +295,8 @@ async function staticAsset(request) {
 
 // Web Push (FT-0227). Isolation: these handlers never read or write the cache, never call fetch and never use any browser
 // storage. A push shows exactly the text the server chose (already reduced to a generic line when the member turned off
-// lock-screen details); a tap opens a path inside this application. Nothing about the member's data is stored here.
+// lock-screen details); a tap opens a path inside this application: the open window is told the path and nothing else, and opens
+// it as it opens any link (components/offline/useNotificationOpens.ts); one that does not answer is loaded at that address. Nothing about the member's data is stored here.
 // Every push must show a notification (userVisibleOnly): a message this code cannot read still shows a generic one.
 const GENERIC_TITLE = 'Show Tracker';
 const GENERIC_BODY = 'You have a new notification.';
@@ -319,6 +320,18 @@ function readPush(event) {
   };
 }
 
+/** Brings the window to the front and asks it to open the address itself; false when it does not say so in time. */
+async function openedInside(client, target) {
+  if (typeof client.postMessage !== 'function' || typeof MessageChannel !== 'function') return false;
+  await client.focus(); // first: iOS lets a window in the background do nothing, not even answer
+  return new Promise((resolve) => {
+    const { port1, port2 } = new MessageChannel();
+    const timer = setTimeout(() => { port1.close(); resolve(false); }, 1000);
+    port1.onmessage = () => { clearTimeout(timer); port1.close(); resolve(true); };
+    client.postMessage({ type: 'open-path', path: target.slice(self.location.origin.length) }, [port2]);
+  });
+}
+
 if (!retire) {
   self.addEventListener('push', (event) => {
     const message = readPush(event);
@@ -335,10 +348,13 @@ if (!retire) {
     event.notification.close();
     const target = new URL(safePath(event.notification.data && event.notification.data.url), self.location.origin).href;
     event.waitUntil((async () => {
-      const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      const windows = (await self.clients.matchAll({ type: 'window', includeUncontrolled: true }))
+        .filter((client) => new URL(client.url).origin === self.location.origin);
+      // The window in front, where there are several.
+      windows.sort((a, b) => Number(b.focused === true) - Number(a.focused === true));
       for (const client of windows) {
-        if (new URL(client.url).origin !== self.location.origin) continue;
         try {
+          if (await openedInside(client, target)) return;
           const navigated = 'navigate' in client ? await client.navigate(target) : null;
           await (navigated || client).focus();
           return;
