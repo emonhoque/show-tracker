@@ -4,6 +4,7 @@ import { headers } from 'next/headers'
 import { connection, NextRequest } from 'next/server'
 import { PageAnswersProvider, type LaterAnswer, type LaterAnswers } from '@/lib/page-answers'
 import { claimedMemberId, getAuthenticatedUser } from '@/lib/supabase/server'
+import { FRAME_HEADER } from '@/lib/tab-answers'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- each route types its own parameters
 type GetHandler = (request: NextRequest, context: any) => Promise<Response>
@@ -38,10 +39,11 @@ const HOLD_MS = 600
 export async function PageAnswers({ reads, children }: { reads: PageRead[]; children: ReactNode }) {
   await connection() // never at build time: there is no member then
   if (await fromTap()) {
-    const later = laterAnswers(reads)
+    // Fetched ahead without its data (lib/tabs-ahead.ts): nothing is read for a page nobody has opened yet.
+    const later = (await headers()).has(FRAME_HEADER) ? undefined : laterAnswers(reads)
     const [member, phone] = await Promise.all([claimedMemberId(), fromPhone()])
     if (!member) return children
-    return <PageAnswersProvider member={member} at={requestTime()} answers={NO_ANSWERS} later={later} phone={phone}>{children}</PageAnswersProvider>
+    return <PageAnswersProvider tapped member={member} at={requestTime()} answers={NO_ANSWERS} later={later} phone={phone}>{children}</PageAnswersProvider>
   }
   const answers = answersOf(reads)
   const [{ user }, phone] = await Promise.all([getAuthenticatedUser(), fromPhone()])
@@ -63,7 +65,7 @@ async function Answered({ answers, page }: { answers: Promise<Array<[string, str
 const requestTime = () => Date.now()
 
 /** Asked for by the router inside the open application, not by opening an address. Browsers that do not say so count as a full load. */
-async function fromTap(): Promise<boolean> {
+export async function fromTap(): Promise<boolean> {
   return (await headers()).get('sec-fetch-dest') === 'empty'
 }
 
@@ -80,7 +82,8 @@ async function answersOf(reads: PageRead[]): Promise<Array<[string, string]>> {
   }))).flat()
 }
 
-function laterAnswers(reads: PageRead[]): LaterAnswers {
+/** Starts the reads and hands each answer over as it arrives. */
+export function laterAnswers(reads: PageRead[]): LaterAnswers {
   return Object.fromEntries(reads.map((read) => [read.url, laterAnswer(read)]))
 }
 
@@ -92,7 +95,7 @@ async function laterAnswer(read: PageRead): Promise<LaterAnswer | null> {
 }
 
 /** What a promise that never fails gives in time, or null. */
-async function within<T>(promise: Promise<T>, ms: number): Promise<T | null> {
+export async function within<T>(promise: Promise<T>, ms: number): Promise<T | null> {
   let timer: ReturnType<typeof setTimeout> | undefined
   const late = new Promise<null>((resolve) => { timer = setTimeout(resolve, ms, null) })
   try {

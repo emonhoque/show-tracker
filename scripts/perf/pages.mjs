@@ -11,6 +11,8 @@ import { APP, GOOD, REAL, REAL_RECENT, RECENT, SLOW, STATE, bench, browser, dump
 const [label = 'run', what = 'both', measured = 'ordinary', repsText = '3', filter = '', profileName = 'good', lanesText = '4'] = process.argv.slice(2)
 /** PERF_TOUCH_MS: how long a finger rests on a link before it lifts (a tap is timed from the lift). */
 const touchMs = Number(process.env.PERF_TOUCH_MS ?? 0)
+/** PERF_FRESH=1: the device holds no answers from an earlier opening (lib/kept); otherwise every run after the first finds them. */
+const fresh = process.env.PERF_FRESH === '1'
 const reps = Number(repsText)
 const profile = { slow: SLOW, recent: RECENT, real: REAL, 'real-recent': REAL_RECENT }[profileName] ?? GOOD
 const { show, past, festival, group, venue, artist } = bench
@@ -135,6 +137,7 @@ async function load(context, member, name, path) {
   for (let i = 0; i < reps; i++) {
     const page = await context.newPage()
     const traffic = await record(page)
+    if (fresh) await (await context.newCDPSession(page)).send('Storage.clearDataForOrigin', { origin: APP, storageTypes: 'indexeddb' })
     await throttle(page, profile)
     await (await context.newCDPSession(page)).send('Network.clearBrowserCache')
     await dump(member)
@@ -153,10 +156,11 @@ async function tap(context, member, name, from, link, mode) {
   for (let i = 0; i < reps; i++) {
     const page = await context.newPage()
     const traffic = await record(page)
+    if (fresh) await (await context.newCDPSession(page)).send('Storage.clearDataForOrigin', { origin: APP, storageTypes: 'indexeddb' })
     await page.goto(APP + from, { waitUntil: 'commit' })
     await quiet(page, traffic)
     await throttle(page, profile)
-    const press = async () => { const target = page.locator(link).filter({ visible: true }).first(); await target.scrollIntoViewIfNeeded({ timeout: 6000 }); await page.waitForTimeout(400); traffic.rows.length = 0; await dump(member); if (touchMs) { await target.dispatchEvent('touchstart'); await page.waitForTimeout(touchMs) } await target.click() }
+    const press = async () => { const target = page.locator(link).filter({ visible: true }).first(); await target.scrollIntoViewIfNeeded({ timeout: 6000 }); await page.waitForTimeout(400); traffic.rows.length = 0; await dump(member); if (touchMs) { await target.dispatchEvent('touchstart'); await target.dispatchEvent('pointerdown'); await page.waitForTimeout(touchMs) } await target.click() }
     try {
       await press()
       let from0 = null

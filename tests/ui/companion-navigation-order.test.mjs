@@ -14,13 +14,13 @@ test('the companion entry is third of five: Home, Shows, Concert, Music, Profile
   assert.equal(festival[2].label, 'Festival')
 })
 
-test('a tab asks for its whole page when the finger lands on it, except Home, whose answer is never kept', async (t) => {
+test('a tab asks for its whole page when the finger lands on it, except the one on screen', async (t) => {
   const { createElement } = await import('react')
   const { AppNavigation } = await import(new URL('components/AppNavigation.tsx', root).href)
   const member = { id: 'fixture-member', displayName: 'Fixture Member', avatarUrl: null, profileHref: null }
   await mount(t, async () => ({ default: () => createElement(AppNavigation, { member, copyrightYear: 2027 }, createElement('main', { id: 'main-content' })) }), {}, async (view) => {
     globalThis.routeStatesPrefetched = []
-    for (const link of view.container.querySelectorAll('nav[aria-label="Primary"] a')) link.dispatchEvent(new view.window.Event('touchstart', { bubbles: true }))
+    for (const link of view.container.querySelectorAll('nav[aria-label="Primary"] a')) link.dispatchEvent(new view.window.Event('pointerdown', { bubbles: true }))
     assert.deepEqual([...new Set(globalThis.routeStatesPrefetched.map(String))], ['/shows,full', '/music,full', '/profile,full'])
   })
 })

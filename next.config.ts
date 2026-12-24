@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import type { NextConfig } from "next";
 import { assertV2SupabaseEnv, isDemoMode } from "./lib/supabase/project-guard";
 import { UI_KIT_ROOT } from "./lib/supabase/public-paths";
@@ -20,6 +21,16 @@ const blobHosts = trustedBlobHosts();
 // (demo/prepare.mjs); every other build replaces the engine with a stub, so production bundles never include it.
 const demoBuild = isDemoMode();
 const PGLITE_MODULES = ["@electric-sql/pglite", ...["pgcrypto", "uuid_ossp", "unaccent"].map((name) => `@electric-sql/pglite/contrib/${name}`)];
+
+// The version `npm run build` stamps into the service worker (scripts/update-version.mjs): the same in every build worker, new for each
+// build. The browser code carries it so that what one build kept on a device is never read by another (lib/kept/store.ts).
+function buildTag(): string {
+  try {
+    return /const VERSION = '([^']+)'/.exec(readFileSync("public/sw.js", "utf8"))?.[1] ?? "";
+  } catch {
+    return ""; // a running server has its code already: only the build needs it
+  }
+}
 
 function reportOnlyCsp(frameAncestors: "'none'" | "'self'") {
   return [
@@ -46,6 +57,7 @@ const devOrigins = (process.env.NEXT_DEV_ALLOWED_ORIGINS ?? "").split(",").map((
 
 const nextConfig: NextConfig = {
   allowedDevOrigins: devOrigins,
+  env: { NEXT_PUBLIC_BUILD_TAG: buildTag() },
 
   // Optimize for mobile and PWA
   

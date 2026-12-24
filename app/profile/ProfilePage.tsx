@@ -18,7 +18,7 @@ import {
 } from '@/lib/costs'
 import { ShowCostsCard } from '@/components/CostsComponents'
 import { memberPath } from '@/lib/entities'
-import { profileOverviewUrl, type ProfileOverview } from '@/lib/profile-overview'
+import { profileOverviewUrl, TABS_QUERY, type ProfileOverview } from '@/lib/profile-overview'
 import { settingsPath } from '@/lib/settings-sections'
 import { showYear } from '@/lib/show-calendar'
 import {
@@ -88,7 +88,6 @@ const historyOf = (year: number | 'all', data: YearAnswer): YearHistory =>
   ({ year, summary: data.summary!, upcoming: data.upcoming || NONE, past: data.past || NONE, festivals: data.festivals || NONE })
 
 /** From here the sections are tabs above the page; below it they are the list on it (profile-shell.css, profile-sections.css). */
-const TABS_QUERY = '(min-width: 760px)'
 
 /**
  * The member's Profile page (FT-0374): who they are with their lifetime figures, the list of their sections on phones, then My

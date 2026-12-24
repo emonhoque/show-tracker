@@ -8,26 +8,32 @@
  *   the same JSON over with the page, so the first render already has it and no second request is made. After a tap the page does not wait
  *   for them: it opens at once and they follow in the same response. The page's components ask for their data as always, and their requests
  *   are met by the answers on their way (`onTheirWay`) instead of being sent.
- * - This tab kept them. An answer read a few minutes ago is shown at once when its page is opened again or returned to, and is
- *   always read again behind it, so what other members changed meanwhile replaces it.
+ * - They were kept. An answer read earlier is shown at once when its page is opened again or returned to, and is always read again
+ *   behind it, so what other members changed meanwhile replaces it. This tab's memory keeps them; the ones that may stay on the device
+ *   (lib/kept/policy.ts) are there again after the application was closed.
  *
  * The rules that keep this private and correct:
- * - In this tab's memory alone: never stored on the device, never in the service worker, never on the server.
+ * - On the device only what lib/kept/policy.ts names: no money, no other member's page, nothing of an administrator. Never in the service
+ *   worker, never on the server. It is shown only inside a page the server made for this member.
  * - One member's. A page made for another member, a request answered 401 and signing out all empty it (`forgetAnswers`).
  * - Never older than the member's own last change: anything sent to the server that is not a plain read empties it, when it is sent
- *   and again when it is answered, and an answer that was under way at that moment is not kept.
+ *   and again when it is answered, and an answer that was under way at that moment is not kept. Only what a change cannot have touched
+ *   stays (`UNTOUCHED`).
  * - Off until the layout or a page turns it on, so a component on its own simply reads its data as it always did.
  */
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { DEMO_UI } from '@/lib/demo/presentation'
 import { useIsClient } from '@/lib/hooks/browser-state'
+import { keptPolicy, type KeptGroup } from '@/lib/kept/policy'
+import { dropKept, onKeptEnded, openKept, putKept, touchKept } from '@/lib/kept/store'
 
 /** Answers a page was given, by the address the browser would have asked, as the JSON text the route answered with. */
 export type PageAnswerTexts = Readonly<Record<string, string>>
 /** An answer still being read when its page was sent: null when it could not be read. `more`: what is read once this one is known. */
 export interface LaterAnswer { text: string; more?: LaterAnswers }
 export type LaterAnswers = Readonly<Record<string, Promise<LaterAnswer | null>>>
-interface Given { member: string; at: number; answers: PageAnswerTexts; /** Asked for by a phone. */ phone: boolean; /** They follow the page. */ later?: LaterAnswers }
+interface Given { member: string; at: number; answers: PageAnswerTexts; /** Asked for by a phone. */ phone: boolean; /** Opened inside the running application, so nothing of it was drawn by the server. */ tapped?: boolean }
 export interface FirstAnswer<T> {
   data: T
   /** It came with this page just now: nothing needs to be read. Otherwise it is shown while it is read again. */
@@ -36,10 +42,20 @@ export interface FirstAnswer<T> {
 
 /** A page that took longer than this to arrive, or a device whose clock is wrong, reads its data again behind what it shows. */
 const CURRENT_MS = 15_000
+/** In memory: what must be right at this minute (a festival's days, presales, attendance) only for a moment, a page's own lists for longer. */
 const KEPT_MS = 10 * 60_000
-const MAX_KEPT = 80
+const LISTS_MS = 4 * 60 * 60_000
+const LISTS = [/^\/api\/costs\/shows\?/, /^\/api\/profile(?:\/expense-visibility)?$/, /^\/api\/merch(?:\/stats)?$/]
+const MAX_KEPT = 300
 /** Sent by the app on its own and changing nothing a kept answer holds. */
 const HARMLESS = [/^\/api\/badges\/evaluate$/, /^\/api\/notifications(?:\/|$)/, /^\/_vercel\//]
+/** What a change cannot have touched, of the answers that stay on the device; everything else goes with it. */
+const UNTOUCHED: ReadonlyArray<[RegExp, 'all' | readonly KeptGroup[]]> = [
+  [/^\/api\/profile\/(?:preferences|introduction|account-checklist)$/, 'all'],
+  [/^\/api\/(?:explore|calendar)\//, 'all'],
+  [/^\/api\/(?:rsvp|costs|merch|goals|bucket-list|companion)(?:\/|$)/, ['music']],
+  [/^\/api\/shows\/[^/]+\/(?:arrival|attendance|companion|costs|guests|ticket)(?:\/|$)/, ['music']],
+]
 
 let account: string | null = null
 /** Goes up with every change: an answer asked for under an earlier number is not kept. */
@@ -54,19 +70,62 @@ const JUST_ARRIVED_MS = 2_000
 
 const GivenContext = createContext<Given | null>(null)
 
-/** Drops every kept answer. */
+/** Drops every answer this tab holds. The device's go with the session that ended (lib/kept/store.ts). */
 export function forgetAnswers() {
   changes += 1
   kept.clear()
   onTheirWay.clear()
 }
 
+/** The member changed something: what it may have touched goes, here and on the device. */
+function forgetChanged(pathname: string) {
+  const untouched = UNTOUCHED.find(([path]) => path.test(pathname))?.[1] ?? []
+  const stays = (url: string) => {
+    const group = keptPolicy(url)?.group
+    return group !== undefined && (untouched === 'all' || untouched.includes(group))
+  }
+  const gone = [...kept.keys()].filter((url) => !stays(url))
+  changes += 1
+  onTheirWay.clear()
+  for (const url of gone) kept.delete(url)
+  // Until the device's answers have been read here nobody knows which there are: then all of them go.
+  if (account && untouched !== 'all') void dropKept(account, opened && untouched.length > 0 ? gone : 'all')
+}
+
+/** How often something was changed: a page drawn under an earlier number may show what is no longer so. */
+export const changesSoFar = () => changes
+
+/** The device's answers for this member have been read into `kept`. */
+let opened = false
+let hearing = false
+
 function useAccount(id: string | null) {
   useEffect(() => {
-    if (id !== account) forgetAnswers()
+    if (id !== account) { forgetAnswers(); opened = false }
+    const before = account
     account = id
-    if (id) watchRequests()
+    if (!id) return
+    watchRequests()
+    if (DEMO_UI || before === id) return
+    if (!hearing) { hearing = true; onKeptEnded(forgetAnswers) }
+    whenIdle(() => {
+      if (account !== id) return
+      void openKept(id).then((answers) => {
+        if (account !== id) return
+        // What this tab has read since is newer, so it goes last.
+        const read = [...kept]
+        kept.clear()
+        for (const [url, answer] of [...answers, ...read]) kept.set(url, answer)
+        opened = true
+      })
+    })
   }, [id])
+}
+
+/** Once the page has its first moments behind it. Safari has no idle callback. */
+export function whenIdle(work: () => void, timeout = 1500) {
+  if (typeof requestIdleCallback === 'function') requestIdleCallback(work, { timeout })
+  else setTimeout(work, 200)
 }
 
 /** In the root layout: whose answers this tab may keep. */
@@ -75,22 +134,23 @@ export function AnswerMemory({ account: id }: { account: string | null }) {
   return null
 }
 
-/** Around a page's content: the answers it was given (lib/page-answers.server.tsx). */
-export function PageAnswersProvider({ member, at, answers, phone, later, children }: Given & { children: ReactNode }) {
+/** Around a page's content: the answers it was given (lib/page-answers.server.tsx), and those that follow it. */
+export function PageAnswersProvider({ member, at, answers, phone, tapped, later, children }: Given & { later?: LaterAnswers; children: ReactNode }) {
   // Before the components inside ask for anything, which they do as soon as they are on screen.
-  useState(() => { if (later) expect(member, later) })
+  useState(() => { if (later) expectAnswers(member, later) })
   useAccount(member)
   useEffect(() => {
     if (shown.has(answers)) return
     shown.add(answers)
     for (const [url, text] of Object.entries(answers)) keep(url, text)
   }, [answers])
-  return <GivenContext value={{ member, at, answers, phone }}>{children}</GivenContext>
+  return <GivenContext value={{ member, at, answers, phone, tapped }}>{children}</GivenContext>
 }
 
 function keep(url: string, text: string) {
   kept.delete(url)
   kept.set(url, { text, at: Date.now() })
+  if (account) putKept(account, url, text)
   if (kept.size > MAX_KEPT) kept.delete(kept.keys().next().value!)
 }
 
@@ -102,7 +162,7 @@ function askedFor({ pathname, search }: URL): string {
 }
 
 /** Notes the answers that follow a page. Not on the server, not for another account than this tab's, and once for each page. */
-function expect(member: string, later: LaterAnswers) {
+export function expectAnswers(member: string, later: LaterAnswers) {
   if (typeof window === 'undefined' || member !== account || shown.has(later)) return
   shown.add(later)
   for (const [url, answer] of Object.entries(later)) {
@@ -110,7 +170,7 @@ function expect(member: string, later: LaterAnswers) {
     const over = () => { if (onTheirWay.get(url) === answer) onTheirWay.delete(url) }
     answer.then((read) => {
       if (onTheirWay.get(url) !== answer) return // something was changed meanwhile
-      if (read?.more) expect(member, read.more)
+      if (read?.more) expectAnswers(member, read.more)
       setTimeout(over, read ? JUST_ARRIVED_MS : 0)
     }, over)
   }
@@ -133,10 +193,14 @@ async function arriving(url: URL, signal: AbortSignal | null | undefined): Promi
   }
 }
 
-/** The answer this tab last had for an address, or null. */
+/** The answer last had for an address, in this tab or on this device, or null. */
 export function keptAnswer<T>(url: string): T | null {
   const answer = kept.get(url)
-  return answer && Date.now() - answer.at < KEPT_MS ? JSON.parse(answer.text) as T : null
+  if (!answer) return null
+  const keepMs = keptPolicy(url)?.keepMs ?? (LISTS.some((list) => list.test(url)) ? LISTS_MS : KEPT_MS)
+  if (Date.now() - answer.at >= keepMs) return null
+  if (account) touchKept(account, url)
+  return JSON.parse(answer.text) as T
 }
 
 /**
@@ -178,8 +242,12 @@ export function useDrawnAt(): number | null {
 }
 
 function firstAnswer<T>(given: Given | null, url: string): FirstAnswer<T> | null {
-  const text = given && !shown.has(given.answers) ? given.answers[url] : undefined
-  if (given && text !== undefined) return { data: JSON.parse(text) as T, current: Math.abs(Date.now() - given.at) < CURRENT_MS }
+  if (given && !shown.has(given.answers)) {
+    const text = given.answers[url]
+    if (text !== undefined) return { data: JSON.parse(text) as T, current: Math.abs(Date.now() - given.at) < CURRENT_MS }
+    // The server drew this page without that answer, so the browser takes it over without it as well.
+    if (!given.tapped) return null
+  }
   const data = typeof window === 'undefined' ? null : keptAnswer<T>(url)
   return data === null ? null : { data, current: false }
 }
@@ -199,6 +267,11 @@ export function answerKeeper(url: string) {
   }
 }
 
+/** Asked about every page the router fetches (lib/tabs-ahead.ts): what to add to the request, and what to do when it has been answered. */
+type PageRequests = (url: URL, init: RequestInit | undefined) => { headers?: Record<string, string>; answered: () => void } | null
+let pageRequests: PageRequests | null = null
+export function onPageRequest(ask: PageRequests) { pageRequests = ask }
+
 let watching = false
 /** Sees every request this tab sends, so no change can be made anywhere in the app without the kept answers going. */
 function watchRequests() {
@@ -212,17 +285,19 @@ function watchRequests() {
     if (origin !== window.location.origin) return send.call(window, input, init)
     const method = (init?.method ?? request?.method ?? 'GET').toUpperCase()
     const changing = method !== 'GET' && method !== 'HEAD' && !HARMLESS.some((path) => path.test(pathname))
-    if (changing) forgetAnswers()
+    if (changing) forgetChanged(pathname)
     if (method === 'GET' && onTheirWay.size > 0) {
       const answer = await arriving(url, init?.signal ?? request?.signal)
       if (answer) return answer
     }
+    const page = method === 'GET' && !request && url.searchParams.has('_rsc') ? pageRequests?.(url, init) ?? null : null
     try {
-      const response = await send.call(window, input, init)
-      if (response.status === 401 && pathname.startsWith('/api/')) forgetAnswers()
+      const response = await send.call(window, input, page?.headers ? { ...init, headers: { ...init?.headers as Record<string, string>, ...page.headers } } : init)
+      if (response.status === 401 && pathname.startsWith('/api/')) { forgetAnswers(); void dropKept(null) }
+      if (response.ok) page?.answered()
       return response
     } finally {
-      if (changing) forgetAnswers()
+      if (changing) forgetChanged(pathname)
     }
   }
 }

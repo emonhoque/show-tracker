@@ -1,4 +1,5 @@
 import 'server-only'
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { cache } from 'react'
 import { cookies } from 'next/headers'
 import { createServerClient } from '@supabase/ssr'
@@ -54,8 +55,21 @@ export async function getAuthenticatedUser(): Promise<{
   return { supabase, user }
 }
 
+type MemberClient = ReturnType<typeof createSupabaseServerClient>
+
+/**
+ * For a route that answers one request with several reads (app/api/page-answers): they share one client and one Auth check, as the reads
+ * of a page render do. It lasts for that one call and is never seen by another request.
+ */
+const oneRequest = new AsyncLocalStorage<{ client?: MemberClient; verified?: ReturnType<typeof verify> }>()
+export const sharingSession = <T>(run: () => T): T => oneRequest.run({}, run)
+
 /** One client and one Auth check per render (React's request cache). Outside a render, as in a route handler, it caches nothing. */
-const memberClient = cache(createSupabaseServerClient)
+const clientOfRender = cache(createSupabaseServerClient)
+const memberClient = (): MemberClient => {
+  const shared = oneRequest.getStore()
+  return shared ? shared.client ??= createSupabaseServerClient() : clientOfRender()
+}
 const verifiedSession = async () => verifiedSessionOf(await memberClient())
 
 /**
@@ -109,7 +123,11 @@ export async function readAuthenticatedUser(): Promise<{
 }
 
 /** The Auth check of one client, once per render however many readers wait for it. */
-const verifiedSessionOf = cache((supabase: MemberSession['supabase']) => verify(supabase))
+const verifiedOfRender = cache((supabase: MemberSession['supabase']) => verify(supabase))
+const verifiedSessionOf = (supabase: MemberSession['supabase']) => {
+  const shared = oneRequest.getStore()
+  return shared ? shared.verified ??= verify(supabase) : verifiedOfRender(supabase)
+}
 
 async function verify(supabase: MemberSession['supabase']) {
   const { data, error } = await supabase.auth.getUser()

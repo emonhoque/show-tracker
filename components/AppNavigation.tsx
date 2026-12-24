@@ -11,6 +11,8 @@ import { LaunchLanding } from '@/components/companion/LaunchLanding'
 import { BrandMark } from '@/components/BrandMark'
 import { LaunchSplashMeasure } from '@/components/launch-splash/LaunchSplashMeasure'
 import { usePageMotion } from '@/components/usePageMotion'
+import { TABS_QUERY } from '@/lib/profile-overview'
+import { keepTabsReady, pressTab } from '@/lib/tabs-ahead'
 import { GlobalSearchButton, GlobalSearchProvider } from '@/components/GlobalSearch'
 import type { AccountIdentity } from '@/lib/auth/account'
 import type { CompanionNavEvent } from '@/lib/companion/navigation'
@@ -80,6 +82,9 @@ export function AppNavigation({ member, companion = [], renderedAt = 0, copyrigh
   const chosen = pending ?? pathname
   const { entry, open } = useCompanionNavState(companion, renderedAt, member !== null)
   const content = usePageMotion<HTMLDivElement>(pathname, activeTab(pathname, entry))
+  const router = useRouter()
+  const signedIn = member !== null
+  useEffect(() => (signedIn ? keepTabsReady(router) : undefined), [signedIn, pathname, router])
   if (pathname === '/auth' || pathname.startsWith('/auth/')) return children
   if (isUiKitPath(pathname)) return children
   // The privacy policy and terms of service are public pages with their own frame (app/(legal)/layout.tsx).
@@ -103,7 +108,7 @@ export function AppNavigation({ member, companion = [], renderedAt = 0, copyrigh
         {/* Held sideways, a phone's notch takes more than the pages' own 16px at one side: the rest is added here. */}
         <div ref={content} className="min-w-0 flex-1 pl-[max(0px,env(safe-area-inset-left,0px)-16px)] pr-[max(0px,env(safe-area-inset-right,0px)-16px)]"><OpenCompanions.Provider value={open}>{children}</OpenCompanions.Provider></div>
         <AppFooter copyrightYear={copyrightYear} />
-        <MobileNavigation pathname={pathname} chosen={chosen} entry={entry} />
+        <MobileNavigation pathname={pathname} chosen={chosen} entry={entry} memberId={member?.id ?? null} />
         <BackToTop />
       </div>
     </GlobalSearchProvider>
@@ -133,6 +138,11 @@ function AppFooter({ copyrightYear }: { copyrightYear: number }) {
 function toTop(event: MouseEvent, isCurrent: boolean) {
   if (!isCurrent || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return
   window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'instant' : 'smooth' })
+}
+
+/** A tab's page is asked for when the finger or the mouse button goes down, not when it lifts, and not merely because the tab is on screen. */
+function pressed(href: string, memberId: string | null, isCurrent: boolean) {
+  return { prefetch: false, onPointerDown: isCurrent ? undefined : () => pressTab(href, memberId, window.matchMedia(TABS_QUERY).matches) } as const
 }
 
 function GlobalHeader({ pathname, chosen = pathname, waiting = false, member, entry = null, exploreAvailable = false }: { pathname: string; chosen?: string; waiting?: boolean; member: AccountIdentity | null; entry?: CompanionEntry | null; exploreAvailable?: boolean }) {
@@ -168,6 +178,7 @@ function GlobalHeader({ pathname, chosen = pathname, waiting = false, member, en
               <Link
                 key={destination.companion ? 'companion' : href}
                 href={href}
+                {...pressed(href, member?.id ?? null, shown.isCurrent)}
                 onClick={(event) => toTop(event, shown.isCurrent)}
                 aria-current={shown.isCurrent ? 'page' : shown.isActive ? 'location' : undefined}
                 className={cn(
@@ -236,8 +247,7 @@ function useCompanionTabMotion(entry: CompanionEntry | null) {
   return { shown, nav }
 }
 
-function MobileNavigation({ pathname, chosen = pathname, entry = null }: { pathname: string; chosen?: string; entry?: CompanionEntry | null }) {
-  const router = useRouter()
+function MobileNavigation({ pathname, chosen = pathname, entry = null, memberId = null }: { pathname: string; chosen?: string; entry?: CompanionEntry | null; memberId?: string | null }) {
   const { shown, nav } = useCompanionTabMotion(entry)
   // The tabs render with the lingering entry; the indicator follows the real one and glides to its new place.
   const items = destinationsWith(shown)
@@ -274,9 +284,7 @@ function MobileNavigation({ pathname, chosen = pathname, entry = null }: { pathn
             key={destination.companion ? 'companion' : href}
             href={href}
             data-companion-tab={destination.companion ? '' : undefined}
-            // The whole page is asked for when the finger lands, not when it lifts. Not Home, whose answer is never kept: a touch
-            // that slides off would leave it a copy that is no longer fresh.
-            onTouchStart={href === '/' || onScreen.isCurrent ? undefined : () => router.prefetch(href, { kind: 'full' })}
+            {...pressed(href, memberId, onScreen.isCurrent)}
             onClick={(event) => toTop(event, onScreen.isCurrent)}
             aria-current={onScreen.isCurrent ? 'page' : onScreen.isActive ? 'location' : undefined}
             className={cn(

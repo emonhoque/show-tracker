@@ -34,6 +34,9 @@ export interface ProfileOverview {
   sections: ProfileSummaries | null
 }
 
+/** From this width the Profile page has tabs in place of its list of sections. */
+export const TABS_QUERY = '(min-width: 760px)'
+
 /** Where the Profile page reads its figures, with the facts of the phone list or without. */
 export const profileOverviewUrl = (sections: boolean) => `/api/profile/overview${sections ? '?sections=1' : ''}`
 

@@ -11,10 +11,11 @@ registerHooks({
   resolve(specifier, context, next) {
     const stubbed = stubResolution({
       'server-only': '',
-      'next/headers': "export const headers = async () => new Headers({ 'user-agent': globalThis.pageAgent ?? '', ...(globalThis.pageTapped && { 'sec-fetch-dest': 'empty' }) })",
+      'next/headers': "export const headers = async () => new Headers({ 'user-agent': globalThis.pageAgent ?? '', ...(globalThis.pageTapped && { 'sec-fetch-dest': 'empty' }), ...(globalThis.pageAhead && { 'x-show-tracker-frame': '1' }) })",
       'next/server': 'export const connection = async () => { globalThis.dynamicRender = true }; export class NextRequest extends Request {}',
       '@/lib/supabase/server': 'export const getAuthenticatedUser = async () => ({ user: globalThis.pageUser }); export const claimedMemberId = async () => globalThis.pageUser?.id ?? null',
       '@/lib/page-answers': 'export function PageAnswersProvider() {}',
+      '@/lib/tab-answers': "export const FRAME_HEADER = 'x-show-tracker-frame'",
     }, specifier)
     if (stubbed) return stubbed
     if (specifier.startsWith('@/') && existsSync(new URL(specifier.slice(2) + '.tsx', root))) return { shortCircuit: true, url: new URL(specifier.slice(2) + '.tsx', root).href }
@@ -102,4 +103,13 @@ test('what depends on an answer is read after it, and only when there is one', a
   const then = (show) => [{ url: `/api/series/${show.series}`, handler: handler({ days: 3 }) }]
   assert.deepEqual((await answersOf([{ url: '/api/shows/a', handler: handler({ series: 's1' }), then }])).answers, { '/api/shows/a': '{"series":"s1"}', '/api/series/s1': '{"days":3}' })
   assert.deepEqual((await answersOf([{ url: '/api/shows/a', handler: handler({ series: 's1' }, 500), then }])).answers, {})
+})
+
+test('a frame fetched ahead of its opening reads nothing', async (t) => {
+  globalThis.pageUser = ANN
+  globalThis.pageTapped = globalThis.pageAhead = true
+  t.after(() => { globalThis.pageTapped = globalThis.pageAhead = false })
+  let reads = 0
+  const page = await PageAnswers({ children: 'the page', reads: [{ url: '/api/a', handler: async () => { reads += 1; return new Response('1') } }] })
+  assert.deepEqual([page.props.member, page.props.answers, page.props.later, reads], [ANN.id, {}, undefined, 0])
 })

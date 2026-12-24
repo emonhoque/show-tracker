@@ -1,4 +1,4 @@
-import { Suspense } from 'react'
+import { Suspense, type ReactNode } from 'react'
 import Link from 'next/link'
 import { ArrowRight } from 'lucide-react'
 import { HomeInstallInvitation } from '@/components/install/HomeInstallInvitation'
@@ -12,6 +12,7 @@ import type { GoalView } from '@/lib/goals'
 import { AccountChecklist } from './AccountChecklist'
 import { CommunityShows } from './CommunityShows'
 import { HomeExplore } from './HomeExplore'
+import { HomeKept } from './HomeKept'
 import { HomePlans } from './HomePlans'
 import { CommunitySkeleton, PlansSkeleton, ReleasesSkeleton, YearSkeleton } from './HomeSkeletons'
 import { HomeYear } from './HomeYear'
@@ -44,32 +45,45 @@ export interface HomeDashboardProps {
   reviews: Promise<Loaded<ReviewPrompt[]>>
   /** V2.2 WS-K: Explore Show Tracker; nothing unless a guide is published and not closed. A failed read shows nothing. */
   explore: Promise<Loaded<HomeExploreData | null>>
+  /** Everything above has been read already: the page is sent in one piece. */
+  whole?: boolean
 }
 
 /**
  * Home: the next show and what this moment calls for, the plans after it, the member's year, then new music. The markup is in the order it
  * is seen at every width, so nothing is reordered for the keyboard or a screen reader. Each part streams in behind its own skeleton.
  */
-export function HomeDashboard(props: HomeDashboardProps) {
+export async function HomeDashboard(props: HomeDashboardProps) {
+  // Waiting for a part here puts it into the page itself. A part that follows, however closely, is first shown as its skeleton, and React
+  // then leaves that on screen for 0.3 seconds. The boundaries stay in both cases, so a Home that is read again keeps its place and focus.
+  const ready = async (part: (props: HomeDashboardProps) => Promise<ReactNode>) => (props.whole ? await part(props) : null)
+  const [start, review, plans, year, music] = await Promise.all([ready(Start), ready(Review), ready(Plans), ready(Year), ready(Music)])
   return (
     <main id="main-content" tabIndex={-1} className="home-page">
       <ReturnScroll pageKey="home" />
       <h1 className="sr-only">Home</h1>
+      <HomeKept drawnAt={props.now} waiting={<HomeWaiting />}>
       {/* Together, so neither card above the next show ever pushes it once it is on screen; it does not wait long for them. */}
       <Suspense fallback={<PlansSkeleton />}>
-        <Start checklist={props.checklist} plans={props.plans} />
-        <Review reviews={props.reviews} plans={props.plans} />
-        <Plans {...props} />
+        {props.whole ? start : <Start {...props} />}
+        {props.whole ? review : <Review {...props} />}
+        {props.whole ? plans : <Plans {...props} />}
       </Suspense>
       <HomeInstallInvitation />
-      <Suspense fallback={<YearSkeleton />}><Year {...props} /></Suspense>
+      <Suspense fallback={<YearSkeleton />}>{props.whole ? year : <Year {...props} />}</Suspense>
       <section aria-labelledby="home-music-title" className="home-music">
         <SectionHeader id="home-music-title" title="New music" href="/music" linkLabel="All releases" />
-        <Suspense fallback={<ReleasesSkeleton />}><Music releases={props.releases} /></Suspense>
+        <Suspense fallback={<ReleasesSkeleton />}>{props.whole ? music : <Music {...props} />}</Suspense>
       </section>
-      <Suspense fallback={null}><Foot checklist={props.checklist} explore={props.explore} /></Suspense>
+      <Suspense fallback={null}><Foot {...props} /></Suspense>
+      </HomeKept>
     </main>
   )
+}
+
+/** Home while a new one is on its way and the old one must not be shown any more. */
+function HomeWaiting() {
+  return <><PlansSkeleton /><YearSkeleton /></>
 }
 
 /** How long the next show waits for a card above it once it is ready itself; a slower card is left for the next visit. */

@@ -10,20 +10,23 @@ import { installDom } from '../helpers/ui/jsdom-env.mjs'
 import { transpileTsx } from '../helpers/app/tsx-loader.mjs'
 
 const root = new URL('../../', import.meta.url)
+const inRepo = (url) => url.startsWith(root.href) && !url.includes('/node_modules/') && /\.tsx?(?:\?|$)/.test(url)
 registerHooks({
   resolve(specifier, context, next) {
-    if (specifier.startsWith('@/')) for (const end of ['.tsx', '.ts']) {
-      const url = new URL(specifier.slice(2) + end, root)
+    const own = specifier.startsWith('@/') ? new URL(specifier.slice(2), root) : specifier.startsWith('.') && inRepo(context.parentURL ?? '') ? new URL(specifier, context.parentURL) : null
+    if (own) for (const end of ['.tsx', '.ts']) {
+      const url = new URL(own.href + end)
       if (existsSync(url)) return { shortCircuit: true, url: url.href }
     }
     return next(specifier, context)
   },
-  load: (url, context, next) => url.startsWith(root.href) && url.endsWith('.tsx') ? transpileTsx(url) : next(url, context),
+  load: (url, context, next) => inRepo(url) ? transpileTsx(url, { es2022: true }) : next(url, context),
 })
 const ANN = '10000000-0000-4000-8000-0000000000a1', BEN = '10000000-0000-4000-8000-0000000000b2'
 const URL_A = '/api/shows/upcoming', URL_B = '/api/profile'
 
 // One tab for the whole file, as in the browser: the module watches its window's fetch once.
+delete globalThis.BroadcastChannel // Node's own would keep this process waiting for another tab
 const { window, restore } = installDom({ url: 'http://localhost/' })
 let answers = {}, requests = []
 window.fetch = async (input, init) => {
@@ -140,17 +143,46 @@ test('another member never sees it: sign-out, an expired session, and a page mad
   assert.deepEqual(app.keptAnswer(URL_B), { id: 'ben' }, 'and Ben has his own')
 })
 
-test('it is in memory only, for ten minutes, and never more than a bounded number', async (t) => {
+test('what must be right at this minute is kept for ten minutes, a page\'s own lists for longer, and never more than a bounded number', async (t) => {
   const app = await tab(t)
   await app.signIn(ANN)
   t.mock.timers.enable({ apis: ['Date'], now: Date.now() })
-  app.answerKeeper(URL_A)([1])
+  const DAYS = '/api/series/x/festival'
+  for (const url of [URL_A, URL_B, DAYS]) app.answerKeeper(url)([1])
   assert.deepEqual([app.window.localStorage.length, app.window.sessionStorage.length], [0, 0])
   t.mock.timers.tick(10 * 60_000 + 1)
-  assert.equal(app.keptAnswer(URL_A), null)
-  for (let i = 0; i < 90; i++) app.answerKeeper(`/api/shows/${i}`)(i)
+  assert.deepEqual([URL_A, URL_B, DAYS].map((url) => app.keptAnswer(url)), [[1], [1], null])
+  t.mock.timers.tick(4 * 60 * 60_000)
+  assert.deepEqual([URL_A, URL_B].map((url) => app.keptAnswer(url)), [[1], null], 'what may stay on the device (lib/kept/policy.ts) stays here as long')
+  for (let i = 0; i < 310; i++) app.answerKeeper(`/api/shows/${i}`)(i)
   assert.equal(app.keptAnswer('/api/shows/0'), null)
-  assert.equal(app.keptAnswer('/api/shows/89'), 89)
+  assert.equal(app.keptAnswer('/api/shows/309'), 309)
+})
+
+test('a change leaves what it cannot have touched: new music after an answer to a show, everything after another theme', async (t) => {
+  const app = await tab(t)
+  await app.signIn(ANN)
+  const MUSIC = '/api/releases?days=30&weeks=13'
+  const both = () => [MUSIC, URL_A].map((url) => app.keptAnswer(url) !== null)
+  app.answerKeeper(MUSIC)([1])
+  app.answerKeeper(URL_A)([1])
+  await app.window.fetch('/api/profile/preferences', { method: 'PATCH' })
+  assert.deepEqual(both(), [true, true])
+  await app.window.fetch('/api/rsvp', { method: 'POST' })
+  assert.deepEqual(both(), [true, false])
+  await app.window.fetch('/api/releases/r1/apple-music', { method: 'POST' })
+  assert.deepEqual(both(), [false, false])
+})
+
+test('a page the server drew without an answer is taken over without it, though the tab has one; after a tap it is shown', async (t) => {
+  const app = await tab(t)
+  await app.signIn(ANN)
+  app.answerKeeper(URL_A)([1])
+  assert.equal(await app.first(app.page(ANN, {}, URL_A)), null)
+  function Reader() { seen.push(app.useFirstAnswer(URL_A)); return null }
+  const seen = []
+  await app.render(createElement(app.PageAnswersProvider, { tapped: true, member: ANN, at: Date.now(), answers: {} }, createElement(Reader)))
+  assert.deepEqual(seen[0], { data: [1], current: false })
 })
 
 test('the keeper says whether an answer differs from the one already shown', async (t) => {

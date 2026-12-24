@@ -13,19 +13,41 @@ import { DEMO_UI } from '@/lib/demo/presentation'
 import { readHomeGoals } from '@/lib/goals.server'
 import { readHomeExplore } from '@/lib/explore/read.server'
 import { HomeAchievementCheck } from '@/components/achievements/HomeAchievementCheck'
-import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { fromTap, within } from '@/lib/page-answers.server'
+import { getAuthenticatedUser, readAsMember, type MemberSession } from '@/lib/supabase/server'
 import { enrichEarnedSecretArtwork } from '@/lib/badges'
 import { rootPageTitle } from '@/lib/page-title'
 
 export const metadata: Metadata = { title: rootPageTitle('Home') }
 
-export default async function HomePage() {
-  // The proxy already requires a session for `/`; this resolves the verified identity every read below is scoped to.
-  const { supabase, user } = await getAuthenticatedUser()
-  if (!user) redirect('/auth/login')
+// The router keeps Home for a while, so its tab shows it at once; HomeKept has it read again behind what is shown.
+export const unstable_dynamicStaleTime = 300
 
+/** How long a tap waits for Home itself. In that time the page comes whole; after it, as it is, each part following behind its skeleton. */
+const TAP_PATIENCE_MS = 400
+
+export default async function HomePage() {
   const now = new Date()
-  // Start every read now so they run in parallel; each section streams in as its own read finishes.
+  // The proxy already requires a session for `/`. The reads start beside the check of the session, and nothing is sent before it has passed.
+  const answer = await readAsMember(async (session) => startReads(session, now))
+  if (!answer.user) redirect('/auth/login')
+  const reads = answer.value
+  const { community, going, earnedBadges, releases, plans, attendance, goals, checklist, reviews } = reads
+  const whole = await fromTap() && await within(Promise.all([plans, community, going, attendance, earnedBadges, goals, releases, checklist, reviews]), TAP_PATIENCE_MS) !== null
+
+  return (
+    <>
+      <HomeFragmentRedirect />
+      <HomeDashboard {...reads} now={now.toISOString()} whole={whole} />
+      <PWAFeatures />
+      <HomeAchievementCheck />
+    </>
+  )
+}
+
+/** Every read of Home, all through the member's own session. */
+function startReads({ supabase, user }: MemberSession, now: Date) {
+  // They run in parallel; each section streams in as its own read finishes.
   const profile = settle('profile', fetchProfile(supabase, user.id))
   const plans = settle('plans', fetchPlans(supabase, user.id, now))
   // The community's shows are read only for a member with nothing planned, and the people going only for the shows on the page.
@@ -38,6 +60,8 @@ export default async function HomePage() {
   const earnedBadges = settle('badges', Promise.all([fetchEarnedBadges(supabase, user.id), fetchBadgeWatermark(supabase, user.id)])
     .then(async ([rows, watermark]) => {
       const secrets = await fetchSecretBadgeRows(supabase, user.id, rows)
+      // The artwork of secret badges is read with the application's own key, so that alone waits for the check.
+      if (!(await getAuthenticatedUser()).user) throw new Error('No verified session')
       const awards = dashboardAwards(rows, await enrichEarnedSecretArtwork(supabase, secrets))
       return { counts: countBadges(awards, now), recent: recentBadgesFrom(awards, watermark) }
     }))
@@ -51,26 +75,6 @@ export default async function HomePage() {
   const reviews = settle('reviews', fetchReviewPrompts(supabase, user.id, now))
   const goals = settle('goals', readHomeGoals(supabase, user.id, now))
   const explore = settle('explore', readHomeExplore(supabase, user.id))
-
-  return (
-    <>
-      <HomeFragmentRedirect />
-      <HomeDashboard
-        displayName={profile.then((read) => (read.ok ? read.value.displayName : null))}
-        now={now.toISOString()}
-        plans={plans}
-        going={going}
-        community={community}
-        attendance={attendance}
-        earnedBadges={earnedBadges}
-        releases={releases}
-        checklist={checklist}
-        reviews={reviews}
-        goals={goals}
-        explore={explore}
-      />
-      <PWAFeatures />
-      <HomeAchievementCheck />
-    </>
-  )
+  const displayName = profile.then((read) => (read.ok ? read.value.displayName : null))
+  return { displayName, plans, going, community, attendance, earnedBadges, releases, checklist, reviews, goals, explore }
 }
