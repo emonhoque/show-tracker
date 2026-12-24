@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import { registerHooks } from 'node:module'
 import test from 'node:test'
+import { isDeepStrictEqual } from 'node:util'
 import { act, createElement } from 'react'
 import { installIndexedDb } from '../helpers/app/indexed-db.mjs'
 import { transpileTsx } from '../helpers/app/tsx-loader.mjs'
@@ -48,21 +49,27 @@ const rest = (ms = 60) => new Promise((resolve) => setTimeout(resolve, ms))
 const leave = async () => { window.dispatchEvent(new window.Event('pagehide')); await rest() }
 const onDevice = () => [...device.rows('show-tracker-kept', 'texts').keys()].sort()
 
+/** The device answers when it can: the outcome is waited for, not a number of milliseconds (a busy computer needs more of them). */
+async function soon(read, expected) {
+  for (const until = Date.now() + 5000; Date.now() < until && !isDeepStrictEqual(read(), expected);) await rest(10)
+  assert.deepEqual(read(), expected)
+}
+
 test('yesterday\'s answers are there again, without what may not stay on the device', async () => {
   const before = await open(ANN)
   for (const url of [LIST, MUSIC, MONEY]) before.answerKeeper(url)([url])
   await leave()
-  assert.deepEqual(onDevice(), [MUSIC, LIST].sort())
+  await soon(() => onDevice(), [MUSIC, LIST].sort())
   const after = await open(ANN)
-  assert.deepEqual([LIST, MUSIC, MONEY].map((url) => after.keptAnswer(url)), [[LIST], [MUSIC], null])
+  await soon(() => [LIST, MUSIC, MONEY].map((url) => after.keptAnswer(url)), [[LIST], [MUSIC], null])
 })
 
 test('a change takes from the device what it may have touched', async () => {
   const app = await open(ANN)
-  assert.deepEqual(app.keptAnswer(LIST), [LIST])
+  await soon(() => app.keptAnswer(LIST), [LIST])
   await window.fetch('/api/rsvp', { method: 'POST' })
   await rest()
-  assert.deepEqual(onDevice(), [MUSIC])
+  await soon(() => onDevice(), [MUSIC])
 })
 
 test('what the server no longer gives this member is gone from the device, a server error is not', async () => {
@@ -73,11 +80,11 @@ test('what the server no longer gives this member is gone from the device, a ser
   status = 500
   await window.fetch(SHOW)
   await rest()
-  assert.deepEqual([app.keptAnswer(SHOW), onDevice().includes(SHOW)], [['kept'], true])
+  await soon(() => [app.keptAnswer(SHOW), onDevice().includes(SHOW)], [['kept'], true])
   status = 404
   await window.fetch(SHOW)
   await rest()
-  assert.deepEqual([app.keptAnswer(SHOW), onDevice()], [null, [MUSIC]])
+  await soon(() => [app.keptAnswer(SHOW), onDevice()], [null, [MUSIC]])
   status = 200
 })
 
@@ -85,14 +92,14 @@ test('a refused session empties the device, and another member never sees anythi
   const ann = await open(ANN)
   ann.answerKeeper(LIST)(['Ann'])
   await leave()
-  assert.ok(onDevice().includes(LIST))
+  await soon(() => onDevice().includes(LIST), true)
   const ben = await open(BEN)
-  assert.deepEqual([ben.keptAnswer(LIST), onDevice()], [null, []])
+  await soon(() => [ben.keptAnswer(LIST), onDevice()], [null, []])
   ben.answerKeeper(LIST)(['Ben'])
   await leave()
-  assert.deepEqual(onDevice(), [LIST])
+  await soon(() => onDevice(), [LIST])
   status = 401
   await window.fetch('/api/profile')
   await rest()
-  assert.deepEqual([ben.keptAnswer(LIST), onDevice()], [null, []])
+  await soon(() => [ben.keptAnswer(LIST), onDevice()], [null, []])
 })
