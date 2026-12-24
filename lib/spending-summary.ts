@@ -15,7 +15,7 @@ import {
 /**
  * The spending summary for one period from the member's own history already read by fetchMemberYear (B-43, B-44, MAINT-14,
  * FT-0097). Shared by GET /api/costs/summary and by GET /api/costs/shows?include=summary, so My Shows reads the history once.
- * The history carries the lineups (`lineups`); only the member's own artist selections are read here (for the cost per artist).
+ * The history carries the lineups and the member's own artist selections (`lineups`), for the cost per artist: nothing more is read here.
  */
 export async function buildSpendingSummary(
   supabase: SupabaseClient,
@@ -67,7 +67,7 @@ export async function buildSpendingSummary(
   // Spending per artist is attendance-dependent: attended spending over the artists at attended shows.
   const attended = shows.filter((show) => isAttended(show.date_time, statusByShow.get(show.id), now))
   const lineups = new Map(attended.map((show) => [show.id, [...(show.lineup ?? [])].sort(bySlot)]))
-  const selected = await readOwnOverrides(supabase, userId, Promise.resolve(attended.map((show) => ({ id: show.id, date_time: show.date_time, lineup: lineups.get(show.id)! }))), now)
+  const selected = await readOwnOverrides(supabase, userId, Promise.resolve(attended.map((show) => ({ id: show.id, date_time: show.date_time, lineup: lineups.get(show.id)!, picks: show.picks }))), now)
   // Credits are the artists the member saw. One credit is estimated only for a show with no recorded lineup; a show
   // where the member chose to have seen nobody contributes none. Artist statistics are never estimated.
   const totalArtists = attended.reduce((sum, show) => {

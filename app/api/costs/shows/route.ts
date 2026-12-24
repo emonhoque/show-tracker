@@ -5,7 +5,7 @@ import { hasShowStarted } from '@/lib/attendance'
 import { fetchMemberYear, requestedYear } from '@/lib/member-spending'
 import { withCurrentLineupArtists } from '@/lib/show-read'
 import { buildSpendingSummary } from '@/lib/spending-summary'
-import { memberDirectory, ownSelections, readAttendanceMembers } from '@/lib/statistics-read'
+import { memberDirectory, readAttendanceMembers } from '@/lib/statistics-read'
 import { type FestivalWithCosts, type MyShowStatus, type ShowCost, type ShowMemberRef, type ShowWithCosts } from '@/lib/costs'
 
 export const GET = memberGet(async ({ supabase, user }, request: NextRequest) => {
@@ -27,7 +27,6 @@ export const GET = memberGet(async ({ supabase, user }, request: NextRequest) =>
     // or no RSVP without an expense is not listed. The year chooses the past shows, the festival-wide expenses and the summary;
     // what is still to come is listed whole, whatever the year (FT-0374).
     void memberDirectory(supabase)
-    if (withSummary) void ownSelections(supabase, user.id).catch(() => {}) // wanted by the summary, and needs nothing from the history
     const data = await fetchMemberYear(supabase, user.id, year, { upcomingFrom: now, people: true, lineups: withSummary })
     if (!data.ok) {
       return NextResponse.json({ error: data.message }, { status: 500 })

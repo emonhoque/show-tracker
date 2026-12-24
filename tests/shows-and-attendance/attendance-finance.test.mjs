@@ -41,7 +41,7 @@ const resetStore = () => {
 }
 resetStore()
 
-const CONTROL = new Set(['select', 'order', 'limit', 'offset', 'on_conflict', 'columns'])
+const CONTROL = new Set(['select', 'order', 'limit', 'offset', 'on_conflict', 'columns', 'or'])
 function cond(actual, value) {
   const [, negated, op, arg] = /^(not\.)?(\w+)\.(.*)$/.exec(value)
   let result
@@ -1486,8 +1486,11 @@ test('GET /api/costs/shows lists every upcoming show whatever year is chosen, wh
     calls = []
     await getMyShows(req('/api/costs/shows?year=2026'))
     const reads = calls.filter((call) => call.table === 'shows')
-    assert.equal(reads.length, 2, 'one read by the member\'s Going answers and one by their expenses')
-    for (const call of reads) assert.deepEqual(call.params.getAll('date_time').map((bound) => bound.split('.')[0]), ['gte'], 'the current year and what is to come are one read')
+    assert.equal(reads.length, 1, 'one read finds the shows of the member\'s Going answers and of their expenses')
+    const [found, when, ...more] = reads[0].params.getAll('or')
+    assert.deepEqual([found, more], ['(going.not.is.null,costs.not.is.null)', []])
+    assert.match(when, /^\(date_time\.gte\.[^,]+\)$/, 'the current year and what is to come are one stretch')
+    for (const join of ['mine', 'going', 'costs']) assert.equal(reads[0].params.get(`${join}.user_id`), `eq.${A}`, `${join}: the member's own rows only`)
   })
 })
 
@@ -1586,7 +1589,7 @@ test('FT-0034: the shows-together count is past Going on both sides, never on th
     const own = JSON.stringify(Object.keys(other.data).sort())
     assert.equal(own, JSON.stringify(['badges', 'plans', 'profile', 'shared', 'totals', 'unavailable', 'viewer', 'wall']), 'the approved field list')
     // When the member's shows cannot be read at all, no count is offered (never a wrong zero).
-    failedTable = 'rsvps'; failedMethod = 'GET'
+    failedTable = failedJoin = 'rsvps'; failedMethod = 'GET'
     const failed = await readMemberProfile(client, B, new Date(NOW), A)
     assert.deepEqual([failed.data.unavailable, failed.data.shared], [['shows'], null])
   })

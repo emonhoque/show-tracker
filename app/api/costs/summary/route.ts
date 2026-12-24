@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { memberGet } from '@/lib/supabase/member-get'
-import { logStatisticsError, ownSelections } from '@/lib/statistics-read'
+import { logStatisticsError } from '@/lib/statistics-read'
 import { buildSpendingSummary } from '@/lib/spending-summary'
 import { fetchMemberYear, requestedYear } from '@/lib/member-spending'
 import { readMerchFigures } from '@/lib/merch-figures.server'
@@ -25,7 +25,6 @@ export const GET = memberGet(async ({ supabase, user }, request: NextRequest) =>
       return NextResponse.json({ error: 'Invalid year' }, { status: 400 })
     }
 
-    void ownSelections(supabase, user.id).catch(() => {}) // wanted by the summary, and needs nothing from the history
     const [data, merch] = await Promise.all([fetchMemberYear(supabase, user.id, year, { lineups: true }), readMerchFigures(supabase, user.id, year)])
     if (!data.ok) {
       return NextResponse.json({ error: data.message }, { status: 500 })
