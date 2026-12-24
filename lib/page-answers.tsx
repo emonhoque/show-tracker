@@ -306,6 +306,13 @@ type PageRequests = (url: URL, init: RequestInit | undefined) => { headers?: Rec
 let pageRequests: PageRequests | null = null
 export function onPageRequest(ask: PageRequests) { pageRequests = ask }
 
+/** No longer there, or no longer this member's to see: what was kept of it goes at once, here and on the device, so it is never shown again. */
+const GONE = new Set([403, 404, 410])
+function forgetRefused(url: string) {
+  kept.delete(url)
+  if (account) void dropKept(account, [url])
+}
+
 let watching = false
 /** Sees every request this tab sends, so no change can be made anywhere in the app without the kept answers going. */
 function watchRequests() {
@@ -330,6 +337,7 @@ function watchRequests() {
       if (response.status === 401 && pathname.startsWith('/api/')) { forgetAnswers(); void dropKept(null) }
       if (response.ok) page?.answered()
       // A refusal (401, 403, 404) is an answer: the page shows it in place of what was kept.
+      if (method === 'GET' && GONE.has(response.status)) forgetRefused(askedFor(url))
       if (method === 'GET') confirmed(askedFor(url), response.status < 500)
       return response
     } catch (error) {

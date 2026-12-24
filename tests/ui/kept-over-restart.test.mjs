@@ -66,6 +66,22 @@ test('a change takes from the device what it may have touched', async () => {
   assert.deepEqual(onDevice(), [MUSIC])
 })
 
+test('what the server no longer gives this member is gone from the device, a server error is not', async () => {
+  const SHOW = '/api/shows/bass-night-2027'
+  const app = await open(ANN)
+  app.answerKeeper(SHOW)(['kept'])
+  await leave()
+  status = 500
+  await window.fetch(SHOW)
+  await rest()
+  assert.deepEqual([app.keptAnswer(SHOW), onDevice().includes(SHOW)], [['kept'], true])
+  status = 404
+  await window.fetch(SHOW)
+  await rest()
+  assert.deepEqual([app.keptAnswer(SHOW), onDevice()], [null, [MUSIC]])
+  status = 200
+})
+
 test('a refused session empties the device, and another member never sees anything', async () => {
   const ann = await open(ANN)
   ann.answerKeeper(LIST)(['Ann'])
