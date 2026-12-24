@@ -79,7 +79,7 @@ const isDemoAccountId = (id: unknown): id is string => Object.values(DEMO_ROLES)
 
 /**
  * Both demo accounts start without a chosen appearance, so a visitor's first visit opens the application's own
- * introduction with "Choose your look" (D-02). When the visitor then switches accounts, the account they used last
+ * welcome, where they pick one (D-02). When the visitor then switches accounts, the account they used last
  * hands over its appearance, and the introduction they have already seen is claimed for this account too. Both writes
  * go through the signed-in account's own permissions (its own profile row, public.claim_introduction), into this
  * visitor's private copy only. Best effort: a failure leaves the defaults.

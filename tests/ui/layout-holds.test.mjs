@@ -37,13 +37,6 @@ test('the event pages: the clock line runs under the sets, and the hour lines fo
   assert.match(read('components/companion/FestivalSchedule.tsx'), /'--px-min' as string\]: fitted/)
 })
 
-test('the welcome tour styles the two Settings choices itself, because the Settings sheet is not loaded where it opens', () => {
-  const css = read('components/introduction/introduction.css')
-  for (const rule of ['.privacy-group { display: grid;', '.settings-more > summary { display: flex;', '.privacy-group-notes { display: grid;']) {
-    assert.ok(css.includes(`.intro-privacy ${rule}`), rule)
-  }
-})
-
 test("a name on a community profile is sized by its longest word, so it is never cut inside one", () => {
   assert.match(read('components/member/member-profile.css'), /\.member-page h1 \{ --name-size: [^;]+; font-size: clamp\(1rem, 100cqi \/ \(var\(--name-word, 1\) \* 0\.6\), var\(--name-size\)\)/)
   assert.match(read('components/member/MemberIntro.tsx'), /'--name-word': longestWord\(profile\.displayName\)/)

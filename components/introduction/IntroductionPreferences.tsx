@@ -1,8 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useId, useState } from 'react'
-import { AttendanceNameSettings } from '@/components/AttendanceNameSettings'
-import { ExpenseVisibilitySettings } from '@/components/ExpenseVisibilitySettings'
+import { Bell } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/form'
 import { NativeSelect } from '@/components/ui/select'
@@ -10,7 +9,7 @@ import { deviceLabel, enablePush, readPushState } from '@/lib/notifications/push
 import { PUSH_COPY, type PushState } from '@/lib/notifications/push-support'
 
 /*
- * The optional preference controls inside the welcome introduction (FT-0328, DEC-694). Every control loads the member's
+ * The optional preference controls inside the welcome (FT-0328, DEC-694). Every control loads the member's
  * actual current value, shows it, and writes only when the member changes it or presses a button: opening, skipping, going
  * back and finishing a step never save anything. They use the same routes as Settings, so the saved value is the one
  * Settings shows afterwards; advanced choices (categories, quiet hours, lock-screen details) stay in Settings.
@@ -79,25 +78,13 @@ export function ReminderTimingChoice() {
   )
 }
 
-/** Your name outside Show Tracker and spending visibility: the Settings → Privacy controls, unchanged, each saving only when picked. */
-export function PrivacyChoices() {
-  return (
-    <div className="intro-preference intro-privacy">
-      <p className="intro-preference-note">Optional. Your current choices are shown; nothing changes unless you pick one.</p>
-      <ExpenseVisibilitySettings />
-      <AttendanceNameSettings />
-    </div>
-  )
-}
-
 type PushInfo = { configured: boolean; publicKey: string | null; demo?: boolean }
 
 /**
- * Push notifications on this device, for the last step. A button asks the browser for permission, and only when pressed (iOS
- * requires a tap). Where push cannot work here it says why or says nothing: an iPhone browser tab is told to install first
- * (the install block sits above it), and a browser or server without push shows nothing.
+ * Notifications on this device, in step 2. A button asks the browser for permission, and only when pressed (iOS requires a tap).
+ * Where they cannot work here it says why: on an iPhone or iPad they arrive only in the installed app.
  */
-export function PushActivation() {
+export function NotificationsHere() {
   const [info, setInfo] = useState<PushInfo | null>(null)
   const [state, setState] = useState<PushState | null>(null)
   const [busy, setBusy] = useState(false)
@@ -127,23 +114,19 @@ export function PushActivation() {
   }
 
   if (!state || info?.demo) return null
-  if (state === 'unavailable' || state === 'unsupported') {
-    return (
-      <div className="intro-preference intro-push" role="group" aria-label="Notifications on this device">
-        <p className="intro-preference-title">Notifications</p>
-        <p className="intro-preference-note">Not available in this browser. On a phone, open Show Tracker from its Home Screen icon, then turn them on in Settings → Notifications. They’re optional.</p>
-      </div>
-    )
-  }
+  const text = state === 'ios_install'
+    ? 'On iPhone and iPad they arrive in the installed app. You can add it to your Home Screen any time from Settings → Account.'
+    : state === 'unavailable' || state === 'unsupported' ? 'Not available in this browser. Your Notifications inside Show Tracker work as usual.'
+    : state === 'ready' ? 'Reminders before a show, and word when its time or venue changes. Your device asks you to allow them.'
+    : state === 'denied' ? PUSH_COPY.denied.detail
+    : 'On for this device. Settings → Notifications has every choice.'
   return (
-    <div className="intro-preference intro-push" role="group" aria-label="Notifications on this device">
-      <p className="intro-preference-title">{state === 'ios_install' ? 'Notifications on iPhone and iPad' : PUSH_COPY[state].title}</p>
-      <p className="intro-preference-note">
-        {state === 'ios_install'
-          ? 'They work only in the installed app. Install Show Tracker above, open it from your Home Screen, then turn notifications on in Settings → Notifications.'
-          : state === 'ready' ? 'Optional. Turn them on to get the categories you chose, even when Show Tracker is closed.' : PUSH_COPY[state].detail}
-      </p>
-      {state === 'ready' && <Button type="button" variant="outline" onClick={turnOn} disabled={busy}>Turn on notifications</Button>}
+    <div className="intro-card" role="group" aria-label="Notifications on this device">
+      <div className="intro-card-head">
+        <p className="intro-preference-title"><Bell aria-hidden="true" />Notifications</p>
+        {state === 'ready' && <Button type="button" variant="outline" size="sm" onClick={turnOn} disabled={busy}>Turn on<span className="sr-only"> notifications</span></Button>}
+      </div>
+      <p className="intro-preference-note" role="status">{text}</p>
       {message && <p className="intro-preference-note" role="alert">{message}</p>}
     </div>
   )

@@ -332,7 +332,6 @@ test('both demo accounts start without a chosen look, and a switch can hand one 
     const rows = await (await rest(instanceA, { path: `profiles?select=theme_id,appearance_mode&id=eq.${user}`, as: user })).response.json()
     assert.deepEqual(rows, [{ theme_id: null, appearance_mode: 'system' }])
     const record = await instanceA.readAuthUser(emptyJournal(), user)
-    assert.equal(record.raw_user_meta_data.appearance_step, undefined, 'the introduction opens with the appearance choice')
     assert.equal(record.raw_user_meta_data.profile_setup_complete, true)
     const claim = await rest(instanceA, { method: 'POST', path: 'rpc/claim_introduction', body: {}, as: user })
     assert.equal(await claim.response.json(), true, 'the introduction is still to be offered')

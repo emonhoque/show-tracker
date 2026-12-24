@@ -26,10 +26,9 @@ const PEOPLE = {
 }
 /**
  * Stable identities. The demo signs visitors in as Jordan (member) or Avery (administrator). Those two start without a
- * chosen theme and without the setup flag `appearance_step`, so a visitor's first visit opens the application's own
- * introduction with "Choose your look" (owner correction D-02); the other members keep the looks they chose.
+ * chosen theme, so a visitor's first visit opens the application's own welcome, where they pick one (owner correction D-02);
+ * the other members keep the looks they chose.
  */
-const VISITOR_ACCOUNTS = new Set(['avery', 'jordan'])
 export const USERS = Object.fromEntries(Object.keys(PEOPLE).map((key, i) => [key, `12300000-0000-4000-8000-${String(i).padStart(12, '0')}`]))
 export const DEMO_ACCOUNTS = { member: USERS.jordan, admin: USERS.avery }
 
@@ -215,7 +214,7 @@ export function seedSql() {
   // Accounts: registration is opened for the inserts only (the Before User Created rules), then set back to invite only.
   sql.push("update private.registration_policy set mode = 'open';")
   for (const [key, [name]] of Object.entries(PEOPLE)) {
-    const metadata = { display_name: name, profile_setup_complete: true, ...(VISITOR_ACCOUNTS.has(key) ? {} : { appearance_step: true }) }
+    const metadata = { display_name: name, profile_setup_complete: true }
     sql.push(`insert into auth.users (id, email, email_confirmed_at, last_sign_in_at, created_at, raw_app_meta_data, raw_user_meta_data)
       values (${q(U[key])}, ${q(`${key}@example.test`)}, now() - interval '400 days', now() - interval '1 day', now() - interval '400 days',
         '{"provider":"email","providers":["email"]}', ${j(metadata)});`)

@@ -601,11 +601,9 @@ test('Settings → Account renders the App row before Sign out, and its summary 
 
 // ---- Onboarding: the introduction's optional last step --------------------------------------------------------------------
 
-test('the introduction: the last step always finishes, with the install block only when offered; Get started finishes onboarding either way; shown is recorded once', async () => {
+test('the welcome: the last step always finishes, with the install block only when offered; Go to Home finishes onboarding either way; shown is recorded once', async () => {
   await withDom({ userAgent: UA.safariIphone, touch: 5, prompt: false }, async ({ doc, client, render, click, button }) => {
-    const { WelcomeIntroduction, introductionSteps, INTRODUCTION_STEPS } = await import('../../components/introduction/WelcomeIntroduction.tsx')
-    assert.deepEqual(introductionSteps(true).map((s) => s.id), INTRODUCTION_STEPS.map((s) => s.id), 'the steps do not depend on installation')
-    assert.equal(INTRODUCTION_STEPS.at(-1).id, 'finish', 'the finish is last whether or not installation is offered')
+    const { WelcomeIntroduction } = await import('../../components/introduction/WelcomeIntroduction.tsx')
 
     let closed = 0
     let shown = 0
@@ -616,9 +614,9 @@ test('the introduction: the last step always finishes, with the install block on
     }
     await render(createElement(StrictMode, null, createElement(Harness)))
     const dialog = () => doc.querySelector('[role="dialog"]')
-    for (let i = 0; i < 5; i++) await click('Continue')
-    assert.match(dialog().textContent, /Step 6 of 6/)
-    assert.equal(doc.getElementById(dialog().getAttribute('aria-labelledby')).textContent, 'Install the app and finish')
+    for (let i = 0; i < 4; i++) await click('Continue')
+    assert.match(dialog().textContent, /Step 5 of 5/)
+    assert.equal(doc.getElementById(dialog().getAttribute('aria-labelledby')).textContent, 'Make it yours')
     assert.match(dialog().textContent, /Home Screen/)
     assert.match(dialog().textContent, /any time from Settings → Account/)
     assert.equal(shown, 1, 'recorded once, even under Strict Mode')
@@ -628,7 +626,7 @@ test('the introduction: the last step always finishes, with the install block on
     await click('Continue')
     assert.equal(shown, 1, 'returning to the step records nothing more')
     assert.equal(button('Continue'), undefined)
-    await click('Get started')
+    await click('Go to Home')
     assert.equal(closed, 1, 'onboarding completes without installing')
   })
 })
@@ -649,7 +647,7 @@ test('the gate offers the install step only where an automatic invitation is all
     assert.equal(ctx.stored(), null, 'nothing recorded before the step is reached')
     assert.equal(await lastTitle(ctx), 'Install Show Tracker')
     assert.equal(ctx.stored().status, 'snoozed', 'reaching the step counts as Not now until answered')
-    await ctx.click('Get started')
+    await ctx.click('Go to Home')
     assert.equal(ctx.doc.querySelector('[role="dialog"]'), null)
   })
 
@@ -665,7 +663,7 @@ test('the gate offers the install step only where an automatic invitation is all
     await withDom(options, async (ctx) => {
       await ctx.render(createElement(IntroductionGate))
       assert.notEqual(await lastTitle(ctx), 'Install Show Tracker', JSON.stringify(options))
-      await ctx.click('Get started')
+      await ctx.click('Go to Home')
       assert.equal(ctx.stored(), null)
     })
   }

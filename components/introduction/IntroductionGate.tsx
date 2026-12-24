@@ -22,7 +22,6 @@ export function IntroductionGate() {
   const pathname = usePathname()
   const eligible = isUsernameGatedRequest('GET', pathname)
   const [claimed, setClaimed] = useState(false)
-  const [chooseAppearance, setChooseAppearance] = useState(false)
   const [open, setOpen] = useState(false)
   // FC-054: whether the last step offers installation, decided once as the introduction opens (the step list stays fixed).
   const [install, setInstall] = useState<InstallEnvironment | null>(null)
@@ -30,9 +29,8 @@ export function IntroductionGate() {
   useEffect(() => {
     if (!eligible || claimed || isIntroductionFinished()) return
     let active = true
-    void claimIntroduction().then((claim) => {
-      if (!active || claim.outcome !== 'claimed') return
-      setChooseAppearance(claim.chooseAppearance)
+    void claimIntroduction().then((outcome) => {
+      if (!active || outcome !== 'claimed') return
       setClaimed(true)
     })
     return () => { active = false }
@@ -55,7 +53,6 @@ export function IntroductionGate() {
   if (!claimed) return null
   return (
     <WelcomeIntroduction
-      chooseAppearance={chooseAppearance}
       open={open}
       install={install}
       onInstallStepShown={() => { recordInvitationShown() }}

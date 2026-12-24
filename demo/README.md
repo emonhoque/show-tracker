@@ -12,7 +12,7 @@ The public demo is this same application, built with Demo Mode switched on. It n
   3. Record what changed.
 - Each visitor's changes travel in a signed, compressed cookie (`st-demo-changes.*`). Nothing about a visitor is stored on the server. Any function instance can serve any request, and one visitor can never see or change another visitor's demo.
 - Visitors pick **Continue as a member** or **Continue as an administrator** on the sign-in page. There is no password, email or sign-up. Sign-out returns to that choice. **Reset demo** in Settings, under Account, throws away this browser's changes. Changes are kept for 24 hours; after that the visitor starts again from the fictional baseline.
-- Both accounts start without a chosen theme, so the first visit opens the app's own introduction at "Choose your look". The choice follows the visitor when they switch between member and administrator, and Reset offers it again.
+- Both accounts start without a chosen theme, so the first visit opens the app's own welcome, whose last step offers the look. The choice follows the visitor when they switch between member and administrator, and Reset offers it again.
 - The dates move forward one week at a time from the snapshot's anchor day, so upcoming shows stay upcoming. Days are counted on the America/New_York calendar, so show times stay put across daylight-saving changes.
 - Artwork (posters, release covers, artist images, merchandise) lives in `demo/art/` and is copied to `public/demo-art/` only for demo builds; see `demo/art/README.md`.
 

@@ -1,17 +1,20 @@
 'use client'
 
 import { useState } from 'react'
+import dynamic from 'next/dynamic'
 import { PlayCircle } from 'lucide-react'
 import { useIntroductionStatus } from '@/components/introduction/IntroductionStatus'
-import { WelcomeIntroduction } from '@/components/introduction/WelcomeIntroduction'
 import { Button } from '@/components/ui/button'
 import { isIntroductionFinished } from '@/lib/introduction-client'
+
+/** Its code comes when the member asks to see it, not with Settings. */
+const WelcomeIntroduction = dynamic(() => import('@/components/introduction/WelcomeIntroduction').then((module) => module.WelcomeIntroduction), { ssr: false })
 
 /**
  * Settings → Account: watch the welcome walkthrough again (FT-0308, DEC-569). A replay is only a viewing. It never calls
  * the claim route (the one-time claim stays consumed, MIG-044), keeps nothing in the browser (MAINT-16) and changes nothing
- * stored: it leaves out the appearance step, so the member's look is untouched, and the install step, which Settings →
- * Account already offers on this page. Skip, Get started and Escape simply close it and return focus to this button.
+ * stored: the same five steps, without the install offer, which Settings → Account already has on this page. The settings in it
+ * are the member's own and save only when changed. Skip, Done and Escape simply close it and return focus to this button.
  * Offered only to a member who has been through the introduction; one who has not meets it first, on their own.
  */
 export function ReplayIntroduction() {
@@ -30,7 +33,7 @@ export function ReplayIntroduction() {
         <PlayCircle aria-hidden="true" />
         Replay the tour
       </Button>
-      <WelcomeIntroduction key={viewing} open={open} replay onClose={() => setOpen(false)} />
+      {viewing > 0 && <WelcomeIntroduction key={viewing} open={open} replay onClose={() => setOpen(false)} />}
     </section>
   )
 }
