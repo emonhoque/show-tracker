@@ -761,7 +761,8 @@
 
 /* RSVP: one segmented control. The selected choice keeps its own colour (Going green, Maybe amber, Not going muted red). */
 .show-rsvp-options { gap: 0; padding: 3px; border: 1px solid var(--border); border-radius: calc(var(--radius-control, 10px) + 3px); background: var(--muted); }
-.show-rsvp-options .show-rsvp-button { border-color: transparent; border-radius: var(--radius-control, 10px); }
+/* --bare-*: the answers lie flat in their shared track, so Prism puts no glass on them (app/themes/prism.css). */
+.show-rsvp-options .show-rsvp-button { --bare-paint: transparent; --bare-image: none; border-color: transparent; border-radius: var(--radius-control, 10px); }
 .show-rsvp-options .show-rsvp-button:not([aria-pressed="true"]) { background: transparent; }
 @media (hover: hover) { .show-rsvp-options .show-rsvp-button:not([aria-pressed="true"]):hover { background: color-mix(in srgb, var(--foreground) 8%, transparent); } }
 .show-rsvp-options .show-rsvp-button[aria-pressed="true"] { border-color: var(--rsvp-active); }

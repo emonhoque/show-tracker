@@ -14,7 +14,8 @@
  * - Chrome and overlays (primary navigation, the sticky page header under 1024px, menus, dialogs, toasts):
  *   frosted glass with a backdrop blur, a light rim and a soft shadow.
  * - Content cards and show cards: opaque surfaces with a sheen, rim and shadow, and no blur, so dense text
- *   and posters stay sharp. The full-size poster viewer is excluded.
+ *   and posters stay sharp. The full-size poster viewer is excluded, and so is a new medal's window (cabinet.css): it is
+ *   lined with the medal's own colours and its text is cream in every theme.
  * - Controls: a lit primary fill and tinted translucent secondary fills.
  *
  * Accessibility and cost:
@@ -126,7 +127,7 @@ html[data-color-theme="prism"] .app-page-header {
 }
 
 html[data-color-theme="prism"] :is(
-  [data-slot="dialog-content"]:not(.show-poster-dialog),
+  [data-slot="dialog-content"]:not(.show-poster-dialog, .cab-reveal),
   [data-slot="dropdown-menu-content"],
   [data-slot="dropdown-menu-sub-content"],
   [data-slot="toast"]
@@ -139,7 +140,7 @@ html[data-color-theme="prism"] :is(
 /* Reflective rim on dialogs: a 1px gradient ring drawn over the existing border by a masked pseudo-element. It stays
    inside the box (inset 0), so it never creates overflow or scrollbars in a scrolling dialog. */
 @supports (mask-composite: exclude) or (-webkit-mask-composite: xor) {
-  html[data-color-theme="prism"] [data-slot="dialog-content"]:not(.show-poster-dialog)::before {
+  html[data-color-theme="prism"] [data-slot="dialog-content"]:not(.show-poster-dialog, .cab-reveal)::before {
     content: "";
     position: absolute;
     inset: 0;
@@ -162,7 +163,7 @@ html[data-color-theme="prism"] :is(
   }
 
   html[data-color-theme="prism"] :is(
-    [data-slot="dialog-content"]:not(.show-poster-dialog),
+    [data-slot="dialog-content"]:not(.show-poster-dialog, .cab-reveal),
     [data-slot="dropdown-menu-content"],
     [data-slot="dropdown-menu-sub-content"],
     [data-slot="toast"]
@@ -187,7 +188,8 @@ html[data-color-theme="prism"] :is([data-slot="button"], [data-slot="action-butt
    text in its component stylesheet, so these generic rules exclude it. Without the exclusion their higher
    specificity replaced the status fill while the component's on-status text colour remained (B-89). */
 html[data-color-theme="prism"] :is([data-slot="button"], [data-slot="action-button"], [data-slot="icon-button"])[data-variant="outline"]:not([data-status][aria-pressed="true"]) {
-  /* --bare-*: set only on the icon-only platform row of an artist page (detail.css), which has no glass. */
+  /* --bare-*: set where buttons lie flat and take no glass: the icon-only platform row of an artist page (detail.css) and the
+     answers to a show in their shared track (shows.css). */
   border-color: var(--bare-paint, var(--glass-edge));
   background-color: var(--bare-paint, color-mix(in srgb, var(--palette-surface) var(--glass-control-opacity), transparent));
   background-image: var(--bare-image, linear-gradient(var(--glass-tint), var(--glass-tint)));
@@ -234,6 +236,19 @@ html[data-color-theme="prism"] .platform-action[data-slot="action-button"][data-
     background-image: var(--bare-image,
       linear-gradient(color-mix(in srgb, var(--platform-tone) 16%, transparent), color-mix(in srgb, var(--platform-tone) 16%, transparent)),
       linear-gradient(var(--glass-tint), var(--glass-tint)));
+  }
+}
+
+/* On a new medal's window the second button keeps the pale wash it has in every theme; glass would put cream text on near-white. */
+html[data-color-theme="prism"] .cab-reveal [data-slot="button"][data-variant="outline"]:not([data-status][aria-pressed="true"]) {
+  border-color: #ffffff55;
+  background-color: #ffffff1c;
+  background-image: none;
+  box-shadow: none;
+}
+@media (hover: hover) {
+  html[data-color-theme="prism"] .cab-reveal [data-slot="button"][data-variant="outline"]:hover:not([data-status][aria-pressed="true"]) {
+    background-color: #ffffff30;
   }
 }
 

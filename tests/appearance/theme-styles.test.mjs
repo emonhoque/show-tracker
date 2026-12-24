@@ -113,7 +113,10 @@ test('Prism material is scoped to its own theme and falls back to opaque surface
   assert.match(css, /@supports \(backdrop-filter: blur\(1px\)\) or \(-webkit-backdrop-filter: blur\(1px\)\)/, 'glass only where blur is supported')
   assert.match(css, /@media \(prefers-reduced-transparency: reduce\), \(prefers-contrast: more\)/, 'opaque on request')
   assert.doesNotMatch(css, /@keyframes|animation\s*:|transition[^;]*(backdrop-)?filter/, 'nothing animates a filter')
-  assert.match(css, /\[data-slot="dialog-content"\]:not\(\.show-poster-dialog\)/, 'the poster viewer keeps its fixed treatment')
+  // The poster viewer and a new medal's window bring their own dark ground and light text: glass must reach neither.
+  const glassed = [...css.matchAll(/\[data-slot="dialog-content"\]([^,{]*(?:,[^,{]*\))?)[^{]*\{([^}]*)\}/g)].filter(([, , body]) => /(background(-color|-image)?|box-shadow|content)\s*:/.test(body))
+  assert.equal(glassed.length, 3)
+  for (const [rule, exceptions] of glassed) assert.match(exceptions, /^:not\(\.show-poster-dialog, \.cab-reveal\)/, rule.slice(0, 120))
   // Text must stay readable over any backdrop when the preferences are not reported (see the file header).
   const opacity = (name) => [...css.matchAll(new RegExp(`--glass-${name}-opacity: (\\d+)%`, 'g'))].map((m) => Number(m[1]))
   assert.ok(Math.min(...opacity('chrome')) >= 86 && Math.min(...opacity('overlay')) >= 92)
