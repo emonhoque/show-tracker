@@ -280,6 +280,16 @@ await db.exec(`insert into public.user_badges (user_id, badge_key, metadata) val
   ('${BOB}', 'secret_fixture', '{"artist_name":"Fixture Artist","spotify_id":"sp-secret"}'::jsonb)`)
 // B-43: another member's expense, which Alex must never be able to see, edit or delete.
 await db.exec(`insert into public.show_costs (show_id, user_id, category, amount_minor) values ('${S2}', '${BOB}', 'ticket', 777)`)
+// Secret badges: administrators work on them through the server's key alone, so the refusal of everyone else is the database's own.
+const secretBadgesClosed = async (who) => {
+  for (const [what, sql] of [
+    ['create', "insert into public.secret_badge_definitions (key, spotify_id, name, description, scope) values ('secret_probe', 'sp-probe', 'Probe', 'Synthetic.', 'lifetime')"],
+    ['edit', "update public.secret_badge_definitions set name = 'Changed'"], ['archive', 'update public.secret_badge_definitions set archived_at = now()'],
+    ['delete', 'delete from public.secret_badge_definitions'], ['revoke', `select public.revoke_secret_badge('${S1}', 'probe', 0, 0)`], ['reactivate', `select public.reactivate_secret_badge('${S1}', 'probe')`],
+    ['reach the administrators of', `insert into public.app_admins (user_id) values ('${ALEX}')`],
+  ]) await expectError(`${who} cannot ${what} secret badges directly`, sql, /permission denied/)
+}
+await as('anon', null, () => secretBadgesClosed('a visitor'))
 console.log('RLS / grants: member (Alex)')
 await as('authenticated', ALEX, async () => {
   ok('member reads shows', (await q('select count(*)::int c from shows'))[0].c === 2)
@@ -292,6 +302,7 @@ await as('authenticated', ALEX, async () => {
   ok('member cannot read unclaimed legacy badge rows (B-22)', (await q('select count(*)::int c from user_badges where user_id is null'))[0].c === 0)
   await expectError('member cannot write badges', `insert into user_badges (user_id, badge_key) values ('${ALEX}', 'shows_5')`, /permission denied/)
   await expectError('secret badge definitions hidden', 'select * from public.secret_badge_definitions', /permission denied/)
+  await secretBadgesClosed('a member')
   await expectError('invitations hidden', 'select * from public.invitations', /permission denied/)
   await expectError('legacy identities hidden', 'select * from public.legacy_identities', /permission denied/)
   await expectError('discord tables hidden', 'select * from public.discord_rsvps', /permission denied/)

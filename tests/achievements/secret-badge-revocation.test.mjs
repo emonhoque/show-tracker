@@ -255,6 +255,18 @@ test('reactivation audit: it reads as its own event, apart from the revocation, 
   assert.ok(audit.auditFieldRows(change).map((row) => row.label).includes('Reactivation reason'))
 })
 
+test('catalog route: only administrators list, create, edit, archive or delete, and nothing reaches the database for anyone else', async () => {
+  const call = (method, body) => catalog[method](new NextRequest('http://localhost/api/badges/admin', { method, ...(body ? { body: JSON.stringify(body) } : {}) }))
+  for (const who of ['anonymous', 'member']) {
+    reset({ who })
+    for (const [method, body] of [['GET'], ['POST', { spotify_id: '0123456789ABCDEFGHIJKL', name: 'Probe', description: 'Synthetic' }], ['PATCH', { id: BADGE, name: 'Changed' }],
+      ['PATCH', { id: BADGE, archived: true }], ['DELETE', { id: BADGE }]]) {
+      assert.equal((await call(method, body)).status, who === 'anonymous' ? 401 : 403, `${who} ${method}`)
+    }
+    assert.deepEqual(globalThis.m19.auditActors, [], 'the secret-key client is not even created')
+  }
+})
+
 test('catalog route: creating a badge for an artist whose badge was revoked names that badge so it is reactivated, not duplicated', async () => {
   const create = () => catalog.POST(new NextRequest('http://localhost/api/badges/admin', { method: 'POST',
     body: JSON.stringify({ spotify_id: '4Z8W4fKeB5YxbusRsdQVPb', name: 'Halcyon Nights', description: 'Saw them live' }) }))
