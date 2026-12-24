@@ -347,13 +347,9 @@
 }
 
 .profile-photo-button {
+  --focus-ring-offset: 3px;
   position: relative;
   border-radius: 50%;
-}
-
-.profile-photo-button:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 3px;
 }
 
 .profile-photo-button:disabled {
