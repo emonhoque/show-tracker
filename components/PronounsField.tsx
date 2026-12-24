@@ -3,7 +3,7 @@
 import type { Ref } from 'react'
 import { Field } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
-import { PRONOUNS_MAX, pronounsProblem } from '@/lib/member-profile'
+import { PRONOUNS_MAX, pronounsProblem } from '@/lib/member-profile-rules'
 
 /**
  * The optional Pronouns input (V2.1 Task 8), shared by onboarding and Edit profile. Free text in the member's own words: no list, no

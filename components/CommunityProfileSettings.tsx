@@ -8,7 +8,7 @@ import { Textarea } from '@/components/ui/input'
 import { UsernameField } from '@/components/UsernameField'
 import { RestoredDraftNotice } from '@/components/settings/RestoredDraftNotice'
 import { failureText } from '@/lib/failure-text'
-import { BIO_MAX, bioLength } from '@/lib/member-profile'
+import { BIO_MAX, bioLength } from '@/lib/member-profile-rules'
 import { discardSettingsDraft, readSettingsDraft, saveSettingsDraft } from '@/lib/settings-drafts-browser'
 
 const sameUsername = (typed: string, saved: string | null) => typed.trim().toLowerCase() === (saved ?? '')

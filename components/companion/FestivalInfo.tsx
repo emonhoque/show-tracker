@@ -12,7 +12,7 @@ import { NativeSelect } from '@/components/ui/select'
 import {
   FESTIVAL_INFO_KINDS, INFO_BODY_MAX, INFO_TITLE_MAX, isInfoUrl, itemsOfKind,
   type FestivalInfoItem, type FestivalInfoKind,
-} from '@/lib/companion/festival-info'
+} from '@/lib/companion/festival-info-items'
 import { failureText } from '@/lib/failure-text'
 import { savedAtText } from '@/lib/offline/snapshot'
 

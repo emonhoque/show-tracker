@@ -11,7 +11,7 @@ import { failureText } from '@/lib/failure-text'
 import { READ_ONLY_MESSAGE } from '@/lib/offline/mode'
 import {
   CHECKLIST_CUSTOM_MAX, CHECKLIST_LABEL_MAX, checklistLines, checklistProgress, type ChecklistBuiltin, type ChecklistRow,
-} from '@/lib/companion/checklist'
+} from '@/lib/companion/checklist-lines'
 
 /*
  * The readiness checklist (FT-0173): personal, optional and never a gate. Ticks save at once; a failed save puts the tick

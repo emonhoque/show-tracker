@@ -12,8 +12,7 @@ import { Input } from '@/components/ui/input'
 import { PronounsField } from '@/components/PronounsField'
 import { RestoredDraftNotice } from '@/components/settings/RestoredDraftNotice'
 import { failureText } from '@/lib/failure-text'
-import { pronounsSchema } from '@/lib/member-profile'
-import { displayNameSchema } from '@/lib/profile'
+import { displayNameText, pronounsProblem, pronounsText } from '@/lib/member-profile-rules'
 import { discardSettingsDraft, readSettingsDraft, saveSettingsDraft } from '@/lib/settings-drafts-browser'
 
 export type EditableProfile = { display_name: string; avatar_url: string | null; pronouns?: string | null }
@@ -143,22 +142,21 @@ function ProfileEditor({ profile, accountId, initial, saving, setSaving, save, o
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (saving) return
-    const parsed = displayNameSchema.safeParse(name)
+    const displayName = displayNameText(name)
     setSaveError('')
-    if (!parsed.success) {
+    if (displayName === null) {
       setNameError('Enter a display name of 1–50 characters.')
       nameRef.current?.focus()
       return
     }
-    const pronounsParsed = pronounsSchema.safeParse(pronouns)
-    if (!pronounsParsed.success) {
+    if (pronounsProblem(pronouns)) {
       pronounsRef.current?.focus()
       return
     }
     setSaving(true)
     try {
       // Only an edited value is sent, so renaming from a stale dialog never erases pronouns another session saved.
-      onSaved(await save(parsed.data, photo, pronounsParsed.data === (profile.pronouns ?? null) ? undefined : pronounsParsed.data))
+      onSaved(await save(displayName, photo, pronounsText(pronouns) === (profile.pronouns ?? null) ? undefined : pronounsText(pronouns)))
     } catch (error) {
       setSaveError(failureText(error, 'Could not save your profile. Try again.'))
     } finally {

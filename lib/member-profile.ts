@@ -1,14 +1,12 @@
 import { z } from 'zod'
+import { BIO_MAX, bioLength, pronounsProblem, pronounsText } from '@/lib/member-profile-rules'
+
+export { BIO_MAX, bioLength, PRONOUNS_MAX, pronounsProblem } from '@/lib/member-profile-rules'
 
 // Phase 6A community profile fields (DEC-137). The biography is plain text written by its owner in Settings and shown
 // to signed-in members on the profile page; it is rendered as text (never HTML or Markdown), so links and markup do
 // nothing. The database enforces the same limits (MIG-026: 1 to 280 characters, no control characters except tab and
 // line breaks).
-
-export const BIO_MAX = 280
-
-/** Character count as the database counts it (code points, not UTF-16 units). */
-export const bioLength = (value: string) => [...value].length
 
 export const bioSchema = z.union([z.string(), z.null()]).transform((value, context) => {
   const text = (value ?? '').replace(/\r\n?/g, '\n').trim()
@@ -29,25 +27,11 @@ export const bioSchema = z.union([z.string(), z.null()]).transform((value, conte
 // leading and trailing whitespace goes, and an empty value is no value (null). The database repeats the limits (profiles_pronouns_format:
 // 1 to 50 characters, no control characters, no line or paragraph separator).
 
-export const PRONOUNS_MAX = 50
-
 export const pronounsSchema = z.union([z.string(), z.null()], { error: 'Pronouns must be text.' }).transform((value, context) => {
-  const text = (value ?? '').trim()
-  if (!text) return null
-  if ([...text].length > PRONOUNS_MAX) {
-    context.addIssue({ code: 'custom', message: `Keep your pronouns to ${PRONOUNS_MAX} characters.` })
+  const problem = pronounsProblem(value)
+  if (problem) {
+    context.addIssue({ code: 'custom', message: problem })
     return z.NEVER
   }
-  // Control characters include tab and line breaks, so a value that runs over more than one line is refused rather than reshaped.
-  if (/[\u0000-\u001F\u007F-\u009F\u2028\u2029]/.test(text)) {
-    context.addIssue({ code: 'custom', message: 'Pronouns must be a single line of text.' })
-    return z.NEVER
-  }
-  return text
+  return pronounsText(value)
 })
-
-/** The message a value would be refused with, or null when it is fine (empty is fine). For live guidance in forms. */
-export function pronounsProblem(value: string): string | null {
-  const parsed = pronounsSchema.safeParse(value)
-  return parsed.success ? null : parsed.error.issues[0]?.message ?? 'Check your pronouns.'
-}
