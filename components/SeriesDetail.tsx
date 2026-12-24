@@ -31,6 +31,7 @@ import { SeriesDialog } from '@/components/SeriesDialog'
 import { ShowCard } from '@/components/ShowCard'
 import { ShowLineup } from '@/components/ShowLineup'
 import { useShowManagement } from '@/components/ShowManagement'
+import { dayText } from '@/lib/day-text'
 import { hasShowStarted } from '@/lib/attendance'
 import { CompanionEntry } from '@/components/companion/CompanionEntry'
 import { FestivalColorDialog } from '@/components/companion/FestivalColorDialog'
@@ -58,17 +59,12 @@ interface GroupAnswer { series: SeriesRef; shows: LoadedShow[]; branding?: { acc
 
 const TYPE_ICON = { tour: Route, festival: Tent, other: Layers } as const
 
-function formatFestivalDay(dayIso: string, currentYear: string): string {
-  return new Date(`${dayIso}T00:00:00Z`).toLocaleDateString('en-US', {
-    weekday: 'long',
-    month: 'short',
-    day: 'numeric',
-    timeZone: 'UTC',
-    ...(dayIso.startsWith(currentYear) ? {} : { year: 'numeric' }),
-  })
-}
+const dayThisYear = dayText({ weekday: 'long', month: 'short', day: 'numeric' })
+const dayOfAnotherYear = dayText({ weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' })
+const formatFestivalDay = (dayIso: string, currentYear: string) => (dayIso.startsWith(currentYear) ? dayThisYear : dayOfAnotherYear)(dayIso)
 
-const shortFestivalDay = (day: string) => `${new Date(`${day}T00:00:00Z`).toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' })} ${Number(day.slice(8))}`
+const shortWeekday = dayText({ weekday: 'short' })
+const shortFestivalDay = (day: string) => `${shortWeekday(day)} ${Number(day.slice(8))}`
 
 /**
  * One year's whole lineup once, across all its days (FT-0167), beside the day-by-day shows that keep each day's own

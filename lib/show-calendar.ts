@@ -1,5 +1,6 @@
 import { formatInTimeZone, fromZonedTime } from 'date-fns-tz'
 import { isCalendarTimeZone } from '@/lib/calendar-time-zone'
+import { remembered } from '@/lib/remembered'
 
 /**
  * The one calendar for show statistics: America/New_York (DEC-117 follow-up, B-42 and B-44).
@@ -10,15 +11,25 @@ import { isCalendarTimeZone } from '@/lib/calendar-time-zone'
  */
 export const SHOW_TIME_ZONE = 'America/New_York'
 
+/** An instant with its own offset, as the database and `toISOString` write it. Anything else is left to date-fns-tz, which reads it in the zone. */
+const INSTANT = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,6})?(?:Z|[+-]\d\d:\d\d)$/
+const DAY_FORMAT = new Intl.DateTimeFormat('en-US', { timeZone: SHOW_TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' })
+
+const dayOf = remembered((value) => {
+  if (!INSTANT.test(value)) return formatInTimeZone(value, SHOW_TIME_ZONE, 'yyyy-MM-dd')
+  const [month, day, year] = DAY_FORMAT.format(new Date(value)).split('/')
+  return `${year}-${month}-${day}`
+})
+
 /** Calendar date of an instant in the show time zone, `yyyy-MM-dd`. */
-export const showDay = (value: Date | string) => formatInTimeZone(value, SHOW_TIME_ZONE, 'yyyy-MM-dd')
+export const showDay = (value: Date | string) => dayOf(typeof value === 'string' ? value : value.toISOString())
 
 /**
  * The day to print for a show: the venue's own day when the venue has a zone, `yyyy-MM-dd`. Only for reading. Everything that
  * counts (years, badges, goals, the order of stamps) uses `showDay`.
  */
 export const venueDay = (value: Date | string, venueZone?: string | null) =>
-  formatInTimeZone(value, isCalendarTimeZone(venueZone) ? venueZone : SHOW_TIME_ZONE, 'yyyy-MM-dd')
+  (isCalendarTimeZone(venueZone) && venueZone !== SHOW_TIME_ZONE ? formatInTimeZone(value, venueZone, 'yyyy-MM-dd') : showDay(value))
 
 /** Calendar year of an instant in the show time zone. */
 export const showYear = (value: Date | string) => Number(showDay(value).slice(0, 4))

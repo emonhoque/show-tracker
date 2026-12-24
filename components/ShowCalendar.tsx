@@ -22,6 +22,7 @@ import { ErrorState } from '@/components/ui/state-panel'
 import { ExportToCalendar } from '@/components/ExportToCalendar'
 import { CalendarSubscribeButton, CalendarSubscribeDialog, CalendarSyncCard } from '@/components/CalendarSubscribe'
 import { useCalendarSubscription } from '@/lib/hooks/use-calendar-subscription'
+import { dayText } from '@/lib/day-text'
 import { hasShowStarted } from '@/lib/attendance'
 import { ShowCalendarWeek, weekLabel } from '@/components/ShowCalendarWeek'
 import { SegmentedControl } from '@/components/ui/segmented-control'
@@ -40,15 +41,14 @@ const weekdays = [
   ['Thursday', 'Thu'], ['Friday', 'Fri'], ['Saturday', 'Sat'],
 ] as const
 
-// Calendar dates carry no time zone: format them as UTC so the browser's zone can never move them.
-const utcDate = (day: string) => new Date(`${day.length === 7 ? day + '-01' : day}T00:00:00Z`)
+
 export const calendarSpans = [{ value: 'month', label: 'Month' }, { value: 'week', label: 'Week' }] as const
 export type CalendarSpan = (typeof calendarSpans)[number]['value']
-const monthLabel = (month: string) => utcDate(month).toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' })
-const dayLabel = (day: string) => utcDate(day).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' })
-const fullDateLabel = (day: string) => utcDate(day).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
-const shortDayLabel = (day: string) => utcDate(day).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })
-const shortWeekdayLabel = (day: string) => utcDate(day).toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' })
+const monthLabel = dayText({ month: 'long', year: 'numeric' })
+const dayLabel = dayText({ weekday: 'long', month: 'long', day: 'numeric' })
+const fullDateLabel = dayText({ weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })
+const shortDayLabel = dayText({ weekday: 'short', month: 'short', day: 'numeric' })
+const shortWeekdayLabel = dayText({ weekday: 'short' })
 const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? '' : 's'}`
 
 interface MonthAnswer { shows?: Show[] }

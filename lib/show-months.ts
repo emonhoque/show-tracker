@@ -3,8 +3,7 @@
 // second sort and a page that continues a month never repeats its heading (the whole rendered list is read each time).
 // The month is the one the card itself shows: the show's day in the venue's own zone, else the one show zone.
 
-import { toZonedTime } from 'date-fns-tz'
-import { BOSTON_TZ } from '@/lib/time'
+import { BOSTON_TZ, zoned } from '@/lib/time'
 import { isCalendarTimeZone } from '@/lib/calendar-time-zone'
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
@@ -15,7 +14,7 @@ export interface MonthOfShow { date_time: string; venue_time_zone?: string | nul
 export function showMonthKey(show: MonthOfShow): string | null {
   const instant = new Date(show.date_time)
   if (Number.isNaN(instant.getTime())) return null
-  const local = toZonedTime(instant, isCalendarTimeZone(show.venue_time_zone) ? show.venue_time_zone : BOSTON_TZ)
+  const local = zoned(instant, isCalendarTimeZone(show.venue_time_zone) ? show.venue_time_zone : BOSTON_TZ)
   return `${local.getFullYear()}-${String(local.getMonth() + 1).padStart(2, '0')}`
 }
 

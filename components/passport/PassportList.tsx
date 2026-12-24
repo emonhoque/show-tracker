@@ -1,8 +1,9 @@
+import { dayText } from '@/lib/day-text'
 import type { Passport } from '@/lib/passport'
 import { countryName } from '@/lib/venue-region'
 import './passport.css'
 
-const dayLabel = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
+const dayLabel = dayText({ month: 'short', day: 'numeric', year: 'numeric' })
 const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`
 
 /** The Concert Passport (FT-0202) as a plain list: the same stamps as the booklet, by country, region and city. */

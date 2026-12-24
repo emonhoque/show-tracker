@@ -1,6 +1,7 @@
 import { hasShowStarted } from '@/lib/attendance'
 import { selectAttendeeNames } from '@/lib/attendee-names'
 import { currentEdition, festivalEditions } from '@/lib/companion/lifecycle'
+import { dayText } from '@/lib/day-text'
 import { displayPerformances, tagLabel } from '@/lib/lineup-display'
 import { showDay } from '@/lib/show-calendar'
 import { showPlace } from '@/lib/place-label'
@@ -74,8 +75,8 @@ export function seriesArtwork(series: Pick<SeriesRef, 'artwork_url'>, shows: rea
   return [...upcoming, ...past].find((show) => show.poster_url)?.poster_url ?? null
 }
 
-const monthDay = (value: string) => new Date(`${showDay(value)}T00:00:00Z`)
-  .toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
+const monthDayText = dayText({ month: 'short', day: 'numeric' })
+const monthDay = (value: string) => monthDayText(showDay(value))
 const year = (value: string) => showDay(value).slice(0, 4)
 
 /**
