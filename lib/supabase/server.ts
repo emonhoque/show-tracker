@@ -58,6 +58,16 @@ export async function getAuthenticatedUser(): Promise<{
 const memberClient = cache(createSupabaseServerClient)
 const verifiedSession = async () => verifiedSessionOf(await memberClient())
 
+/**
+ * Whose session this request carries, by its own signed token (getClaims), without asking the Auth server; null without an ordinary member
+ * session. Only for saying whose page this is, so a device never mixes two members: whatever is read for the page is checked by its own reader.
+ */
+export async function claimedMemberId(): Promise<string | null> {
+  const { data } = await (await memberClient()).auth.getClaims()
+  const claims = data?.claims
+  return claims?.sub && claims.is_anonymous !== true && hasPrimaryCredential(claims) ? claims.sub : null
+}
+
 export type MemberAnswer<T> = { supabase: MemberSession['supabase'] } & ({ user: User; value: T } | { user: null })
 
 export interface MemberSession {

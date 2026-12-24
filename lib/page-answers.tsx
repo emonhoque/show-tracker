@@ -5,7 +5,9 @@
  *
  * Two sources, one hook (`useFirstAnswer`):
  * - The page brings them. The server page runs the route's own GET handler for this member (lib/page-answers.server.tsx) and hands
- *   the same JSON over with the page, so the first render already has it and no second request is made.
+ *   the same JSON over with the page, so the first render already has it and no second request is made. After a tap the page does not wait
+ *   for them: it opens at once and they follow in the same response. The page's components ask for their data as always, and their requests
+ *   are met by the answers on their way (`onTheirWay`) instead of being sent.
  * - This tab kept them. An answer read a few minutes ago is shown at once when its page is opened again or returned to, and is
  *   always read again behind it, so what other members changed meanwhile replaces it.
  *
@@ -22,7 +24,10 @@ import { useIsClient } from '@/lib/hooks/browser-state'
 
 /** Answers a page was given, by the address the browser would have asked, as the JSON text the route answered with. */
 export type PageAnswerTexts = Readonly<Record<string, string>>
-interface Given { member: string; at: number; answers: PageAnswerTexts; /** Asked for by a phone. */ phone: boolean }
+/** An answer still being read when its page was sent: null when it could not be read. `more`: what is read once this one is known. */
+export interface LaterAnswer { text: string; more?: LaterAnswers }
+export type LaterAnswers = Readonly<Record<string, Promise<LaterAnswer | null>>>
+interface Given { member: string; at: number; answers: PageAnswerTexts; /** Asked for by a phone. */ phone: boolean; /** They follow the page. */ later?: LaterAnswers }
 export interface FirstAnswer<T> {
   data: T
   /** It came with this page just now: nothing needs to be read. Otherwise it is shown while it is read again. */
@@ -41,7 +46,11 @@ let account: string | null = null
 let changes = 0
 const kept = new Map<string, { text: string; at: number }>()
 /** Pages' own answers that have been shown. The router can put the same page back later; its answers are then of the past. */
-const shown = new WeakSet<PageAnswerTexts>()
+const shown = new WeakSet<object>()
+/** Answers that follow a page which has just been opened, by address: a request for one of them waits for it instead of being sent. */
+const onTheirWay = new Map<string, Promise<LaterAnswer | null>>()
+/** How long an answer that has arrived still meets requests: the page's components ask within the same moment, not all at once. */
+const JUST_ARRIVED_MS = 2_000
 
 const GivenContext = createContext<Given | null>(null)
 
@@ -49,6 +58,7 @@ const GivenContext = createContext<Given | null>(null)
 export function forgetAnswers() {
   changes += 1
   kept.clear()
+  onTheirWay.clear()
 }
 
 function useAccount(id: string | null) {
@@ -66,7 +76,9 @@ export function AnswerMemory({ account: id }: { account: string | null }) {
 }
 
 /** Around a page's content: the answers it was given (lib/page-answers.server.tsx). */
-export function PageAnswersProvider({ member, at, answers, phone, children }: Given & { children: ReactNode }) {
+export function PageAnswersProvider({ member, at, answers, phone, later, children }: Given & { children: ReactNode }) {
+  // Before the components inside ask for anything, which they do as soon as they are on screen.
+  useState(() => { if (later) expect(member, later) })
   useAccount(member)
   useEffect(() => {
     if (shown.has(answers)) return
@@ -80,6 +92,45 @@ function keep(url: string, text: string) {
   kept.delete(url)
   kept.set(url, { text, at: Date.now() })
   if (kept.size > MAX_KEPT) kept.delete(kept.keys().next().value!)
+}
+
+/** The same address however often it is asked: some requests carry a number (`v`) that only tells them apart. */
+function askedFor({ pathname, search }: URL): string {
+  if (!search) return pathname
+  const kept = search.slice(1).split('&').filter((part) => !part.startsWith('v=')).join('&')
+  return kept ? `${pathname}?${kept}` : pathname
+}
+
+/** Notes the answers that follow a page. Not on the server, not for another account than this tab's, and once for each page. */
+function expect(member: string, later: LaterAnswers) {
+  if (typeof window === 'undefined' || member !== account || shown.has(later)) return
+  shown.add(later)
+  for (const [url, answer] of Object.entries(later)) {
+    onTheirWay.set(url, answer)
+    const over = () => { if (onTheirWay.get(url) === answer) onTheirWay.delete(url) }
+    answer.then((read) => {
+      if (onTheirWay.get(url) !== answer) return // something was changed meanwhile
+      if (read?.more) expect(member, read.more)
+      setTimeout(over, read ? JUST_ARRIVED_MS : 0)
+    }, over)
+  }
+}
+
+/** The answer that is already on its way to this page, as the response a request for it gets; null when the request has to be sent. */
+async function arriving(url: URL, signal: AbortSignal | null | undefined): Promise<Response | null> {
+  const answer = onTheirWay.get(askedFor(url))
+  if (!answer) return null
+  signal?.throwIfAborted()
+  let stop = () => {}
+  const aborted = new Promise<never>((_, reject) => { stop = () => reject(signal?.reason); signal?.addEventListener('abort', stop, { once: true }) })
+  try {
+    const read = await Promise.race([answer.catch(() => null), aborted])
+    // Not read, or something was changed while it was on its way: asked for again.
+    if (!read || onTheirWay.get(askedFor(url)) !== answer) return null
+    return new Response(read.text, { status: 200, headers: { 'Content-Type': 'application/json' } })
+  } finally {
+    signal?.removeEventListener('abort', stop)
+  }
 }
 
 /** The answer this tab last had for an address, or null. */
@@ -156,11 +207,16 @@ function watchRequests() {
   const send = window.fetch
   window.fetch = async function watchedFetch(input: RequestInfo | URL, init?: RequestInit) {
     const request = typeof input === 'object' && 'url' in input ? input : null
-    const { origin, pathname } = new URL(request?.url ?? String(input), window.location.href)
+    const url = new URL(request?.url ?? String(input), window.location.href)
+    const { origin, pathname } = url
     if (origin !== window.location.origin) return send.call(window, input, init)
     const method = (init?.method ?? request?.method ?? 'GET').toUpperCase()
     const changing = method !== 'GET' && method !== 'HEAD' && !HARMLESS.some((path) => path.test(pathname))
     if (changing) forgetAnswers()
+    if (method === 'GET' && onTheirWay.size > 0) {
+      const answer = await arriving(url, init?.signal ?? request?.signal)
+      if (answer) return answer
+    }
     try {
       const response = await send.call(window, input, init)
       if (response.status === 401 && pathname.startsWith('/api/')) forgetAnswers()

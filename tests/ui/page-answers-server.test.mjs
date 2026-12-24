@@ -11,9 +11,9 @@ registerHooks({
   resolve(specifier, context, next) {
     const stubbed = stubResolution({
       'server-only': '',
-      'next/headers': "export const headers = async () => new Headers({ 'user-agent': globalThis.pageAgent ?? '' })",
+      'next/headers': "export const headers = async () => new Headers({ 'user-agent': globalThis.pageAgent ?? '', ...(globalThis.pageTapped && { 'sec-fetch-dest': 'empty' }) })",
       'next/server': 'export const connection = async () => { globalThis.dynamicRender = true }; export class NextRequest extends Request {}',
-      '@/lib/supabase/server': 'export const getAuthenticatedUser = async () => ({ user: globalThis.pageUser })',
+      '@/lib/supabase/server': 'export const getAuthenticatedUser = async () => ({ user: globalThis.pageUser }); export const claimedMemberId = async () => globalThis.pageUser?.id ?? null',
       '@/lib/page-answers': 'export function PageAnswersProvider() {}',
     }, specifier)
     if (stubbed) return stubbed
@@ -64,9 +64,36 @@ test('a read that is refused, breaks or is too slow is left out, and the others 
     { url: '/api/slow', handler: () => new Promise(() => {}) },
     { url: '/api/fine', handler: async () => new Response('1') },
   ])
-  for (let i = 0; i < 20; i++) await Promise.resolve()
+  const settle = async () => { for (let i = 0; i < 20; i++) await Promise.resolve() }
+  await settle()
+  t.mock.timers.tick(600)
+  // Held back no longer: the page's frame is sent, without answers, and the content follows once the slow read is given up.
+  const { fallback, children: content } = await answer
+  assert.deepEqual([fallback.props.answers, fallback.props.children, fallback.props.member], [{}, 'the page', ANN.id])
+  const followed = content.type(content.props)
+  await settle()
   t.mock.timers.tick(2500)
-  assert.deepEqual((await answer).answers, { '/api/fine': '1' })
+  assert.deepEqual((await followed).props.answers, { '/api/fine': '1' })
+})
+
+test('a page opened by a tap does not wait: its answers follow it, and what depends on one follows that one', async (t) => {
+  globalThis.pageUser = ANN
+  globalThis.pageTapped = true
+  t.after(() => { globalThis.pageTapped = false })
+  let answerShow
+  const then = (show) => [{ url: `/api/series/${show.series}`, handler: async () => new Response('{"days":3}') }]
+  const page = await PageAnswers({ children: 'the page', reads: [
+    { url: '/api/shows/a', handler: () => new Promise((resolve) => { answerShow = resolve }), then },
+    { url: '/api/refused', handler: async () => new Response('{}', { status: 401 }) },
+  ] })
+  assert.deepEqual([page.props.children, page.props.member, page.props.answers], ['the page', ANN.id, {}])
+  assert.equal(await page.props.later['/api/refused'], null)
+  answerShow(new Response('{"series":"s1"}'))
+  const show = await page.props.later['/api/shows/a']
+  assert.equal(show.text, '{"series":"s1"}')
+  assert.deepEqual(await show.more['/api/series/s1'], { text: '{"days":3}' })
+  globalThis.pageUser = null
+  assert.equal(await PageAnswers({ reads: [], children: 'the page' }), 'the page')
 })
 
 test('what depends on an answer is read after it, and only when there is one', async () => {

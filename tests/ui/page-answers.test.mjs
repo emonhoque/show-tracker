@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import { registerHooks } from 'node:module'
 import test from 'node:test'
-import { act, createElement } from 'react'
+import { act, createElement, useEffect } from 'react'
 import { installDom } from '../helpers/ui/jsdom-env.mjs'
 import { transpileTsx } from '../helpers/app/tsx-loader.mjs'
 
@@ -159,4 +159,54 @@ test('the keeper says whether an answer differs from the one already shown', asy
   assert.equal(app.answerKeeper(URL_A)([1]), true)
   assert.equal(app.answerKeeper(URL_A)([1]), false)
   assert.equal(app.answerKeeper(URL_A)([2]), true)
+})
+
+/** A page opened by a tap: its answers come after it. `asked` is the component's own request, made as the page appears. */
+async function opened(app, later, url, { member = ANN, signal } = {}) {
+  let response
+  function Asks() { useEffect(() => { response = app.window.fetch(url, { signal }); response.catch(() => {}) }, []); return null }
+  await app.render(createElement(memory.PageAnswersProvider, { member, at: Date.now(), answers: {}, later }, createElement(Asks)))
+  return { asked: response }
+}
+
+test('after a tap, a component\'s own request is met by the answer on its way to the page', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const app = await tab(t)
+  await app.signIn(ANN)
+  let arrive
+  const later = { [URL_A]: new Promise((resolve) => { arrive = resolve }) }
+  const { asked } = await opened(app, later, `${URL_A}?v=0`)
+  arrive({ text: '[{"id":"s1"}]', more: { '/api/series/x': Promise.resolve({ text: '{"days":3}' }) } })
+  assert.deepEqual(await (await asked).json(), [{ id: 's1' }])
+  assert.deepEqual(await (await app.window.fetch('/api/series/x')).json(), { days: 3 })
+  assert.deepEqual(app.requests, [], 'nothing was sent')
+  await app.render(null)
+  t.mock.timers.tick(2000)
+  await (await opened(app, later, URL_A)).asked
+  assert.deepEqual(app.requests, [`GET ${URL_A}`], 'the same page put back later asks again')
+})
+
+test('an answer on its way is not used once something was changed, nor when it could not be read, nor for another member', async (t) => {
+  const app = await tab(t, { [URL_A]: ['new'], [URL_B]: { fresh: true } })
+  await app.signIn(ANN)
+  let arrive
+  const { asked } = await opened(app, { [URL_A]: new Promise((resolve) => { arrive = resolve }), [URL_B]: Promise.resolve(null) }, URL_A)
+  await app.window.fetch('/api/rsvp', { method: 'POST' })
+  arrive({ text: '["old"]' })
+  assert.deepEqual(await (await asked).json(), ['new'])
+  await app.render(null)
+  assert.deepEqual(await (await (await opened(app, { [URL_B]: Promise.resolve(null) }, URL_B)).asked).json(), { fresh: true })
+  await app.render(null)
+  await app.signIn(ANN)
+  assert.deepEqual(await (await (await opened(app, { [URL_A]: Promise.resolve({ text: '["another member"]' }) }, URL_A, { member: BEN })).asked).json(), ['new'])
+})
+
+test('a request that waits for an answer ends when its page is left', async (t) => {
+  const app = await tab(t)
+  await app.signIn(ANN)
+  const leaving = new AbortController()
+  const { asked } = await opened(app, { [URL_A]: new Promise(() => {}) }, URL_A, { signal: leaving.signal })
+  leaving.abort()
+  await assert.rejects(asked, { name: 'AbortError' })
+  assert.deepEqual(app.requests, [])
 })
