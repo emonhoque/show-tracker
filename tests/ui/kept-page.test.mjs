@@ -1,4 +1,4 @@
-// Home kept by the router (components/home/HomeKept.tsx): at once on screen when its tab is opened again, read again behind it when it is
+// A page kept by the router (components/KeptPage.tsx), Home for one: at once on screen when it is opened again, read again behind it when it is
 // more than a minute old, and never shown at all once the member has changed something. The real component in jsdom. Synthetic data.
 import assert from 'node:assert/strict'
 import { registerHooks } from 'node:module'
@@ -19,18 +19,18 @@ registerHooks({
 })
 const { window, restore } = installDom({ url: 'http://localhost/' })
 const { createRoot } = await import('react-dom/client')
-const { HomeKept } = await import(new URL('components/home/HomeKept.tsx', root).href)
+const { KeptPage } = await import(new URL('components/KeptPage.tsx', root).href)
 const reactRoot = createRoot(window.document.getElementById('root'))
 test.after(async () => { await act(() => reactRoot.unmount()); restore() })
 
 const MINUTE = 60_000
 /** What stands on screen in each pass while Home drawn at `drawnAt` is opened, and how often it is read again. */
-async function open(drawnAt) {
+async function open(drawnAt, page = 'home') {
   globalThis.homeRefreshes = 0
   const passes = []
   const Part = ({ name }) => { passes.push(name); return null }
   await act(async () => { reactRoot.render(null) })
-  await act(async () => { reactRoot.render(createElement(HomeKept, { drawnAt: new Date(drawnAt).toISOString(), waiting: createElement(Part, { name: 'waiting' }) }, createElement(Part, { name: 'home' }))) })
+  await act(async () => { reactRoot.render(createElement(KeptPage, { page, drawnAt: new Date(drawnAt).toISOString(), waiting: createElement(Part, { name: 'waiting' }) }, createElement(Part, { name: 'home' }))) })
   return { first: passes[0], last: passes.at(-1), refreshes: globalThis.homeRefreshes }
 }
 
@@ -55,4 +55,13 @@ test('after a change of the member the older Home is not shown; without an answe
 
 test('a Home that was fetched for a touch and never opened is read again when it is old', async () => {
   assert.deepEqual(await open(Date.now() - 2 * MINUTE), { first: 'home', last: 'home', refreshes: 1 })
+})
+
+test('one kept page never stands in for another: each has its own latest', async () => {
+  const drawn = Date.now() + 100
+  assert.equal((await open(drawn)).refreshes, 0)
+  assert.equal((await open(drawn + 1, 'passport')).refreshes, 0)
+  globalThis.homeChanges += 1
+  assert.deepEqual(await open(drawn), { first: 'waiting', last: 'home', refreshes: 1 }, 'Home is still known after the other page was shown')
+  assert.deepEqual(await open(drawn + 1, 'passport'), { first: 'waiting', last: 'home', refreshes: 1 })
 })

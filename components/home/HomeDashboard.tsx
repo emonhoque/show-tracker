@@ -12,7 +12,7 @@ import type { GoalView } from '@/lib/goals'
 import { AccountChecklist } from './AccountChecklist'
 import { CommunityShows } from './CommunityShows'
 import { HomeExplore } from './HomeExplore'
-import { HomeKept } from './HomeKept'
+import { KeptPage } from '@/components/KeptPage'
 import { HomePlans } from './HomePlans'
 import { CommunitySkeleton, PlansSkeleton, ReleasesSkeleton, YearSkeleton } from './HomeSkeletons'
 import { HomeYear } from './HomeYear'
@@ -62,7 +62,7 @@ export async function HomeDashboard(props: HomeDashboardProps) {
     <main id="main-content" tabIndex={-1} className="home-page">
       <ReturnScroll pageKey="home" />
       <h1 className="sr-only">Home</h1>
-      <HomeKept drawnAt={props.now} waiting={<HomeWaiting />}>
+      <KeptPage page="home" drawnAt={props.now} waiting={<HomeWaiting />}>
       {/* Together, so neither card above the next show ever pushes it once it is on screen; it does not wait long for them. */}
       <Suspense fallback={<PlansSkeleton />}>
         {props.whole ? start : <Start {...props} />}
@@ -76,7 +76,7 @@ export async function HomeDashboard(props: HomeDashboardProps) {
         <Suspense fallback={<ReleasesSkeleton />}>{props.whole ? music : <Music {...props} />}</Suspense>
       </section>
       <Suspense fallback={null}><Foot {...props} /></Suspense>
-      </HomeKept>
+      </KeptPage>
     </main>
   )
 }

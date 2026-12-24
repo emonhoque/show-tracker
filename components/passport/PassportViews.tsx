@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { PassportBooklet } from '@/components/passport/PassportBooklet'
 import { PassportList } from '@/components/passport/PassportList'
 import { usePassportList } from '@/components/passport/use-passport-view'
@@ -11,8 +11,17 @@ import './booklet.css'
 
 const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`
 
+/** The value it already had while the new one says the same: the page is read again behind an open booklet, which must not start over for it. */
+function useSteady<T>(value: T): T {
+  const [held, setHeld] = useState(value)
+  if (value === held || JSON.stringify(value) === JSON.stringify(held)) return held
+  setHeld(value)
+  return value
+}
+
 /** The Passport page (FT-0202): the booklet, or the same stamps as a plain list. The choice is remembered on this device. */
-export function PassportViews({ accountId, passport, planned, holder }: { accountId: string; passport: Passport; planned: PlannedVenue[]; holder: PassportHolder }) {
+export function PassportViews({ accountId, ...read }: { accountId: string; passport: Passport; planned: PlannedVenue[]; holder: PassportHolder }) {
+  const passport = useSteady(read.passport), planned = useSteady(read.planned), holder = useSteady(read.holder)
   const [list, setList] = usePassportList()
   // The page the booklet was open at, for the way back from the list.
   const openAt = useRef<number | null>(null)

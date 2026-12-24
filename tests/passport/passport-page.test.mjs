@@ -34,7 +34,7 @@ test('the page offers the list and the booklet, loading and failure states', () 
   const views = read('components/passport/PassportViews.tsx')
   assert.match(views, /'Show as booklet' : 'Show as list'/)
   assert.match(read('app/profile/passport/page.tsx'), /fallback=\{<PassportLoading \/>\}/)
-  assert.match(read('components/passport/PassportBody.tsx'), /catch \{ return <PassportFailure \/> \}/)
+  assert.match(read('components/passport/PassportBody.tsx'), /if \(!data\) return <PassportFailure \/>/)
 })
 
 test('an empty Passport says in one sentence how stamps are earned', () => {
