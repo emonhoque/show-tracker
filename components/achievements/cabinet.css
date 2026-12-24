@@ -350,9 +350,12 @@ button.cab-coin { cursor: pointer; }
   .cab-reveal[data-leaving] :is(.cab-reveal-text, .cab-reveal-actions, [data-slot='dialog-close']) { animation: cab-leave 120ms linear forwards; pointer-events: none; }
 
   .cab-chest[data-receiving] .cab-tray { transition: none; }
+  /* While a medal falls, no shadow in the drawer is worked out from its picture: were anything there drawn anew, all of them would be. */
+  .cab-chest[data-receiving] .cab-well > .achievement-medal { filter: none; isolation: isolate; }
+  .cab-chest[data-receiving] .cab-well > .achievement-medal::before { content: ''; position: absolute; z-index: -1; inset: -4%; translate: 0 3px; background: radial-gradient(closest-side, #0007 78%, transparent 92%); }
   .cab-well[data-arriving] > .achievement-medal { opacity: 0.01; filter: none; transition: none; will-change: transform, opacity; }
-  .cab-well[data-arriving] > .achievement-medal::before { content: ''; position: absolute; z-index: -1; inset: -4%; translate: 0 3px; background: radial-gradient(closest-side, #0007 78%, transparent 92%); }
-  .cab-well[data-drop] > .achievement-medal { opacity: 1; animation: cab-drop 650ms cubic-bezier(0.3, 0, 0.3, 1) backwards; }
+  /* It appears, then it falls: its opacity never changes on the way. It stays the layer it fell as until the page puts it away (Cabinet.tsx). */
+  .cab-well[data-drop] > .achievement-medal { opacity: 1; animation: cab-fade 120ms linear backwards, cab-drop 650ms 120ms cubic-bezier(0.3, 0, 0.3, 1) both; }
 }
 @media (prefers-reduced-motion: reduce) {
   .cab-turn, .cab-tray, .cab-tray > div, .cab-peek, .cab-front > svg, .cab-felt .cab-well > .achievement-medal { transition: none !important; }
@@ -371,8 +374,7 @@ button.cab-coin { cursor: pointer; }
 @keyframes cab-fade { from { opacity: 0.01; } }
 @keyframes cab-leave { to { opacity: 0; } }
 @keyframes cab-drop {
-  0% { transform: translateY(-120px) scale(1.9); opacity: 0; }
-  40% { opacity: 1; }
+  0% { transform: translateY(-120px) scale(1.9); }
   78% { transform: scale(0.95); }
   100% { transform: none; }
 }

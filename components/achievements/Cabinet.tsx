@@ -16,8 +16,8 @@ import { MOTION, prefersReducedMotion, whenReadyToMove } from '@/lib/motion'
 /** Sealed places drawn for secrets still hidden; the count in words is always exact. */
 const SEALED_SHOWN = 9
 const FRONT_MEDALS = 6
-/** How long a medal takes to fall into its place (cabinet.css "cab-drop"). */
-const DROP_MS = 650
+/** How long a medal takes to appear above its place and fall into it (cabinet.css "cab-fade", then "cab-drop"). */
+const DROP_MS = 120 + 650
 /** The page is drawn anew when the medal lies still, not in its last frames. */
 const LANDED_MS = DROP_MS + 80
 /** The longest the reveal stays over a drawer that is being made ready. */
