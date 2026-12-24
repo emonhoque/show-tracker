@@ -11,8 +11,11 @@ import { OAuthProviderButton } from '@/components/ui/oauth-provider-button'
 import { PasswordInput } from '@/components/ui/password-input'
 import { AuthScreen } from './AuthScreen'
 import { useConnectedSubmit } from '@/lib/hooks/use-connected-submit'
+import type { AuthOutcome } from '@/lib/auth/email-request'
 import { MIN_PASSWORD_LENGTH, passwordRequirement } from '@/lib/auth/password-policy'
 import { registrationClosed, registrationUnavailable, type RegistrationMode } from '@/lib/auth/registration'
+import { ResendEmail } from './ResendEmail'
+import { SentEmail } from './SentEmail'
 import { cancelRecovery, forgotPassword, login, resetPassword, signup, startOAuth } from './actions'
 
 const modes = {
@@ -46,7 +49,7 @@ const modes = {
   },
 }
 
-export function AuthForm({ mode, token, next = '/', notice, success, registrationMode = null, signedIn = false }: {
+export function AuthForm({ mode, token, next = '/', notice, success, registrationMode = null, signedIn = false, knownAddress = '', linkExpired = false }: {
   mode: keyof typeof modes
   token?: string
   next?: string
@@ -56,10 +59,15 @@ export function AuthForm({ mode, token, next = '/', notice, success, registratio
   registrationMode?: RegistrationMode | null
   /** A signed-in member cannot reach sign-in (they are sent Home), so the way back says Home. */
   signedIn?: boolean
+  /** The address just confirmed or reset on this device (lib/auth/known-address.ts). */
+  knownAddress?: string
+  /** An email link could not be used: offer the way to a new one, whichever email it was. */
+  linkExpired?: boolean
 }) {
   const details = modes[mode]
-  const [email, setEmail] = useState('')
-  const [error, submitForm, pending] = useActionState(details.action, '')
+  const [email, setEmail] = useState(knownAddress)
+  const [outcome, submitForm, pending] = useActionState<AuthOutcome, FormData>(details.action, '')
+  const [answered, setAnswered] = useState<AuthOutcome>('')
   const [oauthError, submitOAuth, oauthPending] = useActionState(startOAuth, '')
   const { notConnected, onSubmit } = useConnectedSubmit()
   const isSignup = mode === 'signup'
@@ -70,6 +78,14 @@ export function AuthForm({ mode, token, next = '/', notice, success, registratio
   const blockedSignup = isSignup && Boolean(registrationNotice)
   const needsInvitationLink = isSignup && isInviteOnly && !token?.trim()
   const supportsOAuth = mode === 'login' || (isSignup && !blockedSignup)
+  const error = typeof outcome === 'string' ? outcome : ''
+  const unconfirmed = typeof outcome === 'object' && 'unconfirmed' in outcome ? outcome.unconfirmed : null
+
+  // The step after sending, on the same page. "Use a different address" puts the form back.
+  if (typeof outcome === 'object' && 'sent' in outcome && outcome !== answered) {
+    return <SentEmail email={outcome.sent} purpose={mode === 'forgot' ? 'recovery' : 'signup'} signedIn={signedIn} onChangeAddress={() => setAnswered(outcome)} />
+  }
+
   const title = blockedSignup
     ? registrationMode === 'closed' ? 'Registration closed' : 'Registration unavailable'
     : isSignup && isOpen ? 'Create your account' : details.title
@@ -81,17 +97,28 @@ export function AuthForm({ mode, token, next = '/', notice, success, registratio
     <AuthScreen title={title} description={description}>
       <div className="grid gap-4">
         {success && <Alert tone="success">{success}</Alert>}
-        {notice && <Alert tone="danger">{notice}</Alert>}
+        {notice && (
+          <Alert tone="danger">
+            {notice}
+            {linkExpired && <> If you were creating an account, <Link href="/auth/verify-email" className="font-semibold underline underline-offset-4">get a new confirmation link</Link>.</>}
+          </Alert>
+        )}
         {mode === 'login' && registrationNotice && <Alert>{registrationNotice} Existing members can still sign in.</Alert>}
         {needsInvitationLink && (
           <Alert>Open the link from your invitation to create an account with a password. You can also use Google or Discord with the email address on your invitation.</Alert>
+        )}
+        {unconfirmed && (
+          <>
+            <Alert tone="danger">Your email isn’t confirmed yet. Open the link we sent to {unconfirmed}, or ask for a new one.</Alert>
+            <ResendEmail key={unconfirmed} email={unconfirmed} purpose="signup" label="Send a new confirmation link" />
+          </>
         )}
         {!needsInvitationLink && !blockedSignup && (
           <form action={submitForm} onSubmit={onSubmit} className="grid gap-4">
             {mode === 'signup' && <input type="hidden" name="token" value={token} />}
             {mode === 'login' && <input type="hidden" name="next" value={next} />}
             {mode !== 'reset' && (
-              <Field label="Email" required>
+              <Field label="Email" required description={knownAddress && email === knownAddress ? 'Filled in from this device.' : undefined}>
                 <Input required type="email" name="email" autoComplete="email" inputMode="email" autoCapitalize="none"
                   value={email} onChange={(event) => setEmail(event.target.value)} />
               </Field>

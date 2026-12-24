@@ -8,6 +8,8 @@ import { isDemoMode } from '@/lib/supabase/project-guard'
 import { endRecoverySession, getRecoverySession } from '@/lib/supabase/link-session'
 import { fetchAppearancePreferences } from '@/lib/auth/appearance'
 import { claimLegacyIdentities } from '@/lib/auth/claims'
+import type { AuthOutcome, ResendOutcome } from '@/lib/auth/email-request'
+import { forgetAddress, rememberAddress } from '@/lib/auth/known-address'
 import { MIN_PASSWORD_LENGTH, newPasswordSchema } from '@/lib/auth/password-policy'
 import { profileSetupDestination } from '@/lib/auth/onboarding'
 import { safeNextPath } from '@/lib/auth/redirect'
@@ -47,16 +49,17 @@ async function withUsernameStep(supabase: ServerSupabase, userId: string, destin
   return destination
 }
 
-export async function login(_: string, form: FormData) {
+export async function login(_: AuthOutcome, form: FormData): Promise<AuthOutcome> {
   if (isDemoMode()) return demoAccountsOnly
   const email = emailField.safeParse(form.get('email'))
   const password = passwordField.safeParse(form.get('password'))
   if (!email.success || !password.success) return 'Enter your email and password.'
   const supabase = await createSupabaseServerClient()
   const { data, error } = await supabase.auth.signInWithPassword({ email: email.data, password: password.data })
-  if (error) return error.code === 'email_not_confirmed'
-    ? 'Confirm your email using the link in your inbox, then sign in.'
-    : 'Sign-in failed. Check your email and password and try again.'
+  // Auth says so only after the right password, so this tells nobody else that the account exists.
+  if (error?.code === 'email_not_confirmed') return { unconfirmed: email.data }
+  if (error) return 'Sign-in failed. Check your email and password and try again.'
+  await forgetAddress()
   await claimLegacyIdentities(supabase)
   // Apply this member's preferences before the next page renders, replacing any other member's (MAINT-02, SEC-022).
   const cookieStore = await cookies()
@@ -88,7 +91,7 @@ export async function signOut() {
   redirect('/auth/login')
 }
 
-export async function signup(_: string, form: FormData) {
+export async function signup(_: AuthOutcome, form: FormData): Promise<AuthOutcome> {
   if (isDemoMode()) return demoAccountsOnly
   const email = emailField.safeParse(form.get('email'))
   const password = newPasswordSchema.safeParse(form.get('password'))
@@ -113,7 +116,7 @@ export async function signup(_: string, form: FormData) {
     if (currentMode === 'invite_only') return `${invitationRequired} Check that your invitation is still valid for this email.`
     return 'Registration could not be completed. Check your details and try again.'
   }
-  redirect('/auth/verify-email')
+  return { sent: email.data }
 }
 
 export async function startOAuth(_: string, form: FormData) {
@@ -136,17 +139,36 @@ export async function startOAuth(_: string, form: FormData) {
   redirect(data.url)
 }
 
-export async function forgotPassword(_: string, form: FormData) {
+export async function forgotPassword(_: AuthOutcome, form: FormData): Promise<AuthOutcome> {
   if (isDemoMode()) return demoAccountsOnly
   const email = emailField.safeParse(form.get('email'))
   if (!email.success) return 'Enter a valid email address.'
   const supabase = await createSupabaseServerClient()
   const { error } = await supabase.auth.resetPasswordForEmail(email.data)
   if (error && error.status !== 400) return 'Could not request a reset email. Try again later.'
-  redirect('/auth/verify-email?purpose=recovery')
+  return { sent: email.data }
 }
 
-export async function resetPassword(_: string, form: FormData) {
+/**
+ * Sends the confirmation or the reset email again (FT-0380): a confirmation expires after an hour and the invitation is used at sign-up,
+ * so without this an account could never be finished. Auth decides whether the address has anything to send and limits how often; an
+ * address it does not know gets the same answer as one it does.
+ */
+export async function resendEmail(_: ResendOutcome | null, form: FormData): Promise<ResendOutcome> {
+  if (isDemoMode()) return { ok: false, message: demoAccountsOnly }
+  const email = emailField.safeParse(form.get('email'))
+  if (!email.success) return { ok: false, message: 'Enter a valid email address.' }
+  const { auth } = await createSupabaseServerClient()
+  const { error } = form.get('purpose') === 'recovery'
+    ? await auth.resetPasswordForEmail(email.data)
+    : await auth.resend({ type: 'signup', email: email.data })
+  if (!error) return { ok: true, message: 'New link sent.' }
+  return { ok: false, message: error.status === 429
+    ? 'An email was sent a moment ago. Wait a minute, then try again.'
+    : 'Could not send the email. Try again later.' }
+}
+
+export async function resetPassword(_: AuthOutcome, form: FormData): Promise<AuthOutcome> {
   if (isDemoMode()) return demoAccountsOnly
   const password = newPasswordSchema.safeParse(form.get('password'))
   if (!password.success) return `Use a password of at least ${MIN_PASSWORD_LENGTH} characters.`
@@ -159,6 +181,7 @@ export async function resetPassword(_: string, form: FormData) {
   // The reset is complete. End the recovery session now (it would otherwise stay valid) and make the member sign in:
   // a reset link never doubles as a sign-in.
   await endRecoverySession(supabase)
+  await rememberAddress(user.email)
   redirect('/auth/login?notice=password_updated')
 }
 

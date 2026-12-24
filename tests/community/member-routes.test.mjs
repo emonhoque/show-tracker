@@ -133,7 +133,7 @@ const { getGoogleAvatar } = await import('../../lib/auth/google-avatar.ts')
 const { profileSetupDestination } = await import('../../lib/auth/onboarding.ts')
 const { confirmEmailLink } = await import('../../app/auth/confirm/actions.ts')
 const { GET: callback } = await import('../../app/auth/callback/route.ts')
-const { login, signOut, signup, startOAuth, forgotPassword, resetPassword } = await import('../../app/auth/actions.ts')
+const { login, signOut, signup, startOAuth, forgotPassword, resetPassword, resendEmail } = await import('../../app/auth/actions.ts')
 const { MIN_PASSWORD_LENGTH, newPasswordSchema } = await import('../../lib/auth/password-policy.ts')
 const { saveRegistrationMode, loadMembersForSearch } = await import('../../app/profile/settings/registration/actions.ts')
 const { matchesSearch } = await import('../../lib/search.ts')
@@ -1588,19 +1588,19 @@ test('email signup follows the current mode and handles a policy change during s
   assert.match(await signup('', form), /Open the signup link/)
   assert.equal(authCalls.length, 0)
   form.set('token', 'a'.repeat(64))
-  await assert.rejects(signup('', form), { message: '/auth/verify-email' })
+  assert.deepEqual(await signup('', form), { sent: 'new@example.test' })
   assert.equal(authCalls[0].options.data.invite_token, 'a'.repeat(64))
 
   form.delete('token')
   mode = 'open'
-  await assert.rejects(signup('', form), { message: '/auth/verify-email' })
+  assert.deepEqual(await signup('', form), { sent: 'new@example.test' })
   assert.equal(authCalls[1].options, undefined)
   form.set('token', 'a'.repeat(64))
-  await assert.rejects(signup('', form), { message: '/auth/verify-email' })
+  assert.deepEqual(await signup('', form), { sent: 'new@example.test' })
   // MIG-065: an invitation link's token is sent in open mode too; anything that is not one is left out.
   assert.equal(authCalls[2].options.data.invite_token, 'a'.repeat(64))
   form.set('token', 'not-a-token')
-  await assert.rejects(signup('', form), { message: '/auth/verify-email' })
+  assert.deepEqual(await signup('', form), { sent: 'new@example.test' })
   assert.equal(authCalls[3].options, undefined)
   form.set('token', 'a'.repeat(64))
   switchModeDuringSignup = true
@@ -1632,7 +1632,7 @@ test('new passwords need 12 characters at registration and reset; sign-in still 
   const signupForm = (password) => { const f = new FormData(); f.set('email', 'new@example.test'); f.set('password', password); return f }
   for (let n = 8; n <= 11; n++) assert.match(await signup('', signupForm(ofLength(n))), /at least 12 characters/, `${n} characters`)
   assert.deepEqual(signUps, [], 'a short password never reaches Auth')
-  await assert.rejects(signup('', signupForm(ofLength(12))), { message: '/auth/verify-email' })
+  assert.deepEqual(await signup('', signupForm(ofLength(12))), { sent: 'new@example.test' })
   assert.deepEqual(signUps, [ofLength(12)])
 
   const updates = []
@@ -1655,6 +1655,46 @@ test('new passwords need 12 characters at registration and reset; sign-in still 
   loginForm.set('next', '/profile')
   await assert.rejects(login('', loginForm), { message: '/profile' })
   assert.deepEqual(signIns, [ofLength(8)], 'an 8-character password set under the earlier rule still signs in')
+})
+
+// FT-0380: a confirmation expires after an hour and its invitation is used at sign-up, so the email can be asked for again.
+test('the confirmation and the reset email can be sent again, and the answer never says whether an account exists', async () => {
+  const session = globalThis.routeTestSession
+  const sent = []
+  let error = null
+  session.supabase = {
+    from: () => assert.fail('asking for an email reads no table'), rpc: () => assert.fail('asking for an email calls no function'),
+    auth: {
+      resend: async (request) => { sent.push(request); return { error } },
+      resetPasswordForEmail: async (email) => { sent.push({ type: 'recovery', email }); return { error } },
+    },
+  }
+  const ask = (email, purpose) => { const f = new FormData(); f.set('email', email); f.set('purpose', purpose); return resendEmail(null, f) }
+  assert.deepEqual(await ask(' New@example.test ', 'signup'), { ok: true, message: 'New link sent.' })
+  assert.deepEqual(await ask('new@example.test', 'recovery'), { ok: true, message: 'New link sent.' })
+  assert.deepEqual(await ask('new@example.test', 'anything else'), { ok: true, message: 'New link sent.' })
+  assert.deepEqual(sent, [{ type: 'signup', email: 'New@example.test' }, { type: 'recovery', email: 'new@example.test' }, { type: 'signup', email: 'new@example.test' }])
+  assert.equal((await ask('not an address', 'signup')).ok, false)
+  assert.equal(sent.length, 3, 'an address that is not one never reaches Auth')
+  error = { status: 429, code: 'over_email_send_rate_limit', message: 'only request this after 41 seconds' }
+  const limited = await ask('new@example.test', 'signup')
+  assert.equal(limited.ok, false)
+  assert.match(limited.message, /Wait a minute/)
+  error = { status: 500, message: 'do-not-echo-server-details' }
+  const failed = await ask('new@example.test', 'signup')
+  assert.deepEqual(failed, { ok: false, message: 'Could not send the email. Try again later.' })
+})
+
+test('signing in before confirming offers a new email, and only Auth\'s own answer after the right password says so', async () => {
+  const session = globalThis.routeTestSession
+  const form = new FormData()
+  form.set('email', 'new@example.test')
+  form.set('password', 'fixture-password')
+  let code = 'email_not_confirmed'
+  session.supabase = { from: () => assert.fail('no session, no read'), auth: { signInWithPassword: async () => ({ data: { user: null }, error: { code, status: 400 } }) } }
+  assert.deepEqual(await login('', form), { unconfirmed: 'new@example.test' })
+  code = 'invalid_credentials'
+  assert.match(await login('', form), /Sign-in failed/)
 })
 
 test('password and both OAuth providers keep existing sessions and recovery across all registration modes', async () => {
@@ -1685,7 +1725,7 @@ test('password and both OAuth providers keep existing sessions and recovery acro
       },
     }
     await assert.rejects(login('', form), { message: '/profile' })
-    await assert.rejects(forgotPassword('', form), { message: '/auth/verify-email?purpose=recovery' })
+    assert.deepEqual(await forgotPassword('', form), { sent: 'member@example.test' })
     globalThis.routeTestLink = { client: { auth: {
       verifyOtp: async () => ({ data: { user }, error: null }),
       signOut: async () => ({ error: null }),

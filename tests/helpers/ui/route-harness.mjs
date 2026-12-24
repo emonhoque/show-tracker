@@ -90,9 +90,9 @@ registerHooks({
   resolve(specifier, context, next) {
     const stubbed = stubResolution(stubs, specifier)
     if (stubbed) return stubbed
-    // The authentication form's server actions: only their identity matters when it renders.
-    if (specifier === './actions' && context.parentURL?.endsWith('/app/auth/AuthForm.tsx')) {
-      return stubResolution({ actions: 'export const forgotPassword = async () => "", login = forgotPassword, resetPassword = forgotPassword, cancelRecovery = forgotPassword, signup = forgotPassword, startOAuth = forgotPassword' }, 'actions')
+    // The authentication form's server actions: only their identity matters when it renders, unless a test answers for one.
+    if (specifier === './actions' && /\/app\/auth\/(?:AuthForm|ResendEmail)\.tsx$/.test(context.parentURL ?? '')) {
+      return stubResolution({ actions: 'const answer = (name) => async (_, form) => globalThis.routeAuthActions?.[name]?.(form) ?? ""; export const forgotPassword = answer("forgotPassword"), login = answer("login"), resetPassword = answer("resetPassword"), cancelRecovery = answer("cancelRecovery"), signup = answer("signup"), startOAuth = answer("startOAuth"), resendEmail = answer("resendEmail")' }, 'actions')
     }
     if (specifier.endsWith('.css')) return { shortCircuit: true, url: 'data:text/javascript,' }
     if (specifier.startsWith('@/')) return next(withExtension(new URL(specifier.slice(2), root).href), context)

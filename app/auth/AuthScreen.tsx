@@ -3,7 +3,7 @@ import { cn } from '@/lib/utils'
 
 export function AuthScreen({ title, description, onboarding = false, progress, headingRef, children }: {
   title: string
-  description: string
+  description: ReactNode
   onboarding?: boolean
   /** Where a multi-step screen is, for example "Step 1 of 2". */
   progress?: string

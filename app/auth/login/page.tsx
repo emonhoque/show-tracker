@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import { AuthForm } from '../AuthForm'
+import { readKnownAddress } from '@/lib/auth/known-address'
 import { safeNextPath } from '@/lib/auth/redirect'
 import { getRegistrationMode } from '@/lib/auth/registration.server'
 import { invitationRequired, registrationUnavailable, verifiedEmailRequired } from '@/lib/auth/registration'
@@ -17,8 +18,8 @@ const messages: Record<string, string> = {
 }
 
 const successes: Record<string, string> = {
-  password_updated: 'Your password has been updated. Sign in with your new password.',
-  email_confirmed: 'Your email address is confirmed. Sign in to continue.',
+  password_updated: 'Password updated. Sign in with it here, and in the Show Tracker app if you use one.',
+  email_confirmed: 'Email confirmed. Sign in to finish setting up.',
   email_changed: 'Your email address has been updated. Sign in with it to continue.',
   email_change_pending: 'Confirmed. Open the confirmation link sent to your other address to finish changing your email.',
 }
@@ -40,9 +41,9 @@ export default async function Login({ searchParams }: PageProps<'/auth/login'>) 
       success={typeof notice === 'string' && Object.hasOwn(demoSuccesses, notice) ? demoSuccesses[notice] : undefined}
       notice={typeof error === 'string' && Object.hasOwn(demoMessages, error) ? demoMessages[error] : undefined} />
   }
-  const [{ next, error, notice }, registrationMode] = await Promise.all([searchParams, getRegistrationMode()])
-  return <AuthForm mode="login" next={safeNextPath(typeof next === 'string' ? next : null)}
-    registrationMode={registrationMode}
+  const [{ next, error, notice }, registrationMode, knownAddress] = await Promise.all([searchParams, getRegistrationMode(), readKnownAddress()])
+  return <AuthForm mode="login" knownAddress={knownAddress} next={safeNextPath(typeof next === 'string' ? next : null)}
+    registrationMode={registrationMode} linkExpired={error === 'link_invalid_or_expired'}
     success={typeof notice === 'string' && Object.hasOwn(successes, notice) ? successes[notice] : undefined}
     notice={typeof error === 'string' && Object.hasOwn(messages, error) ? messages[error] : undefined} />
 }
