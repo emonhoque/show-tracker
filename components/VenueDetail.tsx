@@ -24,7 +24,8 @@ import {
 } from '@/components/EntityPage'
 import { ProfileLoadError } from '@/components/ProfileLoadError'
 import { failureText } from '@/lib/failure-text'
-import { useIsClient, useMediaQuery } from '@/lib/hooks/browser-state'
+import { useMediaQuery } from '@/lib/hooks/browser-state'
+import { useOpensDrawn } from '@/lib/page-answers'
 import { useAdminStatus } from '@/lib/hooks/use-admin-status'
 import { isTrustedArtworkUrl, type VenueIdentity } from '@/lib/entities'
 import { mapsSearchUrl, placeText } from '@/lib/maps'
@@ -47,7 +48,7 @@ interface VenuePayload {
 }
 
 export function VenueDetail({ venueId }: { venueId: string }) {
-  const mounted = useIsClient()
+  const drawn = useOpensDrawn()
   const roomBeside = useMediaQuery('(min-width: 1000px)')
   const router = useRouter()
   const { showToast } = useToast()
@@ -81,7 +82,7 @@ export function VenueDetail({ venueId }: { venueId: string }) {
   const { state } = page
   let content
   let dialogs = null
-  if (!mounted || state.phase === 'loading') content = <EntityLoading label="Loading venue" variant="venue" />
+  if (!drawn || state.phase === 'loading') content = <EntityLoading label="Loading venue" variant="venue" />
   else if (state.phase === 'missing') content = <EntityMissing icon={MapPin} noun="venue" />
   else if (state.phase === 'error') content = <EntityError noun="venue" onRetry={page.retry} />
   else {

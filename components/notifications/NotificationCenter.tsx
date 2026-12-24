@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
@@ -23,7 +23,8 @@ import { FEED_PAGE, firstFeedUrl, type FeedItem } from '@/lib/notifications/feed
 import { groupByDay, timeOnRow } from '@/lib/notifications/groups'
 import { contextLine, messageLine } from '@/lib/notifications/row-text'
 import { useIsClient } from '@/lib/hooks/browser-state'
-import { useFirstAnswer } from '@/lib/page-answers'
+import { useFirstAnswer, useOpensDrawn } from '@/lib/page-answers'
+import { SWIPE_HINT_KEY } from '@/lib/device-choices'
 import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
 import { useRememberedIn } from '@/lib/page-memory'
 
@@ -46,7 +47,11 @@ interface Page { items: FeedItem[]; unread: number; nextBefore: string | null; s
 /** The answer to a saved change: the stamp and the rows it touched, which Undo names. */
 interface Saved { updated: number; unread?: number; at?: string; ids?: string[] }
 
-const HINT_KEY = 'show-tracker-notification-swipe-hint'
+/** Read as the browser's own state, so the tip is there or not from the first paint (lib/device-choices.ts). */
+const hintListeners = new Set<() => void>()
+let hintClosed = false // where storage is blocked: for this visit
+const readHint = () => { try { return hintClosed || localStorage.getItem(SWIPE_HINT_KEY) === '1' } catch { return hintClosed } }
+const onHint = (listener: () => void) => { hintListeners.add(listener); return () => { hintListeners.delete(listener) } }
 
 const CATEGORY_ICON: Record<string, LucideIcon> = {
   show_changes: CalendarClock, show_reminders: BellRing, achievements: Award, attendance_review: ClipboardCheck,
@@ -55,6 +60,7 @@ const CATEGORY_ICON: Record<string, LucideIcon> = {
 
 export function NotificationCenter() {
   const mounted = useIsClient()
+  const drawn = useOpensDrawn()
   const router = useRouter()
   const { setUnread: setSharedUnread } = useNotifications()
   // The view, how far it was read and the place on the page come back with Back.
@@ -104,9 +110,11 @@ export function NotificationCenter() {
     choices[next]?.focus({ preventScroll: true })
   }
   // The swipe hint (shown on touch screens only, by CSS) stays until the member has swiped once or closed it; kept on this device.
-  const [hintSeen, setHintSeen] = useState(true)
-  useEffect(() => { queueMicrotask(() => { try { setHintSeen(localStorage.getItem(HINT_KEY) === '1') } catch { setHintSeen(false) } }) }, [])
-  const seeHint = () => { setHintSeen(true); try { localStorage.setItem(HINT_KEY, '1') } catch { /* private mode: it shows again next visit */ } }
+  const hintSeen = useSyncExternalStore(onHint, readHint, () => false)
+  const seeHint = () => {
+    try { localStorage.setItem(SWIPE_HINT_KEY, '1') } catch { hintClosed = true /* private mode: it shows again next visit */ }
+    for (const listener of hintListeners) listener()
+  }
   // The list as it is now, for a change that runs later (Undo was made when the list was another one).
   const latest = useRef<FeedItem[] | null>(null)
   useEffect(() => { latest.current = items })
@@ -281,7 +289,7 @@ export function NotificationCenter() {
   const open = (item: FeedItem) => { if (!item.read) void commit({ action: 'read', ids: [item.id] }, (list) => list.map((row) => (row.id === item.id ? { ...row, read: true } : row)), true) }
 
   let content: React.ReactNode
-  if (!mounted || (!items && !failed)) {
+  if (!drawn || (!items && !failed)) {
     content = (
       <div aria-label="Loading notifications" className="notification-skeleton">
         <Skeleton className="h-4 w-20" />
@@ -311,7 +319,7 @@ export function NotificationCenter() {
     content = (
       <>
         {!hintSeen && filter !== 'dismissed' && (
-          <div className="notification-hint">
+          <div className="notification-hint" data-undecided={mounted ? undefined : ''}>
             <ChevronsLeftRight aria-hidden="true" />
             <p>Swipe a notification left to dismiss it, or right to mark it read or unread. Pressing and holding one, or the Actions button, shows the same choices.</p>
             <IconButton label="Hide this tip" size="icon-sm" onClick={seeHint}><X /></IconButton>

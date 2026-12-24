@@ -28,7 +28,8 @@ import { ArtistReleases } from '@/components/ArtistReleases'
 import { SpotifyIcon } from '@/components/SpotifyIcon'
 import { useBucketEntry } from '@/components/bucket-list/useBucketEntry'
 import { failureText } from '@/lib/failure-text'
-import { useIsClient, useMediaQuery } from '@/lib/hooks/browser-state'
+import { useMediaQuery } from '@/lib/hooks/browser-state'
+import { useOpensDrawn } from '@/lib/page-answers'
 import { useAdminStatus } from '@/lib/hooks/use-admin-status'
 import { isAppleMusicArtistUrl } from '@/lib/apple-music'
 import { isSoundCloudProfileUrl } from '@/lib/soundcloud'
@@ -50,7 +51,7 @@ interface ArtistPayload {
 }
 
 export function ArtistDetail({ artistId }: { artistId: string }) {
-  const mounted = useIsClient()
+  const drawn = useOpensDrawn()
   const roomBeside = useMediaQuery('(min-width: 1000px)')
   const router = useRouter()
   const { showToast } = useToast()
@@ -89,7 +90,7 @@ export function ArtistDetail({ artistId }: { artistId: string }) {
   const { state } = page
   let content
   let dialogs = null
-  if (!mounted || state.phase === 'loading') content = <EntityLoading label="Loading artist" variant="artist" />
+  if (!drawn || state.phase === 'loading') content = <EntityLoading label="Loading artist" variant="artist" />
   else if (state.phase === 'missing') content = <EntityMissing icon={Music} noun="artist" />
   else if (state.phase === 'error') content = <EntityError noun="artist" onRetry={page.retry} />
   else {

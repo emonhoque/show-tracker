@@ -1,6 +1,5 @@
-import { headers } from 'next/headers'
 import { yearHistoryUrl } from '@/lib/costs'
-import { PageAnswers } from '@/lib/page-answers.server'
+import { fromPhone, PageAnswers } from '@/lib/page-answers.server'
 import { profileOverviewUrl } from '@/lib/profile-overview'
 import { showYear } from '@/lib/show-calendar'
 import { GET as readYear } from '@/app/api/costs/shows/route'
@@ -16,7 +15,7 @@ export const unstable_dynamicStaleTime = 300
 // The Profile page (ProfilePage.tsx) with what it opens on: the member, this year's shows and spending, and the figures. A phone also
 // lists the sections with a fact each; a wider screen has tabs. A wrong guess about the screen costs one request, nothing else.
 export default async function Page() {
-  const phone = /\bMobile\b/.test((await headers()).get('user-agent') ?? '')
+  const phone = await fromPhone()
   return (
     <PageAnswers reads={[
       { url: '/api/profile', handler: readProfile },

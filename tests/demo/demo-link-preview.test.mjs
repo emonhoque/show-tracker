@@ -34,6 +34,7 @@ const stubs = {
   '@/components/introduction/IntroductionStatus': 'export const IntroductionStatusProvider = ({ children }) => children',
   '@/components/install/InstallCapture': 'export const InstallCapture = () => null',
   '@/components/launch-splash/LaunchSplash': 'export const LaunchSplash = () => null',
+  '@/components/DeviceChoices': 'export const DeviceChoices = () => null',
   '@/components/offline/OfflineSync': 'export const OfflineSync = () => null',
   '@/components/offline/OfflineNotice': 'export const OfflineNotice = () => null',
   '@/lib/page-answers': 'export const AnswerMemory = () => null',

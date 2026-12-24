@@ -7,11 +7,12 @@ import { useCallback, useEffect, useId, useRef, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { DetailBackLink } from '@/components/DetailBackLink'
 import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
-import { PageMemoryContext, type PageMemory } from '@/lib/page-memory'
+import { type PageMemory } from '@/lib/page-memory'
 import { ShowHistory } from '@/components/detail/ShowHistory'
 import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
 import { useToast } from '@/components/ui/toast'
+import { PageContent } from '@/components/PageContent'
 import { PWAFeatures } from '@/components/PWAFeatures'
 import { ShowCard } from '@/components/ShowCard'
 import { ShowCardSkeleton } from '@/components/ShowCardSkeleton'
@@ -90,9 +91,7 @@ export function EntityPageFrame({ children, dialogs, onRefresh, memory }: {
   return (
     <main id="main-content" tabIndex={-1} className="show-page">
       <DetailBackLink />
-      <PageMemoryContext value={memory}>
-        <div className="show-detail detail-flow">{children}</div>
-      </PageMemoryContext>
+      <PageContent memory={memory} className="show-detail detail-flow">{children}</PageContent>
       {dialogs}
       <PWAFeatures onRefresh={onRefresh} />
     </main>
@@ -228,7 +227,8 @@ export function EntityShowSections({
           <div className="detail-section-head">
             <h2 id={upcomingId}>Upcoming shows</h2>
           </div>
-          <div className="show-list">{upcoming.map((show) => card(show, mounted && isCompact, 'h3'))}</div>
+          {/* Drawn Detailed by the server, out of sight where this device chose Compact (lib/device-choices.ts). */}
+          <div className="show-list" data-undecided={mounted ? undefined : ''}>{upcoming.map((show) => card(show, mounted && isCompact, 'h3'))}</div>
         </section>
       )}
       {between}

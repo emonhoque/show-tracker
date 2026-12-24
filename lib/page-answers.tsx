@@ -18,10 +18,11 @@
  */
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { useIsClient } from '@/lib/hooks/browser-state'
 
 /** Answers a page was given, by the address the browser would have asked, as the JSON text the route answered with. */
 export type PageAnswerTexts = Readonly<Record<string, string>>
-interface Given { member: string; at: number; answers: PageAnswerTexts }
+interface Given { member: string; at: number; answers: PageAnswerTexts; /** Asked for by a phone. */ phone: boolean }
 export interface FirstAnswer<T> {
   data: T
   /** It came with this page just now: nothing needs to be read. Otherwise it is shown while it is read again. */
@@ -65,14 +66,14 @@ export function AnswerMemory({ account: id }: { account: string | null }) {
 }
 
 /** Around a page's content: the answers it was given (lib/page-answers.server.tsx). */
-export function PageAnswersProvider({ member, at, answers, children }: Given & { children: ReactNode }) {
+export function PageAnswersProvider({ member, at, answers, phone, children }: Given & { children: ReactNode }) {
   useAccount(member)
   useEffect(() => {
     if (shown.has(answers)) return
     shown.add(answers)
     for (const [url, text] of Object.entries(answers)) keep(url, text)
   }, [answers])
-  return <GivenContext value={{ member, at, answers }}>{children}</GivenContext>
+  return <GivenContext value={{ member, at, answers, phone }}>{children}</GivenContext>
 }
 
 function keep(url: string, text: string) {
@@ -108,6 +109,16 @@ export function useFirstAnswers<T>(urls: readonly string[]): FirstAnswer<T[]> | 
   })
   if (first.key !== key) setFirst({ key, answer: null })
   return first.key === key ? first.answer : null
+}
+
+/**
+ * Whether a page may draw its content now. On the server and while the browser takes the page over: only for a phone whose page brought
+ * its answers, so a page opened from a notification or a link shows them with its first paint, before any code has run. A wider screen
+ * arranges these pages differently, which the server cannot know, so it waits for the browser as before.
+ */
+export function useOpensDrawn(): boolean {
+  const client = useIsClient()
+  return Boolean(useContext(GivenContext)?.phone) || client
 }
 
 function firstAnswer<T>(given: Given | null, url: string): FirstAnswer<T> | null {

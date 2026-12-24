@@ -11,6 +11,7 @@ registerHooks({
   resolve(specifier, context, next) {
     const stubbed = stubResolution({
       'server-only': '',
+      'next/headers': "export const headers = async () => new Headers({ 'user-agent': globalThis.pageAgent ?? '' })",
       'next/server': 'export const connection = async () => { globalThis.dynamicRender = true }; export class NextRequest extends Request {}',
       '@/lib/supabase/server': 'export const getAuthenticatedUser = async () => ({ user: globalThis.pageUser })',
       '@/lib/page-answers': 'export function PageAnswersProvider() {}',
@@ -37,6 +38,15 @@ test('a page gets its routes\' exact JSON, for the member of this request, and i
   assert.ok(Math.abs(Date.now() - props.at) < 1000)
   assert.equal(props.children, 'the page')
   assert.ok(globalThis.dynamicRender)
+})
+
+test('the page knows a phone from a wider screen, which arranges pages in ways the server cannot know', async () => {
+  globalThis.pageUser = ANN
+  const agents = { 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) Version/26.1 Mobile/15E148 Safari/604.1': true, 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Version/26.1 Safari/605.1.15': false, '': false }
+  for (const [agent, phone] of Object.entries(agents)) {
+    globalThis.pageAgent = agent
+    assert.equal((await answersOf([])).phone, phone, agent)
+  }
 })
 
 test('without a session the page holds nothing', async () => {

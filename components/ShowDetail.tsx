@@ -12,6 +12,7 @@ import { CalendarX } from 'lucide-react'
 import { DetailBackLink } from '@/components/DetailBackLink'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
 import { useToast } from '@/components/ui/toast'
+import { PageContent } from '@/components/PageContent'
 import { PWAFeatures } from '@/components/PWAFeatures'
 import { recentOf, useRecordRecentlyViewed } from '@/components/search/RecentlyViewed'
 import { ProfileLoadError } from '@/components/ProfileLoadError'
@@ -21,12 +22,10 @@ import { ShowExpenses } from '@/components/ShowExpenses'
 import { ShowPresales } from '@/components/ShowPresales'
 import { useShowManagement } from '@/components/ShowManagement'
 import { hasShowStarted } from '@/lib/attendance'
-import { useIsClient } from '@/lib/hooks/browser-state'
 import { useAdminStatus } from '@/lib/hooks/use-admin-status'
 import { usePageLoad } from '@/lib/hooks/use-page-load'
 import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
-import { answerKeeper, useFirstAnswer } from '@/lib/page-answers'
-import { PageMemoryContext } from '@/lib/page-memory'
+import { answerKeeper, useFirstAnswer, useOpensDrawn } from '@/lib/page-answers'
 import { showUpdates } from '@/lib/show-client'
 import { showPath } from '@/lib/show-share'
 import type { RSVPSummary, Show } from '@/lib/types'
@@ -34,7 +33,7 @@ import type { RSVPSummary, Show } from '@/lib/types'
 type LoadedShow = Show & { rsvps: RSVPSummary }
 
 export function ShowDetail({ showId }: { showId: string }) {
-  const mounted = useIsClient()
+  const drawn = useOpensDrawn()
   const router = useRouter()
   const { showToast } = useToast()
   const { profile, loadFailed: profileFailed, retry: retryProfile } = useAdminStatus()
@@ -79,7 +78,7 @@ export function ShowDetail({ showId }: { showId: string }) {
   if (profileFailed) return <ProfileLoadError page="This show" onRetry={retryProfile} />
 
   let content
-  if (!mounted || state.phase === 'loading') {
+  if (!drawn || state.phase === 'loading') {
     content = <div aria-label="Loading show"><h1 className="sr-only">Loading show</h1><ShowCardSkeleton /></div>
   } else if (state.phase === 'missing') {
     content = (
@@ -126,7 +125,7 @@ export function ShowDetail({ showId }: { showId: string }) {
   return (
     <main id="main-content" tabIndex={-1} className="show-page">
       <DetailBackLink />
-      <PageMemoryContext value={memory}><div className="show-detail">{content}</div></PageMemoryContext>
+      <PageContent memory={memory} className="show-detail">{content}</PageContent>
       {management.dialogs}
       <PWAFeatures onRefresh={readAgain} />
     </main>

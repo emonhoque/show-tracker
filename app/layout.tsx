@@ -16,6 +16,7 @@ import { LaunchSplash } from "@/components/launch-splash/LaunchSplash";
 import { OfflineNotice } from "@/components/offline/OfflineNotice";
 import { OfflineSync } from "@/components/offline/OfflineSync";
 import { getAccountShell } from "@/lib/auth/account";
+import { DeviceChoices } from "@/components/DeviceChoices";
 import { AnswerMemory } from "@/lib/page-answers";
 import { AdminStatusProvider } from "@/components/account/AccountStatus";
 import { exploreAvailable } from "@/lib/explore/load";
@@ -146,6 +147,7 @@ export default async function RootLayout({
       <body className={`${satoshi.variable} font-sans antialiased`}>
         {/* FT-0273: the installed app's launch animation; hidden unless the first document of a home-screen launch (lib/launch-splash). */}
         <LaunchSplash holdPossible={Boolean(member) && launchTarget(companion, new Date(readAt)) !== null} />
+        <DeviceChoices />
         <AnswerMemory account={member?.id ?? null} />
         <ThemeProvider initialPreferences={account?.preferences ?? null} accountConfirmed={accountConfirmed}>
           <ExploreAvailabilityProvider available={exploreOffered}>

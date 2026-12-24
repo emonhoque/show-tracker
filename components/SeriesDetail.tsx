@@ -10,7 +10,7 @@ import { ChevronDown, Layers, ListPlus, Palette, Pencil, Plus, Route, Share2, Te
 import { DetailBackLink } from '@/components/DetailBackLink'
 import { failureText } from '@/lib/failure-text'
 import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
-import { PageMemoryContext, useRemembered } from '@/lib/page-memory'
+import { useRemembered } from '@/lib/page-memory'
 import { EntityActions } from '@/components/detail/EntityActions'
 import { FestivalExpenses } from '@/components/FestivalExpenses'
 import { EntityArt, EntityHeader } from '@/components/detail/EntityHeader'
@@ -23,12 +23,14 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
 import { useToast } from '@/components/ui/toast'
 import { AddShowModal } from '@/components/ShowForms'
+import { PageContent } from '@/components/PageContent'
 import { PWAFeatures } from '@/components/PWAFeatures'
 import { ProfileLoadError } from '@/components/ProfileLoadError'
 import { SeriesAddShowsDialog } from '@/components/SeriesAddShowsDialog'
 import { SeriesDialog } from '@/components/SeriesDialog'
 import { ShowCard } from '@/components/ShowCard'
 import { ShowLineup } from '@/components/ShowLineup'
+import { ShowCardSkeleton } from '@/components/ShowCardSkeleton'
 import { useShowManagement } from '@/components/ShowManagement'
 import { hasShowStarted } from '@/lib/attendance'
 import { CompanionEntry } from '@/components/companion/CompanionEntry'
@@ -36,6 +38,7 @@ import { FestivalColorDialog } from '@/components/companion/FestivalColorDialog'
 import { useCompanionAccent } from '@/components/companion/useCompanionAccent'
 import { festivalCompanionPath, festivalDoor } from '@/lib/companion/navigation'
 import { useIsClient, useMediaQuery } from '@/lib/hooks/browser-state'
+import { useOpensDrawn } from '@/lib/page-answers'
 import { usePageLoad } from '@/lib/hooks/use-page-load'
 import { useAdminStatus } from '@/lib/hooks/use-admin-status'
 import { useFocusAfterShowRemoval } from '@/lib/hooks/use-focus-after-show-removal'
@@ -198,6 +201,7 @@ function FestivalYears({ years, current, viewerId, currentYear, lineupLast, rend
 
 export function SeriesDetail({ seriesId }: { seriesId: string }) {
   const mounted = useIsClient()
+  const drawn = useOpensDrawn()
   const wide = useMediaQuery('(min-width: 760px)')
   const roomBeside = useMediaQuery('(min-width: 1000px)')
   const router = useRouter()
@@ -270,7 +274,7 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
 
   let content
   let dialogs = null
-  if (!mounted || state.phase === 'loading') {
+  if (!drawn || state.phase === 'loading') {
     content = <EntityLoading label="Loading group" />
   } else if (state.phase === 'missing') {
     content = (
@@ -337,6 +341,10 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
         }}
       />
     )
+
+    // Drawn Detailed by the server, out of sight where this device chose Compact (lib/device-choices.ts).
+    const planned = (show: LoadedShow, headingLevel: 'h3' | 'h4') => card(show, mounted && isCompact, headingLevel)
+    const undecided = mounted ? undefined : ''
 
     content = (
       <>
@@ -409,7 +417,7 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
             <FestivalYears years={years} current={held} viewerId={viewerId} currentYear={currentYear} lineupLast={!wide}
               renderShow={(show, headingLevel) => {
                 const started = hasShowStarted(show.date_time)
-                return card(show, started || (mounted && isCompact), headingLevel, started)
+                return started ? card(show, true, headingLevel, true) : mounted ? planned(show, headingLevel) : <ShowCardSkeleton key={show.id} />
               }} />
             {/* Whole-festival expenses (FT-0097): the member's own, counted once, apart from each day's. */}
             <FestivalExpenses series={series} />
@@ -421,7 +429,7 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
                 <div className="detail-section-head">
                   <h2 id="series-upcoming">{nextAlone ? `Next ${unit}` : series.type === 'tour' ? (upcoming.length === 1 ? 'Next stop' : 'Next stops') : 'Upcoming shows'}</h2>
                 </div>
-                <div className="show-list">{(nextAlone ? upcoming.slice(0, 1) : upcoming).map(show => card(show, mounted && isCompact, 'h3'))}</div>
+                <div className="show-list" data-undecided={undecided}>{(nextAlone ? upcoming.slice(0, 1) : upcoming).map(show => planned(show, 'h3'))}</div>
               </section>
             )}
             {nextAlone && (
@@ -429,7 +437,7 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
                 {going}
                 <section aria-labelledby="series-after" className="detail-section">
                   <div className="detail-section-head"><h2 id="series-after">After that</h2></div>
-                  <div className="show-list">{upcoming.slice(1).map(show => card(show, mounted && isCompact, 'h3'))}</div>
+                  <div className="show-list" data-undecided={undecided}>{upcoming.slice(1).map(show => planned(show, 'h3'))}</div>
                 </section>
               </>
             )}
@@ -482,9 +490,7 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
   return (
     <main id="main-content" tabIndex={-1} className="show-page" style={brandAccent} data-branded={brand ? '' : undefined}>
       <DetailBackLink />
-      <PageMemoryContext value={memory}>
-        <div className="show-detail detail-flow">{content}</div>
-      </PageMemoryContext>
+      <PageContent memory={memory} className="show-detail detail-flow">{content}</PageContent>
       {dialogs}
       {management.dialogs}
       <PWAFeatures onRefresh={reload} />

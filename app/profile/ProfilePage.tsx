@@ -39,7 +39,7 @@ import { CostCategoryIcon } from '@/components/CategoryIcon'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
 import { useIsClient, useMediaQuery } from '@/lib/hooks/browser-state'
 import { restoreScroll, useReturnMemory } from '@/lib/navigation-history'
-import { answerKeeper, keptAnswer, useFirstAnswer } from '@/lib/page-answers'
+import { answerKeeper, keptAnswer, useFirstAnswer, useOpensDrawn } from '@/lib/page-answers'
 import { PageMemoryContext, useRememberedIn } from '@/lib/page-memory'
 import '@/components/detail/detail.css'
 import './my-shows.css'
@@ -103,6 +103,7 @@ export default function ProfilePage() {
 
 function MyShowsContent() {
   const mounted = useIsClient()
+  const drawn = useOpensDrawn()
   const { profile, loadFailed: profileFailed, retry: retryProfile } = useOwnProfile<Profile>()
   // A return with Back puts back the year, the spending panel, the opened rows and the scroll position (FC-048, QA-011).
   const memory = useReturnMemory('my-shows')
@@ -257,7 +258,7 @@ function MyShowsContent() {
             figures along its foot, the way to their community profile beside their username and the way to Settings at the end.
             The Profile shell already carries the page's h1, so this heading is an h2. */}
         <div className="my-shows-masthead">
-          {!mounted || !profile ? <ProfileMastheadLoading /> : (<>
+          {!drawn || !profile ? <ProfileMastheadLoading /> : (<>
           <EntityHeader
             headingLevel={2}
             variant="mine"

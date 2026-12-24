@@ -16,7 +16,7 @@ import type { GoalPage, GoalPageGoal } from '@/lib/goal-page'
 import { againYear, aheadSentence, nearDay, nightLine, periodNote, shortTitle } from '@/lib/goal-words'
 import { goalTitle, periodLabel, yearPeriod } from '@/lib/goals'
 import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
-import { answerKeeper, useFirstAnswer } from '@/lib/page-answers'
+import { answerKeeper, useFirstAnswer, useOpensDrawn } from '@/lib/page-answers'
 import { showYear } from '@/lib/show-calendar'
 import { showPath } from '@/lib/show-share'
 import { GoalDialog, type GoalSeed } from './GoalDialog'
@@ -40,7 +40,13 @@ const nearest = (a: GoalPageGoal, b: GoalPageGoal) => b.current / b.target - a.c
  * the session that first claims it. The claim is saved on the server, so it is never repeated on another visit, session or device.
  */
 export function GoalsSection() {
-  const [state, setState] = useState<State>({ phase: 'loading' })
+  const first = useFirstAnswer<GoalAnswer>('/api/goals')
+  const drawn = useOpensDrawn()
+  const [state, setState] = useState<State>(() => {
+    if (!first || !drawn) return { phase: 'loading' }
+    const { max, ...page } = first.data
+    return { phase: 'ready', page, max, now: new Date() }
+  })
   const [adding, setAdding] = useState<GoalSeed | null>(null)
   const [editing, setEditing] = useState<GoalPageGoal | null>(null)
   const [opened, setOpened] = useState<string | null>(null)
@@ -75,7 +81,7 @@ export function GoalsSection() {
     }
   }, [showToast, receive])
   // What came with the page, or was kept from the last visit, is taken in before the first paint; the kept one is read again behind it.
-  const opening = useRef(useFirstAnswer<GoalAnswer>('/api/goals'))
+  const opening = useRef(first)
   useLayoutEffect(() => {
     const answer = opening.current
     opening.current = null

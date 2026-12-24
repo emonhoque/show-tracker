@@ -1,5 +1,6 @@
 import 'server-only'
 import type { ReactNode } from 'react'
+import { headers } from 'next/headers'
 import { connection, NextRequest } from 'next/server'
 import { PageAnswersProvider } from '@/lib/page-answers'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
@@ -26,16 +27,21 @@ const PATIENCE_MS = 2500
  */
 export async function PageAnswers({ reads, children }: { reads: PageRead[]; children: ReactNode }) {
   await connection() // never at build time: there is no member then
-  const [{ user }, answers] = await Promise.all([getAuthenticatedUser(), answersOf(reads)])
+  const [{ user }, answers, phone] = await Promise.all([getAuthenticatedUser(), answersOf(reads), fromPhone()])
   if (!user) return children
   return (
-    <PageAnswersProvider member={user.id} at={requestTime()} answers={Object.fromEntries(answers)}>
+    <PageAnswersProvider member={user.id} at={requestTime()} answers={Object.fromEntries(answers)} phone={phone}>
       {children}
     </PageAnswersProvider>
   )
 }
 
 const requestTime = () => Date.now()
+
+/** A guess, from what the browser calls itself: a wrong one costs a request or a moment's wait, never a wrong page. */
+export async function fromPhone(): Promise<boolean> {
+  return /\bMobile\b/.test((await headers()).get('user-agent') ?? '')
+}
 
 async function answersOf(reads: PageRead[]): Promise<Array<[string, string]>> {
   return (await Promise.all(reads.map(async (read) => {
