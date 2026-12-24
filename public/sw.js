@@ -408,7 +408,9 @@ const PICTURE_DAY = 86400000;
 const PICTURE_DAYS = 30; // since it was last shown
 const MAX_PICTURES = 1500;
 const MAX_PICTURE_BYTES = 1500000;
+const MAX_PICTURES_BYTES = 150000000; // all of them together
 const KEPT_AT = 'X-Kept-At';
+const KEPT_SIZE = 'X-Kept-Size';
 
 /** The key of a picture that may be kept: one of this site's optimized posters or Spotify pictures, whatever deployment asks. Else null. */
 function pictureKey(url) {
@@ -452,7 +454,7 @@ async function keepPicture(key, response) {
     const cache = await caches.open(PICTURES);
     // Without the host's Vary: Accept, which would keep a stored picture from being found.
     await cache.put(key, new Response(body, { headers: {
-      'Content-Type': response.headers.get('Content-Type'), 'X-Content-Type-Options': 'nosniff', [KEPT_AT]: String(Date.now())
+      'Content-Type': response.headers.get('Content-Type'), 'X-Content-Type-Options': 'nosniff', [KEPT_AT]: String(Date.now()), [KEPT_SIZE]: String(body.size)
     } }));
     if (sincePruned === 0) await prunePictures(cache, MAX_PICTURES);
     sincePruned = (sincePruned + 1) % 50;
@@ -462,16 +464,19 @@ async function keepPicture(key, response) {
   }
 }
 
-/** Deletes from the front, where the pictures used longest ago are: down to `limit` (below 1: that share), and every one past its days. */
+/** Deletes from the front, where the pictures used longest ago are: down to `limit` (below 1: that share) and to the bytes, and every one past its days. */
 async function prunePictures(cache, limit) {
   const keys = await cache.keys();
+  const pictures = await Promise.all(keys.map(async (key) => {
+    const stored = await cache.match(key);
+    return { key, at: Number(stored && stored.headers.get(KEPT_AT)), size: Number(stored && stored.headers.get(KEPT_SIZE)) };
+  }));
   let surplus = keys.length - (limit < 1 ? Math.floor(keys.length * limit) : limit);
-  for (const key of keys) {
-    if (surplus <= 0) {
-      const stored = await cache.match(key);
-      if (stored && Date.now() - Number(stored.headers.get(KEPT_AT)) <= PICTURE_DAYS * PICTURE_DAY) return;
-    }
+  let bytes = pictures.reduce((sum, { size }) => sum + size, 0);
+  for (const { key, at, size } of pictures) {
+    if (surplus <= 0 && bytes <= MAX_PICTURES_BYTES && Date.now() - at <= PICTURE_DAYS * PICTURE_DAY) return;
     await cache.delete(key);
     surplus -= 1;
+    bytes -= size;
   }
 }

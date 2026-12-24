@@ -475,6 +475,17 @@ test('pictures are bounded in number, and a full device gives up the older half 
   assert.equal(filled.size, 750)
 })
 
+test('all pictures together are bounded in size: the ones used longest ago make room', async () => {
+  const box = boot()
+  box.world.next = () => optimized()
+  const old = new Map(Array.from({ length: 160 }, (_, i) => [`${ORIGIN}/old-${i}`, new Response('x', { headers: { 'X-Kept-At': String(Date.now()), 'X-Kept-Size': '1000000' } })]))
+  box.store.set(PICTURES, old)
+  await show(box, picture())
+  assert.equal([...old.keys()].filter((url) => /old-/.test(url)).length, 149, '149 MB and the new picture are within 150 MB')
+  assert.ok(!old.has(`${ORIGIN}/old-10`) && old.has(`${ORIGIN}/old-159`))
+  assert.ok(Number([...old.values()].at(-1).headers.get('X-Kept-Size')) > 0, 'a new picture says how large it is')
+})
+
 test('nothing is kept while saving is turned off on this device; both survive a deployment', async () => {
   const box = boot()
   box.world.next = () => optimized()
