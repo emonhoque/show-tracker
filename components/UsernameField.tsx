@@ -21,11 +21,13 @@ export interface UsernameFieldProps {
   error?: string
   label?: string
   required?: boolean
+  /** While choosing the first username: a free one also says which address the profile gets. */
+  showsAddress?: boolean
   /** `unknown`: the check itself failed. Saving stays possible, because the server checks the name again. */
   onAvailability?: (status: UsernameAvailability | 'checking' | 'unknown' | null) => void
 }
 
-export function UsernameField({ ref, value, onChange, current, name, disabled, error, label = 'Username', required = false, onAvailability }: UsernameFieldProps) {
+export function UsernameField({ ref, value, onChange, current, name, disabled, error, label = 'Username', required = false, showsAddress = false, onAvailability }: UsernameFieldProps) {
   const id = useId()
   const [answer, setAnswer] = useState<{ q: string; status: UsernameAvailability | 'unknown'; message: string } | null>(null)
   const local = normalizeUsername(value)
@@ -52,7 +54,10 @@ export function UsernameField({ ref, value, onChange, current, name, disabled, e
   if (!typed) status = null
   else if (!local.ok) { status = local.reason; message = local.message }
   else if (current && local.username === current) { status = 'current'; message = 'This is your username.' }
-  else if (answer?.q === local.username) { status = answer.status; message = answer.message }
+  else if (answer?.q === local.username) {
+    status = answer.status
+    message = showsAddress && status === 'available' ? `Available. Your profile will be /member/${local.username}` : answer.message
+  }
   else { status = 'checking'; message = 'Checking availability…' }
 
   useEffect(() => { onAvailability?.(status) }, [status, onAvailability])

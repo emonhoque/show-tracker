@@ -11,9 +11,8 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 export type IntroductionStatus = 'pending' | 'consumed' | 'unknown'
 
 /**
- * Whether this account has been through the appearance step of required setup, where it is the first screen
- * (MAINT-16 corrections). Recorded as the `appearance_step` user-metadata flag when setup or username onboarding
- * finishes. An account without it is asked as the first step of the introduction instead. It only decides which
+ * Whether this account chose its look in required setup, as earlier releases asked (`appearance_step` in the user
+ * metadata). Setup no longer asks (DEC-827), so new accounts are asked in the introduction. It only decides which
  * screens are offered, never access.
  */
 export const hasChosenAppearance = (metadata: Record<string, unknown> | null | undefined): boolean =>

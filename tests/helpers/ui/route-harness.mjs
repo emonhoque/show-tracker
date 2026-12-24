@@ -94,6 +94,10 @@ registerHooks({
     if (specifier === './actions' && /\/app\/auth\/(?:AuthForm|ResendEmail)\.tsx$/.test(context.parentURL ?? '')) {
       return stubResolution({ actions: 'const answer = (name) => async (_, form) => globalThis.routeAuthActions?.[name]?.(form) ?? ""; export const forgotPassword = answer("forgotPassword"), login = answer("login"), resetPassword = answer("resetPassword"), cancelRecovery = answer("cancelRecovery"), signup = answer("signup"), startOAuth = answer("startOAuth"), resendEmail = answer("resendEmail")' }, 'actions')
     }
+    // The setup forms' server actions, the same way.
+    if (specifier === './actions' && /\/app\/auth\/(?:setup-profile|username)\/[A-Z]\w*\.tsx$/.test(context.parentURL ?? '')) {
+      return stubResolution({ actions: 'const answer = (name) => async (_, form) => globalThis.routeAuthActions?.[name]?.(form) ?? ""; export const saveProfile = answer("saveProfile"), claimUsername = answer("claimUsername")' }, 'actions')
+    }
     if (specifier.endsWith('.css')) return { shortCircuit: true, url: 'data:text/javascript,' }
     if (specifier.startsWith('@/')) return next(withExtension(new URL(specifier.slice(2), root).href), context)
     if (specifier.startsWith('.') && context.parentURL && inRepo(context.parentURL) && !/[.](?:[mc]?[jt]sx?)$/.test(specifier)) {

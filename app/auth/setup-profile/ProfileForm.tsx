@@ -1,7 +1,7 @@
 'use client'
 
 import { useActionState, useState } from 'react'
-import { ArrowRight } from 'lucide-react'
+import { ArrowRight, ChevronRight } from 'lucide-react'
 import { ProfileAvatar } from '@/components/ProfileAvatar'
 import { Button } from '@/components/ui/button'
 import { Alert } from '@/components/ui/alert'
@@ -11,14 +11,19 @@ import { PronounsField } from '@/components/PronounsField'
 import { UsernameField } from '@/components/UsernameField'
 import { useConnectedSubmit } from '@/lib/hooks/use-connected-submit'
 import { pronounsProblem } from '@/lib/member-profile'
+import { suggestUsername } from '@/lib/username'
 import { saveProfile } from './actions'
+import { NameSharingChoice } from './NameSharingChoice'
 
-export function ProfileForm({ displayName, avatarUrl, username: currentUsername, googleAvatarUrl, next }: {
+export function ProfileForm({ displayName, avatarUrl, username: currentUsername, googleAvatarUrl, sharesName, next }: {
+  /** Empty when the account has only the placeholder name. */
   displayName: string
   /** Set when the member already chose a username; otherwise the form asks for one (MAINT-01). */
   username?: string | null
   avatarUrl: string | null
   googleAvatarUrl: string | null
+  /** The account's name-sharing choice as it is now. */
+  sharesName: boolean
   next: string
 }) {
   const [error, submit, pending] = useActionState(saveProfile, '')
@@ -27,9 +32,12 @@ export function ProfileForm({ displayName, avatarUrl, username: currentUsername,
   const [avatar, setAvatar] = useState(avatarUrl ?? googleAvatarUrl)
   const [keepGoogleAvatar, setKeepGoogleAvatar] = useState(Boolean(googleAvatarUrl))
   const [avatarPending, setAvatarPending] = useState(false)
-  const [username, setUsername] = useState('')
+  // Follows the name until the member types a username of their own.
+  const [typedUsername, setTypedUsername] = useState<string | null>(null)
+  const username = typedUsername ?? suggestUsername(name)
   const [usernameStatus, setUsernameStatus] = useState<string | null>(null)
   const [pronouns, setPronouns] = useState('')
+  const [pronounsOpen, setPronounsOpen] = useState(false)
   const needsUsername = !currentUsername
   const usernameBlocked = needsUsername && (!username.trim() || ['taken', 'reserved', 'invalid', 'checking'].includes(usernameStatus ?? ''))
 
@@ -38,28 +46,30 @@ export function ProfileForm({ displayName, avatarUrl, username: currentUsername,
       <input type="hidden" name="next" value={next} />
       {keepGoogleAvatar && <input type="hidden" name="keep_google_avatar" value="yes" />}
       <div className="auth-identity">
-        <ProfileAvatar name={name} url={avatar} disabled={pending} onPendingChange={setAvatarPending}
+        <ProfileAvatar compact name={name} url={avatar} disabled={pending} onPendingChange={setAvatarPending}
           onChange={(url) => {
             setAvatar(url)
             setKeepGoogleAvatar(false)
           }} />
         <Field label="Display name" required>
           <Input name="display_name" value={name} onChange={(event) => setName(event.target.value)}
-            autoComplete="nickname" required maxLength={50} />
+            autoComplete="nickname" placeholder="Your name" required maxLength={50} />
         </Field>
       </div>
       {needsUsername && (
-        <UsernameField required name="username" value={username} onChange={setUsername} onAvailability={setUsernameStatus} disabled={pending} />
+        <UsernameField required showsAddress name="username" value={username} onChange={setTypedUsername} onAvailability={setUsernameStatus} disabled={pending} />
       )}
-      {/* Optional (V2.1 Task 8): a blank value never blocks setup. */}
-      <PronounsField name="pronouns" value={pronouns} onChange={setPronouns} disabled={pending} />
+      {/* Optional (V2.1 Task 8): a blank value never blocks setup. A value that needs fixing stays in view. */}
+      <details className="auth-more" open={pronounsOpen || pronounsProblem(pronouns) !== null} onToggle={(event) => setPronounsOpen(event.currentTarget.open)}>
+        <summary><ChevronRight aria-hidden="true" />Pronouns (optional)</summary>
+        <PronounsField name="pronouns" value={pronouns} onChange={setPronouns} disabled={pending} description="Anyone who can view your profile can see it." />
+      </details>
+      <NameSharingChoice saved={sharesName} disabled={pending} />
       {(notConnected || error) && <Alert tone="danger">{notConnected || error}</Alert>}
-      <div className="flex justify-end pt-1">
-        <Button type="submit" className="w-full sm:w-auto sm:min-w-56" loading={pending} disabled={avatarPending || usernameBlocked || pronounsProblem(pronouns) !== null}>
-          {pending ? 'Saving profile…' : 'Save profile and continue'}
-          {!pending && <ArrowRight aria-hidden="true" />}
-        </Button>
-      </div>
+      <Button type="submit" className="w-full" loading={pending} disabled={avatarPending || usernameBlocked || pronounsProblem(pronouns) !== null}>
+        {pending ? 'Saving…' : 'Continue'}
+        {!pending && <ArrowRight aria-hidden="true" />}
+      </Button>
     </form>
   )
 }

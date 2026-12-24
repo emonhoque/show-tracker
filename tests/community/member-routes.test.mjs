@@ -830,7 +830,7 @@ test('profile setup saves only the session profile and prompts only until comple
     auth: {
       updateUser(payload) {
         requests.push('completion')
-        assert.deepEqual(payload, { data: { profile_setup_complete: true, appearance_step: true } })
+        assert.deepEqual(payload, { data: { profile_setup_complete: true } }, 'the look is not part of setup')
         return { error: null }
       },
     },
@@ -847,6 +847,46 @@ test('profile setup saves only the session profile and prompts only until comple
   assert.deepEqual(requests, ['/rest/v1/profiles', 'completion'])
   session.user.user_metadata.profile_setup_complete = true
   assert.equal(profileSetupDestination(session.user, '/profile'), '/profile')
+})
+
+test('setup writes the name-sharing choice only when the member changed it, and does not finish when it cannot be saved', async () => {
+  const session = globalThis.routeTestSession
+  const original = { ...session }
+  const calls = []
+  let refuse = false
+  session.user = { id: member, user_metadata: {}, identities: [] }
+  session.supabase = { from: client.from.bind(client), rpc: client.rpc.bind(client),
+    auth: { updateUser: async () => { calls.push('completion'); return { error: null } } } }
+  handleRequest = (url, init) => {
+    if (url.pathname === '/rest/v1/profiles') { calls.push('profile'); return Response.json([{ id: member }]) }
+    assert.equal(url.pathname, '/rest/v1/rpc/set_my_attendance_name_sharing')
+    if (refuse) return Response.json({ code: '40001', message: 'fixture' }, { status: 409 })
+    const { p_share } = JSON.parse(init.body)
+    calls.push('share ' + p_share)
+    return Response.json(p_share)
+  }
+  const submit = async (choice) => {
+    const form = new FormData()
+    form.set('display_name', 'Fixture Member')
+    if (choice !== undefined) form.set('share_name', choice)
+    return saveProfile('', form).then((message) => message, (redirected) => redirected.message)
+  }
+  try {
+    for (const [choice, expected] of [
+      [undefined, ['profile', 'completion']],
+      ['maybe', ['profile', 'completion']],
+      ['no', ['profile', 'share false', 'completion']],
+      ['yes', ['profile', 'share true', 'completion']],
+    ]) {
+      assert.equal(await submit(choice), '/')
+      assert.deepEqual(calls.splice(0), expected, String(choice))
+    }
+    refuse = true
+    assert.match(await submit('no'), /not your choice about your name/)
+    assert.deepEqual(calls, ['profile'], 'setup stays open, so the choice is asked again')
+  } finally {
+    Object.assign(session, original)
+  }
 })
 
 test('onboarding uses only a Google identity photo and keeps an avatar already saved on the profile', async () => {

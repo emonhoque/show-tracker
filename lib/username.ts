@@ -34,6 +34,16 @@ export function normalizeUsername(input: unknown): UsernameCheck {
   return { ok: true, username }
 }
 
+/**
+ * A username made from a display name, offered during setup until the member types their own. Accents are dropped and
+ * everything else that is not allowed becomes an underscore. Empty when the name leaves too little to use.
+ */
+export function suggestUsername(name: string): string {
+  const username = name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_').replace(/^_+/, '').slice(0, 24).replace(/_+$/, '')
+  return username.length < 3 ? '' : username
+}
+
 export type UsernameAvailability = 'available' | 'current' | 'taken' | 'reserved' | 'invalid'
 
 /** Message for a failed set_my_username call (PostgREST error), never revealing who holds a name. */

@@ -113,7 +113,7 @@ test('the route: the first claim is "claimed", every later one "consumed"', asyn
   assert.deepEqual([res.status, res.body, res.cache], [200, { status: 'claimed', chooseAppearance: true }, 'private, no-store'])
   assert.deepEqual(first.calls, ['read profiles', 'rpc claim_introduction'])
   assert.deepEqual((await post(session({ claim: { data: false, error: null } }))).body, { status: 'consumed' })
-  // Appearance was chosen during required setup: the introduction does not ask again.
+  // An account that chose its look in the setup of an earlier release is not asked again.
   assert.deepEqual((await post(session({ appearance: true }))).body, { status: 'claimed', chooseAppearance: false })
 })
 
@@ -551,44 +551,11 @@ test('the gate waits while another dialog is open, then presents', async (t) => 
   })
 })
 
-// ---- Required setup: appearance first --------------------------------------------------------------------------------
-
-test('required setup starts with appearance; the second step keeps what was typed and Back returns', async (t) => {
-  const requests = stubFetch(t, () => json(500, {}))
-  await withDom(async ({ doc, render, click }) => {
-    const { OnboardingFlow } = await import('../../app/auth/OnboardingFlow.tsx')
-    await render(createElement(OnboardingFlow, { title: 'Set up your profile', description: 'About you.' },
-      createElement('input', { id: 'typed' })))
-    const heading = () => doc.querySelector('h1').textContent
-    const [first, second] = doc.querySelectorAll('.auth-step')
-    assert.equal(heading(), 'Choose your look')
-    assert.match(doc.body.textContent, /Step 1 of 2/)
-    assert.deepEqual([first.hidden, second.hidden], [false, true])
-    assert.match(first.textContent, /Appearance mode[\s\S]*Color theme/)
-
-    await click('Continue')
-    assert.equal(heading(), 'Set up your profile')
-    assert.match(doc.body.textContent, /Step 2 of 2/)
-    assert.deepEqual([first.hidden, second.hidden], [true, false])
-    assert.equal(doc.activeElement, doc.querySelector('h1'), 'focus moves to the new heading')
-    doc.getElementById('typed').value = 'kept'
-
-    await click('Back to appearance')
-    assert.deepEqual([first.hidden, second.hidden], [false, true])
-    await click('Continue')
-    assert.equal(doc.getElementById('typed').value, 'kept')
-    assert.deepEqual(requests, [], 'Continue writes nothing: an existing preference is left alone')
-  })
-  for (const page of ['app/auth/setup-profile/page.tsx', 'app/auth/username/page.tsx']) assert.match(source(page), /<OnboardingFlow /, page)
-  assert.match(source('app/auth/username/actions.ts'), /updateUser\(\{ data: \{ appearance_step: true \} \}\)/)
-  assert.match(source('components/ThemeProvider.tsx'), /path === '\/auth\/username'/, 'the username screen loads and saves the member’s appearance')
-})
-
 // ---- Source guards --------------------------------------------------------------------------------------------------
 
 const introductionSources = ['lib/introduction.ts', 'lib/introduction-client.ts', 'app/api/profile/introduction/route.ts',
   'components/introduction/IntroductionGate.tsx', 'components/introduction/WelcomeIntroduction.tsx',
-  'components/introduction/ReplayIntroduction.tsx', 'app/auth/OnboardingFlow.tsx']
+  'components/introduction/ReplayIntroduction.tsx']
 
 test('no client-side storage, cookie or analytics: the account-level claim is the only state', () => {
   for (const path of introductionSources) {

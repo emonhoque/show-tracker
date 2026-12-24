@@ -71,5 +71,5 @@ test('member links, sign-in returns and Back labels use the new addresses', asyn
   const member = read('app/member/[username]/page.tsx')
   assert.match(member, /redirect\(`\/auth\/login\?next=\$\{encodeURIComponent\(`\/member\/\$\{username\}`\)\}`\)/)
   assert.match(read('lib/settings-sections.ts'), /settingsPath = '\/profile\/settings'/)
-  assert.match(read('app/auth/username/UsernameForm.tsx'), /Your profile link becomes \/member\//)
+  assert.match(read('components/UsernameField.tsx'), /Your profile will be \/member\//)
 })
