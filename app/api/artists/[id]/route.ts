@@ -5,7 +5,7 @@ import { memberGet } from '@/lib/supabase/member-get'
 import { ARTIST_IDENTITY_COLUMNS, entityWriteError } from '@/lib/entities'
 import { artistPatchSchema } from '@/lib/entity-schemas'
 import { billingBreakdown, entityShowStats } from '@/lib/entity-stats'
-import { memberDirectory, readAll, readChunks, readOverrides, rsvpsByShow } from '@/lib/statistics-read'
+import { bySlot, memberDirectory, readAll, readOverrides, rsvpsByShow } from '@/lib/statistics-read'
 import { rowRsvps, SHOW_WITH_MEMBER_DATA, shapeShows, type ShowRow } from '@/lib/show-read'
 import { isAttended } from '@/lib/attendance'
 import { GOAL_COLUMNS } from '@/lib/goals.server'
@@ -37,26 +37,19 @@ export const GET = memberGet(async ({ supabase, user }, _request: NextRequest, {
     void memberDirectory(supabase)
     // The identity, its show history and its releases are independent reads, so they run together (P9-27).
     const readHistory = async () => {
-      // The shows are found by the artist's own entries, so they are read beside those entries, not after them.
-      const [lineup, rows] = await Promise.all([
-        readAll<PerformanceEntry & { id: string; show_id: string; slot: number; billing: string | null }>((from, to) => supabase
-          .from('show_lineup').select('id, show_id, slot, billing, artist_id, billed_name, set_tag, b2b_group', { count: 'exact' }).eq('artist_id', id)
-          .order('show_id').order('slot').range(from, to), (row) => `${row.show_id}:${row.slot}`),
-        readAll<ShowRow>((from, to) => supabase.from('shows')
-          .select(`${SHOW_WITH_MEMBER_DATA}, played:show_lineup!inner(artist_id)`, { count: 'exact' }).eq('show_ticket_private.user_id', user.id)
-          .eq('played.artist_id', id).order('date_time').order('id').range(from, to) as unknown as PromiseLike<{ data: ShowRow[] | null; error: { message: string } | null; count: number | null }>, (row) => row.id)
-          .then((shows) => shows.map(({ played: _played, ...show }) => { void _played; return show as ShowRow })),
-      ])
-      const showIds = [...new Set(lineup.map((row) => row.show_id))]
-      if (rows.length !== showIds.length) throw new Error('Incomplete artist history')
-      // The other entries of every back-to-back set this artist played, so a joint set is whole (V2.1 Task 6).
-      const groupedShowIds = [...new Set(lineup.filter((row) => row.b2b_group != null).map((row) => row.show_id))]
-      const [grouped, rsvps, overrides] = await Promise.all([
-        readChunks(groupedShowIds, (ids) => readAll<PerformanceEntry & { id: string; show_id: string; slot: number }>((from, to) => supabase
-          .from('show_lineup').select('id, show_id, slot, billed_name, billing, artist_id, set_tag, b2b_group', { count: 'exact' })
-          .in('show_id', ids).not('b2b_group', 'is', null).order('show_id').order('slot').range(from, to), (row) => `${row.show_id}:${row.slot}`)).then((chunks) => chunks.flat()),
-        rowRsvps(supabase, rows), readOverrides(supabase, showIds),
-      ])
+      // The shows are found by the artist's own entries, and bring them, with the other entries of every back-to-back set on the
+      // same night, so a joint set is whole (V2.1 Task 6).
+      type Entry = PerformanceEntry & { id: string; show_id: string; slot: number; billing: string | null }
+      type Played = ShowRow & { played: Entry[]; grouped: Entry[] | null }
+      const entry = 'id, show_id, slot, billing, artist_id, billed_name, set_tag, b2b_group'
+      const found = await readAll<Played>((from, to) => supabase.from('shows')
+        .select(`${SHOW_WITH_MEMBER_DATA}, played:show_lineup!inner(${entry}), grouped:show_lineup(${entry})`, { count: 'exact' }).eq('show_ticket_private.user_id', user.id)
+        .eq('played.artist_id', id).not('grouped.b2b_group', 'is', null)
+        .order('date_time').order('id').range(from, to) as unknown as PromiseLike<{ data: Played[] | null; error: { message: string } | null; count: number | null }>, (row) => row.id)
+      const lineup = found.flatMap(({ played }) => [...played].sort(bySlot))
+      const grouped = found.flatMap(({ played, grouped: sets }) => (played.some((row) => row.b2b_group != null) ? [...(sets ?? [])].sort(bySlot) : []))
+      const rows = found.map(({ played: _played, grouped: _grouped, ...show }) => { void _played; void _grouped; return show as ShowRow })
+      const [rsvps, overrides] = await Promise.all([rowRsvps(supabase, rows), readOverrides(supabase, rows.map((show) => show.id))])
       return { lineup, grouped, rows, rsvps, overrides }
     }
 
