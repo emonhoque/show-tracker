@@ -55,6 +55,8 @@ const UNTOUCHED: ReadonlyArray<[RegExp, 'all' | readonly KeptGroup[]]> = [
   [/^\/api\/(?:explore|calendar)\//, 'all'],
   [/^\/api\/(?:rsvp|costs|merch|goals|bucket-list|companion)(?:\/|$)/, ['music']],
   [/^\/api\/shows\/[^/]+\/(?:arrival|attendance|companion|costs|guests|ticket)(?:\/|$)/, ['music']],
+  // A medal has been looked at: only which ones are new is another answer now.
+  [/^\/api\/badges\/reveals$/, ['lists', 'show', 'series', 'artist', 'venue', 'music', 'goals', 'bucket-list', 'recap']],
 ]
 
 let account: string | null = null
