@@ -46,13 +46,11 @@ export function parseAmountToMinorUnits(amountString: string): number | null {
   return cents
 }
 
+// Made once: making a formatter costs far more than writing an amount with it, and a list writes hundreds.
+const AMOUNT = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+
 export function formatMinorUnits(amountMinor: number): string {
-  const dollars = amountMinor / 100
-  const formatted = new Intl.NumberFormat('en-US', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(dollars)
-  return `$${formatted}`
+  return `$${AMOUNT.format(amountMinor / 100)}`
 }
 
 export function formatMinorToDecimal(amountMinor: number): string {

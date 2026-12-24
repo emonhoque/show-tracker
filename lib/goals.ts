@@ -174,7 +174,8 @@ export function goalTitle(goal: Pick<GoalRow, 'kind' | 'target'>, artistName?: s
   }
 }
 
-const monthDay = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric' })
+const MONTH_DAY = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric' })
+const monthDay = (day: string) => MONTH_DAY.format(new Date(`${day}T12:00:00Z`))
 
 /** The period as it reads beside the goal: "This year", "2026", "All time" or "Mar 1 to Apr 30, 2027". */
 export function periodLabel(period: GoalPeriod, currentYear: number): string {
