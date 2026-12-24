@@ -117,6 +117,8 @@ test('plain reads, another site and the app\'s own housekeeping leave it alone',
   await app.window.fetch(URL_B)
   await app.window.fetch('/api/badges/evaluate', { method: 'POST' })
   await app.window.fetch('/api/notifications/read', { method: 'POST' })
+  await app.window.fetch('/', { method: 'OPTIONS' }) // a Vercel Preview's toolbar
+  await app.window.fetch('/', { method: 'HEAD' })
   await app.window.fetch('https://images.example/upload', { method: 'PUT' })
   assert.deepEqual(app.keptAnswer(URL_A), [1])
   await app.window.fetch('/api/badges/evaluate-all', { method: 'POST' })

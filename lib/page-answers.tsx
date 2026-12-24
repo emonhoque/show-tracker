@@ -47,6 +47,8 @@ const KEPT_MS = 10 * 60_000
 const LISTS_MS = 4 * 60 * 60_000
 const LISTS = [/^\/api\/costs\/shows\?/, /^\/api\/profile(?:\/expense-visibility)?$/, /^\/api\/merch(?:\/stats)?$/]
 const MAX_KEPT = 300
+/** Methods that change nothing, by definition. A Vercel Preview's own toolbar sends OPTIONS and HEAD to the page on screen. */
+const SAFE = new Set(['GET', 'HEAD', 'OPTIONS'])
 /** Sent by the app on its own and changing nothing a kept answer holds. */
 const HARMLESS = [/^\/api\/badges\/evaluate$/, /^\/api\/notifications(?:\/|$)/, /^\/_vercel\//]
 /** What a change cannot have touched, of the answers that stay on the device; everything else goes with it. */
@@ -333,7 +335,7 @@ function watchRequests() {
     const { origin, pathname } = url
     if (origin !== window.location.origin) return send.call(window, input, init)
     const method = (init?.method ?? request?.method ?? 'GET').toUpperCase()
-    const changing = method !== 'GET' && method !== 'HEAD' && !HARMLESS.some((path) => path.test(pathname))
+    const changing = !SAFE.has(method) && !HARMLESS.some((path) => path.test(pathname))
     if (changing) forgetChanged(pathname)
     if (method === 'GET' && onTheirWay.size > 0) {
       const answer = await arriving(url, init?.signal ?? request?.signal)
