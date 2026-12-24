@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useId } from 'react'
+import { memo, useState, useId } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { formatInTimeZone } from 'date-fns-tz'
@@ -98,7 +98,8 @@ function AttendeeChip({ member }: { member: ShowMemberRef }) {
     : <Badge variant="success" className="rounded-full px-2 font-medium">{member.displayName}</Badge>
 }
 
-export function ShowCostsCard({ show, isPast, onCostsChanged }: ShowCostsCardProps) {
+/** A row draws again only when its own show changed: a long year adds its rows a few at a time. */
+export const ShowCostsCard = memo(function ShowCostsCard({ show, isPast, onCostsChanged }: ShowCostsCardProps) {
   const [expanded, setExpanded] = useRemembered(`costs:${show.id}`, false)
   const [costs, setCosts] = useState<ShowCost[]>(show.costs)
   const [posterOpen, setPosterOpen] = useState(false)
@@ -251,4 +252,4 @@ export function ShowCostsCard({ show, isPast, onCostsChanged }: ShowCostsCardPro
       )}
     </>
   )
-}
+})

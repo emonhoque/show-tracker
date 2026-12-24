@@ -23,10 +23,12 @@ interface GradualOptions {
   first: number
   /** How many items were shown when the member left, on a return with Back; null otherwise. */
   restored: number | null
+  /** Items added at a time: more where they are light and many. */
+  step?: number
 }
 
 /** How many of the `wanted` items to draw now: the first screen, then a few more at a time until all are there. */
-export function useGradualCount(wanted: number, { list, first, restored }: GradualOptions) {
+export function useGradualCount(wanted: number, { list, first, restored, step = FILL_STEP }: GradualOptions) {
   const [drawn, setDrawn] = useState({ list, count: restored ?? first })
   if (drawn.list !== list) setDrawn({ list, count: first })
   const count = Math.min(wanted, Math.max(drawn.count, first))
@@ -36,10 +38,10 @@ export function useGradualCount(wanted: number, { list, first, restored }: Gradu
     if (!filling) return
     const timer = setTimeout(() => {
       filled.current = true
-      startTransition(() => setDrawn({ list, count: count + FILL_STEP }))
+      startTransition(() => setDrawn({ list, count: count + step }))
     }, filled.current ? FILL_MS : FIRST_FILL_MS)
     return () => clearTimeout(timer)
-  }, [filling, count, list])
+  }, [filling, count, list, step])
   /** Draws up to this many at once: the member asked for them. */
   const jump = useCallback((to: number) => setDrawn((current) => ({ ...current, count: Math.max(current.count, to) })), [])
   return { count, filling, jump }

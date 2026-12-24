@@ -38,6 +38,7 @@ import { EntityHeader } from '@/components/detail/EntityHeader'
 import { CostCategoryIcon } from '@/components/CategoryIcon'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
 import { useIsClient, useMediaQuery } from '@/lib/hooks/browser-state'
+import { useGradualCount } from '@/lib/hooks/use-progressive-reveal'
 import { restoreScroll, useReturnMemory } from '@/lib/navigation-history'
 import { answerKeeper, keptAnswer, useFirstAnswer, useOpensDrawn } from '@/lib/page-answers'
 import { PageMemoryContext, useRememberedIn } from '@/lib/page-memory'
@@ -80,6 +81,9 @@ interface YearHistory {
   festivals: FestivalWithCosts[]
 }
 const NONE: never[] = []
+/** Rows drawn with the page itself, more than a screen holds, and how many follow at a time (use-progressive-reveal.ts). */
+const FIRST_ROWS = 10
+const MORE_ROWS = 12
 type YearAnswer = Partial<Omit<YearHistory, 'year'>>
 const historyOf = (year: number | 'all', data: YearAnswer): YearHistory =>
   ({ year, summary: data.summary!, upcoming: data.upcoming || NONE, past: data.past || NONE, festivals: data.festivals || NONE })
@@ -239,7 +243,13 @@ function MyShowsContent() {
   const firstYear = figures ? figures.since ?? thisYear : figuresLoading ? thisYear : thisYear - 3
   const earliest = Math.min(firstYear, allTime ? thisYear : selectedYear)
   const years = Array.from({ length: Math.max(1, thisYear - earliest + 1) }, (_, i) => thisYear - i)
-  const months = useMemo(() => byMonth(past, allTime), [past, allTime])
+  // The first rows are drawn at once and the others right after them, so a long year does not hold back the page. A page returned to is
+  // whole at once, so the saved position exists.
+  const { count: rows } = useGradualCount(upcoming.length + past.length, {
+    list: String(selectedYear), first: FIRST_ROWS, step: MORE_ROWS, restored: returnTo === undefined ? null : Number.POSITIVE_INFINITY,
+  })
+  const pastRows = Math.max(0, rows - upcoming.length)
+  const months = useMemo(() => byMonth(past.slice(0, pastRows), allTime), [past, pastRows, allTime])
 
   const hasPanel = summary !== null && (summary.total_attended_shows > 0 || summary.total_spend > 0)
   // The way to show the amounts is in the spending panel (FC-048); a year without the panel offers it on the first list that has amounts.
@@ -482,7 +492,7 @@ function MyShowsContent() {
                     {countAnd('upcoming', upcoming.length)}
                   </div>
                   <div className="detail-ledger">
-                    {upcoming.map(show => (
+                    {upcoming.slice(0, rows).map(show => (
                       <ShowCostsCard
                         key={show.id}
                         show={show}

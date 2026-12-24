@@ -106,6 +106,22 @@ test('My Shows: reading again after a save keeps the list and the opened row', a
   })
 })
 
+test('My Shows: a long year draws its first rows with the page and every other row right after, none missing', async (t) => {
+  const past = Array.from({ length: 60 }, (_, n) => costShow(n, `Night ${n}.`, new Date(Date.UTC(thisYear, 5, 28) - n * 86_400_000).toISOString()))
+  await mount(t, page('app/profile/ProfilePage.tsx'), {
+    '/api/profile/overview': overview(),
+    '/api/costs/shows': json({ upcoming: [costShow(100, 'Next night', `${thisYear + 1}-01-02T01:00:00Z`)], past, festivals: [], summary: summary({ total_attended_shows: 60 }) }),
+  }, async (view) => {
+    const rows = () => view.container.querySelectorAll('.cost-show-card').length
+    assert.equal(rows(), 10, 'more than a screen, and not the whole year')
+    assert.match(view.text(), /Past in \d+60/, 'the count is the year\'s, not what is drawn so far')
+    const started = Date.now()
+    while (rows() < 61 && Date.now() - started < 5000) await act(async () => { await new Promise((resolve) => setTimeout(resolve, 40)) })
+    assert.equal(rows(), 61)
+    for (const show of past) assert.ok(view.text().includes(show.title), show.title)
+  })
+})
+
 test('Merch: an item changed or deleted keeps the other cards on the page; an empty collection offers one way to start', async (t) => {
   const item = (n) => ({ id: id(n), name: `Item ${n}`, artist_name: 'Sample Act', category: 'tshirt', quantity: 1, images: [], created_at: `2026-01-0${n}T00:00:00Z` })
   let items = [item(1), item(2)]
