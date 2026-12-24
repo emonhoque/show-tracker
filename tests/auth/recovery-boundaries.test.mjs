@@ -111,7 +111,12 @@ test('the session check trusts only an ordinary sign-in in the proxy, server cod
   assert.match(read('lib/supabase/proxy.ts'), /isAuthenticated = [^\n]*hasPrimaryCredential\(claims\)/)
   const server = read('lib/supabase/server.ts')
   assert.match(server, /hasPrimaryCredential\(claims\.claims\)/)
-  assert.match(read('lib/auth/account.ts'), /hasPrimaryCredential\(claims\)/)
+  // The account shell and the unread count share one check, and neither opens a session or reads its claims beside it.
+  assert.match(read('lib/auth/signed-in-member.ts'), /claims\.is_anonymous === true \|\| !hasPrimaryCredential\(claims\)\) return null/)
+  for (const file of ['lib/auth/account.ts', 'lib/notifications/unread.server.ts']) {
+    assert.match(read(file), /await signedInMember\(\)/)
+    assert.doesNotMatch(read(file), /getClaims|createSupabaseServerClient|auth\.get(?:User|Session)/)
+  }
 })
 
 test('the reset page shows the form only for a recovery session and the form offers no way Home', () => {
