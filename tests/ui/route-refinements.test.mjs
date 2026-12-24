@@ -964,11 +964,11 @@ test('the password recovery pages name where their way back leads', async (t) =>
   const reset = 'app/auth/reset-password/page.tsx'
   globalThis.routeStatesUser = { id: 'fixture-member' }
   globalThis.routeStatesRecovery = { id: 'fixture-member' }
-  const withRecovery = await render(reset)
+  const withRecovery = await render(reset, { searchParams: Promise.resolve({}) })
   assert.match(withRecovery, /Back to sign in/)
   assert.doesNotMatch(withRecovery, /Back to Home/)
   globalThis.routeStatesRecovery = null
-  const memberOnly = await render(reset)
+  const memberOnly = await render(reset, { searchParams: Promise.resolve({}) })
   assert.match(memberOnly, /<a[^>]*href="\/auth\/login"[^>]*>.*?Back to sign in<\/a>/)
   assert.doesNotMatch(memberOnly, /Back to Home|Save password/)
 })

@@ -24,6 +24,11 @@ class Browser {
   }
   header(pathname) { return this.sent(pathname).map((c) => `${c.name}=${c.value}`).join('; ') }
   names() { return [...this.jar.values()].map((c) => `${c.name}@${c.path}`).sort() }
+  /** No session of any kind: at most the address just confirmed, for the sign-in page alone (lib/auth/known-address.ts). */
+  onlyRemembers(email) {
+    const kept = [...this.jar.values()]
+    return kept.length === 1 && kept[0].name === 'st-known-address' && kept[0].path === '/auth/login' && kept[0].httpOnly === true && kept[0].maxAge === 600 && kept[0].value === email.toLowerCase()
+  }
   has(prefix) { return [...this.jar.values()].some((c) => c.name.startsWith(prefix)) }
   /** Session tokens held under a cookie name (chunk-aware), as @supabase/ssr stores them. */
   session(name) {
@@ -253,8 +258,8 @@ export async function recoveryLifecycle(ctx) {
     const t = await recoveryToken(email)
     const landed95 = await openLink(w, t.hash, 'email')
     const gated = await request(w, 'GET', '/')
-    rec('LR-95-email', 'a recovery token presented as type=email verifies at Auth (the path an edited link would take) but never becomes an ordinary session: no cookie of any kind, back to sign in',
-      /^\/auth\/login\?notice=email_confirmed/.test(landed95) && w.names().length === 0 && gated.gated, `${landed95} ${w.names().join(',') || 'no cookies'}`)
+    rec('LR-95-email', 'a recovery token presented as type=email verifies at Auth (the path an edited link would take) but never becomes an ordinary session: nothing is kept but the address for the sign-in page',
+      /^\/auth\/login\?notice=email_confirmed/.test(landed95) && w.onlyRemembers(email) && gated.gated, `${landed95} ${w.names().join(',') || 'no cookies'}`)
     const w2 = new Browser()
     const t2m = await recoveryToken(email)
     const landedMagic = await openLink(w2, t2m.hash, 'magiclink')
@@ -271,7 +276,7 @@ export async function recoveryLifecycle(ctx) {
   const whereS = await openLink(wS, urlS.searchParams.get('token'), urlS.searchParams.get('type') === 'signup' ? 'signup' : 'email')
   const confirmedAt = one(`select email_confirmed_at from auth.users where email = '${emailS.toLowerCase()}'`).email_confirmed_at
   rec('LR-95-signup', 'a signup confirmation link confirms the address and sends the new member to sign in with a notice, without a session',
-    /^\/auth\/login\?notice=email_confirmed/.test(whereS) && Boolean(confirmedAt) && wS.names().length === 0, `${whereS}`)
+    /^\/auth\/login\?notice=email_confirmed/.test(whereS) && Boolean(confirmedAt) && wS.onlyRemembers(emailS), `${whereS}`)
   stand(wS, '/auth/login')
   const firstLogin = await redirectOf(() => actions.login('', form({ email: emailS, password: passS, next: '/' })))
   rec('LR-95-signin', 'the new member then signs in by password and reaches onboarding (profile setup), the ordinary route to a first session',
@@ -385,7 +390,7 @@ export async function recoveryLifecycle(ctx) {
   } catch (e) { landings.push('error ' + e.message) }
   const nowEmail = one(`select email from auth.users where id = '${memberId}'`).email
   rec('LR-100e', 'an email-change takes both confirmation links, each ends at sign in with a notice (pending, then changed), the address changes, and no session of any kind is created',
-    changing.status === 200 && /email_change_pending/.test(landings[0]) && /email_changed/.test(landings[1]) && nowEmail === newEmail.toLowerCase() && wE.names().length === 0, `${changing.status} ${landings.join(' , ')} ${nowEmail}`)
+    changing.status === 200 && /email_change_pending/.test(landings[0]) && /email_changed/.test(landings[1]) && nowEmail === newEmail.toLowerCase() && wE.onlyRemembers(newEmail), `${changing.status} ${landings.join(' , ')} ${nowEmail}`)
 
   // ---- LR-101 an administrator's recovery session has no administrator, member or ownership rights ---------------------------------------------
   const adminEmail = `recover-admin-${rand()}@example.test`, adminTok = 'tok-' + rand(12)
@@ -507,7 +512,7 @@ export async function recoveryLifecycle(ctx) {
   try { completedDown = await redirectOf(() => actions.resetPassword('', form({ password: pDown, confirmation: pDown }))) } finally { logoutUp() }
   const newPasswordWorks = (await signIn(downEmail, pDown)).status === 200
   rec('LR-103d', 'Back to sign in and a completed reset still end at sign in with the recovery cookie (all chunks) removed when revocation fails, and the new password works',
-    cancelled?.redirect === '/auth/login' && completedDown?.redirect === '/auth/login?notice=password_updated' && wDown2.names().length === 0 && wDown3.names().length === 0 && newPasswordWorks,
+    cancelled?.redirect === '/auth/login' && completedDown?.redirect === '/auth/login?notice=password_updated' && wDown2.names().length === 0 && wDown3.onlyRemembers(downEmail) && newPasswordWorks,
     `${cancelled?.redirect}; ${completedDown?.redirect}; cookies ${wDown2.names().concat(wDown3.names()).join(',') || 'none'}; new password ${newPasswordWorks}`)
 
   // ---- LR-104 Bundle 2: a recovery session cannot claim or reconcile; a primary sign-in still does ------------------------------------------------
@@ -688,7 +693,7 @@ export async function recoveryLifecycle(ctx) {
   const oldSignIn = (await signIn(changerEmail, changer.pass)).status
   rec('LR-110d', 'after both links the account has the new address and the same id, signs in with it and no longer with the old one; no account was created, merged or removed and no session came from a link',
     /email_change_pending/.test(changeLandings[0]) && /email_changed/.test(changeLandings[1]) && one(`select email from auth.users where id = '${changer.signIn.id}'`).email === targetEmail &&
-    newPasswordSignIn && oldSignIn !== 200 && after.users === before.users && after.profiles === before.profiles && after.changerRow === before.changerRow && wLinks.names().length === 0,
+    newPasswordSignIn && oldSignIn !== 200 && after.users === before.users && after.profiles === before.profiles && after.changerRow === before.changerRow && wLinks.onlyRemembers(targetEmail),
     `${changeLandings.join(' , ')}; users ${before.users}->${after.users}; new ${newPasswordSignIn}; old ${oldSignIn}`)
   rec('LR-110e', 'changing the email transfers no claimed history, changes no administrator, and consumes or alters no invitation: an identity already claimed by another member stays with that member; the invitation rows and the administrator list are identical',
     after.claimedByHolder === before.claimedByHolder && after.admins === before.admins && after.invitations === before.invitations && one(`select count(*)::int c from public.app_admins where user_id = '${changer.signIn.id}'`).c === 0,
