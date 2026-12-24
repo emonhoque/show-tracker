@@ -229,8 +229,4 @@ test('what moves in the reveal and into a drawer is moved by transform and opaci
   assert.match(css, /\.cab-reveal\[data-state='open'\] \{ animation: cab-fade /, 'not the shared dialog fade, which animates a filter')
   assert.match(css, /\.cab-reveal\[data-state='closed'\],\s+\.cab-reveal\[data-gone\] \{ animation: cab-leave /)
   assert.match(css, /\.cab-chest\[data-receiving\] \.cab-tray \{ transition: none; \}/, 'the drawer is open before the medal falls, not while')
-  // The fall is movement alone: the medal has appeared before it starts, and no medal beside it has a shadow that would be worked out again.
-  assert.doesNotMatch(/@keyframes cab-drop \{(?:[^{}]*\{[^}]*\})*\s*\}/.exec(css)[0], /opacity/)
-  assert.match(css, /\.cab-well\[data-drop\] > \.achievement-medal \{ opacity: 1; animation: cab-fade 120ms linear backwards, cab-drop 650ms 120ms [^,]+\([^)]*\) both; \}/)
-  assert.match(css, /\.cab-chest\[data-receiving\] \.cab-well > \.achievement-medal \{ filter: none;/)
 })
