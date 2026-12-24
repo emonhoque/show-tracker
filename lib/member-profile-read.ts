@@ -6,7 +6,7 @@ import { profileEntries, toAwards, type ProfileEntry } from '@/lib/achievements/
 import { enrichEarnedSecretArtwork } from '@/lib/badges'
 import { memberAttendanceStats, type AttendedShowRow } from '@/lib/entity-stats'
 import { trustedAvatarUrl } from '@/lib/avatar-url'
-import { readAll, readChunks, readLineups, lineupsByShow, readOverrides, logStatisticsError, readProjectedBadges } from '@/lib/statistics-read'
+import { bySlot, LINEUP_COLUMNS, readAll, readOverrides, logStatisticsError, readProjectedBadges, type StatisticsLineupRow } from '@/lib/statistics-read'
 import { entriesSeen } from '@/lib/artist-attendance'
 import { artistsInCommon, type ArtistInCommon } from '@/lib/member-shared'
 import { WALL_WHOLE, wallPageSize } from '@/lib/member-wall'
@@ -23,13 +23,12 @@ import { showYear, showYearBounds } from '@/lib/show-calendar'
 // Email, authentication data, expenses, tickets, guests, question history, goals, the bucket list, the Passport, Explore progress, a
 // Not Going answer of the member and administrator data are never read here. Only the viewer's own answer to a plan is returned to them.
 //
-// The whole history is never sent, and never read in full: the page needs a row of identifiers and dates for each attended show (for
-// the totals, which follow the established definitions), and the details of the few shows it draws. The poster wall reads its shows
-// a year, and a page, at a time (readWallPage).
+// The whole history is never sent. It is read once: every show either of the two answered, with its lineup and what a card draws, is
+// the one read behind the totals, the plans, what they share and the wall's first page. The poster wall then reads its shows a year,
+// and a page, at a time (readWallPage).
 
 export const MEMBER_PROFILE_COLUMNS = 'id, display_name, avatar_url, username, bio, pronouns'
 const CARD_COLUMNS = `id, slug, title, date_time, venue, city, venue_id, poster_url, ${VENUE_PLACE_EMBED}`
-const SLIM_COLUMNS = 'id, date_time, venue_id, venue, city, rsvps!inner(status)'
 
 /** Recent shared shows drawn as posters, and artists in common named; the rest are counts. */
 const RECENT_TOGETHER = 4
@@ -111,7 +110,8 @@ export type MemberProfileResult =
   | { status: 'error' }
 
 type CardRow = Omit<ProfileShow, 'slug'> & { slug?: string | null; venue_place?: VenuePlace | null }
-type SlimRow = { id: string; date_time: string; venue_id: string | null; venue: string | null; city: string | null; rsvps?: Array<{ status: Answer }> }
+type Answered = Array<{ status: Answer }> | null
+type AnsweredRow = CardRow & { theirs: Answered; ours?: Answered; lineup: StatisticsLineupRow[] | null }
 type Page<T> = PromiseLike<{ data: T[] | null; error: { message: string; code?: string } | null; count: number | null }>
 
 const toCard = (row: CardRow): ProfileShow => ({
@@ -121,18 +121,15 @@ const toCard = (row: CardRow): ProfileShow => ({
 const newestFirst = (a: { id: string; date_time: string }, b: { id: string; date_time: string }) =>
   Date.parse(b.date_time) - Date.parse(a.date_time) || a.id.localeCompare(b.id)
 
-/** The shows one member has answered, as identifiers and dates: enough to count, and to know which few to read in full. */
-const readAnswered = (supabase: SupabaseClient, userId: string, answers: readonly Answer[]) => readAll<SlimRow>((from, to) => supabase
-  .from('shows').select(SLIM_COLUMNS, { count: 'exact' }).eq('rsvps.user_id', userId).in('rsvps.status', [...answers])
-  .order('id').range(from, to) as unknown as Page<SlimRow>, (row) => row.id)
-
-async function readCards(supabase: SupabaseClient, ids: readonly string[]): Promise<Map<string, ProfileShow>> {
-  const unique = [...new Set(ids)]
-  const rows = (await readChunks(unique, (chunk) => readAll<CardRow>((from, to) => supabase
-    .from('shows').select(CARD_COLUMNS, { count: 'exact' }).in('id', chunk).order('id').range(from, to) as unknown as Page<CardRow>, (row) => row.id))).flat()
-  if (rows.length !== unique.length) throw new Error('Incomplete member shows')
-  return new Map(rows.map((row) => [row.id, toCard(row)]))
-}
+/** Every show the member is Going or Maybe to, and every show the viewer answered, each once with both answers. */
+const readAnswered = (supabase: SupabaseClient, memberId: string, viewerId: string | null) => readAll<AnsweredRow>((from, to) => {
+  // Both joins need their own name, as in readWallPage.
+  let query = supabase.from('shows')
+    .select(`${CARD_COLUMNS}, theirs:rsvps(status)${viewerId ? ', ours:rsvps(status)' : ''}, lineup:show_lineup(${LINEUP_COLUMNS})`, { count: 'exact' })
+    .eq('theirs.user_id', memberId).in('theirs.status', ['going', 'maybe'])
+  if (viewerId) query = query.eq('ours.user_id', viewerId)
+  return query.or(viewerId ? 'theirs.not.is.null,ours.not.is.null' : 'theirs.not.is.null').order('id').range(from, to) as unknown as Page<AnsweredRow>
+}, (row) => row.id)
 
 /**
  * One page of the poster wall, newest first (then by id, so two shows at the same instant keep their order between pages).
@@ -175,16 +172,14 @@ const NOTHING = { totals: { shows: 0, artists: 0, venues: 0, firstAttended: null
   Pick<MemberProfileData, 'totals' | 'plans' | 'shared' | 'wall'>
 
 async function readShows(supabase: SupabaseClient, memberId: string, viewerId: string | null, now: Date) {
-  const [answered, mine] = await Promise.all([
-    readAnswered(supabase, memberId, ['going', 'maybe']),
-    viewerId ? readAnswered(supabase, viewerId, ['going', 'maybe', 'not_going']) : Promise.resolve([]),
-  ])
-  const answerOf = (row: SlimRow) => row.rsvps?.[0]?.status ?? null
-  const attendedOf = (rows: readonly SlimRow[]) => rows.filter((row) => isAttended(row.date_time, answerOf(row), now)).sort(newestFirst)
-  const attended = attendedOf(answered)
+  const rows = await readAnswered(supabase, memberId, viewerId)
+  const theirAnswer = (row: AnsweredRow) => row.theirs?.[0]?.status ?? null
+  const myAnswer = (row: AnsweredRow) => row.ours?.[0]?.status ?? null
+  const answered = rows.filter((row) => theirAnswer(row))
+  const attendedOf = (answerOf: (row: AnsweredRow) => Answer | null) => rows.filter((row) => isAttended(row.date_time, answerOf(row), now)).sort(newestFirst)
+  const attended = attendedOf(theirAnswer)
   const upcoming = answered.filter((row) => !hasShowStarted(row.date_time, now)).sort((a, b) => newestFirst(b, a))
-  const myAnswers = new Map(mine.map((row) => [row.id, answerOf(row)]))
-  const myAttended = attendedOf(mine)
+  const myAttended = attendedOf(myAnswer)
   const mineIds = new Set(myAttended.map((row) => row.id))
   const together = attended.filter((row) => mineIds.has(row.id))
   const recent = together.slice(0, RECENT_TOGETHER)
@@ -194,16 +189,15 @@ async function readShows(supabase: SupabaseClient, memberId: string, viewerId: s
   for (const row of attended) years.set(showYear(row.date_time), (years.get(showYear(row.date_time)) ?? 0) + 1)
   const newestYear = attended[0] ? showYear(attended[0].date_time) : null
 
-  const lineupIds = [...new Set([...attended, ...myAttended].map((row) => row.id))]
-  const [entries, overrides, cards, first] = await Promise.all([
-    readLineups(supabase, lineupIds),
-    readOverrides(supabase, lineupIds),
-    readCards(supabase, [...upcoming, ...recent, ...(oldest ? [oldest] : [])].map((row) => row.id)),
-    newestYear === null ? null : readWallPage(supabase, memberId, viewerId, { year: newestYear }, 0, now),
-  ])
-  const lineups = lineupsByShow(entries)
+  // The wall's first page is its newest year, from the same rows (as readWallPage answers it).
+  const newest = newestYear === null ? [] : attended.filter((row) => showYear(row.date_time) === newestYear)
+  const first = newest.slice(0, wallPageSize(newest.length))
+
+  const seenShows = [...new Map([...attended, ...myAttended].map((row) => [row.id, row])).values()]
+  const overrides = await readOverrides(supabase, seenShows.map((row) => row.id))
+  const lineups = new Map(seenShows.map((row) => [row.id, [...(row.lineup ?? [])].sort(bySlot)]))
   // What a member saw at a show is their own artist selection, never the whole lineup by assumption (lib/artist-attendance.ts).
-  const seenBy = (userId: string, rows: readonly SlimRow[]) => rows.map((row) => ({
+  const seenBy = (userId: string, rows: readonly AnsweredRow[]) => rows.map((row) => ({
     lineup: entriesSeen(lineups.get(row.id) ?? [], overrides.get(row.id)?.get(userId)),
   }))
   const seen = seenBy(memberId, attended)
@@ -216,16 +210,19 @@ async function readShows(supabase: SupabaseClient, memberId: string, viewerId: s
   return {
     stats,
     totals: { shows: stats.allTime.shows, artists: stats.allTime.uniqueArtists, venues: stats.allTime.uniqueVenues, firstAttended: attended.at(-1)?.date_time ?? null },
-    plans: upcoming.map((row): ProfilePlan => ({ ...cards.get(row.id)!, status: answerOf(row) as 'going' | 'maybe', mine: myAnswers.get(row.id) ?? null })),
+    plans: upcoming.map((row): ProfilePlan => ({ ...toCard(row), status: theirAnswer(row) as 'going' | 'maybe', mine: myAnswer(row) })),
     shared: viewerId ? {
       count: together.length,
-      first: oldest ? { title: cards.get(oldest.id)!.title, date_time: oldest.date_time } : null,
-      recent: recent.map((row) => cards.get(row.id)!),
+      first: oldest ? { title: oldest.title, date_time: oldest.date_time } : null,
+      recent: recent.map(toCard),
       artists: { named: common.slice(0, ARTISTS_NAMED), total: common.length },
     } : null,
     wall: {
       years: [...years].sort(([a], [b]) => b - a).map(([year, shows]) => ({ year, shows })),
-      first: first && newestYear !== null ? { ...first, year: newestYear } : null,
+      first: newestYear === null ? null : {
+        year: newestYear, shows: first.map((row) => ({ ...toCard(row), together: mineIds.has(row.id) })),
+        total: newest.length, next: first.length < newest.length ? first.length : null,
+      },
     },
   }
 }
