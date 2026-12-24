@@ -39,8 +39,8 @@ test('a signed-in window opens the path itself and says so', async () => {
 })
 
 test('it leaves to the worker what it must not or need not open: another site, no path, another message, the page it is on, a signed-out window', async () => {
-  for (const data of [{ type: 'open-path', path: 'https://evil.example/' }, { type: 'open-path', path: '//evil.example/' }, { type: 'open-path', path: '/\\evil.example' }, { type: 'open-path' }, { type: 'x', path: '/a' }, null,
-    { type: 'open-path', path: '/shows' }, { type: 'open-path', path: '/shows?x=1' }]) assert.deepEqual(send(data), [], JSON.stringify(data))
+  for (const data of [{ type: 'open-path', path: 'https://evil.example/' }, { type: 'open-path', path: '//evil.example/' }, { type: 'open-path', path: '/\\evil.example' }, { type: 'open-path' }, { type: 'x', path: '/a' }, null]) assert.deepEqual(send(data), [], JSON.stringify(data))
+  for (const path of ['/shows', '/shows?x=1']) assert.deepEqual(send({ type: 'open-path', path }), ['load'], 'the page it is on must show what is new')
   send({ type: 'open-path', path: '/a' }, [])
   await show(false)
   assert.deepEqual(send({ type: 'open-path', path: '/a' }), [])

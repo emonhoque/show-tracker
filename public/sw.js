@@ -327,7 +327,7 @@ async function openedInside(client, target) {
   return new Promise((resolve) => {
     const { port1, port2 } = new MessageChannel();
     const timer = setTimeout(() => { port1.close(); resolve(false); }, 1000);
-    port1.onmessage = () => { clearTimeout(timer); port1.close(); resolve(true); };
+    port1.onmessage = (event) => { clearTimeout(timer); port1.close(); resolve(event.data === 'opening'); };
     client.postMessage({ type: 'open-path', path: target.slice(self.location.origin.length) }, [port2]);
   });
 }

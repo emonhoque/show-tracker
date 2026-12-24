@@ -7,8 +7,8 @@ import { useRouter } from 'next/navigation'
 export const OPEN_PATH = 'open-path'
 
 /**
- * A tapped notification opens inside the window that is already there, like any link in the application. A window that does not answer
- * (still starting, signed out, the offline page, or already on that page, which must then show what is new) is loaded by the worker.
+ * A tapped notification opens inside the window that is already there, like any link in the application. A window already on that page
+ * must show what is new, so it asks to be loaded; one that does not answer (still starting, signed out, the offline page) is loaded too.
  */
 export function useNotificationOpens(active: boolean) {
   const router = useRouter()
@@ -20,8 +20,9 @@ export function useNotificationOpens(active: boolean) {
       // The worker checked it (safePath); a message is checked again here all the same.
       if (typeof path !== 'string' || !/^\/(?![/\\])/.test(path) || !event.ports[0]) return
       const target = new URL(path, window.location.href)
-      if (target.origin !== window.location.origin || target.pathname === window.location.pathname) return
-      event.ports[0].postMessage('opening')
+      const here = target.origin === window.location.origin && target.pathname !== window.location.pathname
+      event.ports[0].postMessage(here ? 'opening' : 'load')
+      if (!here) return
       router.push(path)
     }
     workers.addEventListener('message', open)
