@@ -51,7 +51,7 @@ export function StartList({ items, notifications }: { items: StartItem[]; notifi
           <li key={item.id}>
             {item.done
               ? <p className="home-start-item is-done"><span className="home-start-mark"><Check aria-hidden="true" /></span><span><span className="sr-only">Done: </span>{item.label}</span></p>
-              : <Link href={item.href} className="home-start-item"><span className="home-start-mark" /><span>{item.label}</span><ChevronRight aria-hidden="true" /></Link>}
+              : <Link href={item.href} prefetch={false} className="home-start-item"><span className="home-start-mark" /><span>{item.label}</span><ChevronRight aria-hidden="true" /></Link>}
           </li>
         ))}
       </ul>
