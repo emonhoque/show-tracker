@@ -31,6 +31,7 @@ import { expenseBatchSaveChecks } from './features/expense-batch-save-database.m
 import { festivalExpensesChecks } from './features/festival-expenses-database.mjs'
 import { bucketListChecks } from './features/bucket-list-database.mjs'
 import { goalsChecks } from './features/goals-database.mjs'
+import { invitationPreviewChecks } from './features/invitation-preview-database.mjs'
 import { venueTimeZoneChecks } from './features/venue-time-zones-database.mjs'
 import { venueRegionChecks } from './features/venue-regions-database.mjs'
 import { exploreChecks } from './features/explore-database.mjs'
@@ -2627,6 +2628,13 @@ await bucketList.exec(STUBS)
 for (const file of files) await bucketList.exec(readFileSync(join(dir, file), 'utf8'))
 await bucketListChecks(bucketList, ok)
 await bucketList.close()
+
+console.log('The invitation page (MIG-108)')
+const invitationPreview = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await invitationPreview.exec(STUBS)
+for (const file of files) await invitationPreview.exec(readFileSync(join(dir, file), 'utf8'))
+await invitationPreviewChecks(invitationPreview, ok)
+await invitationPreview.close()
 
 console.log('Personal goals (MIG-093)')
 const goals = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
