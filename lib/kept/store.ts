@@ -3,6 +3,7 @@
 import { deviceDatabase, request } from '@/lib/offline/database'
 import { offlineEnvironment } from '@/lib/offline/environment'
 import { readOfflinePaused } from '@/lib/offline/store'
+import { allowPictures, forgetPictures } from '@/lib/kept/pictures'
 import { KEPT_MAX_AGE_MS, keptPolicy, keptText } from '@/lib/kept/policy'
 
 /*
@@ -117,6 +118,7 @@ async function read(member: string, current: Opening): Promise<KeptAnswers> {
   if (opening !== current) return NOTHING
   // Saving is turned off on this device (Settings, Offline): nothing is kept, and what was is gone.
   if (paused) {
+    void allowPictures(false).then(forgetPictures) // turned off before the worker kept any
     if (stored.owner !== undefined) await database.run(STORES, 'readwrite', (store) => claim(store, null))
     return NOTHING
   }
@@ -203,7 +205,8 @@ export async function dropKept(member: string | null, urls: 'all' | readonly str
   }
   end()
   for (const listener of endListeners) listener()
-  if (typeof indexedDB === 'undefined') return
+  const pictures = forgetPictures()
+  if (typeof indexedDB === 'undefined') return pictures
   try {
     await database.run(STORES, 'readwrite', async (store) => {
       const epoch = count(await request<unknown>(store('state').get('epoch')))
@@ -213,6 +216,7 @@ export async function dropKept(member: string | null, urls: 'all' | readonly str
   } catch {
     // Storage is unavailable, so there is nothing stored to delete.
   }
+  await pictures
   announceEnd()
 }
 

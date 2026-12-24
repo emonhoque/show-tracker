@@ -1,5 +1,6 @@
 'use client'
 
+import { allowPictures } from '@/lib/kept/pictures'
 import { dropKept } from '@/lib/kept/store'
 import { deviceDatabase, request } from '@/lib/offline/database'
 import { offlineEnvironment } from '@/lib/offline/environment'
@@ -186,6 +187,7 @@ export async function setOfflinePaused(paused: boolean): Promise<boolean> {
   } catch {
     return false
   }
+  await allowPictures(!paused)
   if (paused) await clearOfflineCopy()
   else announce('changed')
   return true

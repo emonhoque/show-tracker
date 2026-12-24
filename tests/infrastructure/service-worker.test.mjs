@@ -29,7 +29,7 @@ class FakeRequest {
 
 function fakeResponse({ ok = true, redirected = false, cacheControl = null, status = 200, type = 'basic', contentType = null, body = '' } = {}) {
   const headers = new Headers({ ...(cacheControl ? { 'Cache-Control': cacheControl } : {}), ...(contentType ? { 'Content-Type': contentType } : {}) })
-  const response = { ok, redirected, status, type, headers, body, text: async () => body, clone: () => ({ ...response, cloned: true }) }
+  const response = { ok, redirected, status, type, headers, body, text: async () => body, blob: async () => new Blob([body]), clone: () => ({ ...response, cloned: true }) }
   return response
 }
 
@@ -54,9 +54,11 @@ function sandbox({ host = 'tracker.example.test', search = '', onLine = true } =
     const entries = store.get(name)
     const key = (request) => (typeof request === 'string' ? new URL(request, ORIGIN).href : request.url)
     return {
-      async put(request, response) { log.puts.push({ cache: name, url: key(request), credentials: request.credentials, response }); entries.set(key(request), response) },
+      async put(request, response) { log.puts.push({ cache: name, url: key(request), credentials: request.credentials, response }); if (world.full) throw new DOMException('Full', 'QuotaExceededError'); entries.delete(key(request)); entries.set(key(request), response) },
       // Like Cache Storage, every match of a real Response is a fresh copy whose body can be read.
       async match(request) { const found = entries.get(key(request)); return found instanceof Response ? found.clone() : found },
+      async keys() { return [...entries.keys()].map((url) => new FakeRequest(url)) },
+      async delete(request) { return entries.delete(key(request)) },
       async addAll(requests) { for (const request of requests) { log.added.push({ cache: name, url: request.url, credentials: request.credentials }); entries.set(request.url, fakeResponse()) } },
     }
   }
@@ -64,6 +66,7 @@ function sandbox({ host = 'tracker.example.test', search = '', onLine = true } =
     caches: {
       open: async (name) => makeCache(name),
       keys: async () => [...store.keys()],
+      has: async (name) => store.has(name),
       delete: async (name) => { log.deleted.push(name); return store.delete(name) },
     },
     fetch: async (request) => { log.fetched.push(request); return world.next(request) },
@@ -72,7 +75,8 @@ function sandbox({ host = 'tracker.example.test', search = '', onLine = true } =
     // Every delay the worker asks for is noted, so tests can check the wait it chose without timing it under load.
     setTimeout: (fn, ms) => { log.delays.push(ms); return setTimeout(fn, ms / 100) },
     clearTimeout,
-    Date,
+    Date: class extends Date { static now() { return Date.now() + world.later } },
+    later: 0,
     Request: FakeRequest,
     Response, // the offline replies and the stored offline page
     URL,
@@ -369,6 +373,114 @@ test('a saved poster is served from the page\'s own copy; the worker never store
   offlineNetwork(box)
   const again = await box.request({ url: poster, destination: 'image', mode: 'no-cors' })
   assert.equal(again.response, saved)
+})
+
+// ---- Pictures ------------------------------------------------------------------------------------------------------------------
+
+const POSTER = 'https://dorosdstv5ifoevu.public.blob.vercel-storage.com/posters/2027/06/1-a.jpg'
+const picture = (source = POSTER, more = '') => ({ url: `/_next/image?url=${encodeURIComponent(source)}&w=384&q=75${more}`, destination: 'image', mode: 'no-cors' })
+// What the host answers: always to be asked for again, and different by what the browser accepts.
+const optimized = (over = {}) => fakeResponse({ cacheControl: 'public, max-age=0, must-revalidate', contentType: 'image/webp', body: 'picture', ...over })
+const PICTURES = 'show-tracker-pictures'
+const DAY = 86_400_000
+const show = async (box, init) => { const result = await box.request(init); await Promise.all(result.kept); return result }
+
+test('a poster or a Spotify picture is asked for once, and then shown from the device, also by the next deployment and offline', async () => {
+  const box = boot()
+  box.world.next = () => optimized()
+  for (const source of [POSTER, 'https://i.scdn.co/image/ab67616d0000b273']) {
+    const first = await show(box, picture(source, '&dpl=dpl_one'))
+    assert.equal(await first.response.text(), 'picture')
+    const asked = box.log.fetched.length
+    offlineNetwork(box)
+    const again = await show(box, picture(source, '&dpl=dpl_two'))
+    assert.equal(await again.response.text(), 'picture')
+    assert.equal(again.response.headers.get('Content-Type'), 'image/webp')
+    assert.equal(again.response.headers.get('Vary'), null)
+    assert.equal(box.log.fetched.length, asked, 'no request')
+    box.world.fetch = async (request) => { box.log.fetched.push(request); return box.world.next(request) }
+  }
+  await show(box, picture(POSTER.replace('1-a', '2-b')))
+  assert.equal(box.log.fetched.length, 3, 'a replaced poster has another address and is asked for')
+})
+
+test('no other picture is kept: merchandise, avatars, files of this site, other hosts, or an address with anything more in it', async () => {
+  const box = boot()
+  box.world.next = () => optimized()
+  const store = 'https://dorosdstv5ifoevu.public.blob.vercel-storage.com'
+  for (const init of [
+    picture(`${store}/merch/2027/06/1-a.jpg`), picture(`${store}/avatars/abc/1.webp`), picture('/assets/a.png'), picture('https://evil.example/posters/a.jpg'),
+    picture('http://i.scdn.co/image/a'), picture(`${POSTER}?v=1`), picture(POSTER, '&x=1'), { ...picture(), destination: '' }, { ...picture(), method: 'POST' },
+    { url: `/api/image-proxy?url=${encodeURIComponent(POSTER)}`, destination: 'image' }, { url: `/_next/image?url=${encodeURIComponent(POSTER)}`, destination: 'image' },
+  ]) await show(box, init)
+  assert.deepEqual(box.log.puts, [])
+})
+
+test('only a whole, ordinary picture is kept: no error, redirect, page or oversized file', async () => {
+  for (const [label, response] of [['404', optimized({ ok: false, status: 404 })], ['redirected', optimized({ redirected: true })], ['a page', optimized({ contentType: 'text/html' })],
+    ['a drawing with code', optimized({ contentType: 'image/svg+xml' })], ['opaque', optimized({ type: 'opaque' })], ['empty', optimized({ body: '' })], ['too large', optimized({ body: 'x'.repeat(1_500_001) })]]) {
+    const box = boot()
+    box.world.next = () => response
+    assert.equal((await show(box, picture())).response, response, label)
+    assert.deepEqual(box.log.puts, [], label)
+  }
+})
+
+test('a picture stays for thirty days since it was last shown, noted once a day', async () => {
+  const box = boot()
+  box.world.next = () => optimized()
+  await show(box, picture())
+  await show(box, picture())
+  assert.equal(box.log.puts.length, 1, 'shown again the same day: nothing is written')
+  for (const days of [20, 40]) {
+    box.world.later = days * DAY
+    await show(box, picture())
+  }
+  assert.equal(box.log.fetched.length, 1, 'in use for forty days')
+  assert.equal(box.log.puts.length, 3)
+  // A worker started again looks after the cache with its first picture.
+  const next = boot()
+  next.world.next = () => optimized()
+  next.store.set(PICTURES, box.store.get(PICTURES))
+  next.world.later = 71 * DAY
+  await show(next, picture(POSTER.replace('1-a', '2-b')))
+  assert.deepEqual([...next.store.get(PICTURES).keys()].map((url) => /2-b/.test(url)), [true])
+})
+
+test('pictures are bounded in number, and a full device gives up the older half without disturbing the page', async () => {
+  const box = boot()
+  box.world.next = () => optimized()
+  const filled = new Map(Array.from({ length: 1510 }, (_, i) => [`${ORIGIN}/old-${i}`, new Response('x', { headers: { 'X-Kept-At': String(Date.now()) } })]))
+  box.store.set(PICTURES, filled)
+  await show(box, picture())
+  assert.equal(filled.size, 1500)
+  assert.ok(!filled.has(`${ORIGIN}/old-0`) && filled.has(`${ORIGIN}/old-1509`))
+  box.world.full = true
+  const result = await show(box, picture(POSTER.replace('1-a', '2-b')))
+  assert.equal(result.response.ok, true)
+  assert.equal(filled.size, 750)
+})
+
+test('nothing is kept while saving is turned off on this device; both survive a deployment', async () => {
+  const box = boot()
+  box.world.next = () => optimized()
+  box.store.set('show-tracker-pictures-off', new Map())
+  await show(box, picture())
+  assert.deepEqual(box.log.puts, [])
+  box.store.delete('show-tracker-pictures-off')
+  await show(box, picture())
+  box.store.set('show-tracker-pictures-off', new Map())
+  await box.activate()
+  assert.deepEqual([...box.store.keys()].sort(), [PICTURES, 'show-tracker-pictures-off'])
+  const names = readFileSync(new URL('../../lib/kept/pictures.ts', import.meta.url), 'utf8')
+  for (const name of ['PICTURES', 'PICTURES_OFF']) assert.equal(names.match(new RegExp(`${name} = '([^']+)'`))[1], source.match(new RegExp(`const ${name} = '([^']+)'`))[1], 'the page and the worker mean the same cache')
+})
+
+test('without Cache Storage a picture comes from the network', async () => {
+  const box = boot()
+  box.world.next = () => optimized()
+  box.world.caches.open = async () => { throw new DOMException('Denied', 'SecurityError') }
+  assert.equal((await show(box, picture())).response.ok, true)
 })
 
 // ---- Activation and retirement -----------------------------------------------------------------------------------------------

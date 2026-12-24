@@ -308,3 +308,23 @@ test('a damaged entry is left out and deleted; the rest is shown', async () => {
   await settle()
   assert.deepEqual(stored(), [GOALS])
 })
+
+test('the pictures the worker keeps go with a sign-out, and stay off while saving is turned off', async () => {
+  const names = new Set(['show-tracker-pictures', 'show-tracker-offline-art', 'show-tracker-assets-v1'])
+  define('caches', { delete: async (name) => names.delete(name), open: async (name) => { names.add(name); return {} } })
+  try {
+    await (await page()).dropKept(null)
+    assert.deepEqual([...names], ['show-tracker-offline-art', 'show-tracker-assets-v1'])
+    names.add('show-tracker-pictures')
+    await offline.setOfflinePaused(true)
+    assert.deepEqual([...names], ['show-tracker-assets-v1', 'show-tracker-pictures-off'])
+    names.delete('show-tracker-pictures-off')
+    await (await page()).openKept(ANN)
+    await settle()
+    assert.ok(names.has('show-tracker-pictures-off'), 'turned off before this version')
+    await offline.setOfflinePaused(false)
+    assert.deepEqual([...names], ['show-tracker-assets-v1'])
+  } finally {
+    define('caches', undefined)
+  }
+})
