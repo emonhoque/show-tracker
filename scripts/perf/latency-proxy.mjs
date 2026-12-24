@@ -7,6 +7,7 @@
 // 2026-12-23: 46 ms median, 30 of them network and gateway (functions and database both in us-east-1). Hosted development is in us-west-2:
 // use 130 to see what a Preview feels like.
 // Each call is attributed to the member whose session it carries, or whose id it names, so that several measurements can run side by side. GET /__dump?member=<id> returns and clears that member's record; GET /__delay?ms=0 changes the delay.
+// GET /__refuse?count=3 answers the next three sign-in renewals with the 409 hosted Auth gives when too many wait for one session (refresh.mjs).
 import http from 'node:http'
 import { API, PROXY_PORT } from './stack.mjs'
 
@@ -14,6 +15,7 @@ const origin = new URL(API)
 const agent = new http.Agent({ keepAlive: true, maxSockets: 64 })
 let delay = Number(process.argv[2] ?? 40)
 let rows = []
+let refuse = 0
 
 const kindOf = (path) => {
   if (path.startsWith('/auth/v1/user')) return 'auth:getUser'
@@ -31,6 +33,13 @@ http.createServer((req, res) => {
     rows = member ? rows.filter((row) => !row.of.includes(member)) : []
     res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(out)); return }
   if (url.pathname === '/__delay') { delay = Number(url.searchParams.get('ms')); res.end(String(delay)); return }
+  if (url.pathname === '/__refuse') { refuse = Number(url.searchParams.get('count')); res.end(String(refuse)); return }
+  if (refuse > 0 && url.pathname === '/auth/v1/token' && url.searchParams.get('grant_type') === 'refresh_token') {
+    refuse--
+    req.resume()
+    setTimeout(() => { res.writeHead(409, { 'content-type': 'application/json', 'x-supabase-api-version': '2024-01-01' }); res.end(JSON.stringify({ code: 'conflict', message: 'Too many concurrent token refresh requests on the same session or refresh token' })) }, delay)
+    return
+  }
   const started = performance.now()
   const chunks = []
   req.on('data', (chunk) => chunks.push(chunk))

@@ -5,7 +5,7 @@ sizes: `small`, `ordinary`, `large` and `extreme` went to 1, 8, 40 and 100 perce
 hosted database, and no real member data is used.
 
 A local database answers in under a millisecond, which hides what a page waits for. The application therefore reaches it through
-`latency-proxy.mjs`, which adds a hosted round trip (70 ms by default) and records every call by member.
+`latency-proxy.mjs`, which adds a hosted round trip (40 ms by default, what production measured) and records every call by member.
 
 ## Start
 

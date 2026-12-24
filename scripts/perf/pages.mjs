@@ -1,24 +1,24 @@
 // What a member waits for: full page loads, and taps inside the application.
 //
-//   node scripts/perf/pages.mjs <label> [load|tap|both] [member=ordinary] [reps=3] [filter] [good|slow] [lanes=4]
+//   node scripts/perf/pages.mjs <label> [load|tap|both] [member=ordinary] [reps=3] [filter] [good|slow|recent|real|real-recent] [lanes=4]
 //
 // Lanes share the work: the member and the copies `stack.mjs clone` made of them (ordinary2 ...) each take scenarios until none is left.
 //
 // `screen` is the time until nine tenths of the text that ends up in the first screen is there: what the member looks at. `content` is the same for
 // the whole of <main>, the part below the screen included. A skeleton or a spinner has no text, so it never counts. For a tap the clock starts at the press. `feedback` is the first change on the screen after the press. Run it against a production build.
-import { APP, GOOD, RECENT, SLOW, bench, browser, dump, median, p95, save, signedIn, throttle } from './lib.mjs'
+import { APP, GOOD, REAL, REAL_RECENT, RECENT, SLOW, STATE, bench, browser, dump, median, p95, save, signedIn, throttle } from './lib.mjs'
 
 const [label = 'run', what = 'both', measured = 'ordinary', repsText = '3', filter = '', profileName = 'good', lanesText = '4'] = process.argv.slice(2)
 /** PERF_TOUCH_MS: how long a finger rests on a link before it lifts (a tap is timed from the lift). */
 const touchMs = Number(process.env.PERF_TOUCH_MS ?? 0)
 const reps = Number(repsText)
-const profile = { slow: SLOW, recent: RECENT }[profileName] ?? GOOD
+const profile = { slow: SLOW, recent: RECENT, real: REAL, 'real-recent': REAL_RECENT }[profileName] ?? GOOD
 const { show, past, festival, group, venue, artist } = bench
 const LOADS = {
   home: '/', shows: '/shows', show: `/shows/${show.slug}`, 'past show': `/shows/${past.slug}`, artist: `/artists/${artist.slug}`, venue: `/venues/${venue.slug}`,
   group: `/series/${group.slug}`, festival: `/series/${festival.slug}/festival`, music: '/music', profile: '/profile', 'my shows': '/shows/history', badges: '/profile/badges',
   recap: '/profile/recap', goals: '/profile/goals', merch: '/profile/merch', passport: '/profile/passport', notifications: '/notifications', concert: '/companion',
-  member: '/member/benchlarge', settings: '/profile/settings',
+  member: bench.memberPage ?? '/member/benchlarge', settings: '/profile/settings',
 }
 // From a page, the link to press, and whether the target was opened before in the same visit.
 const TAPS = [
@@ -86,11 +86,14 @@ async function record(page) {
   await cdp.send('Network.enable')
   const live = new Map()
   cdp.on('Network.requestWillBeSent', ({ requestId, request, type }) => {
-    if (!request.url.startsWith(APP)) return
+    // The Preview's own toolbar sends an OPTIONS request that never ends.
+    if (!request.url.startsWith(APP) || request.method === 'OPTIONS') return
     const path = request.url.slice(APP.length), h = Object.fromEntries(Object.entries(request.headers).map(([k, v]) => [k.toLowerCase(), v]))
     const kind = h['next-router-prefetch'] || h['next-router-segment-prefetch'] || h.purpose === 'prefetch' ? 'prefetch' : h.rsc ? 'rsc' : path.startsWith('/api/image-proxy') || path.startsWith('/_next/image') || type === 'Image' ? 'image'
       : path.startsWith('/api/') ? 'api' : /\.js(\?|$)/.test(path) ? 'js' : /\.css(\?|$)/.test(path) ? 'css' : type === 'Document' ? 'document' : 'other'
-    live.set(requestId, { path, kind, method: request.method }); traffic.open++
+    // A redirect is announced again under the same id: it is still one request.
+    if (!live.has(requestId)) traffic.open++
+    live.set(requestId, { path, kind, method: request.method })
   })
   const end = (requestId, bytes) => { const row = live.get(requestId); if (!row) return; live.delete(requestId); traffic.open--; traffic.rows.push({ ...row, bytes }) }
   cdp.on('Network.loadingFinished', ({ requestId, encodedDataLength }) => end(requestId, encodedDataLength))
@@ -172,12 +175,15 @@ async function tap(context, member, name, from, link, mode) {
   if (runs.length) line(name, (out.tap[name] = fold(runs)))
 }
 
-const wanted = (name) => !filter || name.includes(filter)
+/** `=show` means that one page only; `show` every page with the word in its name. */
+const wanted = (name) => !filter || (filter.startsWith('=') ? name === filter.slice(1) : name.includes(filter))
 const jobs = [...(what === 'tap' ? [] : Object.entries(LOADS).filter(([name]) => wanted(name)).map((args) => [load, ...args])), ...(what === 'load' ? [] : TAPS.filter(([name]) => wanted(name)).map((args) => [tap, ...args]))]
 await Promise.all(lanes.map(async (member) => {
   const context = await signedIn(instance, member)
   await context.addInitScript(watch)
-  for (let job = jobs.shift(); job; job = jobs.shift()) await job[0](context, member, ...job.slice(1))
+  for (let job = jobs.shift(); job; job = jobs.shift()) await job[0](context, member, ...job.slice(1)).catch((error) => console.log(job[1], 'failed:', String(error).split('\n')[0]))
+  // A sign-in renews itself while it is used, and the old one stops working: keep the newest.
+  if (STATE) await context.storageState({ path: STATE })
 }))
 await instance.close()
 save(`pages-${label}-${measured}`, { label, member: measured, lanes: lanes.length, reps, profile, ...out })
