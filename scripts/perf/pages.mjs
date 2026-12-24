@@ -9,6 +9,8 @@
 import { APP, GOOD, RECENT, SLOW, bench, browser, dump, median, p95, save, signedIn, throttle } from './lib.mjs'
 
 const [label = 'run', what = 'both', measured = 'ordinary', repsText = '3', filter = '', profileName = 'good', lanesText = '4'] = process.argv.slice(2)
+/** PERF_TOUCH_MS: how long a finger rests on a link before it lifts (a tap is timed from the lift). */
+const touchMs = Number(process.env.PERF_TOUCH_MS ?? 0)
 const reps = Number(repsText)
 const profile = { slow: SLOW, recent: RECENT }[profileName] ?? GOOD
 const { show, past, festival, group, venue, artist } = bench
@@ -151,7 +153,7 @@ async function tap(context, member, name, from, link, mode) {
     await page.goto(APP + from, { waitUntil: 'commit' })
     await quiet(page, traffic)
     await throttle(page, profile)
-    const press = async () => { const target = page.locator(link).filter({ visible: true }).first(); await target.scrollIntoViewIfNeeded({ timeout: 6000 }); await page.waitForTimeout(400); traffic.rows.length = 0; await dump(member); await target.click() }
+    const press = async () => { const target = page.locator(link).filter({ visible: true }).first(); await target.scrollIntoViewIfNeeded({ timeout: 6000 }); await page.waitForTimeout(400); traffic.rows.length = 0; await dump(member); if (touchMs) { await target.dispatchEvent('touchstart'); await page.waitForTimeout(touchMs) } await target.click() }
     try {
       await press()
       let from0 = null
