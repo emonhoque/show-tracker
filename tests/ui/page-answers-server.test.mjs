@@ -67,7 +67,7 @@ test('a read that is refused, breaks or is too slow is left out, and the others 
   ])
   const settle = async () => { for (let i = 0; i < 20; i++) await Promise.resolve() }
   await settle()
-  t.mock.timers.tick(600)
+  t.mock.timers.tick(800)
   // Held back no longer: the page's frame is sent, without answers, and the content follows once the slow read is given up.
   const { fallback, children: content } = await answer
   assert.deepEqual([fallback.props.answers, fallback.props.children, fallback.props.member], [{}, 'the page', ANN.id])

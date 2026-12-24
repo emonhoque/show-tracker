@@ -24,9 +24,10 @@ const PATIENCE_MS = 2500
 const LATER_PATIENCE_MS = 10_000
 /**
  * How long a full load holds the page back for its answers. Within it a member sees the finished page first; beyond it the page's frame is
- * sent, so that something is on screen and the scripts load, and the content follows in the same response.
+ * sent, so that something is on screen and the scripts load, and the content follows in the same response. Content that just misses it
+ * comes much later than its answers do, because a slow phone first starts the frame's code: so this is not made short.
  */
-const HOLD_MS = 600
+const HOLD_MS = 800
 
 /**
  * A page's content with its data. Runs the API routes' own GET handlers in this request, so the session check, the rules, the

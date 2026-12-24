@@ -24,7 +24,7 @@ export const metadata: Metadata = { title: rootPageTitle('Home') }
 // The router keeps Home for a while, so its tab shows it at once; KeptPage has it read again behind what is shown.
 export const unstable_dynamicStaleTime = 1800
 
-/** How long a tap waits for Home itself. In that time the page comes whole; after it, as it is, each part following behind its skeleton. */
+/** How long a tap waits for Home itself. In that time it comes whole; after it, as it is, each part following behind its skeleton. */
 const TAP_PATIENCE_MS = 400
 
 export default async function HomePage() {
@@ -32,18 +32,22 @@ export default async function HomePage() {
   // The proxy already requires a session for `/`. The reads start beside the check of the session, and nothing is sent before it has passed.
   const answer = await readAsMember(async (session) => startReads(session, now))
   if (!answer.user) redirect('/auth/login')
-  const reads = answer.value
-  const { community, going, earnedBadges, releases, plans, attendance, goals, checklist, reviews } = reads
-  const whole = await fromTap() && await within(Promise.all([plans, community, going, attendance, earnedBadges, goals, releases, checklist, reviews]), TAP_PATIENCE_MS) !== null
 
+  // What stands beside Home is sent at once, and with it the names of the page's scripts: they load while Home itself is waited for.
   return (
     <>
       <HomeFragmentRedirect />
-      <HomeDashboard {...reads} now={now.toISOString()} whole={whole} />
+      <HomeWhole reads={answer.value} now={now} />
       <PWAFeatures />
       <HomeAchievementCheck />
     </>
   )
+}
+
+async function HomeWhole({ reads, now }: { reads: ReturnType<typeof startReads>; now: Date }) {
+  const { community, going, earnedBadges, releases, plans, attendance, goals, checklist, reviews } = reads
+  const whole = await fromTap() && await within(Promise.all([plans, community, going, attendance, earnedBadges, goals, releases, checklist, reviews]), TAP_PATIENCE_MS) !== null
+  return <HomeDashboard {...reads} now={now.toISOString()} whole={whole} />
 }
 
 /** Every read of Home, all through the member's own session. */
