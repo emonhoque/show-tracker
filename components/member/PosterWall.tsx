@@ -17,9 +17,9 @@ export type WallChoice = number | 'together'
 /** What the wall held when the page was left, put back on return without reading it again. */
 export interface WallMemory { choice: WallChoice; page: WallPage }
 
-/** Posters drawn with the page itself, and how many follow at a time: the wall is the last thing on the page, below the first screen. */
+/** Posters drawn with the page itself; the others follow in one piece (each piece costs a layout of its own). The wall is the last thing on the page, below the first screen. */
 const FIRST_POSTERS = 12
-const POSTER_STEP = 6
+const POSTER_STEP = 48
 
 interface Props {
   member: MemberProfileData['profile']
