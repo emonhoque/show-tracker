@@ -28,7 +28,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 import { artistKey, artistsAtShow, entriesSeen, type Selections } from '@/lib/artist-attendance'
-import { bySlot, idChunks, LINEUP_COLUMNS, readAll, readSelections, logStatisticsError, type StatisticsLineupRow } from '@/lib/statistics-read'
+import { bySlot, idChunks, joinedSelections, LINEUP_COLUMNS, OWN_PICKS, readAll, logStatisticsError, type JoinedPicks, type StatisticsLineupRow } from '@/lib/statistics-read'
 import { showDay, showYear } from '@/lib/show-calendar'
 import { venueAttendanceKey } from '@/lib/entities'
 import { cityIdentity, countedCountry } from '@/lib/place-identity'
@@ -81,6 +81,8 @@ interface ShowRow {
   place: VenuePlace | null
   going: Array<Omit<GoingRow, 'show_id'>> | null
   group: { id: string; type: string | null; days: Array<{ id: string; date_time: string }> | null } | null
+  /** The member's own artist selection there. */
+  picks: JoinedPicks
 }
 
 /**
@@ -89,8 +91,8 @@ interface ShowRow {
  */
 async function fetchAttendedShowRows(userId: string, now: Date): Promise<ShowRow[]> {
   const read = (place: string) => readAll<ShowRow>((from, to) => db().from('shows')
-    .select(`id, date_time, time_local, venue, city, venue_id, series_id, own:rsvps!inner(status, name), going:rsvps(id, user_id, name), place:venues(${place}), group:show_series(id, type, days:shows(id, date_time)), lineup:show_lineup(${LINEUP_COLUMNS}, identity:artists(spotify_id))`, { count: 'exact' })
-    .eq('own.user_id', userId).eq('own.status', 'going').eq('going.status', 'going').is('group.days.recycled_at', null)
+    .select(`id, date_time, time_local, venue, city, venue_id, series_id, own:rsvps!inner(status, name), going:rsvps(id, user_id, name), place:venues(${place}), group:show_series(id, type, days:shows(id, date_time)), lineup:show_lineup(${LINEUP_COLUMNS}, identity:artists(spotify_id)), ${OWN_PICKS}`, { count: 'exact' })
+    .eq('own.user_id', userId).eq('picks.user_id', userId).eq('own.status', 'going').eq('going.status', 'going').is('group.days.recycled_at', null)
     .lt('date_time', now.toISOString()).is('recycled_at', null)
     .order('date_time').order('id').range(from, to).overrideTypes<ShowRow[], { merge: false }>(), (row) => row.id)
   try {
@@ -132,6 +134,8 @@ interface AttendanceView {
 interface Attendance {
   /** The attended shows as the rules see them, for a given set of the member's artist selections. */
   shows: (selections: Selections, view?: AttendanceView) => RuleShow[]
+  /** The member's stored artist selections at the attended shows. */
+  selections: Selections
   groups: Map<string, RuleGroup>
   /** Attended shows whose Going RSVP came from a claimed legacy identity. */
   legacyShows: ReadonlySet<string>
@@ -163,6 +167,7 @@ async function fetchAttendance(userId: string, now: Date): Promise<Attendance> {
   const legacyShows = new Set(rows.filter((show) => show.own.some((rsvp) => rsvp.name !== null)).map((show) => show.id))
   return {
     groups,
+    selections: joinedSelections(rows),
     legacyShows,
     linkedIdentities,
     shows: (selections, view = {}) => {
@@ -439,7 +444,6 @@ export interface EvaluateOptions {
 export interface EvaluatedInputs {
   now: Date
   attendance: Attendance
-  selections: Awaited<ReturnType<typeof readSelections>>
   merch: OwnedMerch[]
   secrets: SecretArtistBadge[]
   /** The stored awards, only when the evaluation left them as it read them. */
@@ -450,15 +454,15 @@ interface Evaluation { granted: string[]; inputs: EvaluatedInputs }
 
 async function evaluateOnce(userId: string, years: number[] | undefined, now: Date, origin: AwardOrigin, options: EvaluateOptions = {}): Promise<Evaluation | null> {
   const epoch = await readBadgeInputEpoch()
-  const [attendance, selections, held, secrets, merch] = await Promise.all([
+  const [attendance, held, secrets, merch] = await Promise.all([
     fetchAttendance(userId, now),
-    readSelections(db(), userId),
     fetchUnlockedBadges(userId),
     fetchSecretArtistBadges(),
     fetchMerch(userId),
   ])
   const awardsMoved = await options.after
   const active = secrets.filter((secret) => !secret.archived_at)
+  const { selections } = attendance
   const shows = attendance.shows(selections)
   const input: RuleInput = { userId, shows, groups: attendance.groups, merch, secrets: ruleSecrets(active) }
   const all = qualifications(input)
@@ -496,7 +500,7 @@ async function evaluateOnce(userId: string, years: number[] | undefined, now: Da
     return { badge_key: q.key, scope_year: q.scopeYear, metadata: metadataFor(q, awardOrigin, secret, secret ? artistNames.get(secret.spotify_id) ?? null : null) }
   })
   if (!await persist(userId, awardEpoch, rows)) return null
-  return { granted: awards.map((q) => (q.scopeYear ? `${q.key}:${q.scopeYear}` : q.key)), inputs: { now, attendance, selections, merch, secrets, held: rows.length === 0 && corrections.length === 0 && !awardsMoved && !options.archiveDoubleCounts ? held : null } }
+  return { granted: awards.map((q) => (q.scopeYear ? `${q.key}:${q.scopeYear}` : q.key)), inputs: { now, attendance, merch, secrets, held: rows.length === 0 && corrections.length === 0 && !awardsMoved && !options.archiveDoubleCounts ? held : null } }
 }
 
 /** When this instance last finished evaluating each member (lib/achievements/recent-evaluation.ts); read by the Recap request only. */
@@ -591,12 +595,12 @@ export async function badgesRemovedBySelection(
   next: ReadonlySet<string> | null,
   now: Date = new Date(),
 ): Promise<{ badge: BadgeRemoval; award: UnlockedBadge }[]> {
-  const [attendance, current, earned, secrets] = await Promise.all([
+  const [attendance, earned, secrets] = await Promise.all([
     fetchAttendance(userId, now),
-    readSelections(db(), userId),
     fetchUnlockedBadges(userId),
     fetchSecretArtistBadges(),
   ])
+  const current = attendance.selections
   const proposed = new Map(current)
   if (next) proposed.set(showId, next)
   else proposed.delete(showId)
@@ -649,8 +653,8 @@ export async function getOwnAchievements(
     evaluated?.held ?? fetchUnlockedBadges(userId),
     evaluated?.secrets ?? fetchSecretArtistBadges(),
     !detailTime ? null
-      : reuse ? [reuse.attendance, reuse.selections, reuse.merch] as const
-        : Promise.all([fetchAttendance(userId, detailTime), readSelections(db(), userId), fetchMerch(userId)]),
+      : reuse ? [reuse.attendance, reuse.merch] as const
+        : Promise.all([fetchAttendance(userId, detailTime), fetchMerch(userId)]),
   ])
   const heldKeys = new Set(held.map((row) => row.badge_key))
   const earnedDefinitions = secrets.filter((definition) => heldKeys.has(definition.key) || heldKeys.has(secretTwinKey(definition.key)))
@@ -670,8 +674,8 @@ export async function getOwnAchievements(
   }
   const awards = toAwards(held, infos)
   if (!inputs || !detailTime) return { awards, secretsHidden: hidden, details: null }
-  const [attendance, selections, merch] = inputs
-  const input: RuleInput = { userId, shows: attendance.shows(selections), groups: attendance.groups, merch,
+  const [attendance, merch] = inputs
+  const input: RuleInput = { userId, shows: attendance.shows(attendance.selections), groups: attendance.groups, merch,
     secrets: ruleSecrets(earnedDefinitions) }
   const details = { figures: progressFigures(input, showYear(detailTime)), current: currentQualifyingRecords(input, awards) }
   return { awards, secretsHidden: hidden, details }

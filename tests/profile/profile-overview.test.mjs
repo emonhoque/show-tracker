@@ -105,7 +105,7 @@ const store = {
 test('wide screens read the lifetime figures alone', async () => {
   const { client, asked } = stand(store)
   assert.deepEqual(await readProfileOverview(client, ME, NOW, false), { figures: { shows: 1, artists: 1, venues: 1, since: 2026 }, sections: null })
-  assert.deepEqual([...new Set(asked.map((entry) => entry.table))].sort(), ['show_attendance_entries', 'show_attendance_selections', 'shows'])
+  assert.deepEqual([...new Set(asked.map((entry) => entry.table))].sort(), ['shows'])
   const shows = asked.find((entry) => entry.table === 'shows').params
   assert.deepEqual([shows.get('mine.user_id'), shows.get('mine.status')], [`eq.${ME}`, 'eq.going'], 'the member\'s own Going answers find the shows')
 })
@@ -121,8 +121,9 @@ test('the phone list reads the attended shows once for four sections, only the m
   assert.deepEqual([sections.badges.latest, sections.badges.discovered, sections.badges.total > 0], [null, 0, true])
   assert.deepEqual(sections.bucketList, { open: 0, seen: 0, image: null, next: null })
   for (const table of ['shows', 'member_goals', 'user_badges', 'artist_bucket_list', 'merch_items', 'artists']) assert.equal(count(table), 1, `${table} is read once`)
-  for (const table of ['show_attendance_selections', 'show_attendance_entries']) assert.equal(count(table), 1, `${table} is read once, for the attended shows and the bucket list`)
-  for (const table of ['show_attendance_selections', 'member_goals', 'user_badges', 'artist_bucket_list', 'merch_items']) {
+  for (const table of ['show_attendance_selections', 'show_attendance_entries']) assert.equal(count(table), 0, `${table} arrives with the shows it belongs to`)
+  assert.equal(asked.find((entry) => entry.table === 'shows').params.get('picks.user_id'), `eq.${ME}`, 'the member\'s own selections')
+  for (const table of ['member_goals', 'user_badges', 'artist_bucket_list', 'merch_items']) {
     assert.equal(asked.find((entry) => entry.table === table).params.get('user_id'), `eq.${ME}`, `${table}: the member's own rows`)
   }
   assert.doesNotMatch(asked.find((entry) => entry.table === 'merch_items').params.get('select'), /price|\*/)

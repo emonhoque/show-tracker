@@ -9,7 +9,7 @@ import { buildRecap } from '@/lib/recap-stats'
 import { RECAP_SHOW_COLUMNS, splitRecapShows, type JoinedRecapShow } from '@/lib/recap-read'
 import type { RecapComparison } from '@/lib/recap-comparison'
 import { SHOW_TIME_ZONE, showYear, showYearBounds } from '@/lib/show-calendar'
-import { readAll, readOwnOverrides } from '@/lib/statistics-read'
+import { OWN_PICKS, readAll, readOwnOverrides, type JoinedPicks } from '@/lib/statistics-read'
 
 /** The same Eastern calendar moment in another year (29 February becomes 28 February). */
 export function sameMomentInYear(now: Date, year: number): Date {
@@ -27,9 +27,9 @@ export async function readRecapComparison(db: SupabaseClient, userId: string, ye
   const asOf = partial ? sameMomentInYear(now, previous) : now
   const end = bounds.end < asOf ? bounds.end : asOf
 
-  type Row = JoinedRecapShow & { mine: unknown }
+  type Row = JoinedRecapShow & { mine: unknown; picks: JoinedPicks }
   const reading = readAll<Row>((from, to) => db.from('shows')
-    .select(`${RECAP_SHOW_COLUMNS}, mine:rsvps!inner(status)`, { count: 'exact' }).eq('mine.user_id', userId).eq('mine.status', 'going')
+    .select(`${RECAP_SHOW_COLUMNS}, mine:rsvps!inner(status), ${OWN_PICKS}`, { count: 'exact' }).eq('mine.user_id', userId).eq('mine.status', 'going').eq('picks.user_id', userId)
     .gte('date_time', bounds.start.toISOString()).lt('date_time', end.toISOString()).order('date_time').order('id').range(from, to)
     .overrideTypes<Row[], { merge: false }>(), (row) => row.id)
   // No show of the earlier year in the catalog, or none the member attended, is zero recorded attendance (a member may also have

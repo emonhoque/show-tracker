@@ -149,6 +149,17 @@ function shared<T>(db: SupabaseClient, key: string, read: () => Promise<T>): Pro
 }
 /** The columns of a lineup entry, for a read that joins the lineup to its show. */
 export const LINEUP_COLUMNS = 'id, show_id, slot, billed_name, billing, artist_id, added_revision, set_tag, b2b_group'
+
+/** A member's own Artists Seen selection, for a read that joins it to its show. The read must filter `picks.user_id` by the member. */
+export const OWN_PICKS = 'picks:show_attendance_selections(entries:show_attendance_entries(entry_id))'
+export type JoinedPicks = Array<{ entries: Array<{ entry_id: string }> | null }> | null
+/** The selection joined to a show, as readSelections answers it: undefined without one, and an empty set for a member who saw nobody. */
+export const joinedSelection = (picks: JoinedPicks | undefined): ReadonlySet<string> | undefined =>
+  picks?.length ? new Set(picks.flatMap((selection) => (selection.entries ?? []).map((entry) => entry.entry_id))) : undefined
+/** Every selection joined to these shows. */
+export const joinedSelections = (shows: ReadonlyArray<{ id: string; picks?: JoinedPicks }>): Selections =>
+  new Map(shows.flatMap((show) => { const selected = joinedSelection(show.picks); return selected ? [[show.id, selected] as const] : [] }))
+
 export const bySlot = (a: { slot: number }, b: { slot: number }) => a.slot - b.slot
 
 export interface GoingShow {
@@ -158,18 +169,21 @@ export interface GoingShow {
   lineup: StatisticsLineupRow[]
   /** The show's venue record, when it has one. */
   place: { id: string; name: string; city: string; image_url: string | null; region: string | null; country: string | null; time_zone: string | null } | null
+  /** The member's own artist selection there, when they made one. */
+  picks: JoinedPicks
 }
 
 /**
- * Every show the member answered Going to, past and ahead, in time order, each with its lineup, venue and group: the one read that
+ * Every show the member answered Going to, past and ahead, in time order, each with its lineup, venue, group and the
+ * member's artist selection: the one read that
  * Home's figures, the goals, the Passport and the Profile count from. The database finds the shows and joins them, so a long history
  * asks no more than a short one, and it is read once per request however many of those want it. On the member's own session.
  */
 export function readGoingShows(db: SupabaseClient, userId: string): Promise<GoingShow[]> {
   return shared(db, `going:${userId}`, async () => {
     const shows = await readAll<GoingShow>((from, to) => db.from('shows')
-      .select(`id, slug, title, date_time, venue, city, venue_id, poster_url, series_id, series:show_series(type), mine:rsvps!inner(status), lineup:show_lineup(${LINEUP_COLUMNS}), place:venues(id, name, city, image_url, region, country, time_zone)`, { count: 'exact' })
-      .eq('mine.user_id', userId).eq('mine.status', 'going')
+      .select(`id, slug, title, date_time, venue, city, venue_id, poster_url, series_id, series:show_series(type), mine:rsvps!inner(status), lineup:show_lineup(${LINEUP_COLUMNS}), place:venues(id, name, city, image_url, region, country, time_zone), ${OWN_PICKS}`, { count: 'exact' })
+      .eq('mine.user_id', userId).eq('mine.status', 'going').eq('picks.user_id', userId)
       .order('date_time').order('id').range(from, to).overrideTypes<GoingShow[], { merge: false }>(), (row) => row.id)
     return shows.map((show) => ({ ...show, lineup: [...(show.lineup ?? [])].sort(bySlot) }))
   })
@@ -180,10 +194,12 @@ export const ownSelections = (db: SupabaseClient, userId: string) => shared(db, 
 
 /**
  * What the member's own selections change on their past Going shows, exactly as public.attendance_overrides answers it (MIG-035): only
- * entries still on the lineup count, and a selection that covers every one of them is the default and is left out.
+ * entries still on the lineup count, and a selection that covers every one of them is the default and is left out. Shows read with
+ * OWN_PICKS bring their selections; for any others they are read.
  */
-export async function readOwnOverrides(db: SupabaseClient, userId: string, shows: Promise<ReadonlyArray<{ id: string; date_time: string; lineup: readonly StatisticsLineupRow[] }>>, now: Date): Promise<Map<string, ReadonlySet<string>>> {
-  const [selections, own] = await Promise.all([ownSelections(db, userId), shows])
+export async function readOwnOverrides(db: SupabaseClient, userId: string, shows: Promise<ReadonlyArray<{ id: string; date_time: string; lineup: readonly StatisticsLineupRow[]; picks?: JoinedPicks }>>, now: Date): Promise<Map<string, ReadonlySet<string>>> {
+  const own = await shows
+  const selections = own.every((show) => show.picks !== undefined) ? joinedSelections(own) : await ownSelections(db, userId)
   const result = new Map<string, ReadonlySet<string>>()
   for (const show of own) {
     const selected = selections.get(show.id)
