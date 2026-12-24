@@ -79,12 +79,12 @@ test('the list then holds the artist to see and the earlier night with its show,
   assert.deepEqual([entries.length, entries[0].completed_at, entries[0].alerts, entries[0].times_before], [1, null, true, 1])
   assert.deepEqual(earlier, [{ id: CLOSED, artist_id: ACT, listed_at: '2026-01-01T00:00:00Z', artist_name: 'Fixture Band', image_url: null,
     show: { id: NIGHT, title: 'Fixture Night', date_time: '2026-03-10T20:00:00Z', venue: 'Fixture Hall', city: 'Boston', venue_time_zone: null, slug: 'fixture-night', poster_url: '/p.webp' } }])
-  for (const table of ['artist_bucket_list', 'artist_bucket_history', 'member_goals', 'show_attendance_selections']) {
+  for (const table of ['artist_bucket_list', 'artist_bucket_history', 'member_goals']) {
     for (const item of asked.filter((one) => one.table === table)) assert.equal(item.params.get('user_id'), `eq.${ME}`, `${table}: the member's own rows`)
   }
-  const lineups = asked.filter((one) => one.table === 'show_lineup')
-  assert.equal(lineups.length, 2)
-  for (const item of lineups) assert.deepEqual([item.params.get('listed.entry.user_id'), item.params.get('show.mine.user_id')], [`eq.${ME}`, `eq.${ME}`], 'found through the member\'s own list, with their own answers')
+  const lists = asked.filter((one) => one.table.startsWith('artist_bucket_'))
+  assert.equal(lists.length, 2)
+  for (const item of lists) assert.deepEqual([item.params.get('artists.billed.show.mine.user_id'), item.params.get('artists.billed.show.picks.user_id')], [`eq.${ME}`, `eq.${ME}`], 'the lineups come through the member\'s own list, with their own answers and selections')
 })
 
 test('a bucket list goal keeps what it counted when the artist is listed again, and counts the artist once when they are seen again', async () => {
