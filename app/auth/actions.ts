@@ -198,8 +198,9 @@ export async function forgotPassword(_: AuthOutcome, form: FormData): Promise<Au
 
 /**
  * Sends the confirmation or the reset email again (FT-0380): a confirmation expires after an hour and the invitation is used at sign-up,
- * so without this an account could never be finished. Auth decides whether the address has anything to send and limits how often; an
- * address it does not know gets the same answer as one it does.
+ * so without this an account could never be finished. Auth decides whether the address has anything to send and limits how often. A first
+ * request gets the same answer for every address; a second one within Auth's minute is refused only where an email went out. Auth says so
+ * to anyone who asks it directly, so hiding it here would protect nothing.
  */
 export async function resendEmail(_: ResendOutcome | null, form: FormData): Promise<ResendOutcome> {
   if (isDemoMode()) return { ok: false, message: demoAccountsOnly }
