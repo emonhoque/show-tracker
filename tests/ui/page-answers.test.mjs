@@ -185,6 +185,33 @@ test('a page the server drew without an answer is taken over without it, though 
   assert.deepEqual(seen[0], { data: [1], current: false })
 })
 
+test('a page that shows an older answer says so when it cannot be read again, until it can or another page is opened', async (t) => {
+  const app = await tab(t, { [URL_A]: () => new Response('{}', { status: 503 }) })
+  await app.signIn(ANN)
+  t.mock.timers.enable({ apis: ['Date'], now: 1_800_000_000_000 })
+  const kept = Date.now()
+  let since
+  function Notice() { since = app.useUnconfirmedSince(); return null }
+  await app.render(createElement('div', null, createElement(app.AnswerMemory, { account: ANN }), createElement(Notice)))
+  app.answerKeeper(URL_A)([1])
+  const ask = () => act(async () => { await app.window.fetch(URL_A).catch(() => {}) })
+  app.keptAnswer(URL_A)
+  await ask()
+  assert.equal(since, null, 'a minute-old answer is not worth a word')
+  t.mock.timers.tick(24 * 60 * 60_000)
+  app.keptAnswer(URL_A)
+  await ask()
+  assert.equal(since, kept)
+  await act(async () => app.forgetUnconfirmed())
+  assert.equal(since, null, 'another page')
+  answers = { [URL_A]: () => Promise.reject(new TypeError('network')) }
+  await ask()
+  assert.equal(since, kept)
+  answers = { [URL_A]: [2] }
+  await ask()
+  assert.equal(since, null)
+})
+
 test('the keeper says whether an answer differs from the one already shown', async (t) => {
   const app = await tab(t)
   await app.signIn(ANN)

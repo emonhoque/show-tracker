@@ -22,7 +22,7 @@
  * - Off until the layout or a page turns it on, so a component on its own simply reads its data as it always did.
  */
 
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { DEMO_UI } from '@/lib/demo/presentation'
 import { useIsClient } from '@/lib/hooks/browser-state'
 import { keptPolicy, type KeptGroup } from '@/lib/kept/policy'
@@ -75,6 +75,8 @@ export function forgetAnswers() {
   changes += 1
   kept.clear()
   onTheirWay.clear()
+  old.clear()
+  forgetUnconfirmed()
 }
 
 /** The member changed something: what it may have touched goes, here and on the device. */
@@ -200,7 +202,37 @@ export function keptAnswer<T>(url: string): T | null {
   const keepMs = keptPolicy(url)?.keepMs ?? (LISTS.some((list) => list.test(url)) ? LISTS_MS : KEPT_MS)
   if (Date.now() - answer.at >= keepMs) return null
   if (account) touchKept(account, url)
+  if (Date.now() - answer.at > KEPT_MS) old.set(url, answer.at)
   return JSON.parse(answer.text) as T
+}
+
+/** Older answers that were shown and have not been read again yet, by address, with their age; and those whose reading failed. */
+const old = new Map<string, number>()
+const unconfirmed = new Map<string, number>()
+const watchers = new Set<() => void>()
+
+/** The answer to a request behind an older one that is on screen: it has been replaced, or it stays and the page has to say how old it is. */
+function confirmed(url: string, read: boolean) {
+  const at = old.get(url)
+  if (at === undefined) return
+  if (read) { old.delete(url); unconfirmed.delete(url) } else unconfirmed.set(url, at)
+  watchers.forEach((notify) => notify())
+}
+
+/** Since when what is on screen has not been confirmed, because reading it again failed; null when it is current. */
+export function useUnconfirmedSince(): number | null {
+  return useSyncExternalStore(
+    (notify) => { watchers.add(notify); return () => { watchers.delete(notify) } },
+    () => (unconfirmed.size > 0 ? Math.min(...unconfirmed.values()) : null),
+    () => null,
+  )
+}
+
+/** Another page is on screen: what the last one could not read says nothing about it. */
+export function forgetUnconfirmed() {
+  if (unconfirmed.size === 0) return
+  unconfirmed.clear()
+  watchers.forEach((notify) => notify())
 }
 
 /**
@@ -288,14 +320,19 @@ function watchRequests() {
     if (changing) forgetChanged(pathname)
     if (method === 'GET' && onTheirWay.size > 0) {
       const answer = await arriving(url, init?.signal ?? request?.signal)
-      if (answer) return answer
+      if (answer) { confirmed(askedFor(url), true); return answer }
     }
     const page = method === 'GET' && !request && url.searchParams.has('_rsc') ? pageRequests?.(url, init) ?? null : null
     try {
       const response = await send.call(window, input, page?.headers ? { ...init, headers: { ...init?.headers as Record<string, string>, ...page.headers } } : init)
       if (response.status === 401 && pathname.startsWith('/api/')) { forgetAnswers(); void dropKept(null) }
       if (response.ok) page?.answered()
+      // A refusal (401, 403, 404) is an answer: the page shows it in place of what was kept.
+      if (method === 'GET') confirmed(askedFor(url), response.status < 500)
       return response
+    } catch (error) {
+      if (method === 'GET' && !(init?.signal ?? request?.signal)?.aborted) confirmed(askedFor(url), false)
+      throw error
     } finally {
       if (changing) forgetChanged(pathname)
     }
