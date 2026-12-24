@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { createServerClient } from '@supabase/ssr'
 import { getSupabasePublicEnv } from './env'
 import { assertV2SupabaseEnv, isDemoMode } from './project-guard'
-import { isGuestOnlyRequest, isPublicPath, isUiKitPath } from './public-paths'
+import { CRON_PATH_PREFIX, isGuestOnlyRequest, isPublicPath, isUiKitPath } from './public-paths'
 import { sessionCookieOptions } from './session-cookie'
 import { calendarFeedPath } from '@/lib/calendar-subscription'
 import { fetchAppearancePreferences } from '@/lib/auth/appearance'
@@ -27,6 +27,9 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
   // path skips the session; the route then requires the member's calendar credential in the Authorization header and
   // reads nothing else. Every other calendar route needs a session.
   if (pathname === calendarFeedPath) return NextResponse.next({ request })
+
+  // Scheduled jobs (576 calls a day) hold no session either: each route verifies its own secret and answers 401 without it.
+  if (pathname.startsWith(CRON_PATH_PREFIX)) return NextResponse.next({ request })
 
   // Synthetic previews have no session dependency and are absent in production.
   if (isUiKitPath(pathname)) {

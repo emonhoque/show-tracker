@@ -4,7 +4,7 @@ import { evidenceRecords, type QualifyingRecords, type RecordKind } from '@/lib/
 import { artistPath, memberPath, venuePath } from '@/lib/entities'
 import { showDay } from '@/lib/show-calendar'
 import { seriesPath, showPath } from '@/lib/show-share'
-import { idChunks, logStatisticsError, readAll, readAttendanceMembers } from '@/lib/statistics-read'
+import { logStatisticsError, readAll, readAttendanceMembers, readChunks } from '@/lib/statistics-read'
 
 export interface EvidenceLabel {
   label: string
@@ -27,7 +27,8 @@ export async function resolveEvidence(supabase: SupabaseClient, awards: readonly
   }
   const labels: EvidenceLabels = {}
   const read = async <T extends { id: string }>(table: string, columns: string, kind: RecordKind, label: (row: T) => EvidenceLabel) => {
-    for (const chunk of idChunks([...ids[kind]])) {
+    // A part that fails leaves only its own names out.
+    await readChunks([...ids[kind]], async (chunk) => {
       try {
         const rows = await readAll<T>((from, to) => supabase.from(table).select(columns, { count: 'exact' })
           .in('id', chunk).order('id').range(from, to).overrideTypes<T[], { merge: false }>(), (row) => row.id)
@@ -35,7 +36,7 @@ export async function resolveEvidence(supabase: SupabaseClient, awards: readonly
       } catch (error) {
         logStatisticsError('achievement details', error)
       }
-    }
+    })
   }
   const readMembers = async () => {
     try {
