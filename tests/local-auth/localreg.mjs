@@ -238,10 +238,11 @@ for (const [t, [ins, upd]] of Object.entries({
 })) {
   for (const c of new Set([...ins, ...upd, ...(READ_COLUMNS[t] ?? [])])) allow('col', `public.${t}.${c}`, 'authenticated', (ins.includes(c) ? 'a' : '') + (upd.includes(c) ? 'w' : '') + (READ_COLUMNS[t]?.includes(c) ? 'r' : ''))
 }
-// Routine execution. Intentional exceptions: anon runs only the pre-authentication registration-mode lookup; Auth runs only the hook.
+// Routine execution. Intentional exceptions: anon runs only the pre-authentication registration-mode lookup and what an invitation link says
+// about itself (MIG-108); Auth runs only the hook.
 const ROUTINES = {
-  anon: ['public.get_registration_mode()'],
-  authenticated: ['public.get_registration_mode()', 'private.is_member()', 'private.is_admin()', 'public.claim_my_legacy_identities()', 'private.get_registration_settings()', 'private.set_registration_mode(text, integer)',
+  anon: ['public.get_registration_mode()', 'public.invitation_preview(text)'],
+  authenticated: ['public.get_registration_mode()', 'public.invitation_preview(text)', 'private.is_member()', 'private.is_admin()', 'public.claim_my_legacy_identities()', 'private.get_registration_settings()', 'private.set_registration_mode(text, integer)',
     'private.list_registration_members(integer)', 'public.get_registration_settings()', 'public.set_registration_mode(text, integer)', 'public.list_registration_members(integer)', 'public.save_my_ticket(uuid, text, text, text)', 'public.set_my_rsvp(uuid, text)',
     'public.set_show_lineup(uuid, jsonb, integer)', 'public.save_show(uuid, jsonb, jsonb, integer)', 'public.delete_unused_artist(uuid)', 'public.set_my_username(text)', 'public.member_badges(uuid)', 'private.is_reserved_username(text)',
     'public.set_my_expense_visibility(boolean)', 'public.set_my_attendance_name_sharing(boolean)', 'public.dismiss_my_account_checklist()', 'public.show_attendee_summary(uuid)', 'public.attendance_overrides(uuid[])', 'public.claimed_duplicate_rsvps(uuid[])',
@@ -505,8 +506,8 @@ const aclBaseViolations = aclViolations(aclBase)
 rec('LR-50', 'ACL guard: every privilege on every table, column, sequence, routine and the private schema of the fresh database is on the allowlist, and every hard rule holds (RLS on, views invoker-only, no materialized views, no TRUNCATE/REFERENCES/TRIGGER/MAINTAIN, no PUBLIC routine execution, fixed search_path on SECURITY DEFINER)',
   aclBaseViolations.length === 0, aclBaseViolations.length ? aclBaseViolations.slice(0, 3).join(' | ') : `${aclFacts(aclBase).length} privilege entries over ${aclBase.rels.length} relations and ${aclBase.fns.length} routines`)
 const aclFactsBase = aclFacts(aclBase)
-rec('LR-50b', 'ACL guard keeps the intentional exceptions: anon runs only the pre-authentication registration-mode lookup, Auth runs only the hook, and the private tables are granted to no role',
-  JSON.stringify(aclFactsBase.filter((f) => f.g === 'anon').map((f) => f.text)) === JSON.stringify(['fn public.get_registration_mode() anon X']) &&
+rec('LR-50b', 'ACL guard keeps the intentional exceptions: anon runs only the pre-authentication registration-mode lookup and the invitation lookup, Auth runs only the hook, and the private tables are granted to no role',
+  JSON.stringify(aclFactsBase.filter((f) => f.g === 'anon').map((f) => f.text)) === JSON.stringify(['fn public.get_registration_mode() anon X', 'fn public.invitation_preview(text) anon X']) &&
   JSON.stringify(aclFactsBase.filter((f) => f.g === 'supabase_auth_admin').map((f) => f.text)) === JSON.stringify(['fn public.hook_before_user_created(jsonb) supabase_auth_admin X']) &&
   !aclFactsBase.some((f) => f.k === 'rel' && f.o.startsWith('private.')) &&
   JSON.stringify(aclBase.rels.map((r) => r.name).filter((name) => name.startsWith('private.')).sort()) ===

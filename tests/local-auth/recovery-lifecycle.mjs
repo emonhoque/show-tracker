@@ -714,4 +714,71 @@ export async function recoveryLifecycle(ctx) {
   stand(new Browser(), '/')
   const anonymous = await emailChange.requestEmailChange(null, form({ email: `nobody-${rand()}@example.test` }))
   rec('LR-110i', 'with no member session the email-change action refuses and sends nothing', !anonymous.ok && /Sign in again/.test(anonymous.message), anonymous.message)
+
+  // ---- LR-111, LR-112 the codes in the same emails (FT-0380): they confirm and reset on the page that asked, and sign nobody in ----------
+  /** The code Auth would put in the email, for an account that exists. Asking for it replaces the one before. */
+  const codeFor = async (type, address, extra = {}) => {
+    const answer = await http(API, '/auth/v1/admin/generate_link', { method: 'POST', key: ctx.SEC, token: ctx.SEC, body: { type, email: address, ...extra } })
+    return String(answer.json?.email_otp ?? answer.json?.properties?.email_otp ?? '')
+  }
+  const other = (code) => (code[0] === '9' ? '1' : '9') + code.slice(1)
+  const confirmed = (address) => one(`select email_confirmed_at from auth.users where email = '${address.toLowerCase()}'`).email_confirmed_at !== null
+  const register = async (address, pass, token) => {
+    addInvitation(address, token)
+    await auth('/signup', { method: 'POST', body: { email: address, password: pass, data: { invite_token: token } } })
+  }
+  const preview = async (token) => (await http(API, '/rest/v1/rpc/invitation_preview', { method: 'POST', body: { p_token: token } })).json?.[0]
+  const inviteToken = () => rand(32).toLowerCase()
+
+  const codeEmail = `code-${rand()}@example.test`, codePass = password(), codeInvite = inviteToken()
+  await register(codeEmail, codePass, codeInvite)
+  const pendingSays = await preview(codeInvite)
+  const code = await codeFor('signup', codeEmail, { password: codePass })
+  const wCode = new Browser()
+  stand(wCode, '/auth/signup')
+  const wrongCode = await redirectOf(() => actions.confirmSignupCode(null, form({ email: codeEmail, code: other(code), password: codePass })))
+  rec('LR-111a', 'a wrong confirmation code is refused, confirms nothing and leaves no cookie', /^\d{6}$/.test(code) && wrongCode.returned === 'refused' && !confirmed(codeEmail) && wCode.names().length === 0,
+    `${JSON.stringify(wrongCode)}, ${code.length} digits`)
+  const rightCode = await redirectOf(() => actions.confirmSignupCode(null, form({ email: codeEmail, code, password: codePass })))
+  const codeSession = wCode.session(ordinaryCookie)
+  rec('LR-111b', 'the right code with the password still on the page confirms the address and signs in by that password, on the way to setup; the member session carries the password method and never the code',
+    /setup-profile/.test(rightCode.redirect ?? '') && confirmed(codeEmail) && methodsOf(codeSession.access_token).join() === 'password', `${rightCode.redirect} ${codeSession && methodsOf(codeSession.access_token)}`)
+  const usedCode = await redirectOf(() => actions.confirmSignupCode(null, form({ email: codeEmail, code, password: codePass })))
+  rec('LR-111c', 'a confirmation code works once', usedCode.returned === 'refused', JSON.stringify(usedCode))
+  const laterEmail = `code-later-${rand()}@example.test`, laterPass = password()
+  await register(laterEmail, laterPass, inviteToken())
+  const wLater = new Browser()
+  stand(wLater, '/auth/signup')
+  const without = await redirectOf(async () => actions.confirmSignupCode(null, form({ email: laterEmail, code: await codeFor('signup', laterEmail, { password: laterPass }) })))
+  rec('LR-111d', 'the code alone, without the password, confirms the address and signs nobody in: the member goes to sign in',
+    without.redirect === '/auth/login?notice=email_confirmed' && confirmed(laterEmail) && !wLater.has('sb-'), `${without.redirect} ${wLater.names().join(',')}`)
+
+  const freshInvite = inviteToken(), withdrawn = inviteToken(), lapsedInvite = inviteToken()
+  addInvitation(`fresh-${rand()}@example.test`, freshInvite)
+  addInvitation(`withdrawn-${rand()}@example.test`, withdrawn, { revoked: true })
+  addInvitation(`lapsed-${rand()}@example.test`, lapsedInvite, { expired: true })
+  const says = [pendingSays, await preview(codeInvite), await preview(freshInvite), await preview(withdrawn), await preview(lapsedInvite), await preview(inviteToken()), await preview('short')].map((row) => row?.state)
+  const direct = await http(API, '/rest/v1/invitations?select=email', {})
+  rec('LR-111e', 'signed out, an invitation link learns only what became of itself, and the invitations stay unreadable',
+    says.join() === 'pending,used,valid,revoked,expired,invalid,invalid' && direct.status >= 400, `${says.join()}; table ${direct.status}`)
+
+  const wReset = new Browser()
+  stand(wReset, '/auth/reset-password')
+  const fresh = password()
+  const resetCode = await codeFor('recovery', codeEmail)
+  const codeForm = (fields) => form({ email: codeEmail, password: fresh, confirmation: fresh, ...fields })
+  const wrongReset = await redirectOf(() => actions.resetWithCode(null, codeForm({ code: other(resetCode) })))
+  const mismatchedReset = await redirectOf(() => actions.resetWithCode(null, codeForm({ code: resetCode, confirmation: 'x' })))
+  rec('LR-112a', 'a wrong reset code changes nothing, and two passwords that differ are refused before the code is spent',
+    wrongReset.returned === 'refused' && /do not match/.test(String(mismatchedReset.returned)) && wReset.names().length === 0 && (await signIn(codeEmail, codePass)).status === 200, JSON.stringify([wrongReset, mismatchedReset]))
+  const reset = await redirectOf(() => actions.resetWithCode(null, codeForm({ code: resetCode })))
+  const [oldPassword, newPassword] = [await signIn(codeEmail, codePass), await signIn(codeEmail, fresh)]
+  rec('LR-112b', 'the right code sets the new password and leaves no session behind: the member signs in with the new password, not the old one',
+    reset.redirect === '/auth/login?notice=password_updated' && !wReset.has('sb-') && !wReset.has('st-recovery') && oldPassword.status >= 400 && newPassword.status === 200, `${reset.redirect} ${wReset.names().join(',')}`)
+  const wSame = new Browser()
+  stand(wSame, '/auth/reset-password')
+  const same = await redirectOf(async () => actions.resetWithCode(null, codeForm({ code: await codeFor('recovery', codeEmail) })))
+  const sameHome = await request(wSame, 'GET', '/')
+  rec('LR-112c', 'when Auth refuses the new password after the code was spent, the reset page can ask for another: its session is the isolated recovery one, and opens nothing else',
+    same.redirect === '/auth/reset-password?error=same_password' && wSame.has('st-recovery') && !wSame.has('sb-') && sameHome.gated, `${same.redirect} ${wSame.names().join(',')}`)
 }
