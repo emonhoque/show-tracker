@@ -7,7 +7,7 @@ import { APP, bench, browser, signedIn } from './lib.mjs'
 
 const [member = 'ordinary', filter = '', choice = ''] = process.argv.slice(2)
 const { show, past, artist, venue, group, festival } = bench.pages ?? bench
-const paths = { home: '/', shows: '/shows', show: `/shows/${show.slug}`, 'past show': `/shows/${past.slug}`, artist: `/artists/${artist.slug}`, venue: `/venues/${venue.slug}`, group: `/series/${group.slug}`,
+const paths = { home: '/', concert: '/companion', day: `/shows/${show.slug}/day`, 'festival mode': `/series/${festival.slug}/festival`, 'my shows': '/shows/history', shows: '/shows', show: `/shows/${show.slug}`, 'past show': `/shows/${past.slug}`, artist: `/artists/${artist.slug}`, venue: `/venues/${venue.slug}`, group: `/series/${group.slug}`,
   festival: `/series/${festival.slug}`, music: '/music', profile: '/profile', badges: '/profile/badges', recap: '/profile/recap', goals: '/profile/goals', merch: '/profile/merch', passport: '/profile/passport',
   notifications: '/notifications', member: '/member/benchlarge', settings: '/profile/settings' }
 const instance = await browser()
