@@ -21,6 +21,37 @@ export function prefersReducedMotion(): boolean {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches
 }
 
+/** The longest a movement waits for its pictures and for the page. */
+const READY_LIMIT_MS = 900
+/** Three pictures in a row in time: a page in Low Power Mode draws one every 33 ms, so this is above that. */
+const CALM_FRAME_MS = 45
+
+/**
+ * Starts a movement when nothing is left to do for it: `after` milliseconds have passed (whatever fades before it is gone), every
+ * picture in `element` is decoded, and the page has drawn three frames in time. So its first and fastest frames do not compete with
+ * the work that brought it on screen. It starts at the latest after READY_LIMIT_MS. Returns the way to call it off.
+ */
+export function whenReadyToMove(element: HTMLElement, after: number, start: () => void): () => void {
+  let over = false
+  let frame = 0
+  const end = () => { over = true; window.clearTimeout(limit); window.cancelAnimationFrame(frame) }
+  const go = () => { if (!over) { end(); start() } }
+  const limit = window.setTimeout(go, Math.max(after, READY_LIMIT_MS))
+  const pictures = [...element.querySelectorAll('img')].map((picture) => picture.decode?.().catch(() => {}))
+  void Promise.all([new Promise((resolve) => window.setTimeout(resolve, after)), ...pictures]).then(() => {
+    let last = 0
+    let calm = 0
+    const look = (now: number) => {
+      calm = last && now - last < CALM_FRAME_MS ? calm + 1 : 0
+      last = now
+      if (calm >= 3) go()
+      else frame = window.requestAnimationFrame(look)
+    }
+    if (!over) frame = window.requestAnimationFrame(look)
+  })
+  return end
+}
+
 /**
  * Open or close a section's body by animating its height, padding, top border and opacity (a Web Animation, so nothing is left
  * in the element's style). The element must be displayed for the whole animation: the caller keeps it displayed until `done`.

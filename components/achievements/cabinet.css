@@ -298,8 +298,17 @@ button.cab-coin { cursor: pointer; }
 }
 .cab-reveal > [data-slot='dialog-close'] { top: calc(0.75rem + env(safe-area-inset-top, 0px)); color: var(--cab-ink); }
 @media (hover: hover) { .cab-reveal > [data-slot='dialog-close']:hover { background: #fff2; } }
-.cab-reveal-medal { perspective: 900px; filter: drop-shadow(0 18px 18px #0008); }
-.cab-reveal-medal .achievement-medal { inline-size: clamp(150px, 34vmin, 260px) !important; block-size: clamp(150px, 34vmin, 260px) !important; }
+/* The page's own dimming would be one more layer over the whole screen, under a ground that hides it. */
+[data-slot='dialog-overlay']:has(+ .cab-reveal) { display: none; }
+/* Two faces that turn side by side, each hidden from behind. Not one coin that holds them: an element that fades flattens what turns
+   inside it. The back is there for the turn alone: at rest it is gone, also for a browser that does not hide what is seen from behind. */
+.cab-reveal-medal { position: relative; width: clamp(150px, 34vmin, 260px); height: clamp(150px, 34vmin, 260px); perspective: 900px; }
+.cab-reveal-face { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.cab-reveal-face :is(.achievement-medal, svg) { display: block; inline-size: 100% !important; block-size: 100% !important; }
+.cab-reveal-back { opacity: 0; transform: rotateY(180deg); }
+/* The medal's shadow, painted into the face it belongs to: it turns with it and costs nothing. A filter on a moving medal is drawn anew
+   for every frame. The stops are those of a disc under an 18px blur. */
+.cab-reveal-face::before { content: ''; position: absolute; z-index: -1; inset: -24%; translate: 0 18px; background: radial-gradient(closest-side, #00000088 29%, #0000006e 45%, #00000044 61%, #0000001a 78%, transparent 94%); }
 .cab-reveal-text { display: grid; gap: 6px; max-width: 34rem; margin-top: 22px; }
 .cab-reveal-text > p { color: var(--cab-quiet); font-size: 0.9375rem; }
 .cab-reveal-text > p:first-child { color: var(--cab-ink); font-weight: 600; }
@@ -324,19 +333,34 @@ button.cab-coin { cursor: pointer; }
 
 /* ---- Movement: the medal alone. None of it runs with reduced motion. ---- */
 @media (prefers-reduced-motion: no-preference) {
-  .cab-reveal:not([data-still]) .cab-reveal-medal .achievement-medal { animation: cab-arrive 1400ms cubic-bezier(0.15, 0.7, 0.2, 1) backwards; }
-  .cab-reveal:not([data-still]) :is(.cab-reveal-text, .cab-reveal-actions) { animation: cab-fade 400ms 500ms backwards; }
-  .cab-well[data-arriving] > .achievement-medal { animation: cab-drop 750ms cubic-bezier(0.3, 0, 0.3, 1) 350ms backwards; }
+  /* Nearly clear rather than clear, so the medal is already drawn when it starts (whenReadyToMove, lib/motion.ts). */
+  .cab-reveal:not([data-still]) .cab-reveal-face { will-change: transform, opacity; }
+  .cab-reveal:not([data-still], [data-play]) :is(.cab-reveal-face, .cab-reveal-text, .cab-reveal-actions) { opacity: 0.01; }
+  /* At most 11 degrees from one frame to the next at 60 frames a second: faster than that a turn is seen as jumps, however smooth it runs. */
+  .cab-reveal[data-play] .cab-reveal-face { animation: cab-turn 1900ms cubic-bezier(0.3, 0.1, 0.25, 1) backwards, cab-fade 200ms linear backwards; }
+  .cab-reveal[data-play] .cab-reveal-back { animation-name: cab-turn-back, cab-behind; animation-duration: 1900ms; }
+  .cab-reveal[data-play] :is(.cab-reveal-text, .cab-reveal-actions) { animation: cab-fade 400ms 500ms backwards; }
+
+  .cab-chest[data-receiving] .cab-tray { transition: none; }
+  .cab-well[data-arriving] > .achievement-medal { opacity: 0.01; filter: none; transition: none; will-change: transform, opacity; }
+  .cab-well[data-arriving] > .achievement-medal::before { content: ''; position: absolute; z-index: -1; inset: -4%; translate: 0 3px; background: radial-gradient(closest-side, #0007 78%, transparent 92%); }
+  .cab-well[data-drop] > .achievement-medal { opacity: 1; animation: cab-drop 650ms cubic-bezier(0.3, 0, 0.3, 1) backwards; }
 }
 @media (prefers-reduced-motion: reduce) {
   .cab-turn, .cab-tray, .cab-tray > div, .cab-peek, .cab-front > svg, .cab-felt .cab-well > .achievement-medal { transition: none !important; }
 }
 
-@keyframes cab-arrive {
-  from { transform: translateY(-60px) rotateY(540deg) scale(0.4); opacity: 0; }
-  30% { opacity: 1; }
+/* Both ends name the same functions, so every browser turns the medal all the way instead of taking the shortest path. */
+@keyframes cab-turn {
+  from { transform: translateY(-44px) rotateY(540deg) scale(0.6); }
+  to { transform: translateY(0) rotateY(0deg) scale(1); }
 }
-@keyframes cab-fade { from { opacity: 0; } }
+@keyframes cab-turn-back {
+  from { transform: translateY(-44px) rotateY(720deg) scale(0.6); }
+  to { transform: translateY(0) rotateY(180deg) scale(1); }
+}
+@keyframes cab-behind { from { opacity: 0.01; } 10%, to { opacity: 1; } }
+@keyframes cab-fade { from { opacity: 0.01; } }
 @keyframes cab-drop {
   0% { transform: translateY(-120px) scale(1.9); opacity: 0; }
   40% { opacity: 1; }

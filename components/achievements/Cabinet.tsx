@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { AchievementMedal } from '@/components/achievements/AchievementMedal'
 import { AchievementProgress } from '@/components/achievements/AchievementProgress'
@@ -11,13 +11,13 @@ import {
   cabinetDrawers, drawerLabel, drawerTones, placeOf, secretGroups, yearDrawers, yearKind, type DrawerKind, type StatusFilter, type TrackRow,
 } from '@/lib/achievements/cabinet'
 import { accomplishment, artworkKeyOf, type Award, type ConceptView } from '@/lib/achievements/present'
-import { MOTION, prefersReducedMotion } from '@/lib/motion'
+import { MOTION, prefersReducedMotion, whenReadyToMove } from '@/lib/motion'
 
 /** Sealed places drawn for secrets still hidden; the count in words is always exact. */
 const SEALED_SHOWN = 9
 const FRONT_MEDALS = 6
-/** How long a medal takes to fall into its place (cabinet.css "cab-drop"), with the drawer's own opening before it. */
-const DROP_MS = 1200
+/** How long a medal takes to fall into its place (cabinet.css "cab-drop"). */
+const DROP_MS = 650
 
 export interface CabinetProps {
   by: 'kind' | 'year'
@@ -47,15 +47,21 @@ export function Cabinet({ by, query, status, concepts, secrets, awards, newIds, 
   const done = useRef(onArrived)
   useEffect(() => { done.current = onArrived })
 
-  // The medal that arrives: its drawer is open by now, so bring its place into view and tell the page when it has landed.
+  // The medal that arrives. Its drawer stands open and its place in view before the reveal over them starts to fade, so nothing of the
+  // page moves while the medal falls. The page is told when it has landed.
   const arrivingPlace = arriving && placeOf(arriving)
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!arrivingPlace) return
-    const place = () => chest.current?.querySelector<HTMLElement>(`[data-place="${CSS.escape(arrivingPlace)}"]`) ?? null
-    const calm = prefersReducedMotion()
-    const show = window.setTimeout(() => place()?.scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' }), calm ? 0 : MOTION.slow)
-    const end = window.setTimeout(() => done.current(place()), calm ? MOTION.slow : DROP_MS)
-    return () => { window.clearTimeout(show); window.clearTimeout(end) }
+    const place = chest.current?.querySelector<HTMLElement>(`[data-place="${CSS.escape(arrivingPlace)}"]`) ?? null
+    place?.scrollIntoView({ block: 'center' })
+    let landed = 0
+    const land = (after: number) => { landed = window.setTimeout(() => done.current(place), after) }
+    if (!place || prefersReducedMotion()) {
+      land(MOTION.slow)
+      return () => window.clearTimeout(landed)
+    }
+    const callOff = whenReadyToMove(place, MOTION.base, () => { place.dataset.drop = ''; land(DROP_MS) })
+    return () => { callOff(); window.clearTimeout(landed); delete place.dataset.drop }
   }, [arrivingPlace])
 
   const searching = query.trim() !== ''
@@ -137,7 +143,7 @@ export function Cabinet({ by, query, status, concepts, secrets, awards, newIds, 
   }
 
   if (!drawers.length) return <p className="ach-empty" role="status">No achievements match. Clear the search or choose another filter.</p>
-  return <div ref={chest} className="cab-chest">{drawers}</div>
+  return <div ref={chest} className="cab-chest" data-receiving={arriving ? '' : undefined}>{drawers}</div>
 }
 
 /** One drawer: a front that says what is in it, and a tray that slides open. */

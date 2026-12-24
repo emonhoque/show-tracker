@@ -210,3 +210,15 @@ test('the full-screen reveal is used by the Badges page and nowhere else', () =>
   }
   assert.deepEqual(users.sort(), ['app/dev/ui-kit/AchievementSpecimens.tsx', 'app/profile/badges/BadgesPage.tsx'])
 })
+
+test('what moves in the reveal and into a drawer is moved by transform and opacity alone, with no filter on it or around it', () => {
+  const css = readFileSync(new URL('components/achievements/cabinet.css', root), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+  for (const name of ['cab-turn', 'cab-turn-back', 'cab-behind', 'cab-fade', 'cab-drop']) {
+    const frames = css.slice(css.indexOf(`@keyframes ${name} {`)).split(/\n(?=@|\n)/)[0]
+    const moved = new Set([...frames.matchAll(/([a-z-]+):/g)].map(([, property]) => property))
+    assert.ok(moved.size && [...moved].every((property) => property === 'transform' || property === 'opacity'), `${name}: ${[...moved]}`)
+  }
+  for (const [, selector, body] of css.matchAll(/([^{}]*\.cab-reveal[^{}]*)\{([^{}]*)\}/g)) assert.doesNotMatch(body, /(?:^|[;\s])(?:backdrop-)?filter:/, selector.trim())
+  assert.match(css, /\.cab-well\[data-arriving\] > \.achievement-medal \{[^}]*filter: none/)
+  assert.match(css, /\.cab-chest\[data-receiving\] \.cab-tray \{ transition: none; \}/, 'the drawer is open before the medal falls, not while')
+})
