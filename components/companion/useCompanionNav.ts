@@ -6,8 +6,8 @@ import { COMPANION_REFRESH, openCompanions, type CompanionNavEvent } from '@/lib
 
 /*
  * The conditional fifth navigation entry (FT-0172, FT-0174; DEC-624). The shell renders the member's companion windows from
- * the server; this hook decides on the browser's clock whether one is open, and asks the server again when the page regains
- * focus, every ten minutes while it is visible, and when something announces COMPANION_REFRESH (a saved RSVP: Going adds
+ * the server; this hook decides on the browser's clock whether one is open, and asks the server again when the page returns
+ * to the screen after more than five minutes, every ten minutes while it is visible, and when something announces COMPANION_REFRESH (a saved RSVP: Going adds
  * the entry, any other answer removes it; nothing navigates). Several open companions share one entry that leads to the
  * leading event: the bar never gains more than one tab. The tab is named for that event ("Concert" or "Festival"): the one on
  * now, else the one that starts next (V2.1.3); the other open events are one tap away on its page (AlsoOn).
@@ -15,6 +15,8 @@ import { COMPANION_REFRESH, openCompanions, type CompanionNavEvent } from '@/lib
 
 const MINUTE = 60_000
 const REFETCH = 10 * MINUTE
+/** A page that comes back sooner than this shows what it has: only another device or an administrator could have changed it. */
+const RETURN_GAP = 5 * MINUTE
 
 // A minute clock shared by every subscriber. During server rendering and hydration it reads the time the server rendered.
 let minute = Math.floor(Date.now() / MINUTE)
@@ -67,12 +69,17 @@ export function useCompanionNav(initial: readonly CompanionNavEvent[], renderedA
 /** The tab and every open companion (leading one first), for the pages that offer the others. */
 export function useCompanionNavState(initial: readonly CompanionNavEvent[], renderedAt: number, signedIn: boolean): { entry: CompanionEntry | null; open: readonly CompanionNavEvent[] } {
   const [events, setEvents] = useState<readonly CompanionNavEvent[]>(initial)
+  // The server drew the shell again (sign-in, a refreshed page): its answer is the newer one.
+  const [drawn, setDrawn] = useState(renderedAt)
+  if (drawn !== renderedAt) { setDrawn(renderedAt); setEvents(initial) }
   // Only the newest read is applied: after quick RSVP changes an older, slower answer never brings back a stale entry.
   const latest = useRef(0)
+  const lastRead = useRef(0)
   const currentMinute = useSyncExternalStore(subscribeClock, () => minute, () => Math.floor(renderedAt / MINUTE))
 
   const refresh = useCallback(async () => {
     const request = ++latest.current
+    lastRead.current = Date.now()
     try {
       const response = await fetch('/api/companion', { headers: { 'Cache-Control': 'no-cache' } })
       if (!response.ok || request !== latest.current) return
@@ -85,7 +92,8 @@ export function useCompanionNavState(initial: readonly CompanionNavEvent[], rend
 
   useEffect(() => {
     if (!signedIn) return
-    const onVisible = () => { if (document.visibilityState === 'visible') void refresh() }
+    lastRead.current = Date.now()
+    const onVisible = () => { if (document.visibilityState === 'visible' && Date.now() - lastRead.current >= RETURN_GAP) void refresh() }
     const onChange = () => { void refresh() }
     document.addEventListener('visibilitychange', onVisible)
     window.addEventListener(COMPANION_REFRESH, onChange)
