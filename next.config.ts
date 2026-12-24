@@ -148,6 +148,11 @@ const nextConfig: NextConfig = {
         headers: [{ key: 'Referrer-Policy', value: 'same-origin' }],
       },
       {
+        // The address carries the version of the drawing (lib/achievements/medal-assets.ts): a phone never asks about a medal it has.
+        source: '/achievements/medals/:path*',
+        headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }],
+      },
+      {
         source: '/sw.js',
         headers: [
           {

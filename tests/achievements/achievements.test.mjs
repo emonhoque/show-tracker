@@ -346,7 +346,7 @@ test('medal images: exactly the requestable files and the export images, as the 
   for (const path of expected) {
     const bytes = readFileSync(new URL(path, dir))
     assert.equal(createHash('sha256').update(bytes).digest('hex'), manifest.files[path].sha256, path)
-    assert.equal(bytes.subarray(1, 4).toString(), 'PNG', path)
+    assert.equal(bytes.subarray(8, 12).toString(), 'WEBP', path)
   }
 })
 
@@ -354,16 +354,16 @@ test('medal images: detail follows the displayed size; compact medals never list
   assert.deepEqual([40, 63, 64, 89, 90, 160].map(detailFor), ['compact', 'compact', 'standard', 'standard', 'detailed', 'detailed'])
   assert.deepEqual(assets.MEDAL_SIZES.map(assets.medalResolutionsFor), [[64, 128], [64, 128, 256], [64, 128, 256], [128, 256], [128, 256, 512], [256, 512]])
   assert.equal(assets.medalSrcSet('shows_10-earned', 40),
-    '/achievements/medals/v1/64/compact/shows_10-earned.png 64w, /achievements/medals/v1/128/compact/shows_10-earned.png 128w')
+    '/achievements/medals/v1/64/compact/shows_10-earned.webp 64w, /achievements/medals/v1/128/compact/shows_10-earned.webp 128w')
   // A labelled medal has its own standard files; one without a label shows its detailed drawing at that size.
-  assert.equal(assets.medalImageUrl('shows_10-earned', 72), '/achievements/medals/v1/128/standard/shows_10-earned.png')
-  assert.equal(assets.medalImageUrl('night_owl-earned', 72), '/achievements/medals/v1/128/detailed/night_owl-earned.png')
+  assert.equal(assets.medalImageUrl('shows_10-earned', 72), '/achievements/medals/v1/128/standard/shows_10-earned.webp')
+  assert.equal(assets.medalImageUrl('night_owl-earned', 72), '/achievements/medals/v1/128/detailed/night_owl-earned.webp')
   for (const asset of assets.MEDAL_ASSETS) {
     const same = medalSvg({ ...asset, detail: 'standard' }) === medalSvg({ ...asset, detail: 'detailed' })
     assert.equal(assets.medalVariant(asset.name, 'standard'), same ? 'detailed' : 'standard', asset.name)
     assert.ok(assets.medalFiles(asset.name).includes(assets.medalExportUrl(asset.name)), asset.name)
   }
-  assert.equal(assets.medalExportUrl('secret-earned'), '/achievements/medals/v1/512/detailed/secret-earned.png')
+  assert.equal(assets.medalExportUrl('secret-earned'), '/achievements/medals/v1/512/detailed/secret-earned.webp')
   // Confidentiality: the only secret images are the two generic frames; no file is made per secret definition.
   assert.deepEqual(assets.MEDAL_ASSETS.filter((a) => a.name.startsWith('secret')).map((a) => a.name), ['secret-locked', 'secret-earned'])
   assert.deepEqual(assets.medalAssetName({ artKey: 'night_owl', state: 'locked' }), 'night_owl-locked')

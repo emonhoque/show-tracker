@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------------------
 // The one medal drawing (MAINT-12 §7.2, approved construction): a pure, deterministic SVG string. The asset generator
-// (scripts/generate-achievement-art.mjs) rasterizes it into the bundled PNGs, and the medal component falls back to it
+// (scripts/generate-achievement-art.mjs) rasterizes it into the bundled images, and the medal component falls back to it
 // inline only if a bundled PNG fails to load. Same inputs, same bytes: no randomness, no clock, no fonts.
 //
 // Detail follows the size the medal is shown at, not the raster resolution, so a compact medal stays legible on a

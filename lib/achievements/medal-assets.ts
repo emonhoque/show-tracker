@@ -1,10 +1,10 @@
 // ---------------------------------------------------------------------------
-// Bundled medal images (MAINT-12 artwork, owner direction 2026-12-07): transparent, losslessly compressed PNGs rasterized
+// Bundled medal images (MAINT-12 artwork, owner direction 2026-12-07): transparent, lossless WebP images rasterized
 // at build time from lib/achievements/medal-svg.ts by scripts/generate-achievement-art.mjs. Nothing is generated or
 // optimized at run time; the browser picks the resolution from srcset and sizes.
 //
-//   public/achievements/medals/<version>/<resolution>/<detail>/<asset>.png
-//     version     MEDAL_ART_VERSION; bump it when the drawing changes, so cached images are never stale
+//   public/achievements/medals/<version>/<resolution>/<detail>/<asset>.webp
+//     version     MEDAL_ART_VERSION; bump it when the drawing changes: browsers keep these files for a year (next.config.ts)
 //     resolution  64, 128, 256 or 512 pixels square
 //     detail      compact, standard or detailed (lib/achievements/medal-svg.ts detailFor)
 //     asset       <key>-earned and <key>-locked for every active key, secret-locked and secret-earned
@@ -42,7 +42,7 @@ export const MEDAL_ASSETS: ReadonlyArray<{ name: string; artKey?: string; state?
 ]
 
 export const medalAssetUrl = (name: string, detail: MedalDetail, resolution: MedalResolution) =>
-  `${MEDAL_BASE}/${resolution}/${detail}/${name}.png`
+  `${MEDAL_BASE}/${resolution}/${detail}/${name}.webp`
 
 /** The assets whose drawing carries a label ("10 SHOWS"), the only thing standard and detailed draw differently. */
 const LABELLED = new Set(MEDAL_ASSETS.filter((asset) => asset.artKey && medalArtFor(asset.artKey)?.sub).map((asset) => asset.name))
