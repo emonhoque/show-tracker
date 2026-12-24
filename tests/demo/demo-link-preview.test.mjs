@@ -39,6 +39,7 @@ const stubs = {
   '@/components/offline/OfflineNotice': 'export const OfflineNotice = () => null',
   '@/lib/page-answers': 'export const AnswerMemory = () => null',
   '@/lib/auth/account': 'export const getAccountShell = async () => ({ member: null, introduction: null, companion: [], readAt: 0 })',
+  '@/lib/notifications/unread.server': 'export const readUnreadCount = async () => null',
 }
 const layoutPath = new URL('app/layout.tsx', root).pathname
 registerHooks({

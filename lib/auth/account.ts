@@ -3,8 +3,7 @@ import { cache } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { memberPath } from '@/lib/entities'
 import { readIntroductionStatus, type IntroductionStatus } from '@/lib/introduction'
-import { hasPrimaryCredential } from '@/lib/auth/session-kind'
-import { createSupabaseServerClient } from '@/lib/supabase/server'
+import { signedInMember } from '@/lib/auth/signed-in-member'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 import { normalizeThemePreferences, type ThemePreferences } from '@/lib/theme-registry'
 import { exploreGuidesFor } from '@/lib/explore/load'
@@ -38,15 +37,6 @@ export interface AccountShell {
   /** Whether an administrator has made Explore Show Tracker available (off by default; false when unknown or without a session). */
   exploreEnabled: boolean
 }
-
-// Checked once per render: the shell and the companion navigation ask in the same render, and one check answers both.
-const signedInMember = cache(async (): Promise<{ supabase: SupabaseClient; userId: string } | null> => {
-  const supabase = await createSupabaseServerClient()
-  const { data } = await supabase.auth.getClaims()
-  const claims = data?.claims
-  if (!claims?.sub || claims.is_anonymous === true || !hasPrimaryCredential(claims)) return null
-  return { supabase, userId: claims.sub }
-})
 
 /**
  * Whether Explore Show Tracker is on, read once per render for the signed-in member: the shell, Home and the Explore pages all ask in the same

@@ -52,6 +52,7 @@ const stubs = {
   '@/components/offline/OfflineSync': 'export const OfflineSync = () => null',
   '@/components/offline/OfflineNotice': 'export const OfflineNotice = () => null',
   '@/lib/auth/account': 'export const getAccountShell = async () => ({ member: null, introduction: null, companion: [], readAt: 0 })',
+  '@/lib/notifications/unread.server': 'export const readUnreadCount = async () => null',
   '@/components/MemberProfileView': 'export const MemberProfileView = () => null',
   '@/components/ShowDetail': 'export const ShowDetail = () => null',
   '@/components/ArtistDetail': 'export const ArtistDetail = () => null',
