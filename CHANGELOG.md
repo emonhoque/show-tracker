@@ -6,9 +6,12 @@ All notable changes to Show Tracker will be documented in this file.
 
 ## [2.2.0] - 2026-12-22
 
-A feature release. It adds seventeen database migrations (MIG-091 to MIG-107); no existing member data is removed.
+A feature release. It adds eighteen database migrations (MIG-091 to MIG-108); no existing member data is removed.
 
 ### Added
+- **Invitations** — An invitation page says who invited you and for which address, and shows an expired, used or withdrawn link before you fill anything in. An account whose email was never confirmed can be finished from its own invitation.
+- **Codes in emails** — The confirmation and password reset emails carry a six-digit code beside the link, so you can finish on the page you started on. A code confirms your address or sets a new password; it never signs anyone in by itself.
+- **Getting started** — A new member's Home offers the first few things to do, and in the installed app asks once about notifications.
 - **Account and sign-in** — Sign-out asks first and ends this device only. Members can change their sign-in email in Settings; it needs a password or provider sign-in within the last 30 minutes.
 - **Notification Center** — Swipe actions on touch, press and hold, Undo, a quieter row and an always-visible actions button.
 - **Past shows** — Search and the answer filter cover the whole history on the server. A page of unmarked past shows with a bulk "Went" and an optional Artists Seen offer. Month headings on Upcoming and Past.
@@ -25,6 +28,8 @@ A feature release. It adds seventeen database migrations (MIG-091 to MIG-107); n
 - **Motion** — Shared timing and easing with one reduced-motion rule.
 
 ### Changed
+- **Joining** — Setup is one screen: your photo, name, username and whether your name may appear in shared images. Your username is suggested from your name. The welcome is five short steps you can try out, with real shows and artists. On an iPhone, adding the app to the Home Screen is offered between the two; on Android and computers, the welcome's last step installs it where the browser can.
+- **Signing in** — The sign-in and invitation pages have a new look, and the installed iPhone app explains why it asks you to sign in once.
 - **Home** — Your next show leads the page: how soon it is, its poster, date, time, venue and lineup, who else is going, your ticket, and the one thing to do next, on a colour taken from the poster. Your other plans stand beside it, up to four, then a line of months that opens Shows at that month. Without plans, Home shows the community's next three shows with your answer under each. Your four figures, up to two goals and your latest badges are one section with one This year or All time switch. New music says which of your shows an artist is playing. The greeting is only for new members, the shortcut buttons are gone, and the post-show review and the profile checklist are quiet lines. This year's badge figure counts the highest tier of each track, as Recap and Badges do.
 - **Profile** — On phones, Profile opens on your name, your lifetime figures and a list of your sections (Passport, Badges, Goals, Bucket list, Recap, Merch), each with a picture and one current fact, above My Shows. Every section has a way back that returns to the same place in the list. Wider screens keep the tabs, with Bucket list among them. Settings is no longer a tab: it opens from the account menu, or the gear beside your name.
 - **Settings** — On phones, every Settings and Administration page has the same title bar as the Profile sections: its name with the way back beside it, to Settings or Administration. It replaces the large Settings heading, the "All settings" link and the second heading, and holds the page's own actions, such as Add show. On a computer, Privacy no longer scrolls sideways.
