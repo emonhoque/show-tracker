@@ -21,6 +21,9 @@ export const isNewMember = (claimedAt: string | null | undefined) => Boolean(cla
 /** What the claim route answers (`POST /api/profile/introduction`). */
 export type IntroductionClaim = 'claimed' | 'consumed' | 'not-ready'
 
+/** The status a member's own preferences row gives; no row is an account that was never offered it. */
+export const introductionStatusOf = (row: { introduction_claimed_at: string | null } | null): IntroductionStatus => (row?.introduction_claimed_at ? 'consumed' : 'pending')
+
 /** Reads the signed-in member's own status (RLS: own row only). Never throws. */
 export async function readIntroductionStatus(supabase: SupabaseClient, userId: string): Promise<IntroductionStatus> {
   try {
@@ -30,7 +33,7 @@ export async function readIntroductionStatus(supabase: SupabaseClient, userId: s
       .eq('user_id', userId)
       .maybeSingle()
     if (error) return 'unknown'
-    return data?.introduction_claimed_at ? 'consumed' : 'pending'
+    return introductionStatusOf(data)
   } catch {
     return 'unknown'
   }

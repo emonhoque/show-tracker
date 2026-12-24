@@ -6,9 +6,10 @@ import { HomeFragmentRedirect } from '@/components/home/HomeFragmentRedirect'
 import { PWAFeatures } from '@/components/PWAFeatures'
 import {
   countBadges, dashboardAwards, fetchAttendance, fetchBadgeWatermark, fetchCommunityPlans, fetchEarnedBadges, fetchGoing, fetchHomeReleases,
-  fetchPlans, fetchProfile, fetchSecretBadgeRows, peopleShows, recentBadgesFrom, settle,
+  fetchPlans, fetchProfile, fetchSecretBadgeRows, hasAnyGoing, peopleShows, recentBadgesFrom, settle,
 } from '@/lib/dashboard/queries'
 import { readAccountChecklist } from '@/lib/account-checklist'
+import { readOwnAccountOnce } from '@/lib/auth/account'
 import { DEMO_UI } from '@/lib/demo/presentation'
 import { readHomeGoals } from '@/lib/goals.server'
 import { readHomeExplore } from '@/lib/explore/read.server'
@@ -48,7 +49,9 @@ export default async function HomePage() {
 /** Every read of Home, all through the member's own session. */
 function startReads({ supabase, user }: MemberSession, now: Date) {
   // They run in parallel; each section streams in as its own read finishes.
-  const profile = settle('profile', fetchProfile(supabase, user.id))
+  // The member's own profile and preferences rows: the shell reads them in the same render, and one answer serves both.
+  const own = readOwnAccountOnce(user.id)
+  const profile = settle('profile', fetchProfile(own))
   const plans = settle('plans', fetchPlans(supabase, user.id, now))
   // The community's shows are read only for a member with nothing planned, and the people going only for the shows on the page.
   const community = plans.then((read) => (read.ok && read.value.plans.length === 0 ? settle('community shows', fetchCommunityPlans(supabase, user.id, now)) : null))
@@ -57,7 +60,7 @@ function startReads({ supabase, user }: MemberSession, now: Date) {
     return fetchGoing(supabase, user.id, peopleShows(shown, now))
   }))
   const attendance = settle('attendance', fetchAttendance(supabase, user.id, now))
-  const earnedBadges = settle('badges', Promise.all([fetchEarnedBadges(supabase, user.id), fetchBadgeWatermark(supabase, user.id)])
+  const earnedBadges = settle('badges', Promise.all([fetchEarnedBadges(supabase, user.id), fetchBadgeWatermark(own)])
     .then(async ([rows, watermark]) => {
       const secrets = await fetchSecretBadgeRows(supabase, user.id, rows)
       // The artwork of secret badges is read with the application's own key, so that alone waits for the check.
@@ -71,7 +74,7 @@ function startReads({ supabase, user }: MemberSession, now: Date) {
     going: mine.ok ? mine.value.plans.some((plan) => plan.days.some((day) => day.status === 'going')) : null,
     history: history.ok ? history.value.allTime.pastShows > 0 : null,
   }))
-  const checklist = settle('checklist', readAccountChecklist(supabase, user.id, startFacts))
+  const checklist = settle('checklist', readAccountChecklist(own, hasAnyGoing(supabase, user.id), startFacts))
   const reviews = settle('reviews', fetchReviewPrompts(supabase, user.id, now))
   const goals = settle('goals', readHomeGoals(supabase, user.id, now))
   const explore = settle('explore', readHomeExplore(supabase, user.id))

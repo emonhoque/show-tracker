@@ -1,5 +1,5 @@
-import type { SupabaseClient } from '@supabase/supabase-js'
 import { isNewMember } from '@/lib/introduction'
+import type { OwnAccount } from '@/lib/own-account'
 
 /**
  * The optional account checklist on Home (FT-0018). A short, calm list of genuinely unfinished optional profile items for
@@ -48,22 +48,18 @@ export interface HomeChecklist { items: ChecklistItem[]; start: StartItem[] | nu
 
 /**
  * What Home shows: the unfinished items, or none when the member closed the checklist or has nothing left. Throws on a read
- * failure so the caller can treat it as "show nothing" (a checklist is never worth an error panel). `facts` is what Home reads
- * anyway, awaited for a new member only, so Getting started costs no request of its own.
+ * failure so the caller can treat it as "show nothing" (a checklist is never worth an error panel). It asks for nothing itself:
+ * `own` is the member's own account, `anyGoing` whether they ever answered Going, and `facts`, awaited for a new member only, what Home
+ * reads anyway.
  */
-export async function readAccountChecklist(supabase: SupabaseClient, userId: string, facts?: Promise<StartFacts>): Promise<HomeChecklist> {
-  const [profile, preferences, history] = await Promise.all([
-    supabase.from('profiles').select('avatar_url, bio').eq('id', userId).maybeSingle(),
-    supabase.from('member_preferences').select('account_checklist_dismissed_at, introduction_claimed_at').eq('user_id', userId).maybeSingle(),
-    supabase.from('rsvps').select('show_id').eq('user_id', userId).eq('status', 'going').limit(1),
-  ])
-  if (profile.error) throw new Error(profile.error.message)
-  if (preferences.error) throw new Error(preferences.error.message)
+export async function readAccountChecklist(own: Promise<OwnAccount>, anyGoing: Promise<boolean>, facts?: Promise<StartFacts>): Promise<HomeChecklist> {
+  anyGoing.catch(() => {}) // awaited below, and only when it matters
+  const { profile, preferences } = await own
   // Not claimed yet: the welcome is about to open over this Home, which is what the member sees when it closes.
-  const claimed = preferences.data?.introduction_claimed_at
+  const claimed = preferences?.introduction_claimed_at
   const isNew = facts !== undefined && (!claimed || isNewMember(claimed))
-  if (preferences.data?.account_checklist_dismissed_at) return { items: [], start: isNew ? [] : null }
-  if (isNew) return { items: [], start: startItems(profile.data, await facts) }
+  if (preferences?.account_checklist_dismissed_at) return { items: [], start: isNew ? [] : null }
+  if (isNew) return { items: [], start: startItems(profile, await facts) }
   // A failed history read is treated as "has some": the offer is optional and never worth an error.
-  return { items: checklistItems(profile.data, history.error ? true : (history.data?.length ?? 0) > 0), start: null }
+  return { items: checklistItems(profile, await anyGoing.catch(() => true)), start: null }
 }

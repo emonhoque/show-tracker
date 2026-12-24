@@ -157,17 +157,23 @@ test('the status: no row or no claim is pending, a claim is consumed, any failur
 
 test('the shell: one verified session; identity and status fail independently; no session reads nothing', async () => {
   // The shell reads the member's own profile row (name, photo, username for the community profile address) and the introduction status.
-  const profileClient = (result) => {
-    const chain = { select: () => chain, eq: () => chain, maybeSingle: async () => { if (result instanceof Error) throw result; return result } }
+  // Both come joined in one call; when that call is refused, each is asked for by itself.
+  let asked
+  const profileClient = (result, status) => {
+    let joined = false
+    const answer = async () => { if (result instanceof Error) throw result; return joined ? { ...result, data: result.data && { ...result.data, preferences: status.data } } : result }
+    const chain = { select: (columns) => { joined = columns.includes('member_preferences('); return chain }, eq: () => chain, 
+      maybeSingle: () => ({ then: (ok, bad) => answer().then(ok, bad), overrideTypes: () => (status.error ? Promise.resolve({ data: null, error: status.error }) : answer()) }) }
     return chain
   }
   const shellClient = (claims, status, profile) => ({
     auth: { getClaims: async () => ({ data: claims ? { claims: { amr: [{ method: 'password', timestamp: 1 }], ...claims } } : null }) },
-    from: (table) => (table === 'profiles' ? profileClient(profile) : statusClient(status).from(table)),
+    from: (table) => { asked.push(table); return table === 'profiles' ? profileClient(profile, status) : statusClient(status).from(table) },
   })
   const sample = { data: { display_name: 'Sample Member', avatar_url: null, username: 'sample' }, error: null }
   // The read time is the server clock the navigation's first companion decision uses; the rest is compared exactly.
   const getShell = async () => {
+    asked = []
     const { readAt, ...rest } = await getAccountShell()
     assert.ok(Number.isFinite(readAt) && Math.abs(Date.now() - readAt) < 60_000)
     return rest
@@ -188,6 +194,7 @@ test('the shell: one verified session; identity and status fail independently; n
   globalThis.introServerClient = shellClient({ sub: USER }, { data: null, error: null }, sample)
   globalThis.introAdminClient = adminClient({ data: null, error: null })
   assert.deepEqual(await getShell(), { member, introduction: 'pending', companion: [], isAdmin: false, exploreEnabled: false })
+  assert.deepEqual(asked, ['profiles'], 'one call answers both')
   globalThis.introAdminClient = adminClient({ data: { user_id: USER }, error: null })
   assert.deepEqual(await getShell(), { member, introduction: 'pending', companion: [], isAdmin: true, exploreEnabled: false })
   // A failed check is not an answer: the page asks for itself.
@@ -195,6 +202,8 @@ test('the shell: one verified session; identity and status fail independently; n
   assert.deepEqual(await getShell(), { member, introduction: 'pending', companion: [], isAdmin: null, exploreEnabled: false })
   globalThis.introServerClient = shellClient({ sub: USER }, { data: { introduction_claimed_at: '2026-12-08T12:00:00Z' }, error: null }, new Error('profile read failed'))
   assert.deepEqual(await getShell(), { member: null, introduction: 'consumed', companion: [], isAdmin: null, exploreEnabled: false })
+  globalThis.introServerClient = shellClient({ sub: USER }, { data: null, error: { message: 'preferences read failed' } }, sample)
+  assert.deepEqual(await getShell(), { member, introduction: 'unknown', companion: [], isAdmin: null, exploreEnabled: false })
 })
 
 // ---- The browser claim ----------------------------------------------------------------------------------------------

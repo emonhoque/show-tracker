@@ -16,6 +16,7 @@ import type { Release, SeriesRef, ShowArtist } from '@/lib/types'
 import { withReleaseCredits } from '@/lib/release-credits'
 import { attendanceCounts } from '@/lib/performances'
 import { readAll, readAttendanceMembers, readGoingShows, readOwnOverrides, readShowRsvps, readProjectedBadges, type GoingShow } from '@/lib/statistics-read'
+import type { OwnAccount } from '@/lib/own-account'
 import { validTicketUrl } from './format'
 import { RECENT_BADGE_LIMIT, currentDay, remainingDays, selectPlans, toPlans } from './selection'
 import type {
@@ -64,10 +65,9 @@ export interface DashboardProfile {
   avatarUrl: string | null
 }
 
-/** The member's own name (greeting) and photo (mobile header), from the one profile row. */
-export async function fetchProfile(db: Db, userId: string): Promise<DashboardProfile> {
-  const { data, error } = await db.from('profiles').select('display_name, avatar_url').eq('id', userId).maybeSingle()
-  if (error) throw new Error(error.message)
+/** The member's own name (greeting) and photo (mobile header), from their own account as the page reads it once. */
+export async function fetchProfile(own: Promise<OwnAccount>): Promise<DashboardProfile> {
+  const { profile: data } = await own
   return {
     displayName: typeof data?.display_name === 'string' && data.display_name.trim() ? data.display_name.trim() : null,
     avatarUrl: typeof data?.avatar_url === 'string' && data.avatar_url ? data.avatar_url : null,
@@ -218,6 +218,9 @@ export async function fetchGoing(db: Db, userId: string, showIds: readonly strin
 /** The shows whose people Home names: the lead, and the next two, which are written out when there are no more. */
 export const peopleShows = (plans: readonly Plan[], now: Date, count = 3) => plans.slice(0, count).flatMap((plan) => remainingDays(plan, now).map((day) => day.id))
 
+/** Whether the member ever answered Going, from the same shows their figures are counted from. */
+export const hasAnyGoing = (db: Db, userId: string): Promise<boolean> => readGoingShows(db, userId).then((shows) => shows.length > 0)
+
 /** Past shows the member RSVP'd Going to, and the distinct artists across them, for this year and all time. */
 export async function fetchAttendance(db: Db, userId: string, now: Date): Promise<AttendanceStats> {
   const going = readGoingShows(db, userId)
@@ -260,12 +263,10 @@ export async function fetchEarnedBadges(db: Db, userId: string): Promise<EarnedB
 
 /**
  * The member's notification watermark (MIG-040): awards recorded after it have not been celebrated yet and are marked
- * New. Missing row or column: null. A failed read marks nothing New rather than failing the section.
+ * New. Missing row: null. A failed read marks nothing New rather than failing the section.
  */
-export async function fetchBadgeWatermark(db: Db, userId: string): Promise<{ through: string | null } | null> {
-  const { data, error } = await db.from('member_preferences').select('badges_acknowledged_through').eq('user_id', userId).maybeSingle()
-  if (error) return null
-  return { through: (data as { badges_acknowledged_through: string | null } | null)?.badges_acknowledged_through ?? null }
+export async function fetchBadgeWatermark(own: Promise<OwnAccount>): Promise<{ through: string | null } | null> {
+  return own.then(({ preferences }) => ({ through: preferences?.badges_acknowledged_through ?? null }), () => null)
 }
 
 /**

@@ -37,6 +37,7 @@ registerHooks({
 })
 
 const { checklistItems, readAccountChecklist } = await import('../../lib/account-checklist.ts')
+const { readOwnAccount } = await import('../../lib/own-account.ts')
 const route = await import('../../app/api/profile/account-checklist/route.ts')
 const source = (path) => readFileSync(new URL(path, root), 'utf8')
 const USER = '18000000-0000-4000-8000-000000000001'
@@ -54,8 +55,8 @@ test('the items are the unfinished optional profile items only: a photo and a bi
   }
 })
 
-/** A client double for the two reads, recording what was asked. */
-function reads({ profile = { avatar_url: null, bio: null }, dismissed = null, welcomed = null, profileError = null, preferencesError = null, going = [{ show_id: 's1' }] } = {}) {
+/** A client double for the one read of the member's own account, recording what was asked. */
+function reads({ profile = { avatar_url: null, bio: null }, dismissed = null, welcomed = null, error = null } = {}) {
   const asked = []
   return {
     asked,
@@ -63,28 +64,34 @@ function reads({ profile = { avatar_url: null, bio: null }, dismissed = null, we
       const chain = {
         select: (columns) => { asked.push(`${table}: ${columns}`); return chain },
         eq: (column, value) => { asked.push(`${column} = ${value}`); return chain },
-        limit: async () => ({ data: going, error: null }),
-        maybeSingle: async () => table === 'profiles'
-          ? { data: profileError ? null : profile, error: profileError }
-          : { data: preferencesError ? null : (dismissed || welcomed ? { account_checklist_dismissed_at: dismissed, introduction_claimed_at: welcomed } : null), error: preferencesError },
+        maybeSingle: () => chain,
+        overrideTypes: async () => ({
+          data: error || !profile ? null : { ...profile, preferences: dismissed || welcomed ? { account_checklist_dismissed_at: dismissed, introduction_claimed_at: welcomed } : null }, error,
+        }),
       }
       return chain
     },
   }
 }
+/** The checklist as Home asks for it: the one account read, and whether the member ever answered Going. */
+const checklist = (client, going = Promise.resolve(true)) => readAccountChecklist(readOwnAccount(client, USER), going)
 
 test('the read: the member\'s own rows only; a closed checklist offers nothing; a failed read throws so Home shows nothing', async () => {
   const open = reads()
-  assert.deepEqual((await readAccountChecklist(open, USER)).items.map((i) => i.id), ['photo', 'bio'])
-  assert.deepEqual(open.asked.filter((a) => a.includes('=')), [`id = ${USER}`, `user_id = ${USER}`, `user_id = ${USER}`, 'status = going'])
+  assert.deepEqual((await checklist(open)).items.map((i) => i.id), ['photo', 'bio'])
+  assert.deepEqual(open.asked.filter((a) => a.includes('=')), [`id = ${USER}`], 'one call, for the member\'s own row')
+  assert.match(open.asked[0], /^profiles: .*preferences:member_preferences\(/, 'the preferences are the ones joined to that row')
   // V2.2 (DEC-733): a member with no Going answer yet is offered the optional history page; a member who has some is not.
-  const { items: fresh } = await readAccountChecklist(reads({ going: [] }), USER)
+  const { items: fresh } = await checklist(reads(), Promise.resolve(false))
   assert.deepEqual(fresh.map((i) => [i.id, i.href]).at(-1), ['history', '/shows/history'])
   assert.equal(checklistItems({ avatar_url: 'x', bio: 'y' }).length, 0)
-  assert.deepEqual(await readAccountChecklist(reads({ dismissed: '2026-12-19T10:00:00Z', going: [] }), USER), { items: [], start: null }, 'closing the checklist closes this item too')
-  assert.deepEqual(await readAccountChecklist(reads({ dismissed: '2026-12-19T10:00:00Z' }), USER), { items: [], start: null }, 'closed for good')
-  await assert.rejects(readAccountChecklist(reads({ profileError: { message: 'boom' } }), USER), /boom/)
-  await assert.rejects(readAccountChecklist(reads({ preferencesError: { message: 'denied' } }), USER), /denied/)
+  assert.deepEqual(await checklist(reads({ dismissed: '2026-12-19T10:00:00Z' }), Promise.resolve(false)), { items: [], start: null }, 'closing the checklist closes this item too')
+  assert.deepEqual(await checklist(reads({ dismissed: '2026-12-19T10:00:00Z' }), new Promise(() => {})), { items: [], start: null }, 'closed for good, and it waits for nothing')
+  await assert.rejects(checklist(reads({ error: { message: 'boom' } })), /boom/)
+  await assert.rejects(checklist(reads({ error: { message: 'denied' } }), Promise.reject(new Error('also down'))), /denied/)
+  // A failed history read is treated as "has some": the offer is optional and never worth an error.
+  assert.deepEqual((await checklist(reads(), Promise.reject(new Error('down')))).items.map((i) => i.id), ['photo', 'bio'])
+  assert.deepEqual((await checklist(reads({ profile: null }), Promise.resolve(false))).items, [], 'no readable profile row: nothing offered')
 })
 
 test('the route: signed out is refused before any write; signed in closes the checklist through the one function and says nothing else', async () => {
@@ -173,5 +180,5 @@ test('the dismissal is stored on the account, never in the browser, and Home nev
   }
   const home = source('components/home/HomeDashboard.tsx')
   assert.match(home, /if \(list\.ok && list\.value\.items\.length > 0\) return <AccountChecklist items=\{list\.value\.items\} \/>/, 'a failed read renders nothing, not an error panel')
-  assert.match(source('app/page.tsx'), /settle\('checklist', readAccountChecklist\(supabase, user\.id, startFacts\)\)/)
+  assert.match(source('app/page.tsx'), /settle\('checklist', readAccountChecklist\(own, hasAnyGoing\(supabase, user\.id\), startFacts\)\)/)
 })

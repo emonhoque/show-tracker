@@ -39,23 +39,13 @@ registerHooks({
 const { readAccountChecklist, startItems } = await import('../../lib/account-checklist.ts')
 const { GETTING_STARTED_SINCE, isNewMember } = await import('../../lib/introduction.ts')
 const source = (path) => readFileSync(new URL(path, root), 'utf8')
-const USER = '18000000-0000-4000-8000-000000000001'
 const NOTHING = { going: false, history: false }
 
-function reads({ claimed = null, dismissed = null, avatar = null } = {}) {
-  const tables = []
-  return {
-    tables,
-    from(table) {
-      tables.push(table)
-      const chain = {
-        select: () => chain, eq: () => chain, limit: async () => ({ data: [], error: null }),
-        maybeSingle: async () => ({ error: null, data: table === 'profiles' ? { avatar_url: avatar, bio: null } : { introduction_claimed_at: claimed, account_checklist_dismissed_at: dismissed } }),
-      }
-      return chain
-    },
-  }
-}
+/** The member's own account as the page read it once, for a member who never answered Going. */
+const account = ({ claimed = null, dismissed = null, avatar = null } = {}) => Promise.resolve({
+  profile: { avatar_url: avatar, bio: null }, preferences: { introduction_claimed_at: claimed, account_checklist_dismissed_at: dismissed },
+})
+const NEVER = Promise.resolve(false)
 
 test('only an account that claimed the welcome from the release on is a new member', () => {
   assert.equal(isNewMember(GETTING_STARTED_SINCE), true)
@@ -63,27 +53,26 @@ test('only an account that claimed the welcome from the release on is a new memb
   for (const never of [null, undefined, '', 'not a date']) assert.equal(isNewMember(never), false)
 })
 
-test('a new member gets the list in place of the profile line, for the same three reads; everyone else keeps the line', async () => {
-  const fresh = reads({ claimed: GETTING_STARTED_SINCE })
-  const theirs = await readAccountChecklist(fresh, USER, Promise.resolve(NOTHING))
+test('a new member gets the list in place of the profile line, for no read of its own; everyone else keeps the line', async () => {
+  const theirs = await readAccountChecklist(account({ claimed: GETTING_STARTED_SINCE }), NEVER, Promise.resolve(NOTHING))
   assert.deepEqual(theirs.items, [], 'never both')
   assert.deepEqual(theirs.start.map((item) => [item.label, item.href, item.done]), [
     ['Say Going to a show', '/shows', false],
     ['Add the shows you’ve already been to', '/shows/history', false],
     ['Add a photo', '/profile/settings', false],
   ])
-  assert.deepEqual(fresh.tables, ['profiles', 'member_preferences', 'rsvps'], 'no read of its own')
+  assert.doesNotMatch(source('lib/account-checklist.ts'), /supabase|\.from\(/i, 'it is handed what Home reads, and asks for nothing')
 
-  const first = await readAccountChecklist(reads(), USER, Promise.resolve(NOTHING))
+  const first = await readAccountChecklist(account(), NEVER, Promise.resolve(NOTHING))
   assert.deepEqual([first.items, first.start.length], [[], 3], 'already there behind the welcome, before it is claimed')
 
-  const before = await readAccountChecklist(reads({ claimed: '2026-08-01T00:00:00Z' }), USER, new Promise(() => {}))
+  const before = await readAccountChecklist(account({ claimed: '2026-08-01T00:00:00Z' }), NEVER, new Promise(() => {}))
   assert.equal(before.start, null, 'an established member never waits for the facts and is not onboarded again')
   assert.deepEqual(before.items.map((item) => item.id), ['photo', 'bio', 'history'])
 
-  const closed = await readAccountChecklist(reads({ claimed: GETTING_STARTED_SINCE, dismissed: GETTING_STARTED_SINCE }), USER, new Promise(() => {}))
+  const closed = await readAccountChecklist(account({ claimed: GETTING_STARTED_SINCE, dismissed: GETTING_STARTED_SINCE }), NEVER, new Promise(() => {}))
   assert.deepEqual(closed, { items: [], start: [] }, 'closed for good, without waiting for the facts')
-  assert.equal((await readAccountChecklist(reads({ claimed: GETTING_STARTED_SINCE }), USER)).start, null, 'Demo Mode passes no facts and has no Getting started')
+  assert.equal((await readAccountChecklist(account({ claimed: GETTING_STARTED_SINCE }), NEVER)).start, null, 'Demo Mode passes no facts and has no Getting started')
   assert.match(source('app/page.tsx'), /DEMO_UI \? undefined : Promise\.all\(\[plans, attendance\]\)/)
 })
 

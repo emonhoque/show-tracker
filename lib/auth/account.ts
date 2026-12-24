@@ -2,7 +2,8 @@ import 'server-only'
 import { cache } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { memberPath } from '@/lib/entities'
-import { readIntroductionStatus, type IntroductionStatus } from '@/lib/introduction'
+import { introductionStatusOf, readIntroductionStatus, type IntroductionStatus } from '@/lib/introduction'
+import { readOwnAccount, type OwnAccount } from '@/lib/own-account'
 import { signedInMember } from '@/lib/auth/signed-in-member'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 import { normalizeThemePreferences, type ThemePreferences } from '@/lib/theme-registry'
@@ -49,10 +50,24 @@ export const readExploreEnabledOnce = cache(async (userId: string): Promise<bool
   return session && session.userId === userId ? readExploreEnabled(session.supabase) : false
 })
 
+/**
+ * The member's own profile and preferences rows, read once per render: the shell's name, photo and introduction status, and Home's
+ * greeting, checklist and badge watermark all come from this one answer. Rejects when it cannot be read.
+ */
+export const readOwnAccountOnce = cache(async (userId: string): Promise<OwnAccount> => {
+  const session = await signedInMember()
+  if (session?.userId !== userId) throw new Error('No member session')
+  return readOwnAccount(session.supabase, userId)
+})
+
 /** The member's own profile row under RLS: name, photo and the address of their community profile. A failed read throws. */
 async function readAccountIdentity(supabase: SupabaseClient, userId: string): Promise<AccountIdentity> {
   const { data, error } = await supabase.from('profiles').select('display_name, avatar_url, username, theme_id, appearance_mode').eq('id', userId).maybeSingle()
   if (error) throw new Error(error.message)
+  return identityOf(userId, data)
+}
+
+function identityOf(userId: string, data: Omit<NonNullable<OwnAccount['profile']>, 'bio'> | null): AccountIdentity {
   return {
     id: userId,
     displayName: typeof data?.display_name === 'string' && data.display_name.trim() ? data.display_name.trim() : null,
@@ -60,6 +75,20 @@ async function readAccountIdentity(supabase: SupabaseClient, userId: string): Pr
     username: typeof data?.username === 'string' && data.username ? data.username : null,
     profileHref: data ? memberPath({ userId, username: typeof data.username === 'string' ? data.username : null }) : null,
     ...(data ? { preferences: normalizeThemePreferences(data) } : {}),
+  }
+}
+
+/** A joined read that failed sooner than this was refused, not waited for: its two halves are then asked for one by one, so that one of them can still answer. */
+const REFUSED_MS = 1000
+
+async function readIdentityAndIntroduction(supabase: SupabaseClient, userId: string): Promise<[AccountIdentity | null, IntroductionStatus]> {
+  const asked = Date.now()
+  try {
+    const { profile, preferences } = await readOwnAccountOnce(userId)
+    return [identityOf(userId, profile), introductionStatusOf(preferences)]
+  } catch {
+    if (Date.now() - asked > REFUSED_MS) return [null, 'unknown']
+    return Promise.all([readAccountIdentity(supabase, userId).catch(() => null), readIntroductionStatus(supabase, userId)])
   }
 }
 
@@ -114,9 +143,8 @@ export async function getAccountShell(): Promise<AccountShell> {
   try {
     const session = await signedInMember()
     if (!session) return { member: null, introduction: null, companion: [], readAt, isAdmin: null, exploreEnabled: false }
-    const [member, introduction, companion, admin, exploreEnabled] = await Promise.all([
-      readAccountIdentity(session.supabase, session.userId).catch(() => null),
-      readIntroductionStatus(session.supabase, session.userId),
+    const [[member, introduction], companion, admin, exploreEnabled] = await Promise.all([
+      readIdentityAndIntroduction(session.supabase, session.userId),
       readSharedCompanionNav(),
       readAdminStatus(session.userId),
       readExploreEnabledOnce(session.userId),

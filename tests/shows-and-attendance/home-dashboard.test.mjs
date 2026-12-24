@@ -7,6 +7,7 @@ import '../helpers/app/load-app-typescript.mjs'
 
 const { firstName, formatClock, validTicketUrl } = await import('../../lib/dashboard/format.ts')
 const queries = await import('../../lib/dashboard/queries.ts')
+const { readOwnAccount } = await import('../../lib/own-account.ts')
 
 test('clock and ticket helpers reject unusable input', () => {
   assert.equal(formatClock('19:05'), '7:05 PM')
@@ -318,13 +319,21 @@ test('releases: one row once, no plans no second read, and a failed second read 
   assert.equal((await queries.fetchHomeReleases(failing.db, NOW, Promise.resolve([planned('a', '2026-12-20T01:00:00Z')])))[0].show.label, 'Your Dec 19 show')
 })
 
-test('profile read is scoped to the session user', async () => {
-  const { db, calls } = mockDb(() => ({ data: { display_name: '  Sample ', avatar_url: 'https://example.com/a.png' }, error: null }))
-  assert.deepEqual(await queries.fetchProfile(db, USER), { displayName: 'Sample', avatarUrl: 'https://example.com/a.png' })
+test('the account read is scoped to the session user, and answers the greeting and the badge watermark at once', async () => {
+  const through = '2026-12-01T00:00:00Z'
+  const { db, calls } = mockDb(() => ({ data: { display_name: '  Sample ', avatar_url: 'https://example.com/a.png', preferences: { badges_acknowledged_through: through } }, error: null }))
+  const own = readOwnAccount(db, USER)
+  assert.deepEqual(await queries.fetchProfile(own), { displayName: 'Sample', avatarUrl: 'https://example.com/a.png' })
+  assert.deepEqual(await queries.fetchBadgeWatermark(own), { through })
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].table, 'profiles')
   assert.ok(has(calls[0], 'eq', 'id', USER))
-  assert.deepEqual(op(calls[0], 'select'), ['select', 'display_name, avatar_url'])
-  const bare = mockDb(() => ({ data: { display_name: ' ', avatar_url: '' }, error: null })).db
-  assert.deepEqual(await queries.fetchProfile(bare, USER), { displayName: null, avatarUrl: null })
+  const bare = readOwnAccount(mockDb(() => ({ data: { display_name: ' ', avatar_url: '', preferences: null }, error: null })).db, USER)
+  assert.deepEqual(await queries.fetchProfile(bare), { displayName: null, avatarUrl: null })
+  assert.deepEqual(await queries.fetchBadgeWatermark(bare), { through: null })
+  const failed = readOwnAccount(mockDb(() => ({ data: null, error: { message: 'boom' } })).db, USER)
+  await assert.rejects(queries.fetchProfile(failed), /boom/)
+  assert.equal(await queries.fetchBadgeWatermark(failed), null, 'a failed read marks nothing New')
 })
 
 test('Home reads use the member session only and ship no synthetic data', () => {
