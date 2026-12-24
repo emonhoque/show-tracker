@@ -171,6 +171,23 @@ test('goal facts agree with the Recap: shows, unique artists and venues for the 
   assert.equal(year('shows'), goalCount(goal('shows', { period_kind: 'custom', period_start: '2027-01-31', period_end: '2027-12-31' }), ctx(facts)))
 })
 
+test('the sets behind the Profile figures are the Recap\'s: a back-to-back set is one, a second set by one artist is another, a selection is respected', async () => {
+  const { lifetimeFigures } = await import('../../lib/profile-overview.ts')
+  const ME = 'u-me', now = new Date('2027-12-01T00:00:00Z')
+  const show = (id, date) => ({ id, title: id, date_time: date, venue: `Hall ${id}`, city: 'Boston', venue_id: null, rsvps: [{ user_id: ME, name: null, status: 'going' }] })
+  const entry = (id, show_id, slot, artist_id, over = {}) => ({ id, show_id, slot, billed_name: artist_id, billing: null, artist_id, ...over })
+  const shows = [show('s1', '2027-02-01T01:00:00Z'), show('s2', '2027-03-05T23:00:00Z'), show('s3', '2027-04-05T23:00:00Z')]
+  const lineup = [
+    entry('l1', 's1', 0, 'a1', { b2b_group: 1 }), entry('l2', 's1', 1, 'a2', { b2b_group: 1 }), entry('l3', 's1', 2, 'a1', { set_tag: 'Detox' }),
+    entry('l4', 's2', 0, 'a1'), entry('l5', 's2', 1, 'a3'),
+  ]
+  const input = { userId: ME, now, shows, lineup, overrides: new Map([['s2', new Map([[ME, new Set(['l4'])]])]]), venues: new Map() }
+  const figures = lifetimeFigures(attendedFacts(input))
+  const recap = buildRecap({ ...input, year: 2027, viewerId: ME, artists: new Map(), members: new Map() })
+  assert.deepEqual([figures.shows, figures.sets, figures.artists], [3, 3, 2], 's1 has the joint set and the Detox set, s2 the one set seen, s3 no lineup')
+  assert.equal(figures.sets, recap.personal.sets.sets)
+})
+
 test('Q-10: statistics that share a definition agree across Recap, Goals, Passport and Badges for the same shows (and unrelated ones are not forced to)', async () => {
   const { buildPassport } = await import('../../lib/passport.ts')
   const { progressFigures } = await import('../../lib/achievements/rules.ts')

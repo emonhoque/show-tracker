@@ -3,6 +3,7 @@
 
 import { showArtistsOf, showAttendees, showVenueOf, seenBy, type RecapLineupRow, type RecapShowRow, type RecapVenueRow } from '@/lib/recap-stats'
 import type { Overrides } from '@/lib/artist-attendance'
+import { seenPerformances } from '@/lib/performances'
 import { showDay } from '@/lib/show-calendar'
 import { cityIdentity, countedCountry } from '@/lib/place-identity'
 import type { AttendedFact } from '@/lib/goals'
@@ -55,6 +56,7 @@ export function attendedFacts(input: GoalFactsInput): AttendedFact[] {
       festival: show.festival && show.series_id ? show.series_id : null,
       artists: artists.map((artist) => artist.key),
       artistIds: artists.flatMap((artist) => (artist.artistId ? [artist.artistId] : [])),
+      sets: seenPerformances(lineupByShow.get(show.id) ?? [], input.overrides?.get(show.id)?.get(input.userId)).length,
       place,
       show: {
         title: show.title, slug: show.slug ?? null, venue: show.venue, city: show.city, poster_url: show.poster_url ?? null,

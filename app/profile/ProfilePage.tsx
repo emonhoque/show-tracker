@@ -287,6 +287,7 @@ function MyShowsContent() {
                 title="Attended, all time"
                 figures={[
                   { label: 'Shows', value: figures?.shows ?? '–' },
+                  { label: 'Sets', value: figures?.sets ?? '–' },
                   { label: 'Artists', value: figures?.artists ?? '–' },
                   { label: 'Venues', value: figures?.venues ?? '–' },
                 ]}

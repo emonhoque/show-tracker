@@ -19,11 +19,11 @@ const none = { passport: null, badges: null, goals: null, bucketList: null, reca
 const say = (key, value) => sectionFact(key, { ...none, [key]: value })
 const goal = (over) => ({ id: 'g', kind: 'shows', target: 14, artist_id: null, artist_name: null, period_kind: 'year', period_start: null, period_end: null, created_at: '2026-01-01T00:00:00Z', celebrated_at: null, current: 0, reached: false, state: 'active', ...over })
 
-test('lifetime figures count each attended show, artist and venue once, whatever the year', () => {
+test('lifetime figures count each attended show, artist and venue once and every set, whatever the year', () => {
   assert.deepEqual(lifetimeFigures([
-    fact('a', '2024-05-01', { artists: ['x', 'y'] }), fact('b', '2026-05-01', { artists: ['x'], venue: 'venue:v2' }), fact('c', '2026-06-01', { venue: null }),
-  ]), { shows: 3, artists: 2, venues: 2, since: 2024 })
-  assert.deepEqual(lifetimeFigures([]), { shows: 0, artists: 0, venues: 0, since: null })
+    fact('a', '2024-05-01', { artists: ['x', 'y'], sets: 3 }), fact('b', '2026-05-01', { artists: ['x'], sets: 1, venue: 'venue:v2' }), fact('c', '2026-06-01', { venue: null }),
+  ]), { shows: 3, sets: 4, artists: 2, venues: 2, since: 2024 })
+  assert.deepEqual(lifetimeFigures([]), { shows: 0, sets: 0, artists: 0, venues: 0, since: null })
 })
 
 test('the Recap row is this year so far, or the latest year with a show, with the artist seen most that year', () => {
@@ -104,7 +104,7 @@ const store = {
 
 test('wide screens read the lifetime figures alone', async () => {
   const { client, asked } = stand(store)
-  assert.deepEqual(await readProfileOverview(client, ME, NOW, false), { figures: { shows: 1, artists: 1, venues: 1, since: 2026 }, sections: null })
+  assert.deepEqual(await readProfileOverview(client, ME, NOW, false), { figures: { shows: 1, sets: 1, artists: 1, venues: 1, since: 2026 }, sections: null })
   assert.deepEqual([...new Set(asked.map((entry) => entry.table))].sort(), ['shows'])
   const shows = asked.find((entry) => entry.table === 'shows').params
   assert.deepEqual([shows.get('mine.user_id'), shows.get('mine.status')], [`eq.${ME}`, 'eq.going'], 'the member\'s own Going answers find the shows')
@@ -113,7 +113,7 @@ test('wide screens read the lifetime figures alone', async () => {
 test('the phone list reads the attended shows once for four sections, only the member\'s own rows, no price, and writes nothing', async () => {
   const { client, asked, count } = stand(store)
   const { figures, sections } = await readProfileOverview(client, ME, NOW, true)
-  assert.deepEqual(figures, { shows: 1, artists: 1, venues: 1, since: 2026 })
+  assert.deepEqual(figures, { shows: 1, sets: 1, artists: 1, venues: 1, since: 2026 })
   assert.deepEqual(sections.passport, { venues: 1, cities: 1 })
   assert.deepEqual(sections.goals.next, { kind: 'shows', target: 4, current: 1, period: 'year', artist: null })
   assert.deepEqual(sections.recap, { year: 2026, current: true, shows: 1, image: '/act.webp' })

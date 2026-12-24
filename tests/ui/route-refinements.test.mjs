@@ -366,7 +366,7 @@ test('My Shows links to community profile, labels private spending, and shows mo
   })
   await mount(t, page('app/profile/ProfilePage.tsx'), {
     '/api/profile': json(memberProfile),
-    '/api/profile/overview': json({ figures: { shows: 12, artists: 30, venues: 4 }, sections: null }),
+    '/api/profile/overview': json({ figures: { shows: 12, sets: 41, artists: 30, venues: 4 }, sections: null }),
     '/api/costs/shows': json({
       summary: {
         year: 2026, total_spend: 50, total_shows_with_costs: 1, total_attended_shows: 1,
@@ -389,7 +389,7 @@ test('My Shows links to community profile, labels private spending, and shows mo
     assert.equal(masthead.querySelector('h2.detail-title').textContent, 'Fixture Member', 'the masthead heading is an h2 under the shell\'s h1')
     assert.equal(view.container.querySelectorAll('h1').length, 1, 'one h1 on the page')
     const figures = [...masthead.querySelectorAll('.figure-group-list > div')].map((n) => `${n.querySelector('dt').textContent} ${n.querySelector('dd').textContent}`)
-    assert.deepEqual(figures, ['Shows 12', 'Artists 30', 'Venues 4'], 'the member\'s lifetime figures, whatever year is chosen below (FT-0374)')
+    assert.deepEqual(figures, ['Shows 12', 'Sets 41', 'Artists 30', 'Venues 4'], 'the member\'s lifetime figures, whatever year is chosen below (FT-0374)')
     assert.equal(masthead.parentElement.querySelector('a[aria-label="Settings"]').getAttribute('href'), '/profile/settings', 'the gear opens Settings')
     assert.match(view.text(), /Only you can see your spending\./)
     const sectionCounts = [...view.container.querySelectorAll('.detail-section-head .detail-count')].map((n) => n.textContent.trim())
