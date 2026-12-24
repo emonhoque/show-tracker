@@ -112,6 +112,8 @@ const PINNED_INCREMENTAL = {
   '20261231220000_popularity_unknown_retrieval.sql': '2accd87a7e1f0190a10c9373e850cb8a86f14fdac99e971da90129c5b3913015',
   '20261231230000_achievement_reveals.sql': '2a06136079d614cc2036408a48b4dfe4d7bf97cf4d092092053262be8333d9f2',
   '20270101000000_bucket_list_history.sql': '4067f59824f09c23b2aedd597d62e16cd5f2079ef35cc53015b7caedd2b26883',
+  // MIG-108 (V2.2, FT-0380): what an invitation link may say about itself. Final 2026-12-24; not yet applied to any hosted database.
+  '20270102000000_invitation_preview.sql': '51714feb10226a8c18203ea9dd5a1a06799c42cc40fc14adbabb3fbbab919697',
 }
 
 test('incremental migrations: every pinned file is as pinned, and nothing is inserted before an applied one', () => {
