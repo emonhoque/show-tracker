@@ -525,7 +525,7 @@ test('earned secret medals keep the gold frame with a configured image or artist
     size: 96, secret, secretArtwork: artwork,
   }))
   const configured = medal('earned', secretArtwork)
-  assert.match(configured, /class="achievement-medal-art"[^>]+secret-earned\.png/)
+  assert.match(configured, /class="achievement-medal-art"[^>]+secret-earned\.webp/)
   assert.match(configured, /class="achievement-medal-face"[^>]+fixture-configured/)
   assert.match(configured, /class="achievement-medal-merch"/)
   assert.doesNotMatch(configured, /fixture-artist/)
