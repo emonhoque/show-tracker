@@ -135,7 +135,7 @@
 .intro-preference { display: grid; gap: 6px; }
 .intro-preference-title { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 0.9375rem; font-weight: 700; }
 .intro-preference-title svg { width: 1.125rem; height: 1.125rem; }
-.intro-preference-note { margin: 0; color: var(--muted-foreground); font-size: 0.8125rem; line-height: 1.4; }
+.intro-preference-note { margin: 0; color: color-mix(in srgb, var(--muted-foreground) 80%, var(--foreground)); font-size: 0.8125rem; line-height: 1.4; }
 .intro-card { display: grid; gap: 8px; justify-items: start; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--sample-surface); }
 .intro-card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; width: 100%; }
 /* The step's own text already says what the picker's heading and status lines do; returning to the default stays in Settings. */
@@ -185,7 +185,7 @@
 .sample-code { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 8px; background: #fff; color: #000; }
 .sample-code svg { width: 36px; height: 36px; }
 .sample .sample-times { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
-.sample-times li { display: grid; padding: 8px 10px; border-radius: 10px; background: var(--sample-surface); color: var(--muted-foreground); font-size: 0.75rem; }
+.sample-times li { display: grid; padding: 8px 10px; border-radius: 10px; background: var(--sample-surface); color: color-mix(in srgb, var(--muted-foreground) 80%, var(--foreground)); font-size: 0.75rem; }
 .sample-times b { color: var(--foreground); font-size: 1rem; font-variant-numeric: tabular-nums; }
 .sample .sample-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .sample-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding-inline: 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--sample-surface); color: var(--foreground); font-size: 0.875rem; font-weight: 650; }
