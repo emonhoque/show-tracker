@@ -3,7 +3,7 @@
 import { BadgesLoading } from '@/components/PageLoading'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useOwnProfile } from '@/lib/hooks/use-own-profile'
-import { useIsClient } from '@/lib/hooks/browser-state'
+import { ReturningPage } from '@/components/ReturningPage'
 import { ProfileLoadError } from '@/components/ProfileLoadError'
 import { ProfileShell } from '@/components/ProfileShell'
 import { AchievementDetail, type DetailSubject } from '@/components/achievements/AchievementDetail'
@@ -21,7 +21,7 @@ import type { EvidenceLabels } from '@/lib/achievements/evidence'
 import type { QualifyingRecords } from '@/lib/achievements/qualifying'
 import { isModalBusy } from '@/lib/modal-busy'
 import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
-import { answerKeeper, useFirstAnswer } from '@/lib/page-answers'
+import { answerKeeper, useFirstAnswer, useOpensDrawn } from '@/lib/page-answers'
 import { useRememberedIn } from '@/lib/page-memory'
 import '@/components/achievements/achievements.css'
 import '@/components/achievements/cabinet.css'
@@ -54,9 +54,14 @@ const ARRANGE = [{ value: 'kind', label: 'By kind' }, { value: 'year', label: 'B
  * after the other, never over one another or over another dialog.
  */
 export default function BadgesPage() {
-  const mounted = useIsClient()
+  return <ReturningPage pageKey="badges"><BadgesCabinet /></ReturningPage>
+}
+
+function BadgesCabinet() {
+  const drawn = useOpensDrawn()
+  const first = useFirstAnswer<BadgesPayload>(BADGES_URL)
   const { profile, loadFailed: profileFailed, retry: retryProfile } = useOwnProfile<Profile>()
-  const [data, setData] = useState<BadgesPayload | null>(null)
+  const [data, setData] = useState<BadgesPayload | null>(first?.data ?? null)
   const [loadError, setLoadError] = useState(false)
   // Coming back with Back from a show or an artist finds the cabinet as it was left.
   const memory = useReturnMemory('badges')
@@ -69,7 +74,7 @@ export default function BadgesPage() {
   const [subject, setSubject] = useState<DetailSubject | null>(null)
 
   const [waiting, setWaiting] = useState<Award[]>([])
-  const [newIds, setNewIds] = useState<ReadonlySet<string>>(() => new Set())
+  const [newIds, setNewIds] = useState<ReadonlySet<string>>(() => new Set(first?.data.newIds))
   const [arriving, setArriving] = useState<Award | null>(null)
   const [left, setLeft] = useState(false)
   const [cleared, setCleared] = useState<string | null>(null)
@@ -120,7 +125,6 @@ export default function BadgesPage() {
 
   // Loaded alongside the profile, not after it: the route verifies the session itself (P9-27). What came with the page, or was kept
   // from the last visit, is taken in before the first paint.
-  const first = useFirstAnswer<BadgesPayload>(BADGES_URL)
   const opening = useRef(first)
   useLayoutEffect(() => {
     const answer = opening.current
@@ -136,7 +140,7 @@ export default function BadgesPage() {
   }), [fetchBadges, left])
 
   const shown = !!data && !!profile
-  useReturnedScroll(memory, mounted && shown)
+  useReturnedScroll(memory, drawn && shown)
   useEffect(() => {
     if (!linked || !shown) return
     const drawer = document.querySelector<HTMLElement>(`[data-drawer="${linked}"]`)
@@ -176,7 +180,7 @@ export default function BadgesPage() {
 
   if (profileFailed) return <ProfileLoadError page="Badges" onRetry={retryProfile} />
 
-  if (!mounted || !profile) {
+  if (!drawn || !profile) {
     return (
       <ProfileShell title="Badges">
         <BadgesLoading />

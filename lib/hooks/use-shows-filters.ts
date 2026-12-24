@@ -4,7 +4,7 @@
 // member returns with Back (FC-048, QA-011; DR-376). Fetching is `useShowLists`; saving on leave is `useShowsReturn`.
 
 import { useState } from 'react'
-import { cameBackHere, listState } from '@/lib/navigation-history'
+import { useLeftAs } from '@/lib/navigation-history'
 import type { PageMemory } from '@/lib/page-memory'
 import {
   MAX_RESTORED_PAST, PAST_PAGE, parseTicketFilter, toggleStatusFilter, togglePersonFilter,
@@ -13,7 +13,7 @@ import {
 
 export function useShowsFilters() {
   // Read once, while the page first renders: only a return with Back restores (lib/navigation-history.ts).
-  const [restored] = useState(() => typeof window === 'undefined' ? null : listState.take<ShowsListState>('shows', cameBackHere()))
+  const { left: restored, known } = useLeftAs<ShowsListState>('shows')
   const [cardMemory] = useState<PageMemory>(() => new Map(Object.entries(restored?.cards ?? {})))
   const [activeTab, setActiveTab] = useState<ShowListTab>(restored?.tab ?? 'upcoming')
   const [upcomingSearchQuery, setUpcomingSearchQuery] = useState(restored?.upcomingSearch ?? '')
@@ -29,6 +29,8 @@ export function useShowsFilters() {
 
   return {
     restored,
+    /** False while the browser takes over what the server drew: nothing is saved yet (components/ReturningPage.tsx). */
+    known,
     /** Past pages to load in the first request on a return, so the member's loaded pages come back at once. */
     restoredPastPages: Math.min(restored?.pastPages ?? 1, MAX_RESTORED_PAST / PAST_PAGE),
     cardMemory,

@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useDrawnAt } from '@/lib/page-answers'
 import { COMPANION_REFRESH, openCompanions, type CompanionNavEvent } from '@/lib/companion/navigation'
 
 /*
@@ -36,9 +37,10 @@ function subscribeClock(listener: () => void) {
   }
 }
 
-/** The current minute as a Date, updated on the shared clock (companion pages). */
+/** The current minute as a Date, updated on the shared clock (companion pages). A page the server drew is taken over at the minute it was drawn. */
 export function useNow(): Date {
-  const current = useSyncExternalStore(subscribeClock, () => minute, () => minute)
+  const drawnAt = useDrawnAt()
+  const current = useSyncExternalStore(subscribeClock, () => minute, () => (drawnAt === null ? minute : Math.floor(drawnAt / MINUTE)))
   return new Date(current * MINUTE)
 }
 

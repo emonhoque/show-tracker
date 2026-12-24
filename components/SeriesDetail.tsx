@@ -119,12 +119,13 @@ function FestivalDays({ shows, currentYear, renderShow }: {
   renderShow: (show: LoadedShow) => ReactNode
 }) {
   const days = [...new Set(shows.map(show => showDay(show.date_time)))]
+  const undecided = useIsClient() ? undefined : 'cards'
   return days.map(day => (
     <section key={day} aria-labelledby={`series-day-${day}`} className="detail-section">
       <div className="detail-section-head">
         <h2 id={`series-day-${day}`}>{formatFestivalDay(day, currentYear)}</h2>
       </div>
-      <div className="show-list">{shows.filter(show => showDay(show.date_time) === day).map(renderShow)}</div>
+      <div className="show-list" data-undecided={undecided}>{shows.filter(show => showDay(show.date_time) === day).map(renderShow)}</div>
     </section>
   ))
 }
@@ -164,6 +165,7 @@ function FestivalYears({ years, current, viewerId, currentYear, lineupLast, rend
   renderShow: (show: LoadedShow, headingLevel: 'h3' | 'h4') => ReactNode
 }) {
   const asked = useMineFilter()
+  const undecided = useIsClient() ? undefined : 'cards'
   const past = years.flatMap(entry => entry.shows).filter(show => hasShowStarted(show.date_time))
   const mine = asked && past.length > 0
   const keep = (show: LoadedShow) => !mine || !hasShowStarted(show.date_time) || I_WENT.matches(show)
@@ -181,7 +183,7 @@ function FestivalYears({ years, current, viewerId, currentYear, lineupLast, rend
       {later.length > 0 && (
         <section aria-labelledby="series-later" className="detail-section">
           <div className="detail-section-head"><h2 id="series-later">Later dates</h2></div>
-          <div className="show-list">{later.map(show => renderShow(show, 'h3'))}</div>
+          <div className="show-list" data-undecided={undecided}>{later.map(show => renderShow(show, 'h3'))}</div>
         </section>
       )}
       {(earlier.length > 0 || (!startsAbove && past.length > 0)) && (
@@ -344,7 +346,7 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
 
     // Drawn Detailed by the server, out of sight where this device chose Compact (lib/device-choices.ts).
     const planned = (show: LoadedShow, headingLevel: 'h3' | 'h4') => card(show, mounted && isCompact, headingLevel)
-    const undecided = mounted ? undefined : ''
+    const undecided = mounted ? undefined : 'cards'
 
     content = (
       <>
@@ -417,7 +419,7 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
             <FestivalYears years={years} current={held} viewerId={viewerId} currentYear={currentYear} lineupLast={!wide}
               renderShow={(show, headingLevel) => {
                 const started = hasShowStarted(show.date_time)
-                return started ? card(show, true, headingLevel, true) : mounted ? planned(show, headingLevel) : <ShowCardSkeleton key={show.id} />
+                return started ? card(show, true, headingLevel, true) : planned(show, headingLevel)
               }} />
             {/* Whole-festival expenses (FT-0097): the member's own, counted once, apart from each day's. */}
             <FestivalExpenses series={series} />

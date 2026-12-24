@@ -1,5 +1,6 @@
 'use client'
 
+import { useIsClient } from '@/lib/hooks/browser-state'
 import { useState, type ReactNode } from 'react'
 import { Bus, ChevronRight, Clock, ExternalLink, Map, Megaphone, Plus, ShieldCheck, Tent, TriangleAlert, type LucideIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -27,7 +28,10 @@ const OPEN_LABEL: Record<FestivalInfoKind, string> = { map: 'Open the map', anno
 const GUIDE_KINDS = FESTIVAL_INFO_KINDS.filter((kind) => kind.id !== 'announcement')
 const LONG_TEXT = 280
 
-const postedOn = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+/** In the member's own time zone, which only the browser knows. */
+function Posted({ at }: { at: string }) {
+  return useIsClient() ? `Posted ${new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}` : 'Posted'
+}
 
 /** Whether the information card has anything to show a member. */
 export const hasFestivalGuide = (info: readonly FestivalInfoItem[]) => info.some((item) => item.kind !== 'announcement')
@@ -87,7 +91,7 @@ export function FestivalAnnouncements({ info, now, action }: { info: readonly Fe
         {items.map((item) => (
           <li key={item.id}>
             <Entry item={item} />
-            {item.created_at && Date.parse(item.created_at) <= now.getTime() && <p className="companion-info-date">Posted {postedOn(item.created_at)}</p>}
+            {item.created_at && Date.parse(item.created_at) <= now.getTime() && <p className="companion-info-date"><Posted at={item.created_at} /></p>}
           </li>
         ))}
       </ul>

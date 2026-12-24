@@ -121,6 +121,11 @@ export function useOpensDrawn(): boolean {
   return Boolean(useContext(GivenContext)?.phone) || client
 }
 
+/** When the server drew the page around this component; null where it brought no answers. The same on the server and in the browser. */
+export function useDrawnAt(): number | null {
+  return useContext(GivenContext)?.at ?? null
+}
+
 function firstAnswer<T>(given: Given | null, url: string): FirstAnswer<T> | null {
   const text = given && !shown.has(given.answers) ? given.answers[url] : undefined
   if (given && text !== undefined) return { data: JSON.parse(text) as T, current: Math.abs(Date.now() - given.at) < CURRENT_MS }

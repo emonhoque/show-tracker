@@ -12,6 +12,7 @@ import { transpileTsx } from '../helpers/app/tsx-loader.mjs'
 const root = new URL('../../', import.meta.url)
 registerHooks({
   resolve(specifier, context, next) {
+    if (specifier === 'next/navigation') return next('next/navigation.js', context)
     if (specifier.startsWith('@/')) for (const end of ['.tsx', '.ts']) {
       const url = new URL(specifier.slice(2) + end, root)
       if (existsSync(url)) return { shortCircuit: true, url: url.href }
@@ -71,4 +72,43 @@ test('what this tab remembers is put back right after, never in a disagreement w
   const page = await open(true, [['open', true]])
   assert.match(page.html, /closed row/)
   assert.deepEqual([page.text, page.expanded, page.problems], ['Night Oneopen row', 'true', []])
+})
+
+const { ReturningPage } = await import('../../components/ReturningPage.tsx')
+const { useReturnMemory, listState } = await import('../../lib/navigation-history.ts')
+const { useRememberedIn } = await import('../../lib/page-memory.ts')
+
+test('a page that remembers its own state is taken over as drawn, then drawn as it was left, and saves nothing in between', async () => {
+  function Cabinet() {
+    const memory = useReturnMemory('cabinet')
+    const [by] = useRememberedIn(memory, 'by', 'kind')
+    return createElement('p', null, useOpensDrawn() ? `by ${by}` : 'Loading')
+  }
+  const page = (phone) => createElement(PageAnswersProvider, { member: 'ann', at: Date.now(), phone, answers: {} }, createElement(ReturningPage, { pageKey: 'cabinet' }, createElement(Cabinet)))
+  const { renderToString } = await import('react-dom/server')
+  for (const [phone, back, expected] of [[true, true, 'by year'], [true, false, 'by kind'], [false, true, 'by year'], [false, false, 'by kind']]) {
+    const html = renderToString(page(phone))
+    assert.match(html, phone ? /by kind/ : /Loading/)
+    const { window, restore } = installDom({ url: 'http://localhost/' })
+    try {
+      window.performance.getEntriesByType = (type) => (type === 'navigation' ? [{ type: back ? 'back_forward' : 'navigate' }] : [])
+      globalThis.performance.getEntriesByType = window.performance.getEntriesByType
+      globalThis.requestAnimationFrame = (callback) => setTimeout(callback, 0)
+      globalThis.cancelAnimationFrame = clearTimeout
+      listState.save('cabinet', { by: 'year' })
+      const saves = []
+      const save = listState.save
+      listState.save = (key, value) => { saves.push(value.by); save(key, value) }
+      const { hydrateRoot } = await import('react-dom/client')
+      const container = window.document.getElementById('root')
+      container.innerHTML = html
+      const problems = []
+      let reactRoot
+      await act(async () => { reactRoot = hydrateRoot(container, page(phone), { onRecoverableError: (error) => problems.push(error.message) }) })
+      assert.deepEqual([container.textContent, problems, saves], [expected, [], []], `phone ${phone}, back ${back}`)
+      await act(() => reactRoot.unmount())
+      assert.deepEqual(saves, [expected.slice(3)], 'saved once, as it was, when the member leaves')
+      listState.save = save
+    } finally { restore() }
+  }
 })

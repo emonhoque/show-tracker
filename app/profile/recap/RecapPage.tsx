@@ -8,9 +8,9 @@ import { RecapLoading } from '@/components/PageLoading'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useOwnProfile } from '@/lib/hooks/use-own-profile'
-import { useIsClient } from '@/lib/hooks/browser-state'
+import { ReturningPage } from '@/components/ReturningPage'
 import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
-import { answerKeeper, keptAnswer, useFirstAnswer } from '@/lib/page-answers'
+import { answerKeeper, keptAnswer, useFirstAnswer, useOpensDrawn } from '@/lib/page-answers'
 import { useRememberedIn } from '@/lib/page-memory'
 import { RECAP_BADGES_URL, recapUrl, spendingUrl } from '@/lib/recap-urls'
 import { showYear } from '@/lib/show-calendar'
@@ -91,7 +91,11 @@ function isAbort(error: unknown, signal: AbortSignal): boolean {
 // ---- The page ---------------------------------------------------------------------------------------------------
 
 export default function RecapPage() {
-  const mounted = useIsClient()
+  return <ReturningPage pageKey="recap"><Recap /></ReturningPage>
+}
+
+function Recap() {
+  const drawn = useOpensDrawn()
   const router = useRouter()
   const { profile, loadFailed: profileFailed, retry: retryProfile } = useOwnProfile<Profile>()
   const [currentYear] = useState(() => showYear(new Date()))
@@ -205,7 +209,7 @@ export default function RecapPage() {
   const recapData = recapLoad.state === 'ready' && recapLoad.period === selectedPeriod && recapLoad.data.year === selectedPeriod
     ? recapLoad.data
     : null
-  useReturnedScroll(memory, mounted && Boolean(profile) && recapData !== null)
+  useReturnedScroll(memory, drawn && Boolean(profile) && recapData !== null)
   const loading = recapLoad.period !== selectedPeriod || recapLoad.state === 'loading'
   const loadError = recapLoad.period === selectedPeriod && recapLoad.state === 'error'
   const spending: Load<CostsSummary> = spendingLoad.period !== selectedPeriod
@@ -230,7 +234,7 @@ export default function RecapPage() {
 
   if (profileFailed) return <ProfileLoadError page="Recap" onRetry={retryProfile} />
 
-  if (!mounted || !profile) {
+  if (!drawn || !profile) {
     return (
       <ProfileShell title="Recap">
         <RecapLoading />

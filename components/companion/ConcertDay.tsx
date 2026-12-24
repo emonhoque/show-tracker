@@ -34,7 +34,7 @@ import { companionPhase, isWindowOpen } from '@/lib/companion/lifecycle'
 import { liveStateOf } from '@/lib/companion/live'
 import { dayWord } from '@/lib/companion/status'
 import { clockOf, detailLines } from '@/lib/companion/schedule'
-import { useIsClient } from '@/lib/hooks/browser-state'
+import { useOpensDrawn } from '@/lib/page-answers'
 import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
 import { useOfflineMode } from '@/lib/offline/mode'
 import { rememberOnlineShow } from '@/lib/offline/write-through'
@@ -66,7 +66,7 @@ export function ConcertDay({ showId, saved }: {
   /** The saved copy to show instead of reading the route (the offline page, FT-0275): read-only. */
   saved?: ShowCompanion
 }) {
-  const mounted = useIsClient()
+  const drawn = useOpensDrawn()
   const router = useRouter()
   const now = useNow()
   const offline = useOfflineMode()
@@ -103,7 +103,7 @@ export function ConcertDay({ showId, saved }: {
   if (profileFailed) return <ProfileLoadError page="Concert Day" onRetry={retryProfile} />
 
   let content: React.ReactNode
-  if (!mounted || state.phase === 'loading') {
+  if (!drawn || state.phase === 'loading') {
     content = (
       <CompanionLoading label="Loading the day" />
     )

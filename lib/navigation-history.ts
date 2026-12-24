@@ -8,10 +8,10 @@
 // The origin belongs to the history entry, not to the address: the same show opened twice in one visit has two origins. It is
 // kept in the entry's own state, which survives a reload; the record by address covers an entry whose state was rewritten.
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { usePathname } from 'next/navigation'
 import { NAVIGATE_EVENT, type NavigateDetail } from '@/lib/navigation-event'
-import type { PageMemory } from '@/lib/page-memory'
+import { LeftAsContext, type PageMemory } from '@/lib/page-memory'
 import type { NavigationStart } from '@/lib/page-motion'
 
 const ORIGINS_KEY = 'show-tracker-return-origins'
@@ -340,18 +340,25 @@ export function useSaveOnLeave(key: string, snapshot: (scrollY: number) => unkno
   }, [key, snapshot, enabled])
 }
 
+/** The value this page saved when the member left it (`useSaveOnLeave`), if they came back with Back, and null otherwise. Read once. */
+export function useLeftAs<T>(key: string): { left: T | null; /** False while nothing may be saved yet. */ known: boolean } {
+  const around = useContext(LeftAsContext)
+  const given = around?.pageKey === key ? around : null
+  const [left] = useState(() => (given ? given.left as T | null : typeof window === 'undefined' ? null : listState.take<T>(key, cameBackHere())))
+  return { left, known: given?.known ?? true }
+}
+
 /**
  * What this page remembered when the member left it, if they came back with Back, and an empty memory otherwise. The
  * memory, with the scroll position, is saved again when the page is left. Pair it with `useReturnedScroll`.
  */
 export function useReturnMemory(key: string): PageMemory {
-  const [memory] = useState<PageMemory>(() => new Map(Object.entries(
-    (typeof window === 'undefined' ? null : listState.take<Record<string, unknown>>(key, cameBackHere())) ?? {},
-  )))
+  const { left, known } = useLeftAs<Record<string, unknown>>(key)
+  const [memory] = useState<PageMemory>(() => new Map(Object.entries(left ?? {})))
   const snapshot = useCallback((scrollY: number) => ({
     ...Object.fromEntries([...memory].map(([id, value]) => [id, value instanceof Set ? [...value] : value])), scrollY,
   }), [memory])
-  useSaveOnLeave(key, snapshot)
+  useSaveOnLeave(key, snapshot, known)
   return memory
 }
 

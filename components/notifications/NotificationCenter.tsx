@@ -319,7 +319,7 @@ export function NotificationCenter() {
     content = (
       <>
         {!hintSeen && filter !== 'dismissed' && (
-          <div className="notification-hint" data-undecided={mounted ? undefined : ''}>
+          <div className="notification-hint" data-undecided={mounted ? undefined : 'tip'}>
             <ChevronsLeftRight aria-hidden="true" />
             <p>Swipe a notification left to dismiss it, or right to mark it read or unread. Pressing and holding one, or the Actions button, shows the same choices.</p>
             <IconButton label="Hide this tip" size="icon-sm" onClick={seeHint}><X /></IconButton>

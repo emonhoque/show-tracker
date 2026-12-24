@@ -919,6 +919,3 @@
   .show-toolbar .show-history-link { order: 1; height: var(--action-control-size); }
   .show-mobile-actions:has(~ .show-result-row > .show-history-link) .show-filter-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
-
-/* Cards the server drew Detailed where this device chose Compact (lib/device-choices.ts): out of sight until they are drawn Compact. */
-#device-choices[data-cards='compact'] ~ * .show-list[data-undecided] { visibility: hidden; }

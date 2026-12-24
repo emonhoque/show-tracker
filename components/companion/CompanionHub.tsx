@@ -11,7 +11,7 @@ import { isWindowOpen } from '@/lib/companion/lifecycle'
 import type { CompanionNavEvent } from '@/lib/companion/navigation'
 import { clockOf } from '@/lib/companion/schedule'
 import { untilText } from '@/lib/companion/status'
-import { useIsClient } from '@/lib/hooks/browser-state'
+import { useOpensDrawn } from '@/lib/page-answers'
 
 /*
  * The companion hub (FT-0171): the navigation's one companion entry leads here when several shows or festivals the member
@@ -19,7 +19,7 @@ import { useIsClient } from '@/lib/hooks/browser-state'
  * nothing is on.
  */
 export function CompanionHub({ initialEvents }: { initialEvents: CompanionNavEvent[] }) {
-  const mounted = useIsClient()
+  const drawn = useOpensDrawn()
   const router = useRouter()
   const now = useNow()
   const [events, setEvents] = useState<CompanionNavEvent[] | null>(initialEvents)
@@ -48,7 +48,7 @@ export function CompanionHub({ initialEvents }: { initialEvents: CompanionNavEve
   const soon = (events ?? []).filter((event) => !isWindowOpen(event, now) && Date.parse(event.opensAt) > now.getTime())
 
   let content: React.ReactNode
-  if (!mounted || (!events && !failed)) {
+  if (!drawn || (!events && !failed)) {
     content = <div aria-label="Loading" className="grid gap-3"><Skeleton className="h-16 w-full rounded-card" /><Skeleton className="h-16 w-full rounded-card" /></div>
   } else if (failed) {
     content = <ErrorState title="Could not load today’s shows" onRetry={() => { setEvents(null); setFailed(false); setAttempt((count) => count + 1) }} />

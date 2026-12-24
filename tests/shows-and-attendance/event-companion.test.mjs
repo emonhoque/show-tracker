@@ -39,6 +39,7 @@ const stubs = {
 }
 registerHooks({
   resolve(specifier, context, next) {
+    if (specifier === '@/lib/page-answers') return { shortCircuit: true, url: 'data:text/javascript,export const useDrawnAt = () => null' }
     if (Object.hasOwn(stubs, specifier)) return { shortCircuit: true, url: 'data:text/javascript,' + encodeURIComponent(stubs[specifier]) }
     return next(specifier === 'next/server' ? 'next/server.js' : specifier, context)
   },

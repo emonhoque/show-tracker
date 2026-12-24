@@ -193,6 +193,3 @@
 .notification-saved { font-size: 0.875rem; font-weight: 600; color: var(--muted-foreground); }
 
 /* Settings redesign: one "coming soon" note replaces the status table, and a small tag marks the affected categories. */
-
-/* The tip this device has closed (lib/device-choices.ts), drawn by the server, which cannot know. */
-#device-choices[data-swipe-hint='seen'] ~ * .notification-hint[data-undecided] { display: none; }

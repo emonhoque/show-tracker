@@ -35,6 +35,10 @@ export function pastListUrl({ page = 1, limit = PAST_PAGE, sort = 'latest', sear
   return `/api/shows/past?page=${page}&limit=${limit}&sort=${sort}&group=1${page === 1 ? '&months=1' : ''}${search ? `&search=${encodeURIComponent(search)}` : ''}${rsvp !== 'all' ? `&rsvp=${encodeURIComponent(rsvp)}` : ''}`
 }
 
+/** My past shows without an answer, page by page (Past shows you went to). */
+export const UNMARKED_PAGE = 40
+export const unmarkedListUrl = (page = 1, search = '') => `/api/shows/past?page=${page}&limit=${UNMARKED_PAGE}&sort=latest&rsvp=none${search ? `&search=${encodeURIComponent(search)}` : ''}`
+
 export type ShowListTab = 'upcoming' | 'past'
 export type ShowListSort = 'soonest' | 'latest'
 

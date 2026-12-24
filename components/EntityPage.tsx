@@ -228,7 +228,7 @@ export function EntityShowSections({
             <h2 id={upcomingId}>Upcoming shows</h2>
           </div>
           {/* Drawn Detailed by the server, out of sight where this device chose Compact (lib/device-choices.ts). */}
-          <div className="show-list" data-undecided={mounted ? undefined : ''}>{upcoming.map((show) => card(show, mounted && isCompact, 'h3'))}</div>
+          <div className="show-list" data-undecided={mounted ? undefined : 'cards'}>{upcoming.map((show) => card(show, mounted && isCompact, 'h3'))}</div>
         </section>
       )}
       {between}

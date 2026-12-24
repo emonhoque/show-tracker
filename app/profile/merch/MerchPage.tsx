@@ -5,7 +5,7 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { failureText } from '@/lib/failure-text'
 import { useOwnProfile } from '@/lib/hooks/use-own-profile'
 import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
-import { answerKeeper, useFirstAnswer } from '@/lib/page-answers'
+import { answerKeeper, useFirstAnswer, useOpensDrawn } from '@/lib/page-answers'
 import { useRememberedIn } from '@/lib/page-memory'
 import { ProfileLoadError } from '@/components/ProfileLoadError'
 import { ProfileShell } from '@/components/ProfileShell'
@@ -25,6 +25,7 @@ import { FinancialPrivacyProvider, PrivacyToggle, useFinancialPrivacy } from '@/
 import { Plus } from 'lucide-react'
 import { MerchItem, MerchStats } from '@/lib/types'
 import { useIsClient } from '@/lib/hooks/browser-state'
+import { ReturningPage } from '@/components/ReturningPage'
 import { getCategoryLabel, isPriceSort, sortMerch } from '@/lib/merch'
 import { useMerchSort } from '@/lib/hooks/use-merch-sort'
 import { matchesSearch } from '@/lib/search'
@@ -37,14 +38,17 @@ export default function MerchPage() {
   // Prices and spending totals are concealed by default on every visit; the
   // provider's state is created fresh with the page and never persisted.
   return (
-    <FinancialPrivacyProvider followPreference>
-      <MerchContent />
-    </FinancialPrivacyProvider>
+    <ReturningPage pageKey="merch">
+      <FinancialPrivacyProvider followPreference>
+        <MerchContent />
+      </FinancialPrivacyProvider>
+    </ReturningPage>
   )
 }
 
 function MerchContent() {
   const mounted = useIsClient()
+  const drawn = useOpensDrawn()
   const { profile, loadFailed: profileFailed, retry: retryProfile } = useOwnProfile<Profile>()
   const first = useFirstAnswer<{ items?: MerchItem[] }>('/api/merch')
   const firstStats = useFirstAnswer<MerchStats>('/api/merch/stats')
@@ -235,7 +239,7 @@ function MerchContent() {
 
   if (profileFailed) return <ProfileLoadError page="Merch" onRetry={retryProfile} />
 
-  if (!mounted || !profile) {
+  if (!drawn || !profile) {
     return (
       <ProfileShell title="Merch">
         <MerchLoading />
@@ -308,7 +312,7 @@ function MerchContent() {
               onClearFilters={clearAllFilters}
             />
           ) : (
-            <div className="merch-grid">
+            <div className="merch-grid" data-undecided={mounted ? undefined : 'merch'}>
               {items.map(item => (
                 <MerchCard
                   key={item.id}

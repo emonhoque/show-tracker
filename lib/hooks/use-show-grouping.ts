@@ -6,8 +6,9 @@
 // value "off" (missing, malformed, storage blocked) groups.
 
 import { useSyncExternalStore } from 'react'
+import { SHOW_GROUPING_KEY } from '@/lib/device-choices'
 
-export const showGroupingStorageKey = 'show-tracker-show-grouping'
+export const showGroupingStorageKey = SHOW_GROUPING_KEY
 const listeners = new Set<() => void>()
 // Holds the choice for this page session when storage is blocked or full.
 let sessionValue: string | null = null

@@ -33,6 +33,8 @@ import { useIsClient, useIsOnline, useMediaQuery } from '@/lib/hooks/browser-sta
 import { useShowDensity } from '@/lib/hooks/use-show-density'
 import { useShowGrouping } from '@/lib/hooks/use-show-grouping'
 import { useShowsFilters } from '@/lib/hooks/use-shows-filters'
+import { ReturningPage } from '@/components/ReturningPage'
+import { useOpensDrawn } from '@/lib/page-answers'
 import { useOnceOpen } from '@/lib/hooks/use-once-open'
 import { useProgressiveReveal } from '@/lib/hooks/use-progressive-reveal'
 import { useStableActions } from '@/lib/hooks/use-stable-actions'
@@ -45,14 +47,22 @@ import { useShowLinkTarget } from '@/lib/hooks/use-show-link-target'
 import './shows.css'
 
 /** The items that fill the first screen, from the least height each can have, and one more. */
-function firstScreen(items: readonly ShowListItem[], compact: boolean, wide: boolean) {
-  let room = typeof window === 'undefined' ? 0 : window.innerHeight
+function firstScreen(items: readonly ShowListItem[], compact: boolean, wide: boolean, height: number) {
+  let room = height
   const fits = items.findIndex((item) => (room -= item.kind === 'series' ? 90 : compact ? 88 : wide ? 260 : 340) <= 0)
   return (fits < 0 ? items.length : fits + 1) + 1
 }
 
+/** What the server draws for: a tall phone. */
+const PHONE_HEIGHT = 900
+
 export default function ShowsPage() {
+  return <ReturningPage pageKey="shows"><ShowsLists /></ReturningPage>
+}
+
+function ShowsLists() {
   const mounted = useIsClient()
+  const drawn = useOpensDrawn()
   const router = useRouter()
   const searchParams = useSearchParams()
   // Only the administrator status is needed here, which the layout read for this session. proxy.ts already redirects an
@@ -77,11 +87,11 @@ export default function ShowsPage() {
   // The first screen of cards is drawn at once and the rest follows it (use-progressive-reveal.ts). The Upcoming tab goes on in batches;
   // past shows are already paged. A list returned to with Back is as long as it was, so the saved position exists.
   const { count: revealed, remaining: hiddenCount, all: revealAll, through: revealThrough, sentinelRef: revealRef } = useProgressiveReveal(view.items.length, {
-    list: filters.activeTab, first: firstScreen(view.items, isCompact, wide), whole: viewingPast, restored: filters.restored ? filters.restored.shown ?? Number.POSITIVE_INFINITY : null,
+    list: filters.activeTab, first: firstScreen(view.items, isCompact, wide, mounted ? window.innerHeight : PHONE_HEIGHT), whole: viewingPast, restored: filters.restored ? filters.restored.shown ?? Number.POSITIVE_INFINITY : null,
   })
   const shownItems = view.items.slice(0, revealed)
   useShowsReturn({
-    filters, pastPages: lists.pastShowsPagination.page, shown: revealed, enabled: !calendarView,
+    filters, pastPages: lists.pastShowsPagination.page, shown: revealed, enabled: !calendarView && filters.known,
     listReady: Boolean(profile) && !(viewingPast ? lists.pending.past : lists.pending.upcoming),
   })
   const loading = lists.pending.upcoming || lists.pending.past
@@ -149,11 +159,13 @@ export default function ShowsPage() {
   // FT-0356: a heading before the first item of each month, read from the list as rendered (a series card sits under the month of its first date).
   const monthKeys = monthHeadings(shownItems, item => showMonthKey(item.kind === 'series' ? item.shows[0] : item.show))
   const monthCounts = new Map(view.months?.map(count => [count.month, monthSummary(count, viewingPast)]))
-  // The page renders once mounted (proxy.ts already gates unauthenticated requests to this route before it's served).
+  // The page renders at once on a phone, and once mounted elsewhere (`useOpensDrawn`; proxy.ts already gates unauthenticated requests to this route before it's served).
   // A tab's cards wait for their own list and for the profile, which decides the administrator controls on each card.
   if (profileFailed) return <ProfileLoadError page="Shows" onRetry={retryProfile} />
 
-  const showLoading = !mounted
+  const showLoading = calendarView ? !mounted : !drawn
+  // Drawn without knowing this device's layout and grouping: out of sight where they differ from what the server assumes (lib/device-choices.ts).
+  const undecided = mounted ? undefined : 'cards'
   const { searchQuery, sort, items, countText, otherTabSeries, hasGroupFilters, filtersActive, availableAttendees, emptyRsvps } = view
   const { activeTab, cardMemory, expandedSeries } = filters
   const { loadError, loadMorePastShows, fetchShows, sentinelRef, pastShowsPagination, loadingMore, pastSeriesTruncated } = lists
@@ -215,7 +227,7 @@ export default function ShowsPage() {
           onClearAllFilters={filters.handleClearAllFilters}
         >
           {/* The switch is on screen from the first render (with the count beside it once the list is in), so nothing shifts when the list loads. */}
-          <div className="show-result-row">
+          <div className="show-result-row" data-undecided={undecided}>
             <div className="show-result-line">
               {!listLoading && !listFailed
                 ? <p role="status" className="show-result">{countText.start}<span className="show-result-tab">{countText.tab}</span>{countText.end}</p>
@@ -266,7 +278,7 @@ export default function ShowsPage() {
                 <p className="show-result">Some groups have too many past shows to display together, so past shows are listed one by one.</p>
               )}
               <PageMemoryContext value={cardMemory}>
-                <div className="show-list">
+                <div className="show-list" data-undecided={undecided}>
                   {shownItems.map((item, index) => (
                     <Fragment key={item.kind === 'series' ? `series-${item.series.id}` : item.show.id}>
                       {monthKeys[index] && (

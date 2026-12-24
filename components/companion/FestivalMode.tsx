@@ -1,7 +1,7 @@
 'use client'
 
 import { festivalTicketLine } from '@/lib/companion/festival-ticket-line'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ComponentProps } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { CalendarClock, CalendarX, ChevronRight, Palette, Pencil, Plus } from 'lucide-react'
@@ -42,7 +42,8 @@ import type { FestivalCompanion, FestivalDay } from '@/lib/companion/read.server
 import { clockOf, detailLines, stagesOf, type LineupEntry, type ScheduleItem } from '@/lib/companion/schedule'
 import { dayWord } from '@/lib/companion/status'
 import { failureText } from '@/lib/failure-text'
-import { useIsClient } from '@/lib/hooks/browser-state'
+import { ReturningPage } from '@/components/ReturningPage'
+import { useOpensDrawn } from '@/lib/page-answers'
 import { useAdminStatus } from '@/lib/hooks/use-admin-status'
 import { usePageLoad } from '@/lib/hooks/use-page-load'
 import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
@@ -77,14 +78,18 @@ const dayLabel = (start: string) => formatInTimeZone(start, SHOW_TIME_ZONE, 'EEE
  * facilities, policies and announcements (components/companion/FestivalInfo.tsx) and the festival's accent colour are
  * administrator-written (D-06); stage-change reminders are a notification producer; the festival importer is not part of this mode.
  */
-export function FestivalMode({ seriesId, saved, initialDay = null }: {
+export function FestivalMode(props: ComponentProps<typeof FestivalPage>) {
+  return <ReturningPage pageKey={`festival:${props.seriesId}`}><FestivalPage {...props} /></ReturningPage>
+}
+
+function FestivalPage({ seriesId, saved, initialDay = null }: {
   seriesId: string
   /** The saved copy to show instead of reading the route (the offline page, FT-0275): read-only. */
   saved?: FestivalCompanion
   /** The day to open on (a festival day's own address opened offline). */
   initialDay?: string | null
 }) {
-  const mounted = useIsClient()
+  const drawn = useOpensDrawn()
   const router = useRouter()
   const now = useNow()
   const { showToast } = useToast()
@@ -193,7 +198,7 @@ export function FestivalMode({ seriesId, saved, initialDay = null }: {
   if (profileFailed) return <ProfileLoadError page="Festival mode" onRetry={retryProfile} />
 
   let content: React.ReactNode
-  if (!mounted || state.phase === 'loading') {
+  if (!drawn || state.phase === 'loading') {
     content = (
       <CompanionLoading label="Loading the festival" days />
     )

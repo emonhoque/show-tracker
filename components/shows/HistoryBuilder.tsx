@@ -17,18 +17,18 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
 import { hasShowStarted } from '@/lib/attendance'
 import { MAX_HISTORY_BATCH } from '@/lib/history-marking'
-import { useIsClient } from '@/lib/hooks/browser-state'
 import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
 import { useRememberedIn } from '@/lib/page-memory'
 import { showPlace } from '@/lib/place-label'
 import { normalizeSearchText } from '@/lib/search'
-import { matchesShowSearch } from '@/lib/show-list-filters'
+import { matchesShowSearch, UNMARKED_PAGE as PAGE, unmarkedListUrl } from '@/lib/show-list-filters'
+import { useFirstAnswer, useOpensDrawn } from '@/lib/page-answers'
+import { ReturningPage } from '@/components/ReturningPage'
 import { formatUserTime } from '@/lib/time'
 import type { RSVPSummary, Show as ListedShow } from '@/lib/types'
 import '@/app/shows/shows.css'
 import './history-builder.css'
 
-const PAGE = 40
 /** How much of a long list a return reads again at once. */
 const MAX_RETURN_PAGES = 5
 /** The ticks survive opening a show and coming back (this tab only; nothing is sent anywhere). */
@@ -38,6 +38,8 @@ type Load = { phase: 'loading' } | { phase: 'error' } | { phase: 'ready' }
 
 /** A listed past show carries its attendance (the list's own answer; no extra request). */
 type Show = ListedShow & { rsvps?: RSVPSummary }
+interface PastPage { shows: Show[]; pagination?: { total?: number; hasNext?: boolean } }
+const totalOf = (page: PastPage) => page.pagination?.total ?? page.shows.length
 const lineupOf = (show: Show) => (show.show_artists ?? []).map((entry) => entry.artist).filter(Boolean)
 const detail = (show: Show) => `${formatUserTime(show.date_time, '', show.venue_time_zone)} · ${show.venue}, ${showPlace(show)}`
 
@@ -49,7 +51,7 @@ const detail = (show: Show) => `${formatUserTime(show.date_time, '', show.venue_
  */
 export function HistoryBuilder() {
   // What the member left behind is only known in the browser, so the server draws the page as it opens.
-  return useIsClient() ? <Builder /> : (
+  return useOpensDrawn() ? <ReturningPage pageKey="history"><Builder /></ReturningPage> : (
     <main id="main-content" tabIndex={-1} className="show-page history-builder">
       <DetailBackLink />
       <PageTitleBar title={TITLE} />
@@ -72,11 +74,13 @@ function Builder() {
   const [query, setQuery] = useRememberedIn(memory, 'query', '')
   const [typed, setTyped] = useState(query)
   /** Pages to read at once on a return; the first answer uses it up. */
-  const returnPages = useRef(Math.min(MAX_RETURN_PAGES, Math.ceil(Number(memory.get('listed') ?? 0) / PAGE)))
-  const [load, setLoad] = useState<Load>({ phase: 'loading' })
-  const [shows, setShows] = useState<Show[]>([])
-  const [total, setTotal] = useState(0)
-  const [hasNext, setHasNext] = useState(false)
+  const [pagesLeft] = useState(() => Math.min(MAX_RETURN_PAGES, Math.ceil(Number(memory.get('listed') ?? 0) / PAGE)))
+  const returnPages = useRef(pagesLeft)
+  const first = useFirstAnswer<PastPage>(pagesLeft > 1 ? null : unmarkedListUrl(1, query))
+  const [load, setLoad] = useState<Load>({ phase: first ? 'ready' : 'loading' })
+  const [shows, setShows] = useState<Show[]>(first?.data.shows ?? [])
+  const [total, setTotal] = useState(first ? totalOf(first.data) : 0)
+  const [hasNext, setHasNext] = useState(Boolean(first?.data.pagination?.hasNext))
   const [loadingMore, setLoadingMore] = useState(false)
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
   const restored = useRef(false)
@@ -105,20 +109,20 @@ function Builder() {
     return () => clearTimeout(timer)
   }, [typed, query, setQuery])
 
-  const read = useCallback(async (pageNumber: number, append: boolean, alreadyListed = 0) => {
+  const read = useCallback(async (pageNumber: number, append: boolean, alreadyListed = 0, quiet = false) => {
     request.current?.abort()
     const controller = new AbortController()
     request.current = controller
     setMoreFailed(false)
     setLoadingMore(append)
-    if (!append) setLoad({ phase: 'loading' })
+    if (!append && !quiet) setLoad({ phase: 'loading' })
     try {
       const page = async (number: number) => {
-        const response = await fetch(`/api/shows/past?page=${number}&limit=${PAGE}&sort=latest&rsvp=none${query ? `&search=${encodeURIComponent(query)}` : ''}`,
+        const response = await fetch(unmarkedListUrl(number, query),
           { headers: { 'Cache-Control': 'no-cache' }, signal: controller.signal })
         const data = await response.json().catch(() => null)
         if (!response.ok || !Array.isArray(data?.shows)) throw new Error('load')
-        return { shows: data.shows as Show[], total: (data.pagination?.total ?? data.shows.length) as number, hasNext: Boolean(data.pagination?.hasNext) }
+        return { shows: data.shows as Show[], total: totalOf(data), hasNext: Boolean(data.pagination?.hasNext) }
       }
       const together = append ? 1 : Math.max(1, returnPages.current)
       const answers = await Promise.all(Array.from({ length: together }, (_, index) => page(pageNumber + index)))
@@ -143,17 +147,21 @@ function Builder() {
       if (controller.signal.aborted) return
       // What is already listed stays.
       if (append) setMoreFailed(true)
-      else setLoad({ phase: 'error' })
+      else if (!quiet) setLoad({ phase: 'error' })
     } finally {
       if (request.current === controller) setLoadingMore(false)
     }
   }, [query])
 
+  // What came with the page is not read again; what this tab kept is, behind the list.
+  const given = first?.current === true && attempt === 0
+  const kept = first !== null && attempt === 0
   useEffect(() => {
+    if (given) return
     let active = true
-    queueMicrotask(() => { if (active) void read(1, false) })
+    queueMicrotask(() => { if (active) void read(1, false, 0, kept) })
     return () => { active = false; request.current?.abort() }
-  }, [read, attempt])
+  }, [read, attempt, given, kept])
 
   // Restore the ticks made before opening a show, then keep them current. Marked shows leave the set, so a tick never outlives its show.
   useEffect(() => {
