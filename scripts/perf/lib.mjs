@@ -29,8 +29,9 @@ export const quantile = (values, q) => {
 export const median = (values) => quantile(values, 0.5)
 export const p95 = (values) => quantile(values, 0.95)
 
+export const PLAYWRIGHT = process.env.PERF_PLAYWRIGHT ?? 'file:///D:/Development/Tools/show-tracker-browser/node_modules/playwright-core/index.mjs'
 export async function browser() {
-  const { chromium } = await import(process.env.PERF_PLAYWRIGHT ?? 'file:///D:/Development/Tools/show-tracker-browser/node_modules/playwright-core/index.mjs')
+  const { chromium } = await import(PLAYWRIGHT)
   return chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, headless: true })
 }
 
