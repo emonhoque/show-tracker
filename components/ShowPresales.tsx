@@ -15,6 +15,7 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { CopyButton } from '@/components/ui/copy-button'
 import { DEMO_UI } from '@/lib/demo/presentation'
 import { failureText } from '@/lib/failure-text'
+import { answerKeeper, useFirstAnswer } from '@/lib/page-answers'
 import {
   ANNOUNCEMENT_STATE_LABELS, PRESALE_REMINDER_LEAD_MINUTES, PRESALE_TYPE_LABELS, REMINDER_STATE_LABELS, formatPresaleStart,
   type PresaleReminderState, type ShowPresale,
@@ -25,7 +26,9 @@ const STATE_TONE: Record<PresaleReminderState, 'info' | 'success' | 'danger' | '
 }
 
 export function ShowPresales({ showId }: { showId: string }) {
-  const [presales, setPresales] = useState<ShowPresale[] | null>(null)
+  const url = `/api/shows/${showId}/presales`
+  const first = useFirstAnswer<{ presales: ShowPresale[] }>(url)
+  const [presales, setPresales] = useState<ShowPresale[] | null>(first?.data.presales ?? null)
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const [editing, setEditing] = useState<ShowPresale | 'new' | null>(null)
@@ -38,10 +41,12 @@ export function ShowPresales({ showId }: { showId: string }) {
 
   const load = useCallback(async (signal?: AbortSignal) => {
     try {
-      const response = await fetch(`/api/shows/${showId}/presales`, { headers: { 'Cache-Control': 'no-cache' }, signal })
+      const keep = answerKeeper(url)
+      const response = await fetch(url, { headers: { 'Cache-Control': 'no-cache' }, signal })
       if (!response.ok) throw new Error('Could not load presales')
       const data = await response.json()
       if (signal?.aborted) return
+      keep(data)
       setPresales(Array.isArray(data.presales) ? data.presales : [])
       setFailed(false)
     } catch (error) {
@@ -49,13 +54,15 @@ export function ShowPresales({ showId }: { showId: string }) {
       console.error('Error loading presales:', error)
       setFailed(true)
     }
-  }, [showId])
+  }, [url])
 
+  const given = first?.current === true && attempt === 0
   useEffect(() => {
+    if (given) return
     const request = new AbortController()
     queueMicrotask(() => { if (!request.signal.aborted) void load(request.signal) })
     return () => request.abort()
-  }, [load, attempt])
+  }, [load, attempt, given])
 
   const reload = () => setAttempt((count) => count + 1)
 

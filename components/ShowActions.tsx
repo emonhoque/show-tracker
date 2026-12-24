@@ -1,6 +1,6 @@
 'use client'
 
-import { Fragment } from 'react'
+import { Fragment, useState } from 'react'
 import Link from 'next/link'
 import { ArrowRight, Copy, CopyPlus, Edit, Ellipsis, ExternalLink, FileJson, Images, Link2, ListMusic, ShoppingBag, Ticket, Trash2, Unlink } from 'lucide-react'
 import { ActionButton } from '@/components/ui/button'
@@ -12,6 +12,7 @@ import { ShareShowImage } from '@/components/ShareShowImage'
 import { ticketAction } from '@/lib/tickets'
 import { offersSelfDelete } from '@/lib/show-self-delete'
 import { useIsMobileDevice } from '@/lib/hooks/browser-state'
+import { useOnceOpen } from '@/lib/hooks/use-once-open'
 import type { Show } from '@/lib/types'
 
 interface ShowActionsProps {
@@ -66,7 +67,10 @@ export function ShowActionsMenu({
   onCopyInfo, onCopyLineup, onCopyLink, onEdit, onDuplicate, onAddMerch, onDelete, onEditTicket, detailHref, onRemoveFromSeries,
 }: ShowMenuProps) {
   const { DropdownMenuItem: Item } = DropdownMenu
-  const groups = [
+  const [open, setOpen] = useState(false)
+  // The items are made for an open menu only: a list has a menu on every card. Closing keeps them until the exit has played.
+  const mounted = useOnceOpen(open)
+  const groups = !mounted ? [] : [
     { name: 'Your evening', items: [
       detailHref && <Item key="open" asChild><Link href={detailHref}><ArrowRight />Open show page</Link></Item>,
       onEditTicket && !isPast && <Item key="ticket" onSelect={onEditTicket}><Ticket />Your ticket</Item>,
@@ -92,21 +96,21 @@ export function ShowActionsMenu({
     ] },
   ].filter((group) => group.items.some(Boolean))
   return (
-    <DropdownMenu.DropdownMenu>
+    <DropdownMenu.DropdownMenu open={open} onOpenChange={setOpen}>
       <DropdownMenu.DropdownMenuTrigger asChild>
         <ActionButton type="button" iconOnly variant={placement === 'top' ? 'ghost' : 'outline'}
           className={placement === 'top' ? 'show-menu-trigger' : 'show-menu-trigger-row'} aria-label={'More options for ' + show.title}>
           <Ellipsis aria-hidden="true" />
         </ActionButton>
       </DropdownMenu.DropdownMenuTrigger>
-      <DropdownMenu.DropdownMenuContent align={placement === 'top' ? 'end' : 'start'}>
+      {mounted && <DropdownMenu.DropdownMenuContent align={placement === 'top' ? 'end' : 'start'}>
         {groups.map((group, index) => (
           <Fragment key={group.name}>
             {index > 0 && <DropdownMenu.DropdownMenuSeparator />}
             <DropdownMenu.DropdownMenuGroup aria-label={group.name}>{group.items}</DropdownMenu.DropdownMenuGroup>
           </Fragment>
         ))}
-      </DropdownMenu.DropdownMenuContent>
+      </DropdownMenu.DropdownMenuContent>}
     </DropdownMenu.DropdownMenu>
   )
 }

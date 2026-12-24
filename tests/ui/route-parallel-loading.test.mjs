@@ -6,11 +6,11 @@ import test from 'node:test'
 import { json, pending, mount, page, none, upcomingFixture } from '../helpers/ui/route-harness.mjs'
 
 const dataRoutes = {
-  'app/shows/page.tsx': ['/api/shows/upcoming', '/api/shows/past'],
-  'app/profile/page.tsx': ['/api/costs/shows'], // the lists and the spending summary come in one answer (include=summary)
-  'app/profile/recap/page.tsx': ['/api/recap', '/api/costs/summary', '/api/badges'],
-  'app/profile/badges/page.tsx': ['/api/badges'],
-  'app/profile/merch/page.tsx': ['/api/merch', '/api/merch/stats'],
+  'app/shows/ShowsPage.tsx': ['/api/shows/upcoming', '/api/shows/past'],
+  'app/profile/ProfilePage.tsx': ['/api/costs/shows'], // the lists and the spending summary come in one answer (include=summary)
+  'app/profile/recap/RecapPage.tsx': ['/api/recap', '/api/costs/summary', '/api/badges'],
+  'app/profile/badges/BadgesPage.tsx': ['/api/badges'],
+  'app/profile/merch/MerchPage.tsx': ['/api/merch', '/api/merch/stats'],
 }
 
 test('pages request their data while the profile is still loading, not after it (P9-27)', async (t) => {
@@ -25,7 +25,7 @@ test('pages request their data while the profile is still loading, not after it 
 })
 
 test('Shows: both lists are requested together, and the upcoming tab renders while past shows are still loading (P9-27)', async (t) => {
-  await mount(t, page('app/shows/page.tsx'), { '/api/shows/upcoming': json([upcomingFixture[0]]), '/api/shows/past': pending }, async (view) => {
+  await mount(t, page('app/shows/ShowsPage.tsx'), { '/api/shows/upcoming': json([upcomingFixture[0]]), '/api/shows/past': pending }, async (view) => {
     assert.ok(view.requests.includes('/api/shows/past'), 'past shows were requested without waiting for upcoming')
     assert.ok(!view.has('[aria-label="Loading shows"]'), 'the upcoming list is not held back by past shows')
     assert.match(view.text(), /1 upcoming show(?!s)/)
@@ -33,7 +33,7 @@ test('Shows: both lists are requested together, and the upcoming tab renders whi
 })
 
 test('Shows: the page shell renders at once and the cards wait for the profile, which decides their administrator controls (P9-27)', async (t) => {
-  await mount(t, page('app/shows/page.tsx'), { '/api/profile': pending, '/api/shows/upcoming': json([upcomingFixture[0]]), '/api/shows/past': json(none) }, async (view) => {
+  await mount(t, page('app/shows/ShowsPage.tsx'), { '/api/profile': pending, '/api/shows/upcoming': json([upcomingFixture[0]]), '/api/shows/past': json(none) }, async (view) => {
     assert.ok(view.has('[aria-label="Loading shows"]'), 'cards are skeletons until the profile has answered')
     assert.ok(view.container.querySelector('h1')?.textContent.includes('Shows'), 'the page title is shown, not a full-page spinner')
     assert.doesNotMatch(view.text(), /Loading…/)
@@ -41,7 +41,7 @@ test('Shows: the page shell renders at once and the cards wait for the profile, 
 })
 
 test('Shows: a list answering 401 is a sign-in redirect, not an error panel (P9-27)', async (t) => {
-  await mount(t, page('app/shows/page.tsx'), { '/api/profile': pending, '/api/shows/upcoming': json({ error: 'Unauthorized' }, 401), '/api/shows/past': pending }, async (view) => {
+  await mount(t, page('app/shows/ShowsPage.tsx'), { '/api/profile': pending, '/api/shows/upcoming': json({ error: 'Unauthorized' }, 401), '/api/shows/past': pending }, async (view) => {
     assert.doesNotMatch(view.text(), /Could not load shows/)
   })
 })

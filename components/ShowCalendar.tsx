@@ -26,8 +26,9 @@ import { hasShowStarted } from '@/lib/attendance'
 import { ShowCalendarWeek, weekLabel } from '@/components/ShowCalendarWeek'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import {
-  groupShowsByDay, isCalendarDay, monthGrid, monthsOfDays, shiftDay, shiftMonth, showDay, showMonthOf, weekAnchor, weekDays,
+  groupShowsByDay, isCalendarDay, monthGrid, monthListUrl, monthsOfDays, shiftDay, shiftMonth, showDay, showMonthOf, weekAnchor, weekDays,
 } from '@/lib/show-calendar'
+import { answerKeeper, keptAnswer, useFirstAnswers } from '@/lib/page-answers'
 import { showPlace } from '@/lib/place-label'
 import { showPath } from '@/lib/show-share'
 import { formatDaysUntilShow, formatShowClock } from '@/lib/time'
@@ -50,6 +51,10 @@ const shortDayLabel = (day: string) => utcDate(day).toLocaleDateString('en-US', 
 const shortWeekdayLabel = (day: string) => utcDate(day).toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' })
 const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? '' : 's'}`
 
+interface MonthAnswer { shows?: Show[] }
+const monthUrls = (key: string) => key.split(',').filter(Boolean).map(monthListUrl)
+const showsOf = (answers: MonthAnswer[]) => answers.flatMap((answer) => (Array.isArray(answer.shows) ? answer.shows : []))
+
 interface Props {
   /** `yyyy-MM` being shown. */
   month: string
@@ -71,7 +76,8 @@ export function ShowCalendar({ month, day, onMonthChange, onDayChange, span = 'm
   const days = weekDays(anchor)
   // What this view reads: the month, or the one or two months the week covers.
   const key = weekView ? monthsOfDays(days).join(',') : month
-  const [loaded, setLoaded] = useState<{ key: string; shows: Show[] } | null>(null)
+  const first = useFirstAnswers<MonthAnswer>(monthUrls(key))
+  const [loaded, setLoaded] = useState<{ key: string; shows: Show[] } | null>(() => first && { key, shows: showsOf(first.data) })
   const [failedKey, setFailedKey] = useState<string | null>(null)
   const [attempt, setAttempt] = useState(0)
   const panelRef = useRef<HTMLElement>(null)
@@ -81,19 +87,26 @@ export function ShowCalendar({ month, day, onMonthChange, onDayChange, span = 'm
   const subscription = useCalendarSubscription()
   const [subscribeOpen, setSubscribeOpen] = useState(false)
 
+  const given = first?.current === true && attempt === 0
   useEffect(() => {
+    if (given) return
     const request = new AbortController()
     queueMicrotask(async () => {
       if (request.signal.aborted) return
+      // A month seen a moment ago is there at once and is read again behind it.
+      const kept = monthUrls(key).map((url) => keptAnswer<MonthAnswer>(url)).filter((answer) => answer !== null)
+      if (kept.length === monthUrls(key).length) setLoaded((shown) => (shown?.key === key ? shown : { key, shows: showsOf(kept) }))
       try {
-        const lists = await Promise.all(key.split(',').filter(Boolean).map(async (part) => {
-          const response = await fetch(`/api/shows/month?month=${part}`, { headers: { 'Cache-Control': 'no-cache' }, signal: request.signal })
+        const lists = await Promise.all(monthUrls(key).map(async (url) => {
+          const keep = answerKeeper(url)
+          const response = await fetch(url, { headers: { 'Cache-Control': 'no-cache' }, signal: request.signal })
           if (!response.ok) throw new Error('Could not load the month')
-          const data = await response.json() as { shows?: Show[] }
-          return Array.isArray(data.shows) ? data.shows : []
+          const data = await response.json() as MonthAnswer
+          return { data, changed: keep(data) }
         }))
         if (request.signal.aborted) return
-        setLoaded({ key, shows: lists.flat() })
+        const changed = lists.some((list) => list.changed)
+        setLoaded((shown) => (shown?.key === key && !changed ? shown : { key, shows: showsOf(lists.map((list) => list.data)) }))
         setFailedKey(null)
       } catch (error) {
         if (request.signal.aborted) return
@@ -102,7 +115,7 @@ export function ShowCalendar({ month, day, onMonthChange, onDayChange, span = 'm
       }
     })
     return () => request.abort()
-  }, [key, attempt])
+  }, [key, attempt, given])
 
   const shows = loaded?.key === key ? loaded.shows : null
   const failed = failedKey === key && shows === null

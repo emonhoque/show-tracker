@@ -13,7 +13,7 @@ test('Shows: a card has its weekday, day, time and countdown beside the poster, 
   const london = listShow(id(1), 'Away', '10', { date_time: '2099-01-11T00:30:00Z', venue_time_zone: 'Europe/London', time_local: '00:30' })
   const upcoming = [listShow(id(2), 'Home', '10'), london,
     listShow(id(3), 'Tour One', '20', { series_id: SERIES_A.id, series: SERIES_A }), listShow(id(4), 'Tour Two', '20', { date_time: '2099-02-22T01:00:00Z', series_id: SERIES_A.id, series: SERIES_A })]
-  await mount(t, page('app/shows/page.tsx'), { '/api/shows/upcoming': json(upcoming), '/api/shows/past': json(none) }, async (view) => {
+  await mount(t, page('app/shows/ShowsPage.tsx'), { '/api/shows/upcoming': json(upcoming), '/api/shows/past': json(none) }, async (view) => {
     const card = (n) => view.container.querySelector(`#show-${id(n)}`)
     const [name, number, time, note] = parts(card(2).querySelector('.show-lead > .show-day'))
     assert.deepEqual([name, number, time], ['Fri', '9', '8:00 PM'], 'the show day in the show zone')

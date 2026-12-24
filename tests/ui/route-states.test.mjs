@@ -7,16 +7,16 @@ import { createElement } from 'react'
 import { root, profile, json, pending, mount, failure, page, alertText, none, adminPage } from '../helpers/ui/route-harness.mjs'
 
 test('Shows: skeletons while loading, the empty message, and an error with a working Try again', async (t) => {
-  await mount(t, page('app/shows/page.tsx'), { '/api/shows/upcoming': pending, '/api/shows/past': pending }, async (view) => {
+  await mount(t, page('app/shows/ShowsPage.tsx'), { '/api/shows/upcoming': pending, '/api/shows/past': pending }, async (view) => {
     assert.ok(view.has('[aria-label="Loading shows"]'), 'loading skeletons')
     assert.ok(!view.has('[role="alert"]'))
   })
-  await mount(t, page('app/shows/page.tsx'), { '/api/shows/upcoming': json([]), '/api/shows/past': json(none) }, async (view) => {
+  await mount(t, page('app/shows/ShowsPage.tsx'), { '/api/shows/upcoming': json([]), '/api/shows/past': json(none) }, async (view) => {
     assert.match(view.text(), /No upcoming shows yet/, 'nothing is set, so no search or filter is blamed')
     assert.ok(!view.has('[role="alert"]'))
   })
   let working = false
-  await mount(t, page('app/shows/page.tsx'), {
+  await mount(t, page('app/shows/ShowsPage.tsx'), {
     '/api/shows/upcoming': () => (working ? json([]) : failure()),
     '/api/shows/past': () => (working ? json(none) : failure()),
   }, async (view) => {
@@ -32,10 +32,10 @@ test('Shows: skeletons while loading, the empty message, and an error with a wor
 test('My Shows: skeletons while loading, the empty state, and an error with a working retry (D-07)', async (t) => {
   const summary = { total_attended_shows: 0 }
   const shows = { upcoming: [], past: [], summary }
-  await mount(t, page('app/profile/page.tsx'), { '/api/costs/shows': pending }, async (view) => {
+  await mount(t, page('app/profile/ProfilePage.tsx'), { '/api/costs/shows': pending }, async (view) => {
     assert.ok(view.has('[data-slot="skeleton"]'))
   })
-  await mount(t, page('app/profile/page.tsx'), { '/api/costs/shows': json(shows) }, async (view) => {
+  await mount(t, page('app/profile/ProfilePage.tsx'), { '/api/costs/shows': json(shows) }, async (view) => {
     assert.match(view.text(), /No shows yet/)
     assert.ok(!view.has('[role="alert"]'))
   })
@@ -43,7 +43,7 @@ test('My Shows: skeletons while loading, the empty state, and an error with a wo
   for (const failing of ['/api/costs/shows', 'no-summary']) {
     let working = false
     const answer = () => (working ? json(shows) : failing === 'no-summary' ? json({ upcoming: [], past: [] }) : failure())
-    await mount(t, page('app/profile/page.tsx'), { '/api/costs/shows': answer }, async (view) => {
+    await mount(t, page('app/profile/ProfilePage.tsx'), { '/api/costs/shows': answer }, async (view) => {
       assert.match(alertText(view), /Your shows could not be loaded/)
       assert.doesNotMatch(view.text(), /No shows yet/, 'a failed load is not shown as an empty history')
       working = true
@@ -55,10 +55,10 @@ test('My Shows: skeletons while loading, the empty state, and an error with a wo
 })
 
 test('Badges: skeletons while loading and an error with a retry', async (t) => {
-  await mount(t, page('app/profile/badges/page.tsx'), { '/api/badges': pending }, async (view) => {
+  await mount(t, page('app/profile/badges/BadgesPage.tsx'), { '/api/badges': pending }, async (view) => {
     assert.ok(view.has('[data-slot="skeleton"]'))
   })
-  await mount(t, page('app/profile/badges/page.tsx'), { '/api/badges': failure }, async (view) => {
+  await mount(t, page('app/profile/badges/BadgesPage.tsx'), { '/api/badges': failure }, async (view) => {
     assert.match(alertText(view), /Your achievements could not be loaded/)
     const before = view.requests.filter((path) => path === '/api/badges').length
     await view.click('Try again')
@@ -67,14 +67,14 @@ test('Badges: skeletons while loading and an error with a retry', async (t) => {
 })
 
 test('Merch: skeletons while loading, the empty state, and an error with a retry', async (t) => {
-  await mount(t, page('app/profile/merch/page.tsx'), { '/api/merch': pending }, async (view) => {
+  await mount(t, page('app/profile/merch/MerchPage.tsx'), { '/api/merch': pending }, async (view) => {
     assert.ok(view.has('[data-slot="skeleton"]') || view.has('[aria-hidden="true"]'))
   })
-  await mount(t, page('app/profile/merch/page.tsx'), { '/api/merch': json({ items: [] }) }, async (view) => {
+  await mount(t, page('app/profile/merch/MerchPage.tsx'), { '/api/merch': json({ items: [] }) }, async (view) => {
     assert.match(view.text(), /No merch items yet/)
   })
   let working = false
-  await mount(t, page('app/profile/merch/page.tsx'), { '/api/merch': () => (working ? json({ items: [] }) : failure()) }, async (view) => {
+  await mount(t, page('app/profile/merch/MerchPage.tsx'), { '/api/merch': () => (working ? json({ items: [] }) : failure()) }, async (view) => {
     assert.match(alertText(view), /Could not load your collection/)
     assert.doesNotMatch(view.text(), /No merch items yet/)
     working = true
@@ -166,8 +166,8 @@ test('Server-authorized administrator content: loading, empty and error states w
 })
 
 test('a failed profile request is an error with a retry on every page that needs the profile, never an endless spinner (D-09)', async (t) => {
-  const pages = ['app/shows/page.tsx', 'app/profile/page.tsx', 'app/profile/merch/page.tsx', 'app/profile/badges/page.tsx',
-    'app/profile/recap/page.tsx', 'components/settings/SettingsWorkspace.tsx']
+  const pages = ['app/shows/ShowsPage.tsx', 'app/profile/ProfilePage.tsx', 'app/profile/merch/MerchPage.tsx', 'app/profile/badges/BadgesPage.tsx',
+    'app/profile/recap/RecapPage.tsx', 'components/settings/SettingsWorkspace.tsx']
   for (const path of pages) {
     let working = false
     const routes = { '/api/profile': () => (working ? json(profile) : failure()), '/api/badges': failure, '/api/recap': failure }
@@ -295,7 +295,7 @@ test('the Skip to content link is the first stop in the app shell and every shel
   })
   // Each page rendered inside the shell names its own <main>, so each must carry the anchor target.
   for (const file of [
-    'components/home/HomeDashboard.tsx', 'app/music/page.tsx', 'app/shows/page.tsx', 'components/ProfileShell.tsx',
+    'components/home/HomeDashboard.tsx', 'app/music/page.tsx', 'app/shows/ShowsPage.tsx', 'components/ProfileShell.tsx',
     'components/ProfileLoadError.tsx', 'components/ShowDetail.tsx', 'components/SeriesDetail.tsx', 'components/EntityPage.tsx',
     'components/MemberProfileView.tsx', 'app/not-found.tsx',
   ]) {

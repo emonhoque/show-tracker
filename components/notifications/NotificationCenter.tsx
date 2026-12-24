@@ -19,10 +19,11 @@ import { useToast } from '@/components/ui/toast'
 import { failureText } from '@/lib/failure-text'
 import { MEMBER_CATEGORIES } from '@/lib/notifications/categories'
 import { emptyCenterText } from '@/lib/notifications/availability'
-import type { FeedItem } from '@/lib/notifications/feed'
+import { FEED_PAGE, firstFeedUrl, type FeedItem } from '@/lib/notifications/feed'
 import { groupByDay, timeOnRow } from '@/lib/notifications/groups'
 import { contextLine, messageLine } from '@/lib/notifications/row-text'
 import { useIsClient } from '@/lib/hooks/browser-state'
+import { useFirstAnswer } from '@/lib/page-answers'
 import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
 import { useRememberedIn } from '@/lib/page-memory'
 
@@ -56,18 +57,21 @@ export function NotificationCenter() {
   const mounted = useIsClient()
   const router = useRouter()
   const { setUnread: setSharedUnread } = useNotifications()
-  // The page counts from its own responses (the account menu's count is kept in step), so it never depends on the shared poller being on.
-  const [unread, setCount] = useState(0)
-  const setUnread = useCallback((count: number) => { setCount(count); setSharedUnread(count) }, [setSharedUnread])
   // The view, how far it was read and the place on the page come back with Back.
   const memory = useReturnMemory('notifications')
   const [filter, setFilter] = useRememberedIn<Filter>(memory, 'filter', 'all')
   const [category, setCategory] = useRememberedIn(memory, 'category', '')
-  const [items, setItems] = useState<FeedItem[] | null>(null)
+  const [firstPage] = useState(() => Math.min(50, Math.max(FEED_PAGE, Number(memory.get('rows')) || FEED_PAGE)))
+  // The list that came with this page. One kept from an earlier visit is not used: read marks change without the kept answers going.
+  const answer = useFirstAnswer<Page>(firstFeedUrl({ filter, category, limit: firstPage }))
+  const [given] = useState(answer?.current ? answer.data : null)
+  const [items, setItems] = useState<FeedItem[] | null>(given?.items ?? null)
   useReturnedScroll(memory, items !== null)
-  const [firstPage] = useState(() => Math.min(50, Math.max(25, Number(memory.get('rows')) || 25)))
   useEffect(() => { if (items) memory.set('rows', items.length) }, [memory, items])
-  const [nextBefore, setNextBefore] = useState<string | null>(null)
+  // The page counts from its own responses (the account menu's count is kept in step), so it never depends on the shared poller being on.
+  const [unread, setCount] = useState(given?.unread ?? 0)
+  const setUnread = useCallback((count: number) => { setCount(count); setSharedUnread(count) }, [setSharedUnread])
+  const [nextBefore, setNextBefore] = useState<string | null>(given?.nextBefore ?? null)
   const [failed, setFailed] = useState(false)
   const [loadingMore, setLoadingMore] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -110,18 +114,23 @@ export function NotificationCenter() {
   const [attempt, setAttempt] = useState(0)
   const [now, setNow] = useState(() => Date.now())
   // Whether scheduled notifications run, from the server (availability.ts); the empty state only mentions what can arrive.
-  const [scheduled, setScheduled] = useState(false)
+  const [scheduled, setScheduled] = useState(given?.scheduled === true)
   const request = useRef<AbortController | null>(null)
 
   const query = useCallback((before?: string) => {
     // The server gives at most 50 at a time.
-    const params = new URLSearchParams({ filter, limit: String(before ? 25 : firstPage) })
-    if (category) params.set('category', category)
-    if (before) params.set('before', before)
-    return `/api/notifications?${params}`
+    const first = firstFeedUrl({ filter, category, limit: before ? FEED_PAGE : firstPage })
+    return before ? `${first}&${new URLSearchParams({ before })}` : first
   }, [filter, category, firstPage])
 
+  const unasked = useRef(given)
   useEffect(() => {
+    if (unasked.current) {
+      // Strict Mode runs this twice; the second run asks, which is harmless.
+      setSharedUnread(unasked.current.unread)
+      unasked.current = null
+      return
+    }
     request.current?.abort()
     const controller = new AbortController()
     request.current = controller
@@ -138,7 +147,7 @@ export function NotificationCenter() {
       }
     })
     return () => controller.abort()
-  }, [query, attempt, router, setUnread])
+  }, [query, attempt, router, setUnread, setSharedUnread])
 
   // A new view is a new list, so an Undo and an open menu that belonged to the old one go with it.
   const change = (next: Filter) => { setItems(null); setFailed(false); setUndo(null); setMenuId(null); setFilter(next) }

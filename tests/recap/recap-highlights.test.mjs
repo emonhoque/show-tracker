@@ -108,7 +108,7 @@ test('the hero shows pictures when there are any, and otherwise the first artist
   assert.deepEqual(heroArtists(artists.map((artist) => ({ ...artist, imageUrl: null }))).map((artist) => artist.key), ['0', '1', '2', '3'])
 })
 
-const render = (t, recap, run) => mount(t, page('app/profile/recap/page.tsx'), {
+const render = (t, recap, run) => mount(t, page('app/profile/recap/RecapPage.tsx'), {
   '/api/recap': () => json({ ...recap, availableYears: [recap.year] }), '/api/badges': () => json({ awards: [] }),
   '/api/costs/summary': () => json({ year: recap.year, total_spend: 0, total_shows_with_costs: 0, total_attended_shows: 1, attended_shows_with_costs: 0, attended_spend: 0, average_per_show: 0, spend_by_category: [], most_expensive_show: null, cost_per_artist: null, merch: null }),
 }, run)

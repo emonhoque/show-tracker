@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { CalendarDays, ExternalLink, FileUp, Layers, MapPin, MoreHorizontal, Pencil, Plus, Trash2, UserRound, X } from 'lucide-react'
-import { AddShowModal } from '@/components/AddShowModal'
+import { AddShowModal } from '@/components/ShowForms'
+import { useOnceOpen } from '@/lib/hooks/use-once-open'
 import { AdminPageActions, AdminPageViews, AdminRecordsLoading, AdminWorkspaceLayout } from '@/components/AdminWorkspace'
 import { AdminFilters } from '@/components/admin/AdminFilters'
 import { DirectoryPager, EntitySearchFilter, type EntityOption } from '@/components/admin/EntitySearchFilter'
@@ -129,6 +130,7 @@ function Directory() {
   const [attempt, setAttempt] = useState(0)
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
   const [adding, setAdding] = useState(false)
+  const addMounted = useOnceOpen(adding)
   const [addSession, setAddSession] = useState(0)
   const [grouping, setGrouping] = useState(false)
   /** The shows being moved to the recycling bin (FT-0310 bulk, or one from a row's menu), held so the dialog reads a stable list. */
@@ -306,7 +308,7 @@ function Directory() {
         </div>
       )}
 
-      <AddShowModal
+      {addMounted && <AddShowModal
         key={addSession}
         open={adding}
         onOpenChange={setAdding}
@@ -314,7 +316,7 @@ function Directory() {
           showToast({ title: 'Show added', type: 'success', duration: 4000 })
           reload()
         }}
-      />
+      />}
       {management.dialogs}
       {recycling && recycling.length > 0 && (
         <RecycleShowsDialog shows={recycling} onClose={() => setRecycling(null)}

@@ -3,7 +3,7 @@
 // Shared parts of the artist and venue pages (Phase 6, DEC-137; refreshed in MAINT-13B): loading the page payload
 // through the member's session, its loading and failure states, and the upcoming and past shows.
 
-import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useRef, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { DetailBackLink } from '@/components/DetailBackLink'
 import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
@@ -18,7 +18,9 @@ import { ShowCardSkeleton } from '@/components/ShowCardSkeleton'
 import { useShowManagement } from '@/components/ShowManagement'
 import { hasShowStarted } from '@/lib/attendance'
 import { useIsClient } from '@/lib/hooks/browser-state'
+import { usePageLoad } from '@/lib/hooks/use-page-load'
 import { useShowDensity } from '@/lib/hooks/use-show-density'
+import { answerKeeper } from '@/lib/page-answers'
 import { showUpdates } from '@/lib/show-client'
 import { showPath } from '@/lib/show-share'
 import type { CommunityStats, PersonalStats } from '@/lib/entity-stats'
@@ -42,41 +44,16 @@ export const I_WENT = {
 /** A past card names who went, up to this many; a larger crowd is a count until the card is opened, so one festival never fills a phone. */
 export const NAMES_IN_HISTORY = 12
 export interface EntityStatsPayload { community: CommunityStats; personal: PersonalStats }
-type PageState<T> = { phase: 'loading' } | { phase: 'ready'; data: T } | { phase: 'missing' } | { phase: 'error' }
 
 /**
  * Loads a page payload; `setData` and `patchShow` update it in place after an edit, RSVP or ticket change. `refresh`
  * re-reads it without a loading state and keeps what is shown if that read fails.
  */
 export function useEntityPage<T extends { shows?: LoadedShow[] }>(url: string) {
-  const router = useRouter()
-  const [state, setState] = useState<PageState<T>>({ phase: 'loading' })
-  const [attempt, setAttempt] = useState(0)
+  const { state, setState, reload, retry, setData } = usePageLoad<T>(url, { subject: 'page' })
   // Back returns to where the member was once the page's data is here again.
   const memory = useReturnMemory(url)
   useReturnedScroll(memory, state.phase === 'ready')
-
-  const load = useCallback(async (signal?: AbortSignal) => {
-    try {
-      const response = await fetch(url, { headers: { 'Cache-Control': 'no-cache' }, signal })
-      if (signal?.aborted) return
-      if (response.status === 401) { router.push('/auth/login'); return }
-      if (response.status === 404) { setState({ phase: 'missing' }); return }
-      if (!response.ok) throw new Error('Could not load the page')
-      const data = await response.json() as T
-      if (!signal?.aborted) setState({ phase: 'ready', data })
-    } catch (error) {
-      if (signal?.aborted) return
-      console.error('Error loading page:', error)
-      setState({ phase: 'error' })
-    }
-  }, [url, router])
-
-  useEffect(() => {
-    const request = new AbortController()
-    queueMicrotask(() => { if (!request.signal.aborted) void load(request.signal) })
-    return () => request.abort()
-  }, [load, attempt])
 
   // A later refresh supersedes an earlier one, so a slow older response never replaces a newer one.
   const refreshing = useRef<AbortController | null>(null)
@@ -85,20 +62,19 @@ export function useEntityPage<T extends { shows?: LoadedShow[] }>(url: string) {
     refreshing.current?.abort()
     const request = new AbortController()
     refreshing.current = request
+    const keep = answerKeeper(url)
     try {
       const response = await fetch(url, { headers: { 'Cache-Control': 'no-cache' }, signal: request.signal })
       if (!response.ok) throw new Error(`Refresh failed with ${response.status}`)
       const data = await response.json() as T
-      if (!request.signal.aborted) setState((current) => (current.phase === 'ready' ? { phase: 'ready', data } : current))
+      if (request.signal.aborted) return
+      keep(data)
+      setState((current) => (current.phase === 'ready' ? { phase: 'ready', data } : current))
     } catch (error) {
       if (!request.signal.aborted) console.error('Error refreshing page:', error)
     }
-  }, [url])
+  }, [url, setState])
 
-  const reload = useCallback(() => setAttempt((count) => count + 1), [])
-  const retry = () => { setState({ phase: 'loading' }); reload() }
-  const setData = (change: (data: T) => T) =>
-    setState((current) => (current.phase === 'ready' ? { phase: 'ready', data: change(current.data) } : current))
   const patchShow = (showId: string, change: (show: LoadedShow) => LoadedShow) =>
     setData((data) => ({ ...data, shows: data.shows?.map((show) => (show.id === showId ? change(show) : show)) }))
   return { state, memory, reload, refresh, retry, setData, patchShow }

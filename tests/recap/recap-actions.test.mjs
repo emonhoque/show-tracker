@@ -24,7 +24,7 @@ test('the copy button is an accessible icon button with a tooltip, wired to the 
   assert.match(menu, /title="Copy summary"/)
   assert.match(menu, /onClick=\{onCopy\}/)
   assert.doesNotMatch(menu, /DropdownMenu|MoreHorizontal/, 'no menu of one item')
-  const page = read('app/profile/recap/page.tsx')
+  const page = read('app/profile/recap/RecapPage.tsx')
   assert.match(page, /await copy\(generateCopySummary\(storyRecap\), 'Summary'\)/, 'the copied text and noun are unchanged')
 })
 

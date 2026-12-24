@@ -2,6 +2,8 @@ import type { Metadata } from 'next'
 import { DocumentTitle } from '@/components/DocumentTitle'
 import { ConcertDay } from '@/components/companion/ConcertDay'
 import { resolveNamedEntityPage } from '@/lib/entity-route'
+import { PageAnswers } from '@/lib/page-answers.server'
+import { GET as readCompanion } from '@/app/api/shows/[id]/companion/route'
 import '../../shows.css'
 import '@/components/companion/companion.css'
 
@@ -18,7 +20,9 @@ export default async function ConcertDayPage({ params, searchParams }: {
   return (
     <>
       {name && <DocumentTitle page="Concert Day" name={`${name} · Concert Day`} />}
-      <ConcertDay showId={id} />
+      <PageAnswers reads={[{ url: `/api/shows/${id}/companion`, handler: readCompanion, params: { id } }]}>
+        <ConcertDay showId={id} />
+      </PageAnswers>
     </>
   )
 }

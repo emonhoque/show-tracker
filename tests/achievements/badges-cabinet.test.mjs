@@ -68,7 +68,7 @@ test('reveals come in the order they happened, tiers rising, with the one a noti
 
 // ---- The page -------------------------------------------------------------------------------------------------------
 
-const BADGES = page('app/profile/badges/page.tsx')
+const BADGES = page('app/profile/badges/BadgesPage.tsx')
 const reveal = (view) => view.window.document.querySelector('.cab-reveal[data-state="open"]')
 const reveals = (view) => view.window.document.querySelectorAll('.cab-reveal[data-state="open"]').length
 /** In short steps: React applies what a timer changed only when an act ends. */
@@ -208,5 +208,5 @@ test('the full-screen reveal is used by the Badges page and nowhere else', () =>
       if (/\.tsx?$/.test(file) && /import .*AchievementReveal/.test(readFileSync(new URL(`${directory}/${file.replaceAll('\\', '/')}`, root), 'utf8'))) users.push(`${directory}/${file.replaceAll('\\', '/')}`)
     }
   }
-  assert.deepEqual(users.sort(), ['app/dev/ui-kit/AchievementSpecimens.tsx', 'app/profile/badges/page.tsx'])
+  assert.deepEqual(users.sort(), ['app/dev/ui-kit/AchievementSpecimens.tsx', 'app/profile/badges/BadgesPage.tsx'])
 })

@@ -56,6 +56,9 @@ const stubs = {
   '@/components/ArtistDetail': 'export const ArtistDetail = () => null',
   '@/components/VenueDetail': 'export const VenueDetail = () => null',
   '@/components/SeriesDetail': 'export const SeriesDetail = () => null',
+  // Titles do not depend on the data a page brings (lib/page-answers.server.tsx): the pages render without it here.
+  '@/lib/page-answers': 'export const AnswerMemory = () => null',
+  '@/lib/page-answers.server': 'export const PageAnswers = ({ children }) => children',
   '@/lib/member-profile-read': 'export const readMemberProfile = async (supabase, id) => globalThis.memberRead(id)',
 }
 const detailPages = { show: 'app/shows/[id]/page.tsx', artist: 'app/artists/[id]/page.tsx', venue: 'app/venues/[id]/page.tsx', group: 'app/series/[id]/page.tsx' }
@@ -68,6 +71,7 @@ registerHooks({
     const stubbed = stubResolution(stubs, specifier)
     if (stubbed) return stubbed
     if (specifier.endsWith('.css')) return { shortCircuit: true, url: 'data:text/javascript,' }
+    if (specifier.startsWith('@/app/api/')) return { shortCircuit: true, url: 'data:text/javascript,export const GET = async () => Response.json({})' }
     if (specifier === '@/components/DocumentTitle') return next(new URL('components/DocumentTitle.tsx', root).href, context)
     return next(specifier, context)
   },

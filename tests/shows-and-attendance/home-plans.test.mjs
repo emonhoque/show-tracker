@@ -169,7 +169,7 @@ test('zero to fourteen plans: never repeated, never lost, four beside the lead a
 
 test('the month links open Shows at that month, once, and never over a return with Back', () => {
   assert.match(read('components/home/AlsoComingUp.tsx'), /href=\{`\/shows\?month=\$\{month\}`\}/)
-  assert.match(read('app/shows/page.tsx'), /arrival: !calendarView && !filters\.restored && parseMonth\(searchParams\.get\('month'\)\)/)
+  assert.match(read('app/shows/ShowsPage.tsx'), /arrival: !calendarView && !filters\.restored && parseMonth\(searchParams\.get\('month'\)\)/)
   assert.match(read('lib/hooks/use-month-jump.ts'), /if \(!target \|\| !ready\) return/)
 })
 

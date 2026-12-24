@@ -11,6 +11,7 @@ import { ExpenseList } from '@/components/ExpenseEditor'
 import { Button } from '@/components/ui/button'
 import { FestivalExpensesOnDay, type FestivalRef } from '@/components/FestivalExpenses'
 import { formatMinorUnits, type ShowCost } from '@/lib/costs'
+import { answerKeeper, useFirstAnswer } from '@/lib/page-answers'
 
 /**
  * `festival` is the festival this show is a day of, if any (FT-0097): the section then says it holds this day's expenses, and the
@@ -26,16 +27,20 @@ export function ShowExpenses({ showId, festival = null }: { showId: string; fest
 }
 
 function ExpensesSection({ showId, festival }: { showId: string; festival: FestivalRef | null }) {
-  const [costs, setCosts] = useState<ShowCost[] | null>(null)
+  const url = `/api/shows/${showId}/costs`
+  const first = useFirstAnswer<ShowCost[]>(url)
+  const [costs, setCosts] = useState<ShowCost[] | null>(first?.data ?? null)
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
 
   const load = useCallback(async (signal?: AbortSignal) => {
     try {
-      const response = await fetch(`/api/shows/${showId}/costs`, { headers: { 'Cache-Control': 'no-cache' }, signal })
+      const keep = answerKeeper(url)
+      const response = await fetch(url, { headers: { 'Cache-Control': 'no-cache' }, signal })
       if (!response.ok) throw new Error('Could not load expenses')
       const data = await response.json()
       if (signal?.aborted) return
+      keep(data)
       setCosts(Array.isArray(data) ? data : [])
       setFailed(false)
     } catch (error) {
@@ -43,13 +48,15 @@ function ExpensesSection({ showId, festival }: { showId: string; festival: Festi
       console.error('Error loading expenses:', error)
       setFailed(true)
     }
-  }, [showId])
+  }, [url])
 
+  const given = first?.current === true && attempt === 0
   useEffect(() => {
+    if (given) return
     const request = new AbortController()
     queueMicrotask(() => { if (!request.signal.aborted) void load(request.signal) })
     return () => request.abort()
-  }, [load, attempt])
+  }, [load, attempt, given])
 
   const total = (costs ?? []).reduce((sum, cost) => sum + cost.amount_minor, 0)
 

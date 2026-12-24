@@ -29,6 +29,12 @@ export function pastRequests(loaded: number, through: number): { page: number; l
   return requests
 }
 
+/** Where the two lists of the Shows page are read, in one place: the page that brings them and the hook that reads them ask alike. */
+export const UPCOMING_LIST_URL = '/api/shows/upcoming'
+export function pastListUrl({ page = 1, limit = PAST_PAGE, sort = 'latest', search = '', rsvp = 'all' }: { page?: number; limit?: number; sort?: ShowListSort; search?: string; rsvp?: string } = {}): string {
+  return `/api/shows/past?page=${page}&limit=${limit}&sort=${sort}&group=1${page === 1 ? '&months=1' : ''}${search ? `&search=${encodeURIComponent(search)}` : ''}${rsvp !== 'all' ? `&rsvp=${encodeURIComponent(rsvp)}` : ''}`
+}
+
 export type ShowListTab = 'upcoming' | 'past'
 export type ShowListSort = 'soonest' | 'latest'
 
@@ -117,5 +123,7 @@ export interface ShowsListState {
   pastPages: number
   /** What the cards remember, such as which Compact rows are open. */
   cards?: Record<string, unknown>
+  /** Items of the list that were on the page, so as many come back at once. */
+  shown?: number
   scrollY: number
 }

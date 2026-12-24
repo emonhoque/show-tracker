@@ -14,8 +14,8 @@ import { Spinner } from '@/components/ui/spinner'
 import { useToast } from '@/components/ui/toast'
 import { hasShowStarted } from '@/lib/attendance'
 import { unnamedCountLabel, type AttendeeNames } from '@/lib/attendee-names'
-import { createArtwork } from '@/lib/artwork/create'
 import { useCopy } from '@/lib/hooks/use-copy'
+import { useOnceOpen } from '@/lib/hooks/use-once-open'
 import { formatShowAsText } from '@/lib/show-share'
 import { ARTWORK_FORMATS, DEFAULT_ARTWORK_FORMAT, type ArtworkFormatId } from '@/lib/artwork/formats'
 import { artworkFileName, artworkInput, type ArtworkSource } from '@/lib/artwork/input'
@@ -41,6 +41,7 @@ function useShareable() {
 export function ShareShowImage({ show, className, iconOnly = false }: ShareShowImageProps) {
   const [open, setOpen] = useState(false)
   const shareable = useShareable()
+  const mounted = useOnceOpen(open)
   const verb = shareable ? 'Share' : 'Download'
   return (
     <>
@@ -48,12 +49,12 @@ export function ShareShowImage({ show, className, iconOnly = false }: ShareShowI
         {shareable ? <Share2 aria-hidden="true" /> : <Download aria-hidden="true" />}
         {!iconOnly && <span className="show-action-label">{verb}</span>}
       </ActionButton>
-      <Dialog open={open} onOpenChange={setOpen}>
+      {mounted && <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent size="form" className="show-artwork-dialog">
           {/* Mounted only while open: previews are made on demand and released on close. */}
           {open && <ShowArtworkPreview show={show} shareable={shareable} onDone={() => setOpen(false)} />}
         </DialogContent>
-      </Dialog>
+      </Dialog>}
     </>
   )
 }
@@ -88,7 +89,8 @@ function ShowArtworkPreview({ show, shareable, onDone }: { show: ArtworkSource; 
   useEffect(() => {
     if (made[`${variant}:${format}`]) return
     let live = true
-    createArtwork(input, format).then(
+    // The drawing code is large and every card has this button, so it comes with the first picture.
+    import('@/lib/artwork/create').then(({ createArtwork }) => createArtwork(input, format)).then(
       ({ blob, flyerFailed }) => {
         const url = URL.createObjectURL(blob)
         urls.current.push(url)

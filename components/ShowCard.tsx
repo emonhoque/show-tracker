@@ -25,6 +25,7 @@ import { showPlace } from '@/lib/place-label'
 import { seriesPath } from '@/lib/show-share'
 import { venuePath } from '@/lib/entities'
 import { useRemembered } from '@/lib/page-memory'
+import { useOnceOpen } from '@/lib/hooks/use-once-open'
 
 interface ShowCardProps {
   show: Show
@@ -59,14 +60,18 @@ interface ShowCardProps {
   onArtistsSeenSaved?: () => void
   /** Called with the member's saved guest count (FT-0315, 0 for none). Without it the card offers no guest question or control. */
   onGuestsUpdate?: (guests: number) => void | Promise<void>
+  /** Where the overflow menu stands, from a page that knows its width (`row` from 760px). By default both places have it and CSS shows one. */
+  menuPlace?: 'top' | 'row'
 }
 
-export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelete, onRSVPUpdate, onDuplicate, onAddMerch, onTicketUpdate, compact, detailHref, headingLevel = 'h2', hideSeries = false, hideVenue = false, dateColumn, billing = null, attendanceSummary = false, onRemoveFromSeries, onArtistsSeenSaved, onGuestsUpdate }: ShowCardProps) {
+export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelete, onRSVPUpdate, onDuplicate, onAddMerch, onTicketUpdate, compact, detailHref, headingLevel = 'h2', hideSeries = false, hideVenue = false, dateColumn, billing = null, attendanceSummary = false, onRemoveFromSeries, onArtistsSeenSaved, onGuestsUpdate, menuPlace }: ShowCardProps) {
   const {
     loading, userStatus, ticket, showQuestion, guests, showGuestQuestion, answerGuestQuestion, saveGuestQuestion, communityRef,
     handleRSVP, answerTicketQuestion, handleCopyShowInfo, handleCopyLineup, handleCopyLink, duplicate,
     ticketEditorOpen, setTicketEditorOpen, openTicketEditor, restoreTicketFocus,
   } = useShowInteractions({ show, isPast, onRSVPUpdate, onTicketUpdate, onGuestsUpdate, onDuplicate })
+  const ticketEditorMounted = useOnceOpen(ticketEditorOpen)
+  const duplicateMounted = useOnceOpen(duplicate.open)
   const [isHighlighted, setIsHighlighted] = useState(false)
   // An opened Compact card is still open after Back, on pages that remember their state.
   const [inlineExpanded, setInlineExpanded] = useRemembered(`card:${show.id}`, false)
@@ -111,7 +116,7 @@ export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelet
   const openers = artists.filter(artist => artist.position !== 'Headliner').map(artist => artist.artist)
   const lineupSummary = [...openers.slice(0, LINEUP_PREVIEW), ...(openers.length > LINEUP_PREVIEW ? [`${openers.length - LINEUP_PREVIEW} more`] : [])].join(' · ')
   // One set of menu props for both placements: beside the title on phone widths, in the action row from 760px
-  // (MAINT-07.4). CSS shows exactly one of them, so the items and their conditions are identical.
+  // (MAINT-07.4). CSS shows exactly one of them (or `menuPlace` says which to draw), so the items and their conditions are identical.
   const menu = {
     show, isPast, isAdmin, loading,
     onCopyInfo: handleCopyShowInfo,
@@ -150,7 +155,7 @@ export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelet
                 {detailHref && !collapsed ? <Link href={detailHref} className="show-title-link" prefetch={false}>{show.title}</Link> : show.title}
                 {isPast && <span className="show-past-label">Past</span>}
               </Heading>
-              {!collapsed && <div className="show-menu-top"><ShowActionsMenu {...menu} placement="top" /></div>}
+              {!collapsed && menuPlace !== 'row' && <div className="show-menu-top"><ShowActionsMenu {...menu} placement="top" /></div>}
             </div>
             {!hideVenue && (
               <p className="show-venue">
@@ -193,7 +198,7 @@ export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelet
             status={userStatus}
             loading={loading}
             onChange={(status) => void handleRSVP(status)}
-            actions={<ShowActions {...menu} bar withoutMenu={collapsed} hasLineup={artists.length > 0} canRecordArtists={isPast && userStatus === 'going' && artists.length > 0}
+            actions={<ShowActions {...menu} bar withoutMenu={collapsed || menuPlace === 'top'} hasLineup={artists.length > 0} canRecordArtists={isPast && userStatus === 'going' && artists.length > 0}
               onArtistsSeenSaved={onArtistsSeenSaved} />}
             expand={compact ? {
               collapsed: !!collapsed,
@@ -214,12 +219,12 @@ export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelet
           </ShowRsvp>
         </div>
       </div>
-      {!isPast && (
+      {!isPast && ticketEditorMounted && (
         <TicketEditorDialog open={ticketEditorOpen} onOpenChange={setTicketEditorOpen} show={show} ticket={ticket}
           restoreFocus={restoreTicketFocus}
           onSaved={async (saved) => { await onTicketUpdate?.(saved) }} />
       )}
-      {onDuplicate && !isPast && (
+      {onDuplicate && !isPast && duplicateMounted && (
         <DuplicateShowDialog open={duplicate.open} onOpenChange={duplicate.onOpenChange} show={show}
           onConfirm={duplicate.onConfirm} loading={loading} error={duplicate.error} />
       )}

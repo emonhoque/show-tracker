@@ -40,7 +40,9 @@ test('entity history lists more than 500 past shows, renders them progressively,
     const rows = () => view.container.querySelectorAll('.history-row').length
     const yearCounts = () => [...view.container.querySelectorAll('.detail-year > h3')].map((h) => h.textContent.replace(/\s+/g, ' ').trim())
     assert.match(view.text(), /Past shows520 shows/, 'the total is every past show, beyond the old 500 cap')
-    assert.equal(rows(), 50, 'the first batch renders at once')
+    assert.equal(rows(), 10, 'the first screen renders with the page')
+    await view.until(() => rows() === 50)
+    assert.equal(rows(), 50, 'and the rest of the first batch follows by itself')
     assert.match(view.text(), /Show 50 more \(470 left\)/)
     const years = new Map()
     for (const show of shows) {
@@ -49,11 +51,14 @@ test('entity history lists more than 500 past shows, renders them progressively,
     }
     assert.equal(yearCounts()[0], `2026 ${years.get(2026)} shows`, 'a year heading counts the whole year, not only rendered rows')
     await view.click('Show 50 more (470 left)')
+    await view.until(() => rows() === 100)
     assert.equal(rows(), 100)
     for (let i = 0; i < 9; i++) {
+      await view.until(() => rows() === 100 + i * 50)
       const button = [...view.container.querySelectorAll('button')].find((b) => /^Show \d+ more/.test(b.textContent.trim()))
       await view.click(button.textContent.trim())
     }
+    await view.until(() => rows() === 520)
     assert.equal(rows(), 520, 'every past show is reachable')
     assert.ok(![...view.container.querySelectorAll('button')].some((b) => /more/.test(b.textContent)), 'no button once everything is listed')
     assert.deepEqual(yearCounts(), [...years].sort(([a], [b]) => b - a).map(([year, count]) => `${year} ${count} shows`))
@@ -65,6 +70,7 @@ test('entity history lists more than 500 past shows, renders them progressively,
     assert.equal(new URL(view.window.location.href).searchParams.get('history'), 'mine')
     assert.equal(view.window.localStorage.length, 0)
     assert.match(view.text(), /130 of 520 shows/)
+    await view.until(() => rows() === 50)
     assert.equal(rows(), 50, 'a new filter starts from the first batch')
     const all = [...view.container.querySelectorAll('input[type="radio"]')].find((input) => input.value === 'all')
     await act(async () => { all.click() })
@@ -357,7 +363,7 @@ test('My Shows links to community profile, labels private spending, and shows mo
     id, title, date_time, venue: 'Fixture Hall', city: 'Boston',
     show_artists: [], costs: [], total_cents: 0, my_status: 'going', rsvps: { going: [], maybe: [], not_going: [] },
   })
-  await mount(t, page('app/profile/page.tsx'), {
+  await mount(t, page('app/profile/ProfilePage.tsx'), {
     '/api/profile': json(memberProfile),
     '/api/profile/overview': json({ figures: { shows: 12, artists: 30, venues: 4 }, sections: null }),
     '/api/costs/shows': json({
@@ -403,7 +409,7 @@ test('My Shows opens on the latest year and offers All time: the same lists for 
   }
   const asked = []
   const record = (body) => (_init, url) => { asked.push(url.searchParams.get('year')); return json(body) }
-  await mount(t, page('app/profile/page.tsx'), {
+  await mount(t, page('app/profile/ProfilePage.tsx'), {
     '/api/profile': json({ ...profile, username: 'fixture_user' }),
     '/api/costs/shows': record({
       summary,
@@ -728,7 +734,7 @@ test('Merch sorts by newest, oldest, artist and price, and offers a price order 
   })
   const priceOption = (view, value) => [...sortSelect(view).options].find((o) => o.value === value)
 
-  await mount(t, page('app/profile/merch/page.tsx'), routes(), async (view) => {
+  await mount(t, page('app/profile/merch/MerchPage.tsx'), routes(), async (view) => {
     assert.deepEqual(names(view), order('newest'), 'newest added is the default')
     assert.equal(sortSelect(view).value, 'newest')
     assert.equal(priceOption(view, 'price-high').disabled, true, 'prices are concealed, so no price order is offered')
@@ -750,17 +756,17 @@ test('Merch sorts by newest, oldest, artist and price, and offers a price order 
   })
 
   // "Always shown" starts revealed, so the price orders are available straight away.
-  await mount(t, page('app/profile/merch/page.tsx'), routes(true), async (view) => {
+  await mount(t, page('app/profile/merch/MerchPage.tsx'), routes(true), async (view) => {
     assert.equal(priceOption(view, 'price-low').disabled, false)
   })
   // No priced item: there is nothing to sort by price.
-  await mount(t, page('app/profile/merch/page.tsx'), { '/api/merch': json({ items: [items[2]] }) }, async (view) => {
+  await mount(t, page('app/profile/merch/MerchPage.tsx'), { '/api/merch': json({ items: [items[2]] }) }, async (view) => {
     assert.equal(priceOption(view, 'price-high'), undefined)
   })
 
   // The choice is device-local and comes back on the next visit (FT-0114); a bad value means newest added.
   const sortKey = 'show-tracker-merch-sort'
-  await mount(t, page('app/profile/merch/page.tsx'), routes(), async (view) => {
+  await mount(t, page('app/profile/merch/MerchPage.tsx'), routes(), async (view) => {
     assert.equal(sortSelect(view).value, 'artist', 'the saved sort is in place on the first render')
     assert.deepEqual(names(view), order('artist'))
     await choose(view, 'oldest')
@@ -768,13 +774,13 @@ test('Merch sorts by newest, oldest, artist and price, and offers a price order 
     assert.equal(globalThis.localStorage.length, 1)
   }, { [sortKey]: 'artist' })
   for (const bad of ['', 'ARTIST', 'price', '{"sort":"artist"}']) {
-    await mount(t, page('app/profile/merch/page.tsx'), routes(), async (view) => {
+    await mount(t, page('app/profile/merch/MerchPage.tsx'), routes(), async (view) => {
       assert.equal(sortSelect(view).value, 'newest')
       assert.deepEqual(names(view), order('newest'))
     }, { [sortKey]: bad })
   }
   // A saved price order never shows an amount ranking while prices are concealed; it applies after Reveal.
-  await mount(t, page('app/profile/merch/page.tsx'), routes(), async (view) => {
+  await mount(t, page('app/profile/merch/MerchPage.tsx'), routes(), async (view) => {
     assert.deepEqual(names(view), order('newest'))
     assert.equal(sortSelect(view).value, 'newest')
     await view.click('Reveal merch prices')

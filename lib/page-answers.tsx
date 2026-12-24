@@ -1,0 +1,156 @@
+'use client'
+
+/*
+ * What a page's API answers were, so a page opens with its content instead of asking for it after it has opened.
+ *
+ * Two sources, one hook (`useFirstAnswer`):
+ * - The page brings them. The server page runs the route's own GET handler for this member (lib/page-answers.server.tsx) and hands
+ *   the same JSON over with the page, so the first render already has it and no second request is made.
+ * - This tab kept them. An answer read a few minutes ago is shown at once when its page is opened again or returned to, and is
+ *   always read again behind it, so what other members changed meanwhile replaces it.
+ *
+ * The rules that keep this private and correct:
+ * - In this tab's memory alone: never stored on the device, never in the service worker, never on the server.
+ * - One member's. A page made for another member, a request answered 401 and signing out all empty it (`forgetAnswers`).
+ * - Never older than the member's own last change: anything sent to the server that is not a plain read empties it, when it is sent
+ *   and again when it is answered, and an answer that was under way at that moment is not kept.
+ * - Off until the layout or a page turns it on, so a component on its own simply reads its data as it always did.
+ */
+
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+
+/** Answers a page was given, by the address the browser would have asked, as the JSON text the route answered with. */
+export type PageAnswerTexts = Readonly<Record<string, string>>
+interface Given { member: string; at: number; answers: PageAnswerTexts }
+export interface FirstAnswer<T> {
+  data: T
+  /** It came with this page just now: nothing needs to be read. Otherwise it is shown while it is read again. */
+  current: boolean
+}
+
+/** A page that took longer than this to arrive, or a device whose clock is wrong, reads its data again behind what it shows. */
+const CURRENT_MS = 15_000
+const KEPT_MS = 10 * 60_000
+const MAX_KEPT = 80
+/** Sent by the app on its own and changing nothing a kept answer holds. */
+const HARMLESS = [/^\/api\/badges\/evaluate$/, /^\/api\/notifications(?:\/|$)/, /^\/_vercel\//]
+
+let account: string | null = null
+/** Goes up with every change: an answer asked for under an earlier number is not kept. */
+let changes = 0
+const kept = new Map<string, { text: string; at: number }>()
+/** Pages' own answers that have been shown. The router can put the same page back later; its answers are then of the past. */
+const shown = new WeakSet<PageAnswerTexts>()
+
+const GivenContext = createContext<Given | null>(null)
+
+/** Drops every kept answer. */
+export function forgetAnswers() {
+  changes += 1
+  kept.clear()
+}
+
+function useAccount(id: string | null) {
+  useEffect(() => {
+    if (id !== account) forgetAnswers()
+    account = id
+    if (id) watchRequests()
+  }, [id])
+}
+
+/** In the root layout: whose answers this tab may keep. */
+export function AnswerMemory({ account: id }: { account: string | null }) {
+  useAccount(id)
+  return null
+}
+
+/** Around a page's content: the answers it was given (lib/page-answers.server.tsx). */
+export function PageAnswersProvider({ member, at, answers, children }: Given & { children: ReactNode }) {
+  useAccount(member)
+  useEffect(() => {
+    if (shown.has(answers)) return
+    shown.add(answers)
+    for (const [url, text] of Object.entries(answers)) keep(url, text)
+  }, [answers])
+  return <GivenContext value={{ member, at, answers }}>{children}</GivenContext>
+}
+
+function keep(url: string, text: string) {
+  kept.delete(url)
+  kept.set(url, { text, at: Date.now() })
+  if (kept.size > MAX_KEPT) kept.delete(kept.keys().next().value!)
+}
+
+/** The answer this tab last had for an address, or null. */
+export function keptAnswer<T>(url: string): T | null {
+  const answer = kept.get(url)
+  return answer && Date.now() - answer.at < KEPT_MS ? JSON.parse(answer.text) as T : null
+}
+
+/**
+ * The answer a component can render first, before it reads anything; null when it has to wait for its own read. It belongs to the
+ * component's first address: once that changes, and if it changes back, the component reads.
+ */
+export function useFirstAnswer<T>(url: string | null): FirstAnswer<T> | null {
+  const first = useFirstAnswers<T>(url === null ? [] : [url])
+  return first && { data: first.data[0], current: first.current }
+}
+
+/** The same for a component that stands on several addresses at once: all of them, or null. */
+export function useFirstAnswers<T>(urls: readonly string[]): FirstAnswer<T[]> | null {
+  const given = useContext(GivenContext)
+  const key = urls.join('\n')
+  const [first, setFirst] = useState(() => {
+    const answers = urls.map((url) => firstAnswer<T>(given, url)).filter((answer) => answer !== null)
+    const answer = answers.length > 0 && answers.length === urls.length
+      ? { data: answers.map(({ data }) => data), current: answers.every(({ current }) => current) } : null
+    return { key, answer }
+  })
+  if (first.key !== key) setFirst({ key, answer: null })
+  return first.key === key ? first.answer : null
+}
+
+function firstAnswer<T>(given: Given | null, url: string): FirstAnswer<T> | null {
+  const text = given && !shown.has(given.answers) ? given.answers[url] : undefined
+  if (given && text !== undefined) return { data: JSON.parse(text) as T, current: Math.abs(Date.now() - given.at) < CURRENT_MS }
+  const data = typeof window === 'undefined' ? null : keptAnswer<T>(url)
+  return data === null ? null : { data, current: false }
+}
+
+/**
+ * Call it as a read begins, and what it returns with the data that arrived: the answer is kept unless something was changed
+ * meanwhile. It says whether the data differs from what was kept, so a page showing that already need not render again.
+ */
+export function answerKeeper(url: string) {
+  const asked = changes
+  return (data: unknown): boolean => {
+    if (!account || asked !== changes) return true
+    const text = JSON.stringify(data)
+    const before = kept.get(url)?.text
+    keep(url, text)
+    return text !== before
+  }
+}
+
+let watching = false
+/** Sees every request this tab sends, so no change can be made anywhere in the app without the kept answers going. */
+function watchRequests() {
+  if (watching) return
+  watching = true
+  const send = window.fetch
+  window.fetch = async function watchedFetch(input: RequestInfo | URL, init?: RequestInit) {
+    const request = typeof input === 'object' && 'url' in input ? input : null
+    const { origin, pathname } = new URL(request?.url ?? String(input), window.location.href)
+    if (origin !== window.location.origin) return send.call(window, input, init)
+    const method = (init?.method ?? request?.method ?? 'GET').toUpperCase()
+    const changing = method !== 'GET' && method !== 'HEAD' && !HARMLESS.some((path) => path.test(pathname))
+    if (changing) forgetAnswers()
+    try {
+      const response = await send.call(window, input, init)
+      if (response.status === 401 && pathname.startsWith('/api/')) forgetAnswers()
+      return response
+    } finally {
+      if (changing) forgetAnswers()
+    }
+  }
+}

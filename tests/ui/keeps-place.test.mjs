@@ -52,7 +52,7 @@ test('Shows: reading the lists again keeps them on screen, with every past page 
 
 test('Shows: more past shows that cannot be loaded say so beside the button, and the cards stay', async (t) => {
   let broken = true
-  await mount(t, page('app/shows/page.tsx'), {
+  await mount(t, page('app/shows/ShowsPage.tsx'), {
     '/api/shows/upcoming': json([]),
     '/api/shows/past': (_init, url) => url.searchParams.get('page') === '1' ? pastPage([show(1)], 1, true, 2) : broken ? failure() : pastPage([show(2)], 2, false, 2),
   }, async (view) => {

@@ -2,9 +2,10 @@
 
 import { useState } from 'react'
 import { ActionButton } from '@/components/ui/button'
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { NativeSelect } from '@/components/ui/select'
 import { Field } from '@/components/ui/form'
+import { useOnceOpen } from '@/lib/hooks/use-once-open'
 import { failureText } from '@/lib/failure-text'
 import { showPlace } from '@/lib/place-label'
 import { Show } from '@/lib/types'
@@ -26,6 +27,7 @@ interface ExportToCalendarProps {
 
 export function ExportToCalendar({ show, iconOnly = false }: ExportToCalendarProps) {
   const [isOpen, setIsOpen] = useState(false)
+  const mounted = useOnceOpen(isOpen)
   const [duration, setDuration] = useState(getDefaultDuration(show))
   const [isExporting, setIsExporting] = useState(false)
   const [validationError, setValidationError] = useState<string | null>(null)
@@ -64,13 +66,13 @@ export function ExportToCalendar({ show, iconOnly = false }: ExportToCalendarPro
   }
 
   return (
-    <Dialog open={isOpen} onOpenChange={(next) => { if (!isExporting) setIsOpen(next) }}>
-      <DialogTrigger asChild>
-        <ActionButton type="button" data-calendar-trigger iconOnly={iconOnly} aria-label={iconOnly ? 'Calendar' : undefined} title="Add to calendar">
-          <Calendar aria-hidden="true" />
-          {!iconOnly && <span className="show-action-label">Calendar</span>}
-        </ActionButton>
-      </DialogTrigger>
+    <>
+      <ActionButton type="button" data-calendar-trigger iconOnly={iconOnly} aria-label={iconOnly ? 'Calendar' : undefined} title="Add to calendar"
+        aria-haspopup="dialog" aria-expanded={isOpen} onClick={() => setIsOpen(true)}>
+        <Calendar aria-hidden="true" />
+        {!iconOnly && <span className="show-action-label">Calendar</span>}
+      </ActionButton>
+      {mounted && <Dialog open={isOpen} onOpenChange={(next) => { if (!isExporting) setIsOpen(next) }}>
       <DialogContent size="form" busy={isExporting}>
         <DialogHeader>
           <DialogTitle>Add to calendar</DialogTitle>
@@ -113,6 +115,7 @@ export function ExportToCalendar({ show, iconOnly = false }: ExportToCalendarPro
 
         {validationError && <DialogFooter error={validationError} />}
       </DialogContent>
-    </Dialog>
+      </Dialog>}
+    </>
   )
 }

@@ -5,6 +5,7 @@
 // module-loader hooks (stubs for Next.js and server-only modules, TypeScript transpilation) for the importing test file;
 // each suite is its own process, so the hooks never cross suites. Only helpers that more than one suite uses live here.
 import assert from 'node:assert/strict'
+import { dynamicStub } from './dynamic-stub.mjs'
 import { existsSync, readFileSync } from 'node:fs'
 import { registerHooks } from 'node:module'
 import { fileURLToPath } from 'node:url'
@@ -61,15 +62,7 @@ const stubs = {
     }`,
   'next/image': `import { createElement } from ${reactUrl}
     export default function Image({ src, alt, onError }) { return createElement('img', { src: String(src), alt, onError }) }`,
-  // next/dynamic: the loader runs when the component first renders, and `loading` shows until it resolves (as in the bundler).
-  'next/dynamic': `import { createElement, useEffect, useState } from ${reactUrl}
-    export default function dynamic(loader, options = {}) {
-      return function Dynamic(props) {
-        const [Loaded, setLoaded] = useState(null)
-        useEffect(() => { let live = true; loader().then((module) => { if (live) setLoaded(() => module.default ?? module) }); return () => { live = false } }, [])
-        return Loaded ? createElement(Loaded, props) : options.loading ? options.loading() : null
-      }
-    }`,
+  'next/dynamic': dynamicStub(reactUrl),
   '@/components/ui/toast': 'const showToast = (toast) => { (globalThis.routeStatesToasts ??= []).push(toast) }; export const useToast = () => ({ showToast })',
   '@/components/PWAFeatures': 'export const PWAFeatures = () => null',
   '@/app/auth/actions': 'export const signOut = async () => globalThis.routeSignOut?.()',
@@ -77,9 +70,11 @@ const stubs = {
   '@/lib/admin': 'export const requireAdmin = async () => globalThis.routeStatesAccess ?? ({ ok: true, userId: "fixture-admin" })',
   // The reset page reads the isolated recovery session, not the ordinary one (AUTH-D02).
   '@/lib/supabase/link-session': 'export const getRecoverySession = async () => ({ user: globalThis.routeStatesRecovery ?? null })',
+  // A server component: the browser suites render what is inside it, which then reads its data itself (tests/ui/page-answers.test.mjs covers given answers).
+  '@/lib/page-answers.server': 'export const PageAnswers = ({ children }) => children',
   // The membership probe is covered in tests/administration/active-member.test.mjs; here the session stands for an active member.
   '@/lib/active-member.server': "import { getAuthenticatedUser } from '@/lib/supabase/server'; export const getActiveMember = () => getAuthenticatedUser()",
-  '@/lib/supabase/server': 'const supabase = { rpc: async (name, args) => globalThis.routeStatesRpc(name, args) }; export const getAuthenticatedUser = async () => ({ supabase, user: globalThis.routeStatesUser ?? null }); export const createSupabaseServerClient = async () => supabase',
+  '@/lib/supabase/server': 'const supabase = { rpc: async (name, args) => globalThis.routeStatesRpc(name, args) }; export const getAuthenticatedUser = async () => ({ supabase, user: globalThis.routeStatesUser ?? null }); export const createSupabaseServerClient = async () => supabase; export const readAsMember = async () => ({ supabase, user: null })',
 }
 
 const inRepo = (url) => url.startsWith(root.href) && !url.includes('/node_modules/')
@@ -175,11 +170,13 @@ export async function mount(t, loadPage, routes, run, storage = {}, viewportWidt
     window.close()
   }
   const settle = async () => { await act(async () => { await new Promise((resolve) => setTimeout(resolve, 60)) }) }
+  /** Settles until `check` holds: a long list draws its first screen at once and the rest straight after (use-progressive-reveal.ts). */
+  const until = async (check) => { for (let i = 0; i < 100 && !check(); i++) await settle() }
   try {
     await act(async () => { reactRoot.render(createElement(Page)) })
     await settle()
     return await run({
-    container, requests, settle, window,
+    container, requests, settle, until, window,
     text: () => container.textContent.replace(/\s+/g, ' '),
     has: (selector) => container.querySelector(selector) !== null,
     async resize(width) {

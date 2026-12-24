@@ -254,3 +254,6 @@ export interface FestivalWithCosts {
   costs: FestivalCost[]
   total_cents: number
 }
+
+/** Where the Profile page reads one year of shows with the member's spending, or every year. */
+export const yearHistoryUrl = (year: number | 'all') => `/api/costs/shows?year=${year}&include=summary`

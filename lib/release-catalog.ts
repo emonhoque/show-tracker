@@ -58,28 +58,44 @@ export function getReleaseArtistNames(value: unknown): string[] {
 
 export const normalizeReleaseSearch = normalizeSearchText
 
+interface CatalogPage { releases: Release[]; pagination: { hasNext: boolean; total?: number; totalPages?: number } }
+
+/** Where one page of the catalogue is read: the route's largest page, because every page rebuilds and counts the feed. */
+export function catalogPageUrl({ days, weeks }: { days: number; weeks: number }, page = 1): string {
+  const params = new URLSearchParams({ limit: '500' })
+  if (weeks > 0) params.set('weeks', String(weeks))
+  else params.set('days', String(days))
+  return `/api/releases?${params}&page=${page}`
+}
+
+export type { CatalogPage }
+
 /** Pages of the catalogue asked for at once after the first one says how many there are. */
 const CATALOG_CONCURRENCY = 4
 
 export async function readReleaseCatalog(
   { days, weeks }: { days: number; weeks: number },
-  signal: AbortSignal
+  signal: AbortSignal,
+  /** Keeps an answer for the next visit and says whether it differs from the one kept before (answerKeeper, lib/page-answers.tsx). */
+  keeper: (url: string) => (data: unknown) => boolean = () => () => true,
+  /** The first page when it came with the page just now: only the rest is read. */
+  given: CatalogPage | null = null,
 ) {
-  // The route's largest page: every page rebuilds and counts the feed, so fewer, larger pages cost less (same releases).
-  const params = new URLSearchParams({ limit: '500' })
-  if (weeks > 0) params.set('weeks', String(weeks))
-  else params.set('days', String(days))
-
+  let unchanged = 0
   /** One page, or null when releases are unavailable. */
   const readPage = async (page: number) => {
-    const response = await fetch(`/api/releases?${params}&page=${page}`, { signal })
+    const url = catalogPageUrl({ days, weeks }, page)
+    const keep = keeper(url)
+    const response = await fetch(url, { signal })
     if (response.status === 503) return null
     if (!response.ok) throw new Error('Could not load releases')
-    return await response.json() as { releases: Release[]; pagination: { hasNext: boolean; totalPages?: number } }
+    const answer = await response.json() as CatalogPage
+    if (!keep(answer)) unchanged += 1
+    return answer
   }
 
-  const unavailable = { releases: [] as Release[], unavailable: true }
-  const first = await readPage(1)
+  const unavailable = { releases: [] as Release[], unavailable: true, changed: true }
+  const first = given ?? await readPage(1)
   if (!first) return unavailable
   const pages = [first]
 
@@ -101,5 +117,5 @@ export async function readReleaseCatalog(
 
   const catalog = new Map<string, Release>()
   for (const page of pages) for (const release of page.releases) catalog.set(release.id, release)
-  return { releases: [...catalog.values()], unavailable: false }
+  return { releases: [...catalog.values()], unavailable: false, changed: unchanged < pages.length }
 }

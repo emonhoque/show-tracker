@@ -34,6 +34,9 @@ export interface ProfileOverview {
   sections: ProfileSummaries | null
 }
 
+/** Where the Profile page reads its figures, with the facts of the phone list or without. */
+export const profileOverviewUrl = (sections: boolean) => `/api/profile/overview${sections ? '?sections=1' : ''}`
+
 export type SectionKey = keyof ProfileSummaries
 
 export function lifetimeFigures(facts: readonly AttendedFact[]): LifetimeFigures {

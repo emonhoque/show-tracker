@@ -1,0 +1,162 @@
+// The answers a page is given with itself, and the ones this tab keeps (lib/page-answers.tsx): used once instead of a second request,
+// shown again only while they are read again, and gone with any change, a sign-out, an expired session or another member.
+// The real module in jsdom, stubbed fetch, no network. All data is synthetic.
+import assert from 'node:assert/strict'
+import { existsSync } from 'node:fs'
+import { registerHooks } from 'node:module'
+import test from 'node:test'
+import { act, createElement } from 'react'
+import { installDom } from '../helpers/ui/jsdom-env.mjs'
+import { transpileTsx } from '../helpers/app/tsx-loader.mjs'
+
+const root = new URL('../../', import.meta.url)
+registerHooks({
+  resolve(specifier, context, next) {
+    if (specifier.startsWith('@/')) for (const end of ['.tsx', '.ts']) {
+      const url = new URL(specifier.slice(2) + end, root)
+      if (existsSync(url)) return { shortCircuit: true, url: url.href }
+    }
+    return next(specifier, context)
+  },
+  load: (url, context, next) => url.startsWith(root.href) && url.endsWith('.tsx') ? transpileTsx(url) : next(url, context),
+})
+const ANN = '10000000-0000-4000-8000-0000000000a1', BEN = '10000000-0000-4000-8000-0000000000b2'
+const URL_A = '/api/shows/upcoming', URL_B = '/api/profile'
+
+// One tab for the whole file, as in the browser: the module watches its window's fetch once.
+const { window, restore } = installDom({ url: 'http://localhost/' })
+let answers = {}, requests = []
+window.fetch = async (input, init) => {
+  const path = typeof input === 'string' ? input : input.url
+  requests.push(`${init?.method ?? 'GET'} ${path}`)
+  const answer = answers[path]
+  return typeof answer === 'function' ? answer() : new Response(JSON.stringify(answer ?? {}), { status: 200 })
+}
+const { createRoot } = await import('react-dom/client')
+const memory = await import(new URL('lib/page-answers.tsx', root).href)
+const reactRoot = createRoot(window.document.getElementById('root'))
+test.after(async () => { await act(() => reactRoot.unmount()); restore() })
+
+/** The tab with nobody signed in and nothing kept; `given` is what its requests are answered with. */
+async function tab(_t, given = {}) {
+  answers = given
+  requests = []
+  const render = (tree) => act(async () => { reactRoot.render(tree) })
+  const signIn = (id) => render(createElement(memory.AnswerMemory, { account: id }))
+  await render(null)
+  await signIn(null)
+  memory.forgetAnswers()
+  /** What a component standing on `url` can show first. */
+  const seen = []
+  function Reader({ url }) { seen.push(memory.useFirstAnswer(url)); return null }
+  const page = (member, texts, url, at = Date.now()) => createElement(memory.PageAnswersProvider, { member, at, answers: texts }, createElement(Reader, { url }))
+  const first = async (tree) => { seen.length = 0; await render(null); await render(tree); return seen[0] }
+  return { ...memory, window, render, signIn, requests, page, first }
+}
+
+test('a page\'s own answer is there at the first render and needs no request', async (t) => {
+  const app = await tab(t)
+  assert.deepEqual(await app.first(app.page(ANN, { [URL_A]: '[{"id":"s1"}]' }, URL_A)), { data: [{ id: 's1' }], current: true })
+  assert.deepEqual(app.requests, [])
+  assert.equal(await app.first(app.page(ANN, { [URL_A]: '[]' }, '/api/other')), null, 'an address it was not given is read')
+})
+
+test('the same page put back by the router shows what is kept, and reads it again', async (t) => {
+  const app = await tab(t)
+  const texts = { [URL_A]: '[1]' }
+  assert.equal((await app.first(app.page(ANN, texts, URL_A))).current, true)
+  assert.deepEqual(await app.first(app.page(ANN, texts, URL_A)), { data: [1], current: false })
+  app.answerKeeper(URL_A)([1, 2])
+  assert.deepEqual(await app.first(app.page(ANN, texts, URL_A)), { data: [1, 2], current: false }, 'the newer answer, never the page\'s old one')
+})
+
+test('a page that took long to arrive is shown and read again', async (t) => {
+  const app = await tab(t)
+  assert.equal((await app.first(app.page(ANN, { [URL_A]: '[]' }, URL_A, Date.now() - 60_000))).current, false)
+})
+
+test('any change empties what is kept: as it is sent, and again once it is answered', async (t) => {
+  let answered
+  const app = await tab(t, { '/api/rsvps': () => new Promise((resolve) => { answered = () => resolve(new Response('{}')) }) })
+  await app.signIn(ANN)
+  app.answerKeeper(URL_A)([1])
+  app.answerKeeper(URL_B)({ id: ANN })
+  const sent = app.window.fetch('/api/rsvps', { method: 'POST' })
+  assert.deepEqual([app.keptAnswer(URL_A), app.keptAnswer(URL_B)], [null, null])
+  // Read while the change was under way: it may hold either state, so it goes too.
+  app.answerKeeper(URL_A)([1])
+  assert.deepEqual(app.keptAnswer(URL_A), [1])
+  answered()
+  await sent
+  assert.equal(app.keptAnswer(URL_A), null)
+})
+
+test('a read that was under way when something changed is shown but not kept', async (t) => {
+  const app = await tab(t)
+  await app.signIn(ANN)
+  const keep = app.answerKeeper(URL_A)
+  await app.window.fetch('/api/goals', { method: 'DELETE' })
+  assert.equal(keep(['from before the change']), true)
+  assert.equal(app.keptAnswer(URL_A), null)
+})
+
+test('a failed change empties it as well: the server may have saved it', async (t) => {
+  const app = await tab(t, { '/api/merch': () => Promise.reject(new TypeError('network')) })
+  await app.signIn(ANN)
+  app.answerKeeper(URL_A)([1])
+  await assert.rejects(app.window.fetch('/api/merch', { method: 'PATCH' }), /network/)
+  assert.equal(app.keptAnswer(URL_A), null)
+})
+
+test('plain reads, another site and the app\'s own housekeeping leave it alone', async (t) => {
+  const app = await tab(t)
+  await app.signIn(ANN)
+  app.answerKeeper(URL_A)([1])
+  await app.window.fetch(URL_B)
+  await app.window.fetch('/api/badges/evaluate', { method: 'POST' })
+  await app.window.fetch('/api/notifications/read', { method: 'POST' })
+  await app.window.fetch('https://images.example/upload', { method: 'PUT' })
+  assert.deepEqual(app.keptAnswer(URL_A), [1])
+  await app.window.fetch('/api/badges/evaluate-all', { method: 'POST' })
+  assert.equal(app.keptAnswer(URL_A), null, 'only exactly those addresses')
+})
+
+test('another member never sees it: sign-out, an expired session, and a page made for someone else', async (t) => {
+  const app = await tab(t, { [URL_B]: () => new Response('{}', { status: 401 }) })
+  const keepOne = async () => { await app.signIn(ANN); app.answerKeeper(URL_A)(['Ann']); assert.deepEqual(app.keptAnswer(URL_A), ['Ann']) }
+  await keepOne()
+  await app.signIn(null)
+  assert.equal(app.keptAnswer(URL_A), null, 'signed out')
+  app.answerKeeper(URL_A)(['late'])
+  assert.equal(app.keptAnswer(URL_A), null, 'nothing is kept while nobody is signed in')
+
+  await keepOne()
+  await app.window.fetch(URL_B)
+  assert.equal(app.keptAnswer(URL_A), null, 'the session has ended')
+
+  await keepOne()
+  await app.render(app.page(BEN, { [URL_B]: '{"id":"ben"}' }, URL_B))
+  assert.equal(app.keptAnswer(URL_A), null, 'Ann\'s answers are gone')
+  assert.deepEqual(app.keptAnswer(URL_B), { id: 'ben' }, 'and Ben has his own')
+})
+
+test('it is in memory only, for ten minutes, and never more than a bounded number', async (t) => {
+  const app = await tab(t)
+  await app.signIn(ANN)
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() })
+  app.answerKeeper(URL_A)([1])
+  assert.deepEqual([app.window.localStorage.length, app.window.sessionStorage.length], [0, 0])
+  t.mock.timers.tick(10 * 60_000 + 1)
+  assert.equal(app.keptAnswer(URL_A), null)
+  for (let i = 0; i < 90; i++) app.answerKeeper(`/api/shows/${i}`)(i)
+  assert.equal(app.keptAnswer('/api/shows/0'), null)
+  assert.equal(app.keptAnswer('/api/shows/89'), 89)
+})
+
+test('the keeper says whether an answer differs from the one already shown', async (t) => {
+  const app = await tab(t)
+  await app.signIn(ANN)
+  assert.equal(app.answerKeeper(URL_A)([1]), true)
+  assert.equal(app.answerKeeper(URL_A)([1]), false)
+  assert.equal(app.answerKeeper(URL_A)([2]), true)
+})

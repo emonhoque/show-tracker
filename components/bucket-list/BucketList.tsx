@@ -18,6 +18,7 @@ import { failureText } from '@/lib/failure-text'
 import { againYear, nearDay } from '@/lib/goal-words'
 import { useMediaQuery } from '@/lib/hooks/browser-state'
 import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
+import { answerKeeper, useFirstAnswer } from '@/lib/page-answers'
 import { useRememberedIn } from '@/lib/page-memory'
 import { showYear } from '@/lib/show-calendar'
 import { showPath } from '@/lib/show-share'
@@ -26,6 +27,9 @@ import { BucketSheet, ShowLine, type OpenedArtist, type RelatedGoal } from './Bu
 import './bucket-list.css'
 
 type State = { phase: 'loading' } | { phase: 'error' } | { phase: 'ready'; entries: PageEntry[]; earlier: PageEarlier[]; goals: RelatedGoal[]; max: number; now: Date }
+
+interface BucketAnswer { entries: PageEntry[]; earlier?: PageEarlier[]; goals?: RelatedGoal[]; max: number }
+const readyState = (data: BucketAnswer): State => ({ phase: 'ready', entries: data.entries, earlier: data.earlier ?? [], goals: data.goals ?? [], max: data.max, now: new Date() })
 
 /** From this many letters' worth of names, the A to Z list has a row of letters to jump by. */
 const JUMP_FROM = 30
@@ -39,7 +43,8 @@ const SEEN_FIRST = 6
  * follows. An artist's name always opens their page; their picture opens everything that can be done about them here.
  */
 export function BucketList() {
-  const [state, setState] = useState<State>({ phase: 'loading' })
+  const first = useFirstAnswer<BucketAnswer>('/api/bucket-list')
+  const [state, setState] = useState<State>(() => (first ? readyState(first.data) : { phase: 'loading' }))
   const [typed, setTyped] = useState('')
   const [problem, setProblem] = useState('')
   const [busy, setBusy] = useState(false)
@@ -61,16 +66,20 @@ export function BucketList() {
 
   const load = useCallback(async (quiet = false) => {
     try {
+      const keep = answerKeeper('/api/bucket-list')
       const response = await fetch('/api/bucket-list', { headers: { 'Cache-Control': 'no-cache' } })
       const data = await response.json().catch(() => null)
       if (!response.ok || !Array.isArray(data?.entries)) throw new Error('load')
-      setState({ phase: 'ready', entries: data.entries, earlier: data.earlier ?? [], goals: data.goals ?? [], max: data.max, now: new Date() })
+      if (keep(data) || !quiet) setState(readyState(data))
     } catch {
       if (quiet) showToast({ title: 'Your bucket list could not be refreshed', description: 'What you see may be out of date. Check your connection and reload the page.', type: 'error' })
       else setState({ phase: 'error' })
     }
   }, [showToast])
-  useEffect(() => { queueMicrotask(() => void load()) }, [load])
+  // What came with the page is not read again; what was kept from the last visit is, behind the page.
+  const given = first?.current === true
+  const keptBefore = first !== null
+  useEffect(() => { if (!given) queueMicrotask(() => void load(keptBefore)) }, [load, given, keptBefore])
 
   const call = async (url: string, init: RequestInit, failure: string) => {
     if (busy) return false

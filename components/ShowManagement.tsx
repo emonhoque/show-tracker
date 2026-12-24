@@ -10,10 +10,11 @@ import { AddMerchModal } from '@/components/AddMerchModal'
 import { FinancialPrivacyProvider } from '@/components/FinancialPrivacy'
 import { DeleteConfirmDialog } from '@/components/DeleteConfirmDialog'
 import { ShowSelfDeleteDialog } from '@/components/ShowSelfDeleteDialog'
-import { EditShowModal } from '@/components/EditShowModal'
+import { EditShowModal, useShowFormsReady } from '@/components/ShowForms'
 import { useToast } from '@/components/ui/toast'
 import { hasShowStarted } from '@/lib/attendance'
 import { useFocusAfterShowRemoval } from '@/lib/hooks/use-focus-after-show-removal'
+import { useOnceOpen } from '@/lib/hooks/use-once-open'
 import { SELF_DELETE_MESSAGES, isSelfDeleteRefusal, type SelfDeleteRefusal } from '@/lib/show-self-delete'
 import type { Show } from '@/lib/types'
 
@@ -49,6 +50,8 @@ export function useShowManagement({ onChanged, onDeleted, isAdmin = false }: {
   const [deleteMode, setDeleteMode] = useState<'admin' | 'creator' | 'blocked'>('admin')
   const [merch, setMerch] = useState<Show | null>(null)
   const focusAfter = useFocusAfterShowRemoval()
+  const editMounted = useOnceOpen(editOpen)
+  useShowFormsReady()
 
   // The editor starts from the show as it is saved now: the host's copy can predate another member's change, or a
   // lineup this member reloaded after a conflict and then cancelled.
@@ -122,7 +125,7 @@ export function useShowManagement({ onChanged, onDeleted, isAdmin = false }: {
 
   const dialogs = (
     <>
-      <EditShowModal
+      {editMounted && <EditShowModal
         key={editSession}
         open={editOpen}
         onOpenChange={(open) => {
@@ -137,7 +140,7 @@ export function useShowManagement({ onChanged, onDeleted, isAdmin = false }: {
           onChanged()
         }}
         isPast={editing ? hasShowStarted(editing.date_time) : false}
-      />
+      />}
       {byCreator ? (
         <ShowSelfDeleteDialog
           open={deleting !== null}

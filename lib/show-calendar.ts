@@ -133,6 +133,14 @@ export function monthsOfDays(days: readonly string[]): string[] {
   return [...new Set(days.map((day) => day.slice(0, 7)))].filter((month) => parseMonth(month))
 }
 
+/** Where the calendar reads one month (`yyyy-MM`). */
+export const monthListUrl = (month: string) => `/api/shows/month?month=${month}`
+
+/** The months the calendar needs for its address: the month shown, or the one or two that the week covers. */
+export function calendarMonths(month: string, day: string | null, week: boolean, today: string): string[] {
+  return week ? monthsOfDays(weekDays(weekAnchor(month, day, today))) : [month]
+}
+
 /** The day a week view opens on: the chosen day, else today when it is in `month`, else the first of `month`. */
 export function weekAnchor(month: string, day: string | null, today: string): string {
   if (day && isCalendarDay(day)) return day

@@ -44,7 +44,7 @@ test('an undated item has no heading and does not break a month', () => {
 })
 
 test('the page adds headings only: same list, same keys, no new request, no new state', () => {
-  const page = readFileSync(new URL('../../app/shows/page.tsx', import.meta.url), 'utf8')
+  const page = readFileSync(new URL('../../app/shows/ShowsPage.tsx', import.meta.url), 'utf8')
   assert.match(page, /monthHeadings\(shownItems,/, 'headings are read from the items the page already renders')
   assert.match(page, /className="show-month"/)
   for (const untouched of ['useShowsFilters', 'useShowLists', 'useShowsView', 'useShowsReturn', 'loadMorePastShows', 'useProgressiveReveal']) {

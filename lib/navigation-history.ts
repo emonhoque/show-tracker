@@ -322,14 +322,17 @@ export function restoreScroll(top: number) {
  * its cleanup runs before the new page scrolls to its top, while an effect's may run after that scroll was already reported.
  */
 export function useSaveOnLeave(key: string, snapshot: (scrollY: number) => unknown, enabled = true) {
+  const position = useRef<number | null>(null)
   useLayoutEffect(() => {
     if (!enabled) return
-    let scrollY = window.scrollY
-    const onScroll = () => { scrollY = window.scrollY }
-    const save = () => listState.save(key, snapshot(scrollY))
+    const onScroll = () => { position.current = window.scrollY }
+    // Where the page stands before any scroll is read with its first frame: reading it here would lay the whole page out twice.
+    const frame = position.current === null ? requestAnimationFrame(() => { position.current ??= window.scrollY }) : 0
+    const save = () => listState.save(key, snapshot(position.current ?? window.scrollY))
     window.addEventListener('scroll', onScroll, { passive: true })
     window.addEventListener('pagehide', save)
     return () => {
+      cancelAnimationFrame(frame)
       window.removeEventListener('scroll', onScroll)
       window.removeEventListener('pagehide', save)
       save()

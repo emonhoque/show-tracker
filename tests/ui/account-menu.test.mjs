@@ -30,7 +30,7 @@ test('the account menu replaces the direct Settings link in the shared global na
   const nav = read('../../components/AppNavigation.tsx')
   assert.match(nav, /<AccountMenu/)
   assert.doesNotMatch(nav, /Profile settings/, 'AppNavigation no longer links straight to Settings')
-  for (const file of ['../../components/home/HomeDashboard.tsx', '../../app/shows/page.tsx', '../../app/music/page.tsx', '../../components/ui/page-title-bar.tsx', '../../components/ProfileTabs.tsx']) {
+  for (const file of ['../../components/home/HomeDashboard.tsx', '../../app/shows/ShowsPage.tsx', '../../app/music/page.tsx', '../../components/ui/page-title-bar.tsx', '../../components/ProfileTabs.tsx']) {
     assert.doesNotMatch(read(file), /AccountMenu/, `${file}: no duplicate account menu in page headers`)
   }
   assert.match(read('../../components/settings/SettingsWorkspace.tsx'), /<section aria-labelledby="appearance-heading">/)

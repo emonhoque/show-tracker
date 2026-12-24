@@ -4,7 +4,7 @@
 // the viewer's part in one sentence and the group's actions, who is going to which of the dates ahead, the shows upcoming first,
 // and past shows by year with the names of who went. A festival opens on one year, in day order; its earlier years are closed below.
 
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { ChevronDown, Layers, ListPlus, Palette, Pencil, Plus, Route, Share2, Tent, Trash2 } from 'lucide-react'
 import { DetailBackLink } from '@/components/DetailBackLink'
@@ -22,7 +22,7 @@ import { ActionButton } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
 import { useToast } from '@/components/ui/toast'
-import { AddShowModal } from '@/components/AddShowModal'
+import { AddShowModal } from '@/components/ShowForms'
 import { PWAFeatures } from '@/components/PWAFeatures'
 import { ProfileLoadError } from '@/components/ProfileLoadError'
 import { SeriesAddShowsDialog } from '@/components/SeriesAddShowsDialog'
@@ -36,6 +36,7 @@ import { FestivalColorDialog } from '@/components/companion/FestivalColorDialog'
 import { useCompanionAccent } from '@/components/companion/useCompanionAccent'
 import { festivalCompanionPath, festivalDoor } from '@/lib/companion/navigation'
 import { useIsClient, useMediaQuery } from '@/lib/hooks/browser-state'
+import { usePageLoad } from '@/lib/hooks/use-page-load'
 import { useAdminStatus } from '@/lib/hooks/use-admin-status'
 import { useFocusAfterShowRemoval } from '@/lib/hooks/use-focus-after-show-removal'
 import { useShowDensity } from '@/lib/hooks/use-show-density'
@@ -51,11 +52,7 @@ import type { FestivalLineupEntry, FestivalYear } from '@/lib/series'
 import type { RSVPSummary, SeriesRef, Show, ShowArtist } from '@/lib/types'
 
 type LoadedShow = Show & { rsvps: RSVPSummary }
-type State =
-  | { phase: 'loading' }
-  | { phase: 'ready'; series: SeriesRef; shows: LoadedShow[]; accent: string | null; viewerId: string | null }
-  | { phase: 'missing' }
-  | { phase: 'error' }
+interface GroupAnswer { series: SeriesRef; shows: LoadedShow[]; branding?: { accent: string | null } | null; viewerId?: string }
 
 const TYPE_ICON = { tour: Route, festival: Tent, other: Layers } as const
 
@@ -208,8 +205,7 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
   const share = useShareLink()
   const { profile, loadFailed: profileFailed, retry: retryProfile } = useAdminStatus()
   const [isCompact] = useShowDensity()
-  const [state, setState] = useState<State>({ phase: 'loading' })
-  const [attempt, setAttempt] = useState(0)
+  const { state, reload, retry, setData } = usePageLoad<GroupAnswer>(`/api/series/${seriesId}`, { subject: 'group' })
   const [editingSeries, setEditingSeries] = useState(false)
   const [addingExisting, setAddingExisting] = useState(false)
   const [choosingColor, setChoosingColor] = useState(false)
@@ -223,40 +219,15 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
   const memory = useReturnMemory(`series:${seriesId}`)
   useReturnedScroll(memory, state.phase === 'ready')
 
-  const load = useCallback(async (signal?: AbortSignal) => {
-    try {
-      const response = await fetch(`/api/series/${seriesId}`, { headers: { 'Cache-Control': 'no-cache' }, signal })
-      if (signal?.aborted) return
-      if (response.status === 401) { router.push('/auth/login'); return }
-      if (response.status === 404) { setState({ phase: 'missing' }); return }
-      if (!response.ok) throw new Error('Could not load the group')
-      const body = await response.json() as { series: SeriesRef; shows: LoadedShow[]; branding?: { accent: string | null } | null; viewerId?: string }
-      if (!signal?.aborted) setState({ phase: 'ready', series: body.series, shows: body.shows, accent: body.branding?.accent ?? null, viewerId: body.viewerId ?? null })
-    } catch (error) {
-      if (signal?.aborted) return
-      console.error('Error loading series:', error)
-      setState({ phase: 'error' })
-    }
-  }, [seriesId, router])
-
-  useEffect(() => {
-    const request = new AbortController()
-    queueMicrotask(() => { if (!request.signal.aborted) void load(request.signal) })
-    return () => request.abort()
-  }, [load, attempt])
-
-  const reload = () => setAttempt(count => count + 1)
   const focusAfter = useFocusAfterShowRemoval()
   const [removeBusy, setRemoveBusy] = useState(false)
   // A festival's own color (FT-0174) runs through its page; every other group keeps the plain page.
-  const brand = state.phase === 'ready' ? state.accent : null
+  const brand = state.phase === 'ready' ? state.data.branding?.accent ?? null : null
   const brandAccent = useCompanionAccent(null, null, brand)
   const management = useShowManagement({ onChanged: reload, isAdmin: profile?.is_admin ?? false })
 
   const patchShow = (showId: string, change: (show: LoadedShow) => LoadedShow) =>
-    setState(current => current.phase === 'ready'
-      ? { ...current, shows: current.shows.map(show => show.id === showId ? change(show) : show) }
-      : current)
+    setData(group => ({ ...group, shows: group.shows.map(show => show.id === showId ? change(show) : show) }))
   const updates = showUpdates<LoadedShow>({
     patchShow,
     storeAttendance: (showId, rsvps) => patchShow(showId, show => ({ ...show, rsvps })),
@@ -314,11 +285,13 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
     content = (
       <>
         <h1 className="sr-only">Error loading group</h1>
-        <ErrorState title="Could not load this group" onRetry={() => { setState({ phase: 'loading' }); reload() }} />
+        <ErrorState title="Could not load this group" onRetry={retry} />
       </>
     )
   } else {
-    const { series, shows, accent, viewerId } = state
+    const { series, shows } = state.data
+    const accent = state.data.branding?.accent ?? null
+    const viewerId = state.data.viewerId ?? null
     const orderedShows = [...shows].sort((a, b) => Date.parse(a.date_time) - Date.parse(b.date_time) || a.id.localeCompare(b.id))
     const past = orderedShows.filter(show => hasShowStarted(show.date_time))
     const upcoming = orderedShows.filter(show => !hasShowStarted(show.date_time))

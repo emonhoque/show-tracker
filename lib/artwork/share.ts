@@ -12,6 +12,8 @@ export function download(blob: Blob, name: string) {
   setTimeout(() => URL.revokeObjectURL(url), 30_000)
 }
 
+let takesFiles: { by: Navigator['canShare']; answer: boolean } | null = null
+
 /**
  * Whether this device's share sheet takes an image file: phones only, so a desktop keeps its Download. On such a phone
  * the share sheet already offers Save Image, so Share is the one action and a separate Download is not offered
@@ -19,8 +21,13 @@ export function download(blob: Blob, name: string) {
  */
 export function canShareImageFile(): boolean {
   try {
-    const probe = new File([new Uint8Array(1)], 'probe.png', { type: 'image/png' })
-    return isPhone() && typeof navigator.share === 'function' && navigator.canShare?.({ files: [probe] }) === true
+    if (!isPhone() || typeof navigator.share !== 'function' || !navigator.canShare) return false
+    // Asked once: every card of a list has the button, and the answer belongs to the browser.
+    if (takesFiles?.by !== navigator.canShare) {
+      const probe = new File([new Uint8Array(1)], 'probe.png', { type: 'image/png' })
+      takesFiles = { by: navigator.canShare, answer: navigator.canShare({ files: [probe] }) === true }
+    }
+    return takesFiles.answer
   } catch {
     return false
   }

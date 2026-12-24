@@ -5,7 +5,7 @@ import test from 'node:test'
 import { json, mount, page, none, selectTab } from '../helpers/ui/route-harness.mjs'
 
 test('Shows: Past offers Mark attendance as one direct link to the history page, and Upcoming does not', async (t) => {
-  await mount(t, page('app/shows/page.tsx'), { '/api/shows/upcoming': json([]), '/api/shows/past': json(none) }, async (view) => {
+  await mount(t, page('app/shows/ShowsPage.tsx'), { '/api/shows/upcoming': json([]), '/api/shows/past': json(none) }, async (view) => {
     const links = () => [...view.container.querySelectorAll('a[href="/shows/history"]')]
     assert.equal(links().length, 0)
     await selectTab(view, 'Past')

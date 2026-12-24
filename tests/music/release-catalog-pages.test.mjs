@@ -49,7 +49,7 @@ test('every page is read once, several at a time, and the releases keep the serv
 
 test('one page, or none, is a single request', async (t) => {
   const seen = serve(t, 0)
-  assert.deepEqual(await read(), { releases: [], unavailable: false })
+  assert.deepEqual(await read(), { releases: [], unavailable: false, changed: true })
   assert.deepEqual(seen.pages, [1])
 })
 
@@ -60,7 +60,7 @@ test('a page added while reading is still read', async (t) => {
 
 test('a later page that is unavailable or fails is reported like the first', async (t) => {
   serve(t, 1250, { status: { 3: 503 } })
-  assert.deepEqual(await read(), { releases: [], unavailable: true })
+  assert.deepEqual(await read(), { releases: [], unavailable: true, changed: true })
   t.mock.restoreAll()
   serve(t, 1250, { status: { 2: 500 } })
   await assert.rejects(read(), /Could not load releases/)

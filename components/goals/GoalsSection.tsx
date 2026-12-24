@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { Check, Images, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react'
 import { ArtistPicture } from '@/components/artists/ArtistPicture'
@@ -16,6 +16,7 @@ import type { GoalPage, GoalPageGoal } from '@/lib/goal-page'
 import { againYear, aheadSentence, nearDay, nightLine, periodNote, shortTitle } from '@/lib/goal-words'
 import { goalTitle, periodLabel, yearPeriod } from '@/lib/goals'
 import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
+import { answerKeeper, useFirstAnswer } from '@/lib/page-answers'
 import { showYear } from '@/lib/show-calendar'
 import { showPath } from '@/lib/show-share'
 import { GoalDialog, type GoalSeed } from './GoalDialog'
@@ -25,6 +26,8 @@ import { GoalStarts } from './GoalStarts'
 import './goals.css'
 
 type State = { phase: 'loading' } | { phase: 'error' } | { phase: 'ready'; page: GoalPage; max: number; now: Date }
+
+type GoalAnswer = GoalPage & { max: number }
 
 const BUCKET_LIST = '/profile/goals/bucket-list'
 const nearest = (a: GoalPageGoal, b: GoalPageGoal) => b.current / b.target - a.current / a.target || a.created_at.localeCompare(b.created_at)
@@ -54,21 +57,31 @@ export function GoalsSection() {
   const { showToast } = useToast()
   useReturnedScroll(useReturnMemory('goals'), state.phase === 'ready')
 
+  const receive = useCallback(({ max, ...page }: GoalAnswer) => {
+    const fresh = page.goals.filter((goal) => goal.reached && !goal.celebrated_at)
+    if (fresh.length > 0) setWon((before) => new Set([...before, ...fresh.map((goal) => goal.id)]))
+    setState({ phase: 'ready', page, max, now: new Date() })
+  }, [])
   const load = useCallback(async (quiet = false) => {
     try {
+      const keep = answerKeeper('/api/goals')
       const response = await fetch('/api/goals', { headers: { 'Cache-Control': 'no-cache' } })
       const data = await response.json().catch(() => null)
       if (!response.ok || !Array.isArray(data?.goals)) throw new Error('load')
-      const { max, ...page } = data as GoalPage & { max: number }
-      const fresh = page.goals.filter((goal) => goal.reached && !goal.celebrated_at)
-      if (fresh.length > 0) setWon((before) => new Set([...before, ...fresh.map((goal) => goal.id)]))
-      setState({ phase: 'ready', page, max, now: new Date() })
+      if (keep(data) || !quiet) receive(data as GoalAnswer)
     } catch {
       if (quiet) showToast({ title: 'Your goals could not be refreshed', description: 'What you see may be out of date. Check your connection and reload the page.', type: 'error' })
       else setState({ phase: 'error' })
     }
-  }, [showToast])
-  useEffect(() => { queueMicrotask(() => void load()) }, [load])
+  }, [showToast, receive])
+  // What came with the page, or was kept from the last visit, is taken in before the first paint; the kept one is read again behind it.
+  const opening = useRef(useFirstAnswer<GoalAnswer>('/api/goals'))
+  useLayoutEffect(() => {
+    const answer = opening.current
+    opening.current = null
+    if (answer) receive(answer.data)
+    if (!answer?.current) queueMicrotask(() => void load(answer !== null))
+  }, [load, receive])
 
   // Claim the celebration of every reached goal not yet celebrated, one at a time. Only a claim the server grants counts, and one burst
   // plays for the whole visit however many goals were reached.

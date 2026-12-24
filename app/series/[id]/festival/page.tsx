@@ -2,6 +2,8 @@ import type { Metadata } from 'next'
 import { DocumentTitle } from '@/components/DocumentTitle'
 import { FestivalMode } from '@/components/companion/FestivalMode'
 import { resolveNamedEntityPage } from '@/lib/entity-route'
+import { PageAnswers } from '@/lib/page-answers.server'
+import { GET as readFestival } from '@/app/api/series/[id]/festival/route'
 import '../../../shows/shows.css'
 import '@/components/companion/companion.css'
 
@@ -17,7 +19,9 @@ export default async function FestivalModePage({ params, searchParams }: {
   return (
     <>
       {name && <DocumentTitle page="Festival Mode" name={`${name} · Festival Mode`} />}
-      <FestivalMode seriesId={id} />
+      <PageAnswers reads={[{ url: `/api/series/${id}/festival`, handler: readFestival, params: { id } }]}>
+        <FestivalMode seriesId={id} />
+      </PageAnswers>
     </>
   )
 }

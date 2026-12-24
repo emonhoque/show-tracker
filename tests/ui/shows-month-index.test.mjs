@@ -31,16 +31,17 @@ const pastRoute = (requests, history = HISTORY, months = MONTHS) => (_init, url)
 
 test('Shows: Past has no index, keeps its month headings with their counts, and loads more a page at a time', async (t) => {
   const requests = []
-  await mount(t, page('app/shows/page.tsx'), { '/api/shows/upcoming': json([]), '/api/shows/past': pastRoute(requests) }, async (view) => {
+  await mount(t, page('app/shows/ShowsPage.tsx'), { '/api/shows/upcoming': json([]), '/api/shows/past': pastRoute(requests) }, async (view) => {
     await selectTab(view, 'Past')
     assert.equal(index(view), null)
     assert.equal(view.container.querySelector('.show-month').textContent, 'December 2020 · 5 shows, you went to 1')
     assert.match(view.text(), /130 past shows/, 'the total is still the whole history')
     assert.deepEqual(requests, ['1/20'])
     await view.click('Load more shows')
-    await wait(view)
+    const rows = () => view.container.querySelectorAll('article.show-row').length
+    await view.until(() => rows() === 40)
     assert.deepEqual(requests, ['1/20', '2/20'])
-    assert.equal(view.container.querySelectorAll('article.show-row').length, 40)
+    assert.equal(rows(), 40, 'all of both pages, without another tap')
   })
 })
 
@@ -48,7 +49,7 @@ test('Shows: Upcoming goes to a month beyond the cards shown so far, in both dir
   const many = Array.from({ length: 60 }, (_, i) => listShow(id(200 + i), `Up ${i}`, '10', { date_time: new Date(Date.UTC(2099, Math.floor(i / 10), 5 + (i % 10), 1)).toISOString() }))
   const tour = [['2099-01-28T01:00:00Z', 'Tour One'], ['2100-02-10T01:00:00Z', 'Tour Two']].map(([date_time, title], i) => listShow(id(300 + i), title, '10', { date_time, series_id: SERIES_A.id, series: SERIES_A }))
   const requests = []
-  await mount(t, page('app/shows/page.tsx'), { '/api/shows/upcoming': json([...many, ...tour]), '/api/shows/past': pastRoute(requests, [], []) }, async (view) => {
+  await mount(t, page('app/shows/ShowsPage.tsx'), { '/api/shows/upcoming': json([...many, ...tour]), '/api/shows/past': pastRoute(requests, [], []) }, async (view) => {
     assert.deepEqual([names(view)[0], names(view).at(-1)], ['January 2099, 11 shows', 'February 2100, 1 show'])
     const seen = scrolled(view)
     await view.click('June 2099, 10 shows')
@@ -68,7 +69,7 @@ test('Shows: Upcoming goes to a month beyond the cards shown so far, in both dir
 })
 
 test('Shows: a list of one month has no index', async (t) => {
-  await mount(t, page('app/shows/page.tsx'), { '/api/shows/upcoming': json([listShow(id(1), 'A', '10'), listShow(id(2), 'B', '11')]), '/api/shows/past': json(none) }, async (view) => {
+  await mount(t, page('app/shows/ShowsPage.tsx'), { '/api/shows/upcoming': json([listShow(id(1), 'A', '10'), listShow(id(2), 'B', '11')]), '/api/shows/past': json(none) }, async (view) => {
     assert.equal(index(view), null)
   })
 })

@@ -12,13 +12,15 @@ interface UseShowsReturnOptions {
   filters: ShowsFilters
   /** Past pages loaded so far, so a return reloads as many. */
   pastPages: number
+  /** Items of the list that are on the page. */
+  shown: number
   /** Saving is off while the calendar view shows. */
   enabled: boolean
   /** The tab the member is on has its list and the profile: the saved position can be put back. */
   listReady: boolean
 }
 
-export function useShowsReturn({ filters, pastPages, enabled, listReady }: UseShowsReturnOptions) {
+export function useShowsReturn({ filters, pastPages, shown, enabled, listReady }: UseShowsReturnOptions) {
   const {
     restored, cardMemory, activeTab, upcomingSearchQuery, pastSearchQuery, myRsvpFilter, ticketFilter, upcomingSort, pastSort,
     selectedStatusFilters, selectedPeopleFilters, expandedSeries,
@@ -27,9 +29,9 @@ export function useShowsReturn({ filters, pastPages, enabled, listReady }: UseSh
   const snapshot = useCallback((scrollY: number): ShowsListState => ({
     tab: activeTab, upcomingSearch: upcomingSearchQuery, pastSearch: pastSearchQuery, myRsvp: myRsvpFilter, ticket: ticketFilter,
     upcomingSort, pastSort, status: [...selectedStatusFilters], people: [...selectedPeopleFilters], expanded: [...expandedSeries],
-    pastPages, cards: Object.fromEntries(cardMemory), scrollY,
+    pastPages, cards: Object.fromEntries(cardMemory), shown, scrollY,
   }), [activeTab, upcomingSearchQuery, pastSearchQuery, myRsvpFilter, ticketFilter, upcomingSort, pastSort, selectedStatusFilters,
-    selectedPeopleFilters, expandedSeries, pastPages, cardMemory])
+    selectedPeopleFilters, expandedSeries, pastPages, cardMemory, shown])
   useSaveOnLeave('shows', snapshot, enabled)
   useEffect(() => {
     if (!listReady || restoreScrollY.current === null) return

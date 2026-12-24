@@ -1,7 +1,7 @@
 'use client'
 
 import { festivalTicketLine } from '@/lib/companion/festival-ticket-line'
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { CalendarClock, CalendarX, ChevronRight, Palette, Pencil, Plus } from 'lucide-react'
@@ -44,6 +44,7 @@ import { dayWord } from '@/lib/companion/status'
 import { failureText } from '@/lib/failure-text'
 import { useIsClient } from '@/lib/hooks/browser-state'
 import { useAdminStatus } from '@/lib/hooks/use-admin-status'
+import { usePageLoad } from '@/lib/hooks/use-page-load'
 import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
 import { useOfflineMode } from '@/lib/offline/mode'
 import { rememberOnlineFestival } from '@/lib/offline/write-through'
@@ -55,7 +56,6 @@ import { showUpdates } from '@/lib/show-client'
 import { formatInTimeZone } from 'date-fns-tz'
 import { SHOW_TIME_ZONE } from '@/lib/show-calendar'
 
-type State = { phase: 'loading' } | { phase: 'ready'; data: FestivalCompanion } | { phase: 'missing' } | { phase: 'error' }
 
 /** The day to open on: the one whose companion is open, else the next one, else the last. */
 export function defaultDay(days: readonly Pick<FestivalDay, 'show' | 'window'>[], now: Date): number {
@@ -91,8 +91,7 @@ export function FestivalMode({ seriesId, saved, initialDay = null }: {
   const offline = useOfflineMode()
   const readOnly = Boolean(saved || offline)
   const { profile, loadFailed: profileFailed, retry: retryProfile } = useAdminStatus({ enabled: !readOnly })
-  const [state, setState] = useState<State>(saved ? { phase: 'ready', data: saved } : { phase: 'loading' })
-  const [attempt, setAttempt] = useState(0)
+  const { state, reload, retry, setData: patch } = usePageLoad<FestivalCompanion>(`/api/series/${seriesId}/festival`, { subject: 'the festival', saved })
   const memory = useReturnMemory(`festival:${seriesId}`)
   useReturnedScroll(memory, state.phase === 'ready')
   const [chosenDay, setChosenDay] = useRememberedIn<string | null>(memory, 'day', initialDay)
@@ -104,36 +103,12 @@ export function FestivalMode({ seriesId, saved, initialDay = null }: {
   const [scope, setScope] = useRememberedIn(memory, 'scope', 'all')
   const isAdmin = profile?.is_admin ?? false
 
-  const load = useCallback(async (signal?: AbortSignal) => {
-    try {
-      const response = await fetch(`/api/series/${seriesId}/festival`, { headers: { 'Cache-Control': 'no-cache' }, signal })
-      if (signal?.aborted) return
-      if (response.status === 401) { router.push('/auth/login'); return }
-      if (response.status === 404) { setState({ phase: 'missing' }); return }
-      if (!response.ok) throw new Error('Could not load the festival')
-      const data = await response.json() as FestivalCompanion
-      if (!signal?.aborted) setState({ phase: 'ready', data })
-    } catch (error) {
-      if (signal?.aborted) return
-      console.error('Error loading the festival:', error instanceof Error ? error.message : 'unknown')
-      setState({ phase: 'error' })
-    }
-  }, [seriesId, router])
-
-  useEffect(() => {
-    if (saved) return
-    const request = new AbortController()
-    queueMicrotask(() => { if (!request.signal.aborted) void load(request.signal) })
-    return () => request.abort()
-  }, [load, attempt, saved])
-
   // What this page has just read or changed online also refreshes the device's offline copy of this festival (FT-0275).
   const fresh = !saved && state.phase === 'ready' ? state.data : null
   useEffect(() => {
     if (fresh) rememberOnlineFestival(fresh)
   }, [fresh])
 
-  const reload = () => setAttempt((count) => count + 1)
   const data = state.phase === 'ready' ? state.data : null
   const chosenIndex = data && chosenDay ? data.days.findIndex((day) => day.show.id === chosenDay) : -1
   const dayIndex = !data ? 0 : chosenIndex >= 0 ? chosenIndex : defaultDay(data.days, now)
@@ -151,8 +126,6 @@ export function FestivalMode({ seriesId, saved, initialDay = null }: {
   // The festival's own color, when an administrator chose one, replaces the poster's and colors more of the page (data-branded).
   const accent = useCompanionAccent(currentDay?.show.poster_url ?? data?.festival.artwork_url, currentDay?.show.id ?? null, data?.branding?.accent ?? null)
 
-  const patch = (change: (current: FestivalCompanion) => FestivalCompanion) =>
-    setState((current) => (current.phase === 'ready' ? { phase: 'ready', data: change(current.data) } : current))
   const patchDay = (showId: string, change: (day: FestivalDay) => FestivalDay) =>
     patch((current) => ({ ...current, days: current.days.map((day) => (day.show.id === showId ? change(day) : day)) }))
   const updates = showUpdates<FestivalDay['show']>({
@@ -236,7 +209,7 @@ export function FestivalMode({ seriesId, saved, initialDay = null }: {
     content = (
       <>
         <h1 className="sr-only">Error loading the festival</h1>
-        <ErrorState title="Could not load this festival" onRetry={() => { setState({ phase: 'loading' }); reload() }} />
+        <ErrorState title="Could not load this festival" onRetry={retry} />
       </>
     )
   } else if (data.days.length === 0) {

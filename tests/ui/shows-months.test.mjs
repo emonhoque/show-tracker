@@ -25,7 +25,7 @@ const upcoming = [
 
 test('Shows: each Upcoming month says how many shows it holds and how many you are going to, and follows the answer, the search and the filters', async (t) => {
   const routes = { '/api/shows/upcoming': json(upcoming), '/api/shows/past': json(none), '/api/rsvps/set': json({ success: true }), '/api/rsvps/*': json({ going: [], maybe: [], not_going: [] }) }
-  await mount(t, page('app/shows/page.tsx'), routes, async (view) => {
+  await mount(t, page('app/shows/ShowsPage.tsx'), routes, async (view) => {
     assert.deepEqual(headings(view), ['January 2099 · 3 shows, you’re going to 2', 'March 2100 · 1 show'], 'a tour date counts in its own month, not under the group')
     await type(view, 'input[type="search"], .show-search input', 'second')
     assert.deepEqual(headings(view), ['January 2099 · 1 show'])
@@ -37,7 +37,7 @@ test('Shows: a Past month counts the shows that are not loaded yet, and says not
   const answer = { shows: [old(1, '20', { myStatus: 'going' }), old(2, '19')], pagination: { page: 1, limit: 20, total: 24, totalPages: 2, hasNext: true }, months: [{ month: '2019-05', shows: 4, mine: 1 }, { month: '2020-01', shows: 20, mine: 12 }] }
   const requests = []
   const past = (body) => (_init, url) => { requests.push(url.search); return json(body) }
-  await mount(t, page('app/shows/page.tsx'), { '/api/shows/upcoming': json([]), '/api/shows/past': past(answer) }, async (view) => {
+  await mount(t, page('app/shows/ShowsPage.tsx'), { '/api/shows/upcoming': json([]), '/api/shows/past': past(answer) }, async (view) => {
     await selectTab(view, 'Past')
     assert.deepEqual(headings(view), ['January 2020 · 20 shows, you went to 12'])
     assert.equal(cards(view).length, 2)
@@ -45,7 +45,7 @@ test('Shows: a Past month counts the shows that are not loaded yet, and says not
     assert.match(requests[0], /months=1/)
   })
   const uncounted = { ...answer, months: undefined }
-  await mount(t, page('app/shows/page.tsx'), { '/api/shows/upcoming': json([]), '/api/shows/past': past(uncounted) }, async (view) => {
+  await mount(t, page('app/shows/ShowsPage.tsx'), { '/api/shows/upcoming': json([]), '/api/shows/past': past(uncounted) }, async (view) => {
     await selectTab(view, 'Past')
     assert.deepEqual(headings(view), ['January 2020'], 'a count of the loaded part would be wrong, so there is none')
   })

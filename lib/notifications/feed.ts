@@ -31,6 +31,16 @@ export interface FeedRow {
   dismissed_at: string | null
 }
 
+/** Rows of a first view, and of each "Show older". */
+export const FEED_PAGE = 25
+
+/** Where a view of the Notification Center is read: the page asks for the same address the component would. */
+export function firstFeedUrl({ filter = 'all', category = '', limit = FEED_PAGE }: { filter?: string; category?: string; limit?: number } = {}): string {
+  const params = new URLSearchParams({ filter, limit: String(limit) })
+  if (category) params.set('category', category)
+  return `/api/notifications?${params}`
+}
+
 export const FEED_COLUMNS = 'id, category, kind, title, body, url, reason, visible_at, read_at, dismissed_at'
 
 export function toFeedItem(row: FeedRow): FeedItem {

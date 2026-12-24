@@ -23,7 +23,7 @@ const years = (view) => [...view.container.querySelectorAll('[aria-label="Year"]
 
 test('My Shows: an earlier answer never stands under the year chosen after it, and its figures are covered while the next loads', async (t) => {
   const gates = {}
-  await mount(t, page('app/profile/page.tsx'), {
+  await mount(t, page('app/profile/ProfilePage.tsx'), {
     '/api/profile/overview': overview(),
     '/api/costs/shows': async (init, url) => {
       const year = url.searchParams.get('year')
@@ -46,7 +46,7 @@ test('My Shows: an earlier answer never stands under the year chosen after it, a
 })
 
 test('My Shows: a year that cannot be read shows no figures, and an empty earlier year is not "No shows yet"', async (t) => {
-  await mount(t, page('app/profile/page.tsx'), {
+  await mount(t, page('app/profile/ProfilePage.tsx'), {
     '/api/profile/overview': overview(),
     '/api/costs/shows': (_init, url) => {
       const year = Number(url.searchParams.get('year'))
@@ -64,14 +64,14 @@ test('My Shows: a year that cannot be read shows no figures, and an empty earlie
 })
 
 test('My Shows: the years go back to the first show, and hidden amounts without the spending panel can be revealed', async (t) => {
-  await mount(t, page('app/profile/page.tsx'), {
+  await mount(t, page('app/profile/ProfilePage.tsx'), {
     '/api/profile/overview': overview(),
     '/api/costs/shows': json({ upcoming: [costShow(2, 'Soon', '2099-04-10T01:00:00Z', 4500)], past: [], festivals: [], summary: summary() }),
   }, async (view) => {
     assert.deepEqual(years(view), ['All time', ...Array.from({ length: 6 }, (_, i) => String(thisYear - i))])
     assert.equal(view.container.querySelector('#my-shows-upcoming').parentElement.querySelectorAll('.my-shows-reveal button').length, 1)
   })
-  await mount(t, page('app/profile/page.tsx'), {
+  await mount(t, page('app/profile/ProfilePage.tsx'), {
     '/api/profile/overview': overview({ shows: 0, since: null }), '/api/costs/shows': json({ upcoming: [], past: [], festivals: [], summary: summary() }),
   }, async (view) => {
     assert.deepEqual(years(view), ['All time', String(thisYear)])
@@ -83,7 +83,7 @@ test('My Shows: reading again after a save keeps the list and the opened row', a
   let asked = 0
   let open
   let changed
-  await mount(t, page('app/profile/page.tsx'), {
+  await mount(t, page('app/profile/ProfilePage.tsx'), {
     '/api/profile/overview': overview(),
     '/api/costs/shows': async () => { asked += 1; if (asked > 1) await new Promise((resolve) => { open = resolve }); return json({ upcoming: [], past: [costShow(3, 'Night', `${thisYear}-01-02T01:00:00Z`)], festivals: [], summary: summary({ total_attended_shows: asked }) }) },
     [`/api/shows/${id(3)}/costs`]: async () => { changed = true; return json({ costs: [] }) },
@@ -109,14 +109,14 @@ test('My Shows: reading again after a save keeps the list and the opened row', a
 test('Merch: an item changed or deleted keeps the other cards on the page; an empty collection offers one way to start', async (t) => {
   const item = (n) => ({ id: id(n), name: `Item ${n}`, artist_name: 'Sample Act', category: 'tshirt', quantity: 1, images: [], created_at: `2026-01-0${n}T00:00:00Z` })
   let items = [item(1), item(2)]
-  await mount(t, page('app/profile/merch/page.tsx'), {
+  await mount(t, page('app/profile/merch/MerchPage.tsx'), {
     '/api/merch': () => json({ items }), '/api/merch/stats': json({ totalItems: 2, totalQuantity: 2, totalSpent: 0 }),
   }, async (view) => {
     assert.equal(view.container.querySelectorAll('[data-merch-item]').length, 2)
     assert.ok(view.container.querySelector('input[type="search"], [role="searchbox"], input'), 'a collection can be searched')
   })
   items = []
-  await mount(t, page('app/profile/merch/page.tsx'), { '/api/merch': () => json({ items }), '/api/merch/stats': json({ totalItems: 0 }) }, async (view) => {
+  await mount(t, page('app/profile/merch/MerchPage.tsx'), { '/api/merch': () => json({ items }), '/api/merch/stats': json({ totalItems: 0 }) }, async (view) => {
     assert.equal(view.has('[data-merch-add]'), false)
     assert.equal([...view.container.querySelectorAll('button')].filter((button) => /add/i.test(button.textContent)).length, 1)
   })
@@ -124,14 +124,14 @@ test('Merch: an item changed or deleted keeps the other cards on the page; an em
 
 test('Recap and Badges save what was chosen when they are left', async (t) => {
   const empty = () => json({}, 500)
-  await mount(t, page('app/profile/recap/page.tsx'), { '/api/recap': empty, '/api/costs/summary': empty, '/api/badges': empty }, async (view) => {
+  await mount(t, page('app/profile/recap/RecapPage.tsx'), { '/api/recap': empty, '/api/costs/summary': empty, '/api/badges': empty }, async (view) => {
     await act(async () => { const select = view.container.querySelector('select'); select.value = 'all'; select.dispatchEvent(new view.window.Event('change', { bubbles: true })) })
     await view.settle()
     await act(async () => { view.window.dispatchEvent(new view.window.Event('pagehide')) })
     const kept = listState.take('recap', true)
     assert.deepEqual([kept.period, kept.tab], ['all', 'personal'])
   })
-  for (const [path, key] of [['app/profile/badges/page.tsx', 'badges'], ['components/goals/GoalsSection.tsx', 'goals'], ['components/bucket-list/BucketList.tsx', 'bucket-list']]) {
+  for (const [path, key] of [['app/profile/badges/BadgesPage.tsx', 'badges'], ['components/goals/GoalsSection.tsx', 'goals'], ['components/bucket-list/BucketList.tsx', 'bucket-list']]) {
     assert.match(read(path), new RegExp(`useReturnMemory\\('${key}'\\)`), path)
   }
 })

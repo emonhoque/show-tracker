@@ -15,6 +15,7 @@ import { ExpenseList } from '@/components/ExpenseEditor'
 import { FinancialPrivacyProvider, PrivacyToggle, PrivateValue } from '@/components/FinancialPrivacy'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { answerKeeper, useFirstAnswer } from '@/lib/page-answers'
 import { formatMinorUnits, getCategoryLabel, type FestivalCost, type FestivalWithCosts } from '@/lib/costs'
 import { seriesPath } from '@/lib/show-share'
 
@@ -26,16 +27,20 @@ export interface FestivalRef {
 
 /** The member's festival-wide expenses for one festival, loaded once; `null` while loading, `failed` after an error. */
 function useFestivalCosts(seriesId: string) {
-  const [costs, setCosts] = useState<FestivalCost[] | null>(null)
+  const url = `/api/series/${seriesId}/costs`
+  const first = useFirstAnswer<FestivalCost[]>(url)
+  const [costs, setCosts] = useState<FestivalCost[] | null>(first?.data ?? null)
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
 
   const load = useCallback(async (signal?: AbortSignal) => {
     try {
-      const response = await fetch(`/api/series/${seriesId}/costs`, { headers: { 'Cache-Control': 'no-cache' }, signal })
+      const keep = answerKeeper(url)
+      const response = await fetch(url, { headers: { 'Cache-Control': 'no-cache' }, signal })
       if (!response.ok) throw new Error('Could not load expenses')
       const data = await response.json()
       if (signal?.aborted) return
+      keep(data)
       setCosts(Array.isArray(data) ? data : [])
       setFailed(false)
     } catch (error) {
@@ -43,13 +48,15 @@ function useFestivalCosts(seriesId: string) {
       console.error('Error loading festival expenses:', error)
       setFailed(true)
     }
-  }, [seriesId])
+  }, [url])
 
+  const given = first?.current === true && attempt === 0
   useEffect(() => {
+    if (given) return
     const request = new AbortController()
     queueMicrotask(() => { if (!request.signal.aborted) void load(request.signal) })
     return () => request.abort()
-  }, [load, attempt])
+  }, [load, attempt, given])
 
   return { costs, setCosts, failed, retry: () => setAttempt((count) => count + 1) }
 }

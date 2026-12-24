@@ -287,6 +287,7 @@ test('return navigation: the position saved on leaving is the member\'s own, not
   let top = 0
   Object.defineProperty(window, 'scrollY', { get: () => top, configurable: true })
   const scrollTo = (value) => { top = value; window.dispatchEvent(new window.Event('scroll')) }
+  Object.assign(globalThis, { requestAnimationFrame: (run) => setTimeout(run, 5), cancelAnimationFrame: clearTimeout })
   const { listState, useSaveOnLeave } = await import(new URL('lib/navigation-history.ts', root).href)
   const { createRoot } = await import('react-dom/client')
   const reactRoot = createRoot(dom.window.document.getElementById('root'))
@@ -303,8 +304,8 @@ test('return navigation: the position saved on leaving is the member\'s own, not
 
 test('return navigation: every page that scrolls remembers its place', async () => {
   const pages = {
-    'app/page.tsx > HomeDashboard': 'components/home/HomeDashboard.tsx', calendar: 'app/shows/page.tsx', 'my shows': 'app/profile/page.tsx',
-    badges: 'app/profile/badges/page.tsx', recap: 'app/profile/recap/page.tsx', merch: 'app/profile/merch/page.tsx', music: 'components/ReleasesFeed.tsx',
+    'app/page.tsx > HomeDashboard': 'components/home/HomeDashboard.tsx', calendar: 'app/shows/ShowsPage.tsx', 'my shows': 'app/profile/ProfilePage.tsx',
+    badges: 'app/profile/badges/BadgesPage.tsx', recap: 'app/profile/recap/RecapPage.tsx', merch: 'app/profile/merch/MerchPage.tsx', music: 'components/ReleasesFeed.tsx',
     goals: 'components/goals/GoalsSection.tsx', bucket: 'components/bucket-list/BucketList.tsx', history: 'components/shows/HistoryBuilder.tsx',
     notifications: 'components/notifications/NotificationCenter.tsx', settings: 'components/settings/SettingsWorkspace.tsx',
     show: 'components/ShowDetail.tsx', 'artist and venue': 'components/EntityPage.tsx', series: 'components/SeriesDetail.tsx',

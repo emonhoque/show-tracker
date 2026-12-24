@@ -23,7 +23,7 @@ const read = (path) => readFileSync(new URL(path, root), 'utf8')
 
 test('phones: the Profile page lists every section with its fact, and asks for the facts once', async (t) => {
   let asked = null
-  await mount(t, page('app/profile/page.tsx'), { ...shows, '/api/profile/overview': (_init, url) => { asked = url.search; return json(overview) } }, async (view) => {
+  await mount(t, page('app/profile/ProfilePage.tsx'), { ...shows, '/api/profile/overview': (_init, url) => { asked = url.search; return json(overview) } }, async (view) => {
     assert.deepEqual(rows(view).map((row) => row.getAttribute('href')), PATHS)
     assert.deepEqual(rows(view).map((row) => row.querySelector('.identity-row-meta').textContent),
       ['5 venues, 2 cities', '15 of 38, latest Dynamic Duo', '10 of 14 shows this year', '3 still to see', '2026 so far: 10 shows', '6 items'])
@@ -35,11 +35,11 @@ test('phones: the Profile page lists every section with its fact, and asks for t
 })
 
 test('the rows are links before their facts arrive and stay links when the facts cannot be read', async (t) => {
-  await mount(t, page('app/profile/page.tsx'), { ...shows, '/api/profile/overview': pending }, async (view) => {
+  await mount(t, page('app/profile/ProfilePage.tsx'), { ...shows, '/api/profile/overview': pending }, async (view) => {
     assert.deepEqual(rows(view).map((row) => row.getAttribute('href')), PATHS)
     assert.ok(rows(view).every((row) => row.querySelector('[data-waiting]')), 'each holds its line')
   })
-  await mount(t, page('app/profile/page.tsx'), { ...shows, '/api/profile/overview': failure }, async (view) => {
+  await mount(t, page('app/profile/ProfilePage.tsx'), { ...shows, '/api/profile/overview': failure }, async (view) => {
     assert.deepEqual(rows(view).map((row) => row.textContent), ['Passport', 'Badges', 'Goals', 'Bucket list', 'Recap', 'Merch'])
     assert.ok(!view.has('.detail-figures'), 'no figures are claimed')
     assert.match(view.text(), /No shows yet/, 'My Shows does not depend on them')
@@ -48,7 +48,7 @@ test('the rows are links before their facts arrive and stay links when the facts
 
 test('from 760px there is no list, and only the figures are asked for', async (t) => {
   let asked = null
-  await mount(t, page('app/profile/page.tsx'), { ...shows, '/api/profile/overview': (_init, url) => { asked = url.search; return json({ ...overview, sections: null }) } }, async (view) => {
+  await mount(t, page('app/profile/ProfilePage.tsx'), { ...shows, '/api/profile/overview': (_init, url) => { asked = url.search; return json({ ...overview, sections: null }) } }, async (view) => {
     assert.equal(rows(view).length, 0)
     assert.equal(asked, '')
     assert.match(view.text(), /13Shows|Shows13/)

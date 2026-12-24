@@ -54,8 +54,8 @@ export function HomeDashboard(props: HomeDashboardProps) {
     <main id="main-content" tabIndex={-1} className="home-page">
       <ReturnScroll pageKey="home" />
       <h1 className="sr-only">Home</h1>
-      <Suspense fallback={null}><Review reviews={props.reviews} /></Suspense>
-      <Suspense fallback={<PlansSkeleton />}><Plans {...props} /></Suspense>
+      {/* Together, so the review card never pushes a next show that is already on screen; it does not wait long for the card. */}
+      <Suspense fallback={<PlansSkeleton />}><Review reviews={props.reviews} plans={props.plans} /><Plans {...props} /></Suspense>
       <HomeInstallInvitation />
       <Suspense fallback={<YearSkeleton />}><Year {...props} /></Suspense>
       <section aria-labelledby="home-music-title" className="home-music">
@@ -67,9 +67,13 @@ export function HomeDashboard(props: HomeDashboardProps) {
   )
 }
 
-async function Review({ reviews }: Pick<HomeDashboardProps, 'reviews'>) {
-  const result = await reviews
-  return result.ok && result.value.length > 0 ? <ReviewCard prompts={result.value} /> : null
+/** How long the next show waits for the review card once it is ready itself; a slower card is left for the next visit. */
+const REVIEW_PATIENCE_MS = 400
+
+async function Review({ reviews, plans }: Pick<HomeDashboardProps, 'reviews' | 'plans'>) {
+  const late = plans.then(() => new Promise<null>((resolve) => { setTimeout(resolve, REVIEW_PATIENCE_MS, null) }))
+  const result = await Promise.race([reviews, late])
+  return result?.ok && result.value.length > 0 ? <ReviewCard prompts={result.value} /> : null
 }
 
 async function Plans({ plans, now, going, ...rest }: HomeDashboardProps) {

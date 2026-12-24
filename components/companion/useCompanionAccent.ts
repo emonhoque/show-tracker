@@ -65,8 +65,15 @@ const themeKey = () => {
   return `${root.dataset.colorTheme ?? ''}|${root.dataset.appearance ?? ''}|${window.matchMedia('(prefers-color-scheme: dark)').matches}`
 }
 
-/** The colour cards are drawn in right now, read from the page itself. */
-function cardColour(): RGB {
+let card: { theme: string; colour: RGB } | null = null
+
+/** The colour cards are drawn in under this theme, read from the page itself: once, because reading it makes the browser style the page. */
+function cardColour(theme: string): RGB {
+  if (card?.theme !== theme) card = { theme, colour: readCardColour() }
+  return card.colour
+}
+
+function readCardColour(): RGB {
   const probe = document.createElement('span')
   probe.style.cssText = 'position:absolute;visibility:hidden;background-color:var(--card)'
   document.body.appendChild(probe)
@@ -100,11 +107,11 @@ export function useCompanionAccent(posterUrl: string | null | undefined, seed: s
   return useMemo(() => {
     if (!theme) return {}
     const branded = brand ? parseColor(brand) : null
-    if (branded) return accentVariables(accentFrom({ primary: branded, secondary: null }, cardColour())) as CSSProperties
+    if (branded) return accentVariables(accentFrom({ primary: branded, secondary: null }, cardColour(theme))) as CSSProperties
     if (!url && !seed) return {}
     // Only a poster that has been read for this url counts; a missing or unreadable one takes the seeded colourway.
     const hues = !url ? seededHues(seed) : read?.url === url ? (read.hues ?? seededHues(seed)) : null
     if (!hues) return {}
-    return accentVariables(accentFrom(hues, cardColour())) as CSSProperties
+    return accentVariables(accentFrom(hues, cardColour(theme))) as CSSProperties
   }, [theme, url, read, seed, brand])
 }

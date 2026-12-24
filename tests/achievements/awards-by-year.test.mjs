@@ -37,7 +37,7 @@ test('within a year only the highest tier of a track is listed; an empty list gi
 })
 
 test('the page offers By kind and By year in one control, by kind first, with a drawer for awards of unknown date', () => {
-  const page = readFileSync(new URL('../../app/profile/badges/page.tsx', import.meta.url), 'utf8')
+  const page = readFileSync(new URL('../../app/profile/badges/BadgesPage.tsx', import.meta.url), 'utf8')
   assert.match(page, /\{ value: 'kind', label: 'By kind' \}, \{ value: 'year', label: 'By year' \}/)
   assert.match(page, /useRememberedIn<'kind' \| 'year'>\(memory, 'by', 'kind'\)/)
   assert.match(readFileSync(new URL('../../components/achievements/Cabinet.tsx', import.meta.url), 'utf8'), /Date not known/)

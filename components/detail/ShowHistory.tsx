@@ -1,7 +1,8 @@
 'use client'
 
-import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'next/navigation'
+import { useGradualCount } from '@/lib/hooks/use-progressive-reveal'
 import { useRemembered } from '@/lib/page-memory'
 import { ActionButton } from '@/components/ui/button'
 import { SegmentedControl } from '@/components/ui/segmented-control'
@@ -13,6 +14,8 @@ import './detail.css'
  * or with the button below it. This is rendering only; nothing is left out of the list or its counts.
  */
 export const HISTORY_BATCH = 50
+/** Of those, the rows drawn with the page itself; the others follow a moment later (use-progressive-reveal.ts). */
+const FIRST_ROWS = 10
 /** The query parameter that keeps the personal filter in the address, so Back returns to it. Never saved. */
 export const HISTORY_PARAM = 'history'
 
@@ -128,6 +131,7 @@ export function ShowHistory<T extends { id: string; date_time: string }>({
   const listed = mine && personal ? shows.filter(personal.matches) : shows
   // The rows already revealed come back with Back.
   const [limit, setLimit] = useRemembered(`history:${title}`, { key: '', count: HISTORY_BATCH })
+  const [restored] = useState(limit.key ? limit.count : null)
   const filterKey = mine ? 'mine' : 'all'
   // A new filter starts from the first rows again (adjusted during render, not in an effect).
   if (limit.key !== filterKey) setLimit({ key: filterKey, count: HISTORY_BATCH })
@@ -135,8 +139,13 @@ export function ShowHistory<T extends { id: string; date_time: string }>({
   const headingId = givenId ?? ownId
   const listId = useId()
   const sentinel = useRef<HTMLDivElement>(null)
-  const { groups, totalCount, remaining } = groupPastShows(listed, limit.count)
-  const more = () => setLimit((current) => ({ ...current, count: current.count + HISTORY_BATCH }))
+  const { count: drawn, filling, jump } = useGradualCount(Math.min(listed.length, limit.count), { list: filterKey, first: FIRST_ROWS, restored })
+  const { groups, totalCount } = groupPastShows(listed, drawn)
+  const remaining = filling ? 0 : totalCount - drawn
+  const more = () => {
+    jump(limit.count + HISTORY_BATCH)
+    setLimit((current) => ({ ...current, count: current.count + HISTORY_BATCH }))
+  }
 
   // More rows render as the end of the list approaches; the button does the same for keyboard and assistive technology.
   useEffect(() => {

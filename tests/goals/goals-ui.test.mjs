@@ -30,8 +30,8 @@ test('Goals and the bucket list are two Profile sections with their own pages, a
   assert.match(tabs, /href: '\/profile\/goals', label: 'Goals'/)
   assert.match(tabs, /href: '\/profile\/goals\/bucket-list', label: 'Bucket list'/)
   const page = read('app/profile/goals/page.tsx')
-  assert.match(page, /<ProfileShell title="Goals">\s*<GoalsSection \/>\s*<\/ProfileShell>/)
-  assert.match(read('app/profile/goals/bucket-list/page.tsx'), /<ProfileShell title="Bucket list">\s*<BucketList \/>\s*<\/ProfileShell>/)
+  assert.match(page, /<ProfileShell title="Goals">\s*<PageAnswers [^\n]*\/api\/goals[^\n]*><GoalsSection \/><\/PageAnswers>\s*<\/ProfileShell>/)
+  assert.match(read('app/profile/goals/bucket-list/page.tsx'), /<ProfileShell title="Bucket list">\s*<PageAnswers [^\n]*\/api\/bucket-list[^\n]*><BucketList \/><\/PageAnswers>\s*<\/ProfileShell>/)
 })
 
 test('templates are the Create goal flow and the first page of a member without goals; they pre-fill and assign nothing; the artist uses the existing search', () => {

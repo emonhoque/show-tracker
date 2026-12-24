@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { CalendarDays, Plus, Undo2 } from 'lucide-react'
-import { AddShowModal } from '@/components/AddShowModal'
+import { AddShowModal, useShowFormsReady } from '@/components/ShowForms'
+import { useOnceOpen } from '@/lib/hooks/use-once-open'
 import { DetailBackLink } from '@/components/DetailBackLink'
 import { ArtistsSeen } from '@/components/ArtistsSeen'
 import { Alert } from '@/components/ui/alert'
@@ -90,6 +91,8 @@ function Builder() {
   /** The keyboard's place after the pressed control has gone: the section's heading, or the Undo at this position. */
   const focusMarked = useRef<'heading' | number | null>(null)
   const [adding, setAdding] = useState(false)
+  const addMounted = useOnceOpen(adding)
+  useShowFormsReady()
   const [attempt, setAttempt] = useState(0)
   const request = useRef<AbortController | null>(null)
   useReturnedScroll(memory, load.phase === 'ready')
@@ -346,7 +349,7 @@ function Builder() {
         </div>
       )}
 
-      <AddShowModal open={adding} onOpenChange={setAdding} onShowAdded={showAdded} />
+      {addMounted && <AddShowModal open={adding} onOpenChange={setAdding} onShowAdded={showAdded} />}
     </main>
   )
 }

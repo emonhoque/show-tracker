@@ -241,7 +241,7 @@ test('the memory is per show, bounded to the 200 most recent, and fails closed w
 })
 
 test('a list card asks the same question and shows the saved count, but offers no manual guest button to a member who is already Going', async (t) => {
-  const listPage = () => import(new URL('app/shows/page.tsx', root).href)
+  const listPage = () => import(new URL('app/shows/ShowsPage.tsx', root).href)
   const state = server({ ticket: resolved })
   const upcoming = () => json([listShow(SHOW_ID, 'Guest Night', '15', { myStatus: state.status, myTicket: resolved, ...(state.mine ? { myGuests: state.mine } : {}), rsvps: attendance({ going: state.status === 'going', guests: state.mine }) })])
   await mount(t, listPage, { ...state.routes, '/api/shows/upcoming': upcoming, '/api/shows/past': json({ shows: [], pagination: { hasNext: false } }) }, async (view) => {

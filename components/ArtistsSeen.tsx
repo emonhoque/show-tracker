@@ -22,6 +22,7 @@ import { ErrorState } from '@/components/ui/state-panel'
 import { useToast } from '@/components/ui/toast'
 import type { AttendancePerformance, AttendanceSheet } from '@/lib/attendance-selection'
 import { tagLabel } from '@/lib/lineup-display'
+import { answerKeeper, useFirstAnswer } from '@/lib/page-answers'
 import { matchesSearch } from '@/lib/search'
 import { cn } from '@/lib/utils'
 
@@ -64,20 +65,28 @@ export function seenFrom(sheet: AttendanceSheet): SeenArtists | null {
  * is read, when the show is not one they went to, and when the read fails: the page then simply has no marks.
  */
 export function useSeenArtists(showId: string, enabled: boolean, lineupRevision?: number): { seen: SeenArtists | null; reload: () => void } {
-  const [held, setHeld] = useState<{ showId: string; seen: SeenArtists | null } | null>(null)
+  const url = `/api/shows/${showId}/attendance`
+  const first = useFirstAnswer<AttendanceSheet>(enabled ? url : null)
+  const [held, setHeld] = useState<{ showId: string; seen: SeenArtists | null } | null>(() => first && { showId, seen: seenFrom(first.data) })
   const [attempt, setAttempt] = useState(0)
+  // The selection that came with the page is for the lineup it came with, and until the member saves another.
+  const [firstRevision] = useState(lineupRevision)
+  const given = first?.current === true && attempt === 0 && lineupRevision === firstRevision
   useEffect(() => {
-    if (!enabled) return
+    if (!enabled || given) return
     const request = new AbortController()
-    fetch(`/api/shows/${showId}/attendance`, { cache: 'no-store', signal: request.signal })
+    const keep = answerKeeper(url)
+    fetch(url, { cache: 'no-store', signal: request.signal })
       .then(async (response) => {
         if (!response.ok) throw new Error('load failed')
         const sheet = await response.json() as AttendanceSheet
-        if (!request.signal.aborted) setHeld({ showId, seen: seenFrom(sheet) })
+        if (request.signal.aborted) return
+        keep(sheet)
+        setHeld({ showId, seen: seenFrom(sheet) })
       })
       .catch(() => { if (!request.signal.aborted) setHeld(null) })
     return () => request.abort()
-  }, [showId, enabled, lineupRevision, attempt])
+  }, [showId, url, enabled, given, lineupRevision, attempt])
   return { seen: enabled && held?.showId === showId ? held.seen : null, reload: useCallback(() => setAttempt((count) => count + 1), []) }
 }
 

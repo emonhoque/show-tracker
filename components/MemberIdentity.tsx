@@ -31,7 +31,7 @@ export function MemberIdentity({ member, size = 'detailed', showTicket = false, 
           className="max-[759.98px]:size-5 text-[0.5625rem] min-[760px]:text-[0.625rem]" />
       )}
       {link && member.userId
-        ? <Link href={memberPath({ userId: member.userId, username: member.username })} className="member-identity-link min-w-0 [overflow-wrap:anywhere]">{member.displayName}</Link>
+        ? <Link href={memberPath({ userId: member.userId, username: member.username })} prefetch={false} className="member-identity-link min-w-0 [overflow-wrap:anywhere]">{member.displayName}</Link>
         : <span className="min-w-0 [overflow-wrap:anywhere]">{member.displayName}</span>}
       {arrived && <span className="sr-only">, arrived</span>}
       {showTicket && member.ticketStatus && <TicketIndicator status={member.ticketStatus} />}

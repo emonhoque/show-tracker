@@ -233,9 +233,9 @@ test('Remove from group is offered only where a card is on its own series page',
       assert.equal(labels.includes('Remove from group'), expected)
     })
   }
-  await mount(t, page('app/shows/page.tsx'), shows, async (view) => {
+  await mount(t, page('app/shows/ShowsPage.tsx'), shows, async (view) => {
     assert.ok(![...view.container.querySelectorAll('button')].some((button) => /Remove from group/.test(button.textContent)))
-    const source = readFileSync(new URL('app/shows/page.tsx', root), 'utf8')
+    const source = readFileSync(new URL('app/shows/ShowsPage.tsx', root), 'utf8')
     assert.ok(!/onRemoveFromSeries/.test(source), 'the Shows list never passes the callback')
   })
   for (const path of ['components/ShowDetail.tsx', 'components/home/LeadShow.tsx']) {
