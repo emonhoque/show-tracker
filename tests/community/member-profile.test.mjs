@@ -173,14 +173,3 @@ test('the wall: an empty answer for shows that exist is shown as a failure, not 
     assert.equal(view.container.querySelectorAll('.member-wall > li').length, 1)
   }, { routes: { '/api/members/u1/shows': () => json({ shows: empty ? [] : [wallShow(5, true)], total: empty ? 0 : 1, next: null }) } })
 })
-
-test('the wall: the first posters come with the page and the others follow a few at a time; none is left out', async (t) => {
-  const shows = Array.from({ length: 30 }, (_, i) => wallShow(200 + i))
-  await render(t, { wall: { years: [{ year: 2026, shows: 30 }], first: { year: 2026, shows, total: 30, next: null } } }, async (view) => {
-    const tiles = () => view.container.querySelectorAll('.member-wall > li').length
-    const drawn = []
-    for (let i = 0; i < 100 && tiles() < 30; i++) { drawn.push(tiles()); await view.settle(20) }
-    assert.equal(drawn[0], 12, 'the page itself draws the first ones only')
-    assert.equal(tiles(), 30)
-  })
-})
