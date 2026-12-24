@@ -30,7 +30,9 @@ const TAPS = [
   ['home > goals', '/', 'main a[href^="/profile/goals"]'], ['profile > badges', '/profile', 'main a[href="/profile/badges"]'],
   ['profile > recap', '/profile', 'main a[href^="/profile/recap"]'], ['profile > goals', '/profile', 'main a[href^="/profile/goals"]'],
   ['show > back to shows', '/shows', 'main a[href^="/shows/"]:not([href^="/shows/history"])', 'back'],
-  ['shows again', '/', 'nav a[href="/shows"]', 'again'],
+  ['shows again', '/', 'nav a[href="/shows"]', 'again'], ['home again', '/shows', 'nav a[href="/"]', 'again'],
+  // The application opened on Home, another tab, and Home once more: the last tap is timed.
+  ['home > shows > home', '/', 'nav a[href="/shows"]', 'return'], ['home > music > home', '/', 'nav a[href="/music"]', 'return'],
 ]
 
 /** Runs in the page: samples the text of <main>, and watches paints, shifts and long tasks. */
@@ -160,13 +162,14 @@ async function tap(context, member, name, from, link, mode) {
     await page.goto(APP + from, { waitUntil: 'commit' })
     await quiet(page, traffic)
     await throttle(page, profile)
-    const press = async () => { const target = page.locator(link).filter({ visible: true }).first(); await target.scrollIntoViewIfNeeded({ timeout: 6000 }); await page.waitForTimeout(400); traffic.rows.length = 0; await dump(member); if (touchMs) { await target.dispatchEvent('touchstart'); await target.dispatchEvent('pointerdown'); await page.waitForTimeout(touchMs) } await target.click() }
+    const press = async (to = link) => { const target = page.locator(to).filter({ visible: true }).first(); await target.scrollIntoViewIfNeeded({ timeout: 6000 }); await page.waitForTimeout(400); traffic.rows.length = 0; await dump(member); if (touchMs) { await target.dispatchEvent('touchstart'); await target.dispatchEvent('pointerdown'); await page.waitForTimeout(touchMs) } await target.click() }
     try {
       await press()
       let from0 = null
       if (mode) {
         await quiet(page, traffic)
-        if (mode === 'again') { await page.locator('nav a[href="/"]').filter({ visible: true }).first().click(); await quiet(page, traffic); await press() }
+        if (mode === 'again') { await page.locator(`nav a[href="${from}"]`).filter({ visible: true }).first().click(); await quiet(page, traffic); await press() }
+        else if (mode === 'return') await press(`nav a[href="${from}"]`)
         else { traffic.rows.length = 0; await dump(member); from0 = await page.evaluate(() => { const at = performance.now(); window.__perf.press = at; window.__perf.feedback = 0; history.back(); return at }) }
       }
       await quiet(page, traffic)
