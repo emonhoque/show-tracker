@@ -3,7 +3,7 @@
 // Shared parts of the artist and venue pages (Phase 6, DEC-137; refreshed in MAINT-13B): loading the page payload
 // through the member's session, its loading and failure states, and the upcoming and past shows.
 
-import { useCallback, useEffect, useId, useRef, type ReactNode } from 'react'
+import { memo, useCallback, useEffect, useId, useMemo, useRef, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { DetailBackLink } from '@/components/DetailBackLink'
 import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
@@ -21,11 +21,13 @@ import { hasShowStarted } from '@/lib/attendance'
 import { useIsClient } from '@/lib/hooks/browser-state'
 import { usePageLoad } from '@/lib/hooks/use-page-load'
 import { useShowDensity } from '@/lib/hooks/use-show-density'
+import { useStableActions } from '@/lib/hooks/use-stable-actions'
 import { answerKeeper } from '@/lib/page-answers'
 import { showUpdates } from '@/lib/show-client'
 import { showPath } from '@/lib/show-share'
 import type { CommunityStats, PersonalStats } from '@/lib/entity-stats'
 import type { RSVPSummary, Show } from '@/lib/types'
+import type { MyTicket } from '@/lib/tickets'
 import type { LucideIcon } from 'lucide-react'
 
 /** `seenByMe`: artist pages only, the viewer's own "Seen by me" flag (MAINT-15 part B); false for a show they attended without seeing the artist. */
@@ -138,6 +140,53 @@ export function EntityError({ noun, onRetry }: { noun: string; onRetry: () => vo
   )
 }
 
+type EntityCardActions = {
+  edit: (show: Show) => void
+  remove: (show: Show) => void
+  addMerch: (show: Show) => void
+  updateRsvp: (show: LoadedShow, status: NonNullable<Show['myStatus']> | null) => Promise<void>
+  artistsSeenSaved: () => void
+  updateTicket: (showId: string, ticket: MyTicket) => void | Promise<void>
+  updateGuests: (showId: string, guests: number) => void | Promise<void>
+  duplicated: (show: Show) => void
+}
+
+/** One show of the page. It is drawn again only when it changes, not at every step in which a long history is filled in. */
+const EntityShowCard = memo(function EntityShowCard({ show, isPast, compact, headingLevel, hideVenue, billing, isAdmin, actions }: {
+  show: LoadedShow
+  isPast: boolean
+  compact: boolean
+  headingLevel: 'h3' | 'h4'
+  hideVenue: boolean
+  billing: string | null
+  isAdmin: boolean
+  /** The same functions on every render (`useStableActions`). */
+  actions: EntityCardActions
+}) {
+  return (
+    <ShowCard
+      show={show}
+      rsvps={show.rsvps}
+      isPast={isPast}
+      compact={compact}
+      attendanceSummary={isPast && show.rsvps.going.length > NAMES_IN_HISTORY}
+      hideVenue={hideVenue}
+      headingLevel={headingLevel}
+      billing={billing}
+      isAdmin={isAdmin}
+      detailHref={showPath(show)}
+      onEdit={actions.edit}
+      onDelete={() => actions.remove(show)}
+      onAddMerch={isPast ? actions.addMerch : undefined}
+      onRSVPUpdate={(status) => actions.updateRsvp(show, status)}
+      onArtistsSeenSaved={actions.artistsSeenSaved}
+      onTicketUpdate={(ticket) => actions.updateTicket(show.id, ticket)}
+      onGuestsUpdate={(guests) => actions.updateGuests(show.id, guests)}
+      onDuplicate={actions.duplicated}
+    />
+  )
+})
+
 /** Upcoming shows (soonest first), optional middle section (e.g. releases), then compact year-grouped past history. */
 export function EntityShowSections({
   shows,
@@ -184,39 +233,31 @@ export function EntityShowSections({
   })
   const upcomingId = useId()
   const upcoming = shows.filter((show) => !hasShowStarted(show.date_time))
-  const past = shows.filter((show) => hasShowStarted(show.date_time))
+  // Kept while the shows are: the history sorts and groups the whole list by it.
+  const past = useMemo(() => shows.filter((show) => hasShowStarted(show.date_time)), [shows])
+  const actions: EntityCardActions = useStableActions({
+    edit: management.editShow,
+    remove: management.requestDelete,
+    addMerch: management.addMerch,
+    updateRsvp: async (show: LoadedShow, status: NonNullable<Show['myStatus']> | null) => {
+      // Seen by me needs a Going RSVP: any other answer clears it at once. Going sets it only when Artists Seen includes
+      // this artist, which the server decides, so a past show's flags are read again (not awaited: the RSVP is done).
+      if (hasShowStarted(show.date_time)) onPersonalChange?.()
+      else onPlanChange?.()
+      await updates.updateRsvp(show.id, status, (current) => (status === 'going' ? current : { ...current, seenByMe: undefined }))
+    },
+    artistsSeenSaved: () => onPersonalChange?.(),
+    updateTicket: updates.updateTicket,
+    updateGuests: updates.updateGuests,
+    duplicated: (duplicate: Show) => {
+      showToast({ title: 'Show duplicated', description: `Created a copy of “${duplicate.title}”.`, type: 'success', duration: 4000 })
+      router.push(showPath(duplicate))
+    },
+  })
 
   const card = (show: LoadedShow, compact: boolean, headingLevel: 'h3' | 'h4') => (
-    <ShowCard
-      key={show.id}
-      show={show}
-      rsvps={show.rsvps}
-      isPast={hasShowStarted(show.date_time)}
-      compact={compact}
-      attendanceSummary={hasShowStarted(show.date_time) && show.rsvps.going.length > NAMES_IN_HISTORY}
-      hideVenue={hideVenue}
-      headingLevel={headingLevel}
-      billing={billingFor?.(show) ?? null}
-      isAdmin={isAdmin}
-      detailHref={showPath(show)}
-      onEdit={management.editShow}
-      onDelete={() => management.requestDelete(show)}
-      onAddMerch={hasShowStarted(show.date_time) ? management.addMerch : undefined}
-      onRSVPUpdate={async (status) => {
-        // Seen by me needs a Going RSVP: any other answer clears it at once. Going sets it only when Artists Seen includes
-        // this artist, which the server decides, so a past show's flags are read again (not awaited: the RSVP is done).
-        if (hasShowStarted(show.date_time)) onPersonalChange?.()
-        else onPlanChange?.()
-        await updates.updateRsvp(show.id, status, (current) => (status === 'going' ? current : { ...current, seenByMe: undefined }))
-      }}
-      onArtistsSeenSaved={onPersonalChange}
-      onTicketUpdate={(myTicket) => updates.updateTicket(show.id, myTicket)}
-      onGuestsUpdate={(guests) => updates.updateGuests(show.id, guests)}
-      onDuplicate={(duplicate) => {
-        showToast({ title: 'Show duplicated', description: `Created a copy of “${duplicate.title}”.`, type: 'success', duration: 4000 })
-        router.push(showPath(duplicate))
-      }}
-    />
+    <EntityShowCard key={show.id} show={show} isPast={hasShowStarted(show.date_time)} compact={compact} headingLevel={headingLevel}
+      hideVenue={hideVenue} billing={billingFor?.(show) ?? null} isAdmin={isAdmin} actions={actions} />
   )
 
   return (

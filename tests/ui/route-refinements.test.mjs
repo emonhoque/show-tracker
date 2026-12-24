@@ -33,9 +33,9 @@ test('entity history lists more than 500 past shows, renders them progressively,
     id: `s${i}`, date_time: new Date(Date.UTC(2024, 0, 1, 23) + i * 2 * 86_400_000).toISOString(), mine: i % 4 === 0,
   }))
   const personal = { label: 'I went', matches: (show) => show.mine, emptyText: 'You have not marked Went on any past show here.' }
-  const History = () => createElement(ShowHistory, {
-    shows, personal, renderShow: (show) => createElement('article', { key: show.id, className: 'history-row' }, show.id),
-  })
+  const drawings = new Map()
+  const Row = ({ id }) => { drawings.set(id, (drawings.get(id) ?? 0) + 1); return createElement('article', { className: 'history-row' }, id) }
+  const History = () => createElement(ShowHistory, { shows, personal, renderShow: (show) => createElement(Row, { key: show.id, id: show.id }) })
   await mount(t, async () => ({ default: History }), {}, async (view) => {
     const rows = () => view.container.querySelectorAll('.history-row').length
     const yearCounts = () => [...view.container.querySelectorAll('.detail-year > h3')].map((h) => h.textContent.replace(/\s+/g, ' ').trim())
@@ -43,6 +43,7 @@ test('entity history lists more than 500 past shows, renders them progressively,
     assert.equal(rows(), 10, 'the first screen renders with the page')
     await view.until(() => rows() === 50)
     assert.equal(rows(), 50, 'and the rest of the first batch follows by itself')
+    assert.equal(Math.max(...drawings.values()), 1, 'a row already there is not drawn again while the others come')
     assert.match(view.text(), /Show 50 more \(470 left\)/)
     const years = new Map()
     for (const show of shows) {

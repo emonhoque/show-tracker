@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { useGradualCount } from '@/lib/hooks/use-progressive-reveal'
 import { useRemembered } from '@/lib/page-memory'
@@ -25,10 +25,32 @@ export interface YearShowGroup<T> {
   shows: T[]
 }
 
-/**
- * Orders past shows newest first and groups them by Eastern year. Each year's count is that year's number of listed
- * shows, including rows not rendered yet (`limit`).
- */
+/** Past shows newest first, in groups by Eastern year. */
+function yearsOf<T extends { date_time: string }>(shows: readonly T[]): Array<{ year: number; shows: T[] }> {
+  const at = new Map(shows.map((show) => [show, Date.parse(show.date_time)]))
+  const years: Array<{ year: number; shows: T[] }> = []
+  for (const show of [...shows].sort((a, b) => at.get(b)! - at.get(a)!)) {
+    const year = showYear(show.date_time)
+    const group = years.at(-1)
+    if (group?.year === year) group.shows.push(show)
+    else years.push({ year, shows: [show] })
+  }
+  return years
+}
+
+/** The first `limit` of them. Each year's count is that year's number of listed shows, including rows not rendered yet. */
+function firstOf<T>(years: ReadonlyArray<{ year: number; shows: T[] }>, limit: number): YearShowGroup<T>[] {
+  const groups: YearShowGroup<T>[] = []
+  let left = limit
+  for (const { year, shows } of years) {
+    if (left <= 0) break
+    groups.push({ year, totalCount: shows.length, shows: left >= shows.length ? shows : shows.slice(0, left) })
+    left -= shows.length
+  }
+  return groups
+}
+
+/** Orders past shows newest first, groups them by Eastern year and keeps the first `limit`. */
 export function groupPastShows<T extends { date_time: string }>(
   shows: readonly T[],
   limit = Number.POSITIVE_INFINITY,
@@ -37,31 +59,19 @@ export function groupPastShows<T extends { date_time: string }>(
   totalCount: number
   remaining: number
 } {
-  const sorted = [...shows].sort((a, b) => Date.parse(b.date_time) - Date.parse(a.date_time))
-  const totalsByYear = new Map<number, number>()
-  for (const show of sorted) {
-    const year = showYear(show.date_time)
-    totalsByYear.set(year, (totalsByYear.get(year) ?? 0) + 1)
-  }
-
-  const visible = sorted.slice(0, limit)
-  const groups: YearShowGroup<T>[] = []
-  const groupByYear = new Map<number, YearShowGroup<T>>()
-  for (const show of visible) {
-    const year = showYear(show.date_time)
-    let group = groupByYear.get(year)
-    if (!group) {
-      group = { year, totalCount: totalsByYear.get(year) ?? 0, shows: [] }
-      groupByYear.set(year, group)
-      groups.push(group)
-    }
-    group.shows.push(show)
-  }
-
-  return { groups, totalCount: sorted.length, remaining: sorted.length - visible.length }
+  return { groups: firstOf(yearsOf(shows), limit), totalCount: shows.length, remaining: Math.max(0, shows.length - limit) }
 }
 
 export const plural = (count: number, unit: string) => `${count} ${unit}${count === 1 ? '' : 's'}`
+
+/** Draws each row once while the page's own drawing stays the same: the rows come a few at a time, and those already there are left alone. */
+function once<T extends { id: string }>(render: (show: T) => ReactNode) {
+  const made = new Map<string, ReactNode>()
+  return (show: T) => {
+    if (!made.has(show.id)) made.set(show.id, render(show))
+    return made.get(show.id)
+  }
+}
 
 /**
  * Keeps the filter in the address without a navigation. The state must be `null`: Next then copies its own entry data
@@ -128,7 +138,10 @@ export function ShowHistory<T extends { id: string; date_time: string }>({
 }) {
   const asked = useMineFilter()
   const mine = Boolean(personal) && asked
-  const listed = mine && personal ? shows.filter(personal.matches) : shows
+  const matches = mine && personal ? personal.matches : null
+  const listed = useMemo(() => (matches ? shows.filter(matches) : shows), [shows, matches])
+  // Sorted and grouped once; the rows then come a few at a time.
+  const years = useMemo(() => yearsOf(listed), [listed])
   // The rows already revealed come back with Back.
   const [limit, setLimit] = useRemembered(`history:${title}`, { key: '', count: HISTORY_BATCH })
   const [restored] = useState(limit.key ? limit.count : null)
@@ -140,7 +153,9 @@ export function ShowHistory<T extends { id: string; date_time: string }>({
   const listId = useId()
   const sentinel = useRef<HTMLDivElement>(null)
   const { count: drawn, filling, jump } = useGradualCount(Math.min(listed.length, limit.count), { list: filterKey, first: FIRST_ROWS, restored })
-  const { groups, totalCount } = groupPastShows(listed, drawn)
+  const groups = firstOf(years, drawn)
+  const totalCount = listed.length
+  const row = useMemo(() => once(renderShow), [renderShow])
   const remaining = filling ? 0 : totalCount - drawn
   const more = () => {
     jump(limit.count + HISTORY_BATCH)
@@ -175,7 +190,7 @@ export function ShowHistory<T extends { id: string; date_time: string }>({
               <h3>
                 {group.year} <span>{plural(group.totalCount, unit)}</span>
               </h3>
-              <div className="show-list">{group.shows.map((show) => renderShow(show))}</div>
+              <div className="show-list">{group.shows.map((show) => row(show))}</div>
             </div>
           ))}
         </div>
