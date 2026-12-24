@@ -7,6 +7,8 @@ import { showYear } from '@/lib/show-calendar'
 
 export interface LifetimeFigures {
   shows: number
+  /** Performances seen: a back-to-back set is one, two sets by one artist are two (lib/performances.ts). */
+  sets: number
   artists: number
   venues: number
   /** The Eastern calendar year of the first attended show, null before it: My Shows offers the years from here. */
@@ -45,6 +47,7 @@ export type SectionKey = keyof ProfileSummaries
 export function lifetimeFigures(facts: readonly AttendedFact[]): LifetimeFigures {
   return {
     shows: facts.length,
+    sets: facts.reduce((total, fact) => total + (fact.sets ?? 0), 0),
     artists: new Set(facts.flatMap((fact) => fact.artists)).size,
     venues: new Set(facts.flatMap((fact) => (fact.venue ? [fact.venue] : []))).size,
     since: facts.length ? Math.min(...facts.map((fact) => Number(fact.day.slice(0, 4)))) : null,

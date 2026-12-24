@@ -16,7 +16,7 @@ const sections = {
   recap: { year: 2026, current: true, shows: 10, image: null },
   merch: { items: 6, image: null },
 }
-const overview = { figures: { shows: 13, artists: 14, venues: 5 }, sections }
+const overview = { figures: { shows: 13, sets: 21, artists: 14, venues: 5 }, sections }
 const PATHS = ['/profile/passport', '/profile/badges', '/profile/goals', '/profile/goals/bucket-list', '/profile/recap', '/profile/merch']
 const rows = (view) => [...view.container.querySelectorAll('nav[aria-label="Profile sections"] a')]
 const read = (path) => readFileSync(new URL(path, root), 'utf8')
@@ -51,7 +51,15 @@ test('from 760px there is no list, and only the figures are asked for', async (t
   await mount(t, page('app/profile/ProfilePage.tsx'), { ...shows, '/api/profile/overview': (_init, url) => { asked = url.search; return json({ ...overview, sections: null }) } }, async (view) => {
     assert.equal(rows(view).length, 0)
     assert.equal(asked, '')
-    assert.match(view.text(), /13Shows|Shows13/)
+    assert.deepEqual([...view.container.querySelectorAll('.detail-figures dl > div')].map((figure) => [figure.querySelector('dt').textContent, figure.querySelector('dd').textContent]),
+      [['Shows', '13'], ['Sets', '21'], ['Artists', '14'], ['Venues', '5']])
+  }, {}, 1280)
+})
+
+test('an answer kept on the device from before the sets were counted shows a dash for them, and the other figures', async (t) => {
+  await mount(t, page('app/profile/ProfilePage.tsx'), { ...shows, '/api/profile/overview': json({ figures: { shows: 13, artists: 14, venues: 5, since: 2024 }, sections: null }) }, async (view) => {
+    assert.deepEqual([...view.container.querySelectorAll('.detail-figures dl > div')].map((figure) => [figure.querySelector('dt').textContent, figure.querySelector('dd').textContent]),
+      [['Shows', '13'], ['Sets', '–'], ['Artists', '14'], ['Venues', '5']])
   }, {}, 1280)
 })
 

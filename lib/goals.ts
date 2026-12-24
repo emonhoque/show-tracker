@@ -84,6 +84,8 @@ export interface AttendedFact {
   /** The artists the member saw (distinct keys), and the identities among them. */
   artists: readonly string[]
   artistIds: readonly string[]
+  /** The sets the member saw at the show (lib/performances.ts), for the Profile figures. Goals never count by it. */
+  sets?: number
   /** When the show starts (an instant), for the bucket list rule: only a show after the artist was listed counts. */
   startsAt: string
   /** Where the show was, as shown on the Passport (WS-J, FT-0202). Goals never read it. */
