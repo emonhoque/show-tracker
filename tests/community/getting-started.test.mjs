@@ -74,6 +74,9 @@ test('a new member gets the list in place of the profile line, for the same thre
   ])
   assert.deepEqual(fresh.tables, ['profiles', 'member_preferences', 'rsvps'], 'no read of its own')
 
+  const first = await readAccountChecklist(reads(), USER, Promise.resolve(NOTHING))
+  assert.deepEqual([first.items, first.start.length], [[], 3], 'already there behind the welcome, before it is claimed')
+
   const before = await readAccountChecklist(reads({ claimed: '2026-08-01T00:00:00Z' }), USER, new Promise(() => {}))
   assert.equal(before.start, null, 'an established member never waits for the facts and is not onboarded again')
   assert.deepEqual(before.items.map((item) => item.id), ['photo', 'bio', 'history'])

@@ -59,7 +59,9 @@ export async function readAccountChecklist(supabase: SupabaseClient, userId: str
   ])
   if (profile.error) throw new Error(profile.error.message)
   if (preferences.error) throw new Error(preferences.error.message)
-  const isNew = facts !== undefined && isNewMember(preferences.data?.introduction_claimed_at)
+  // Not claimed yet: the welcome is about to open over this Home, which is what the member sees when it closes.
+  const claimed = preferences.data?.introduction_claimed_at
+  const isNew = facts !== undefined && (!claimed || isNewMember(claimed))
   if (preferences.data?.account_checklist_dismissed_at) return { items: [], start: isNew ? [] : null }
   if (isNew) return { items: [], start: startItems(profile.data, await facts) }
   // A failed history read is treated as "has some": the offer is optional and never worth an error.
