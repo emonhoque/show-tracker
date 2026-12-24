@@ -74,10 +74,11 @@ function pinnedPreview(search: string): ThemePreferences | null {
 type AccountStatus = 'loading' | 'ready' | 'unavailable'
 
 // The root layout can confirm the account's preferences itself: it reads them with the account's own profile row on every full
-// load (lib/auth/account.ts). When that read matches the cookie the document was rendered from, the confirmation request below is
-// unnecessary. It is trusted only for the first account mount of this page load: a later remount (after a legal or sign-in page)
-// may follow a change saved since, which the layout did not see, so it asks the server as before.
-let layoutConfirmationUsed = false
+// load (lib/auth/account.ts), and again whenever the page is refreshed. When that read matches the cookie the document was rendered from,
+// the confirmation request below is unnecessary. Each such read is trusted once: a later remount (after a legal or sign-in page) has only
+// the old one and asks the server, and so does a page on which a choice was saved, which a read under way at that moment may not have seen.
+const layoutReadsUsed = new WeakSet<ThemePreferences>()
+let savedHere = false
 type ThemeContextValue = {
   theme: 'light' | 'dark'
   preferences: ThemePreferences
@@ -152,8 +153,8 @@ function PreferencesProvider({ children, accountPage, preview, initialPreference
     if (!accountPage) return
     // The layout already read these preferences from the account on this load: no request needed. Marked ready
     // after the first render, like the answer of the request it replaces, so that render matches the server's.
-    if (accountConfirmed && initialPreferences && !layoutConfirmationUsed) {
-      layoutConfirmationUsed = true
+    if (accountConfirmed && initialPreferences && !savedHere && !layoutReadsUsed.has(initialPreferences)) {
+      layoutReadsUsed.add(initialPreferences)
       let cancelled = false
       void Promise.resolve().then(() => {
         if (cancelled) return
@@ -175,7 +176,6 @@ function PreferencesProvider({ children, accountPage, preview, initialPreference
         if (!abort.signal.aborted) setAccountStatus('unavailable')
       })
     return () => abort.abort()
-    // A new layout render (sign-in, refresh) comes with new props; the confirmation is used once, so it then asks the server.
   }, [accountPage, accountConfirmed, initialPreferences])
 
   // Server-rendered values already match on first render; this only applies later, client-side changes.
@@ -194,6 +194,7 @@ function PreferencesProvider({ children, accountPage, preview, initialPreference
       return true
     }
     setAccount({ ...account, ...patch })
+    savedHere = true
     try {
       const response = await fetch(preferencesPath, {
         method: 'PATCH',
