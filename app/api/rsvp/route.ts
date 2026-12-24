@@ -3,6 +3,7 @@ import { getActiveMember } from '@/lib/active-member.server'
 import { isShowPast } from '@/lib/time'
 import { showYear } from '@/lib/show-calendar'
 import { validateRsvpStatus } from '@/lib/validation'
+import { afterAnswer } from '@/lib/after-answer'
 import { evaluateAndUnlockBadges } from '@/lib/badges'
 import { uuidParam } from '@/lib/api-schemas'
 import { readJsonObject } from '@/lib/request-input'
@@ -83,11 +84,8 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    // Fire-and-forget badge evaluation so it does not delay the response. The qualification year is
-    // the show's Eastern calendar year (B-42), not its UTC year.
-    evaluateAndUnlockBadges(user.id, [showYear(show.date_time)], new Date(), 'rsvp').catch(
-      (err) => console.error('[badges] async eval failed:', err),
-    )
+    // The badges are evaluated once the answer is sent. The qualification year is the show's Eastern calendar year (B-42), not its UTC year.
+    afterAnswer('Badge evaluation (rsvp)', () => evaluateAndUnlockBadges(user.id, [showYear(show.date_time)], new Date(), 'rsvp'))
 
     return NextResponse.json(saved)
   } catch (error) {

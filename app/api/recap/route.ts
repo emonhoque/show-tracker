@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getActiveMember } from '@/lib/active-member.server'
+import { afterAnswer } from '@/lib/after-answer'
 import { evaluateAndUnlockBadges, recentEvaluations } from '@/lib/badges'
 import { memberDirectory, readAll, readAttendanceMembers, readChunks, readOverrides, rsvpsByShow, logStatisticsError, type StatisticsRsvp } from '@/lib/statistics-read'
 import { RECAP_SHOW_COLUMNS, splitRecapShows, type JoinedRecapShow } from '@/lib/recap-read'
@@ -124,14 +125,14 @@ export async function GET(request: NextRequest) {
     const listeners = popularityByArtist(popularity, year)
     for (const artist of recap.personal.artists.ranking) (artist as { popularity?: number | null }).popularity = artist.artistId ? listeners.get(artist.artistId) ?? null : null
 
-    // Fire-and-forget badge evaluation scoped to the recap year (insert-only; never revokes, B-47). All time starts
+    // Once the answer is sent, the badges of the recap year are evaluated (insert-only; never revokes, B-47). All time starts
     // none: the page's own /api/badges load already evaluates every year (MAINT-14, DEC-260). Switching between years repeats
     // this request: a year an evaluation on this instance covered a minute ago is not evaluated again (every real change
-    // evaluates by itself).
-    if (year !== 'all' && !recentEvaluations.covered(user.id, year)) {
-      evaluateAndUnlockBadges(user.id, [year], now, 'recap').catch((err) =>
-        console.error('[badges] async eval in recap failed:', err),
-      )
+    // evaluates by itself). It is asked after the answer, when the page's own evaluation is over.
+    if (year !== 'all') {
+      afterAnswer('Badge evaluation (recap)', async () => {
+        if (!recentEvaluations.covered(user.id, year)) await evaluateAndUnlockBadges(user.id, [year], now, 'recap')
+      })
     }
 
     const response = NextResponse.json({

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getActiveMember } from '@/lib/active-member.server'
 import { isShowPast } from '@/lib/time'
 import { showYear } from '@/lib/show-calendar'
+import { afterAnswer } from '@/lib/after-answer'
 import { evaluateAndUnlockBadges } from '@/lib/badges'
 import { uuidParam } from '@/lib/api-schemas'
 import { readJsonObject } from '@/lib/request-input'
@@ -53,7 +54,7 @@ export async function POST(request: NextRequest) {
 
     const years = [...new Set(results.flatMap((result) => (result.ok && result.year !== undefined ? [result.year] : [])))]
     if (years.length > 0) {
-      evaluateAndUnlockBadges(user.id, years, new Date(), 'rsvp').catch((err) => console.error('[badges] async eval failed:', err))
+      afterAnswer('Badge evaluation (rsvp batch)', () => evaluateAndUnlockBadges(user.id, years, new Date(), 'rsvp'))
     }
 
     const response = NextResponse.json({ results: results.map((result) => ({ show_id: result.show_id, ok: result.ok, ...(result.error ? { error: result.error } : {}) })) })

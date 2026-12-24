@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { getActiveMember } from '@/lib/active-member.server'
+import { afterAnswer } from '@/lib/after-answer'
 import { logStatisticsError } from '@/lib/statistics-read'
 import { evaluateAllForOwnAchievements, getOwnAchievements } from '@/lib/badges'
 import { reconcileHistoricalAchievements } from '@/lib/achievements/reconcile'
@@ -31,6 +32,8 @@ export async function GET(request: NextRequest) {
     // throws and costs one read when nothing is pending.
     // The evaluation reads meanwhile and writes nothing before it is over; what it changed makes the evaluation read again.
     const reconciled = reconcileHistoricalAchievements(user.id, now).then(({ status }) => status !== 'nothing' && status !== 'unavailable')
+    // An evaluation that fails early, or joins one already running, does not wait for it: it is then finished after the answer.
+    afterAnswer('Historical reconciliation', () => reconciled)
     const { inputs } = await evaluateAllForOwnAchievements(user.id, now, acknowledge ? 'badges' : 'recap', reconciled)
     // The rest needs the evaluation to be over, and nothing of each other. A claim that fails is logged and delivers nothing.
     // The progress details describe the same moment the evaluation read, so its records are reused, not read again.
