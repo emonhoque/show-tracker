@@ -1,6 +1,20 @@
 /** Auth sends one address at most one email in this many seconds (its own limit), so the page counts it down rather than letting a press fail. */
 export const RESEND_WAIT_SECONDS = 60
 
+/** The code in the email: its digits (Auth's email OTP length) and how long it works (Auth's email OTP expiry). */
+export const EMAIL_CODE_LENGTH = 6
+export const EMAIL_CODE_LIFE_MS = 60 * 60 * 1000
+
+export const codeMessages = {
+  wrong: 'That code isn’t right. Check the email and try again.',
+  expired: 'That code has expired. Send a new one below.',
+  limit: 'Too many tries. Wait a minute, then send a new code.',
+  later: 'We couldn’t check this code just now. Try again in a moment.',
+} as const
+
+/** Auth did not accept the code; anything else is a message to show. */
+export type CodeOutcome = 'refused' | (string & {})
+
 /** Why an email was sent: to finish creating an account, or to choose a new password. */
 export type EmailPurpose = 'signup' | 'recovery'
 

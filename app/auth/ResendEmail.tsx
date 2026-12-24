@@ -9,16 +9,24 @@ import { resendEmail } from './actions'
 
 /**
  * Asks for the email again. `sentAt` is when the page's first email went out (epoch ms), if one just did: a press inside Auth's own
- * limit is not sent at all, it starts the countdown to when another can be.
+ * limit is not sent at all, it starts the countdown to when another can be. `onSent` hears of each email that went out.
  */
-export function ResendEmail({ email, purpose, label, sentAt }: { email: string; purpose: EmailPurpose; label: string; sentAt?: number }) {
+export function ResendEmail({ email, purpose, label, sentAt, onSent, primary = false }: {
+  email: string
+  purpose: EmailPurpose
+  label: string
+  sentAt?: number
+  onSent?: () => void
+  /** The page's main action rather than a way out. */
+  primary?: boolean
+}) {
   const [last, setLast] = useState(sentAt ?? 0)
   const [now, setNow] = useState(0)
   const [early, setEarly] = useState(false)
   const { notConnected, onSubmit } = useConnectedSubmit()
   const [outcome, submit, pending] = useActionState(async (previous: ResendOutcome | null, form: FormData) => {
     const answer = await resendEmail(previous, form)
-    if (answer.ok) { setEarly(false); setLast(Date.now()); setNow(Date.now()) }
+    if (answer.ok) { setEarly(false); setLast(Date.now()); setNow(Date.now()); onSent?.() }
     return answer
   }, null)
   const waiting = now > 0 && now < last + RESEND_WAIT_SECONDS * 1000
@@ -50,7 +58,7 @@ export function ResendEmail({ email, purpose, label, sentAt }: { email: string; 
       <input type="hidden" name="email" value={email} />
       <input type="hidden" name="purpose" value={purpose} />
       {(notConnected || (outcome && !outcome.ok)) && <Alert tone="danger">{notConnected || outcome?.message}</Alert>}
-      <Button type="submit" variant="outline" className="w-full" loading={pending}>{pending ? 'Sending…' : label}</Button>
+      <Button type="submit" variant={primary ? 'default' : 'outline'} className="w-full" loading={pending}>{pending ? 'Sending…' : label}</Button>
     </form>
   )
 }

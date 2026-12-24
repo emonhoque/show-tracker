@@ -91,8 +91,8 @@ registerHooks({
     const stubbed = stubResolution(stubs, specifier)
     if (stubbed) return stubbed
     // The authentication form's server actions: only their identity matters when it renders, unless a test answers for one.
-    if (specifier === './actions' && /\/app\/auth\/(?:AuthForm|ResendEmail)\.tsx$/.test(context.parentURL ?? '')) {
-      return stubResolution({ actions: 'const answer = (name) => async (_, form) => globalThis.routeAuthActions?.[name]?.(form) ?? ""; export const forgotPassword = answer("forgotPassword"), login = answer("login"), resetPassword = answer("resetPassword"), cancelRecovery = answer("cancelRecovery"), signup = answer("signup"), startOAuth = answer("startOAuth"), resendEmail = answer("resendEmail")' }, 'actions')
+    if (specifier === './actions' && /\/app\/auth\/(?:AuthForm|ResendEmail|EnterCode)\.tsx$/.test(context.parentURL ?? '')) {
+      return stubResolution({ actions: 'const answer = (name) => async (_, form) => globalThis.routeAuthActions?.[name]?.(form) ?? ""; export const forgotPassword = answer("forgotPassword"), login = answer("login"), resetPassword = answer("resetPassword"), cancelRecovery = answer("cancelRecovery"), signup = answer("signup"), startOAuth = answer("startOAuth"), resendEmail = answer("resendEmail"), confirmSignupCode = answer("confirmSignupCode"), resetWithCode = answer("resetWithCode")' }, 'actions')
     }
     // The setup forms' server actions, the same way.
     if (specifier === './actions' && /\/app\/auth\/(?:setup-profile|username)\/[A-Z]\w*\.tsx$/.test(context.parentURL ?? '')) {

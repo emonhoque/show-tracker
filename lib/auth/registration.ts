@@ -21,6 +21,9 @@ export const oauthProviderSchema = z.enum(['google', 'discord'])
 export type OAuthProvider = z.infer<typeof oauthProviderSchema>
 export const oauthProviders = { google: 'Google', discord: 'Discord' } as const
 
+/** The token of an invitation link: 32 random bytes in hex. */
+export const invitationTokenSchema = z.string().regex(/^[a-f0-9]{64}$/)
+
 export const registrationUnavailable = 'Registration is temporarily unavailable.'
 export const registrationClosed = 'Registration is currently closed.'
 export const invitationRequired = 'Registration requires a valid invitation.'

@@ -14,11 +14,26 @@ const walk = (dir) => readdirSync(new URL(dir, root)).flatMap((name) => {
 }).filter((path) => /\.(ts|tsx)$/.test(path))
 const sources = [...walk('app'), ...walk('lib'), ...walk('components'), 'proxy.ts']
 
-test('only the email-link action and the OAuth callback turn a link or code into a session', () => {
+test('only the email-link action, the two code actions and the OAuth callback turn a link or code into a session', () => {
   const minting = /\.(verifyOtp|exchangeCodeForSession|setSession|signInWithOtp|signInWithIdToken|signInAnonymously)\(/
   const hits = sources.filter((path) => minting.test(read(path)))
   // lib/demo/routes.server.ts is the public demo's account chooser (TD-01b). It is reachable only in Demo Mode, below.
-  assert.deepEqual(hits.sort(), ['app/auth/callback/route.ts', 'app/auth/confirm/actions.ts', 'lib/demo/routes.server.ts'])
+  assert.deepEqual(hits.sort(), ['app/auth/actions.ts', 'app/auth/callback/route.ts', 'app/auth/confirm/actions.ts', 'lib/demo/routes.server.ts'])
+})
+
+test('an email code opens no ordinary session: it proves the address, and a password signs in (FT-0380)', () => {
+  const actions = read('app/auth/actions.ts')
+  const body = (name) => { const from = actions.indexOf(`export async function ${name}`); return actions.slice(from, actions.indexOf('\n}\n', from)) }
+  assert.equal(actions.match(/\.verifyOtp\(/g).length, 2)
+  const confirm = body('confirmSignupCode')
+  assert.match(confirm, /const link = createLinkOnlyClient\(\)\n[^\n]*await link\.auth\.verifyOtp\(\{ type: 'signup'/, 'verified by the client that keeps nothing')
+  assert.ok(confirm.indexOf('link.auth.signOut(') > 0 && confirm.indexOf('link.auth.signOut(') < confirm.indexOf('createSupabaseServerClient()'), 'its session ends before the ordinary client exists')
+  assert.match(confirm, /signInWithPassword\(\{ email: email\.data, password: password\.data \}\)/)
+  const reset = body('resetWithCode')
+  assert.match(reset, /const supabase = await createRecoveryClient\(\)\n[^\n]*await supabase\.auth\.verifyOtp\(\{ type: 'recovery'/, 'kept only in the isolated recovery cookie')
+  assert.ok(reset.indexOf('chosenPassword(form)') < reset.indexOf('verifyOtp('), 'the passwords are checked before the code is spent')
+  assert.ok(reset.indexOf('isLinkOnlySession(') < reset.indexOf('updateUser('))
+  assert.doesNotMatch(reset, /createSupabaseServerClient|signInWithPassword|claimLegacyIdentities/)
 })
 
 test('the demo sign-in that mints sessions is reachable only through the two Demo Mode routes, each gated first', () => {

@@ -3,13 +3,13 @@ import { AuthForm } from '../AuthForm'
 import { readKnownAddress } from '@/lib/auth/known-address'
 import { safeNextPath } from '@/lib/auth/redirect'
 import { getRegistrationMode } from '@/lib/auth/registration.server'
-import { invitationRequired, registrationUnavailable, verifiedEmailRequired } from '@/lib/auth/registration'
+import { registrationUnavailable, verifiedEmailRequired } from '@/lib/auth/registration'
 import { isDemoMode } from '@/lib/supabase/project-guard'
 import { DemoChooser } from '../DemoChooser'
 
 const messages: Record<string, string> = {
   link_invalid_or_expired: 'This email link is invalid or has expired.',
-  invitation_required: invitationRequired,
+  invitation_required: 'There’s no account or invitation for that address. Use the address your invitation was sent to.',
   registration_unavailable: registrationUnavailable,
   signup_not_allowed: 'New registrations are unavailable. Existing members can still sign in.',
   oauth_cancelled: 'Sign-in was cancelled. Choose a sign-in method to try again.',

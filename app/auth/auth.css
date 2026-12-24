@@ -65,8 +65,194 @@
   }
 }
 
-.auth-heading h1:focus {
-  outline: none;
+/* The brand's own ground (DEC-827) on sign-in and an invitation: a band above the form, half the page beside it when there is room. Its
+   colours are the brand's in every theme, like the mark's. */
+.auth-layout:has(> .auth-welcome) {
+  justify-items: center;
+  align-content: start;
+  width: 100%;
+  padding: 0;
+  padding-block-end: max(2rem, env(safe-area-inset-bottom));
+}
+
+.auth-layout:has(> .auth-welcome) > p {
+  display: none;
+}
+
+.auth-welcome ~ :is(.auth-screen, nav) {
+  width: min(100%, 28.5rem);
+  padding-inline: max(1rem, env(safe-area-inset-left)) max(1rem, env(safe-area-inset-right));
+}
+
+.auth-welcome {
+  position: relative;
+  justify-self: stretch;
+  display: grid;
+  justify-items: center;
+  gap: 0.625rem;
+  overflow: hidden;
+  padding: calc(1.75rem + env(safe-area-inset-top)) 1rem 1.75rem;
+  background: #0b0b26;
+  color: #f5f5ff;
+  text-align: center;
+}
+
+.auth-welcome-mark {
+  inline-size: 5rem;
+  block-size: 5rem;
+}
+
+.auth-welcome-narrow {
+  display: grid;
+  gap: 0.375rem;
+}
+
+.auth-welcome-narrow p:first-child {
+  font-size: 1.375rem;
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.auth-welcome-narrow p + p,
+.auth-welcome-wide p + p {
+  color: #c6c6e8;
+}
+
+.auth-welcome-narrow p + p {
+  font-size: 0.875rem;
+}
+
+.auth-welcome-brand,
+.auth-welcome-wide {
+  display: none;
+}
+
+@media (min-width: 52rem) {
+  .auth-layout:has(> .auth-welcome) {
+    grid-template: 1fr auto auto 1fr / minmax(0, 1fr) minmax(0, 1fr);
+    padding: 0;
+  }
+
+  .auth-welcome {
+    grid-row: 1 / -1;
+    align-content: center;
+    justify-items: start;
+    padding: 4rem;
+    text-align: start;
+  }
+
+  .auth-welcome ~ .auth-screen {
+    grid-area: 2 / 2;
+    padding-block-start: 2rem;
+  }
+
+  .auth-welcome ~ nav {
+    grid-area: 3 / 2;
+    justify-content: start;
+    padding-block-end: 2rem;
+  }
+
+  .auth-welcome ~ .auth-screen .auth-heading {
+    text-align: start;
+  }
+
+  .auth-welcome ~ .auth-screen .auth-heading p {
+    margin-inline: 0;
+  }
+
+  .auth-welcome-narrow {
+    display: none;
+  }
+
+  .auth-welcome-brand {
+    position: absolute;
+    inset-block-start: 2.5rem;
+    inset-inline-start: 4rem;
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    font-size: 1.125rem;
+    font-weight: 800;
+    letter-spacing: -0.035em;
+  }
+
+  .auth-welcome-brand svg {
+    inline-size: 2.25rem;
+    block-size: 2.25rem;
+  }
+
+  .auth-welcome-mark {
+    position: absolute;
+    inset-block-end: -3.75rem;
+    inset-inline-end: -2.5rem;
+    inline-size: 23.75rem;
+    block-size: 23.75rem;
+  }
+
+  .auth-welcome-wide {
+    position: relative;
+    display: grid;
+    gap: 1.125rem;
+    /* Clear of the mark in the corner. */
+    margin-block-end: 9rem;
+  }
+
+  .auth-welcome-wide p:first-child {
+    max-width: 14ch;
+    font-size: clamp(2.25rem, 3.6vw, 2.75rem);
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    line-height: 1.05;
+    overflow-wrap: anywhere;
+  }
+
+  .auth-welcome-wide p + p {
+    max-width: 34ch;
+    font-size: 1.0625rem;
+    line-height: 1.5;
+  }
+}
+
+/* The invited address: fixed, so shown as itself rather than as a field. */
+.auth-address {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-block-size: 2.75rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--card);
+  font-size: 0.9375rem;
+  font-weight: 650;
+}
+
+.auth-address svg {
+  flex: none;
+  inline-size: 1.125rem;
+  block-size: 1.125rem;
+  color: var(--muted-foreground);
+}
+
+.auth-address span {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+/* The code from the email: one field, so a paste, a password manager and the iPhone's own suggestion all fill it. */
+.auth-content .auth-code {
+  justify-self: center;
+  inline-size: min(100%, 17rem);
+  block-size: 3.5rem;
+  padding-inline-start: 0.4em;
+  font-size: 1.625rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.4em;
+  text-align: center;
 }
 
 /* Setting up (DEC-827): the photo beside the name, the pronouns folded away, and the name-sharing choice. */

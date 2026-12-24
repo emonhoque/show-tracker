@@ -6,7 +6,7 @@ import { safeNextPath } from '@/lib/auth/redirect'
 import { hasPrimaryCredential } from '@/lib/auth/session-kind'
 import { claimLegacyIdentities } from '@/lib/auth/claims'
 import { profileSetupDestination } from '@/lib/auth/onboarding'
-import { oauthFailureNotice } from '@/lib/auth/registration'
+import { invitationTokenSchema, oauthFailureNotice } from '@/lib/auth/registration'
 
 /**
  * Exchanges a Supabase OAuth PKCE code for a session cookie.
@@ -18,6 +18,8 @@ export async function GET(request: NextRequest) {
   const next = safeNextPath(searchParams.get('next') ?? request.cookies.get('oauth_return_to')?.value)
   const cookieStore = await cookies()
   cookieStore.set('oauth_return_to', '', { path: '/auth/callback', maxAge: 0 })
+  const invitation = invitationTokenSchema.safeParse(request.cookies.get('oauth_invitation')?.value)
+  if (invitation.success) cookieStore.set('oauth_invitation', '', { path: '/auth/callback', maxAge: 0 })
 
   if (code && !searchParams.has('error')) {
     const supabase = await createSupabaseServerClient()
@@ -44,8 +46,16 @@ export async function GET(request: NextRequest) {
     }
   }
 
+  const notice = oauthFailureNotice(searchParams)
+  // Someone who came from their invitation goes back to it: another account, or a password, is chosen there.
+  if (invitation.success && ['invitation_required', 'oauth_cancelled', 'oauth_email_required'].includes(notice)) {
+    const invitationUrl = new URL('/auth/signup', origin)
+    invitationUrl.searchParams.set('token', invitation.data)
+    invitationUrl.searchParams.set('error', notice)
+    return NextResponse.redirect(invitationUrl)
+  }
   const loginUrl = new URL('/auth/login', origin)
-  loginUrl.searchParams.set('error', oauthFailureNotice(searchParams))
+  loginUrl.searchParams.set('error', notice)
   if (next !== '/') loginUrl.searchParams.set('next', next)
   return NextResponse.redirect(loginUrl)
 }

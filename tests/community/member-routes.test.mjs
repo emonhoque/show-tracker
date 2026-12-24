@@ -133,7 +133,7 @@ const { getGoogleAvatar } = await import('../../lib/auth/google-avatar.ts')
 const { profileSetupDestination } = await import('../../lib/auth/onboarding.ts')
 const { confirmEmailLink } = await import('../../app/auth/confirm/actions.ts')
 const { GET: callback } = await import('../../app/auth/callback/route.ts')
-const { login, signOut, signup, startOAuth, forgotPassword, resetPassword, resendEmail } = await import('../../app/auth/actions.ts')
+const { login, signOut, signup, startOAuth, forgotPassword, resetPassword, resendEmail, confirmSignupCode, resetWithCode } = await import('../../app/auth/actions.ts')
 const { MIN_PASSWORD_LENGTH, newPasswordSchema } = await import('../../lib/auth/password-policy.ts')
 const { saveRegistrationMode, loadMembersForSearch } = await import('../../app/profile/settings/registration/actions.ts')
 const { matchesSearch } = await import('../../lib/search.ts')
@@ -1710,9 +1710,9 @@ test('the confirmation and the reset email can be sent again, and the answer nev
     },
   }
   const ask = (email, purpose) => { const f = new FormData(); f.set('email', email); f.set('purpose', purpose); return resendEmail(null, f) }
-  assert.deepEqual(await ask(' New@example.test ', 'signup'), { ok: true, message: 'New link sent.' })
-  assert.deepEqual(await ask('new@example.test', 'recovery'), { ok: true, message: 'New link sent.' })
-  assert.deepEqual(await ask('new@example.test', 'anything else'), { ok: true, message: 'New link sent.' })
+  assert.deepEqual(await ask(' New@example.test ', 'signup'), { ok: true, message: 'New code sent.' })
+  assert.deepEqual(await ask('new@example.test', 'recovery'), { ok: true, message: 'New code sent.' })
+  assert.deepEqual(await ask('new@example.test', 'anything else'), { ok: true, message: 'New code sent.' })
   assert.deepEqual(sent, [{ type: 'signup', email: 'New@example.test' }, { type: 'recovery', email: 'new@example.test' }, { type: 'signup', email: 'new@example.test' }])
   assert.equal((await ask('not an address', 'signup')).ok, false)
   assert.equal(sent.length, 3, 'an address that is not one never reaches Auth')
@@ -1723,6 +1723,90 @@ test('the confirmation and the reset email can be sent again, and the answer nev
   error = { status: 500, message: 'do-not-echo-server-details' }
   const failed = await ask('new@example.test', 'signup')
   assert.deepEqual(failed, { ok: false, message: 'Could not send the email. Try again later.' })
+})
+
+// FT-0380: a code confirms the address exactly as the link does (AUTH-D02), and the password the page still holds signs the member in.
+test('a sign-up code confirms the address and is discarded; only the password opens the session', async () => {
+  const session = globalThis.routeTestSession
+  const user = { id: member, email: 'new@example.test', email_confirmed_at: '2026-01-01T00:00:00Z', user_metadata: {} }
+  const calls = []
+  let answer = { data: { user }, error: null }
+  let passwordError = null
+  globalThis.routeTestLink = { client: { auth: {
+    verifyOtp: async (args) => { calls.push(['verifyOtp', args]); return answer },
+    signOut: async (args) => { calls.push(['signOut', args.scope]); return { error: null } },
+  } } }
+  session.supabase = {
+    from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null, error: null }) }) }) }),
+    auth: { signInWithPassword: async (args) => { calls.push(['signInWithPassword', args]); return { data: { user }, error: passwordError } } },
+  }
+  const enter = async (fields) => {
+    const form = new FormData()
+    for (const [name, value] of Object.entries({ email: 'new@example.test', code: '482913', ...fields })) form.set(name, value)
+    try { return { returned: await confirmSignupCode(null, form) } } catch (error) { return { location: error.message } }
+  }
+  const verified = [['verifyOtp', { type: 'signup', email: 'new@example.test', token: '482913' }], ['signOut', 'local']]
+  assert.equal((await enter({ password: 'fixture-password' })).location, '/auth/setup-profile', 'a new member goes on to setup')
+  assert.deepEqual(calls, [...verified, ['signInWithPassword', { email: 'new@example.test', password: 'fixture-password' }]])
+
+  calls.length = 0
+  assert.equal((await enter({})).location, '/auth/login?notice=email_confirmed', 'without a password the member signs in')
+  assert.deepEqual(calls, verified)
+
+  calls.length = 0
+  passwordError = { code: 'invalid_credentials' }
+  assert.equal((await enter({ password: 'not-the-password' })).location, '/auth/login?notice=email_confirmed', 'the address stays confirmed')
+
+  calls.length = 0
+  for (const code of ['', '48291', '4829134', 'abcdef', '482 913']) assert.match((await enter({ code })).returned, /isn’t right/)
+  assert.deepEqual(calls, [], 'what is no code never reaches Auth')
+
+  for (const [error, expected] of [[{ status: 403, code: 'otp_expired', message: 'do-not-echo' }, /^refused$/], [{ status: 429 }, /Too many tries/], [{ status: 503 }, /Try again in a moment/], [{}, /Try again in a moment/]]) {
+    calls.length = 0
+    answer = { data: { user: null }, error }
+    assert.match((await enter({ password: 'fixture-password' })).returned, expected)
+    assert.deepEqual(calls.map(([name]) => name), ['verifyOtp'], 'a refused code never reaches the password sign-in')
+  }
+})
+
+test('a reset code sets the password in the isolated session and ends at sign-in; a refused password is chosen again there', async () => {
+  const updates = [], verified = []
+  let claims = { sub: member, amr: [{ method: 'otp' }] }
+  let updateError = null
+  globalThis.routeTestLink = { client: { auth: {
+    verifyOtp: async (args) => { verified.push(args); return { data: { user: { id: member, email: 'member@example.test' } }, error: null } },
+    getClaims: async () => ({ data: { claims } }), updateUser: async (data) => { updates.push(data); return { error: updateError } }, signOut: async () => ({ error: null }),
+  } } }
+  globalThis.routeTestSession.supabase = new Proxy({}, { get: () => assert.fail('a reset never touches the ordinary session') })
+  const reset = async (fields = {}) => {
+    const form = new FormData()
+    for (const [name, value] of Object.entries({ email: 'member@example.test', code: '482913', password: 'a-new-long-password', confirmation: 'a-new-long-password', ...fields })) form.set(name, value)
+    try { return { returned: await resetWithCode(null, form) } } catch (error) { return { location: error.message } }
+  }
+  assert.match((await reset({ password: 'short', confirmation: 'short' })).returned, /at least 12 characters/)
+  assert.match((await reset({ confirmation: 'something else' })).returned, /do not match/)
+  assert.deepEqual(verified, [], 'a password that cannot be saved does not spend the code')
+  assert.equal((await reset()).location, '/auth/login?notice=password_updated')
+  assert.deepEqual([verified, updates], [[{ type: 'recovery', email: 'member@example.test', token: '482913' }], [{ password: 'a-new-long-password' }]])
+  for (const [code, reason] of [['same_password', 'same_password'], ['weak_password', 'weak_password'], ['unexpected_failure', 'not_saved']]) {
+    updateError = { code, message: 'do-not-echo' }
+    assert.equal((await reset()).location, `/auth/reset-password?error=${reason}`)
+  }
+  updates.length = 0
+  claims = { sub: member, amr: [{ method: 'password' }] }
+  assert.equal((await reset()).returned, 'refused', 'a session that is not a link session is never used')
+  assert.deepEqual(updates, [])
+})
+
+test('Google or Discord with another address returns to the invitation it started from', async () => {
+  const token = 'b'.repeat(64)
+  const back = async (params, cookie) => (await callback(new NextRequest(`http://localhost/auth/callback?${params}`, { headers: cookie ? { cookie: `oauth_invitation=${cookie}` } : {} }))).headers.get('location')
+  const refused = 'error=hook_error&error_description=Registration+requires+a+valid+invitation.'
+  assert.equal(await back(refused, token), `http://localhost/auth/signup?token=${token}&error=invitation_required`)
+  assert.equal(await back('error=access_denied', token), `http://localhost/auth/signup?token=${token}&error=oauth_cancelled`)
+  assert.equal(await back('error=hook_error&error_description=Registration+is+currently+closed.', token), 'http://localhost/auth/login?error=signup_not_allowed')
+  assert.equal(await back(refused, 'https://elsewhere.example'), 'http://localhost/auth/login?error=invitation_required', 'only a token is carried')
+  assert.equal(await back(refused), 'http://localhost/auth/login?error=invitation_required')
 })
 
 test('signing in before confirming offers a new email, and only Auth\'s own answer after the right password says so', async () => {
