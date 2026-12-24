@@ -67,8 +67,8 @@ export function AuthForm({ mode, token, next = '/', notice, success, registratio
   /** The invitation this page was opened with, while it can still create an account. The database checks it again at sign-up. */
   invitation?: { group: string; inviter: string | null; email: string; openUntil: string }
   /**
-   * What the page shows when its invitation cannot create an account (any more). Signing up uses the invitation and draws this page again,
-   * so it goes through this form: the code step below keeps its place, and the password it needs.
+   * What the page shows when its invitation cannot create an account (any more). Signing up uses the invitation, so if this page is drawn
+   * again after it, that goes through this form: the code step below keeps its place, and the password it needs.
    */
   instead?: ReactNode
 }) {

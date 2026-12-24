@@ -109,7 +109,8 @@ export async function signup(_: AuthOutcome, form: FormData): Promise<AuthOutcom
   if (!mode) return registrationUnavailable
   if (mode === 'closed') return registrationClosed
   if (mode === 'invite_only' && !token.success) return 'Open the signup link from your invitation.'
-  const { error } = await supabase.auth.signUp({
+  // The client that stores nothing: a cookie written here would make Next.js draw the page again, and read its invitation a second time.
+  const { error } = await createLinkOnlyClient().auth.signUp({
     email: email.data,
     password: password.data,
     // Sent in open mode too: an account created with its invitation's token may receive the history approved on it (MIG-065).

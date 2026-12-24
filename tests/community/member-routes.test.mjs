@@ -1618,6 +1618,9 @@ test('email signup follows the current mode and handles a policy change during s
       assert.equal(name, 'get_registration_mode')
       return { data: mode, error: lookupError }
     },
+  }
+  // The client that stores nothing: a cookie would draw the page, and read its invitation, a second time.
+  globalThis.routeTestLink = { client: {
     auth: { signUp: async (data) => {
       authCalls.push(data)
       if (switchModeDuringSignup) {
@@ -1626,7 +1629,7 @@ test('email signup follows the current mode and handles a policy change during s
       }
       return { error: null }
     } },
-  }
+  } }
   assert.match(await signup('', form), /Open the signup link/)
   assert.equal(authCalls.length, 0)
   form.set('token', 'a'.repeat(64))
@@ -1669,8 +1672,8 @@ test('new passwords need 12 characters at registration and reset; sign-in still 
   const signUps = []
   session.supabase = {
     rpc: async () => ({ data: 'open', error: null }),
-    auth: { signUp: async (data) => { signUps.push(data.password); return { error: null } } },
   }
+  globalThis.routeTestLink = { client: { auth: { signUp: async (data) => { signUps.push(data.password); return { error: null } } } } }
   const signupForm = (password) => { const f = new FormData(); f.set('email', 'new@example.test'); f.set('password', password); return f }
   for (let n = 8; n <= 11; n++) assert.match(await signup('', signupForm(ofLength(n))), /at least 12 characters/, `${n} characters`)
   assert.deepEqual(signUps, [], 'a short password never reaches Auth')
