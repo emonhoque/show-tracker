@@ -8,7 +8,6 @@ import { installDom } from '../helpers/ui/jsdom-env.mjs'
 
 const root = new URL('../../', import.meta.url)
 const ANN = '10000000-0000-4000-8000-0000000000a1'
-delete globalThis.BroadcastChannel
 const { window, restore } = installDom({ url: 'http://localhost/' })
 globalThis.requestIdleCallback = (work) => work()
 Object.defineProperty(window.navigator, 'onLine', { value: true, configurable: true })

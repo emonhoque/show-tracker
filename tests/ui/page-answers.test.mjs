@@ -26,7 +26,6 @@ const ANN = '10000000-0000-4000-8000-0000000000a1', BEN = '10000000-0000-4000-80
 const URL_A = '/api/shows/upcoming', URL_B = '/api/profile'
 
 // One tab for the whole file, as in the browser: the module watches its window's fetch once.
-delete globalThis.BroadcastChannel // Node's own would keep this process waiting for another tab
 const { window, restore } = installDom({ url: 'http://localhost/' })
 let answers = {}, requests = []
 window.fetch = async (input, init) => {

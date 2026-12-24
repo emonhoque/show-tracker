@@ -6,3 +6,6 @@ import { assertTestEnvironment, scrubApplicationEnvironment, guardedFetch } from
 assertTestEnvironment(process.env)
 scrubApplicationEnvironment(process.env)
 if (!globalThis.fetch?.guarded) globalThis.fetch = guardedFetch(globalThis.fetch)
+// Node's channel between threads keeps a test's process waiting for ever; the browser's, which the application opens (lib/kept/store.ts),
+// ends with its page. A test that needs one brings its own.
+delete globalThis.BroadcastChannel

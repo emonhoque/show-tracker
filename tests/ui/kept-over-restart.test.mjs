@@ -26,7 +26,6 @@ registerHooks({
 const ANN = '10000000-0000-4000-8000-0000000000a1', BEN = '10000000-0000-4000-8000-0000000000b2'
 const LIST = '/api/shows/upcoming', MUSIC = '/api/releases?days=30&weeks=13', MONEY = '/api/costs/shows?year=2027&include=summary'
 
-delete globalThis.BroadcastChannel // Node's own would keep this process waiting for another tab
 const { window, restore } = installDom({ url: 'http://localhost/' })
 globalThis.requestIdleCallback = (work) => setTimeout(work, 0)
 const device = installIndexedDb()

@@ -13,8 +13,6 @@ export function installDom({ html = '<div id="root"></div>', url = 'http://local
     window, document: window.document, Element: window.Element, HTMLElement: window.HTMLElement, Node: window.Node,
     MutationObserver: window.MutationObserver, Event: window.Event, KeyboardEvent: window.KeyboardEvent, IS_REACT_ACT_ENVIRONMENT: true,
     getComputedStyle: window.getComputedStyle.bind(window),
-    // Node's own would keep the test's process waiting for another tab for ever (lib/kept/store.ts opens one). jsdom has none.
-    BroadcastChannel: undefined,
     ...extraGlobals,
   }
   const saved = Object.keys(globals).map((key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)])
