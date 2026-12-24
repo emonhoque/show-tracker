@@ -154,7 +154,7 @@ function GroupHighlights({ data }: { data: AnyRecap }) {
       <SectionHead id="recap-group-highlights" title="Group highlights" />
       <div className="recap-moments">
         {turnout && (
-          <GroupLead label="Biggest turnout" art={<RecapPoster show={turnout.show} sizes="54px" />}
+          <GroupLead label="Biggest turnout" art={<RecapPoster show={turnout.show} size={54} />}
             note={`${plural(turnout.count, 'member')} going${tied(turnout.tiedWith, 'other show')}, ${day(turnout.show.dateTime, lifetime)}`}>
             <ShowLink show={turnout.show} />
           </GroupLead>

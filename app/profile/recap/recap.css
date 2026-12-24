@@ -536,7 +536,7 @@
 .recap-group-posters > span { position: relative; display: block; flex: none; overflow: hidden; background: var(--muted); }
 .recap-strip img,
 .recap-stack-poster img,
-.recap-group-posters img,
+.recap-group-posters img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .recap-milestone-art img { object-fit: cover; }
 
 .recap-strip { display: flex; flex: none; padding-inline-start: 14px; }

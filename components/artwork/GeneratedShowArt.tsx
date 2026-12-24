@@ -1,6 +1,6 @@
 import { memo } from 'react'
 import { TALLY_DARK_GROUND, TALLY_STROKES, TALLY_STROKE_WIDTH } from '@/lib/brand/tally'
-import { ART_INK, ART_INK_QUIET, generatedArtLabel, generatedShowArt, type GeneratedArtInput } from '@/lib/artwork/generated-show-art'
+import { ART_INK, ART_INK_QUIET, artGradient, artGradientKey, generatedArtLabel, generatedShowArt, type GeneratedArtInput } from '@/lib/artwork/generated-show-art'
 import './generated-show-art.css'
 
 /*
@@ -18,12 +18,20 @@ const MARK_SCALE = 0.22
 const TITLE_BASE = 149
 const TITLE_LEADING = 0.98
 
+/**
+ * The same picture for a box that is always under 84 px: there the drawing shows the mark on its gradient and nothing else, so it is
+ * one element with one of eight backgrounds (generated-show-art.css; generated-art-launch-splash.test.mjs compares the two). Always decorative.
+ */
+export const SmallShowArt = memo(function SmallShowArt({ id, title }: Pick<GeneratedArtInput, 'id' | 'title'>) {
+  return <span className="generated-art" data-small={artGradientKey(artGradient(id, title))} aria-hidden="true" />
+})
+
 export const GeneratedShowArt = memo(function GeneratedShowArt({ id, title, venue, city, decorative = false, className }: GeneratedArtInput & {
   decorative?: boolean
   className?: string
 }) {
   const art = generatedShowArt({ id, title, venue, city })
-  const gradientId = `art-${art.gradient.name.replace(/\s+/g, '-').toLowerCase()}`
+  const gradientId = `art-${artGradientKey(art.gradient)}`
   const labelled = decorative ? { 'aria-hidden': true as const } : { role: 'img' as const, 'aria-label': generatedArtLabel(title) }
   const { size, lines } = art.title
   return (

@@ -1,5 +1,6 @@
 // FT-0211 generated artwork and FT-0273 launch animation: the pure rules only (the visuals are checked on a device and in the evidence folder).
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import '../helpers/app/load-app-typescript.mjs'
 
@@ -25,6 +26,22 @@ test('the placeholder title is as large as it fits in four lines, never splits a
     const { size, lines } = art.artTitle(title)
     assert.ok(lines.length <= art.ART_TITLE_LINES && size >= 9 && size <= 24, title)
     assert.ok(lines.every((line) => line && art.letterWidth(line) * size <= 104 + size), title)
+  }
+})
+
+test('the small placeholder is the drawing’s own compact layout: the same gradients, mark and place', async () => {
+  const { TALLY_DARK_GROUND, tallyMarkLines } = await import('../../lib/brand/tally.ts')
+  const css = readFileSync(new URL('../../components/artwork/generated-show-art.css', import.meta.url), 'utf8')
+  // What the large drawing does with the mark in a small box, and where it places it.
+  assert.match(css, /\.generated-art-mark \{ transform: translate\(60px, 80px\) scale\(2\.6\) translate\(-19px, -17px\); \}/)
+  for (const gradient of art.ART_GRADIENTS) {
+    const key = art.artGradientKey(gradient)
+    const picture = new RegExp(`\\[data-small='${key}'\\] \\{ background-image: url\\("data:image/svg\\+xml,([^"]+)"\\)`).exec(css)?.[1]
+    assert.ok(picture, `${key} has a picture`)
+    assert.equal(decodeURIComponent(picture).replaceAll("'", '"'), '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 160">'
+      + `<linearGradient id="g" gradientTransform="rotate(60 .5 .5)"><stop stop-color="${gradient.from}"/><stop offset="1" stop-color="${gradient.to}"/></linearGradient>`
+      + '<rect width="120" height="160" fill="url(#g)"/><g transform="translate(60 80)scale(2.6)translate(-19 -17)translate(8 6)scale(.22)">'
+      + `${tallyMarkLines(TALLY_DARK_GROUND)}</g></svg>`)
   }
 })
 

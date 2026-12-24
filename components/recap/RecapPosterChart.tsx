@@ -5,7 +5,7 @@
 // highlight dims every poster it is not about. Choosing a month lists its shows; choosing a year opens it.
 import { useState, type CSSProperties, type ReactNode } from 'react'
 import { formatInTimeZone } from 'date-fns-tz'
-import { SHOW_TIME_ZONE, showMonth, showYear } from '@/lib/show-calendar'
+import { SHOW_TIME_ZONE, showDay, showMonth, showYear } from '@/lib/show-calendar'
 import { MONTH_NAMES, type AttendedShow, type LifetimeRecap, type RecapData } from '@/lib/recap-stats'
 import { describeEqualMonthRun } from '@/components/recap/stories'
 import { Button } from '@/components/ui/button'
@@ -32,6 +32,25 @@ const WIDTHS = [310, 650, 1100] as const
 /** Above this many years a phone shows one row per year. */
 const YEARS_ACROSS_PHONE = 9
 const POSTER_MIN = 14
+/** The widest the content can be in each of the three, for the most a poster can measure (it never passes 86 px). */
+const WIDEST = [720, 1024, 1400] as const
+/** Under this a poster is only ever a thumbnail (RecapPoster). */
+const THUMB_MAX = 80
+
+/** "Jul 9": hundreds of these stand on the chart. */
+const shortDay = (iso: string) => { const [, month, day] = showDay(iso).split('-'); return `${MONTH_NAMES[Number(month) - 1].slice(0, 3)} ${Number(day)}` }
+
+/** The shows under each key, in their order: one pass, however many stacks there are. */
+function stacked(shows: readonly AttendedShow[], keyOf: (iso: string) => number): Map<number, AttendedShow[]> {
+  const stacks = new Map<number, AttendedShow[]>()
+  for (const show of shows) {
+    const key = keyOf(show.dateTime)
+    const stack = stacks.get(key)
+    if (stack) stack.push(show)
+    else stacks.set(key, [show])
+  }
+  return stacks
+}
 
 export function peaksOf(counts: readonly number[]): number[] {
   const max = Math.max(...counts)
@@ -66,6 +85,8 @@ function PosterStacks({ kind, stacks, lit, open, controls, onPick, label }: {
   const sizes = kind === 'year' && stacks.length > YEARS_ACROSS_PHONE
     ? `(max-width: 719px) 20px, (max-width: 1023px) ${widths[1]}px, ${widths[2]}px`
     : `(max-width: 719px) ${widths[0]}px, (max-width: 1023px) ${widths[1]}px, ${widths[2]}px`
+  const widest = Math.max(...WIDEST.map((width, i) => (i === 0 && kind === 'year' && stacks.length > YEARS_ACROSS_PHONE ? width : width / stacks.length) / across[i]))
+  const frame = widest < THUMB_MAX ? { size: Math.max(...widths.slice(1), kind === 'year' && stacks.length > YEARS_ACROSS_PHONE ? 20 : widths[0]) } : { sizes }
   return (
     <ol className="recap-stacks" data-kind={kind} data-rows={kind === 'year' && stacks.length > YEARS_ACROSS_PHONE ? '' : undefined} aria-label={label}
       style={{ '--stacks': stacks.length, '--across': across[0], '--across-md': across[1], '--across-lg': across[2] } as CSSProperties}>
@@ -79,8 +100,8 @@ function PosterStacks({ kind, stacks, lit, open, controls, onPick, label }: {
             <span className="recap-stack-posters">
               {stack.shows.map((show) => (
                 <span key={show.id} className="recap-stack-poster" data-dim={lit && !lit.has(show.id) ? '' : undefined}
-                  title={`${show.title}, ${formatInTimeZone(show.dateTime, SHOW_TIME_ZONE, 'MMM d')}`}>
-                  <RecapPoster show={show} sizes={sizes} />
+                  title={`${show.title}, ${shortDay(show.dateTime)}`}>
+                  <RecapPoster show={show} {...frame} />
                 </span>
               ))}
             </span>
@@ -144,7 +165,7 @@ function MonthShows({ id, name, shows }: { id: string; name: string; shows: read
       <ul className="recap-month-shows">
         {(all ? shows : shows.slice(0, MONTH_SHOWS)).map((show) => (
           <li key={show.id}>
-            <span className="recap-thumb" aria-hidden="true"><RecapPoster show={show} sizes="48px" /></span>
+            <span className="recap-thumb" aria-hidden="true"><RecapPoster show={show} size={48} /></span>
             <span className="recap-month-show">
               <ShowLink show={show} />
               <span>{formatInTimeZone(show.dateTime, SHOW_TIME_ZONE, 'EEE, MMM d')}{show.venue && ` · ${show.venue}`}</span>
@@ -165,9 +186,10 @@ function MonthShows({ id, name, shows }: { id: string; name: string; shows: read
 export function RecapMonthPosters({ data, lit }: { data: RecapData; lit: Lit }) {
   const { personal: me, year, monthsCovered } = data
   const [open, setOpen] = useState<string | null>(() => (me.busiestMonth ? String(me.busiestMonth.monthIndex) : null))
+  const byMonth = stacked(me.shows, showMonth)
   const stacks = MONTH_NAMES.map((name, index): Stack => ({
     key: String(index), name, label: name.slice(0, 3), short: name[0], future: index >= monthsCovered,
-    shows: me.shows.filter((show) => showMonth(show.dateTime) === index),
+    shows: byMonth.get(index) ?? [],
   }))
   const peaks = peaksOf(me.monthlyCounts).map((index) => MONTH_NAMES[index])
   const steady = me.equalMonthRun ? describeEqualMonthRun(me.equalMonthRun) : null
@@ -190,9 +212,10 @@ export function RecapMonthPosters({ data, lit }: { data: RecapData; lit: Lit }) 
 
 export function RecapYearPosters({ data, lit, onPickYear }: { data: LifetimeRecap; lit: Lit; onPickYear: (year: number) => void }) {
   const { personal: me, currentYear } = data
+  const byYear = stacked(me.shows, showYear)
   const stacks = me.years.map(({ year }): Stack => ({
     key: String(year), name: `${year}${year === currentYear ? ' so far' : ''}`, label: String(year), short: `’${String(year).slice(2)}`,
-    shows: me.shows.filter((show) => showYear(show.dateTime) === year),
+    shows: byYear.get(year) ?? [],
   }))
   const peaks = peaksOf(me.years.map((entry) => entry.count)).map((index) => String(me.years[index].year))
   const month = me.busiestMonth

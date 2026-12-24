@@ -65,7 +65,7 @@ function VenueLead({ ranking, shows }: { ranking: readonly VenueStat[]; shows: r
       art={
         <span className="recap-strip" aria-hidden="true">
           {shows.filter((show) => show.venueKey && keys.has(show.venueKey)).slice(-VENUE_POSTERS)
-            .map((show) => <span key={show.id}><RecapPoster show={show} sizes="(max-width: 719px) 48px, 66px" /></span>)}
+            .map((show) => <span key={show.id}><RecapPoster show={show} size={66} /></span>)}
         </span>
       }
       value={once && !alone ? `${top.length} venues, once each` : names}
@@ -77,7 +77,7 @@ function VenueLead({ ranking, shows }: { ranking: readonly VenueStat[]; shows: r
 function Moment({ label, show, withYear }: { label: string; show: AttendedShow; withYear: boolean }) {
   return (
     <div className="recap-moment">
-      <span className="recap-thumb" aria-hidden="true"><RecapPoster show={show} sizes="48px" /></span>
+      <span className="recap-thumb" aria-hidden="true"><RecapPoster show={show} size={48} /></span>
       <div>
         <p className="recap-label">{label}</p>
         <p className="recap-moment-value"><ShowLink show={show} /></p>

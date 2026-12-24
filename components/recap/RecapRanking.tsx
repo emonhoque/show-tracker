@@ -2,7 +2,7 @@
 
 // Artist and venue rankings, complete and by count: everyone seen equally often stands under one figure, so a tie looks
 // like a tie, and those seen once are one list of names. One layout for the member's own lists and the community's.
-import { useState, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { Music } from 'lucide-react'
 import { rankArtists, type ArtistStat, type AttendedShow, type VenueStat } from '@/lib/recap-stats'
 import { groupRanking, hiddenCounts } from '@/lib/recap-ranking'
@@ -134,6 +134,12 @@ export function VenueRanking({ id, heading, ranking, shows, allTime = false }: {
   shows?: readonly AttendedShow[]
   allTime?: boolean
 }) {
+  // Gathered once: with the whole history on the page, a search through it for every venue is most of the panel's work.
+  const showsAt = useMemo(() => {
+    const venues = new Map<string | null, AttendedShow[]>()
+    for (const show of shows ?? []) venues.set(show.venueKey, [...(venues.get(show.venueKey) ?? []).slice(-(VENUE_POSTERS - 1)), show])
+    return venues
+  }, [shows])
   return (
     <section className="recap-panel" aria-labelledby={id}>
       <div className="recap-panel-head">
@@ -151,8 +157,8 @@ export function VenueRanking({ id, heading, ranking, shows, allTime = false }: {
               </span>
               {shows && (
                 <span className="recap-group-posters" aria-hidden="true">
-                  {shows.filter((show) => show.venueKey === venue.key).slice(-VENUE_POSTERS).reverse()
-                    .map((show) => <span key={show.id}><RecapPoster show={show} sizes="28px" /></span>)}
+                  {[...(showsAt.get(venue.key) ?? [])].reverse()
+                    .map((show) => <span key={show.id}><RecapPoster show={show} size={28} /></span>)}
                 </span>
               )}
             </>

@@ -120,6 +120,9 @@ function shorten(text: string, maxChars: number): string {
 export const artGradient = (id: string | null | undefined, title: string) =>
   ART_GRADIENTS[hashText(id?.trim() || `title:${title.trim().toLowerCase()}`) % ART_GRADIENTS.length]
 
+/** A gradient's name as an id: `deep-ocean`. */
+export const artGradientKey = ({ name }: (typeof ART_GRADIENTS)[number]) => name.replace(/\s+/g, '-').toLowerCase()
+
 export function generatedShowArt(input: GeneratedArtInput): GeneratedArtSpec {
   const place = [input.venue?.trim(), input.city?.trim()].filter(Boolean).join(', ')
   return {
