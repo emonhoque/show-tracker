@@ -150,6 +150,20 @@ test('install precaches the brand icons and the member-free offline page with ex
   assert.equal(box.log.skipped, true)
 })
 
+test('a picture drawn inside a style sheet names no file: the offline page is stored all the same', async () => {
+  const box = boot()
+  const drawn = SHELL_CSS + '.a{background:url("data:image/svg+xml,%3Csvg%3E%3Crect fill=\'url(%23g)\'/%3E%3C/svg%3E")}.b{fill:url(#h)}.c{background:url(data:image/png;base64,AAAA)}'
+  box.world.next = (request) => {
+    const path = new URL(request.url).pathname
+    if (path.endsWith('app.css')) return fakeResponse({ contentType: 'text/css', body: drawn, cacheControl: IMMUTABLE })
+    return /%23|%22|#/.test(path) ? fakeResponse({ ok: false, status: 404 }) : site(request)
+  }
+  await box.install()
+  assert.ok(cacheNamed(box, SHELL), 'the offline page is stored')
+  assert.ok([...box.store.get(cacheNamed(box, SHELL)).keys()].some((url) => url.endsWith('/media/satoshi.woff2')), 'with the font the sheet really names')
+  assert.equal(box.log.fetched.some((request) => /%23|data:/.test(request.url)), false)
+})
+
 test('an offline page that cannot be stored whole leaves no shell cache, and the install still succeeds', async () => {
   for (const [label, next] of [
     ['a script fails', (request) => (request.url.endsWith('main.js') ? fakeResponse({ ok: false, status: 404 }) : site(request))],

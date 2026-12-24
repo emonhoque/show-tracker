@@ -184,7 +184,10 @@ function within(promise, ms) {
 function staticPaths(text, base) {
   const paths = new Set();
   for (const match of text.matchAll(/\/_next\/static\/[A-Za-z0-9_\-./~%@]+/g)) paths.add(match[0].replace(/[.]+$/, ''));
-  for (const match of text.matchAll(/url\(\s*["']?([^"')]+)["']?\s*\)/g)) {
+  // A picture written into the style sheet itself (data:) may name a part of its own drawing, url(%23g): that is not a file.
+  const files = text.replace(/"data:[^"]*"|'data:[^']*'/g, '""');
+  for (const match of files.matchAll(/url\(\s*["']?([^"')]+)["']?\s*\)/g)) {
+    if (/^(?:#|%23|data:)/i.test(match[1])) continue;
     try {
       const resolved = new URL(match[1], base);
       if (resolved.origin === self.location.origin && resolved.pathname.startsWith('/_next/static/')) paths.add(resolved.pathname);
