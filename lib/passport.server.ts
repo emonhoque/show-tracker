@@ -9,7 +9,7 @@ import { holderNumber, type PassportHolder, type PlannedVenue } from '@/lib/pass
 import { buildPassport, type Passport } from '@/lib/passport'
 import { cityWord, plannedVenuesOf, venueStampOf, type GoingShowRow, type VenueStamp } from '@/lib/passport-venues'
 import { showDay } from '@/lib/show-calendar'
-import { readAll } from '@/lib/statistics-read'
+import { readAll, readGoingShows } from '@/lib/statistics-read'
 
 /** Dotted outlines are a glance ahead, not a calendar: the nearest shows only. */
 const PLANNED_SHOWS = 60
@@ -21,12 +21,9 @@ export interface PassportPageData { passport: Passport; planned: PlannedVenue[];
 
 /** The venues of the member's nearest upcoming Going shows, soonest first, whether or not they already have a stamp. */
 export async function readPlannedVenues(db: SupabaseClient, userId: string, now: Date): Promise<PlannedVenue[]> {
-  const { data, error } = await db.from('shows')
-    .select(`${GOING_COLUMNS}, place:venues(${PLACE_COLUMNS})`)
-    .eq('rsvps.user_id', userId).eq('rsvps.status', 'going').gte('date_time', now.toISOString())
-    .order('date_time').order('id').limit(PLANNED_SHOWS)
-  if (error) throw error
-  return plannedVenuesOf((data ?? []) as unknown as GoingShowRow[])
+  // The Passport's stamps are counted from the same shows (readAttendedFacts), read once for both.
+  const going = await readGoingShows(db, userId)
+  return plannedVenuesOf(going.filter((show) => Date.parse(show.date_time) >= now.getTime()).slice(0, PLANNED_SHOWS))
 }
 
 /**
