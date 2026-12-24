@@ -34,7 +34,7 @@ export default async function Signup({ searchParams }: PageProps<'/auth/signup'>
     }
     // While anyone can join, a link that opens nothing is no obstacle; an account it already created still is worth saying.
     if (registrationMode === 'invite_only' || invitation.state === 'used' || invitation.state === 'pending') {
-      return <AuthForm mode="signup" registrationMode={registrationMode} token={token} instead={<InvitationState invitation={invitation} />} />
+      return <AuthForm mode="signup" registrationMode={registrationMode} token={token} instead={<InvitationState group={EMAIL_GROUP} invitation={invitation} />} />
     }
   }
   return <AuthForm mode="signup" registrationMode={registrationMode} token={token || undefined} />

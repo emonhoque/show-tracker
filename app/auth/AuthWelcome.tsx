@@ -24,3 +24,20 @@ export function AuthWelcome({ name, detail, inApp, headline, text }: {
     </div>
   )
 }
+
+/** Over an invitation, whatever became of it: who sent it and to which group. */
+export function InvitationWelcome({ group, inviter }: { group: string; inviter: string | null }) {
+  return (
+    <AuthWelcome name={inviter ? `${inviter} invited you` : 'You’re invited'} detail={`to ${group} on Show Tracker`}
+      headline={inviter ? `${inviter} invited you to ${group}` : `You’re invited to ${group}`}
+      text="Show Tracker is where the group keeps track of the shows it goes to together: plans, tickets, new music and every night you were there." />
+  )
+}
+
+/** Where there is nobody to name: signing in, signing up without a link, and a link that matches no invitation. */
+export function MembersWelcome({ inApp }: Pick<Parameters<typeof AuthWelcome>[0], 'inApp'>) {
+  return (
+    <AuthWelcome name="Show Tracker" headline="Every show, kept together" inApp={inApp}
+      text="Plans, tickets, new music and every night you were there, for the members of your group." />
+  )
+}

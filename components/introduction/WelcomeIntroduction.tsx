@@ -8,7 +8,7 @@ import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, Dia
 import { useExploreAvailable } from '@/components/explore/ExploreAvailability'
 import { InstallButton, InstallSteps, useInstallAction } from '@/components/install/InstallAction'
 import type { InstallEnvironment } from '@/lib/install/client'
-import { INSTALL_LABEL, installSummary } from '@/lib/install/copy'
+import { INSTALL_LABEL } from '@/lib/install/copy'
 import { localDay } from '@/lib/welcome/sample'
 import { NotificationsHere, ReminderTimingChoice } from '@/components/introduction/IntroductionPreferences'
 import { HistorySample, MusicSample, NightSample, NOTHING_TRIED, PlansSample, YoursSample, type SampleProps, type Tried } from '@/components/introduction/WelcomeSamples'
@@ -81,13 +81,12 @@ function IntroductionInstall({ environment }: { environment: InstallEnvironment 
   const [installedNow, setInstalledNow] = useState(false)
   const action = useInstallAction(environment, (result) => { if (result === 'accepted') setInstalledNow(true) })
   return (
-    <section className="intro-card" aria-label={INSTALL_LABEL}>
-      <p className="intro-preference-note">{installSummary(environment.platform)} Optional.</p>
+    <section className="intro-install" aria-label={INSTALL_LABEL}>
+      <p className="intro-preference-note">Its own window or icon, like any other app. Optional, and you can do it any time from Settings → Account.</p>
       {installedNow
         ? <p role="status">Installing. When it’s ready, open Show Tracker from your Home Screen, dock or app list.</p>
         : <InstallButton action={action} variant="outline" />}
       <InstallSteps action={action} />
-      <p className="intro-preference-note">You can install it any time from Settings → Account.</p>
     </section>
   )
 }

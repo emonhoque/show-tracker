@@ -189,7 +189,7 @@ test('the code step keeps its place, and the password, when the page behind it f
     const [state, setState] = useState('valid')
     redraw = setState
     return createElement(AuthForm, { mode: 'signup', registrationMode: 'invite_only', token: 'a'.repeat(64),
-      ...(state === 'valid' ? { invitation } : { instead: createElement(InvitationState, { invitation: { ...invitation, state } }) }) })
+      ...(state === 'valid' ? { invitation } : { instead: createElement(InvitationState, { group: invitation.group, invitation: { ...invitation, state } }) }) })
   }
   actions(t, { signup: async () => { redraw('pending'); return { sent: 'mira@example.test' } }, confirmSignupCode: async (data) => { confirmed.push(Object.fromEntries(data)); return '' } })
   await mount(t, async () => ({ default: Page }), {}, async (view) => {
@@ -212,7 +212,7 @@ test('an invitation from someone whose account is gone still reads as one', asyn
 
 test('a link that cannot create an account says what happened and what to do', async (t) => {
   const { InvitationState } = await import(new URL('app/auth/signup/InvitationState.tsx', root).href)
-  const show = (state) => async () => ({ default: () => createElement(InvitationState, { invitation: { ...invitation, state } }) })
+  const show = (state) => async () => ({ default: () => createElement(InvitationState, { group: invitation.group, invitation: { ...invitation, state } }) })
   for (const [state, title, action] of [
     ['expired', /This invitation has expired.*open until Saturday, January 9\. Ask Jordan Reyes/, 'Back to sign in'], ['used', /You’ve already joined.*mira@example\.test/, 'Sign in'],
     ['revoked', /This invitation was withdrawn/, 'Back to sign in'], ['invalid', /This link isn’t complete/, 'Back to sign in'],
@@ -221,6 +221,8 @@ test('a link that cannot create an account says what happened and what to do', a
       assert.match(view.text(), title)
       assert.equal(view.container.querySelectorAll('h1').length, 1)
       assert.equal(view.container.querySelector('a').textContent, action)
+      const band = view.container.querySelector('.auth-welcome')
+      assert.equal(/Jordan Reyes invited you/.test(band.textContent), state !== 'invalid', 'the brand area names the inviter, except for a link that matches no invitation')
     })
   }
   const asked = []
@@ -231,6 +233,14 @@ test('a link that cannot create an account says what happened and what to do', a
     assert.deepEqual(asked, [{ email: 'mira@example.test', purpose: 'signup' }])
     assert.match(view.text(), /Enter the 6-digit code we sent to mira@example\.test/)
   })
+})
+
+test('signing up without a link has the brand area and names nobody; the other pages keep the small mark', async (t) => {
+  await mount(t, form({ mode: 'signup', registrationMode: 'invite_only' }), {}, async (view) => {
+    assert.match(view.container.querySelector('.auth-welcome').textContent, /Every show, kept together/)
+    assert.doesNotMatch(view.text(), /invited you|Welcome to the app/)
+  })
+  await mount(t, form({ mode: 'forgot' }), {}, async (view) => assert.equal(view.has('.auth-welcome'), false))
 })
 
 test('an address this device just confirmed is filled in and says why', async (t) => {

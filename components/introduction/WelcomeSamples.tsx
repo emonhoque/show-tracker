@@ -351,7 +351,7 @@ export function YoursSample({ tried, change }: SampleProps) {
     <Sample>
       {/* As beside every total in the application (PrivacyToggle): the control has a place of its own and the amounts line up. */}
       <div className="sample-head">
-        <p className="sample-label">Spending</p>
+        <p className="sample-label">Example spending</p>
         <ActionButton type="button" aria-label={`${tried.revealed ? 'Hide' : 'Reveal'} amounts`} onClick={() => change({ revealed: !tried.revealed })}>
           <Icon aria-hidden="true" />{tried.revealed ? 'Hide' : 'Reveal'}
         </ActionButton>

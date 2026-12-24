@@ -274,3 +274,42 @@ html[data-appearance='dark'] .sample .sample-stamps { --stamp-paper: #cfc5b0; --
   .intro-copy, .intro-settings { grid-column: 1; }
   .intro-step > .sample { grid-column: 2; grid-row: 1 / span 4; }
 }
+
+/* Step 5: the example is one small panel, and the member's own settings have the full width under a line, on the plain ground (DEC-845).
+   Only this step: the others keep their layout. */
+.intro-step[data-step="yours"] > .sample { gap: 6px; padding: 6px 12px 12px; border-radius: 12px; background: var(--sample-surface); }
+.intro-step[data-step="yours"] .sample-label { color: var(--foreground); font-size: 0.8125rem; letter-spacing: 0; text-transform: none; }
+.intro-step[data-step="yours"] .sample-spending { gap: 8px; }
+.intro-step[data-step="yours"] .sample-row { grid-template-columns: 36px minmax(0, 1fr) auto; min-height: 36px; }
+.intro-step[data-step="yours"] .sample-cover { width: 36px; height: 36px; }
+.intro-step[data-step="yours"] .sample-text { color: color-mix(in srgb, var(--muted-foreground) 80%, var(--foreground)); }
+.intro-step[data-step="yours"] .sample-text > b { font-size: 0.875rem; }
+.intro-step[data-step="yours"] .intro-settings { gap: 12px; padding-top: 16px; border-top: 1px solid var(--border); }
+.intro-step[data-step="yours"] .intro-settings > .sample-label { font-size: 0.9375rem; }
+.intro-step[data-step="yours"] .appearance[data-variant] { gap: 14px; }
+.intro-step[data-step="yours"] .appearance[data-variant] .appearance-group { gap: 8px; }
+.intro-step[data-step="yours"] .appearance-legend { font-size: 0.875rem; font-weight: 700; }
+/* Five themes fill two rows on a phone, three and two, and one row once there is room. The tick takes the dots' place, clear of the name. */
+.intro-step[data-step="yours"] .appearance[data-variant] .appearance-themes { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+.intro-step[data-step="yours"] .theme-option { grid-column: span 2; }
+.intro-step[data-step="yours"] .theme-option:nth-child(n + 4) { grid-column: span 3; }
+.intro-step[data-step="yours"] .appearance[data-variant] .theme-option[data-selected] .theme-option-label { padding-inline-end: 2px; font-size: 0.8125rem; }
+.intro-step[data-step="yours"] .appearance[data-variant] .theme-option-check { inset: 14px 14px auto auto; width: 18px; height: 18px; }
+.intro-step[data-step="yours"] .theme-option[data-selected="true"] .theme-preview-swatches { visibility: hidden; }
+@container compact-appearance (max-width: 25.99rem) {
+  .intro-step[data-step="yours"] .theme-option:nth-child(-n + 3) .theme-preview-swatches i:nth-child(n + 3) { display: none; }
+}
+@container compact-appearance (min-width: 34rem) {
+  .intro-step[data-step="yours"] .appearance[data-variant] .appearance-themes { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .intro-step[data-step="yours"] .theme-option:nth-child(n) { grid-column: auto; }
+  .intro-step[data-step="yours"] .appearance[data-variant] .appearance-mode { grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 1rem; }
+  .intro-step[data-step="yours"] .appearance-mode > [data-slot="field-error"] { grid-column: 1 / -1; order: 1; }
+}
+.intro-install { display: grid; gap: 4px 16px; padding-top: 6px; border-top: 1px solid var(--border); }
+.intro-install > .install-steps { grid-column: 1 / -1; }
+@media (min-width: 480px) { .intro-install { grid-template-columns: minmax(0, 1fr) auto; align-items: center; } }
+@media (min-width: 900px) {
+  .intro-step[data-step="yours"] { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 16px; }
+  .intro-step[data-step="yours"] > .sample { grid-row: 1; }
+  .intro-step[data-step="yours"] .intro-settings { grid-column: 1 / -1; }
+}

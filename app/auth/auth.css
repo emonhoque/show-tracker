@@ -66,13 +66,16 @@
 }
 
 /* The brand's own ground (DEC-827) on sign-in and an invitation: a band above the form, half the page beside it when there is room. Its
-   colours are the brand's in every theme, like the mark's. */
+   colours are the brand's in every theme, like the mark's. Under the band the content stands a little above the middle of
+   what is left, with the legal links at the foot; taller content starts right under the band and the page scrolls (DEC-845). */
 .auth-layout:has(> .auth-welcome) {
   justify-items: center;
-  align-content: start;
+  align-content: stretch;
+  grid-template-rows: auto 2fr auto 3fr auto;
+  row-gap: 0;
   width: 100%;
   padding: 0;
-  padding-block-end: max(2rem, env(safe-area-inset-bottom));
+  padding-block-end: max(1.5rem, env(safe-area-inset-bottom));
 }
 
 .auth-layout:has(> .auth-welcome) > p {
@@ -84,27 +87,38 @@
   padding-inline: max(1rem, env(safe-area-inset-left)) max(1rem, env(safe-area-inset-right));
 }
 
+.auth-welcome ~ .auth-screen {
+  grid-row: 3;
+  margin-block: 1.5rem;
+}
+
+.auth-welcome ~ nav {
+  grid-row: 5;
+}
+
+/* Its height follows the screen's, within limits, so it takes the same share of a small phone as of a tall one. */
 .auth-welcome {
+  --band-space: clamp(1rem, 2.6svh, 1.5rem);
   position: relative;
   justify-self: stretch;
   display: grid;
   justify-items: center;
-  gap: 0.625rem;
+  gap: 0.5rem;
   overflow: hidden;
-  padding: calc(1.75rem + env(safe-area-inset-top)) 1rem 1.75rem;
+  padding: calc(var(--band-space) + env(safe-area-inset-top)) 1rem var(--band-space);
   background: #0b0b26;
   color: #f5f5ff;
   text-align: center;
 }
 
 .auth-welcome-mark {
-  inline-size: 5rem;
-  block-size: 5rem;
+  inline-size: clamp(3.5rem, 8svh, 4.5rem);
+  block-size: clamp(3.5rem, 8svh, 4.5rem);
 }
 
 .auth-welcome-narrow {
   display: grid;
-  gap: 0.375rem;
+  gap: 0.25rem;
 }
 
 .auth-welcome-narrow p:first-child {
@@ -147,6 +161,7 @@
 @media (min-width: 52rem) {
   .auth-layout:has(> .auth-welcome) {
     grid-template: 1fr auto auto 1fr / minmax(0, 1fr) minmax(0, 1fr);
+    row-gap: 1.5rem;
     padding: 0;
   }
 
@@ -160,6 +175,7 @@
 
   .auth-welcome ~ .auth-screen {
     grid-area: 2 / 2;
+    margin-block: 0;
     padding-block-start: 2rem;
   }
 

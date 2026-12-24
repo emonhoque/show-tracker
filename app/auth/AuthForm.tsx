@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/input'
 import { OAuthProviderButton } from '@/components/ui/oauth-provider-button'
 import { PasswordInput } from '@/components/ui/password-input'
 import { AuthScreen } from './AuthScreen'
-import { AuthWelcome } from './AuthWelcome'
+import { InvitationWelcome, MembersWelcome } from './AuthWelcome'
 import { EnterCode } from './EnterCode'
 import { useConnectedSubmit } from '@/lib/hooks/use-connected-submit'
 import type { AuthOutcome } from '@/lib/auth/email-request'
@@ -211,23 +211,11 @@ export function AuthForm({ mode, token, next = '/', notice, success, registratio
       </nav>
     </AuthScreen>
   )
-  if (invitation) {
-    const { group } = invitation
-    return (
-      <>
-        <AuthWelcome name={invitation.inviter ? `${invitation.inviter} invited you` : 'You’re invited'} detail={`to ${group} on Show Tracker`}
-          headline={invitation.inviter ? `${invitation.inviter} invited you to ${group}` : `You’re invited to ${group}`}
-          text="Show Tracker is where the group keeps track of the shows it goes to together: plans, tickets, new music and every night you were there." />
-        {screen}
-      </>
-    )
-  }
-  if (mode !== 'login') return screen
+  if (mode !== 'login' && !isSignup) return screen
   return (
     <>
-      <AuthWelcome name="Show Tracker" headline="Every show, kept together"
-        inApp={{ name: 'Welcome to the app', detail: 'Sign in once. The app keeps you signed in, separately from your browser.' }}
-        text="Plans, tickets, new music and every night you were there, for the members of your group." />
+      {invitation ? <InvitationWelcome group={invitation.group} inviter={invitation.inviter} />
+        : <MembersWelcome inApp={isSignup ? undefined : { name: 'Welcome to the app', detail: 'Sign in once. The app keeps you signed in, separately from your browser.' }} />}
       {screen}
     </>
   )
