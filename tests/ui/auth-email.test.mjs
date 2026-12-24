@@ -1,7 +1,7 @@
 // FT-0380: the step after an email was sent, on the page that asked for it, and the way to another email.
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { act, createElement } from 'react'
+import { act, createElement, useState } from 'react'
 import { mount, root } from '../helpers/ui/route-harness.mjs'
 
 const { AuthForm } = await import(new URL('app/auth/AuthForm.tsx', root).href)
@@ -177,6 +177,29 @@ test('an invitation says who sent it, fixes the address, and offers Google and D
     assert.deepEqual(sent, [{ token: 'a'.repeat(64), email: 'mira@example.test', password: 'concert-nights-2027' }])
     assert.match(view.text(), /Enter the 6-digit code/)
     assert.doesNotMatch(view.text(), /Use a different address/, 'an invitation is for one address')
+  })
+})
+
+// Signing up uses the invitation, and the server draws the page again with the answer.
+test('the code step keeps its place, and the password, when the page behind it finds the invitation used', async (t) => {
+  const { InvitationState } = await import(new URL('app/auth/signup/InvitationState.tsx', root).href)
+  const confirmed = []
+  let redraw
+  function Page() {
+    const [state, setState] = useState('valid')
+    redraw = setState
+    return createElement(AuthForm, { mode: 'signup', registrationMode: 'invite_only', token: 'a'.repeat(64),
+      ...(state === 'valid' ? { invitation } : { instead: createElement(InvitationState, { invitation: { ...invitation, state } }) }) })
+  }
+  actions(t, { signup: async () => { redraw('pending'); return { sent: 'mira@example.test' } }, confirmSignupCode: async (data) => { confirmed.push(Object.fromEntries(data)); return '' } })
+  await mount(t, async () => ({ default: Page }), {}, async (view) => {
+    await type(view, 'password', 'concert-nights-2027')
+    await submit(view, 'form:has(input[name="password"])')
+    assert.match(view.text(), /Enter the 6-digit code we sent to mira@example\.test/)
+    assert.doesNotMatch(view.text(), /Finish joining|Use a different address/)
+    await type(view, 'code', '482913')
+    await submit(view, codeForm)
+    assert.equal(confirmed[0].password, 'concert-nights-2027')
   })
 })
 

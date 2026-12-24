@@ -1,6 +1,6 @@
 'use client'
 
-import { useActionState, useState } from 'react'
+import { useActionState, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { ArrowLeft, Mail } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -50,7 +50,7 @@ const modes = {
   },
 }
 
-export function AuthForm({ mode, token, next = '/', notice, success, registrationMode = null, signedIn = false, knownAddress = '', linkExpired = false, invitation }: {
+export function AuthForm({ mode, token, next = '/', notice, success, registrationMode = null, signedIn = false, knownAddress = '', linkExpired = false, invitation, instead }: {
   mode: keyof typeof modes
   token?: string
   next?: string
@@ -66,6 +66,11 @@ export function AuthForm({ mode, token, next = '/', notice, success, registratio
   linkExpired?: boolean
   /** The invitation this page was opened with, while it can still create an account. The database checks it again at sign-up. */
   invitation?: { group: string; inviter: string | null; email: string; openUntil: string }
+  /**
+   * What the page shows when its invitation cannot create an account (any more). Signing up uses the invitation and draws this page again,
+   * so it goes through this form: the code step below keeps its place, and the password it needs.
+   */
+  instead?: ReactNode
 }) {
   const details = modes[mode]
   const [email, setEmail] = useState(knownAddress)
@@ -90,8 +95,9 @@ export function AuthForm({ mode, token, next = '/', notice, success, registratio
   // The step after sending, on the same page. "Use a different address" puts the form back; an invitation has only the one.
   if (typeof outcome === 'object' && 'sent' in outcome && outcome !== answered) {
     return <EnterCode email={outcome.sent} purpose={mode === 'forgot' ? 'recovery' : 'signup'} password={mode === 'signup' ? password : undefined}
-      signedIn={signedIn} onChangeAddress={invitation ? undefined : () => setAnswered(outcome)} />
+      signedIn={signedIn} onChangeAddress={invitation || instead ? undefined : () => setAnswered(outcome)} />
   }
+  if (instead) return instead
   if (resent) return <EnterCode email={resent} purpose="signup" password={password} onChangeAddress={() => setResent('')} />
 
   const title = blockedSignup
