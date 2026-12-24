@@ -613,7 +613,8 @@ test('story: ties are named as ties on the spotlight, the lists, the comparison 
   assert.equal(slides.find((s) => s.id === 'comparison').headline, 'Tied 1st')
   assert.equal(slides.find((s) => s.id === 'top-venue').title, 'Tied for top venue')
   assert.ok(slides.find((s) => s.id === 'top-venues').items.every((i) => !('rank' in i)), 'a member\'s own list carries no rank')
-  assert.deepEqual(slides.find((s) => s.id === 'outro').facts.find((f) => f.label === 'Rank'), { label: 'Rank', value: 'Tied 1st' })
+  const outro = slides.find((s) => s.id === 'outro')
+  assert.ok(!outro.facts.some((f) => f.label === 'Rank') && !/rank/i.test(outro.srText), 'the wrap-up card leaves the rank to the comparison')
   assert.equal(slides.find((s) => s.id === 'top-artist').title, 'Your most seen artist', 'Nova alone leads')
   const tiedArtists = buildRecapSlides({ ...story, topArtists: [
     { key: 'a', name: 'Ash', count: 2, tied: true, imageUrl: null },

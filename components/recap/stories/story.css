@@ -821,8 +821,9 @@
 
 .story-card {
   --story-card: color-mix(in oklab, var(--story-light) 42%, var(--story-ink));
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  /* Two short figures share a row, and one left over takes the whole of it, so the card never has a hole. */
+  display: flex;
+  flex-wrap: wrap;
   gap: 1px;
   width: 100%;
   max-width: 360px;
@@ -839,15 +840,16 @@
 .story-card > div {
   display: flex;
   flex-direction: column-reverse;
+  flex: 1 1 calc(50% - 1px);
   gap: 2px;
   min-width: 0;
   padding: 12px 14px;
-  /* Hairlines in the 1px gaps. They are drawn around each figure, so a row with one figure ends in the card's own colour. */
+  /* Hairlines in the 1px gaps. */
   box-shadow: 0 0 0 1px color-mix(in oklab, var(--story-text) 12%, var(--story-card));
 }
 
 .story-card > div[data-wide] {
-  grid-column: 1 / -1;
+  flex-basis: 100%;
 }
 
 .story-card dt {
@@ -1040,16 +1042,14 @@
   grid-column: 3;
 }
 
-.story-slide-outro[data-compact] .story-card {
-  grid-auto-flow: dense;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
 .story-slide-outro[data-compact] .story-card > div {
+  flex-basis: calc(100% / 3 - 1px);
   padding-inline: 10px;
 }
 
 .story-slide-outro[data-compact] .story-card > div[data-wide] {
+  order: 1;
+  flex: 1 1 100%;
   flex-flow: row wrap;
   align-items: baseline;
   justify-content: space-between;
@@ -1106,8 +1106,9 @@
   .story-slide-badges .story-medals { grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 8px 10px; max-width: 640px; margin-top: 4px }
   .story-slide-badges .achievement-medal { zoom: 0.64 }
   .story-slide-badges .story-medal { gap: 2px }
-  .story-slide-outro .story-card, .story-slide-outro[data-compact] .story-card { max-width: 640px; grid-template-columns: repeat(6, minmax(0, 1fr)) }
-  .story-slide-outro .story-card > div[data-wide] { grid-column: span 3 }
+  .story-slide-outro .story-card { max-width: 640px }
+  .story-slide-outro .story-card > div, .story-slide-outro[data-compact] .story-card > div { flex-basis: calc(100% / 6 - 1px) }
+  .story-slide-outro .story-card > div[data-wide], .story-slide-outro[data-compact] .story-card > div[data-wide] { flex-basis: calc(50% - 1px) }
   .story-bottom { flex-direction: row; align-items: center; padding: 4px 12px 8px }
   .story-nav { flex: 1 }
   .story-share { flex: none; flex-wrap: nowrap }

@@ -241,7 +241,7 @@ function OutroSlideView({ slide }: { slide: OutroSlide }) {
       <p className="story-anim story-outro-headline" style={step(2)}>{slide.headline}</p>
       <dl className="story-anim story-card" style={step(3)}>
         {slide.facts.map((fact) => (
-          <div key={fact.label} data-wide={/^(Tied )?\d+(st|nd|rd|th)?$/.test(fact.value) ? undefined : ''}>
+          <div key={fact.label} data-wide={/^\d+$/.test(fact.value) ? undefined : ''}>
             <dt>{fact.label}</dt>
             <dd>{fact.value}</dd>
           </div>
