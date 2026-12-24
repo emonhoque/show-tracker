@@ -10,7 +10,8 @@ import { isModalBusy } from '@/lib/modal-busy'
 import { isUsernameGatedRequest } from '@/lib/username-gate'
 
 /** Shown once in an account's life, so its code comes only when this session is the one to show it. */
-const WelcomeIntroduction = dynamic(() => import('@/components/introduction/WelcomeIntroduction').then((module) => module.WelcomeIntroduction), { ssr: false })
+const loadWelcome = () => import('@/components/introduction/WelcomeIntroduction').then((module) => module.WelcomeIntroduction)
+const WelcomeIntroduction = dynamic(loadWelcome, { ssr: false })
 
 /**
  * Presents the one-time introduction (MAINT-16, DEC-278). The root layout mounts this only for a signed-in account whose
@@ -30,6 +31,8 @@ export function IntroductionGate() {
   useEffect(() => {
     if (!eligible || claimed || isIntroductionFinished()) return
     let active = true
+    // Beside the claim, not after it: this account has not been offered the welcome, so the claim is nearly always won.
+    void loadWelcome().catch(() => {})
     void claimIntroduction().then((outcome) => {
       if (!active || outcome !== 'claimed') return
       setClaimed(true)
