@@ -7,7 +7,7 @@ import { ReturningPage } from '@/components/ReturningPage'
 import { ProfileLoadError } from '@/components/ProfileLoadError'
 import { ProfileShell } from '@/components/ProfileShell'
 import { AchievementDetail, type DetailSubject } from '@/components/achievements/AchievementDetail'
-import { AchievementReveal } from '@/components/achievements/AchievementReveal'
+import { AchievementReveal, fadeReveal } from '@/components/achievements/AchievementReveal'
 import { Cabinet } from '@/components/achievements/Cabinet'
 import { CollectionHeader } from '@/components/achievements/CollectionHeader'
 import { SearchField } from '@/components/ui/search-field'
@@ -76,6 +76,8 @@ function BadgesCabinet() {
   const [waiting, setWaiting] = useState<Award[]>([])
   const [newIds, setNewIds] = useState<ReadonlySet<string>>(() => new Set(first?.data.newIds))
   const [arriving, setArriving] = useState<Award | null>(null)
+  /** The reveal still stands over the page while the drawer of `arriving` is made ready. */
+  const [covered, setCovered] = useState(false)
   const [left, setLeft] = useState(false)
   const [cleared, setCleared] = useState<string | null>(null)
   const [readBack, setReadBack] = useState<string | null>(null)
@@ -236,6 +238,7 @@ function BadgesCabinet() {
               onConcept={(concept, tier) => setSubject({ kind: 'concept', concept, select: tier })}
               onAward={openAward}
               arriving={arriving}
+              onReady={() => fadeReveal().then(() => setCovered(false))}
               onArrived={(place) => {
                 setArriving(null)
                 setWaiting((queue) => queue.slice(1))
@@ -249,7 +252,7 @@ function BadgesCabinet() {
       <AchievementDetail subject={subject} evidence={data?.evidence ?? {}} qualifying={data?.qualifying ?? {}} onStep={step} onClose={() => setSubject(null)} />
       <AchievementReveal
         award={revealed}
-        open={revealing}
+        open={revealing || covered}
         remaining={waiting.length - 1}
         still={readBack === revealed?.id}
         onSeen={() => markSeen(waiting.slice(0, 1))}
@@ -260,6 +263,7 @@ function BadgesCabinet() {
           setStatus('all')
           setOpen(drawerOf(revealed))
           setArriving(revealed)
+          setCovered(true)
         }}
         onRead={() => {
           markSeen(waiting.slice(0, 1))

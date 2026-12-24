@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useRef, type CSSProperties } from 'react'
+import { useCallback, useEffect, useRef, type CSSProperties, type MouseEvent } from 'react'
 import { AwardMedal } from '@/components/achievements/AwardMedal'
 import { awardDateLine } from '@/components/achievements/format'
 import { Button } from '@/components/ui/button'
@@ -13,14 +13,28 @@ import './cabinet.css'
 
 /** On screen this long, a reveal has been seen, whatever the member does next. */
 const SEEN_MS = 1000
+/** The longest the reveal is drawn unseen before it fades in. */
+const UNSEEN_LIMIT_MS = 400
+
+/**
+ * Fades the reveal away while it still stands open. Closing it styles the whole page anew (its scrolling and its pointer come back), so
+ * that is left for when nothing of it can be seen any more. Resolves then.
+ */
+export function fadeReveal(): Promise<void> {
+  const stage = document.querySelector<HTMLElement>('.cab-reveal')
+  if (!stage || prefersReducedMotion()) return Promise.resolve()
+  stage.dataset.gone = ''
+  return new Promise((resolve) => window.setTimeout(resolve, MOTION.base + 30))
+}
 
 /**
  * A newly earned medal over the whole screen (FT-0187). It belongs to the Badges page and is opened nowhere else: Home and every
  * other page keep the small notice. One award at a time; Close or Escape leaves it and the ones after it for the next visit.
  *
- * It is made for an iPhone's compositor (PWA-2): the ground fades in with nothing else moving, then the medal turns by transform
- * alone, with its shadow painted into the turning faces. Nothing that has to be drawn anew for each frame (a filter, a shadow, a
- * gradient, layout) may move here.
+ * It is made for an iPhone's compositor (PWA-2): one thing moves at a time, and never while the page has work to do. The reveal is
+ * drawn unseen, its ground fades in, then the medal turns by transform alone, with its shadow painted into the turning faces. Put
+ * into its drawer, the words go at once and the ground stays until the page under it is ready (Cabinet.tsx). Nothing that has to be
+ * drawn anew for each frame (a filter, a shadow, a gradient, layout) may move here.
  */
 export function AchievementReveal({ award, open, remaining, still, onSeen, onKeep, onRead, onKeepAll, onLeave }: {
   award: Award | null
@@ -51,12 +65,24 @@ export function AchievementReveal({ award, open, remaining, still, onSeen, onKee
     return () => { window.clearTimeout(timer); document.removeEventListener('visibilitychange', watch) }
   }, [id])
 
-  // The medal moves once it can be drawn without work, not in the frame that opened the window (cabinet.css "Movement").
+  // The ground fades in, and after it the medal moves, once each can be drawn without work (cabinet.css "Movement").
   const arrive = useCallback((medal: HTMLDivElement | null) => {
     const stage = medal?.closest<HTMLElement>('.cab-reveal')
-    if (!medal || !stage || prefersReducedMotion()) return
-    return whenReadyToMove(medal, MOTION.base, () => { stage.dataset.play = '' })
+    if (!medal || !stage || stage.dataset.still !== undefined || prefersReducedMotion()) return
+    let callOff = whenReadyToMove(medal, 0, () => {
+      stage.dataset.shown = ''
+      callOff = whenReadyToMove(medal, MOTION.base, () => { stage.dataset.play = '' })
+    }, UNSEEN_LIMIT_MS)
+    return () => callOff()
   }, [])
+  // The words answer the press before the page starts on its drawer: two frames, and their fade runs without the page.
+  const keep = (event: MouseEvent<HTMLElement>) => {
+    const stage = event.currentTarget.closest<HTMLElement>('.cab-reveal')
+    if (!stage || prefersReducedMotion()) return onKeep()
+    if (stage.dataset.leaving !== undefined) return
+    stage.dataset.leaving = ''
+    window.requestAnimationFrame(() => window.requestAnimationFrame(onKeep))
+  }
   const back = award && medalBack(award.secret ? { secret: 'earned', idPrefix: 'reveal' } : { artKey: artworkKeyOf(award), idPrefix: 'reveal' })
 
   return (
@@ -80,7 +106,7 @@ export function AchievementReveal({ award, open, remaining, still, onSeen, onKee
             <p>{awardDateLine(award)}</p>
           </div>
           <div className="cab-reveal-actions">
-            <Button data-first="" className="cab-reveal-keep" onClick={onKeep}>Put it in its drawer</Button>
+            <Button data-first="" className="cab-reveal-keep" onClick={keep}>Put it in its drawer</Button>
             <Button variant="outline" onClick={onRead}>Read the back</Button>
             {remaining > 0 && (
               <p>

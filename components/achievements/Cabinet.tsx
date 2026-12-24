@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { AchievementMedal } from '@/components/achievements/AchievementMedal'
 import { AchievementProgress } from '@/components/achievements/AchievementProgress'
@@ -18,6 +18,10 @@ const SEALED_SHOWN = 9
 const FRONT_MEDALS = 6
 /** How long a medal takes to fall into its place (cabinet.css "cab-drop"). */
 const DROP_MS = 650
+/** The page is drawn anew when the medal lies still, not in its last frames. */
+const LANDED_MS = DROP_MS + 80
+/** The longest the reveal stays over a drawer that is being made ready. */
+const COVERED_LIMIT_MS = 500
 
 export interface CabinetProps {
   by: 'kind' | 'year'
@@ -34,6 +38,8 @@ export interface CabinetProps {
   onAward: (award: Award) => void
   /** An award whose medal falls into its place now, and the end of that. */
   arriving: Award | null
+  /** Its drawer stands open and drawn: what covers the page may go. The medal falls when it has. */
+  onReady?: () => Promise<void>
   onArrived: (place: HTMLElement | null) => void
 }
 
@@ -42,13 +48,14 @@ export interface CabinetProps {
  * drawer for each year with the medals earned in it. One drawer is open at a time, and what lies in a drawer is not drawn before it
  * is first opened.
  */
-export function Cabinet({ by, query, status, concepts, secrets, awards, newIds, open, onOpen, onConcept, onAward, arriving, onArrived }: CabinetProps) {
+export function Cabinet({ by, query, status, concepts, secrets, awards, newIds, open, onOpen, onConcept, onAward, arriving, onReady, onArrived }: CabinetProps) {
   const chest = useRef<HTMLDivElement>(null)
   const done = useRef(onArrived)
-  useEffect(() => { done.current = onArrived })
+  const uncover = useRef(onReady)
+  useLayoutEffect(() => { done.current = onArrived; uncover.current = onReady })
 
-  // The medal that arrives. Its drawer stands open and its place in view before the reveal over them starts to fade, so nothing of the
-  // page moves while the medal falls. The page is told when it has landed.
+  // The medal that arrives. Its drawer is opened, brought into view and drawn while the reveal still covers it. Then the reveal fades,
+  // and after it the medal falls: one thing at a time. The page is told when it has landed.
   const arrivingPlace = arriving && placeOf(arriving)
   useLayoutEffect(() => {
     if (!arrivingPlace) return
@@ -57,10 +64,17 @@ export function Cabinet({ by, query, status, concepts, secrets, awards, newIds, 
     let landed = 0
     const land = (after: number) => { landed = window.setTimeout(() => done.current(place), after) }
     if (!place || prefersReducedMotion()) {
+      void uncover.current?.()
       land(MOTION.slow)
       return () => window.clearTimeout(landed)
     }
-    const callOff = whenReadyToMove(place, MOTION.base, () => { place.dataset.drop = ''; land(DROP_MS) })
+    let callOff = whenReadyToMove(place.closest<HTMLElement>('.cab-drawer') ?? place, 0, () => {
+      let over = false
+      callOff = () => { over = true }
+      void Promise.resolve(uncover.current?.()).then(() => {
+        if (!over) callOff = whenReadyToMove(place, MOTION.fast, () => { place.dataset.drop = ''; land(LANDED_MS) })
+      })
+    }, COVERED_LIMIT_MS)
     return () => { callOff(); window.clearTimeout(landed); delete place.dataset.drop }
   }, [arrivingPlace])
 

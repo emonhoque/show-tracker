@@ -28,16 +28,22 @@ const CALM_FRAME_MS = 45
 
 /**
  * Starts a movement when nothing is left to do for it: `after` milliseconds have passed (whatever fades before it is gone), every
- * picture in `element` is decoded, and the page has drawn three frames in time. So its first and fastest frames do not compete with
- * the work that brought it on screen. It starts at the latest after READY_LIMIT_MS. Returns the way to call it off.
+ * picture of `element` that is on the screen is decoded, and the page has drawn three frames in time. So its first and fastest frames
+ * do not compete with the work that brought it on screen. It starts at the latest after `most`. Returns the way to call it off.
  */
-export function whenReadyToMove(element: HTMLElement, after: number, start: () => void): () => void {
+export function whenReadyToMove(element: HTMLElement, after: number, start: () => void, most: number = READY_LIMIT_MS): () => void {
   let over = false
   let frame = 0
   const end = () => { over = true; window.clearTimeout(limit); window.cancelAnimationFrame(frame) }
   const go = () => { if (!over) { end(); start() } }
-  const limit = window.setTimeout(go, Math.max(after, READY_LIMIT_MS))
-  const pictures = [...element.querySelectorAll('img')].map((picture) => picture.decode?.().catch(() => {}))
+  const limit = window.setTimeout(go, Math.max(after, most))
+  const pictures = [...element.querySelectorAll('img')].filter((picture) => {
+    const { top, bottom } = picture.getBoundingClientRect()
+    return bottom > 0 && top < window.innerHeight
+  }).map((picture) => {
+    picture.loading = 'eager'
+    return picture.decode?.().catch(() => {})
+  })
   void Promise.all([new Promise((resolve) => window.setTimeout(resolve, after)), ...pictures]).then(() => {
     let last = 0
     let calm = 0
