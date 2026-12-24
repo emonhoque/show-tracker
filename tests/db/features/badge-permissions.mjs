@@ -10,7 +10,7 @@ import { pgliteApi } from '../../helpers/database/pglite-api.mjs'
 registerHooks({ resolve(s, c, next) {
   return stubResolution({
     'server-only': '',
-    '@/lib/supabase/server': 'export const getAuthenticatedUser = async () => globalThis.permissionSession',
+    '@/lib/supabase/server': 'export const getAuthenticatedUser = async () => globalThis.permissionSession; export const readAsMember = async (read) => { const { supabase, user } = await getAuthenticatedUser(); return user ? { supabase, user, value: await read({ supabase, user }) } : { supabase, user: null } }',
     '@/lib/supabase/admin': 'export const createSupabaseAdminClient = () => ({ from: (...args) => globalThis.permissionAdmin.from(...args), rpc: (...args) => globalThis.permissionAdmin.rpc(...args) })',
     '@/lib/badges': `
       export * from ${JSON.stringify(new URL('../../../lib/badges.ts',import.meta.url).href)};
@@ -31,13 +31,13 @@ registerHooks({ resolve(s, c, next) {
 export async function badgePermissionChecks(db, migration, ok) {
   await db.exec('alter table public.show_lineup add column set_tag text, add column b2b_group smallint')
   // FT-0097: the spending read also asks for festival-wide expenses (MIG-089, a later incremental); an empty table stands in for them here.
-  await db.exec('create table public.festival_costs (id uuid primary key default gen_random_uuid(), user_id uuid not null, series_id uuid not null, category text, amount_minor integer, note text, created_at timestamptz default now()); grant select on public.festival_costs to authenticated')
-  // FT-0368: the member reads ask for the venue's region and country (MIG-094, a later incremental); never set here, so every place is its stored city.
-  await db.exec('alter table public.venues add column region text, add column country text')
+  await db.exec('create table public.festival_costs (id uuid primary key default gen_random_uuid(), user_id uuid not null, series_id uuid not null references public.show_series(id), category text, amount_minor integer, note text, created_at timestamptz default now()); grant select on public.festival_costs to authenticated')
+  // FT-0368: the member reads ask for the venue's region and country (MIG-094) and time zone (MIG-090), later incrementals; never set here, so every place is its stored city.
+  await db.exec('alter table public.venues add column region text, add column country text, add column time_zone text')
   try {
     await runBadgePermissionChecks(db, migration, ok)
   } finally {
-    await db.exec('alter table public.show_lineup drop column set_tag, drop column b2b_group; alter table public.venues drop column region, drop column country; drop table public.festival_costs')
+    await db.exec('alter table public.show_lineup drop column set_tag, drop column b2b_group; alter table public.venues drop column region, drop column country, drop column time_zone; drop table public.festival_costs')
   }
 }
 

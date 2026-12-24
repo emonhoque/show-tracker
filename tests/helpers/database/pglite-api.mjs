@@ -1,10 +1,14 @@
-// A deliberately small SQL adapter for application query-path tests. This is NOT PostgREST or GoTrue.
+// A deliberately small SQL adapter for application query-path tests. This is NOT PostgREST or GoTrue; its reads are translated by Demo Mode's.
 // supabase-js builds real requests; PostgreSQL enforces the migration-derived grants, columns and RLS.
 import { createClient } from '@supabase/supabase-js'
 import { setImmediate } from 'node:timers/promises'
+import { INTROSPECT_SQL } from '../../../demo/database.mjs'
+import { Translator } from '../../../lib/demo/postgrest.ts'
 
 export function pgliteApi(db, { cap = 2 } = {}) {
   let pending = Promise.resolve()
+  /** Made with the first read, from the tables and foreign keys the migrations created. */
+  let translator = null
   const requests = []
   const ident = (s) => {
     if (!/^[a-z_][a-z0-9_]*$/.test(s)) throw new Error(`Unsupported test identifier: ${s}`)
@@ -22,6 +26,7 @@ export function pgliteApi(db, { cap = 2 } = {}) {
       // query on the same connection waits instead of inheriting this request's role, settings or open transaction
       // (B-86: the intermittent "permission denied for table show_lineup").
       try {
+        translator ??= new Translator((await db.query(INTROSPECT_SQL)).rows[0].schema)
         return await db.transaction(async (tx) => {
           await tx.exec(`set local role ${ident(role)}`)
           await tx.query("select set_config('request.jwt.claim.sub', $1, true)", [userId ?? ''])
@@ -48,67 +53,11 @@ export function pgliteApi(db, { cap = 2 } = {}) {
             await tx.query(`insert into public.${ident(table)} (${Object.keys(row).map(ident).join(',')}) values (${Object.values(row).map((v) => bind(v && typeof v === 'object' ? JSON.stringify(v) : v)).join(',')})`, params)
             return new Response(null, { status: 201 })
           } else {
-            const filters = (alias, embedded) => {
-              const result = []
-              for (const [field, value] of url.searchParams) {
-                if (['select', 'order', 'limit', 'offset'].includes(field)) continue
-                const [relation, column] = field.split('.')
-                if (column ? relation !== embedded : embedded) continue
-                const col = `${alias}.${ident(column ?? relation)}`
-                const [, negation, op, arg] = /^(not\.)?(\w+)\.(.*)$/.exec(value)
-                let clause
-                if (op === 'in') clause = `${col} in (${arg.slice(1, -1).split(',').map((v) => bind(v.replace(/^"|"$/g, ''))).join(',')})`
-                else if (op === 'is' && arg === 'null') clause = `${col} is null`
-                else if (['eq', 'lt', 'gte'].includes(op)) clause = `${col} ${{ eq: '=', lt: '<', gte: '>=' }[op]} ${bind(arg)}`
-                else throw new Error(`Unsupported test operator: ${op}`)
-                result.push(negation ? `not (${clause})` : clause)
-              }
-              return result
-            }
-            const selection = url.searchParams.get('select') ?? '*'
-            const where = filters('t', null)
-            const projection = selection.split(/,(?![^()]*\))/).map((field) => {
-              if (field.startsWith('rsvps')) {
-                const inner = filters('r', 'rsvps')
-                const predicate = ['r.show_id = t.id', ...inner].join(' and ')
-                if (field.includes('!inner')) where.push(`exists (select 1 from public.rsvps r where ${predicate})`)
-                const cols = field.match(/\((.*)\)/)[1].split(',')
-                return `(select coalesce(jsonb_agg(jsonb_build_object(${cols.flatMap((c) => [`'${c}'`, `r.${ident(c)}`]).join(',')})), '[]') from public.rsvps r where ${predicate}) as rsvps`
-              }
-              if (field.startsWith('artists(')) return `(select jsonb_build_object('spotify_id', a.spotify_id, 'image_url', a.image_url) from public.artists a where a.id = t.artist_id) as artists`
-              if (field.startsWith('series:show_series(')) {
-                const cols = field.match(/\((.*)\)/)[1].split(',')
-                return `(select to_jsonb(s) from (select ${cols.map(ident).join(',')} from public.show_series where id = t.series_id) s) as series`
-              }
-              // FT-0368: the place of the show's venue record (lib/place-label.ts VENUE_PLACE_EMBED).
-              if (field.startsWith('venue_place:venues(')) {
-                const cols = field.match(/\((.*)\)/)[1].split(',')
-                return `(select to_jsonb(v) from (select ${cols.map(ident).join(',')} from public.venues where id = t.venue_id) v) as venue_place`
-              }
-              if (field === 'venue_zone:venues(time_zone)') {
-                return `(select to_jsonb(v) from (select time_zone from public.venues where id = t.venue_id) v) as venue_zone`
-              }
-              const related = /^(show_ticket_status|show_ticket_private)\((.+)\)$/.exec(field)
-              if (related) {
-                const [, relation, columns] = related
-                const where = ['r.show_id = t.id', ...filters('r', relation)].join(' and ')
-                return `(select coalesce(jsonb_agg(to_jsonb(tickets)), '[]') from (
-                  select ${columns.split(',').map(ident).join(',')} from public.${ident(relation)} r where ${where}
-                ) tickets) as ${ident(relation)}`
-              }
-              return field === '*' ? 't.*' : `t.${ident(field)}`
-            }).join(',')
-            const predicate = where.length ? `where ${where.join(' and ')}` : ''
-            count = Number((await tx.query(`select count(*) as n from (
-              select ${projection} from public.${ident(table)} t ${predicate}
-            ) selected`, params)).rows[0].n)
-            const order = url.searchParams.get('order')?.split(',').map((s) => {
-              const [column, direction, nulls] = s.split('.')
-              return `t.${ident(column)} ${direction === 'desc' ? 'desc' : 'asc'} ${nulls === 'nullsfirst' ? 'nulls first' : 'nulls last'}`
-            }).join(',')
-            const limit = Math.min(cap, Number(url.searchParams.get('limit') ?? cap))
-            const offset = Number(url.searchParams.get('offset') ?? 0)
-            rows = (await tx.query(`select ${projection} from public.${ident(table)} t ${predicate} ${order ? `order by ${order}` : ''} limit ${bind(limit)} offset ${bind(offset)}`, params)).rows
+            // Reads go through Demo Mode's translator, which is checked against the real PostgREST: joins nested to any depth, with their filters.
+            url.searchParams.set('limit', String(Math.min(cap, Number(url.searchParams.get('limit') ?? cap))))
+            const read = translator.translate('GET', url, new Headers({ prefer: 'count=exact' }), undefined)
+            const [answer] = (await tx.query(read.sql, read.params)).rows
+            rows = answer?.body ?? []; count = Number(answer?.total ?? 0)
           }
           const single = new Headers(init.headers).get('accept')?.includes('vnd.pgrst.object')
           return Response.json(single ? rows[0] ?? null : rows, { headers: { 'Content-Range': `0-${Math.max(0, rows.length - 1)}/${count}` } })

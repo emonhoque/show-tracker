@@ -126,7 +126,7 @@ export async function performanceApplicationChecks(db, ok) {
     await db.query("insert into show_schedule_items(id, show_id, kind, label, entry_id, stage, starts_at) values ('e4000000-0000-4000-8000-000000000001', $1, 'set', 'Ex Cision', $2, 'Main', '2026-03-11T04:00:00Z')", [show(1), detox.id])
     await db.query("insert into companion_set_picks(user_id, item_id) values ($1, 'e4000000-0000-4000-8000-000000000001')", [ALEX])
     const planned = (await getSheet(1)).body.performances.find((p) => p.tag === 'Detox')
-    assert.deepEqual([planned.planned, planned.stage, planned.startsAt], [true, 'Main', '2026-03-11T04:00:00.000Z'])
+    assert.deepEqual([planned.planned, planned.stage, new Date(planned.startsAt).toISOString()], [true, 'Main', '2026-03-11T04:00:00.000Z'])
     assert.deepEqual(await figures(), { home: expected, profile: expected, recap: expected }, 'a planned set changes no figure')
     ok('the sheet lists sets (a joint set is one row, a second set its own); a planned set is a hint and changes no figure', true)
 

@@ -162,7 +162,7 @@ test('Q-13: Show Tracker Expert is hidden while no guide is published, never whe
   assert.equal(present.collectionTotals([], false).conceptTotal, CONCEPTS.length)
   assert.equal(present.conceptViews([], null, true).some((view) => view.id === concept), false)
   assert.equal(present.conceptViews([], null, false).some((view) => view.id === concept), true)
-  assert.match(read('app/api/badges/route.ts'), /noGuidePublished = !exploreAvailable\(false\)/)
+  assert.match(read('app/api/badges/route.ts'), /acknowledge && exploreAvailable\(false\) \? readExploreEnabled\(supabase\)\.then\(\(on\) => !on\) : true/)
 })
 
 test('Q-21: Explore reads administrator status through the shell\'s own cached read, and the one elevated call is the award', () => {
@@ -192,7 +192,7 @@ test('MIG-101: Explore is off by default and the server enforces it; off, nothin
   // Members' direct URLs and requests are refused on the server.
   assert.match(read('app/explore/[key]/page.tsx'), /readExploreEnabledOnce\(user\.id\)\)\) notFound\(\)/)
   assert.match(read('app/api/explore/dismiss/route.ts'), /readExploreEnabled\(supabase\)\)\) return NextResponse\.json\(\{ error: 'Not found' \}, \{ status: 404 \}\)/)
-  assert.match(read('app/api/badges/route.ts'), /!exploreAvailable\(false\) \|\| !\(await readExploreEnabled\(supabase\)\)/)
+  assert.match(read('app/api/badges/route.ts'), /acknowledge && exploreAvailable\(false\) \? readExploreEnabled\(supabase\)\.then\(\(on\) => !on\) : true/)
   // Only an administrator changes it, and the administrator page stays reachable while it is off.
   assert.match(read('app/api/explore/availability/route.ts'), /adminSession\(\)/)
   assert.doesNotMatch(read('app/profile/settings/admin/explore/page.tsx'), /readExploreEnabled/)
