@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { Bell, Check, MoreHorizontal, Plus } from 'lucide-react'
-import { ArtistFinder, type ArtistChoice } from '@/components/artists/ArtistFinder'
+import { ArtistFinder } from '@/components/artists/ArtistFinder'
 import { ArtistPicture } from '@/components/artists/ArtistPicture'
 import { GoalDialog, type GoalSeed } from '@/components/goals/GoalDialog'
 import { ProfilePoster } from '@/components/member/ProfilePoster'
