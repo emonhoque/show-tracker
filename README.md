@@ -188,7 +188,8 @@ before you leave, so the latest is on your phone.
 - **Secrets** live in environment variables, and the scheduled endpoints require one.
 - Uploaded images are checked and reduced in the browser before upload: originals up to 20 MB, uploads at most 4 MB,
   JPEG, PNG or WebP only.
-- **Your device keeps** the offline copy, your settings and app files. Signing out removes the offline copy.
+- **Your device keeps** the offline copy, the pages and pictures you opened recently, your settings and app files. Signing
+  out removes the copies of shows, pages and pictures. Money is never among them.
 
 Found a security problem? Please report it privately through
 [GitHub's private vulnerability reporting](https://github.com/emonhoque/show-tracker/security/advisories/new), not in a

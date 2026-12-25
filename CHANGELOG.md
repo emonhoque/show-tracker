@@ -43,7 +43,7 @@ Your whole concert history, in better shape: a Concert Passport, personal goals 
 - **Show page** — One header holds the night: poster, date and countdown, venue, your answer, your ticket, the lineup and who is going. A festival day has the festival's other days one tap away. After the show, the lineup marks who you saw, only for you.
 - **Artist and venue pages** — Each opens on your own history in one sentence ("You've seen Night Bureau 23 times"), then your first, latest and next show. An artist page adds your goal or bucket list; a venue page wears your Passport stamp.
 - **Group pages** — A tour or festival opens with what you did, then who is going to which date. A festival shows its current year, with each earlier year in one closed row.
-- **Profile** — On phones it opens on your name, your lifetime figures and a list of your sections, above My Shows. Wider screens keep the tabs. Settings opens from the account menu or the gear beside your name.
+- **Profile** — On phones it opens on your name, your lifetime figures, now with sets, and a list of your sections, above My Shows. Wider screens keep the tabs. Settings opens from the account menu or the gear beside your name.
 - **Community profiles** — Another member's page opens with what you share: your shows together, the next plans you both have, and artists you have both seen. Past shows are a wall of posters by year.
 - **Badges** — Your medals lie in a cabinet with a drawer for each kind. Tap a medal to turn it over. A new one is revealed on the full screen, once, the next time you open Badges.
 - **Recap** — The page reads as your year in posters, month by month, and All time by year. Highlights name everyone in a tie. Every year's story plays in its own colors, and its last slide fits the screen. A year's badges count the highest tier of each track, everywhere.
@@ -51,12 +51,14 @@ Your whole concert history, in better shape: a Concert Passport, personal goals 
 - **Shows without a poster** — The generated artwork has a title you can read, also in shared images.
 - **Signing in and setup** — New sign-in pages, one setup screen in place of several, and a welcome of five short steps you can try out.
 - **Settings** — On phones every Settings and Administration page has the same title bar with a way back.
+- **Offline settings** — "Save content on this device" now covers the pages and pictures you opened recently too, for up to 7 or 30 days. Without a connection, such a page says how old it is.
 - **Installed app** — It no longer shows the website's footer. The iPhone's status bar takes the color of the page, in every theme.
 
 **Behavior**
 - **Moving between pages** — On phones and tablets a page moves in a short way from the side. If it takes longer than a moment, a thin line under the top bar shows that it is on its way. With Reduce Motion, pages stand still.
 - **Notification Center** — Swipe, or press and hold, to mark read or dismiss, with Undo.
-- **Signing out** — It asks first and ends the session on this device only.
+- **Signing out** — It asks first and ends the session on this device only. The shows, pages and pictures kept there are removed.
+- **Opening a notification** — Its page opens inside the running app, without starting the app again.
 - **My Shows** — Every upcoming show is listed whichever year you choose. Expenses for a whole festival are inside the festival's days.
 - **Show menu** — The same four groups everywhere. Duplicate asks before it adds a show for everyone.
 - **Start times** — New shows offer every half hour. A show that starts between them keeps its own time.
@@ -97,6 +99,7 @@ Your whole concert history, in better shape: a Concert Passport, personal goals 
 
 ### Performance
 
+- **Moving around is quicker** — A page you opened before comes back at once and is refreshed behind. This covers Home, Shows, shows, artists, venues, groups, Music, Profile, Recap, Badges and your lists. Money, tickets, merch, notifications, search and other members' pages always wait for the server, and so does the first page after the app was closed.
 - **Pages open with their content** — On phones, the first screen comes with the page instead of after it. Long lists draw what you see first.
 - **Fewer trips to the database** — A page's data is read together: shows arrive with their lineup, people and venue. Searching past shows takes one call, and a community profile reads one year at a time.
 - **Quicker taps** — A page is asked for when your finger lands on the link.
