@@ -176,8 +176,26 @@ test('views are created after what they read, closed until the security file, an
   assert.match(security, /grant select \(title\)\n {2}on table public\.synthetic_shows_again to service_role;/)
 })
 
+const edit = (change) => { const c = structuredClone(sourceCatalog); change(c); return c }
+
+test('the security file states its rules truthfully: an accepted file never changes, and a rule the catalog does not bear out is left out', () => {
+  const security = (catalog) => generate(catalog).files[2].text.split('begin;')[0]
+  const [anon, members] = [/^-- - anon holds nothing except what is listed under Function privileges\.$/m, /^-- - Every permissive policy requires private\.is_member\(\) or private\.is_admin\(\)/m]
+  const now = security(sourceCatalog)
+  assert.match(now, /An accepted file never changes\. A new object comes in a migration of its own/)
+  assert.doesNotMatch(now, /its policies here/)
+  assert.match(now, anon)
+  assert.match(now, members)
+  const open = security(edit((c) => {
+    c.relations.find((r) => r.name === 'artists').acl.push({ grantee: 'anon', privilege: 'SELECT', grantor: 'postgres', grantable: false })
+    c.policies.find((p) => p.permissive && p.table === 'public.artists').using = 'true'
+    c.policies.find((p) => p.permissive && p.using === 'true').check = null
+  }))
+  assert.doesNotMatch(open, anon)
+  assert.doesNotMatch(open, members)
+})
+
 test('what the generator cannot write is refused with every reason, never left out', () => {
-  const edit = (change) => { const c = structuredClone(sourceCatalog); change(c); return c }
   const refusal = (catalog, options = OPTIONS) => { try { generate(catalog, options) } catch (e) { assert.ok(e instanceof GeneratorError); return e.reasons.join('\n') } return '' }
   assert.match(refusal(edit((c) => { c.unsupported.push('type public.d') })), /unsupported object: type public\.d/)
   assert.match(refusal(edit((c) => { c.relations[0].kind = 'm' })), /relation of kind m/)
