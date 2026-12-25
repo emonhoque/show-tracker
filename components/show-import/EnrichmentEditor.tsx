@@ -1,9 +1,10 @@
 'use client'
 
 import { useState } from 'react'
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import { DiscardConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogSection, DialogTitle } from '@/components/ui/dialog'
 import { CheckboxField, Field } from '@/components/ui/form'
 import { NativeSelect } from '@/components/ui/select'
@@ -25,7 +26,11 @@ export function EnrichmentEditor({ show, context, initial, suggested, poster, on
   onClose: () => void
   onCloseAutoFocus: (event: Event) => void
 }) {
-  const [choice, setChoice] = useState<EnrichmentChoice>(initial ?? { targetId: suggested ?? '', approved: [], flagsChecked: false })
+  const [opened] = useState<EnrichmentChoice>(initial ?? { targetId: suggested ?? '', approved: [], flagsChecked: false })
+  const [choice, setChoice] = useState(opened)
+  const [discardOpen, setDiscardOpen] = useState(false)
+  const chosen = (value: EnrichmentChoice) => JSON.stringify([value.targetId, [...value.approved].sort(), value.flagsChecked])
+  const requestClose = () => { if (chosen(choice) !== chosen(opened)) setDiscardOpen(true); else onClose() }
   const candidates = context.resolved.shows.filter((entry) => entry.date === show.date && entry.enrichment)
   const target = candidates.find((item) => item.id === choice.targetId)
   const details = target ? describeEnrichment(context, show, target) : null
@@ -38,7 +43,7 @@ export function EnrichmentEditor({ show, context, initial, suggested, poster, on
     setChoice((current) => ({ ...current, approved: [...new Set([...current.approved, ...safe])] }))
   }
   return (
-    <Dialog open onOpenChange={(open) => { if (!open) onClose() }}>
+    <Dialog open onOpenChange={(open) => { if (!open) requestClose() }}>
       <DialogContent size="complex" onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader>
           <DialogTitle>Update an existing show</DialogTitle>
@@ -97,10 +102,11 @@ export function EnrichmentEditor({ show, context, initial, suggested, poster, on
           )}
         </DialogBody>
         <DialogFooter>
-          <Button variant="ghost" onClick={onClose}>Cancel</Button>
+          <Button variant="ghost" onClick={requestClose}>Cancel</Button>
           {initial && <Button variant="outline" onClick={() => onSave(null)}>Clear match</Button>}
           <Button onClick={() => onSave(choice)} disabled={!target || (show.review_flags.length > 0 && !choice.flagsChecked)}>Done</Button>
         </DialogFooter>
+        <DiscardConfirmDialog open={discardOpen} onOpenChange={setDiscardOpen} subject="show" onDiscard={onClose} />
       </DialogContent>
     </Dialog>
   )

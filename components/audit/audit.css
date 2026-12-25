@@ -1,41 +1,50 @@
 /* Audit log (MAINT-11). Theme tokens only. Narrow layouts follow the admin content width, not the window. */
 
+/* It takes the focus when one record is chosen; it is a line of text, not a control. */
+.audit-record-line:focus { outline: none; }
 .audit-filters { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 8px; }
-.audit-filter-fields { display: grid; grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.audit-filter-fields { display: grid; grid-column: 1 / -1; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.audit-filter-fields > :nth-child(-n+3), .audit-filter-people { grid-column: 1 / -1; }
+.audit-filter-people { display: grid; gap: 6px; min-width: 0; }
+.audit-filter-people > p { font-size: 0.875rem; font-weight: 500; line-height: 1.375; }
 .audit-filter-fields:not([data-open]) { display: none; }
 .audit-search-label { display: none; font-size: 0.875rem; font-weight: 500; line-height: 1.375; }
 @container settings-admin (min-width: 34rem) {
-  .audit-filter-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .audit-filter-fields { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .audit-filter-fields > :nth-child(-n+3) { grid-column: span 2; }
+  .audit-filter-fields > :nth-child(4), .audit-filter-fields > :nth-child(5) { grid-column: span 3; }
 }
-/* From 40rem: two rows of four. Search and the date range first, then the four filters. Display contents lets the fields
+/* From 40rem: Search and the date range first, then the filters. Display contents lets the fields
    join the toolbar grid, and order puts From and To beside Search. */
 @container settings-admin (min-width: 40rem) {
-  .audit-filters { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-  .audit-filters > :first-child { grid-column: span 2; order: 0; }
+  .audit-filters { grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 12px; }
+  .audit-filters > :first-child { order: 0; }
   .audit-filter-toggle { display: none; }
   .audit-filter-fields, .audit-filter-fields:not([data-open]) { display: contents; }
-  .audit-filter-fields > :nth-child(5) { order: 1; }
-  .audit-filter-fields > :nth-child(6) { order: 2; }
-  .audit-filter-fields > :nth-child(-n+4) { order: 3; }
+  .audit-filters > :first-child { grid-column: span 6; }
+  .audit-filter-fields > :nth-child(4) { grid-column: span 3; order: 1; }
+  .audit-filter-fields > :nth-child(5) { grid-column: span 3; order: 2; }
+  .audit-filter-fields > :nth-child(-n+3) { grid-column: span 4; order: 3; }
+  .audit-filter-people { order: 4; }
   .audit-search-label { display: block; }
 }
 
-.audit-day { margin: 16px 0 6px; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted-foreground); }
-.audit-events { display: grid; gap: 8px; }
-.audit-event { border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--card); }
+.audit-day { margin: 20px 0 8px; font-size: 1rem; font-weight: 800; line-height: 1.25; letter-spacing: var(--tracking-headline); color: var(--foreground); }
+/* WS-C: one bordered group of hairline-separated entries per day, as in the Notification Center (no card per entry). */
+.audit-events { display: grid; margin: 0; padding: 0; list-style: none; border: 1px solid var(--border); border-radius: var(--radius-card, 14px); }
+.audit-event + .audit-event { border-top: 1px solid var(--border); }
 
 .audit-summary {
   display: grid; width: 100%; min-height: var(--control-height); cursor: pointer; gap: 4px 12px; padding: 12px 14px; text-align: start;
   grid-template-columns: minmax(0, 1fr) 1rem;
-  grid-template-areas: 'text chevron' 'badge .' 'time .';
+  grid-template-areas: 'text chevron' 'time .';
   border-radius: var(--radius-card);
 }
 .audit-time { grid-area: time; font-size: 0.875rem; font-variant-numeric: tabular-nums; color: var(--muted-foreground); }
 .audit-text { grid-area: text; display: grid; min-width: 0; overflow-wrap: anywhere; }
 .audit-title { font-size: 0.875rem; font-weight: 600; color: var(--foreground); }
 .audit-meta { font-size: 0.8125rem; color: var(--muted-foreground); }
-.audit-badge { grid-area: badge; justify-self: start; align-self: start; }
-.audit-chevron { grid-area: chevron; width: 1rem; height: 1rem; color: var(--muted-foreground); transition: transform 150ms; }
+.audit-chevron { grid-area: chevron; width: 1rem; height: 1rem; color: var(--muted-foreground); transition: transform var(--motion-fast); }
 .audit-summary[aria-expanded='true'] .audit-chevron { transform: rotate(180deg); }
 .audit-detail { border-top: 1px solid var(--border); padding: 12px 14px 14px; font-size: 0.875rem; }
 .audit-detail[hidden] { display: none; }
@@ -74,7 +83,7 @@
 .audit-counts tbody th { font-weight: 500; }
 
 @container settings-admin (min-width: 34rem) {
-  .audit-summary { grid-template-columns: 4.75rem minmax(0, 1fr) auto 1rem; grid-template-areas: 'time text badge chevron'; }
+  .audit-summary { grid-template-columns: 4.75rem minmax(0, 1fr) 1rem; grid-template-areas: 'time text chevron'; }
   .audit-detail { padding-left: calc(14px + 4.75rem + 12px); }
   .audit-field { grid-template-columns: 8rem repeat(2, minmax(0, 1fr)); }
   .audit-fields[data-sides='1'] .audit-field { grid-template-columns: 8rem minmax(0, 1fr); }

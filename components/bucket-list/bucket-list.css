@@ -1,0 +1,129 @@
+/* The bucket list (FT-0140), its own Profile section. Tokens only; a picture without artwork brings its own colorway. The page lays itself
+   out by its own width. A picture opens what can be done about an artist, a name opens their page. */
+.bucket-list { display: grid; gap: 12px; align-content: start; grid-template-columns: minmax(0, 1fr); container: bucket / inline-size; }
+.bucket-list :is(h2, h3) { margin: 0; }
+.bucket-list > * + .bucket-head { margin-top: 14px; }
+.bucket-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; }
+.bucket-head h2 { font-size: 1.25rem; font-weight: 800; line-height: 1.2; letter-spacing: -0.012em; }
+.bucket-head span { font-size: 0.875rem; font-weight: 500; color: var(--muted-foreground); }
+.bucket-goal { display: inline-flex; align-items: center; min-height: 32px; font-size: 0.8125rem; font-weight: 600; color: var(--muted-foreground); }
+@media (hover: hover) { .bucket-list :is(.bucket-goal, .bucket-artist, .bucket-next, .bucket-note a, .bucket-date a, .bucket-saw p a):hover { text-decoration: underline; text-underline-offset: 3px; } }
+.bucket-artist { overflow-wrap: anywhere; }
+.bucket-note { margin: 2px 0 0; display: block; font-size: 0.8125rem; color: var(--muted-foreground); }
+/* Taller lines to press that do not touch each other; the rows stay as high as they were. */
+.bucket-note a { display: inline-block; max-width: 100%; margin-block: -2px -6px; padding-block: 2px 6px; }
+:is(.bucket-dated, .bucket-seen) h3 .bucket-artist { display: inline-block; max-width: 100%; margin-top: -4px; padding-top: 4px; }
+.bucket-note svg { display: inline; width: 1em; height: 1em; vertical-align: -0.125em; }
+.bucket-problem { margin: 0; font-size: 0.875rem; color: var(--color-danger); }
+
+.bucket-picture, .bucket-face, .bucket-saw-faces button { position: relative; display: block; width: 100%; padding: 0; border: 0; border-radius: 10px; background: none; color: inherit; cursor: pointer; }
+.bucket-bell { position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--background); color: var(--foreground); }
+.bucket-bell svg { width: 14px; height: 14px; }
+
+/* The one the member is about to see. */
+.bucket-lead { display: grid; gap: 14px; }
+.bucket-lead > .bucket-picture { border-radius: var(--radius-card); }
+.bucket-lead > .bucket-picture .artist-picture { aspect-ratio: 4 / 3; border-radius: inherit; }
+.bucket-lead > .bucket-picture img { object-position: 50% 30%; }
+.bucket-when { margin: 0; font-size: 0.9375rem; font-weight: 650; color: var(--muted-foreground); }
+.bucket-lead-name { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.bucket-lead h3 { font-size: 1.875rem; font-weight: 850; line-height: 1.05; letter-spacing: -0.03em; }
+.bucket-lead-poster { display: none; }
+.bucket-date { display: flex; align-items: center; gap: 12px; margin: 0; font-size: 0.875rem; }
+.bucket-date a { display: flex; flex-wrap: wrap; align-content: center; align-items: baseline; gap: 0 10px; min-height: 44px; }
+.bucket-date a span { color: var(--muted-foreground); }
+
+.bucket-dated, .bucket-waiting, .bucket-seen, .bucket-alphabet ul { list-style: none; margin: 0; padding: 0; }
+.bucket-dated { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 14px; margin-top: 10px; }
+.bucket-dated h3 { margin-top: 9px; font-size: 1rem; font-weight: 700; line-height: 1.25; }
+.bucket-next { display: block; min-height: 40px; margin-top: 2px; font-size: 0.875rem; line-height: 1.35; }
+.bucket-next small { display: block; font-size: 0.8125rem; color: var(--muted-foreground); }
+.bucket-next em { font-style: normal; font-weight: 650; color: color-mix(in srgb, var(--color-success) 85%, var(--foreground)); }
+.bucket-waiting { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 12px; }
+.bucket-waiting .bucket-artist { display: block; min-height: 32px; padding: 7px 0; font-size: 0.875rem; font-weight: 600; line-height: 1.2; }
+
+/* A to Z. */
+.bucket-letters { display: flex; flex-wrap: wrap; gap: 2px; }
+.bucket-letters button { min-width: 36px; height: 40px; border: 0; border-radius: var(--radius-control); background: none; font-size: 0.9375rem; font-weight: 700; color: var(--foreground); cursor: pointer; }
+@media (hover: hover) { .bucket-letters button:hover { background: var(--muted); } }
+.bucket-alphabet { columns: 2; column-gap: 14px; }
+.bucket-alphabet section { display: grid; grid-template-columns: 18px minmax(0, 1fr); padding-bottom: 6px; }
+.bucket-alphabet h3 { padding-top: 13px; font-size: 0.8125rem; font-weight: 750; line-height: 18px; color: var(--muted-foreground); scroll-margin-top: 96px; }
+.bucket-alphabet h3:focus { outline: none; }
+.bucket-alphabet li { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; align-items: center; min-height: 44px; font-size: 0.875rem; font-weight: 600; line-height: 1.15; break-inside: avoid; }
+.bucket-alphabet .bucket-artist { padding: 10px 0; }
+.bucket-alphabet li > svg { width: 14px; height: 14px; color: var(--muted-foreground); }
+.bucket-face { width: 36px; height: 44px; padding: 8px 8px 8px 0; }
+
+.bucket-seen { display: grid; gap: 16px 28px; }
+.bucket-seen li { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 14px; align-items: center; }
+.bucket-seen .bucket-picture, .bucket-seen .member-poster { border-radius: 6px; }
+.bucket-seen h3 { font-size: 1rem; font-weight: 700; line-height: 1.25; }
+.bucket-seen .bucket-note > svg { color: var(--color-success); }
+
+/* The night just seen, for a week. */
+.bucket-saw { position: relative; display: grid; grid-template-columns: 116px minmax(0, 1fr); gap: 18px; align-items: end; margin-top: 8px; padding: 16px; border-radius: var(--radius-card); background: color-mix(in srgb, var(--color-success) 15%, var(--background)); }
+.bucket-saw p { margin: 0; font-size: 0.875rem; line-height: 1.45; }
+.bucket-saw h2 { margin: 3px 0 8px; padding-inline-end: 24px; font-size: 1.5rem; font-weight: 850; line-height: 1.06; letter-spacing: -0.025em; text-wrap: balance; }
+.bucket-saw .bucket-saw-label { font-weight: 750; color: color-mix(in srgb, var(--color-success) 80%, var(--foreground)); }
+.bucket-saw-faces { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.bucket-saw-faces button { width: 44px; border-radius: 50%; }
+.bucket-more { position: absolute; top: 4px; right: 4px; }
+
+/* Nobody listed yet: five places waiting to be filled. */
+.bucket-first { display: grid; justify-items: center; gap: 10px; padding: 26px 0; text-align: center; }
+.bucket-first h2 { max-width: 14ch; font-size: 1.625rem; font-weight: 850; line-height: 1.08; letter-spacing: -0.025em; text-wrap: balance; }
+.bucket-first p { max-width: 46ch; margin: 0; font-size: 0.875rem; line-height: 1.5; color: var(--muted-foreground); }
+.bucket-fan { display: flex; justify-content: center; margin-bottom: 18px; }
+.bucket-fan > span { display: grid; place-items: center; width: 22cqw; max-width: 130px; aspect-ratio: 1; margin-inline: -9px; border: 2px dashed color-mix(in srgb, var(--muted-foreground) 55%, transparent); border-radius: var(--radius-card); background: var(--background); color: var(--muted-foreground); }
+.bucket-fan > span:nth-child(odd) { translate: 0 10px; }
+.bucket-fan > span:nth-child(3) { z-index: 1; scale: 1.18; }
+
+@container bucket (min-width: 640px) {
+  .bucket-dated { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px 20px; }
+  .bucket-waiting { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px 16px; }
+  .bucket-alphabet { columns: 3; }
+  .bucket-seen { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .bucket-lead { grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: 28px; align-items: center; }
+  .bucket-lead > .bucket-picture .artist-picture { aspect-ratio: 1; }
+  .bucket-lead h3 { font-size: 2.5rem; }
+  .bucket-saw { grid-template-columns: 150px minmax(0, 1fr); gap: 28px; padding: 24px; }
+  .bucket-saw h2 { font-size: 2.25rem; }
+  .bucket-saw p { font-size: 1rem; }
+  .bucket-first h2 { font-size: 2.5rem; }
+}
+@container bucket (min-width: 960px) {
+  .bucket-dated { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .bucket-waiting { grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 14px 18px; }
+  .bucket-alphabet { columns: 5; }
+  .bucket-seen { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .bucket-lead { grid-template-columns: minmax(0, 360px) minmax(0, 1fr) auto; gap: 36px; }
+  .bucket-lead h3 { font-size: 3.25rem; }
+  .bucket-lead-poster { display: block; width: 260px; }
+}
+
+/* The artist sheet, which is a dialog outside the page. */
+.bucket-sheet-top { display: grid; grid-template-columns: 116px minmax(0, 1fr); gap: 16px; align-items: center; font-size: 0.875rem; line-height: 1.45; }
+.bucket-sheet-top p { margin: 0; }
+.bucket-sheet-top p + p { margin-top: 6px; }
+.bucket-sheet-top a { text-underline-offset: 3px; }
+.bucket-sheet-top .bucket-note a { text-decoration: underline; }
+@media (hover: hover) { .bucket-sheet-top a:hover { text-decoration: underline; } }
+.bucket-sheet-top .bucket-date { flex-wrap: wrap; gap: 0 10px; }
+.bucket-alerts { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 60px; margin-top: 16px; padding: 10px 0; border-block: 1px solid var(--border); cursor: pointer; }
+.bucket-alerts b, .bucket-alerts small { display: block; }
+.bucket-alerts b { font-size: 0.9375rem; font-weight: 650; }
+.bucket-alerts small { margin-top: 2px; font-size: 0.8125rem; line-height: 1.4; color: var(--muted-foreground); }
+.bucket-actions { display: grid; margin-top: 8px; }
+.bucket-actions > * { display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 0; border: 0; background: none; font-size: 0.9375rem; font-weight: 600; text-align: start; color: inherit; cursor: pointer; }
+@media (hover: hover) { .bucket-actions > *:hover { text-decoration: underline; text-underline-offset: 3px; } }
+.bucket-actions > [aria-disabled='true'] { opacity: 0.5; cursor: default; }
+.bucket-actions svg { width: 18px; height: 18px; color: var(--muted-foreground); }
+
+/* The compact rows: the Explore demo's example list (components/explore/demos/BucketListDemo.tsx). */
+.bucket-list .bucket-heading { margin: 8px 0 0; font-size: 1.125rem; font-weight: 600; }
+.bucket-entries { list-style: none; margin: 0; padding: 0; display: grid; }
+.bucket-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: start; padding: 12px 0; border-bottom: 1px solid var(--border); }
+.bucket-main { min-width: 0; }
+.bucket-title { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
+.bucket-name { font-size: 0.9375rem; font-weight: 600; overflow-wrap: anywhere; }

@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import { DEMO_UI } from '@/lib/demo/presentation'
 import { DemoPrivacy } from '../DemoLegal'
 
@@ -14,7 +14,7 @@ export default function PrivacyPolicy() {
     <article className="legal-document">
       <header>
         <h1>Privacy Policy</h1>
-        <p>Last updated December 13, 2026</p>
+        <p>Last updated December 25, 2026</p>
       </header>
 
       <section>
@@ -104,9 +104,10 @@ export default function PrivacyPolicy() {
           <li>a cookie that remembers you have finished account setup;</li>
           <li>a cookie that remembers your theme and appearance.</li>
         </ul>
-        <p>Your browser&rsquo;s storage also keeps some display settings and cached application files so pages load
-          faster. We do not use advertising or cross-site tracking cookies. Signing out ends your session; clearing your
-          browser data removes the rest.</p>
+        <p>Your browser&rsquo;s storage also keeps some display settings, cached application files, your upcoming shows for
+          use without a connection, and copies of pages and pictures you opened recently, so pages load faster. We do not
+          use advertising or cross-site tracking cookies. Signing out ends your session and removes your shows, pages and
+          pictures from the device; clearing your browser data removes the rest.</p>
       </section>
 
       <section>

@@ -50,9 +50,9 @@ test('a Going member adds, changes and clears guests; each press saves, the list
   }
   globalThis.routeStatesToasts = []
   await mount(t, showPage, routes, async (view) => {
-    assert.ok(button(view, 'Bring guests to Guest Night'), 'offered quietly while the member is Going')
+    assert.ok(button(view, 'Bringing guests? Guest Night'), 'offered quietly while the member is Going')
     assert.equal(view.container.querySelector('.show-guests-stepper'), null)
-    await view.click('Bring guests to Guest Night')
+    await view.click('Bringing guests? Guest Night')
     assert.deepEqual(saved, [1])
     assert.equal(view.container.querySelector('.show-guests-count').textContent, '1 guest')
     assert.match(view.container.querySelector('.show-attendance-guests').textContent, /\+3 guests/, 'the list is re-read: 1 + 2')
@@ -61,7 +61,9 @@ test('a Going member adds, changes and clears guests; each press saves, the list
     await view.click('One more guest')
     await view.click('One more guest')
     assert.deepEqual(saved, [1, 2, 3, 4, 5])
-    assert.equal(button(view, 'One more guest').disabled, true, 'five is the limit')
+    assert.equal(button(view, 'One more guest').getAttribute('aria-disabled'), 'true', 'five is the limit')
+    await view.click('One more guest')
+    assert.equal(saved.length, 5, 'and a press beyond it sends nothing')
     await view.click('One fewer guest')
     assert.equal(view.container.querySelector('.show-guests-count').textContent, '4 guests')
     fail = true
@@ -71,7 +73,7 @@ test('a Going member adds, changes and clears guests; each press saves, the list
     fail = false
     for (let n = 3; n >= 0; n--) await view.click('One fewer guest')
     assert.equal(saved.at(-1), 0, 'zero clears the count')
-    assert.ok(button(view, 'Bring guests to Guest Night'), 'back to the quiet offer')
+    assert.ok(button(view, 'Bringing guests? Guest Night'), 'back to the quiet offer')
     assert.match(view.container.querySelector('.show-attendance-guests').textContent, /^\+2 guests$/, 'only Ben\'s two remain')
   })
   delete globalThis.routeStatesToasts
@@ -90,7 +92,7 @@ test('the control exists only for a Going member within the window: not for Mayb
   })
   const justStarted = upcoming({ date_time: new Date(Date.now() - 3 * 3_600_000).toISOString() })
   await mount(t, showPage, { [`/api/shows/${SHOW_ID}`]: json(justStarted), ...costs }, async (view) => {
-    assert.ok(button(view, 'Bring guests to Guest Night'), 'still editable on the day of the show')
+    assert.ok(button(view, 'Bringing guests? Guest Night'), 'still editable on the day of the show')
   })
 })
 

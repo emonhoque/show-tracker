@@ -210,7 +210,8 @@ test('UI: the expense list edits in one session with Save changes and Cancel, an
   for (const text of ['Add expense', 'Edit expenses', 'Add another expense', 'Save changes', 'Cancel', 'Discard changes?', 'Reload expenses', 'Will be removed']) {
     assert.ok(ui.includes(text), text)
   }
-  assert.match(ui, /beforeunload/)
+  assert.match(ui, /useUnsavedGuard\(dirty\)/, 'links, signing out and closing the page ask first')
+  assert.match(readFileSync(new URL('../../lib/hooks/use-unsaved-guard.ts', import.meta.url), 'utf8'), /beforeunload/)
   assert.match(ui, /method: 'PUT'/)
   assert.match(ui, /PrivateValue/, 'amounts stay behind the privacy preference')
   for (const file of ['components/CostsComponents.tsx', 'components/ShowExpenses.tsx']) {

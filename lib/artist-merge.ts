@@ -7,6 +7,12 @@ import { z } from 'zod'
 export const MERGE_PROFILE_FIELDS = ['spotify', 'apple_music', 'soundcloud'] as const
 export type MergeProfileField = (typeof MERGE_PROFILE_FIELDS)[number]
 export const MERGE_PROFILE_LABELS: Record<MergeProfileField, string> = { spotify: 'Spotify profile', apple_music: 'Apple Music profile', soundcloud: 'SoundCloud profile' }
+const DROPPED_LABELS: Record<string, string> = {
+  image_url: 'image', disambiguation: 'disambiguation', spotify_id: 'Spotify ID', spotify_url: 'Spotify link',
+  apple_music_artist_id: 'Apple Music ID', apple_music_url: 'Apple Music link', soundcloud_url: 'SoundCloud link',
+}
+/** What a value the merge leaves behind is called; the stored name is only the fallback. */
+export const mergeDroppedLabel = (field: string) => DROPPED_LABELS[field] ?? field.replace(/_/g, ' ')
 
 const uuid = z.string().uuid()
 const choice = z.enum(['source', 'target'])

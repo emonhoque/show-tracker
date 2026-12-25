@@ -7,22 +7,22 @@ import { MONTH_NAMES } from '../../recap-stats'
 import type { NumbersColors } from './colors'
 import type { RecapArtworkInput } from './input'
 import {
-  bottomOf, brand, brandMarkWidth, fit, measure, number, owner, PAD, periodLine, plural, rankLine, rect, SHORT_MONTHS, soFar, upper, widthOf,
+  bottomOf, brand, brandMarkWidth, fit, measure, number, owner, PAD, periodLine, plural, rankLine, rect, SHORT_MONTHS, soFar, upper,
   type Report,
 } from './kit'
 
 /** Each size's own proportions. A story is set larger, not stretched. */
 const SIZES = {
   square: {
-    kicker: 32, year: 170, big: 124, side: 58, sideName: 30, gap: 14, chartMin: 140, chartMax: 200, month: 22, value: 22,
+    kicker: 32, year: 170, big: 124, gap: 14, chartMin: 140, chartMax: 200, month: 22, value: 22,
     rows: 4, rowMin: 44, rowMax: 52, first: 32, name: 28, count: 24, venue: 44, venueTie: 34, venueLines: 2, flow: 34,
   },
   portrait: {
-    kicker: 34, year: 242, big: 166, side: 70, sideName: 32, gap: 20, chartMin: 170, chartMax: 300, month: 24, value: 24,
+    kicker: 34, year: 242, big: 166, gap: 20, chartMin: 170, chartMax: 300, month: 24, value: 24,
     rows: 5, rowMin: 46, rowMax: 62, first: 36, name: 32, count: 26, venue: 48, venueTie: 38, venueLines: 3, flow: 40,
   },
   story: {
-    kicker: 38, year: 240, big: 160, side: 74, sideName: 36, gap: 24, chartMin: 220, chartMax: 380, month: 28, value: 30,
+    kicker: 38, year: 240, big: 160, gap: 24, chartMin: 220, chartMax: 380, month: 28, value: 30,
     rows: 6, rowMin: 54, rowMax: 76, first: 44, name: 38, count: 30, venue: 54, venueTie: 44, venueLines: 4, flow: 48,
   },
 } as const
@@ -124,38 +124,27 @@ function masthead(pen: Pen, input: RecapArtworkInput, format: ArtworkFormat, way
   return bottom
 }
 
-/** Shows first and largest; artists and venues beside it. Returns the bottom edge. */
+/** The totals in one row across the page, each as large as the others allow. Shows come first, with the accent. Returns the bottom edge. */
 function figures(pen: Pen, input: RecapArtworkInput, format: ArtworkFormat, way: NumbersColors, top: number) {
   const size = SIZES[format.id]
-  const [shows, ...rest] = input.totals
+  const { totals } = input
   const width = format.width - PAD * 2
-  const big = fit(pen, shows.value, { width: 470, weight: 900, max: size.big, min: 110, tracking: -0.05, leading: 0.86 })
-  const bigLabel = fit(pen, upper(shows.label), { width: 440, weight: 900, max: 30, min: 24, tracking: 0.12 })
-  const leftHeight = big.height + 8 + bigLabel.height
-  const split = PAD + Math.max(widthOf(pen, big), widthOf(pen, bigLabel), 220) + 56
-  const sideWidth = format.width - PAD - split
-  const rows = rest.map((stat) => {
-    const value = fit(pen, stat.value, { width: sideWidth * 0.5, weight: 900, max: size.side, min: 48, tracking: -0.03, leading: 0.92 })
-    const valueWidth = widthOf(pen, value)
-    const name = fit(pen, stat.label, { width: sideWidth - valueWidth - 18, weight: 700, max: size.sideName, min: 26, floor: 24, lines: 2 })
-    const note = stat.note ? fit(pen, stat.note, { width: sideWidth, weight: 500, max: 24, min: 24, lines: 2 }) : null
-    return { value, valueWidth, name, note, height: Math.max(value.height, name.height) + (note ? note.height + 4 : 0) }
+  const gap = 56
+  const max = size.big * 0.94
+  const natural = totals.map((stat) => Math.max(measure(pen, stat.value, 900, max, -0.05), measure(pen, upper(stat.label), 900, 26, 0.12)))
+  const taken = natural.reduce((sum, one) => sum + one, 0)
+  const scale = Math.min(1, (width - gap * (totals.length - 1)) / taken)
+  const between = (width - taken * scale) / Math.max(1, totals.length - 1)
+  let x = PAD
+  let bottom = top
+  totals.forEach((stat, i) => {
+    const value = fit(pen, stat.value, { width, weight: 900, max: Math.floor(max * scale), min: 60, tracking: -0.05, leading: 0.86 })
+    const name = fit(pen, upper(stat.label), { width, weight: 900, max: 26, min: 24, tracking: 0.12 })
+    const y = drawBlock(pen, value, x - 4, top, way.ink)
+    bottom = Math.max(bottom, drawBlock(pen, name, x, y + 8, i ? way.muted : way.accent))
+    x += natural[i] * scale + between
   })
-  const sideGap = format.id === 'square' ? 18 : 22
-  const sideHeight = rows.reduce((sum, row) => sum + row.height + sideGap, -sideGap)
-  const height = Math.max(leftHeight, sideHeight)
-  let y = drawBlock(pen, big, PAD - 4, top + (height - leftHeight) / 2, way.ink)
-  drawBlock(pen, bigLabel, PAD, y + 8, way.accent)
-  if (rows.length) rect(pen, split - 30, top, 2, height, way.muted)
-  y = top + (height - sideHeight) / 2
-  for (const row of rows) {
-    const line = Math.max(row.value.height, row.name.height)
-    drawBlock(pen, row.value, split, y + (line - row.value.height), way.ink)
-    drawBlock(pen, row.name, split + row.valueWidth + 18, y + (line - row.name.height), way.muted)
-    if (row.note) drawBlock(pen, row.note, split, y + line + 4, way.muted)
-    y += row.height + sideGap
-  }
-  const rule = top + height + size.gap
+  const rule = bottom + size.gap
   rect(pen, PAD, rule, width, 4, way.ink)
   return rule + 4
 }
@@ -181,8 +170,8 @@ function monthChart(pen: Pen, input: RecapArtworkInput, format: ArtworkFormat, w
     if (reached) rect(pen, left, baseline, bar, 3, way.ink)
     else for (let dot = 0; dot < 3; dot++) rect(pen, left + (bar - 4) * (dot / 2), baseline, 4, 3, way.muted)
     if (count > 0) {
-      // Scaled from at least three, so a year of single-show months does not read as a solid block.
-      const height = Math.max(6, (count / Math.max(3, peak)) * tallest)
+      // Scaled from at least two, so a year of single-show months does not read as a solid block.
+      const height = Math.max(6, (count / Math.max(2, peak)) * tallest)
       const top = marked && count === peak
       ctx.fillStyle = top ? way.accent : way.ink
       ctx.beginPath()
@@ -336,20 +325,28 @@ function mostSeen(pen: Pen, input: RecapArtworkInput, format: ArtworkFormat, way
   return { artistsShown: shown, artistsOmitted: lineup.length - shown }
 }
 
-/** A handful of artists, set large. Used only when there is too little for a chart. */
-function seenLive(pen: Pen, input: RecapArtworkInput, format: ArtworkFormat, way: NumbersColors, { x, y, w, h }: Box): Report {
-  const top = label(pen, 'Seen live', x, y, way.accent, w) + 18
-  const room = y + h - top
-  const set = (max: number) => input.lineup.map((artist) => fit(pen, upper(artist.name), {
-    width: w, weight: 900, max, min: 40, floor: 22, lines: 3, tracking: -0.02, leading: 0.98,
+/** Every artist of a period too short for a chart, stacked at one size, as large as the page holds. Too many for that: the usual list. */
+function seenLive(pen: Pen, input: RecapArtworkInput, format: ArtworkFormat, way: NumbersColors, box: Box): Report {
+  const { x, y, w, h } = box
+  const { lineup } = input
+  const room = h - HEADING
+  const gap = 10
+  const smallest = 34
+  if (!lineup.length || lineup.length * (smallest * 0.98 + gap) > room) return mostSeen(pen, input, format, way, box, 4)
+  const set = (max: number, min: number) => lineup.map((artist) => fit(pen, upper(artist.name), {
+    width: w, weight: 900, max, min, floor: 22, lines: 2, tracking: -0.02, leading: 0.98,
   }))
-  const total = (blocks: ReturnType<typeof set>) => blocks.reduce((sum, block) => sum + block.height + 10, -10)
-  let max = format.id === 'story' ? 220 : 160
-  let blocks = set(max)
-  while (total(blocks) > room && max > 40) blocks = set(max -= 6)
-  let at = top
-  for (const block of blocks) at = drawBlock(pen, block, x, at, way.ink) + 10
-  return { artistsShown: input.lineup.length, artistsOmitted: 0 }
+  const total = (blocks: ReturnType<typeof set>) => blocks.reduce((sum, block) => sum + block.height + gap, -gap)
+  let max = format.id === 'story' ? 200 : 160
+  let blocks = set(max, 30)
+  while (total(blocks) > room && max > smallest) blocks = set(max -= 4, 30)
+  if (total(blocks) > room) return mostSeen(pen, input, format, way, box, 4)
+  // One size for all of them: a long name does not make its artist look smaller than the others.
+  const shared = Math.min(...blocks.map((block) => block.size))
+  blocks = set(shared, shared)
+  let at = label(pen, lineup[0].count > lineup.at(-1)!.count ? 'Most seen first' : 'Seen live', x, y, way.accent, w) + 18
+  for (const block of blocks) at = drawBlock(pen, block, x, at, way.ink) + gap
+  return { artistsShown: lineup.length, artistsOmitted: 0 }
 }
 
 export function drawYearNumbers(pen: Pen, input: RecapArtworkInput, format: ArtworkFormat, way: NumbersColors): Report {
@@ -371,16 +368,18 @@ export function drawYearNumbers(pen: Pen, input: RecapArtworkInput, format: Artw
       : `In ${input.monthly.flatMap((count, i) => (count ? [MONTH_NAMES[i]] : [])).join(' and ')}`
     const when = label(pen, whenText, PAD, y + size.gap + 6, way.muted, width)
     const box = { x: PAD, y: when + 28, w: width, h: bandTop - size.gap - when - 28 }
-    return input.lineup.length > 0 && input.lineup.length <= 4 ? seenLive(pen, input, format, way, box) : mostSeen(pen, input, format, way, box, 4)
+    return seenLive(pen, input, format, way, box)
   }
 
   const heading = 32
   const foot = size.gap * 0.6
+  // A year whose busiest month had one or two shows gets a lower chart, so its few bars do not stand in an empty field.
+  const low = !allTime && Math.max(...input.monthly) < 3 ? 0.72 : 1
   const compose = (bandTop: number, chartMin: number) => {
     const room = bandTop - y
     const list = listPlan(pen, input.lineup, size, room - size.gap * 2 - foot - heading - chartMin, width)
     const free = room - size.gap * 2 - foot - heading - list.height
-    const chartHeight = Math.max(chartMin, Math.min(size.chartMax, free))
+    const chartHeight = Math.max(chartMin * low, Math.min(size.chartMax * low, free))
     // Past the chart's own limit, spare height opens the rows first and then the two gaps.
     const spare = Math.max(0, free - chartHeight)
     const rows = Math.min(spare, list.rows * (size.rowMax - size.rowMin))

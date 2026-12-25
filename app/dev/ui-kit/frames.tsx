@@ -4,12 +4,14 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { ChevronDown, Pencil, Plus, Trash2 } from 'lucide-react'
 import { PrimaryNavigation } from '@/components/AppNavigation'
 import { IntroductionSpecimen } from './IntroductionSpecimen'
-import { GlobalSearchProvider } from '@/components/GlobalSearch'
+import { GlobalSearchProvider } from '@/components/search/SearchOpener'
 import { PrivacyToggle, FinancialPrivacyProvider, useFinancialPrivacy } from '@/components/FinancialPrivacy'
 import { isPriceSort, type MerchSort } from '@/lib/merch'
 import { MerchFilters } from '@/components/MerchFilters'
 import { MusicToolbar } from '@/components/MusicToolbar'
+import { ProfileSections } from '@/components/profile/ProfileSections'
 import { ProfileTabs } from '@/components/ProfileTabs'
+import '@/components/profile-shell.css'
 import { ShowActions } from '@/components/ShowActions'
 import { TicketEditorDialog } from '@/components/TicketEditorDialog'
 import { GuestQuestion } from '@/components/GuestQuestion'
@@ -21,7 +23,7 @@ import { ShowAttendance } from '@/components/ShowAttendance'
 import { ShowPoster } from '@/components/ShowPoster'
 import { formatDaysUntilShow, formatShowClock, formatUserTime } from '@/lib/time'
 import { ShowRsvp, type RsvpStatus } from '@/components/ShowRsvp'
-import { ShowsToolbar, type ShowSort } from '@/components/ShowsToolbar'
+import { ShowsToolbar, ShowDensityControl, type ShowSort } from '@/components/ShowsToolbar'
 import type { TicketFilter } from '@/lib/show-list-filters'
 import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -45,8 +47,10 @@ import { SeriesCard } from '@/components/SeriesCard'
 import { AppearancePicker } from '@/components/AppearancePicker'
 import { AdminLinks } from '@/components/settings/AdminLinks'
 import { LegalSettingsLinks } from '@/components/settings/LegalSettingsLinks'
-import { SettingsLayout, SettingsPanel } from '@/components/settings/SettingsLayout'
-import { administrationSections, settingsSections, type SettingsSection } from '@/lib/settings-sections'
+import { ResponsiveTitle } from '@/components/ProfileShell'
+import { BackToParent } from '@/components/profile/BackToParent'
+import { SettingsLayout, SettingsPanel, settingsTitleBar } from '@/components/settings/SettingsLayout'
+import { administrationSections, isAdministrationSection, settingsSections, type SettingsSection } from '@/lib/settings-sections'
 import { ShowCalendar } from '@/components/ShowCalendar'
 import { showMonthOf } from '@/lib/show-calendar'
 import { matchesSearch } from '@/lib/search'
@@ -107,6 +111,7 @@ function ShowsToolbarFrame() {
   const [sort, setSort] = useState<ShowSort>('soonest')
   const [open, setOpen] = useState(false)
   const [grouped, setGrouped] = useState(true)
+  const [compact, setCompact] = useState(false)
   const [status, setStatus] = useState(new Set(['all']))
   const [people, setPeople] = useState<Set<string>>(new Set())
   const toggle = (setter: typeof setStatus) => (value: string) =>
@@ -150,7 +155,12 @@ function ShowsToolbarFrame() {
           onStatusFilterToggle={toggle(setStatus)}
           onPeopleFilterToggle={togglePerson}
           onClearAllFilters={() => { setStatus(new Set(['all'])); setPeople(new Set()) }}
-        />
+        >
+          <div className="show-result-row">
+            <p className="show-result">24<span className="show-result-tab"> {tab}</span> shows</p>
+            <ShowDensityControl isCompact={compact} onCompactChange={setCompact} />
+          </div>
+        </ShowsToolbar>
       </Tabs>
     </main>
   )
@@ -181,8 +191,18 @@ function MusicToolbarFrame() {
 function ProfileNavFrame() {
   const [activePath, setActivePath] = useState('/profile/merch')
   return (
-    <main className="profile-page">
+    <main className="profile-page" data-kind="root">
       <ProfileTabs preview={{ activePath, onSelect: setActivePath }} />
+      {/* Phones: the same sections as a list, with facts and before they arrive. */}
+      <ProfileSections preview summaries={{
+        passport: { venues: 5, cities: 2 },
+        badges: { discovered: 15, total: 38, latest: { name: 'Double Digits', artKey: 'shows_10', secret: false } },
+        goals: { count: 1, reached: 0, next: { kind: 'shows', target: 14, current: 10, period: 'year', artist: null } },
+        bucketList: { open: 3, seen: 1, image: null, next: { artist: 'Sample Artist', startsAt: '2027-02-06T01:00:00Z', timeZone: null } },
+        recap: { year: 2026, current: true, shows: 10, image: null },
+        merch: { items: 0, image: null },
+      }} />
+      <div className="mt-6"><ProfileSections preview summaries={null} loading /></div>
       <Filler count={4} />
     </main>
   )
@@ -326,7 +346,11 @@ function KitShowCard({ show, rsvps, isPast = false, compact }: {
         </div>
         <div className="show-community">
           <ShowAttendance rsvps={rsvps} isPast={isPast} variant={collapsed ? 'compact' : 'detailed'} />
+        </div>
+        <div className="show-bar">
           <ShowRsvp isPast={isPast} status={status}
+            actions={<ShowActions show={cardShow} isPast={isPast} isAdmin={false} hasLineup={false} loading={false} bar withoutMenu={collapsed}
+              onCopyInfo={() => {}} onCopyLink={() => {}} onEditTicket={() => setEditorOpen(true)} />}
             onChange={(next) => {
               setStatus(next)
               setQuestionOpen(next === 'going' && !isPast && !ticket.questionResolved)
@@ -354,10 +378,6 @@ function KitShowCard({ show, rsvps, isPast = false, compact }: {
             {status === 'going' && !showGuestQuestion && (guests > 0 || !collapsed) && <ShowGuests title={show.title} count={guests} onChange={async (count) => setGuests(count)} />}
           </ShowRsvp>
         </div>
-        {!collapsed && (
-          <ShowActions show={cardShow} isPast={isPast} isAdmin={false} hasLineup={false} loading={false}
-            onCopyInfo={() => {}} onCopyLink={() => {}} onEditTicket={() => setEditorOpen(true)} />
-        )}
         {!isPast && (
           <TicketEditorDialog open={editorOpen} onOpenChange={setEditorOpen} show={cardShow} ticket={ticket}
             save={async (edit) => ({ status: edit.status, providerOverride: edit.providerOverride, accessMethod: edit.accessMethod, questionResolved: true })}
@@ -641,9 +661,11 @@ function ThemeWorkshopContent() {
 function SettingsFrame() {
   const [section, setSection] = useState<SettingsSection | null>(null)
   const shown = section ?? 'account'
+  const { title, parent } = settingsTitleBar(section)
   return (
-    <main className="profile-page">
-      <ProfileTabs preview={{ activePath: '/profile/settings', onSelect: () => setSection(null) }} />
+    <main className="profile-page" data-kind="settings">
+      <PageTitleBar title={section ? <ResponsiveTitle title={title} wideTitle="Settings" /> : title} className="profile-title-bar"
+        leading={parent && <BackToParent {...parent} onSelect={() => setSection(isAdministrationSection(section) ? 'administration' : null)} />} />
       <SettingsLayout section={section} showAdministration unsaved={['account']} onNavigate={setSection}>
         {shown === 'appearance' ? (
           <Card className="settings-card settings-appearance"><AppearancePicker headingId="appearance-heading" /></Card>

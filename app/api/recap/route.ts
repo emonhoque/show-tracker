@@ -1,17 +1,20 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getActiveMember } from '@/lib/active-member.server'
+import { afterAnswer } from '@/lib/after-answer'
 import { evaluateAndUnlockBadges, recentEvaluations } from '@/lib/badges'
-import { idChunks as chunks, readAll, readLineups, readShowRsvps, readAttendanceMembers, readOverrides, rsvpsByShow, logStatisticsError } from '@/lib/statistics-read'
+import { memberDirectory, readAll, readAttendanceMembers, readChunks, readOverrides, rsvpsByShow, logStatisticsError, type StatisticsRsvp } from '@/lib/statistics-read'
+import { RECAP_SHOW_COLUMNS, splitRecapShows, type JoinedRecapShow } from '@/lib/recap-read'
+import { rowRsvps } from '@/lib/show-read'
 import { showYear, showYearBounds } from '@/lib/show-calendar'
+import { readRecapComparison } from '@/lib/recap-comparison.server'
+import { popularityByArtist, type PopularityRow } from '@/lib/popularity/order'
 import {
   availableYears,
   buildLifetimeRecap,
   buildRecap,
   showAttendees,
-  type RecapArtistRow,
   type RecapMemberRow,
   type RecapShowRow,
-  type RecapVenueRow,
 } from '@/lib/recap-stats'
 
 export type { RecapData } from '@/lib/recap-stats'
@@ -29,11 +32,28 @@ async function readStartedYears(supabase: MemberClient, now: Date): Promise<numb
 const withCurrentYear = (years: readonly number[], now: Date) => [...new Set([showYear(now), ...years])].sort((a, b) => b - a)
 
 /**
+ * WS-H: the stored Spotify listeners of the artists the member's ranking can hold, for the Festival Lineup artwork only. A stored snapshot is read,
+ * never a provider. A failed read leaves every artist unknown: the artwork then keeps the Recap's own order and Recap never fails.
+ */
+async function readPopularity(supabase: MemberClient, artistIds: readonly string[]): Promise<PopularityRow[]> {
+  try {
+    return (await readChunks([...new Set(artistIds)], async (part) => {
+      const { data, error } = await supabase.from('artist_popularity').select('artist_id, year, spotify_listeners').in('artist_id', part)
+      if (error) throw error
+      return data as PopularityRow[]
+    })).flat()
+  } catch (error) {
+    logStatisticsError('Recap popularity', error)
+    return []
+  }
+}
+
+/**
  * GET /api/recap?year=YYYY|all — the signed-in member's Recap for one Eastern calendar year (Phase 8), or for every
  * show recorded (MAINT-14).
  *
- * Reads only through the member's session (RLS applies): the period's started shows with their RSVPs, then, for the
- * shows someone attended, their normalized lineup, the artist and venue identities those reference and the attendees'
+ * Reads only through the member's session (RLS applies): the period's started shows with their RSVPs, normalized lineup
+ * and artist and venue identities in one joined read, then, for the shows someone attended, the artist selections and the attendees'
  * profiles (display name, username, avatar). Every read is paged and batched (no per-show query). `availableYears`
  * lists the years that have a started show, plus the current one (MIG-086 for one year). Statistics are computed in lib/recap-stats.ts.
  * Nothing financial, ticket- or badge-related is read or returned: spending comes from the owner-only
@@ -60,48 +80,36 @@ export async function GET(request: NextRequest) {
     const bounds = year === 'all' ? null : showYearBounds(year)
     const windowEnd = bounds && bounds.end < now ? bounds.end : now
 
-    const [shows, startedYears] = await Promise.all([
-      readAll<RecapShowRow>((from, to) => {
-        const query = supabase.from('shows')
-          .select('id, title, date_time, venue, city, venue_id, show_artists, poster_url, series:show_series(type)', { count: 'exact' })
-        const bounded = bounds ? query.gte('date_time', bounds.start.toISOString()) : query
-        return bounded.lt('date_time', windowEnd.toISOString()).order('date_time').order('id').range(from, to)
-      }, (row) => row.id),
-      // The years of every started show, for the period list, as one small read (MIG-086). All time has the shows already.
-      bounds ? readStartedYears(supabase, now) : null,
+    // FT-0197: the earlier year's own figures for the comparison line, read beside the Recap (annual only). A failed
+    // read leaves the comparison out; it never fails the Recap.
+    const comparison = year === 'all' ? Promise.resolve(null) : readRecapComparison(supabase, user.id, year, now).catch((error) => {
+      logStatisticsError('Recap comparison', error)
+      return null
+    })
+
+    void memberDirectory(supabase)
+    type Row = JoinedRecapShow & { rsvps: Array<Omit<StatisticsRsvp, 'show_id'>> | null }
+    const reading = readAll<Row>((from, to) => {
+      const query = supabase.from('shows').select(`${RECAP_SHOW_COLUMNS}, rsvps(id, user_id, name, status)`, { count: 'exact' })
+      const bounded = bounds ? query.gte('date_time', bounds.start.toISOString()) : query
+      return bounded.lt('date_time', windowEnd.toISOString()).order('date_time').order('id').range(from, to).overrideTypes<Row[], { merge: false }>()
+    }, (row) => row.id)
+    // The years of every started show, for the period list, as one small read (MIG-086). All time has the shows already.
+    const years = bounds ? readStartedYears(supabase, now) : null
+    years?.catch(() => {}) // awaited below
+    const joined = await reading
+    const byShow = rsvpsByShow(await rowRsvps(supabase, joined))
+    for (const show of joined) show.rsvps = byShow.get(show.id) ?? []
+    const attended = joined.filter((show) => showAttendees(show, now).length > 0)
+    const mine = attended.filter((show) => show.rsvps?.some((rsvp) => rsvp.user_id === user.id && rsvp.status === 'going'))
+    const { lineup, artists, venues } = splitRecapShows(attended)
+    const shows = joined.map(({ lineup: _lineup, place: _place, series, ...show }): RecapShowRow => { void _lineup; void _place; return { ...show, festival: series?.type === 'festival' } })
+    const [startedYears, overrides, members, popularity] = await Promise.all([
+      years,
+      readOverrides(supabase, attended.map((show) => show.id)),
+      readAttendanceMembers(supabase, joined.flatMap((show) => show.rsvps ?? []).filter((rsvp) => rsvp.status === 'going')),
+      readPopularity(supabase, mine.flatMap((show) => (show.lineup ?? []).flatMap((entry) => (entry.artist_id ? [entry.artist_id] : [])))),
     ])
-    const showIds = shows.map((show) => show.id)
-    const rsvps = await readShowRsvps(supabase, showIds)
-    const byShow = rsvpsByShow(rsvps)
-    for (const show of shows) {
-      show.rsvps = byShow.get(show.id) ?? []
-      // A Festival group makes a show a festival day (V2.1 Task 6); the group itself is not returned.
-      const series = Array.isArray(show.series) ? show.series[0] : show.series
-      show.festival = series?.type === 'festival'
-    }
-    const attendedShows = shows.filter((show) => showAttendees(show, now).length > 0)
-    const [lineup, overrides, venueRows, members] = await Promise.all([
-      readLineups(supabase, attendedShows.map((show) => show.id)),
-      readOverrides(supabase, attendedShows.map((show) => show.id)),
-      (async () => {
-        const venues: RecapVenueRow[] = []
-        for (const ids of chunks([...new Set(attendedShows.flatMap((show) => show.venue_id ? [show.venue_id] : []))])) {
-          const rows = await readAll<RecapVenueRow>((from, to) => supabase.from('venues')
-            .select('id, name, city, image_url', { count: 'exact' }).in('id', ids).order('id').range(from, to), (row) => row.id)
-          if (rows.length !== ids.length) throw new Error('Incomplete venues')
-          venues.push(...rows)
-        }
-        return venues
-      })(),
-      readAttendanceMembers(supabase, rsvps.filter((rsvp) => rsvp.status === 'going')),
-    ])
-    const artistRows: RecapArtistRow[] = []
-    for (const ids of chunks([...new Set(lineup.flatMap((row) => row.artist_id ? [row.artist_id] : []))])) {
-      const rows = await readAll<RecapArtistRow>((from, to) => supabase.from('artists')
-        .select('id, artist_name, disambiguation, image_url', { count: 'exact' }).in('id', ids).order('id').range(from, to), (row) => row.id)
-      if (rows.length !== ids.length) throw new Error('Incomplete artists')
-      artistRows.push(...rows)
-    }
 
     const input = {
       viewerId: user.id,
@@ -109,23 +117,28 @@ export async function GET(request: NextRequest) {
       shows,
       lineup,
       overrides,
-      artists: new Map(artistRows.map((row) => [row.id, row])),
-      venues: new Map(venueRows.map((row) => [row.id, row])),
+      artists,
+      venues,
       members: members as ReadonlyMap<string, RecapMemberRow>,
     }
     const recap = year === 'all' ? buildLifetimeRecap(input) : buildRecap({ ...input, year })
+    const listeners = popularityByArtist(popularity, year)
+    for (const artist of recap.personal.artists.ranking) (artist as { popularity?: number | null }).popularity = artist.artistId ? listeners.get(artist.artistId) ?? null : null
 
-    // Fire-and-forget badge evaluation scoped to the recap year (insert-only; never revokes, B-47). All time starts
+    // Once the answer is sent, the badges of the recap year are evaluated (insert-only; never revokes, B-47). All time starts
     // none: the page's own /api/badges load already evaluates every year (MAINT-14, DEC-260). Switching between years repeats
     // this request: a year an evaluation on this instance covered a minute ago is not evaluated again (every real change
-    // evaluates by itself).
-    if (year !== 'all' && !recentEvaluations.covered(user.id, year)) {
-      evaluateAndUnlockBadges(user.id, [year], now, 'recap').catch((err) =>
-        console.error('[badges] async eval in recap failed:', err),
-      )
+    // evaluates by itself). It is asked after the answer, when the page's own evaluation is over.
+    if (year !== 'all') {
+      afterAnswer('Badge evaluation (recap)', async () => {
+        if (!recentEvaluations.covered(user.id, year)) await evaluateAndUnlockBadges(user.id, [year], now, 'recap')
+      })
     }
 
-    const response = NextResponse.json({ ...recap, availableYears: startedYears ? withCurrentYear(startedYears, now) : availableYears(shows, now) })
+    const response = NextResponse.json({
+      ...recap, availableYears: startedYears ? withCurrentYear(startedYears, now) : availableYears(shows, now),
+      ...(year === 'all' ? {} : { comparison: await comparison }),
+    })
     response.headers.set('Cache-Control', 'private, no-store')
     return response
   } catch (error) {

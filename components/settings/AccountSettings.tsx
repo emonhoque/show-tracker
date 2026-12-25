@@ -1,12 +1,12 @@
 'use client'
 
-import { useActionState, useRef, useState, type ReactNode } from 'react'
-import Link from 'next/link'
+import { useRef, useState, useTransition, type ReactNode } from 'react'
+import Link from '@/components/PressLink'
 import { useRouter } from 'next/navigation'
 import { ChevronRight, LogOut, RotateCcw } from 'lucide-react'
-import { signOut } from '@/app/auth/actions'
-import { clearOfflineCopy } from '@/lib/offline/store'
-import { clearAllRecentlyViewed } from '@/components/search/RecentlyViewed'
+import { SignOutDialog } from '@/components/SignOutDialog'
+import { EmailSettings } from '@/components/settings/EmailSettings'
+import { signOutThisDevice } from '@/lib/sign-out-client'
 import { EditProfileDialog, type EditableProfile } from '@/components/EditProfileDialog'
 import { InstallSettings } from '@/components/install/InstallSettings'
 import { ReplayIntroduction } from '@/components/introduction/ReplayIntroduction'
@@ -31,16 +31,10 @@ export function AccountSettings({ profile, onSaved, children, unsaved = false, o
 }) {
   const router = useRouter()
   const [status, setStatus] = useState('')
-  const [signOutError, signOutAction, signingOut] = useActionState(async () => {
-    // FT-0275: the next person on this device must not see this member's saved shows. Local, so it works offline too.
-    await clearOfflineCopy()
-    clearAllRecentlyViewed()
-    discardAllSettingsDrafts() // FT-0263: nor the text this member typed and never saved
-    return signOut()
-  }, '')
   const [confirmSignOut, setConfirmSignOut] = useState(false)
-  const signOutForm = useRef<HTMLFormElement>(null)
-  const approvedSignOut = useRef(false)
+  const [signOutError, setSignOutError] = useState('')
+  const [signingOut, startSignOut] = useTransition()
+  const signOutButton = useRef<HTMLButtonElement>(null)
   const [confirmReset, setConfirmReset] = useState(false)
   const resetForm = useRef<HTMLFormElement>(null)
 
@@ -77,21 +71,21 @@ export function AccountSettings({ profile, onSaved, children, unsaved = false, o
         <InstallSettings />
         <ReplayIntroduction />
       </div>
+      <div className="settings-group">
+        <EmailSettings />
+      </div>
       <div className="settings-group settings-session-group">
-      <form ref={signOutForm} action={signOutAction} className="settings-item settings-signout" aria-labelledby="settings-session-heading" onSubmit={(event) => {
-        if (unsaved && !approvedSignOut.current) { event.preventDefault(); setConfirmSignOut(true) }
-      }}>
+      <div className="settings-item settings-signout" role="group" aria-labelledby="settings-session-heading">
         <span className="settings-item-icon" aria-hidden="true"><LogOut /></span>
         <div className="settings-item-text settings-signout-text">
           <h3 id="settings-session-heading" className="settings-item-title">Session</h3>
-          {DEMO_UI && <p className="settings-item-body">Sign out to switch between the demo member and administrator. Your changes stay.</p>}
+          <p className="settings-item-body">{DEMO_UI ? 'Sign out to switch between the demo member and administrator. Your changes stay.' : 'Sign out of this device. Your other devices stay signed in.'}</p>
         </div>
-        <Button type="submit" variant="outline" disabled={signingOut}>
+        <Button ref={signOutButton} type="button" variant="outline" disabled={signingOut} onClick={() => { setSignOutError(''); setConfirmSignOut(true) }}>
           <LogOut aria-hidden="true" />
           {signingOut ? 'Signing out…' : 'Sign out'}
         </Button>
-        {signOutError && <p role="alert" className="settings-error">{signOutError}</p>}
-      </form>
+      </div>
       {DEMO_UI && (
         // Demo Mode (TD-01b): discards this browser's demo changes only (app/auth/demo/reset/route.ts).
         <form ref={resetForm} method="post" action="/auth/demo/reset" className="settings-item settings-signout" aria-labelledby="settings-demo-heading"
@@ -113,15 +107,10 @@ export function AccountSettings({ profile, onSaved, children, unsaved = false, o
           description="Your RSVPs, spending, merch, settings and every other change in this browser are discarded, and you return to the start. Other visitors are not affected."
           confirmLabel="Reset demo" cancelLabel="Cancel" onConfirm={() => { discardAllSettingsDrafts(); resetForm.current?.submit() }} />
       )}
-      <ConfirmDialog open={confirmSignOut} onOpenChange={setConfirmSignOut} title="Discard changes and sign out?"
-        description="Your profile has changes that are not saved." confirmLabel="Discard changes and sign out" cancelLabel="Keep editing"
-        onCloseAutoFocus={(event) => { event.preventDefault(); onKeepEditing?.() }}
-        onConfirm={() => {
-          approvedSignOut.current = true
-          setConfirmSignOut(false)
-          signOutForm.current?.requestSubmit()
-          approvedSignOut.current = false
-        }} />
+      <SignOutDialog open={confirmSignOut} onOpenChange={(next) => { if (!next) setSignOutError(''); setConfirmSignOut(next) }}
+        unsaved={unsaved} loading={signingOut} error={signOutError}
+        onCloseAutoFocus={(event) => { event.preventDefault(); if (unsaved) onKeepEditing?.(); else signOutButton.current?.focus() }}
+        onConfirm={() => { setSignOutError(''); startSignOut(async () => { setSignOutError(await signOutThisDevice()) }) }} />
     </>
   )
 }

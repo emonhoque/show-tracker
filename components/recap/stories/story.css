@@ -1,7 +1,9 @@
 /* Recap story (Phase 8). The Story Player is the documented fixed-palette exception (DESIGN.md §12.1): slides sit on a
-   fixed dark ink so white type keeps its contrast in every theme and in Light and Dark mode. The glow, accent text,
-   progress and highlights come from the active theme's --primary, so every theme gets its own story. Five tones vary
-   the light's position and strength from slide to slide. */
+   dark ink in Light and Dark mode, so white type keeps its contrast. The colours are those of the period's downloadable
+   artwork, set by the player (storyColors.ts): --story-ink (the ground), --story-light, --story-accent (accent text and
+   highlights) and --story-hue (the tint of icons and artwork plates). White, muted and accent text read on the light at
+   its full strength, and slides only ever mix the light with the ink, so they read everywhere. Five tones vary the
+   light's position and strength from slide to slide. */
 
 .story-overlay {
   position: fixed;
@@ -11,13 +13,13 @@
 }
 
 .story-frame {
-  --story-ink: #0c0b10;
   --story-text: #ffffff;
   --story-muted: rgb(255 255 255 / 0.74);
   --story-faint: rgb(255 255 255 / 0.16);
-  --story-accent: color-mix(in oklab, var(--primary) 42%, #ffffff);
-  --story-glow: color-mix(in oklab, var(--primary) 70%, transparent);
-  --story-glow-soft: color-mix(in oklab, var(--primary) 34%, transparent);
+  --story-glow: var(--story-light);
+  --story-glow-soft: color-mix(in oklab, var(--story-light) 49%, transparent);
+  --status-bar-edge: var(--story-ink);
+  --status-bar-fade: 72px;
 
   position: fixed;
   inset: 0;
@@ -25,6 +27,8 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  /* The type below is measured against the card as well as the window: a low window makes a narrow card. */
+  container-type: inline-size;
   color: var(--story-text);
   background:
     radial-gradient(120% 70% at var(--story-x, 15%) var(--story-y, 0%), var(--story-glow), transparent 62%),
@@ -38,11 +42,11 @@
 
 .story-frame[data-tone='1'] { --story-x: 12%; --story-y: 0%; --story-x2: 100%; --story-y2: 100%; }
 .story-frame[data-tone='2'] { --story-x: 88%; --story-y: 6%; --story-x2: 0%; --story-y2: 92%; }
-.story-frame[data-tone='3'] { --story-x: 50%; --story-y: 100%; --story-x2: 50%; --story-y2: 0%; --story-glow: color-mix(in oklab, var(--primary) 58%, transparent); }
+.story-frame[data-tone='3'] { --story-x: 50%; --story-y: 100%; --story-x2: 50%; --story-y2: 0%; --story-glow: color-mix(in oklab, var(--story-light) 83%, transparent); }
 .story-frame[data-tone='4'] { --story-x: 0%; --story-y: 55%; --story-x2: 100%; --story-y2: 20%; }
-.story-frame[data-tone='5'] { --story-x: 70%; --story-y: 0%; --story-x2: 20%; --story-y2: 100%; --story-glow-soft: color-mix(in oklab, var(--primary) 46%, transparent); }
+.story-frame[data-tone='5'] { --story-x: 70%; --story-y: 0%; --story-x2: 20%; --story-y2: 100%; --story-glow-soft: color-mix(in oklab, var(--story-light) 66%, transparent); }
 
-@media (min-width: 640px) {
+@media (min-width: 640px) and (min-height: 500px) {
   .story-frame {
     inset: 50% auto auto 50%;
     width: min(460px, calc((100dvh - 48px) * 9 / 16));
@@ -52,6 +56,9 @@
     border-radius: 22px;
     padding: 0;
   }
+
+  /* A card in the middle of the screen does not reach the status bar. */
+  .story-frame > .status-bar-edge { display: none; }
 }
 
 /* ---- Top: progress and toolbar ---- */
@@ -61,6 +68,13 @@
   flex-direction: column;
   gap: 6px;
   padding: 12px 12px 0;
+}
+
+/* Over the status bar's strip, which fades behind it, but not over its first pixels: there iOS reads the strip's colour (globals.css). */
+@supports (-webkit-touch-callout: none) {
+  @media (display-mode: standalone) {
+    .story-top { position: relative; margin-top: 12px; padding-top: 0; }
+  }
 }
 
 .story-progress {
@@ -106,9 +120,11 @@
   background: transparent;
 }
 
-.story-frame .story-control:hover:not(:disabled) {
-  color: var(--story-text);
-  background: rgb(255 255 255 / 0.12);
+@media (hover: hover) {
+  .story-frame .story-control:hover:not(:disabled) {
+    color: var(--story-text);
+    background: rgb(255 255 255 / 0.12);
+  }
 }
 
 .story-frame .story-control:disabled {
@@ -149,6 +165,8 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  /* DR-445: a slide taller than the stage starts at its top and scrolls; plain `center` would push its top out of reach. */
+  justify-content: safe center;
   gap: 10px;
   min-width: 0;
   padding: 16px 28px;
@@ -191,15 +209,17 @@
   color: var(--story-accent);
 }
 
+/* `flex: none`: a slide taller than its stage must not squash the circle. */
 .story-icon {
   display: grid;
+  flex: none;
   place-items: center;
   width: 64px;
   height: 64px;
   margin-bottom: 6px;
   border-radius: 50%;
   color: var(--story-text);
-  background: color-mix(in oklab, var(--primary) 30%, rgb(255 255 255 / 0.08));
+  background: color-mix(in oklab, var(--story-hue) 30%, rgb(255 255 255 / 0.08));
   box-shadow: 0 0 0 1px rgb(255 255 255 / 0.14), 0 0 48px var(--story-glow-soft);
 }
 
@@ -229,19 +249,23 @@
 
 .story-year {
   margin-top: auto;
-  color: transparent;
-  font-size: clamp(6rem, 34vw, 9.5rem);
+  /* An outline drawn first and covered inside by a black fill, which `lighten` takes away again: the font's digits are made of
+     overlapping shapes, and a plain outline would draw their inner contours too. */
+  color: #000;
+  mix-blend-mode: lighten;
+  paint-order: stroke fill;
+  font-size: min(clamp(6rem, 34vw, 9.5rem), 34cqi);
   font-weight: 900;
-  letter-spacing: -0.06em;
+  letter-spacing: -0.045em;
   line-height: 0.82;
   font-variant-numeric: tabular-nums;
-  -webkit-text-stroke: 2px var(--story-accent);
+  -webkit-text-stroke: 4px var(--story-accent);
 }
 
 .story-year.story-year-word {
   white-space: normal;
   text-transform: uppercase;
-  font-size: clamp(4.5rem, 27vw, 8rem);
+  font-size: min(clamp(4.5rem, 27vw, 8rem), 28cqi);
   line-height: 0.86;
 }
 
@@ -282,12 +306,17 @@
 }
 
 .story-slide-stat .story-headline {
-  font-size: clamp(5rem, 30vw, 8rem);
+  font-size: min(clamp(5rem, 30vw, 8rem), calc((100cqi - 56px) * 0.3505));
   line-height: 0.88;
 }
 
+/* A short month with a descender (April, May, July) stays clear of the line below it. */
+.story-slide-stat .story-headline[data-tail] {
+  padding-bottom: 0.12em;
+}
+
 .story-slide-stat .story-headline-long {
-  font-size: clamp(2.75rem, 13vw, 4rem);
+  font-size: min(clamp(2.75rem, 13vw, 4rem), 14cqi);
   line-height: 1;
 }
 
@@ -378,7 +407,7 @@
   overflow: hidden;
   border-radius: 22px;
   color: var(--story-text);
-  background: color-mix(in oklab, var(--primary) 30%, rgb(255 255 255 / 0.08));
+  background: color-mix(in oklab, var(--story-hue) 30%, rgb(255 255 255 / 0.08));
   box-shadow: 0 0 0 1px rgb(255 255 255 / 0.14), 0 24px 80px var(--story-glow-soft);
 }
 
@@ -455,7 +484,7 @@
 
 .story-spot-name {
   max-width: 100%;
-  font-size: clamp(2.25rem, 11vw, 3.25rem);
+  font-size: min(clamp(2.25rem, 11vw, 3.25rem), 11.4cqi);
   font-weight: 850;
   letter-spacing: -0.035em;
   line-height: 1;
@@ -463,7 +492,7 @@
 }
 
 .story-spot-name-long {
-  font-size: clamp(1.75rem, 8vw, 2.375rem);
+  font-size: min(clamp(1.75rem, 8vw, 2.375rem), 8.4cqi);
 }
 
 .story-spot-meta {
@@ -706,6 +735,7 @@
   min-width: 0;
   height: 44px;
   padding: 0 14px;
+  isolation: isolate;
 }
 
 .story-rank-fill {
@@ -748,9 +778,15 @@
   font-weight: 850;
 }
 
+/* The bar ends anywhere before, under or after the number: the number inverts what is behind it. */
+.story-rank-row[data-you] .story-rank-count {
+  color: #fff;
+  mix-blend-mode: difference;
+}
+
 .story-rank-headline {
   color: var(--story-accent);
-  font-size: clamp(3.5rem, 20vw, 5.5rem);
+  font-size: min(clamp(3.5rem, 20vw, 5.5rem), 20cqi);
 }
 
 /* ---- Chart extras ---- */
@@ -771,7 +807,7 @@
 }
 
 .story-bar[data-future] .story-bar-label {
-  opacity: 0.55;
+  opacity: 0.72;
 }
 
 /* ---- Outro: the wrap-up card ---- */
@@ -784,29 +820,36 @@
 }
 
 .story-card {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  --story-card: color-mix(in oklab, var(--story-light) 42%, var(--story-ink));
+  /* Two short figures share a row, and one left over takes the whole of it, so the card never has a hole. */
+  display: flex;
+  flex-wrap: wrap;
   gap: 1px;
   width: 100%;
   max-width: 360px;
   margin-top: 8px;
+  /* DR-445: `overflow: hidden` gives a flex child a minimum height of 0, so without this it shrank and cut its last rows
+     instead of letting the stage scroll. */
+  flex-shrink: 0;
   overflow: hidden;
   border-radius: 18px;
-  background: rgb(255 255 255 / 0.12);
+  background: var(--story-card);
   text-align: left;
 }
 
 .story-card > div {
   display: flex;
   flex-direction: column-reverse;
+  flex: 1 1 calc(50% - 1px);
   gap: 2px;
   min-width: 0;
   padding: 12px 14px;
-  background: color-mix(in oklab, var(--primary) 16%, var(--story-ink));
+  /* Hairlines in the 1px gaps. */
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--story-text) 12%, var(--story-card));
 }
 
 .story-card > div[data-wide] {
-  grid-column: 1 / -1;
+  flex-basis: 100%;
 }
 
 .story-card dt {
@@ -851,13 +894,16 @@
 }
 
 .story-frame .story-share-button {
-  min-width: 150px;
+  /* Both stay in one row on a 320px screen. */
+  min-width: min(150px, calc(50% - 4px));
   color: var(--story-ink);
   background: var(--story-text);
 }
 
-.story-frame .story-share-button:hover {
-  background: rgb(255 255 255 / 0.86);
+@media (hover: hover) {
+  .story-frame .story-share-button:hover {
+    background: rgb(255 255 255 / 0.86);
+  }
 }
 
 .story-nav {
@@ -901,7 +947,7 @@
 
 /* ---- Short screens (V2.1.6) ----
    A slide is centred when it fits and starts at the top when it does not, so nothing is ever cut off out of reach; and on short
-   phones every slide, the closing card included, tightens its type and spacing by the screen's height so it fits whole. */
+   phones every slide tightens its type and spacing by the screen's height. The closing card has its own rules below. */
 
 .story-slide > :first-child { margin-top: auto; }
 .story-slide > :last-child { margin-bottom: auto; }
@@ -911,16 +957,160 @@
   .story-slide { gap: 8px; padding-block: 8px; }
   .story-headline { font-size: clamp(2.75rem, min(17vw, 10svh), 4.5rem); }
   .story-headline-long { font-size: clamp(1.75rem, min(9vw, 5.5svh), 2.5rem); }
-  .story-outro-headline { font-size: clamp(1.75rem, min(9vw, 5svh), 2.25rem); }
-  .story-card { margin-top: 4px; }
-  .story-card > div { padding: 9px 14px; gap: 1px; }
-  .story-card dd { font-size: 1.1875rem; }
   .story-bottom { gap: 6px; padding-bottom: 10px; }
 }
 
 @media (max-height: 680px) {
   .story-slide { gap: 6px; padding-block: 4px; }
-  .story-card > div { padding: 6px 12px; }
-  .story-card dd { font-size: 1.0625rem; }
-  .story-card dt { font-size: 0.625rem; }
+}
+
+@media (max-height: 600px) {
+  .story-icon-sm { width: 28px; height: 28px; margin-bottom: 0; }
+  .story-icon-sm svg { width: 15px; height: 15px; }
+}
+
+/* ---- The closing card fits its stage ----
+   How tall it is depends on the figures a member has and on how their artist and venue names wrap, so it is measured (fitSlide.ts)
+   instead of guessed from the screen: --story-tight goes from 0, the look above, to 1, only as far as the stage needs. The stage is what
+   is left between the bars and the safe areas. Spacing goes first; type follows from 0.4 on, and labels keep their size. */
+
+.story-slide-outro {
+  --story-tight: 0;
+  --story-tight-type: max(0, (var(--story-tight) - 0.4) / 0.6);
+  gap: calc(10px - 6px * var(--story-tight));
+  padding-block: calc(16px - 12px * var(--story-tight));
+}
+
+.story-slide-outro .story-icon {
+  width: calc(48px - 20px * var(--story-tight));
+  height: calc(48px - 20px * var(--story-tight));
+  margin-bottom: calc(6px - 6px * var(--story-tight));
+}
+
+.story-slide-outro .story-icon svg {
+  width: calc(22px - 7px * var(--story-tight));
+  height: calc(22px - 7px * var(--story-tight));
+}
+
+.story-slide-outro .story-outro-headline {
+  font-size: calc(clamp(2rem, 9vw, 2.75rem) * (1 - 0.28 * var(--story-tight-type)));
+}
+
+.story-slide-outro .story-subtext {
+  font-size: calc(1.0625rem - 0.1875rem * var(--story-tight-type));
+}
+
+.story-slide-outro .story-card {
+  margin-top: calc(8px - 6px * var(--story-tight));
+}
+
+.story-slide-outro .story-card > div {
+  gap: calc(2px - 2px * var(--story-tight));
+  padding: calc(12px - 9px * var(--story-tight)) 14px;
+}
+
+.story-slide-outro .story-card dt {
+  line-height: calc(1.5 - 0.25 * var(--story-tight));
+}
+
+.story-slide-outro .story-card dd {
+  font-size: calc(1.375rem - 0.375rem * var(--story-tight-type));
+}
+
+/* The shortest phones: the icon joins the title, short figures stand three in a row, and a name shares a line with its label
+   unless it is too long for that. */
+.story-slide-outro[data-compact] {
+  display: grid;
+  grid-template-columns: 1fr auto auto 1fr;
+  align-content: safe center;
+  align-items: center;
+  justify-items: center;
+  padding-inline: 16px;
+}
+
+.story-slide-outro[data-compact] > * {
+  grid-column: 1 / -1;
+  margin-block: 0;
+}
+
+.story-slide-outro[data-compact] > .story-icon {
+  grid-column: 2;
+  margin-right: 4px;
+}
+
+.story-slide-outro[data-compact] > .story-eyebrow {
+  grid-column: 3;
+}
+
+.story-slide-outro[data-compact] .story-card > div {
+  flex-basis: calc(100% / 3 - 1px);
+  padding-inline: 10px;
+}
+
+.story-slide-outro[data-compact] .story-card > div[data-wide] {
+  order: 1;
+  flex: 1 1 100%;
+  flex-flow: row wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  column-gap: 12px;
+}
+
+.story-slide-outro[data-compact] .story-card dt {
+  letter-spacing: 0.02em;
+}
+
+.story-slide-outro[data-compact] .story-card > div[data-wide] dd {
+  font-size: calc(1.125rem - 0.25rem * var(--story-tight));
+}
+
+/* ---- Lists and the comparison fit their stage too ----
+   With ordinary names --story-tight stays 0, the look above; long ones tighten the rows only as far as needed. */
+
+.story-slide-list, .story-slide-comparison { --story-tight: 0 }
+.story-slide-list .story-list { gap: calc(10px - 8px * var(--story-tight)); margin-top: calc(10px - 6px * var(--story-tight)) }
+.story-slide-list .story-list-item { padding-block: calc(8px - 5px * var(--story-tight)) }
+.story-slide-list .story-list-art { width: calc(52px - 16px * var(--story-tight)); height: calc(52px - 16px * var(--story-tight)) }
+.story-slide-list .story-list-label { font-size: calc(1rem - 0.125rem * var(--story-tight)); line-height: calc(1.25 - 0.08 * var(--story-tight)) }
+.story-slide-list .story-list-detail { line-height: calc(1.35 - 0.15 * var(--story-tight)) }
+.story-slide-list[data-compact] { padding-inline: 16px }
+.story-slide-list[data-compact] .story-list-item { display: grid; grid-template-columns: auto minmax(0, 1fr); row-gap: 0 }
+.story-slide-list[data-compact] .story-list-art { grid-row: 1 / span 2 }
+.story-slide-list[data-compact] .story-list-value { grid-column: 2 }
+.story-slide-comparison .story-rank-list { gap: calc(8px - 4px * var(--story-tight)) }
+.story-slide-comparison .story-rank-bar { height: calc(44px - 8px * var(--story-tight)) }
+
+/* ---- A phone held sideways ----
+   The whole screen instead of the card, type by its height, and the parts side by side. The bars keep clear of the camera and corners. */
+
+@media (min-width: 640px) and (max-height: 499.98px) {
+  .story-frame { padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px); }
+}
+
+@media (min-width: 560px) and (max-height: 499.98px) {
+  .story-slide { gap: 6px; padding-block: 4px }
+  .story-slide-intro { padding-block: 8px }
+  .story-year, .story-year.story-year-word { font-size: 24svh }
+  .story-intro-foot { margin-top: 8px; gap: 4px }
+  .story-intro-headline { max-width: none; font-size: 2rem }
+  .story-slide-stat .story-headline { font-size: 20svh }
+  .story-slide-stat .story-headline-long { font-size: 15svh }
+  .story-headline.story-rank-headline { font-size: 12svh }
+  .story-slide-badges .story-icon, .story-slide-stat .story-icon, .story-slide-comparison .story-footnote { display: none }
+  .story-ribbon { margin-top: 4px }
+  .story-spot-art, .story-spot-art.story-spot-art-flyer { width: auto; height: 28svh }
+  .story-bars { height: 24svh }
+  .story-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 24px; max-width: 640px; margin-top: 4px }
+  .story-rank-list { display: grid; grid-template-rows: repeat(3, auto); grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px 20px; max-width: 640px; margin-top: 4px }
+  .story-slide-comparison .story-rank-bar { height: 28px }
+  .story-slide-badges .story-medals { grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 8px 10px; max-width: 640px; margin-top: 4px }
+  .story-slide-badges .achievement-medal { zoom: 0.64 }
+  .story-slide-badges .story-medal { gap: 2px }
+  .story-slide-outro .story-card { max-width: 640px }
+  .story-slide-outro .story-card > div, .story-slide-outro[data-compact] .story-card > div { flex-basis: calc(100% / 6 - 1px) }
+  .story-slide-outro .story-card > div[data-wide], .story-slide-outro[data-compact] .story-card > div[data-wide] { flex-basis: calc(50% - 1px) }
+  .story-bottom { flex-direction: row; align-items: center; padding: 4px 12px 8px }
+  .story-nav { flex: 1 }
+  .story-share { flex: none; flex-wrap: nowrap }
+  .story-frame .story-share-button { min-width: 0 }
 }

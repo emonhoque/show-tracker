@@ -1,8 +1,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { ArtistEntry, Overrides, Selections } from '@/lib/artist-attendance'
+import { artistKey, type ArtistEntry, type Overrides, type Selections } from '@/lib/artist-attendance'
 import type { AwardRow } from '@/lib/achievements/present'
 
-const PAGE = 500
+/** The most rows one request asks for. The hosted API serves at most 1000 rows; a server with a lower limit is noticed and followed. */
+const PAGE = 1000
 const CHUNK = 100
 export const idChunks = <T,>(ids: readonly T[]): T[][] =>
   Array.from({ length: Math.ceil(ids.length / CHUNK) }, (_, i) => ids.slice(i * CHUNK, (i + 1) * CHUNK))
@@ -14,17 +15,30 @@ const CHUNK_CONCURRENCY = 4
  * Reads every chunk of ids with `read` and returns the results in chunk order. Chunks are independent reads, so up to
  * CHUNK_CONCURRENCY run together instead of one after another; the first failure fails the whole read, as before.
  */
-export async function readChunks<T, R>(ids: readonly T[], read: (chunk: T[]) => Promise<R>): Promise<R[]> {
-  const chunks = idChunks(ids)
-  const results: R[] = new Array(chunks.length)
+export function readChunks<T, R>(ids: readonly T[], read: (chunk: T[]) => Promise<R>): Promise<R[]> {
+  return together(idChunks(ids), read)
+}
+
+/**
+ * The same for a database function: its ids travel in the request body, where the address's length does not limit them, so a long
+ * history is one or two calls. Not for attendance_review_shows, which answers at most CHUNK shows.
+ */
+const FUNCTION_CHUNK = 1000
+function callChunks<T, R>(ids: readonly T[], read: (chunk: T[]) => Promise<R>): Promise<R[]> {
+  return together(Array.from({ length: Math.ceil(ids.length / FUNCTION_CHUNK) }, (_, i) => ids.slice(i * FUNCTION_CHUNK, (i + 1) * FUNCTION_CHUNK)), read)
+}
+
+/** Runs independent reads, at most CHUNK_CONCURRENCY at once, and returns their results in order. The first failure fails them all. */
+async function together<T, R>(items: readonly T[], read: (item: T) => Promise<R>): Promise<R[]> {
+  const results: R[] = new Array(items.length)
   let next = 0
   const worker = async () => {
-    while (next < chunks.length) {
+    while (next < items.length) {
       const index = next++
-      results[index] = await read(chunks[index])
+      results[index] = await read(items[index])
     }
   }
-  await Promise.all(Array.from({ length: Math.min(CHUNK_CONCURRENCY, chunks.length) }, worker))
+  await Promise.all(Array.from({ length: Math.min(CHUNK_CONCURRENCY, items.length) }, worker))
   return results
 }
 
@@ -45,25 +59,39 @@ export function logStatisticsError(operation: string, error: unknown) {
  * Read a deterministically ordered query completely. Exact counts detect short responses, changed totals and
  * server row limits smaller than our page. The key rejects overlapping pages rather than showing partial stats.
  * This is not a transactional snapshot; callers must not use it as concurrency control for writes.
+ *
+ * The first page says how many rows there are and how many the server serves at once, so the rest are asked for together
+ * (up to CHUNK_CONCURRENCY at a time) instead of one after another.
  */
 export async function readAll<T>(page: (from: number, to: number) => PromiseLike<PageResult<T>>, key: (row: T) => string): Promise<T[]> {
+  const read = async (from: number, to: number, expected: number | null) => {
+    const result = await page(from, to)
+    if (result.error || !result.data || result.count === null) throw new Error('Could not load complete statistics', { cause: result.error })
+    if (expected !== null && result.count !== expected) throw new Error('Statistics changed while loading; retry')
+    return { data: result.data, count: result.count }
+  }
+  const first = await read(0, PAGE - 1, null)
+  const total = first.count
+  const step = first.data.length
+  if (step === 0 && total > 0) throw new Error('Incomplete statistics response')
+  const pages = [first.data]
+  if (step < total) {
+    const starts = Array.from({ length: Math.ceil(total / step) - 1 }, (_, index) => (index + 1) * step)
+    pages.push(...await together(starts, async (from) => {
+      const { data } = await read(from, from + step - 1, total)
+      if (data.length < Math.min(step, total - from)) throw new Error('Incomplete statistics response')
+      return data
+    }))
+  }
   const rows: T[] = []
   const seen = new Set<string>()
-  let total: number | null = null
-  do {
-    const result = await page(rows.length, rows.length + PAGE - 1)
-    if (result.error || !result.data || result.count === null) throw new Error('Could not load complete statistics', { cause: result.error })
-    if (total !== null && total !== result.count) throw new Error('Statistics changed while loading; retry')
-    total = result.count
-    if (result.data.length === 0 && rows.length < total) throw new Error('Incomplete statistics response')
-    for (const row of result.data) {
-      const id = key(row)
-      if (seen.has(id)) throw new Error('Statistics changed while loading; retry')
-      seen.add(id)
-      rows.push(row)
-    }
-    if (rows.length > total) throw new Error('Inconsistent statistics response')
-  } while (rows.length < total!)
+  for (const row of pages.flat()) {
+    const id = key(row)
+    if (seen.has(id)) throw new Error('Statistics changed while loading; retry')
+    seen.add(id)
+    rows.push(row)
+  }
+  if (rows.length > total) throw new Error('Inconsistent statistics response')
   return rows
 }
 
@@ -71,7 +99,7 @@ export interface StatisticsLineupRow extends ArtistEntry { id: string; show_id: 
 
 export async function readLineups(db: SupabaseClient, showIds: readonly string[]): Promise<StatisticsLineupRow[]> {
   const chunks = await readChunks([...new Set(showIds)], (ids) => readAll<StatisticsLineupRow>((from, to) => db.from('show_lineup')
-    .select('id, show_id, slot, billed_name, billing, artist_id, added_revision, set_tag, b2b_group', { count: 'exact' }).in('show_id', ids)
+    .select(LINEUP_COLUMNS, { count: 'exact' }).in('show_id', ids)
     .order('show_id').order('slot').range(from, to), (row) => `${row.show_id}:${row.slot}`))
   return chunks.flat()
 }
@@ -92,7 +120,7 @@ export function lineupsByShow(rows: readonly StatisticsLineupRow[]): Map<string,
  */
 export async function readOverrides(db: SupabaseClient, showIds: readonly string[]): Promise<Overrides> {
   const result = new Map<string, Map<string, ReadonlySet<string>>>()
-  const chunks = await readChunks([...new Set(showIds)], (ids) => readAll<{ show_id: string; user_id: string; entry_ids: string[] }>((from, to) => db
+  const chunks = await callChunks([...new Set(showIds)], (ids) => readAll<{ show_id: string; user_id: string; entry_ids: string[] }>((from, to) => db
     .rpc('attendance_overrides', { p_show_ids: ids }, { count: 'exact' })
     .order('show_id').order('user_id').range(from, to), (row) => `${row.show_id}:${row.user_id}`))
   for (const rows of chunks) {
@@ -105,17 +133,97 @@ export async function readOverrides(db: SupabaseClient, showIds: readonly string
   return result
 }
 
+// Reads shared within one request. The client a page or route creates lives for that request only, so the memo is keyed on
+// it and is dropped with it; nothing is kept between requests, between members or between clients. Callers must not mutate
+// the shared rows. A failed read is not kept, so a retry in the same request reads again.
+const sharedReads = new WeakMap<object, Map<string, Promise<unknown>>>()
+function shared<T>(db: SupabaseClient, key: string, read: () => Promise<T>): Promise<T> {
+  let reads = sharedReads.get(db)
+  if (!reads) sharedReads.set(db, (reads = new Map()))
+  const held = reads.get(key) as Promise<T> | undefined
+  if (held) return held
+  const started = read()
+  reads.set(key, started)
+  started.catch(() => { if (reads!.get(key) === started) reads!.delete(key) })
+  return started
+}
+/** The columns of a lineup entry, for a read that joins the lineup to its show. */
+export const LINEUP_COLUMNS = 'id, show_id, slot, billed_name, billing, artist_id, added_revision, set_tag, b2b_group'
+
+/** A member's own Artists Seen selection, for a read that joins it to its show. The read must filter `picks.user_id` by the member. */
+export const OWN_PICKS = 'picks:show_attendance_selections(entries:show_attendance_entries(entry_id))'
+export type JoinedPicks = Array<{ entries: Array<{ entry_id: string }> | null }> | null
+/** The selection joined to a show, as readSelections answers it: undefined without one, and an empty set for a member who saw nobody. */
+export const joinedSelection = (picks: JoinedPicks | undefined): ReadonlySet<string> | undefined =>
+  picks?.length ? new Set(picks.flatMap((selection) => (selection.entries ?? []).map((entry) => entry.entry_id))) : undefined
+/** Every selection joined to these shows. */
+export const joinedSelections = (shows: ReadonlyArray<{ id: string; picks?: JoinedPicks }>): Selections =>
+  new Map(shows.flatMap((show) => { const selected = joinedSelection(show.picks); return selected ? [[show.id, selected] as const] : [] }))
+
+export const bySlot = (a: { slot: number }, b: { slot: number }) => a.slot - b.slot
+
+export interface GoingShow {
+  id: string; slug: string | null; title: string; date_time: string; venue: string | null; city: string | null
+  venue_id: string | null; poster_url: string | null; series_id: string | null
+  series: { type: string | null } | null
+  lineup: StatisticsLineupRow[]
+  /** The show's venue record, when it has one. */
+  place: { id: string; name: string; city: string; image_url: string | null; region: string | null; country: string | null; time_zone: string | null } | null
+  /** The member's own artist selection there, when they made one. */
+  picks: JoinedPicks
+}
+
 /**
- * One member's stored selections, for server code that works for a member without their session (the badge evaluator).
+ * Every show the member answered Going to, past and ahead, in time order, each with its lineup, venue, group and the
+ * member's artist selection: the one read that
+ * Home's figures, the goals, the Passport and the Profile count from. The database finds the shows and joins them, so a long history
+ * asks no more than a short one, and it is read once per request however many of those want it. On the member's own session.
+ */
+export function readGoingShows(db: SupabaseClient, userId: string): Promise<GoingShow[]> {
+  return shared(db, `going:${userId}`, async () => {
+    const shows = await readAll<GoingShow>((from, to) => db.from('shows')
+      .select(`id, slug, title, date_time, venue, city, venue_id, poster_url, series_id, series:show_series(type), mine:rsvps!inner(status), lineup:show_lineup(${LINEUP_COLUMNS}), place:venues(id, name, city, image_url, region, country, time_zone), ${OWN_PICKS}`, { count: 'exact' })
+      .eq('mine.user_id', userId).eq('mine.status', 'going').eq('picks.user_id', userId)
+      .order('date_time').order('id').range(from, to).overrideTypes<GoingShow[], { merge: false }>(), (row) => row.id)
+    return shows.map((show) => ({ ...show, lineup: [...(show.lineup ?? [])].sort(bySlot) }))
+  })
+}
+
+/** The member's own stored selections, read once per request on their session (row-level security shows them no one else's). */
+export const ownSelections = (db: SupabaseClient, userId: string) => shared(db, `selections:${userId}`, () => readSelections(db, userId))
+
+/**
+ * What the member's own selections change on their past Going shows, exactly as public.attendance_overrides answers it (MIG-035): only
+ * entries still on the lineup count, and a selection that covers every one of them is the default and is left out. Shows read with
+ * OWN_PICKS bring their selections; for any others they are read.
+ */
+export async function readOwnOverrides(db: SupabaseClient, userId: string, shows: Promise<ReadonlyArray<{ id: string; date_time: string; lineup: readonly StatisticsLineupRow[]; picks?: JoinedPicks }>>, now: Date): Promise<Map<string, ReadonlySet<string>>> {
+  const own = await shows
+  const selections = own.every((show) => show.picks !== undefined) ? joinedSelections(own) : await ownSelections(db, userId)
+  const result = new Map<string, ReadonlySet<string>>()
+  for (const show of own) {
+    const selected = selections.get(show.id)
+    if (!selected || Date.parse(show.date_time) >= now.getTime()) continue
+    const billed = show.lineup.filter((entry) => artistKey(entry) !== null)
+    const picked = billed.filter((entry) => selected.has(entry.id))
+    if (picked.length < billed.length) result.set(show.id, new Set(picked.map((entry) => entry.id)))
+  }
+  return result
+}
+
+/**
+ * One member's stored selections: on their own session, or for server code that works for a member without it (the badge evaluator).
  * The caller passes a client that may read the selection tables for that member and the member's authenticated id.
  */
 export async function readSelections(db: SupabaseClient, userId: string): Promise<Selections> {
-  const customized = await readAll<{ show_id: string }>((from, to) => db.from('show_attendance_selections')
-    .select('show_id', { count: 'exact' }).eq('user_id', userId).order('show_id').range(from, to), (row) => row.show_id)
+  const [customized, entries] = await Promise.all([
+    readAll<{ show_id: string }>((from, to) => db.from('show_attendance_selections')
+      .select('show_id', { count: 'exact' }).eq('user_id', userId).order('show_id').range(from, to), (row) => row.show_id),
+    readAll<{ show_id: string; entry_id: string }>((from, to) => db.from('show_attendance_entries')
+      .select('show_id, entry_id', { count: 'exact' }).eq('user_id', userId)
+      .order('show_id').order('entry_id').range(from, to), (row) => `${row.show_id}:${row.entry_id}`),
+  ])
   const result = new Map<string, Set<string>>(customized.map((row) => [row.show_id, new Set<string>()]))
-  const entries = await readAll<{ show_id: string; entry_id: string }>((from, to) => db.from('show_attendance_entries')
-    .select('show_id, entry_id', { count: 'exact' }).eq('user_id', userId)
-    .order('show_id').order('entry_id').range(from, to), (row) => `${row.show_id}:${row.entry_id}`)
   for (const row of entries) result.get(row.show_id)?.add(row.entry_id)
   return result
 }
@@ -126,7 +234,7 @@ export async function readSelections(db: SupabaseClient, userId: string): Promis
  */
 export async function readClaimedDuplicates(db: SupabaseClient, showIds: readonly string[]): Promise<ReadonlySet<string>> {
   const result = new Set<string>()
-  const chunks = await readChunks([...new Set(showIds)], (ids) => readAll<{ rsvp_id: string }>((from, to) => db
+  const chunks = await callChunks([...new Set(showIds)], (ids) => readAll<{ rsvp_id: string }>((from, to) => db
     .rpc('claimed_duplicate_rsvps', { p_show_ids: ids }, { count: 'exact' })
     .order('rsvp_id').range(from, to), (row) => row.rsvp_id))
   for (const rows of chunks) for (const row of rows) result.add(row.rsvp_id)
@@ -176,11 +284,35 @@ export async function readAttendanceReviewShows(db: SupabaseClient, showIds: rea
 
 export interface StatisticsMember { id: string; display_name: string; username: string | null; avatar_url: string | null }
 
+const MEMBER_COLUMNS = 'id, display_name, username, avatar_url'
+/** Up to this many members, one read of the whole community answers every "who is this" of a request. */
+const DIRECTORY_MAX = 500
+
+/**
+ * The community's names and photos, read once per request, or null when it is larger than DIRECTORY_MAX or cannot be read (the
+ * members are then read by id, as before). It asks nothing about the shows, so a reader that will need names starts it beside
+ * its first read and waits for no extra round trip. The same columns, session and row-level security as the read by id.
+ */
+export function memberDirectory(db: SupabaseClient): Promise<ReadonlyMap<string, StatisticsMember> | null> {
+  return shared(db, 'members', async () => {
+    const { data, error, count } = await db.from('profiles').select(MEMBER_COLUMNS, { count: 'exact' }).order('id').range(0, DIRECTORY_MAX - 1)
+    if (error || !data || count === null || data.length !== count) return null
+    return new Map((data as StatisticsMember[]).map((row) => [row.id, row]))
+  }).catch(() => null)
+}
+
 /** Only the existing community identity fields; missing profiles keep the existing anonymous member fallback. */
 export async function readAttendanceMembers(db: SupabaseClient, rsvps: ReadonlyArray<{ user_id: string | null }>): Promise<Map<string, StatisticsMember>> {
   const members = new Map<string, StatisticsMember>()
-  const chunks = await readChunks([...new Set(rsvps.flatMap((row) => row.user_id ? [row.user_id] : []))], (ids) => readAll<StatisticsMember>((from, to) => db.from('profiles')
-    .select('id, display_name, username, avatar_url', { count: 'exact' }).in('id', ids)
+  const wanted = [...new Set(rsvps.flatMap((row) => row.user_id ? [row.user_id] : []))]
+  if (wanted.length === 0) return members
+  const directory = await memberDirectory(db)
+  if (directory) {
+    for (const id of wanted) { const member = directory.get(id); if (member) members.set(id, member) }
+    return members
+  }
+  const chunks = await readChunks(wanted, (ids) => readAll<StatisticsMember>((from, to) => db.from('profiles')
+    .select(MEMBER_COLUMNS, { count: 'exact' }).in('id', ids)
     .order('id').range(from, to), (row) => row.id))
   for (const rows of chunks) for (const row of rows) members.set(row.id, row)
   return members

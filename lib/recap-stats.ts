@@ -33,6 +33,7 @@ import { hasShowStarted, isAttended } from '@/lib/attendance'
 import { showDay, showMonth, showWeekday, showYear } from '@/lib/show-calendar'
 import { venueAttendanceKey, isTrustedArtworkUrl, type LineupPosition } from '@/lib/entities'
 import { artistsAtShow, attendeeKey, entriesSeen, type Overrides } from '@/lib/artist-attendance'
+import { placeLabel } from '@/lib/place-label'
 import { attendanceCounts, type SetFigures } from '@/lib/performances'
 import { compareArtistAttendance, compareVenueAttendance } from '@/lib/attendance-order'
 import { DEFINITIONS, TRACKS } from '@/lib/achievements/catalogue'
@@ -56,7 +57,7 @@ export interface RecapShowRow {
   venue_id: string | null
   /** Optional trusted display artwork only; never used for artist attendance calculations. */
   show_artists?: unknown
-  /** The show's flyer. Only the member's own attended shows' trusted addresses are returned, for Recap artwork. */
+  /** The show's flyer. Trusted addresses only: the member's own attended shows and the community's biggest turnout. */
   poster_url?: string | null
   /** The show belongs to a Festival group, so it is a festival day (V2.1 Task 6). */
   festival?: boolean
@@ -71,7 +72,7 @@ export interface RecapLineupRow {
   b2b_group?: number | null
 }
 export interface RecapArtistRow { id: string; artist_name: string; disambiguation: string | null; image_url: string | null }
-export interface RecapVenueRow { id: string; name: string; city: string; image_url: string | null }
+export interface RecapVenueRow { id: string; name: string; city: string; image_url: string | null; region?: string | null; country?: string | null }
 export interface RecapMemberRow { display_name: string; username?: string | null; avatar_url?: string | null }
 
 export interface RecapInput {
@@ -92,6 +93,20 @@ export interface RecapInput {
 // ---- Output ----------------------------------------------------------------------------------------------------
 
 export interface ShowRef { id: string; title: string; dateTime: string }
+
+/** What a show's poster needs: its trusted address, or the words its generated artwork is drawn from. */
+export interface PosterShow extends ShowRef { venue: string; city: string | null; poster: string | null }
+
+/** One show the member attended: the poster chart, the highlights that point into it and the posters beside a venue. */
+export interface AttendedShow extends PosterShow {
+  /** The venue ranking's key; null for a placeholder venue. */
+  venueKey: string | null
+  festival: boolean
+  /** The other artists the member saw: everyone at a festival, otherwise everyone below the headliner. */
+  acts: string[]
+  /** No other member went. */
+  solo: boolean
+}
 
 /** An attendee. `userId` is set only for a member account with a profile, so only those are ever linked. */
 export interface MemberRef {
@@ -120,6 +135,8 @@ export interface ArtistStat {
   artistId: string | null
   imageUrl: string | null
   confirmed: boolean
+  /** Spotify monthly listeners from the stored snapshot (WS-H). Orders equals in the Festival Lineup artwork only; absent or null = unknown. Never shown. */
+  popularity?: number | null
 }
 
 export interface VenueStat {
@@ -167,6 +184,8 @@ export interface LeaderboardEntry extends MemberRef {
 /** The member's figures that mean the same for a year and for All time. */
 export interface PersonalFigures {
   totalShows: number
+  /** Every attended show, oldest first: exactly `totalShows` of them. */
+  shows: AttendedShow[]
   /** Competition rank among the period's attendees; `tiedWith` counts the others on the same total. */
   rank: { position: number; total: number; tiedWith: number } | null
   firstShow: ShowRef | null
@@ -188,7 +207,7 @@ export interface CommunityFigures {
   attendees: number
   averagePerAttendee: number
   mostPopularDay: Tied<{ day: string; count: number }> | null
-  mostPeopleInOneShow: Tied<{ show: ShowRef; count: number }> | null
+  mostPeopleInOneShow: Tied<{ show: PosterShow; count: number }> | null
   mostActive: Tied<{ member: MemberRef; count: number }> | null
   mostSolos: Tied<{ member: MemberRef; count: number }> | null
   biggestStreak: Tied<{ member: MemberRef; streak: number }> | null
@@ -206,6 +225,8 @@ export interface RecapData {
   monthsCovered: number
   /** The years Recap offers, newest first (added by the route). */
   availableYears?: number[]
+  /** FT-0197: the earlier year's figures for the year-over-year line (added by the route); null or absent when there is nothing to compare. */
+  comparison?: import('@/lib/recap-comparison').RecapComparison | null
   personal: PersonalFigures & {
     /** totalShows / monthsCovered. */
     avgPerMonth: number
@@ -281,6 +302,13 @@ const CHART_MEMBERS = 8
 const DAY_MS = 86_400_000
 
 const showRef = (show: RecapShowRow): ShowRef => ({ id: show.id, title: show.title, dateTime: show.date_time })
+const posterShow = (show: RecapShowRow, venues: ReadonlyMap<string, RecapVenueRow>): PosterShow & { venueKey: string | null } => {
+  const venue = showVenueOf(show, venues)
+  return {
+    ...showRef(show), venue: venue?.name ?? '', city: venue?.city ?? null, venueKey: venue?.key ?? null,
+    poster: isTrustedArtworkUrl(show.poster_url) ? show.poster_url : null,
+  }
+}
 const dayNumber = (day: string) => {
   const [y, m, d] = day.split('-').map(Number)
   return Date.UTC(y, m - 1, d) / DAY_MS
@@ -352,10 +380,21 @@ export function showAttendees(show: RecapShowRow, now: Date): string[] {
   return [...keys]
 }
 
-interface ShowArtist { key: string; name: string; billing: string | null; artistId: string | null; jsonImage: string | null }
+export interface ShowArtist { key: string; name: string; billing: string | null; artistId: string | null; jsonImage: string | null }
 
-/** The distinct artists of one show, from the authoritative normalized lineup. */
-function showArtistsOf(show: RecapShowRow, lineupByShow: ReadonlyMap<string, RecapLineupRow[]>): ShowArtist[] {
+/** Worked out once per show and set of lineups: every attendee of a show asks for the same artists. */
+const artistsOfLineups = new WeakMap<ReadonlyMap<string, RecapLineupRow[]>, Map<RecapShowRow, readonly ShowArtist[]>>()
+
+/** The distinct artists of one show, from the authoritative normalized lineup. `lineupByShow` is complete before the first call. */
+export function showArtistsOf(show: RecapShowRow, lineupByShow: ReadonlyMap<string, RecapLineupRow[]>): readonly ShowArtist[] {
+  let known = artistsOfLineups.get(lineupByShow)
+  if (!known) artistsOfLineups.set(lineupByShow, known = new Map())
+  let artists = known.get(show)
+  if (!artists) known.set(show, artists = readShowArtists(show, lineupByShow))
+  return artists
+}
+
+function readShowArtists(show: RecapShowRow, lineupByShow: ReadonlyMap<string, RecapLineupRow[]>): ShowArtist[] {
   // Retain trusted display artwork from billing JSON, without deriving identities, billing or credits from it.
   const json = Array.isArray(show.show_artists) ? show.show_artists as Array<Record<string, unknown>> : []
   return artistsAtShow(lineupByShow.get(show.id) ?? []).map((artist) => {
@@ -364,16 +403,17 @@ function showArtistsOf(show: RecapShowRow, lineupByShow: ReadonlyMap<string, Rec
   })
 }
 
-interface ShowVenue { key: string; name: string; city: string | null; venueId: string | null }
+/** `city` is for display only (lib/place-label.ts); the key is what is counted. */
+export interface ShowVenue { key: string; name: string; city: string | null; venueId: string | null }
 
 /** The venue a show counts toward, or null for a placeholder or empty venue without an identity. */
-function showVenueOf(show: RecapShowRow, venues: ReadonlyMap<string, RecapVenueRow>): ShowVenue | null {
+export function showVenueOf(show: RecapShowRow, venues: ReadonlyMap<string, RecapVenueRow>): ShowVenue | null {
   const key = venueAttendanceKey(show)
   if (!key) return null
   const venueId = key.startsWith('venue:') ? show.venue_id : null
   if (venueId) {
     const identity = venues.get(venueId)
-    return { key, name: identity?.name ?? show.venue?.trim() ?? '', city: identity?.city ?? show.city, venueId }
+    return { key, name: identity?.name ?? show.venue?.trim() ?? '', city: identity ? placeLabel(identity) : show.city, venueId }
   }
   const name = show.venue?.trim() ?? ''
   const city = show.city?.trim() || null
@@ -457,7 +497,7 @@ function venueSummary(
 }
 
 /** The artist keys one attendee saw at a show, or null for all of them. */
-function seenBy(showId: string, attendee: string, lineupByShow: ReadonlyMap<string, RecapLineupRow[]>, overrides?: Overrides) {
+export function seenBy(showId: string, attendee: string, lineupByShow: ReadonlyMap<string, RecapLineupRow[]>, overrides?: Overrides) {
   const selected = overrides?.get(showId)?.get(attendee)
   return selected ? new Set(artistsAtShow(entriesSeen(lineupByShow.get(showId) ?? [], selected)).map((artist) => artist.key)) : null
 }
@@ -512,7 +552,10 @@ const monthRef = (value: number): MonthRef => ({ year: Math.floor(value / 12), m
 
 function countBy<T>(items: readonly T[], key: (item: T) => number): Map<number, number> {
   const counts = new Map<number, number>()
-  for (const item of items) counts.set(key(item), (counts.get(key(item)) ?? 0) + 1)
+  for (const item of items) {
+    const value = key(item)
+    counts.set(value, (counts.get(value) ?? 0) + 1)
+  }
   return counts
 }
 
@@ -618,7 +661,11 @@ function figures(input: Omit<RecapInput, 'year'>) {
   for (const show of shows) {
     const keys = showAttendees(show, now)
     attendeesByShow.set(show.id, keys)
-    for (const key of keys) showsByAttendee.set(key, [...(showsByAttendee.get(key) ?? []), show])
+    for (const key of keys) {
+      const theirs = showsByAttendee.get(key)
+      if (theirs) theirs.push(show)
+      else showsByAttendee.set(key, [show])
+    }
     for (const rsvp of show.rsvps ?? []) {
       const key = attendeeKey(rsvp)
       if (key && !rsvp.user_id && !nameOf.has(key)) nameOf.set(key, rsvp.name!.trim())
@@ -704,8 +751,29 @@ function figures(input: Omit<RecapInput, 'year'>) {
     return best ? { member: memberRef(best.item.key), [field]: value(best.item), tiedWith: best.tiedWith } as Tied<{ member: MemberRef } & Record<K, number>> : null
   }
 
+  const attendedShow = (show: RecapShowRow): AttendedShow => {
+    const seen = seenBy(show.id, viewerId, lineupByShow, input.overrides)
+    const lineup = showArtistsOf(show, lineupByShow)
+    // Without a recorded headliner, the first name on the bill is the show's own.
+    const headliners = lineup.some((artist) => artist.billing === 'Headliner')
+    return {
+      ...posterShow(show, venues),
+      festival: show.festival === true,
+      acts: lineup
+        .filter((artist, index) => show.festival || (headliners ? artist.billing !== 'Headliner' : index > 0))
+        .filter((artist) => !seen || seen.has(artist.key))
+        .map((artist) => (artist.artistId && artists.get(artist.artistId)?.artist_name) || artist.name),
+      solo: attendeesByShow.get(show.id)!.length === 1,
+    }
+  }
+  const turnout = (show: RecapShowRow): PosterShow => {
+    const { id, title, dateTime, venue, city, poster } = posterShow(show, venues)
+    return { id, title, dateTime, venue, city, poster }
+  }
+
   const personal: PersonalFigures = {
     totalShows: mine.length,
+    shows: mine.map(attendedShow),
     rank: myEntry
       ? { position: myEntry.rank, total: leaderboard.length, tiedWith: leaderboard.filter((entry) => entry.rank === myEntry.rank).length - 1 }
       : null,
@@ -727,7 +795,7 @@ function figures(input: Omit<RecapInput, 'year'>) {
     attendees: leaderboard.length,
     averagePerAttendee: leaderboard.length > 0 ? attendances / leaderboard.length : 0,
     mostPopularDay: busiestDay(groupWeekdays),
-    mostPeopleInOneShow: crowd ? { show: showRef(crowd.item), count: attendeesByShow.get(crowd.item.id)!.length, tiedWith: crowd.tiedWith } : null,
+    mostPeopleInOneShow: crowd ? { show: turnout(crowd.item), count: attendeesByShow.get(crowd.item.id)!.length, tiedWith: crowd.tiedWith } : null,
     mostActive: memberTop('count', (entry) => entry.totalShows),
     mostSolos: memberTop('count', (entry) => soloCounts.get(entry.key) ?? 0),
     biggestStreak: memberTop('streak', (entry) => monthStreak(monthsByAttendee.get(entry.key)!)?.months ?? 0),

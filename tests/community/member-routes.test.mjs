@@ -31,8 +31,11 @@ const stubs = {
   // The membership probe is covered in tests/administration/active-member.test.mjs; here the session stands for an active member.
   '@/lib/active-member.server': "import { getAuthenticatedUser } from '@/lib/supabase/server'; export const getActiveMember = () => getAuthenticatedUser()",
   '@/lib/supabase/server': `
-    export const getAuthenticatedUser = async () => globalThis.routeTestSession
+    // A client is one request's, as in the application, so what one request remembers never answers the next.
+    const session = () => { const own = globalThis.routeTestSession; return own?.supabase ? { ...own, supabase: Object.create(own.supabase) } : own }
+    export const getAuthenticatedUser = async () => session()
     export const createSupabaseServerClient = async () => globalThis.routeTestSession.supabase
+    export const readAsMember = async (read) => { const { supabase, user } = session(); return user ? { supabase, user, value: await read({ supabase, user }) } : { supabase, user: null } }
   `,
   '@/lib/auth/claims': 'export const claimLegacyIdentities = async () => {}',
   // Email-link sessions (AUTH-D02): the route under test decides what to do with them; the clients are the test's own.
@@ -52,8 +55,10 @@ const stubs = {
   '@/lib/discord': 'export const discordService = {}',
   '@/components/ui/toast': 'export const useToast = () => ({ showToast() {} })',
   '@/components/ShowPoster': 'export const ShowPoster = () => globalThis.routeTestCardControls.poster',
+  '@/components/ArtistsSeen': 'export const ArtistsSeenPrompt = () => null',
   '@/components/ShowActions': 'export const ShowActions = () => globalThis.routeTestCardControls.actions; export const ShowActionsMenu = () => globalThis.routeTestCardControls.menu',
   '@/components/TicketEditorDialog': 'export const TicketEditorDialog = () => null',
+  '@/components/DuplicateShowDialog': 'export const DuplicateShowDialog = () => null',
   '@vercel/blob': `
     export const put = (...args) => globalThis.routeTestBlob.put(...args)
     export const del = (...args) => globalThis.routeTestBlob.del(...args)
@@ -62,7 +67,7 @@ const stubs = {
   'next/navigation': 'export function redirect(path) { throw new Error(path) }',
   'next/headers': 'export const cookies = async () => ({ get() {}, set(...a) { (globalThis.routeTestCookieOps ??= []).push(["set", ...a]) }, delete(...a) { (globalThis.routeTestCookieOps ??= []).push(["delete", ...a]) } }); export const headers = async () => new Headers({ origin: "http://localhost" })',
   // Link renders a plain anchor: the real component needs the App Router context.
-  'next/link': `import { createElement } from ${JSON.stringify(import.meta.resolve('react'))}
+  '@/components/PressLink': `import { createElement } from ${JSON.stringify(import.meta.resolve('react'))}
     export default function Link({ href, children, prefetch, ...rest }) { return createElement('a', { href: String(href), ...rest }, children) }`,
   'next/image': `import imageModule from ${JSON.stringify(new URL('node_modules/next/image.js', root).href)};
     export default imageModule.default`,
@@ -71,6 +76,7 @@ const stubs = {
 }
 const tsxModules = [
   'components/ShowCard.tsx',
+  'components/ShowDay.tsx',
   'components/ShowLineup.tsx',
   'components/ShowRsvp.tsx',
   'components/ShowGuests.tsx',
@@ -127,7 +133,7 @@ const { getGoogleAvatar } = await import('../../lib/auth/google-avatar.ts')
 const { profileSetupDestination } = await import('../../lib/auth/onboarding.ts')
 const { confirmEmailLink } = await import('../../app/auth/confirm/actions.ts')
 const { GET: callback } = await import('../../app/auth/callback/route.ts')
-const { login, signOut, signup, startOAuth, forgotPassword, resetPassword } = await import('../../app/auth/actions.ts')
+const { login, signOut, signup, startOAuth, forgotPassword, resetPassword, resendEmail, confirmSignupCode, resetWithCode } = await import('../../app/auth/actions.ts')
 const { MIN_PASSWORD_LENGTH, newPasswordSchema } = await import('../../lib/auth/password-policy.ts')
 const { saveRegistrationMode, loadMembersForSearch } = await import('../../app/profile/settings/registration/actions.ts')
 const { matchesSearch } = await import('../../lib/search.ts')
@@ -181,7 +187,7 @@ test('shared RSVP controls select, change, and clear by pressing the same option
     assert.equal(status, expected)
   }
   render(false, true)
-  assert.ok(controls.every((button) => button.disabled))
+  assert.ok(controls.every((button) => button['aria-disabled'] && !button.disabled), 'a saving answer ignores presses and keeps the keyboard focus')
   render(true)
   assert.equal(controls.length, 1)
   controls[0].onClick()
@@ -445,12 +451,6 @@ test('attendance feeds resolve every member identity with one restricted profile
     }
     assert.equal(init.method, 'GET')
     if (url.pathname === '/rest/v1/shows') {
-      return Response.json([
-        { id: show, title: 'One' }, { id: showTwo, title: 'Two' },
-        { id: '10000000-0000-4000-8000-000000000010', title: 'Empty' },
-      ], { headers: { 'Content-Range': '0-2/3' } }) // the upcoming list is read in verified pages (an exact count)
-    }
-    if (url.pathname === '/rest/v1/rsvps') {
       const rows = [
         { show_id: show, user_id: claimed, name: null, status: 'going' },
         { show_id: show, user_id: duplicate, name: null, status: 'going' },
@@ -461,14 +461,17 @@ test('attendance feeds resolve every member identity with one restricted profile
         { show_id: showTwo, user_id: other, name: null, status: 'going' },
         { show_id: showTwo, user_id: null, name: 'legacy member', status: 'going' },
       ].map((row, i) => ({ id: uuid(50 + i), ...row }))
-      return Response.json(rows, { headers: { 'Content-Range': '0-7/8' } })
+      // The answers come joined to their shows.
+      return Response.json([
+        { id: show, title: 'One' }, { id: showTwo, title: 'Two' },
+        { id: '10000000-0000-4000-8000-000000000010', title: 'Empty' },
+      ].map((own) => ({ ...own, rsvps: rows.filter((row) => row.show_id === own.id) })), { headers: { 'Content-Range': '0-2/3' } }) // the upcoming list is read in verified pages (an exact count)
     }
     assert.equal(url.pathname, '/rest/v1/profiles')
     profileRequests++
-    // Only the attendance fields are requested, for the distinct UUIDs of every show at once.
+    // Only the attendance fields are requested, once for every show together.
     assert.equal(url.searchParams.get('select'), 'id,display_name,username,avatar_url')
-    assert.deepEqual(url.searchParams.get('id').match(/^in\.\((.*)\)$/)[1].split(',').sort(),
-      [claimed, duplicate, member, other].sort())
+    assert.equal(url.searchParams.get('id'), null, 'the community is small enough to be read whole, beside the shows')
     // Even if the database returned more, none of it reaches the response.
     return Response.json([
       { id: claimed, display_name: 'Sam', avatar_url: photo, email: 'leak@example.test', is_admin: true, theme_id: 'x' },
@@ -517,12 +520,13 @@ test('UI Kit attendance fixtures are synthetic and cover each presentation case'
   assert.doesNotMatch(JSON.stringify(members), /@|https?:\/\//)
 })
 
-test('attendance feeds skip the profile lookup when no response belongs to a member', async () => {
+test('attendance feeds look no member up when no response belongs to one', async () => {
   handleRequest = (url) => {
-    if (url.pathname === '/rest/v1/shows') return Response.json([{ id: show }], { headers: { 'Content-Range': '0-0/1' } })
     if (url.pathname === '/rest/v1/rpc/claimed_duplicate_rsvps') return Response.json([], { headers: { 'Content-Range': '*/0' } })
-    assert.equal(url.pathname, '/rest/v1/rsvps')
-    return Response.json([{ id: uuid(80), show_id: show, user_id: null, name: 'legacy member', status: 'going' }],
+    // The directory starts beside the shows, before anyone knows who answered. A community too large for it is not read by id either.
+    if (url.pathname === '/rest/v1/profiles') { assert.equal(url.searchParams.get('id'), null); return Response.json([], { headers: { 'Content-Range': '*/900' } }) }
+    assert.equal(url.pathname, '/rest/v1/shows')
+    return Response.json([{ id: show, rsvps: [{ id: uuid(80), user_id: null, name: 'legacy member', status: 'going' }] }],
       { headers: { 'Content-Range': '0-0/1' } })
   }
   const [only] = await (await getUpcomingShows()).json()
@@ -582,6 +586,42 @@ test('RSVP saves through one session-owned function call that never carries a me
   assert.deepEqual(calls, [{ p_show_id: show, p_status: 'going' }, { p_show_id: show, p_status: 'maybe' }])
   fail = true
   assert.equal((await POST(request('POST', { show_id: show, status: 'not_going' }))).status, 500)
+})
+
+// FT-0075 (V2.2 WS-E): marking past shows Went in a batch. Each show gets the single-tap rules and its own result; only the
+// session's member is written; only Went; only past shows; a bad request is refused whole.
+test('the batch Went route marks past shows one by one with a result each, for the session member only', async (t) => {
+  t.mock.method(console, 'error', () => {})
+  const batch = await import('../../app/api/rsvp/batch/route.ts')
+  const [pastA, pastB, future, missing, broken] = [uuid(201), uuid(202), uuid(203), uuid(204), uuid(205)]
+  const calls = []
+  handleRequest = (url, init) => {
+    if (url.pathname.endsWith('/shows')) {
+      const id = url.searchParams.get('id').replace('eq.', '')
+      if (id === missing) return Response.json(null, { status: 200 })
+      return Response.json({ date_time: id === future ? '2099-01-01T00:00:00Z' : '2020-01-01T00:00:00Z' })
+    }
+    assert.equal(url.pathname, '/rest/v1/rpc/set_my_rsvp', 'no direct write to rsvps from the route')
+    const body = JSON.parse(init.body)
+    calls.push(body)
+    if (body.p_show_id === broken) return Response.json({ code: 'XX000', message: 'Save failed' }, { status: 500 })
+    return Response.json({ id: 'r', show_id: body.p_show_id, user_id: member, status: body.p_status })
+  }
+  const response = await batch.POST(request('POST', { show_ids: [pastA, pastB, pastA, future, missing, broken], status: 'going', user_id: 'someone-else' }))
+  assert.equal(response.status, 200)
+  const { results } = await response.json()
+  assert.deepEqual(results, [
+    { show_id: pastA, ok: true }, { show_id: pastB, ok: true }, { show_id: future, ok: false, error: 'not_past' },
+    { show_id: missing, ok: false, error: 'not_found' }, { show_id: broken, ok: false, error: 'failed' },
+  ], 'a repeated id is marked once; every show has its own result; a failure stops no other')
+  assert.deepEqual(calls.map((call) => call.p_status), ['going', 'going', 'going'])
+  assert.ok(calls.every((call) => Object.keys(call).sort().join() === 'p_show_id,p_status'), 'the call never carries a member id')
+  for (const body of [{ show_ids: [pastA], status: 'maybe' }, { show_ids: [], status: 'going' }, { show_ids: ['nope'], status: 'going' }, { show_ids: Array.from({ length: 101 }, (_, i) => uuid(300 + i)), status: 'going' }, { status: 'going' }]) {
+    assert.equal((await batch.POST(request('POST', body))).status, 400, JSON.stringify(body).slice(0, 60))
+  }
+  globalThis.routeTestSession = { supabase: client, user: null }
+  assert.equal((await batch.POST(request('POST', { show_ids: [pastA], status: 'going' }))).status, 401)
+  globalThis.routeTestSession = { supabase: client, user: { id: member } }
 })
 
 // FT-0304: an administrator's delete of one show is a move to the recycling bin through the function, never a table delete.
@@ -790,7 +830,7 @@ test('profile setup saves only the session profile and prompts only until comple
     auth: {
       updateUser(payload) {
         requests.push('completion')
-        assert.deepEqual(payload, { data: { profile_setup_complete: true, appearance_step: true } })
+        assert.deepEqual(payload, { data: { profile_setup_complete: true } }, 'the look is not part of setup')
         return { error: null }
       },
     },
@@ -805,8 +845,50 @@ test('profile setup saves only the session profile and prompts only until comple
   }
   await assert.rejects(saveProfile('', data), { message: '/profile' })
   assert.deepEqual(requests, ['/rest/v1/profiles', 'completion'])
+  data.set('home_screen', 'yes')
+  await assert.rejects(saveProfile('', data), { message: '/auth/home-screen?next=%2Fprofile' }, 'an iPhone is offered the Home Screen first')
   session.user.user_metadata.profile_setup_complete = true
   assert.equal(profileSetupDestination(session.user, '/profile'), '/profile')
+})
+
+test('setup writes the name-sharing choice only when the member changed it, and does not finish when it cannot be saved', async () => {
+  const session = globalThis.routeTestSession
+  const original = { ...session }
+  const calls = []
+  let refuse = false
+  session.user = { id: member, user_metadata: {}, identities: [] }
+  session.supabase = { from: client.from.bind(client), rpc: client.rpc.bind(client),
+    auth: { updateUser: async () => { calls.push('completion'); return { error: null } } } }
+  handleRequest = (url, init) => {
+    if (url.pathname === '/rest/v1/profiles') { calls.push('profile'); return Response.json([{ id: member }]) }
+    assert.equal(url.pathname, '/rest/v1/rpc/set_my_attendance_name_sharing')
+    if (refuse) return Response.json({ code: '40001', message: 'fixture' }, { status: 409 })
+    const { p_share } = JSON.parse(init.body)
+    calls.push('share ' + p_share)
+    return Response.json(p_share)
+  }
+  const submit = async (choice) => {
+    const form = new FormData()
+    form.set('display_name', 'Fixture Member')
+    if (choice !== undefined) form.set('share_name', choice)
+    return saveProfile('', form).then((message) => message, (redirected) => redirected.message)
+  }
+  try {
+    for (const [choice, expected] of [
+      [undefined, ['profile', 'completion']],
+      ['maybe', ['profile', 'completion']],
+      ['no', ['profile', 'share false', 'completion']],
+      ['yes', ['profile', 'share true', 'completion']],
+    ]) {
+      assert.equal(await submit(choice), '/')
+      assert.deepEqual(calls.splice(0), expected, String(choice))
+    }
+    refuse = true
+    assert.match(await submit('no'), /not your choice about your name/)
+    assert.deepEqual(calls, ['profile'], 'setup stays open, so the choice is asked again')
+  } finally {
+    Object.assign(session, original)
+  }
 })
 
 test('onboarding uses only a Google identity photo and keeps an avatar already saved on the profile', async () => {
@@ -1536,6 +1618,9 @@ test('email signup follows the current mode and handles a policy change during s
       assert.equal(name, 'get_registration_mode')
       return { data: mode, error: lookupError }
     },
+  }
+  // The client that stores nothing: a cookie would draw the page, and read its invitation, a second time.
+  globalThis.routeTestLink = { client: {
     auth: { signUp: async (data) => {
       authCalls.push(data)
       if (switchModeDuringSignup) {
@@ -1544,23 +1629,23 @@ test('email signup follows the current mode and handles a policy change during s
       }
       return { error: null }
     } },
-  }
+  } }
   assert.match(await signup('', form), /Open the signup link/)
   assert.equal(authCalls.length, 0)
   form.set('token', 'a'.repeat(64))
-  await assert.rejects(signup('', form), { message: '/auth/verify-email' })
+  assert.deepEqual(await signup('', form), { sent: 'new@example.test' })
   assert.equal(authCalls[0].options.data.invite_token, 'a'.repeat(64))
 
   form.delete('token')
   mode = 'open'
-  await assert.rejects(signup('', form), { message: '/auth/verify-email' })
+  assert.deepEqual(await signup('', form), { sent: 'new@example.test' })
   assert.equal(authCalls[1].options, undefined)
   form.set('token', 'a'.repeat(64))
-  await assert.rejects(signup('', form), { message: '/auth/verify-email' })
+  assert.deepEqual(await signup('', form), { sent: 'new@example.test' })
   // MIG-065: an invitation link's token is sent in open mode too; anything that is not one is left out.
   assert.equal(authCalls[2].options.data.invite_token, 'a'.repeat(64))
   form.set('token', 'not-a-token')
-  await assert.rejects(signup('', form), { message: '/auth/verify-email' })
+  assert.deepEqual(await signup('', form), { sent: 'new@example.test' })
   assert.equal(authCalls[3].options, undefined)
   form.set('token', 'a'.repeat(64))
   switchModeDuringSignup = true
@@ -1587,12 +1672,12 @@ test('new passwords need 12 characters at registration and reset; sign-in still 
   const signUps = []
   session.supabase = {
     rpc: async () => ({ data: 'open', error: null }),
-    auth: { signUp: async (data) => { signUps.push(data.password); return { error: null } } },
   }
+  globalThis.routeTestLink = { client: { auth: { signUp: async (data) => { signUps.push(data.password); return { error: null } } } } }
   const signupForm = (password) => { const f = new FormData(); f.set('email', 'new@example.test'); f.set('password', password); return f }
   for (let n = 8; n <= 11; n++) assert.match(await signup('', signupForm(ofLength(n))), /at least 12 characters/, `${n} characters`)
   assert.deepEqual(signUps, [], 'a short password never reaches Auth')
-  await assert.rejects(signup('', signupForm(ofLength(12))), { message: '/auth/verify-email' })
+  assert.deepEqual(await signup('', signupForm(ofLength(12))), { sent: 'new@example.test' })
   assert.deepEqual(signUps, [ofLength(12)])
 
   const updates = []
@@ -1615,6 +1700,130 @@ test('new passwords need 12 characters at registration and reset; sign-in still 
   loginForm.set('next', '/profile')
   await assert.rejects(login('', loginForm), { message: '/profile' })
   assert.deepEqual(signIns, [ofLength(8)], 'an 8-character password set under the earlier rule still signs in')
+})
+
+// FT-0380: a confirmation expires after an hour and its invitation is used at sign-up, so the email can be asked for again.
+test('the confirmation and the reset email can be sent again, and the answer never says whether an account exists', async () => {
+  const session = globalThis.routeTestSession
+  const sent = []
+  let error = null
+  session.supabase = {
+    from: () => assert.fail('asking for an email reads no table'), rpc: () => assert.fail('asking for an email calls no function'),
+    auth: {
+      resend: async (request) => { sent.push(request); return { error } },
+      resetPasswordForEmail: async (email) => { sent.push({ type: 'recovery', email }); return { error } },
+    },
+  }
+  const ask = (email, purpose) => { const f = new FormData(); f.set('email', email); f.set('purpose', purpose); return resendEmail(null, f) }
+  assert.deepEqual(await ask(' New@example.test ', 'signup'), { ok: true, message: 'New code sent.' })
+  assert.deepEqual(await ask('new@example.test', 'recovery'), { ok: true, message: 'New code sent.' })
+  assert.deepEqual(await ask('new@example.test', 'anything else'), { ok: true, message: 'New code sent.' })
+  assert.deepEqual(sent, [{ type: 'signup', email: 'New@example.test' }, { type: 'recovery', email: 'new@example.test' }, { type: 'signup', email: 'new@example.test' }])
+  assert.equal((await ask('not an address', 'signup')).ok, false)
+  assert.equal(sent.length, 3, 'an address that is not one never reaches Auth')
+  error = { status: 429, code: 'over_email_send_rate_limit', message: 'only request this after 41 seconds' }
+  const limited = await ask('new@example.test', 'signup')
+  assert.equal(limited.ok, false)
+  assert.match(limited.message, /Wait a minute/)
+  error = { status: 500, message: 'do-not-echo-server-details' }
+  const failed = await ask('new@example.test', 'signup')
+  assert.deepEqual(failed, { ok: false, message: 'Could not send the email. Try again later.' })
+})
+
+// FT-0380: a code confirms the address exactly as the link does (AUTH-D02), and the password the page still holds signs the member in.
+test('a sign-up code confirms the address and is discarded; only the password opens the session', async () => {
+  const session = globalThis.routeTestSession
+  const user = { id: member, email: 'new@example.test', email_confirmed_at: '2026-01-01T00:00:00Z', user_metadata: {} }
+  const calls = []
+  let answer = { data: { user }, error: null }
+  let passwordError = null
+  globalThis.routeTestLink = { client: { auth: {
+    verifyOtp: async (args) => { calls.push(['verifyOtp', args]); return answer },
+    signOut: async (args) => { calls.push(['signOut', args.scope]); return { error: null } },
+  } } }
+  session.supabase = {
+    from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null, error: null }) }) }) }),
+    auth: { signInWithPassword: async (args) => { calls.push(['signInWithPassword', args]); return { data: { user }, error: passwordError } } },
+  }
+  const enter = async (fields) => {
+    const form = new FormData()
+    for (const [name, value] of Object.entries({ email: 'new@example.test', code: '482913', ...fields })) form.set(name, value)
+    try { return { returned: await confirmSignupCode(null, form) } } catch (error) { return { location: error.message } }
+  }
+  const verified = [['verifyOtp', { type: 'signup', email: 'new@example.test', token: '482913' }], ['signOut', 'local']]
+  assert.equal((await enter({ password: 'fixture-password' })).location, '/auth/setup-profile?next=%2F', 'a new member goes on to setup')
+  assert.deepEqual(calls, [...verified, ['signInWithPassword', { email: 'new@example.test', password: 'fixture-password' }]])
+
+  calls.length = 0
+  assert.equal((await enter({})).location, '/auth/login?notice=email_confirmed', 'without a password the member signs in')
+  assert.deepEqual(calls, verified)
+
+  calls.length = 0
+  passwordError = { code: 'invalid_credentials' }
+  assert.equal((await enter({ password: 'not-the-password' })).location, '/auth/login?notice=email_confirmed', 'the address stays confirmed')
+
+  calls.length = 0
+  for (const code of ['', '48291', '4829134', 'abcdef', '482 913']) assert.match((await enter({ code })).returned, /isn’t right/)
+  assert.deepEqual(calls, [], 'what is no code never reaches Auth')
+
+  for (const [error, expected] of [[{ status: 403, code: 'otp_expired', message: 'do-not-echo' }, /^refused$/], [{ status: 429 }, /Too many tries/], [{ status: 503 }, /Try again in a moment/], [{}, /Try again in a moment/]]) {
+    calls.length = 0
+    answer = { data: { user: null }, error }
+    assert.match((await enter({ password: 'fixture-password' })).returned, expected)
+    assert.deepEqual(calls.map(([name]) => name), ['verifyOtp'], 'a refused code never reaches the password sign-in')
+  }
+})
+
+test('a reset code sets the password in the isolated session and ends at sign-in; a refused password is chosen again there', async () => {
+  const updates = [], verified = []
+  let claims = { sub: member, amr: [{ method: 'otp' }] }
+  let updateError = null
+  globalThis.routeTestLink = { client: { auth: {
+    verifyOtp: async (args) => { verified.push(args); return { data: { user: { id: member, email: 'member@example.test' } }, error: null } },
+    getClaims: async () => ({ data: { claims } }), updateUser: async (data) => { updates.push(data); return { error: updateError } }, signOut: async () => ({ error: null }),
+  } } }
+  globalThis.routeTestSession.supabase = new Proxy({}, { get: () => assert.fail('a reset never touches the ordinary session') })
+  const reset = async (fields = {}) => {
+    const form = new FormData()
+    for (const [name, value] of Object.entries({ email: 'member@example.test', code: '482913', password: 'a-new-long-password', confirmation: 'a-new-long-password', ...fields })) form.set(name, value)
+    try { return { returned: await resetWithCode(null, form) } } catch (error) { return { location: error.message } }
+  }
+  assert.match((await reset({ password: 'short', confirmation: 'short' })).returned, /at least 12 characters/)
+  assert.match((await reset({ confirmation: 'something else' })).returned, /do not match/)
+  assert.deepEqual(verified, [], 'a password that cannot be saved does not spend the code')
+  assert.equal((await reset()).location, '/auth/login?notice=password_updated')
+  assert.deepEqual([verified, updates], [[{ type: 'recovery', email: 'member@example.test', token: '482913' }], [{ password: 'a-new-long-password' }]])
+  for (const [code, reason] of [['same_password', 'same_password'], ['weak_password', 'weak_password'], ['unexpected_failure', 'not_saved']]) {
+    updateError = { code, message: 'do-not-echo' }
+    assert.equal((await reset()).location, `/auth/reset-password?error=${reason}`)
+  }
+  updates.length = 0
+  claims = { sub: member, amr: [{ method: 'password' }] }
+  assert.equal((await reset()).returned, 'refused', 'a session that is not a link session is never used')
+  assert.deepEqual(updates, [])
+})
+
+test('Google or Discord with another address returns to the invitation it started from', async () => {
+  const token = 'b'.repeat(64)
+  const back = async (params, cookie) => (await callback(new NextRequest(`http://localhost/auth/callback?${params}`, { headers: cookie ? { cookie: `oauth_invitation=${cookie}` } : {} }))).headers.get('location')
+  const refused = 'error=hook_error&error_description=Registration+requires+a+valid+invitation.'
+  assert.equal(await back(refused, token), `http://localhost/auth/signup?token=${token}&error=invitation_required`)
+  assert.equal(await back('error=access_denied', token), `http://localhost/auth/signup?token=${token}&error=oauth_cancelled`)
+  assert.equal(await back('error=hook_error&error_description=Registration+is+currently+closed.', token), 'http://localhost/auth/login?error=signup_not_allowed')
+  assert.equal(await back(refused, 'https://elsewhere.example'), 'http://localhost/auth/login?error=invitation_required', 'only a token is carried')
+  assert.equal(await back(refused), 'http://localhost/auth/login?error=invitation_required')
+})
+
+test('signing in before confirming offers a new email, and only Auth\'s own answer after the right password says so', async () => {
+  const session = globalThis.routeTestSession
+  const form = new FormData()
+  form.set('email', 'new@example.test')
+  form.set('password', 'fixture-password')
+  let code = 'email_not_confirmed'
+  session.supabase = { from: () => assert.fail('no session, no read'), auth: { signInWithPassword: async () => ({ data: { user: null }, error: { code, status: 400 } }) } }
+  assert.deepEqual(await login('', form), { unconfirmed: 'new@example.test' })
+  code = 'invalid_credentials'
+  assert.match(await login('', form), /Sign-in failed/)
 })
 
 test('password and both OAuth providers keep existing sessions and recovery across all registration modes', async () => {
@@ -1645,7 +1854,7 @@ test('password and both OAuth providers keep existing sessions and recovery acro
       },
     }
     await assert.rejects(login('', form), { message: '/profile' })
-    await assert.rejects(forgotPassword('', form), { message: '/auth/verify-email?purpose=recovery' })
+    assert.deepEqual(await forgotPassword('', form), { sent: 'member@example.test' })
     globalThis.routeTestLink = { client: { auth: {
       verifyOtp: async () => ({ data: { user }, error: null }),
       signOut: async () => ({ error: null }),
@@ -1856,31 +2065,51 @@ const { GET: getCostsSummary } = await import('../../app/api/costs/summary/route
 test('costs summary keeps its response contract, including spend_by_category emoji', async () => {
   handleRequest = (url) => {
     const result = (rows) => Response.json(rows, { headers: { 'Content-Range': `0-${Math.max(rows.length - 1, 0)}/${rows.length}` } })
-    if (url.pathname === '/rest/v1/rsvps') return result([{ show_id: show, status: 'going' }])
-    if (url.pathname === '/rest/v1/shows') {
-      return result([{ id: show, title: 'Fixture show', date_time: '2026-06-01T00:00:00Z', show_artists: [] }])
-    }
-    if (url.pathname === '/rest/v1/show_lineup' || url.pathname === '/rest/v1/rpc/attendance_overrides') return result([])
-    // No festival is involved here: its tables answer empty.
-    if (url.pathname === '/rest/v1/show_series' || url.pathname === '/rest/v1/festival_costs') return result([])
-    assert.equal(url.pathname, '/rest/v1/show_costs')
-    return result([
+    // No festival is involved here: its expenses answer empty, and so does the member's merchandise (FT-0198).
+    if (url.pathname === '/rest/v1/festival_costs' || url.pathname === '/rest/v1/merch_items') return result([])
+    // The show arrives with the member's own answer, expenses and artist selection.
+    assert.equal(url.pathname, '/rest/v1/shows')
+    for (const join of ['mine', 'going', 'costs', 'picks']) assert.match(url.searchParams.get(`${join}.user_id`) ?? '', /^eq\./, `${join}: the member's own rows only`)
+    return result([{ id: show, title: 'Fixture show', date_time: '2026-06-01T00:00:00Z', show_artists: [], lineup: [], picks: [], mine: [{ status: 'going' }], going: [{ status: 'going' }], costs: [
       { id: 'ticket-cost', show_id: show, category: 'ticket', amount_minor: 5000 },
       { id: 'food-cost', show_id: show, category: 'food_drink', amount_minor: 1500 },
-    ])
+    ] }])
   }
   const response = await getCostsSummary(new NextRequest('http://localhost/api/costs/summary?year=2026'))
   assert.equal(response.status, 200)
   const summary = await response.json()
   assert.deepEqual(Object.keys(summary).sort(), [
     'attended_shows_with_costs', 'attended_spend', 'average_per_show', 'cheapest_show', 'cost_per_artist', 'festival_spend',
-    'most_expensive_show', 'spend_by_category', 'total_attended_shows', 'total_shows_with_costs', 'total_spend', 'year',
+    'merch', 'most_expensive_show', 'spend_by_category', 'total_attended_shows', 'total_shows_with_costs', 'total_spend', 'year',
   ])
   // The application UI renders icons, not this field, but API consumers still receive it.
   assert.deepEqual(summary.spend_by_category, [
     { category: 'ticket', label: 'Ticket', emoji: '\u{1F3AB}', total: 50 },
     { category: 'food_drink', label: 'Food & Drink', emoji: '\u{1F354}', total: 15 },
   ])
+})
+
+test('costs summary carries only the signed-in member\'s own merchandise counts, read on their session and filtered to them (FT-0198)', async () => {
+  const seen = []
+  handleRequest = (url) => {
+    const result = (rows) => Response.json(rows, { headers: { 'Content-Range': `0-${Math.max(rows.length - 1, 0)}/${rows.length}` } })
+    if (url.pathname === '/rest/v1/merch_items') {
+      seen.push(url.searchParams.get('user_id'))
+      return result([
+        { id: 'm1', quantity: 2, is_signed: true, is_limited_edition: false, purchase_date: null, show: { date_time: '2026-06-01T00:00:00Z' } },
+        { id: 'm2', quantity: 1, is_signed: false, is_limited_edition: true, purchase_date: '2026-09-09', show: null },
+        { id: 'm3', quantity: 5, is_signed: false, is_limited_edition: false, purchase_date: '2025-01-01', show: null },
+      ])
+    }
+    if (url.pathname === '/rest/v1/shows') return result([{ id: show, date_time: '2026-06-01T00:00:00Z' }])
+    return result([])
+  }
+  const response = await getCostsSummary(new NextRequest('http://localhost/api/costs/summary?year=2026'))
+  assert.equal(response.status, 200)
+  assert.deepEqual((await response.json()).merch, { items: 3, signed: 2, limited: 1 }, 'the 2025 item is not counted in 2026')
+  assert.equal(seen.length, 1)
+  assert.match(seen[0], /^eq\.[0-9a-f-]{36}$/i, 'the read is filtered to one member (RLS also enforces it)')
+  assert.equal(response.headers.get('Cache-Control'), 'private, no-store')
 })
 
 test('dialogs opened without a DialogTrigger return focus to the control that opened them', async () => {
@@ -2529,6 +2758,10 @@ test('member removal actions require a session, validate input and map every dat
   assert.ok(impact.notes.some((n) => /2 shows will no longer count/.test(n)))
   assert.deepEqual(describeImpact({ ...preview, delete: delta, detach: { rsvps: 0 }, shared_shows: 0, release_legacy_identities: 0, retire_usernames: 0, anonymise_invitations: 0, anonymise_audit_events: 0 }),
     { deleted: ['Account, profile and sign-in methods'], notes: ['Any unused invitation for their email address is revoked.'], permanent: null })
+  const withExtras = describeImpact({ ...preview, also_removed: { goals: 2, bucket_list: 1, explore_progress: 0, companion_items: 3, notifications: 4, calendar_feed: 1 } })
+  for (const line of ['2 goals', '1 bucket-list artist', '3 concert-day items', '4 notifications', 'Calendar feed link']) assert.ok(withExtras.deleted.includes(line), line)
+  assert.ok(!withExtras.deleted.some((line) => /guide progress/.test(line)))
+  assert.ok(!describeImpact(preview).deleted.some((line) => /goal|bucket|concert-day/.test(line)))
   assert.equal(confirmationMatches('  Fixture_Member ', 'fixture_member'), true)
   assert.equal(confirmationMatches('fixture', 'fixture_member'), false)
   assert.equal(confirmationMatches('', ''), false)

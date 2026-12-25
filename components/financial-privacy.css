@@ -55,6 +55,7 @@
 /* "Reveal to edit" stand-in: same chrome as the shared text input. */
 .fin-field {
   display: flex;
+  min-width: 0;
   align-items: center;
   justify-content: space-between;
   gap: 10px;

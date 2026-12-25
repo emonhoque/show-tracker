@@ -3,9 +3,13 @@
 // and artist photos are not part of the type, so no layout can draw them. The one community figure is the member's
 // own place (FT-0313), present only when they asked for it, as three numbers and no one else's identity.
 import { isLifetime, type AnyRecap, type PersonalFigures, type RecapPeriod, type YearCount } from '../../recap-stats'
+import type { LineupPosition } from '../../entities'
 import type { ArtworkFlyer } from './flyers'
+import { compareWithPopularity } from '../../popularity/order'
 
 export interface ArtworkArtist { name: string; count: number }
+/** An artist on the Festival Lineup, with the highest billing they had in the period. */
+export interface BilledArtist extends ArtworkArtist { billing: LineupPosition }
 export interface ArtworkVenue { name: string; count: number }
 /** A headline figure, already worded. Layouts print it and never build their own. */
 export interface ArtworkStat { value: string; label: string; note: string }
@@ -28,6 +32,8 @@ export interface RecapArtworkInput {
   monthly: number[]
   /** Every artist of the period in the Recap's own order (lib/attendance-order.ts). No rank: counts only. */
   lineup: ArtworkArtist[]
+  /** The same artists as `lineup`, with equal attendance and billing ordered by popularity (WS-H). Used only by the Festival Lineup. */
+  festivalBill: BilledArtist[]
   /** Every venue sharing first place, in the Recap's own order. */
   topVenues: ArtworkVenue[]
   /** The member's own community rank. Present only when the member includes it (FT-0313); off by default. */
@@ -87,10 +93,20 @@ export function recapArtworkInput(recap: AnyRecap, options: RecapArtworkOptions)
   const uses = new Map<string, number>()
   for (const artist of me.artists.ranking) uses.set(key(artist.name), (uses.get(key(artist.name)) ?? 0) + 1)
 
-  const lineup = me.artists.ranking.map((artist) => ({
+  // WS-H: attendance and billing stay as they are; popularity only separates artists those leave equal. Unknown stays last
+  // and then the Recap's own order decides (Array.prototype.sort is stable).
+  const ordered = me.artists.ranking.map((artist) => ({
+    artist, facts: { count: artist.count, headlined: artist.positions.Headliner, supported: artist.positions.Support, popularity: artist.popularity },
+  })).sort((a, b) => compareWithPopularity(a.facts, b.facts)).map((entry) => entry.artist)
+  type Ranked = (typeof me.artists.ranking)[number]
+  const named = (artist: Ranked) => ({
     name: tidy(artist.disambiguation && uses.get(key(artist.name))! > 1 ? `${artist.name} (${artist.disambiguation})` : artist.name),
     count: artist.count,
-  })).filter((artist) => artist.name)
+  })
+  // One headlining night in the period makes a headliner. Without a recorded billing an artist is support.
+  const highest = ({ positions }: Ranked): LineupPosition => (positions.Headliner ? 'Headliner' : positions.Local && !positions.Support ? 'Local' : 'Support')
+  const lineup = me.artists.ranking.map(named).filter((artist) => artist.name)
+  const festivalBill = ordered.map((artist) => ({ ...named(artist), billing: highest(artist) })).filter((artist) => artist.name)
   const topVenues = me.venues.ranking.filter((venue) => venue.count === me.venues.ranking[0].count)
     .map((venue) => ({ name: tidy(venue.name), count: venue.count }))
   const through = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', month: 'long', day: 'numeric' }).format(options.now)
@@ -117,6 +133,7 @@ export function recapArtworkInput(recap: AnyRecap, options: RecapArtworkOptions)
       totals: headline(lifetime),
       monthly: [],
       lineup,
+      festivalBill,
       topVenues,
       ...rank,
       flyers,
@@ -141,6 +158,7 @@ export function recapArtworkInput(recap: AnyRecap, options: RecapArtworkOptions)
     totals: headline(annual),
     monthly: [...annual.monthlyCounts],
     lineup,
+    festivalBill,
     topVenues,
     ...rank,
     flyers,

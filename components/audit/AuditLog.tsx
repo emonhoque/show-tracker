@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { History, SlidersHorizontal, X } from 'lucide-react'
+import { History, ListFilter, X } from 'lucide-react'
 import { AdminRecordsLoading, AdminWorkspaceLayout } from '@/components/AdminWorkspace'
 import { AuditEntry, type AuditRecordRef } from '@/components/audit/AuditEntry'
 import { Alert } from '@/components/ui/alert'
@@ -13,6 +13,8 @@ import { SearchField } from '@/components/ui/search-field'
 import { NativeSelect } from '@/components/ui/select'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
 import { useLoad } from '@/lib/hooks/use-load'
+import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
+import { useRememberedIn } from '@/lib/page-memory'
 import { readResponse } from '@/lib/read-response'
 import { AUDIT_ACTIONS, AUDIT_EXCLUDE_MAX, AUDIT_RECORDS, auditDays, auditPersonLabel, type AuditPage, type AuditPerson } from '@/lib/audit'
 import './audit.css'
@@ -26,23 +28,29 @@ async function readPage(params: URLSearchParams, signal: AbortSignal): Promise<A
 
 export default function AuditLogAdmin() {
   return (
-    <AdminWorkspaceLayout section="audit-log" title="Audit log" description="Who changed what, and when.">
+    <AdminWorkspaceLayout section="audit-log" title="Audit Log" description="Who changed what, and when.">
       <AuditLog />
     </AdminWorkspaceLayout>
   )
 }
 
 function AuditLog() {
-  const [filters, setFilters] = useState<Filters>(NO_FILTERS)
-  const [search, setSearch] = useState('')
-  const [record, setRecord] = useState<AuditRecordRef | null>(null)
-  const [filtersOpen, setFiltersOpen] = useState(false)
+  const memory = useReturnMemory('admin:audit')
+  const [filters, setFilters] = useRememberedIn<Filters>(memory, 'filters', NO_FILTERS)
+  const [search, setSearch] = useState(filters.search.trim())
+  const [record, setRecord] = useRememberedIn<AuditRecordRef | null>(memory, 'record', null)
+  const [filtersOpen, setFiltersOpen] = useRememberedIn(memory, 'filtersOpen', false)
   const [actors, setActors] = useState<AuditPerson[]>([])
   /** FT-0242: people whose changes are hidden from the list. Display only; the log itself is unchanged. */
-  const [hidden, setHidden] = useState<string[]>([])
+  const [hidden, setHidden] = useRememberedIn<string[]>(memory, 'hidden', [])
   const [loadingMore, setLoadingMore] = useState(false)
   const [moreFailed, setMoreFailed] = useState(false)
   const older = useRef<AbortController | null>(null)
+  const searchField = useRef<HTMLInputElement>(null)
+  const recordLine = useRef<HTMLParagraphElement>(null)
+  /** One record's changes replace the list, so the button that asked for them is gone: its line takes the focus. */
+  const showRecord = (next: AuditRecordRef) => { setRecord(next); requestAnimationFrame(() => recordLine.current?.focus()) }
+  const showAll = () => { setRecord(null); searchField.current?.focus() }
 
   useEffect(() => {
     const timer = setTimeout(() => setSearch(filters.search.trim()), 300)
@@ -67,6 +75,7 @@ function AuditLog() {
     return page
   }, [query])
   const { load, reload, setData } = useLoad(read)
+  useReturnedScroll(memory, load.phase === 'ready')
   const [shownRead, setShownRead] = useState(() => read)
   if (shownRead !== read) {
     setShownRead(() => read)
@@ -113,12 +122,12 @@ function AuditLog() {
         <div className="grid min-w-0 gap-1.5">
           {/* The field is already named for assistive technology; this lines the one-row layout up with its neighbours. */}
           <span aria-hidden="true" className="audit-search-label">Search</span>
-          <SearchField label="Search the audit log" placeholder="Name or person" value={filters.search} maxLength={100}
+          <SearchField ref={searchField} label="Search the audit log" placeholder="Name or person" value={filters.search} maxLength={100}
             onValueChange={(value) => setFilters((current) => ({ ...current, search: value }))} onClear={() => setSearch('')} />
         </div>
         <Button variant="outline" className="audit-filter-toggle" aria-expanded={filtersOpen} aria-controls="audit-filter-fields" onClick={() => setFiltersOpen(!filtersOpen)}>
-          <SlidersHorizontal aria-hidden="true" />
-          Filters{narrowed > 0 && ` (${narrowed})`}
+          <ListFilter aria-hidden="true" />
+          Filters{narrowed > 0 && <span className="admin-filters-count"><span className="sr-only"> (</span>{narrowed}<span className="sr-only"> on)</span></span>}
         </Button>
         <div id="audit-filter-fields" className="audit-filter-fields" data-open={filtersOpen || undefined}>
           <Field label="Record">
@@ -139,15 +148,24 @@ function AuditLog() {
               {actors.filter((person) => !hidden.includes(person.id)).map((person) => <option key={person.id} value={person.id}>{auditPersonLabel(person.name, person.username)}</option>)}
             </NativeSelect>
           </Field>
-          <Field label="Hide changes by" description={hidden.length >= AUDIT_EXCLUDE_MAX ? `Up to ${AUDIT_EXCLUDE_MAX} people.` : undefined}>
-            <NativeSelect value="" disabled={hidden.length >= AUDIT_EXCLUDE_MAX}
-              onChange={(event) => { const id = event.target.value; if (id) setHidden((current) => (current.includes(id) ? current : [...current, id])) }}>
-              <option value="">Choose a person</option>
-              {actors.filter((person) => !hidden.includes(person.id) && person.id !== actor).map((person) => <option key={person.id} value={person.id}>{auditPersonLabel(person.name, person.username)}</option>)}
-            </NativeSelect>
-          </Field>
           <Field label="From"><Input type="date" value={from} max={to || undefined} onChange={set('from')} /></Field>
           <Field label="To"><Input type="date" value={to} min={from || undefined} onChange={set('to')} /></Field>
+          {actors.length > 1 && (
+            <div className="audit-filter-people">
+              <p id="audit-hide-people">Hide changes by{hidden.length >= AUDIT_EXCLUDE_MAX ? ` (up to ${AUDIT_EXCLUDE_MAX} people)` : ''}</p>
+              <ChipGroup label="Hide changes by">
+                {actors.filter((person) => person.id !== actor).map((person) => {
+                  const off = hidden.includes(person.id)
+                  return (
+                    <FilterChip key={person.id} selected={off} disabled={!off && hidden.length >= AUDIT_EXCLUDE_MAX}
+                      onClick={() => setHidden((current) => (off ? current.filter((other) => other !== person.id) : [...current, person.id]))}>
+                      {auditPersonLabel(person.name, person.username)}
+                    </FilterChip>
+                  )
+                })}
+              </ChipGroup>
+            </div>
+          )}
         </div>
       </div>
 
@@ -163,8 +181,8 @@ function AuditLog() {
 
       {record && (
         <div className="flex min-w-0 items-center gap-2">
-          <p className="min-w-0 text-sm wrap-anywhere">Showing changes to <strong>{record.label}</strong></p>
-          <Button variant="ghost" size="sm" onClick={() => setRecord(null)}><X aria-hidden="true" />Show all</Button>
+          <p ref={recordLine} tabIndex={-1} className="audit-record-line min-w-0 text-sm wrap-anywhere">Showing changes to <strong>{record.label}</strong></p>
+          <Button variant="ghost" size="sm" onClick={showAll}><X aria-hidden="true" />Show all</Button>
         </div>
       )}
 
@@ -183,7 +201,7 @@ function AuditLog() {
               <section key={day.day} aria-labelledby={`audit-day-${day.day}`}>
                 <h3 id={`audit-day-${day.day}`} className="audit-day">{day.label}</h3>
                 <ul className="audit-events">
-                  {day.events.map((event) => <AuditEntry key={event.id} event={event} onShowRecord={setRecord} />)}
+                  {day.events.map((event) => <AuditEntry key={event.id} event={event} onShowRecord={showRecord} />)}
                 </ul>
               </section>
             ))}

@@ -13,6 +13,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { transpileTsx, stubResolution } from '../helpers/app/tsx-loader.mjs'
 import { installDom } from '../helpers/ui/jsdom-env.mjs'
 import '../helpers/app/load-app-typescript.mjs'
+import { embedPaths, withEmbeds } from '../helpers/app/postgrest-embeds.mjs'
 
 const root = new URL('../../', import.meta.url)
 const A = '20000000-0000-4000-8000-00000000000a' // the signed-in member
@@ -25,20 +26,22 @@ const cid = (n) => `40000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 let store
 let calls
 let failedTable = null
+let failedJoin = null
 let failedMethod = null
 let responseCap = 1000
 const inArguments = new Map()
 const resetStore = () => {
-  store = { rsvps: [], shows: [], show_ticket_status: [], show_costs: [], profiles: [], user_badges: [], secret_badge_definitions: [], merch_items: [], show_lineup: [], venues: [], artists: [], releases: [], member_attendance_state: [], show_attendance_selections: [], show_attendance_entries: [], legacy_identities: [], festival_costs: [], show_series: [] }
+  store = { rsvps: [], shows: [], show_ticket_status: [], show_costs: [], profiles: [], user_badges: [], secret_badge_definitions: [], merch_items: [], show_lineup: [], venues: [], artists: [], releases: [], member_attendance_state: [], show_attendance_selections: [], show_attendance_entries: [], legacy_identities: [], festival_costs: [], show_series: [], member_goals: [] }
   calls = []
   failedTable = null
+  failedJoin = null
   failedMethod = null
   responseCap = 1000
   inArguments.clear()
 }
 resetStore()
 
-const CONTROL = new Set(['select', 'order', 'limit', 'offset', 'on_conflict', 'columns'])
+const CONTROL = new Set(['select', 'order', 'limit', 'offset', 'on_conflict', 'columns', 'or'])
 function cond(actual, value) {
   const [, negated, op, arg] = /^(not\.)?(\w+)\.(.*)$/.exec(value)
   let result
@@ -49,33 +52,15 @@ function cond(actual, value) {
   }
   else if (op === 'gte') result = Date.parse(actual) >= Date.parse(arg)
   else if (op === 'lt') result = Date.parse(actual) < Date.parse(arg)
+  else if (op === 'ilike') result = String(actual ?? '').toLowerCase().includes(arg.replaceAll('%', '').toLowerCase())
   else if (op === 'is') result = arg === 'null' ? actual == null : false
   else throw new Error(`fake PostgREST: unsupported operator ${op}`)
   return negated ? !result : result
 }
 function filtered(table, params) {
-  const select = params.get('select') ?? '*'
-  const embedded = []
-  const own = []
-  for (const [key, value] of params) {
-    if (CONTROL.has(key)) continue
-    if (key.startsWith('show_ticket_private.')) continue
-    if (key.startsWith('rsvps.')) embedded.push([key.slice(6), value])
-    else own.push([key, value])
-  }
-  let rows = store[table].filter((row) => own.every(([key, value]) => cond(row[key], value)))
-  if (table === 'shows' && select.includes('rsvps')) {
-    const byShow = new Map()
-    for (const { show_id, name, status, user_id } of store.rsvps) {
-      const entries = byShow.get(show_id) ?? []
-      entries.push({ name, status, user_id })
-      byShow.set(show_id, entries)
-    }
-    rows = rows.map((row) => ({ ...row, rsvps: byShow.get(row.id) ?? [] }))
-    if (select.includes('rsvps!inner')) {
-      rows = rows.filter((row) => row.rsvps.some((r) => embedded.every(([key, value]) => cond(r[key], value))))
-    }
-  }
+  const embeds = embedPaths(params.get('select'))
+  const own = [...params].filter(([key]) => !CONTROL.has(key) && !(key.includes('.') && embeds.has(key.slice(0, key.lastIndexOf('.')))))
+  let rows = withEmbeds(store, table, store[table].filter((row) => own.every(([key, value]) => cond(row[key], value))), params, cond)
   const order = params.get('order')
   if (order) {
     const keys = order.split(',').map((part) => part.split('.'))
@@ -114,7 +99,7 @@ const handler = async (url, init) => {
   }
   if (table === 'rpc/member_badges') return respond([], 200, '', 0)
   // MIG-035 functions, in the shape the database returns them. The database suite tests the real ones.
-  if (table === 'rpc/claimed_duplicate_rsvps' || table === 'rpc/attendance_review_shows') return respond([], 200, '', 0)
+  if (table === 'rpc/claimed_duplicate_rsvps' || table === 'rpc/attendance_review_shows' || table === 'rpc/artist_releases') return respond([], 200, '', 0)
   if (table === 'rpc/read_badge_input_epoch') return Response.json('0')
   // MIG-086: Recap's year list, the distinct Eastern years of the shows started before p_before, newest first.
   if (table === 'rpc/started_show_years') {
@@ -164,7 +149,9 @@ const handler = async (url, init) => {
     }
     return Response.json(true)
   }
-  if (table === failedTable && (!failedMethod || failedMethod === (init?.method ?? 'GET'))) return Response.json({ code: 'XX000', message: 'synthetic read failure' }, { status: 500 })
+  // A table that cannot be read also fails the read it is joined to, where a test says so.
+  const joinFails = failedJoin !== null && [...embedPaths(url.searchParams.get('select'))].some((path) => path.split('.').at(-1) === failedJoin)
+  if ((table === failedTable || joinFails) && (!failedMethod || failedMethod === (init?.method ?? 'GET'))) return Response.json({ code: 'XX000', message: 'synthetic read failure' }, { status: 500 })
   if (!(table in store)) throw new Error(`fake PostgREST: unknown table ${table}`)
   const method = init?.method ?? 'GET'
   const headers = new Headers(init?.headers)
@@ -205,11 +192,13 @@ const handler = async (url, init) => {
   }
   throw new Error(`fake PostgREST: unsupported method ${method}`)
 }
-const client = createClient('http://localhost:54321', 'fixture-key', {
+// A client is one request's: what a request reads once is kept on it, so every request the suite makes has its own.
+const request = () => createClient('http://localhost:54321', 'fixture-key', {
   global: { fetch: (url, init) => handler(new URL(url), init) },
 })
-globalThis.routeTestSession = { supabase: client, user: { id: A } }
-const signInAs = (id) => { globalThis.routeTestSession = { supabase: client, user: { id } } }
+const client = new Proxy({}, { get: (_, key) => { const db = request(); return typeof db[key] === 'function' ? db[key].bind(db) : db[key] } })
+globalThis.routeTestSession = { supabase: client, request, user: { id: A } }
+const signInAs = (id) => { globalThis.routeTestSession = { supabase: client, request, user: { id } } }
 
 // ---- Module wiring: stub the session and the privileged client, load components as TSX -----------------------
 
@@ -217,7 +206,7 @@ const stubs = {
   // The membership probe is covered in tests/administration/active-member.test.mjs; here the session stands for an active member.
   '@/lib/active-member.server': "import { getAuthenticatedUser } from '@/lib/supabase/server'; export const getActiveMember = () => getAuthenticatedUser()",
   '@/lib/supabase/server': `
-    export const getAuthenticatedUser = async () => globalThis.routeTestSession
+    export const getAuthenticatedUser = async () => ({ ...globalThis.routeTestSession, supabase: globalThis.routeTestSession.request?.() ?? globalThis.routeTestSession.supabase })
     export const createSupabaseServerClient = async () => globalThis.routeTestSession.supabase
   `,
   // The badge engine keeps the secret-key client (E3); here it reads the same fake PostgREST as the session.
@@ -225,8 +214,9 @@ const stubs = {
   '@/lib/auth/claims': 'export const claimLegacyIdentities = async () => {}',
   '@/components/ui/toast': 'export const useToast = () => ({ showToast() {} })',
   'server-only': '',
+  'next/navigation': 'export const useRouter = () => ({ push() {}, replace() {}, refresh() {} }); export const usePathname = () => "/shows"',
   // My Shows titles link to the show page (UX correction B), so the card imports next/link.
-  'next/link': `import { createElement } from ${JSON.stringify(import.meta.resolve('react'))}
+  '@/components/PressLink': `import { createElement } from ${JSON.stringify(import.meta.resolve('react'))}
     export default function Link({ href, children, prefetch, ...rest }) { return createElement('a', { href: String(href), ...rest }, children) }`,
   'next/image': `import imageModule from ${JSON.stringify(new URL('node_modules/next/image.js', root).href)};
     export default imageModule.default`,
@@ -261,6 +251,7 @@ const { GET: getMyShows } = await import('../../app/api/costs/shows/route.ts')
 const { GET: getShowCosts, POST: postShowCost } = await import('../../app/api/shows/[id]/costs/route.ts')
 const { PATCH: patchCost, DELETE: deleteCost } = await import('../../app/api/costs/[costId]/route.ts')
 const { GET: getRecap } = await import('../../app/api/recap/route.ts')
+const { GET: getVenuePage } = await import('../../app/api/venues/[id]/route.ts')
 const { NextRequest } = await import('next/server')
 const { PrivateValue, PrivacyToggle, FinancialPrivacyProvider, NothingToConceal } = await import('../../components/FinancialPrivacy.tsx')
 const { ShowCostsCard, showStatusLabel } = await import('../../components/CostsComponents.tsx')
@@ -531,7 +522,9 @@ function seedAttendance() {
   const lastYear = addShow(7, '2026-01-01T02:00:00Z'); rsvp(lastYear, A, 'going') // Dec 31, 9 PM EST: 2025
   return { going1, going2, maybe, notGoing, none, upcoming, lastYear }
 }
-const home = async () => (await fetchAttendance(client, A, new Date(NOW)))
+// A client is one request's: what it has read is kept for that request alone (lib/statistics-read.ts).
+const requestClient = () => createClient('http://localhost:54321', 'fixture-key', { global: { fetch: (url, init) => handler(new URL(url), init) } })
+const home = async () => (await fetchAttendance(requestClient(), A, new Date(NOW)))
 const recap = async (year) => {
   const data = await json(await getRecap(req(`/api/recap?year=${year}`)))
   // Drain the route's fire-and-forget evaluation before the next fixture replaces its database.
@@ -563,7 +556,7 @@ test('B-44: Recap excludes upcoming Going shows and anything that is not Going',
     assert.equal(data.personal.totalShows, 2)
     assert.equal(data.community.showsHeld, 5, 'the group count is shows that have happened: the upcoming show is not one of the six')
     assert.equal(data.community.attendances, 2, 'only Going RSVPs on started shows are attendance (Maybe, Not Going and none are not)')
-    const request = calls.find((c) => c.table === 'shows')
+    const request = calls.find((c) => c.table === 'shows' && c.params.getAll('date_time')[0] === 'gte.2026-01-01T05:00:00.000Z') // the year-over-year read of the earlier year is separate
     const bounds = request.params.getAll('date_time')
     assert.deepEqual(bounds, ['gte.2026-01-01T05:00:00.000Z', `lt.${new Date(NOW).toISOString()}`], 'Eastern year start, ended at now')
     assert.ok(s.upcoming)
@@ -579,7 +572,7 @@ test('B-44: Recap for a past year spans exactly that Eastern year (a Dec 31 9 PM
     assert.equal((await recap(2025)).personal.totalShows, 1)
     assert.equal((await recap(2026)).personal.totalShows, 1)
     const years = calls.filter((c) => c.table === 'shows').map((c) => c.params.getAll('date_time')[1])
-    assert.equal(years[0], 'lt.2026-01-01T05:00:00.000Z', 'a past year ends at the next Eastern midnight')
+    assert.ok(years.includes('lt.2026-01-01T05:00:00.000Z'), 'a past year ends at the next Eastern midnight (the earlier year is read separately)')
   })
 })
 
@@ -1034,15 +1027,15 @@ test('financial privacy (FC-048, QA-017): "Always shown" reveals with no Reveal/
 })
 
 test('financial privacy placement (FC-048, QA-003/QA-017): My Shows puts Reveal inside the collapsible summary; empty surfaces offer none', () => {
-  const myShows = readFileSync(new URL('app/profile/page.tsx', root), 'utf8')
+  const myShows = readFileSync(new URL('app/profile/ProfilePage.tsx', root), 'utf8')
   const header = myShows.slice(myShows.indexOf('<div className="spending-panel-header">'), myShows.indexOf('id="spending-panel-body"'))
   assert.ok(header.length > 0 && !header.includes('<PrivacyToggle'), 'not in the collapsed header row')
   const body = myShows.slice(myShows.indexOf('id="spending-panel-body"'))
   assert.match(body, /spending-panel-privacy[\s\S]{0,200}<PrivacyToggle subject="spending amounts" \/>/)
   assert.match(myShows, /<SpendingPrivacyScope empty=\{!hasRecordedSpending\(summary\)\}>/)
   assert.match(readFileSync(new URL('components/ShowExpenses.tsx', root), 'utf8'), /costs && costs\.length > 0 && <PrivacyToggle subject="expenses" \/>/)
-  assert.match(readFileSync(new URL('app/profile/merch/page.tsx', root), 'utf8'), /hasPrices && <PrivacyToggle subject="merch prices" \/>/)
-  assert.match(readFileSync(new URL('components/recap/RecapPersonal.tsx', root), 'utf8'), /\{ready && <PrivacyToggle subject="spending" \/>\}/)
+  assert.match(readFileSync(new URL('app/profile/merch/MerchPage.tsx', root), 'utf8'), /hasPrices && <PrivacyToggle subject="merch prices" \/>/)
+  assert.match(readFileSync(new URL('components/recap/RecapRecords.tsx', root), 'utf8'), /\{spent && <PrivacyToggle subject="spending" \/>\}/)
 })
 
 // ---- Source guards -------------------------------------------------------------------------------------------
@@ -1067,7 +1060,8 @@ test('source: no application code reads a badge year, month or weekday in UTC, a
 
 const { artistsAtShow, artistAttendanceTotals, normalizedArtistName } = await import('../../lib/artist-attendance.ts')
 const { memberAttendanceStats } = await import('../../lib/entity-stats.ts')
-const { readMemberProfile } = await import('../../lib/member-profile-read.ts')
+const { readMemberProfile, readWallPage } = await import('../../lib/member-profile-read.ts')
+const { GET: getMemberShows } = await import('../../app/api/members/[id]/shows/route.ts')
 const { readAll, readLineups } = await import('../../lib/statistics-read.ts')
 const { GET: getArtistPage } = await import('../../app/api/artists/[id]/route.ts')
 const { toStoryRecap, buildRecapSlides } = await import('../../components/recap/stories/buildRecapSlides.ts')
@@ -1115,7 +1109,7 @@ test('B-79: one shared artist total across Home, profiles, Recap, story, summary
     const artistPage = await artistPageResponse.json()
     assert.equal(profile.status, 'ok')
     assert.deepEqual(profile.data.unavailable, [])
-    assert.deepEqual([h.thisYear.uniqueArtists, profile.data.stats.byYear[2026].uniqueArtists, data.personal.artists.unique.total, story.uniqueArtists, Number(artwork.totals[1].value)], [10, 10, 10, 10, 10])
+    assert.deepEqual([h.thisYear.uniqueArtists, profile.stats.byYear[2026].uniqueArtists, data.personal.artists.unique.total, story.uniqueArtists, Number(artwork.totals[1].value)], [10, 10, 10, 10, 10])
     assert.equal(data.personal.artists.ranking.length, 10)
     assert.equal(data.personal.totalShows, 5, 'missing lineup still counts as show attendance')
     assert.equal(data.personal.artistDiversity, 2)
@@ -1149,12 +1143,74 @@ test('"Seen by me" follows my Artists Seen, matches my personal figure, and expo
     const seen = page.shows.filter((show) => show.seenByMe).map((show) => show.id).sort()
     assert.deepEqual(seen, [sid(1), sid(3), sid(4)], 'show 2 was attended, but I did not see this artist there')
     assert.equal(page.stats.personal.attended, seen.length, 'the filter agrees with my personal figure')
-    assert.ok(page.shows.some((show) => show.id === sid(2)), 'All shows still lists it')
+    assert.equal(page.shows.find((show) => show.id === sid(2)).seenByMe, false, 'All shows still lists it, as attended without her')
+    assert.ok(!('seenByMe' in page.shows.find((show) => show.id === sid(5))), 'nothing is said of a show that has not started')
     assert.ok(page.shows.every((show) => !('seenBy' in show) && !('selections' in show)), 'only my own flag is sent')
     assert.doesNotMatch(JSON.stringify(page), new RegExp(entry(4, 'Echo')), "another member's selection never leaves the server")
     // B3: the unlinked "The Larks" and the unlinked "dj nova" never join an identity by name.
     const nova = await (await getArtistPage(req('/api/artists/' + artistId(5)), { params: Promise.resolve({ id: artistId(5) }) })).json()
     assert.deepEqual(nova.shows.map((show) => show.id), [sid(2)], 'only the show that links DJ Nova itself')
+  })
+})
+
+test('an artist page has my own running goals for that artist, counted by the Goals rules', async () => {
+  discoveryFixture()
+  store.show_lineup.forEach((row) => { row.id = crypto.randomUUID() })
+  const goal = (id, extra) => ({ id, user_id: A, kind: 'artist', artist_id: artistId(1), target: 3, period_kind: 'year', period_start: '2026-01-01', period_end: '2026-12-31', created_at: '2026-01-01T00:00:00Z', ...extra })
+  store.member_goals.push(goal('mine'), goal('past', { period_start: '2025-01-01', period_end: '2025-12-31' }), goal('other-artist', { artist_id: artistId(2) }), goal('theirs', { user_id: B }))
+  store.show_attendance_selections.push({ show_id: sid(2), user_id: A })
+  const read = async () => (await getArtistPage(req('/api/artists/' + artistId(1)), { params: Promise.resolve({ id: artistId(1) }) })).json()
+  await withNow(NOW, async () => {
+    const page = await read()
+    assert.deepEqual(page.goals.map(({ id, target, current, reached }) => ({ id, target, current, reached })), [{ id: 'mine', target: 3, current: 3, reached: true }], 'three shows seen; the show where I missed her is not progress')
+    failedTable = 'member_goals'
+    const without = await read()
+    assert.deepEqual([without.goals, without.shows.length], [[], page.shows.length], 'the page works without them')
+  })
+})
+
+test('a venue page has the artists I saw there and my own stamp, and nobody else\'s', async () => {
+  discoveryFixture()
+  store.show_lineup.forEach((row) => { row.id = crypto.randomUUID() })
+  const entry = (show, name) => store.show_lineup.find((row) => row.show_id === sid(show) && row.billed_name === name).id
+  // Venue 1: shows 1 and 4. I missed Glass Pilot at show 4 and kept Aurora Vale; member B kept only Echo there.
+  store.show_attendance_selections.push({ show_id: sid(4), user_id: A }, { show_id: sid(4), user_id: B })
+  store.show_attendance_entries.push({ show_id: sid(4), user_id: A, entry_id: entry(4, 'Aurora Vale') }, { show_id: sid(4), user_id: B, entry_id: entry(4, 'Echo') })
+  const read = async () => {
+    const response = await getVenuePage(req('/api/venues/venue-1?view=page'), { params: Promise.resolve({ id: VENUE }) })
+    assert.equal(response.status, 200)
+    return response.json()
+  }
+  const VENUE = '30000000-0000-4000-8000-000000000001'
+  store.venues[1].id = VENUE
+  for (const show of store.shows) if (show.venue_id === 'venue-1') show.venue_id = VENUE
+  await withNow(NOW, async () => {
+    const page = await read()
+    assert.equal(page.stats.personal.attended, 2)
+    assert.deepEqual(page.seenHere.map(({ name, shows }) => [name, shows]), [['Aurora Vale', 2], ['The Larks', 1], ['Kit Marlow', 1]])
+    assert.deepEqual([page.stamp.key, page.stamp.planned, page.stamp.day], ['venue:' + VENUE, false, '2026-01-09'])
+    assert.doesNotMatch(JSON.stringify(page), new RegExp(entry(4, 'Echo')), "another member's selection never leaves the server")
+
+    // Member B was at show 4 only; someone who was never here gets no stamp and costs no extra read.
+    signInAs(B)
+    const theirs = await read()
+    assert.deepEqual([theirs.seenHere.map(({ name }) => name), theirs.stamp.day], [['Echo'], '2026-04-09'])
+    signInAs('20000000-0000-4000-8000-00000000000c')
+    calls = []
+    const stranger = await read()
+    assert.deepEqual([stranger.seenHere, stranger.stamp], [[], null])
+    assert.ok(!calls.some((call) => call.table === 'show_lineup'))
+
+    // Going to a later show is an outline, not a stamp, and nobody is seen yet.
+    rsvp(addShow(7, '2026-09-10T01:00:00Z', { venue_id: VENUE }), '20000000-0000-4000-8000-00000000000c', 'going')
+    const planned = await read()
+    assert.deepEqual([planned.seenHere, planned.stamp.planned, planned.stamp.day], [[], true, '2026-09-09'])
+
+    // The page works without the extras: a failed lineup read is told apart from "nobody".
+    signInAs(A)
+    failedTable = 'show_lineup'
+    const without = await read()
+    assert.deepEqual([without.seenHere, without.shows.length, without.stamp.planned], [null, 3, false])
   })
 })
 
@@ -1241,7 +1297,7 @@ test('paged reads exceed response caps for years of attendance and 200-artist li
     assert.ok(data.community.leaderboard.every((entry) => entry.displayName !== 'Member'), 'every community name loads beyond ordinary response caps')
     const profile = await readMemberProfile(client, A, new Date(NOW))
     assert.deepEqual(profile.data.unavailable, [])
-    assert.equal(profile.data.stats.allTime.uniqueArtists, 200)
+    assert.equal(profile.stats.allTime.uniqueArtists, 200)
     await evaluate()
     assert.ok(store.user_badges.some((row) => row.badge_key === 'shows_100'))
     assert.ok(store.user_badges.some((row) => row.badge_key === 'secret_scale'))
@@ -1258,12 +1314,15 @@ test('paged reads exceed response caps for years of attendance and 200-artist li
 })
 
 test('read failures produce unavailable statistics and never award badges from incomplete history', async () => {
-  discoveryFixture(); failedTable = 'show_lineup'
-  await assert.rejects(home(), /complete statistics/)
+  discoveryFixture(); failedTable = failedJoin = 'show_lineup'
+  // A client is one request's: its shared reads are kept for that client only, so this request starts with a new one.
+  const request = createClient('http://localhost:54321', 'fixture-key', { global: { fetch: (url, init) => handler(new URL(url), init) } })
+  globalThis.routeTestSession = { supabase: request, user: { id: A } }
+  await assert.rejects(fetchAttendance(request, A, new Date(NOW)), /complete statistics/)
   const response = await getRecap(req('/api/recap?year=2026'))
   assert.equal(response.status, 500)
   assert.equal((await getSummary(req('/api/costs/summary?year=2026'))).status, 500)
-  const profile = await readMemberProfile(client, A, new Date(NOW))
+  const profile = await readMemberProfile(request, A, new Date(NOW))
   assert.deepEqual(profile.data.unavailable, ['shows'])
   await assert.rejects(evaluate(), /Could not evaluate badges/)
   assert.deepEqual(store.user_badges, [])
@@ -1298,7 +1357,7 @@ test('audit corrections: profiles and Recap count the same canonical and histori
   Object.assign(store.shows.find(s=>s.id===sid(6)),{venue_id:null,venue:' Historical Hall ',city:' City '})
   await withNow(NOW,async()=>{
     const p=await readMemberProfile(client,A,new Date(NOW)); const r=await recap(2026)
-    assert.deepEqual([p.data.stats.byYear[2026].uniqueVenues,r.personal.venues.unique.total],[4,4])
+    assert.deepEqual([p.stats.byYear[2026].uniqueVenues,r.personal.venues.unique.total],[4,4])
     const base={date_time:'2026-01-10T01:00:00Z',lineup:[]}
     const rows=[{...base,id:'a',venue_id:venueId(1),venue:'Same'}, {...base,id:'b',venue_id:venueId(2),venue:'Same'},
       {...base,id:'c',venue_id:null,venue:'Same',city:'C'}, {...base,id:'d',venue_id:null,venue:'Same',city:'D'},
@@ -1403,6 +1462,38 @@ test('GET /api/costs/summary?year=all includes later-year expenses, lifetime rat
   })
 })
 
+test('GET /api/costs/shows lists every upcoming show whatever year is chosen, while the past shows and the figures stay the year\'s (FT-0374)', async () => {
+  resetStore()
+  signInAs(A)
+  const before = addShow(1, '2025-05-10T23:00:00Z'); rsvp(before, A, 'going'); cost(1, before, 1000)
+  const attended = addShow(2, '2026-03-10T00:00:00Z'); rsvp(attended, A, 'going'); cost(2, attended, 2000)
+  const soon = addShow(3, '2026-08-10T00:00:00Z'); rsvp(soon, A, 'going'); cost(3, soon, 3000)
+  const nextYear = addShow(4, '2027-02-10T00:00:00Z'); rsvp(nextYear, A, 'going'); cost(4, nextYear, 4000)
+  const onlyPaid = addShow(5, '2027-03-10T00:00:00Z'); cost(5, onlyPaid, 5000)
+  const maybe = addShow(6, '2027-04-10T00:00:00Z'); rsvp(maybe, A, 'maybe')
+  const theirs = addShow(7, '2027-05-10T00:00:00Z'); rsvp(theirs, B, 'going')
+  await withNow(NOW, async () => {
+    for (const [year, past, spent, shown] of [[2025, [before], 10, 1], [2026, [attended], 50, 1], [2024, [], 0, 0], ['all', [attended, before], 150, 2]]) {
+      const body = await json(await getMyShows(req(`/api/costs/shows?year=${year}&include=summary`)))
+      assert.deepEqual(ids(body.upcoming), [soon, nextYear, onlyPaid], `${year}: every upcoming show, soonest first; no Maybe and nobody else's`)
+      assert.deepEqual(ids(body.past), past, `${year}: its own past shows`)
+      assert.equal(body.upcoming[1].total_cents, 4000, 'with its expenses')
+      assert.equal(body.summary.total_spend, spent, `${year}: another year's upcoming expense is not in the figures`)
+      assert.equal(body.summary.total_attended_shows, shown)
+    }
+    const windows = calls.filter((call) => call.table === 'shows' && call.method === 'GET')
+    assert.ok(windows.length > 0)
+    calls = []
+    await getMyShows(req('/api/costs/shows?year=2026'))
+    const reads = calls.filter((call) => call.table === 'shows')
+    assert.equal(reads.length, 1, 'one read finds the shows of the member\'s Going answers and of their expenses')
+    const [found, when, ...more] = reads[0].params.getAll('or')
+    assert.deepEqual([found, more], ['(going.not.is.null,costs.not.is.null)', []])
+    assert.match(when, /^\(date_time\.gte\.[^,]+\)$/, 'the current year and what is to come are one stretch')
+    for (const join of ['mine', 'going', 'costs']) assert.equal(reads[0].params.get(`${join}.user_id`), `eq.${A}`, `${join}: the member's own rows only`)
+  })
+})
+
 test('GET /api/costs/shows?year=all lists every show of the member whatever its date, with the full attendance of a long history', async () => {
   resetStore()
   signInAs(A)
@@ -1488,16 +1579,76 @@ test('FT-0034: the shows-together count is past Going on both sides, never on th
   await withNow(NOW, async () => {
     const other = await readMemberProfile(client, B, new Date(NOW), A)
     assert.equal(other.status, 'ok')
-    assert.equal(other.data.together, 1)
-    assert.deepEqual(other.data.stats.allTime.shows, 4, 'the member\'s own attended figures are unchanged')
-    assert.equal((await readMemberProfile(client, A, new Date(NOW), A)).data.together, null, 'own profile')
-    assert.equal((await readMemberProfile(client, B, new Date(NOW))).data.together, null, 'no viewer given')
+    assert.equal(other.data.shared.count, 1)
+    assert.equal(other.data.shared.recent.length, 1)
+    assert.deepEqual(other.data.plans.map((plan) => [plan.id, plan.status, plan.mine]), [[future, 'going', 'going']], 'a plan both have answered')
+    assert.deepEqual(other.stats.allTime.shows, 4, 'the member\'s own attended figures are unchanged')
+    const mine = (await readMemberProfile(client, A, new Date(NOW), A)).data
+    assert.deepEqual([mine.shared, mine.viewer], [null, null], 'own profile')
+    assert.equal((await readMemberProfile(client, B, new Date(NOW))).data.shared, null, 'no viewer given')
     const own = JSON.stringify(Object.keys(other.data).sort())
-    assert.equal(own, JSON.stringify(['badges', 'history', 'profile', 'stats', 'together', 'unavailable', 'upcoming']), 'the only new field is the count')
+    assert.equal(own, JSON.stringify(['badges', 'plans', 'profile', 'shared', 'totals', 'unavailable', 'viewer', 'wall']), 'the approved field list')
     // When the member's shows cannot be read at all, no count is offered (never a wrong zero).
-    failedTable = 'rsvps'; failedMethod = 'GET'
+    failedTable = failedJoin = 'rsvps'; failedMethod = 'GET'
     const failed = await readMemberProfile(client, B, new Date(NOW), A)
-    assert.deepEqual([failed.data.unavailable, failed.data.together], [['shows'], null])
+    assert.deepEqual([failed.data.unavailable, failed.data.shared], [['shows'], null])
+  })
+})
+
+test('community profile: the wall reads one Eastern year or the shared shows a page at a time, and never a plan, a Maybe or a Not Going', async () => {
+  resetStore()
+  signInAs(A)
+  store.profiles.push({ id: A, display_name: 'Member A', username: 'member_a', avatar_url: null, bio: null, email: 'a@example.invalid' }, { id: B, display_name: 'Member B', username: null, avatar_url: null, bio: null })
+  // 60 shows of B in one year, every third with A, two at the same instant; and the edges of the year in Eastern time.
+  for (let n = 1; n <= 60; n++) {
+    const show = addShow(n, new Date(Date.UTC(2025, 1, 1) + Math.max(n, 2) * 864e5).toISOString())
+    rsvp(show, B, 'going'); if (n % 3 === 0) rsvp(show, A, 'going')
+    cost(n, show, 5000)
+  }
+  rsvp(addShow(61, '2026-01-01T02:00:00Z'), B, 'going') // New Year's Eve 2025
+  rsvp(addShow(62, '2026-01-01T06:00:00Z'), B, 'going') // New Year's Day 2026
+  rsvp(addShow(63, '2025-05-05T00:00:00Z'), B, 'maybe'); rsvp(addShow(64, '2025-05-06T00:00:00Z'), B, 'not_going')
+  const later = addShow(65, '2026-12-20T00:00:00Z'); rsvp(later, B, 'going'); rsvp(later, A, 'going')
+  const declined = addShow(66, '2026-12-21T00:00:00Z'); rsvp(declined, B, 'not_going')
+  const now = new Date(NOW)
+  const first = await readWallPage(client, B, A, { year: 2025 }, 0, now)
+  assert.deepEqual([first.shows.length, first.total, first.next], [36, 61, 36])
+  assert.equal(first.shows[0].id, sid(61))
+  const second = await readWallPage(client, B, A, { year: 2025 }, first.next, now)
+  assert.deepEqual([second.shows.length, second.next], [25, null])
+  const all = [...first.shows, ...second.shows]
+  assert.equal(new Set(all.map((show) => show.id)).size, 61, 'no show twice or missing between pages')
+  assert.ok(all.every((show, i) => !i || Date.parse(all[i - 1].date_time) >= Date.parse(show.date_time)), 'newest first')
+  assert.equal(all.filter((show) => show.together).length, 20)
+  const together = await readWallPage(client, B, A, { together: true }, 0, now)
+  assert.deepEqual([together.total, together.shows.length, together.next, together.shows.every((show) => show.together)], [20, 20, null, true])
+  assert.deepEqual(await readWallPage(client, B, B, { together: true }, 0, now), { shows: [], total: 0, next: null }, 'nobody shares shows with themselves')
+  assert.deepEqual((await readWallPage(client, B, A, { year: 2026 }, 0, now)).shows.map((show) => show.id), [sid(62)], 'a show to come is not history')
+
+  await withNow(NOW, async () => {
+    const route = (query, id = B) => getMemberShows(req(`/api/members/${id}/shows?${query}`), { params: Promise.resolve({ id }) })
+    const response = await route('year=2025&offset=36')
+    assert.equal(response.status, 200); assert.equal(response.headers.get('cache-control'), 'private, no-store')
+    const body = await response.json()
+    assert.equal(body.shows.length, 25)
+    assert.deepEqual(Object.keys(body.shows[0]).sort(), ['city', 'date_time', 'id', 'poster_url', 'slug', 'title', 'together', 'venue', 'venue_id'], 'show-level fields only')
+    for (const query of ['', 'year=2025&with=me', 'with=them', 'year=abc', 'with=me&offset=-1']) assert.equal((await route(query)).status, 400, query)
+    assert.equal((await route('year=2025', 'not-an-id')).status, 400)
+    globalThis.routeTestSession = { supabase: client, user: null }
+    assert.equal((await route('year=2025')).status, 401)
+    signInAs(A)
+    // The page itself: only the newest year's posters, and a Not Going of the member is nowhere in it.
+    const { data } = await readMemberProfile(client, B, now, A)
+    assert.deepEqual(data.wall.years, [{ year: 2026, shows: 1 }, { year: 2025, shows: 61 }])
+    assert.deepEqual([data.wall.first.year, data.wall.first.shows.length], [2026, 1])
+    assert.deepEqual([data.shared.count, data.shared.recent.length, data.shared.first.title], [20, 4, store.shows.find((show) => show.id === sid(3)).title])
+    assert.deepEqual(data.totals, { shows: 62, artists: 0, venues: data.totals.venues, firstAttended: store.shows.find((show) => show.id === sid(1)).date_time })
+    const sent = JSON.stringify(data)
+    for (const withheld of [sid(63), sid(64), declined, 'not_going', 'example.invalid', '5000', 'ticket', 'notes']) assert.ok(!sent.includes(withheld), `${withheld} is not sent`)
+    failedTable = 'shows'
+    const log = mock.method(console, 'error', () => {})
+    assert.equal((await route('year=2025')).status, 500)
+    log.mock.restore()
   })
 })
 

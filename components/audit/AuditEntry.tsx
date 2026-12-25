@@ -2,13 +2,12 @@
 
 import { Fragment, useId, useState } from 'react'
 import Image from 'next/image'
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import { ArrowUpRight, ChevronDown } from 'lucide-react'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
   auditActorName, auditFieldRows, auditHeadline, auditImportRows, auditLineupLines, auditTimetableLines, formatAuditClock, recordKey,
-  type AuditChange, type AuditEvent, type AuditKind, type AuditValue,
+  type AuditChange, type AuditEvent, type AuditValue,
 } from '@/lib/audit'
 import { auditEntityGone, auditEntityLink } from '@/lib/audit-links'
 import './audit.css'
@@ -16,16 +15,10 @@ import './audit.css'
 // One audit event: a sentence that opens into before-and-after values. Everything stored is rendered as plain text;
 // logged links are never turned into anchors.
 
-const KIND: Record<AuditKind, { label: string; variant: 'success' | 'neutral' | 'danger' | 'warning' }> = {
-  created: { label: 'Created', variant: 'success' },
-  updated: { label: 'Changed', variant: 'neutral' },
-  deleted: { label: 'Deleted', variant: 'danger' },
-  import: { label: 'Import', variant: 'warning' },
-}
 const RECORD_NOUN = {
   show: 'show', lineup: 'show', timetable: 'show', group: 'group', artist: 'artist', venue: 'venue', secret_badge: 'secret badge', badge_backfill: 'backfill', show_import: 'import',
   release: 'release', release_matching: 'setting', invitation: 'invitation',
-  member_history: 'historical identity', account_consolidation: 'consolidation', discord_configuration: 'Discord setting',
+  member_history: 'historical identity', account_consolidation: 'consolidation', discord_configuration: 'Discord setting', feature_setting: 'feature setting',
 } as const
 
 export interface AuditRecordRef { id: string; label: string }
@@ -159,17 +152,16 @@ export function AuditEntry({ event, defaultOpen = false, onShowRecord }: {
 }) {
   const [open, setOpen] = useState(defaultOpen)
   const panelId = useId()
-  const { title, detail, kind } = auditHeadline(event)
+  const { title, detail, kind } = auditHeadline(event) // the title already says what was done; no separate label
   const meta = [auditActorName(event), event.actor_is_admin ? 'Administrator' : null, detail || null].filter(Boolean).join(' · ')
   return (
-    <li className="audit-event">
+    <li className="audit-event" data-kind={kind}>
       <button type="button" id={`audit-${event.id}`} className="audit-summary focus-inset" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen(!open)}>
         <time className="audit-time" dateTime={event.occurred_at}>{formatAuditClock(event.occurred_at)}</time>
         <span className="audit-text">
           <span className="audit-title">{title}</span>
           <span className="audit-meta">{meta}</span>
         </span>
-        <Badge variant={KIND[kind].variant} className="audit-badge">{KIND[kind].label}</Badge>
         <ChevronDown aria-hidden="true" className="audit-chevron" />
       </button>
       <div id={panelId} className="audit-detail" hidden={!open}>

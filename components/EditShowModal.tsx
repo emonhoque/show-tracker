@@ -6,18 +6,22 @@ import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { DiscardConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { failureText } from '@/lib/failure-text'
 import { SeriesRef, Show, ShowArtist } from '@/lib/types'
 import { formatInTimeZone } from 'date-fns-tz'
 import { ShowFormFields, usePosterPicker, useShowFormRefs, type ShowFormValues, type ShowTextField } from '@/components/ShowFormFields'
 import { uploadImage } from '@/lib/image-upload-client'
 import { needsSameActAnswer } from '@/lib/entities'
+import { withoutSeconds } from '@/lib/show-start-times'
 import { emptyPresaleDraft, presaleDraftEntered, presaleDraftError, savePresaleDraft } from '@/components/PresaleFields'
+import { Spinner } from '@/components/ui/spinner'
 import { useToast } from '@/components/ui/toast'
 import { DEMO_UI } from '@/lib/demo/presentation'
 
 interface EditShowModalProps {
   open: boolean
   onOpenChange: (open: boolean) => void
+  /** Null while the show is read: the dialog is open and says so. */
   show: Show | null
   onShowUpdated: () => void
   isPast?: boolean
@@ -72,7 +76,7 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
     const initial = {
       title: show.title,
       date_local: bostonDate,
-      time_local: show.time_local, // Use the stored time_local directly
+      time_local: withoutSeconds(show.time_local), // The stored clock itself, never rounded
       city: show.city,
       venue: show.venue,
       venue_id: show.venue_id ?? null,
@@ -195,7 +199,7 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
         } catch (presaleError) {
           showToast({
             title: 'Changes saved, presale not saved',
-            description: `${presaleError instanceof Error ? presaleError.message : 'Could not save the presale.'} Add it from the show page.`,
+            description: `${failureText(presaleError, 'Could not save the presale.')} Add it from the show page.`,
             type: 'error', duration: 8000,
           })
         }
@@ -206,7 +210,7 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
       onShowUpdated()
     } catch (error) {
       console.error('Error updating show:', error)
-      const message = error instanceof Error ? error.message : 'Could not update show'
+      const message = failureText(error, 'Could not update show')
       setError(createdSeries && createdSeries.id === formData.series_id
         ? `${message} The group “${createdSeries.name}” was created and is still selected, so saving again adds this show to it.`
         : message)
@@ -296,6 +300,7 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
             </DialogDescription>
           </DialogHeader>
 
+          {!show ? <div className="grid min-h-[60dvh] place-items-center"><Spinner size="lg" label="Loading show" /></div> : (
           <form onSubmit={handleSubmit}>
             <ShowFormFields
               form={formData}
@@ -334,6 +339,7 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
               </Button>
             </DialogFooter>
           </form>
+          )}
         </DialogContent>
       </Dialog>
       <DiscardConfirmDialog

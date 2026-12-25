@@ -66,7 +66,7 @@ test('the similar-shows read exposes only what the notice shows: no notes, ticke
     }])
   }
   const response = await route.GET(new Request('http://x/api/shows/similar?date=2026-12-12'))
-  assert.equal(select, 'id,slug,title,date_time,time_local,venue,city,venue_id,show_artists')
+  assert.equal(select, 'id,slug,title,date_time,time_local,venue,city,venue_id,show_artists,venue_place:venues(region,country)')
   const { shows } = await response.json()
   assert.deepEqual(shows[0].show_artists, [{ artist: 'Headliner', artist_id: ARTIST }, { artist: 'Opener', artist_id: null }])
   for (const column of ['notes', 'ticket_url', 'poster_url', 'google_photos_url', 'created_by']) assert.ok(!(column in shows[0]), column)

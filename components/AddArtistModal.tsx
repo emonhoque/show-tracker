@@ -80,7 +80,7 @@ export function AddArtistModal({ onArtistAdded, open: controlledOpen, onOpenChan
 
         showToast({
           title: 'Artist added',
-          description: `“${spotifyArtist.name}” was added to the community feed.`,
+          description: `“${spotifyArtist.name}” is now tracked for the whole group.`,
           type: 'success',
           duration: 4000,
         })
@@ -109,7 +109,7 @@ export function AddArtistModal({ onArtistAdded, open: controlledOpen, onOpenChan
   return (
     <>
     {choiceDialog}
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={(next) => { if (next) setSpotifyError(null); setOpen(next) }}>
       <DialogTrigger asChild>
         <ActionButton type="button" variant="default">
           <Plus aria-hidden="true" />
@@ -141,7 +141,7 @@ export function AddArtistModal({ onArtistAdded, open: controlledOpen, onOpenChan
           }
         >
           <DialogTitle>Add artist</DialogTitle>
-          <DialogDescription>Search Spotify for an artist to track in the community release feed.</DialogDescription>
+          <DialogDescription>Search Spotify for an artist to track for the whole group.</DialogDescription>
         </DialogHeader>
         <DialogBody>
           {spotifyError ? (

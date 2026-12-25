@@ -6,8 +6,10 @@
 
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
+import { DiscardConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { PresaleFields, emptyPresaleDraft, presaleDraftError, savePresaleDraft, type PresaleDraft } from '@/components/PresaleFields'
+import { failureText } from '@/lib/failure-text'
 import { PRESALE_REMINDER_LEAD_MINUTES, presaleLocalValue, type ShowPresale } from '@/lib/presales'
 
 interface PresaleDialogProps {
@@ -25,11 +27,13 @@ export function PresaleDialog(props: PresaleDialogProps) {
 }
 
 function PresaleForm({ open, onOpenChange, showId, presale, onSaved }: PresaleDialogProps) {
-  const [draft, setDraft] = useState<PresaleDraft>(() => presale ? {
+  const [initial] = useState<PresaleDraft>(() => presale ? {
     type: presale.presale_type, provider: presale.provider, timeZone: presale.time_zone,
     startsLocal: presaleLocalValue(presale.starts_at, presale.time_zone), link: presale.link ?? '',
     code: presale.shareable_code ?? '', shareable: Boolean(presale.shareable_code),
   } : emptyPresaleDraft())
+  const [draft, setDraft] = useState(initial)
+  const [discardOpen, setDiscardOpen] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
 
@@ -46,14 +50,21 @@ function PresaleForm({ open, onOpenChange, showId, presale, onSaved }: PresaleDi
       onSaved()
       onOpenChange(false)
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Something went wrong. Try again.')
+      setError(failureText(caught, 'Something went wrong. Try again.'))
     } finally {
       setSaving(false)
     }
   }
 
+  const requestClose = () => {
+    if (saving) return
+    if (JSON.stringify(draft) !== JSON.stringify(initial)) setDiscardOpen(true)
+    else onOpenChange(false)
+  }
+
   return (
-    <Dialog open={open} onOpenChange={(next) => { if (!saving) onOpenChange(next) }}>
+    <>
+    <Dialog open={open} onOpenChange={(next) => { if (!next) requestClose() }}>
       <DialogContent size="form" busy={saving}>
         <DialogHeader>
           <DialogTitle>{presale ? 'Edit presale' : 'Add a presale'}</DialogTitle>
@@ -66,11 +77,13 @@ function PresaleForm({ open, onOpenChange, showId, presale, onSaved }: PresaleDi
             <PresaleFields draft={draft} onChange={setDraft} required />
           </DialogBody>
           <DialogFooter error={error}>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>Cancel</Button>
+            <Button type="button" variant="outline" onClick={requestClose} disabled={saving}>Cancel</Button>
             <Button type="submit" loading={saving}>{saving ? 'Saving…' : presale ? 'Save presale' : 'Add presale'}</Button>
           </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>
+    <DiscardConfirmDialog open={discardOpen} onOpenChange={setDiscardOpen} subject="presale" onDiscard={() => onOpenChange(false)} />
+    </>
   )
 }

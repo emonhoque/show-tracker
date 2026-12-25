@@ -1,4 +1,4 @@
-// Generates the bundled medal PNGs (MAINT-12) from the one deterministic drawing, lib/achievements/medal-svg.ts.
+// Generates the bundled medal images (MAINT-12), lossless WebP, from the one deterministic drawing, lib/achievements/medal-svg.ts.
 //
 //   node scripts/generate-achievement-art.mjs           write public/achievements/medals/<version>/ and its manifest
 //   node scripts/generate-achievement-art.mjs --check   write nothing; fail unless the files on disk are exactly what
@@ -9,7 +9,7 @@
 //                    application can request plus the 512 px export image (lib/achievements/medal-assets.ts
 //                    medalFiles), and nothing else in the version folder
 //   variants         an asset's standard and detailed drawings differ only if it has its own standard files
-//   format           PNG, square at its resolution, RGBA, transparent corners and an opaque face
+//   format           WebP, square at its resolution, RGBA, transparent corners and an opaque face
 //   file size        each file within its resolution's budget
 //   visual quality   the centre is drawn (not blank); each smaller resolution matches the 512 px raster scaled down;
 //                    locked artwork carries no colour
@@ -19,6 +19,7 @@
 
 import { createHash } from 'node:crypto'
 import { mkdir, readdir, readFile, rm, rmdir, writeFile } from 'node:fs/promises'
+import { availableParallelism } from 'node:os'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import sharp from 'sharp'
@@ -41,8 +42,8 @@ async function render(spec, detail, resolution) {
   if (!svg) throw new Error(`No drawing for ${spec.name}`)
   const sized = svg.replace('width="120" height="120"', `width="${resolution}" height="${resolution}"`)
   return sharp(Buffer.from(sized), { density: 72 })
-    // Unfiltered rows compress this flat artwork about 18% smaller than adaptive filtering; both are lossless.
-    .png({ compressionLevel: 9, adaptiveFiltering: false, palette: false })
+    // Lossless: every visible pixel is the drawing's own, in about 31% fewer bytes than the PNGs this replaced.
+    .webp({ lossless: true, effort: 6 })
     .toBuffer()
 }
 
@@ -57,8 +58,8 @@ const fail = (message) => failures.push(message)
 
 async function inspect(path, png, resolution, spec) {
   const meta = await sharp(png).metadata()
-  if (meta.format !== 'png' || meta.width !== resolution || meta.height !== resolution || meta.channels !== 4 || !meta.hasAlpha) {
-    fail(`${path}: expected a ${resolution} px RGBA PNG, got ${meta.format} ${meta.width}x${meta.height} with ${meta.channels} channels`)
+  if (meta.format !== 'webp' || meta.width !== resolution || meta.height !== resolution || meta.channels !== 4 || !meta.hasAlpha) {
+    fail(`${path}: expected a ${resolution} px RGBA WebP, got ${meta.format} ${meta.width}x${meta.height} with ${meta.channels} channels`)
   }
   if (png.length > BUDGET[resolution]) fail(`${path}: ${png.length} bytes is over the ${BUDGET[resolution]} byte budget`)
   const { data, info } = await raw(png)
@@ -97,22 +98,29 @@ async function scaledDifference(png, large, resolution) {
   return total / (a.data.length)
 }
 
-const files = {}
+const drawn = {}
 let bytes = 0
 const prefix = `/achievements/medals/${MEDAL_ART_VERSION}/`
-for (const spec of MEDAL_ASSETS) {
+/** Several medals at a time: encoding takes most of the run and uses one processor core each. */
+const queue = [...MEDAL_ASSETS]
+await Promise.all(Array.from({ length: Math.min(8, availableParallelism()) }, async () => {
+  for (let spec = queue.shift(); spec; spec = queue.shift()) await medal(spec)
+}))
+const files = Object.fromEntries(Object.entries(drawn).sort(([a], [b]) => (a < b ? -1 : 1)))
+
+async function medal(spec) {
   const wanted = medalFiles(spec.name).map((url) => url.replace(prefix, ''))
   const standardIsDetailed = medalSvg({ ...spec, detail: 'standard' }) === medalSvg({ ...spec, detail: 'detailed' })
   if (standardIsDetailed !== (medalVariant(spec.name, 'standard') === 'detailed')) fail(`${spec.name}: the standard files do not match its drawings`)
   for (const detail of MEDAL_DETAILS) {
-    const resolutions = MEDAL_RESOLUTIONS.filter((r) => wanted.includes(`${r}/${detail}/${spec.name}.png`))
+    const resolutions = MEDAL_RESOLUTIONS.filter((r) => wanted.includes(`${r}/${detail}/${spec.name}.webp`))
     if (!resolutions.length) continue
     // The 512 px raster is the reference for the consistency check, written only if it is one of the files.
     const reference = await render(spec, detail, 512)
     for (const resolution of resolutions) {
       const png = await render(spec, detail, resolution)
       const again = await render(spec, detail, resolution)
-      const path = `${resolution}/${detail}/${spec.name}.png`
+      const path = `${resolution}/${detail}/${spec.name}.webp`
       if (!png.equals(again)) fail(`${path}: two renders differ`)
       await inspect(path, png, resolution, spec)
       // Rasterizing at the target size is sharper than scaling down; a large difference means the resolutions drifted.
@@ -120,7 +128,7 @@ for (const spec of MEDAL_ASSETS) {
         const difference = await scaledDifference(png, reference, resolution)
         if (difference > 9) fail(`${path} differs from the 512 px raster by ${difference.toFixed(2)}`)
       }
-      files[path] = { sha256: sha(png), bytes: png.length }
+      drawn[path] = { sha256: sha(png), bytes: png.length }
       bytes += png.length
       if (!CHECK) {
         await mkdir(join(versionDir, String(resolution), detail), { recursive: true })
@@ -128,7 +136,7 @@ for (const spec of MEDAL_ASSETS) {
       }
     }
   }
-  const missing = wanted.filter((path) => !(path in files))
+  const missing = wanted.filter((path) => !(path in drawn))
   if (missing.length) fail(`${spec.name}: not generated: ${missing.join(', ')}`)
 }
 
@@ -178,7 +186,7 @@ const per = Object.fromEntries(MEDAL_RESOLUTIONS.map((r) => {
   const sizes = Object.entries(files).filter(([path]) => path.startsWith(`${r}/`)).map(([, f]) => f.bytes)
   return [r, `${sizes.length} files, largest ${kb(Math.max(...sizes))}, total ${kb(sizes.reduce((a, b) => a + b, 0))}`]
 }))
-console.log(`${CHECK ? 'Checked' : 'Wrote'} ${manifest.count} medal PNGs for ${MEDAL_ASSETS.length} assets, ${kb(bytes)} in all`)
+console.log(`${CHECK ? 'Checked' : 'Wrote'} ${manifest.count} medal images for ${MEDAL_ASSETS.length} assets, ${kb(bytes)} in all`)
 for (const [r, line] of Object.entries(per)) console.log(`  ${r} px: ${line}`)
 if (failures.length) {
   console.error(`\n${failures.length} check(s) failed:`)

@@ -48,7 +48,7 @@ function FilterChip({
 /**
  * A labelled group of chips. `scroll` makes a single horizontally scrolling
  * row that bleeds to the 16px page gutter (use inside a standard page
- * container); otherwise chips wrap.
+ * container); from 1024px, where a mouse cannot swipe the row, and without `scroll` the chips wrap.
  */
 function ChipGroup({
   label,
@@ -64,7 +64,7 @@ function ChipGroup({
       className={cn(
         "flex gap-1.5",
         scroll
-          ? "-mx-4 -my-1 overflow-x-auto px-4 py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          ? "-mx-4 -my-1 overflow-x-auto px-4 py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:mx-0 lg:flex-wrap lg:overflow-visible lg:px-0"
           : "flex-wrap",
         className,
       )}

@@ -37,8 +37,29 @@ test('the modules every list and card imports do not bring zod to the browser', 
   for (const name of [
     'components/ShowCard.tsx', 'components/ReleaseCard.tsx', 'lib/entities.ts', 'lib/series.ts', 'lib/tickets.ts',
     'lib/artist-directory.ts', 'lib/group-directory.ts', 'lib/recap-stats.ts', 'lib/show-import/limits.ts',
+    'lib/companion/schedule.ts', 'components/home/HomeDashboard.tsx', 'app/shows/ShowsPage.tsx', 'app/profile/ProfilePage.tsx', 'components/ShowDetail.tsx',
   ]) {
     assert.equal(chainTo(join(root, name), 'zod')?.join(' > ') ?? null, null)
   }
   assert.ok(chainTo(join(root, 'lib/entity-schemas.ts'), 'zod'), 'the walk does find zod where it is')
+})
+
+test('the everyday pages leave the picture drawing, the show forms and one-time code to the moment they are wanted', () => {
+  const chain = (page, target, seen = new Set()) => {
+    if (seen.has(page)) return null
+    seen.add(page)
+    if (relative(root, page).replaceAll('\\', '/') === target) return [target]
+    for (const specifier of imports(page)) {
+      const next = resolve(page, specifier)
+      const rest = next && chain(next, target, seen)
+      if (rest) return [relative(root, page), ...rest]
+    }
+    return null
+  }
+  for (const page of ['components/home/HomeDashboard.tsx', 'app/shows/ShowsPage.tsx', 'components/ShowDetail.tsx', 'components/SeriesDetail.tsx', 'components/EntityPage.tsx', 'app/profile/ProfilePage.tsx', 'app/profile/recap/RecapPage.tsx']) {
+    for (const target of ['lib/artwork/create.ts', 'components/AddShowModal.tsx', 'components/EditShowModal.tsx', 'components/introduction/WelcomeIntroduction.tsx']) {
+      assert.equal(chain(join(root, page), target)?.join(' > ') ?? null, null)
+    }
+  }
+  assert.ok(chain(join(root, 'components/AddShowModal.tsx'), 'components/ShowFormFields.tsx'), 'the walk does find a module that is imported')
 })

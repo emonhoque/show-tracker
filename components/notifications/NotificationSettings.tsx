@@ -9,7 +9,8 @@ import { NativeSelect } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ErrorState } from '@/components/ui/state-panel'
 import { useToast } from '@/components/ui/toast'
-import type { ReminderLead } from '@/lib/notifications/categories'
+import { FESTIVAL_LEAD_CHOICES, type ReminderLead } from '@/lib/notifications/categories'
+import { createChoiceSaves, type SaveResult } from '@/lib/notifications/choice-saves'
 import { PUSH_COPY, type PushState } from '@/lib/notifications/push-support'
 import { Disclosure } from '@/components/ui/disclosure'
 import { deviceLabel, enablePush, forgetThisDevice, readPushState } from '@/lib/notifications/push-client'
@@ -24,7 +25,7 @@ import './notifications.css'
 interface CategoryChoice { id: string; label: string; description: string; inApp: boolean; push: boolean }
 interface Choices {
   categories: CategoryChoice[]
-  settings: { quietEnabled: boolean; quietStart: string; quietEnd: string; timezone: string; reminderLead: ReminderLead; lockScreenDetails: boolean }
+  settings: { quietEnabled: boolean; quietStart: string; quietEnd: string; timezone: string; reminderLead: ReminderLead; lockScreenDetails: boolean; festivalLeadMinutes?: number }
   reminderLeads: { id: ReminderLead; label: string; summary: string }[]
   demo?: boolean
   /** Whether the scheduled notifications run (availability.ts). */
@@ -34,6 +35,17 @@ interface Device { id: string; label: string | null; digest: string; createdAt: 
 interface PushInfo { configured: boolean; publicKey: string | null; devices: Device[]; demo?: boolean }
 
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : null)
+
+async function sendChoices(body: unknown): Promise<SaveResult<Choices>> {
+  const response = await fetch('/api/notifications/preferences', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  const payload = await response.json().catch(() => ({})) as Choices & { error?: string }
+  return response.ok ? { value: payload } : { error: payload.error ?? 'Your choices could not be saved.' }
+}
+
+const fullSettings = (own: Choices['settings']) => ({
+  quietEnabled: own.quietEnabled, quietStart: own.quietStart, quietEnd: own.quietEnd, timezone: own.timezone,
+  reminderLead: own.reminderLead, lockScreenDetails: own.lockScreenDetails, festivalLeadMinutes: own.festivalLeadMinutes,
+})
 
 export function NotificationSettings() {
   const { showToast } = useToast()
@@ -47,13 +59,15 @@ export function NotificationSettings() {
   const [quiet, setQuiet] = useState({ start: '22:00', end: '08:00' })
   const [quietError, setQuietError] = useState<string | null>(null)
 
+  const [saves] = useState(() => createChoiceSaves<Choices>({ send: sendChoices, show: setChoices }))
+
   const load = useCallback(async () => {
     try {
       const [preferences, devices] = await Promise.all([fetch('/api/notifications/preferences'), fetch('/api/notifications/push')])
       if (!preferences.ok || !devices.ok) throw new Error('load')
       const nextChoices = await preferences.json() as Choices
       const nextPush = await devices.json() as PushInfo
-      setChoices(nextChoices)
+      saves.loaded(nextChoices)
       setPush(nextPush)
       setQuiet({ start: nextChoices.settings.quietStart, end: nextChoices.settings.quietEnd })
       setState(await readPushState(nextPush.configured))
@@ -61,75 +75,72 @@ export function NotificationSettings() {
     } catch {
       setError('Your notification settings could not be loaded.')
     }
-  }, [])
+  }, [saves])
 
   useEffect(() => { queueMicrotask(() => { void load() }) }, [load])
 
-  async function save(body: unknown, success?: string) {
-    const response = await fetch('/api/notifications/preferences', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
-    const payload = await response.json().catch(() => ({})) as Choices & { error?: string }
-    if (!response.ok) { say(payload.error ?? 'Your choices could not be saved.', 'error'); return false }
-    setChoices(payload)
-    if (success) say(success)
-    return true
+  async function save(change: Parameters<typeof saves.save>[0]) {
+    const problem = await saves.save(change)
+    if (problem) say(problem, 'error')
+    return problem === null
   }
 
-  const changeCategory = (id: string, change: Partial<Pick<CategoryChoice, 'inApp' | 'push'>>) => {
-    if (!choices) return
-    const current = choices.categories.find((category) => category.id === id)
-    if (!current) return
-    void save({ categories: [{ id, inApp: change.inApp ?? current.inApp, push: change.push ?? current.push }] })
-  }
+  const changeCategory = (id: string, change: Partial<Pick<CategoryChoice, 'inApp' | 'push'>>) => void save((current) => {
+    const categories = current.categories.map((category) => category.id === id ? { ...category, ...change } : category)
+    const own = categories.find((category) => category.id === id)
+    return { next: { ...current, categories }, body: { categories: own ? [{ id, inApp: own.inApp, push: own.push }] : [] } }
+  })
 
-  const fullSettings = (change: Partial<Choices['settings']>) => {
-    const own = choices!.settings
-    return { quietEnabled: own.quietEnabled, quietStart: own.quietStart, quietEnd: own.quietEnd, timezone: own.timezone, reminderLead: own.reminderLead, lockScreenDetails: own.lockScreenDetails, ...change }
-  }
+  const changeSettings = (change: Partial<Choices['settings']>) => save((current) => {
+    const settings = { ...current.settings, ...change }
+    return { next: { ...current, settings }, body: { settings: fullSettings(settings) } }
+  })
 
   async function saveQuietTimes() {
     if (!choices) return
     if (quiet.start === quiet.end) { setQuietError('Quiet hours need different start and end times.'); return }
     setQuietError(null)
-    await save({ settings: fullSettings({ quietStart: quiet.start, quietEnd: quiet.end }) }, 'Quiet hours saved.')
+    if (await changeSettings({ quietStart: quiet.start, quietEnd: quiet.end })) say('Quiet hours saved.')
   }
 
-  async function turnOn() {
-    if (!push?.publicKey) return
+  /** One device action at a time. Without a connection it says so and gives the buttons back. */
+  async function onDevice(action: () => Promise<void>) {
     setBusy(true)
+    try { await action() }
+    catch { say('That did not work. Check your connection and try again.', 'error') }
+    finally { setBusy(false) }
+  }
+
+  const turnOn = () => onDevice(async () => {
+    if (!push?.publicKey) return
     const result = await enablePush(push.publicKey, deviceLabel())
-    setBusy(false)
     if (!result.ok) {
       say(result.reason === 'denied' ? PUSH_COPY.denied.title : (result.message ?? 'Notifications could not be turned on for this device.'), 'error')
     } else {
       say('Notifications are on for this device.')
     }
     await load()
-  }
+  })
 
-  async function turnOff() {
-    setBusy(true)
+  const turnOff = () => onDevice(async () => {
     await forgetThisDevice()
-    setBusy(false)
     say('Notifications are off for this device.')
     await load()
-  }
+  })
 
-  async function removeDevice(device: Device) {
-    setBusy(true)
+  const removeDevice = (device: Device) => onDevice(async () => {
     const response = await fetch('/api/notifications/push', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: device.id }) })
-    setBusy(false)
-    if (!response.ok) say('That device could not be removed.', 'error')
+    if (response.ok) say(`${device.label ?? 'The device'} no longer gets notifications.`)
+    else say('That device could not be removed.', 'error')
     await load()
-  }
+  })
 
-  async function sendTest() {
-    setBusy(true)
+  const sendTest = () => onDevice(async () => {
     const response = await fetch('/api/notifications/push/test', { method: 'POST' })
     const payload = await response.json().catch(() => ({})) as { error?: string }
-    setBusy(false)
     if (response.ok) say('A test notification is on its way to your devices.')
     else say(payload.error ?? 'The test could not be sent.', 'error')
-  }
+  })
 
   if (error) return <ErrorState title="Notifications" description={error} onRetry={() => { setError(null); void load() }} />
   if (!choices || !push || !state) return <div aria-busy="true"><Skeleton className="h-40 w-full" /></div>
@@ -181,7 +192,7 @@ export function NotificationSettings() {
               {state.state === 'ready' && <Button onClick={turnOn} disabled={busy}>Turn on for this device</Button>}
               {state.state === 'enabled' && (
                 <>
-                  <Button variant="outline" onClick={sendTest} disabled={busy}>Send a test</Button>
+                  <Button variant="outline" aria-disabled={busy || undefined} onClick={() => { if (!busy) void sendTest() }}>Send a test</Button>
                   <Button variant="ghost" onClick={turnOff} disabled={busy}>Turn off for this device</Button>
                 </>
               )}
@@ -215,9 +226,18 @@ export function NotificationSettings() {
           <div className="grid gap-1.5">
             <Label htmlFor={`${quietId}-lead`}>Show reminders</Label>
             <NativeSelect id={`${quietId}-lead`} value={own.reminderLead} disabled={demo}
-              onChange={(event) => void save({ settings: fullSettings({ reminderLead: event.target.value as ReminderLead }) })}>
-              {choices.reminderLeads.map((lead) => <option key={lead.id} value={lead.id}>{lead.label} ({lead.summary})</option>)}
+              onChange={(event) => void changeSettings({ reminderLead: event.target.value as ReminderLead })}>
+              {choices.reminderLeads.map((lead) => <option key={lead.id} value={lead.id}>{lead.id === 'off' ? lead.label : `${lead.label} (${lead.summary})`}</option>)}
             </NativeSelect>
+          </div>
+
+          <div className="grid gap-1.5">
+            <Label htmlFor={`${quietId}-festival`}>Festival stage changes</Label>
+            <NativeSelect id={`${quietId}-festival`} value={String(own.festivalLeadMinutes ?? 15)} disabled={demo}
+              onChange={(event) => void changeSettings({ festivalLeadMinutes: Number(event.target.value) })}>
+              {FESTIVAL_LEAD_CHOICES.map((minutes) => <option key={minutes} value={minutes}>{minutes} minutes before the set</option>)}
+            </NativeSelect>
+            <p className="notification-section-lead">When your next planned set is on a different stage than the one before it. Turn the &ldquo;Festival sets&rdquo; notifications off above for none.</p>
           </div>
 
           <div className="flex items-center justify-between gap-4">
@@ -226,7 +246,7 @@ export function NotificationSettings() {
               <p className="notification-section-lead">Push waits until quiet hours end ({own.timezone.replace(/_/g, ' ')} time). A show starting within a few hours still reaches you. Your Notification Center is never held back.</p>
             </div>
             <Switch checked={own.quietEnabled} disabled={demo} aria-labelledby={`${quietId}-quiet`}
-              onCheckedChange={(checked) => void save({ settings: fullSettings({ quietEnabled: checked }) })} />
+              onCheckedChange={(checked) => void changeSettings({ quietEnabled: checked })} />
           </div>
           {own.quietEnabled && (
             <>
@@ -256,7 +276,7 @@ export function NotificationSettings() {
               <p className="notification-section-lead">Off: a push only says “Show Tracker” and that something is waiting.</p>
             </div>
             <Switch checked={own.lockScreenDetails} disabled={demo} aria-labelledby={`${quietId}-lock`}
-              onCheckedChange={(checked) => void save({ settings: fullSettings({ lockScreenDetails: checked }) })} />
+              onCheckedChange={(checked) => void changeSettings({ lockScreenDetails: checked })} />
           </div>
         </Card>
       </section>

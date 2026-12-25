@@ -2,8 +2,8 @@
 
 import { useState } from 'react'
 import Image from 'next/image'
-import Link from 'next/link'
-import { Music } from 'lucide-react'
+import Link from '@/components/PressLink'
+import { Check, Music } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import type { ShowArtist } from '@/lib/types'
 import { artistPath, isSpotifyArtistUrl, isTrustedArtworkUrl } from '@/lib/entities'
@@ -30,10 +30,12 @@ export const LINEUP_PREVIEW = 12
  * keeps the V1 behaviour (its Spotify page when it has a genuine Spotify artist URL, otherwise plain text), so nothing
  * links to a page that does not exist. Artwork renders only from the trusted hosts.
  */
-export function ShowLineup({ artists, note }: {
+export function ShowLineup({ artists, note, seen }: {
   artists: ShowArtist[]
   /** Optional muted text after a name, such as the days a festival act plays (FT-0167). */
   note?: (artist: ShowArtist) => string | null
+  /** The entries the signed-in member saw (their own Artists Seen, FT-0379): each set then says whether they saw it. */
+  seen?: ReadonlySet<string> | null
 }) {
   const [all, setAll] = useState(false)
   // One or two hidden names are not worth a button.
@@ -56,7 +58,7 @@ export function ShowLineup({ artists, note }: {
           <Music aria-hidden="true" className="size-[18px] shrink-0 text-muted-foreground" />
         )}
         <span className="min-w-0 [overflow-wrap:anywhere]">{artist.artist}</span>
-        {note?.(artist) && <span className="shrink-0 text-xs font-normal text-muted-foreground">{note(artist)}</span>}
+        {note?.(artist) && <span className="min-w-0 text-xs font-normal text-muted-foreground">{note(artist)}</span>}
         {tag && <span className="shrink-0 text-xs font-normal text-muted-foreground">{tag}</span>}
       </>
     )
@@ -73,6 +75,19 @@ export function ShowLineup({ artists, note }: {
     )
   }
 
+  /** A set and whether the member saw it; without a selection to show, the set alone. A back-to-back set is one. */
+  const marked = (performance: DisplayPerformance, set: React.ReactNode) => {
+    const ids = performance.entries.flatMap((entry) => entry.entry_id ?? [])
+    if (!seen || ids.length === 0) return set
+    const saw = ids.some((id) => seen.has(id))
+    return (
+      <span key={performance.key} className="lineup-set" data-seen={saw}>
+        {set}
+        {saw ? <span className="lineup-mark"><Check aria-hidden="true" /><span className="sr-only">seen</span></span> : <span className="lineup-mark">not seen</span>}
+      </span>
+    )
+  }
+
   return (
     <div className="space-y-2">
     <dl className="space-y-2">
@@ -84,7 +99,7 @@ export function ShowLineup({ artists, note }: {
           <div key={position} data-role={position} className="grid grid-cols-[5rem_minmax(0,1fr)] items-start gap-2">
             <dt className="pt-2.5 text-[0.6875rem] font-label leading-body tracking-label text-muted-foreground uppercase">{label}</dt>
             <dd className="flex flex-wrap gap-1.5">
-              {group.map((performance, at) => performance.entries.length === 1 ? chip(performance.entries[0], at, performance.tag ? performance.tag : null) : (
+              {group.map((performance, at) => marked(performance, performance.entries.length === 1 ? chip(performance.entries[0], at, performance.tag ? performance.tag : null) : (
                 // One joint set: its artists side by side, joined by "b2b". A set label sits beside the artist it was set on.
                 <span key={performance.key} role="group" aria-label={performanceText(performance)} data-b2b="true"
                   className="inline-flex min-w-0 flex-wrap items-center gap-x-1 gap-y-1">
@@ -95,14 +110,14 @@ export function ShowLineup({ artists, note }: {
                     </span>
                   ))}
                 </span>
-              ))}
+              )))}
             </dd>
           </div>
         )
       })}
     </dl>
     {long && (
-      <Button type="button" variant="ghost" size="sm" className="-ms-3" aria-expanded={all} onClick={() => setAll(!all)}>
+      <Button type="button" variant="ghost" size="sm" className="-ms-2.5" aria-expanded={all} onClick={() => setAll(!all)}>
         {all ? 'Show fewer' : `Show all ${distinctArtistCount(artists)} artists`}
       </Button>
     )}

@@ -1,12 +1,13 @@
 'use client'
 
-import { memo, useState, type CSSProperties, type ReactNode } from 'react'
+import { memo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import Image from 'next/image'
 import { AchievementMedal } from '@/components/achievements/AchievementMedal'
 import { Award, CalendarDays, Flame, MapPin, Mic, Sparkles, Ticket, Trophy, type LucideIcon } from 'lucide-react'
 import type {
   BadgesSlide, ChartSlide, ComparisonSlide, IntroSlide, ListSlide, OutroSlide, SpotlightSlide, StatSlide, StoryIcon, StorySlide,
 } from './types'
+import { useFitSlide } from './fitSlide'
 import { VenueMark } from './VenueMark'
 
 const ICONS: Record<StoryIcon, LucideIcon> = {
@@ -75,7 +76,7 @@ function StatSlideView({ slide }: { slide: StatSlide }) {
     <div className={`story-slide story-slide-stat${slide.months ? ' story-slide-average' : ''}`}>
       <span className="story-anim story-icon story-icon-sm" style={step(0)}><Icon aria-hidden="true" /></span>
       <h2 className="story-anim story-eyebrow" style={step(1)}>{slide.title}</h2>
-      <p className={`story-anim story-headline${long ? ' story-headline-long' : ''}`} style={step(2)}>
+      <p className={`story-anim story-headline${long ? ' story-headline-long' : ''}`} data-tail={!long && /[gjpqy]/.test(slide.headline) ? '' : undefined} style={step(2)}>
         {slide.headline}
         {slide.unit && <span className="story-unit">{slide.unit}</span>}
       </p>
@@ -156,8 +157,10 @@ function SpotlightSlideView({ slide }: { slide: SpotlightSlide }) {
 }
 
 function ListSlideView({ slide }: { slide: ListSlide }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useFitSlide(ref)
   return (
-    <div className="story-slide story-slide-list">
+    <div ref={ref} className="story-slide story-slide-list">
       <h2 className="story-anim story-eyebrow" style={step(0)}>{slide.title}</h2>
       {slide.subtext && <p className="story-anim story-subtext" style={step(1)}>{slide.subtext}</p>}
       <ul className="story-list">
@@ -203,8 +206,10 @@ function BadgesSlideView({ slide }: { slide: BadgesSlide }) {
 
 function ComparisonSlideView({ slide }: { slide: ComparisonSlide }) {
   const max = Math.max(1, ...slide.entries.map((e) => e.shows))
+  const ref = useRef<HTMLDivElement>(null)
+  useFitSlide(ref)
   return (
-    <div className="story-slide story-slide-comparison">
+    <div ref={ref} className="story-slide story-slide-comparison">
       <h2 className="story-anim story-eyebrow" style={step(0)}>{slide.title}</h2>
       <p className="story-anim story-headline story-rank-headline" style={step(1)}>{slide.headline}</p>
       <p className="story-anim story-subtext" style={step(2)}>{slide.subtext}</p>
@@ -225,16 +230,18 @@ function ComparisonSlideView({ slide }: { slide: ComparisonSlide }) {
   )
 }
 
-/** The wrap-up card: the year's key figures in one place, ready to copy. */
+/** The wrap-up card: the year's key figures in one place, ready to copy. It tightens until all of it shows without scrolling. */
 function OutroSlideView({ slide }: { slide: OutroSlide }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useFitSlide(ref)
   return (
-    <div className="story-slide story-slide-outro">
+    <div ref={ref} className="story-slide story-slide-outro">
       <span className="story-anim story-icon story-icon-sm" style={step(0)}><Trophy aria-hidden="true" /></span>
       <h2 className="story-anim story-eyebrow" style={step(1)}>{slide.title}</h2>
       <p className="story-anim story-outro-headline" style={step(2)}>{slide.headline}</p>
       <dl className="story-anim story-card" style={step(3)}>
         {slide.facts.map((fact) => (
-          <div key={fact.label} data-wide={/^(Tied )?\d+(st|nd|rd|th)?$/.test(fact.value) ? undefined : ''}>
+          <div key={fact.label} data-wide={/^\d+$/.test(fact.value) ? undefined : ''}>
             <dt>{fact.label}</dt>
             <dd>{fact.value}</dd>
           </div>

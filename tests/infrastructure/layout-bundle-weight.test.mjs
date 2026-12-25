@@ -9,7 +9,8 @@ import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 const root = fileURLToPath(new URL('../..', import.meta.url))
-const HEAVY = ['zod', 'recharts']
+// The menus and dialogs come after the page has loaded (lib/load-later.ts).
+const HEAVY = ['zod', 'recharts', 'date-fns', '@radix-ui/react-dropdown-menu', '@radix-ui/react-dialog']
 
 function resolve(specifier, from) {
   const base = specifier.startsWith('@/') ? path.join(root, specifier.slice(2))
@@ -50,7 +51,7 @@ function reachable(entries) {
   return seen
 }
 
-test('the root layout\'s client components do not bring zod or charts to every page', () => {
+test('the root layout\'s client components do not bring zod, charts, menus or dialogs to every page', () => {
   const layout = readFileSync(path.join(root, 'app/layout.tsx'), 'utf8')
   const clientEntries = valueImports(layout)
     .map((specifier) => resolve(specifier, path.join(root, 'app/layout.tsx')))
@@ -60,6 +61,13 @@ test('the root layout\'s client components do not bring zod or charts to every p
   const graph = reachable(clientEntries)
   const heavy = HEAVY.filter((name) => graph.has(`package:${name}`)).map((name) => `${name} via ${graph.get(`package:${name}`)}`)
   assert.deepEqual(heavy, [])
+})
+
+test('signing in, joining, Settings, the concert day and the offline page check their fields without zod', () => {
+  for (const entry of ['app/auth/AuthForm.tsx', 'app/auth/EnterCode.tsx', 'app/auth/setup-profile/ProfileForm.tsx', 'app/auth/username/UsernameForm.tsx',
+    'components/settings/SettingsWorkspace.tsx', 'components/companion/ConcertDay.tsx', 'components/companion/FestivalMode.tsx', 'components/offline/OfflineShell.tsx']) {
+    assert.equal(reachable([entry]).get('package:zod'), undefined, entry)
+  }
 })
 
 test('the search box takes its limits from the import-free module; the route keeps validating with zod', () => {

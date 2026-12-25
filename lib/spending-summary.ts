@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { artistsAtShow, entriesSeen } from '@/lib/artist-attendance'
-import { readLineups, lineupsByShow, readOverrides } from '@/lib/statistics-read'
+import { bySlot, readOwnOverrides } from '@/lib/statistics-read'
 import { isAttended } from '@/lib/attendance'
 import type { MemberYear } from '@/lib/member-spending'
 import {
@@ -15,7 +15,7 @@ import {
 /**
  * The spending summary for one period from the member's own history already read by fetchMemberYear (B-43, B-44, MAINT-14,
  * FT-0097). Shared by GET /api/costs/summary and by GET /api/costs/shows?include=summary, so My Shows reads the history once.
- * Only the lineups of attended shows are read here (for the cost per artist).
+ * The history carries the lineups and the member's own artist selections (`lineups`), for the cost per artist: nothing more is read here.
  */
 export async function buildSpendingSummary(
   supabase: SupabaseClient,
@@ -25,7 +25,6 @@ export async function buildSpendingSummary(
   now: Date,
 ): Promise<CostsSummary> {
   const { shows, statusByShow, costs, festivals } = data
-  const user = { id: userId }
 
   const totals = spendingTotals(shows, statusByShow, costs, now, festivals)
 
@@ -67,15 +66,14 @@ export async function buildSpendingSummary(
 
   // Spending per artist is attendance-dependent: attended spending over the artists at attended shows.
   const attended = shows.filter((show) => isAttended(show.date_time, statusByShow.get(show.id), now))
-  const attendedIds = attended.map((show) => show.id)
-  const [entries, overrides] = await Promise.all([readLineups(supabase, attendedIds), readOverrides(supabase, attendedIds)])
-  const lineup = lineupsByShow(entries)
+  const lineups = new Map(attended.map((show) => [show.id, [...(show.lineup ?? [])].sort(bySlot)]))
+  const selected = await readOwnOverrides(supabase, userId, Promise.resolve(attended.map((show) => ({ id: show.id, date_time: show.date_time, lineup: lineups.get(show.id)!, picks: show.picks }))), now)
   // Credits are the artists the member saw. One credit is estimated only for a show with no recorded lineup; a show
   // where the member chose to have seen nobody contributes none. Artist statistics are never estimated.
   const totalArtists = attended.reduce((sum, show) => {
-    const billed = lineup.get(show.id) ?? []
+    const billed = lineups.get(show.id) ?? []
     if (artistsAtShow(billed).length === 0) return sum + 1
-    return sum + artistsAtShow(entriesSeen(billed, overrides.get(show.id)?.get(user.id))).length
+    return sum + artistsAtShow(entriesSeen(billed, selected.get(show.id))).length
   }, 0)
   const attendedSpend = minorToDollars(totals.attendedSpendCents)
   const costPerArtist = totalArtists > 0 && attendedSpend > 0

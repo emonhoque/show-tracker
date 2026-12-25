@@ -26,11 +26,11 @@ interface ClaimedRow {
 export interface ClaimResult {
   /** One consolidated celebration: the highest new tier per track, most prestigious first. */
   items: NotificationItem[]
-  /** `key|year` of every award delivered by this claim (the Badges page marks them New). */
-  ids: string[]
+  /** `key|year` of every award whose reveal on the Badges page the member has not seen yet, oldest first, whoever claimed it (MIG-106). */
+  toReveal: string[]
 }
 
-const EMPTY: ClaimResult = { items: [], ids: [] }
+const EMPTY: ClaimResult = { items: [], toReveal: [] }
 
 /**
  * Claims the caller's unseen awards with their own session. A failure is logged and delivers nothing. With `userId`, what was
@@ -43,7 +43,9 @@ export async function claimNotifications(supabase: SupabaseClient, { includeArtw
     return EMPTY
   }
   const rows: ClaimedRow[] = Array.isArray(data?.items) ? data.items : []
-  if (!rows.length) return EMPTY
+  // A database without MIG-106 names no list: what this claim delivered is then all there is to reveal.
+  const toReveal: string[] = Array.isArray(data?.to_reveal) ? data.to_reveal : rows.map((row) => `${row.badge_key}|${row.scope_year ?? ''}`)
+  if (!rows.length) return { items: [], toReveal }
   const projected = rows.map((row): AwardRow => ({
     badge_key: row.badge_key,
     scope_year: row.scope_year ?? null,
@@ -57,5 +59,12 @@ export async function claimNotifications(supabase: SupabaseClient, { includeArtw
   const awards = toAwards(includeArtwork ? await enrichEarnedSecretArtwork(supabase, projected) : projected)
   const items = notificationItems(awards)
   if (userId) await recordAchievementNotifications(supabase, userId, items)
-  return { items, ids: awards.map((award) => award.id) }
+  return { items, toReveal }
+}
+
+/** Takes awards the member has seen revealed off their own list, with their own session. False: it could not be saved. */
+export async function completeReveals(supabase: SupabaseClient, ids: readonly string[]): Promise<boolean> {
+  const { error } = await supabase.rpc('complete_badge_reveals', { p_ids: ids })
+  if (error) logStatisticsError('badge reveals', error)
+  return !error
 }

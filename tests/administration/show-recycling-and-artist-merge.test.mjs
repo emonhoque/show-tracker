@@ -258,9 +258,11 @@ test('diagnostics: every finding that has a queue links to it, filtered the way 
   assert.equal(queue('unused_venues'), '/profile/settings/admin/venues?filter=unused')
   assert.equal(queue('artist_duplicates'), '/profile/settings/admin/artists?filter=conflicts')
   assert.equal(queue('unused_artists'), '/profile/settings/admin/artists?filter=unused')
-  assert.equal(queue('artists_without_spotify'), '/profile/settings/admin/artists?filter=unlinked&filter=in-lineup')
+  assert.equal(queue('artists_without_streaming'), '/profile/settings/admin/artists?filter=no-streaming&filter=in-lineup')
   assert.equal(queue('recycled_shows'), '/profile/settings/admin/shows?view=recycling')
   assert.equal(diagnostics.DIAGNOSTICS.recycled_shows.kind, 'info')
+  assert.equal(diagnostics.DIAGNOSTICS.shows_without_headliner.kind, 'info', 'a valid state, counted quietly (FT-0357)')
+  assert.equal(diagnostics.DIAGNOSTICS.shows_without_headliner.action, 'Nothing to do.')
 })
 
 test('diagnostics: every total with a queue is a link; only attendance, which has no queue, is not', () => {
@@ -275,7 +277,7 @@ test('diagnostics: every total with a queue is a link; only attendance, which ha
 })
 
 test('queues: the artist and venue pages start from the address; the unused and in-lineup artist rules match the diagnostic', () => {
-  assert.match(source('components/artists/ArtistManagement.tsx'), /getAll\('filter'\)/)
+  assert.match(source('components/artists/ArtistManagement.tsx'), /useState\(initialStart\)/)
   assert.match(source('components/admin/VenueManagement.tsx'), /\.get\('filter'\)/)
   const base = { id: 'a', slug: null, artist_name: 'A', disambiguation: null, spotify_id: null, spotify_url: null, apple_music_artist_id: null, apple_music_url: null, soundcloud_url: null, image_url: null, is_active: false, created_at: null, show_count: 0, release_count: 0 }
   const run = (artist, filter) => artistDirectory.filterArtists([artist], { search: '', filters: new Set([filter]) }, new Map()).length
@@ -286,6 +288,13 @@ test('queues: the artist and venue pages start from the address; the unused and 
   assert.equal(run({ ...base, show_count: null }, 'unused'), 0, 'an unread count is never "none"')
   assert.equal(run({ ...base, show_count: 2 }, 'in-lineup'), 1)
   assert.equal(run(base, 'in-lineup'), 0)
+  // FT-0358: every combination of the three links; only the artist with none of them has no streaming link.
+  for (let bits = 0; bits < 8; bits++) {
+    const artist = { ...base, spotify_id: bits & 1 ? 's' : null, apple_music_artist_id: bits & 2 ? '1' : null, soundcloud_url: bits & 4 ? 'https://soundcloud.com/a' : null }
+    assert.equal(run(artist, 'no-streaming'), bits === 0 ? 1 : 0, `combination ${bits}`)
+    assert.equal(run(artist, 'soundcloud-linked'), bits & 4 ? 1 : 0)
+    assert.equal(run(artist, 'soundcloud-unlinked'), bits & 4 ? 0 : 1)
+  }
   assert.deepEqual([...directories.SHOW_FLAGS].slice(-2), ['mirror', 'placeholder'])
   assert.deepEqual(Object.keys(directories.SHOW_FLAG_LABELS), [...directories.SHOW_FLAGS])
   assert.ok(!directories.showDirectoryQuery.safeParse({ flag: 'mirror' }).error)

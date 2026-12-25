@@ -1,14 +1,9 @@
 import { NextResponse } from 'next/server'
-import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { memberGet } from '@/lib/supabase/member-get'
 
 // GET /api/merch/stats — Get merch stats for the signed-in member
-export async function GET() {
+export const GET = memberGet(async ({ supabase, user }) => {
   try {
-    const { supabase, user } = await getAuthenticatedUser()
-    if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
-
     // Get all items for the user (select only needed fields)
     const { data: items, error } = await supabase
       .from('merch_items')
@@ -63,4 +58,4 @@ export async function GET() {
     console.error('API error:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
-}
+})

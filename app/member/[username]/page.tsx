@@ -3,10 +3,9 @@ import { notFound, redirect } from 'next/navigation'
 import { DocumentTitle } from '@/components/DocumentTitle'
 import { MemberProfileView } from '@/components/MemberProfileView'
 import { readMemberProfile } from '@/lib/member-profile-read'
-import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { readAsMember } from '@/lib/supabase/server'
 import { USERNAME_PATTERN } from '@/lib/username'
 import '../../shows/shows.css'
-import '../members.css'
 
 // The tab names the member once the page is shown (DocumentTitle); the metadata title, which link prefetches
 // resolve, stays generic and costs no query (DEC-395).
@@ -21,10 +20,10 @@ export default async function MemberByUsername({ params }: { params: Promise<{ u
   if (!USERNAME_PATTERN.test(username)) notFound()
   if (raw !== username) redirect(`/member/${username}`)
 
-  const { supabase, user } = await getAuthenticatedUser()
-  if (!user) redirect(`/auth/login?next=${encodeURIComponent(`/member/${username}`)}`)
-
-  const { data: claim, error } = await supabase.from('member_usernames').select('user_id').eq('username', username).maybeSingle()
+  // Whose name it is, asked beside the check of the session and looked at only once that has passed. The profile waits for both.
+  const answer = await readAsMember(async (session) => session.supabase.from('member_usernames').select('user_id').eq('username', username).maybeSingle())
+  if (!answer.user) redirect(`/auth/login?next=${encodeURIComponent(`/member/${username}`)}`)
+  const { supabase, user, value: { data: claim, error } } = answer
   if (error) throw new Error('Could not load this member')
   // A retired username (its account was removed, MIG-059) belongs to nobody: there is no profile to show.
   if (!claim || !claim.user_id) notFound()

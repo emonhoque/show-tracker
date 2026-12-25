@@ -80,7 +80,7 @@ async function signIn(page, role) {
   await page.getByRole('button', { name: role === 'admin' ? /Continue as an administrator/ : /Continue as a member/ }).click()
   await page.waitForURL((u) => !u.pathname.startsWith('/auth'), { timeout: 60000 })
 }
-const appearanceStep = (page, timeout = 30000) => page.getByRole('dialog').getByRole('heading', { name: 'Choose your look' })
+const welcomeOpens = (page, timeout = 30000) => page.getByRole('dialog').getByRole('heading', { name: 'Say Going, and Home builds around it' })
   .waitFor({ state: 'visible', timeout }).then(() => true, () => false)
 /** A same-origin request from the page, with this visit's own cookies, as the application makes it. */
 const api = (page, path, init = {}) => page.evaluate(async ({ path, init }) => {
@@ -103,7 +103,7 @@ const status = (rsvps, username) => ['going', 'maybe', 'not_going'].find((key) =
 // --- 2. Member ------------------------------------------------------------------------------------------------------
 const a = await visit('member')
 check(new URL(a.page.url()).pathname === '/', 'member sign-in lands on Home')
-check(await appearanceStep(a.page), 'a first visit opens the introduction at "Choose your look"')
+check(await welcomeOpens(a.page), 'a first visit opens the welcome')
 await a.page.keyboard.press('Escape')
 check(await a.page.locator('header').getByText('Demo', { exact: true }).isVisible(), 'the Demo indicator is shown')
 await a.page.waitForLoadState('load')
@@ -178,6 +178,7 @@ const memberSession = (await a.context.cookies()).filter((c) => c.name.startsWit
 await a.page.goto(`${base}/profile/settings/account`)
 await closeIntroduction(a.page)
 await a.page.getByRole('button', { name: 'Sign out' }).click()
+await a.page.getByRole('dialog').getByRole('button', { name: 'Sign out' }).click() // FT-0354: signing out asks first
 check(await a.page.waitForURL((u) => u.pathname === '/auth/login', { timeout: 60000 }).then(() => true, () => false), 'Sign out returns to the chooser')
 // The member's session from before Sign out, replayed in a fresh session of this script with the visit's own cookies.
 const replay = await browser.newContext()
@@ -191,7 +192,7 @@ stage = 'administrator'
 await signIn(a.page, 'admin')
 const theme = await a.page.locator('html').getAttribute('data-color-theme')
 check(theme === 'lemonade', 'the appearance chosen as the member is kept', String(theme))
-check(!(await appearanceStep(a.page, 4000)), 'the introduction does not reappear')
+check(!(await welcomeOpens(a.page, 4000)), 'the introduction does not reappear')
 if (free) check(status(await api(a.page, `/api/rsvps/${free.id}`), me) === 'going', 'the administrator sees the member\'s RSVP (same visit)')
 if (ticketed) check(status(await api(a.page, `/api/rsvps/${ticketed.id}`), me) === 'not_going', 'Not going follows the visit across the account switch')
 const outbound = await api(a.page, '/api/artists/apple-music/search?q=Kestrel')
@@ -222,7 +223,7 @@ await a.page.getByRole('dialog').getByRole('button', { name: 'Reset demo' }).cli
 check(await a.page.waitForURL((u) => u.pathname === '/auth/login', { timeout: 60000 }).then(() => true, () => false), 'Reset demo returns to the chooser')
 check(await a.page.getByText('The demo was reset').isVisible(), 'the chooser confirms the reset')
 await signIn(a.page, 'member')
-check(await appearanceStep(a.page), 'after the reset the introduction offers the appearance choice again')
+check(await welcomeOpens(a.page), 'after the reset the introduction offers the appearance choice again')
 if (free) check(status(await api(a.page, `/api/rsvps/${free.id}`), me) === null, 'after the reset the visit is back to the baseline')
 await a.page.keyboard.press('Escape')
 await a.page.goto(`${base}/profile/settings/account`)

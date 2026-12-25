@@ -2,12 +2,14 @@
 
 import { useEffect } from 'react'
 import { COMPANION_REFRESH } from '@/lib/companion/navigation'
+import { useNotificationOpens } from '@/components/offline/useNotificationOpens'
+import { dropKept } from '@/lib/kept/store'
 import { readOfflineCopy } from '@/lib/offline/store'
 import { OFFLINE_SHELL_ID, OFFLINE_STALE_EVENT, syncOfflineCopy } from '@/lib/offline/sync'
 
 /*
  * Keeps the device's offline copy current while the online application is open (FT-0275). Mounted once in the root layout.
- * Signed in: refreshes when the page opens, when it returns to the foreground, when the connection comes back, a moment
+ * Signed in: refreshes a moment after the page opens, when it returns to the foreground, when the connection comes back, a moment
  * after an RSVP or plan changes, and every few minutes while visible; each refresh is skipped unless due (lib/offline/sync.ts).
  * Signed out: a copy left on the device is checked once with the server, which answers 401 and the copy is deleted
  * (an Auth outage answers 503 and the copy stays). Does nothing on the offline page, which refreshes by itself.
@@ -15,12 +17,16 @@ import { OFFLINE_SHELL_ID, OFFLINE_STALE_EVENT, syncOfflineCopy } from '@/lib/of
 
 const CHECK_EVERY_MS = 5 * 60_000
 const AFTER_CHANGE_MS = 2_000
+/** The first check waits until the page that was opened has asked for its own data: the copy is for later, the page is for now. */
+const AFTER_OPENING_MS = 3_000
 
 export function OfflineSync({ signedIn }: { signedIn: boolean }) {
+  useNotificationOpens(signedIn)
   useEffect(() => {
     if (typeof window === 'undefined' || document.getElementById(OFFLINE_SHELL_ID)) return
     if (!signedIn) {
-      void readOfflineCopy().then((copy) => { if (copy.status === 'ok') void syncOfflineCopy({ force: true }) })
+      // The kept answers go with the copy when the server confirms it (clearOfflineCopy); without a copy, at once.
+      void readOfflineCopy().then((copy) => { void (copy.status === 'ok' ? syncOfflineCopy({ force: true }) : dropKept(null)) })
       return
     }
     let changeTimer: ReturnType<typeof setTimeout> | undefined
@@ -30,13 +36,14 @@ export function OfflineSync({ signedIn }: { signedIn: boolean }) {
       if (changeTimer) clearTimeout(changeTimer)
       changeTimer = setTimeout(now, AFTER_CHANGE_MS)
     }
-    void syncOfflineCopy().then(rememberShell)
+    const opening = setTimeout(() => void syncOfflineCopy().then(rememberShell), AFTER_OPENING_MS)
     const interval = setInterval(due, CHECK_EVERY_MS)
     document.addEventListener('visibilitychange', due)
     window.addEventListener('online', now)
     window.addEventListener(COMPANION_REFRESH, soon)
     window.addEventListener(OFFLINE_STALE_EVENT, soon)
     return () => {
+      clearTimeout(opening)
       if (changeTimer) clearTimeout(changeTimer)
       clearInterval(interval)
       document.removeEventListener('visibilitychange', due)

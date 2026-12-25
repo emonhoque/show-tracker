@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------------------
 // The one medal drawing (MAINT-12 §7.2, approved construction): a pure, deterministic SVG string. The asset generator
-// (scripts/generate-achievement-art.mjs) rasterizes it into the bundled PNGs, and the medal component falls back to it
+// (scripts/generate-achievement-art.mjs) rasterizes it into the bundled images, and the medal component falls back to it
 // inline only if a bundled PNG fails to load. Same inputs, same bytes: no randomness, no clock, no fonts.
 //
 // Detail follows the size the medal is shown at, not the raster resolution, so a compact medal stays legible on a
@@ -72,18 +72,41 @@ function centre(art: Pick<MedalArt, 'glyph' | 'numeral' | 'sub'>, ink: string, d
   return `<g fill="none" stroke="${ink}" stroke-linecap="round" stroke-linejoin="round">${parts.join('')}</g>`
 }
 
+/** One hex colour between two others. */
+const between = (a: string, b: string, t: number) =>
+  `#${[1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - t) + parseInt(b.slice(i, i + 2), 16) * t).toString(16).padStart(2, '0')).join('')}`
+
 /**
  * The medal as a standalone SVG document in a 120 × 120 view box, or null for an unknown key. Locked artwork is
  * desaturated and faded with an SVG filter (not CSS, so every renderer agrees); the keyline and the lock mark are drawn
  * outside the faded group, so a locked medal keeps its edge contrast.
  */
-export function medalSvg({ artKey, state = 'earned', secret, detail, idPrefix = 'm' }: MedalSpec): string | null {
+export function medalSvg(spec: MedalSpec): string | null {
+  return draw(spec, false)
+}
+
+/**
+ * The other side of an earned medal: the same rim and ornament around a plain field of the rim's own metal, where the detail view
+ * sets the engraving as text. Drawn in the browser when a detail opens, so it adds no image. `ink` is the engraving's colour.
+ */
+export function medalBack(spec: Pick<MedalSpec, 'artKey' | 'idPrefix'> & { secret?: 'earned' }): { svg: string; ink: string } | null {
+  const svg = draw({ ...spec, detail: 'detailed' }, true)
+  const rim = spec.secret ? SECRET.rim : spec.artKey ? medalArtFor(spec.artKey)?.rim : null
+  return svg && rim ? { svg, ink: rim.rimDeep } : null
+}
+
+function draw({ artKey, state = 'earned', secret, detail, idPrefix = 'm' }: MedalSpec, back: boolean): string | null {
   const art = secret ? null : artKey ? medalArtFor(artKey) : null
   let rim: RimTone, face: FaceTone, prestige: MedalArt['prestige']
   if (secret === 'locked') { rim = SECRET.rim; face = SECRET.face; prestige = 0 }
   else if (secret === 'earned') { rim = { ...SECRET.rim, rimLight: SECRET.earnedRimLight }; face = SECRET.earnedFace; prestige = 1 }
   else if (art) { rim = art.rim; face = art.face; prestige = art.prestige }
   else return null
+
+  if (back) {
+    const light = secret ? SECRET.earnedRimLight : rim.rimLight
+    face = { ...face, face: light, faceDeep: between(light, secret ? '#8d7340' : rim.rim, 0.5) }
+  }
 
   const small = detail === 'compact'
   const locked = !secret && state === 'locked'
@@ -97,7 +120,7 @@ export function medalSvg({ artKey, state = 'earned', secret, detail, idPrefix = 
   if (prestige >= 2 && small) body.push(`<circle cx="60" cy="60" r="46.5" fill="none" stroke="${rim.rimLight}" stroke-width="2.4"/>`)
   body.push(`<circle cx="60" cy="60" r="42" fill="url(#${faceId})" stroke="${rim.rimDeep}" stroke-width="1.2"/>`)
   body.push(`<circle cx="60" cy="60" r="37.5" fill="none" stroke="${face.ink}" stroke-opacity="0.22" stroke-width="1"/>`)
-  body.push(centre(secret === 'locked' ? { numeral: '?' } : secret === 'earned' ? { glyph: GLYPHS.sparkle } : art!, face.ink, detail))
+  if (!back) body.push(centre(secret === 'locked' ? { numeral: '?' } : secret === 'earned' ? { glyph: GLYPHS.sparkle } : art!, face.ink, detail))
   if (prestige >= 3) body.push(`<path d="${CROWN}" fill="${rim.rimLight}" stroke="${rim.rimDeep}" stroke-width="1"/>`)
 
   const outer: string[] = []

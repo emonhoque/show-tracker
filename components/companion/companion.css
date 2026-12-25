@@ -12,8 +12,10 @@
   --show-2: var(--muted-foreground);
   --show-2-fill: var(--muted-foreground);
   --show-2-ink: var(--background);
-  padding-bottom: max(32px, env(safe-area-inset-bottom));
+  /* Quiet text on a tint: muted alone falls below 4.5:1 in Crimson Light. A festival's own colour tints more, so it mixes further. */
+  --tint-quiet: color-mix(in srgb, var(--muted-foreground) 65%, var(--foreground));
 }
+.show-page.companion-page { padding-bottom: max(32px, env(safe-area-inset-bottom)); }
 .companion-body { display: grid; gap: 16px; }
 .companion-body > * { min-width: 0; }
 
@@ -26,7 +28,7 @@
   background: color-mix(in srgb, var(--show-fill) 13%, var(--card));
   border: 1px solid color-mix(in srgb, var(--show-fill) 32%, var(--border));
   border-radius: var(--radius-card);
-  transition: background-color 700ms ease, border-color 700ms ease;
+  transition: background-color var(--motion-slow) ease, border-color var(--motion-slow) ease;
 }
 .companion-hero-top { grid-area: top; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 16px; align-items: center; padding: 18px 20px; }
 .companion-hero-days { grid-area: days; padding: 0 20px 14px; }
@@ -49,7 +51,7 @@
 /* The day switcher spans the whole header: each day takes an equal share, and the labels get smaller as a festival gets more days. */
 .companion-days > label { flex: 1 1 0; padding-inline: 8px; }
 .companion-days-three > label { padding-inline: 4px; font-size: 0.78rem; }
-.companion-days-many > label { padding-inline: 2px; font-size: 0.72rem; letter-spacing: -0.01em; }
+.companion-days-many > label { flex: 1 0 auto; min-width: 3.25rem; padding-inline: 2px; font-size: 0.72rem; letter-spacing: -0.01em; }
 .companion-days::-webkit-scrollbar { display: none; }
 @media (min-width: 760px) {
   .companion-hero-top { gap: 28px; padding: 28px 32px; }
@@ -73,6 +75,8 @@
 @media (min-width: 760px) { .companion-board { padding: 22px 32px 26px; } }
 @media (min-width: 1024px) { .companion-board { padding: 32px 36px; border-top: 0; border-left: 1px solid color-mix(in srgb, var(--show-fill) 28%, var(--border)); } }
 .companion-board-label { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-weight: 700; color: var(--muted-foreground); }
+/* The board wears the poster's color, so its badge needs a stronger word than on the page. */
+.companion-on-now { color: color-mix(in srgb, var(--color-success) 60%, var(--foreground)); }
 .companion-board-row { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 28px; }
 .companion-clock { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; color: var(--show); font-weight: 800; letter-spacing: -0.04em; line-height: 0.95; font-variant-numeric: tabular-nums; }
 .companion-clock b { font-size: clamp(3.25rem, 13vw, 5.5rem); font-weight: 800; }
@@ -85,15 +89,15 @@
 .companion-onnow-list .companion-onnow-name { font-size: clamp(1.4rem, 5vw, 2rem); }
 .companion-onnow-name small { display: block; margin-top: 2px; font-size: 0.9rem; font-weight: 600; letter-spacing: 0; color: var(--muted-foreground); }
 .companion-meter { height: 8px; overflow: hidden; border-radius: 4px; background: color-mix(in srgb, var(--foreground) 14%, transparent); }
-.companion-meter i { display: block; height: 100%; border-radius: 4px; background: var(--show-fill); transition: width 600ms ease; }
+.companion-meter i { display: block; height: 100%; border-radius: 4px; background: var(--show-fill); transition: width var(--motion-slow) ease; }
 .companion-meter-caption { font-size: 0.875rem; font-weight: 600; color: var(--muted-foreground); overflow-wrap: anywhere; }
 
 /* ---- The member's ticket strip ---- */
-.companion-tickets { border-top: 1px solid color-mix(in srgb, var(--show-fill) 28%, var(--border)); background: color-mix(in srgb, var(--show-fill) 9%, transparent); transition: background-color 700ms ease, border-color 700ms ease; }
+.companion-tickets { border-top: 1px solid color-mix(in srgb, var(--show-fill) 28%, var(--border)); background: color-mix(in srgb, var(--show-fill) 9%, transparent); transition: background-color var(--motion-slow) ease, border-color var(--motion-slow) ease; }
 .companion-tickets-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 24px; padding: 16px 20px 20px; }
 @media (min-width: 760px) { .companion-tickets-bar { padding: 20px 32px 24px; } }
 .companion-tickets-info { display: flex; align-items: center; gap: 14px; flex: 1 1 260px; min-width: 0; }
-.companion-tickets-icon { display: grid; flex: none; width: 44px; height: 44px; place-items: center; border-radius: 12px; background: color-mix(in srgb, var(--show-fill) 18%, var(--card)); color: var(--show); transition: background-color 700ms ease, color 700ms ease; }
+.companion-tickets-icon { display: grid; flex: none; width: 44px; height: 44px; place-items: center; border-radius: 12px; background: color-mix(in srgb, var(--show-fill) 18%, var(--card)); color: var(--show); transition: background-color var(--motion-slow) ease, color var(--motion-slow) ease; }
 .companion-tickets-icon svg { width: 22px; height: 22px; }
 .companion-tickets-title { font-size: 1.0625rem; font-weight: 800; line-height: 1.25; }
 .companion-tickets-detail { font-size: 0.875rem; color: var(--muted-foreground); overflow-wrap: anywhere; }
@@ -101,8 +105,8 @@
 .companion-tickets-extra { display: grid; gap: 10px; padding: 0 20px 18px; }
 @media (min-width: 760px) { .companion-tickets-extra { padding: 0 32px 22px; } }
 .companion-big-button { flex: 1 1 220px; max-width: 340px; min-height: 56px; padding-inline: 28px; border-radius: 12px; font-size: 1.0625rem; }
-.companion-big-button[data-accent] { background: var(--show-fill); color: var(--show-ink); border-color: transparent; transition: background-color 700ms ease, color 700ms ease; }
-.companion-big-button[data-accent]:hover { filter: brightness(1.1); }
+.companion-big-button[data-accent] { background: var(--show-fill); color: var(--show-ink); border-color: transparent; transition: background-color var(--motion-slow) ease, color var(--motion-slow) ease; }
+@media (hover: hover) { .companion-big-button[data-accent]:hover { filter: brightness(1.1); } }
 .companion-tickets-edit { min-height: 56px; padding-inline: 20px; border-radius: 12px; }
 .companion-big-button svg { width: 20px; height: 20px; }
 .companion-big-button[aria-pressed="true"] { color: var(--color-success); border-color: var(--color-success); background: color-mix(in srgb, var(--color-success) 12%, transparent); }
@@ -118,6 +122,7 @@
 .companion-area-checklist { order: 3; }
 .companion-area-details { order: 4; }
 .companion-area-where { order: 5; }
+.companion-area-info { order: 6; }
 @media (min-width: 1024px) {
   .companion-layout { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 20px; }
   .companion-layout[data-layout="concert"] .companion-area-people { grid-column: 1; grid-row: 1; }
@@ -131,6 +136,10 @@
   .companion-layout[data-layout="festival"] .companion-area-schedule { grid-column: 1 / -1; grid-row: 2; }
   .companion-layout[data-layout="festival"] .companion-area-checklist { grid-column: 1; grid-row: 3; }
   .companion-layout[data-layout="festival"] .companion-area-details { grid-column: 2; grid-row: 3; }
+  .companion-layout[data-layout="festival"] .companion-area-info { grid-column: 1 / -1; grid-row: 4; }
+  /* The checklist leaves once there is nothing left to get ready for: its neighbour takes the whole row. */
+  .companion-layout[data-layout="concert"]:not(:has(> .companion-area-checklist)) > .companion-area-schedule,
+  .companion-layout[data-layout="festival"]:not(:has(> .companion-area-checklist)) > .companion-area-details { grid-column: 1 / -1; }
 }
 /* Who is going: Going and Maybe sit side by side where there is room. */
 .companion-area-people .show-attendance { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 16px 40px; align-items: start; }
@@ -140,30 +149,88 @@
 .companion-know li:first-child { border-top: 0; padding-top: 0; }
 .companion-note { margin-top: 12px; padding: 12px 14px; border-radius: var(--radius-control); background: var(--muted); font-size: 0.875rem; color: var(--muted-foreground); white-space: pre-wrap; overflow-wrap: anywhere; }
 .companion-edited { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); font-size: 0.8125rem; color: var(--muted-foreground); }
-.companion-count { margin-left: 6px; font-size: 0.75rem; font-weight: 700; color: var(--show); }
+
+/* Festival information (FT-0174): written out in the page's own cards, entries divided by the hairlines the lists above use. */
+.companion-info-list { display: grid; list-style: none; margin: 0; padding: 0; }
+.companion-info-list > li { display: grid; gap: 2px; justify-items: start; padding: 12px 0; border-top: 1px solid var(--border); }
+.companion-info-list > li:first-child { padding-top: 0; border-top: 0; }
+.companion-info-list > li:last-child { padding-bottom: 0; }
+.companion-info-title { font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; }
+.companion-info-text { max-width: 68ch; font-size: 0.9375rem; line-height: 1.5; color: var(--muted-foreground); white-space: pre-wrap; overflow-wrap: anywhere; }
+.companion-info-text[data-clamped] { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+.companion-info-more, .companion-info-link { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin-bottom: -8px; font-size: 0.875rem; font-weight: 700; color: var(--foreground); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--show-fill) 60%, var(--border)); text-decoration-thickness: 2px; text-underline-offset: 4px; cursor: pointer; }
+@media (hover: hover) { .companion-info-more:hover, .companion-info-link:hover { text-decoration-color: var(--show-fill); } }
+.companion-info-link svg { width: 14px; height: 14px; }
+.companion-info-date { margin-top: 4px; font-size: 0.8125rem; color: var(--muted-foreground); }
+.companion-info-saved { display: flex; gap: 8px; font-size: 0.875rem; color: var(--muted-foreground); }
+.companion-info-saved svg { flex: none; width: 16px; height: 16px; margin-top: 2px; }
+.companion-info-saved[data-stale] { color: var(--foreground); font-weight: 600; }
+.companion-info-saved[data-stale] svg { color: var(--color-warning); }
+.companion-guide { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px 40px; }
+.companion-guide-kind { display: grid; align-content: start; gap: 10px; min-width: 0; }
+.companion-guide-kind + .companion-guide-kind { padding-top: 20px; border-top: 1px solid var(--border); }
+.companion-guide-heading { display: flex; align-items: center; gap: 8px; font-size: 0.875rem; font-weight: 700; color: var(--muted-foreground); }
+.companion-guide-heading svg { flex: none; width: 18px; height: 18px; color: var(--show, currentColor); }
+@media (min-width: 760px) {
+  .companion-area-info .companion-guide { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .companion-area-info .companion-guide-kind:nth-child(2) { padding-top: 0; border-top: 0; }
+}
+/* Announcements lead the page: the one card of the information that carries the festival's color. */
+.companion-news { border-color: color-mix(in srgb, var(--show-fill) 45%, var(--border)); background: color-mix(in srgb, var(--show-fill) 10%, var(--card)); }
+.companion-news-heading { display: flex; align-items: center; gap: 8px; font-size: 1rem; font-weight: 700; }
+.companion-news-heading svg { width: 20px; height: 20px; color: var(--show); }
+.companion-news .companion-info-list > li { border-color: color-mix(in srgb, var(--show-fill) 28%, var(--border)); }
+.companion-news .companion-info-text, .companion-news .companion-info-date { color: color-mix(in srgb, var(--muted-foreground) 65%, var(--foreground)); }
+/* The information dialog: every entry in one list, each kind with its own Add. */
+.companion-info-editor { display: grid; gap: 16px; }
+.companion-info-editor > section + section { padding-top: 12px; border-top: 1px solid var(--border); }
+.companion-info-editor-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.companion-info-hint { font-size: 0.875rem; color: var(--muted-foreground); }
+.companion-info-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 44px; padding: 8px 0; text-align: start; font-weight: 600; cursor: pointer; }
+.companion-info-row > span { min-width: 0; overflow-wrap: anywhere; }
+@media (hover: hover) { .companion-info-row:hover > span { text-decoration: underline; text-underline-offset: 3px; } }
+.companion-info-row svg { flex: none; width: 16px; height: 16px; color: var(--muted-foreground); }
+
+/* ---- A festival with its own color (data-branded). The poster tints one card of an ordinary show; a festival's color runs through
+   the page: the header, the day switch, the checklist, the headings. Text on the tint is mixed toward the foreground so it stays
+   readable in all five themes. ---- */
+.companion-page[data-branded] { --tint-quiet: color-mix(in srgb, var(--muted-foreground) 55%, var(--foreground)); }
+.companion-page :is(.companion-hero, .companion-live, .companion-slot[data-state='now']) { --muted-foreground: var(--tint-quiet); }
+.companion-page[data-branded] .companion-hero { background: color-mix(in srgb, var(--show-fill) 24%, var(--card)); border-color: color-mix(in srgb, var(--show-fill) 55%, var(--border)); }
+.companion-page[data-branded] .companion-days > label { border-color: color-mix(in srgb, var(--show-fill) 40%, var(--border)); }
+.companion-page[data-branded] .companion-days > label:has(:checked) { background: var(--show-fill); color: var(--show-ink); }
+@media (hover: hover) { .companion-page[data-branded] .companion-days > label:has(:checked):hover { background: var(--show-fill); color: var(--show-ink); } }
+.companion-page[data-branded] [data-slot='progress-fill'] { background: var(--show-fill); }
+.companion-page[data-branded] :is(.companion-layout, .companion-live-stack) > .show-detail-section { border-color: color-mix(in srgb, var(--show-fill) 30%, var(--border)); }
+.companion-page[data-branded] :is(.companion-layout, .companion-live-stack) > .show-detail-section h2:not(.companion-news-heading)::before { content: ''; display: inline-block; width: 10px; height: 10px; margin-inline-end: 10px; border-radius: 3px; background: var(--show-fill); }
+
+.companion-count { margin-left: 6px; font-size: 0.75rem; font-weight: 700; color: inherit; }
 
 /* ---- Concert schedule: a rail where height follows set length, and a line that is the clock ---- */
 .companion-rail { position: relative; }
 .companion-rail-spine, .companion-rail-fill { position: absolute; left: calc(76px + 9px); top: 0; width: 2px; }
 .companion-rail-spine { bottom: 0; background: var(--border); }
-.companion-rail-fill { height: 0; background: var(--show); transition: height 600ms ease; }
+.companion-rail-fill { height: 0; background: var(--show); transition: height var(--motion-slow) ease; }
 .companion-slots { list-style: none; padding: 0; margin: 0; }
 .companion-slot { position: relative; display: grid; grid-template-columns: 76px 20px minmax(0, 1fr); align-items: start; }
 .companion-slot-time { display: grid; align-content: start; justify-items: end; padding: 1px 12px 0 0; font-size: 0.875rem; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .companion-slot-until { font-size: 0.75rem; font-weight: 500; color: var(--muted-foreground); }
 .companion-slot-dot { position: relative; z-index: 1; width: 10px; height: 10px; margin: 6px 0 0 5px; border-radius: 50%; border: 2px solid var(--border); background: var(--card); }
-.companion-slot-body { display: grid; align-content: start; gap: 2px; min-width: 0; min-height: var(--slot-height, 64px); margin-bottom: 0; padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--radius-control); }
+.companion-slot-body { position: relative; z-index: 1; display: grid; align-content: start; gap: 2px; min-width: 0; min-height: var(--slot-height, 64px); margin-bottom: 0; padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--card); }
 .companion-slot[data-kind="doors"] .companion-slot-body { border-style: dashed; padding-block: 8px; }
 .companion-slot[data-kind="doors"] .companion-slot-name { font-weight: 600; }
 .companion-slot[data-state="now"] .companion-slot-dot, .companion-slot[data-state="next"] .companion-slot-dot { border-color: var(--show); background: var(--show); }
-.companion-slot[data-state="now"] .companion-slot-body { border-color: var(--show); background: color-mix(in srgb, var(--show-fill) 14%, transparent); }
+.companion-slot[data-state="now"] .companion-slot-body { border-color: var(--show); background: color-mix(in srgb, var(--show-fill) 14%, var(--card)); }
 .companion-slot[data-state="next"] .companion-slot-body { border-color: var(--show-2); }
 .companion-slot[data-state="past"] .companion-slot-name, .companion-slot[data-state="past"] .companion-slot-time { color: var(--muted-foreground); font-weight: 500; }
 .companion-slot-name { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-weight: 700; overflow-wrap: anywhere; }
 .companion-slot-meta { font-size: 0.8125rem; color: var(--muted-foreground); overflow-wrap: anywhere; }
 .companion-slot-warning { display: flex; gap: 6px; align-items: flex-start; font-size: 0.8125rem; overflow-wrap: anywhere; }
-.companion-rail-now { position: absolute; left: 0; right: 0; top: 0; z-index: 2; height: 2px; background: var(--show); pointer-events: none; transition: top 600ms ease; }
+/* The clock line runs under the cards, and its time steps aside while a set's own time stands in the same place. */
+.companion-rail-now { position: absolute; left: 0; right: 0; top: 0; z-index: 0; height: 2px; background: var(--show); pointer-events: none; transition: top var(--motion-slow) ease; }
 .companion-rail-now span { position: absolute; left: 0; top: -11px; min-width: 64px; padding: 2px 8px; border-radius: 999px; background: var(--show-fill); color: var(--show-ink); font-size: 0.75rem; font-weight: 800; text-align: center; font-variant-numeric: tabular-nums; }
+.companion-rail-now[data-covers] { left: calc(72px + 7px); }
+.companion-rail-now[data-covers] span { display: none; }
 @media (max-width: 419.98px) {
   .companion-slot { grid-template-columns: 72px 16px minmax(0, 1fr); }
   .companion-rail-spine, .companion-rail-fill { left: calc(72px + 7px); }
@@ -183,34 +250,41 @@
 .companion-grid-hours span { position: absolute; top: 0; height: 100%; padding: 8px 0 0 6px; border-left: 1px solid var(--border); font-size: 0.75rem; font-weight: 700; color: var(--muted-foreground); white-space: nowrap; }
 .companion-grid-hours .companion-grid-now-tag { top: 5px; height: auto; padding: 2px 8px; border: 0; border-radius: 999px; background: var(--show-fill); color: var(--show-ink); transform: translateX(-50%); z-index: 3; }
 .companion-lane { display: grid; grid-template-columns: var(--lane-label) minmax(0, 1fr); border-top: 1px solid var(--border); }
-.companion-lane-label { display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 0 8px 0 12px; font-size: 0.875rem; }
+.companion-lane-label { display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 8px 8px 8px 12px; font-size: 0.875rem; }
+.companion-lane-label b, .companion-tall-lane-label b { hyphens: auto; overflow-wrap: anywhere; }
 .companion-lane-label span { font-size: 0.75rem; color: var(--muted-foreground); }
-.companion-lane-track { position: relative; list-style: none; margin: 0; padding: 0; height: calc(var(--rows, 1) * var(--row-height)); background-image: linear-gradient(to right, var(--border) 1px, transparent 1px); background-size: calc(60px * 2.4) 100%; /* one hour at PX_PER_MINUTE (lib/companion/grid.ts) */ }
-.companion-cell { position: absolute; height: calc(var(--row-height) - 12px); }
-.companion-tile { position: relative; display: grid; align-content: start; gap: 2px; width: 100%; height: 100%; padding: 8px 10px; overflow: hidden; border: 1px dashed var(--border); border-radius: var(--radius-control); background: var(--card); color: var(--foreground); text-align: left; font: inherit; cursor: pointer; transition: background-color 150ms ease, border-color 150ms ease; }
+.companion-lane-track { position: relative; list-style: none; margin: 0; padding: 0; min-height: calc(var(--rows, 1) * var(--row-height)); background-image: linear-gradient(to right, var(--border) 1px, transparent 1px); background-size: calc(60px * var(--px-min, 2.4)) 100%; /* one hour at the scale the grid is drawn in */ }
+/* The clock line runs under the sets: over them it would strike out the name of the one that is on. */
+.companion-cell { position: absolute; z-index: 1; height: calc(var(--row-height) - 12px); }
+.companion-tile { position: relative; display: grid; align-content: start; gap: 2px; width: 100%; height: 100%; padding: 8px 10px; overflow: hidden; border: 1px dashed var(--border); border-radius: var(--radius-control); background: var(--card); color: var(--foreground); text-align: left; font: inherit; cursor: pointer; transition: background-color var(--motion-fast) ease, border-color var(--motion-fast) ease; }
 .companion-tile[data-kind="other"] { cursor: default; border-style: solid; background: var(--muted); }
-.companion-tile:hover:not([data-kind="other"]):not(:disabled) { background: var(--accent); }
+@media (hover: hover) { .companion-tile:hover:not([data-kind="other"]):not(:disabled) { background: var(--accent); } }
 .companion-tile[aria-pressed="true"] { border-style: solid; border-color: var(--show-fill); background: var(--show-fill); color: var(--show-ink); }
 /* Offline (FT-0275): read-only tiles look like the interactive ones and keep the planned state, without a pointer or hover. */
 .companion-tile[data-readonly] { cursor: default; }
-.companion-tile[data-readonly]:hover { background: var(--card); }
+@media (hover: hover) { .companion-tile[data-readonly]:hover { background: var(--card); } }
 .companion-tile[data-planned] { border-style: solid; border-color: var(--show-fill); background: var(--show-fill); color: var(--show-ink); }
-.companion-tile[data-planned]:hover { background: var(--show-fill); }
+@media (hover: hover) { .companion-tile[data-planned]:hover { background: var(--show-fill); } }
 .companion-tile[data-planned] .companion-tile-people [data-slot="avatar"] { outline-color: var(--show-fill); }
 .companion-tile[data-clash] { background-image: repeating-linear-gradient(135deg, transparent 0 7px, color-mix(in srgb, currentColor 22%, transparent) 7px 9px); }
 .companion-tile[data-state="now"] { outline: 2px solid var(--show-2); outline-offset: 1px; }
 .companion-tile[data-state="next"]:not([aria-pressed="true"]):not([data-planned]) { border-style: solid; border-color: var(--show-2); }
 .companion-tile-name { font-size: 0.8125rem; font-weight: 800; line-height: 1.2; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .companion-tile-time { white-space: nowrap; font-size: 0.75rem; font-weight: 600; font-variant-numeric: tabular-nums; opacity: 0.85; }
+/* On the festival's color: the time at full strength, and the Now and Next tags on a chip of their own. */
+.companion-tile:is([aria-pressed="true"], [data-planned]) .companion-tile-time { opacity: 1; }
+.companion-tile:is([aria-pressed="true"], [data-planned]) [data-slot="badge"] { background: var(--card); }
+.companion-tile-stage { min-width: 0; overflow: hidden; font-size: 0.75rem; text-overflow: ellipsis; white-space: nowrap; }
 .companion-tile-foot { display: flex; align-items: center; gap: 6px; margin-top: auto; padding-right: 22px; }
 .companion-tile-people { display: inline-flex; align-items: center; }
+.companion-tile-people:empty { display: none; }
 .companion-tile-people > * + * { margin-left: -6px; }
 .companion-tile-people [data-slot="avatar"] { outline: 2px solid var(--card); font-size: 0.5625rem; }
 .companion-tile[aria-pressed="true"] .companion-tile-people [data-slot="avatar"] { outline-color: var(--show-fill); }
 .companion-tile-more { margin-left: 4px; font-size: 0.6875rem; font-weight: 700; }
 .companion-tile-mark { position: absolute; right: 8px; bottom: 8px; display: grid; width: 18px; height: 18px; place-items: center; }
 .companion-tile-mark svg { width: 16px; height: 16px; }
-.companion-grid-now { position: absolute; top: 0; bottom: 0; z-index: 3; width: 2px; background: var(--show-2); pointer-events: none; }
+.companion-grid-now { position: absolute; top: 0; bottom: 0; z-index: 0; width: 2px; background: var(--show-2); pointer-events: none; }
 .companion-clash { display: flex; align-items: flex-start; gap: 8px; font-size: 0.875rem; font-weight: 600; overflow-wrap: anywhere; }
 .companion-empty { display: grid; justify-items: start; gap: 10px; }
 
@@ -236,21 +310,6 @@
 .companion-checklist-derived[data-done] { color: var(--foreground); }
 .companion-checklist-derived[data-done] svg { color: var(--color-success); }
 
-.companion-editor-row {
-  position: relative;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 10px;
-  padding: 12px 56px 12px 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-}
-.companion-editor-times { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
-.companion-editor-remove { position: absolute; top: 6px; right: 6px; }
-@media (min-width: 640px) {
-  .companion-editor-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-}
-
 .companion-hub-link {
   display: flex;
   align-items: center;
@@ -260,9 +319,9 @@
   background: var(--card);
   border: 1px solid var(--border);
   border-radius: var(--radius-card);
-  transition: background-color 150ms ease-out;
+  transition: background-color var(--motion-fast) ease-out;
 }
-.companion-hub-link:hover { background: var(--accent); }
+@media (hover: hover) { .companion-hub-link:hover { background: var(--accent); } }
 
 @media (prefers-reduced-motion: reduce) {
   .companion-hero, .companion-tickets, .companion-tickets-icon, .companion-big-button, .companion-meter i,
@@ -277,14 +336,14 @@
    ===================================================================================================================== */
 
 /* A block that opens and closes smoothly; closed it is inert (no focus, no assistive technology). */
-.companion-collapse { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 300ms ease; }
+.companion-collapse { display: grid; grid-template-rows: 0fr; transition: grid-template-rows var(--motion-slow) ease; }
 .companion-collapse[data-open] { grid-template-rows: 1fr; }
 .companion-collapse > div { min-height: 0; overflow: hidden; }
 
 /* The hero contracts in Live Mode: a small poster, a one-line title that opens the rest, the details it opens. */
-.companion-hero-poster { transition: width 300ms ease, height 300ms ease; }
+.companion-hero-poster { transition: width var(--motion-slow) ease, height var(--motion-slow) ease; }
 .companion-hero-board, .companion-hero-arrive, .companion-hero-tickets { min-width: 0; }
-.companion-hero[data-compact] .companion-hero-top { align-items: start; gap: 12px; padding: 10px 12px 10px 14px; transition: padding 300ms ease, gap 300ms ease; }
+.companion-hero[data-compact] .companion-hero-top { align-items: start; gap: 12px; padding: 10px 12px 10px 14px; transition: padding var(--motion-slow) ease, gap var(--motion-slow) ease; }
 .companion-hero[data-compact] .companion-hero-poster { width: 40px !important; height: 50px !important; }
 .companion-hero[data-compact] .companion-title { font-size: 1.0625rem; line-height: 1.2; letter-spacing: 0; }
 .companion-hero[data-compact] .companion-hero-days { padding: 0 14px 10px; }
@@ -292,7 +351,7 @@
 .companion-title-toggle { max-width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 44px; padding: 0; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .companion-hero-info > * { min-width: 0; }
 .companion-title-toggle > span { min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
-.companion-title-toggle svg { flex: none; width: 18px; height: 18px; color: var(--muted-foreground); transition: transform 200ms ease; }
+.companion-title-toggle svg { flex: none; width: 18px; height: 18px; color: var(--muted-foreground); transition: transform var(--motion-base) ease; }
 .companion-title-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
 .companion-hero-extra { display: grid; gap: 3px; padding-bottom: 8px; }
 .companion-hero[data-compact] .companion-hero-extra { padding-bottom: 12px; }
@@ -309,7 +368,7 @@
 .companion-arrive { display: grid; gap: 8px; padding: 14px 20px 18px; border-top: 1px solid color-mix(in srgb, var(--show-fill) 28%, var(--border)); }
 @media (min-width: 760px) { .companion-arrive { padding: 18px 32px 22px; } }
 .companion-arrive-button { min-height: 56px; width: 100%; border-radius: 12px; font-size: 1.0625rem; font-weight: 700; background: var(--show-fill); color: var(--show-ink); }
-.companion-arrive-button:hover { filter: brightness(1.08); }
+@media (hover: hover) { .companion-arrive-button:hover { filter: brightness(1.08); } }
 .companion-arrive-button svg { width: 20px; height: 20px; }
 @media (min-width: 760px) { .companion-arrive-button { width: auto; min-width: 260px; justify-self: start; } }
 .companion-arrive-hint { font-size: 0.875rem; color: var(--muted-foreground); }
@@ -351,7 +410,7 @@
   /* Desktop: the live block spans the page; the schedule sits beside who is going, the secondary sections run across below. */
   /* V2.1.3 · the schedule is the main thing in Live Mode: it gets twice the width of who is going. */
   .companion-live-stack { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 20px; align-items: start; }
-  .companion-live-stack > .companion-live, .companion-live-stack > .companion-arrive-note { grid-column: 1 / -1; }
+  .companion-live-stack > :is(.companion-live, .companion-arrive-note, .companion-news, .companion-info-saved) { grid-column: 1 / -1; }
   .companion-live-stack > .companion-area-schedule { grid-column: 1; }
   .companion-live-stack > .companion-area-people { grid-column: 2; }
   .companion-live-stack > .companion-secondary { grid-column: 1 / -1; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); align-items: start; }
@@ -406,14 +465,11 @@
 .companion-editor-warning { display: flex; align-items: flex-start; gap: 6px; margin: 0; font-size: 0.875rem; color: var(--foreground); }
 .companion-editor-warning svg { flex: none; width: 1em; height: 1em; margin-top: 0.2em; color: var(--color-warning, var(--muted-foreground)); }
 .companion-editor-more { display: inline-flex; align-items: center; gap: 4px; justify-self: start; min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--muted-foreground); font: inherit; font-size: 0.875rem; font-weight: 600; }
-.companion-editor-more svg { width: 1em; height: 1em; transition: transform 160ms ease; }
+.companion-editor-more svg { width: 1em; height: 1em; transition: transform var(--motion-fast) ease; }
 .companion-editor-more[aria-expanded="true"] svg { transform: rotate(180deg); }
 .companion-editor-extra { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 .companion-editor-hint { margin: 10px 2px 0; font-size: 0.875rem; color: var(--muted-foreground); }
 .companion-editor-add { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-@media (min-width: 640px) {
-  .companion-editor-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
 @media (prefers-reduced-motion: reduce) { .companion-editor-more svg { transition: none; } }
 
 .companion-editor-artists { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -427,17 +483,17 @@
 .companion-also-link svg { flex: none; width: 1.125rem; height: 1.125rem; color: var(--muted-foreground); }
 
 /* V2.1.3 · on a phone the grid is turned: time runs down, every stage is a column (lib/companion/grid.ts layoutTallGrid). */
-.companion-tall-grid { --hours-col: 44px; --head: 52px; position: relative; display: grid; grid-template-rows: var(--head) auto; min-width: 100%; }
+.companion-tall-grid { --hours-col: 44px; --head: 52px; position: relative; display: grid; grid-template-rows: minmax(var(--head), auto) auto; min-width: 100%; }
 .companion-tall-grid-corner, .companion-tall-grid-hours { position: sticky; left: 0; z-index: 4; background: var(--card); border-right: 1px solid var(--border); }
 .companion-tall-grid-corner { border-bottom: 1px solid var(--border); }
 .companion-tall-grid-hours { position: sticky; }
 .companion-tall-grid-hours > span { position: absolute; left: 0; right: 0; padding: 4px 4px 0 6px; border-top: 1px solid var(--border); font-size: 0.75rem; font-weight: 700; color: var(--muted-foreground); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.companion-tall-grid-hours .companion-tall-grid-now-tag { left: 2px; right: 2px; padding: 2px 4px; border: 0; border-radius: 999px; background: var(--show-fill); color: var(--show-ink); text-align: center; transform: translateY(-50%); z-index: 3; }
-.companion-tall-lane-label { display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 0 8px; border-bottom: 1px solid var(--border); border-left: 1px solid var(--border); font-size: 0.875rem; min-width: 0; }
+.companion-tall-grid-hours .companion-tall-grid-now-tag { left: 2px; right: 2px; padding: 2px; border: 0; border-radius: 999px; background: var(--show-fill); color: var(--show-ink); text-align: center; transform: translateY(-50%); z-index: 3; }
+.companion-tall-lane-label { display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 4px 8px; border-bottom: 1px solid var(--border); border-left: 1px solid var(--border); font-size: 0.875rem; min-width: 0; }
 .companion-tall-lane-label b { overflow-wrap: anywhere; line-height: 1.2; }
 .companion-tall-lane-label span { font-size: 0.75rem; color: var(--muted-foreground); }
 .companion-tall-lane-track { position: relative; list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--border); background-image: linear-gradient(to bottom, var(--border) 1px, transparent 1px); background-size: 100% calc(60px * var(--px-min, 1.8)); /* one hour at PX_PER_MINUTE (lib/companion/grid.ts) */ }
-.companion-tall-cell { position: absolute; padding: 3px; }
+.companion-tall-cell { position: absolute; z-index: 1; padding: 3px; }
 /* A phone's stage column is narrow: a tighter tile, and a squeezed short set shows its name and time only. */
 .companion-tall-cell { padding: 2px; }
 .companion-tall-cell .companion-tile { padding: 6px 7px; gap: 1px; }
@@ -450,8 +506,44 @@
 .companion-grid .companion-tile-name { display: block; -webkit-line-clamp: unset; overflow: visible; overflow-wrap: break-word; }
 .companion-tall-cell .companion-tile-name { display: block; -webkit-line-clamp: unset; overflow: visible; overflow-wrap: break-word; }
 .companion-tall-cell .companion-tile { overflow: visible; }
-.companion-tall-grid-now { position: absolute; left: var(--hours-col); right: 0; z-index: 3; height: 2px; background: var(--show-2); pointer-events: none; }
+.companion-tall-grid-now { grid-row: 2; position: absolute; left: var(--hours-col); right: 0; z-index: 0; height: 2px; background: var(--show-2); pointer-events: none; }
 /* V2.1.3 · a festival day's editor can work one stage at a time: the switch, the stage chips and the new-stage row. */
 .companion-editor-view { display: grid; gap: 10px; margin-bottom: 12px; min-width: 0; }
 .companion-editor-newstage { display: flex; gap: 8px; align-items: center; }
 .companion-editor-newstage > :first-child { flex: 1; min-width: 0; }
+
+/* FT-0366 · from 900px (WIDE in ScheduleEditorDialog.tsx) the same entries are the rows of one table: a header that stays at the top, a
+   hairline between rows, the note under its own row, and the add buttons held at the foot of the list however long it is. */
+.companion-editor-dialog[data-slot="dialog-content"][data-size] { max-width: 60rem; min-height: min(34rem, calc(var(--dialog-vh) - 2rem)); }
+.companion-editor-dialog[data-size] .companion-editor-sheet[data-slot] { grid-template-rows: auto; gap: 0; padding-block: 0; scroll-padding-block: 44px 76px; }
+.companion-editor-sheet > p { margin: 0; padding-block: 16px; }
+.companion-editor-dialog .companion-editor-view { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 10px 16px; margin: 0; }
+.companion-editor-dialog .companion-editor-view > [data-slot="chip-group"] { flex-wrap: wrap; margin: 0; padding: 0; overflow: visible; }
+.companion-editor-dialog .companion-editor-newstage { grid-column: 1 / -1; max-width: 26rem; }
+.companion-editor-cols, .companion-editor-line { --cols: 1.25rem minmax(0, 1fr) 7.25rem 7.25rem 8.5rem 5.5rem; display: grid; grid-template-columns: var(--cols); column-gap: 12px; align-items: center; }
+.companion-editor-cols[data-stage], .companion-editor-list[data-stage] .companion-editor-line { --cols: 1.25rem minmax(0, 1fr) 7.25rem 7.25rem 8.5rem 10.5rem 5.5rem; }
+.companion-editor-cols { position: sticky; top: 0; z-index: 2; min-height: 40px; margin-inline: -20px; padding-inline: 20px; border-bottom: 1px solid var(--border); background: var(--popover); font-size: 0.8125rem; font-weight: 600; color: var(--muted-foreground); }
+.companion-editor-cols > span:nth-child(n + 2):nth-child(-n + 4), .companion-editor-cols > span:nth-child(6) { padding-inline-start: 13px; } /* over the text in the fields */
+.companion-editor-sheet .companion-editor-list { gap: 0; }
+.companion-editor-sheet .companion-editor-list > li + li { border-top: 1px solid var(--border); }
+.companion-editor-line { min-width: 0; margin: 0; padding: 8px 0; border: 0; }
+.companion-editor-line > .companion-editor-title { padding-inline: 13px; font-size: 0.875rem; }
+.companion-editor-line input[type="time"] { font-variant-numeric: tabular-nums; }
+.companion-editor-line input[type="time"]::-webkit-calendar-picker-indicator { display: none; } /* typed here; the icon is one more Tab stop in every field */
+.companion-editor-order { text-align: end; font-size: 0.8125rem; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--muted-foreground); }
+.companion-editor-length { display: grid; justify-items: start; font-size: 0.875rem; line-height: 1.25; font-variant-numeric: tabular-nums; }
+.companion-editor-length small { font-size: 0.75rem; color: var(--muted-foreground); }
+.companion-editor-length button { min-height: 44px; padding: 0; border: 0; background: none; color: var(--primary); font: inherit; font-weight: 600; text-align: start; cursor: pointer; }
+@media (hover: hover) { .companion-editor-length button:hover { text-decoration: underline; } }
+.companion-editor-actions { display: flex; color: var(--muted-foreground); }
+.companion-editor-toggle svg { transition: transform var(--motion-fast) ease; }
+.companion-editor-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
+.companion-editor-under { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 6px 0 4px 13px; }
+.companion-editor-under .companion-editor-artist { min-height: var(--chip-height); font-size: 0.8125rem; }
+.companion-editor-under .companion-editor-extra { flex: 1 0 100%; display: flex; align-items: flex-start; gap: 16px; }
+.companion-editor-under .companion-editor-extra > * { flex: 0 1 11rem; }
+.companion-editor-under .companion-editor-extra > :last-child { flex-basis: 18rem; }
+.companion-editor-sheet .companion-editor-add { position: sticky; bottom: 0; z-index: 2; align-items: center; margin: 0 -20px; padding: 12px 20px; border-top: 1px solid var(--border); background: var(--popover); }
+.companion-editor-keys, .companion-editor-sort { margin: 0 0 0 auto; }
+.companion-editor-keys { font-size: 0.8125rem; color: var(--muted-foreground); }
+@media (prefers-reduced-motion: reduce) { .companion-editor-toggle svg { transition: none; } }

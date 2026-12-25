@@ -1,19 +1,24 @@
 'use client'
 
-import { useState, useId } from 'react'
+import { memo, useState, useId } from 'react'
 import Image from 'next/image'
-import Link from 'next/link'
-import { formatInTimeZone } from 'date-fns-tz'
+import Link from '@/components/PressLink'
+
 import { Badge, badgeVariants } from '@/components/ui/badge'
 import { ChevronDown, Music, DollarSign, Users } from 'lucide-react'
 import { ImageModal } from '@/components/ImageModal'
-import { GeneratedShowArt } from '@/components/artwork/GeneratedShowArt'
+import { SmallShowArt } from '@/components/artwork/GeneratedShowArt'
 import { ExpenseList } from '@/components/ExpenseEditor'
-import { formatMinorUnits, type MyShowStatus, type ShowCardArtist, type ShowCost, type ShowMemberRef } from '@/lib/costs'
+import { WholeFestivalExpenses } from '@/components/FestivalExpenses'
+import { formatMinorUnits, type FestivalWithCosts, type MyShowStatus, type ShowCardArtist, type ShowCost, type ShowMemberRef } from '@/lib/costs'
 import { PrivateValue } from '@/components/FinancialPrivacy'
 import { showPath } from '@/lib/show-share'
 import { formatDaysUntilShow, formatShowClock } from '@/lib/time'
 import { artistPath, memberPath } from '@/lib/entities'
+import { useOnceOpen } from '@/lib/hooks/use-once-open'
+import { useRemembered } from '@/lib/page-memory'
+import { SHOW_TIME_ZONE } from '@/lib/show-calendar'
+import { showPlace, type VenuePlace } from '@/lib/place-label'
 import { cn } from '@/lib/utils'
 
 interface ShowCostsCardProps {
@@ -24,6 +29,7 @@ interface ShowCostsCardProps {
     time_local: string
     venue: string
     city: string
+    venue_place?: VenuePlace | null
     poster_url?: string | null
     show_artists?: ShowCardArtist[]
     costs: ShowCost[]
@@ -35,6 +41,8 @@ interface ShowCostsCardProps {
       not_going: ShowMemberRef[]
     }
   }
+  /** The festival this show is a day of, when the member recorded expenses for the whole festival. */
+  festival?: FestivalWithCosts
   isPast: boolean
   onCostsChanged: () => void
 }
@@ -51,6 +59,9 @@ export function showStatusLabel(isPast: boolean, status: MyShowStatus): string |
   if (status === 'not_going') return 'Not going'
   return 'No RSVP'
 }
+
+/** "Fri, Jul 10, 2026". Made once: a formatter costs far more than the date it writes. */
+const ROW_DATE = new Intl.DateTimeFormat('en-US', { timeZone: SHOW_TIME_ZONE, weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -95,10 +106,12 @@ function AttendeeChip({ member }: { member: ShowMemberRef }) {
     : <Badge variant="success" className="rounded-full px-2 font-medium">{member.displayName}</Badge>
 }
 
-export function ShowCostsCard({ show, isPast, onCostsChanged }: ShowCostsCardProps) {
-  const [expanded, setExpanded] = useState(false)
+/** A row draws again only when its own show changed: a long year adds its rows a few at a time. */
+export const ShowCostsCard = memo(function ShowCostsCard({ show, festival, isPast, onCostsChanged }: ShowCostsCardProps) {
+  const [expanded, setExpanded] = useRemembered(`costs:${show.id}`, false)
   const [costs, setCosts] = useState<ShowCost[]>(show.costs)
   const [posterOpen, setPosterOpen] = useState(false)
+  const posterMounted = useOnceOpen(posterOpen)
   const panelId = useId()
 
   // Resync local costs when the parent passes a new list (adjusted during render)
@@ -109,7 +122,7 @@ export function ShowCostsCard({ show, isPast, onCostsChanged }: ShowCostsCardPro
   }
 
   // The venue's date and the time as entered, as on the show cards: never the viewer's time zone.
-  const dateStr = formatInTimeZone(show.date_time, 'America/New_York', 'EEE, MMM d, yyyy')
+  const dateStr = ROW_DATE.format(new Date(show.date_time))
   const timeStr = formatShowClock(show.date_time, show.time_local)
 
   const totalCents = costs.reduce((acc, cost) => acc + cost.amount_minor, 0)
@@ -150,7 +163,7 @@ export function ShowCostsCard({ show, isPast, onCostsChanged }: ShowCostsCardPro
           <div className="flex-1 min-w-0 flex items-center gap-3 max-[360px]:gap-2 py-2.5 px-3 max-[360px]:px-2">
             {!show.poster_url && (
               <div className="w-14 h-14 max-[360px]:w-11 max-[360px]:h-11 rounded-control overflow-hidden shrink-0" aria-hidden="true">
-                <GeneratedShowArt decorative id={show.id} title={show.title} venue={show.venue} city={show.city} />
+                <SmallShowArt id={show.id} title={show.title} />
               </div>
             )}
 
@@ -167,7 +180,7 @@ export function ShowCostsCard({ show, isPast, onCostsChanged }: ShowCostsCardPro
                 {dateStr}{timeStr && ` · ${timeStr}`}
               </p>
               <p className="text-xs text-muted-foreground wrap-anywhere">
-                {show.venue}, {show.city}
+                {show.venue}, {showPlace(show)}
               </p>
             </div>
 
@@ -185,7 +198,7 @@ export function ShowCostsCard({ show, isPast, onCostsChanged }: ShowCostsCardPro
                 aria-label={`Details and expenses for ${show.title}`}
                 className="cursor-pointer rounded-control p-1.5 text-muted-foreground after:absolute after:inset-0"
               >
-                <ChevronDown aria-hidden="true" className={`w-4 h-4 transition-transform duration-200 ${expanded ? 'rotate-180' : ''}`} />
+                <ChevronDown aria-hidden="true" className={`w-4 h-4 transition-transform duration-(--motion-base) motion-reduce:transition-none ${expanded ? 'rotate-180' : ''}`} />
               </button>
             </div>
           </div>
@@ -234,11 +247,17 @@ export function ShowCostsCard({ show, isPast, onCostsChanged }: ShowCostsCardPro
 
               <ExpenseList showId={show.id} costs={costs} onChange={handleCostsSaved} />
             </div>
+
+            {festival && festival.costs.length > 0 && (
+              <div className="px-4 py-3 border-t border-border">
+                <WholeFestivalExpenses series={{ id: festival.series_id, slug: festival.slug, name: festival.name }} costs={festival.costs} />
+              </div>
+            )}
           </div>
         )}
       </div>
 
-      {show.poster_url && (
+      {show.poster_url && posterMounted && (
         <ImageModal
           open={posterOpen}
           onOpenChange={setPosterOpen}
@@ -248,4 +267,4 @@ export function ShowCostsCard({ show, isPast, onCostsChanged }: ShowCostsCardPro
       )}
     </>
   )
-}
+})

@@ -14,7 +14,7 @@ import { ActionButton } from '@/components/ui/button'
 export function ArrivalCall({ onCheckIn, busy = false }: { onCheckIn: () => void; busy?: boolean }) {
   return (
     <div className="companion-arrive">
-      <ActionButton type="button" className="companion-arrive-button" disabled={busy} onClick={onCheckIn}>
+      <ActionButton type="button" variant="default" className="companion-arrive-button" aria-disabled={busy || undefined} onClick={() => { if (!busy) onCheckIn() }}>
         <LogIn aria-hidden="true" />I’m Here
       </ActionButton>
       <p className="companion-arrive-hint">Let your friends know you’ve arrived and switch to live view.</p>
@@ -25,7 +25,7 @@ export function ArrivalCall({ onCheckIn, busy = false }: { onCheckIn: () => void
 export function ArrivalToggle({ onUndo, busy = false }: { onUndo: () => void; busy?: boolean }) {
   return (
     <div className="companion-arrived">
-      <ActionButton type="button" variant="outline" className="companion-arrived-toggle" aria-pressed="true" disabled={busy} onClick={onUndo}>
+      <ActionButton type="button" variant="outline" className="companion-arrived-toggle" aria-pressed="true" aria-disabled={busy || undefined} onClick={() => { if (!busy) onUndo() }}>
         <Check aria-hidden="true" />I’m Here
         <span className="sr-only">. You are checked in. Press to undo.</span>
       </ActionButton>

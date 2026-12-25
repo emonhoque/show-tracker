@@ -31,7 +31,8 @@ export function splitEntityActions<T extends { danger?: boolean }>(
 
 /**
  * One visible primary action (or promoted non-destructive action) plus a More overflow menu.
- * Renders no menu when nothing remains for it.
+ * Renders no menu when nothing remains for it. Beside a menu the visible actions are a group of their own, so when they need a
+ * second row they wrap among themselves and the menu stays on the first (AV-15).
  */
 export function EntityActions({
   label,
@@ -48,8 +49,8 @@ export function EntityActions({
   const { promoted, menuItems } = splitEntityActions(Boolean(primary), menu, promote)
   if (!primary && !promoted && menuItems.length === 0) return null
 
-  return (
-    <div className="detail-action-row" role="group" aria-label={label}>
+  const visible = (
+    <>
       {primary}
       {promoted && (
         <ActionButton type="button" onClick={promoted.onSelect} disabled={promoted.disabled}>
@@ -57,6 +58,12 @@ export function EntityActions({
           {promoted.label}
         </ActionButton>
       )}
+    </>
+  )
+
+  return (
+    <div className="detail-action-row" role="group" aria-label={label}>
+      {(primary || promoted) && menuItems.length > 0 ? <div className="detail-action-main">{visible}</div> : visible}
       {menuItems.length > 0 && (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>

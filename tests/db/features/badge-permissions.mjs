@@ -10,7 +10,7 @@ import { pgliteApi } from '../../helpers/database/pglite-api.mjs'
 registerHooks({ resolve(s, c, next) {
   return stubResolution({
     'server-only': '',
-    '@/lib/supabase/server': 'export const getAuthenticatedUser = async () => globalThis.permissionSession',
+    '@/lib/supabase/server': 'export const getAuthenticatedUser = async () => globalThis.permissionSession; export const readAsMember = async (read) => { const { supabase, user } = await getAuthenticatedUser(); return user ? { supabase, user, value: await read({ supabase, user }) } : { supabase, user: null } }',
     '@/lib/supabase/admin': 'export const createSupabaseAdminClient = () => ({ from: (...args) => globalThis.permissionAdmin.from(...args), rpc: (...args) => globalThis.permissionAdmin.rpc(...args) })',
     '@/lib/badges': `
       export * from ${JSON.stringify(new URL('../../../lib/badges.ts',import.meta.url).href)};
@@ -31,11 +31,13 @@ registerHooks({ resolve(s, c, next) {
 export async function badgePermissionChecks(db, migration, ok) {
   await db.exec('alter table public.show_lineup add column set_tag text, add column b2b_group smallint')
   // FT-0097: the spending read also asks for festival-wide expenses (MIG-089, a later incremental); an empty table stands in for them here.
-  await db.exec('create table public.festival_costs (id uuid primary key default gen_random_uuid(), user_id uuid not null, series_id uuid not null, category text, amount_minor integer, note text, created_at timestamptz default now()); grant select on public.festival_costs to authenticated')
+  await db.exec('create table public.festival_costs (id uuid primary key default gen_random_uuid(), user_id uuid not null, series_id uuid not null references public.show_series(id), category text, amount_minor integer, note text, created_at timestamptz default now()); grant select on public.festival_costs to authenticated')
+  // FT-0368: the member reads ask for the venue's region and country (MIG-094) and time zone (MIG-090), later incrementals; never set here, so every place is its stored city.
+  await db.exec('alter table public.venues add column region text, add column country text, add column time_zone text')
   try {
     await runBadgePermissionChecks(db, migration, ok)
   } finally {
-    await db.exec('alter table public.show_lineup drop column set_tag, drop column b2b_group; drop table public.festival_costs')
+    await db.exec('alter table public.show_lineup drop column set_tag, drop column b2b_group; alter table public.venues drop column region, drop column country, drop column time_zone; drop table public.festival_costs')
   }
 }
 
@@ -147,13 +149,13 @@ async function runBadgePermissionChecks(db, migration, ok) {
     const profile = await readMemberProfile(globalThis.permissionSession.supabase, A)
     const home = await fetchAttendance(globalThis.permissionSession.supabase, A, new Date())
     assert.equal(profile.status, 'ok'); assert.deepEqual(profile.data.unavailable, [])
-    assert.deepEqual([home.thisYear.uniqueArtists, profile.data.stats.byYear[2026].uniqueArtists, data.personal.artists.unique.total], [10,10,10])
+    assert.deepEqual([home.thisYear.uniqueArtists, profile.stats.byYear[2026].uniqueArtists, data.personal.artists.unique.total], [10,10,10])
     assert.equal(data.personal.artists.ranking.reduce((n,a) => n+a.count,0),15)
     assert.equal(data.community.artists.ranking.reduce((n,a) => n+a.count,0),28)
     assert.equal(data.personal.artists.ranking.find((a) => a.artistId===artist(1)).count,4)
     assert.equal(data.community.artists.ranking.find((a) => a.artistId===artist(1)).count,7)
     assert.equal(data.personal.totalShows,5)
-    assert.deepEqual([profile.data.stats.byYear[2026].uniqueVenues,data.personal.venues.unique.total],[4,4])
+    assert.deepEqual([profile.stats.byYear[2026].uniqueVenues,data.personal.venues.unique.total],[4,4])
     const costResponse = await summary(request('/api/costs/summary?year=2026'))
     assert.equal(costResponse.status,200)
     const costs = await costResponse.json()
@@ -231,8 +233,9 @@ async function runBadgePermissionChecks(db, migration, ok) {
     assert.equal(notices.items.find((item) => item.key === twin)?.secretArtwork?.photoUrl, photo)
     assert.ok(!notices.items.some((item) => item.key === key), 'historical awards are never notified as new')
     const profileWithPhoto = await readMemberProfile(viewer, A)
-    assert.equal(profileWithPhoto.data.badges.find((badge) => badge.id === key)?.secretArtwork?.photoUrl, photo)
-    assert.equal(profileWithPhoto.data.badges.find((badge) => badge.id === twin)?.secretArtwork?.kind, 'merch')
+    const shownBadges = [...profileWithPhoto.data.badges.featured, ...profileWithPhoto.data.badges.more]
+    assert.equal(shownBadges.find((badge) => badge.id === key)?.secretArtwork?.photoUrl, photo)
+    assert.equal(shownBadges.find((badge) => badge.id === twin)?.secretArtwork?.kind, 'merch')
     assert.ok(!JSON.stringify(profileWithPhoto.data.badges).includes('secret_presentation_hidden'))
 
     await db.query('update secret_badge_definitions set image_url=$1 where key=$2', [custom, key])

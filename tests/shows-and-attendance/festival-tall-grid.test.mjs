@@ -85,3 +85,11 @@ test('sets that truly overlap on one stage still take two tracks on the wide gri
   const wide = grid.layoutGrid([item('a', '20:00', '21:30', 'Main'), item('b', '21:00', '22:00', 'Main')], ['Main'])
   assert.deepEqual(wide.lanes[0].cells.map((cell) => cell.row), [0, 1])
 })
+
+test('a set names its stage when there is room for it: a name on two lines or a row of people needs a longer set', () => {
+  const minutes = (length) => length * grid.TALL_PX_PER_MINUTE
+  assert.equal(grid.stageFits(minutes(75), 2, true), true)
+  assert.equal(grid.stageFits(grid.MIN_CELL_HEIGHT, 1, false), true)
+  assert.equal(grid.stageFits(grid.MIN_CELL_HEIGHT, 2, true), false)
+  assert.equal(grid.stageFits(minutes(15), 1, false), false, 'a squeezed short set keeps its name and time')
+})

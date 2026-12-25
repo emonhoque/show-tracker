@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation'
 import { createLinkOnlyClient, createRecoveryClient } from '@/lib/supabase/link-session'
 import { isLinkOnlySession } from '@/lib/auth/session-kind'
 import { parseEmailLink } from '@/lib/auth/email-link'
+import { rememberAddress } from '@/lib/auth/known-address'
 import { safeNextPath } from '@/lib/auth/redirect'
 import { isDemoMode } from '@/lib/supabase/project-guard'
 
@@ -52,7 +53,10 @@ export async function confirmEmailLink(_: string, form: FormData): Promise<strin
   // A secure email change needs both addresses: the first link verifies without returning a user, and the second completes it.
   const pending = !error && !data.user && type === 'email_change'
   if (error || (!data.user && !pending)) redirect(invalidLink, 'replace')
-  if (data.user) await supabase.auth.signOut({ scope: 'local' })
+  if (data.user) {
+    await supabase.auth.signOut({ scope: 'local' })
+    await rememberAddress(data.user.email)
+  }
   const query = new URLSearchParams({ notice: pending ? 'email_change_pending' : type === 'email_change' ? 'email_changed' : 'email_confirmed' })
   const next = form.get('next')
   const destination = safeNextPath(typeof next === 'string' ? next : null)

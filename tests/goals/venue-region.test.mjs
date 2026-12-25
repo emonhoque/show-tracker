@@ -1,0 +1,29 @@
+// WS-J (FT-0202): venue region helpers. Nothing is guessed; only a state or province written in the city text is offered.
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import '../helpers/app/load-app-typescript.mjs'
+
+const { normalizeCountryInput, suggestRegion, countryName } = await import('../../lib/venue-region.ts')
+
+test('country input: empty clears, names and codes resolve, unknown is rejected', () => {
+  assert.equal(normalizeCountryInput('  '), null)
+  assert.equal(normalizeCountryInput('us'), 'US')
+  assert.equal(normalizeCountryInput('United States'), 'US')
+  assert.equal(normalizeCountryInput('Malaysia'), 'MY')
+  assert.equal(normalizeCountryInput('Atlantis'), undefined)
+})
+
+test('suggestions come only from a state or province in the city text', () => {
+  assert.deepEqual(suggestRegion('Austin, TX'), { region: 'TX', country: 'US' })
+  assert.deepEqual(suggestRegion('Boston MA'), { region: 'MA', country: 'US' })
+  assert.deepEqual(suggestRegion('Toronto, ON'), { region: 'ON', country: 'CA' })
+  assert.equal(suggestRegion('Boston'), null)
+  assert.equal(suggestRegion('Paris'), null)
+  assert.equal(suggestRegion('Springfield'), null)
+})
+
+test('a country is named from its code, and an unknown or missing code has no name', () => {
+  assert.equal(countryName('GB'), 'United Kingdom')
+  assert.equal(countryName('XX'), null)
+  assert.equal(countryName(null), null)
+})

@@ -8,9 +8,10 @@ interface DeleteConfirmDialogProps {
   showTitle: string
   onConfirm: () => void
   loading?: boolean
+  onCloseAutoFocus?: (event: Event) => void
 }
 
-export function DeleteConfirmDialog({ open, onOpenChange, showTitle, onConfirm, loading = false }: DeleteConfirmDialogProps) {
+export function DeleteConfirmDialog({ open, onOpenChange, showTitle, onConfirm, loading = false, onCloseAutoFocus }: DeleteConfirmDialogProps) {
   return (
     <ConfirmDialog
       open={open}
@@ -25,6 +26,7 @@ export function DeleteConfirmDialog({ open, onOpenChange, showTitle, onConfirm, 
       loadingLabel="Moving…"
       loading={loading}
       onConfirm={onConfirm}
+      onCloseAutoFocus={onCloseAutoFocus}
     />
   )
 }

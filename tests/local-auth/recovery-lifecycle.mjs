@@ -24,6 +24,11 @@ class Browser {
   }
   header(pathname) { return this.sent(pathname).map((c) => `${c.name}=${c.value}`).join('; ') }
   names() { return [...this.jar.values()].map((c) => `${c.name}@${c.path}`).sort() }
+  /** No session of any kind: at most the address just confirmed, for the sign-in page alone (lib/auth/known-address.ts). */
+  onlyRemembers(email) {
+    const kept = [...this.jar.values()]
+    return kept.length === 1 && kept[0].name === 'st-known-address' && kept[0].path === '/auth/login' && kept[0].httpOnly === true && kept[0].maxAge === 600 && kept[0].value === email.toLowerCase()
+  }
   has(prefix) { return [...this.jar.values()].some((c) => c.name.startsWith(prefix)) }
   /** Session tokens held under a cookie name (chunk-aware), as @supabase/ssr stores them. */
   session(name) {
@@ -73,7 +78,7 @@ async function install(ctx) {
 }
 
 export async function recoveryLifecycle(ctx) {
-  const { rec, psql, one, auth, http, API, rand, pause, clearMail, mailLink, addInvitation, provision, password, signIn } = ctx
+  const { rec, psql, rows, one, auth, http, API, rand, pause, clearMail, mailLink, addInvitation, provision, password, signIn } = ctx
   await install(ctx)
   const base = new URL('../../', import.meta.url).href
   const load = (path) => import(new URL(path, base).href)
@@ -253,8 +258,8 @@ export async function recoveryLifecycle(ctx) {
     const t = await recoveryToken(email)
     const landed95 = await openLink(w, t.hash, 'email')
     const gated = await request(w, 'GET', '/')
-    rec('LR-95-email', 'a recovery token presented as type=email verifies at Auth (the path an edited link would take) but never becomes an ordinary session: no cookie of any kind, back to sign in',
-      /^\/auth\/login\?notice=email_confirmed/.test(landed95) && w.names().length === 0 && gated.gated, `${landed95} ${w.names().join(',') || 'no cookies'}`)
+    rec('LR-95-email', 'a recovery token presented as type=email verifies at Auth (the path an edited link would take) but never becomes an ordinary session: nothing is kept but the address for the sign-in page',
+      /^\/auth\/login\?notice=email_confirmed/.test(landed95) && w.onlyRemembers(email) && gated.gated, `${landed95} ${w.names().join(',') || 'no cookies'}`)
     const w2 = new Browser()
     const t2m = await recoveryToken(email)
     const landedMagic = await openLink(w2, t2m.hash, 'magiclink')
@@ -271,7 +276,7 @@ export async function recoveryLifecycle(ctx) {
   const whereS = await openLink(wS, urlS.searchParams.get('token'), urlS.searchParams.get('type') === 'signup' ? 'signup' : 'email')
   const confirmedAt = one(`select email_confirmed_at from auth.users where email = '${emailS.toLowerCase()}'`).email_confirmed_at
   rec('LR-95-signup', 'a signup confirmation link confirms the address and sends the new member to sign in with a notice, without a session',
-    /^\/auth\/login\?notice=email_confirmed/.test(whereS) && Boolean(confirmedAt) && wS.names().length === 0, `${whereS}`)
+    /^\/auth\/login\?notice=email_confirmed/.test(whereS) && Boolean(confirmedAt) && wS.onlyRemembers(emailS), `${whereS}`)
   stand(wS, '/auth/login')
   const firstLogin = await redirectOf(() => actions.login('', form({ email: emailS, password: passS, next: '/' })))
   rec('LR-95-signin', 'the new member then signs in by password and reaches onboarding (profile setup), the ordinary route to a first session',
@@ -385,7 +390,7 @@ export async function recoveryLifecycle(ctx) {
   } catch (e) { landings.push('error ' + e.message) }
   const nowEmail = one(`select email from auth.users where id = '${memberId}'`).email
   rec('LR-100e', 'an email-change takes both confirmation links, each ends at sign in with a notice (pending, then changed), the address changes, and no session of any kind is created',
-    changing.status === 200 && /email_change_pending/.test(landings[0]) && /email_changed/.test(landings[1]) && nowEmail === newEmail.toLowerCase() && wE.names().length === 0, `${changing.status} ${landings.join(' , ')} ${nowEmail}`)
+    changing.status === 200 && /email_change_pending/.test(landings[0]) && /email_changed/.test(landings[1]) && nowEmail === newEmail.toLowerCase() && wE.onlyRemembers(newEmail), `${changing.status} ${landings.join(' , ')} ${nowEmail}`)
 
   // ---- LR-101 an administrator's recovery session has no administrator, member or ownership rights ---------------------------------------------
   const adminEmail = `recover-admin-${rand()}@example.test`, adminTok = 'tok-' + rand(12)
@@ -507,7 +512,7 @@ export async function recoveryLifecycle(ctx) {
   try { completedDown = await redirectOf(() => actions.resetPassword('', form({ password: pDown, confirmation: pDown }))) } finally { logoutUp() }
   const newPasswordWorks = (await signIn(downEmail, pDown)).status === 200
   rec('LR-103d', 'Back to sign in and a completed reset still end at sign in with the recovery cookie (all chunks) removed when revocation fails, and the new password works',
-    cancelled?.redirect === '/auth/login' && completedDown?.redirect === '/auth/login?notice=password_updated' && wDown2.names().length === 0 && wDown3.names().length === 0 && newPasswordWorks,
+    cancelled?.redirect === '/auth/login' && completedDown?.redirect === '/auth/login?notice=password_updated' && wDown2.names().length === 0 && wDown3.onlyRemembers(downEmail) && newPasswordWorks,
     `${cancelled?.redirect}; ${completedDown?.redirect}; cookies ${wDown2.names().concat(wDown3.names()).join(',') || 'none'}; new password ${newPasswordWorks}`)
 
   // ---- LR-104 Bundle 2: a recovery session cannot claim or reconcile; a primary sign-in still does ------------------------------------------------
@@ -615,4 +620,170 @@ export async function recoveryLifecycle(ctx) {
   rec('LR-106c', 'when Auth cannot be reached the member stays on the page and the same link works afterwards',
     /^stayed: .*Try again/.test(duringOutage) && afterOutage === '/auth/reset-password', `${duringOutage}; ${afterOutage}`)
 
+  // ---- LR-110 V2.2 WS-A (FT-0354, FT-0353, DEC-718): signing out ends this device only; the email change uses Auth's own double confirmation ----
+  const emailChange = await load('app/auth/email-change.ts')
+  // Two devices of one member. Signing out of one must leave the other signed in (the defect: signOut() defaulted to the global scope).
+  const devEmail = `devices-${rand()}@example.test`, devTok = 'tok-' + rand(12)
+  addInvitation(devEmail, devTok)
+  const devMember = await provision(devEmail, { token: devTok })
+  const wPhone = new Browser(), wLaptop = new Browser()
+  for (const device of [wPhone, wLaptop]) {
+    stand(device, '/auth/login')
+    await redirectOf(() => actions.login('', form({ email: devEmail, password: devMember.pass, next: '/' })))
+  }
+  const sPhone = wPhone.session(ordinaryCookie), sLaptop = wLaptop.session(ordinaryCookie)
+  stand(wPhone, '/')
+  const phoneOut = await redirectOf(() => actions.signOut())
+  const phoneUserAfter = await userAs(sPhone.access_token)
+  const laptopUserAfter = await userAs(sLaptop.access_token)
+  const laptopPage = await request(wLaptop, 'GET', '/api/profile', profileRoute)
+  const phoneRefreshAfter = await refreshWorks(sPhone.refresh_token)
+  const laptopRefreshAfter = await refreshWorks(sLaptop.refresh_token)
+  rec('LR-110a', 'signing out on one device ends that device only: its session and refresh token stop working, the same member\'s other device keeps its session, its pages and its refresh token',
+    phoneOut.redirect === '/auth/login' && !wPhone.has('sb-') && phoneUserAfter !== 200 && !phoneRefreshAfter && laptopUserAfter === 200 && laptopPage.status === 200 && laptopRefreshAfter,
+    `${phoneOut.redirect}; phone user ${phoneUserAfter}, refresh ${phoneRefreshAfter}; laptop user ${laptopUserAfter}, page ${laptopPage.status}, refresh ${laptopRefreshAfter}`)
+
+  // The email change (the application's own server action), with the historical-claim boundaries of E-6.
+  const holderEmail = `holder-${rand()}@example.test`, holderTok = 'tok-' + rand(12)
+  addInvitation(holderEmail, holderTok)
+  const holder = await provision(holderEmail, { token: holderTok })
+  const changerEmail = `changer-${rand()}@example.test`, changerTok = 'tok-' + rand(12)
+  addInvitation(changerEmail, changerTok)
+  const changer = await provision(changerEmail, { token: changerTok })
+  const targetEmail = `target-${rand()}@example.test`, targetTok = 'tok-' + rand(12)
+  const targetInvitation = addInvitation(targetEmail, targetTok)
+  const claimedLegacy = psql(`insert into public.legacy_identities (legacy_name) values ('Change Claimed ${rand(4)}') returning id`).split('\n')[0]
+  const freeLegacy = psql(`insert into public.legacy_identities (legacy_name) values ('Change Free ${rand(4)}') returning id`).split('\n')[0]
+  psql(`update public.legacy_identities set user_id = '${holder.signIn.id}', claimed_at = now() where id = '${claimedLegacy}'`)
+  psql(`insert into public.invitation_legacy_identities (invitation_id, legacy_identity_id) values ('${targetInvitation}', '${claimedLegacy}'), ('${targetInvitation}', '${freeLegacy}')`)
+  const snapshot = () => ({
+    users: one('select count(*)::int c from auth.users').c,
+    profiles: one('select count(*)::int c from public.profiles').c,
+    admins: psql('select string_agg(user_id::text, \',\' order by user_id) from public.app_admins'),
+    invitations: JSON.stringify(rows('select id, email, used_at, used_by, revoked_at from public.invitations order by id')),
+    claimedByHolder: one(`select user_id from public.legacy_identities where id = '${claimedLegacy}'`).user_id,
+    changerRow: JSON.stringify(rows(`select id, username, display_name from public.profiles where id = '${changer.signIn.id}'`)),
+  })
+  const before = snapshot()
+  const wChanger = new Browser()
+  stand(wChanger, '/auth/login')
+  await redirectOf(() => actions.login('', form({ email: changerEmail, password: changer.pass, next: '/' })))
+  stand(wChanger, '/')
+  await clearMail()
+  const started = await emailChange.requestEmailChange(null, form({ email: targetEmail.toUpperCase() }))
+  const viewPending = await emailChange.readEmailChange()
+  const stillOld = (await signIn(changerEmail, changer.pass)).status === 200
+  rec('LR-110b', 'the email change starts from the signed-in session alone: Auth sends one link to each address, the account keeps the old address and shows the new one as pending, and the old address still signs in',
+    started.ok && started.pending === targetEmail && viewPending.email === changerEmail.toLowerCase() && viewPending.pending === targetEmail && stillOld,
+    JSON.stringify({ started, viewPending, stillOld }))
+  // Nothing in Auth cancels a pending change: asking for the current address again leaves it pending; asking for another address replaces it.
+  const toCurrent = await http(API, '/auth/v1/user', { method: 'PUT', token: (await signIn(changerEmail, changer.pass)).token, body: { email: changerEmail } })
+  const afterCancelTry = one(`select nullif(email_change, '') as new_email from auth.users where id = '${changer.signIn.id}'`).new_email
+  rec('LR-110c', 'Auth offers no cancel for a pending email change (asking for the current address leaves the request in place), so the application shows none',
+    afterCancelTry === targetEmail, `PUT ${toCurrent.status}, pending after: ${afterCancelTry}`)
+  // The two links finish the change; neither signs anyone in.
+  const wLinks = new Browser()
+  const changeLandings = []
+  for (const to of [changerEmail, targetEmail]) {
+    const url = new URL((await mailLink(to)).link)
+    changeLandings.push(await openLink(wLinks, url.searchParams.get('token'), url.searchParams.get('type') ?? 'email_change'))
+  }
+  const after = snapshot()
+  const newPasswordSignIn = (await signIn(targetEmail, changer.pass)).status === 200
+  const oldSignIn = (await signIn(changerEmail, changer.pass)).status
+  rec('LR-110d', 'after both links the account has the new address and the same id, signs in with it and no longer with the old one; no account was created, merged or removed and no session came from a link',
+    /email_change_pending/.test(changeLandings[0]) && /email_changed/.test(changeLandings[1]) && one(`select email from auth.users where id = '${changer.signIn.id}'`).email === targetEmail &&
+    newPasswordSignIn && oldSignIn !== 200 && after.users === before.users && after.profiles === before.profiles && after.changerRow === before.changerRow && wLinks.onlyRemembers(targetEmail),
+    `${changeLandings.join(' , ')}; users ${before.users}->${after.users}; new ${newPasswordSignIn}; old ${oldSignIn}`)
+  rec('LR-110e', 'changing the email transfers no claimed history, changes no administrator, and consumes or alters no invitation: an identity already claimed by another member stays with that member; the invitation rows and the administrator list are identical',
+    after.claimedByHolder === before.claimedByHolder && after.admins === before.admins && after.invitations === before.invitations && one(`select count(*)::int c from public.app_admins where user_id = '${changer.signIn.id}'`).c === 0,
+    `claimed stays ${after.claimedByHolder === holder.signIn.id}; admins same ${after.admins === before.admins}; invitations same ${after.invitations === before.invitations}`)
+  const freeClaimedBy = one(`select user_id from public.legacy_identities where id = '${freeLegacy}'`).user_id
+  rec('LR-110f', 'an approved, unclaimed identity on an open invitation for the new address is NOT claimed by the change: a confirmed address alone proves nothing (MIG-065, SEC-041, DEC-584), so an email change cannot bypass invitation authorization',
+    freeClaimedBy === null, `free identity belongs to ${freeClaimedBy === null ? 'nobody' : freeClaimedBy === changer.signIn.id ? 'the changing member' : 'someone else'}`)
+  // An address another account already uses is refused with wording that does not name it as taken, and nothing changes.
+  stand(wChanger, '/')
+  await redirectOf(() => actions.login('', form({ email: targetEmail, password: changer.pass, next: '/' })))
+  stand(wChanger, '/')
+  const usersBefore = snapshot().users
+  const taken = await emailChange.requestEmailChange(null, form({ email: holderEmail }))
+  rec('LR-110g', 'asking for an address another account already uses is refused with a neutral message, names nothing, and changes nothing',
+    !taken.ok && /cannot be used/.test(taken.message) && !/taken|exists|already in use|registered/i.test(taken.message) && snapshot().users === usersBefore &&
+    one(`select nullif(email_change, '') as new_email from auth.users where id = '${changer.signIn.id}'`).new_email === null && one(`select email from auth.users where id = '${holder.signIn.id}'`).email === holderEmail.toLowerCase(),
+    JSON.stringify(taken))
+  const sameAddress = await emailChange.requestEmailChange(null, form({ email: targetEmail }))
+  const invalidAddress = await emailChange.requestEmailChange(null, form({ email: 'not-an-address' }))
+  rec('LR-110h', 'the current address and a malformed address are refused with their own plain messages, before Auth is asked',
+    !sameAddress.ok && /already your/.test(sameAddress.message) && !invalidAddress.ok && /valid email/.test(invalidAddress.message), `${sameAddress.message} | ${invalidAddress.message}`)
+  // Without a session the action does nothing.
+  stand(new Browser(), '/')
+  const anonymous = await emailChange.requestEmailChange(null, form({ email: `nobody-${rand()}@example.test` }))
+  rec('LR-110i', 'with no member session the email-change action refuses and sends nothing', !anonymous.ok && /Sign in again/.test(anonymous.message), anonymous.message)
+
+  // ---- LR-111, LR-112 the codes in the same emails (FT-0380): they confirm and reset on the page that asked, and sign nobody in ----------
+  /** The code Auth would put in the email, for an account that exists. Asking for it replaces the one before. */
+  const codeFor = async (type, address, extra = {}) => {
+    const answer = await http(API, '/auth/v1/admin/generate_link', { method: 'POST', key: ctx.SEC, token: ctx.SEC, body: { type, email: address, ...extra } })
+    return String(answer.json?.email_otp ?? answer.json?.properties?.email_otp ?? '')
+  }
+  const other = (code) => (code[0] === '9' ? '1' : '9') + code.slice(1)
+  const confirmed = (address) => one(`select email_confirmed_at from auth.users where email = '${address.toLowerCase()}'`).email_confirmed_at !== null
+  const register = async (address, pass, token) => {
+    addInvitation(address, token)
+    await auth('/signup', { method: 'POST', body: { email: address, password: pass, data: { invite_token: token } } })
+  }
+  const preview = async (token) => (await http(API, '/rest/v1/rpc/invitation_preview', { method: 'POST', body: { p_token: token } })).json?.[0]
+  const inviteToken = () => rand(32).toLowerCase()
+
+  const codeEmail = `code-${rand()}@example.test`, codePass = password(), codeInvite = inviteToken()
+  await register(codeEmail, codePass, codeInvite)
+  const pendingSays = await preview(codeInvite)
+  const code = await codeFor('signup', codeEmail, { password: codePass })
+  const wCode = new Browser()
+  stand(wCode, '/auth/signup')
+  const wrongCode = await redirectOf(() => actions.confirmSignupCode(null, form({ email: codeEmail, code: other(code), password: codePass })))
+  rec('LR-111a', 'a wrong confirmation code is refused, confirms nothing and leaves no cookie', /^\d{6}$/.test(code) && wrongCode.returned === 'refused' && !confirmed(codeEmail) && wCode.names().length === 0,
+    `${JSON.stringify(wrongCode)}, ${code.length} digits`)
+  const rightCode = await redirectOf(() => actions.confirmSignupCode(null, form({ email: codeEmail, code, password: codePass })))
+  const codeSession = wCode.session(ordinaryCookie)
+  rec('LR-111b', 'the right code with the password still on the page confirms the address and signs in by that password, on the way to setup; the member session carries the password method and never the code',
+    /setup-profile/.test(rightCode.redirect ?? '') && confirmed(codeEmail) && methodsOf(codeSession.access_token).join() === 'password', `${rightCode.redirect} ${codeSession && methodsOf(codeSession.access_token)}`)
+  const usedCode = await redirectOf(() => actions.confirmSignupCode(null, form({ email: codeEmail, code, password: codePass })))
+  rec('LR-111c', 'a confirmation code works once', usedCode.returned === 'refused', JSON.stringify(usedCode))
+  const laterEmail = `code-later-${rand()}@example.test`, laterPass = password()
+  await register(laterEmail, laterPass, inviteToken())
+  const wLater = new Browser()
+  stand(wLater, '/auth/signup')
+  const without = await redirectOf(async () => actions.confirmSignupCode(null, form({ email: laterEmail, code: await codeFor('signup', laterEmail, { password: laterPass }) })))
+  rec('LR-111d', 'the code alone, without the password, confirms the address and signs nobody in: the member goes to sign in',
+    without.redirect === '/auth/login?notice=email_confirmed' && confirmed(laterEmail) && !wLater.has('sb-'), `${without.redirect} ${wLater.names().join(',')}`)
+
+  const freshInvite = inviteToken(), withdrawn = inviteToken(), lapsedInvite = inviteToken()
+  addInvitation(`fresh-${rand()}@example.test`, freshInvite)
+  addInvitation(`withdrawn-${rand()}@example.test`, withdrawn, { revoked: true })
+  addInvitation(`lapsed-${rand()}@example.test`, lapsedInvite, { expired: true })
+  const says = [pendingSays, await preview(codeInvite), await preview(freshInvite), await preview(withdrawn), await preview(lapsedInvite), await preview(inviteToken()), await preview('short')].map((row) => row?.state)
+  const direct = await http(API, '/rest/v1/invitations?select=email', {})
+  rec('LR-111e', 'signed out, an invitation link learns only what became of itself, and the invitations stay unreadable',
+    says.join() === 'pending,used,valid,revoked,expired,invalid,invalid' && direct.status >= 400, `${says.join()}; table ${direct.status}`)
+
+  const wReset = new Browser()
+  stand(wReset, '/auth/reset-password')
+  const fresh = password()
+  const resetCode = await codeFor('recovery', codeEmail)
+  const codeForm = (fields) => form({ email: codeEmail, password: fresh, confirmation: fresh, ...fields })
+  const wrongReset = await redirectOf(() => actions.resetWithCode(null, codeForm({ code: other(resetCode) })))
+  const mismatchedReset = await redirectOf(() => actions.resetWithCode(null, codeForm({ code: resetCode, confirmation: 'x' })))
+  rec('LR-112a', 'a wrong reset code changes nothing, and two passwords that differ are refused before the code is spent',
+    wrongReset.returned === 'refused' && /do not match/.test(String(mismatchedReset.returned)) && wReset.names().length === 0 && (await signIn(codeEmail, codePass)).status === 200, JSON.stringify([wrongReset, mismatchedReset]))
+  const reset = await redirectOf(() => actions.resetWithCode(null, codeForm({ code: resetCode })))
+  const [oldPassword, newPassword] = [await signIn(codeEmail, codePass), await signIn(codeEmail, fresh)]
+  rec('LR-112b', 'the right code sets the new password and leaves no session behind: the member signs in with the new password, not the old one',
+    reset.redirect === '/auth/login?notice=password_updated' && !wReset.has('sb-') && !wReset.has('st-recovery') && oldPassword.status >= 400 && newPassword.status === 200, `${reset.redirect} ${wReset.names().join(',')}`)
+  const wSame = new Browser()
+  stand(wSame, '/auth/reset-password')
+  const same = await redirectOf(async () => actions.resetWithCode(null, codeForm({ code: await codeFor('recovery', codeEmail) })))
+  const sameHome = await request(wSame, 'GET', '/')
+  rec('LR-112c', 'when Auth refuses the new password after the code was spent, the reset page can ask for another: its session is the isolated recovery one, and opens nothing else',
+    same.redirect === '/auth/reset-password?error=same_password' && wSame.has('st-recovery') && !wSame.has('sb-') && sameHome.gated, `${same.redirect} ${wSame.names().join(',')}`)
 }

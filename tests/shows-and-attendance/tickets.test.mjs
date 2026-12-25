@@ -117,7 +117,7 @@ const stubs = {
   '@/lib/badges': 'export const evaluateAndUnlockBadges = async () => {}',
   'server-only': '',
   // Link renders a plain anchor: the real component needs the App Router context.
-  'next/link': `import { createElement } from ${JSON.stringify(import.meta.resolve('react'))}
+  '@/components/PressLink': `import { createElement } from ${JSON.stringify(import.meta.resolve('react'))}
     export default function Link({ href, children, prefetch, ...rest }) { return createElement('a', { href: String(href), ...rest }, children) }`,
   'next/image': `import imageModule from ${JSON.stringify(new URL('node_modules/next/image.js', root).href)};
     export default imageModule.default`,
@@ -932,8 +932,7 @@ test('source: Add Show and Edit Show offer the optional provider, and the card k
   for (const path of ['components/AddShowModal.tsx', 'components/EditShowModal.tsx']) assert.match(read(path), /<ShowFormFields/)
   assert.match(read('components/ShowFormFields.tsx'), /TicketProviderField/)
   assert.match(read('components/ShowFormFields.tsx'), /ticket_provider/)
-  const featured = read('components/home/FeaturedShow.tsx')
-  assert.match(featured, /ticketAction/)
+  assert.match(read('lib/dashboard/selection.ts'), /ticketAction\(/, 'Home uses the same action')
   const actions = read('components/ShowActions.tsx')
   assert.match(actions, /ticketAction/)
 })

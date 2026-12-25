@@ -388,6 +388,6 @@ test('scan: the Discord tab can read and set the configuration only through its 
   assert.doesNotMatch(code, /\bRetry\b|Cancel delivery|Send now|Resend/)
   const shell = source('components/admin/IntegrationsJobs.tsx')
   assert.match(shell, /fetch\('\/api\/admin\/discord'/)
-  assert.match(shell, /<DiscordCard facts=\{facts\} \/>/, 'the old notice card is still rendered, under the Discord tab')
+  assert.doesNotMatch(shell + code, /DiscordCard|retired/i, 'the retired web-to-Discord notice is gone from the page (V2.2 UI audit)')
   assert.match(source('lib/discord.ts'), /DISCORD_BOT_API_URL/, 'the retired web-to-Discord notice code is untouched')
 })

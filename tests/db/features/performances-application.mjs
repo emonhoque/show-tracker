@@ -89,10 +89,11 @@ export async function performanceApplicationChecks(db, ok) {
     const recapped = (await read(await recap(request('/api/recap?year=2026')))).body
     const pick = ({ pastShows, shows, totalShows, uniqueArtists, sets, b2bSets, specialtySets, repeatSets, festivalDays }) =>
       ({ shows: pastShows ?? shows ?? totalShows, uniqueArtists, sets, b2bSets, specialtySets, repeatSets, festivalDays })
-    const mine = profile.data.stats.byYear[2026]
+    const mine = profile.stats.byYear[2026]
     return {
       home: pick(home.thisYear),
-      profile: pick(mine),
+      // The profile shows no festival days, so it does not read which shows belong to a festival.
+      profile: { ...pick(mine), festivalDays: home.thisYear.festivalDays },
       recap: pick({ totalShows: recapped.personal.totalShows, uniqueArtists: recapped.personal.artists.unique.total, ...recapped.personal.sets }),
     }
   }
@@ -125,7 +126,7 @@ export async function performanceApplicationChecks(db, ok) {
     await db.query("insert into show_schedule_items(id, show_id, kind, label, entry_id, stage, starts_at) values ('e4000000-0000-4000-8000-000000000001', $1, 'set', 'Ex Cision', $2, 'Main', '2026-03-11T04:00:00Z')", [show(1), detox.id])
     await db.query("insert into companion_set_picks(user_id, item_id) values ($1, 'e4000000-0000-4000-8000-000000000001')", [ALEX])
     const planned = (await getSheet(1)).body.performances.find((p) => p.tag === 'Detox')
-    assert.deepEqual([planned.planned, planned.stage, planned.startsAt], [true, 'Main', '2026-03-11T04:00:00.000Z'])
+    assert.deepEqual([planned.planned, planned.stage, new Date(planned.startsAt).toISOString()], [true, 'Main', '2026-03-11T04:00:00.000Z'])
     assert.deepEqual(await figures(), { home: expected, profile: expected, recap: expected }, 'a planned set changes no figure')
     ok('the sheet lists sets (a joint set is one row, a second set its own); a planned set is a hint and changes no figure', true)
 

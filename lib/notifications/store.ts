@@ -87,6 +87,30 @@ export interface ReviewShowRow {
   schedule: Array<{ kind: string; starts_at: string | null; ends_at: string | null }>
 }
 
+/** An upcoming show whose lineup holds an artist the member listed with alerts on (WS-G, FT-0140). */
+export interface BucketListCandidate {
+  user_id: string
+  artist_id: string
+  artist_name: string
+  show_id: string
+  title: string
+  venue: string
+  city: string
+  starts_at: string
+}
+
+/** A planned set on another stage than the member's previous planned set (FT-0174): the reminder is about getting there. */
+export interface FestivalCandidate {
+  user_id: string
+  item_id: string
+  show_id: string
+  label: string
+  stage: string
+  starts_at: string
+  prev_stage: string
+  prev_label: string | null
+}
+
 export interface NotificationStore {
   /** Choices and settings of each member (defaults filled in). Members not active are absent. */
   members(userIds: readonly string[]): Promise<Map<string, MemberChoices>>
@@ -116,6 +140,10 @@ export interface NotificationStore {
   reviewCandidates(from: Date, to: Date): Promise<ReviewCandidate[]>
   /** The shows behind those candidates, with their timetables and festivals, plus the other days of those festivals. */
   reviewShows(from: Date, to: Date): Promise<ReviewShowRow[]>
+  /** Planned sets starting in the window (at most 48 hours) on a different stage than the member's previous planned set. */
+  festivalCandidates(from: Date, to: Date): Promise<FestivalCandidate[]>
+  /** Upcoming shows listing an artist a member put on their bucket list with alerts on (the member's own choice, off by default). */
+  bucketListCandidates(now: Date): Promise<BucketListCandidate[]>
   startRun(job: string, leaseSeconds: number): Promise<string | null>
   finishRun(id: string, status: 'succeeded' | 'failed' | 'skipped', summary: Record<string, number | string>, errorCode?: string): Promise<void>
   maintenance(): Promise<Record<string, number>>

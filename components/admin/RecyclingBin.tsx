@@ -15,6 +15,7 @@ import { SearchField } from '@/components/ui/search-field'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
 import { useToast } from '@/components/ui/toast'
 import { DIRECTORY_PAGE_SIZE, countLabel } from '@/lib/admin-directories'
+import { failureText } from '@/lib/failure-text'
 import { PURGE_CONFIRMATION, dependencySummary, sumDependencies, type RecycledPage, type RecycledShow } from '@/lib/show-recycling'
 import { formatBostonDate } from '@/lib/time'
 import './admin-directories.css'
@@ -87,7 +88,7 @@ export function RecyclingBin() {
       const duplicates = Array.isArray(data.possible_duplicates) ? data.possible_duplicates.length : 0
       showToast({
         title: `${countLabel(shows.length, 'show')} restored`,
-        description: duplicates > 0 ? `${countLabel(duplicates, 'restored show')} looks like another show on the same date. Review it in Show Management.` : 'Members can see it again, with everything it held.',
+        description: duplicates > 0 ? `${countLabel(duplicates, 'restored show')} ${duplicates === 1 ? 'looks' : 'look'} like another show on the same date. Review it in Show Management.` : 'Members can see it again, with everything it held.',
         type: duplicates > 0 ? 'info' : 'success', duration: 6000,
       })
       setSelected(new Set())
@@ -103,23 +104,13 @@ export function RecyclingBin() {
 
   return (
     <div className="admin-directory-page">
-      <div className="admin-directory-controls">
+      <div className="admin-toolbar">
         <SearchField label="Search the recycling bin" placeholder="Title, venue or city" value={text} maxLength={100}
           onValueChange={setText} onClear={() => { setText(''); setQuery(''); setOffset(0) }} />
       </div>
-      <div className="admin-directory-bar">
-        <p className="admin-directory-count" role="status">
-          {page ? (query.trim() ? `${countLabel(page.total, 'recycled show')} match` : countLabel(page.total, 'recycled show')) : 'Loading the recycling bin'}
-        </p>
-        {chosen.length > 0 && (
-          <div className="admin-selection">
-            <span>{countLabel(chosen.length, 'show')} selected</span>
-            <Button variant="outline" disabled={busy} onClick={() => void restore(chosen)}><ArchiveRestore aria-hidden="true" />Restore</Button>
-            <Button variant="outline" disabled={busy} onClick={() => setPurging(chosen)}><Trash2 aria-hidden="true" />Delete permanently</Button>
-            <Button variant="ghost" onClick={() => setSelected(new Set())}>Clear selection</Button>
-          </div>
-        )}
-      </div>
+      <p className="admin-directory-count" role="status">
+        {page ? (query.trim() ? `${countLabel(page.total, 'recycled show')} ${page.total === 1 ? 'matches' : 'match'}` : countLabel(page.total, 'recycled show')) : 'Loading the recycling bin'}
+      </p>
 
       {load.phase === 'loading' && <AdminRecordsLoading label="Loading the recycling bin" />}
       {load.phase === 'error' && <ErrorState title="Could not load the recycling bin" description="Check your connection and try again." onRetry={() => { setLoad({ phase: 'loading' }); reload() }} />}
@@ -130,12 +121,20 @@ export function RecyclingBin() {
       )}
       {page && page.shows.length > 0 && (
         <>
-          <IdentityList className="admin-directory admin-show-list">
+          <IdentityList className="admin-directory admin-show-list admin-bin-list">
             {page.shows.map((show) => <BinRow key={show.id} show={show} selected={selected.has(show.id)} busy={busy} onToggle={() => toggle(show.id)}
               onRestore={() => void restore([show])} onPurge={() => setPurging([show])} />)}
           </IdentityList>
           <DirectoryPager offset={page.offset} limit={page.limit} total={page.total} noun="Recycled show" onPage={setOffset} />
         </>
+      )}
+      {chosen.length > 0 && (
+        <div className="admin-selection" role="region" aria-label="Selected shows">
+          <p role="status">{countLabel(chosen.length, 'show')} selected</p>
+          <Button variant="outline" disabled={busy} onClick={() => void restore(chosen)}><ArchiveRestore aria-hidden="true" />Restore</Button>
+          <Button variant="outline" disabled={busy} onClick={() => setPurging(chosen)}><Trash2 aria-hidden="true" />Delete permanently</Button>
+          <Button variant="ghost" onClick={() => setSelected(new Set())}>Clear selection</Button>
+        </div>
       )}
 
       {purging && (
@@ -167,7 +166,6 @@ function BinRow({ show, selected, busy, onToggle, onRestore, onPurge }: {
         <>
           <span className="admin-row-line">
             {formatBostonDate(show.date_time)} · {show.venue}, {show.city}
-            {show.upcoming && <Badge variant="info" className="ml-1.5">Upcoming</Badge>}
           </span>
           {show.lineup.length > 0 && <span className="admin-row-line admin-row-lineup">{show.lineup.join(' · ')}</span>}
           <span className="admin-row-line">
@@ -181,8 +179,8 @@ function BinRow({ show, selected, busy, onToggle, onRestore, onPurge }: {
       )}
       actions={(
         <>
-          <Button variant="outline" disabled={busy} onClick={onRestore}><ArchiveRestore aria-hidden="true" />Restore</Button>
-          <Button variant="outline" disabled={busy} onClick={onPurge}><Trash2 aria-hidden="true" />Delete permanently</Button>
+          <Button variant="outline" disabled={busy} aria-label={`Restore ${show.title}`} onClick={onRestore}><ArchiveRestore aria-hidden="true" />Restore</Button>
+          <Button variant="outline" disabled={busy} aria-label={`Delete ${show.title} permanently`} onClick={onPurge}><Trash2 aria-hidden="true" />Delete permanently</Button>
         </>
       )}
     />
@@ -196,6 +194,7 @@ function PurgeDialog({ shows, onClose, onDone, onStale }: { shows: RecycledShow[
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const lost = dependencySummary(sumDependencies(shows))
+  const one = shows.length === 1
 
   const submit = async () => {
     setBusy(true)
@@ -215,7 +214,7 @@ function PurgeDialog({ shows, onClose, onDone, onStale }: { shows: RecycledShow[
       if (!response.ok) throw new Error(data.error || 'The shows could not be deleted. Nothing was changed.')
       onDone(data.count ?? shows.length)
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'The shows could not be deleted. Nothing was changed.')
+      setError(failureText(caught, 'The shows could not be deleted. Nothing was changed.'))
     } finally {
       setBusy(false)
     }
@@ -226,7 +225,7 @@ function PurgeDialog({ shows, onClose, onDone, onStale }: { shows: RecycledShow[
       <DialogContent size="form" busy={busy}>
         <DialogHeader>
           <DialogTitle>Delete {countLabel(shows.length, 'show')} permanently</DialogTitle>
-          <DialogDescription>This cannot be undone. The shows cannot be restored afterwards.</DialogDescription>
+          <DialogDescription>This cannot be undone. {one ? 'The show' : 'The shows'} cannot be restored afterwards.</DialogDescription>
         </DialogHeader>
         <DialogBody>
           <ul className="admin-merge-summary">
@@ -234,7 +233,7 @@ function PurgeDialog({ shows, onClose, onDone, onStale }: { shows: RecycledShow[
             {shows.length > 6 && <li>and {countLabel(shows.length - 6, 'more show')}</li>}
           </ul>
           <Alert tone="danger">
-            {lost.length > 0 ? `This deletes everything the shows hold: ${lost.join(', ')}.` : 'These shows hold no other records.'} The audit log keeps a record of each deletion.
+            {lost.length > 0 ? `This deletes everything the ${one ? 'show holds' : 'shows hold'}: ${lost.join(', ')}.` : one ? 'This show holds no other records.' : 'These shows hold no other records.'} The audit log keeps a record of each deletion.
           </Alert>
           <Field label={`Type ${PURGE_CONFIRMATION} to confirm`}>
             <Input value={typed} autoComplete="off" disabled={busy} onChange={(event) => setTyped(event.target.value)} />

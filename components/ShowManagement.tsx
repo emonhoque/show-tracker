@@ -10,9 +10,11 @@ import { AddMerchModal } from '@/components/AddMerchModal'
 import { FinancialPrivacyProvider } from '@/components/FinancialPrivacy'
 import { DeleteConfirmDialog } from '@/components/DeleteConfirmDialog'
 import { ShowSelfDeleteDialog } from '@/components/ShowSelfDeleteDialog'
-import { EditShowModal } from '@/components/EditShowModal'
+import { EditShowModal, useShowFormsReady } from '@/components/ShowForms'
 import { useToast } from '@/components/ui/toast'
 import { hasShowStarted } from '@/lib/attendance'
+import { useFocusAfterShowRemoval } from '@/lib/hooks/use-focus-after-show-removal'
+import { useOnceOpen } from '@/lib/hooks/use-once-open'
 import { SELF_DELETE_MESSAGES, isSelfDeleteRefusal, type SelfDeleteRefusal } from '@/lib/show-self-delete'
 import type { Show } from '@/lib/types'
 
@@ -47,11 +49,18 @@ export function useShowManagement({ onChanged, onDeleted, isAdmin = false }: {
   /** Which dialog the last Delete opened; kept after it closes so the dialog does not change its content while it fades out. */
   const [deleteMode, setDeleteMode] = useState<'admin' | 'creator' | 'blocked'>('admin')
   const [merch, setMerch] = useState<Show | null>(null)
+  const focusAfter = useFocusAfterShowRemoval()
+  const editMounted = useOnceOpen(editOpen)
+  useShowFormsReady()
 
   // The editor starts from the show as it is saved now: the host's copy can predate another member's change, or a
   // lineup this member reloaded after a conflict and then cancelled.
   const editShow = async (show: Show) => {
     const request = ++editRequest.current
+    // The dialog opens at once and waits for the show, so the press is answered on a slow connection too.
+    setEditing(null)
+    setEditSession(request)
+    setEditOpen(true)
     let saved: Show | null = null
     try {
       const response = await fetch(`/api/shows/${show.id}`, { cache: 'no-store' })
@@ -61,12 +70,11 @@ export function useShowManagement({ onChanged, onDeleted, isAdmin = false }: {
     }
     if (request !== editRequest.current) return
     if (!saved) {
+      setEditOpen(false)
       showToast({ title: 'Could not open the show', description: 'Check your connection and try again.', type: 'error', duration: 5000 })
       return
     }
     setEditing(saved)
-    setEditSession(request)
-    setEditOpen(true)
   }
 
   const byCreator = deleteMode !== 'admin'
@@ -97,8 +105,9 @@ export function useShowManagement({ onChanged, onDeleted, isAdmin = false }: {
       }
       showToast(byCreator
         ? { title: 'Show deleted', description: 'It is kept in the recycling bin, where an administrator can restore it.', type: 'success', duration: 5000 }
-        : { title: 'Moved to the recycling bin', description: 'You can restore it from Settings → Administration → Recycling bin.', type: 'success', duration: 5000 })
+        : { title: 'Moved to the recycling bin', description: 'You can restore it from Settings → Administration → Shows → Recycling bin.', type: 'success', duration: 5000 })
       const id = deleting.id
+      focusAfter.removed(id)
       setDeleting(null)
       if (onDeleted) onDeleted(id)
       else onChanged()
@@ -116,19 +125,22 @@ export function useShowManagement({ onChanged, onDeleted, isAdmin = false }: {
 
   const dialogs = (
     <>
-      <EditShowModal
+      {editMounted && <EditShowModal
         key={editSession}
         open={editOpen}
-        onOpenChange={setEditOpen}
+        onOpenChange={(open) => {
+          // Closed while it still waits: the late answer is not wanted any more.
+          if (!open) editRequest.current++
+          setEditOpen(open)
+        }}
         show={editing}
         onShowUpdated={() => {
           showToast({ title: 'Show updated', type: 'success', duration: 4000 })
           setEditOpen(false)
-          setEditing(null)
           onChanged()
         }}
         isPast={editing ? hasShowStarted(editing.date_time) : false}
-      />
+      />}
       {byCreator ? (
         <ShowSelfDeleteDialog
           open={deleting !== null}
@@ -137,6 +149,7 @@ export function useShowManagement({ onChanged, onDeleted, isAdmin = false }: {
           blocked={deleteMode === 'blocked'}
           loading={deleteBusy}
           onConfirm={confirmDelete}
+          onCloseAutoFocus={focusAfter.onCloseAutoFocus}
         />
       ) : (
         <DeleteConfirmDialog
@@ -145,6 +158,7 @@ export function useShowManagement({ onChanged, onDeleted, isAdmin = false }: {
           showTitle={deleting?.title ?? ''}
           loading={deleteBusy}
           onConfirm={confirmDelete}
+          onCloseAutoFocus={focusAfter.onCloseAutoFocus}
         />
       )}
       <FinancialPrivacyProvider>

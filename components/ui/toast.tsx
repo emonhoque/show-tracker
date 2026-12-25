@@ -1,6 +1,6 @@
 'use client'
 
-import React, { createContext, useContext, useState, useCallback } from 'react'
+import React, { createContext, useContext, useEffect, useRef, useState, useCallback } from 'react'
 import { AlertCircle, CheckCircle2, Info, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { IconButton } from '@/components/ui/button'
@@ -30,15 +30,28 @@ const toastTone = {
  * Toast: a `--popover` card with a 4px semantic accent edge, an icon, a title
  * and optional description, and a 36px dismiss control. Colour is never the
  * only signal (icon + text). Errors use `role="alert"`; the rest `status`.
+ * It leaves by itself, an error after eight seconds at the earliest, and never while the pointer or the focus is on it.
  */
 function ToastItem({ toast, onRemove }: { toast: Toast; onRemove: () => void }) {
   const tone = toastTone[toast.type ?? 'info']
   const Icon = tone.icon
+  const [held, setHeld] = useState(false)
+  const remove = useRef(onRemove)
+  useEffect(() => { remove.current = onRemove })
+  useEffect(() => {
+    if (held) return
+    const timer = setTimeout(() => remove.current(), Math.max(toast.duration || 3000, toast.type === 'error' ? 8000 : 0))
+    return () => clearTimeout(timer)
+  }, [held, toast.duration, toast.type])
 
   return (
     <div
       role={toast.type === 'error' ? 'alert' : 'status'}
       data-slot="toast"
+      onPointerEnter={() => setHeld(true)}
+      onPointerLeave={() => setHeld(false)}
+      onFocus={() => setHeld(true)}
+      onBlur={() => setHeld(false)}
       className={cn(
         'flex w-full max-w-sm items-start gap-3 rounded-control border border-s-4 bg-popover p-3 ps-3.5 text-popover-foreground shadow-lg animate-in fade-in-0 slide-in-from-right-4 motion-reduce:animate-none',
         tone.accent,
@@ -63,14 +76,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
 
   const showToast = useCallback((toast: Omit<Toast, 'id'>) => {
     const id = Math.random().toString(36).slice(2, 11)
-    const newToast = { ...toast, id }
-    
-    setToasts(prev => [...prev, newToast])
-    
-    // Auto remove after duration
-    setTimeout(() => {
-      setToasts(prev => prev.filter(t => t.id !== id))
-    }, toast.duration || 3000)
+    setToasts(prev => [...prev, { ...toast, id }])
   }, [])
 
   const removeToast = useCallback((id: string) => {

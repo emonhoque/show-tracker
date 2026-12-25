@@ -6,21 +6,15 @@ import { ActionButton, Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/form'
 import { IdentityList, IdentityRow, IdentityThumb, SelectedIdentity } from '@/components/ui/identity-row'
 import { Input } from '@/components/ui/input'
+import { dayText } from '@/lib/day-text'
+import { showDay } from '@/lib/show-calendar'
 import type { Show, ShowArtist, SpotifyArtist } from '@/lib/types'
 import { useArtistIdentityChoice } from '@/components/ArtistIdentityChoice'
 
 export type MerchShowOption = Pick<Show, 'id' | 'title' | 'date_time' | 'venue' | 'show_artists'>
 
-function formatShowDate(dateTime: string): string {
-  const parsed = new Date(dateTime)
-  if (Number.isNaN(parsed.getTime())) return ''
-  return parsed.toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-    timeZone: 'America/New_York',
-  })
-}
+const showDate = dayText({ month: 'short', day: 'numeric', year: 'numeric' })
+const formatShowDate = (dateTime: string) => (Number.isNaN(Date.parse(dateTime)) ? '' : showDate(showDay(dateTime)))
 
 export function MerchArtistPicker({
   inputRef,

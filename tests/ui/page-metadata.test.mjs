@@ -27,7 +27,7 @@ const serverOnly = pathToFileURL(require.resolve('next/dist/compiled/server-only
 const stubs = {
   // The membership probe is covered in tests/administration/active-member.test.mjs; here the session stands for an active member.
   '@/lib/active-member.server': "import { getAuthenticatedUser } from '@/lib/supabase/server'; export const getActiveMember = () => getAuthenticatedUser()",
-  '@/lib/supabase/server': 'export const getAuthenticatedUser = async () => globalThis.metadataSession',
+  '@/lib/supabase/server': 'export const getAuthenticatedUser = async () => globalThis.metadataSession; export const readAsMember = async (read) => { const { supabase, user } = await getAuthenticatedUser(); return user ? { supabase, user, value: await read({ supabase, user }) } : { supabase, user: null } }',
   'next/navigation': `
     export const redirect = (path) => { throw Object.assign(new Error('redirect'), { redirectTo: path }) }
     export const notFound = () => { throw Object.assign(new Error('not found'), { notFound: true }) }`,
@@ -39,6 +39,8 @@ const stubs = {
   '@/lib/navigation-history': 'export const NavigationHistory = () => null',
   '@/components/ThemeProvider': 'export const ThemeProvider = ({ children }) => children',
   '@/components/account/AccountStatus': 'export const AdminStatusProvider = ({ children }) => children',
+  '@/components/explore/ExploreAvailability': 'export const ExploreAvailabilityProvider = ({ children }) => children',
+  '@/lib/explore/load': 'export const exploreAvailable = () => false',
   '@/components/ui/toast': 'export const ToastProvider = ({ children }) => children',
   '@/components/achievements/UnlockToast': 'export const UnlockToast = () => null',
   '@/components/notifications/NotificationsProvider': 'export const NotificationsProvider = ({ children }) => children; export const NotificationToasts = () => null',
@@ -46,14 +48,19 @@ const stubs = {
   '@/components/introduction/IntroductionStatus': 'export const IntroductionStatusProvider = ({ children }) => children',
   '@/components/install/InstallCapture': 'export const InstallCapture = () => null',
   '@/components/launch-splash/LaunchSplash': 'export const LaunchSplash = () => null',
+  '@/components/DeviceChoices': 'export const DeviceChoices = () => null',
   '@/components/offline/OfflineSync': 'export const OfflineSync = () => null',
   '@/components/offline/OfflineNotice': 'export const OfflineNotice = () => null',
   '@/lib/auth/account': 'export const getAccountShell = async () => ({ member: null, introduction: null, companion: [], readAt: 0 })',
+  '@/lib/notifications/unread.server': 'export const readUnreadCount = async () => null',
   '@/components/MemberProfileView': 'export const MemberProfileView = () => null',
   '@/components/ShowDetail': 'export const ShowDetail = () => null',
   '@/components/ArtistDetail': 'export const ArtistDetail = () => null',
   '@/components/VenueDetail': 'export const VenueDetail = () => null',
   '@/components/SeriesDetail': 'export const SeriesDetail = () => null',
+  // Titles do not depend on the data a page brings (lib/page-answers.server.tsx): the pages render without it here.
+  '@/lib/page-answers': 'export const AnswerMemory = () => null',
+  '@/lib/page-answers.server': 'export const PageAnswers = ({ children }) => children',
   '@/lib/member-profile-read': 'export const readMemberProfile = async (supabase, id) => globalThis.memberRead(id)',
 }
 const detailPages = { show: 'app/shows/[id]/page.tsx', artist: 'app/artists/[id]/page.tsx', venue: 'app/venues/[id]/page.tsx', group: 'app/series/[id]/page.tsx' }
@@ -66,6 +73,7 @@ registerHooks({
     const stubbed = stubResolution(stubs, specifier)
     if (stubbed) return stubbed
     if (specifier.endsWith('.css')) return { shortCircuit: true, url: 'data:text/javascript,' }
+    if (specifier.startsWith('@/app/api/')) return { shortCircuit: true, url: 'data:text/javascript,export const GET = async () => Response.json({})' }
     if (specifier === '@/components/DocumentTitle') return next(new URL('components/DocumentTitle.tsx', root).href, context)
     return next(specifier, context)
   },
@@ -109,6 +117,8 @@ const expected = {
   'app/page.tsx': 'Home',
   'app/shows/page.tsx': { layout: 'app/shows/layout.tsx', title: 'Shows' },
   'app/shows/[id]/page.tsx': { record: 'Show' },
+  'app/shows/history/page.tsx': 'Past shows you went to',
+  'app/profile/goals/bucket-list/page.tsx': 'Bucket list',
   'app/artists/[id]/page.tsx': { record: 'Artist' },
   'app/artists/spotify/[spotifyId]/page.tsx': 'Artist',
   'app/venues/[id]/page.tsx': { record: 'Venue' },
@@ -123,6 +133,10 @@ const expected = {
   'app/profile/page.tsx': { layout: 'app/profile/layout.tsx', title: 'My Profile' },
   'app/profile/merch/page.tsx': { layout: 'app/profile/merch/layout.tsx', title: 'My Merch' },
   'app/profile/badges/page.tsx': { layout: 'app/profile/badges/layout.tsx', title: 'My Badges' },
+  'app/explore/page.tsx': 'Explore',
+  'app/explore/[key]/page.tsx': 'Explore',
+  'app/profile/goals/page.tsx': { layout: 'app/profile/goals/layout.tsx', title: 'Goals' },
+  'app/profile/passport/page.tsx': { layout: 'app/profile/passport/layout.tsx', title: 'Passport' },
   'app/profile/recap/page.tsx': { layout: 'app/profile/recap/layout.tsx', title: 'My Recap' },
   'app/profile/settings/page.tsx': { layout: 'app/profile/settings/layout.tsx', title: 'Settings' },
   'app/profile/settings/account/page.tsx': 'Account',
@@ -141,6 +155,7 @@ const expected = {
   'app/profile/settings/admin/bulk-importer/page.tsx': 'Bulk Import',
   'app/profile/settings/admin/registration/page.tsx': 'Registration & Members',
   'app/profile/settings/admin/badges/page.tsx': 'Secret Badges',
+  'app/profile/settings/admin/explore/page.tsx': 'Explore',
   'app/profile/settings/admin/integrations/page.tsx': 'Integrations & Jobs',
   'app/profile/settings/admin/data/page.tsx': 'Data Management',
   'app/profile/settings/admin/audit/page.tsx': 'Audit Log',
@@ -153,10 +168,12 @@ const expected = {
   'app/auth/reset-password/page.tsx': 'Reset Password',
   'app/auth/verify-email/page.tsx': 'Check Your Email',
   'app/auth/setup-profile/page.tsx': 'Set Up Profile',
+  'app/auth/home-screen/page.tsx': 'Add to Home Screen',
   'app/auth/username/page.tsx': 'Choose a Username',
   'app/dev/ui-kit/page.tsx': 'UI Kit (development only)',
   'app/dev/ui-kit/frame/[name]/page.tsx': 'UI Kit frame (development only)',
-  // Old addresses that only ever redirect to their Settings section render nothing to name.
+  // Old addresses that only ever redirect render nothing to name.
+  'app/music/bucket-list/page.tsx': { redirectOnly: true },
   'app/profile/badges/admin/page.tsx': { redirectOnly: true },
   'app/profile/invitations/admin/page.tsx': { redirectOnly: true },
   'app/profile/settings/admin/invitations/page.tsx': { reexports: 'app/profile/invitations/admin/page.tsx' },
@@ -193,7 +210,7 @@ test('every page has its decided name, resolved by Next.js as "Name - Show Track
       assert.ok(page.startsWith(want.layout.replace('layout.tsx', '')), `${want.layout} wraps ${page}`)
       assert.equal(await resolvedTitle(page, null), `${want.title} - Show Tracker`, page)
     } else if (want.redirectOnly) {
-      assert.match(source, /\n {2}redirect\(settingsRedirectHref\(/, page)
+      assert.match(source, /\n {2}redirect\((?:settingsRedirectHref\(|'\/profile\/)/, page)
       assert.ok(!/\breturn\b/.test(source), `${page} renders nothing`)
     } else {
       assert.equal(source.trim(), `export { default } from '@/${want.reexports.replace(/\.tsx$/, '')}'`, page)

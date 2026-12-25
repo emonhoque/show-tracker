@@ -6,6 +6,7 @@ import { trustedAvatarUrl } from '@/lib/avatar-url'
 import { isTrustedBlobUrl } from '@/lib/blob-store'
 import { artistPath, isSpotifyImageUrl, isTrustedArtworkUrl, memberPath, venuePath } from '@/lib/entities'
 import { SEARCH_MAX, SEARCH_MIN } from '@/lib/global-search-limits'
+import { placeLabel, type VenuePlace } from '@/lib/place-label'
 import { seriesPath, showPath } from '@/lib/show-share'
 
 export { SEARCH_MAX, SEARCH_MIN }
@@ -48,8 +49,9 @@ const shows = (count: number) => (count === 0 ? 'No shows yet' : count === 1 ? '
 const when = (value: string) => formatInTimeZone(value, 'America/New_York', 'EEE MMM d, yyyy')
 const line = (...parts: Array<string | null | undefined>) => parts.filter(Boolean).join(' · ')
 
-/** Display fields only: a name, one line of context, a trusted image and where it leads. */
-export function searchGroups(rows: SearchRows): SearchGroup[] {
+/** Display fields only: a name, one line of context, a trusted image and where it leads. `places` is the venue place by show or venue id. */
+export function searchGroups(rows: SearchRows, places: ReadonlyMap<string, VenuePlace> = new Map()): SearchGroup[] {
+  const place = (row: { id: string; city: string }) => placeLabel({ city: row.city, ...places.get(row.id) })
   // Two artists listed under one name need telling apart even without a note.
   const names = new Map<string, number>()
   for (const artist of rows.artists) names.set(artist.name.toLowerCase(), (names.get(artist.name.toLowerCase()) ?? 0) + 1)
@@ -58,7 +60,7 @@ export function searchGroups(rows: SearchRows): SearchGroup[] {
     shows: () => rows.shows.map((show) => ({
       id: show.id,
       name: show.title,
-      context: line(when(show.date_time), [show.venue, show.city].filter(Boolean).join(', ')),
+      context: line(when(show.date_time), [show.venue, place(show)].filter(Boolean).join(', ')),
       imageUrl: isTrustedArtworkUrl(show.poster_url) && !isSpotifyImageUrl(show.poster_url) ? show.poster_url : null,
       href: showPath(show),
     })),
@@ -76,7 +78,7 @@ export function searchGroups(rows: SearchRows): SearchGroup[] {
     venues: () => rows.venues.map((venue) => ({
       id: venue.id,
       name: venue.name,
-      context: line(venue.city, shows(venue.show_count)),
+      context: line(place(venue), shows(venue.show_count)),
       imageUrl: isTrustedBlobUrl(venue.image_url) ? venue.image_url! : null,
       href: venuePath(venue),
     })),

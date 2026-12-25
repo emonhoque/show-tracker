@@ -48,6 +48,7 @@ function IdentityThumb({
     <span
       data-slot="identity-thumb"
       data-kind={kind}
+      data-placeholder={!validSrc && !(generated && kind === "show") ? "" : undefined}
       style={{ width: size, height }}
       className={cn("identity-thumb", className)}
       aria-hidden="true"

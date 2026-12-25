@@ -1,0 +1,32 @@
+/* The Profile sections on phones (FT-0374): the shared identity rows, 60px tall whether or not their facts have arrived. */
+.profile-sections { border-block: 1px solid var(--border); }
+.profile-sections li + li { border-top: 1px solid var(--border); }
+.identity-row.profile-section { gap: 14px; min-height: 60px; padding: 7px 0; color: var(--foreground); text-decoration: none; -webkit-touch-callout: none; }
+.profile-section .identity-row-title, .profile-section .identity-row-meta { display: block; }
+.profile-section .identity-row-title { line-height: 20px; }
+.profile-section .identity-row-meta { min-height: 18px; line-height: 18px; }
+.profile-section .identity-row-meta[data-waiting]::before {
+  content: ''; display: block; width: 8.5rem; max-width: 80%; height: 10px; margin-top: 4px; border-radius: var(--radius-chip); background: var(--muted);
+}
+.profile-section > svg { flex: none; width: 16px; height: 16px; color: var(--muted-foreground); }
+.profile-section { --press-opacity: 1; }
+.profile-section:is(:active, [data-nav-pending]) { background: var(--accent); }
+@media (hover: hover) { .profile-section:hover { background: var(--accent); } }
+
+.profile-section-art { flex: none; display: grid; place-items: center; width: 44px; height: 44px; }
+.profile-section-art img:not(.achievement-medal-art) { width: 44px; height: 44px; object-fit: cover; border-radius: var(--radius-chip); }
+.profile-section-art img[data-round] { border-radius: 999px; }
+.profile-section-icon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 999px; background: var(--muted); color: var(--muted-foreground); }
+.profile-section-icon svg { width: 20px; height: 20px; }
+.profile-section-ring { width: 44px; height: 44px; fill: none; stroke: var(--muted); stroke-width: 5; stroke-linecap: round; }
+.profile-section-ring [data-done] { stroke: var(--primary); }
+
+/* The booklet's own cover colours (components/passport/booklet.css), not theme roles. */
+.profile-section-cover { width: 32px; height: 44px; }
+.profile-section-cover [data-part='leather'] { fill: #1a2848; }
+.profile-section-cover [data-part='spine'] { fill: #111b34; }
+.profile-section-cover [data-part='foil'] { fill: none; stroke: #dcc48c; stroke-width: .9; stroke-linecap: round; }
+html[data-appearance='dark'] .profile-section-cover [data-part='leather'] { fill: #30436f; }
+
+@media (min-width: 760px) { .profile-sections { display: none; } }
+@media (forced-colors: active) { .profile-section-ring [data-done] { stroke: Highlight; } }

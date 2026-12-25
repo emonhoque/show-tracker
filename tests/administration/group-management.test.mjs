@@ -11,7 +11,7 @@ import '../helpers/app/load-app-typescript.mjs'
 const groupModel = await import('../../lib/group-directory.ts')
 const groupRoute = await import('../../app/api/series/directory/route.ts')
 const grp = (id, name, over = {}) => ({
-  id, slug: id, name, type: 'tour', description: null, artwork_url: null, show_count: 2, cities: ['Boston'], first_date: '2027-04-01', last_date: '2027-04-02', ...over,
+  id, slug: id, name, type: 'tour', description: null, artwork_url: null, show_count: 2, cities: ['Boston'], places: ['Boston, MA'], first_date: '2027-04-01', last_date: '2027-04-02', ...over,
 })
 const noFilter = { search: '', types: new Set(), sizes: new Set() }
 
@@ -73,13 +73,13 @@ test('route: administrators only; reports count, cities (sorted, distinct) and E
   // The stand-in client cannot embed; give the route's select the embedded shape directly.
   globalThis.m18.tables.show_series = [
     { id: 'g1', slug: 'helix', name: 'Helix', description: null, artwork_url: null, type: 'tour', shows: [
-      { city: 'New York', date_time: '2027-04-02T00:30:00Z' }, { city: 'Boston', date_time: '2027-04-04T23:30:00Z' }, { city: 'New York', date_time: '2027-04-05T23:30:00Z' }] },
+      { city: 'New York', date_time: '2027-04-02T00:30:00Z', venue_place: null }, { city: 'Toronto, ON', date_time: '2027-04-04T23:30:00Z', venue_place: { region: 'ON', country: 'CA' } }, { city: 'New York', date_time: '2027-04-05T23:30:00Z', venue_place: null }] },
     { id: 'g2', slug: 'empty', name: 'Empty', description: null, artwork_url: null, type: null, shows: [] },
   ]
   const response = await groupRoute.GET()
   assert.equal(response.status, 200)
   const { groups } = await response.json()
-  assert.deepEqual(groups[0], { id: 'g1', slug: 'helix', name: 'Helix', description: null, artwork_url: null, type: 'tour', show_count: 3, cities: ['Boston', 'New York'], first_date: '2027-04-01', last_date: '2027-04-05' })
+  assert.deepEqual(groups[0], { id: 'g1', slug: 'helix', name: 'Helix', description: null, artwork_url: null, type: 'tour', show_count: 3, cities: ['New York', 'Toronto, ON'], places: ['New York', 'Toronto, Canada'], first_date: '2027-04-01', last_date: '2027-04-05' })
   assert.deepEqual([groups[1].show_count, groups[1].cities, groups[1].first_date], [0, [], null])
   assert.deepEqual(globalThis.m18.calls.filter(([, op]) => op !== 'select'), [])
 })

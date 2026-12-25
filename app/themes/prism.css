@@ -14,7 +14,8 @@
  * - Chrome and overlays (primary navigation, the sticky page header under 1024px, menus, dialogs, toasts):
  *   frosted glass with a backdrop blur, a light rim and a soft shadow.
  * - Content cards and show cards: opaque surfaces with a sheen, rim and shadow, and no blur, so dense text
- *   and posters stay sharp. The full-size poster viewer is excluded.
+ *   and posters stay sharp. The full-size poster viewer is excluded, and so is a new medal's window (cabinet.css): it is
+ *   lined with the medal's own colours and its text is cream in every theme.
  * - Controls: a lit primary fill and tinted translucent secondary fills.
  *
  * Accessibility and cost:
@@ -23,6 +24,8 @@
  *   below stay readable.
  * - No backdrop-filter support: the palette's opaque surfaces are used unchanged.
  * - prefers-reduced-transparency or prefers-contrast: more: opaque surfaces, no blur.
+ * - The installed iPhone and iPad app: the top bar is solid, with the same light on it (DEC-846). iOS colours its status bar from the
+ *   colour at the top of the page, and glass has none to give.
  * - The atmosphere is one static fixed layer. Nothing animates, and nothing runs in JavaScript.
  */
 
@@ -38,6 +41,7 @@ html[data-color-theme="prism"] {
   --glass-rim: rgb(255 255 255 / 0.85);
   --glass-rim-soft: rgb(255 255 255 / 0.5);
   --glass-sheen: linear-gradient(180deg, rgb(255 255 255 / 0.5), rgb(255 255 255 / 0) 55%);
+  --glass-sheen-top: 50%;
   --glass-sheen-soft: linear-gradient(180deg, rgb(255 255 255 / 0.7), rgb(255 255 255 / 0) 45%);
   --glass-shadow: 0 1px 2px rgb(23 27 56 / 0.05), 0 12px 32px -14px rgb(23 27 56 / 0.22);
   --glass-shadow-raised: 0 2px 6px rgb(23 27 56 / 0.08), 0 24px 56px -20px rgb(23 27 56 / 0.35);
@@ -51,6 +55,7 @@ html[data-color-theme="prism"] {
 
 html[data-color-theme="prism"][data-appearance="dark"] {
   --glass-chrome-opacity: 88%;
+  --glass-sheen-top: 6%;
   --glass-rim: rgb(255 255 255 / 0.16);
   --glass-rim-soft: rgb(255 255 255 / 0.08);
   --glass-sheen: linear-gradient(180deg, rgb(255 255 255 / 0.06), rgb(255 255 255 / 0) 55%);
@@ -68,6 +73,7 @@ html[data-color-theme="prism"][data-appearance="dark"] {
 @media (prefers-color-scheme: dark) {
   html[data-color-theme="prism"][data-appearance="system"] {
     --glass-chrome-opacity: 88%;
+    --glass-sheen-top: 6%;
     --glass-rim: rgb(255 255 255 / 0.16);
     --glass-rim-soft: rgb(255 255 255 / 0.08);
     --glass-sheen: linear-gradient(180deg, rgb(255 255 255 / 0.06), rgb(255 255 255 / 0) 55%);
@@ -100,7 +106,8 @@ html[data-color-theme="prism"] body::before {
 
 /* ---- 3. Content surfaces: opaque, lit from above, no blur ----------------------------------------------- */
 
-html[data-color-theme="prism"] :is([data-slot="card"][data-tone="default"], .show-row) {
+/* A Settings page is drawn on the canvas itself (settings-card-flat): it is no surface to light. */
+html[data-color-theme="prism"] :is([data-slot="card"][data-tone="default"]:not(.settings-card-flat, .settings-card-flat .notification-card), .show-row) {
   border-color: var(--glass-edge);
   background-image: var(--glass-sheen-soft);
   box-shadow: inset 0 1px 0 var(--glass-rim), var(--glass-shadow);
@@ -125,7 +132,7 @@ html[data-color-theme="prism"] .app-page-header {
 }
 
 html[data-color-theme="prism"] :is(
-  [data-slot="dialog-content"]:not(.show-poster-dialog),
+  [data-slot="dialog-content"]:not(.show-poster-dialog, .cab-reveal),
   [data-slot="dropdown-menu-content"],
   [data-slot="dropdown-menu-sub-content"],
   [data-slot="toast"]
@@ -138,7 +145,7 @@ html[data-color-theme="prism"] :is(
 /* Reflective rim on dialogs: a 1px gradient ring drawn over the existing border by a masked pseudo-element. It stays
    inside the box (inset 0), so it never creates overflow or scrollbars in a scrolling dialog. */
 @supports (mask-composite: exclude) or (-webkit-mask-composite: xor) {
-  html[data-color-theme="prism"] [data-slot="dialog-content"]:not(.show-poster-dialog)::before {
+  html[data-color-theme="prism"] [data-slot="dialog-content"]:not(.show-poster-dialog, .cab-reveal)::before {
     content: "";
     position: absolute;
     inset: 0;
@@ -161,7 +168,7 @@ html[data-color-theme="prism"] :is(
   }
 
   html[data-color-theme="prism"] :is(
-    [data-slot="dialog-content"]:not(.show-poster-dialog),
+    [data-slot="dialog-content"]:not(.show-poster-dialog, .cab-reveal),
     [data-slot="dropdown-menu-content"],
     [data-slot="dropdown-menu-sub-content"],
     [data-slot="toast"]
@@ -170,6 +177,30 @@ html[data-color-theme="prism"] :is(
     background-image: var(--glass-sheen);
     -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
     backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  }
+}
+
+/* The installed app on an iPhone or iPad: the bar's colour at its very top is the sheen's over the surface, so the status bar above it
+   continues it, and the sheen fades from there as it does on the glass. */
+@supports (-webkit-touch-callout: none) {
+  @media (display-mode: standalone) {
+    html[data-color-theme="prism"] header[data-slot="app-navigation"] {
+      background-color: color-mix(in srgb, #fff var(--glass-sheen-top), var(--palette-surface));
+      background-image: linear-gradient(180deg, transparent, var(--palette-surface) 55%);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+  }
+
+  /* A dialog over the whole screen of a phone: its rim would be a bright line between the status bar and the dialog. */
+  @media (display-mode: standalone) and (max-width: 639px) {
+    html[data-color-theme="prism"] [data-slot="dialog-content"]:is([data-size="complex"], [data-size="picker"], .global-search-dialog):not([data-nested]) {
+      box-shadow: none;
+    }
+
+    html[data-color-theme="prism"] [data-slot="dialog-content"]:is([data-size="complex"], [data-size="picker"], .global-search-dialog):not([data-nested])::before {
+      background: none;
+    }
   }
 }
 
@@ -186,10 +217,12 @@ html[data-color-theme="prism"] :is([data-slot="button"], [data-slot="action-butt
    text in its component stylesheet, so these generic rules exclude it. Without the exclusion their higher
    specificity replaced the status fill while the component's on-status text colour remained (B-89). */
 html[data-color-theme="prism"] :is([data-slot="button"], [data-slot="action-button"], [data-slot="icon-button"])[data-variant="outline"]:not([data-status][aria-pressed="true"]) {
-  border-color: var(--glass-edge);
-  background-color: color-mix(in srgb, var(--palette-surface) var(--glass-control-opacity), transparent);
-  background-image: linear-gradient(var(--glass-tint), var(--glass-tint));
-  box-shadow: inset 0 1px 0 var(--glass-rim-soft);
+  /* --bare-*: set where buttons lie flat and take no glass: the icon-only platform row of an artist page (detail.css) and the
+     answers to a show in their shared track (shows.css). */
+  border-color: var(--bare-paint, var(--glass-edge));
+  background-color: var(--bare-paint, color-mix(in srgb, var(--palette-surface) var(--glass-control-opacity), transparent));
+  background-image: var(--bare-image, linear-gradient(var(--glass-tint), var(--glass-tint)));
+  box-shadow: var(--bare-image, inset 0 1px 0 var(--glass-rim-soft));
 }
 
 html[data-color-theme="prism"] :is([data-slot="button"], [data-slot="action-button"], [data-slot="icon-button"])[data-variant="secondary"]:not([data-status][aria-pressed="true"]) {
@@ -198,8 +231,13 @@ html[data-color-theme="prism"] :is([data-slot="button"], [data-slot="action-butt
   box-shadow: inset 0 1px 0 var(--glass-rim-soft);
 }
 
-html[data-color-theme="prism"] :is([data-slot="button"], [data-slot="action-button"], [data-slot="icon-button"]):is([data-variant="outline"], [data-variant="secondary"]):is(:hover, [aria-pressed="true"]):not([data-status][aria-pressed="true"]) {
+html[data-color-theme="prism"] :is([data-slot="button"], [data-slot="action-button"], [data-slot="icon-button"]):is([data-variant="outline"], [data-variant="secondary"])[aria-pressed="true"]:not([data-status]) {
   background-color: var(--palette-selected);
+}
+@media (hover: hover) {
+  html[data-color-theme="prism"] :is([data-slot="button"], [data-slot="action-button"], [data-slot="icon-button"]):is([data-variant="outline"], [data-variant="secondary"]):hover:not([data-status][aria-pressed="true"]) {
+    background-color: var(--palette-selected);
+  }
 }
 
 html[data-color-theme="prism"] :is([data-slot="button"], [data-slot="action-button"], [data-slot="icon-button"])[data-variant="outline"][aria-pressed="true"]:not([data-status]) {
@@ -209,17 +247,38 @@ html[data-color-theme="prism"] :is([data-slot="button"], [data-slot="action-butt
 /* MAINT-20 acceptance correction: the artist page platform links keep Prism's glass surface and add their subtle tint over it
    (the generic outline rule above would otherwise replace the tint). */
 html[data-color-theme="prism"] .platform-action[data-slot="action-button"][data-variant="outline"]:not([data-status][aria-pressed="true"]) {
-  border-color: color-mix(in srgb, var(--platform-tone) 38%, var(--palette-surface));
-  background-image:
+  border-color: var(--bare-paint, color-mix(in srgb, var(--platform-tone) 38%, var(--palette-surface)));
+  background-image: var(--bare-image,
     linear-gradient(color-mix(in srgb, var(--platform-tone) 10%, transparent), color-mix(in srgb, var(--platform-tone) 10%, transparent)),
-    linear-gradient(var(--glass-tint), var(--glass-tint));
+    linear-gradient(var(--glass-tint), var(--glass-tint)));
 }
 
-html[data-color-theme="prism"] .platform-action[data-slot="action-button"][data-variant="outline"]:not([data-status][aria-pressed="true"]):is(:hover, :focus-visible) {
-  border-color: color-mix(in srgb, var(--platform-tone) 55%, var(--palette-surface));
-  background-image:
+html[data-color-theme="prism"] .platform-action[data-slot="action-button"][data-variant="outline"]:not([data-status][aria-pressed="true"]):focus-visible {
+  border-color: var(--bare-paint, color-mix(in srgb, var(--platform-tone) 55%, var(--palette-surface)));
+  background-image: var(--bare-image,
     linear-gradient(color-mix(in srgb, var(--platform-tone) 16%, transparent), color-mix(in srgb, var(--platform-tone) 16%, transparent)),
-    linear-gradient(var(--glass-tint), var(--glass-tint));
+    linear-gradient(var(--glass-tint), var(--glass-tint)));
+}
+@media (hover: hover) {
+  html[data-color-theme="prism"] .platform-action[data-slot="action-button"][data-variant="outline"]:not([data-status][aria-pressed="true"]):hover {
+    border-color: var(--bare-paint, color-mix(in srgb, var(--platform-tone) 55%, var(--palette-surface)));
+    background-image: var(--bare-image,
+      linear-gradient(color-mix(in srgb, var(--platform-tone) 16%, transparent), color-mix(in srgb, var(--platform-tone) 16%, transparent)),
+      linear-gradient(var(--glass-tint), var(--glass-tint)));
+  }
+}
+
+/* On a new medal's window the second button keeps the pale wash it has in every theme; glass would put cream text on near-white. */
+html[data-color-theme="prism"] .cab-reveal [data-slot="button"][data-variant="outline"]:not([data-status][aria-pressed="true"]) {
+  border-color: #ffffff55;
+  background-color: #ffffff1c;
+  background-image: none;
+  box-shadow: none;
+}
+@media (hover: hover) {
+  html[data-color-theme="prism"] .cab-reveal [data-slot="button"][data-variant="outline"]:hover:not([data-status][aria-pressed="true"]) {
+    background-color: #ffffff30;
+  }
 }
 
 html[data-color-theme="prism"] [data-slot="segmented-control"],

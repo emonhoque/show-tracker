@@ -1,8 +1,26 @@
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import { ChevronRight, MicVocal, Tent } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import './companion-entry.css'
+
+const NAMES = { concert: 'Concert Day', festival: 'Festival Mode' } as const
+
+/**
+ * The same way in before it opens (FT-0379): one line on the show page, with the moment it opens. `CompanionEntry` takes its place
+ * then. Which of the two a page shows is lib/companion/navigation.ts companionDoor.
+ */
+export function CompanionLine({ kind, href, opens, note }: { kind: 'concert' | 'festival'; href: string; opens: string; note: string }) {
+  const Icon = kind === 'festival' ? Tent : MicVocal
+  return (
+    <Link href={href} className="companion-line">
+      <Icon aria-hidden="true" />
+      <span className="companion-line-text"><strong>{NAMES[kind]}</strong> <span className="companion-line-opens">Opens {opens}</span></span>
+      <span className="companion-line-note">{note}</span>
+      <ChevronRight aria-hidden="true" />
+    </Link>
+  )
+}
 
 /**
  * The one way into a day-of page (V2.1.6 consistency pass): Concert Day on a show, Festival Mode on a festival day and on the
@@ -25,7 +43,7 @@ export function CompanionEntry({
 }) {
   const festival = kind === 'festival'
   const Icon = festival ? Tent : MicVocal
-  const name = festival ? 'Festival Mode' : 'Concert Day'
+  const name = NAMES[kind]
   return (
     <div className="companion-entry" data-open={open ? '' : undefined} data-flush={flush ? '' : undefined}>
       <span className="companion-entry-icon"><Icon aria-hidden="true" /></span>

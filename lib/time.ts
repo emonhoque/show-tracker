@@ -2,8 +2,22 @@ import { format } from 'date-fns'
 import { toZonedTime, fromZonedTime } from 'date-fns-tz'
 import { hasShowStarted } from '@/lib/attendance'
 import { isCalendarTimeZone } from '@/lib/calendar-time-zone'
+import { remembered } from '@/lib/remembered'
 
-const BOSTON_TZ = 'America/New_York'
+export const BOSTON_TZ = 'America/New_York'
+
+const zonedInstant = remembered((key) => {
+  const at = key.indexOf(' ')
+  return toZonedTime(new Date(Number(key.slice(0, at))), key.slice(at + 1))
+})
+/** The wall clock of an instant in a zone, to read from only: one show's card asks for it many times. */
+export const zoned = (instant: Date, zone: string): Date => zonedInstant(`${instant.getTime()} ${zone}`)
+
+const zonedDay = remembered((key) => {
+  const [instant, withYear, zone] = key.split(' ')
+  return format(zoned(new Date(Number(instant)), zone), withYear ? 'EEE MMM d, yyyy' : 'EEE MMM d')
+})
+const zoneNames = remembered((zone) => new Intl.DateTimeFormat('en-US', { timeZone: zone, timeZoneName: 'short' }))
 
 /**
  * Convert a UTC timestamp to Boston time and format it
@@ -48,15 +62,11 @@ export function formatUserTime(utcDate: string | Date, userTimeInput: string, ve
   try {
     const date = new Date(utcDate)
     // The day is the day in the venue's own zone when it has one (FT-0321); otherwise the one show zone, as always.
-    const bostonDate = toZonedTime(date, isCalendarTimeZone(venueZone) ? venueZone : BOSTON_TZ)
-    const currentYear = new Date().getFullYear()
-    const showYear = bostonDate.getFullYear()
-    
+    const zone = isCalendarTimeZone(venueZone) ? venueZone : BOSTON_TZ
     // Include year if it's different from current year
-    const dayOfWeek = showYear !== currentYear 
-      ? format(bostonDate, 'EEE MMM d, yyyy')
-      : format(bostonDate, 'EEE MMM d')
-    
+    const withYear = zoned(date, zone).getFullYear() !== new Date().getFullYear()
+    const dayOfWeek = zonedDay(`${date.getTime()} ${withYear ? 'y' : ''} ${zone}`)
+
     // Parse the user's time input to get the display format
     if (!userTimeInput || typeof userTimeInput !== 'string') {
       return dayOfWeek
@@ -86,14 +96,37 @@ export function formatUserTime(utcDate: string | Date, userTimeInput: string, ve
 /** The clock part of a show's displayed time ("8:00 PM"), or '' when the show has no usable local time. */
 export function formatShowClock(utcDate: string | Date, userTimeInput: string, venueZone?: string | null): string {
   const clock = formatUserTime(utcDate, userTimeInput, venueZone).slice(formatUserTime(utcDate, '', venueZone).length + 2)
-  return clock && showZoneLabel(utcDate, venueZone) ? `${clock} ${showZoneLabel(utcDate, venueZone)}` : clock
+  const zone = clock && showZoneLabel(utcDate, venueZone)
+  return zone ? `${clock} ${zone}` : clock
+}
+
+/** A festival day in a row of days: "Sat 24", in the venue's own zone. */
+export function formatFestivalDay(instant: string | Date, venueZone?: string | null): string {
+  try {
+    return format(zoned(new Date(instant), isCalendarTimeZone(venueZone) ? venueZone : BOSTON_TZ), 'EEE d')
+  } catch (error) {
+    console.error('Error formatting a festival day:', error)
+    return ''
+  }
+}
+
+/** When something opens, short and in the venue's own zone: "Thu Dec 31, 6 AM"; a venue outside the show zone adds its zone ("10:30 AM PST"). */
+export function formatOpening(instant: string | Date, venueZone?: string | null): string {
+  try {
+    const at = toZonedTime(new Date(instant), isCalendarTimeZone(venueZone) ? venueZone : BOSTON_TZ)
+    const zone = showZoneLabel(instant, venueZone)
+    return `${format(at, at.getMinutes() ? 'EEE MMM d, h:mm a' : 'EEE MMM d, h a')}${zone ? ` ${zone}` : ''}`
+  } catch (error) {
+    console.error('Error formatting an opening time:', error)
+    return ''
+  }
 }
 
 /** "CDT" for a venue in another zone than the show zone, so a time that is not Eastern says so; '' for the show zone or an unknown zone. */
 export function showZoneLabel(utcDate: string | Date, venueZone?: string | null): string {
   if (!isCalendarTimeZone(venueZone) || venueZone === BOSTON_TZ) return ''
   try {
-    return new Intl.DateTimeFormat('en-US', { timeZone: venueZone, timeZoneName: 'short' }).formatToParts(new Date(utcDate)).find((part) => part.type === 'timeZoneName')?.value ?? ''
+    return zoneNames(venueZone).formatToParts(new Date(utcDate)).find((part) => part.type === 'timeZoneName')?.value ?? ''
   } catch {
     return ''
   }
@@ -169,14 +202,17 @@ const EVENING_BEGINS_HOUR = 17
  * date and time stay on the card beside it. An after-midnight start counts as the night before it, so a 1 AM Saturday show is
  * "Tonight" on Friday and "Tomorrow" on Thursday, and one that starts within the next hours of the same early morning still
  * reads "Tonight" rather than a day that has already gone. A show that has started says how long ago it was.
+ * With the venue's own zone (FT-0321), the days and the evening are the venue's; without one, the show zone, as always.
  */
-export function formatDaysUntilShow(showDateTime: string | Date, now: Date = new Date()): string {
+export function formatDaysUntilShow(showDateTime: string | Date, now: Date = new Date(), venueZone?: string | null): string {
   try {
+    const zone = isCalendarTimeZone(venueZone) ? venueZone : BOSTON_TZ
     const start = new Date(showDateTime)
-    const show = toZonedTime(start, BOSTON_TZ)
+    const show = zoned(start, zone)
     const night = show.getHours() < NIGHT_ENDS_HOUR
     const evening = night || show.getHours() >= EVENING_BEGINS_HOUR
-    const today = toZonedTime(now, BOSTON_TZ)
+    // The day alone is read from it, which is the same all through a minute.
+    const today = zoned(new Date(Math.floor(now.getTime() / 60_000) * 60_000), zone)
     const showDay = new Date(show.getFullYear(), show.getMonth(), show.getDate() - (night ? 1 : 0))
     const nowDay = new Date(today.getFullYear(), today.getMonth(), today.getDate())
     const days = Math.round((showDay.getTime() - nowDay.getTime()) / 86_400_000)

@@ -2,7 +2,7 @@ import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { effectiveChoices, effectiveSettings } from '@/lib/notifications/preferences'
 import type {
-  ClaimedDelivery, DeliveryOutcome, DueEvent, MemberChoices, NewDelivery, NewNotification, NotificationStore, ReminderCandidate, ReviewCandidate, ReviewShowRow, StoredNotification,
+  BucketListCandidate, ClaimedDelivery, DeliveryOutcome, DueEvent, FestivalCandidate, MemberChoices, NewDelivery, NewNotification, NotificationStore, ReminderCandidate, ReviewCandidate, ReviewShowRow, StoredNotification,
 } from '@/lib/notifications/store'
 import type { ShowSnapshot } from '@/lib/notifications/templates'
 
@@ -41,7 +41,7 @@ export function createSupabaseNotificationStore(db: SupabaseClient): Notificatio
       for (const part of chunks(active, IN_LIST)) {
         const [preferences, settings] = await Promise.all([
           db.from('notification_preferences').select('user_id, category, in_app, push').in('user_id', part),
-          db.from('notification_settings').select('user_id, quiet_enabled, quiet_start, quiet_end, timezone, reminder_lead, lock_screen_details').in('user_id', part),
+          db.from('notification_settings').select('user_id, quiet_enabled, quiet_start, quiet_end, timezone, reminder_lead, lock_screen_details, festival_lead_minutes').in('user_id', part),
         ])
         const preferenceRows = check('preferences', preferences) ?? []
         const settingsRows = check('settings', settings) ?? []
@@ -143,6 +143,13 @@ export function createSupabaseNotificationStore(db: SupabaseClient): Notificatio
         show: { id: row.show_id, title: row.title, date_time: row.date_time, venue: row.venue, city: row.city },
         user_id: row.user_id, rsvp_updated_at: row.rsvp_updated_at,
       }))
+    },
+
+    async festivalCandidates(from, to) {
+      return (check('festival candidates', await db.rpc('notification_festival_candidates', { p_from: from.toISOString(), p_to: to.toISOString() })) ?? []) as FestivalCandidate[]
+    },
+    async bucketListCandidates(now) {
+      return (check('bucket list candidates', await db.rpc('notification_bucket_list_candidates', { p_now: now.toISOString() })) ?? []) as BucketListCandidate[]
     },
 
     async reviewCandidates(from, to) {

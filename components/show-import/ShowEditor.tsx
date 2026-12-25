@@ -1,11 +1,12 @@
 'use client'
 
-import { useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, ExternalLink, ImageOff, Trash2 } from 'lucide-react'
 import { TicketProviderField } from '@/components/TicketProviderField'
 import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { DiscardConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogSection, DialogTitle } from '@/components/ui/dialog'
 import { CheckboxField, Field } from '@/components/ui/form'
 import { Input, Textarea } from '@/components/ui/input'
@@ -36,7 +37,10 @@ export function ShowEditor({ show, manifest, assess, venueLabel, artistLabel, po
   const [draft, setDraft] = useState<ShowDraft>(show)
   const [newArtist, setNewArtist] = useState('')
   const [posterError, setPosterError] = useState('')
+  const [discardOpen, setDiscardOpen] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
+  const lineupList = useRef<HTMLOListElement>(null)
+  const nextFocus = useRef<{ row: number; tool: 'up' | 'down' | 'remove' } | null>(null)
 
   const assessment = assess(draft)
   const poster = posterFor(draft.poster)
@@ -48,7 +52,23 @@ export function ShowEditor({ show, manifest, assess, venueLabel, artistLabel, po
     const [entry] = lineup.splice(index, 1)
     lineup.splice(index + by, 0, entry)
     update({ lineup })
+    // At the end of the list the pressed button has nothing left to do: the opposite one takes the focus.
+    const row = index + by
+    nextFocus.current = { row, tool: by < 0 ? (row === 0 ? 'down' : 'up') : (row === lineup.length - 1 ? 'up' : 'down') }
   }
+  const remove = (index: number) => {
+    update({ lineup: draft.lineup.filter((_, i) => i !== index) })
+    nextFocus.current = { row: Math.min(index, draft.lineup.length - 2), tool: 'remove' }
+  }
+  useEffect(() => {
+    const next = nextFocus.current
+    if (!next) return
+    nextFocus.current = null
+    const target = lineupList.current?.children[next.row]?.querySelector<HTMLElement>(`[data-tool="${next.tool}"]`)
+    ;(target ?? document.getElementById(`${id}-new`))?.focus()
+  }, [draft.lineup, id])
+  const edited = JSON.stringify(draft) !== JSON.stringify(show) || newArtist.trim() !== ''
+  const requestClose = () => { if (edited) setDiscardOpen(true); else onClose() }
   const inLineup = new Set(draft.lineup.map((entry) => entry.artist))
   const addable = manifest.artists.filter((artist) => !inLineup.has(artist.ref))
 
@@ -61,10 +81,10 @@ export function ShowEditor({ show, manifest, assess, venueLabel, artistLabel, po
   }
 
   return (
-    <Dialog open onOpenChange={(open) => { if (!open) onClose() }}>
+    <Dialog open onOpenChange={(open) => { if (!open) requestClose() }}>
       <DialogContent size="complex" onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader>
-          <DialogTitle>Review {show.import_id}</DialogTitle>
+          <DialogTitle>Review {show.title.trim() || show.import_id}</DialogTitle>
           <DialogDescription>Changes stay in this review until you import. Nothing is saved to Show Tracker yet.</DialogDescription>
         </DialogHeader>
         <DialogBody className="import-editor">
@@ -103,9 +123,9 @@ export function ShowEditor({ show, manifest, assess, venueLabel, artistLabel, po
 
           <DialogSection title="Lineup">
             {draft.lineup.length === 0 && <p className="import-muted">No artists. A show can be imported without a lineup.</p>}
-            <ol className="import-lineup">
+            <ol className="import-lineup" ref={lineupList}>
               {draft.lineup.map((entry, index) => (
-                <li key={`${entry.artist}-${index}`} className="import-lineup-row">
+                <li key={entry.artist} className="import-lineup-row">
                   <span className="import-lineup-name">{artistLabel(entry.artist)}</span>
                   <div className="import-lineup-fields">
                     <label className="sr-only" htmlFor={`${id}-billing-${index}`}>Billing for {artistLabel(entry.artist)}</label>
@@ -116,9 +136,9 @@ export function ShowEditor({ show, manifest, assess, venueLabel, artistLabel, po
                     <Input id={`${id}-billed-${index}`} placeholder="Billed as (optional)" value={entry.billed_name} maxLength={200} onChange={(event) => updateEntry(index, { billed_name: event.target.value })} />
                   </div>
                   <div className="import-lineup-tools">
-                    <Button variant="ghost" size="icon-sm" disabled={index === 0} onClick={() => move(index, -1)} aria-label={`Move ${artistLabel(entry.artist)} up`}><ArrowUp /></Button>
-                    <Button variant="ghost" size="icon-sm" disabled={index === draft.lineup.length - 1} onClick={() => move(index, 1)} aria-label={`Move ${artistLabel(entry.artist)} down`}><ArrowDown /></Button>
-                    <Button variant="ghost" size="icon-sm" onClick={() => update({ lineup: draft.lineup.filter((_, i) => i !== index) })} aria-label={`Remove ${artistLabel(entry.artist)}`}><Trash2 /></Button>
+                    <Button variant="ghost" size="icon-sm" disabled={index === 0} data-tool="up" onClick={() => move(index, -1)} aria-label={`Move ${artistLabel(entry.artist)} up`}><ArrowUp /></Button>
+                    <Button variant="ghost" size="icon-sm" disabled={index === draft.lineup.length - 1} data-tool="down" onClick={() => move(index, 1)} aria-label={`Move ${artistLabel(entry.artist)} down`}><ArrowDown /></Button>
+                    <Button variant="ghost" size="icon-sm" data-tool="remove" onClick={() => remove(index)} aria-label={`Remove ${artistLabel(entry.artist)}`}><Trash2 /></Button>
                   </div>
                 </li>
               ))}
@@ -240,9 +260,10 @@ export function ShowEditor({ show, manifest, assess, venueLabel, artistLabel, po
           />
         </DialogBody>
         <DialogFooter>
-          <Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button variant="outline" onClick={requestClose}>Cancel</Button>
           <Button onClick={() => onSave({ ...draft, edited: draft.edited || JSON.stringify({ ...draft, selected: show.selected }) !== JSON.stringify(show) })}>Done</Button>
         </DialogFooter>
+        <DiscardConfirmDialog open={discardOpen} onOpenChange={setDiscardOpen} subject="show" onDiscard={onClose} />
       </DialogContent>
     </Dialog>
   )

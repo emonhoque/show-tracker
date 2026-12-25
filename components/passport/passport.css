@@ -1,0 +1,20 @@
+/* Passport (WS-J, FT-0202): plain ruled lists on theme roles. The identity is the stamped count row and the ruled, dated entries. */
+.passport { display: grid; gap: 12px; align-content: start; margin-top: 28px; }
+.passport-title { margin: 0; font-size: 1.125rem; font-weight: 600; }
+.passport-totals { margin: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: 1px dashed var(--border); border-radius: 4px; }
+.passport-totals > div { display: grid; justify-items: center; padding: 10px 4px; }
+.passport-totals > div + div { border-inline-start: 1px dashed var(--border); }
+.passport-totals dd { margin: 0; font-size: 1.5rem; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.passport-totals dt { font-size: 0.6875rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted-foreground); }
+.passport-country { display: grid; gap: 6px; }
+.passport-country-name { margin: 8px 0 0; font-size: 0.75rem; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted-foreground); }
+.passport-region { display: grid; gap: 2px; }
+.passport-region-name { margin: 4px 0 0; font-size: 0.9375rem; font-weight: 600; }
+.passport-cities, .passport-venues { list-style: none; margin: 0; padding: 0; }
+.passport-city { padding: 8px 0 8px 12px; border-inline-start: 2px solid var(--primary); margin-top: 6px; }
+.passport-city-head, .passport-venues li { margin: 0; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 12px; }
+.passport-city-name { font-size: 0.9375rem; font-weight: 500; overflow-wrap: anywhere; }
+.passport-venues { margin-top: 2px; }
+.passport-venues li { font-size: 0.875rem; color: var(--muted-foreground); }
+.passport-meta { font-size: 0.8125rem; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.passport-note { margin: 0; font-size: 0.8125rem; color: var(--muted-foreground); }

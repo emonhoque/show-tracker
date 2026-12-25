@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import { ArrowLeft } from 'lucide-react'
 import { BrandMark } from '@/components/BrandMark'
 import { LegalLinks } from '@/components/LegalLinks'

@@ -1,4 +1,5 @@
-import type { SupabaseClient } from '@supabase/supabase-js'
+import { isNewMember } from '@/lib/introduction'
+import type { OwnAccount } from '@/lib/own-account'
 
 /**
  * The optional account checklist on Home (FT-0018). A short, calm list of genuinely unfinished optional profile items for
@@ -7,31 +8,58 @@ import type { SupabaseClient } from '@supabase/supabase-js'
  * (member_preferences.account_checklist_dismissed_at), never in the browser. Items are derived from the profile each time,
  * so nothing is stored per item and a finished item simply disappears.
  */
-export type ChecklistItemId = 'photo' | 'bio'
+export type ChecklistItemId = 'photo' | 'bio' | 'history'
 export interface ChecklistItem { id: ChecklistItemId; label: string; href: string }
 
 /** Both optional items are edited in Settings → Account. */
 const ACCOUNT_SETTINGS = '/profile/settings'
 
-export function checklistItems(profile: { avatar_url?: string | null; bio?: string | null } | null): ChecklistItem[] {
+/** The optional history page (V2.2, DEC-733): offered only to a member with no answer of Going yet. Never a prerequisite for anything. */
+const HISTORY_PAGE = '/shows/history'
+
+export function checklistItems(profile: { avatar_url?: string | null; bio?: string | null } | null, hasHistory = true): ChecklistItem[] {
   if (!profile) return []
   const items: ChecklistItem[] = []
   if (!profile.avatar_url) items.push({ id: 'photo', label: 'Add a profile photo', href: ACCOUNT_SETTINGS })
   if (!profile.bio?.trim()) items.push({ id: 'bio', label: 'Write a short bio', href: ACCOUNT_SETTINGS })
+  if (!hasHistory) items.push({ id: 'history', label: 'Add the past shows you went to', href: HISTORY_PAGE })
   return items
 }
 
 /**
- * What Home shows: the unfinished items, or none when the member closed the checklist or has nothing left. Throws on a read
- * failure so the caller can treat it as "show nothing" (a checklist is never worth an error panel).
+ * Getting started (FT-0380): a new member's list at the top of Home, in place of the line at its foot and closed by the same choice. A
+ * finished item stays, ticked, until all of them are. `Turn on notifications` is added by the browser, which alone knows the device.
  */
-export async function readAccountChecklist(supabase: SupabaseClient, userId: string): Promise<ChecklistItem[]> {
-  const [profile, preferences] = await Promise.all([
-    supabase.from('profiles').select('avatar_url, bio').eq('id', userId).maybeSingle(),
-    supabase.from('member_preferences').select('account_checklist_dismissed_at').eq('user_id', userId).maybeSingle(),
-  ])
-  if (profile.error) throw new Error(profile.error.message)
-  if (preferences.error) throw new Error(preferences.error.message)
-  if (preferences.data?.account_checklist_dismissed_at) return []
-  return checklistItems(profile.data)
+export interface StartItem { id: 'going' | 'history' | 'photo'; label: string; href: string; done: boolean }
+
+/** Null: Home could not read it, so its item is left out rather than shown as unfinished. */
+export interface StartFacts { going: boolean | null; history: boolean | null }
+
+export function startItems(profile: { avatar_url?: string | null } | null, facts: StartFacts): StartItem[] {
+  return [
+    ...(facts.going === null ? [] : [{ id: 'going' as const, label: 'Say Going to a show', href: '/shows', done: facts.going }]),
+    ...(facts.history === null ? [] : [{ id: 'history' as const, label: 'Add the shows you’ve already been to', href: HISTORY_PAGE, done: facts.history }]),
+    ...(profile ? [{ id: 'photo' as const, label: 'Add a photo', href: ACCOUNT_SETTINGS, done: Boolean(profile.avatar_url) }] : []),
+  ]
+}
+
+/** `start` is null for a member who finished onboarding before Getting started existed; a new member who closed it has an empty one. */
+export interface HomeChecklist { items: ChecklistItem[]; start: StartItem[] | null }
+
+/**
+ * What Home shows: the unfinished items, or none when the member closed the checklist or has nothing left. Throws on a read
+ * failure so the caller can treat it as "show nothing" (a checklist is never worth an error panel). It asks for nothing itself:
+ * `own` is the member's own account, `anyGoing` whether they ever answered Going, and `facts`, awaited for a new member only, what Home
+ * reads anyway.
+ */
+export async function readAccountChecklist(own: Promise<OwnAccount>, anyGoing: Promise<boolean>, facts?: Promise<StartFacts>): Promise<HomeChecklist> {
+  anyGoing.catch(() => {}) // awaited below, and only when it matters
+  const { profile, preferences } = await own
+  // Not claimed yet: the welcome is about to open over this Home, which is what the member sees when it closes.
+  const claimed = preferences?.introduction_claimed_at
+  const isNew = facts !== undefined && (!claimed || isNewMember(claimed))
+  if (preferences?.account_checklist_dismissed_at) return { items: [], start: isNew ? [] : null }
+  if (isNew) return { items: [], start: startItems(profile, await facts) }
+  // A failed history read is treated as "has some": the offer is optional and never worth an error.
+  return { items: checklistItems(profile, await anyGoing.catch(() => true)), start: null }
 }

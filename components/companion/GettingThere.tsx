@@ -4,13 +4,14 @@ import { Map as MapIcon, Navigation } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { CopyButton } from '@/components/ui/copy-button'
 import { appleMapsUrl, mapsSearchUrl, placeText } from '@/lib/maps'
+import { placeLabel } from '@/lib/place-label'
 
 /**
  * Directions to the venue (FT-0172): its address and one-tap links to Google Maps and Apple Maps, built from the venue's own
  * text. No live transit data and no location access (PL-24 stays a separate feature).
  */
 export function GettingThere({ venue, fallback }: {
-  venue: { name: string; address: string | null; city: string | null } | null
+  venue: { name: string; address: string | null; city: string | null; region?: string | null; country?: string | null } | null
   /** The show's own venue text, when it is not linked to a venue. */
   fallback: { name: string; city: string | null }
 }) {
@@ -20,7 +21,7 @@ export function GettingThere({ venue, fallback }: {
       <address className="not-italic">
         <span className="block font-semibold">{place.name}</span>
         {place.address && <span className="block text-sm text-muted-foreground">{place.address}</span>}
-        {place.city && place.city !== place.address && <span className="block text-sm text-muted-foreground">{place.city}</span>}
+        {place.city && place.city !== place.address && <span className="block text-sm text-muted-foreground">{placeLabel(place)}</span>}
       </address>
       <div className="flex flex-wrap gap-2">
         <Button asChild variant="outline">

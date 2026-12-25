@@ -1,33 +1,36 @@
 'use client'
 
 // Shared parts of the artist and venue pages (Phase 6, DEC-137; refreshed in MAINT-13B): loading the page payload
-// through the member's session, community and personal statistics as FigureGroups, and upcoming/past shows.
+// through the member's session, its loading and failure states, and the upcoming and past shows.
 
-import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { memo, useCallback, useEffect, useId, useMemo, useRef, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { DetailBackLink } from '@/components/DetailBackLink'
 import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
-import { PageMemoryContext, type PageMemory } from '@/lib/page-memory'
+import { type PageMemory } from '@/lib/page-memory'
 import { ShowHistory } from '@/components/detail/ShowHistory'
-import { FigureGroup, type Figure } from '@/components/ui/figure-group'
 import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
 import { useToast } from '@/components/ui/toast'
+import { PageContent } from '@/components/PageContent'
 import { PWAFeatures } from '@/components/PWAFeatures'
 import { ShowCard } from '@/components/ShowCard'
 import { ShowCardSkeleton } from '@/components/ShowCardSkeleton'
 import { useShowManagement } from '@/components/ShowManagement'
 import { hasShowStarted } from '@/lib/attendance'
 import { useIsClient } from '@/lib/hooks/browser-state'
+import { usePageLoad } from '@/lib/hooks/use-page-load'
 import { useShowDensity } from '@/lib/hooks/use-show-density'
+import { useStableActions } from '@/lib/hooks/use-stable-actions'
+import { answerKeeper } from '@/lib/page-answers'
 import { showUpdates } from '@/lib/show-client'
 import { showPath } from '@/lib/show-share'
-import { formatBostonDate } from '@/lib/time'
 import type { CommunityStats, PersonalStats } from '@/lib/entity-stats'
 import type { RSVPSummary, Show } from '@/lib/types'
+import type { MyTicket } from '@/lib/tickets'
 import type { LucideIcon } from 'lucide-react'
 
-/** `seenByMe`: artist pages only, the viewer's own "Seen by me" flag (MAINT-15 part B). */
+/** `seenByMe`: artist pages only, the viewer's own "Seen by me" flag (MAINT-15 part B); false for a show they attended without seeing the artist. */
 export type LoadedShow = Show & { rsvps: RSVPSummary; seenByMe?: boolean }
 
 /** The personal history filter (MAINT-15 part B). Artist pages: Seen by me; venue and group pages: I went. */
@@ -41,42 +44,19 @@ export const I_WENT = {
   matches: (show: LoadedShow) => show.myStatus === 'going',
   emptyText: 'You have not marked Went on any past show here.',
 }
+/** A past card names who went, up to this many; a larger crowd is a count until the card is opened, so one festival never fills a phone. */
+export const NAMES_IN_HISTORY = 12
 export interface EntityStatsPayload { community: CommunityStats; personal: PersonalStats }
-type PageState<T> = { phase: 'loading' } | { phase: 'ready'; data: T } | { phase: 'missing' } | { phase: 'error' }
 
 /**
  * Loads a page payload; `setData` and `patchShow` update it in place after an edit, RSVP or ticket change. `refresh`
  * re-reads it without a loading state and keeps what is shown if that read fails.
  */
 export function useEntityPage<T extends { shows?: LoadedShow[] }>(url: string) {
-  const router = useRouter()
-  const [state, setState] = useState<PageState<T>>({ phase: 'loading' })
-  const [attempt, setAttempt] = useState(0)
+  const { state, setState, reload, retry, setData } = usePageLoad<T>(url, { subject: 'page' })
   // Back returns to where the member was once the page's data is here again.
   const memory = useReturnMemory(url)
   useReturnedScroll(memory, state.phase === 'ready')
-
-  const load = useCallback(async (signal?: AbortSignal) => {
-    try {
-      const response = await fetch(url, { headers: { 'Cache-Control': 'no-cache' }, signal })
-      if (signal?.aborted) return
-      if (response.status === 401) { router.push('/auth/login'); return }
-      if (response.status === 404) { setState({ phase: 'missing' }); return }
-      if (!response.ok) throw new Error('Could not load the page')
-      const data = await response.json() as T
-      if (!signal?.aborted) setState({ phase: 'ready', data })
-    } catch (error) {
-      if (signal?.aborted) return
-      console.error('Error loading page:', error)
-      setState({ phase: 'error' })
-    }
-  }, [url, router])
-
-  useEffect(() => {
-    const request = new AbortController()
-    queueMicrotask(() => { if (!request.signal.aborted) void load(request.signal) })
-    return () => request.abort()
-  }, [load, attempt])
 
   // A later refresh supersedes an earlier one, so a slow older response never replaces a newer one.
   const refreshing = useRef<AbortController | null>(null)
@@ -85,20 +65,19 @@ export function useEntityPage<T extends { shows?: LoadedShow[] }>(url: string) {
     refreshing.current?.abort()
     const request = new AbortController()
     refreshing.current = request
+    const keep = answerKeeper(url)
     try {
       const response = await fetch(url, { headers: { 'Cache-Control': 'no-cache' }, signal: request.signal })
       if (!response.ok) throw new Error(`Refresh failed with ${response.status}`)
       const data = await response.json() as T
-      if (!request.signal.aborted) setState((current) => (current.phase === 'ready' ? { phase: 'ready', data } : current))
+      if (request.signal.aborted) return
+      keep(data)
+      setState((current) => (current.phase === 'ready' ? { phase: 'ready', data } : current))
     } catch (error) {
       if (!request.signal.aborted) console.error('Error refreshing page:', error)
     }
-  }, [url])
+  }, [url, setState])
 
-  const reload = useCallback(() => setAttempt((count) => count + 1), [])
-  const retry = () => { setState({ phase: 'loading' }); reload() }
-  const setData = (change: (data: T) => T) =>
-    setState((current) => (current.phase === 'ready' ? { phase: 'ready', data: change(current.data) } : current))
   const patchShow = (showId: string, change: (show: LoadedShow) => LoadedShow) =>
     setData((data) => ({ ...data, shows: data.shows?.map((show) => (show.id === showId ? change(show) : show)) }))
   return { state, memory, reload, refresh, retry, setData, patchShow }
@@ -114,29 +93,27 @@ export function EntityPageFrame({ children, dialogs, onRefresh, memory }: {
   return (
     <main id="main-content" tabIndex={-1} className="show-page">
       <DetailBackLink />
-      <PageMemoryContext value={memory}>
-        <div className="show-detail detail-flow">{children}</div>
-      </PageMemoryContext>
+      <PageContent memory={memory} className="show-detail detail-flow">{children}</PageContent>
       {dialogs}
       <PWAFeatures onRefresh={onRefresh} />
     </main>
   )
 }
 
-export function EntityLoading({ label }: { label: string }) {
+/** `variant`: the masthead that is coming, so the page does not move when it does. */
+export function EntityLoading({ label, variant }: { label: string; variant?: 'artist' | 'venue' }) {
   return (
-    <div aria-label={label} className="detail-flow">
+    <div role="status" aria-label={label} className="detail-flow">
       <h1 className="sr-only">{label}</h1>
-      <div className="detail-header" aria-hidden="true">
-        <Skeleton className="detail-art" />
+      <div className="detail-header" data-variant={variant} aria-hidden="true">
+        <Skeleton className="detail-art" data-shape={variant === 'artist' ? 'round' : variant ? undefined : 'poster'} />
         <div className="detail-identity space-y-2">
           <Skeleton className="h-7 w-48 max-w-full rounded-chip" />
           <Skeleton className="h-4 w-32 rounded-chip" />
         </div>
-        <div className="detail-figures">
-          <Skeleton className="h-12 w-full rounded-control" />
-        </div>
+        <div className="detail-actions"><Skeleton className="h-11 w-56 max-w-full rounded-control" /></div>
       </div>
+      {variant && <Skeleton aria-hidden="true" className="h-8 w-72 max-w-full rounded-chip" />}
       <ShowCardSkeleton />
     </div>
   )
@@ -163,55 +140,52 @@ export function EntityError({ noun, onRetry }: { noun: string; onRetry: () => vo
   )
 }
 
-/**
- * Community and personal statistics rendered as FigureGroups inside EntityHeader.
- * Attendance is a past show with a Going RSVP; each show counts once.
- */
-export function EntityFigures({
-  stats,
-  includeHistorical = false,
-  communityNote,
-}: {
-  stats: EntityStatsPayload
-  includeHistorical?: boolean
-  communityNote?: ReactNode
-}) {
-  const { community, personal } = stats
-  const personalFigures: Figure[] = [
-    { label: 'Attended', value: personal.attended },
-    ...(personal.firstAttended ? [{ label: 'First', value: formatBostonDate(personal.firstAttended), text: true }] : []),
-    ...(personal.lastAttended && personal.attended > 1 ? [{ label: 'Most recent', value: formatBostonDate(personal.lastAttended), text: true }] : []),
-    // An artist page: how many sets, which can exceed the shows when an artist played twice or in a back-to-back set.
-    ...(personal.sets && personal.sets.sets > 0 ? [{ label: 'Sets seen', value: personal.sets.sets }] : []),
-  ]
-  const setNote = personal.sets && personal.sets.sets > 0
-    ? [personal.sets.b2bSets > 0 ? `${personal.sets.b2bSets} back-to-back` : '', ...personal.sets.tags.map(({ tag, count }) => `${tag}${count > 1 ? ` ×${count}` : ''}`)].filter(Boolean).join(' · ')
-    : ''
-  const plans = [
-    personal.upcomingGoing && `Going to ${personal.upcomingGoing}`,
-    personal.upcomingMaybe && `Maybe ${personal.upcomingMaybe}`,
-  ].filter(Boolean).join(' · ')
-
-  return (
-    <>
-      <FigureGroup
-        title="You"
-        figures={personalFigures}
-        note={`${setNote ? `${setNote}. ` : ''}Upcoming: ${plans || 'no plans yet'}`}
-      />
-      <FigureGroup
-        title="Community"
-        note={communityNote}
-        figures={[
-          { label: 'Past shows', value: community.pastShows },
-          { label: 'Upcoming shows', value: community.upcomingShows },
-          { label: includeHistorical ? 'People attended' : 'Members attended', value: community.membersAttended },
-          { label: 'Total attendances', value: community.attendances },
-        ]}
-      />
-    </>
-  )
+type EntityCardActions = {
+  edit: (show: Show) => void
+  remove: (show: Show) => void
+  addMerch: (show: Show) => void
+  updateRsvp: (show: LoadedShow, status: NonNullable<Show['myStatus']> | null) => Promise<void>
+  artistsSeenSaved: () => void
+  updateTicket: (showId: string, ticket: MyTicket) => void | Promise<void>
+  updateGuests: (showId: string, guests: number) => void | Promise<void>
+  duplicated: (show: Show) => void
 }
+
+/** One show of the page. It is drawn again only when it changes, not at every step in which a long history is filled in. */
+const EntityShowCard = memo(function EntityShowCard({ show, isPast, compact, headingLevel, hideVenue, billing, isAdmin, actions }: {
+  show: LoadedShow
+  isPast: boolean
+  compact: boolean
+  headingLevel: 'h3' | 'h4'
+  hideVenue: boolean
+  billing: string | null
+  isAdmin: boolean
+  /** The same functions on every render (`useStableActions`). */
+  actions: EntityCardActions
+}) {
+  return (
+    <ShowCard
+      show={show}
+      rsvps={show.rsvps}
+      isPast={isPast}
+      compact={compact}
+      attendanceSummary={isPast && show.rsvps.going.length > NAMES_IN_HISTORY}
+      hideVenue={hideVenue}
+      headingLevel={headingLevel}
+      billing={billing}
+      isAdmin={isAdmin}
+      detailHref={showPath(show)}
+      onEdit={actions.edit}
+      onDelete={() => actions.remove(show)}
+      onAddMerch={isPast ? actions.addMerch : undefined}
+      onRSVPUpdate={(status) => actions.updateRsvp(show, status)}
+      onArtistsSeenSaved={actions.artistsSeenSaved}
+      onTicketUpdate={(ticket) => actions.updateTicket(show.id, ticket)}
+      onGuestsUpdate={(guests) => actions.updateGuests(show.id, guests)}
+      onDuplicate={actions.duplicated}
+    />
+  )
+})
 
 /** Upcoming shows (soonest first), optional middle section (e.g. releases), then compact year-grouped past history. */
 export function EntityShowSections({
@@ -223,7 +197,10 @@ export function EntityShowSections({
   between,
   billingFor,
   personal,
+  hideVenue = false,
+  historyId,
   onPersonalChange,
+  onPlanChange,
 }: {
   shows: LoadedShow[]
   isAdmin: boolean
@@ -233,11 +210,17 @@ export function EntityShowSections({
   between?: ReactNode
   billingFor?: (show: LoadedShow) => string | null
   personal?: typeof SEEN_BY_ME | typeof I_WENT
+  /** A venue's own page does not repeat its name on every card. */
+  hideVenue?: boolean
+  /** The heading id of Past shows, for the summary that leads there. */
+  historyId?: string
   /**
-   * Re-reads personal flags the server derives (Seen by me) after the member changes a past show's RSVP or Artists Seen.
-   * Without it a change shows only after a reload.
+   * Re-reads what the server derives (Seen by me, the community facts, the artists seen at a venue) after the member changes a past
+   * show's RSVP or Artists Seen. Without it a change shows only after a reload.
    */
   onPersonalChange?: () => void
+  /** The same after the answer to an upcoming show, where the server derives something from plans (a venue's outlined stamp). */
+  onPlanChange?: () => void
 }) {
   const router = useRouter()
   const { showToast } = useToast()
@@ -250,37 +233,31 @@ export function EntityShowSections({
   })
   const upcomingId = useId()
   const upcoming = shows.filter((show) => !hasShowStarted(show.date_time))
-  const past = shows.filter((show) => hasShowStarted(show.date_time))
+  // Kept while the shows are: the history sorts and groups the whole list by it.
+  const past = useMemo(() => shows.filter((show) => hasShowStarted(show.date_time)), [shows])
+  const actions: EntityCardActions = useStableActions({
+    edit: management.editShow,
+    remove: management.requestDelete,
+    addMerch: management.addMerch,
+    updateRsvp: async (show: LoadedShow, status: NonNullable<Show['myStatus']> | null) => {
+      // Seen by me needs a Going RSVP: any other answer clears it at once. Going sets it only when Artists Seen includes
+      // this artist, which the server decides, so a past show's flags are read again (not awaited: the RSVP is done).
+      if (hasShowStarted(show.date_time)) onPersonalChange?.()
+      else onPlanChange?.()
+      await updates.updateRsvp(show.id, status, (current) => (status === 'going' ? current : { ...current, seenByMe: undefined }))
+    },
+    artistsSeenSaved: () => onPersonalChange?.(),
+    updateTicket: updates.updateTicket,
+    updateGuests: updates.updateGuests,
+    duplicated: (duplicate: Show) => {
+      showToast({ title: 'Show duplicated', description: `Created a copy of “${duplicate.title}”.`, type: 'success', duration: 4000 })
+      router.push(showPath(duplicate))
+    },
+  })
 
-  const card = (show: LoadedShow, compact: boolean, headingLevel: 'h3' | 'h4', history = false) => (
-    <ShowCard
-      key={show.id}
-      show={show}
-      rsvps={show.rsvps}
-      isPast={hasShowStarted(show.date_time)}
-      compact={compact}
-      attendanceSummary={history}
-      headingLevel={headingLevel}
-      billing={billingFor?.(show) ?? null}
-      isAdmin={isAdmin}
-      detailHref={showPath(show)}
-      onEdit={management.editShow}
-      onDelete={() => management.requestDelete(show)}
-      onAddMerch={hasShowStarted(show.date_time) ? management.addMerch : undefined}
-      onRSVPUpdate={async (status) => {
-        // Seen by me needs a Going RSVP: any other answer clears it at once. Going sets it only when Artists Seen includes
-        // this artist, which the server decides, so a past show's flags are read again (not awaited: the RSVP is done).
-        if (hasShowStarted(show.date_time)) onPersonalChange?.()
-        await updates.updateRsvp(show.id, status, (current) => (status === 'going' ? current : { ...current, seenByMe: false }))
-      }}
-      onArtistsSeenSaved={onPersonalChange}
-      onTicketUpdate={(myTicket) => updates.updateTicket(show.id, myTicket)}
-      onGuestsUpdate={(guests) => updates.updateGuests(show.id, guests)}
-      onDuplicate={(duplicate) => {
-        showToast({ title: 'Show duplicated', description: `Created a copy of “${duplicate.title}”.`, type: 'success', duration: 4000 })
-        router.push(showPath(duplicate))
-      }}
-    />
+  const card = (show: LoadedShow, compact: boolean, headingLevel: 'h3' | 'h4') => (
+    <EntityShowCard key={show.id} show={show} isPast={hasShowStarted(show.date_time)} compact={compact} headingLevel={headingLevel}
+      hideVenue={hideVenue} billing={billingFor?.(show) ?? null} isAdmin={isAdmin} actions={actions} />
   )
 
   return (
@@ -291,7 +268,8 @@ export function EntityShowSections({
           <div className="detail-section-head">
             <h2 id={upcomingId}>Upcoming shows</h2>
           </div>
-          <div className="show-list">{upcoming.map((show) => card(show, mounted && isCompact, 'h3'))}</div>
+          {/* Drawn Detailed by the server, out of sight where this device chose Compact (lib/device-choices.ts). */}
+          <div className="show-list" data-undecided={mounted ? undefined : 'cards'}>{upcoming.map((show) => card(show, mounted && isCompact, 'h3'))}</div>
         </section>
       )}
       {between}
@@ -299,7 +277,8 @@ export function EntityShowSections({
         <ShowHistory
           shows={past}
           personal={personal}
-          renderShow={(show) => card(show, true, 'h4', true)}
+          headingId={historyId}
+          renderShow={(show) => card(show, true, 'h4')}
         />
       )}
       {management.dialogs}

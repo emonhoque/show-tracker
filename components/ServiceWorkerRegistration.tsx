@@ -1,8 +1,10 @@
 'use client'
 
 import { useEffect } from 'react'
+import { recoverMissingCode } from '@/lib/missing-code'
 
 export function ServiceWorkerRegistration() {
+  useEffect(() => recoverMissingCode(), [])
   useEffect(() => {
     if (!('serviceWorker' in navigator) || !window.isSecureContext) return
     const workers = navigator.serviceWorker

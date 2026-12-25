@@ -2,9 +2,12 @@
 
 import { useState } from 'react'
 import { ActionButton } from '@/components/ui/button'
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { NativeSelect } from '@/components/ui/select'
 import { Field } from '@/components/ui/form'
+import { useOnceOpen } from '@/lib/hooks/use-once-open'
+import { failureText } from '@/lib/failure-text'
+import { showPlace } from '@/lib/place-label'
 import { Show } from '@/lib/types'
 import {
   showToCalendarEvent,
@@ -18,10 +21,13 @@ import { Calendar, Download, ExternalLink } from 'lucide-react'
 
 interface ExportToCalendarProps {
   show: Show
+  /** The icon alone (the show card's action bar). The name stays "Calendar" for assistive technology. */
+  iconOnly?: boolean
 }
 
-export function ExportToCalendar({ show }: ExportToCalendarProps) {
+export function ExportToCalendar({ show, iconOnly = false }: ExportToCalendarProps) {
   const [isOpen, setIsOpen] = useState(false)
+  const mounted = useOnceOpen(isOpen)
   const [duration, setDuration] = useState(getDefaultDuration(show))
   const [isExporting, setIsExporting] = useState(false)
   const [validationError, setValidationError] = useState<string | null>(null)
@@ -53,25 +59,25 @@ export function ExportToCalendar({ show }: ExportToCalendarProps) {
       setIsOpen(false)
     } catch (error) {
       console.error('Export error:', error)
-      setValidationError(error instanceof Error ? error.message : 'Could not export to calendar')
+      setValidationError(failureText(error, 'Could not export to calendar'))
     } finally {
       setIsExporting(false)
     }
   }
 
   return (
-    <Dialog open={isOpen} onOpenChange={(next) => { if (!isExporting) setIsOpen(next) }}>
-      <DialogTrigger asChild>
-        <ActionButton type="button" data-calendar-trigger>
-          <Calendar aria-hidden="true" />
-          <span className="calendar-trigger-label">Calendar</span>
-        </ActionButton>
-      </DialogTrigger>
+    <>
+      <ActionButton type="button" data-calendar-trigger iconOnly={iconOnly} aria-label={iconOnly ? 'Calendar' : undefined} title="Add to calendar"
+        aria-haspopup="dialog" aria-expanded={isOpen} onClick={() => setIsOpen(true)}>
+        <Calendar aria-hidden="true" />
+        {!iconOnly && <span className="show-action-label">Calendar</span>}
+      </ActionButton>
+      {mounted && <Dialog open={isOpen} onOpenChange={(next) => { if (!isExporting) setIsOpen(next) }}>
       <DialogContent size="form" busy={isExporting}>
         <DialogHeader>
           <DialogTitle>Add to calendar</DialogTitle>
           <DialogDescription>
-            {show.title} · {show.venue}, {show.city}
+            {show.title} · {show.venue}, {showPlace(show)}
           </DialogDescription>
         </DialogHeader>
 
@@ -109,6 +115,7 @@ export function ExportToCalendar({ show }: ExportToCalendarProps) {
 
         {validationError && <DialogFooter error={validationError} />}
       </DialogContent>
-    </Dialog>
+      </Dialog>}
+    </>
   )
 }

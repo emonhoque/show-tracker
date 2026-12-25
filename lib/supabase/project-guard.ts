@@ -89,6 +89,8 @@ export const DEMO_FORBIDDEN_VARIABLES = [
   'SUPABASE_PRODUCTION_PROJECT_REF_SHA256', 'BLOB_READ_WRITE_TOKEN', 'RESEND_API_KEY', 'EMAIL_TEST_RECIPIENTS',
   'SPOTIFY_CLIENT_ID', 'SPOTIFY_CLIENT_SECRET', 'DISCORD_BOT_API_URL', 'DATABASE_URL', 'POSTGRES_URL',
   'NEXT_PUBLIC_SUPABASE_ANON_KEY', 'SUPABASE_SERVICE_ROLE_KEY', 'CALENDAR_FEED_BASE_URL',
+  // WS-H: the Songstats key is server-only and lives in Production scope; the Demo makes no provider call, so it must not hold it.
+  'SONGSTATS_API_KEY',
   // FT-0227: the demo sends no push notifications, so it holds no push keys.
   'VAPID_PUBLIC_KEY', 'VAPID_PRIVATE_KEY', 'VAPID_SUBJECT',
 ] as const

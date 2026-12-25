@@ -66,7 +66,7 @@ test('a member who did not add the show is offered no Delete, and neither is the
   for (const show of [base, { ...base, selfDelete: { until: new Date(Date.now() - 60e3).toISOString(), blocked: false } }]) {
     await host(t, show, {}, {}, async ({ menuItems, openMenu }) => {
       await openMenu()
-      assert.ok(!menuItems().includes('Delete'), menuItems().join(', '))
+      assert.ok(!menuItems().includes('Delete show'), menuItems().join(', '))
     })
   }
 })
@@ -75,8 +75,8 @@ test('the creator confirms in a dialog that explains the rule, the call carries 
   deletions.length = 0
   await host(t, { ...base, selfDelete: { until: soon(), blocked: false } }, {}, { [`/api/shows/${ID}`]: answer(200, { message: 'Show moved to the recycling bin', by: 'creator' }) }, async ({ view, menuItems, openMenu, dialog, press }) => {
     await openMenu()
-    assert.ok(menuItems().includes('Delete'))
-    await press('Delete')
+    assert.ok(menuItems().includes('Delete show'))
+    await press('Delete show')
     assert.match(dialog().textContent, /Delete this show\?/)
     assert.match(dialog().textContent, /60 minutes/)
     assert.match(dialog().textContent, /only an administrator can restore it/)
@@ -96,7 +96,7 @@ test('a refusal because the page is out of date closes the dialog, says why, and
     deletions.length = 0
     await host(t, { ...base, selfDelete: { until: soon(), blocked: false } }, {}, { [`/api/shows/${ID}`]: answer(403, { error: SELF_DELETE_MESSAGES[reason], reason }) }, async ({ openMenu, dialog, press }) => {
       await openMenu()
-      await press('Delete')
+      await press('Delete show')
       await press('Delete show')
       assert.equal(dialog(), null)
       assert.match(globalThis.routeStatesToasts.at(-1).description, pattern)
@@ -110,7 +110,7 @@ test('when another member has already added something, the creator gets an expla
   deletions.length = 0
   await host(t, { ...base, selfDelete: { until: soon(), blocked: true } }, {}, { [`/api/shows/${ID}`]: answer(200, {}) }, async ({ openMenu, dialog, press }) => {
     await openMenu()
-    await press('Delete')
+    await press('Delete show')
     assert.match(dialog().textContent, /can no longer be deleted by you/)
     assert.match(dialog().textContent, /Other members have added their own information/)
     assert.doesNotMatch(dialog().textContent, /expense|ticket|RSVP/i)
@@ -125,7 +125,7 @@ test('an administrator keeps the existing wording and path, even for a show they
   deletions.length = 0
   await host(t, { ...base, selfDelete: { until: soon(), blocked: false } }, { isAdmin: true }, { [`/api/shows/${ID}`]: answer(200, { message: 'Show moved to the recycling bin' }) }, async ({ openMenu, dialog, press }) => {
     await openMenu()
-    await press('Delete')
+    await press('Move to recycling bin')
     assert.match(dialog().textContent, /Move show to the recycling bin\?/)
     assert.match(dialog().textContent, /you can restore it from the recycling bin/)
     await press('Move to recycling bin')
@@ -140,7 +140,7 @@ test('pressing confirm twice sends one request', async (t) => {
   const slow = (init) => { if (init?.method === 'DELETE') deletions.push('DELETE'); return new Promise((resolve) => { release = () => resolve(json({ message: 'ok' })) }) }
   await host(t, { ...base, selfDelete: { until: soon(), blocked: false } }, {}, { [`/api/shows/${ID}`]: slow }, async ({ view, openMenu, dialog, press }) => {
     await openMenu()
-    await press('Delete')
+    await press('Delete show')
     const confirm = [...dialog().querySelectorAll('button')].find((b) => /Delete show|Deleting/.test(b.textContent))
     await act(async () => { confirm.dispatchEvent(new view.window.MouseEvent('click', { bubbles: true })); confirm.dispatchEvent(new view.window.MouseEvent('click', { bubbles: true })) })
     assert.equal(deletions.length, 1)

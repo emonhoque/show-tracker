@@ -100,8 +100,13 @@ export type DiscardSubject =
   | "venue"
   | "group"
   | "ticket"
+  | "presale"
   | "profile"
   | "badge"
+  | "goal"
+  | "schedule"
+  | "entry"
+  | "information"
 
 /**
  * Shared confirmation shown when closing a modified Edit dialog.

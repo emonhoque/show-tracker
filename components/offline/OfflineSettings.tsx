@@ -1,11 +1,12 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { CloudOff, CloudDownload, RefreshCw, Trash2 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Switch } from '@/components/ui/form'
+import { Skeleton } from '@/components/ui/skeleton'
 import { useBrowserOnline } from '@/lib/offline/connectivity'
 import { OFFLINE_MAX_AGE_DAYS, OFFLINE_WINDOW_DAYS, savedAtText } from '@/lib/offline/snapshot'
 import {
@@ -66,6 +67,7 @@ export function OfflineSettings() {
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   const [confirm, setConfirm] = useState(false)
+  const removed = useRef(false)
 
   const load = useCallback(() => { void readStatus().then(setStatus) }, [])
 
@@ -93,6 +95,7 @@ export function OfflineSettings() {
   const remove = async () => {
     setBusy(true)
     await setOfflinePaused(true)
+    removed.current = true
     setBusy(false)
     setConfirm(false)
     setMessage('Removed from this device. Saving is off until you turn it on again.')
@@ -113,7 +116,14 @@ export function OfflineSettings() {
     load()
   }
 
-  if (status.kind === 'loading') return <p className="privacy-group-lead" role="status">Checking what this device has saved…</p>
+  if (status.kind === 'loading') {
+    return (
+      <div className="grid gap-3">
+        <p className="privacy-group-lead" role="status">Checking what this device has saved…</p>
+        <Skeleton aria-hidden="true" className="h-[21rem] rounded-card" />
+      </div>
+    )
+  }
   if (status.kind === 'unsupported') {
     return (
       <p className="privacy-group-lead" role="status">
@@ -143,14 +153,15 @@ export function OfflineSettings() {
               {on ? <CloudDownload /> : <CloudOff />}
             </span>
             <div className="settings-item-text">
-              <p className="settings-item-title" id="offline-saving-label">Save my shows on this device</p>
+              <p className="settings-item-title" id="offline-saving-label">Save content on this device</p>
               <p className="settings-item-body" role="status">
-                {!on && 'Off. Nothing is saved on this device.'}
+                {!on && 'Off. Shows, recently opened pages and pictures are not kept for offline use or faster reopening.'}
                 {on && saved && `${status.shows} ${status.shows === 1 ? 'show' : 'shows'}${status.festivals ? ` and ${status.festivals} ${status.festivals === 1 ? 'festival' : 'festivals'}` : ''} saved. ${lastUpdated}.`}
                 {on && !saved && (status.syncedAt ? `Nothing coming up to save. ${lastUpdated}.` : 'Nothing saved yet. It’s saved the next time Show Tracker updates while you’re online.')}
               </p>
+              {on && <p className="settings-item-body">Also keeps pages and pictures you opened recently, so they show at once.</p>}
             </div>
-            <Switch checked={on} disabled={busy} onCheckedChange={(value) => void resume(value)} aria-labelledby="offline-saving-label" />
+            <Switch id="offline-saving" checked={on} aria-disabled={busy || undefined} onCheckedChange={(value) => { if (!busy) void resume(value) }} aria-labelledby="offline-saving-label" />
           </div>
 
           {on && status.incomplete > 0 && (
@@ -159,8 +170,8 @@ export function OfflineSettings() {
 
           {on && (
             <div className="calendar-actions settings-block">
-              <Button type="button" variant="outline" disabled={busy || !online} onClick={() => void update()}>
-                <RefreshCw aria-hidden="true" />{busy ? 'Updating…' : 'Update now'}
+              <Button type="button" variant="outline" loading={busy} disabled={!online} onClick={() => void update()}>
+                {!busy && <RefreshCw aria-hidden="true" />}{busy ? 'Updating…' : 'Update now'}
               </Button>
               {saved && (
                 <Button type="button" variant="outline" disabled={busy} onClick={() => setConfirm(true)}>
@@ -187,7 +198,9 @@ export function OfflineSettings() {
               <li>Works offline: your upcoming shows, Concert Day and Festival Mode with every day and stage, set times, what’s on now and next, your saved plans, your checklist, ticket status and venue details.</li>
               <li>Offline, everything is read-only. RSVPs, plans, checklists and other changes need a connection, and nothing is held back to send later.</li>
               <li>Maps, directions, ticket apps and music links open other services, which need a connection.</li>
-              <li>Saved information is removed when you sign out, when another account signs in on this device, and after {OFFLINE_MAX_AGE_DAYS} days without an update.</li>
+              <li>Everything saved is removed when you sign out or another account signs in on this device.</li>
+              <li>Saved shows are also removed after {OFFLINE_MAX_AGE_DAYS} days without an update.</li>
+              <li>Recently opened pages and pictures are kept for up to 7 or 30 days after you last opened them, depending on the content: 7 days for show pages and Music, 30 days for other saved pages and for pictures. What has expired is cleared while you use Show Tracker.</li>
               <li>Your phone or browser can clear saved data when it runs low on space. Install Show Tracker on your Home Screen and open it before you leave, so the latest is saved.</li>
               <li>On a shared device, sign out when you’re done, or turn saving off here.</li>
             </ul>
@@ -196,9 +209,16 @@ export function OfflineSettings() {
       </div>
 
       <ConfirmDialog open={confirm} onOpenChange={(open) => { if (!open) setConfirm(false) }}
-        title="Remove saved shows from this device?"
-        description="Your shows stay in your account. This device stops saving them for offline use until you turn saving on again."
-        confirmLabel="Remove" loadingLabel="Removing…" tone="default" loading={busy} onConfirm={() => void remove()} />
+        title="Remove what’s saved on this device?"
+        description="Your shows stay in your account. The saved shows, pages and pictures go from this device, and it saves nothing more until you turn saving on again."
+        confirmLabel="Remove" loadingLabel="Removing…" tone="default" loading={busy} onConfirm={() => void remove()}
+        onCloseAutoFocus={(event) => {
+          // Removed: the button that asked is gone, so the keyboard goes to the switch that turns saving on again.
+          if (!removed.current) return
+          removed.current = false
+          event.preventDefault()
+          document.getElementById('offline-saving')?.focus()
+        }} />
     </div>
   )
 }

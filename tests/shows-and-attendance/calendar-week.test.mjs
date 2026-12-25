@@ -109,10 +109,10 @@ test('the week view steps by week, reads both months of a week that spans them, 
     assert.deepEqual(calls.at(-1), ['week', '2099-07-21'])
     assert.equal(view.container.querySelector('.cal-title').textContent, 'Jul 19 – 25, 2099')
     const todayButton = [...view.container.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Today')
-    assert.equal(todayButton.disabled, false, 'Today is offered away from this week')
+    assert.equal(todayButton.getAttribute('aria-disabled'), null, 'Today is offered away from this week')
     await view.click('Today')
     assert.deepEqual(calls.at(-1), ['week', today])
-    assert.equal([...view.container.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Today').disabled, true, 'Today is disabled on this week')
+    assert.equal([...view.container.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Today').getAttribute('aria-disabled'), 'true', 'Today is unavailable on this week, but keeps the keyboard focus')
     assert.equal(view.container.querySelector('.cal-week-day[data-today]')?.querySelector('.cal-week-heading strong').textContent, String(Number(today.slice(8))))
   })
 })
@@ -166,32 +166,31 @@ test('the Shows page keeps the week in the address: span=week with the anchor da
   const routes = { '/api/shows/month': (_init, url) => json({ month: url.searchParams.get('month'), shows: JULY }), '/api/shows/upcoming': json([]), '/api/shows/past': json(none) }
   try {
     globalThis.routeStatesSearch = 'view=calendar&span=week&day=2099-07-08'
-    globalThis.routeStatesReplaced = []
-    await mount(t, page('app/shows/page.tsx'), routes, async (view) => {
+    await mount(t, page('app/shows/ShowsPage.tsx'), routes, async (view) => {
       assert.equal(view.container.querySelector('.cal-title').textContent, 'Jul 5 – 11, 2099')
       assert.ok(view.container.querySelector('.cal-week'))
       assert.ok(reads(view) >= 1)
       await view.click('Next week')
-      assert.equal(globalThis.routeStatesReplaced.at(-1), '/shows?view=calendar&span=week&day=2099-07-15')
+      assert.equal(window.location.pathname + window.location.search, '/shows?view=calendar&span=week&day=2099-07-15')
       const month = [...view.container.querySelectorAll('input[type="radio"]')].find((r) => r.value === 'month')
       await act(async () => { month.click() })
       await view.settle()
-      assert.equal(globalThis.routeStatesReplaced.at(-1), '/shows?view=calendar&month=2099-07', 'Month opens the month of the week, with no day chosen')
+      assert.equal(window.location.pathname + window.location.search, '/shows?view=calendar&month=2099-07', 'Month opens the month of the week, with no day chosen')
     })
     // An address without a usable day opens the week of today (in the month shown) or of the first of the month.
     globalThis.routeStatesSearch = 'view=calendar&span=week&day=nonsense&month=2099-03'
-    await mount(t, page('app/shows/page.tsx'), routes, async (view) => {
+    await mount(t, page('app/shows/ShowsPage.tsx'), routes, async (view) => {
       assert.equal(view.container.querySelector('.cal-title').textContent, 'Mar 1 – 7, 2099', 'the week of the first of the month')
     })
     // The month view and its address are unchanged.
     globalThis.routeStatesSearch = 'view=calendar&month=2099-07&day=2099-07-08'
-    await mount(t, page('app/shows/page.tsx'), routes, async (view) => {
+    await mount(t, page('app/shows/ShowsPage.tsx'), routes, async (view) => {
       assert.ok(view.container.querySelector('table.cal-grid'))
       assert.equal(view.container.querySelector('#cal-panel h3').textContent, 'Wednesday, July 8')
       const week = [...view.container.querySelectorAll('input[type="radio"]')].find((r) => r.value === 'week')
       await act(async () => { week.click() })
       await view.settle()
-      assert.equal(globalThis.routeStatesReplaced.at(-1), '/shows?view=calendar&span=week&day=2099-07-08')
+      assert.equal(window.location.pathname + window.location.search, '/shows?view=calendar&span=week&day=2099-07-08')
     })
-  } finally { delete globalThis.routeStatesSearch; delete globalThis.routeStatesReplaced }
+  } finally { delete globalThis.routeStatesSearch }
 })

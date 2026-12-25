@@ -29,7 +29,8 @@ const { artworkInput, artworkFileName } = await load('lib/artwork/input.ts')
 const { ARTWORK_FORMATS, DEFAULT_ARTWORK_FORMAT } = await load('lib/artwork/formats.ts')
 const { renderArtwork } = await load('lib/artwork/render.ts')
 const { NEUTRAL_PALETTE, paletteFromPixels } = await load('lib/artwork/palette.ts')
-const { COLORWAYS, colorwayFor } = await load('lib/artwork/billing.ts')
+const { COLORWAYS, colorwayFor, showColorway } = await load('lib/artwork/billing.ts')
+const { ART_GRADIENTS, generatedShowArt } = await load('lib/artwork/generated-show-art.ts')
 
 const flyerFor = (show) => {
   const size = FLYERS[show.poster_url?.replace('synthetic:', '')]
@@ -238,6 +239,23 @@ const readable = (palette, label) => {
   // The softest text on the ground is the 84% white of support and local acts.
   assert.ok(contrast(ground.map((channel) => channel * 0.16 + 255 * 0.84), ground) >= 4.5, `${label}: text on ground`)
 }
+
+test('the image of a show without a flyer has the colours of its placeholder, and all of its text is readable on them', () => {
+  const seen = new Set()
+  for (let i = 0; i < 200; i += 1) {
+    const { gradient } = generatedShowArt({ id: `show-${i}`, title: 'Any' })
+    const way = showColorway(`show-${i}`, 'Any')
+    assert.equal(way.ground, gradient.from)
+    seen.add(gradient.name)
+    for (const [ink, ground] of [[way.hi, way.ground], [way.hi, way.end], [way.lo, way.ground], [way.lo, way.end], [way.on, way.hi]]) {
+      assert.ok(contrast(hex(ink), hex(ground)) >= 4.5, `${gradient.name}: ${ink} on ${ground}`)
+    }
+  }
+  assert.equal(seen.size, ART_GRADIENTS.length)
+  const { log } = draw(byId('festival'), 'square', null)
+  const way = showColorway(byId('festival').id, byId('festival').title)
+  assert.deepEqual(log.find(([kind]) => kind === 'rect').at(-1).stops, [[0, way.ground], [1, way.end]])
+})
 
 test('text stays readable on any sampled palette and on every colorway', () => {
   readable(NEUTRAL_PALETTE, 'neutral')
@@ -493,6 +511,37 @@ test('Copy info text (FT-0207): the menu and the share window copy the same word
   assert.match(bare.split('\n').at(-1), /^Link: https:\/\/tracker\.example\.test\/shows\//)
   // Who is going or went is never part of it.
   assert.doesNotMatch(text, /Avery|Bea|Going|Went/)
+})
+
+test('the saved image, Copy info and Copy lineup give the day and clock at the venue, and name a zone that is not Eastern (FT-0321)', async () => {
+  const { formatShowAsText, formatLineupAsText } = await load('lib/show-share.ts')
+  const { formatUserTime, formatShowClock } = await load('lib/time.ts')
+  for (const [name, date_time, time_local, venue_time_zone, day, clock] of [
+    ['a late show in Los Angeles is still Friday', '2099-06-06T05:00:00Z', '22:00', 'America/Los_Angeles', 'Fri Jun 5 2099', '10:00 PM PDT'],
+    ['an after-midnight set belongs to its own date', '2099-06-06T08:30:00Z', '01:30', 'America/Los_Angeles', 'Sat Jun 6 2099', '1:30 AM PDT'],
+    ['Tokyo is a day ahead of Boston', '2099-04-01T10:00:00Z', '19:00', 'Asia/Tokyo', 'Wed Apr 1 2099', '7:00 PM GMT+9'],
+    ['just past midnight in London, winter', '2099-01-11T00:30:00Z', '00:30', 'Europe/London', 'Sun Jan 11 2099', '12:30 AM GMT'],
+    ['New Year in Sydney', '2098-12-31T13:15:00Z', '00:15', 'Australia/Sydney', 'Thu Jan 1 2099', '12:15 AM GMT+11'],
+    ['a venue with a half-hour zone', '2099-02-14T15:00:00Z', '20:30', 'Asia/Kolkata', 'Sat Feb 14 2099', '8:30 PM GMT+5:30'],
+    ['Eastern has no label', '2099-06-06T02:00:00Z', '22:00', 'America/New_York', 'Fri Jun 5 2099', '10:00 PM'],
+    ['no zone stays Eastern', '2099-06-06T02:00:00Z', '22:00', null, 'Fri Jun 5 2099', '10:00 PM'],
+    ['an unknown zone stays Eastern', '2099-06-06T02:00:00Z', '22:00', 'Mars/Olympus', 'Fri Jun 5 2099', '10:00 PM'],
+    ['no clock entered', '2099-06-06T05:00:00Z', '', 'America/Los_Angeles', 'Fri Jun 5 2099', ''],
+  ]) {
+    const show = { ...byId('typical'), date_time, time_local, venue_time_zone }
+    const { date, time } = artworkInput(show)
+    assert.equal(`${date.weekday} ${date.month} ${date.day} ${date.year}`, day, name)
+    assert.equal(time, clock, name)
+    const when = [formatUserTime(date_time, '', venue_time_zone), formatShowClock(date_time, time_local, venue_time_zone)].filter(Boolean).join(', ')
+    assert.equal(when.replace(/[,]/g, ''), [day, clock].filter(Boolean).join(' '), `${name}: the show page says the same`)
+    assert.equal(formatShowAsText(show, 'https://tracker.example.test').split('\n')[2], when, name)
+    assert.ok(formatLineupAsText(show).split('\n')[1].startsWith(`${when} · `), name)
+    for (const format of ARTWORK_FORMATS) for (const flyer of [undefined, null]) {
+      const printed = squash(draw(show, format.id, flyer).words.join(' '))
+      assert.ok(printed.includes(squash(`${date.weekday} ${date.month} ${date.day}`)), `${name} ${format.id}`)
+      if (clock) assert.ok(printed.includes(squash(clock)), `${name} ${format.id}: ${printed.slice(0, 80)}`)
+    }
+  }
 })
 
 test('Show image names (FT-0305) and Copy info (FT-0207) in the share window', async (t) => {

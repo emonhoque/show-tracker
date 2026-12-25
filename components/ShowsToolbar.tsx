@@ -1,7 +1,7 @@
 'use client'
 
-import { ListFilter } from 'lucide-react'
-import { useId } from 'react'
+import { LayoutList, List, ListFilter } from 'lucide-react'
+import { useId, type ReactNode } from 'react'
 import { ActionButton } from '@/components/ui/button'
 import { SearchField } from '@/components/ui/search-field'
 import { SegmentedControl } from '@/components/ui/segmented-control'
@@ -46,12 +46,14 @@ interface ShowsToolbarProps {
   onStatusFilterToggle: (filter: string) => void
   onPeopleFilterToggle: (filter: string | null) => void
   onClearAllFilters: () => void
+  /** What belongs to the list below: its count, its layout switch. Not shown with the calendar. */
+  children?: ReactNode
 }
 
 /**
  * The Shows toolbar: Upcoming/Past tabs, the shared SearchField, RSVP and sort
- * selects, the Group RSVP panel and the Detailed/Compact switch, laid out by
- * `.show-toolbar` (app/shows/shows.css). Render it inside a `<Tabs>` root (the
+ * selects, the Group RSVP panel and, as children, the list's own line (its count
+ * and the Detailed/Compact switch), laid out by `.show-toolbar` (app/shows/shows.css). Render it inside a `<Tabs>` root (the
  * view tabs are Radix triggers). Used by the Shows page and the dev-only UI Kit,
  * so the kit shows the real toolbar, not a copy.
  */
@@ -78,6 +80,7 @@ export function ShowsToolbar({
   onStatusFilterToggle,
   onPeopleFilterToggle,
   onClearAllFilters,
+  children,
 }: ShowsToolbarProps) {
   const filtersId = useId()
   const groupId = useId()
@@ -102,7 +105,7 @@ export function ShowsToolbar({
           aria-controls={filtersId} aria-label={filtersActive ? 'Filters, active filters' : undefined}
           onClick={() => onFiltersOpenChange(!filtersOpen)}>
           <ListFilter aria-hidden="true" />
-          Filters
+          <span className="show-filter-label">Filters</span>
           {filtersActive && <span className="size-1.5 rounded-full bg-primary" aria-hidden="true" />}
         </ActionButton>
       </div>
@@ -156,17 +159,22 @@ export function ShowsToolbar({
           </div>
         </div>
       </div>
+      {children}
       </>}
     </div>
   )
 }
 
-/** The Detailed / Compact switch. It sits on the results-count line (V2.1.6), at the trailing edge, instead of in a toolbar row of its own. */
+/** The Detailed / Compact switch: words at the trailing edge of the list's own line, and on phones icons beside the search and Filters. */
 export function ShowDensityControl({ isCompact, onCompactChange }: { isCompact: boolean; onCompactChange: (compact: boolean) => void }) {
   return (
     <SegmentedControl label="Show layout" value={isCompact ? 'compact' : 'detailed'}
       onValueChange={(value) => onCompactChange(value === 'compact')}
-      options={[{ value: 'detailed', label: 'Detailed' }, { value: 'compact', label: 'Compact' }]}
+      options={[
+        { value: 'detailed', label: 'Detailed', icon: <LayoutList aria-hidden="true" className="sm:hidden" /> },
+        { value: 'compact', label: 'Compact', icon: <List aria-hidden="true" className="sm:hidden" /> },
+      ]}
+      hideLabelOnMobile
       className="show-density" />
   )
 }

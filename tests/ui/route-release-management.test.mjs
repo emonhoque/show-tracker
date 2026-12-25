@@ -1,4 +1,4 @@
-// Release Management: the Catalog, Spotify and Apple Music tabs, the matching panel, and the one read of a release's Apple Music state.
+// Release Management: the Catalog, Spotify and Apple Music tabs, the line on automatic matching, and the one read of a release's Apple Music state.
 // Rendered with the shared jsdom harness (tests/helpers/ui/route-harness.mjs): real page, stubbed fetch, no network.
 import assert from 'node:assert/strict'
 import test from 'node:test'
@@ -57,6 +57,7 @@ async function menuItem(view, rowName, label) {
 }
 const choose = async (view, item) => { assert.ok(item, 'the menu item exists'); await act(async () => { item.dispatchEvent(new view.window.MouseEvent('click', { bubbles: true, cancelable: true })) }); await view.settle() }
 const dialogButton = (view, label) => [...view.window.document.querySelectorAll('[role="dialog"] button')].find((button) => button.textContent.trim() === label)
+const openFilters = async (view) => { const toggle = [...view.container.querySelectorAll('button')].find((button) => button.textContent.trim().startsWith('Filters')); assert.ok(toggle, 'the Filters button exists'); await act(async () => { toggle.dispatchEvent(new view.window.MouseEvent('click', { bubbles: true, cancelable: true })) }); await view.settle() }
 const chip = (view, label) => [...view.container.querySelectorAll('button')].find((button) => button.textContent.replace(/\d+$/, '').trim() === label)
 const press = async (view, element) => { assert.ok(element, 'the button exists'); await act(async () => { element.dispatchEvent(new view.window.MouseEvent('click', { bubbles: true, cancelable: true })) }); await view.settle() }
 
@@ -71,6 +72,7 @@ test('Release Management: the catalog tab opens by default, is read with the pag
     assert.deepEqual(asked[0], { type: 'all', sort: 'newest', issues: 'all', offset: '0', limit: '25' })
     assert.ok(!view.has('[role="alert"]'))
 
+    await openFilters(view)
     await press(view, chip(view, 'Album'))
     assert.equal(asked.at(-1).type, 'album')
     await setValue(view, control(view, 'Release year'), '2026')
@@ -101,6 +103,7 @@ test('Release Management: the catalog starts from the filters in the address, an
     assert.deepEqual(asked[0], { type: 'single', sort: 'newest', issues: 'only', offset: '0', limit: '25', search: 'night', year: '2027', artist_id: ARTIST_ID })
     let release
     gate = new Promise((resolve) => { release = resolve })
+    await openFilters(view)
     await press(view, chip(view, 'Metadata notes'))
     assert.match(view.text(), /Night Songs/, 'the earlier list stays on screen while the new answer is awaited')
     assert.ok(!view.container.querySelector('[role="status"] .sr-only'), 'no loading placeholder replaces it')
@@ -153,7 +156,7 @@ test('Release Management: stored metadata opens from a catalog row, and the Appl
     assert.match(dialog.textContent, /Metadata notes.*Missing artwork/)
     assert.match(dialog.textContent, /Apple Music.*Not linked \(optional\)/)
 
-    await press(view, dialogButton(view, 'Find on Apple Music'))
+    await press(view, dialogButton(view, 'Add Apple Music link'))
     assert.deepEqual(reads, [A], 'the release is read once, from its own route')
     assert.match(doc.querySelector('[role="dialog"]').textContent, /Apple Music for “Night Songs”/)
     assert.doesNotMatch(doc.body.textContent, /Stored in Show Tracker/, 'the details dialog closed')
@@ -168,10 +171,10 @@ test('Release Management: when a release’s Apple Music state cannot be read, t
     [`/api/releases/${B}/apple-music`]: json({ counts: counts() }),
   }
   await mount(t, releasesPage(), routes, async (view) => {
-    await choose(view, await menuItem(view, 'Night Songs', 'Find on Apple Music'))
+    await choose(view, await menuItem(view, 'Night Songs', 'Add Apple Music link'))
     assert.equal(alertText(view), 'Release not found', 'the route’s own message')
     assert.match(view.text(), /Night Songs/)
-    await choose(view, await menuItem(view, 'Day Songs', 'Find on Apple Music'))
+    await choose(view, await menuItem(view, 'Day Songs', 'Add Apple Music link'))
     assert.equal(alertText(view), 'Could not load Apple Music status for this release.', 'a body without the release gets the standard message')
     assert.ok(!view.window.document.querySelector('[role="dialog"]'))
   }, {}, 1440)
@@ -201,7 +204,7 @@ test('Release Management: the Spotify tab shows the overview, metadata notes and
     await view.click('Inspect')
     const doc = view.window.document
     assert.match(doc.querySelector('[role="dialog"]').textContent, /Metadata notes.*Missing artwork/)
-    await press(view, dialogButton(view, 'Find on Apple Music'))
+    await press(view, dialogButton(view, 'Add Apple Music link'))
     assert.match(doc.querySelector('[role="dialog"]').textContent, /Apple Music for “Night Songs”/)
     await press(view, [...doc.querySelectorAll('[role="dialog"] button')].find((button) => /Close/.test(button.textContent) || button.getAttribute('aria-label') === 'Close'))
 
@@ -238,7 +241,7 @@ test('Release Management: switching tabs keeps the address in step', async (t) =
   }, {}, 1440)
 })
 
-test('Release Management: the Apple Music tab lists releases by status, pages them in, and shows the matching panel', async (t) => {
+test('Release Management: the Apple Music tab lists releases by status, pages them in, and says how matching stands', async (t) => {
   const asked = []
   const all = [appleRow(A, 'Night Songs'), appleRow(B, 'Day Songs', { apple_music_id: '123', apple_music_url: 'https://music.apple.com/us/album/day-songs/123', status: 'manual', link_method: 'manual' })]
   const list = (_init, url) => {
@@ -251,9 +254,8 @@ test('Release Management: the Apple Music tab lists releases by status, pages th
     assert.deepEqual(asked[0], { status: 'all', sort: 'newest', offset: '0', limit: '50' })
     assert.match(view.text(), /Night Songs/)
     assert.doesNotMatch(view.text(), /Day Songs/)
-    assert.match(view.text(), /1 of 2 releases/)
-    assert.match(view.text(), /Automatic Apple Music matching.*Off/)
-    assert.match(view.text(), /Linked1 of 2/)
+    assert.match(view.text(), /Show more \(1 remaining\)/)
+    assert.match(view.text(), /Matching off · 1 of 2 linked/)
 
     await view.click('Show more (1 remaining)')
     assert.equal(asked.at(-1).offset, '1', 'the next page starts after the rows already shown')
@@ -261,6 +263,7 @@ test('Release Management: the Apple Music tab lists releases by status, pages th
     assert.match(view.text(), /Day Songs/)
     assert.match(view.text(), /2 releases/)
 
+    await openFilters(view)
     await press(view, chip(view, 'Not searched'))
     assert.equal(asked.at(-1).status, 'not_searched')
     assert.equal(asked.at(-1).offset, '0')
@@ -286,7 +289,8 @@ test('Release Management: turning a release’s automatic search off posts the c
     await choose(view, await menuItem(view, 'Night Songs', "Don't search automatically"))
     assert.deepEqual(posts, [{ search_disabled: true }])
     assert.match(view.text(), /Night Songs.*Don't search/, 'the row shows its new status')
-    assert.match(view.text(), /Don't search1/, 'and the counts follow')
+    await openFilters(view)
+    assert.match(chip(view, "Don't search").textContent, /1$/, 'and the counts follow')
     const toasts = globalThis.routeStatesToasts.map((toast) => toast.title)
     assert.ok(toasts.includes('Automatic search off'))
   }, {}, 1440)
@@ -321,7 +325,7 @@ test('Release Management: removing an Apple Music link, and the messages when a 
   }, {}, 1440)
 })
 
-test('Release Management: the matching panel shows its states, switches on, and says when the status cannot be read', async (t) => {
+test('Release Management: the line on matching runs a batch, leads to the other controls, and says when the status cannot be read', async (t) => {
   await mount(t, releasesPage('?tab=apple-music'), { ...base, '/api/releases/apple-music': pending, '/api/releases/apple-music/matching': pending }, async (view) => {
     assert.match(view.text(), /Loading automatic matching…/)
   })
@@ -330,20 +334,18 @@ test('Release Management: the matching panel shows its states, switches on, and 
     assert.match(view.text(), /Automatic matching status could not be read\./)
     working = true
     await view.click('Try again')
-    assert.match(view.text(), /Automatic Apple Music matching.*Off/)
+    assert.match(view.text(), /Matching off/)
   }, {}, 1440)
 
   const bodies = []
-  let status = matching()
+  const status = matching()
   const panel = (init) => {
-    if (init?.method === 'PATCH') { bodies.push(JSON.parse(init.body)); status = matching({ enabled: true }); return json({ ok: true }) }
     if (init?.method === 'POST') { bodies.push(JSON.parse(init.body)); return json({ status: 'done', linked: 1, unmatched: 0, ambiguous: 0, failed: 0 }) }
     return json(status)
   }
   await mount(t, releasesPage('?tab=apple-music'), { ...base, '/api/releases/apple-music': json({ releases: [appleRow(A, 'Night Songs')], total: 1, offset: 0, limit: 50, counts: counts({ all: 1 }) }), '/api/releases/apple-music/matching': panel }, async (view) => {
-    await view.click('Turn on automatic matching')
-    assert.deepEqual(bodies, [{ enabled: true }])
-    assert.match(view.text(), /Automatic Apple Music matching.*On/)
+    assert.doesNotMatch(view.text(), /Turn on automatic matching/, 'the switch is on Integrations & Jobs')
+    assert.ok([...view.container.querySelectorAll('a')].some((link) => link.textContent === 'Matching controls' && link.getAttribute('href').endsWith('/integrations?tab=music')))
     await view.click('Run a batch now')
     assert.deepEqual(bodies.at(-1), { action: 'run' })
     assert.ok(globalThis.routeStatesToasts.some((toast) => toast.title === 'Batch finished' && /1 searched: 1 linked, 0 without a match\./.test(toast.description)))

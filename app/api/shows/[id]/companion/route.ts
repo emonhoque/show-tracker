@@ -1,8 +1,9 @@
 import { NextRequest } from 'next/server'
 import { uuidParam } from '@/lib/api-schemas'
 import { companionFailure, companionSession, jsonBody, reply } from '@/lib/companion/api.server'
+import { memberGet } from '@/lib/supabase/member-get'
 import { readShowCompanion } from '@/lib/companion/read.server'
-import { dayOfDetailsInput } from '@/lib/companion/schedule'
+import { dayOfDetailsInput } from '@/lib/companion/schedule-schemas'
 
 /*
  * Concert Day Mode for one show (FT-0172).
@@ -13,13 +14,11 @@ import { dayOfDetailsInput } from '@/lib/companion/schedule'
  *      by itself (save_show_companion checks the administrator inside; RLS decides the write).
  */
 
-export async function GET(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+export const GET = memberGet(async ({ supabase, user }, _request: NextRequest, { params }: { params: Promise<{ id: string }> }) => {
   try {
-    const session = await companionSession()
-    if (!session) return reply({ error: 'Unauthorized' }, 401)
     const showId = uuidParam.safeParse((await params).id)
     if (!showId.success) return reply({ error: 'Invalid show ID' }, 400)
-    const result = await readShowCompanion(session.supabase, session.userId, showId.data)
+    const result = await readShowCompanion(supabase, user.id, showId.data)
     if (result.status === 'missing') return reply({ error: 'Show not found' }, 404)
     if (result.status === 'error') return reply({ error: 'Could not load the show' }, 500)
     return reply(result.data)
@@ -27,7 +26,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
     console.error('API error:', error instanceof Error ? error.message : 'unknown')
     return reply({ error: 'Internal server error' }, 500)
   }
-}
+})
 
 export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {

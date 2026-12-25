@@ -17,6 +17,10 @@
   background: var(--background);
   box-shadow: 0 6px 24px color-mix(in srgb, var(--foreground) 16%, transparent);
 }
+/* Where the notice would reach under the button at the right edge, it leaves the button its room. */
+@media (max-width: 41rem) {
+  body:has([data-slot='back-to-top']) .offline-notice { inset-inline-end: 72px; }
+}
 
 /* ---- V2.1.6: the offline page as a compact agenda, like Home ---- */
 .offline-status-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }

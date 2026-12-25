@@ -9,6 +9,8 @@ import {
   useGoingShows, useMerchFormRefs, type MerchAddedImage, type MerchFormValues,
 } from '@/components/MerchFormFields'
 import { requestAchievementCheck } from '@/lib/achievements/client'
+import { failureText } from '@/lib/failure-text'
+import { showDay } from '@/lib/show-calendar'
 
 interface AddMerchModalProps {
   open: boolean
@@ -173,7 +175,7 @@ export function AddMerchModal({
       onItemAdded()
       onOpenChange(false)
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Could not add item'
+      const message = failureText(err, 'Could not add item')
       setError(message)
     } finally {
       setSaving(false)
@@ -227,7 +229,7 @@ export function AddMerchModal({
             onSelectShow={(s) => {
               updateDraft(draft => ({ ...draft, showId: s.id, form: {
                 ...draft.form,
-                purchase_date: s.date_time ? new Date(s.date_time).toISOString().split('T')[0] : draft.form.purchase_date,
+                purchase_date: s.date_time ? showDay(s.date_time) : draft.form.purchase_date,
               } }))
             }}
             onClearShow={() => updateDraft(draft => ({ ...draft, showId: '' }))}

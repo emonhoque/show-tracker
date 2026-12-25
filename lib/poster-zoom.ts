@@ -50,6 +50,22 @@ export const wheelZoom = (view: View, deltaY: number, point: Point, box: Box): V
 /** A drag with one finger or the mouse moves a zoomed poster; a fitted one stays put (the caller treats a long downward drag as dismissal). */
 export const panView = (view: View, dx: number, dy: number, box: Box): View => clampView({ ...view, x: view.x + dx, y: view.y + dy }, box)
 
+/**
+ * Whether a point is on the picture itself, not on the empty space of the box it is fitted into (`object-fit: contain`): that space
+ * looks like the backdrop, so a tap there closes (FT-0367). A picture that has not loaded yet counts as its whole box.
+ */
+export function isOnPicture(image: HTMLImageElement | null | undefined, clientX: number, clientY: number): boolean {
+  if (!image) return false
+  const box = image.getBoundingClientRect()
+  const fit = image.naturalWidth && image.naturalHeight ? Math.min(box.width / image.naturalWidth, box.height / image.naturalHeight) : 0
+  const width = fit ? image.naturalWidth * fit : box.width
+  const height = fit ? image.naturalHeight * fit : box.height
+  return Math.abs(clientX - (box.left + box.width / 2)) <= width / 2 && Math.abs(clientY - (box.top + box.height / 2)) <= height / 2
+}
+
+/** How far a press may wander and still be a tap or a click, in pixels. */
+export const TAP_SLOP = 12
+
 /** A file name for the downloaded artwork: the show's title, then "poster" and the image's own extension. */
 export function posterFileName(title: string, src: string, mime?: string): string {
   const base = title.normalize('NFKD').replace(/\p{M}+/gu, '').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').toLowerCase().slice(0, 60) || 'show'

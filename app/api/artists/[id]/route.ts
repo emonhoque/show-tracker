@@ -1,12 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { uuidParam } from '@/lib/api-schemas'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { memberGet } from '@/lib/supabase/member-get'
 import { ARTIST_IDENTITY_COLUMNS, entityWriteError } from '@/lib/entities'
 import { artistPatchSchema } from '@/lib/entity-schemas'
 import { billingBreakdown, entityShowStats } from '@/lib/entity-stats'
-import { idChunks, readAll, readShowRsvps, readOverrides, rsvpsByShow } from '@/lib/statistics-read'
-import { SHOW_WITH_MEMBER_DATA, shapeShows } from '@/lib/show-read'
+import { bySlot, memberDirectory, readAll, readOverrides, rsvpsByShow } from '@/lib/statistics-read'
+import { rowRsvps, SHOW_WITH_MEMBER_DATA, shapeShows, type ShowRow } from '@/lib/show-read'
 import { isAttended } from '@/lib/attendance'
+import { GOAL_COLUMNS } from '@/lib/goals.server'
+import { goalProgress, periodState, type AttendedFact, type GoalRow } from '@/lib/goals'
+import { showDay } from '@/lib/show-calendar'
 import { artistSetCounts, sawArtistAtShow, type PerformanceEntry } from '@/lib/performances'
 import { withReleaseCredits } from '@/lib/release-credits'
 import { ARTIST_RELEASES_MAX, ARTIST_RELEASES_SINCE } from '@/lib/artist-releases'
@@ -25,37 +29,27 @@ async function readId(params: Promise<{ id: string }>) {
  * The artist page (/artists/[uuid]): the identity, its shows with the member's own data, community and personal
  * statistics over those shows, billing counts and the recent releases. Everything is read through the member's session.
  */
-export async function GET(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+export const GET = memberGet(async ({ supabase, user }, _request: NextRequest, { params }: { params: Promise<{ id: string }> }) => {
   try {
-    const { supabase, user } = await getAuthenticatedUser()
-    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     const id = await readId(params)
     if (!id) return NextResponse.json({ error: 'Invalid artist ID' }, { status: 400 })
 
+    void memberDirectory(supabase)
     // The identity, its show history and its releases are independent reads, so they run together (P9-27).
     const readHistory = async () => {
-      const lineup = await readAll<PerformanceEntry & { id: string; show_id: string; slot: number; billing: string | null }>((from, to) => supabase
-        .from('show_lineup').select('id, show_id, slot, billing, artist_id, billed_name, set_tag, b2b_group', { count: 'exact' }).eq('artist_id', id)
-        .order('show_id').order('slot').range(from, to), (row) => `${row.show_id}:${row.slot}`)
-      const showIds = [...new Set(lineup.map((row) => row.show_id))]
-      // The other entries of every back-to-back set this artist played, so a joint set is whole (V2.1 Task 6).
-      const groupedShowIds = [...new Set(lineup.filter((row) => row.b2b_group != null).map((row) => row.show_id))]
-      const grouped: Array<PerformanceEntry & { id: string; show_id: string; slot: number }> = []
-      for (const ids of idChunks(groupedShowIds)) {
-        grouped.push(...await readAll<PerformanceEntry & { id: string; show_id: string; slot: number }>((from, to) => supabase
-          .from('show_lineup').select('id, show_id, slot, billed_name, billing, artist_id, set_tag, b2b_group', { count: 'exact' })
-          .in('show_id', ids).not('b2b_group', 'is', null).order('show_id').order('slot').range(from, to), (row) => `${row.show_id}:${row.slot}`))
-      }
-      const rows: Array<Record<string, unknown> & { id: string }> = []
-      for (const ids of idChunks(showIds)) {
-        const shows = await readAll<Record<string, unknown> & { id: string }>((from, to) => supabase.from('shows')
-          .select(SHOW_WITH_MEMBER_DATA, { count: 'exact' }).eq('show_ticket_private.user_id', user.id)
-          .in('id', ids).order('id').range(from, to), (row) => row.id)
-        if (shows.length !== ids.length) throw new Error('Incomplete artist history')
-        rows.push(...shows)
-      }
-      rows.sort((a, b) => Date.parse(a.date_time as string) - Date.parse(b.date_time as string) || a.id.localeCompare(b.id))
-      const [rsvps, overrides] = await Promise.all([readShowRsvps(supabase, showIds), readOverrides(supabase, showIds)])
+      // The shows are found by the artist's own entries, and bring them, with the other entries of every back-to-back set on the
+      // same night, so a joint set is whole (V2.1 Task 6).
+      type Entry = PerformanceEntry & { id: string; show_id: string; slot: number; billing: string | null }
+      type Played = ShowRow & { played: Entry[]; grouped: Entry[] | null }
+      const entry = 'id, show_id, slot, billing, artist_id, billed_name, set_tag, b2b_group'
+      const found = await readAll<Played>((from, to) => supabase.from('shows')
+        .select(`${SHOW_WITH_MEMBER_DATA}, played:show_lineup!inner(${entry}), grouped:show_lineup(${entry})`, { count: 'exact' }).eq('show_ticket_private.user_id', user.id)
+        .eq('played.artist_id', id).not('grouped.b2b_group', 'is', null)
+        .order('date_time').order('id').range(from, to) as unknown as PromiseLike<{ data: Played[] | null; error: { message: string } | null; count: number | null }>, (row) => row.id)
+      const lineup = found.flatMap(({ played }) => [...played].sort(bySlot))
+      const grouped = found.flatMap(({ played, grouped: sets }) => (played.some((row) => row.b2b_group != null) ? [...(sets ?? [])].sort(bySlot) : []))
+      const rows = found.map(({ played: _played, grouped: _grouped, ...show }) => { void _played; void _grouped; return show as ShowRow })
+      const [rsvps, overrides] = await Promise.all([rowRsvps(supabase, rows), readOverrides(supabase, rows.map((show) => show.id))])
       return { lineup, grouped, rows, rsvps, overrides }
     }
 
@@ -72,10 +66,19 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
       return { releasesError, credited: releasesError ? [] : await withReleaseCredits(supabase, (releases ?? []) as Release[]) }
     }
 
-    const [{ data: artist, error }, { lineup, grouped, rows, rsvps, overrides }, { releasesError, credited }] = await Promise.all([
+    // The viewer's own goals for this artist (FT-0201). The page works without them, so a failed read only leaves the line out.
+    const readGoals = async (): Promise<GoalRow[]> => {
+      const { data: goals, error: goalsError } = await supabase.from('member_goals').select(GOAL_COLUMNS)
+        .eq('user_id', user.id).eq('kind', 'artist').eq('artist_id', id).order('created_at').order('id')
+      if (goalsError) console.error('Error reading artist goals:', goalsError)
+      return goalsError ? [] : (goals ?? []) as GoalRow[]
+    }
+
+    const [{ data: artist, error }, { lineup, grouped, rows, rsvps, overrides }, { releasesError, credited }, goalRows] = await Promise.all([
       supabase.from('artists').select(ARTIST_IDENTITY_COLUMNS).eq('id', id).maybeSingle(),
       readHistory(),
       readReleases(),
+      readGoals(),
     ])
     if (error) {
       console.error('Error reading artist:', error)
@@ -105,17 +108,24 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
     stats.personal.sets = sets
     const shapedShows = await shapeShows(supabase, rows as unknown as Parameters<typeof shapeShows>[1], user.id, rsvps)
     // The viewer's own "Seen by me" flag (MAINT-15 part B): a past Going show whose Artists Seen includes this artist
-    // (default: every billed artist), the same rule as the personal figures. Nobody else's selection is sent.
-    const shows = shapedShows.map((show) => {
-      const mine = (byShow.get(show.id) ?? []).find((rsvp) => rsvp.user_id === user.id)
-      const seen = isAttended(show.date_time, mine?.status ?? null, now) && saw(show.id, user.id)
-      return seen ? { ...show, seenByMe: true } : show
+    // (default: every billed artist), the same rule as the personal figures; false for a show attended without seeing the
+    // artist, absent for any other. Nobody else's selection is sent.
+    const attendedByMe = new Set(mineAttended.map((show) => show.id))
+    const shows = shapedShows.map((show) => (attendedByMe.has(show.id) ? { ...show, seenByMe: saw(show.id, user.id) } : show))
+    // Progress of the running goals, counted by the Goals rules over exactly those shows (lib/goals.ts).
+    const today = showDay(now)
+    const facts: AttendedFact[] = shows.flatMap((show) => ('seenByMe' in show && show.seenByMe
+      ? [{ id: show.id, day: showDay(show.date_time), startsAt: show.date_time, venue: null, city: null, festival: null, artists: [`artist:${id}`], artistIds: [id] }] : []))
+    const goals = goalRows.filter((goal) => periodState(goal, today) === 'active').map((goal) => {
+      const { current, reached } = goalProgress(goal, { facts, bucketList: new Map() })
+      return { id: goal.id, target: goal.target, period_kind: goal.period_kind, period_start: goal.period_start, period_end: goal.period_end, current, reached }
     })
     return NextResponse.json({
       artist,
       stats,
       billing: billingBreakdown(lineup),
       shows,
+      goals,
       releases: credited,
       releasesUnavailable: Boolean(releasesError),
     }, { headers: { 'Cache-Control': 'private, no-store' } })
@@ -123,7 +133,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
     console.error('Error in GET /api/artists/[id]:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
-}
+})
 
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {

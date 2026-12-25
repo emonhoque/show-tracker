@@ -20,7 +20,7 @@ const facts = (over = {}) => ({
   cron_secret_configured: true, apple_music: { artists: 10, linked: 3 },
   release_matching: { enabled: true, changed_at: null, changed_by: null, running: false, runs: [], budget: { total: 1, background: 0, paused: false },
     counts: { all: 20, linked: 5, automatic: 5, manual: 0, unmatched: 0, failed: 0, not_searched: 15, disabled: 0, due: 15 } },
-  discord: { production: false, configured: true }, badge_backfill: { last: null }, bulk_import: { recent: [] },
+  badge_backfill: { last: null }, bulk_import: { recent: [] },
   notifications: { scheduler: { told_active: false, readable: true, last_run: null, last_success_at: null }, push: { configured: false, readable: true, last_sent_at: null }, calendar: { configured: false } }, ...over,
 })
 const empty = (extra = {}) => ({ channel_id: null, role_id: null, announce_from: null, time_zone: null, resolved_channel_id: null, updated_at: null, ...extra })
@@ -157,9 +157,13 @@ test('Overview: one summary per tab, and what needs attention from counts, not f
     for (const heading of ['Needs attention', 'Music', 'Discord', 'System']) assert.match(text, new RegExp(heading))
     assert.match(text, /1 Discord delivery has failed/)
     assert.match(text, /2 Discord deliveries are uncertain/)
-    assert.match(text, /3 Discord deliveries are waiting to be delivered/)
-    assert.match(text, /Event Bot Last asked for work Dec 17, 2026/)
-    assert.match(text, /Beep Boop Not set up yet/)
+    assert.match(text, /Server set · 2 of 4 announcement types have a channel · 3 waiting/, 'waiting is routine: it is in the row, not in what needs attention')
+    assert.match(text, /Spotify last checked .* · matching on/)
+    assert.match(text, /Notifications off, no run recorded/)
+    // Red for the failure, amber for the warning, failures first, and nothing else on the page is colored.
+    assert.deepEqual([...view.container.querySelectorAll('.integrations-rows li[data-tone]')].map((item) => item.dataset.tone), ['danger', 'warning'])
+    assert.equal(view.container.querySelectorAll('[data-slot="badge"], .badge').length, 0)
+    assert.equal(view.container.querySelectorAll('.disclosure').length, 0, 'the facts are on their tabs')
     assert.doesNotMatch(text, /healthy|online|connected/i)
     await view.click('Open Discord')
     assert.equal(selectedTab(view), 'Discord')
@@ -167,7 +171,8 @@ test('Overview: one summary per tab, and what needs attention from counts, not f
   // Nothing set: the Overview says so, and nothing is reported as fine.
   await mount(t, integrationsPage(), routes({ discord: json(unset()) }).table, async (view) => {
     assert.match(panel(view), /No Discord server is set: no bot claims any work and nothing is announced/)
-    assert.match(panel(view), /Authorized server.*Not set: nothing is announced/)
+    assert.match(panel(view), /No server set · 0 of 4 announcement types have a channel/)
+    assert.doesNotMatch(panel(view), /Presale announcements will not be posted/, 'one cause, one line')
   })
   await mount(t, integrationsPage(), routes({ discord: json(settings({ bots: { shows: bot(), presales: bot(), releases: bot() } })) }).table, async (view) => {
     assert.match(panel(view), /Nothing in Show Tracker’s records needs attention/)
@@ -178,12 +183,11 @@ test('Overview: one summary per tab, and what needs attention from counts, not f
 test('Overview and tabs: a failed Discord read does not hide the rest, and a failed facts read does not hide Discord', async (t) => {
   await mount(t, integrationsPage(), routes({ discord: failure() }).table, async (view) => {
     assert.match(panel(view), /The Discord settings could not be read/)
-    assert.match(panel(view), /Spotify release sync/)
+    assert.match(panel(view), /Spotify last checked/)
   })
   await mount(t, integrationsPage('?tab=discord'), routes({ factsBody: failure() }).table, async (view) => {
     assert.match(panel(view), /Authorized server/)
     assert.match(panel(view), /111111111111111111/)
-    assert.doesNotMatch(panel(view), /Retired web-to-Discord notice/, 'the retired card needs the facts it is built from')
     await open(view, 'Music')
     assert.match(view.container.querySelector('[role="alert"]')?.textContent ?? '', /Could not load integrations/)
   })
@@ -232,17 +236,78 @@ test('Discord tab: the effective value of each kind, the presale fallback, and a
   })
 })
 
-test('Discord tab: the old new-show notice is kept as it was, labelled as retired, under this tab only', async (t) => {
+test('Discord tab: labels only where something needs a look, and the retired web-to-Discord notice is gone', async (t) => {
+  const labels = (view) => [...view.container.querySelectorAll('.disclosure-status')].map((label) => label.textContent.trim())
   await mount(t, integrationsPage('?tab=discord'), routes().table, async (view) => {
-    const text = panel(view)
-    assert.match(text, /Retired web-to-Discord notice/)
-    assert.match(text, /Discord announcements/)
-    assert.match(text, /Announcements are sent only from the production site, so they are off here/)
-    assert.match(text, /Bot address Not used here/)
-    await open(view, 'Music')
-    assert.doesNotMatch(panel(view), /Discord announcements/)
+    assert.doesNotMatch(panel(view), /Retired|web-to-Discord/)
+    assert.deepEqual(labels(view), ['Not set', 'Not set', 'Needs a look'], 'two kinds without a channel, and the failed delivery')
+  })
+  await mount(t, integrationsPage('?tab=discord'), routes({ discord: json(settings({ bots: { shows: bot({ pending: 4 }), presales: bot(), releases: bot() } })) }).table, async (view) => {
+    assert.deepEqual(labels(view), ['Not set', 'Not set'], 'a waiting delivery is routine')
+    assert.match(panel(view), /3 bots · 4 waiting/)
+  })
+})
+
+test('Music and System: a healthy or unmonitored card has no label, a failing one does, and the honest status stays inside', async (t) => {
+  const labels = (view) => [...view.container.querySelectorAll('.disclosure-status')].map((label) => label.textContent.trim())
+  const run = (extra) => ({ id: 1, trigger: 'scheduled', started_at: '2026-12-17T11:55:00Z', finished_at: '2026-12-17T11:56:00Z', claimed: 2, linked: 2, unmatched: 0, ambiguous: 0, failed: 0, stale: 0, released: 0, requests: 2, stop_reason: 'done', ...extra })
+  const matching = (extra = {}, failed = 0) => ({ ...facts().release_matching, scheduler_called_at: '2026-12-17T11:58:00Z', last_scheduled_run: run(extra), runs: [run(extra)], counts: { ...facts().release_matching.counts, failed } })
+  const popularity = json({ year: 2026, years: [2026], tracked: 4, done: 4, unavailable: 0, stale: 0, refresh_since: null, attempted: 0, cap: 18, period_ends: null, last_retrieved: null, configured: false })
+  const healthy = facts({ release_matching: matching(), notifications: { ...facts().notifications, scheduler: { told_active: true, readable: true, last_run: { status: 'succeeded', started_at: '2026-12-17T11:55:00Z', finished_at: '2026-12-17T11:55:05Z', error_code: null }, last_success_at: '2026-12-17T11:55:00Z' } } })
+  await mount(t, integrationsPage('?tab=music'), { ...routes({ factsBody: json(healthy) }).table, '/api/admin/popularity': popularity }, async (view) => {
+    assert.deepEqual(labels(view), [])
+    assert.match(panel(view), /4 of 10 artists tracked · last checked/)
+    assert.match(panel(view), /Status Not monitored: no run history is kept/)
+    assert.match(panel(view), /Matching on, last run succeeded · 5 of 20 releases linked/)
+    assert.match(panel(view), /Off, provider key not set/)
     await open(view, 'System')
-    assert.doesNotMatch(panel(view), /Discord announcements/)
+    assert.deepEqual(labels(view), [])
+    assert.match(panel(view), /Last succeeded 5 minutes ago/)
+    assert.match(panel(view), /Job secret Set/)
+  })
+  const failing = facts({ release_matching: matching({ failed: 2 }, 2), notifications: { ...healthy.notifications, scheduler: { ...healthy.notifications.scheduler, last_run: { status: 'failed', started_at: '2026-12-17T11:59:00Z', finished_at: null, error_code: 'step_failed' } } } })
+  await mount(t, integrationsPage('?tab=music'), { ...routes({ factsBody: json(failing) }).table, '/api/admin/popularity': popularity }, async (view) => {
+    assert.deepEqual(labels(view), ['Last run had failures'])
+    await open(view, 'System')
+    assert.deepEqual(labels(view), ['Last run had failures'])
+    await open(view, 'Overview')
+    assert.deepEqual([...view.container.querySelectorAll('.integrations-rows li[data-tone="danger"] .integrations-row-text')].map((item) => item.textContent),
+      ['2 Apple Music searches failed and can be retried.', 'The last scheduled notification run failed.', '1 Discord delivery has failed.'])
+  })
+})
+
+test('matching controls: a batch, a retry and the switch use the one route; a switch that fails keeps its question open', async (t) => {
+  const sent = []
+  let allow = false
+  let on = true
+  const failing = facts({ release_matching: { ...facts().release_matching, scheduler_called_at: '2026-12-17T11:58:00Z', last_scheduled_run: null, counts: { ...facts().release_matching.counts, failed: 2 } } })
+  const table = {
+    ...routes({ factsBody: json(failing) }).table, '/api/admin/popularity': failure(),
+    '/api/releases/apple-music/matching': (init) => {
+      const method = init?.method ?? 'GET'
+      if (method === 'GET') return json({ ...failing.release_matching, enabled: on })
+      sent.push([method, JSON.parse(init.body)])
+      if (method === 'PATCH') { if (allow) on = JSON.parse(init.body).enabled; return allow ? json({ enabled: on }) : failure() }
+      return json(JSON.parse(init.body).action === 'run' ? { status: 'ok', linked: 3, unmatched: 1, ambiguous: 0, failed: 0 } : { retried: 2 })
+    },
+  }
+  globalThis.routeStatesToasts = []
+  await mount(t, integrationsPage('?tab=music'), table, async (view) => {
+    await view.click('Run a batch now')
+    assert.equal(toasts().at(-1)?.description, '4 searched: 3 linked, 1 without a match.')
+    await view.click('Retry failed searches')
+    assert.equal(toasts().at(-1)?.description, '2 releases are due at the next run.')
+    await view.click('Turn off')
+    await press(view, dialogButton(view, 'Turn off'))
+    assert.ok(dialog(view), 'nothing was changed, so the question stays')
+    assert.match(spaced(dialog(view)), /Internal server error/)
+    allow = true
+    await press(view, dialogButton(view, 'Turn off'))
+    assert.equal(dialog(view), null)
+    assert.match(panel(view), /Matching off/, 'the card follows what was read after the change')
+    await view.click('Turn on automatic matching')
+    assert.match(panel(view), /Matching on/)
+    assert.deepEqual(sent, [['POST', { action: 'run' }], ['POST', { action: 'retry_failed' }], ['PATCH', { enabled: false }], ['PATCH', { enabled: false }], ['PATCH', { enabled: true }]])
   })
 })
 
@@ -403,7 +468,7 @@ test('Discord tab: per bot, when it last asked for work and its pending, failed 
     const card = (name) => { const element = cards.find((candidate) => candidate.querySelector('h3')?.textContent === name); return element ? spaced(element) : '' }
     assert.match(card('Event Bot'), /Last asked for work Dec 17, 2026.*\((just now|\d+ (minutes?|hours?|days?) ago)\).*Pending 3.*Failed 1.*Uncertain 2/)
     assert.match(card('QueueAnon'), /Last asked for work .*Pending 0.*Failed 0.*Uncertain 0/)
-    assert.match(card('Beep Boop'), /Music releases Not set up yet .* Last asked for work Not set up yet/)
+    assert.match(card('Beep Boop'), /Music releases .*Last asked for work Not set up yet/)
     assert.match(card('Event Bot'), /never retried automatically/)
     assert.match(panel(view), /shows the bot asked for work, not that Discord received a message/)
     assert.doesNotMatch(panel(view), /healthy|online|connected/i)
@@ -506,9 +571,9 @@ test('Event Bot off: Shows unset is a normal, neutral state, and the other kinds
   })
   const { table, calls } = routes({ discord: json(live), write: () => json(live) })
   await mount(t, integrationsPage('?tab=discord'), table, async (view) => {
-    assert.match(cardText(view, 'QueueAnon'), /Has asked for work .*Last asked for work Dec 17, 2026.*Pending 1/)
-    assert.match(cardText(view, 'Beep Boop'), /Has asked for work/)
-    assert.match(cardText(view, 'Event Bot'), /Not set up yet .*Last asked for work Not set up yet Pending 0 Failed 0 Uncertain 0/)
+    assert.match(cardText(view, 'QueueAnon'), /Last asked for work Dec 17, 2026.*Pending 1/)
+    assert.match(cardText(view, 'Beep Boop'), /Last asked for work Dec/)
+    assert.match(cardText(view, 'Event Bot'), /Last asked for work Not set up yet Pending 0 Failed 0 Uncertain 0/)
     // Presales is shown and saved on its own: its channel and role stand alone, and there is no warning.
     assert.match(cardText(view, 'Presale announcements'), new RegExp(`Channel ${OTHER}`))
     assert.equal(field(view, 'Presale announcements destination', 'Mention role id').value, ROLE)
@@ -529,18 +594,17 @@ test('Event Bot off: Shows unset is a normal, neutral state, and the other kinds
     await save(view, 'Presale announcements destination')
     assert.deepEqual(calls.put, [['destination', { kind: 'presales', channel_id: OTHER, role_id: '444444444444444449' }]])
   })
-  // The Overview reads the same, with no needs-attention item for the unset bot.
+  // The Overview has no needs-attention item for the unset bot; the times the bots asked for work are on the Discord tab.
   await mount(t, integrationsPage(), routes({ discord: json(live) }).table, async (view) => {
     const text = panel(view)
-    assert.match(text, /Event Bot Not set up yet/)
-    assert.match(text, /QueueAnon Last asked for work Dec 17, 2026/)
-    assert.doesNotMatch(text, /Event Bot.*(failed|warning)/i)
+    assert.match(text, /Nothing in Show Tracker’s records needs attention/)
+    assert.doesNotMatch(text, /Event Bot/)
     assert.doesNotMatch(text, /Presale announcements will not be posted/)
   })
   // A bot with a channel that has never asked for work is Not active, neutrally.
   const never = settings({ bots: { shows: bot(), presales: bot(), releases: bot() } })
   await mount(t, integrationsPage('?tab=discord'), routes({ discord: json(never) }).table, async (view) => {
-    assert.match(cardText(view, 'Event Bot'), /Not active .*Last asked for work Not active: it has not asked for work yet/)
+    assert.match(cardText(view, 'Event Bot'), /Last asked for work Not active: it has not asked for work yet/)
   })
 })
 

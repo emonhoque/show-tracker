@@ -16,8 +16,15 @@
 .discord-deliveries .discord-title span { color: var(--muted-foreground); }
 .discord-count-list { display: flex; flex-wrap: wrap; gap: 6px 10px; }
 .discord-note { font-size: 0.8125rem; color: var(--muted-foreground); max-width: 70ch; }
-.integrations-attention { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
-.integrations-attention li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-control, 8px); background: var(--card); font-size: 0.875rem; }
+/* The Overview: what needs attention and one row per area, both as one bordered list. */
+.integrations-rows { margin: 0; padding: 0 14px; list-style: none; border: 1px solid var(--border); border-radius: var(--radius-card, 14px); }
+.integrations-rows li { display: flex; align-items: center; gap: 10px; padding: 10px 0; font-size: 0.875rem; }
+.integrations-rows li + li { border-top: 1px solid var(--border); }
+.integrations-rows li > svg { flex: none; width: 1rem; height: 1rem; }
+.integrations-rows [data-slot='button'] { flex: none; margin-right: -10px; }
+.integrations-row-text { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
+.integrations-row-text h3 { font-size: 0.9375rem; font-weight: 700; color: var(--foreground); }
+.integrations-row-text p { color: var(--muted-foreground); }
 
 /* Disclosure redesign: the announcement kinds sit in one stack, and the longer rules open from a small inline toggle. */
 .discord-stack { display: grid; gap: 8px; min-width: 0; }

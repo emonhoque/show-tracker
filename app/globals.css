@@ -201,10 +201,18 @@ html[data-appearance="dark"] {
   main[tabindex='-1']:focus {
     outline: none;
   }
+  /* Nor does a heading that takes the focus when its page, step or dialog opens. */
+  :where(h1, h2, h3, h4)[tabindex='-1']:focus {
+    outline: none;
+  }
+
+  /* On <body>, so what stands beside the shell (the offline notice) also clears the bottom bar. */
+  body:has(.app-shell) {
+    --app-nav-bottom: calc(53px + env(safe-area-inset-bottom, 0px));
+  }
 
   .app-shell {
     --app-nav-top: calc(57px + env(safe-area-inset-top, 0px));
-    --app-nav-bottom: calc(53px + env(safe-area-inset-bottom, 0px));
     --app-sticky-header-offset: 0px;
     min-height: 100dvh;
     padding-bottom: var(--app-nav-bottom);
@@ -217,6 +225,9 @@ html[data-appearance="dark"] {
   @media (min-width: 1024px) {
     .app-shell {
       --app-nav-top: calc(65px + env(safe-area-inset-top, 0px));
+    }
+
+    body:has(.app-shell) {
       --app-nav-bottom: 0px;
     }
   }
@@ -248,34 +259,7 @@ html[data-appearance="dark"] {
     }
   }
   
-  /* Fix calendar icon color - only invert in dark mode */
-  html[data-appearance="dark"] input[type="date"]::-webkit-calendar-picker-indicator {
-    filter: invert(1);
-    cursor: pointer;
-  }
-  
-  /* For Firefox - only invert in dark mode */
-  html[data-appearance="dark"] input[type="date"]::-moz-calendar-picker-indicator {
-    filter: invert(1);
-    cursor: pointer;
-  }
-  
-  /* For other browsers - only invert in dark mode */
-  html[data-appearance="dark"] input[type="date"]::-ms-calendar-picker-indicator {
-    filter: invert(1);
-    cursor: pointer;
-  }
-
-  @media (prefers-color-scheme: dark) {
-    html[data-appearance="system"] input[type="date"]::-webkit-calendar-picker-indicator,
-    html[data-appearance="system"] input[type="date"]::-moz-calendar-picker-indicator,
-    html[data-appearance="system"] input[type="date"]::-ms-calendar-picker-indicator {
-      filter: invert(1);
-      cursor: pointer;
-    }
-  }
-  
-  /* Ensure calendar icon is visible in light mode */
+  /* The date picker's icon follows `color-scheme`, which each appearance sets: no filter on top of it. */
   input[type="date"]::-webkit-calendar-picker-indicator {
     cursor: pointer;
   }
@@ -370,7 +354,7 @@ html[data-appearance="dark"] .scrollbar-thin::-webkit-scrollbar-thumb:hover {
   100% { transform: translateX(0); }
 }
 
-@media (max-width: 639px) {
+@media (max-width: 639px) and (prefers-reduced-motion: no-preference) {
   .scroll-hint-bounce {
     animation: scroll-hint 1s ease-in-out 0.5s 1;
   }
@@ -384,6 +368,47 @@ html[data-appearance="dark"] .scrollbar-thin::-webkit-scrollbar-thumb:hover {
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--foreground) 22%, transparent), 0 24px 56px -8px rgb(0 0 0 / 0.55);
 }
 
+/* Motion tokens (WS-M; the same values live in lib/motion.ts for script). Reduced motion zeroes the durations, so anything
+   written with these tokens becomes instant, carrying the same state without the movement. */
+:root {
+  --motion-fast: 120ms;
+  --motion-base: 200ms;
+  --motion-slow: 320ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-emphasized: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  :root { --motion-fast: 0.01ms; --motion-base: 0.01ms; --motion-slow: 0.01ms; }
+}
+
+/* The raised Concert or Festival button stands into the page above the bar: the footer's words keep clear of it. */
+@media (max-width: 1023.98px) { .app-shell:has([data-companion-circle='active']) > footer { padding-bottom: 44px; } }
+/* While a page still shows its placeholders its height is not known: the footer waits, instead of standing at the foot of the window and
+   jumping away. */
+.app-shell:has(main [data-slot='skeleton']) > footer { visibility: hidden; }
+
+/* Everything that can be pressed gives a little under a finger or the mouse button, and a link that was followed stays that way until
+   its page arrives (data-nav-pending, lib/navigation-history.ts), so a tap is answered at once. Hover belongs to a mouse only: on a
+   touch screen it would stay on after the tap. A control with a press of its own sets --press-opacity to 1. */
+html { -webkit-tap-highlight-color: transparent; }
+:where(a[href], button, summary, [role='button'], [role^='menuitem'], [role='option'], [role='tab'], label:has(input:is([type='checkbox'], [type='radio']))):active:not(:disabled, [aria-disabled='true'], [aria-busy='true'], :has(:where(a[href], button, summary):active)),
+:where(a)[data-nav-pending] {
+  opacity: var(--press-opacity, 0.7);
+}
+@media (hover: hover) { :root { --press-opacity: 0.85; } }
+
+/* The line under the header while a page is on its way (components/AppNavigation.tsx). It waits 0.4 seconds, so an ordinary page never
+   shows it, then creeps towards the end without reaching it. With reduced motion it is simply there. Only transform moves. */
+[data-nav-progress] {
+  position: absolute; inset-inline: 0; bottom: -1px; height: 2px; pointer-events: none;
+  background: var(--primary); transform-origin: left; opacity: 0;
+  animation: nav-progress 8s cubic-bezier(0.1, 0.6, 0.2, 1) 400ms forwards;
+}
+@keyframes nav-progress { from { opacity: 1; transform: scaleX(0.08); } to { opacity: 1; transform: scaleX(0.92); } }
+@media (prefers-reduced-motion: reduce) { [data-nav-progress] { animation: nav-progress-still 1ms 400ms forwards; } }
+@keyframes nav-progress-still { to { opacity: 1; } }
+
 /* Radix dialogs and menus animate through data-state variants, which out-rank a plain
    motion-reduce utility, so reduced motion is honoured here instead. */
 @media (prefers-reduced-motion: reduce) {
@@ -395,9 +420,48 @@ html[data-appearance="dark"] .scrollbar-thin::-webkit-scrollbar-thumb:hover {
   }
 }
 
+/* WS-M: a list that has just finished loading eases in from slightly faint to full over the fast token. It is opacity only (no
+   movement, no layout shift), the whole list at once (never one row after another), and the content is on screen from the first
+   frame, so nothing waits for it. Reduced motion makes it instant through the tokens. */
+@keyframes motion-arrive { from { opacity: 0.55; } }
+.motion-arrive { animation: motion-arrive var(--motion-fast) var(--ease-standard); }
+
+/* WS-M: on a phone a dialog rises a little from below as it fades, instead of growing from its middle (the native sheet feel);
+   from the sm breakpoint up it keeps the fade and slight growth. Reduced motion removes the animation above. */
+@media (max-width: 639.98px) {
+  [data-slot='dialog-content'][data-state='open'] { --tw-enter-scale: 1; --tw-enter-translate-y: 14px; }
+  [data-slot='dialog-content'][data-state='closed'] { --tw-exit-scale: 1; --tw-exit-translate-y: 14px; }
+}
+
 /* Member name linking to the community profile (Phase 6A): quiet until hovered or focused. */
 /* MAINT-15 D-04: a profile link is at least 24px tall (WCAG 2.5.8), whatever the name's text size. */
-.member-identity-link { display: inline-flex; align-items: center; min-height: 24px; color: inherit; text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 3px; transition: text-decoration-color 120ms ease; }
-.member-identity-link:hover { text-decoration-color: currentColor; }
+.member-identity-link { display: inline-flex; align-items: center; min-height: 24px; color: inherit; text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 3px; transition: text-decoration-color var(--motion-fast) var(--ease-standard); }
+@media (hover: hover) { .member-identity-link:hover { text-decoration-color: currentColor; } }
 .member-identity-link:focus-visible { border-radius: 4px; text-decoration-color: currentColor; }
 @media (prefers-reduced-motion: reduce) { .member-identity-link { transition: none; } }
+
+/* What the server drew without knowing this device's own choices (lib/device-choices.ts) stays out of sight until the app draws it as
+   chosen, only where the choice differs from what the server assumed. Its place is kept, except the tip's, which will not be there. */
+#device-choices[data-cards] ~ * [data-undecided='cards'],
+#device-choices[data-merch] ~ * [data-undecided='merch'] { visibility: hidden; }
+#device-choices[data-swipe-hint] ~ * [data-undecided='tip'] { display: none; }
+
+/* The installed app on an iPhone or iPad (DEC-846). iOS colours its status bar from the colour of a pinned layer at the top of the page, and
+   a layer over the whole screen keeps the colour that was there before it. So a full-screen surface with a colour of its own carries this
+   strip along its top edge: iOS reads its colour, and to the eye it only fades into the surface under it. Gone with the surface, and
+   then the app's own bar counts again. An element, because iOS does not count a ::before. More than 10px high, or it does not count. */
+.status-bar-edge { display: none; }
+@supports (-webkit-touch-callout: none) {
+  @media (display-mode: standalone) {
+    .status-bar-edge {
+      display: block;
+      position: fixed;
+      inset: 0 0 auto;
+      height: calc(var(--status-bar-fade, 12px) + env(safe-area-inset-top, 0px));
+      pointer-events: none;
+      background-color: var(--status-bar-edge);
+      -webkit-mask-image: linear-gradient(#000 env(safe-area-inset-top, 0px), transparent);
+      mask-image: linear-gradient(#000 env(safe-area-inset-top, 0px), transparent);
+    }
+  }
+}

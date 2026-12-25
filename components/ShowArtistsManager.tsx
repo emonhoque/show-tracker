@@ -11,6 +11,7 @@ import { NativeSelect } from '@/components/ui/select'
 import { SearchField } from '@/components/ui/search-field'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { useToast } from '@/components/ui/toast'
+import { failureText } from '@/lib/failure-text'
 import type { ShowArtist } from '@/lib/types'
 import { LINEUP_MAX, artistIdentityLabel, isTrustedArtworkUrl, needsSameActAnswer, type ArtistIdentity } from '@/lib/entities'
 import { matchesSearch } from '@/lib/search'
@@ -91,6 +92,9 @@ export function ShowArtistsManager({ showArtists, onArtistsChange: onChange, sav
   const [newNote, setNewNote] = useState('')
   const [createError, setCreateError] = useState('')
   const searchRef = useRef<HTMLInputElement | null>(null)
+  const addRef = useRef<HTMLButtonElement | null>(null)
+  // An addition or a removal takes the pressed control away: the keyboard goes to where the work goes on, never to the top of the form.
+  const focusNext = (target: () => HTMLElement | null | undefined) => setTimeout(() => (target() ?? addRef.current)?.focus(), 0)
   const [filter, setFilter] = useState('')
   /** Index of the entry whose billed name is being typed. */
   const [editing, setEditing] = useState<number | null>(null)
@@ -164,7 +168,9 @@ export function ShowArtistsManager({ showArtists, onArtistsChange: onChange, sav
       onArtistsChange([...showArtists, entryFromIdentity(identity, identity.artist_name, position)])
       showToast({ title: 'Artist added', description: `"${identity.artist_name}" has been added to the lineup${linkedIds.has(identity.id) ? ' again, as a second set' : ''}.`, type: 'success', duration: 3000 })
     }
+    const linked = linkingIndex
     close()
+    focusNext(() => linked === null ? null : listRef.current?.querySelector<HTMLElement>(`[data-row-menu="${linked}"]`))
   }
 
   const createIdentity = async (body: Record<string, unknown>) => {
@@ -177,7 +183,7 @@ export function ShowArtistsManager({ showArtists, onArtistsChange: onChange, sav
       if (!response.ok || !data.artist) throw new Error(data.error || 'Could not create the artist.')
       pickIdentity(data.artist as ArtistIdentity)
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Could not create the artist.'
+      const message = failureText(error, 'Could not create the artist.')
       setCreateError(message)
       showToast({ title: 'Artist not added', description: message, type: 'error', duration: 4000 })
     } finally {
@@ -196,7 +202,7 @@ export function ShowArtistsManager({ showArtists, onArtistsChange: onChange, sav
       setSpotifyResults(Array.isArray(data.artists) ? data.artists : [])
     } catch (error) {
       setSpotifyResults([])
-      showToast({ title: 'Search failed', description: error instanceof Error ? error.message : 'Spotify search failed.', type: 'error', duration: 4000 })
+      showToast({ title: 'Search failed', description: failureText(error, 'Spotify search failed.'), type: 'error', duration: 4000 })
     } finally {
       setSpotifySearching(false)
     }
@@ -214,6 +220,7 @@ export function ShowArtistsManager({ showArtists, onArtistsChange: onChange, sav
     if (linkingIndex !== null) close()
     onArtistsChange(showArtists.filter((_, i) => i !== index))
     showToast({ title: 'Artist removed', description: `"${removed.artist}" has been removed from the lineup.`, type: 'success', duration: 3000 })
+    focusNext(() => { const rest = listRef.current?.querySelectorAll<HTMLElement>('[data-row-remove]'); return rest?.[Math.min(index, rest.length - 1)] })
   }
 
   const unlink = (index: number) => {
@@ -332,7 +339,7 @@ export function ShowArtistsManager({ showArtists, onArtistsChange: onChange, sav
     <div className="space-y-4" data-slot="lineup-editor">
       <div className="flex items-center justify-between gap-2">
         <h3 className="text-sm font-medium text-foreground">Lineup</h3>
-        <Button type="button" variant="outline" size="sm" onClick={startAdding} aria-expanded={open && linkingIndex === null} aria-controls={panelId}>
+        <Button type="button" variant="outline" size="sm" onClick={startAdding} ref={addRef} aria-expanded={open && linkingIndex === null} aria-controls={panelId}>
           <Plus />
           Add artist
         </Button>
@@ -420,7 +427,7 @@ export function ShowArtistsManager({ showArtists, onArtistsChange: onChange, sav
 
           {!creating ? (
             <Button type="button" variant="outline" size="sm" disabled={!query.trim() || busy}
-              onClick={() => { setCreating(true); setNewName(query.trim()); setNewNote(''); setCreateError('') }}>
+              onClick={() => { setCreating(true); setNewName(query.trim()); setNewNote(''); setCreateError(''); focusNext(() => document.getElementById(`${panelId}-new-name`)) }}>
               <UserPlus />
               New artist without Spotify
             </Button>
@@ -435,20 +442,20 @@ export function ShowArtistsManager({ showArtists, onArtistsChange: onChange, sav
               }}
             >
               <Field label="Artist name" required error={createError || undefined}>
-                <Input value={newName} onChange={(event) => setNewName(event.target.value)} maxLength={200} required />
+                <Input id={`${panelId}-new-name`} value={newName} onChange={(event) => setNewName(event.target.value)} maxLength={200} required />
               </Field>
               <Field label="Note to tell artists apart" description="Optional, for example the city or genre. Shown wherever two artists share a name.">
                 <Input value={newNote} onChange={(event) => setNewNote(event.target.value)} maxLength={80} />
               </Field>
               <div className="flex justify-end gap-2">
-                <Button type="button" variant="ghost" size="sm" onClick={() => setCreating(false)}>Cancel</Button>
+                <Button type="button" variant="ghost" size="sm" onClick={() => { setCreating(false); focusNext(() => searchRef.current) }}>Cancel</Button>
                 <Button type="button" size="sm" disabled={busy} onClick={submitNew}>{busy ? 'Saving…' : linkingIndex !== null ? 'Create and use' : 'Create and add'}</Button>
               </div>
             </div>
           )}
 
           <div className="flex justify-end">
-            <Button type="button" variant="ghost" size="sm" onClick={close}>Done</Button>
+            <Button type="button" variant="ghost" size="sm" onClick={() => { close(); focusNext(() => null) }}>Done</Button>
           </div>
         </div>
       )}
@@ -535,7 +542,7 @@ export function ShowArtistsManager({ showArtists, onArtistsChange: onChange, sav
                   <DropdownMenuItem disabled={filtering || index === showArtists.length - 1} onSelect={() => moveFromMenu(index, index + 1)}><ArrowDown />Move down</DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
-              <IconButton type="button" label={`Remove ${entry.artist}`} variant="outline" onClick={() => removeArtist(index)} className="text-danger [grid-area:remove] hover:bg-danger/10"><Trash2 /></IconButton>
+              <IconButton type="button" data-row-remove="" label={`Remove ${entry.artist}`} variant="outline" onClick={() => removeArtist(index)} className="text-danger [grid-area:remove] hover:bg-danger/10"><Trash2 /></IconButton>
               {showDetails && (
                 <div className="col-span-full grid gap-2 rounded-control border border-border p-2 sm:grid-cols-2" data-slot="set-details">
                   <Field label="Set label" description="Optional. For example Detox or Sunrise set. The artist stays the same artist.">

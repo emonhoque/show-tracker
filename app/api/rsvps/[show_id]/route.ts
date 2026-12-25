@@ -1,21 +1,14 @@
 import { uuidParam } from '@/lib/api-schemas'
 import { NextRequest, NextResponse } from 'next/server'
-import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { memberGet } from '@/lib/supabase/member-get'
 import { fetchRsvpMemberIdentities, summarizeRsvps } from '@/lib/rsvp-display'
 import { ticketStatusByMember } from '@/lib/tickets'
 import { readShowRsvps } from '@/lib/statistics-read'
 import { readShowGuests } from '@/lib/show-guests.server'
 
-export async function GET(
-  _request: NextRequest,
-  { params }: { params: Promise<{ show_id: string }> }
-) {
+export const GET = memberGet(async ({ supabase, user }, _request: NextRequest,
+  { params }: { params: Promise<{ show_id: string }> }) => {
   try {
-    const { supabase, user } = await getAuthenticatedUser()
-    if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
-
     const parsedId = uuidParam.safeParse((await params).show_id)
     if (!parsedId.success) return NextResponse.json({ error: 'Invalid show ID' }, { status: 400 })
     const show_id = parsedId.data
@@ -36,4 +29,4 @@ export async function GET(
       { status: 500 }
     )
   }
-}
+})

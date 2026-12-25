@@ -337,8 +337,12 @@ test('signing out removes every draft and tells other tabs; a tab that is told k
 })
 
 test('every exit from the session clears the drafts: the account menu, Settings, the username page, a lost session and a demo reset', () => {
-  for (const file of ['components/AccountMenu.tsx', 'components/settings/AccountSettings.tsx', 'app/auth/username/UsernameForm.tsx', 'lib/hooks/use-own-profile.ts']) {
+  for (const file of ['lib/sign-out-client.ts', 'lib/hooks/use-own-profile.ts']) {
     assert.match(source(file), /discardAllSettingsDrafts\(\)/, file)
+  }
+  // The account menu, Settings and the setup pages share one sign-out path (FT-0354), which is where the drafts are cleared.
+  for (const file of ['components/AccountMenu.tsx', 'components/settings/AccountSettings.tsx', 'app/auth/LeaveSetup.tsx']) {
+    assert.match(source(file), /signOutThisDevice\(\)/, file)
   }
   assert.match(source('components/settings/AccountSettings.tsx'), /onConfirm=\{\(\) => \{ discardAllSettingsDrafts\(\); resetForm\.current\?\.submit\(\) \}\}/, 'Reset demo')
   const lostSession = source('lib/hooks/use-own-profile.ts')
@@ -354,4 +358,30 @@ test('drafts live in tab storage only: the pure module and its browser layer nev
   const text = source('lib/settings-drafts-browser.ts')
   assert.equal([...text.matchAll(/area\('localStorage'\)/g)].length, 3)
   assert.doesNotMatch(source('lib/settings-drafts.ts'), /localStorage/)
+})
+
+test('signing out without a connection says so and clears nothing; a dropped request says so; the redirect of a real one passes', async (t) => {
+  const seed = { [key(ME, 'bio')]: entry({ bio: 'Mine' }) }
+  await mount(t, accountPage(seed), baseRoutes, async (view) => {
+    const { signOutThisDevice } = await import('../../lib/sign-out-client.ts')
+    const online = (value) => Object.defineProperty(globalThis.navigator, 'onLine', { value, configurable: true })
+    let asked = 0
+    try {
+      online(false)
+      globalThis.routeSignOut = async () => { asked += 1 }
+      assert.match(await signOutThisDevice(), /could not be signed out/)
+      assert.equal(asked, 0, 'the server is not asked')
+      assert.ok(stored(view, ME, 'bio'), 'what this device holds stays')
+
+      online(true)
+      globalThis.routeSignOut = async () => { throw new TypeError('Failed to fetch') }
+      assert.match(await signOutThisDevice(), /could not be signed out/)
+
+      const redirect = Object.assign(new Error('NEXT_REDIRECT'), { digest: 'NEXT_REDIRECT;replace;/auth/login;303;' })
+      globalThis.routeSignOut = async () => { throw redirect }
+      await assert.rejects(signOutThisDevice(), redirect)
+    } finally {
+      delete globalThis.routeSignOut
+    }
+  })
 })

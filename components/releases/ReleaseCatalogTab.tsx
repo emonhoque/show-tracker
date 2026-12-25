@@ -1,10 +1,11 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import { format, parseISO } from 'date-fns'
-import { Disc3, ExternalLink, Info, MoreHorizontal, UserRound } from 'lucide-react'
+import { Disc3, Info, Link2, MoreHorizontal, UserRound } from 'lucide-react'
 import { AdminRecordsLoading } from '@/components/AdminWorkspace'
+import { AdminFilters } from '@/components/admin/AdminFilters'
 import { AppleMusicIcon } from '@/components/AppleMusicIcon'
 import { DirectoryPager } from '@/components/admin/EntitySearchFilter'
 import { ReleaseAppleMusicDialog, readReleaseAppleMusic } from '@/components/releases/ReleaseAppleMusicDialog'
@@ -23,6 +24,9 @@ import { useToast } from '@/components/ui/toast'
 import { formatAdminTimestamp } from '@/lib/admin-time'
 import { appleReleaseLinkMatches } from '@/lib/apple-music-release'
 import { artistPath, isTrustedArtworkUrl, spotifyArtistPath } from '@/lib/entities'
+import { failureText } from '@/lib/failure-text'
+import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
+import { useRememberedIn } from '@/lib/page-memory'
 import { releaseTypeLabel, type ReleaseDirectoryRow } from '@/lib/release-apple-music'
 import {
   RELEASE_CATALOG_SORTS, RELEASE_CATALOG_SORT_LABELS, RELEASE_CATALOG_TYPES, RELEASE_CATALOG_TYPE_LABELS,
@@ -35,11 +39,7 @@ import '@/components/settings/admin-directory.css'
 // MAINT-22 (AC-04): the Catalog tab of Release Management, the general tracked release catalog (Spotify is the
 // authoritative source for discovery, artwork and metadata), with the release details dialog the Spotify tab shares.
 
-export function initialCatalogParams() {
-  if (typeof window === 'undefined') {
-    return { q: '', type: 'all' as ReleaseCatalogType, year: '', artistId: '', issuesOnly: false }
-  }
-  const params = new URLSearchParams(window.location.search)
+export function initialCatalogParams(params: URLSearchParams) {
   const rawType = params.get('type')
   const rawYear = params.get('year') ?? ''
   const rawArtist = params.get('artist') ?? ''
@@ -70,25 +70,29 @@ export function CatalogDirectory({
   const { showToast } = useToast()
   const [load, setLoad] = useState<CatalogLoad>({ phase: 'loading' })
   const [attempt, setAttempt] = useState(0)
-  const [search, setSearch] = useState(initial.q)
-  const [query, setQuery] = useState(initial.q.trim())
-  const [type, setType] = useState<ReleaseCatalogType>(initial.type)
-  const [year, setYear] = useState(initial.year)
-  const [issuesOnly, setIssuesOnly] = useState(initial.issuesOnly)
-  const [sort, setSort] = useState<ReleaseCatalogSort>('newest')
-  const [offset, setOffset] = useState(0)
+  const memory = useReturnMemory('admin:releases')
+  useReturnedScroll(memory, load.phase === 'ready')
+  const [query, setQuery] = useRememberedIn(memory, 'query', initial.q.trim())
+  const [search, setSearch] = useState(query)
+  const [type, setType] = useRememberedIn<ReleaseCatalogType>(memory, 'type', initial.type)
+  const [year, setYear] = useRememberedIn(memory, 'year', initial.year)
+  const [issuesOnly, setIssuesOnly] = useRememberedIn(memory, 'issuesOnly', initial.issuesOnly)
+  const [sort, setSort] = useRememberedIn<ReleaseCatalogSort>(memory, 'sort', 'newest')
+  const [offset, setOffset] = useRememberedIn(memory, 'offset', 0)
   const [inspecting, setInspecting] = useState<ReleaseCatalogRow | null>(null)
   const [appleRow, setAppleRow] = useState<ReleaseDirectoryRow | null>(null)
   const [loadingAppleId, setLoadingAppleId] = useState<string | null>(null)
   const [actionError, setActionError] = useState('')
 
   useEffect(() => {
+    // Only a changed search starts at the first page: the page the list came back to, or one just chosen, stays.
+    if (search.trim() === query) return
     const timer = setTimeout(() => {
       setQuery(search.trim())
       setOffset(0)
     }, 300)
     return () => clearTimeout(timer)
-  }, [search])
+  }, [search, query, setQuery, setOffset])
 
   const reload = useCallback(() => setAttempt((n) => n + 1), [])
 
@@ -122,7 +126,7 @@ export function CatalogDirectory({
     try {
       setAppleRow((await readReleaseAppleMusic(row.id)).release)
     } catch (error) {
-      setActionError(error instanceof Error ? error.message : 'Could not open Apple Music details.')
+      setActionError(failureText(error, 'Could not open Apple Music details.'))
     } finally {
       setLoadingAppleId(null)
     }
@@ -142,8 +146,8 @@ export function CatalogDirectory({
   const filtered = Boolean(query || type !== 'all' || year || artistId || issuesOnly)
 
   return (
-    <div className="release-directory">
-      <div className="release-directory-controls">
+    <div className="admin-directory-page">
+      <div className="admin-toolbar">
         <SearchField
           label="Search release catalog"
           placeholder="Title, credited artist or Spotify ID"
@@ -161,8 +165,7 @@ export function CatalogDirectory({
             <option key={value} value={value}>{RELEASE_CATALOG_SORT_LABELS[value]}</option>
           ))}
         </NativeSelect>
-      </div>
-
+      <AdminFilters active={(year ? 1 : 0) + (artistId ? 1 : 0) + (type !== 'all' ? 1 : 0) + (issuesOnly ? 1 : 0)}>
       <div className="release-catalog-filters">
         <NativeSelect
           aria-label="Release year"
@@ -213,6 +216,8 @@ export function CatalogDirectory({
           </FilterChip>
         )}
       </ChipGroup>
+      </AdminFilters>
+      </div>
 
       {actionError && <Alert tone="danger">{actionError}</Alert>}
 
@@ -223,7 +228,7 @@ export function CatalogDirectory({
           <EmptyState plain icon={Disc3} title="No releases match" description="Try a different search or filter." actionLabel="Clear search and filters" onAction={clear} />
         ) : (
           <>
-            <p className="release-directory-count" role="status">
+            <p className="admin-directory-count" role="status">
               {load.data.total === load.data.total_all
                 ? `${load.data.total} ${load.data.total === 1 ? 'release' : 'releases'}`
                 : `${load.data.total} of ${load.data.total_all} releases`}
@@ -316,9 +321,8 @@ function CatalogReleaseRowItem({
             {date ? ` · ${date}` : ''}
             {row.total_tracks ? ` · ${row.total_tracks} ${row.total_tracks === 1 ? 'track' : 'tracks'}` : ''}
           </span>
-          {(appleHref || row.inconsistencies.length > 0) && (
+          {row.inconsistencies.length > 0 && (
             <span className="release-row-flags">
-              {appleHref && <Badge variant="success">Apple Music linked</Badge>}
               {row.inconsistencies.slice(0, 2).map((id) => (
                 <Badge key={id} variant="outline">{RELEASE_INCONSISTENCY_LABELS[id]}</Badge>
               ))}
@@ -332,15 +336,15 @@ function CatalogReleaseRowItem({
       actions={(
         <>
           {spotifyHref && (
-            <IconButton asChild variant="outline" label={`Open ${row.name} on Spotify`}>
-              <a href={spotifyHref} target="_blank" rel="noopener noreferrer" title="Open in Spotify">
+            <IconButton asChild variant="outline" className="admin-quick" label={`Open ${row.name} on Spotify`}>
+              <a href={spotifyHref} target="_blank" rel="noopener noreferrer" title="Open on Spotify">
                 <SpotifyIcon />
               </a>
             </IconButton>
           )}
           {appleHref && (
-            <IconButton asChild variant="outline" label={`Open ${row.name} on Apple Music`}>
-              <a href={appleHref} target="_blank" rel="noopener noreferrer" title="Open in Apple Music">
+            <IconButton asChild variant="outline" className="admin-quick" label={`Open ${row.name} on Apple Music`}>
+              <a href={appleHref} target="_blank" rel="noopener noreferrer" title="Open on Apple Music">
                 <AppleMusicIcon />
               </a>
             </IconButton>
@@ -360,16 +364,16 @@ function CatalogReleaseRowItem({
               )}
               {spotifyHref && (
                 <DropdownMenuItem asChild>
-                  <a href={spotifyHref} target="_blank" rel="noopener noreferrer"><ExternalLink aria-hidden="true" />Open in Spotify</a>
+                  <a href={spotifyHref} target="_blank" rel="noopener noreferrer"><SpotifyIcon />Open on Spotify</a>
                 </DropdownMenuItem>
               )}
               {appleHref && (
                 <DropdownMenuItem asChild>
-                  <a href={appleHref} target="_blank" rel="noopener noreferrer"><ExternalLink aria-hidden="true" />Open in Apple Music</a>
+                  <a href={appleHref} target="_blank" rel="noopener noreferrer"><AppleMusicIcon />Open on Apple Music</a>
                 </DropdownMenuItem>
               )}
               <DropdownMenuItem onSelect={onApple}>
-                <AppleMusicIcon />{appleHref ? 'Change Apple Music link' : 'Find on Apple Music'}
+                <Link2 aria-hidden="true" />{appleHref ? 'Change Apple Music link' : 'Add Apple Music link'}
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -418,7 +422,7 @@ export function ReleaseDetailsDialog({
                 <dt>Spotify link</dt>
                 <dd>
                   {spotifyHref ? (
-                    <a href={spotifyHref} target="_blank" rel="noopener noreferrer" className="underline">Open in Spotify</a>
+                    <a href={spotifyHref} target="_blank" rel="noopener noreferrer" className="underline">Open on Spotify</a>
                   ) : 'Not stored'}
                 </dd>
               </div>
@@ -436,7 +440,7 @@ export function ReleaseDetailsDialog({
                 </dd>
               </div>
               <div className="contents">
-                <dt>Owner last checked</dt>
+                <dt>Artist last checked</dt>
                 <dd>{release.artist_last_checked ? formatAdminTimestamp(release.artist_last_checked) : 'Never'}</dd>
               </div>
               <div className="contents">
@@ -493,7 +497,7 @@ export function ReleaseDetailsDialog({
         </DialogBody>
         <DialogFooter>
           <Button type="button" variant="outline" onClick={() => onManageApple(release)}>
-            <AppleMusicIcon />{appleHref ? 'Change Apple Music link' : 'Find on Apple Music'}
+            <Link2 aria-hidden="true" />{appleHref ? 'Change Apple Music link' : 'Add Apple Music link'}
           </Button>
           <Button type="button" onClick={onClose}>Close</Button>
         </DialogFooter>

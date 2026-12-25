@@ -29,7 +29,13 @@ import { achievedDateChecks } from './features/achieved-dates-database.mjs'
 import { artistSpotifyLinkChecks } from './features/artist-spotify-link-database.mjs'
 import { expenseBatchSaveChecks } from './features/expense-batch-save-database.mjs'
 import { festivalExpensesChecks } from './features/festival-expenses-database.mjs'
+import { bucketListChecks } from './features/bucket-list-database.mjs'
+import { goalsChecks } from './features/goals-database.mjs'
+import { invitationPreviewChecks } from './features/invitation-preview-database.mjs'
 import { venueTimeZoneChecks } from './features/venue-time-zones-database.mjs'
+import { venueRegionChecks } from './features/venue-regions-database.mjs'
+import { exploreChecks } from './features/explore-database.mjs'
+import { pastShowSearchChecks } from './features/past-show-search-database.mjs'
 import { secretBadgeRevocationChecks, secretBadgeRevocationUpgradeChecks } from './features/secret-badge-revocation-database.mjs'
 import { appleMusicArtistChecks, appleMusicArtistUpgradeChecks } from './features/apple-music-artists-database.mjs'
 import { appleMusicReleaseChecks, appleMusicReleaseUpgradeChecks } from './features/apple-music-releases-database.mjs'
@@ -43,6 +49,8 @@ import { memberRemovalChecks, memberRemovalUpgradeChecks } from './features/memb
 import { invitationEmailChecks } from './features/invitation-email-database.mjs'
 import { historicalAssociationChecks } from './features/historical-association-database.mjs'
 import { accountConsolidationChecks } from './features/account-consolidation-database.mjs'
+import { consolidationV22Checks } from './features/consolidation-v22-data-database.mjs'
+import { artistPopularityChecks } from './features/artist-popularity-database.mjs'
 import { identityInvitationTokenChecks, identityInvitationTokenUpgradeChecks } from './features/identity-invitation-token-database.mjs'
 import { showPresaleChecks } from './features/show-presales-database.mjs'
 import { botContractChecks, botMigrationChecks } from './features/bot-contract-database.mjs'
@@ -156,7 +164,7 @@ await db.exec(`
 ok('adding an artist writes no follow row (the auto-follow trigger is retired with the follow list)', (await q('select count(*)::int c from discord_artist_follows'))[0].c === 0)
 
 console.log('Schema and security invariants')
-ok('18 application tables + 5 V2 identity tables + 2 ticket tables (Phase 4A) + 1 series table (Phase 5C) + lineup, venue and username tables (Phase 6, MAINT-01) + member preferences (MAINT-07) + three attendance tables (MAINT-09) + slug history (MAINT-15) + venue aliases (MAINT-22) + artist identity decisions (MIG-053) + the attendance summary view (FT-0305) + presales, deliveries and subscribers (FT-0314) + show announcement jobs (FT-0306) + the event companion timetable, day-of information, planned sets and checklist (FT-0171) + guest counts (FT-0315) + the post-show review record (V2.1 Task 6) + notifications, preferences, settings, push devices, push deliveries and job runs (FT-0226, FT-0227, FT-0295) + the timetable "last edited by" stamp (MIG-082) + Live Mode arrivals (MIG-087) + festival-wide expenses (MIG-089) in public', (await q(`select count(*)::int c from information_schema.tables where table_schema='public'`))[0].c === 56)
+ok('18 application tables + 5 V2 identity tables + 2 ticket tables (Phase 4A) + 1 series table (Phase 5C) + lineup, venue and username tables (Phase 6, MAINT-01) + member preferences (MAINT-07) + three attendance tables (MAINT-09) + slug history (MAINT-15) + venue aliases (MAINT-22) + artist identity decisions (MIG-053) + the attendance summary view (FT-0305) + presales, deliveries and subscribers (FT-0314) + show announcement jobs (FT-0306) + the event companion timetable, day-of information, planned sets and checklist (FT-0171) + guest counts (FT-0315) + the post-show review record (V2.1 Task 6) + notifications, preferences, settings, push devices, push deliveries and job runs (FT-0226, FT-0227, FT-0295) + the timetable "last edited by" stamp (MIG-082) + Live Mode arrivals (MIG-087) + festival-wide expenses (MIG-089) + festival information and branding (MIG-091) + the artist bucket list (MIG-092) and its earlier listings (MIG-107) + personal goals (MIG-093) + Explore progress and its Home dismissal (MIG-097) + artist popularity snapshots (MIG-100) in public', (await q(`select count(*)::int c from information_schema.tables where table_schema='public'`))[0].c === 64)
 ok('dead V1 functions absent', (await q(`select count(*)::int c from pg_proc where proname in ('get_past_shows','get_upcoming_shows','get_show_rsvps','get_user_rsvp')`))[0].c === 0)
 ok('RLS enabled on every public and private table', (await q(`select count(*)::int c from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname in ('public','private') and c.relkind='r' and not c.relrowsecurity`))[0].c === 0)
 ok('anon holds no table privilege anywhere in public or private', (await q(`select count(*)::int c from information_schema.role_table_grants where grantee='anon' and table_schema in ('public','private')`))[0].c === 0)
@@ -272,6 +280,16 @@ await db.exec(`insert into public.user_badges (user_id, badge_key, metadata) val
   ('${BOB}', 'secret_fixture', '{"artist_name":"Fixture Artist","spotify_id":"sp-secret"}'::jsonb)`)
 // B-43: another member's expense, which Alex must never be able to see, edit or delete.
 await db.exec(`insert into public.show_costs (show_id, user_id, category, amount_minor) values ('${S2}', '${BOB}', 'ticket', 777)`)
+// Secret badges: administrators work on them through the server's key alone, so the refusal of everyone else is the database's own.
+const secretBadgesClosed = async (who) => {
+  for (const [what, sql] of [
+    ['create', "insert into public.secret_badge_definitions (key, spotify_id, name, description, scope) values ('secret_probe', 'sp-probe', 'Probe', 'Synthetic.', 'lifetime')"],
+    ['edit', "update public.secret_badge_definitions set name = 'Changed'"], ['archive', 'update public.secret_badge_definitions set archived_at = now()'],
+    ['delete', 'delete from public.secret_badge_definitions'], ['revoke', `select public.revoke_secret_badge('${S1}', 'probe', 0, 0)`], ['reactivate', `select public.reactivate_secret_badge('${S1}', 'probe')`],
+    ['reach the administrators of', `insert into public.app_admins (user_id) values ('${ALEX}')`],
+  ]) await expectError(`${who} cannot ${what} secret badges directly`, sql, /permission denied/)
+}
+await as('anon', null, () => secretBadgesClosed('a visitor'))
 console.log('RLS / grants: member (Alex)')
 await as('authenticated', ALEX, async () => {
   ok('member reads shows', (await q('select count(*)::int c from shows'))[0].c === 2)
@@ -284,6 +302,7 @@ await as('authenticated', ALEX, async () => {
   ok('member cannot read unclaimed legacy badge rows (B-22)', (await q('select count(*)::int c from user_badges where user_id is null'))[0].c === 0)
   await expectError('member cannot write badges', `insert into user_badges (user_id, badge_key) values ('${ALEX}', 'shows_5')`, /permission denied/)
   await expectError('secret badge definitions hidden', 'select * from public.secret_badge_definitions', /permission denied/)
+  await secretBadgesClosed('a member')
   await expectError('invitations hidden', 'select * from public.invitations', /permission denied/)
   await expectError('legacy identities hidden', 'select * from public.legacy_identities', /permission denied/)
   await expectError('discord tables hidden', 'select * from public.discord_rsvps', /permission denied/)
@@ -2614,6 +2633,55 @@ for (const file of files) await festivalExpenses.exec(readFileSync(join(dir, fil
 await festivalExpensesChecks(festivalExpenses, ok)
 await festivalExpenses.close()
 
+console.log('Artist bucket list (MIG-092)')
+const bucketList = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await bucketList.exec(STUBS)
+for (const file of files) await bucketList.exec(readFileSync(join(dir, file), 'utf8'))
+await bucketListChecks(bucketList, ok)
+await bucketList.close()
+
+console.log('The invitation page (MIG-108)')
+const invitationPreview = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await invitationPreview.exec(STUBS)
+for (const file of files) await invitationPreview.exec(readFileSync(join(dir, file), 'utf8'))
+await invitationPreviewChecks(invitationPreview, ok)
+await invitationPreview.close()
+
+console.log('Personal goals (MIG-093)')
+const goals = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await goals.exec(STUBS)
+for (const file of files) await goals.exec(readFileSync(join(dir, file), 'utf8'))
+await goalsChecks(goals, ok)
+await goals.close()
+
+console.log('Explore Show Tracker (MIG-097)')
+const explore = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await explore.exec(STUBS)
+for (const file of files) await explore.exec(readFileSync(join(dir, file), 'utf8'))
+await exploreChecks(explore, ok)
+await explore.close()
+
+console.log('Past shows search in the database (MIG-098)')
+const pastSearch = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await pastSearch.exec(STUBS)
+for (const file of files) await pastSearch.exec(readFileSync(join(dir, file), 'utf8'))
+await pastShowSearchChecks(pastSearch, ok)
+await pastSearch.close()
+
+console.log('Venue time zones (MIG-090)')
+const venueZones = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await venueZones.exec(STUBS)
+for (const file of files) await venueZones.exec(readFileSync(join(dir, file), 'utf8'))
+await venueTimeZoneChecks(venueZones, ok)
+await venueZones.close()
+
+console.log('Venue regions (MIG-094)')
+const venueRegions = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await venueRegions.exec(STUBS)
+for (const file of files) await venueRegions.exec(readFileSync(join(dir, file), 'utf8'))
+await venueRegionChecks(venueRegions, ok)
+await venueRegions.close()
+
 console.log('Batch expense save (MIG-047), global secret badge revocation (MIG-048) and reactivation (MIG-049)')
 const expensesAndBadges = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
 await expensesAndBadges.exec(STUBS)
@@ -2735,6 +2803,20 @@ await consolidation.exec(STUBS)
 for (const file of files) await consolidation.exec(readFileSync(join(dir, file), 'utf8'))
 await accountConsolidationChecks(consolidation, ok)
 await consolidation.close()
+
+console.log('Consolidation of the V2.2 member data (MIG-099)')
+const consolidationV22 = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await consolidationV22.exec(STUBS)
+for (const file of files) await consolidationV22.exec(readFileSync(join(dir, file), 'utf8'))
+await consolidationV22Checks(consolidationV22, ok)
+await consolidationV22.close()
+
+console.log('Artist popularity (MIG-100)')
+const popularity = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await popularity.exec(STUBS)
+for (const file of files) await popularity.exec(readFileSync(join(dir, file), 'utf8'))
+await artistPopularityChecks(popularity, ok)
+await popularity.close()
 
 console.log('No invitation token in Auth identity records (MIG-066)')
 const IDENTITY_TOKEN = '20261217150000_identity_invitation_token_scrub.sql'

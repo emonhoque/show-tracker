@@ -9,6 +9,8 @@
   flex: none;
 }
 
+/* On the brand's own dark ground, whatever the appearance. */
+.brand-mark.is-on-dark,
 html[data-appearance="dark"] .brand-mark {
   --tally-pink: #FF3D6E;
   --tally-yellow: #FFD43B;

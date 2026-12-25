@@ -22,6 +22,7 @@ import { ErrorState } from '@/components/ui/state-panel'
 import { useToast } from '@/components/ui/toast'
 import type { AttendancePerformance, AttendanceSheet } from '@/lib/attendance-selection'
 import { tagLabel } from '@/lib/lineup-display'
+import { answerKeeper, useFirstAnswer } from '@/lib/page-answers'
 import { matchesSearch } from '@/lib/search'
 import { cn } from '@/lib/utils'
 
@@ -49,6 +50,45 @@ export const setsOf = (sheet: AttendanceSheet): AttendancePerformance[] => sheet
   key: artist.key, entryIds: artist.entryIds, artists: [artist.name], tag: null, b2b: false, billing: artist.billing, note: artist.note,
   selected: artist.selected, isNew: artist.isNew, planned: false, startsAt: null, stage: null,
 }))
+
+/** What the member saw at one show, as a page shows it: the lineup entries seen, and the count over sets (a back-to-back set is one). */
+export interface SeenArtists { entries: ReadonlySet<string>; seen: number; total: number }
+
+export function seenFrom(sheet: AttendanceSheet): SeenArtists | null {
+  if (!sheet.eligible) return null
+  const rows = setsOf(sheet), seen = rows.filter((row) => row.selected)
+  return { entries: new Set(seen.flatMap((row) => row.entryIds)), seen: seen.length, total: rows.length }
+}
+
+/**
+ * The signed-in member's own Artists Seen for a show page (FT-0379): the read the sheet uses, never anyone else's. Null until it
+ * is read, when the show is not one they went to, and when the read fails: the page then simply has no marks.
+ */
+export function useSeenArtists(showId: string, enabled: boolean, lineupRevision?: number): { seen: SeenArtists | null; reload: () => void } {
+  const url = `/api/shows/${showId}/attendance`
+  const first = useFirstAnswer<AttendanceSheet>(enabled ? url : null)
+  const [held, setHeld] = useState<{ showId: string; seen: SeenArtists | null } | null>(() => first && { showId, seen: seenFrom(first.data) })
+  const [attempt, setAttempt] = useState(0)
+  // The selection that came with the page is for the lineup it came with, and until the member saves another.
+  const [firstRevision] = useState(lineupRevision)
+  const given = first?.current === true && attempt === 0 && lineupRevision === firstRevision
+  useEffect(() => {
+    if (!enabled || given) return
+    const request = new AbortController()
+    const keep = answerKeeper(url)
+    fetch(url, { cache: 'no-store', signal: request.signal })
+      .then(async (response) => {
+        if (!response.ok) throw new Error('load failed')
+        const sheet = await response.json() as AttendanceSheet
+        if (request.signal.aborted) return
+        keep(sheet)
+        setHeld({ showId, seen: seenFrom(sheet) })
+      })
+      .catch(() => { if (!request.signal.aborted) setHeld(null) })
+    return () => request.abort()
+  }, [showId, url, enabled, given, lineupRevision, attempt])
+  return { seen: enabled && held?.showId === showId ? held.seen : null, reload: useCallback(() => setAttempt((count) => count + 1), []) }
+}
 
 export const draftFrom = (sheet: AttendanceSheet): Draft =>
   ({ custom: sheet.custom, picked: new Set(setsOf(sheet).filter((row) => row.selected).map((row) => row.key)) })
@@ -104,10 +144,12 @@ export function ShowReviewDialog({ showId, request = overNetwork, onClose, onDon
  * "Artists Seen", in the action row of a past show the member marked Going, with the sheet it opens. The caller decides
  * eligibility for display; the server decides it for every save.
  */
-export function ArtistsSeen({ showId, lineupRevision, needsReview = false, request = overNetwork, onSaved }: {
+export function ArtistsSeen({ showId, lineupRevision, needsReview = false, progress, request = overNetwork, onSaved }: {
   showId: string
   lineupRevision?: number
   needsReview?: boolean
+  /** The count beside the words ("3 of 4"), where a page has read it. */
+  progress?: Pick<SeenArtists, 'seen' | 'total'> | null
   request?: AttendanceRequest
   /** Called after a selection is saved, so a page can re-read what depends on it (an artist page's Seen by me). */
   onSaved?: () => void
@@ -118,12 +160,49 @@ export function ArtistsSeen({ showId, lineupRevision, needsReview = false, reque
   const flagged = review && review.revision >= (lineupRevision ?? 0) ? review.needed : needsReview
   return (
     <>
-      <ActionButton type="button" onClick={() => setOpen(true)} aria-describedby={flagged ? reviewDescription : undefined}>
-        <ListChecks aria-hidden="true" />Artists Seen
+      <ActionButton type="button" className="artists-seen" title="Artists Seen" onClick={() => setOpen(true)} aria-describedby={flagged ? reviewDescription : undefined}>
+        <ListChecks aria-hidden="true" /><span className="artists-seen-label">Artists Seen</span>
+        {progress && <span className="artists-seen-progress">{progress.seen} of {progress.total}</span>}
         {flagged && <TriangleAlert aria-hidden="true" className="!size-3.5 text-warning" />}
       </ActionButton>
       {flagged && <span id={reviewDescription} className="sr-only">Lineup changed. Review the artists you saw.</span>}
       {open && <AttendanceSheetDialog showId={showId} request={request} onClose={() => setOpen(false)} onReview={setReview} onSaved={onSaved} />}
+    </>
+  )
+}
+
+/**
+ * The optional offer right after a member marks a past show "I went" (V2.2, DEC-733): one quiet line under the buttons that
+ * opens the same Artists Seen sheet, or goes away. It is never a modal, takes no focus, blocks nothing and appears only for a
+ * show with a lineup to choose from (more than one artist) and only for the change made in this visit, never for a show that
+ * was already marked. The Artists Seen button in the action row stays the permanent way in.
+ */
+export function ArtistsSeenPrompt({ showId, status, isPast, lineupSize, request = overNetwork, onSaved }: {
+  showId: string
+  status: string | null | undefined
+  isPast: boolean
+  lineupSize: number
+  request?: AttendanceRequest
+  onSaved?: () => void
+}) {
+  const [previous, setPrevious] = useState(status ?? null)
+  const [offered, setOffered] = useState(false)
+  const [open, setOpen] = useState(false)
+  if ((status ?? null) !== previous) {
+    setPrevious(status ?? null)
+    setOffered(isPast && status === 'going' && lineupSize > 1)
+  }
+  if (!offered || status !== 'going') return null
+  return (
+    <>
+      <div className="mt-2 grid gap-2 rounded-control bg-muted px-3 py-2 text-sm" role="status" data-slot="artists-seen-prompt">
+        <p>Marked as went. Want to say which artists you saw? It&rsquo;s optional.</p>
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" size="sm" onClick={() => setOpen(true)}><ListChecks aria-hidden="true" />Choose artists</Button>
+          <Button type="button" size="sm" variant="ghost" onClick={() => setOffered(false)}>Not now</Button>
+        </div>
+      </div>
+      {open && <AttendanceSheetDialog showId={showId} request={request} onClose={() => { setOpen(false); setOffered(false) }} onReview={ignoreReviewState} onSaved={onSaved} />}
     </>
   )
 }

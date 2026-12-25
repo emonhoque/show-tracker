@@ -11,16 +11,18 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 export type IntroductionStatus = 'pending' | 'consumed' | 'unknown'
 
 /**
- * Whether this account has been through the appearance step of required setup, where it is the first screen
- * (MAINT-16 corrections). Recorded as the `appearance_step` user-metadata flag when setup or username onboarding
- * finishes. An account without it is asked as the first step of the introduction instead. It only decides which
- * screens are offered, never access.
+ * Accounts that claim the welcome from this moment on are offered Getting started on Home (FT-0380); an account that claimed it before
+ * finished onboarding under an earlier version and is never onboarded again. Set to the day V2.2 is released.
  */
-export const hasChosenAppearance = (metadata: Record<string, unknown> | null | undefined): boolean =>
-  metadata?.appearance_step === true
+export const GETTING_STARTED_SINCE = '2026-12-25T05:00:00Z'
+
+export const isNewMember = (claimedAt: string | null | undefined) => Boolean(claimedAt) && Date.parse(claimedAt!) >= Date.parse(GETTING_STARTED_SINCE)
 
 /** What the claim route answers (`POST /api/profile/introduction`). */
 export type IntroductionClaim = 'claimed' | 'consumed' | 'not-ready'
+
+/** The status a member's own preferences row gives; no row is an account that was never offered it. */
+export const introductionStatusOf = (row: { introduction_claimed_at: string | null } | null): IntroductionStatus => (row?.introduction_claimed_at ? 'consumed' : 'pending')
 
 /** Reads the signed-in member's own status (RLS: own row only). Never throws. */
 export async function readIntroductionStatus(supabase: SupabaseClient, userId: string): Promise<IntroductionStatus> {
@@ -31,7 +33,7 @@ export async function readIntroductionStatus(supabase: SupabaseClient, userId: s
       .eq('user_id', userId)
       .maybeSingle()
     if (error) return 'unknown'
-    return data?.introduction_claimed_at ? 'consumed' : 'pending'
+    return introductionStatusOf(data)
   } catch {
     return 'unknown'
   }

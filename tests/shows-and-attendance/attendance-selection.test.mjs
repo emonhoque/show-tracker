@@ -19,7 +19,7 @@ registerHooks({
   resolve(specifier, context, next) {
     const stubbed = stubResolution({
       '@/components/ui/toast': 'export const useToast = () => ({ showToast: (toast) => globalThis.attendanceToasts.push(toast) })',
-      'next/link': `import { createElement } from ${JSON.stringify(react)}
+      '@/components/PressLink': `import { createElement } from ${JSON.stringify(react)}
         export default function Link({ href, children, prefetch, ...rest }) { return createElement('a', { href: String(href), ...rest }, children) }`,
       'next/image': `import image from ${JSON.stringify(new URL('node_modules/next/image.js', root).href)}; export default image.default`,
       'server-only': '',
@@ -343,7 +343,7 @@ test('the Artists Seen sheet', async (t) => {
 })
 
 // After the sheet tests: Radix decides at load time whether a document exists, so it must first be imported with one.
-test('"Artists Seen" is offered beside Download only on a past show with a lineup that the member marked Going', async () => {
+test('"Artists Seen" is offered beside the answer and Download only on a past show with a lineup that the member marked Going', async () => {
   const { renderToStaticMarkup } = await import('react-dom/server')
   const { ShowCard } = await import('../../components/ShowCard.tsx')
   const card = ({ isPast, status, acts = names.slice(0, 3), compact = false }) => {
@@ -354,10 +354,10 @@ test('"Artists Seen" is offered beside Download only on a past show with a lineu
       },
       isPast, compact, rsvps: { going: [], maybe: [], not_going: [] },
     }))).window.document
-    return { text: document.body.textContent, row: [...document.querySelectorAll('.show-actions > button, .show-actions > a')].map((el) => el.textContent.trim()) }
+    return { text: document.body.textContent, row: [...document.querySelectorAll('.show-rsvp-main .show-actions > button, .show-rsvp-main .show-actions > a')].map((el) => el.getAttribute('aria-label') ?? el.textContent.trim()) }
   }
   const eligible = card({ isPast: true, status: 'going' })
-  assert.deepEqual(eligible.row.slice(0, 2), ['Download', 'Artists Seen'])
+  assert.deepEqual(eligible.row.slice(0, 2), ['Download show image', 'Artists Seen'])
   assert.doesNotMatch(eligible.text, /You saw|Customize attendance|Which artists did you see/)
   for (const [label, props] of [
     ['upcoming Going', { isPast: false, status: 'going' }],
@@ -365,6 +365,8 @@ test('"Artists Seen" is offered beside Download only on a past show with a lineu
     ['past Not Going', { isPast: true, status: 'not_going' }],
     ['past without an RSVP', { isPast: true, status: null }],
     ['past without a lineup', { isPast: true, status: 'going', acts: [] }],
-    ['collapsed compact card', { isPast: true, status: 'going', compact: true }],
   ]) assert.doesNotMatch(card(props).text, /Artists Seen|You saw|Customize attendance/, label)
+  // V2.2: a collapsed Compact row carries the same bar, so it needs no expanding first; only the overflow menu waits.
+  const collapsed = card({ isPast: true, status: 'going', compact: true })
+  assert.deepEqual(collapsed.row, ['Download show image', 'Artists Seen'])
 })

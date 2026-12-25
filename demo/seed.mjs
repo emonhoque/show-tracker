@@ -26,10 +26,9 @@ const PEOPLE = {
 }
 /**
  * Stable identities. The demo signs visitors in as Jordan (member) or Avery (administrator). Those two start without a
- * chosen theme and without the setup flag `appearance_step`, so a visitor's first visit opens the application's own
- * introduction with "Choose your look" (owner correction D-02); the other members keep the looks they chose.
+ * chosen theme, so a visitor's first visit opens the application's own welcome, where they pick one (owner correction D-02);
+ * the other members keep the looks they chose.
  */
-const VISITOR_ACCOUNTS = new Set(['avery', 'jordan'])
 export const USERS = Object.fromEntries(Object.keys(PEOPLE).map((key, i) => [key, `12300000-0000-4000-8000-${String(i).padStart(12, '0')}`]))
 export const DEMO_ACCOUNTS = { member: USERS.jordan, admin: USERS.avery }
 
@@ -215,7 +214,7 @@ export function seedSql() {
   // Accounts: registration is opened for the inserts only (the Before User Created rules), then set back to invite only.
   sql.push("update private.registration_policy set mode = 'open';")
   for (const [key, [name]] of Object.entries(PEOPLE)) {
-    const metadata = { display_name: name, profile_setup_complete: true, ...(VISITOR_ACCOUNTS.has(key) ? {} : { appearance_step: true }) }
+    const metadata = { display_name: name, profile_setup_complete: true }
     sql.push(`insert into auth.users (id, email, email_confirmed_at, last_sign_in_at, created_at, raw_app_meta_data, raw_user_meta_data)
       values (${q(U[key])}, ${q(`${key}@example.test`)}, now() - interval '400 days', now() - interval '1 day', now() - interval '400 days',
         '{"provider":"email","providers":["email"]}', ${j(metadata)});`)
@@ -304,6 +303,18 @@ export function seedSql() {
     as('avery', `select public.save_show_schedule(${S[key]}, jsonb_build_array(${items.join(', ')}));
       select public.save_show_companion(${S[key]}, ${q(DAY_OF[key])}, false);`)
   }
+  // Festival information and branding (FT-0174, MIG-091): reference entries for the Spring Bloom Festival, written by the administrator.
+  const BLOOM_INFO = [
+    ['announcement', 'Gates open an hour early on Saturday', 'Doors are at 12:00. Bring the wristband you picked up on Friday.', null, 0],
+    ['map', 'Festival grounds map', 'Both stages, water refills and the first-aid tent.', 'https://example.com/spring-bloom/map', 1],
+    ['transport', 'Ferry and shuttle', 'The ferry runs every 20 minutes; the last boat back leaves at 11:15 PM on Sunday.', null, 2],
+    ['facility', 'Water refills and first aid', 'Refill stations by the Pier Tent. First aid is behind the Harbor Stage.', null, 3],
+    ['policy', 'Bags and re-entry', 'Clear bags only. Re-entry until 6 PM with your wristband.', null, 4],
+  ]
+  for (const [kind, title, body, url, order] of BLOOM_INFO) {
+    as('avery', `insert into public.festival_info_items (series_id, kind, title, body, url, sort_order) values (${G('bloom')}, ${q(kind)}, ${q(title)}, ${q(body)}, ${url ? q(url) : 'null'}, ${order});`)
+  }
+  as('avery', `insert into public.festival_branding (series_id, accent) values (${G('bloom')}, '#2f9e6f');`)
   const pick = (key, artist) => `(select i.id from public.show_schedule_items i where i.show_id = ${S[key]} and i.kind = 'set' and i.label = ${q(ARTISTS[artist][0])})`
   const PLANS = { jordan: [['u09', 'juniper'], ['u09', 'quiet'], ['u09', 'aurora']], maya: [['u09', 'coral'], ['u09', 'aurora']], omar: [['u09', 'lowtide'], ['u09', 'aurora']], priya: [['u10', 'saltwater'], ['u10', 'static']] }
   for (const [u, list] of Object.entries(PLANS)) {

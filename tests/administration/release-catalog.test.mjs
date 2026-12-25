@@ -91,10 +91,14 @@ test('release catalog route: auth, bounded filters, Spotify visibility, metadata
   assert.deepEqual(byYear.releases.map((r) => r.id), [REL3])
   const issuesOnly = await (await releaseDirectoryRoute.GET(req('/api/releases/directory?issues=only'))).json()
   assert.deepEqual(issuesOnly.releases.map((r) => r.id), [REL2])
-  assert.ok(issuesOnly.releases[0].inconsistencies.includes('owner_untracked'))
-  assert.ok(issuesOnly.releases[0].inconsistencies.includes('missing_artwork'))
-  assert.ok(issuesOnly.releases[0].inconsistencies.includes('missing_track_count'))
-  assert.ok(issuesOnly.releases[0].inconsistencies.includes('unlinked_credits'))
+  assert.deepEqual(issuesOnly.releases[0].inconsistencies, ['missing_artwork', 'missing_track_count'],
+    'a guest without a record and an artist with tracking off are ordinary, not notes (FT-0361)')
+
+  // An "appears on" release: its credits name another act. Ordinary too.
+  const appearsOn = releaseDir.buildReleaseCatalogRow(
+    { ...t().tables.releases[0], artists: [{ id: SP3, name: 'Guest Act' }] },
+    new Map([[A1, t().tables.artists[0]]]), new Map([[SP1, t().tables.artists[0]]]))
+  assert.deepEqual(appearsOn.inconsistencies, [])
 
   // Client-safe module sanity check.
   assert.equal(releaseDir.isSpotifyAlbumUrl('https://open.spotify.com/album/SPOTIFYRELEASE00000001'), true)
@@ -121,12 +125,16 @@ test('UI & operational split: ReleaseManagement tabs, Integrations & Jobs contro
   }
 
   const ij = source('components/admin/IntegrationsJobs.tsx')
-  assert.match(ij, /method:\s*'PATCH'/)
-  assert.match(ij, /runAction\('run'\)/)
-  assert.match(ij, /runAction\('retry_failed'\)/)
-  assert.match(ij, /ProgressBar/)
-  assert.match(ij, /Shared Apple budget/)
-  assert.match(ij, /Schedule pace/)
+  assert.match(ij, /<ReleaseMatchingCard/)
+  const card = source('components/admin/ReleaseMatchingCard.tsx')
+  for (const control of [/toggle\(true\)/, /toggle\(false\)/, /void run\(\)/, /void retry\(\)/, /ProgressBar/, /Shared Apple budget/, /Schedule pace/]) assert.match(card, control)
+  // V2.2 UI audit: the full controls are in one place; Releases keeps a line, a batch, a retry and the way there.
+  const summary = source('components/releases/MatchingSummary.tsx')
+  assert.match(appleTab, /<MatchingSummary/)
+  assert.match(summary, /void run\(\)/)
+  assert.match(summary, /void retry\(\)/)
+  assert.match(summary, /integrationTabHref\('music'/)
+  assert.doesNotMatch(summary, /toggle|ConfirmDialog/, 'the switch is on Integrations & Jobs only')
 
   const dm = source('components/admin/DataManagement.tsx')
   assert.match(dm, /\/profile\/settings\/admin\/releases\?tab=spotify/)

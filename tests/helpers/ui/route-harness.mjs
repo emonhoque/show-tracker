@@ -5,6 +5,7 @@
 // module-loader hooks (stubs for Next.js and server-only modules, TypeScript transpilation) for the importing test file;
 // each suite is its own process, so the hooks never cross suites. Only helpers that more than one suite uses live here.
 import assert from 'node:assert/strict'
+import { dynamicStub } from './dynamic-stub.mjs'
 import { existsSync, readFileSync } from 'node:fs'
 import { registerHooks } from 'node:module'
 import { fileURLToPath } from 'node:url'
@@ -21,8 +22,9 @@ const stubs = {
   'next/navigation': `
     import { useSyncExternalStore } from ${reactUrl}
     const follow = (path) => { if (window.location.pathname.startsWith('/profile/settings') && path.startsWith('/profile/settings')) window.history.pushState(null, '', path) };
-    const router = { push(path) { (globalThis.routeStatesPushed ??= []).push(path); follow(path) }, replace(path) { (globalThis.routeStatesReplaced ??= []).push(path); follow(path) }, refresh() {}, back() {}, prefetch() {} } // stable, like Next's: pages list it as an effect dependency
+    const router = { push(path) { (globalThis.routeStatesPushed ??= []).push(path); follow(path) }, replace(path) { (globalThis.routeStatesReplaced ??= []).push(path); follow(path) }, refresh() {}, back() {}, prefetch(path, options) { (globalThis.routeStatesPrefetched ??= []).push([path, options?.kind]) } } // stable, like Next's: pages list it as an effect dependency
     export const useRouter = () => router
+    export const unstable_rethrow = (error) => { if (String(error?.digest).startsWith('NEXT_REDIRECT')) throw error }
     export const usePathname = () => useSyncExternalStore(subscribe, () => window.location.pathname, () => '/')
     // Like Next's app router (next/dist/client/components/app-router.js): every history entry it owns carries __NA; a
     // pushState or replaceState whose data carries __NA or _N is taken for the router's own write and does NOT update
@@ -48,7 +50,7 @@ const stubs = {
     }
     export const useSearchParams = () => new URLSearchParams(useSyncExternalStore(subscribe, () => globalThis.routeStatesSearch ?? window.routerSearch ?? window.location.search, () => globalThis.routeStatesSearch ?? ''))
     export const redirect = (path) => { throw new Error('redirect:' + path) }`,
-  'next/link': `import { createElement } from ${reactUrl}
+  '@/components/PressLink': `import { createElement } from ${reactUrl}
     export default function Link({ href, children, prefetch, onNavigate, onClick, ...rest }) {
       const click = (event) => {
         onClick?.(event)
@@ -60,25 +62,19 @@ const stubs = {
     }`,
   'next/image': `import { createElement } from ${reactUrl}
     export default function Image({ src, alt, onError }) { return createElement('img', { src: String(src), alt, onError }) }`,
-  // next/dynamic: the loader runs when the component first renders, and `loading` shows until it resolves (as in the bundler).
-  'next/dynamic': `import { createElement, useEffect, useState } from ${reactUrl}
-    export default function dynamic(loader, options = {}) {
-      return function Dynamic(props) {
-        const [Loaded, setLoaded] = useState(null)
-        useEffect(() => { let live = true; loader().then((module) => { if (live) setLoaded(() => module.default ?? module) }); return () => { live = false } }, [])
-        return Loaded ? createElement(Loaded, props) : options.loading ? options.loading() : null
-      }
-    }`,
-  '@/components/ui/toast': 'export const useToast = () => ({ showToast(toast) { (globalThis.routeStatesToasts ??= []).push(toast) } })',
+  'next/dynamic': dynamicStub(reactUrl),
+  '@/components/ui/toast': 'const showToast = (toast) => { (globalThis.routeStatesToasts ??= []).push(toast) }; export const useToast = () => ({ showToast })',
   '@/components/PWAFeatures': 'export const PWAFeatures = () => null',
-  '@/app/auth/actions': 'export const signOut = async () => {}',
+  '@/app/auth/actions': 'export const signOut = async () => globalThis.routeSignOut?.()',
   // Only the Registration Settings server-render test uses these.
   '@/lib/admin': 'export const requireAdmin = async () => globalThis.routeStatesAccess ?? ({ ok: true, userId: "fixture-admin" })',
   // The reset page reads the isolated recovery session, not the ordinary one (AUTH-D02).
   '@/lib/supabase/link-session': 'export const getRecoverySession = async () => ({ user: globalThis.routeStatesRecovery ?? null })',
+  // A server component: the browser suites render what is inside it, which then reads its data itself (tests/ui/page-answers.test.mjs covers given answers).
+  '@/lib/page-answers.server': 'export const PageAnswers = ({ children }) => children',
   // The membership probe is covered in tests/administration/active-member.test.mjs; here the session stands for an active member.
   '@/lib/active-member.server': "import { getAuthenticatedUser } from '@/lib/supabase/server'; export const getActiveMember = () => getAuthenticatedUser()",
-  '@/lib/supabase/server': 'const supabase = { rpc: async (name, args) => globalThis.routeStatesRpc(name, args) }; export const getAuthenticatedUser = async () => ({ supabase, user: globalThis.routeStatesUser ?? null }); export const createSupabaseServerClient = async () => supabase',
+  '@/lib/supabase/server': 'const supabase = { rpc: async (name, args) => globalThis.routeStatesRpc(name, args) }; export const getAuthenticatedUser = async () => ({ supabase, user: globalThis.routeStatesUser ?? null }); export const createSupabaseServerClient = async () => supabase; export const readAsMember = async () => ({ supabase, user: null })',
 }
 
 const inRepo = (url) => url.startsWith(root.href) && !url.includes('/node_modules/')
@@ -94,9 +90,13 @@ registerHooks({
   resolve(specifier, context, next) {
     const stubbed = stubResolution(stubs, specifier)
     if (stubbed) return stubbed
-    // The authentication form's server actions: only their identity matters when it renders.
-    if (specifier === './actions' && context.parentURL?.endsWith('/app/auth/AuthForm.tsx')) {
-      return stubResolution({ actions: 'export const forgotPassword = async () => "", login = forgotPassword, resetPassword = forgotPassword, cancelRecovery = forgotPassword, signup = forgotPassword, startOAuth = forgotPassword' }, 'actions')
+    // The authentication form's server actions: only their identity matters when it renders, unless a test answers for one.
+    if (specifier === './actions' && /\/app\/auth\/(?:AuthForm|ResendEmail|EnterCode)\.tsx$/.test(context.parentURL ?? '')) {
+      return stubResolution({ actions: 'const answer = (name) => async (_, form) => globalThis.routeAuthActions?.[name]?.(form) ?? ""; export const forgotPassword = answer("forgotPassword"), login = answer("login"), resetPassword = answer("resetPassword"), cancelRecovery = answer("cancelRecovery"), signup = answer("signup"), startOAuth = answer("startOAuth"), resendEmail = answer("resendEmail"), confirmSignupCode = answer("confirmSignupCode"), resetWithCode = answer("resetWithCode")' }, 'actions')
+    }
+    // The setup forms' server actions, the same way.
+    if (specifier === './actions' && /\/app\/auth\/(?:setup-profile|username)\/[A-Z]\w*\.tsx$/.test(context.parentURL ?? '')) {
+      return stubResolution({ actions: 'const answer = (name) => async (_, form) => globalThis.routeAuthActions?.[name]?.(form) ?? ""; export const saveProfile = answer("saveProfile"), claimUsername = answer("claimUsername")' }, 'actions')
     }
     if (specifier.endsWith('.css')) return { shortCircuit: true, url: 'data:text/javascript,' }
     if (specifier.startsWith('@/')) return next(withExtension(new URL(specifier.slice(2), root).href), context)
@@ -136,7 +136,7 @@ export async function mount(t, loadPage, routes, run, storage = {}, viewportWidt
     IS_REACT_ACT_ENVIRONMENT: true, getComputedStyle: window.getComputedStyle.bind(window),
     requestAnimationFrame: window.requestAnimationFrame.bind(window), cancelAnimationFrame: window.cancelAnimationFrame.bind(window),
     matchMedia: (query) => ({
-      get matches() { return query === '(min-width: 760px)' && viewportWidth >= 760 },
+      get matches() { const width = /^\(min-width: (560|760)px\)$/.exec(query)?.[1]; return width !== undefined && viewportWidth >= Number(width) },
       addEventListener(_event, listener) { mediaListeners.add(listener) },
       removeEventListener(_event, listener) { mediaListeners.delete(listener) },
       addListener(listener) { mediaListeners.add(listener) },
@@ -174,11 +174,13 @@ export async function mount(t, loadPage, routes, run, storage = {}, viewportWidt
     window.close()
   }
   const settle = async () => { await act(async () => { await new Promise((resolve) => setTimeout(resolve, 60)) }) }
+  /** Settles until `check` holds: a long list draws its first screen at once and the rest straight after (use-progressive-reveal.ts). */
+  const until = async (check) => { for (let i = 0; i < 100 && !check(); i++) await settle() }
   try {
     await act(async () => { reactRoot.render(createElement(Page)) })
     await settle()
     return await run({
-    container, requests, settle, window,
+    container, requests, settle, until, window,
     text: () => container.textContent.replace(/\s+/g, ' '),
     has: (selector) => container.querySelector(selector) !== null,
     async resize(width) {

@@ -1,26 +1,31 @@
 'use client'
 
 import { useState, useEffect, useId } from 'react'
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import type { Show, RSVPSummary } from '@/lib/types'
 import { formatUserTime, formatShowClock, formatDaysUntilShow } from '@/lib/time'
 import { ShowPoster } from '@/components/ShowPoster'
+import { ShowDay } from '@/components/ShowDay'
 import { cn } from '@/lib/utils'
 import { LINEUP_PREVIEW, ShowLineup } from '@/components/ShowLineup'
 import { useShowInteractions } from '@/lib/hooks/use-show-interactions'
 import { ShowRsvp } from '@/components/ShowRsvp'
+import { ArtistsSeenPrompt } from '@/components/ArtistsSeen'
 import { ShowActions, ShowActionsMenu } from '@/components/ShowActions'
 import { ShowAttendance } from '@/components/ShowAttendance'
 import { isCompactCardSurfaceClick } from '@/lib/compact-show-card'
+import { DuplicateShowDialog } from '@/components/DuplicateShowDialog'
 import { TicketEditorDialog } from '@/components/TicketEditorDialog'
 import { GuestQuestion } from '@/components/GuestQuestion'
 import { TicketQuestion } from '@/components/TicketQuestion'
 import { TicketStatusLine } from '@/components/TicketStatusLine'
 import { ShowGuests } from '@/components/ShowGuests'
 import type { MyTicket } from '@/lib/tickets'
+import { showPlace } from '@/lib/place-label'
 import { seriesPath } from '@/lib/show-share'
 import { venuePath } from '@/lib/entities'
 import { useRemembered } from '@/lib/page-memory'
+import { useOnceOpen } from '@/lib/hooks/use-once-open'
 
 interface ShowCardProps {
   show: Show
@@ -41,9 +46,13 @@ interface ShowCardProps {
   headingLevel?: 'h1' | 'h2' | 'h3' | 'h4'
   /** Hide the "Part of <series>" link where the surrounding page already names the series (series card, series page). */
   hideSeries?: boolean
+  /** Hide the venue line where the surrounding page is the venue's own. */
+  hideVenue?: boolean
+  /** On the Shows list, where there is room: the date in a column of its own beside the poster. The list's heading names the month; `month` adds it, for a date in a group that can stand under another one. */
+  dateColumn?: 'day' | 'month'
   /** Optional billing pill shown on collapsed cards on an artist detail page. */
   billing?: string | null
-  /** History lists (MAINT-15 part B): a collapsed card shows attendance as one line of counts. */
+  /** A collapsed card shows attendance as one line of counts (an event group's history, or a large crowd). */
   attendanceSummary?: boolean
   /** Offers "Remove from group" in the actions menu when the card is on the series page. */
   onRemoveFromSeries?: (show: Show) => void
@@ -51,14 +60,18 @@ interface ShowCardProps {
   onArtistsSeenSaved?: () => void
   /** Called with the member's saved guest count (FT-0315, 0 for none). Without it the card offers no guest question or control. */
   onGuestsUpdate?: (guests: number) => void | Promise<void>
+  /** Where the overflow menu stands, from a page that knows its width (`row` from 760px). By default both places have it and CSS shows one. */
+  menuPlace?: 'top' | 'row'
 }
 
-export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelete, onRSVPUpdate, onDuplicate, onAddMerch, onTicketUpdate, compact, detailHref, headingLevel = 'h2', hideSeries = false, billing = null, attendanceSummary = false, onRemoveFromSeries, onArtistsSeenSaved, onGuestsUpdate }: ShowCardProps) {
+export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelete, onRSVPUpdate, onDuplicate, onAddMerch, onTicketUpdate, compact, detailHref, headingLevel = 'h2', hideSeries = false, hideVenue = false, dateColumn, billing = null, attendanceSummary = false, onRemoveFromSeries, onArtistsSeenSaved, onGuestsUpdate, menuPlace }: ShowCardProps) {
   const {
     loading, userStatus, ticket, showQuestion, guests, showGuestQuestion, answerGuestQuestion, saveGuestQuestion, communityRef,
-    handleRSVP, answerTicketQuestion, handleCopyShowInfo, handleCopyLineup, handleCopyLink, handleDuplicate,
+    handleRSVP, answerTicketQuestion, handleCopyShowInfo, handleCopyLineup, handleCopyLink, duplicate,
     ticketEditorOpen, setTicketEditorOpen, openTicketEditor, restoreTicketFocus,
   } = useShowInteractions({ show, isPast, onRSVPUpdate, onTicketUpdate, onGuestsUpdate, onDuplicate })
+  const ticketEditorMounted = useOnceOpen(ticketEditorOpen)
+  const duplicateMounted = useOnceOpen(duplicate.open)
   const [isHighlighted, setIsHighlighted] = useState(false)
   // An opened Compact card is still open after Back, on pages that remember their state.
   const [inlineExpanded, setInlineExpanded] = useRemembered(`card:${show.id}`, false)
@@ -103,14 +116,14 @@ export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelet
   const openers = artists.filter(artist => artist.position !== 'Headliner').map(artist => artist.artist)
   const lineupSummary = [...openers.slice(0, LINEUP_PREVIEW), ...(openers.length > LINEUP_PREVIEW ? [`${openers.length - LINEUP_PREVIEW} more`] : [])].join(' · ')
   // One set of menu props for both placements: beside the title on phone widths, in the action row from 760px
-  // (MAINT-07.4). CSS shows exactly one of them, so the items and their conditions are identical.
+  // (MAINT-07.4). CSS shows exactly one of them (or `menuPlace` says which to draw), so the items and their conditions are identical.
   const menu = {
     show, isPast, isAdmin, loading,
     onCopyInfo: handleCopyShowInfo,
     onCopyLineup: (show.show_artists?.length ?? 0) > 0 ? handleCopyLineup : undefined,
     onCopyLink: handleCopyLink,
     onEdit,
-    onDuplicate: onDuplicate ? handleDuplicate : undefined,
+    onDuplicate: onDuplicate ? duplicate.request : undefined,
     onAddMerch,
     onDelete,
     onEditTicket: () => openTicketEditor('menu'),
@@ -128,7 +141,10 @@ export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelet
         if (isCompactCardSurfaceClick(event)) toggleExpanded()
       } : undefined}
     >
-      <ShowPoster src={show.poster_url} title={show.title} id={show.id} venue={show.venue} city={show.city} />
+      <div className="show-lead">
+        {dateColumn && <ShowDay dateTime={show.date_time} venueZone={show.venue_time_zone} withMonth={dateColumn === 'month'} time={time} note={countdown} />}
+        <ShowPoster src={show.poster_url} title={show.title} id={show.id} venue={show.venue} city={showPlace(show)} />
+      </div>
       <div className="show-info">
         <div className="show-event">
           {/* One order at every width and for every poster (FC-050): title, venue and city, then the date and time
@@ -139,13 +155,15 @@ export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelet
                 {detailHref && !collapsed ? <Link href={detailHref} className="show-title-link" prefetch={false}>{show.title}</Link> : show.title}
                 {isPast && <span className="show-past-label">Past</span>}
               </Heading>
-              {!collapsed && <div className="show-menu-top"><ShowActionsMenu {...menu} placement="top" /></div>}
+              {!collapsed && menuPlace !== 'row' && <div className="show-menu-top"><ShowActionsMenu {...menu} placement="top" /></div>}
             </div>
-            <p className="show-venue">
-              {show.venue_id && !collapsed
-                ? <Link href={venuePath({ id: show.venue_id, slug: show.venue_slug })} className="show-venue-link" prefetch={false}>{show.venue}</Link>
-                : show.venue} · {show.city}
-            </p>
+            {!hideVenue && (
+              <p className="show-venue">
+                {show.venue_id && !collapsed
+                  ? <Link href={venuePath({ id: show.venue_id, slug: show.venue_slug })} className="show-venue-link" prefetch={false}>{show.venue}</Link>
+                  : show.venue} · {showPlace(show)}
+              </p>
+            )}
             <p className="show-when">
               <time className="show-date" dateTime={show.date_time}>
                 {dateLabel}{time && <>, <span className="whitespace-nowrap">{time}</span></>}
@@ -167,14 +185,21 @@ export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelet
           )}
         </div>
 
-        <div className="show-community" ref={communityRef}>
+        <div className="show-community">
           <ShowAttendance rsvps={rsvps} isPast={isPast} variant={collapsed ? (attendanceSummary ? 'summary' : 'compact') : 'detailed'} />
+        </div>
+
+        {/* The action bar (FT-0376): the member's answer and the show's direct actions on one line where they fit, the
+            ticket and guests beneath. */}
+        <div className="show-bar" ref={communityRef}>
           <ShowRsvp
             title={show.title}
             isPast={isPast}
             status={userStatus}
             loading={loading}
             onChange={(status) => void handleRSVP(status)}
+            actions={<ShowActions {...menu} bar withoutMenu={collapsed || menuPlace === 'top'} hasLineup={artists.length > 0} canRecordArtists={isPast && userStatus === 'going' && artists.length > 0}
+              onArtistsSeenSaved={onArtistsSeenSaved} />}
             expand={compact ? {
               collapsed: !!collapsed,
               label: (collapsed ? 'Expand ' : 'Collapse ') + show.title,
@@ -190,18 +215,18 @@ export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelet
             )}
             {/* A saved count is shown (and editable) on every card; the quiet "Bringing guests?" offer only on the show's own page, which has no link to itself. */}
             {guests && userStatus === 'going' && !showGuestQuestion && (guests.count > 0 || (!collapsed && !detailHref)) && <ShowGuests title={show.title} {...guests} />}
+            {isPast && <ArtistsSeenPrompt showId={show.id} status={userStatus} isPast={isPast} lineupSize={artists.length} onSaved={onArtistsSeenSaved} />}
           </ShowRsvp>
         </div>
-
-        {!collapsed && (
-          <ShowActions {...menu} hasLineup={artists.length > 0} canRecordArtists={isPast && userStatus === 'going' && artists.length > 0}
-            onArtistsSeenSaved={onArtistsSeenSaved} />
-        )}
       </div>
-      {!isPast && (
+      {!isPast && ticketEditorMounted && (
         <TicketEditorDialog open={ticketEditorOpen} onOpenChange={setTicketEditorOpen} show={show} ticket={ticket}
           restoreFocus={restoreTicketFocus}
           onSaved={async (saved) => { await onTicketUpdate?.(saved) }} />
+      )}
+      {onDuplicate && !isPast && duplicateMounted && (
+        <DuplicateShowDialog open={duplicate.open} onOpenChange={duplicate.onOpenChange} show={show}
+          onConfirm={duplicate.onConfirm} loading={loading} error={duplicate.error} />
       )}
     </article>
   )

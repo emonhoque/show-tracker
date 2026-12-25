@@ -24,6 +24,7 @@ export const SHOW_SORT_LABELS: Record<ShowSort, string> = {
 /**
  * Completeness filters (A4). Each is derived from the data model and names something an administrator may want to
  * complete; optional fields (group, ticket link, notes, photos) are never offered as gaps.
+ * 'no_headliner' is a filter only: a show without a headliner is valid, so no row is marked for it (FT-0357).
  */
 // FT-0239: 'mirror' and 'placeholder' are the two queues Data Management links to that are not gaps shown on a row.
 export const SHOW_FLAGS = ['no_poster', 'no_lineup', 'no_headliner', 'unlinked', 'no_venue', 'time', 'mirror', 'placeholder'] as const
@@ -85,7 +86,6 @@ export function showGaps(show: DirectoryShow): ShowFlag[] {
   const gaps: ShowFlag[] = []
   if (!show.poster_url) gaps.push('no_poster')
   if (show.lineup_count === 0) gaps.push('no_lineup')
-  else if (show.headliner_count === 0) gaps.push('no_headliner')
   if (show.unlinked_count > 0) gaps.push('unlinked')
   if (!show.venue_id) gaps.push('no_venue')
   if (show.time_irregular) gaps.push('time')
@@ -94,11 +94,11 @@ export function showGaps(show: DirectoryShow): ShowFlag[] {
 
 // ---- Venues --------------------------------------------------------------------------------------------------------
 
-export const VENUE_FILTERS = ['unused', 'no_address', 'aliases', 'duplicates'] as const
+// What a venue's record lacks (address, location, time zone, artwork) is a view of its own: lib/venue-details.ts.
+export const VENUE_FILTERS = ['unused', 'aliases', 'duplicates'] as const
 export type VenueFilter = (typeof VENUE_FILTERS)[number]
 export const VENUE_FILTER_LABELS: Record<VenueFilter, string> = {
   unused: 'No shows',
-  no_address: 'No address',
   aliases: 'Has other names',
   duplicates: 'Possible duplicates',
 }
@@ -130,6 +130,11 @@ export interface DirectoryVenue {
   address: string | null
   image_url: string | null
   created_at: string | null
+  /** State or province and country code (WS-J); null when not set. */
+  region?: string | null
+  country?: string | null
+  /** Carried by the Missing details view only. */
+  time_zone?: string | null
   show_count: number
   upcoming_count: number
   past_count: number

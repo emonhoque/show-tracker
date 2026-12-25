@@ -7,7 +7,8 @@ import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/input'
 import { UsernameField } from '@/components/UsernameField'
 import { RestoredDraftNotice } from '@/components/settings/RestoredDraftNotice'
-import { BIO_MAX, bioLength } from '@/lib/member-profile'
+import { failureText } from '@/lib/failure-text'
+import { BIO_MAX, bioLength } from '@/lib/member-profile-rules'
 import { discardSettingsDraft, readSettingsDraft, saveSettingsDraft } from '@/lib/settings-drafts-browser'
 
 const sameUsername = (typed: string, saved: string | null) => typed.trim().toLowerCase() === (saved ?? '')
@@ -130,7 +131,7 @@ export function CommunityProfileSettings({ username: savedUsername, bio: savedBi
       finish('username')
       setStatus(savedUsername ? 'Username changed. Your previous profile link still leads to you.' : 'Username saved.')
     } catch (caught) {
-      setUsernameError(caught instanceof Error ? caught.message : 'Could not save your username.')
+      setUsernameError(failureText(caught, 'Could not save your username.'))
     } finally {
       usernamePending.current = false
       setUsernameBusy(false)
@@ -156,7 +157,7 @@ export function CommunityProfileSettings({ username: savedUsername, bio: savedBi
       finish('bio')
       setStatus('Bio saved.')
     } catch (caught) {
-      setBioError(caught instanceof Error ? caught.message : 'Could not save your bio.')
+      setBioError(failureText(caught, 'Could not save your bio.'))
     } finally {
       bioPending.current = false
       setBioBusy(false)
@@ -183,13 +184,13 @@ export function CommunityProfileSettings({ username: savedUsername, bio: savedBi
           </div>
         </form>
       ) : (
-        <button ref={usernameEdit} type="button" className="settings-item settings-item-action" aria-label="Edit username" onClick={() => {
+        <button ref={usernameEdit} type="button" className="settings-item settings-item-action" aria-label="Edit username" aria-describedby="settings-username-value" onClick={() => {
           setUsername(savedUsername ?? ''); setUsernameError(''); setStatus(''); setEditingUsername(true)
         }}>
           <span className="settings-item-icon" aria-hidden="true"><AtSign /></span>
           <span className="settings-item-text">
             <span className="settings-item-label">Username</span>
-            <span className="settings-item-value" data-empty={savedUsername ? undefined : ''}>{savedUsername ? `@${savedUsername}` : 'No username added.'}</span>
+            <span id="settings-username-value" className="settings-item-value" data-empty={savedUsername ? undefined : ''}>{savedUsername ? `@${savedUsername}` : 'No username added.'}</span>
           </span>
           <ChevronRight className="settings-item-chevron" aria-hidden="true" />
         </button>
@@ -213,13 +214,13 @@ export function CommunityProfileSettings({ username: savedUsername, bio: savedBi
           </div>
         </form>
       ) : (
-        <button ref={bioEdit} type="button" className="settings-item settings-item-action" aria-label="Edit bio" onClick={() => {
+        <button ref={bioEdit} type="button" className="settings-item settings-item-action" aria-label="Edit bio" aria-describedby="settings-bio-value" onClick={() => {
           setBio(savedBio ?? ''); setBioError(''); setStatus(''); setEditingBio(true)
         }}>
           <span className="settings-item-icon" aria-hidden="true"><TextQuote /></span>
           <span className="settings-item-text">
             <span className="settings-item-label">Bio</span>
-            <span className="settings-item-value whitespace-pre-wrap" data-empty={savedBio ? undefined : ''}>{savedBio || 'No bio added.'}</span>
+            <span id="settings-bio-value" className="settings-item-value whitespace-pre-wrap" data-empty={savedBio ? undefined : ''}>{savedBio || 'No bio added.'}</span>
           </span>
           <ChevronRight className="settings-item-chevron" aria-hidden="true" />
         </button>

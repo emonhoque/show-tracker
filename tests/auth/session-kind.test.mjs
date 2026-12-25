@@ -6,7 +6,7 @@ import test from 'node:test'
 import '../helpers/app/load-app-typescript.mjs'
 import { chainFile } from '../helpers/database/migration-source.mjs'
 
-const { PRIMARY_AUTH_METHODS, authMethods, hasPrimaryCredential, isLinkOnlySession } = await import('../../lib/auth/session-kind.ts')
+const { PRIMARY_AUTH_METHODS, authMethods, hasPrimaryCredential, isLinkOnlySession, lastPrimarySignIn, signedInWithin } = await import('../../lib/auth/session-kind.ts')
 
 // The claims a real local Auth server issued for each session kind (recorded by the real-Auth suite, LR-90 to LR-95).
 const real = {
@@ -64,4 +64,42 @@ test('the TypeScript rule and the SQL rule list the same primary methods', () =>
   assert.ok(listed, 'the helper lists its methods in one `in (...)`')
   const methods = [...listed.matchAll(/'([^']+)'/g)].map((m) => m[1]).sort()
   assert.deepEqual(methods, [...PRIMARY_AUTH_METHODS].sort())
+})
+
+// ---- WS-Q, Q-01: a sign-in within the last 30 minutes before an email change -------------------------------------------------------
+
+const WINDOW = 30 * 60 * 1000
+const signedInAt = 1796900908 * 1000
+
+test('Q-01: the time of the sign-in is read from its own amr entry, so a token refresh does not make a session recent', () => {
+  assert.equal(lastPrimarySignIn(real.password), signedInAt)
+  assert.equal(lastPrimarySignIn(real.passwordRefreshed), signedInAt, 'the recorded refreshed claims carry the original sign-in time')
+  assert.equal(lastPrimarySignIn(real.oauth), signedInAt)
+  assert.equal(signedInWithin({ ...real.passwordRefreshed, iat: Math.floor((signedInAt + 3 * 3600_000) / 1000) }, WINDOW, signedInAt + 3 * 3600_000), false, 'a fresh token issued hours after the sign-in is not a sign-in')
+})
+
+test('Q-01: the window is 30 minutes, an email link or a missing time is never recent, and the future is not recent', () => {
+  assert.equal(signedInWithin(real.password, WINDOW, signedInAt + 29 * 60_000), true)
+  assert.equal(signedInWithin(real.password, WINDOW, signedInAt + WINDOW), true)
+  assert.equal(signedInWithin(real.password, WINDOW, signedInAt + WINDOW + 1000), false)
+  assert.equal(signedInWithin(real.recovery, WINDOW, signedInAt + 1000), false, 'a session made by opening an email link proves nothing here')
+  assert.equal(signedInWithin({ amr: [{ method: 'password' }] }, WINDOW, signedInAt), false, 'no recorded time fails closed')
+  assert.equal(signedInWithin({ amr: [{ method: 'password', timestamp: 'x' }] }, WINDOW, signedInAt), false)
+  assert.equal(signedInWithin({ amr: 'password' }, WINDOW, signedInAt), false)
+  assert.equal(signedInWithin(null, WINDOW, signedInAt), false)
+  assert.equal(signedInWithin(real.password, WINDOW, signedInAt - 10 * 60_000), false, 'a sign-in claimed to be from the future')
+  assert.equal(lastPrimarySignIn({ amr: [{ method: 'otp', timestamp: 5 }, { method: 'password', timestamp: 100 }, { method: 'oauth', timestamp: 200 }] }), 200_000, 'the latest primary sign-in counts')
+})
+
+test('Q-01: the email change checks it on the server before reading the address, keeps the dual confirmation, and the dialog offers the ordinary sign-out', () => {
+  const action = readFileSync(new URL('../../app/auth/email-change.ts', import.meta.url), 'utf8')
+  const from = action.indexOf('export async function requestEmailChange')
+  const at = (needle) => action.indexOf(needle, from)
+  assert.ok(at('signedInWithin(') > 0 && at('signedInWithin(') < at('emailField.safeParse'), 'the check comes before the address is read')
+  assert.ok(at('emailField.safeParse') < at('supabase.auth.updateUser({ email'), 'and before the change is requested')
+  assert.match(action, /signInAgain: true/)
+  assert.match(action, /const RECENT_SIGN_IN_MS = 30 \* 60 \* 1000/)
+  const dialog = readFileSync(new URL('../../components/settings/EmailSettings.tsx', import.meta.url), 'utf8')
+  assert.match(dialog, /signOutThisDevice/, 'signing out and in again uses the one existing way, and no new mechanism')
+  assert.match(dialog, /We send a link to your current address and one to the new address/, 'the dual confirmation is unchanged')
 })

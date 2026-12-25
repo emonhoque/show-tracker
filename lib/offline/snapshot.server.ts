@@ -17,7 +17,7 @@ import { OFFLINE_LOOKBACK_HOURS, OFFLINE_SCHEMA, OFFLINE_WINDOW_DAYS, type Offli
 
 const ANSWERED = new Set(['going', 'maybe', 'not_going'])
 
-type PlannedShow = { id: string; date_time: string; series_id: string | null; rsvps: Array<{ status: string }> }
+type PlannedShow = { id: string; date_time: string; group: { id: string; type: string | null } | null; rsvps: Array<{ status: string }> }
 
 /**
  * The member's offline copy. Throws when the member's own shows cannot be read (the caller keeps the previous copy); a
@@ -28,19 +28,13 @@ export async function buildOfflineSnapshot(supabase: SupabaseClient, viewerId: s
   const to = new Date(now.getTime() + OFFLINE_WINDOW_DAYS * 86_400_000).toISOString()
   // One read: the member's own answers on shows in the window. The embedded rows are the member's only (the filter), so the
   // status is checked here rather than with a second embedded filter.
-  const { data, error } = await supabase.from('shows').select('id, date_time, series_id, rsvps!inner(status)')
+  const { data, error } = await supabase.from('shows').select('id, date_time, rsvps!inner(status), group:show_series(id, type)')
     .eq('rsvps.user_id', viewerId).gte('date_time', from).lte('date_time', to).order('date_time')
   if (error) throw new Error('Could not read the member\'s shows', { cause: error })
-  const planned = ((data ?? []) as PlannedShow[]).filter((show) => show.rsvps.some((rsvp) => ANSWERED.has(rsvp.status)))
+  const planned = ((data ?? []) as unknown as PlannedShow[]).filter((show) => show.rsvps.some((rsvp) => ANSWERED.has(rsvp.status)))
 
   const incomplete: OfflineSnapshot['incomplete'] = []
-  const seriesIds = [...new Set(planned.map((show) => show.series_id).filter((id): id is string => !!id))]
-  let festivalIds: string[] = []
-  if (seriesIds.length) {
-    const { data: groups, error: groupError } = await supabase.from('show_series').select('id, type').in('id', seriesIds)
-    if (groupError) throw new Error('Could not read the festivals', { cause: groupError })
-    festivalIds = ((groups ?? []) as Array<{ id: string; type: string | null }>).filter((group) => group.type === 'festival').map((group) => group.id)
-  }
+  const festivalIds = [...new Set(planned.flatMap(({ group }) => (group?.type === 'festival' ? [group.id] : [])))]
 
   const [shows, festivals] = await Promise.all([
     readShowCompanions(supabase, viewerId, planned.map((show) => show.id)),

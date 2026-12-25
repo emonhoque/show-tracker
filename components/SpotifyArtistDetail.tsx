@@ -14,9 +14,11 @@ import { EntityArt, EntityHeader } from '@/components/detail/EntityHeader'
 import { EntityError, EntityLoading, EntityMissing, EntityPageFrame, useEntityPage } from '@/components/EntityPage'
 import { ArtistReleases } from '@/components/ArtistReleases'
 import { SpotifyIcon } from '@/components/SpotifyIcon'
+import { failureText } from '@/lib/failure-text'
 import { useIsClient } from '@/lib/hooks/browser-state'
 import { artistPath, spotifyArtistUrl } from '@/lib/entities'
 import type { Release } from '@/lib/types'
+import { Alert } from '@/components/ui/alert'
 import { PossibleExistingNote } from '@/components/PossibleExistingNote'
 import type { LookalikeArtist } from '@/lib/unlinked-lookalikes'
 import { useArtistIdentityChoice } from '@/components/ArtistIdentityChoice'
@@ -60,13 +62,13 @@ export function SpotifyArtistDetail({ spotifyId }: { spotifyId: string }) {
       showToast({ title: 'Artist tracked', description: `“${body.artist_name}” is now on the Music page.`, type: 'success', duration: 4000 })
       router.replace(artistPath(body))
     } catch (error) {
-      setTrackError(error instanceof Error ? error.message : 'Could not track the artist')
+      setTrackError(failureText(error, 'Could not track the artist'))
       setTracking(false)
     }
   }
 
   let content
-  if (!mounted || state.phase === 'loading' || record) content = <EntityLoading label="Loading artist" />
+  if (!mounted || state.phase === 'loading' || record) content = <EntityLoading label="Loading artist" variant="artist" />
   else if (state.phase === 'missing') content = <EntityMissing icon={Music} noun="artist" />
   else if (state.phase === 'error' || state.data.record) content = <EntityError noun="artist" onRetry={page.retry} />
   else {
@@ -74,6 +76,7 @@ export function SpotifyArtistDetail({ spotifyId }: { spotifyId: string }) {
     content = (
       <>
         <EntityHeader
+          variant="artist"
           art={<EntityArt src={artist.imageUrl} name={artist.name} shape="round" />}
           title={artist.name}
           accentSrc={artist.imageUrl}
@@ -86,7 +89,7 @@ export function SpotifyArtistDetail({ spotifyId }: { spotifyId: string }) {
                 <>
                   <ActionButton asChild>
                     <a href={spotifyArtistUrl(artist.spotifyId)} target="_blank" rel="noopener noreferrer">
-                      <SpotifyIcon />Open in Spotify
+                      <SpotifyIcon />Open on Spotify
                     </a>
                   </ActionButton>
                   {/* Tracking needs Spotify to confirm the artist, so it is offered only when it just did. */}
@@ -102,7 +105,7 @@ export function SpotifyArtistDetail({ spotifyId }: { spotifyId: string }) {
           )}
         />
 
-        {trackError && <p role="alert" className="detail-quiet">{trackError}</p>}
+        {trackError && <Alert tone="danger">{trackError}</Alert>}
         {!detailsUnavailable && possibleExisting && possibleExisting.length > 0 && <p className="detail-quiet"><PossibleExistingNote artists={possibleExisting} /></p>}
         <p className="detail-quiet">
           This artist has no Show Tracker profile yet, so there is no show history here.

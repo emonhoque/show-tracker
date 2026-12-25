@@ -7,18 +7,15 @@
 // NOT contract errors: the review reports them per show so the administrator can correct them.
 import { z } from 'zod'
 import { TICKET_PROVIDERS } from '@/lib/ticket-providers'
+import { BILLINGS } from '@/lib/show-import/billing'
 import { IMPORT_LIMITS } from '@/lib/show-import/limits'
 
 export { IMPORT_LIMITS }
+export { BILLINGS, BILLING_POSITION, type Billing } from '@/lib/show-import/billing'
 
 export const IMPORT_SCHEMA_VERSION = 1
 export const MANIFEST_FILENAME = 'shows.json'
 export const POSTER_FOLDER = 'posters'
-
-export const BILLINGS = ['headliner', 'support', 'local'] as const
-export type Billing = (typeof BILLINGS)[number]
-/** Contract billing to the lineup position the application stores. */
-export const BILLING_POSITION = { headliner: 'Headliner', support: 'Support', local: 'Local' } as const
 
 export const GROUP_TYPES = ['tour', 'festival', 'other'] as const
 
@@ -107,6 +104,20 @@ export interface ContractIssue { path: string; message: string }
 const pathText = (path: readonly PropertyKey[]) =>
   path.reduce<string>((text, part) => (typeof part === 'number' ? `${text}[${part}]` : text ? `${text}.${String(part)}` : String(part)), '')
 
+const KIND_NAMES: Record<string, string> = { array: 'a list', object: 'an object', string: 'text', number: 'a number', boolean: 'true or false' }
+
+/** The validator's own wording said in words; a message written in this contract stays as it is. */
+function plainMessage(issue: z.core.$ZodIssue, raw: unknown): string {
+  if (!/^(?:Invalid (?:input|option)|Too (?:big|small)|Unrecognized key)/.test(issue.message)) return issue.message
+  const value = issue.path.reduce<unknown>((at, part) => (at as Record<PropertyKey, unknown> | null | undefined)?.[part], raw)
+  if (value === undefined) return 'This is missing.'
+  if (issue.code === 'invalid_type') return `This must be ${KIND_NAMES[issue.expected] ?? issue.expected}.`
+  if (issue.code === 'invalid_value') return `Use one of: ${issue.values.map(String).join(', ')}.`
+  if (issue.code === 'too_big') return issue.origin === 'array' ? `Too many entries: ${issue.maximum} at most.` : `Too long: ${issue.maximum} characters at most.`
+  if (issue.code === 'unrecognized_keys') return `The format has no ${issue.keys.map((key) => `"${key}"`).join(', ')}.`
+  return issue.message
+}
+
 /**
  * Parses manifest text against the contract and checks its references. Returns the manifest or every issue found (at
  * most 50), each with the JSON path, so the administrator or the external tool can fix the package.
@@ -129,7 +140,7 @@ export function parseManifest(text: string): { ok: true; manifest: ImportManifes
   }
   const parsed = manifestSchema.safeParse(raw)
   if (!parsed.success) {
-    return { ok: false, issues: parsed.error.issues.slice(0, 50).map((issue) => ({ path: pathText(issue.path), message: issue.message })) }
+    return { ok: false, issues: parsed.error.issues.slice(0, 50).map((issue) => ({ path: pathText(issue.path), message: plainMessage(issue, raw) })) }
   }
   const issues = referenceIssues(parsed.data)
   return issues.length ? { ok: false, issues: issues.slice(0, 50) } : { ok: true, manifest: parsed.data }

@@ -1,17 +1,26 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import {
-  accomplishment, artworkKeyOf, collectionTotals, countAchievedIn, recentAwards, secretArtworkOf, toAwards, type Award, type AwardRow,
+  accomplishment, artworkKeyOf, collectionTotals, recentAwards, secretArtworkOf, toAwards, yearAwards, type Award, type AwardRow,
 } from '@/lib/achievements/present'
 import { SHOW_TIME_ZONE, showDay, showYear } from '@/lib/show-calendar'
+import { showPlace, type VenuePlace } from '@/lib/place-label'
+import { formatInTimeZone } from 'date-fns-tz'
+import { trustedAvatarUrl } from '@/lib/avatar-url'
+import { isCalendarTimeZone } from '@/lib/calendar-time-zone'
+import { FESTIVAL_REACH_DAYS, candidateStartRange, type TimedEntry } from '@/lib/companion/lifecycle'
+import { SERIES_EMBED } from '@/lib/series'
+import { showPath } from '@/lib/show-share'
+import { formatNameForDisplay } from '@/lib/validation'
 import { myTicketFrom, TICKET_EMBEDS, type TicketPrivateRow, type TicketStatusRow } from '@/lib/tickets'
-import type { Release } from '@/lib/types'
+import type { Release, SeriesRef, ShowArtist } from '@/lib/types'
 import { withReleaseCredits } from '@/lib/release-credits'
 import { attendanceCounts } from '@/lib/performances'
-import { readAll, readLineups, lineupsByShow, readOverrides, readProjectedBadges } from '@/lib/statistics-read'
+import { readAll, readAttendanceMembers, readGoingShows, readOwnOverrides, readShowRsvps, readProjectedBadges, type GoingShow } from '@/lib/statistics-read'
+import type { OwnAccount } from '@/lib/own-account'
 import { validTicketUrl } from './format'
-import { RECENT_BADGE_LIMIT, selectUpcomingShows } from './selection'
+import { RECENT_BADGE_LIMIT, currentDay, remainingDays, selectPlans, toPlans } from './selection'
 import type {
-  AttendanceStats, BadgeCounts, DashboardBadge, DashboardPlans, DashboardShow, EarnedBadgeRow, Loaded,
+  AttendanceStats, BadgeCounts, DashboardBadge, DashboardPlans, DashboardShow, EarnedBadgeRow, GoingByShow, HomeRelease, Loaded, Plan, PlannedArtist,
 } from './types'
 
 /*
@@ -56,10 +65,9 @@ export interface DashboardProfile {
   avatarUrl: string | null
 }
 
-/** The member's own name (greeting) and photo (mobile header), from the one profile row. */
-export async function fetchProfile(db: Db, userId: string): Promise<DashboardProfile> {
-  const { data, error } = await db.from('profiles').select('display_name, avatar_url').eq('id', userId).maybeSingle()
-  if (error) throw new Error(error.message)
+/** The member's own name (greeting) and photo (mobile header), from their own account as the page reads it once. */
+export async function fetchProfile(own: Promise<OwnAccount>): Promise<DashboardProfile> {
+  const { profile: data } = await own
   return {
     displayName: typeof data?.display_name === 'string' && data.display_name.trim() ? data.display_name.trim() : null,
     avatarUrl: typeof data?.avatar_url === 'string' && data.avatar_url ? data.avatar_url : null,
@@ -74,96 +82,159 @@ interface PlanRow {
   time_local: string | null
   venue: string
   city: string
+  venue_place: (VenuePlace & { time_zone?: string | null }) | null
   ticket_url: string | null
   ticket_provider: string | null
   poster_url: string | null
+  show_artists: ShowArtist[] | null
+  series: SeriesRef | null
   rsvps: Array<{ status: string }>
   show_ticket_status: TicketStatusRow[]
   show_ticket_private: TicketPrivateRow[]
 }
 
-const planColumns = `id, slug, title, date_time, time_local, venue, city, ticket_url, ticket_provider, poster_url, rsvps!inner(status), ${TICKET_EMBEDS}`
+const showColumns = `id, slug, title, date_time, time_local, venue, city, ticket_url, ticket_provider, poster_url, show_artists, venue_place:venues(region, country, time_zone), ${SERIES_EMBED}, ${TICKET_EMBEDS}`
+const ANSWERS: readonly string[] = ['going', 'maybe', 'not_going']
 
-function toDashboardShow(row: PlanRow, userId: string): DashboardShow | null {
-  const status = row.rsvps[0]?.status
-  if (status !== 'going' && status !== 'maybe') return null
+function toDashboardShow(row: PlanRow, userId: string): DashboardShow {
+  const status = row.rsvps?.[0]?.status ?? '', zone = row.venue_place?.time_zone
   return {
     id: row.id,
-    slug: row.slug,
+    slug: row.slug ?? null,
     title: row.title,
     startsAt: row.date_time,
-    date: showDay(row.date_time),
+    zone: isCalendarTimeZone(zone) ? zone : null,
     time: row.time_local,
     venue: row.venue,
-    city: row.city,
-    status,
+    city: showPlace(row),
+    status: ANSWERS.includes(status) ? status as DashboardShow['status'] : null,
     artworkUrl: row.poster_url,
     ticketUrl: validTicketUrl(row.ticket_url),
     ticketProvider: row.ticket_provider ?? null,
     myTicket: myTicketFrom(row.show_ticket_status, row.show_ticket_private, userId),
+    series: row.series ?? null,
+    artists: Array.isArray(row.show_artists) ? row.show_artists : [],
   }
+}
+
+const HOUR = 3_600_000
+/** Plans sent in full: the lead, the four beside it, and a few more so the page can move on by itself when a show ends. */
+const PLANS_IN_FULL = 9
+
+type Timetable = Map<string, Array<TimedEntry & { label: string }>>
+
+/**
+ * The published times of the shows that are on or about to be: they decide when a show is over (lib/companion/lifecycle.ts). Later
+ * shows have no use for them yet. A failed read is not fatal: the default length applies, as everywhere else.
+ */
+async function readTimetables(db: Db, shows: readonly DashboardShow[], now: Date): Promise<Timetable> {
+  const timetables: Timetable = new Map(), near = candidateStartRange(now)
+  const ids = shows.filter((show) => Date.parse(show.startsAt) >= Date.parse(near.from) && Date.parse(show.startsAt) <= Date.parse(near.to)).map((show) => show.id)
+  if (ids.length === 0) return timetables
+  const { data, error } = await db.from('show_schedule_items').select('show_id, kind, label, starts_at, ends_at').in('show_id', ids)
+    .overrideTypes<Array<TimedEntry & { show_id: string; label: string }>, { merge: false }>()
+  if (error) return timetables
+  for (const { show_id, ...entry } of data ?? []) timetables.set(show_id, [...(timetables.get(show_id) ?? []), entry])
+  return timetables
 }
 
 /**
- * The featured show and Coming up. Two bounded reads: the five soonest upcoming Going or Maybe
- * shows, and the single soonest Going show. Together they always contain the featured show (earliest
- * Going, else earliest Maybe) and the four earliest others, however many Maybes precede a Going show.
- * "Upcoming" is date_time >= now, the Shows page's own boundary.
+ * The member's plans: every Going or Maybe show that is not over. One read, with the published times of the shows near now. It reaches
+ * back FESTIVAL_REACH_DAYS so that a show that has started, and the earlier dates of a festival that is still on, are there; whether
+ * a show is over is the companion's own rule (lib/dashboard/selection.ts), never its start.
  */
 export async function fetchPlans(db: Db, userId: string, now: Date): Promise<DashboardPlans> {
-  const upcoming = (statuses: string[], limit: number) =>
-    db.from('shows').select(planColumns)
-      .eq('rsvps.user_id', userId)
-      .in('rsvps.status', statuses)
-      // Only the member's own ticket rows; the private relation is owner-only by RLS as well.
-      .eq('show_ticket_status.user_id', userId)
-      .eq('show_ticket_private.user_id', userId)
-      .gte('date_time', now.toISOString())
-      .order('date_time', { ascending: true })
-      .order('id', { ascending: true })
-      .limit(limit)
-      .overrideTypes<PlanRow[], { merge: false }>()
-
-  const [soonest, soonestGoing] = await Promise.all([upcoming(['going', 'maybe'], 5), upcoming(['going'], 1)])
-  const byId = new Map<string, DashboardShow>()
-  for (const row of [...must(soonest), ...must(soonestGoing)]) {
-    const show = toDashboardShow(row, userId)
-    if (show && !byId.has(show.id)) byId.set(show.id, show)
+  const since = new Date(now.getTime() - FESTIVAL_REACH_DAYS * 24 * HOUR).toISOString()
+  const rows = await readAll<PlanRow>((from, to) => db.from('shows').select(`${showColumns}, rsvps!inner(status)`, { count: 'exact' })
+    .eq('rsvps.user_id', userId)
+    .in('rsvps.status', ['going', 'maybe'])
+    // Only the member's own ticket rows; the private relation is owner-only by RLS as well.
+    .eq('show_ticket_status.user_id', userId)
+    .eq('show_ticket_private.user_id', userId)
+    .gte('date_time', since)
+    .order('date_time', { ascending: true })
+    .order('id', { ascending: true })
+    .range(from, to)
+    .overrideTypes<PlanRow[], { merge: false }>(), (row) => row.id)
+  const shows = rows.map((row) => toDashboardShow(row, userId))
+  const plans = toPlans(shows, await readTimetables(db, shows, now))
+  const { lead, others } = selectPlans(plans, now)
+  if (!lead) return { plans: [], later: [], artists: [] }
+  const ordered = [lead, ...others]
+  const ahead = new Set(ordered.flatMap((plan) => remainingDays(plan, now).map((day) => day.id)))
+  return {
+    plans: ordered.slice(0, PLANS_IN_FULL),
+    later: ordered.slice(PLANS_IN_FULL).flatMap((plan) => { const day = currentDay(plan, now); return day ? [{ startsAt: day.startsAt, zone: day.zone }] : [] }),
+    artists: plannedArtists(shows.filter((show) => ahead.has(show.id))),
   }
-  return selectUpcomingShows([...byId.values()], showDay(now))
 }
 
-interface AttendedRow {
-  id: string
-  date_time: string
-  /** The show's group, when it has one: a Festival group makes it a festival day. */
-  series?: { type: string | null } | Array<{ type: string | null }> | null
+/** Each linked artist on the shows ahead, with the first one they play. `shows` arrives in time order. */
+function plannedArtists(shows: readonly DashboardShow[]): PlannedArtist[] {
+  const first = new Map<string, PlannedArtist>()
+  for (const show of shows) {
+    for (const { artist_id: artistId } of show.artists) {
+      if (artistId && !first.has(artistId)) first.set(artistId, { artistId, href: showPath(show), startsAt: show.startsAt, zone: show.zone })
+    }
+  }
+  return [...first.values()]
 }
 
-const isFestivalDay = (row: AttendedRow) => (Array.isArray(row.series) ? row.series[0] : row.series)?.type === 'festival'
+const COMMUNITY_SHOWS = 3
+/** Enough dates to find three events when one of them is a festival with several days. */
+const COMMUNITY_READ = 12
+
+/** The community's next events with the member's own answer, for a member with no plans. Read only then. */
+export async function fetchCommunityPlans(db: Db, userId: string, now: Date): Promise<Plan[]> {
+  const rows = must(await db.from('shows').select(`${showColumns}, rsvps(status)`)
+    .eq('rsvps.user_id', userId)
+    .eq('show_ticket_status.user_id', userId)
+    .eq('show_ticket_private.user_id', userId)
+    .gte('date_time', now.toISOString())
+    .order('date_time', { ascending: true })
+    .order('id', { ascending: true })
+    .limit(COMMUNITY_READ)
+    .overrideTypes<PlanRow[], { merge: false }>())
+  const plans = toPlans(rows.map((row) => toDashboardShow(row, userId)))
+  return plans.sort((a, b) => Date.parse(a.days[0].startsAt) - Date.parse(b.days[0].startsAt)).slice(0, COMMUNITY_SHOWS)
+}
+
+/** The other members going to each show, by name. The member's own answer is on the card itself. */
+export async function fetchGoing(db: Db, userId: string, showIds: readonly string[]): Promise<GoingByShow> {
+  const going: GoingByShow = {}
+  if (showIds.length === 0) return going
+  const rows = (await readShowRsvps(db, showIds)).filter((row) => row.status === 'going' && row.user_id !== userId)
+  const members = await readAttendanceMembers(db, rows)
+  for (const row of rows) {
+    const member = row.user_id ? members.get(row.user_id) : undefined
+    // A member who can no longer be read is left out; a name from before accounts stays as it was written.
+    const name = row.user_id ? member?.display_name : row.name && formatNameForDisplay(row.name)
+    if (name) (going[row.show_id] ??= []).push({ id: row.user_id ?? row.id, name, avatarUrl: trustedAvatarUrl(member?.avatar_url) })
+  }
+  for (const people of Object.values(going)) people.sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
+  return going
+}
+
+/** The shows whose people Home names: the lead, and the next two, which are written out when there are no more. */
+export const peopleShows = (plans: readonly Plan[], now: Date, count = 3) => plans.slice(0, count).flatMap((plan) => remainingDays(plan, now).map((day) => day.id))
+
+/** Whether the member ever answered Going, from the same shows their figures are counted from. */
+export const hasAnyGoing = (db: Db, userId: string): Promise<boolean> => readGoingShows(db, userId).then((shows) => shows.length > 0)
 
 /** Past shows the member RSVP'd Going to, and the distinct artists across them, for this year and all time. */
 export async function fetchAttendance(db: Db, userId: string, now: Date): Promise<AttendanceStats> {
-  const rows = await readAll<AttendedRow>((from, to) => db.from('shows')
-    .select('id, date_time, series:show_series(type), rsvps!inner(status)', { count: 'exact' })
-    .eq('rsvps.user_id', userId)
-    .eq('rsvps.status', 'going')
-    .lt('date_time', now.toISOString())
-    .order('date_time', { ascending: false })
-    .order('id', { ascending: true })
-    .range(from, to), (row) => row.id)
-  const ids = rows.map((row) => row.id)
-  const [entries, overrides] = await Promise.all([readLineups(db, ids), readOverrides(db, ids)])
-  const lineup = lineupsByShow(entries)
+  const going = readGoingShows(db, userId)
+  const [shows, selected] = await Promise.all([going, readOwnOverrides(db, userId, going, now)])
+  const rows = shows.filter((show) => Date.parse(show.date_time) < now.getTime())
 
   const year = showYear(now)
   // The one counting engine (lib/performances.ts): shows are shows, artists are distinct identities, sets are performances.
-  const tally = (shows: AttendedRow[]) => {
+  const tally = (shows: GoingShow[]) => {
     const counts = attendanceCounts(shows.map((show) => ({
       id: show.id,
-      festival: isFestivalDay(show),
-      lineup: lineup.get(show.id) ?? [],
-      selected: overrides.get(show.id)?.get(userId),
+      festival: show.series?.type === 'festival',
+      lineup: show.lineup,
+      selected: selected.get(show.id),
     })))
     return {
       pastShows: counts.showsAttended, uniqueArtists: counts.uniqueArtists, sets: counts.sets, b2bSets: counts.b2bSets,
@@ -192,12 +263,10 @@ export async function fetchEarnedBadges(db: Db, userId: string): Promise<EarnedB
 
 /**
  * The member's notification watermark (MIG-040): awards recorded after it have not been celebrated yet and are marked
- * New. Missing row or column: null. A failed read marks nothing New rather than failing the section.
+ * New. Missing row: null. A failed read marks nothing New rather than failing the section.
  */
-export async function fetchBadgeWatermark(db: Db, userId: string): Promise<{ through: string | null } | null> {
-  const { data, error } = await db.from('member_preferences').select('badges_acknowledged_through').eq('user_id', userId).maybeSingle()
-  if (error) return null
-  return { through: (data as { badges_acknowledged_through: string | null } | null)?.badges_acknowledged_through ?? null }
+export async function fetchBadgeWatermark(own: Promise<OwnAccount>): Promise<{ through: string | null } | null> {
+  return own.then(({ preferences }) => ({ through: preferences?.badges_acknowledged_through ?? null }), () => null)
 }
 
 /**
@@ -224,12 +293,12 @@ export function dashboardAwards(rows: readonly EarnedBadgeRow[], secrets: readon
 }
 
 /**
- * Home's badge figures (MAINT-12 §8, M12-D8): this year counts awards achieved this year (yearly editions by their
- * year, lifetime awards by their achievement date); all time counts every visible award. Retired, financial, unknown
+ * Home's badge figures (MAINT-12 §8, M12-D8): this year is what the Recap page and the Badges year drawer count
+ * (`yearAwards`: achieved this year, the highest tier of each track); all time counts every visible award. Retired, financial, unknown
  * and orphaned rows never count; two versions of one edition count once.
  */
 export function countBadges(awards: readonly Award[], now: Date): BadgeCounts {
-  return { allTime: collectionTotals(awards).awards, thisYear: countAchievedIn(awards, showYear(now)) }
+  return { allTime: collectionTotals(awards).awards, thisYear: yearAwards(awards, showYear(now)).length }
 }
 
 /**
@@ -257,16 +326,47 @@ const releaseColumns =
 /** MAINT-21 (MIG-051): the optional Apple Music link. */
 const appleReleaseColumns = 'apple_music_id, apple_music_url, apple_music_kind'
 
-/** The community catalog's newest releases, within the same 13-week window as the Music page. */
-export async function fetchRecentReleases(db: Db, now: Date): Promise<Release[]> {
+/** Artists asked about at once, soonest show first: a festival bill can hold hundreds. */
+const PLANNED_ARTISTS = 100
+const CONNECTED_RELEASES = 60
+
+/**
+ * New music on Home: stored releases of the Music page's 13-week window. The artists at the member's own upcoming shows come first, in
+ * the order of those shows, then the newest. An artist is matched by its record, never by name, and the show is named on the release.
+ * `artists` arrives with the plans; without them, or when they could not be read, these are simply the newest releases.
+ */
+export async function fetchHomeReleases(db: Db, now: Date, artists: Promise<readonly PlannedArtist[]>): Promise<HomeRelease[]> {
+  const [newest, planned] = await Promise.all([fetchRecentReleases(db, now), artists])
+  const shows = new Map(planned.map((artist) => [artist.artistId, artist]))
+  const ids = planned.slice(0, PLANNED_ARTISTS).map((artist) => artist.artistId)
+  // Extra by nature: without it the newest releases still carry the shows they belong to.
+  const theirs = ids.length ? await fetchRecentReleases(db, now, ids).catch(() => []) : []
+  const releases = [...new Map([...theirs, ...newest].map((release) => [release.id, release])).values()].map((release) => {
+    const artist = [release.artist_id, ...(release.credits ?? []).map((credit) => credit.artistId)].flatMap((id) => (id && shows.get(id)) || [])
+      .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt))[0]
+    return { release, artist }
+  })
+  const day = (value: string) => Date.parse(value)
+  releases.sort((a, b) => Number(!!b.artist) - Number(!!a.artist)
+    || (a.artist && b.artist ? day(a.artist.startsAt) - day(b.artist.startsAt) : 0)
+    || day(b.release.release_date) - day(a.release.release_date) || a.release.id.localeCompare(b.release.id))
+  return releases.slice(0, NEW_MUSIC_COUNT).map(({ release, artist }) => ({
+    ...release, ...(artist ? { show: { href: artist.href, label: `Your ${formatInTimeZone(artist.startsAt, artist.zone ?? SHOW_TIME_ZONE, 'MMM d')} show` } } : {}),
+  }))
+}
+
+/** The community catalog's newest releases, or these artists' own, within the same 13-week window as the Music page. */
+export async function fetchRecentReleases(db: Db, now: Date, artistIds?: readonly string[]): Promise<Release[]> {
   const cutoff = new Date(now)
   cutoff.setDate(cutoff.getDate() - NEW_MUSIC_WINDOW_WEEKS * 7)
-  const read = (columns: string) => db.from('releases')
-    .select(columns)
-    .gte('release_date', cutoff.toISOString().split('T')[0])
+  const window = (columns: string) => {
+    const releases = db.from('releases').select(columns).gte('release_date', cutoff.toISOString().split('T')[0])
+    return artistIds ? releases.in('artist_id', [...artistIds]) : releases
+  }
+  const read = (columns: string) => window(columns)
     .order('release_date', { ascending: false })
     .order('id', { ascending: true })
-    .limit(NEW_MUSIC_COUNT)
+    .limit(artistIds ? CONNECTED_RELEASES : NEW_MUSIC_COUNT)
     .overrideTypes<Release[], { merge: false }>()
   let result = await read(`${releaseColumns}, ${appleReleaseColumns}`)
   // Apple Music is never blocking (MAINT-21): where the Apple Music columns do not exist yet (code deployed before MIG-051),

@@ -1,4 +1,6 @@
 import 'server-only'
+import { AsyncLocalStorage } from 'node:async_hooks'
+import { cache } from 'react'
 import { cookies } from 'next/headers'
 import { createServerClient } from '@supabase/ssr'
 import { isAuthRetryableFetchError, type User } from '@supabase/supabase-js'
@@ -43,13 +45,68 @@ const demoFetch: typeof fetch = async (input, init) => (await import('@/lib/demo
 /**
  * Returns the user verified by the Supabase Auth server, or null.
  * Use this (never a caller-supplied id) as the source of identity.
+ * Within one page render the check is made once and shared by everything that asks; every request makes its own.
  */
 export async function getAuthenticatedUser(): Promise<{
   supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>
   user: User | null
 }> {
-  const { supabase, user } = await readAuthenticatedUser()
+  const { supabase, user } = await verifiedSession()
   return { supabase, user }
+}
+
+type MemberClient = ReturnType<typeof createSupabaseServerClient>
+
+/**
+ * For a route that answers one request with several reads (app/api/page-answers): they share one client and one Auth check, as the reads
+ * of a page render do. It lasts for that one call and is never seen by another request.
+ */
+const oneRequest = new AsyncLocalStorage<{ client?: MemberClient; verified?: ReturnType<typeof verify> }>()
+export const sharingSession = <T>(run: () => T): T => oneRequest.run({}, run)
+
+/** One client and one Auth check per render (React's request cache). Outside a render, as in a route handler, it caches nothing. */
+const clientOfRender = cache(createSupabaseServerClient)
+const memberClient = (): MemberClient => {
+  const shared = oneRequest.getStore()
+  return shared ? shared.client ??= createSupabaseServerClient() : clientOfRender()
+}
+const verifiedSession = async () => verifiedSessionOf(await memberClient())
+
+/**
+ * Whose session this request carries, by its own signed token (getClaims), without asking the Auth server; null without an ordinary member
+ * session. Only for saying whose page this is, so a device never mixes two members: whatever is read for the page is checked by its own reader.
+ */
+export async function claimedMemberId(): Promise<string | null> {
+  const { data } = await (await memberClient()).auth.getClaims()
+  const claims = data?.claims
+  return claims?.sub && claims.is_anonymous !== true && hasPrimaryCredential(claims) ? claims.sub : null
+}
+
+export type MemberAnswer<T> = { supabase: MemberSession['supabase'] } & ({ user: User; value: T } | { user: null })
+
+export interface MemberSession {
+  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>
+  user: { id: string }
+}
+
+/**
+ * Runs a member's own reads beside the Auth server's check of the same session, and hands over what they found only when the check
+ * has passed; `user` is null, and there is no value, without a verified member session. The reads begin only for a token whose signature and expiry are
+ * valid here (getClaims) and that came from an ordinary sign-in; the database checks the same token again under row-level security.
+ * Never for writes, the secret key or other services: those wait for the check (getAuthenticatedUser).
+ */
+export async function readAsMember<T>(read: (session: MemberSession) => Promise<T>): Promise<MemberAnswer<T>> {
+  const supabase = await memberClient()
+  const checking = verifiedSessionOf(supabase)
+  checking.catch(() => {}) // awaited below
+  const { data } = await supabase.auth.getClaims()
+  const claims = data?.claims
+  if (!claims?.sub || claims.is_anonymous === true || !hasPrimaryCredential(claims)) return { supabase, user: null }
+  const reading = read({ supabase, user: { id: claims.sub } })
+  reading.catch(() => {}) // awaited below, and only for a verified member
+  const { user } = await checking
+  if (!user || user.id !== claims.sub) return { supabase, user: null }
+  return { supabase, user, value: await reading }
 }
 
 /**
@@ -62,7 +119,17 @@ export async function readAuthenticatedUser(): Promise<{
   user: User | null
   unavailable: boolean
 }> {
-  const supabase = await createSupabaseServerClient()
+  return verify(await createSupabaseServerClient())
+}
+
+/** The Auth check of one client, once per render however many readers wait for it. */
+const verifiedOfRender = cache((supabase: MemberSession['supabase']) => verify(supabase))
+const verifiedSessionOf = (supabase: MemberSession['supabase']) => {
+  const shared = oneRequest.getStore()
+  return shared ? shared.verified ??= verify(supabase) : verifiedOfRender(supabase)
+}
+
+async function verify(supabase: MemberSession['supabase']) {
   const { data, error } = await supabase.auth.getUser()
   if (error) {
     const status = typeof error.status === 'number' ? error.status : 0

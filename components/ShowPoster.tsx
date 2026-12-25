@@ -4,6 +4,7 @@ import { useState, type CSSProperties } from 'react'
 import Image from 'next/image'
 import { GeneratedShowArt } from '@/components/artwork/GeneratedShowArt'
 import { PosterViewer } from '@/components/PosterViewer'
+import { useOnceOpen } from '@/lib/hooks/use-once-open'
 
 interface PosterProps {
   src?: string | null
@@ -23,6 +24,7 @@ function PosterArtwork({ src, title, id, venue, city }: PosterProps) {
   const [ratio, setRatio] = useState(0.75)
   const [failed, setFailed] = useState(false)
   const [open, setOpen] = useState(false)
+  const viewerMounted = useOnceOpen(open)
   const style = { '--show-poster-ratio': ratio } as CSSProperties
 
   if (!src || failed) {
@@ -50,7 +52,7 @@ function PosterArtwork({ src, title, id, venue, city }: PosterProps) {
             onError={() => setFailed(true)}
           />
       </button>
-      <PosterViewer open={open} onOpenChange={setOpen} src={src} title={title} />
+      {viewerMounted && <PosterViewer open={open} onOpenChange={setOpen} src={src} title={title} />}
     </>
   )
 }

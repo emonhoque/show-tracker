@@ -1,14 +1,15 @@
 'use client'
 
 import { useState, type ReactNode } from 'react'
-import Link from 'next/link'
-import { ArrowLeft, Bell, CalendarDays, ChevronDown, ChevronRight, CircleUserRound, CloudDownload, Lock, Palette, ShieldCheck, type LucideIcon } from 'lucide-react'
+import Link from '@/components/PressLink'
+import { Bell, CalendarDays, ChevronDown, ChevronRight, CircleUserRound, CloudDownload, Lock, Palette, ShieldCheck, type LucideIcon } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { useMediaQuery } from '@/lib/hooks/browser-state'
 import { administrationIcons } from '@/components/settings/admin-icons'
-import { administrationByGroup, defaultSettingsSection, isAdministrationSection, settingsHref, settingsSections, type SettingsSection } from '@/lib/settings-sections'
+import type { ParentPage } from '@/components/profile/BackToParent'
+import { administrationByGroup, administrationSections, defaultSettingsSection, isAdministrationSection, settingsHref, settingsSections, type SettingsSection } from '@/lib/settings-sections'
 import './settings.css'
 
 /** From this width the directory is a sidebar beside the open category (matches settings.css). */
@@ -26,7 +27,7 @@ const icons: Record<(typeof settingsSections)[number]['id'], LucideIcon> = {
 
 /**
  * The Settings frame (MAINT-08.3). One category list serves both layouts: a sidebar beside the open category from
- * 760px, and below that a directory whose rows open one category view with a way back. Only the Administration
+ * 760px, and below that a directory whose rows open one category view; the page's title bar then names it and leads back. Only the Administration
  * control changes with the media query; the workspace and unsaved editors stay mounted through a resize.
  */
 export function SettingsLayout({ section, showAdministration, unsaved, summaries, onNavigate, children }: {
@@ -49,7 +50,6 @@ export function SettingsLayout({ section, showAdministration, unsaved, summaries
     setPreviousSection(section)
     if (adminSelected) setExpanded(true)
   }
-  const back = adminSelected ? 'administration' : null
 
   return (
     <div className="settings" data-view={section ? 'category' : 'directory'}>
@@ -114,18 +114,26 @@ export function SettingsLayout({ section, showAdministration, unsaved, summaries
       </Card>
 
       <div className="settings-content" data-section={section ?? defaultSettingsSection}>
-        <Button asChild variant="ghost" className="settings-back">
-          <Link href={settingsHref(back)} prefetch={false} onNavigate={(event) => { event.preventDefault(); onNavigate(back) }}>
-            <ArrowLeft aria-hidden="true" />{adminSelected ? 'Administration' : 'All settings'}
-          </Link>
-        </Button>
         {children}
       </div>
     </div>
   )
 }
 
-/** One category: a single surface with a heading, a short description and the category's own controls. */
+/** The title bar of a Settings page below 760px: its name in the directory, and the page it was listed on. */
+export function settingsTitleBar(section: SettingsSection | null): { title: string; parent?: ParentPage } {
+  if (!section) return { title: 'Settings' }
+  const { label } = [...settingsSections, ...administrationSections].find(({ id }) => id === section)!
+  return {
+    title: label,
+    parent: isAdministrationSection(section)
+      // The tabs and member pages of Registration & Members are history entries of their own.
+      ? { href: settingsHref('administration'), label: 'Administration', prefetch: false, ownHistory: section === 'registration' }
+      : { href: settingsHref(null), label: 'Settings', prefetch: false },
+  }
+}
+
+/** One category: a single surface with a heading (from 760px; below that the title bar has it), a short description and the category's own controls. */
 export function SettingsPanel({ section, title, description, action, children }: {
   section: SettingsSection
   title: string

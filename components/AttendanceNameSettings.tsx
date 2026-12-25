@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { UserCheck, UserX } from 'lucide-react'
 import { FieldError } from '@/components/ui/form'
 import { SegmentedControl } from '@/components/ui/segmented-control'
+import { cn } from '@/lib/utils'
 
 // Settings → Privacy (FT-0305). Whether the member's name may appear outside the application as going to a show, or as
 // having been there: on a show image when someone adds the names, and in Discord reminders. Included unless the member opts
@@ -32,7 +33,8 @@ export function AttendanceNameSettings() {
   }, [])
 
   const change = async (choice: Choice) => {
-    if (choice === saved) return
+    // The choices stay enabled while one saves, so the keyboard keeps its place.
+    if (choice === saved || saving) return
     const previous = saved
     setSaved(choice)
     setSaving(true)
@@ -55,9 +57,9 @@ export function AttendanceNameSettings() {
 
   return (
     <div className="settings-form settings-form-wide privacy-box">
-      <fieldset className="privacy-group" disabled={state !== 'ready' || saving} aria-busy={saving || state === 'loading'}>
+      <fieldset className="privacy-group" disabled={state !== 'ready'} aria-busy={saving || state === 'loading'}>
         <legend className="privacy-group-title">Your name on show artwork and Discord reminders</legend>
-        <p className="privacy-group-lead" role="status">
+        <p className={cn('privacy-group-lead', state === 'loading' && 'min-h-[3lh] sm:min-h-[2lh]')} role="status">
           {state === 'loading' ? 'Loading your preference…'
             : state === 'unavailable' ? 'Your preference could not be loaded. Whatever you saved before still applies.'
             : saved === 'private' ? 'Your name stays off show artwork and Discord reminders, even when you are Going.'

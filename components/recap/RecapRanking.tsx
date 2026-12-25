@@ -1,83 +1,68 @@
 'use client'
 
-// Artist and venue lists (Phase 8 refinement). One list style for both: artwork or a fallback tile, the linked name
-// and its count with a proportional bar. Community lists (`ranked`) also carry the competition rank, which equal counts
-// share and say so; a member's own lists show counts only (MAINT-09.3c). Lists start with the same number of rows and
-// grow in steps, so the complete list is reachable without one very long page.
-import { useState, type ReactNode } from 'react'
-import { MapPin, Music } from 'lucide-react'
-import { rankArtists, type ArtistStat, type VenueStat } from '@/lib/recap-stats'
+// Artist and venue rankings, complete and by count: everyone seen equally often stands under one figure, so a tie looks
+// like a tie, and those seen once are one list of names. One layout for the member's own lists and the community's.
+import { useMemo, useState, type ReactNode } from 'react'
+import { Music } from 'lucide-react'
+import { rankArtists, type ArtistStat, type AttendedShow, type VenueStat } from '@/lib/recap-stats'
+import { groupRanking, hiddenCounts } from '@/lib/recap-ranking'
 import { LINEUP_POSITIONS, type LineupPosition } from '@/lib/entities'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { ArtistName, plural, Thumb, VenueName } from './RecapParts'
+import { ArtistName, listNames, plural, Thumb, VenueName } from './RecapParts'
+import { RecapPoster } from './RecapPoster'
 
-/** Rows shown before Show more, the same for every paired artist and venue panel. */
-export const RANKING_INITIAL = 6
-/** Rows added by each Show more. */
-export const RANKING_STEP = 20
+/** Names seen once that are listed before Show all; a list a little longer is simply complete. */
+const ONCE_SHOWN = 60
+const ONCE_SLACK = 12
+/** Posters beside a venue, newest first; a phone shows the first five (recap.css). */
+const VENUE_POSTERS = 7
 
-interface Row {
-  key: string
-  rank: number
-  count: number
-  art: string | null
-  name: ReactNode
-  sub?: ReactNode
-}
+interface Entry { key: string; count: number }
 
-function RankingList({ rows, ranked, label, unit, round, fallback, empty }: {
-  rows: Row[]
-  ranked: boolean
+function RankGroups<T extends Entry>({ id, ranking, label, unit, seen, name, row }: {
+  id: string
+  ranking: readonly T[]
   label: string
-  unit: (count: number) => string
-  round: boolean
-  fallback: ReactNode
-  empty: string
+  /** The figure's unit in the plural: every group is seen at least twice. */
+  unit: string
+  seen: 'seen' | 'visited'
+  name: (entry: T) => ReactNode
+  row: (entry: T, leading: boolean) => ReactNode
 }) {
-  const [shown, setShown] = useState(RANKING_INITIAL)
-  if (rows.length === 0) return <p className="recap-empty">{empty}</p>
-  const max = Math.max(1, rows[0].count)
-  const tiedRanks = new Set(rows.filter((row, i) => rows.findIndex((other) => other.rank === row.rank) !== i).map((row) => row.rank))
-  const remaining = rows.length - shown
-  const List = ranked ? 'ol' : 'ul'
+  const [all, setAll] = useState(false)
+  const [allOnce, setAllOnce] = useState(false)
+  const { groups, hidden, once } = groupRanking(ranking, all)
+  const cutOnce = !allOnce && once.length > ONCE_SHOWN + ONCE_SLACK
   return (
     <>
-      <List className="recap-rank-list" aria-label={label} data-unranked={ranked ? undefined : ''}>
-        {rows.slice(0, shown).map((row) => {
-          const tied = tiedRanks.has(row.rank)
-          return (
-            <li key={row.key} className="recap-rank-row" data-top={row.rank === 1 ? '' : undefined}>
-              {ranked && (
-                <span className="recap-rank-pos">
-                  <span aria-hidden="true">{tied ? `=${row.rank}` : row.rank}</span>
-                  <span className="sr-only">{tied ? `Tied ${row.rank}` : `Rank ${row.rank}`}</span>
-                </span>
-              )}
-              <span className={`recap-rank-art${round ? ' recap-rank-art-round' : ''}`} aria-hidden="true">
-                <Thumb key={row.art} src={row.art} size={48} fallback={fallback} />
-              </span>
-              <span className="recap-rank-main">
-                <span className="recap-rank-name">{row.name}</span>
-                {row.sub && <span className="recap-rank-sub">{row.sub}</span>}
-                <span className="recap-rank-bar" aria-hidden="true"><span style={{ width: `${(row.count / max) * 100}%` }} /></span>
-              </span>
-              <span className="recap-rank-count">{unit(row.count)}</span>
+      {groups.length > 0 && (
+        <ol id={`${id}-groups`} className="recap-groups" data-hundreds={groups[0].count > 99 ? '' : undefined} aria-label={label}>
+          {groups.map((group, index) => (
+            <li key={group.count} className="recap-group" data-top={index === 0 ? '' : undefined}>
+              <p className="recap-group-count">
+                <b>{group.count}</b> <span>{unit}{group.size > 1 ? ' each' : ''}</span>
+                {group.entries.length < group.size && <span className="recap-group-size"> {group.size} in all</span>}
+              </p>
+              <ul>{group.entries.map((entry) => <li key={entry.key} className="recap-group-row">{row(entry, index === 0)}</li>)}</ul>
             </li>
-          )
-        })}
-      </List>
-      {rows.length > RANKING_INITIAL && (
-        <div className="recap-more">
-          {remaining > 0 && (
-            <Button variant="outline" size="sm" onClick={() => setShown(shown + RANKING_STEP)}>
-              {remaining > RANKING_STEP ? `Show ${RANKING_STEP} more` : `Show all ${rows.length}`}
+          ))}
+        </ol>
+      )}
+      {hidden && (
+        <Button variant="outline" size="sm" className="recap-more-button" aria-expanded={all} aria-controls={`${id}-groups`} onClick={() => setAll((value) => !value)}>
+          {all ? 'Show fewer' : `Show ${hidden.entries} more ${seen} ${hiddenCounts(hidden)}`}
+        </Button>
+      )}
+      {once.length > 0 && (
+        <div className="recap-once">
+          <p id={`${id}-once`}><b>{groups.length > 0 ? 'Once' : 'Once each'}</b> <span>{once.length}</span></p>
+          <ul aria-labelledby={`${id}-once`}>{(cutOnce ? once.slice(0, ONCE_SHOWN) : once).map((entry) => <li key={entry.key}>{name(entry)}</li>)}</ul>
+          {once.length > ONCE_SHOWN + ONCE_SLACK && (
+            <Button variant="outline" size="sm" className="recap-more-button" aria-expanded={!cutOnce} onClick={() => setAllOnce((value) => !value)}>
+              {cutOnce ? `Show all ${once.length}` : 'Show fewer'}
             </Button>
           )}
-          {shown > RANKING_INITIAL && (
-            <Button variant="ghost" size="sm" onClick={() => setShown(RANKING_INITIAL)}>Show fewer</Button>
-          )}
-          <span className="recap-more-count">{Math.min(shown, rows.length)} of {rows.length}</span>
         </div>
       )}
     </>
@@ -95,15 +80,18 @@ const VIEWS: Array<{ value: 'all' | LineupPosition; label: string; none: string 
 /** What an empty list says: about the year, or about the whole history. */
 const emptyText = (none: string, allTime: boolean) => `${none} ${allTime ? 'recorded yet' : 'this year'}`
 
+/** "7 headlining and 1 support", from the billing recorded for each show. */
+const billing = ({ positions }: ArtistStat) => listNames([
+  positions.Headliner > 0 && `${positions.Headliner} headlining`, positions.Support > 0 && `${positions.Support} support`, positions.Local > 0 && `${positions.Local} local`,
+].filter((part): part is string => !!part))
+
 /** Artists with the All, Headliners, Support and Local views. */
-export function ArtistRanking({ id, heading, ranking, unit, note, ranked = false, allTime = false }: {
+export function ArtistRanking({ id, heading, ranking, unit, allTime = false }: {
   id: string
-  ranked?: boolean
-  allTime?: boolean
   heading: string
   ranking: readonly ArtistStat[]
-  unit: (count: number) => string
-  note?: ReactNode
+  unit: 'shows' | 'times'
+  allTime?: boolean
 }) {
   const [view, setView] = useState<'all' | LineupPosition>('all')
   const current = VIEWS.find((entry) => entry.value === view)!
@@ -116,54 +104,66 @@ export function ArtistRanking({ id, heading, ranking, unit, note, ranked = false
       </div>
       <Tabs value={view} onValueChange={(value) => setView(value as typeof view)} className="w-full">
         <TabsList className="grid w-full grid-cols-4" aria-label={`${heading} by billing`}>
-          {VIEWS.map((entry) => <TabsTrigger key={entry.value} value={entry.value}>{entry.label}</TabsTrigger>)}
+          {/* The views filter one list; there is no panel for each to name. */}
+          {VIEWS.map((entry) => <TabsTrigger key={entry.value} value={entry.value} aria-controls={undefined}>{entry.label}</TabsTrigger>)}
         </TabsList>
       </Tabs>
-      {/* Re-keyed per view, so a new view starts collapsed again. */}
-      <RankingList
-        key={view}
-        ranked={ranked}
-        label={`${heading}, ${current.label}`}
-        rows={list.map((artist) => ({
-          key: artist.key, rank: artist.rank, count: artist.count, art: artist.imageUrl, name: <ArtistName artist={artist} />,
-        }))}
-        unit={unit}
-        round
-        fallback={<Music />}
-        empty={emptyText(current.none, allTime)}
-      />
-      {note && <p className="recap-footnote">{note}</p>}
+      {list.length === 0 ? <p className="recap-empty">{emptyText(current.none, allTime)}</p> : (
+        // Re-keyed per view, so a new view starts collapsed again.
+        <RankGroups key={view} id={id} ranking={list} label={`${heading}, ${current.label}`} unit={unit} seen="seen"
+          name={(artist) => <ArtistName artist={artist} />}
+          row={(artist, leading) => (
+            <>
+              <span className="recap-group-face" aria-hidden="true"><Thumb key={artist.imageUrl} src={artist.imageUrl} size={leading ? 64 : 48} fallback={<Music />} /></span>
+              <span className="recap-group-text">
+                <span className="recap-group-name"><ArtistName artist={artist} /></span>
+                {view === 'all' && billing(artist) && <span className="recap-quiet">{billing(artist)}</span>}
+              </span>
+            </>
+          )} />
+      )}
     </section>
   )
 }
 
-export function VenueRanking({ id, heading, ranking, unit, note, ranked = false, allTime = false }: {
+export function VenueRanking({ id, heading, ranking, shows, allTime = false }: {
   id: string
-  ranked?: boolean
-  allTime?: boolean
   heading: string
   ranking: readonly VenueStat[]
-  unit: (count: number) => string
-  note?: ReactNode
+  /** The member's own shows: their posters stand beside each venue. Absent in the community view. */
+  shows?: readonly AttendedShow[]
+  allTime?: boolean
 }) {
+  // Gathered once: with the whole history on the page, a search through it for every venue is most of the panel's work.
+  const showsAt = useMemo(() => {
+    const venues = new Map<string | null, AttendedShow[]>()
+    for (const show of shows ?? []) venues.set(show.venueKey, [...(venues.get(show.venueKey) ?? []).slice(-(VENUE_POSTERS - 1)), show])
+    return venues
+  }, [shows])
   return (
     <section className="recap-panel" aria-labelledby={id}>
       <div className="recap-panel-head">
         <h3 id={id} className="recap-panel-title">{heading}</h3>
         <span className="recap-panel-count">{plural(ranking.length, 'venue')}</span>
       </div>
-      <RankingList
-        ranked={ranked}
-        label={heading}
-        rows={ranking.map((venue) => ({
-          key: venue.key, rank: venue.rank, count: venue.count, art: venue.imageUrl, name: <VenueName venue={venue} />, sub: venue.city,
-        }))}
-        unit={unit}
-        round={false}
-        fallback={<MapPin />}
-        empty={emptyText('No venues', allTime)}
-      />
-      {note && <p className="recap-footnote">{note}</p>}
+      {ranking.length === 0 ? <p className="recap-empty">{emptyText('No venues', allTime)}</p> : (
+        <RankGroups id={id} ranking={ranking} label={heading} unit="visits" seen="visited"
+          name={(venue) => <VenueName venue={venue} />}
+          row={(venue) => (
+            <>
+              <span className="recap-group-text">
+                <span className="recap-group-name"><VenueName venue={venue} /></span>
+                {venue.city && <span className="recap-quiet">{venue.city}</span>}
+              </span>
+              {shows && (
+                <span className="recap-group-posters" aria-hidden="true">
+                  {[...(showsAt.get(venue.key) ?? [])].reverse()
+                    .map((show) => <span key={show.id}><RecapPoster show={show} size={28} /></span>)}
+                </span>
+              )}
+            </>
+          )} />
+      )}
     </section>
   )
 }

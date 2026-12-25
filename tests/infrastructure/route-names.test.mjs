@@ -25,7 +25,7 @@ test('route inventory: /profile and /member exist; the old folders and /communit
     '/profile/settings/admin/audit', '/profile/settings/registration', '/profile/invitations/admin']) {
     assert.ok(profile.includes(route), route)
   }
-  assert.equal(profile.length, 27, 'every page of the former /my-profile tree moved, plus Settings → Offline (V2.1.2)')
+  assert.equal(profile.length, 31, 'every page of the former /my-profile tree moved, plus Settings → Offline (V2.1.2), Goals, its Bucket list and Passport (V2.2), and Administration → Explore (V2.2)')
   // API routes keep their names.
   assert.ok(existsSync(path.join(root, 'app/api/profile')))
 })
@@ -66,10 +66,10 @@ test('member links, sign-in returns and Back labels use the new addresses', asyn
   const history = read('lib/navigation-history.ts')
   assert.match(history, /if \(pathname === '\/profile'\) return 'My Shows'/)
   assert.match(history, /if \(pathname\.startsWith\('\/profile\/'\)\) return 'Profile'/)
-  assert.match(history, /if \(pathname\.startsWith\('\/member\/'\)\) return 'Profile'/)
+  assert.match(history, /if \(pathname\.startsWith\('\/member\/'\)\) return 'Community profile'/)
   assert.match(history, /export function currentAppPath/, 'saved Back origins are read at their new address (tests/ui/return-navigation)')
   const member = read('app/member/[username]/page.tsx')
   assert.match(member, /redirect\(`\/auth\/login\?next=\$\{encodeURIComponent\(`\/member\/\$\{username\}`\)\}`\)/)
   assert.match(read('lib/settings-sections.ts'), /settingsPath = '\/profile\/settings'/)
-  assert.match(read('app/auth/username/UsernameForm.tsx'), /Your profile link becomes \/member\//)
+  assert.match(read('components/UsernameField.tsx'), /Your profile will be \/member\//)
 })

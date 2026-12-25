@@ -65,7 +65,21 @@ test('search ignores case and accents and looks at title, city, venue and billed
   assert.equal(filters.filterBySearch(shows, '  ').length, 5)
 })
 
-test('past pages are restored in one request of at most five pages of twenty', () => {
+test('past pages are asked for in as few requests as the route allows, exactly and without overlap', () => {
   assert.equal(filters.PAST_PAGE, 20)
-  assert.equal(filters.MAX_RESTORED_PAST / filters.PAST_PAGE, 5)
+  assert.deepEqual(filters.pastRequests(0, 1), [{ page: 1, limit: 20 }], 'a first visit')
+  assert.deepEqual(filters.pastRequests(3, 4), [{ page: 4, limit: 20 }], 'the next page')
+  assert.deepEqual(filters.pastRequests(0, 5), [{ page: 1, limit: 100 }], 'a return to five pages is one request')
+  assert.deepEqual(filters.pastRequests(2, 2), [], 'nothing to load')
+  for (let loaded = 0; loaded <= 12; loaded++) for (let through = loaded + 1; through <= filters.MAX_RESTORED_PAST / filters.PAST_PAGE; through++) {
+    let offset = loaded * 20
+    const requests = filters.pastRequests(loaded, through)
+    for (const { page, limit } of requests) {
+      assert.ok(limit <= 100 && limit >= 20, `limit ${limit}`)
+      assert.equal((page - 1) * limit, offset, `${loaded} to ${through}: no gap and no overlap`)
+      offset += limit
+    }
+    assert.equal(offset, through * 20)
+    assert.ok(requests.length <= Math.ceil((through - loaded) / 4) + 3, 'few requests')
+  }
 })

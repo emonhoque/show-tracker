@@ -157,6 +157,8 @@ allow('rel', 'public.show_announcement_jobs', 'service_role', 'r')
 allow('rel', 'public.discord_release_posts', 'service_role', 'r')
 // MAINT-12 (MIG-040): the evaluator reads venue city and group type, nothing else of either table.
 for (const c of ['id', 'city']) allow('col', `public.venues.${c}`, 'service_role', 'r')
+// V2.2 (MIG-097): badge evaluation also reads a venue's region and country (the Explore Expert award and the region and country figures).
+for (const c of ['region', 'country']) allow('col', `public.venues.${c}`, 'service_role', 'r')
 for (const c of ['id', 'type']) allow('col', `public.show_series.${c}`, 'service_role', 'r')
 // Artist attendance (MAINT-09): readable under row level security, written only by two server functions.
 const ATTENDANCE_TABLES = ['show_attendance_selections', 'show_attendance_entries', 'member_attendance_state']
@@ -169,7 +171,7 @@ for (const [t, p] of Object.entries({ profiles: 'r', artists: 'r', releases: 'r'
   // FT-0171 (event companion): the timetable and day-of information are member-readable under RLS; any member writes the timetable
   // (MIG-082) and only administrators write day-of information; planned sets are member-readable, the checklist owner-only; each member
   // writes only their own rows. The timetable's "last edited by" stamp (MIG-082) is member-readable and written only by a trigger.
-  show_schedule_items: 'rd', show_schedule_edits: 'r', show_companion: 'r', companion_set_picks: 'rd', companion_arrivals: 'rd', companion_checklist_items: 'rd',
+  show_schedule_items: 'rd', show_schedule_edits: 'r', show_companion: 'r', festival_info_items: 'rd', festival_branding: 'rd', artist_bucket_list: 'rd', artist_bucket_history: 'rd', member_goals: 'rd', explore_progress: 'r', explore_home_dismissal: 'r', artist_popularity: 'r', companion_set_picks: 'rd', companion_arrivals: 'rd', companion_checklist_items: 'rd',
   // FT-0315: guest counts are member-readable; the member's own count is written only through set_my_guests.
   rsvp_guests: 'r',
   // FT-0226, FT-0227: a member reads, marks and deletes their own notifications and chooses their own preferences and settings;
@@ -204,7 +206,7 @@ for (const [t, [ins, upd]] of Object.entries({
   // FT-0226, FT-0227: a member may insert only their own achievement unlock (the policy fixes category and kind) and mark read or dismissed.
   notifications: [['user_id', 'category', 'kind', 'title', 'body', 'url', 'reason', 'topic', 'dedup_key', 'in_app'], ['read_at', 'dismissed_at']],
   notification_preferences: [['user_id', 'category', 'in_app', 'push'], ['in_app', 'push']],
-  notification_settings: [['user_id', 'quiet_enabled', 'quiet_start', 'quiet_end', 'timezone', 'reminder_lead', 'lock_screen_details'], ['quiet_enabled', 'quiet_start', 'quiet_end', 'timezone', 'reminder_lead', 'lock_screen_details']],
+  notification_settings: [['user_id', 'quiet_enabled', 'quiet_start', 'quiet_end', 'timezone', 'reminder_lead', 'lock_screen_details', 'festival_lead_minutes'], ['quiet_enabled', 'quiet_start', 'quiet_end', 'timezone', 'reminder_lead', 'lock_screen_details', 'festival_lead_minutes']],
   // A device's address and keys are never readable by an API role: only these columns, and the member's own rows by policy.
   push_subscriptions: [[], []],
   notification_deliveries: [[], []],
@@ -220,6 +222,15 @@ for (const [t, [ins, upd]] of Object.entries({
   show_ticket_private: [['show_id', 'user_id', 'question_state', 'provider_override', 'access_method'], ['question_state', 'provider_override', 'access_method', 'updated_at']],
   show_schedule_items: [['show_id', 'kind', 'label', 'entry_id', 'stage', 'starts_at', 'ends_at'], ['kind', 'label', 'entry_id', 'stage', 'starts_at', 'ends_at']],
   show_companion: [['show_id', 'details', 'hidden'], ['details', 'hidden']],
+  // V2.2 WS-F (D-06, MIG-091): administrator-written festival information and accent colour.
+  festival_info_items: [['series_id', 'kind', 'title', 'body', 'url', 'sort_order'], ['kind', 'title', 'body', 'url', 'sort_order']],
+  festival_branding: [['series_id', 'accent'], ['accent']],
+  artist_bucket_list: [['artist_id', 'alerts'], ['alerts']],
+  // V2.2 WS-J (MIG-093, MIG-095): a member's own goals; the goal can be edited and its celebration claimed.
+  member_goals: [['kind', 'target', 'artist_id', 'period_kind', 'period_start', 'period_end'], ['kind', 'target', 'artist_id', 'period_kind', 'period_start', 'period_end', 'celebrated_at']],
+  // V2.2 WS-K (MIG-097): a member's own Explore progress and the closing of the Home entry.
+  explore_progress: [['guide_key', 'revision'], ['revision']],
+  explore_home_dismissal: [['dismissed_at'], []],
   companion_set_picks: [['user_id', 'item_id'], []],
   companion_arrivals: [['user_id', 'show_id'], []],
   companion_checklist_items: [['user_id', 'show_id', 'builtin', 'label', 'done'], ['done']],
@@ -227,15 +238,20 @@ for (const [t, [ins, upd]] of Object.entries({
 })) {
   for (const c of new Set([...ins, ...upd, ...(READ_COLUMNS[t] ?? [])])) allow('col', `public.${t}.${c}`, 'authenticated', (ins.includes(c) ? 'a' : '') + (upd.includes(c) ? 'w' : '') + (READ_COLUMNS[t]?.includes(c) ? 'r' : ''))
 }
-// Routine execution. Intentional exceptions: anon runs only the pre-authentication registration-mode lookup; Auth runs only the hook.
+// Routine execution. Intentional exceptions: anon runs only the pre-authentication registration-mode lookup and what an invitation link says
+// about itself (MIG-108); Auth runs only the hook.
 const ROUTINES = {
-  anon: ['public.get_registration_mode()'],
-  authenticated: ['public.get_registration_mode()', 'private.is_member()', 'private.is_admin()', 'public.claim_my_legacy_identities()', 'private.get_registration_settings()', 'private.set_registration_mode(text, integer)',
+  anon: ['public.get_registration_mode()', 'public.invitation_preview(text)'],
+  authenticated: ['public.get_registration_mode()', 'public.invitation_preview(text)', 'private.is_member()', 'private.is_admin()', 'public.claim_my_legacy_identities()', 'private.get_registration_settings()', 'private.set_registration_mode(text, integer)',
     'private.list_registration_members(integer)', 'public.get_registration_settings()', 'public.set_registration_mode(text, integer)', 'public.list_registration_members(integer)', 'public.save_my_ticket(uuid, text, text, text)', 'public.set_my_rsvp(uuid, text)',
     'public.set_show_lineup(uuid, jsonb, integer)', 'public.save_show(uuid, jsonb, jsonb, integer)', 'public.delete_unused_artist(uuid)', 'public.set_my_username(text)', 'public.member_badges(uuid)', 'private.is_reserved_username(text)',
     'public.set_my_expense_visibility(boolean)', 'public.set_my_attendance_name_sharing(boolean)', 'public.dismiss_my_account_checklist()', 'public.show_attendee_summary(uuid)', 'public.attendance_overrides(uuid[])', 'public.claimed_duplicate_rsvps(uuid[])',
     'public.attendance_review_shows(uuid[])', 'public.global_search(text)', 'private.search_key(text)', 'private.search_rank(text, text, text)',
     'public.admin_audit_log(jsonb)', 'public.admin_audit_actors()', 'public.claim_badge_notifications()',
+    // V2.2 (MIG-106): the member takes awards they have seen revealed off their own list.
+    'public.complete_badge_reveals(text[])',
+    // V2.2 (MIG-107): the member lists an artist they have seen again; the earlier listing is kept.
+    'public.relist_bucket_artist(uuid)',
     // MAINT-15 (MIG-041, MIG-043): release association reads and slug resolution, under the member's own RLS.
     'public.release_feed(date)', 'public.artist_releases(uuid, date)', 'public.resolve_entity_slug(text, text)',
     // MAINT-16 (MIG-044): the member's own one-time introduction claim.
@@ -307,7 +323,12 @@ const ROUTINES = {
     'public.delete_my_show(uuid)', 'public.my_show_self_delete_windows(uuid[])',
     // FT-0097 (MIG-089): a member's festival-wide expense batch save, an invoker function under the owner-only festival_costs policies.
     // FT-0321 (MIG-090): an administrator sets a venue's time zone (checked inside the function).
-    'public.save_festival_costs(uuid, jsonb, jsonb)', 'public.set_venue_time_zone(uuid, text)'],
+    'public.save_festival_costs(uuid, jsonb, jsonb)', 'public.set_venue_time_zone(uuid, text)',
+    // V2.2: an administrator sets a venue's region and country (MIG-094); the Explore administrator counts (MIG-097); the Past shows search and its text fold (MIG-098);
+    // the artist popularity import (MIG-100): seven functions, each requiring an administrator inside; the snapshot table is member-readable (MIG-100).
+    'public.set_venue_region(uuid, text, text)', 'public.admin_explore_counts()', 'public.search_past_show_ids(text, text, text, timestamp with time zone, integer, integer)', 'private.past_search_fold(text)',
+    'public.feature_enabled(text)', 'public.set_feature_enabled(text, boolean)', 'public.claim_popularity_request()', 'public.begin_popularity_batch()', 'public.end_popularity_batch()', 'public.next_popularity_artists(integer, integer, boolean)',
+    'public.start_popularity_refresh(integer)', 'public.record_artist_popularity(uuid, integer, text, jsonb)', 'public.popularity_status(integer)'],
   service_role: [
     // FT-0053: the calendar feed route's one function: a stored credential digest in, that member's Going shows (restricted fields) out, null for any other digest.
     'public.calendar_feed_events(text)',
@@ -347,7 +368,12 @@ const ROUTINES = {
     'public.notification_reminder_candidates(timestamp with time zone, timestamp with time zone)',
     // V2.1 Task 6 (FT-0074, DR-416): the attendance-review step reads active Going members of started shows with no review answer, their shows and festival days.
     'public.notification_review_candidates(timestamp with time zone, timestamp with time zone)', 'public.notification_review_shows(timestamp with time zone, timestamp with time zone)',
-    'public.notification_series_days(uuid[], timestamp with time zone, timestamp with time zone)',],
+    'public.notification_series_days(uuid[], timestamp with time zone, timestamp with time zone)',
+    // V2.2 WS-F (FT-0174, MIG-091): planned sets on another stage than the previous one, for the stage-change reminder step.
+    'public.notification_festival_candidates(timestamp with time zone, timestamp with time zone)',
+    'public.notification_bucket_list_candidates(timestamp with time zone)',
+    // V2.2 WS-K (MIG-097): the Expert award, written by the server for the member who completed the catalogue.
+    'public.award_show_tracker_expert(uuid, jsonb)',],
   supabase_auth_admin: ['public.hook_before_user_created(jsonb)'],
 }
 for (const [role, fns] of Object.entries(ROUTINES)) for (const f of fns) allow('fn', f, role, 'X')
@@ -480,12 +506,12 @@ const aclBaseViolations = aclViolations(aclBase)
 rec('LR-50', 'ACL guard: every privilege on every table, column, sequence, routine and the private schema of the fresh database is on the allowlist, and every hard rule holds (RLS on, views invoker-only, no materialized views, no TRUNCATE/REFERENCES/TRIGGER/MAINTAIN, no PUBLIC routine execution, fixed search_path on SECURITY DEFINER)',
   aclBaseViolations.length === 0, aclBaseViolations.length ? aclBaseViolations.slice(0, 3).join(' | ') : `${aclFacts(aclBase).length} privilege entries over ${aclBase.rels.length} relations and ${aclBase.fns.length} routines`)
 const aclFactsBase = aclFacts(aclBase)
-rec('LR-50b', 'ACL guard keeps the intentional exceptions: anon runs only the pre-authentication registration-mode lookup, Auth runs only the hook, and the private tables are granted to no role',
-  JSON.stringify(aclFactsBase.filter((f) => f.g === 'anon').map((f) => f.text)) === JSON.stringify(['fn public.get_registration_mode() anon X']) &&
+rec('LR-50b', 'ACL guard keeps the intentional exceptions: anon runs only the pre-authentication registration-mode lookup and the invitation lookup, Auth runs only the hook, and the private tables are granted to no role',
+  JSON.stringify(aclFactsBase.filter((f) => f.g === 'anon').map((f) => f.text)) === JSON.stringify(['fn public.get_registration_mode() anon X', 'fn public.invitation_preview(text) anon X']) &&
   JSON.stringify(aclFactsBase.filter((f) => f.g === 'supabase_auth_admin').map((f) => f.text)) === JSON.stringify(['fn public.hook_before_user_created(jsonb) supabase_auth_admin X']) &&
   !aclFactsBase.some((f) => f.k === 'rel' && f.o.startsWith('private.')) &&
   JSON.stringify(aclBase.rels.map((r) => r.name).filter((name) => name.startsWith('private.')).sort()) ===
-    JSON.stringify(['private.account_consolidations', 'private.apple_music_release_matching', 'private.apple_music_release_runs', 'private.apple_music_release_runs_id_seq', 'private.apple_music_requests', 'private.apple_music_requests_id_seq', 'private.audit_changes', 'private.audit_changes_id_seq', 'private.audit_events', 'private.audit_events_id_seq', 'private.badge_archive', 'private.badge_input_epoch', 'private.calendar_feed_credentials', 'private.consolidation_archive', 'private.consolidation_archive_id_seq', 'private.deployment_identity', 'private.discord_activity', 'private.discord_destinations', 'private.discord_server', 'private.history_releases', 'private.invitation_email_sends', 'private.invitation_email_sends_id_seq', 'private.invitation_proofs', 'private.legacy_reconciliations', 'private.member_removals', 'private.notification_events', 'private.notification_events_id_seq', 'private.registration_policy', 'private.registration_policy_audit', 'private.release_apple_music', 'private.show_creators', 'private.show_imports']))
+    JSON.stringify(['private.account_consolidations', 'private.apple_music_release_matching', 'private.apple_music_release_runs', 'private.apple_music_release_runs_id_seq', 'private.apple_music_requests', 'private.apple_music_requests_id_seq', 'private.audit_changes', 'private.audit_changes_id_seq', 'private.audit_events', 'private.audit_events_id_seq', 'private.badge_archive', 'private.badge_input_epoch', 'private.calendar_feed_credentials', 'private.consolidation_archive', 'private.consolidation_archive_id_seq', 'private.deployment_identity', 'private.discord_activity', 'private.discord_destinations', 'private.discord_server', 'private.feature_settings', 'private.history_releases', 'private.invitation_email_sends', 'private.invitation_email_sends_id_seq', 'private.invitation_proofs', 'private.legacy_reconciliations', 'private.member_removals', 'private.notification_events', 'private.notification_events_id_seq', 'private.popularity_refresh', 'private.provider_quota', 'private.registration_policy', 'private.registration_policy_audit', 'private.release_apple_music', 'private.show_creators', 'private.show_imports']))
 
 // The negative tests are only worst-case probes while this stack keeps the broad local defaults; say so, and adapt if it ever stops.
 const broadDefaults = psql(`select exists (select 1 from pg_default_acl d, aclexplode(d.defaclacl) e where d.defaclrole = 'postgres'::regrole and d.defaclnamespace = 'public'::regnamespace and d.defaclobjtype = 'r' and e.grantee = 'anon'::regrole and e.privilege_type = 'SELECT')`) === 't'
@@ -1118,7 +1144,7 @@ rec('LR-68', 'expense preference through the Data API (MIG-032): an existing acc
   prefInitial.status === 200 && prefInitial.json.length === 0 && prefOn.status === 200 && prefOn.json === true &&
   prefAsM.status === 200 && prefAsM.json.every((r) => r.user_id === uM.id) && prefPatchM.status < 300 && prefPatchM.json?.length === 0 &&
   prefForge.status >= 400 && prefMOwn.status === 200 && prefMOwn.json === false && prefAnon.status >= 400 && prefAnonSet.status >= 400 &&
-  prefAfter.status === 200 && JSON.stringify(prefAfter.json) === JSON.stringify([{ user_id: siA.id, show_expenses_by_default: true, badges_acknowledged_through: null, introduction_claimed_at: null, share_attendance_names: true, account_checklist_dismissed_at: null }]) &&
+  prefAfter.status === 200 && JSON.stringify(prefAfter.json) === JSON.stringify([{ user_id: siA.id, show_expenses_by_default: true, badges_acknowledged_through: null, introduction_claimed_at: null, share_attendance_names: true, account_checklist_dismissed_at: null, badges_to_reveal: [] }]) &&
   prefOff.status === 200 && prefOff.json === false && one(`select show_expenses_by_default v from public.member_preferences where user_id = '${siA.id}'`).v === false,
   `initial ${prefInitial.json?.length}, on ${prefOn.json}, as other ${prefAsM.json?.length}, patch ${prefPatchM.json?.length}, forge ${prefForge.status}, anon ${prefAnon.status}/${prefAnonSet.status}`)
 psql('delete from public.member_preferences')

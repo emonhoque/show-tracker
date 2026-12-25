@@ -7,10 +7,11 @@ import { CheckboxField } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { ProgressBar } from '@/components/ui/progress'
 import { fireConfetti } from '@/lib/confetti'
+import { failureText } from '@/lib/failure-text'
 import { READ_ONLY_MESSAGE } from '@/lib/offline/mode'
 import {
   CHECKLIST_CUSTOM_MAX, CHECKLIST_LABEL_MAX, checklistLines, checklistProgress, type ChecklistBuiltin, type ChecklistRow,
-} from '@/lib/companion/checklist'
+} from '@/lib/companion/checklist-lines'
 
 /*
  * The readiness checklist (FT-0173): personal, optional and never a gate. Ticks save at once; a failed save puts the tick
@@ -64,7 +65,7 @@ export function ReadinessChecklist({ target, rows, tickets, onChanged, headingId
       return true
     } catch (caught) {
       if (revert) onChanged((current) => revert([...current]))
-      setError(caught instanceof Error ? caught.message : 'Could not save the checklist.')
+      setError(failureText(caught, 'Could not save the checklist.'))
       return false
     } finally {
       setBusy((current) => { const next = new Set(current); next.delete(key); return next })
@@ -89,6 +90,15 @@ export function ReadinessChecklist({ target, rows, tickets, onChanged, headingId
   const remove = (id: string) => send(`custom:${id}`,
     () => fetch(`/api/companion/checklist?id=${encodeURIComponent(id)}`, { method: 'DELETE' }),
     (current) => current.filter((row) => row.id !== id))
+
+  /** The row goes with its button: the keyboard moves to the next reminder's Remove, or to the field that adds one. */
+  const removeAt = async (id: string) => {
+    const buttons = [...(panel.current?.querySelectorAll<HTMLElement>('[data-remove]') ?? [])]
+    const index = buttons.findIndex((button) => button.dataset.remove === id)
+    const next = buttons[index + 1] ?? buttons[index - 1]
+    const had = document.activeElement === buttons[index]
+    if (await remove(id) && had) (next?.isConnected ? next : document.getElementById(inputId))?.focus({ preventScroll: true })
+  }
 
   const add = async (event: React.FormEvent) => {
     event.preventDefault()
@@ -116,10 +126,10 @@ export function ReadinessChecklist({ target, rows, tickets, onChanged, headingId
             ) : (
               <div className="flex items-center gap-1">
                 <CheckboxField className="min-w-0 flex-1" label={line.label} checked={line.done}
-                  disabled={readOnly || busy.has(line.key)}
-                  onChange={(event) => void (line.kind === 'builtin' ? tickBuiltin(line.builtin, event.currentTarget.checked) : tickCustom(line.id, event.currentTarget.checked))} />
+                  disabled={readOnly} aria-busy={busy.has(line.key) || undefined}
+                  onChange={(event) => void (busy.has(line.key) ? undefined : line.kind === 'builtin' ? tickBuiltin(line.builtin, event.currentTarget.checked) : tickCustom(line.id, event.currentTarget.checked))} />
                 {line.kind === 'custom' && !readOnly && (
-                  <IconButton label={`Remove “${line.label}”`} disabled={busy.has(line.key)} onClick={() => void remove(line.id)}>
+                  <IconButton label={`Remove “${line.label}”`} data-remove={line.id} aria-disabled={busy.has(line.key) || undefined} onClick={() => { if (!busy.has(line.key)) void removeAt(line.id) }}>
                     <X aria-hidden="true" />
                   </IconButton>
                 )}

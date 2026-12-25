@@ -1,4 +1,4 @@
-import { isWindowOpen, showWindow, type CompanionWindow, type LaunchWindow } from '@/lib/companion/lifecycle'
+import { combinedWindow, festivalEditions, isWindowOpen, showWindow, type CompanionWindow, type LaunchWindow } from '@/lib/companion/lifecycle'
 
 /** One companion the navigation may offer (FT-0172, FT-0174): a show, or a festival group with all its days. */
 export interface CompanionNavEvent extends CompanionWindow {
@@ -6,6 +6,9 @@ export interface CompanionNavEvent extends CompanionWindow {
   id: string
   title: string
   href: string
+  /** A show's start and venue, so the Concert tab can tell two shows on one day apart. Absent for a festival. */
+  startsAt?: string
+  venue?: string
   /**
    * When opening the installed app goes straight here (FT-0331): one window for a show, one for each Going day of a festival.
    * Absent from a copy saved before V2.1.3, which then simply never launches.
@@ -43,6 +46,39 @@ export function offersCompanionLink(start: string, now: Date = new Date()): bool
 /** Whether the show's day has opened yet (its companion window, lib/companion/lifecycle.ts): the page says so beside the link. */
 export function hasCompanionOpened(start: string, now: Date = new Date()): boolean {
   return Date.parse(showWindow(start).opensAt) <= now.getTime()
+}
+
+/** The way into a day-of page as a page shows it: whether it is open, and when it opens. */
+export interface CompanionDoor {
+  opensAt: string
+  open: boolean
+}
+
+/**
+ * The doorway of one show, or of one festival edition with all its days: offered until a day after the last start, open from the
+ * first day's opening (FT-0379). Null once it is no longer offered. No rule of its own: the two above and the lifecycle's window.
+ */
+export function companionDoor(days: readonly { date_time: string }[], now: Date = new Date()): CompanionDoor | null {
+  if (!days.some((day) => offersCompanionLink(day.date_time, now))) return null
+  const window = combinedWindow(days.map((day) => showWindow(day.date_time)))
+  return window && { opensAt: window.opensAt, open: days.some((day) => hasCompanionOpened(day.date_time, now)) }
+}
+
+/**
+ * The doorway of a festival's own page. A group holds every year's days, so it is about one edition, the first still offered:
+ * an edition that is over never makes the next one read as open (DR-470).
+ */
+export function festivalDoor(days: readonly { date_time: string }[], now: Date = new Date()): CompanionDoor | null {
+  for (const edition of festivalEditions(days)) {
+    const door = companionDoor(edition, now)
+    if (door) return door
+  }
+  return null
+}
+
+/** The days of the edition a festival day belongs to, in time order. Empty when the group does not hold that show. */
+export function editionOfShow<T extends { id: string; date_time: string }>(days: readonly T[], showId: string): T[] {
+  return festivalEditions(days).find((edition) => edition.some((day) => day.id === showId)) ?? []
 }
 
 /**

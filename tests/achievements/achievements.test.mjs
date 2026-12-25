@@ -16,26 +16,29 @@ const { showDay } = await import('../../lib/show-calendar.ts')
 const { ACTIVE_DEFINITIONS, SUPERSEDED_DEFINITIONS, CONCEPTS, TRACKS, RETIRED_KEYS, FINANCIAL_KEYS, ARTIST_DEPENDENT_KEYS, DEFINITIONS } = catalogue
 
 const MIGRATION = readFileSync(chainFile('20261207230000_badge_redesign.sql'), 'utf8')
+/** The migration that last replaced private.badge_registry(), always with its complete list. */
+const REGISTRY = readFileSync(new URL('../../supabase/migrations/20261231200000_countries_badges.sql', import.meta.url), 'utf8')
 
 // ---- Catalogue ------------------------------------------------------------------------------------------------------
 
-test('catalogue: 59 active definitions in 37 concepts, eight tracks with 30 tiers, 3 superseded, 7 retired', () => {
-  assert.equal(ACTIVE_DEFINITIONS.length, 59)
-  assert.equal(CONCEPTS.length, 37)
-  assert.equal(TRACKS.length, 8)
-  assert.equal(TRACKS.reduce((n, t) => n + t.keys.length, 0), 30)
-  assert.equal(present.TIER_TOTAL, 30)
-  assert.equal(present.CONCEPT_TOTAL, 37)
+test('catalogue: 64 active definitions in 39 concepts, nine tracks with 34 tiers, 3 superseded, 7 retired', () => {
+  assert.equal(ACTIVE_DEFINITIONS.length, 64)
+  assert.equal(CONCEPTS.length, 39)
+  assert.equal(TRACKS.length, 9)
+  assert.equal(TRACKS.reduce((n, t) => n + t.keys.length, 0), 34)
+  assert.equal(present.TIER_TOTAL, 34)
+  assert.equal(present.CONCEPT_TOTAL, 39)
   assert.equal(SUPERSEDED_DEFINITIONS.length, 3)
   assert.equal(RETIRED_KEYS.size, 7)
   for (const key of FINANCIAL_KEYS) assert.ok(RETIRED_KEYS.has(key), `${key} is retired`)
   for (const definition of SUPERSEDED_DEFINITIONS) assert.equal(DEFINITIONS[definition.supersededBy].lineage, definition.lineage)
-  assert.equal(new Set(ACTIVE_DEFINITIONS.map((d) => d.key)).size, 59)
+  assert.equal(new Set(ACTIVE_DEFINITIONS.map((d) => d.key)).size, 64)
 })
 
-test('catalogue and MIG-040 registry agree on every key, status, lineage and scope', () => {
-  const rows = [...MIGRATION.matchAll(/\('([a-z0-9_]+)', '(active|superseded|retired)', '([a-z0-9_]+)', (?:'(lifetime|year)'|null)\)/g)]
-    .map(([, key, status, lineage, scope]) => `${key} ${status} ${lineage} ${scope ?? '-'}`).sort()
+test('catalogue and the latest registry (MIG-103) agree on every key, status, lineage and scope', () => {
+  const rows = [...REGISTRY.matchAll(/\('([a-z0-9_]+)', '(active|superseded|retired)', '([a-z0-9_]+)', (?:'(lifetime|year)'|null)\)/g)]
+    .map(([, key, status, lineage, scope]) => `${key} ${status} ${lineage} ${scope ?? '-'}`)
+  rows.sort()
   const expected = [
     ...ACTIVE_DEFINITIONS.map((d) => `${d.key} active ${d.lineage} ${d.scope}`),
     ...SUPERSEDED_DEFINITIONS.map((d) => `${d.key} superseded ${d.lineage} ${d.scope}`),
@@ -173,7 +176,7 @@ test('totals: awards count tiers, yearly editions and earned secret editions, ne
     row('secret_fixture_one', 2025), row('secret_fixture_one', 2026), row('secret_unknown_fx'),
   ], secrets)
   assert.deepEqual(present.collectionTotals(awards), {
-    discovered: 2, conceptTotal: 37, awards: 6, tiers: 2, tierTotal: 30, secretsDiscovered: 1,
+    discovered: 2, conceptTotal: 39, awards: 6, tiers: 2, tierTotal: 34, secretsDiscovered: 1,
   })
 })
 
@@ -182,13 +185,13 @@ test('locked secrets stay confidential: no concept card, no row without its defi
   assert.deepEqual(present.toAwards([row('secret_fixture_one', 2026)], lifetime), [], 'a yearly row of a lifetime definition is not shown')
   assert.deepEqual(present.toAwards([row('secret_hidden_fx')]), [], 'no definition, nothing shown')
   const views = present.conceptViews(present.toAwards([row('first_show')]), null)
-  assert.equal(views.length, 37)
+  assert.equal(views.length, 39)
   assert.ok(!JSON.stringify(views).includes('secret_'), 'concept cards never mention a secret')
 })
 
 test('closestToEarning: started and unfinished only, most complete first, a track offers its next tier, never a locked secret', () => {
   const figures = {
-    shows: 9, artists: 0, venues: 0, cities: 0, bestPair: 0, crew: 0, bestArtist: 4, merchItems: 0, signedItems: 0, merchArtists: 0,
+    shows: 9, artists: 0, venues: 0, cities: 0, countries: 0, bestPair: 0, crew: 0, bestArtist: 4, merchItems: 0, signedItems: 0, merchArtists: 0,
     year: { year: 2026, shows: 0, bestArtist: 0, headliners: 0, localShows: 0, bestVenue: 0, cities: 0, bestCity: 0, weekendShows: 0, months: 0, members: 0, monthRun: 0, dateRun: 0, weekShows: 0 },
   }
   const views = present.conceptViews(present.toAwards([row('first_show'), row('shows_5')]), figures)
@@ -262,8 +265,8 @@ test('QA-006 (FC-048): an edition counts distinct attendances; its artist refere
   assert.deepEqual(recordedEvidence(evidenceRecords({ shows: [showA, showB], venue: otherArtist })).subject, [{ kind: 'venue', id: otherArtist }])
   // The edition summary and the recorded list use these, never a count of references.
   const detail = readFileSync(new URL('../../components/achievements/AchievementDetail.tsx', import.meta.url), 'utf8')
-  assert.match(detail, /const \{ count: total, unit \} = editionCount\(records\.recorded, records\.current\)/)
-  assert.match(detail, /\{\.\.\.recordedEvidence\(recorded\)\}/)
+  assert.match(detail, /const \{ count, unit \} = editionCount\(recorded, current\)/)
+  assert.match(detail, /const \{ subject, items \} = recordedEvidence\(recorded\)/)
   assert.doesNotMatch(detail, /new Set\(\[\.\.\.records\.recorded, \.\.\.records\.current\]\.map\(recordKey\)\)\.size/)
 })
 
@@ -288,7 +291,24 @@ test('Recap places lifetime awards by achievement date, never by recorded date; 
   ])
   assert.deepEqual(present.recapAwards(awards, 2025).map((a) => a.key).sort(), ['first_show', 'yearly_warrior'])
   assert.deepEqual(present.recapAwards(awards, 2026), [])
-  assert.equal(present.countAchievedIn(awards, 2026), 0)
+  assert.equal(present.yearAwards(awards, 2026).length, 0)
+})
+
+test('one year has one badge count: the story, the Recap page and the Cabinet year drawer hold the same awards', () => {
+  const awards = present.toAwards([
+    row('shows_5', null, '2025-03-01T12:00:00Z', v1('2025-02-28')),
+    row('then_and_now', null, '2025-04-01T12:00:00Z', v1('2025-03-31')),
+    row('shows_10', null, '2025-06-01T12:00:00Z', v1('2025-05-31')),
+    row('first_show', null, '2025-01-05T12:00:00Z', v1('2025-01-04')),
+    row('yearly_warrior', 2025, '2025-12-01T12:00:00Z'),
+    row('shows_25', null, '2026-06-01T12:00:00Z', v1('2026-05-31')),
+  ])
+  const ids = (list) => list.map((award) => award.id)
+  const story = present.yearAwards(awards, 2025)
+  assert.deepEqual(ids(story), ['then_and_now|', 'shows_10|', 'yearly_warrior|2025'], 'the highest tier reached that year, in the order they came')
+  assert.deepEqual(ids(story).sort(), ids(present.recapAwards(awards, 2025)).sort())
+  assert.deepEqual(ids(present.recapAwards(awards, 2025)), ids(present.awardsByYear(awards).find((group) => group.year === 2025).awards))
+  assert.deepEqual(ids(present.yearAwards(awards, 2026)), ['shows_25|'], 'a tier reached the next year counts there')
 })
 
 test('community profile: one entry per track at its highest tier, yearly years listed, newest first', () => {
@@ -315,9 +335,9 @@ const { fileURLToPath } = await import('node:url')
 test('medal images: exactly the requestable files and the export images, as the manifest records', () => {
   const dir = new URL(`../../public/achievements/medals/${assets.MEDAL_ART_VERSION}/`, import.meta.url)
   const manifest = JSON.parse(readFileSync(new URL('manifest.json', dir), 'utf8'))
-  assert.equal(assets.MEDAL_ASSETS.length, 59 * 2 + 2)
+  assert.equal(assets.MEDAL_ASSETS.length, 64 * 2 + 2)
   const expected = assets.MEDAL_ASSETS.flatMap((a) => assets.medalFiles(a.name).map((url) => url.replace(`${assets.MEDAL_BASE}/`, ''))).sort()
-  assert.equal(expected.length, 840)
+  assert.equal(expected.length, 916)
   assert.deepEqual(Object.keys(manifest.files).sort(), expected)
   const root = fileURLToPath(dir)
   const onDisk = readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile())
@@ -326,7 +346,7 @@ test('medal images: exactly the requestable files and the export images, as the 
   for (const path of expected) {
     const bytes = readFileSync(new URL(path, dir))
     assert.equal(createHash('sha256').update(bytes).digest('hex'), manifest.files[path].sha256, path)
-    assert.equal(bytes.subarray(1, 4).toString(), 'PNG', path)
+    assert.equal(bytes.subarray(8, 12).toString(), 'WEBP', path)
   }
 })
 
@@ -334,16 +354,16 @@ test('medal images: detail follows the displayed size; compact medals never list
   assert.deepEqual([40, 63, 64, 89, 90, 160].map(detailFor), ['compact', 'compact', 'standard', 'standard', 'detailed', 'detailed'])
   assert.deepEqual(assets.MEDAL_SIZES.map(assets.medalResolutionsFor), [[64, 128], [64, 128, 256], [64, 128, 256], [128, 256], [128, 256, 512], [256, 512]])
   assert.equal(assets.medalSrcSet('shows_10-earned', 40),
-    '/achievements/medals/v1/64/compact/shows_10-earned.png 64w, /achievements/medals/v1/128/compact/shows_10-earned.png 128w')
+    '/achievements/medals/v1/64/compact/shows_10-earned.webp 64w, /achievements/medals/v1/128/compact/shows_10-earned.webp 128w')
   // A labelled medal has its own standard files; one without a label shows its detailed drawing at that size.
-  assert.equal(assets.medalImageUrl('shows_10-earned', 72), '/achievements/medals/v1/128/standard/shows_10-earned.png')
-  assert.equal(assets.medalImageUrl('night_owl-earned', 72), '/achievements/medals/v1/128/detailed/night_owl-earned.png')
+  assert.equal(assets.medalImageUrl('shows_10-earned', 72), '/achievements/medals/v1/128/standard/shows_10-earned.webp')
+  assert.equal(assets.medalImageUrl('night_owl-earned', 72), '/achievements/medals/v1/128/detailed/night_owl-earned.webp')
   for (const asset of assets.MEDAL_ASSETS) {
     const same = medalSvg({ ...asset, detail: 'standard' }) === medalSvg({ ...asset, detail: 'detailed' })
     assert.equal(assets.medalVariant(asset.name, 'standard'), same ? 'detailed' : 'standard', asset.name)
     assert.ok(assets.medalFiles(asset.name).includes(assets.medalExportUrl(asset.name)), asset.name)
   }
-  assert.equal(assets.medalExportUrl('secret-earned'), '/achievements/medals/v1/512/detailed/secret-earned.png')
+  assert.equal(assets.medalExportUrl('secret-earned'), '/achievements/medals/v1/512/detailed/secret-earned.webp')
   // Confidentiality: the only secret images are the two generic frames; no file is made per secret definition.
   assert.deepEqual(assets.MEDAL_ASSETS.filter((a) => a.name.startsWith('secret')).map((a) => a.name), ['secret-locked', 'secret-earned'])
   assert.deepEqual(assets.medalAssetName({ artKey: 'night_owl', state: 'locked' }), 'night_owl-locked')

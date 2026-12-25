@@ -55,6 +55,11 @@ const histories = (() => {
   const cities = daily(10, '2017-03-01', (i) => ({ cityKey: `city:${i}` }))
   h.cities_5 = [{ shows: cities }, ['life@2017-03-05']]
   h.cities_10 = [{ shows: cities }, ['life@2017-03-10']]
+  // One country for four nights, then a new one each night: the second country arrives on night 5.
+  const countries = daily(8, '2016-03-01', (i) => ({ venueKey: `venue:c${i}`, countryKey: ['US', 'US', 'US', 'US', 'CA', 'GB', 'FR', 'JP'][i] }))
+  for (const [key, night] of [['countries_2', 5], ['countries_3', 6], ['countries_4', 7], ['countries_5', 8]]) {
+    h[key] = [{ shows: countries }, [`life@${plus('2016-03-01', night - 1)}`]]
+  }
   h.yearly_warrior = [{ shows: daily(12, '2021-03-01') }, ['2021@2021-03-12']]
   // The recurring artist on nights 1, 3, 4, 6 and 7: the third is night 4, the fifth night 7.
   const recurring = daily(7, '2022-01-01', (i) => ({ artists: [1, 3, 4, 6, 7].includes(i + 1) ? [artist('rec', 'Support', RECURRING)] : [artist(`o${i}`)] }))
@@ -112,7 +117,8 @@ const reversed = ({ shows = [], merch = [], groups = new Map() }) => ({
 })
 
 test('every active definition has a history giving its expected date, identically on repeated and reordered input', () => {
-  assert.deepEqual(Object.keys(histories).sort(), ACTIVE_DEFINITIONS.map((d) => d.key).sort(), 'one history per active definition')
+  // Show Tracker Expert is awarded by Explore Show Tracker (MIG-097), never by the evaluator, so it has no attendance history.
+  assert.deepEqual(Object.keys(histories).sort(), ACTIVE_DEFINITIONS.map((d) => d.key).filter((key) => key !== 'show_tracker_expert').sort(), 'one history per evaluated definition')
   for (const [key, [input, expected]] of Object.entries(histories)) {
     const first = run(input)
     assert.deepEqual(editions(first, key), expected, key)

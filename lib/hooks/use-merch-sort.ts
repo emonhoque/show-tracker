@@ -6,9 +6,10 @@
 // order is only a preference: the page applies it while prices are revealed (DEC-012), so storing it shows nothing.
 
 import { useSyncExternalStore } from 'react'
+import { MERCH_SORT_KEY } from '@/lib/device-choices'
 import { MERCH_SORTS, type MerchSort } from '@/lib/merch'
 
-export const merchSortStorageKey = 'show-tracker-merch-sort'
+export const merchSortStorageKey = MERCH_SORT_KEY
 const listeners = new Set<() => void>()
 // Holds the choice for this page session when storage is blocked or full.
 let sessionValue: string | null = null

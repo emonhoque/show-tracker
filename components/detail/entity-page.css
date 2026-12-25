@@ -1,0 +1,99 @@
+/* Artist and venue pages (FT-0377): the sentence with the first, latest and next show, the community facts, the
+   artists seen at a venue, and the Passport stamp. Semantic theme tokens only, except the Passport's own paper. The compact
+   header is the masthead's (detail.css). */
+
+/* ---- The venue's picture and the Passport stamp ---- */
+.venue-art { position: relative; grid-area: art; align-self: start; width: var(--detail-art); height: var(--detail-art); }
+.venue-stamp {
+  --stamp-paper: #f2eddf;
+  --stamp-edge: #d5ccb6;
+  --stamp-soft: #5a5140;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  width: 100%;
+  height: 100%;
+  padding: 5%;
+  border-radius: 10px;
+  background: repeating-radial-gradient(circle at 12% 116%, transparent 0 7px, color-mix(in srgb, var(--stamp-edge) 60%, transparent) 7px 8px), var(--stamp-paper);
+  box-shadow: 0 0 0 1px var(--stamp-edge), 0 12px 26px -14px rgb(0 0 0 / 0.5);
+}
+html[data-appearance='dark'] .venue-stamp { --stamp-paper: #cfc5b0; --stamp-edge: #a0967f; --stamp-soft: #40382a; }
+@media (prefers-color-scheme: dark) { html[data-appearance='system'] .venue-stamp { --stamp-paper: #cfc5b0; --stamp-edge: #a0967f; --stamp-soft: #40382a; } }
+.venue-stamp-art { display: block; width: 100%; aspect-ratio: 1; }
+.venue-stamp-art > :is(img, svg) { display: block; width: 100%; height: 100%; }
+.venue-stamp-art path { fill: none; stroke: var(--stamp-soft); stroke-width: 2.6; stroke-dasharray: 0.1 5.4; stroke-linecap: round; }
+.venue-stamp-art text { fill: var(--stamp-soft); }
+.venue-art[data-corner] { margin-inline-end: 10px; }
+.venue-art[data-corner] .venue-stamp { position: absolute; inset-inline-end: -14px; inset-block-end: -10px; width: 56px; height: 56px; border-radius: 8px; }
+@media (min-width: 760px) {
+  .venue-art[data-corner] { margin-inline-end: 22px; }
+  .venue-art[data-corner] .venue-stamp { inset-inline-end: -26px; inset-block-end: -14px; width: 100px; height: 100px; }
+}
+
+/* ---- The viewer's own history ---- */
+.entity-you { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-width: 0; }
+.entity-you-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 20px; min-width: 0; }
+.entity-say { min-width: 0; font-size: clamp(1.375rem, 5.6vw, 1.5rem); font-weight: 800; letter-spacing: -0.02em; line-height: 1.15; overflow-wrap: anywhere; text-wrap: balance; }
+.entity-goal { display: inline-flex; align-items: center; gap: 7px; min-height: 28px; color: var(--muted-foreground); font-size: 0.875rem; line-height: 1.35; }
+.entity-goal svg { flex: none; width: 16px; height: 16px; color: var(--palette-success); }
+@media (hover: hover) { .entity-goal:hover span { text-decoration: underline; text-underline-offset: 3px; } }
+.entity-sets { margin-top: -6px; color: var(--muted-foreground); font-size: 0.875rem; }
+.entity-lead { max-width: 62ch; font-size: 1rem; line-height: 1.5; overflow-wrap: anywhere; }
+.entity-lead a { font-weight: 700; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+
+.entity-highlights { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; align-items: start; padding: 0; list-style: none; }
+.entity-highlights[data-folded] { grid-template-columns: minmax(0, 1fr) 46px repeat(2, minmax(0, 1fr)); }
+.entity-highlight { display: block; color: inherit; }
+.entity-highlight-text { display: grid; gap: 1px; margin-top: 7px; font-size: 0.875rem; line-height: 1.25; }
+.entity-highlight-text b { font-size: 1.125rem; font-weight: 800; letter-spacing: -0.01em; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.entity-highlight-name { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; font-weight: 700; overflow-wrap: anywhere; hyphens: auto; }
+@media (max-width: 359.98px) { .entity-highlight-text { font-size: 0.8125rem; } }
+@media (hover: hover) { .entity-highlight:hover .entity-highlight-name { text-decoration: underline; text-underline-offset: 3px; } }
+.entity-highlight-when { color: var(--muted-foreground); font-size: 0.8125rem; }
+/* A plan is an outline, here as on the Passport. */
+.entity-highlights [data-planned] .member-poster { outline: 2px dashed var(--foreground); outline-offset: 3px; }
+/* The fold is as tall as the posters beside it: their column is what the four share, less the fold and three gaps, over three. */
+.entity-highlights { container: highlights / inline-size; }
+.entity-fold-item { position: relative; align-self: stretch; }
+.entity-fold.entity-fold { width: 100%; min-width: 0; height: calc((100cqw - 76px) / 3 / 0.75); padding: 0; border-radius: 8px; white-space: normal; text-align: center; font-size: 0.8125rem; line-height: 1.2; }
+.entity-fold b { display: block; font-size: 1.125rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+/* One or two shows: a row each way, not a lone narrow column. */
+.entity-highlights[data-few] { grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); }
+.entity-highlights[data-few] .entity-highlight { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 12px; }
+.entity-highlights[data-few] .entity-highlight-text { align-content: center; margin: 0; }
+
+@media (min-width: 760px) {
+  .entity-you { gap: 16px; }
+  .entity-say { font-size: 2rem; letter-spacing: -0.03em; }
+  .entity-highlights { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 18px; }
+  .entity-highlights[data-folded] { grid-template-columns: minmax(0, 1fr) 60px repeat(4, minmax(0, 1fr)); }
+  .entity-fold.entity-fold { height: calc((100cqw - 150px) / 5 / 0.75); }
+  .entity-highlights[data-few] { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+  .entity-highlights[data-few] .entity-highlight { grid-template-columns: 88px minmax(0, 1fr); }
+}
+@media (min-width: 1100px) {
+  .entity-highlight { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 12px; }
+  .entity-highlight-text { align-content: center; margin: 0; }
+  .entity-highlight-text b { font-size: 1.5rem; }
+  .entity-fold.entity-fold { height: 117px; }
+}
+
+/* ---- Community facts ---- */
+.entity-facts dl { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0; font-size: 0.875rem; }
+.entity-facts dl > div { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.entity-facts dt { flex: none; color: var(--muted-foreground); }
+.entity-facts dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+.detail-aside .entity-facts dl { display: grid; gap: 0; font-size: 0.9375rem; }
+.detail-aside .entity-facts dl > div { justify-content: space-between; gap: 16px; padding-block: 6px; border-bottom: 1px solid var(--border); }
+.detail-aside .entity-facts dd { text-align: end; }
+
+/* ---- Artists seen at a venue ---- */
+.entity-artists { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 12px; padding: 0; list-style: none; }
+.entity-artist { display: flex; align-items: center; gap: 11px; min-height: 54px; color: inherit; }
+.entity-artist-text { display: grid; gap: 1px; min-width: 0; font-size: 0.9375rem; line-height: 1.2; }
+.entity-artist-text b { font-weight: 700; overflow-wrap: anywhere; }
+.entity-artist-text > span { color: var(--muted-foreground); font-size: 0.8125rem; }
+@media (hover: hover) { a.entity-artist:hover b { text-decoration: underline; text-underline-offset: 3px; } }
+@media (min-width: 760px) { .entity-artists { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 24px; } }
+@media (min-width: 1100px) { .entity-artists { grid-template-columns: repeat(4, minmax(0, 1fr)); } }

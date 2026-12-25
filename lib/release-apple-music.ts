@@ -181,6 +181,14 @@ export const SORT_LABEL: Record<ReleaseSort, string> = {
   searched: 'Last searched',
 }
 
+/** What a run did, in a sentence: a recorded run or the answer of a batch started by hand. */
+export function runSentence(run: Record<string, unknown> | MatchingRun): string {
+  const n = (key: string) => (typeof (run as Record<string, unknown>)[key] === 'number' ? (run as Record<string, number>)[key] : 0)
+  const searched = n('linked') + n('unmatched') + n('ambiguous') + n('failed')
+  if (searched === 0) return 'Nothing was searched.'
+  return `${searched} searched: ${[`${n('linked')} linked`, `${n('unmatched') + n('ambiguous')} without a match`, ...(n('failed') ? [`${n('failed')} failed`] : [])].join(', ')}.`
+}
+
 export const STOP_LABEL: Record<NonNullable<MatchingRun['stop_reason']>, string> = {
   done: 'Finished',
   time: 'Stopped for time',

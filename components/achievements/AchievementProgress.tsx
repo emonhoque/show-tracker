@@ -2,41 +2,26 @@ import { ProgressBar } from '@/components/ui/progress'
 import type { ProgressView } from '@/lib/achievements/present'
 
 /**
- * How one achievement's own progress is drawn on each surface (FT-0312). Progress is always one achievement's own count
- * ("68 of 100 shows"), never a share of the collection, so there is no percentage anywhere. `display` is the count in
- * words, a bar, or both; `notStarted` says whether a surface draws it before the member has begun (a card with nothing
- * done stays quiet, the detail says "0 of N"). Changing a surface's presentation is a change to this table.
+ * How one achievement's own progress is written on each surface (FT-0312). Progress is always one achievement's own count
+ * ("68 of 100 shows"), never a share of the collection, so there is no percentage anywhere. `bar` draws a bar above the
+ * count (a place in the cabinet has the ring around it instead); `notStarted` says whether a surface shows it before the
+ * member has begun (a place with nothing done stays quiet, the detail says "0 of N").
  */
-export type ProgressDisplay = 'both' | 'bar' | 'count'
-export type ProgressSurface = 'card' | 'nextUp' | 'detail'
+export type ProgressSurface = 'place' | 'detail'
 
-export const PROGRESS_SURFACES: Readonly<Record<ProgressSurface, { display: ProgressDisplay; notStarted: boolean }>> = {
-  card: { display: 'both', notStarted: false },
-  nextUp: { display: 'both', notStarted: false },
-  detail: { display: 'both', notStarted: true },
+export const PROGRESS_SURFACES: Readonly<Record<ProgressSurface, { bar: boolean; notStarted: boolean }>> = {
+  place: { bar: false, notStarted: false },
+  detail: { bar: true, notStarted: true },
 }
 
-/**
- * The progress of one locked achievement. `prefix` precedes the count ("Next tier: "). With a bar and a count the bar is
- * decoration, as the count states the value; a bar alone carries the count as its accessible name; on the detail the bar
- * also keeps its own name for assistive technology.
- */
-export function AchievementProgress({ progress, surface, prefix = '', className }: {
-  progress: ProgressView
-  surface: ProgressSurface
-  prefix?: string
-  className?: string
-}) {
-  const { display, notStarted } = PROGRESS_SURFACES[surface]
+/** The progress of one achievement still to earn. The bar is named by the count for assistive technology. */
+export function AchievementProgress({ progress, surface }: { progress: ProgressView; surface: ProgressSurface }) {
+  const { bar, notStarted } = PROGRESS_SURFACES[surface]
   if (progress.current <= 0 && !notStarted) return null
-  const text = `${prefix}${progress.text}`
   return (
-    <span className={className ? `ach-progress ${className}` : 'ach-progress'} data-surface={surface}>
-      {display !== 'count' && (
-        <ProgressBar value={progress.current} max={progress.threshold} size="sm"
-          {...(display === 'bar' || surface === 'detail' ? { label: text } : { decorative: true })} />
-      )}
-      {display !== 'bar' && <span className="ach-progress-text">{text}</span>}
+    <span className="ach-progress" data-surface={surface}>
+      {bar && <ProgressBar value={progress.current} max={progress.threshold} size="sm" label={progress.text} />}
+      <span className="ach-progress-text">{progress.text}</span>
     </span>
   )
 }

@@ -29,8 +29,12 @@ const ARTIST_REFERENCES = {
   'releases.artist_id': 'repointed',
   'merch_items.artist_id': 'repointed',
   'user_artists.artist_id': 'merged: one follow per member, the earlier date',
+  'artist_bucket_list.artist_id': 'merged: one entry per member, the earlier date, alerts on if either had them (MIG-092)',
+  'artist_bucket_history.artist_id': 'repointed; two entries of a member who listed either artist again become one closed and one open listing (MIG-107)',
+  'member_goals.artist_id': 'repointed; a duplicate goal of the same member is dropped (MIG-093)',
   'discord_artist_follows.artist_id': 'merged: one row per channel, the later posted marker, every release type',
   'artist_identity_decisions.artist_id': 'immutable record: the link is cleared by the foreign key, the Spotify id stays',
+  'artist_popularity.artist_id': 'removed with the merged artist (MIG-100): a snapshot belongs to that artist\'s own Spotify identity, so the kept artist\'s snapshots stand and the next import fills any gap',
 }
 
 export async function artistMergeChecks(db, ok) {
@@ -68,6 +72,8 @@ export async function artistMergeChecks(db, ok) {
   await db.query('insert into public.releases (artist_id, spotify_id, name, release_date) values ($1, $2, $3, current_date)', [SRC, 'R'.repeat(22), 'Fixture Album'])
   await db.query("insert into public.merch_items (user_id, artist_name, artist_id, name) values ($1, 'Merge Fixture Band', $2, 'Fixture patch')", [BEN, SRC])
   await db.query("insert into public.user_artists (user_id, artist_id, added_at) values ($1, $3, '2026-01-01'), ($1, $4, '2026-06-01'), ($2, $3, '2026-03-01')", [BEN, CAL, SRC, TGT])
+  await db.query("insert into public.artist_bucket_list (user_id, artist_id, alerts, created_at) values ($1, $3, false, '2026-02-01'), ($1, $4, true, '2026-05-01'), ($2, $3, true, '2026-03-01')", [BEN, CAL, SRC, TGT])
+  await db.query("insert into public.member_goals (user_id, kind, target, artist_id, period_kind) values ($1, 'artist', 1, $3, 'lifetime'), ($1, 'artist', 1, $4, 'lifetime'), ($2, 'artist', 2, $3, 'lifetime')", [BEN, CAL, SRC, TGT])
   await db.query(`insert into public.discord_artist_follows (guild_id, channel_id, artist_id, notify_types, is_paused, latest_posted_release_date, latest_posted_release_spotify_id) values
     ('g1', 'c1', $1, array['album'], true, '2026-05-01', $3), ('g1', 'c1', $2, array['single'], false, '2026-02-01', $4), ('g2', 'c2', $1, array['album'], false, null, null)`, [SRC, TGT, 'S'.repeat(22), 'T'.repeat(22)])
   await db.query("insert into public.entity_slugs (entity_type, slug, entity_id) values ('artist', 'merge-fixture-band-old', $1) on conflict do nothing", [SRC])
@@ -200,6 +206,16 @@ export async function artistMergeChecks(db, ok) {
     const cal = await q('select artist_id from public.user_artists where user_id = $1', [CAL])
     return (ben.length === 1 && ben[0].artist_id === TGT && new Date(ben[0].added_at).toISOString().startsWith('2026-01-01') && cal.length === 1 && cal[0].artist_id === TGT) || JSON.stringify({ ben, cal })
   })
+  await step('bucket lists (MIG-092): a member who listed both keeps one entry with the earlier date and alerts on; the other entry moves', async () => {
+    const ben = await q('select artist_id, alerts, created_at from public.artist_bucket_list where user_id = $1', [BEN])
+    const cal = await q('select artist_id, alerts from public.artist_bucket_list where user_id = $1', [CAL])
+    return (ben.length === 1 && ben[0].artist_id === TGT && ben[0].alerts === true && ben[0].created_at.toISOString().startsWith('2026-02-01') && cal.length === 1 && cal[0].artist_id === TGT && cal[0].alerts === true) || JSON.stringify({ ben, cal })
+  })
+  await step('goals (MIG-093): a member who had the same goal for both keeps one; the other member\'s goal moves to the kept artist', async () => {
+    const ben = await q('select artist_id from public.member_goals where user_id = $1', [BEN])
+    const cal = await q('select artist_id, target from public.member_goals where user_id = $1', [CAL])
+    return (ben.length === 1 && ben[0].artist_id === TGT && cal.length === 1 && cal[0].artist_id === TGT && cal[0].target === 2) || JSON.stringify({ ben, cal })
+  })
   await step('Discord follows: a channel that followed both keeps one row, the later posted marker, every release type and is paused only if both were', async () => {
     const both = await one("select * from public.discord_artist_follows where guild_id = 'g1' and channel_id = 'c1'")
     const only = await one("select artist_id from public.discord_artist_follows where guild_id = 'g2'")
@@ -221,6 +237,22 @@ export async function artistMergeChecks(db, ok) {
   await step('a merge cannot be repeated: the source no longer exists', async () => {
     const again = await merge(ADA, plan.digest, { spotify: 'source' })
     return again.status === 'not_found' || JSON.stringify(again)
+  })
+
+  await step('earlier listings (MIG-107): they move with their dates, and two entries of a member who listed either artist again become one closed and one open listing', async () => {
+    const [from, to] = ['f1382000-0000-4000-8000-0000000000e1', 'f1382000-0000-4000-8000-0000000000e2']
+    await db.query("insert into public.artists (id, artist_name, is_active) values ($1, 'Relist Fixture (live)', false), ($2, 'Relist Fixture', false)", [from, to])
+    // Ben: listed the source, saw it, listed it again; the target is on his list too, from in between. Cal: only an earlier listing of the source, and an entry for the target.
+    await db.query(`insert into public.artist_bucket_history (user_id, artist_id, listed_at, ended_at) values ($1, $3, '2025-01-01', '2025-06-01'), ($2, $3, '2025-02-01', '2025-07-01')`, [BEN, CAL, from])
+    await db.query(`insert into public.artist_bucket_list (user_id, artist_id, alerts, created_at) values ($1, $3, true, '2025-06-01'), ($1, $4, false, '2025-03-01'), ($2, $4, false, '2025-04-01')`, [BEN, CAL, from, to])
+    const ready = await preview(ADA, from, to)
+    const done = await merge(ADA, ready.digest, {}, from, to)
+    const day = (value) => value.toISOString().slice(0, 10)
+    const closed = async (user) => (await q('select listed_at, ended_at from public.artist_bucket_history where user_id = $1 and artist_id = $2 order by listed_at', [user, to])).map((r) => `${day(r.listed_at)} ${day(r.ended_at)}`).join()
+    const open = async (user) => (await q('select created_at, alerts from public.artist_bucket_list where user_id = $1 and artist_id = $2', [user, to])).map((r) => `${day(r.created_at)} ${r.alerts}`).join()
+    const result = [done.status, await closed(BEN), await open(BEN), await closed(CAL), await open(CAL)]
+    const left = Number((await one('select (select count(*) from public.artist_bucket_history where artist_id = $1) + (select count(*) from public.artist_bucket_list where artist_id = $1) n', [from])).n)
+    return (JSON.stringify(result) === JSON.stringify(['merged', '2025-01-01 2025-06-01,2025-03-01 2025-06-01', '2025-06-01 true', '2025-02-01 2025-07-01', '2025-04-01 false']) && left === 0) || JSON.stringify({ result, left })
   })
 
   // -- No automatic merging ----------------------------------------------------------------------------------------------------

@@ -1,70 +1,33 @@
-/* The optional post-show review on Home (V2.1 Task 6, FT-0074). Theme roles only; a quiet card, never louder than the greeting. */
+/* The optional post-show review on Home (V2.1 Task 6, FT-0074): a quiet line, never louder than the show under it. Theme roles only. */
 
 .review-card {
-  gap: 8px;
-  padding: 14px 16px;
-}
-
-.review-card-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 2px 10px;
-}
-
-.review-card-icon {
-  align-self: center;
-  width: 1.125rem;
-  height: 1.125rem;
-  color: var(--primary);
-}
-
-.review-card-title {
-  font-size: 1rem;
-  font-weight: 600;
-  line-height: 1.3;
-}
-
-.review-card-note {
-  color: var(--muted-foreground);
-  font-size: 0.875rem;
-}
-
-.review-card-items {
   display: grid;
-  gap: 4px;
-}
-
-.review-card-item {
-  display: flex;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  min-height: 44px;
-}
-
-.review-card-show {
-  display: grid;
-  min-width: 0;
-}
-
-.review-card-name {
-  overflow-wrap: anywhere;
-  font-size: 0.9375rem;
-  font-weight: 500;
-}
-
-.review-card-date {
-  color: var(--muted-foreground);
-  font-size: 0.8125rem;
-}
-
-.review-card-error {
-  color: var(--destructive);
+  gap: 4px 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
   font-size: 0.875rem;
 }
+.review-card-icon { width: 1.125rem; height: 1.125rem; color: var(--muted-foreground); }
+.review-card-title { font-size: 0.9375rem; font-weight: 650; line-height: 1.35; overflow-wrap: anywhere; }
+.review-card-note { margin-top: 2px; color: var(--muted-foreground); font-size: 0.8125rem; line-height: 1.4; }
+.review-card-actions { grid-column: 2; display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.review-card :is(.review-card-actions, .review-card-item) > button { min-height: 44px; }
+/* A festival's days: Not now stands beside the question, over the days' own buttons, and takes a line of its own only when large text leaves
+   the question no room. */
+.review-card[data-days] { display: flex; flex-wrap: wrap; }
+.review-card[data-days] .review-card-head { flex: 1 1 8rem; min-width: 0; }
+.review-card[data-days] .review-card-actions { margin: 0 0 0 auto; }
+.review-card-items { flex: 1 0 100%; display: grid; gap: 8px; margin-top: 4px; border-top: 1px solid var(--border); padding-block: 10px 2px; }
+.review-card-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; }
+.review-card-show { display: grid; min-width: 0; line-height: 1.35; }
+.review-card-name { font-weight: 600; overflow-wrap: anywhere; }
+.review-card-date { color: var(--muted-foreground); font-size: 0.8125rem; }
+.review-card-error { grid-column: 1 / -1; flex: 1 0 100%; color: var(--destructive); }
 
-.review-card-actions {
-  display: flex;
-  justify-content: flex-end;
+@media (min-width: 640px) {
+  .review-card { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .review-card-actions { grid-column: 3; margin-top: 0; }
 }

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { memberGet } from '@/lib/supabase/member-get'
 import { demoRestriction } from '@/lib/demo/restrictions'
 import { isDemoMode } from '@/lib/supabase/project-guard'
 import { MEMBER_CATEGORIES, REMINDER_LEADS } from '@/lib/notifications/categories'
@@ -16,7 +17,7 @@ const noStore = { 'Cache-Control': 'private, no-store' }
 async function read(supabase: Awaited<ReturnType<typeof getAuthenticatedUser>>['supabase'], userId: string) {
   const [preferences, settings] = await Promise.all([
     supabase.from('notification_preferences').select('category, in_app, push').eq('user_id', userId),
-    supabase.from('notification_settings').select('quiet_enabled, quiet_start, quiet_end, timezone, reminder_lead, lock_screen_details').eq('user_id', userId).maybeSingle(),
+    supabase.from('notification_settings').select('quiet_enabled, quiet_start, quiet_end, timezone, reminder_lead, lock_screen_details, festival_lead_minutes').eq('user_id', userId).maybeSingle(),
   ])
   if (preferences.error || settings.error) return null
   const choices = effectiveChoices(preferences.data)
@@ -28,7 +29,7 @@ async function read(supabase: Awaited<ReturnType<typeof getAuthenticatedUser>>['
     })),
     settings: {
       quietEnabled: own.enabled, quietStart: own.start, quietEnd: own.end, timezone: own.timezone,
-      reminderLead: own.reminderLead, lockScreenDetails: own.lockScreenDetails,
+      reminderLead: own.reminderLead, lockScreenDetails: own.lockScreenDetails, festivalLeadMinutes: own.festivalLeadMinutes,
     },
     reminderLeads: REMINDER_LEADS,
     // Whether the scheduled notifications run (availability.ts): the page says what works today, so it must know.
@@ -36,16 +37,14 @@ async function read(supabase: Awaited<ReturnType<typeof getAuthenticatedUser>>['
   }
 }
 
-export async function GET() {
-  const { supabase, user } = await getAuthenticatedUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+export const GET = memberGet(async ({ supabase, user }) => {
   if (isDemoMode()) {
     const defaults = effectiveChoices([])
     const own = effectiveSettings(null)
     return NextResponse.json({
       demo: true,
       categories: MEMBER_CATEGORIES.map((c) => ({ id: c.id, label: c.label, description: c.description, inApp: defaults[c.id].inApp, push: defaults[c.id].push })),
-      settings: { quietEnabled: own.enabled, quietStart: own.start, quietEnd: own.end, timezone: own.timezone, reminderLead: own.reminderLead, lockScreenDetails: own.lockScreenDetails },
+      settings: { quietEnabled: own.enabled, quietStart: own.start, quietEnd: own.end, timezone: own.timezone, reminderLead: own.reminderLead, lockScreenDetails: own.lockScreenDetails, festivalLeadMinutes: own.festivalLeadMinutes },
       reminderLeads: REMINDER_LEADS,
       scheduled: false,
     }, { headers: noStore })
@@ -53,7 +52,7 @@ export async function GET() {
   const result = await read(supabase, user.id)
   if (!result) return NextResponse.json({ error: 'Your notification choices could not be loaded.' }, { status: 503 })
   return NextResponse.json(result, { headers: noStore })
-}
+})
 
 export async function PUT(request: Request) {
   const { supabase, user } = await getAuthenticatedUser()
@@ -70,6 +69,7 @@ export async function PUT(request: Request) {
     p_settings: settings ? {
       quiet_enabled: settings.quietEnabled, quiet_start: settings.quietStart, quiet_end: settings.quietEnd, timezone: settings.timezone,
       reminder_lead: settings.reminderLead, lock_screen_details: settings.lockScreenDetails,
+      ...(settings.festivalLeadMinutes === undefined ? {} : { festival_lead_minutes: settings.festivalLeadMinutes }),
     } : null,
   })
   if (error) {

@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef } from 'react'
+import { useEffect, useRef } from 'react'
 import { ExternalLink, Plus, Ticket, TicketCheck } from 'lucide-react'
 import { GuestQuestion } from '@/components/GuestQuestion'
 import { ShowGuests } from '@/components/ShowGuests'
@@ -40,6 +40,14 @@ export function TicketStrip({ show, isPast, ended, readOnly = false, onRsvp, onT
     handleRSVP, answerTicketQuestion, ticketEditorOpen, setTicketEditorOpen, openTicketEditor,
   } = useShowInteractions({ show, isPast, onRSVPUpdate: onRsvp, onTicketUpdate: onTicket, onGuestsUpdate: onGuests })
   const going = userStatus === 'going'
+  // Answering replaces the pressed button: the keyboard goes to the one that takes its place. While it saves, it only ignores presses.
+  const answered = useRef(false)
+  const answer = () => { if (loading) return; answered.current = true; void handleRSVP('going') }
+  useEffect(() => {
+    if (!answered.current || !going) return
+    answered.current = false
+    communityRef.current?.querySelector<HTMLElement>('.companion-tickets-actions :is(a, button)')?.focus({ preventScroll: true })
+  }, [going, communityRef])
   const action = going ? ticketAction(show, ticket, { mobile }) : null
   const holding = ticket.status ? ticketHolding(show, ticket) : null
 
@@ -50,20 +58,17 @@ export function TicketStrip({ show, isPast, ended, readOnly = false, onRsvp, onT
       title: userStatus === 'maybe' ? 'You are marked Maybe' : 'You are not marked Going',
       detail: 'Mark Going to keep your ticket and guests here.',
     }
-    controls = <ActionButton type="button" className="companion-big-button" data-accent disabled={loading} onClick={() => void handleRSVP('going')}>I’m going</ActionButton>
+    controls = <ActionButton type="button" variant="default" className="companion-big-button" data-accent aria-disabled={loading || undefined} onClick={answer}>I’m going</ActionButton>
   } else if (isPast) {
     // V2.1.3: no "Thanks for coming" confirmation block. A member who was marked Going sees only their ticket (while it is of any
     // use) and a no Went button (it only repeated what the page already says); one who was not is asked once, with a compact "I went".
     info = going ? null : { title: 'Were you there?', detail: '' }
-    controls = (
-      <>
-        {going && !ended && action && <TicketLink action={action} />}
-        {!going && (
-          <ActionButton type="button" variant="outline" className="companion-went" aria-label="I went" aria-pressed={false} disabled={loading}
-            onClick={() => void handleRSVP('going')}>I went</ActionButton>
-        )}
-      </>
-    )
+    controls = going
+      ? (!ended && action ? <TicketLink action={action} /> : null)
+      : (
+        <ActionButton type="button" variant="outline" className="companion-went" aria-label="I went" aria-pressed={false} aria-disabled={loading || undefined}
+          onClick={answer}>I went</ActionButton>
+      )
   } else {
     info = {
       title: ticket.status ? ticketStatusLabel[ticket.status] : 'No ticket added yet',
@@ -75,7 +80,7 @@ export function TicketStrip({ show, isPast, ended, readOnly = false, onRsvp, onT
       <>
         {action
           ? <TicketLink action={action} />
-          : <ActionButton type="button" className="companion-big-button" data-accent onClick={() => openTicketEditor('line')}><Plus aria-hidden="true" />Add ticket</ActionButton>}
+          : <ActionButton type="button" variant="default" className="companion-big-button" data-accent onClick={() => openTicketEditor('line')}><Plus aria-hidden="true" />{ticket.status === 'secured' ? 'Add ticket link' : 'Add ticket'}</ActionButton>}
         {(ticket.status || action) && (
           <Button ref={editButton} type="button" variant="outline" className="companion-tickets-edit" onClick={() => openTicketEditor('line')}>
             {ticket.status ? 'Edit' : 'Add ticket status'}<span className="sr-only"> for {show.title}</span>
@@ -91,6 +96,9 @@ export function TicketStrip({ show, isPast, ended, readOnly = false, onRsvp, onT
     else if (isPast) info = null
     controls = going && !ended && action ? <TicketLink action={action} /> : null
   }
+
+  // Nothing to say and nothing to press: no empty strip under the header.
+  if (!info && !controls) return null
 
   const Icon = ticket.status === 'secured' && going && !isPast ? TicketCheck : Ticket
   return (

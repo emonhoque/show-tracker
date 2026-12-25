@@ -1,10 +1,10 @@
-/* MAINT-16 one-time introduction (DEC-278). Page CSS over the shared sized dialog (`complex`): the dialog's width and
+/* The one-time welcome (MAINT-16, DEC-278; five steps, DEC-827). Page CSS over the shared sized dialog (`complex`): the dialog's width and
    height from 640px and the step layout. One height for every step, so the footer stays put. Semantic tokens only. */
 
 @media (min-width: 640px) {
   [data-slot="dialog-content"][data-size].intro-dialog {
-    max-width: 34rem;
-    height: min(36rem, calc(var(--dialog-vh) - 2rem));
+    max-width: 40rem;
+    height: min(44rem, calc(var(--dialog-vh) - 2rem));
   }
 }
 
@@ -79,7 +79,7 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .intro-step {
-    animation: intro-step-in 200ms ease-out;
+    animation: intro-step-in var(--motion-base) ease-out;
   }
 }
 
@@ -109,44 +109,7 @@
   overflow-wrap: anywhere;
 }
 
-.intro-points {
-  display: grid;
-  gap: 12px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.intro-points li {
-  display: grid;
-  grid-template-columns: 2rem minmax(0, 1fr);
-  align-items: start;
-  gap: 12px;
-  font-size: 0.875rem;
-  line-height: 1.45;
-  overflow-wrap: anywhere;
-}
-
-.intro-points li > span:last-child {
-  padding-top: 6px;
-}
-
-.intro-point-icon {
-  display: grid;
-  place-items: center;
-  width: 2rem;
-  height: 2rem;
-  border-radius: var(--radius-control);
-  background: color-mix(in oklab, var(--primary) 12%, transparent);
-  color: var(--primary);
-}
-
-.intro-point-icon svg {
-  width: 1rem;
-  height: 1rem;
-}
-
-/* Footer: Back on the start side, Continue or Get started on the end side (each half the width below 640px). */
+/* Footer: Back on the start side, Continue or Go to Home on the end side (each half the width below 640px). */
 .intro-footer > :first-child:not(:last-child) {
   margin-inline-end: auto;
 }
@@ -161,74 +124,192 @@
   clip-path: none;
 }
 
-/* The appearance step shows only the two choices, so it fits like the other steps: the picker's own heading and status
-   lines repeat the step's text, and returning to the default theme stays in Settings. */
+/* Beside the text: short lines on where things live, and the one note about the samples. */
+.intro-also { display: grid; gap: 4px; margin: 4px 0 0; padding: 0; list-style: none; }
+.intro-also li { display: flex; align-items: center; gap: 8px; color: var(--muted-foreground); font-size: 0.8125rem; line-height: 1.4; }
+.intro-also svg { flex: none; width: 15px; height: 15px; color: var(--foreground); }
+.intro-note { margin: 4px 0 0; padding: 8px 10px; border-radius: 10px; background: var(--sample-surface); color: var(--muted-foreground); font-size: 0.8125rem; line-height: 1.4; }
+
+/* The member's own settings (steps 2 and 5): headed as theirs, and saved only when changed. */
+.intro-settings { display: grid; gap: 10px; min-width: 0; }
+.intro-preference { display: grid; gap: 6px; }
+.intro-preference-title { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 0.9375rem; font-weight: 700; }
+.intro-preference-title svg { width: 1.125rem; height: 1.125rem; }
+.intro-preference-note { margin: 0; color: color-mix(in srgb, var(--muted-foreground) 80%, var(--foreground)); font-size: 0.8125rem; line-height: 1.4; }
+.intro-card { display: grid; gap: 8px; justify-items: start; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--sample-surface); }
+.intro-card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; width: 100%; }
+/* The step's own text already says what the picker's heading and status lines do; returning to the default stays in Settings. */
 .intro-appearance .appearance[data-variant] .appearance-header,
 .intro-appearance .appearance[data-variant] .appearance-mode .appearance-status,
-.intro-appearance .appearance[data-variant] .appearance-default-row {
-  display: none;
+.intro-appearance .appearance[data-variant] .appearance-default-row { display: none; }
+
+/* ---- The samples (WelcomeSamples.tsx) ----
+   Drawings of the application, on the theme's own colours. Surfaces are a wash of the text colour, so they show on the dialog in
+   every theme, light and dark. Nothing here is loaded except when the welcome opens. */
+.intro-dialog {
+  --sample-surface: color-mix(in oklab, var(--foreground) 6%, transparent);
+  --sample-line: color-mix(in oklab, var(--foreground) 45%, transparent);
+}
+.sample { display: grid; gap: 12px; align-content: start; min-width: 0; font-size: 0.8125rem; line-height: 1.4; }
+.sample p, .sample ul, .sample ol { margin: 0; padding: 0; list-style: none; }
+.sample b { font-weight: 700; }
+.sample-label { margin: 0; color: var(--muted-foreground); font-size: 0.75rem; font-weight: 700; letter-spacing: 0.04em; line-height: 1.35; text-transform: uppercase; }
+.sample-say { min-height: 2.8em; color: var(--muted-foreground); }
+.sample-say b { color: var(--foreground); }
+.sample-text { display: grid; min-width: 0; color: var(--muted-foreground); line-height: 1.3; overflow-wrap: anywhere; }
+.sample-text > b { color: var(--foreground); font-size: 0.9375rem; }
+.sample-text > span { display: flex; align-items: center; gap: 5px; }
+.sample-text svg { flex: none; width: 14px; height: 14px; }
+.sample-tabs { width: 100%; max-width: 100%; }
+.sample-tabs > label { padding-inline: 6px; }
+.sample-row { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 10px; }
+.sample-cover { display: grid; place-items: center; overflow: hidden; width: 44px; height: 44px; border-radius: 8px; }
+.sample-poster { display: block; overflow: hidden; width: 88px; aspect-ratio: 3 / 4; border-radius: 8px; }
+.sample-part { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--border); }
+
+/* 1. Plans: the chosen one leads, tinted by its own artwork. */
+.sample-hero { display: grid; grid-template-columns: 88px minmax(0, 1fr); align-items: center; gap: 12px; min-height: 138px; padding: 10px; border-radius: 14px; background: color-mix(in oklab, var(--sample-tint) 22%, transparent); }
+.sample-hero p { color: color-mix(in oklab, var(--foreground) 82%, transparent); }
+.sample-hero[data-empty] { grid-template-columns: minmax(0, 1fr); align-content: center; text-align: center; background: var(--sample-surface); }
+.sample-hero .sample-name { color: var(--foreground); font-size: 1.0625rem; font-weight: 750; line-height: 1.2; }
+.sample-hero .sample-soon { color: var(--foreground); font-size: 0.75rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; }
+.sample-hero .sample-ticket { display: flex; align-items: center; gap: 5px; margin-top: 3px; color: var(--foreground); font-weight: 650; }
+.sample-ticket svg { width: 14px; height: 14px; }
+.sample-plans li { display: grid; grid-template-columns: 5rem minmax(0, 1fr) auto; align-items: center; gap: 10px; padding-block: 8px; border-top: 1px solid var(--border); }
+.sample-kind { display: inline-flex; align-items: center; gap: 5px; color: var(--muted-foreground); font-size: 0.75rem; font-weight: 700; }
+.sample-kind svg { width: 15px; height: 15px; }
+
+/* 2. The night: the ticket, the times and what to pack; or one stage of a festival. */
+.sample-pass { display: grid; grid-template-columns: 52px minmax(0, 1fr); align-items: center; gap: 10px; padding: 10px; border-radius: 12px; background: var(--primary-fill); color: var(--primary-foreground); }
+.sample-pass b { display: block; font-size: 1rem; }
+.sample-code { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 8px; background: #fff; color: #000; }
+.sample-code svg { width: 36px; height: 36px; }
+.sample .sample-times { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.sample-times li { display: grid; padding: 8px 10px; border-radius: 10px; background: var(--sample-surface); color: color-mix(in srgb, var(--muted-foreground) 80%, var(--foreground)); font-size: 0.75rem; }
+.sample-times b { color: var(--foreground); font-size: 1rem; font-variant-numeric: tabular-nums; }
+.sample .sample-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.sample-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding-inline: 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--sample-surface); color: var(--foreground); font-size: 0.875rem; font-weight: 650; }
+.sample-chip svg { width: 15px; height: 15px; }
+.sample-chip[aria-pressed='true']:not([data-tick]) { border-color: transparent; background: var(--primary-fill); color: var(--primary-foreground); }
+.sample-chip[data-tick] > span { display: grid; place-items: center; width: 18px; height: 18px; border: 1.5px solid var(--muted-foreground); border-radius: 50%; }
+.sample-chip[data-tick] svg { width: 12px; height: 12px; stroke-width: 3; }
+.sample-chip[data-tick][aria-pressed='true'] > span { border-color: var(--color-success); background: var(--color-success); color: var(--background); }
+.sample-aside { display: flex; align-items: center; gap: 6px; color: var(--muted-foreground); }
+.sample-aside svg { flex: none; width: 15px; height: 15px; }
+.sample .sample-sets { display: grid; gap: 6px; }
+.sample-sets button { position: relative; display: grid; width: 100%; min-height: 52px; padding: 8px 34px 8px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--sample-surface); color: var(--muted-foreground); text-align: start; }
+.sample-sets b { color: var(--foreground); font-size: 0.875rem; }
+.sample-sets svg { position: absolute; inset-block-start: 10px; inset-inline-end: 10px; width: 15px; height: 15px; fill: currentColor; color: var(--foreground); }
+.sample-sets button[aria-pressed='true'] { border-color: var(--primary); background: color-mix(in oklab, var(--primary) 18%, transparent); color: var(--foreground); }
+
+/* 3. Music and who you saw. */
+.sample-bucket { display: grid; grid-template-columns: 20px minmax(0, 1fr); align-items: center; gap: 10px; }
+.sample-bucket > svg { width: 20px; height: 20px; }
+.sample-bucket[data-done] > svg { color: var(--color-success); }
+
+/* 4. History. The stamps are the Passport's own drawing on a page of its paper, which has these colours in every theme
+   (entity-page.css); the badges lie in the Badges page's own drawer (cabinet.css). */
+.sample .sample-stamps {
+  --stamp-paper: #f2eddf;
+  --stamp-edge: #d5ccb6;
+  --stamp-soft: #5a5140;
+  display: grid; grid-template-columns: repeat(2, minmax(0, 9.5rem)); justify-content: space-evenly; gap: 2px; padding: 8px 6px; border-radius: 10px;
+  background: repeating-radial-gradient(circle at 12% 116%, transparent 0 7px, color-mix(in srgb, var(--stamp-edge) 45%, transparent) 7px 8px), var(--stamp-paper);
+  box-shadow: inset 0 0 0 1px var(--stamp-edge);
+}
+html[data-appearance='dark'] .sample .sample-stamps { --stamp-paper: #cfc5b0; --stamp-edge: #a0967f; --stamp-soft: #40382a; }
+@media (prefers-color-scheme: dark) { html[data-appearance='system'] .sample .sample-stamps { --stamp-paper: #cfc5b0; --stamp-edge: #a0967f; --stamp-soft: #40382a; } }
+.sample-stamps li { min-width: 0; }
+.sample-stamps .venue-stamp-art { display: block; width: 100%; aspect-ratio: 1; }
+.sample-stamps .venue-stamp-art > :is(img, svg) { display: block; width: 100%; height: 100%; }
+.sample-stamps .venue-stamp-art path { fill: none; stroke: var(--stamp-soft); stroke-width: 2.6; stroke-dasharray: 0.1 5.4; stroke-linecap: round; }
+.sample-stamps .venue-stamp-art text { fill: var(--stamp-soft); }
+.sample .sample-drawer { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 10px; padding: 16px 12px; border-radius: 10px; }
+.sample-drawer li { display: grid; align-content: start; justify-items: center; gap: 2px; min-width: 0; text-align: center; }
+.sample-drawer .cab-well { width: min(112px, 100%); }
+.sample-drawer li > b { margin-top: 6px; font-size: 0.875rem; line-height: 1.2; }
+.sample-back { position: absolute; inset: 0; filter: drop-shadow(0 3px 3px #0007); }
+.sample-back svg { display: block; width: 100%; height: 100%; }
+.sample-engraving { position: absolute; inset: 18%; display: grid; place-content: center; font-size: 0.6875rem; font-weight: 700; line-height: 1.15; text-shadow: 0 1px 0 #ffffff80; }
+.sample-engraving b { font-size: 0.75rem; font-weight: 850; }
+.sample .sample-goal { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+.sample-goal li { aspect-ratio: 3 / 4; border: 1px dashed var(--sample-line); border-radius: 5px; }
+.sample-goal li[data-state='done'] { border: 0; }
+.sample-goal li[data-state='planned'] { border: 2px dashed var(--foreground); box-shadow: inset 0 0 0 99px rgb(0 0 0 / 0.5); }
+.sample-replay { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.sample-bill { display: grid; gap: 3px; align-content: center; justify-items: center; padding: 10px 6px; border-radius: 10px; background: linear-gradient(160deg, #2b1a5e, #0b0b26); color: #f3ecff; line-height: 1.05; text-align: center; }
+.sample-bill small { margin-bottom: 4px; font-size: 0.5625rem; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; opacity: 0.85; }
+.sample-bill b { font-size: 1rem; font-weight: 900; letter-spacing: -0.02em; }
+.sample-bill i { font-size: 0.75rem; font-style: normal; opacity: 0.85; }
+.sample-bill span { margin-top: 3px; font-size: 0.625rem; font-weight: 800; }
+.sample .sample-years { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); align-items: end; gap: 3px; }
+.sample-years li { display: flex; flex-direction: column; gap: 3px; }
+.sample-years i { aspect-ratio: 3 / 4; border-radius: 3px; }
+.sample-years span { color: var(--muted-foreground); font-size: 0.625rem; font-weight: 700; text-align: center; }
+.sample-noposter { display: grid; grid-template-columns: 88px minmax(0, 1fr); align-items: center; gap: 12px; color: var(--muted-foreground); }
+.sample-noposter b { color: var(--foreground); }
+
+/* 5. Yours. */
+.sample-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.sample .sample-spending { display: grid; gap: 10px; }
+.sample-spending .sample-row { min-height: 44px; }
+.sample-merch { background: linear-gradient(160deg, #7a1f1a, #e0612c); color: #fff; }
+.sample-merch svg { width: 20px; height: 20px; }
+.sample-amount { text-align: end; font-size: 0.9375rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+
+/* A touch answers with one short movement, never a loop; Reduce Motion leaves it out. */
+@media (prefers-reduced-motion: no-preference) {
+  .sample-arrives { animation: sample-arrives 0.4s cubic-bezier(0.2, 0.8, 0.2, 1); }
+  .sample-stamps li[data-fresh] img { animation: sample-inks 0.4s cubic-bezier(0.2, 0.8, 0.2, 1); }
+  .sample-turns { animation: sample-turns 0.35s ease; }
+}
+@keyframes sample-arrives { from { opacity: 0; transform: translateY(12px) scale(0.98); } }
+@keyframes sample-inks { from { opacity: 0; scale: 1.3; } }
+@keyframes sample-turns { from { transform: perspective(400px) rotateY(90deg); } }
+
+/* From 900px the text and the member's settings sit beside the sample. */
+@media (min-width: 900px) {
+  [data-slot="dialog-content"][data-size].intro-dialog { max-width: 54rem; height: min(40rem, calc(var(--dialog-vh) - 2rem)); }
+  .intro-step { grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr); align-items: start; column-gap: 24px; }
+  .intro-copy, .intro-settings { grid-column: 1; }
+  .intro-step > .sample { grid-column: 2; grid-row: 1 / span 4; }
 }
 
-/* Optional preference controls inside a step (FT-0328): they show the current value and save only when the member picks. */
-.intro-preference { display: grid; gap: 0.5rem; margin-top: 1rem; }
-.intro-preference-title { font-weight: 600; margin: 0; }
-.intro-preference-note { color: var(--muted-foreground); font-size: 0.875rem; margin: 0; }
-.intro-privacy { gap: 0.75rem; }
-.intro-privacy .privacy-box { padding: 1rem; display: grid; gap: 0.75rem; }
-.intro-privacy .privacy-box > * { margin: 0; }
-.intro-finish { display: grid; gap: 0.5rem; }
-.intro-finish > .intro-preference:first-child { margin-top: 0; }
-
-/* ---- V2.1.6: the introduction reads like Settings ----
-   No icon tiles or inner boxes: each point is a plain line of text with a hairline between them, and the privacy choices
-   are sections divided by hairlines instead of bordered boxes. Every step keeps its text, controls and order. */
-.intro-points { gap: 0; }
-.intro-points li { grid-template-columns: minmax(0, 1fr); gap: 0; padding-block: 12px; border-top: 1px solid var(--border); }
-.intro-points li:first-child { border-top: 0; padding-top: 4px; }
-.intro-points li > span:last-child { padding-top: 0; }
-.intro-point-icon { display: none; }
-.intro-privacy .privacy-box { padding: 0; border: 0; border-radius: 0; }
-.intro-privacy .privacy-box + .privacy-box { padding-top: 0.75rem; border-top: 1px solid var(--border); }
-
-/* Welcome: the four tabs named once, as one strip like the real navigation bar. No tiles, no boxes: bare icons over their names,
-   with a hairline above and below. Home is marked the way the bar marks the current tab. */
-.intro-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0; padding: 12px 0; list-style: none; border-block: 1px solid var(--border); }
-.intro-tabs li { display: grid; justify-items: center; gap: 4px; color: var(--muted-foreground); font-size: 0.75rem; font-weight: 600; }
-.intro-tabs li[data-current] { color: var(--primary); }
-.intro-tabs svg { width: 22px; height: 22px; }
-.intro-point-title { color: var(--foreground); font-weight: 800; }
-.intro-point-title::after { content: ' '; }
-
-/* Shows step: the three answers drawn once, Going selected, like the show page's own buttons. A picture only. */
-.intro-choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
-.intro-choices span { padding: 10px 0; text-align: center; border: 1px solid var(--border); border-radius: var(--radius-control, 8px); color: var(--muted-foreground); font-size: 0.875rem; font-weight: 600; }
-.intro-choices span[data-on] { color: var(--foreground); border-color: var(--primary); background: color-mix(in oklab, var(--primary) 14%, transparent); }
-
-/* Music step: one week as the calendar shows it, one day marked Going (filled) and one Maybe (outlined). A picture only. */
-.intro-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; padding-block: 8px; border-block: 1px solid var(--border); }
-.intro-week > span { display: grid; justify-items: center; gap: 2px; padding-block: 6px; border-radius: 999px; font-size: 0.9375rem; font-weight: 700; font-variant-numeric: tabular-nums; }
-.intro-week small { color: var(--muted-foreground); font-size: 0.6875rem; font-weight: 600; }
-.intro-week > span[data-mark='going'] { background: var(--primary-fill, var(--primary)); color: var(--primary-foreground, #fff); }
-.intro-week > span[data-mark='going'] small { color: inherit; }
-.intro-week > span[data-mark='maybe'] { border: 2px solid var(--primary); }
-
-/* Concert Day step: the same strip with the fifth tab that appears on the day of a show. */
-.intro-tabs[data-count='5'] { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-/* ...drawn as the real bar draws it: the entry is a solid accent circle raised above the bar, ringed in the bar's own colour. */
-.intro-tabs[data-count='5'] { padding-top: 26px; }
-.intro-tabs[data-count='5'] li[data-current] { font-weight: 800; }
-.intro-tabs-circle {
-  display: grid; place-items: center; box-sizing: border-box; width: 48px; height: 48px; margin-top: -22px; padding: 12px; border-radius: 999px;
-  background: var(--primary-fill, var(--primary)); color: var(--primary-foreground, #fff);
-  box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--primary), 0 0 0 6px var(--card);
+/* Step 5: the example is one small panel, and the member's own settings have the full width under a line, on the plain ground (DEC-845).
+   Only this step: the others keep their layout. */
+.intro-step[data-step="yours"] > .sample { gap: 6px; padding: 6px 12px 12px; border-radius: 12px; background: var(--sample-surface); }
+.intro-step[data-step="yours"] .sample-label { color: var(--foreground); font-size: 0.8125rem; letter-spacing: 0; text-transform: none; }
+.intro-step[data-step="yours"] .sample-spending { gap: 8px; }
+.intro-step[data-step="yours"] .sample-row { grid-template-columns: 36px minmax(0, 1fr) auto; min-height: 36px; }
+.intro-step[data-step="yours"] .sample-cover { width: 36px; height: 36px; }
+.intro-step[data-step="yours"] .sample-text { color: color-mix(in srgb, var(--muted-foreground) 80%, var(--foreground)); }
+.intro-step[data-step="yours"] .sample-text > b { font-size: 0.875rem; }
+.intro-step[data-step="yours"] .intro-settings { gap: 12px; padding-top: 16px; border-top: 1px solid var(--border); }
+.intro-step[data-step="yours"] .intro-settings > .sample-label { font-size: 0.9375rem; }
+.intro-step[data-step="yours"] .appearance[data-variant] { gap: 14px; }
+.intro-step[data-step="yours"] .appearance[data-variant] .appearance-group { gap: 8px; }
+.intro-step[data-step="yours"] .appearance-legend { font-size: 0.875rem; font-weight: 700; }
+/* Five themes fill two rows on a phone, three and two, and one row once there is room. The tick takes the dots' place, clear of the name. */
+.intro-step[data-step="yours"] .appearance[data-variant] .appearance-themes { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+.intro-step[data-step="yours"] .theme-option { grid-column: span 2; }
+.intro-step[data-step="yours"] .theme-option:nth-child(n + 4) { grid-column: span 3; }
+.intro-step[data-step="yours"] .appearance[data-variant] .theme-option[data-selected] .theme-option-label { padding-inline-end: 2px; font-size: 0.8125rem; }
+.intro-step[data-step="yours"] .appearance[data-variant] .theme-option-check { inset: 14px 14px auto auto; width: 18px; height: 18px; }
+.intro-step[data-step="yours"] .theme-option[data-selected="true"] .theme-preview-swatches { visibility: hidden; }
+@container compact-appearance (max-width: 25.99rem) {
+  .intro-step[data-step="yours"] .theme-option:nth-child(-n + 3) .theme-preview-swatches i:nth-child(n + 3) { display: none; }
 }
-.intro-tabs-circle svg { width: 100%; height: 100%; }
-
-/* Collection step: the three headline figures of a profile, as the member page shows them (number over label). A picture only. */
-.intro-figures { display: flex; gap: 32px; margin: 0; padding-block: 12px; border-block: 1px solid var(--border); }
-.intro-figures > div { display: flex; flex-direction: column-reverse; }
-.intro-figures dd { margin: 0; font-size: 2rem; font-weight: 850; line-height: 1; font-variant-numeric: tabular-nums; }
-.intro-figures dt { color: var(--muted-foreground); font-size: 0.8125rem; font-weight: 600; }
-
-/* Finish step: the app's own mark over its name, the way it sits on a Home Screen. A picture only. */
-.intro-app { display: grid; justify-items: center; gap: 6px; padding-block: 12px; border-block: 1px solid var(--border); font-size: 0.8125rem; font-weight: 600; color: var(--muted-foreground); }
+@container compact-appearance (min-width: 34rem) {
+  .intro-step[data-step="yours"] .appearance[data-variant] .appearance-themes { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .intro-step[data-step="yours"] .theme-option:nth-child(n) { grid-column: auto; }
+  .intro-step[data-step="yours"] .appearance[data-variant] .appearance-mode { grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 1rem; }
+  .intro-step[data-step="yours"] .appearance-mode > [data-slot="field-error"] { grid-column: 1 / -1; order: 1; }
+}
+.intro-install { display: grid; gap: 4px 16px; padding-top: 6px; border-top: 1px solid var(--border); }
+.intro-install > .install-steps { grid-column: 1 / -1; }
+@media (min-width: 480px) { .intro-install { grid-template-columns: minmax(0, 1fr) auto; align-items: center; } }
+@media (min-width: 900px) {
+  .intro-step[data-step="yours"] { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 16px; }
+  .intro-step[data-step="yours"] > .sample { grid-row: 1; }
+  .intro-step[data-step="yours"] .intro-settings { grid-column: 1 / -1; }
+}

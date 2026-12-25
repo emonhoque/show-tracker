@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import { ChevronRight, FileText, Shield } from 'lucide-react'
 
 // Settings → Privacy (FC-041): the public Privacy Policy and Terms of Service. Members reach them here; signed-out
@@ -11,7 +11,7 @@ const documents = [
 export function LegalSettingsLinks() {
   return (
     <section aria-labelledby="settings-legal-heading" className="settings-legal">
-      <h3 id="settings-legal-heading" className="settings-admin-group-label">Legal</h3>
+      <h3 id="settings-legal-heading" className="settings-section-title">Legal</h3>
       <ul className="settings-rows">
         {documents.map(({ href, label, summary, Icon }) => (
           <li key={href}>

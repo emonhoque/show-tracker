@@ -178,10 +178,12 @@ export async function sessionGateChecks(db, ok) {
     const definers = rows.filter((r) => r.definer).map((r) => r.fn)
     return definers.length === 0 || definers
   })
-  await step('every SECURITY DEFINER function an API role can run checks membership, administration or the primary session itself; the only exceptions are one public mode reader and two pure key normalisers', async () => {
-    // Security Advisor register (AUTH-D06): these three are the intentional, ungated definers. get_registration_mode is the sign-up page's
+  await step('every SECURITY DEFINER function an API role can run checks membership, administration or the primary session itself; the only exceptions are two public readers and two pure key normalisers', async () => {
+    // Security Advisor register (AUTH-D06): these four are the intentional, ungated definers. get_registration_mode is the sign-up page's
     // read of a one-word policy; the two keys are pure string functions over their argument that touch no table.
-    const intentional = ['public.get_registration_mode', 'private.import_name_key', 'private.venue_key']
+    // invitation_preview (MIG-108) is the invitation page's read of the one invitation whose 256-bit token the reader holds; what it may
+    // answer is checked in invitation-preview-database.mjs.
+    const intentional = ['public.get_registration_mode', 'public.invitation_preview', 'private.import_name_key', 'private.venue_key']
     const rows = await q(`select p.pronamespace::regnamespace::text || '.' || p.proname fn from pg_proc p
       where p.pronamespace in ('public'::regnamespace, 'private'::regnamespace) and p.prokind = 'f' and p.prosecdef
         and (has_function_privilege('authenticated', p.oid, 'execute') or has_function_privilege('anon', p.oid, 'execute'))

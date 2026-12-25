@@ -4,6 +4,7 @@ import { useEffect, useState, useCallback, useRef, type ReactElement } from 'rea
 import Image from 'next/image'
 import { Dialog, DialogContent, DialogTitle, DialogDescription, DialogTrigger } from '@/components/ui/dialog'
 import { X, ChevronLeft, ChevronRight } from 'lucide-react'
+import { TAP_SLOP, isOnPicture } from '@/lib/poster-zoom'
 
 interface ImageModalProps {
   open: boolean
@@ -82,11 +83,21 @@ export function ImageModal({ open, onOpenChange, src, alt, images, trigger }: Im
     }
   }, [hasMultiple, goNext, goPrev])
 
+  // A press that starts outside the picture and does not travel closes (FT-0367). Outside means off the picture as it is drawn: the
+  // empty sides of a picture shortened to fit the window are backdrop too. A drag that ends out there is not a click on it.
+  const press = useRef<{ x: number; y: number } | null>(null)
+  const handleClick = (e: React.MouseEvent<HTMLElement>) => {
+    const start = press.current ?? { x: e.clientX, y: e.clientY }
+    press.current = null
+    if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > TAP_SLOP || isOnPicture(e.currentTarget.querySelector('img'), start.x, start.y)) return
+    onOpenChange(false)
+  }
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       {trigger && <DialogTrigger asChild>{trigger}</DialogTrigger>}
       <DialogContent 
-        className="max-w-[95vw] max-h-[95vh] w-[95vw] h-[95vh] p-0 bg-transparent border-0 shadow-none"
+        className="max-w-[95vw] max-h-[95vh] w-[95vw] h-[95vh] grid-rows-1 p-0 bg-transparent border-0 shadow-none"
         showCloseButton={false}
         onPointerDownOutside={(e) => {
           // Allow clicking outside to close
@@ -95,20 +106,21 @@ export function ImageModal({ open, onOpenChange, src, alt, images, trigger }: Im
         }}
       >
         <DialogTitle className="sr-only">
-          {alt} - Click outside or press escape to close
+          {alt}
         </DialogTitle>
         <DialogDescription className="sr-only">
-          Image viewer for {alt}. Use the close button or press escape to close this modal.
+          Enlarged image.
         </DialogDescription>
         <div 
           className="relative w-full h-full flex items-center justify-center [--ring:#fff]"
-          onClick={() => onOpenChange(false)}
+          onPointerDown={(e) => { press.current = { x: e.clientX, y: e.clientY } }}
+          onClick={handleClick}
           onTouchStart={handleTouchStart}
           onTouchEnd={handleTouchEnd}
         >
           {/* Close button */}
           <button
-            onClick={() => onOpenChange(false)}
+            onClick={(e) => { e.stopPropagation(); onOpenChange(false) }}
             className="absolute top-4 right-4 z-10 inline-flex size-[var(--control-height)] items-center justify-center rounded-full bg-black/50 text-white transition-colors hover:bg-black/70"
             aria-label="Close image"
           >
@@ -151,7 +163,6 @@ export function ImageModal({ open, onOpenChange, src, alt, images, trigger }: Im
             width={800}
             height={600}
             className="max-w-full max-h-full object-contain rounded-lg"
-            onClick={(e) => e.stopPropagation()}
           />
         </div>
       </DialogContent>

@@ -7,9 +7,37 @@ import type { Show } from '@/lib/types'
  * state; app/shows/page.tsx only composes them.
  */
 
-/** Past pages of 20 are reloaded in one request on return, up to the route's limit of 100 shows. */
+/** Past shows load 20 at a time. */
 export const PAST_PAGE = 20
-export const MAX_RESTORED_PAST = 100
+/** The most shows the past route returns in one answer. */
+const PAST_REQUEST_LIMIT = 100
+/** A return with Back reloads what the member had loaded, up to this many shows. */
+export const MAX_RESTORED_PAST = 1000
+
+/**
+ * The requests that load past pages `loaded + 1` to `through` and nothing else: each is the largest the route allows whose
+ * offset is a whole number of its own pages. One page is one request of 20; a return to two pages is one request of 40.
+ */
+export function pastRequests(loaded: number, through: number): { page: number; limit: number }[] {
+  const requests: { page: number; limit: number }[] = []
+  for (let offset = loaded * PAST_PAGE; offset < through * PAST_PAGE;) {
+    let limit = Math.min(PAST_REQUEST_LIMIT, through * PAST_PAGE - offset)
+    while (offset % limit !== 0) limit -= PAST_PAGE
+    requests.push({ page: offset / limit + 1, limit })
+    offset += limit
+  }
+  return requests
+}
+
+/** Where the two lists of the Shows page are read, in one place: the page that brings them and the hook that reads them ask alike. */
+export const UPCOMING_LIST_URL = '/api/shows/upcoming'
+export function pastListUrl({ page = 1, limit = PAST_PAGE, sort = 'latest', search = '', rsvp = 'all' }: { page?: number; limit?: number; sort?: ShowListSort; search?: string; rsvp?: string } = {}): string {
+  return `/api/shows/past?page=${page}&limit=${limit}&sort=${sort}&group=1${page === 1 ? '&months=1' : ''}${search ? `&search=${encodeURIComponent(search)}` : ''}${rsvp !== 'all' ? `&rsvp=${encodeURIComponent(rsvp)}` : ''}`
+}
+
+/** My past shows without an answer, page by page (Past shows you went to). */
+export const UNMARKED_PAGE = 40
+export const unmarkedListUrl = (page = 1, search = '') => `/api/shows/past?page=${page}&limit=${UNMARKED_PAGE}&sort=latest&rsvp=none${search ? `&search=${encodeURIComponent(search)}` : ''}`
 
 export type ShowListTab = 'upcoming' | 'past'
 export type ShowListSort = 'soonest' | 'latest'
@@ -41,14 +69,25 @@ export function matchesMyRsvp(show: Pick<Show, 'myStatus'>, filter: string): boo
   return filter === 'all' || (filter === 'none' ? !show.myStatus : show.myStatus === filter)
 }
 
+/** What a show is searched by. `matchesShowSearch` is the one rule, used on the page and by the server (FT-0345). */
+export type SearchableShow = { title: string; city: string; venue: string; show_artists?: ReadonlyArray<{ artist: string }> | null }
+
+/** The query, already normalized (accents and case dropped, trimmed), appears in the title, city, venue or a billed artist. */
+export function matchesShowSearch(show: SearchableShow, normalizedQuery: string): boolean {
+  if (!normalizedQuery) return true
+  return [show.title, show.city, show.venue].some(field => normalizeSearchText(field ?? '').includes(normalizedQuery)) ||
+    Boolean(show.show_artists?.some(a => normalizeSearchText(a.artist ?? '').includes(normalizedQuery)))
+}
+
 export function filterBySearch(shows: Show[], query: string): Show[] {
   const q = normalizeSearchText(query)
   if (!q) return shows
-  return shows.filter(show =>
-    [show.title, show.city, show.venue].some(field => normalizeSearchText(field).includes(q)) ||
-    show.show_artists?.some(a => normalizeSearchText(a.artist).includes(q)),
-  )
+  return shows.filter(show => matchesShowSearch(show, q))
 }
+
+/** The member's own answer a past list can be narrowed to (the same values as the page's filter). */
+export const PAST_RSVP_FILTERS = ['all', 'none', 'going', 'maybe', 'not_going'] as const
+export type PastRsvpFilter = (typeof PAST_RSVP_FILTERS)[number]
 
 /** The next set of status chips: "all" excludes the others, and clearing the last chip goes back to "all". */
 export function toggleStatusFilter(current: ReadonlySet<string>, filter: string): Set<string> {
@@ -88,5 +127,7 @@ export interface ShowsListState {
   pastPages: number
   /** What the cards remember, such as which Compact rows are open. */
   cards?: Record<string, unknown>
+  /** Items of the list that were on the page, so as many come back at once. */
+  shown?: number
   scrollY: number
 }

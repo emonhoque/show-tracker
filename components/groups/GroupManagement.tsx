@@ -1,13 +1,15 @@
 'use client'
 
 import { useMemo, useRef, useState } from 'react'
-import Link from 'next/link'
-import { Layers, Pencil, Plus, Trash2 } from 'lucide-react'
-import { AdminRecordsLoading, AdminWorkspaceLayout } from '@/components/AdminWorkspace'
+import Link from '@/components/PressLink'
+import { Layers, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react'
+import { AdminPageActions, AdminRecordsLoading, AdminWorkspaceLayout } from '@/components/AdminWorkspace'
+import { AdminFilters } from '@/components/admin/AdminFilters'
 import { SeriesDialog } from '@/components/SeriesDialog'
 import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
+import { Button, IconButton } from '@/components/ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { ChipGroup, FilterChip } from '@/components/ui/chip'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { CheckboxField } from '@/components/ui/form'
@@ -21,6 +23,8 @@ import {
   filterGroups, removalSummary, removeGroups, showCountText, sortGroups,
   type DirectoryGroup, type GroupSizeFilter, type GroupSort, type GroupTypeFilter, type RemovalOutcome,
 } from '@/lib/group-directory'
+import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
+import { useRememberedIn } from '@/lib/page-memory'
 import { seriesPath } from '@/lib/show-share'
 import { isTrustedBlobUrl } from '@/lib/blob-store'
 import { useLoad } from '@/lib/hooks/use-load'
@@ -37,7 +41,7 @@ const PAGE_SIZE = 50
 
 export default function GroupManagement() {
   return (
-    <AdminWorkspaceLayout section="group-management" title="Group Management" description="Review, edit and remove tours, festivals and other groups.">
+    <AdminWorkspaceLayout section="group-management" title="Group Management">
       <Directory />
     </AdminWorkspaceLayout>
   )
@@ -58,15 +62,18 @@ function dateText(group: DirectoryGroup) {
 function Directory() {
   const { showToast } = useToast()
   const { load, reload, setData } = useLoad(readGroups)
-  const [search, setSearch] = useState('')
-  const [types, setTypes] = useState<ReadonlySet<GroupTypeFilter>>(new Set())
-  const [sizes, setSizes] = useState<ReadonlySet<GroupSizeFilter>>(new Set())
-  const [sort, setSort] = useState<GroupSort>('name')
-  const [visible, setVisible] = useState(PAGE_SIZE)
+  const memory = useReturnMemory('admin:groups')
+  useReturnedScroll(memory, load.phase === 'ready')
+  const [search, setSearch] = useRememberedIn(memory, 'search', '')
+  const [types, setTypes] = useRememberedIn<ReadonlySet<GroupTypeFilter>>(memory, 'types', new Set())
+  const [sizes, setSizes] = useRememberedIn<ReadonlySet<GroupSizeFilter>>(memory, 'sizes', new Set())
+  const [sort, setSort] = useRememberedIn<GroupSort>(memory, 'sort', 'name')
+  const [visible, setVisible] = useRememberedIn(memory, 'visible', PAGE_SIZE)
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
   const [creating, setCreating] = useState(false)
   const [editing, setEditing] = useState<DirectoryGroup | null>(null)
   const [removing, setRemoving] = useState<DirectoryGroup[] | null>(null)
+  const searchField = useRef<HTMLInputElement>(null)
 
   const groups = useMemo(() => (load.phase === 'ready' ? load.data : []), [load])
   const shown = useMemo(() => sortGroups(filterGroups(groups, { search, types, sizes }), sort), [groups, search, types, sizes, sort])
@@ -77,7 +84,7 @@ function Directory() {
 
   const chosen = groups.filter((group) => selected.has(group.id))
 
-  if (load.phase === 'loading') return <AdminRecordsLoading label="Loading groups" />
+  if (load.phase === 'loading') return <AdminRecordsLoading label="Loading groups" toolbar />
   if (load.phase === 'error') {
     return <ErrorState title="Could not load groups" description="Check your connection and try again." onRetry={reload} />
   }
@@ -86,17 +93,17 @@ function Directory() {
   const page = shown.slice(0, visible)
 
   return (
-    <div className="group-directory">
-      <div className="admin-directory-actions">
+    <div className="admin-directory-page">
+      <AdminPageActions>
         <Button type="button" onClick={() => setCreating(true)}><Plus aria-hidden="true" />Add group</Button>
-      </div>
-      <div className="group-directory-controls">
-        <SearchField label="Search groups" placeholder="Group name or city" value={search} maxLength={100}
+      </AdminPageActions>
+      <div className="admin-toolbar">
+        <SearchField ref={searchField} label="Search groups" placeholder="Group name or city" value={search} maxLength={100}
           onValueChange={(value) => { setSearch(value); setVisible(PAGE_SIZE) }} />
         <NativeSelect aria-label="Sort groups" value={sort} onChange={(event) => setSort(event.target.value as GroupSort)}>
           {GROUP_SORTS.map((value) => <option key={value} value={value}>{GROUP_SORT_LABELS[value]}</option>)}
         </NativeSelect>
-      </div>
+      <AdminFilters active={types.size + sizes.size}>
       <div className="admin-filter-toolbar">
         <ChipGroup label="Filter groups by type">
           {GROUP_TYPE_FILTERS.map((type) => (
@@ -109,7 +116,9 @@ function Directory() {
           ))}
         </ChipGroup>
       </div>
-      <p className="group-directory-count" role="status">
+      </AdminFilters>
+      </div>
+      <p className="admin-directory-count" role="status">
         {shown.length === groups.length ? `${groups.length} ${groups.length === 1 ? 'group' : 'groups'}` : `${shown.length} of ${groups.length} groups`}
       </p>
 
@@ -134,7 +143,7 @@ function Directory() {
       )}
 
       {chosen.length > 0 && (
-        <div className="group-selection" role="region" aria-label="Selected groups">
+        <div className="admin-selection" role="region" aria-label="Selected groups">
           <p role="status">{chosen.length} {chosen.length === 1 ? 'group' : 'groups'} selected</p>
           <Button variant="outline" onClick={() => setSelected(new Set())}>Clear selection</Button>
           <Button variant="destructive" onClick={() => setRemoving(chosen)}><Trash2 aria-hidden="true" />Remove selected…</Button>
@@ -157,7 +166,7 @@ function Directory() {
           }} />
       )}
       {removing && (
-        <RemoveGroupsDialog groups={removing} onClose={() => setRemoving(null)}
+        <RemoveGroupsDialog groups={removing} onClose={() => setRemoving(null)} returnFocus={() => searchField.current?.focus()}
           onRemoved={(ids) => {
             setData((current) => current.filter((group) => !ids.includes(group.id)))
             setSelected((current) => new Set([...current].filter((id) => !ids.includes(id))))
@@ -186,20 +195,27 @@ function GroupRow({ group, checked, onToggle, onEdit, onRemove }: {
       title={<Link href={seriesPath({ id: group.id, slug: group.slug })} className="hover:underline">{group.name}</Link>}
       meta={(
         <>
-          <span className="group-row-meta">{showCountText(group.show_count)} · {dateText(group)}</span>
-          <span className="group-row-meta">{group.cities.length > 0 ? group.cities.join(', ') : 'No cities'}</span>
+          <span className="group-row-meta">{group.type ? GROUP_TYPE_LABELS[group.type] : 'No type'} · {showCountText(group.show_count)} · {dateText(group)}</span>
+          <span className="group-row-meta">{group.places.length > 0 ? group.places.join(' · ') : 'No cities'}</span>
           <span className="group-row-flags">
-            <Badge variant="outline">{group.type ? GROUP_TYPE_LABELS[group.type] : 'No type'}</Badge>
             {group.show_count === 1 && <Badge variant="warning">Single show</Badge>}
             {group.show_count === 0 && <Badge variant="warning">Empty</Badge>}
-            {group.cities.length > 1 && <Badge variant="info">{group.cities.length} cities</Badge>}
           </span>
         </>
       )}
       actions={(
         <>
-          <Button variant="outline" onClick={onEdit} aria-label={`Edit ${group.name}`}><Pencil aria-hidden="true" />Edit</Button>
-          <Button variant="outline" onClick={onRemove} aria-label={`Remove ${group.name}`}><Trash2 aria-hidden="true" />Remove</Button>
+          <Button variant="outline" className="admin-quick" onClick={onEdit} aria-label={`Edit ${group.name}`}><Pencil aria-hidden="true" />Edit</Button>
+          <Button variant="outline" className="admin-quick" onClick={onRemove} aria-label={`Remove ${group.name}`}><Trash2 aria-hidden="true" />Remove</Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <IconButton type="button" label={`More actions for ${group.name}`} variant="outline" className="admin-menu-only"><MoreHorizontal aria-hidden="true" /></IconButton>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onSelect={onEdit}><Pencil aria-hidden="true" />Edit group</DropdownMenuItem>
+              <DropdownMenuItem variant="destructive" onSelect={onRemove}><Trash2 aria-hidden="true" />Remove group…</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </>
       )}
     />
@@ -214,23 +230,29 @@ async function deleteGroup(id: string): Promise<{ ok: boolean; error?: string }>
 }
 
 /** One confirmation for one or many groups, then each group's own result. Cancel has the initial focus. */
-function RemoveGroupsDialog({ groups, onClose, onRemoved }: {
+function RemoveGroupsDialog({ groups, onClose, onRemoved, returnFocus }: {
   groups: DirectoryGroup[]
   onClose: () => void
+  /** After a removal the row the dialog came from is gone. */
+  returnFocus: () => void
   onRemoved: (ids: string[]) => void
 }) {
   const { showToast } = useToast()
   const [busy, setBusy] = useState(false)
   const [outcomes, setOutcomes] = useState<RemovalOutcome[] | null>(null)
   const cancelRef = useRef<HTMLButtonElement>(null)
+  const removed = useRef(false)
   const summary = removalSummary(groups)
 
   const confirm = async () => {
     setBusy(true)
     const results = await removeGroups(groups, deleteGroup)
-    setOutcomes(results)
-    setBusy(false)
     const done = results.filter((result) => result.ok)
+    removed.current = done.length > 0
+    setBusy(false)
+    // The message below says it when everything worked; the results stay open only when something did not.
+    if (done.length === results.length) onClose()
+    else setOutcomes(results)
     if (done.length > 0) {
       onRemoved(done.map((result) => result.id))
       showToast({ title: done.length === 1 ? 'Group removed' : 'Groups removed', description: `${done.length} of ${results.length} removed. Their shows were kept.`, type: done.length === results.length ? 'success' : 'info', duration: 5000 })
@@ -241,7 +263,8 @@ function RemoveGroupsDialog({ groups, onClose, onRemoved }: {
   const noun = groups.length === 1 ? 'group' : 'groups'
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose() }}>
-      <DialogContent size="confirm" busy={busy} onOpenAutoFocus={(event) => { event.preventDefault(); cancelRef.current?.focus() }}>
+      <DialogContent size="confirm" busy={busy} onOpenAutoFocus={(event) => { event.preventDefault(); cancelRef.current?.focus() }}
+        onCloseAutoFocus={(event) => { if (removed.current) { event.preventDefault(); returnFocus() } }}>
         <DialogHeader>
           <DialogTitle>{outcomes ? 'Removal finished' : `Remove ${groups.length} ${noun}?`}</DialogTitle>
           <DialogDescription>

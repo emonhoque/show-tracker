@@ -5,7 +5,8 @@
  * - /api/badges/backfill  operator job, this exact path only; it verifies CRON_SECRET itself
  * - /privacy, /terms  the privacy policy and terms of service, these exact paths only (LEGAL_PATHS)
  */
-const PUBLIC_PATH_PREFIXES = ['/auth/', '/api/cron/']
+export const CRON_PATH_PREFIX = '/api/cron/'
+const PUBLIC_PATH_PREFIXES = ['/auth/', CRON_PATH_PREFIX]
 const SECRET_AUTHENTICATED_PATHS = new Set(['/api/badges/backfill'])
 
 /**

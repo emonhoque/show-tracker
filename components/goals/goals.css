@@ -1,0 +1,151 @@
+/* Goals (WS-J, FT-0201). Tokens only; a picture without artwork brings its own colorway (ArtistPicture, GeneratedShowArt). The page lays
+   itself out by its own width, so it is the same beside any navigation. */
+.goals { display: grid; gap: 24px; align-content: start; grid-template-columns: minmax(0, 1fr); container: goals / inline-size; }
+.goals h2, .goals h3 { margin: 0; letter-spacing: -0.012em; overflow-wrap: anywhere; }
+.goals ul { list-style: none; margin: 0; padding: 0; }
+.goals small { font-size: 0.8125rem; font-weight: 500; color: var(--muted-foreground); }
+.goals a { text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); text-underline-offset: 3px; }
+@media (hover: hover) { .goals a:hover { text-decoration-color: currentColor; } }
+.goals-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.goals .goals-heading { font-size: 1.25rem; font-weight: 800; line-height: 1.2; margin-bottom: -10px; }
+.goals-heading span { font-size: 0.875rem; font-weight: 500; color: var(--muted-foreground); }
+.goal-note { margin: 0; font-size: 0.8125rem; line-height: 1.45; color: var(--muted-foreground); }
+.goal-note > svg { display: inline; width: 1em; height: 1em; margin-inline-end: 4px; vertical-align: -0.125em; color: var(--color-success); }
+
+/* One goal: what it is, its number, what counted, and one sentence about what is ahead. */
+.goal-item { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 0 8px; padding: 18px 0 20px; border-bottom: 1px solid var(--border); }
+.goal-items > .goal-item:first-child { padding-top: 0; }
+.goal-items > .goal-item:last-child { padding-bottom: 0; border-bottom: 0; }
+.goal-item h3 { font-size: 1.1875rem; font-weight: 700; line-height: 1.25; }
+.goal-item-head .goal-note { margin-top: 2px; }
+.goal-count { margin: 0; font-size: 0.9375rem; font-weight: 600; line-height: 1; white-space: nowrap; color: var(--muted-foreground); }
+.goal-count b { font-size: 2rem; font-weight: 800; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; color: var(--foreground); }
+.goal-menu { margin: -8px -10px 0 0; }
+.goal-item-proof { grid-column: 1 / -1; }
+.goal-item-proof:not(:empty) { margin-top: 12px; }
+.goal-ahead { grid-column: 1 / -1; margin: 11px 0 0; font-size: 0.875rem; line-height: 1.45; color: var(--muted-foreground); text-wrap: pretty; }
+.goal-ahead a { font-weight: 600; color: var(--foreground); }
+
+/* What counted. A plan is dimmed and outlined, an open place dashed. */
+.goal-proof { display: block; width: 100%; min-height: 44px; padding: 0; border: 0; border-radius: 8px; background: none; color: inherit; text-align: start; cursor: pointer; }
+.goal-proof { --focus-ring-offset: 4px; }
+.goal-posters, .goal-faces { display: grid; gap: 7px; }
+.goal-posters { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.goal-posters[data-few] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.goal-faces { grid-template-columns: repeat(10, minmax(0, 1fr)); }
+.goal-faces[data-few] { grid-template-columns: repeat(auto-fill, minmax(66px, 78px)); gap: 12px 10px; }
+.goal-posters .member-poster { border-radius: 6px; }
+.goal-face { border-radius: 50%; }
+.goal-faces small { display: block; margin-top: 6px; font-size: 0.75rem; line-height: 1.2; text-align: center; overflow-wrap: anywhere; }
+[data-ahead] > :is(.member-poster, .artist-picture) { opacity: 0.45; outline: 1.5px solid var(--foreground); outline-offset: 2px; }
+:is(.goal-posters, .goal-faces, .goal-start-pictures) > [data-open] { aspect-ratio: 3 / 4; border: 1.5px dashed color-mix(in srgb, var(--muted-foreground) 55%, transparent); border-radius: 6px; }
+.goal-faces > [data-open] { align-self: start; aspect-ratio: 1; border-radius: 50%; }
+.goal-latest { display: block; margin-top: 8px; }
+.goal-places { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px 20px; font-size: 1.25rem; font-weight: 750; line-height: 1.2; letter-spacing: -0.015em; }
+.goal-places > span { max-width: 100%; padding-bottom: 3px; border-bottom: 2px solid var(--foreground); overflow-wrap: anywhere; }
+.goal-places > [data-ahead] { color: var(--muted-foreground); border-bottom: 2px dotted var(--muted-foreground); }
+.goal-places > [data-open] { width: 72px; border-bottom-color: color-mix(in srgb, var(--muted-foreground) 55%, transparent); }
+.goal-places small { letter-spacing: 0; }
+
+/* One artist: the portrait fills in by a band for every time. */
+.goal-portrait { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 18px; align-items: center; }
+.goal-portrait ul { display: grid; gap: 9px; }
+.goal-portrait li { display: flex; gap: 9px; font-size: 0.875rem; font-weight: 600; line-height: 1.35; }
+.goal-portrait li svg { flex: none; width: 14px; height: 14px; margin-top: 3px; color: var(--color-success); }
+.goal-portrait :is(li[data-ahead], li[data-ahead] svg, li:not(:has(svg))) { color: var(--muted-foreground); }
+.goal-portrait small { display: block; }
+.goal-bands { position: relative; display: block; aspect-ratio: 1; overflow: hidden; border-radius: 10px; background: var(--muted); }
+.goal-bands > span { position: absolute; inset: 0; }
+.goal-bands .artist-picture { height: 100%; border-radius: 0; }
+.goal-bands [data-band='open'] { filter: grayscale(1); opacity: 0.28; }
+.goal-bands [data-band='ahead'] { opacity: 0.5; }
+.goal-bands [data-band='cuts'] { background: repeating-linear-gradient(90deg, transparent 0 calc(100% / var(--bands) - 3px), var(--background) 0 calc(100% / var(--bands))); }
+
+/* A goal that was just reached leads the page for one visit. */
+.goal-won { position: relative; display: grid; grid-template-columns: 116px minmax(0, 1fr); gap: 18px; align-items: end; padding: 16px; border-radius: var(--radius-card); background: color-mix(in srgb, var(--color-success) 15%, var(--background)); }
+.goal-won p { margin: 0; font-size: 0.875rem; line-height: 1.45; }
+.goal-won h2 { margin: 3px 0 8px; padding-inline-end: 24px; font-size: 1.5rem; font-weight: 850; line-height: 1.06; letter-spacing: -0.025em; text-wrap: balance; }
+.goal-won .goal-won-label { font-weight: 750; color: color-mix(in srgb, var(--color-success) 80%, var(--foreground)); }
+.goal-won .goal-menu { position: absolute; top: 4px; right: 4px; margin: 0; }
+.goal-winner { aspect-ratio: 3 / 4; border-radius: 6px; }
+
+.goals-reached { display: grid; gap: 16px 28px; }
+.goals-reached li { display: grid; grid-template-columns: 72px minmax(0, 1fr) auto; gap: 14px; align-items: center; }
+.goals-reached .member-poster { border-radius: 6px; }
+.goals-reached h3, .goals-ended h3 { font-size: 1rem; font-weight: 700; line-height: 1.25; }
+.goals-reached .goal-note { margin-top: 3px; }
+.goals-reached .goal-menu, .goals-ended .goal-menu { margin-top: 0; }
+.goals-ended { display: grid; gap: 8px; }
+.goals-ended li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 6px; align-items: center; min-height: 56px; }
+.goals-ended h3 { color: var(--muted-foreground); }
+
+/* Without a goal: where each suggestion would start. */
+.goal-first { display: grid; justify-items: start; gap: 8px; }
+.goal-first h2 { font-size: 1.25rem; font-weight: 800; line-height: 1.2; }
+.goals .goal-starts { width: 100%; display: grid; margin: 8px 0; }
+.goal-starts li { border-bottom: 1px solid var(--border); }
+.goal-starts button { display: grid; grid-template-columns: 84px minmax(0, 1fr) auto; align-items: center; gap: 16px; width: 100%; min-height: 76px; padding: 12px 0; border: 0; background: none; color: inherit; text-align: start; cursor: pointer; }
+.goal-starts button:focus-visible { border-radius: 8px; }
+@media (hover: hover) { .goal-starts button:hover b { text-decoration: underline; text-underline-offset: 3px; } }
+.goal-starts b { display: block; font-size: 1rem; font-weight: 700; line-height: 1.25; }
+.goal-starts button > svg { width: 18px; height: 18px; color: var(--muted-foreground); }
+.goal-start-pictures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; align-items: center; }
+.goal-start-pictures .member-poster { border-radius: 4px; }
+
+@container goals (min-width: 640px) {
+  .goal-item { grid-template: 'head proof menu' auto 'count proof .' auto 'ahead proof .' 1fr / minmax(200px, 330px) minmax(0, 1fr) auto; gap: 0 28px; padding: 26px 0; }
+  .goal-item:not(:has(.goal-item-proof > *)) { grid-template-columns: minmax(0, 1fr) 0 auto; }
+  .goal-item-head { grid-area: head; }
+  .goal-count { grid-area: count; margin-top: 12px; }
+  .goal-count b { font-size: 2.75rem; }
+  .goal-item .goal-menu { grid-area: menu; margin-inline-start: -16px; }
+  .goal-item-proof, .goal-item-proof:not(:empty) { grid-area: proof; align-self: center; margin: 0; }
+  .goal-ahead { grid-area: ahead; margin-top: 8px; }
+  .goal-posters[data-few], .goal-faces[data-few] { grid-template-columns: repeat(auto-fill, minmax(80px, 104px)); }
+  .goal-faces[data-few] { gap: 16px; }
+  .goal-faces { grid-template-columns: repeat(10, minmax(0, 52px)); gap: 10px; }
+  .goal-won { grid-template-columns: 150px minmax(0, 1fr); gap: 28px; padding: 24px; }
+  .goal-won h2 { font-size: 2.25rem; }
+  .goal-won p { font-size: 1rem; }
+  .goals-reached { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .goal-starts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 32px; }
+}
+@container goals (min-width: 960px) {
+  .goal-item { column-gap: 36px; }
+  .goal-posters { grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 8px; }
+  .goal-places { gap: 14px 30px; font-size: 1.75rem; }
+  .goal-places > [data-open] { width: 150px; }
+  .goal-portrait { grid-template-columns: 176px minmax(0, 1fr); gap: 28px; }
+  .goal-won { grid-template-columns: 190px minmax(0, 1fr); gap: 32px; }
+  .goal-won h2 { font-size: 2.75rem; }
+  .goals-reached { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+/* In the dialogs, which are outside the page. */
+.goal-pieces { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.goal-pieces a { display: grid; grid-template-columns: 40px minmax(0, 1fr); align-items: center; gap: 12px; min-height: 44px; padding: 3px 0; font-size: 0.875rem; line-height: 1.35; }
+@media (hover: hover) { .goal-pieces a:hover b { text-decoration: underline; text-underline-offset: 3px; } }
+.goal-pieces .member-poster { border-radius: 4px; }
+.goal-pieces b { display: block; font-weight: 700; overflow-wrap: anywhere; }
+.goal-pieces small { font-size: 0.8125rem; color: var(--muted-foreground); }
+.goal-pieces-heading { margin: 18px 0 8px; font-size: 1rem; font-weight: 700; }
+.goal-pieces-more { margin-top: 10px; }
+.goal-form { display: grid; gap: 14px; }
+.goal-preview { display: grid; gap: 3px; margin: 0; min-height: 66px; align-content: center; padding: 12px 14px; border-radius: 10px; background: var(--muted); font-size: 0.875rem; line-height: 1.35; color: var(--muted-foreground); }
+.goal-preview b { font-size: 1.125rem; font-weight: 800; line-height: 1.2; letter-spacing: -0.015em; color: var(--foreground); overflow-wrap: anywhere; }
+.goal-dates { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.goal-artist { display: grid; gap: 6px; }
+
+/* The one-line goal with a bar: the Explore demo's example goal (components/explore/demos/GoalsDemo.tsx). */
+.goal-list { list-style: none; margin: 0; padding: 0; display: grid; }
+.goal-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 4px 12px;
+  padding: 12px 0; border-bottom: 1px solid var(--border);
+}
+.goal-main { min-width: 0; }
+.goal-title { margin: 0; font-size: 0.9375rem; font-weight: 500; overflow-wrap: anywhere; }
+.goal-period { margin: 2px 0 0; font-size: 0.8125rem; color: var(--muted-foreground); }
+.goal-figure { margin: 0; display: inline-flex; align-items: center; gap: 4px; font-size: 0.875rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.goal-figure svg { width: 1em; height: 1em; color: var(--color-success); }
+.goal-bar { grid-column: 1 / 3; }
+.goal-row[data-reached] .goal-title { font-weight: 600; }

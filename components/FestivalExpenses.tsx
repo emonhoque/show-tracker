@@ -5,17 +5,19 @@
 //   * <FestivalExpenses> is the festival page's section: add, edit and remove, with the same one-session editor as a day.
 //   * <FestivalExpensesOnDay> shows the same expenses on a day's page, read-only and labelled "Whole festival", with the way to the
 //     festival page where they are edited. Editing in one place keeps one set of rows and one total.
+//   * <WholeFestivalExpenses> is that read-only list; My Shows puts it inside the opened row of a festival day.
 // Owner-only, like every expense: the read is limited to the session member by the database, amounts stay concealed until revealed
 // (FinancialPrivacy), and nothing here is shown to anyone else.
 
-import { useCallback, useEffect, useState } from 'react'
-import Link from 'next/link'
+import { useCallback, useEffect, useId, useState, type ReactNode } from 'react'
+import Link from '@/components/PressLink'
 import { CostCategoryIcon } from '@/components/CategoryIcon'
 import { ExpenseList } from '@/components/ExpenseEditor'
 import { FinancialPrivacyProvider, PrivacyToggle, PrivateValue } from '@/components/FinancialPrivacy'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { formatMinorUnits, getCategoryLabel, type FestivalCost, type FestivalWithCosts } from '@/lib/costs'
+import { answerKeeper, useFirstAnswer } from '@/lib/page-answers'
+import { formatMinorUnits, getCategoryLabel, type FestivalCost } from '@/lib/costs'
 import { seriesPath } from '@/lib/show-share'
 
 export interface FestivalRef {
@@ -26,16 +28,20 @@ export interface FestivalRef {
 
 /** The member's festival-wide expenses for one festival, loaded once; `null` while loading, `failed` after an error. */
 function useFestivalCosts(seriesId: string) {
-  const [costs, setCosts] = useState<FestivalCost[] | null>(null)
+  const url = `/api/series/${seriesId}/costs`
+  const first = useFirstAnswer<FestivalCost[]>(url)
+  const [costs, setCosts] = useState<FestivalCost[] | null>(first?.data ?? null)
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
 
   const load = useCallback(async (signal?: AbortSignal) => {
     try {
-      const response = await fetch(`/api/series/${seriesId}/costs`, { headers: { 'Cache-Control': 'no-cache' }, signal })
+      const keep = answerKeeper(url)
+      const response = await fetch(url, { headers: { 'Cache-Control': 'no-cache' }, signal })
       if (!response.ok) throw new Error('Could not load expenses')
       const data = await response.json()
       if (signal?.aborted) return
+      keep(data)
       setCosts(Array.isArray(data) ? data : [])
       setFailed(false)
     } catch (error) {
@@ -43,13 +49,15 @@ function useFestivalCosts(seriesId: string) {
       console.error('Error loading festival expenses:', error)
       setFailed(true)
     }
-  }, [seriesId])
+  }, [url])
 
+  const given = first?.current === true && attempt === 0
   useEffect(() => {
+    if (given) return
     const request = new AbortController()
     queueMicrotask(() => { if (!request.signal.aborted) void load(request.signal) })
     return () => request.abort()
-  }, [load, attempt])
+  }, [load, attempt, given])
 
   return { costs, setCosts, failed, retry: () => setAttempt((count) => count + 1) }
 }
@@ -104,7 +112,6 @@ export function FestivalExpensesOnDay({ series, offerToggle = false }: {
   offerToggle?: boolean
 }) {
   const { costs, failed, retry } = useFestivalCosts(series.id)
-  const total = totalOf(costs ?? [])
   // A day with no festival-wide expense says nothing: the festival page is where they are added.
   if (costs && costs.length === 0) {
     return (
@@ -114,20 +121,36 @@ export function FestivalExpensesOnDay({ series, offerToggle = false }: {
     )
   }
   return (
-    <div className="grid gap-2" aria-labelledby="festival-expenses-day-title" role="group">
+    <WholeFestivalExpenses series={series} costs={costs} toggle={offerToggle && <PrivacyToggle subject="festival expenses" />}>
+      {failed && <LoadFailed onRetry={retry} />}
+    </WholeFestivalExpenses>
+  )
+}
+
+/** The whole-festival expenses inside a day, read-only and labelled; `costs` is null while they load. */
+export function WholeFestivalExpenses({ series, costs, toggle, children }: {
+  series: FestivalRef
+  costs: readonly FestivalCost[] | null
+  toggle?: ReactNode
+  children?: ReactNode
+}) {
+  const titleId = useId()
+  const total = totalOf(costs ?? [])
+  return (
+    <div className="grid gap-2" aria-labelledby={titleId} role="group">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 id="festival-expenses-day-title" className="flex items-center gap-2 text-sm font-bold">
+        <h3 id={titleId} className="flex items-center gap-2 text-sm font-bold">
           Whole festival <Badge variant="info">Not just this day</Badge>
         </h3>
         <div className="flex items-center gap-3">
           {costs && total > 0 && <span className="text-sm font-semibold"><PrivateValue size="sm">{formatMinorUnits(total)}</PrivateValue></span>}
-          {offerToggle && <PrivacyToggle subject="festival expenses" />}
+          {toggle}
         </div>
       </div>
       <p className="text-sm text-muted-foreground">
         These cover every day of {series.name}. They are counted once for the festival and are not part of this day&apos;s total.
       </p>
-      {failed && <LoadFailed onRetry={retry} />}
+      {children}
       {costs && (
         <ul className="expense-rows">
           {costs.map((cost) => (
@@ -143,38 +166,6 @@ export function FestivalExpensesOnDay({ series, offerToggle = false }: {
       <Button asChild variant="outline" size="sm" className="justify-self-start">
         <Link href={seriesPath(series)}>Edit on the festival page</Link>
       </Button>
-    </div>
-  )
-}
-
-/**
- * My Shows: one festival with the member's whole-festival expenses (the festival's first day decides the year, lib/festival-costs.ts).
- * The same editor as the festival page, so a change here is the one change; `onCostsChanged` refreshes the year's totals.
- */
-export function FestivalCostsCard({ festival, onCostsChanged }: { festival: FestivalWithCosts; onCostsChanged: () => void }) {
-  const [costs, setCosts] = useState<FestivalCost[]>(festival.costs)
-  // Resync when the parent passes a new list (adjusted during render, as the show card does).
-  const [previous, setPrevious] = useState(festival.costs)
-  if (festival.costs !== previous) {
-    setPrevious(festival.costs)
-    setCosts(festival.costs)
-  }
-  const total = totalOf(costs)
-  const days = festival.day_count === 1 ? '1 day' : `${festival.day_count} days`
-  return (
-    <div className="grid gap-2 rounded-card border border-border bg-card p-3">
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-        <h3 className="flex min-w-0 flex-wrap items-center gap-2 font-semibold text-foreground">
-          <Link href={seriesPath({ id: festival.series_id, slug: festival.slug })} className="wrap-anywhere hover:underline underline-offset-4">{festival.name}</Link>
-          <Badge variant="info">Whole festival</Badge>
-        </h3>
-        {total > 0 && <span className="text-sm font-medium text-muted-foreground"><PrivateValue size="sm">{formatMinorUnits(total)}</PrivateValue></span>}
-      </div>
-      <p className="text-xs text-muted-foreground">
-        {festival.day_count > 0 ? `${days}. ` : ''}Counted once for the festival, not per day. Each day&apos;s own expenses are on its show.
-      </p>
-      <ExpenseList endpoint={`/api/series/${festival.series_id}/costs`} subject="festival" costs={costs}
-        onChange={(saved) => { setCosts(saved); onCostsChanged() }} />
     </div>
   )
 }

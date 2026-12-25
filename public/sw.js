@@ -4,6 +4,10 @@ const ASSETS = 'show-tracker-assets-' + VERSION;
 const SHELL = 'show-tracker-shell-' + VERSION;
 // Posters of the member's saved shows: written by the page (lib/offline/store.ts), only read here, cleared at sign-out.
 const ART = 'show-tracker-offline-art';
+// The posters and artist pictures the pages showed, by an address that names one picture for ever. Not per version: a deployment
+// changes no picture. Emptied at sign-out (lib/kept/store.ts). The second name exists while saving is turned off on this device.
+const PICTURES = 'show-tracker-pictures';
+const PICTURES_OFF = 'show-tracker-pictures-off';
 const SHELL_PATH = '/offline';
 // The last entry written to a shell cache: a cache without it is incomplete and never used.
 const SHELL_READY = '/__offline-shell-ready';
@@ -31,7 +35,8 @@ const retire = local || new URL(self.location.href).searchParams.has('retire');
  * Caching boundary (DR-053, SEC-012, FT-0275). Stored: the brand icons, immutable /_next/static files, and one offline page
  * that holds no member data (a static build, the same with or without a session). Never stored: any page a member requests, React Server Component
  * payloads, /api/* answers, /auth/*, anything sent with a method other than GET. The member's own saved copy is not here: it
- * is in the page's own storage, written by the signed-in page (lib/offline). Offline the application is read-only; this worker never
+ * is in the page's own storage, written by the signed-in page (lib/offline). Kept as well: posters and Spotify artwork in the sizes the
+ * pages asked for (/_next/image), whose addresses name one public file for ever; never merchandise, never a proxied picture. Offline the application is read-only; this worker never
  * queues, retries or replays a request.
  */
 
@@ -55,7 +60,7 @@ self.addEventListener('activate', (event) => {
     const keepShell = retire ? null : await newestReadyShell(keys);
     currentShell = keepShell;
     await Promise.all(keys
-      .filter((key) => key.startsWith('show-tracker-') && (retire || (key !== ASSETS && key !== ART && key !== keepShell)))
+      .filter((key) => key.startsWith('show-tracker-') && (retire || (![ASSETS, ART, PICTURES, PICTURES_OFF].includes(key) && key !== keepShell)))
       .map((key) => caches.delete(key)));
     // Navigation preload stays off (and is switched off where an earlier build turned it on): with it on, Firefox fails a
     // page request whose connection is reset instead of letting this worker answer it with the offline page.
@@ -102,6 +107,11 @@ if (!retire) {
     }
 
     if (request.method !== 'GET') return;
+    const picture = request.destination === 'image' && pictureKey(url);
+    if (picture) {
+      event.respondWith(keptPicture(event, picture));
+      return;
+    }
     if (request.mode === 'navigate') {
       event.respondWith(navigation(event));
       return;
@@ -177,7 +187,10 @@ function within(promise, ms) {
 function staticPaths(text, base) {
   const paths = new Set();
   for (const match of text.matchAll(/\/_next\/static\/[A-Za-z0-9_\-./~%@]+/g)) paths.add(match[0].replace(/[.]+$/, ''));
-  for (const match of text.matchAll(/url\(\s*["']?([^"')]+)["']?\s*\)/g)) {
+  // A picture written into the style sheet itself (data:) may name a part of its own drawing, url(%23g): that is not a file.
+  const files = text.replace(/"data:[^"]*"|'data:[^']*'/g, '""');
+  for (const match of files.matchAll(/url\(\s*["']?([^"')]+)["']?\s*\)/g)) {
+    if (/^(?:#|%23|data:)/i.test(match[1])) continue;
     try {
       const resolved = new URL(match[1], base);
       if (resolved.origin === self.location.origin && resolved.pathname.startsWith('/_next/static/')) paths.add(resolved.pathname);
@@ -288,7 +301,8 @@ async function staticAsset(request) {
 
 // Web Push (FT-0227). Isolation: these handlers never read or write the cache, never call fetch and never use any browser
 // storage. A push shows exactly the text the server chose (already reduced to a generic line when the member turned off
-// lock-screen details); a tap opens a path inside this application. Nothing about the member's data is stored here.
+// lock-screen details); a tap opens a path inside this application: the open window is told the path and nothing else, and opens
+// it as it opens any link (components/offline/useNotificationOpens.ts); one that does not answer is loaded at that address. Nothing about the member's data is stored here.
 // Every push must show a notification (userVisibleOnly): a message this code cannot read still shows a generic one.
 const GENERIC_TITLE = 'Show Tracker';
 const GENERIC_BODY = 'You have a new notification.';
@@ -312,6 +326,18 @@ function readPush(event) {
   };
 }
 
+/** Brings the window to the front and asks it to open the address itself; false when it does not say so in time. */
+async function openedInside(client, target) {
+  if (typeof client.postMessage !== 'function' || typeof MessageChannel !== 'function') return false;
+  await client.focus(); // first: iOS lets a window in the background do nothing, not even answer
+  return new Promise((resolve) => {
+    const { port1, port2 } = new MessageChannel();
+    const timer = setTimeout(() => { port1.close(); resolve(false); }, 1000);
+    port1.onmessage = (event) => { clearTimeout(timer); port1.close(); resolve(event.data === 'opening'); };
+    client.postMessage({ type: 'open-path', path: target.slice(self.location.origin.length) }, [port2]);
+  });
+}
+
 if (!retire) {
   self.addEventListener('push', (event) => {
     const message = readPush(event);
@@ -328,10 +354,13 @@ if (!retire) {
     event.notification.close();
     const target = new URL(safePath(event.notification.data && event.notification.data.url), self.location.origin).href;
     event.waitUntil((async () => {
-      const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      const windows = (await self.clients.matchAll({ type: 'window', includeUncontrolled: true }))
+        .filter((client) => new URL(client.url).origin === self.location.origin);
+      // The window in front, where there are several.
+      windows.sort((a, b) => Number(b.focused === true) - Number(a.focused === true));
       for (const client of windows) {
-        if (new URL(client.url).origin !== self.location.origin) continue;
         try {
+          if (await openedInside(client, target)) return;
           const navigated = 'navigate' in client ? await client.navigate(target) : null;
           await (navigated || client).focus();
           return;
@@ -372,4 +401,85 @@ async function savedArtwork(request) {
     // Storage unavailable: the network decides.
   }
   return fetch(request);
+}
+
+// ---- Pictures ------------------------------------------------------------------------------------------------------------
+
+// The host answers an optimized picture with `max-age=0, must-revalidate`, so without this every poster is asked for again each time the
+// application is opened. A replaced poster is a new upload with a new address, so a stored one can never be the wrong picture.
+const PICTURE_DAY = 86400000;
+const PICTURE_DAYS = 30; // since it was last shown
+const MAX_PICTURES = 1500;
+const MAX_PICTURE_BYTES = 1500000;
+const MAX_PICTURES_BYTES = 150000000; // all of them together
+const KEPT_AT = 'X-Kept-At';
+const KEPT_SIZE = 'X-Kept-Size';
+
+/** The key of a picture that may be kept: one of this site's optimized posters or Spotify pictures, whatever deployment asks. Else null. */
+function pictureKey(url) {
+  if (url.pathname !== '/_next/image') return null;
+  const names = [...url.searchParams.keys()].filter((name) => name !== 'dpl');
+  if (names.length !== 3 || !['url', 'w', 'q'].every((name) => names.includes(name))) return null;
+  let source;
+  try { source = new URL(url.searchParams.get('url')); } catch { return null; } // a file of this site
+  if (source.protocol !== 'https:' || source.search) return null;
+  const poster = /\.public\.blob\.vercel-storage\.com$/.test(source.hostname) && source.pathname.startsWith('/posters/');
+  if (!poster && !(source.hostname === 'i.scdn.co' && source.pathname.startsWith('/image/'))) return null;
+  return url.origin + '/_next/image?' + ['url', 'w', 'q'].map((name) => name + '=' + encodeURIComponent(url.searchParams.get(name))).join('&');
+}
+
+/** The stored picture at once, else the network's, which is stored behind it. Storage that fails leaves the network alone. */
+async function keptPicture(event, key) {
+  try {
+    const stored = await (await caches.open(PICTURES)).match(key);
+    if (stored) {
+      // Its place in the cache is when it was last used: written again once a day, it moves to the end.
+      if (Date.now() - Number(stored.headers.get(KEPT_AT)) > PICTURE_DAY) event.waitUntil(keepPicture(key, stored.clone()));
+      return stored;
+    }
+  } catch {
+    // Storage unavailable.
+  }
+  const response = await fetch(event.request);
+  const type = response.headers.get('Content-Type') || '';
+  if (response.status === 200 && response.type === 'basic' && !response.redirected && /^image\/(?:webp|avif|jpeg|png|gif)\b/.test(type)) {
+    event.waitUntil(keepPicture(key, response.clone()));
+  }
+  return response;
+}
+
+let sincePruned = 0;
+async function keepPicture(key, response) {
+  try {
+    if (await caches.has(PICTURES_OFF)) return;
+    const body = await response.blob();
+    if (body.size === 0 || body.size > MAX_PICTURE_BYTES) return;
+    const cache = await caches.open(PICTURES);
+    // Without the host's Vary: Accept, which would keep a stored picture from being found.
+    await cache.put(key, new Response(body, { headers: {
+      'Content-Type': response.headers.get('Content-Type'), 'X-Content-Type-Options': 'nosniff', [KEPT_AT]: String(Date.now()), [KEPT_SIZE]: String(body.size)
+    } }));
+    if (sincePruned === 0) await prunePictures(cache, MAX_PICTURES);
+    sincePruned = (sincePruned + 1) % 50;
+  } catch (error) {
+    // A full device: the half used longest ago makes room; this picture is kept the next time it is shown.
+    if (error && error.name === 'QuotaExceededError') await prunePictures(await caches.open(PICTURES), 0.5).catch(() => {});
+  }
+}
+
+/** Deletes from the front, where the pictures used longest ago are: down to `limit` (below 1: that share) and to the bytes, and every one past its days. */
+async function prunePictures(cache, limit) {
+  const keys = await cache.keys();
+  const pictures = await Promise.all(keys.map(async (key) => {
+    const stored = await cache.match(key);
+    return { key, at: Number(stored && stored.headers.get(KEPT_AT)), size: Number(stored && stored.headers.get(KEPT_SIZE)) };
+  }));
+  let surplus = keys.length - (limit < 1 ? Math.floor(keys.length * limit) : limit);
+  let bytes = pictures.reduce((sum, { size }) => sum + size, 0);
+  for (const { key, at, size } of pictures) {
+    if (surplus <= 0 && bytes <= MAX_PICTURES_BYTES && Date.now() - at <= PICTURE_DAYS * PICTURE_DAY) return;
+    await cache.delete(key);
+    surplus -= 1;
+    bytes -= size;
+  }
 }

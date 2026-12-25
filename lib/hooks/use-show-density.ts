@@ -5,8 +5,9 @@
 // one from the first client render (no effect, no state copied from storage after mount) and other tabs follow it.
 
 import { useSyncExternalStore } from 'react'
+import { SHOW_DENSITY_KEY } from '@/lib/device-choices'
 
-export const showDensityStorageKey = 'show-tracker-show-density'
+export const showDensityStorageKey = SHOW_DENSITY_KEY
 const listeners = new Set<() => void>()
 // Holds the choice for this page session when storage is blocked or full.
 let sessionValue: string | null = null

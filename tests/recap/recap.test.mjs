@@ -17,6 +17,8 @@ const reactUrl = JSON.stringify(import.meta.resolve('react'))
 const stubs = {
   'next/image': `import { createElement } from ${reactUrl}
     export default function Image({ src, alt, onError }) { return createElement('img', { src: String(src), alt, onError }) }`,
+  // The member's theme, which only the All time story follows.
+  '@/components/ThemeProvider': `export function useTheme() { return { preferences: { theme_id: globalThis.recapStoryTheme ?? null } } }`,
 }
 const inRepo = (url) => url.startsWith(root.href) && !url.includes('/node_modules/')
 const withExtension = (url) => {
@@ -435,7 +437,45 @@ test('artwork flyers: only the member\x27s own attended shows, trusted addresses
     show(7, '2026-05-10T01:00:00Z', [going(ME)]),
   ])
   assert.deepEqual(data.personal.flyers, [poster('january'), poster('march')])
-  assert.doesNotMatch(JSON.stringify(data.community), /posters/)
+  // The one poster in the community view is the biggest turnout's (Group highlights); no list of anyone's shows is there.
+  const { mostPeopleInOneShow: turnout, ...community } = data.community
+  assert.deepEqual([turnout.show.title, turnout.count, turnout.show.poster], ['Show 2', 2, poster('january')])
+  assert.doesNotMatch(JSON.stringify(community), /posters/)
+})
+
+test('attended shows: one entry for each show counted, in order, with what its poster and the highlights need', async () => {
+  const { blobHostForStore, TRUSTED_BLOB_STORE_IDS } = await import('../../lib/blob-store.ts')
+  const poster = `https://${blobHostForStore(TRUSTED_BLOB_STORE_IDS[0])}/posters/one.jpg`
+  const shows = [
+    show(3, '2026-03-11T01:00:00Z', [going(ME), going(OTHER)], { festival: true, venue: 'TBA' }),
+    show(1, '2026-01-10T01:00:00Z', [going(ME)], { poster_url: poster, venue_id: vid(1) }),
+    show(2, '2026-01-10T20:00:00Z', [going(ME), going(OTHER)], { poster_url: 'https://example.com/untrusted.jpg' }),
+    show(4, '2026-04-11T01:00:00Z', [going(OTHER)]),
+  ]
+  const lineup = [
+    line(1, 0, 'Main Act', aid(1)), line(1, 1, 'Opener', null, 'Support'), line(1, 2, 'Missed', null, 'Local'),
+    line(2, 0, 'First Billed', null, null), line(2, 1, 'Second Billed', null, null),
+    line(3, 0, 'Day Headliner'), line(3, 1, 'Early Set', null, 'Support'),
+  ].map((row, id) => ({ ...row, id: `line-${id}` }))
+  const data = buildRecap({
+    year: 2026, viewerId: ME, now: NOW, shows, lineup, members,
+    artists: new Map([[aid(1), { id: aid(1), artist_name: 'Main Act', disambiguation: null, image_url: null }]]),
+    venues: new Map([[vid(1), { id: vid(1), name: 'The Named Hall', city: 'Boston', image_url: null }]]),
+    overrides: new Map([[sid(1), new Map([[ME, new Set(['line-0', 'line-1'])]])]]),
+  })
+  const mine = data.personal.shows
+  assert.equal(mine.length, data.personal.totalShows, 'two shows on one day are two entries')
+  assert.deepEqual(mine.map((entry) => [entry.id, entry.venue, entry.poster, entry.festival, entry.solo, entry.acts]), [
+    [sid(1), 'The Named Hall', poster, false, true, ['Opener']],
+    [sid(2), 'Fixture Hall', null, false, false, ['Second Billed']],
+    [sid(3), '', null, true, false, ['Day Headliner', 'Early Set']],
+  ])
+  assert.equal(mine.filter((entry) => entry.solo).length, data.personal.solos)
+  const { showMonth } = await import('../../lib/show-calendar.ts')
+  const byMonth = new Array(12).fill(0)
+  for (const entry of mine) byMonth[showMonth(entry.dateTime)]++
+  assert.deepEqual(byMonth, data.personal.monthlyCounts, 'the poster months hold exactly the counted shows')
+  for (const venue of data.personal.venues.ranking) assert.equal(mine.filter((entry) => entry.venueKey === venue.key).length, venue.count)
 })
 
 // ---- Story ---------------------------------------------------------------------------------------------------------
@@ -485,7 +525,7 @@ test('earned secret medals keep the gold frame with a configured image or artist
     size: 96, secret, secretArtwork: artwork,
   }))
   const configured = medal('earned', secretArtwork)
-  assert.match(configured, /class="achievement-medal-art"[^>]+secret-earned\.png/)
+  assert.match(configured, /class="achievement-medal-art"[^>]+secret-earned\.webp/)
   assert.match(configured, /class="achievement-medal-face"[^>]+fixture-configured/)
   assert.match(configured, /class="achievement-medal-merch"/)
   assert.doesNotMatch(configured, /fixture-artist/)
@@ -573,7 +613,8 @@ test('story: ties are named as ties on the spotlight, the lists, the comparison 
   assert.equal(slides.find((s) => s.id === 'comparison').headline, 'Tied 1st')
   assert.equal(slides.find((s) => s.id === 'top-venue').title, 'Tied for top venue')
   assert.ok(slides.find((s) => s.id === 'top-venues').items.every((i) => !('rank' in i)), 'a member\'s own list carries no rank')
-  assert.deepEqual(slides.find((s) => s.id === 'outro').facts.find((f) => f.label === 'Rank'), { label: 'Rank', value: 'Tied 1st' })
+  const outro = slides.find((s) => s.id === 'outro')
+  assert.ok(!outro.facts.some((f) => f.label === 'Rank') && !/rank/i.test(outro.srText), 'the wrap-up card leaves the rank to the comparison')
   assert.equal(slides.find((s) => s.id === 'top-artist').title, 'Your most seen artist', 'Nova alone leads')
   const tiedArtists = buildRecapSlides({ ...story, topArtists: [
     { key: 'a', name: 'Ash', count: 2, tied: true, imageUrl: null },
@@ -643,7 +684,7 @@ test('story: the shareable summary carries attendance only, never an amount', ()
 
 // ---- Story player --------------------------------------------------------------------------------------------------
 
-async function withPlayer(t, { reducedMotion = false } = {}, run) {
+async function withPlayer(t, { reducedMotion = false, recap = storyFixture() } = {}, run) {
   const matchMedia = (query) => ({ matches: reducedMotion && query.includes('reduce'), media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} })
   const { window, restore } = installDom()
   window.matchMedia = matchMedia
@@ -660,15 +701,17 @@ async function withPlayer(t, { reducedMotion = false } = {}, run) {
   const closed = []
   const container = window.document.getElementById('root')
   const reactRoot = createRoot(container)
+  const { ToastProvider } = await import('../../components/ui/toast.tsx')
+  const show = (story) => act(async () => { reactRoot.render(createElement(ToastProvider, null, createElement(RecapStoryPlayer, { recap: story, onClose: () => closed.push(true) }))) })
   try {
-    await act(async () => { reactRoot.render(createElement((await import('../../components/ui/toast.tsx')).ToastProvider, null, createElement(RecapStoryPlayer, { recap: storyFixture(), onClose: () => closed.push(true) }))) })
+    await show(recap)
     const doc = window.document
     const counter = () => doc.querySelector('.story-counter').textContent.replace(/\s+/g, '')
     const button = (name) => [...doc.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === name || b.textContent.trim() === name)
     const press = async (name) => { await act(async () => { button(name).dispatchEvent(new window.MouseEvent('click', { bubbles: true })) }) }
     const key = async (k) => { await act(async () => { doc.activeElement.dispatchEvent(new window.KeyboardEvent('keydown', { key: k, bubbles: true })) }) }
     const tick = async (ms) => { await act(async () => { mock.timers.tick(ms) }) }
-    await run({ doc, counter, button, press, key, tick, closed })
+    await run({ doc, counter, button, press, key, tick, closed, show })
   } finally {
     await act(async () => reactRoot.unmount())
     mock.timers.reset()
@@ -728,6 +771,31 @@ test('player: reduced motion opens paused and never advances on its own', async 
     await tick(30000)
     assert.equal(counter(), '1/11')
     assert.ok(doc.querySelector('[data-reduced-motion]'))
+  })
+})
+
+test('player: a story wears the colours of the year it tells, whatever the theme, and All time wears the theme\'s', async (t) => {
+  const { recapColorsFor } = await import('../../lib/artwork/recap/colors.ts')
+  const story = storyFixture()
+  t.after(() => { delete globalThis.recapStoryTheme })
+  await withPlayer(t, { recap: story }, async ({ doc, press, show }) => {
+    const worn = () => ['--story-ink', '--story-hue', '--story-light', '--story-accent'].map((name) => doc.querySelector('.story-frame').style.getPropertyValue(name))
+    const year = (value) => { const { wall, lineup } = recapColorsFor(value, 'monochrome'); return [wall.ground, wall.accent, lineup.ground, lineup.alt].sort() }
+    const first = worn()
+    assert.equal(story.year, 2026)
+    assert.deepEqual([...first].sort(), year(2026))
+    await press('Next')
+    assert.deepEqual(worn(), first, 'every slide of a story has the same palette')
+    for (const theme of ['prism', 'crimson']) {
+      globalThis.recapStoryTheme = theme
+      await show({ ...story })
+      assert.deepEqual(worn(), first, `2026 does not follow ${theme}`)
+      await show({ ...story, year: 2024 })
+      assert.deepEqual([...worn()].sort(), year(2024), 'another year brings its own colours')
+      await show({ ...story, year: 'all' })
+      const { wall, lineup } = recapColorsFor('all', theme)
+      assert.deepEqual(worn().slice(0, 3), [wall.ground, wall.accent, lineup.ground], `All time follows ${theme}`)
+    }
   })
 })
 

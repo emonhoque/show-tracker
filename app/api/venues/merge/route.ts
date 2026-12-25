@@ -25,10 +25,14 @@ export async function POST(request: NextRequest) {
       console.error('Error merging venues:', error.code ?? 'unexpected')
       return adminReply({ error: 'The venues could not be merged. Nothing was changed.' }, 500)
     }
-    const result = data as { status: string; show_count?: number }
+    const result = data as { status: string; show_count?: number; source?: { region: string | null; country: string | null }; target?: { region: string | null; country: string | null } }
     if (result.status === 'not_found') return adminReply({ error: 'One of the venues no longer exists. Nothing was changed.' }, 404)
     if (result.status === 'stale') {
       return adminReply({ error: 'The venue’s shows changed since the preview. Review the merge again.', show_count: result.show_count }, 409)
+    }
+    if (result.status === 'region_conflict') {
+      const label = (place?: { region: string | null; country: string | null }) => [place?.region, place?.country].filter(Boolean).join(', ') || 'not set'
+      return adminReply({ error: `The two venues have different regions (${label(result.source)} and ${label(result.target)}). Edit the venue you are keeping so its region is right, then merge again. Nothing was changed.` }, 409)
     }
     if (result.status !== 'merged') return adminReply({ error: 'Choose two different venues.' }, 400)
     return adminReply(result)

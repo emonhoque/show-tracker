@@ -1,6 +1,7 @@
 // Recap artwork (MAINT-08.4): what the three styles share. Text measuring and fitting are the show artwork's own.
 import { brandMarkRoom, fitBlock, setType, writeBrand, type Block, type Pen } from '../text'
 import type { ArtworkFormat } from '../formats'
+import type { LineupPosition } from '../../entities'
 import { MONTH_NAMES } from '../../recap-stats'
 import { ordinal } from '@/components/recap/stories/recapCopy'
 import type { RecapArtworkInput } from './input'
@@ -64,7 +65,7 @@ export function brandMarkWidth(pen: Pen): number {
 }
 
 export interface Report {
-  /** Names printed, as a count from the top of the lineup: always a prefix of the Recap's order. */
+  /** Names printed. On Year in Numbers they are always the first of the Recap's order. */
   artistsShown?: number
   artistsOmitted?: number
   flyersShown?: number
@@ -72,6 +73,6 @@ export interface Report {
   /** Poster Wall: the shows whose flyer is on the wall, and the share of its area the flyers cover. */
   showsShown?: number
   coverage?: number
-  /** Festival Lineup: each billing tier's counts and type size, top first. */
-  tiers?: Array<{ high: number; low: number; size: number; shown: number }>
+  /** Festival Lineup: each step's billing, counts and type size, top first. */
+  tiers?: Array<{ band: LineupPosition; high: number; low: number; size: number; shown: number }>
 }

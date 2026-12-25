@@ -22,14 +22,15 @@ test('the account menu replaces the direct Settings link in the shared global na
   assert.deepEqual([...menu.matchAll(/<(?:User|Settings|Palette|LogOut) aria-hidden="true" \/>([A-Za-z ]+?)(?:<|\{)/g)].map((m) => m[1].trim()).sort(), ['Appearance', 'Settings'])
   assert.doesNotMatch(menu, /href="\/profile"/, 'the identity header is the one link to the community profile')
   assert.match(menu, /href=\{settingsHref\('appearance'\)\}/)
-  assert.match(menu, /useActionState\(/)
   assert.match(menu, /requestUnsavedExitDecision\(\)/)
-  assert.match(menu, /await signOut\(\)/)
+  assert.match(menu, /<SignOutDialog/, 'signing out asks first (FT-0354)')
+  assert.match(menu, /await signOutThisDevice\(\)/)
+  assert.doesNotMatch(menu, /useActionState\(|import \{ signOut \}/, 'the menu uses the shared sign-out path, not its own')
   assert.doesNotMatch(menu, /DropdownMenuSub|SegmentedControl|AppearancePicker|is_admin|Light|Dark/)
   const nav = read('../../components/AppNavigation.tsx')
   assert.match(nav, /<AccountMenu/)
   assert.doesNotMatch(nav, /Profile settings/, 'AppNavigation no longer links straight to Settings')
-  for (const file of ['../../components/home/HomeDashboard.tsx', '../../app/shows/page.tsx', '../../app/music/page.tsx', '../../components/ui/page-title-bar.tsx', '../../components/ProfileTabs.tsx']) {
+  for (const file of ['../../components/home/HomeDashboard.tsx', '../../app/shows/ShowsPage.tsx', '../../app/music/page.tsx', '../../components/ui/page-title-bar.tsx', '../../components/ProfileTabs.tsx']) {
     assert.doesNotMatch(read(file), /AccountMenu/, `${file}: no duplicate account menu in page headers`)
   }
   assert.match(read('../../components/settings/SettingsWorkspace.tsx'), /<section aria-labelledby="appearance-heading">/)

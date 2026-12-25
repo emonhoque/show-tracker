@@ -5,7 +5,8 @@
 import { normalizedArtistName } from '@/lib/artist-attendance'
 import { looseKey } from '@/lib/loose-key'
 import { cityAttendanceKey } from '@/lib/entities'
-import { BILLING_POSITION, type Billing, type ImportManifest } from '@/lib/show-import/contract'
+import { BILLING_POSITION, type Billing } from '@/lib/show-import/billing'
+import type { ImportManifest } from '@/lib/show-import/contract'
 import { isTicketProviderKey } from '@/lib/ticket-providers'
 import { validateCity, validateDate, validateNotes, validateTime, validateTitle, validateUrl, validateVenue } from '@/lib/validation'
 

@@ -21,11 +21,11 @@ async function chooseLayout(view, value) {
 }
 
 test('Shows: a saved Compact or Detailed choice is used from the first render, with no Detailed pass first', async (t) => {
-  await mount(t, page('app/shows/page.tsx'), densityRoutes, async (view) => {
+  await mount(t, page('app/shows/ShowsPage.tsx'), densityRoutes, async (view) => {
     assert.deepEqual(checkedLayouts(view), ['compact'], 'the one layout switch, beside the results count')
     assert.deepEqual(skeletonLayouts(view), ['compact', 'compact', 'compact'], 'loading skeletons already match')
   }, { [densityKey]: 'compact' })
-  await mount(t, page('app/shows/page.tsx'), densityRoutes, async (view) => {
+  await mount(t, page('app/shows/ShowsPage.tsx'), densityRoutes, async (view) => {
     assert.deepEqual(checkedLayouts(view), ['detailed'])
     assert.deepEqual(skeletonLayouts(view), ['detailed', 'detailed', 'detailed'])
   }, { [densityKey]: 'detailed' })
@@ -33,14 +33,14 @@ test('Shows: a saved Compact or Detailed choice is used from the first render, w
 
 test('Shows: missing or malformed saved values keep the Detailed default', async (t) => {
   for (const storage of [{}, { [densityKey]: '' }, { [densityKey]: 'COMPACT' }, { [densityKey]: 'true' }, { [densityKey]: '{"compact":true}' }]) {
-    await mount(t, page('app/shows/page.tsx'), densityRoutes, async (view) => {
+    await mount(t, page('app/shows/ShowsPage.tsx'), densityRoutes, async (view) => {
       assert.deepEqual(checkedLayouts(view), ['detailed'], JSON.stringify(storage))
     }, storage)
   }
 })
 
 test('Shows: choosing a layout saves it on this device only, and search terms stay temporary', async (t) => {
-  await mount(t, page('app/shows/page.tsx'), { '/api/shows/upcoming': json([]), '/api/shows/past': json(none) }, async (view) => {
+  await mount(t, page('app/shows/ShowsPage.tsx'), { '/api/shows/upcoming': json([]), '/api/shows/past': json(none) }, async (view) => {
     assert.deepEqual(checkedLayouts(view), ['detailed'])
     await chooseLayout(view, 'compact')
     assert.deepEqual(checkedLayouts(view), ['compact'])
@@ -54,7 +54,7 @@ test('Shows: choosing a layout saves it on this device only, and search terms st
 })
 
 test('Shows: blocked storage still switches layouts for the session and fails without an error', async (t) => {
-  await mount(t, page('app/shows/page.tsx'), { '/api/shows/upcoming': json([]), '/api/shows/past': json(none) }, async (view) => {
+  await mount(t, page('app/shows/ShowsPage.tsx'), { '/api/shows/upcoming': json([]), '/api/shows/past': json(none) }, async (view) => {
     const original = Object.getPrototypeOf(globalThis.localStorage).setItem
     Object.getPrototypeOf(globalThis.localStorage).setItem = () => { throw new Error('QuotaExceededError') }
     try {
@@ -91,7 +91,7 @@ const GROUPING_KEY = 'show-tracker-show-grouping'
 test('Shows: the upcoming and past filters ignore accents in titles, cities, venues and billed artists', async (t) => {
   const upcoming = listShow(upcomingFixture[0].id, 'Éclair Night', '10', { city: 'Montréal', venue: 'Café Étoile', show_artists: [{ artist: 'Tiësto' }] })
   const past = { ...upcoming, title: 'Éclair Rewind', date_time: '2000-01-10T01:00:00Z' }
-  await mount(t, page('app/shows/page.tsx'), {
+  await mount(t, page('app/shows/ShowsPage.tsx'), {
     '/api/shows/upcoming': json([upcoming, upcomingFixture[1]]),
     '/api/shows/past': json({ ...none, shows: [past] }),
   }, async (view) => {
@@ -118,7 +118,7 @@ test('Shows: the upcoming and past filters ignore accents in titles, cities, ven
 })
 
 test('Shows: shows of one series are one collapsed card, the count is still of shows, and expanding reveals the real cards', async (t) => {
-  await mount(t, page('app/shows/page.tsx'), shows, async (view) => {
+  await mount(t, page('app/shows/ShowsPage.tsx'), shows, async (view) => {
     assert.match(view.text(), /3 upcoming shows/, 'stats count individual shows, not cards')
     assert.equal(seriesCards(view).length, 1)
     assert.deepEqual(cards(view), ['Loose Show'], 'the grouped dates are not rendered while collapsed')
@@ -150,7 +150,7 @@ test('Shows: shows of one series are one collapsed card, the count is still of s
 })
 
 test('Shows: the whole series header toggles its dates once, while its name stays a link and the expanded cards stay independent (FC-050)', async (t) => {
-  await mount(t, page('app/shows/page.tsx'), shows, async (view) => {
+  await mount(t, page('app/shows/ShowsPage.tsx'), shows, async (view) => {
     const section = () => seriesCards(view)[0]
     const expanded = () => section().querySelector('button[aria-expanded]').getAttribute('aria-expanded') === 'true'
     const click = (node, detail = 1) => act(async () => {
@@ -193,12 +193,12 @@ test('Shows: the whole series header toggles its dates once, while its name stay
 })
 
 test('Shows: with grouping off every show is its own card, and a series with one matching date links to its page', async (t) => {
-  await mount(t, page('app/shows/page.tsx'), shows, async (view) => {
+  await mount(t, page('app/shows/ShowsPage.tsx'), shows, async (view) => {
     assert.equal(seriesCards(view).length, 0)
     assert.deepEqual(cards(view), ['Night One', 'Loose Show', 'Night Two'])
     assert.ok(view.container.querySelector('a.show-series-link[href="/series/' + SERIES_A.id + '"]'), 'each Detailed card links to its series')
   }, { [GROUPING_KEY]: 'off' })
-  await mount(t, page('app/shows/page.tsx'), { '/api/shows/upcoming': json([upcomingFixture[0], upcomingFixture[1]]), '/api/shows/past': json(none) }, async (view) => {
+  await mount(t, page('app/shows/ShowsPage.tsx'), { '/api/shows/upcoming': json([upcomingFixture[0], upcomingFixture[1]]), '/api/shows/past': json(none) }, async (view) => {
     assert.equal(seriesCards(view).length, 0, 'one matching date is a normal card even with grouping on')
     assert.deepEqual(cards(view), ['Night One', 'Loose Show'])
     assert.ok(view.container.querySelector('a.show-series-link'), 'with a link to the series')
@@ -206,7 +206,7 @@ test('Shows: with grouping off every show is its own card, and a series with one
 })
 
 test('Shows: Filters > Display options holds the device-local grouping switch, which Clear filters does not touch', async (t) => {
-  await mount(t, page('app/shows/page.tsx'), shows, async (view) => {
+  await mount(t, page('app/shows/ShowsPage.tsx'), shows, async (view) => {
     assert.ok([...view.container.querySelectorAll('button')].some((button) => button.textContent.trim() === 'Filters'))
     assert.ok(![...view.container.querySelectorAll('button')].some((button) => /Group RSVP/.test(button.textContent)), 'the desktop disclosure is now Filters')
     await view.click('Filters')
@@ -225,7 +225,7 @@ test('Shows: Filters > Display options holds the device-local grouping switch, w
 
 test('Shows: a legacy #show- link expands the collapsed series that owns the show, and an unknown show opens its own page', async (t) => {
   globalThis.routeStatesReplaced = []
-  await mount(t, page('app/shows/page.tsx'), shows, async (view) => {
+  await mount(t, page('app/shows/ShowsPage.tsx'), shows, async (view) => {
     assert.equal(view.container.querySelector('#show-' + upcomingFixture[2].id), null, 'collapsed: the card is not on the page')
     window.location.hash = '#show-' + upcomingFixture[2].id
     await view.settle()
@@ -248,7 +248,7 @@ test('Shows: the Past tab completes series cards from the extra dates, counts lo
     await act(async () => { tab.dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, button: 0 })) })
     await view.settle()
   }
-  await mount(t, page('app/shows/page.tsx'), { '/api/shows/upcoming': json([]), '/api/shows/past': json({ shows: onPage, seriesShows: extras, seriesShowsTruncated: false, pagination }) }, async (view) => {
+  await mount(t, page('app/shows/ShowsPage.tsx'), { '/api/shows/upcoming': json([]), '/api/shows/past': json({ shows: onPage, seriesShows: extras, seriesShowsTruncated: false, pagination }) }, async (view) => {
     await openPast(view)
     assert.match(view.text(), /3 past shows loaded/, 'more pages exist, so the count says loaded; it counts shows inside the series card')
     assert.equal(seriesCards(view).length, 1)
@@ -257,13 +257,13 @@ test('Shows: the Past tab completes series cards from the extra dates, counts lo
     await view.click('Expand Winter Tour, 2 stops')
     assert.deepEqual(cards(view).sort(), ['Old Loose', 'Old Night One', 'Old Night Two'], 'one card per show, none repeated')
   })
-  await mount(t, page('app/shows/page.tsx'), { '/api/shows/upcoming': json([]), '/api/shows/past': json({ shows: onPage, seriesShows: [], seriesShowsTruncated: true, pagination }) }, async (view) => {
+  await mount(t, page('app/shows/ShowsPage.tsx'), { '/api/shows/upcoming': json([]), '/api/shows/past': json({ shows: onPage, seriesShows: [], seriesShowsTruncated: true, pagination }) }, async (view) => {
     await openPast(view)
     assert.equal(seriesCards(view).length, 0, 'never a silently incomplete series card')
     assert.match(view.text(), /2 past shows loaded/)
     assert.match(view.text(), /too many past shows to display together/)
   })
-  await mount(t, page('app/shows/page.tsx'), { '/api/shows/upcoming': json([]), '/api/shows/past': json({ shows: onPage, seriesShows: extras, seriesShowsTruncated: false, pagination }) }, async (view) => {
+  await mount(t, page('app/shows/ShowsPage.tsx'), { '/api/shows/upcoming': json([]), '/api/shows/past': json({ shows: onPage, seriesShows: extras, seriesShowsTruncated: false, pagination }) }, async (view) => {
     await openPast(view)
   }, { [GROUPING_KEY]: 'off' })
 })
@@ -278,7 +278,7 @@ test('Calendar: days belong to their Eastern day, the picked day lists each perf
     { ...listShow(newYearsEve, 'Edge Night', '01'), date_time: '2099-02-01T04:30:00Z' }, // 11:30 PM Jan 31 Eastern
   ] }
   try {
-    await mount(t, page('app/shows/page.tsx'), { '/api/shows/month': json(month), '/api/shows/upcoming': json([]), '/api/shows/past': json(none) }, async (view) => {
+    await mount(t, page('app/shows/ShowsPage.tsx'), { '/api/shows/month': json(month), '/api/shows/upcoming': json([]), '/api/shows/past': json(none) }, async (view) => {
       const days = [...view.container.querySelectorAll('button.cal-day')].map((button) => button.getAttribute('aria-label'))
       assert.ok(days.some((label) => /Jan 5, 2 shows/.test(label)), 'the 03:00Z show is still Jan 5 Eastern: ' + days.join(' | '))
       assert.ok(days.some((label) => /Jan 31, 1 show/.test(label)), 'a show at 11:30 PM Eastern on the 31st stays in January, not February')
@@ -292,7 +292,7 @@ test('Calendar: days belong to their Eastern day, the picked day lists each perf
       assert.ok(!view.has('[aria-label="Search shows"]'), 'search and filters belong to the lists, not the calendar')
     })
     let working = false
-    await mount(t, page('app/shows/page.tsx'), { '/api/shows/month': () => (working ? json(month) : failure()), '/api/shows/upcoming': json([]), '/api/shows/past': json(none) }, async (view) => {
+    await mount(t, page('app/shows/ShowsPage.tsx'), { '/api/shows/month': () => (working ? json(month) : failure()), '/api/shows/upcoming': json([]), '/api/shows/past': json(none) }, async (view) => {
       assert.match(alertText(view), /Could not load/i)
       working = true
       await view.click('Try again')
@@ -315,7 +315,7 @@ test('Shows: an RSVP updates the card on either tab and re-reads that show\'s at
   }
   for (const show of [upcomingFixture[1], pastShow]) routes[`/api/rsvps/${show.id}`] = () => { reads.push(show.id); return json({ going: [], maybe: [], not_going: [] }) }
   const pressed = (view, status) => view.container.querySelector(`[data-status="${status}"]`)?.getAttribute('aria-pressed')
-  await mount(t, page('app/shows/page.tsx'), routes, async (view) => {
+  await mount(t, page('app/shows/ShowsPage.tsx'), routes, async (view) => {
     await act(async () => { view.container.querySelector('[data-status="going"]').click() })
     await view.settle()
     assert.equal(pressed(view, 'going'), 'true')
@@ -365,7 +365,7 @@ test('Shows: returning with Back puts the tab, search, filters, sorts, open grou
   }
   const seeded = (state) => async () => {
     globalThis.sessionStorage.setItem(RETURN_KEY, JSON.stringify(state))
-    return page('app/shows/page.tsx')()
+    return page('app/shows/ShowsPage.tsx')()
   }
   await mount(t, seeded(saved), routes, async (view) => {
     assert.equal(selectedTab(view), 'Past')
@@ -374,7 +374,7 @@ test('Shows: returning with Back puts the tab, search, filters, sorts, open grou
     assert.equal(field(view, 'Sort shows').value, 'soonest', 'the Past tab shows the past sort')
     assert.match(pastRequests[0], /page=1&limit=40&sort=soonest/, 'two pages of 20 come back in one request')
     await act(async () => { view.window.dispatchEvent(new view.window.Event('pagehide')) })
-    assert.deepEqual(JSON.parse(view.window.sessionStorage.getItem(RETURN_KEY)), { ...saved, pastPages: 2 }, 'leaving saves what was restored')
+    assert.deepEqual(JSON.parse(view.window.sessionStorage.getItem(RETURN_KEY)), { ...saved, pastPages: 2, shown: 0 }, 'leaving saves what was restored, and how many cards were shown')
   })
   // A value saved before the ticket filter existed restores with no ticket filter, and is saved again with one.
   const beforeTicketFilter = { ...saved }
@@ -382,7 +382,7 @@ test('Shows: returning with Back puts the tab, search, filters, sorts, open grou
   await mount(t, seeded(beforeTicketFilter), routes, async (view) => {
     assert.equal(selectedTab(view), 'Past')
     await act(async () => { view.window.dispatchEvent(new view.window.Event('pagehide')) })
-    assert.deepEqual(JSON.parse(view.window.sessionStorage.getItem(RETURN_KEY)), { ...saved, ticket: 'all', pastPages: 2 })
+    assert.deepEqual(JSON.parse(view.window.sessionStorage.getItem(RETURN_KEY)), { ...saved, ticket: 'all', pastPages: 2, shown: 0 })
   })
   // An unknown value in storage never filters anything.
   await mount(t, seeded({ ...saved, ticket: 'bogus' }), routes, async (view) => {
@@ -409,7 +409,7 @@ test('Shows: the group RSVP filters, your own RSVP filter and Clear work togethe
     withPeople('10000000-0000-4000-8000-000000000e02', 'Bob Night', '11', { maybe: [bob] }, { myStatus: 'going' }),
     withPeople('10000000-0000-4000-8000-000000000e03', 'Quiet Night', '12', {}),
   ]
-  await mount(t, page('app/shows/page.tsx'), { '/api/shows/upcoming': json(upcoming), '/api/shows/past': json(none) }, async (view) => {
+  await mount(t, page('app/shows/ShowsPage.tsx'), { '/api/shows/upcoming': json(upcoming), '/api/shows/past': json(none) }, async (view) => {
     assert.deepEqual(cards(view), ['Ann Night', 'Bob Night', 'Quiet Night'])
     await press(view, chip(view, 'Going'))
     assert.deepEqual(cards(view), ['Ann Night'], 'a status filter keeps shows where someone answered it')
@@ -430,7 +430,7 @@ test('Shows: the group RSVP filters, your own RSVP filter and Clear work togethe
     await pick(view, 'Filter by your RSVP', 'none')
     assert.deepEqual(cards(view), ['Ann Night', 'Quiet Night'])
     await pick(view, 'Filter by your RSVP', 'maybe')
-    assert.match(view.text(), /No upcoming shows match your search and filters\./)
+    assert.match(view.text(), /No shows match/)
     await act(async () => { view.window.dispatchEvent(new view.window.Event('pagehide')) })
     const remembered = JSON.parse(view.window.sessionStorage.getItem(RETURN_KEY))
     assert.equal(remembered.myRsvp, 'maybe')
@@ -450,7 +450,7 @@ test('Shows: past shows load a page at a time without repeating a show, and the 
         : pastPage([old(1), old(2)], { total: 3, totalPages: 2, hasNext: true })
     },
   }
-  await mount(t, page('app/shows/page.tsx'), routes, async (view) => {
+  await mount(t, page('app/shows/ShowsPage.tsx'), routes, async (view) => {
     await selectTab(view, 'Past')
     assert.deepEqual([...cards(view)].sort(), ['Old 1', 'Old 2'])
     assert.match(view.text(), /2 past shows loaded/)
@@ -480,7 +480,7 @@ test('Shows: returning with Back puts the Upcoming filters, the open series grou
   const routes = { '/api/shows/upcoming': json(upcoming), '/api/shows/past': pastPage([], { total: 0, totalPages: 0 }) }
   const seeded = async () => {
     globalThis.sessionStorage.setItem(RETURN_KEY, JSON.stringify(saved))
-    return page('app/shows/page.tsx')()
+    return page('app/shows/ShowsPage.tsx')()
   }
   t.mock.method(performance, 'getEntriesByType', () => [{ type: 'back_forward' }])
   await mount(t, seeded, routes, async (view) => {
@@ -496,10 +496,17 @@ test('Shows: returning with Back puts the Upcoming filters, the open series grou
     assert.ok([...view.container.querySelectorAll('button')].some((button) => button.getAttribute('aria-label') === 'Filters, active filters'))
     await act(async () => { view.window.dispatchEvent(new view.window.Event('pagehide')) })
     const { cards: remembered, ...savedAgain } = JSON.parse(view.window.sessionStorage.getItem(RETURN_KEY))
-    const expected = { ...saved }
+    const expected = { ...saved, shown: 2 }
     delete expected.cards
     assert.deepEqual(savedAgain, expected, 'leaving saves what was restored')
     assert.equal(typeof remembered, 'object')
+  })
+  // Left before the list had arrived (nothing was shown): the return still lists the shows.
+  await mount(t, async () => {
+    globalThis.sessionStorage.setItem(RETURN_KEY, JSON.stringify({ ...saved, upcomingSearch: '', myRsvp: 'all', ticket: 'all', status: ['all'], people: [], expanded: [], shown: 0 }))
+    return page('app/shows/ShowsPage.tsx')()
+  }, routes, async (view) => {
+    assert.equal(cards(view).length, 3)
   })
   t.mock.restoreAll()
   await mount(t, seeded, routes, async (view) => {
@@ -520,7 +527,7 @@ test('Shows: the ticket filter lists the existing ticket statuses and keeps the 
     ticketed('10000000-0000-4000-8000-000000000b03', 'Blank Show', '12', null),
     ticketed('10000000-0000-4000-8000-000000000b04', 'No Record Show', '13', undefined, { myStatus: null }),
   ]
-  await mount(t, page('app/shows/page.tsx'), { '/api/shows/upcoming': json(upcoming), '/api/shows/past': json(none) }, async (view) => {
+  await mount(t, page('app/shows/ShowsPage.tsx'), { '/api/shows/upcoming': json(upcoming), '/api/shows/past': json(none) }, async (view) => {
     const select = field(view, 'Filter by your ticket')
     assert.ok(select, 'the filter is on the Upcoming list, beside the RSVP filter')
     assert.deepEqual([...select.options].map((option) => [option.value, option.textContent]), [
@@ -552,7 +559,7 @@ test('Shows: the ticket filter combines with search, your RSVP and the group fil
     make('10000000-0000-4000-8000-000000000c03', 'Gamma Night', '12', 'not_yet', 'going', { going: [ann] }),
     make('10000000-0000-4000-8000-000000000c04', 'Alpha Day', '13', 'secured', 'going'),
   ]
-  await mount(t, page('app/shows/page.tsx'), { '/api/shows/upcoming': json(upcoming), '/api/shows/past': json(none) }, async (view) => {
+  await mount(t, page('app/shows/ShowsPage.tsx'), { '/api/shows/upcoming': json(upcoming), '/api/shows/past': json(none) }, async (view) => {
     await pick(view, 'Filter by your ticket', 'secured')
     assert.deepEqual(cards(view), ['Alpha Night', 'Beta Night', 'Alpha Day'])
     // Search.
@@ -579,7 +586,8 @@ test('Shows: the ticket filter combines with search, your RSVP and the group fil
     await pick(view, 'Filter by your RSVP', 'maybe')
     assert.deepEqual(cards(view), ['Beta Night'])
     await pick(view, 'Filter by your ticket', 'not_yet')
-    assert.match(view.text(), /No upcoming shows match your search and filters\./)
+    assert.match(view.text(), /No shows match/)
+    assert.ok([...view.container.querySelectorAll('button')].some((button) => button.textContent.trim() === 'Clear search and filters'), 'and a way back')
     assert.deepEqual(cards(view), [])
     await pick(view, 'Filter by your ticket', 'all')
     assert.deepEqual(cards(view), ['Beta Night'])
@@ -590,7 +598,7 @@ test('Shows: the ticket filter is for Upcoming only, so Past neither shows it no
   const upcoming = [listShow('10000000-0000-4000-8000-000000000d01', 'Held Show', '10', { myStatus: 'going', myTicket: { status: 'secured' } })]
   const pastShow = listShow('10000000-0000-4000-8000-000000000d02', 'Old Show', '09', { date_time: '2020-01-09T01:00:00Z' })
   const routes = { '/api/shows/upcoming': json(upcoming), '/api/shows/past': json({ ...none, shows: [pastShow] }) }
-  await mount(t, page('app/shows/page.tsx'), routes, async (view) => {
+  await mount(t, page('app/shows/ShowsPage.tsx'), routes, async (view) => {
     await pick(view, 'Filter by your ticket', 'not_yet')
     assert.deepEqual(cards(view), [])
     await selectTab(view, 'Past')
@@ -608,7 +616,7 @@ test('Shows: the ticket filter is for Upcoming only, so Past neither shows it no
 test('Calendar: the ticket filter is not in the calendar view, which has no list filters', async (t) => {
   globalThis.routeStatesSearch = 'view=calendar&month=2099-01'
   try {
-    await mount(t, page('app/shows/page.tsx'), { '/api/shows/month': json({ month: '2099-01', shows: [listShow('10000000-0000-4000-8000-000000000c09', 'Calendar Night', '06')] }), '/api/shows/upcoming': json([]), '/api/shows/past': json(none) }, async (view) => {
+    await mount(t, page('app/shows/ShowsPage.tsx'), { '/api/shows/month': json({ month: '2099-01', shows: [listShow('10000000-0000-4000-8000-000000000c09', 'Calendar Night', '06')] }), '/api/shows/upcoming': json([]), '/api/shows/past': json(none) }, async (view) => {
       assert.ok(view.has('button.cal-day'))
       assert.equal(field(view, 'Filter by your ticket'), null)
       assert.equal(field(view, 'Filter by your RSVP'), null)
@@ -619,11 +627,63 @@ test('Calendar: the ticket filter is not in the calendar view, which has no list
 })
 
 test('Shows: the ticket filter select is a labelled native control, and no ticket filter means no expense or purchase prompt', async (t) => {
-  await mount(t, page('app/shows/page.tsx'), { '/api/shows/upcoming': json(upcomingFixture), '/api/shows/past': json(none) }, async (view) => {
+  await mount(t, page('app/shows/ShowsPage.tsx'), { '/api/shows/upcoming': json(upcomingFixture), '/api/shows/past': json(none) }, async (view) => {
     const select = field(view, 'Filter by your ticket')
     assert.equal(select.tagName, 'SELECT', 'keyboard and screen reader behaviour of a native select')
     assert.equal(select.closest('.show-select-ticket')?.parentElement?.className, 'show-filter-panel', 'in the same filter panel as the RSVP and sort selects')
     assert.ok(field(view, 'Filter by your RSVP').closest('.show-filter-panel') === select.closest('.show-filter-panel'))
     assert.doesNotMatch(view.text(), /expense|price paid/i, 'DEC-124: nothing asks for an expense')
+  })
+})
+
+// --- V2.2 WS-D (FT-0345): the Past tab's search is applied to the whole history by the server, before paging --------------
+
+test('Shows: searching the Past tab asks the server for the whole history after a pause, from the first page, and leaves Upcoming alone', async (t) => {
+  const asked = []
+  let upcomingReads = 0
+  const past = (_init, url) => { asked.push(Object.fromEntries(url.searchParams)); return json({ shows: [listShow('50000000-0000-4000-8000-000000000001', 'Needle Night', '10')], pagination: { page: 1, limit: 20, total: 1, totalPages: 1, hasNext: false, hasPrev: false } }) }
+  await mount(t, page('app/shows/ShowsPage.tsx'), { '/api/shows/upcoming': () => { upcomingReads++; return json([]) }, '/api/shows/past': past }, async (view) => {
+    await selectTab(view, 'Past')
+    assert.equal(asked.length, 1)
+    assert.equal(asked[0].search, undefined, 'no search: the list is read as before')
+    const input = view.container.querySelector('input[type="search"]')
+    const prototype = view.window.HTMLInputElement.prototype
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(prototype, 'value').set.call(input, '  needle ')
+      input.dispatchEvent(new view.window.Event('input', { bubbles: true }))
+    })
+    assert.equal(asked.length, 1, 'typing alone does not ask')
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 450)) })
+    await view.settle()
+    assert.equal(asked.length, 2)
+    assert.equal(asked[1].search, 'needle', 'trimmed, after a pause')
+    assert.equal(asked[1].page, '1', 'from the first page')
+    assert.equal(upcomingReads, 1, 'the upcoming list is not read again')
+    assert.match(view.text(), /Needle Night/)
+  })
+})
+
+test('Shows: a filter changed before Upcoming has arrived still loads it, and a failed past read leaves a loaded Upcoming on screen', async (t) => {
+  const upcoming = [listShow('50000000-0000-4000-8000-0000000000f1', 'Coming Soon', '12', { myStatus: 'going' })]
+  let hold = true, pastFails = false, upcomingReads = 0
+  const routes = {
+    '/api/shows/upcoming': (init) => {
+      upcomingReads += 1
+      if (!hold) return json(upcoming)
+      return new Promise((_resolve, reject) => init.signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError'))))
+    },
+    '/api/shows/past': () => (pastFails ? failure() : json({ shows: [], pagination: { page: 1, limit: 20, total: 0, totalPages: 0, hasNext: false, hasPrev: false } })),
+  }
+  await mount(t, page('app/shows/ShowsPage.tsx'), routes, async (view) => {
+    assert.doesNotMatch(view.text(), /Coming Soon/)
+    hold = false
+    await pick(view, 'Filter by your RSVP', 'going')
+    assert.match(view.text(), /Coming Soon/, 'the replaced full read is made again')
+    const reads = upcomingReads
+    pastFails = true
+    await pick(view, 'Filter by your RSVP', 'all')
+    assert.match(view.text(), /Coming Soon/)
+    assert.doesNotMatch(view.text(), /Could not load shows/)
+    assert.equal(upcomingReads, reads, 'Upcoming is not read again once it is loaded')
   })
 })

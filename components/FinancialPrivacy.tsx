@@ -4,6 +4,7 @@ import { cloneElement, createContext, useCallback, useContext, useEffect, useId,
 import { Eye, EyeOff } from 'lucide-react'
 import { ActionButton, Button } from '@/components/ui/button'
 import { Field } from '@/components/ui/form'
+import { useFirstAnswer } from '@/lib/page-answers'
 import { cn } from '@/lib/utils'
 import './financial-privacy.css'
 
@@ -51,10 +52,12 @@ const FinancialPrivacyContext = createContext<FinancialPrivacyState>({
   toggle: () => {},
 })
 
+export const EXPENSE_VISIBILITY_URL = '/api/profile/expense-visibility'
+
 /** The member's saved default, or null when it is unknown (not loaded or unavailable), which means concealed. */
 export async function fetchExpenseVisibilityPreference(signal?: AbortSignal): Promise<boolean | null> {
   try {
-    const response = await fetch('/api/profile/expense-visibility', { cache: 'no-store', signal })
+    const response = await fetch(EXPENSE_VISIBILITY_URL, { cache: 'no-store', signal })
     if (!response.ok) return null
     const data = await response.json().catch(() => null)
     return typeof data?.show_expenses_by_default === 'boolean' ? data.show_expenses_by_default : null
@@ -68,16 +71,21 @@ export function FinancialPrivacyProvider({ children, followPreference = false }:
   /** Start revealed when the member's saved preference says so (their own amounts only). */
   followPreference?: boolean
 }) {
-  const [revealed, setRevealed] = useState(false)
+  // The preference as the page itself brought it, just read for this member. One kept from an earlier visit is not used: it could have
+  // been changed on another device since, and an amount must never flash into view.
+  const first = useFirstAnswer<{ show_expenses_by_default?: unknown }>(followPreference ? EXPENSE_VISIBILITY_URL : null)
+  const given = first?.current === true
+  const always = given && first.data.show_expenses_by_default === true
+  const [revealed, setRevealed] = useState(always)
   // 'pending' until the saved preference is read; 'hidden' also covers a failed read (fail closed, action offered).
-  const [preference, setPreference] = useState<'pending' | 'hidden' | 'always'>(followPreference ? 'pending' : 'hidden')
+  const [preference, setPreference] = useState<'pending' | 'hidden' | 'always'>(always ? 'always' : followPreference && !given ? 'pending' : 'hidden')
   // Set by the member's own Reveal or Hide; a preference read that finishes afterwards must not override it.
   const chosen = useRef(false)
   const reveal = useCallback(() => { chosen.current = true; setRevealed(true) }, [])
   const toggle = useCallback(() => { chosen.current = true; setRevealed((r) => !r) }, [])
 
   useEffect(() => {
-    if (!followPreference) return
+    if (!followPreference || given) return
     const controller = new AbortController()
     void fetchExpenseVisibilityPreference(controller.signal).then((show) => {
       if (controller.signal.aborted) return
@@ -89,7 +97,7 @@ export function FinancialPrivacyProvider({ children, followPreference = false }:
       }
     })
     return () => controller.abort()
-  }, [followPreference])
+  }, [followPreference, given])
 
   const value = useMemo(
     () => ({ revealed, canToggle: preference === 'hidden', reveal, toggle }),

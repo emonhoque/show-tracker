@@ -1,9 +1,10 @@
 'use client'
 
-import { useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { IdentityThumb } from '@/components/ui/identity-row'
+import { Skeleton } from '@/components/ui/skeleton'
 import { boardOf, clockParts, type Board } from '@/lib/companion/board'
 import { keepEndTogether, remainingParts } from '@/lib/companion/live'
 import { MetaLine } from '@/components/companion/MetaLine'
@@ -53,8 +54,17 @@ export function CompanionHero({ poster, posterKind = 'show', art, title, venue, 
   const [expanded, setExpanded] = useState(false)
   const detailsId = useId()
   const open = !compact || expanded
+  // Arriving and undoing take the pressed button away with the layout it belongs to: the keyboard goes to what replaces it.
+  const header = useRef<HTMLElement>(null)
+  const switched = useRef(false)
+  useEffect(() => {
+    if (!switched.current) return
+    switched.current = false
+    header.current?.querySelector<HTMLElement>(compact ? '.companion-title-toggle' : '.companion-arrive-button')?.focus({ preventScroll: true })
+  }, [compact])
   return (
-    <header className="companion-hero" data-compact={compact ? '' : undefined}>
+    <header ref={header} className="companion-hero" data-compact={compact ? '' : undefined}
+      onClickCapture={(event) => { switched.current = Boolean((event.target as Element).closest('.companion-arrive-button, .companion-arrived-toggle')) }}>
       <div className="companion-hero-top">
         <IdentityThumb src={poster} kind={posterKind} size={96} className="companion-hero-poster" generated={art} />
         <div className="companion-hero-info">
@@ -85,6 +95,29 @@ export function CompanionHero({ poster, posterKind = 'show', art, title, venue, 
   )
 }
 
+/** The header that is coming, with the first section under it, so the page does not move when it does. */
+export function CompanionLoading({ label, days = false }: { label: string; days?: boolean }) {
+  return (
+    <div role="status" aria-label={label} className="grid gap-4">
+      <h1 className="sr-only">{label}</h1>
+      <div className="companion-hero" aria-hidden="true">
+        <div className="companion-hero-top">
+          <Skeleton className="companion-hero-poster h-[120px] w-24" />
+          <div className="companion-hero-info gap-2">
+            <Skeleton className="h-8 w-4/5 rounded-chip" />
+            <Skeleton className="h-4 w-40 max-w-full rounded-chip" />
+            <Skeleton className="h-9 w-32 max-w-full rounded-control" />
+          </div>
+        </div>
+        {days && <div className="companion-hero-days"><Skeleton className="h-11 rounded-control" /></div>}
+        <div className="companion-hero-board"><div className="companion-board w-full"><Skeleton className="h-16 rounded-control" /></div></div>
+        <div className="companion-hero-tickets"><div className="companion-tickets"><Skeleton className="h-11 rounded-control" /></div></div>
+      </div>
+      <Skeleton aria-hidden="true" className="h-64 rounded-card" />
+    </div>
+  )
+}
+
 const stageOf = (stage: string | null) => (stage ? ` (${stage})` : '')
 
 function Next({ next }: { next: { label: string; stage: string | null; startsAt: string } | null }) {
@@ -102,12 +135,15 @@ function Next({ next }: { next: { label: string; stage: string | null; startsAt:
  * What is happening now, in one block: a countdown on the day, the set that is on, or the quiet hand-off in between.
  * `dayText` names the day before the window opens ("Fri, Dec 18").
  */
-export function CompanionBoard({ start, window, schedule, now, dayText }: {
+export function CompanionBoard({ start, window, schedule, now, dayText, went = false, what = 'show' }: {
   start: string
   window: CompanionWindow
   schedule: readonly ScheduleItem[]
   now: Date
   dayText: string
+  /** The member was marked Going, so a show that is over thanks them. */
+  went?: boolean
+  what?: 'show' | 'day'
 }) {
   const board: Board = boardOf(start, window, schedule, now)
   if (board.kind === 'upcoming') {
@@ -121,7 +157,7 @@ export function CompanionBoard({ start, window, schedule, now, dayText }: {
   if (board.kind === 'ended') {
     return (
       <div className="companion-board">
-        <p className="companion-board-label" aria-live="polite">This show is over. Thanks for going.</p>
+        <p className="companion-board-label" aria-live="polite">This {what} is over.{went ? ' Thanks for going.' : ''}</p>
       </div>
     )
   }
@@ -155,7 +191,7 @@ export function CompanionBoard({ start, window, schedule, now, dayText }: {
   return (
     <div className="companion-board">
       <p className="companion-board-label" aria-live="polite">
-        <Badge variant="success">On now</Badge>
+        <Badge variant="success" className="companion-on-now">On now</Badge>
         {several ? ` across ${new Set(board.current.map((set) => set.stage)).size} stages` : first.stage ? ` ${first.stage}` : ''}
       </p>
       {several ? (

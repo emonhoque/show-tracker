@@ -4,9 +4,27 @@
   padding: 0 16px 28px;
 }
 
-/* Subsection navigation shares the .app-page-header divider and scrolling behaviour;
-   the per-page title lives only as a visually-hidden <h1> (ProfileShell),
-   since the active tab already labels the current subsection. */
+/* Below 760px there are no tabs (FT-0374): the Profile page starts with the member, and a section has the shared title bar. */
+.profile-page[data-kind='root'] { padding-top: 16px; }
+.profile-title-bar { flex-wrap: nowrap; gap: 0 4px; }
+.profile-back { margin-inline-start: -12px; }
+.profile-back svg { width: 20px; height: 20px; }
+/* Focused by script when Settings opens a page; a heading is not a control, so it gets no ring. */
+.profile-title-bar h1:focus { outline: none; }
+
+@media (max-width: 759.98px) { .profile-page .profile-tabs { display: none; } }
+@media (max-width: 759.98px) { .profile-title-wide { display: none; } }
+
+@media (min-width: 760px) {
+  .profile-page[data-kind='root'] { padding-top: 0; }
+  .profile-back, .profile-title-narrow { display: none; }
+  /* The active tab names a section here; its heading stays for assistive technology. */
+  .profile-page[data-kind='section'] .profile-title-bar {
+    position: absolute; width: 1px; min-height: 0; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+  }
+}
+
+/* Subsection navigation shares the .app-page-header divider and scrolling behaviour. */
 .profile-tabs {
   flex-wrap: nowrap;
   justify-content: flex-start;
@@ -36,9 +54,11 @@
   white-space: nowrap;
 }
 
-.profile-tab:hover {
-  background: var(--muted);
-  color: var(--foreground);
+@media (hover: hover) {
+  .profile-tab:hover {
+    background: var(--muted);
+    color: var(--foreground);
+  }
 }
 
 .profile-tab-active {
@@ -48,9 +68,11 @@
 
 /* Keep the active tab visually persistent -- hovering it must not make it
    look momentarily unselected by falling back to the plain hover color. */
-.profile-tab-active:hover {
-  background: var(--accent);
-  color: var(--selected-foreground);
+@media (hover: hover) {
+  .profile-tab-active:hover {
+    background: var(--accent);
+    color: var(--selected-foreground);
+  }
 }
 
 .profile-main {

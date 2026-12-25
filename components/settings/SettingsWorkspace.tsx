@@ -8,13 +8,17 @@ import { CommunityProfileSettings } from '@/components/CommunityProfileSettings'
 import type { EditableProfile } from '@/components/EditProfileDialog'
 import { ExpenseVisibilitySettings } from '@/components/ExpenseVisibilitySettings'
 import { ProfileShell } from '@/components/ProfileShell'
+import { ReturnScroll } from '@/components/ReturnScroll'
 import { AccountSettings } from '@/components/settings/AccountSettings'
 import { AdminLinks } from '@/components/settings/AdminLinks'
 import { CalendarSettings } from '@/components/settings/CalendarSettings'
 import { LegalSettingsLinks } from '@/components/settings/LegalSettingsLinks'
-import { useSettingsFocus, useSettingsSection, useUnsavedGuard } from '@/components/settings/navigation'
+import { settingsTitleId, useSettingsFocus, useSettingsSection } from '@/components/settings/navigation'
+import { useUnsavedGuard } from '@/lib/hooks/use-unsaved-guard'
+import { isSettingsPath } from '@/lib/settings-sections'
 import { useSettingsSummaries } from '@/components/settings/useSettingsSummaries'
-import { SettingsLayout, SettingsPanel, settingsSidebarQuery } from '@/components/settings/SettingsLayout'
+import { SettingsTitleActions } from '@/components/AdminWorkspace'
+import { SettingsLayout, SettingsPanel, settingsSidebarQuery, settingsTitleBar } from '@/components/settings/SettingsLayout'
 import { Card } from '@/components/ui/card'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -25,6 +29,7 @@ import { LaunchSettings } from '@/components/companion/LaunchSettings'
 import { AppInfoSettings } from '@/components/settings/AppInfoSettings'
 import { useIsClient, useMediaQuery } from '@/lib/hooks/browser-state'
 import { useOwnProfile } from '@/lib/hooks/use-own-profile'
+import { useOpensDrawn } from '@/lib/page-answers'
 import { startSettingsDrafts } from '@/lib/settings-drafts-browser'
 import { defaultSettingsSection, isAdministrationSection, type SettingsSection } from '@/lib/settings-sections'
 
@@ -39,12 +44,15 @@ export default function SettingsWorkspace({ children }: { children?: ReactNode }
   const mounted = useIsClient()
   const { profile, setProfile, loadFailed, retry } = useOwnProfile<Profile>()
   const ready = mounted ? profile : null
+  // The directory's rows are links and text: a phone's page brings them drawn. The editors wait for the browser.
+  const listed = useOpensDrawn() ? profile : null
   const { section, navigate } = useSettingsSection(ready ? ready.is_admin : null)
   const [communityUnsaved, setCommunityUnsaved] = useState(false)
-  const { pending, leave, stay } = useUnsavedGuard(communityUnsaved)
+  const { pending, leave, stay } = useUnsavedGuard(communityUnsaved, isSettingsPath)
   useSettingsFocus(section)
+  const [titleActions, setTitleActions] = useState<HTMLElement | null>(null)
   const sidebar = useMediaQuery(settingsSidebarQuery)
-  const summaries = useSettingsSummaries({ enabled: ready !== null && section === null && !sidebar, username: ready?.username, displayName: ready?.display_name })
+  const summaries = useSettingsSummaries({ enabled: ready !== null && section === null && !sidebar, elsewhere: section !== null, username: listed?.username, displayName: listed?.display_name })
   // FT-0263: drafts of another account or past their time are dropped when Settings opens, and a sign-out in another tab empties this tab's.
   const accountId = ready?.id
   useEffect(() => (accountId ? startSettingsDrafts(accountId) : undefined), [accountId])
@@ -131,13 +139,16 @@ export default function SettingsWorkspace({ children }: { children?: ReactNode }
   }
 
   return (
-    <ProfileShell title="Settings" mainClassName="settings-main">
-      <SettingsLayout section={section} showAdministration={ready?.is_admin === true}
+    <ProfileShell {...settingsTitleBar(section)} wideTitle="Settings" titleId={settingsTitleId} kind="settings"
+      actions={administration && <div ref={setTitleActions} />} mainClassName="settings-main">
+      {/* The administration pages remember their own place, with their search and filters. */}
+      {!administration && <ReturnScroll key={section ?? 'menu'} pageKey={`settings:${section ?? 'menu'}`} />}
+      <SettingsLayout section={section} showAdministration={listed?.is_admin === true}
         unsaved={communityUnsaved ? ['account'] : []} summaries={summaries} onNavigate={navigate}>
         {opened.map((id) => <div key={id} hidden={id !== shown}>{panel(id)}</div>)}
         {/* Keep the route slot rendered so Next can process leaf redirects and errors even for directory routes.
             Each administrative leaf authorizes its server content before this client workspace receives it. */}
-        <div hidden={!administration}>{children}</div>
+        <SettingsTitleActions.Provider value={titleActions}><div hidden={!administration}>{children}</div></SettingsTitleActions.Provider>
       </SettingsLayout>
 
       <ConfirmDialog

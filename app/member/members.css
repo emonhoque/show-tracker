@@ -1,7 +1,0 @@
-/* Community member profile link typography (layout and header live in components/detail/detail.css). */
-.member-show-title { font-weight: 600; color: var(--foreground); text-decoration: none; overflow-wrap: anywhere; }
-.member-show-title:hover { text-decoration: underline; text-underline-offset: 3px; }
-.member-show-title:focus-visible, .member-inline-link:focus-visible { border-radius: 4px; }
-.member-show-place { margin: 2px 0 0; font-size: 0.8125rem; color: var(--muted-foreground); overflow-wrap: anywhere; }
-.member-inline-link { color: inherit; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); text-underline-offset: 3px; }
-.member-inline-link:hover { color: var(--foreground); text-decoration-color: currentColor; }

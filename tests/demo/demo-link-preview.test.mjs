@@ -25,6 +25,8 @@ const stubs = {
   '@/lib/navigation-history': 'export const NavigationHistory = () => null',
   '@/components/ThemeProvider': 'export const ThemeProvider = ({ children }) => children',
   '@/components/account/AccountStatus': 'export const AdminStatusProvider = ({ children }) => children',
+  '@/components/explore/ExploreAvailability': 'export const ExploreAvailabilityProvider = ({ children }) => children',
+  '@/lib/explore/load': 'export const exploreAvailable = () => false',
   '@/components/ui/toast': 'export const ToastProvider = ({ children }) => children',
   '@/components/achievements/UnlockToast': 'export const UnlockToast = () => null',
   '@/components/notifications/NotificationsProvider': 'export const NotificationsProvider = ({ children }) => children; export const NotificationToasts = () => null',
@@ -32,9 +34,12 @@ const stubs = {
   '@/components/introduction/IntroductionStatus': 'export const IntroductionStatusProvider = ({ children }) => children',
   '@/components/install/InstallCapture': 'export const InstallCapture = () => null',
   '@/components/launch-splash/LaunchSplash': 'export const LaunchSplash = () => null',
+  '@/components/DeviceChoices': 'export const DeviceChoices = () => null',
   '@/components/offline/OfflineSync': 'export const OfflineSync = () => null',
   '@/components/offline/OfflineNotice': 'export const OfflineNotice = () => null',
+  '@/lib/page-answers': 'export const AnswerMemory = () => null',
   '@/lib/auth/account': 'export const getAccountShell = async () => ({ member: null, introduction: null, companion: [], readAt: 0 })',
+  '@/lib/notifications/unread.server': 'export const readUnreadCount = async () => null',
 }
 const layoutPath = new URL('app/layout.tsx', root).pathname
 registerHooks({

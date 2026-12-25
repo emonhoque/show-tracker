@@ -1,10 +1,11 @@
 'use client'
 
 import { useActionState } from 'react'
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import { ArrowLeft } from 'lucide-react'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import { useConnectedSubmit } from '@/lib/hooks/use-connected-submit'
 import type { EmailLinkType } from '@/lib/auth/email-link'
 import { AuthScreen } from '../AuthScreen'
 import { confirmEmailLink } from './actions'
@@ -36,14 +37,15 @@ const links: Record<EmailLinkType, typeof confirmAddress> = {
 export function ConfirmLinkForm({ tokenHash, type, next }: { tokenHash: string; type: EmailLinkType; next: string }) {
   const details = links[type]
   const [error, submit, pending] = useActionState(confirmEmailLink, '')
+  const { notConnected, onSubmit } = useConnectedSubmit()
 
   return (
     <AuthScreen title={details.title} description={details.description}>
-      <form action={submit} className="grid gap-4">
+      <form action={submit} onSubmit={onSubmit} className="grid gap-4">
         <input type="hidden" name="token_hash" value={tokenHash} />
         <input type="hidden" name="type" value={type} />
         <input type="hidden" name="next" value={next} />
-        {error && <Alert tone="danger">{error}</Alert>}
+        {(notConnected || error) && <Alert tone="danger">{notConnected || error}</Alert>}
         <Button type="submit" className="w-full" loading={pending}>{pending ? details.pending : details.submit}</Button>
       </form>
       <nav aria-label="Account options" className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1">

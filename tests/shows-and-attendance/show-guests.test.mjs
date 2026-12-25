@@ -157,7 +157,7 @@ const appRoot = new URL('../../', import.meta.url).pathname.replace(/^\/([A-Za-z
 
 test('only the attendee lists and the member\'s own control touch the guest table or function; every attendance reader is untouched', () => {
   const allowed = new Set([
-    'app/api/shows/[id]/guests/route.ts', 'lib/show-guests.server.ts', 'lib/show-guests.ts', 'tests/shows-and-attendance/show-guests.test.mjs', 'tests/shows-and-attendance/series-calendar.test.mjs',
+    'app/api/shows/[id]/guests/route.ts', 'lib/show-guests.server.ts', 'lib/show-guests.ts', 'lib/show-read.ts', 'tests/shows-and-attendance/show-guests.test.mjs', 'tests/shows-and-attendance/series-calendar.test.mjs',
     'tests/db/features/show-guests-database.mjs', 'tests/db/baseline.test.mjs', 'tests/local-auth/localreg.mjs', 'demo/seed.mjs',
     'supabase/migrations/20261219130000_show_guest_attendance.sql',
     // Account consolidation moves a duplicate's counts to the kept account's answer, and says so in the archive.
@@ -177,6 +177,10 @@ test('only the attendee lists and the member\'s own control touch the guest tabl
     'supabase/migrations/20261226100000_recycled_show_check_once_per_query.sql',
     // FT-0058 and FT-0097 (MIG-088, MIG-089): the creator self-delete and festival expense functions repeat the recycling and guest handling they share with the other show records.
     'supabase/migrations/20261228100000_creator_show_self_delete.sql', 'supabase/migrations/20261228110000_festival_expenses.sql', 'tests/db/features/show-self-deletion-database.mjs',
+    // MIG-099 (V2.2) replaces private.consolidate_accounts with the latest definition plus the V2.2 member data, so it repeats the guest handling.
+    'supabase/migrations/20261231160000_consolidation_v22_member_data.sql',
+    // MIG-107 (FT-0140) replaces it once more, adding only the bucket list's history.
+    'supabase/migrations/20270101000000_bucket_list_history.sql',
   ])
   const hits = walk(appRoot)
     .filter((file) => /\.(ts|tsx|mjs|sql)$/.test(file) && !file.includes(`${sep}docs${sep}`))
@@ -187,5 +191,5 @@ test('only the attendee lists and the member\'s own control touch the guest tabl
   const readers = walk(appRoot)
     .filter((file) => /\.(ts|tsx)$/.test(file) && /readShowGuests|show-guests\.server/.test(readFileSync(file, 'utf8')))
     .map((file) => relative(appRoot, file).split(sep).join('/')).sort()
-  assert.deepEqual(readers, ['app/api/rsvps/[show_id]/route.ts', 'lib/show-guests.server.ts', 'lib/show-read.ts'])
+  assert.deepEqual(readers, ['app/api/rsvps/[show_id]/route.ts', 'lib/show-guests.server.ts'], 'lib/show-read.ts reads them joined to its RSVPs')
 })

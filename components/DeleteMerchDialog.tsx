@@ -8,9 +8,10 @@ interface DeleteMerchDialogProps {
   itemName: string
   onConfirm: () => void
   loading?: boolean
+  onCloseAutoFocus?: (event: Event) => void
 }
 
-export function DeleteMerchDialog({ open, onOpenChange, itemName, onConfirm, loading = false }: DeleteMerchDialogProps) {
+export function DeleteMerchDialog({ open, onOpenChange, itemName, onConfirm, loading = false, onCloseAutoFocus }: DeleteMerchDialogProps) {
   return (
     <ConfirmDialog
       open={open}
@@ -25,6 +26,7 @@ export function DeleteMerchDialog({ open, onOpenChange, itemName, onConfirm, loa
       loadingLabel="Deleting…"
       loading={loading}
       onConfirm={onConfirm}
+      onCloseAutoFocus={onCloseAutoFocus}
     />
   )
 }

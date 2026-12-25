@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { memberGet } from '@/lib/supabase/member-get'
 import { getActiveMember } from '@/lib/active-member.server'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 import {
@@ -21,10 +21,8 @@ import { artistCreateSchema } from '@/lib/entity-schemas'
 /** `%`, `_` and `\` are literal in a member's search, not LIKE wildcards. */
 const likePattern = (query: string) => `%${query.replace(/[\\%_]/g, (c) => '\\' + c)}%`
 
-export async function GET(request: NextRequest) {
+export const GET = memberGet(async ({ supabase }, request: NextRequest) => {
   try {
-    const { supabase, user } = await getAuthenticatedUser()
-    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     const parsed = searchQueryParam.safeParse(new URL(request.url).searchParams.get('q'))
     if (!parsed.success) return NextResponse.json({ error: 'Query parameter is required' }, { status: 400 })
 
@@ -47,7 +45,7 @@ export async function GET(request: NextRequest) {
     console.error('Error in GET /api/artists/identities:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
-}
+})
 
 const identityCreateSchema = artistCreateSchema.extend({ decision: identityDecisionSchema.optional() })
 

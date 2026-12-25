@@ -83,8 +83,11 @@ export interface VenueIdentity {
   image_url: string | null
   /** IANA time zone (MIG-090); null or absent when unknown. */
   time_zone?: string | null
+  /** State or province and ISO country code (MIG-094, WS-J); null or absent when not set. Set only by an administrator. */
+  region?: string | null
+  country?: string | null
 }
-export const VENUE_COLUMNS = 'id, name, city, address, image_url, time_zone'
+export const VENUE_COLUMNS = 'id, name, city, address, image_url, time_zone, region, country'
 
 /** Venue text that names no venue: the placeholder list MIG-030 never turns into an identity (case and spacing ignored). */
 const PLACEHOLDER_VENUES = new Set(['tba', 'tbd', 'tbc', 'unknown', 'secret location', 'secret', 'various', 'various venues', 'n/a', 'na', 'none', '-', '?'])
@@ -171,6 +174,7 @@ export function entityWriteError(error: { code?: string; message?: string } | nu
     case '22023': return { status: 400, message: error.message ?? 'Invalid request.' }
     case '22P02': return { status: 400, message: 'Invalid identifier.' }
     case '23514': return { status: 400, message: 'One of the values is not allowed.' }
+    case '23001': // PostgreSQL 18 and later name a refused delete this way.
     case '23503': return { status: 409, message: error.message?.startsWith('update or delete') ? 'This is still used by a show.' : error.message ?? 'This is still in use.' }
     case '23505': return { status: 409, message: 'That already exists.' }
     case 'PT409': return { status: 409, message: error.message ?? 'This changed since you opened it. Reload and try again.' }

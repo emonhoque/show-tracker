@@ -12,8 +12,10 @@ export interface DirectoryGroup {
   description: string | null
   artwork_url: string | null
   show_count: number
-  /** Distinct cities of its shows, sorted. */
+  /** Distinct stored cities of its shows, sorted: what the search matches. */
   cities: string[]
+  /** The same places as they are written everywhere (lib/place-label.ts): what the row shows. */
+  places: string[]
   /** First and last show day (Eastern calendar day, YYYY-MM-DD); null for an empty group. */
   first_date: string | null
   last_date: string | null

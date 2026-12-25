@@ -1,21 +1,20 @@
 'use client'
 
-// Recently viewed pages for the global search (FT-0336): the provider that knows the signed-in account, the hook a detail page
-// calls once it has loaded, and the hook the search reads. Browser storage only (lib/recent-search.ts).
+// Recently viewed pages for the global search (FT-0336): the hook a detail page calls once it has loaded, and the hook the search
+// reads. The signed-in account comes from the shell (RecentAccount.tsx). Browser storage only (lib/recent-search.ts).
 
-import { createContext, useCallback, useContext, useEffect, useSyncExternalStore } from 'react'
+import { useCallback, useContext, useEffect, useSyncExternalStore } from 'react'
+import { RecentAccount } from '@/components/search/RecentAccount'
 import { artistPath, venuePath } from '@/lib/entities'
+import { placeLabel, showPlace } from '@/lib/place-label'
 import { showPath } from '@/lib/show-share'
 import { formatBostonDate } from '@/lib/time'
 import type { Show } from '@/lib/types'
 import { RECENT_KEY_PREFIX, parseRecent, pushRecent, recentStorageKey, type RecentItem } from '@/lib/recent-search'
 
-const AccountId = createContext<string | null>(null)
-const CHANGED = 'st:recently-viewed-changed'
+export { RecentlyViewedProvider } from '@/components/search/RecentAccount'
 
-export function RecentlyViewedProvider({ accountId, children }: { accountId: string | null; children: React.ReactNode }) {
-  return <AccountId.Provider value={accountId}>{children}</AccountId.Provider>
-}
+const CHANGED = 'st:recently-viewed-changed'
 
 const storage = (): Storage | null => { try { return typeof window === 'undefined' ? null : window.localStorage } catch { return null } }
 const notify = () => window.dispatchEvent(new Event(CHANGED))
@@ -31,7 +30,7 @@ export function clearAllRecentlyViewed() {
 
 /** A page the member has just opened. Does nothing without a signed-in account or storage. */
 export function useRecordRecentlyViewed(item: RecentItem | null) {
-  const accountId = useContext(AccountId)
+  const accountId = useContext(RecentAccount)
   const { type, id, name, context, imageUrl, href } = item ?? {}
   useEffect(() => {
     const store = storage()
@@ -47,14 +46,14 @@ export function useRecordRecentlyViewed(item: RecentItem | null) {
 /** What each detail page records once it has loaded: the same words the search shows for that page. */
 export const recentOf = {
   show: (show: Show): RecentItem => ({
-    type: 'shows', id: show.id, name: show.title, context: `${formatBostonDate(show.date_time)} · ${show.venue}, ${show.city}`,
+    type: 'shows', id: show.id, name: show.title, context: `${formatBostonDate(show.date_time)} · ${show.venue}, ${showPlace(show)}`,
     imageUrl: show.poster_url ?? null, href: showPath(show),
   }),
   artist: (artist: { id: string; slug?: string | null; artist_name: string; image_url?: string | null }): RecentItem => ({
     type: 'artists', id: artist.id, name: artist.artist_name, context: 'Artist', imageUrl: artist.image_url ?? null, href: artistPath(artist),
   }),
-  venue: (venue: { id: string; slug?: string | null; name: string; city: string; image_url?: string | null }): RecentItem => ({
-    type: 'venues', id: venue.id, name: venue.name, context: venue.city, imageUrl: venue.image_url ?? null, href: venuePath(venue),
+  venue: (venue: { id: string; slug?: string | null; name: string; city: string; region?: string | null; country?: string | null; image_url?: string | null }): RecentItem => ({
+    type: 'venues', id: venue.id, name: venue.name, context: placeLabel(venue), imageUrl: venue.image_url ?? null, href: venuePath(venue),
   }),
 }
 
@@ -63,7 +62,7 @@ let cache: { raw: string | null; items: RecentItem[] } = { raw: null, items: EMP
 
 /** The signed-in account's recent pages, newest first, and a way to clear them. Empty without an account. */
 export function useRecentlyViewed() {
-  const accountId = useContext(AccountId)
+  const accountId = useContext(RecentAccount)
   const subscribe = useCallback((onChange: () => void) => {
     window.addEventListener('storage', onChange)
     window.addEventListener(CHANGED, onChange)

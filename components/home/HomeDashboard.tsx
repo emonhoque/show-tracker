@@ -1,150 +1,177 @@
-import { ReturnScroll } from '@/components/ReturnScroll'
+import { Suspense, type ReactNode } from 'react'
+import Link from '@/components/PressLink'
+import { ArrowRight } from 'lucide-react'
 import { HomeInstallInvitation } from '@/components/install/HomeInstallInvitation'
-import { Suspense } from 'react'
-import type { ChecklistItem } from '@/lib/account-checklist'
-import type {
-  AttendanceStats, BadgeCounts, DashboardBadge, DashboardPlans, Loaded,
-} from '@/lib/dashboard/types'
-import { firstName } from '@/lib/dashboard/format'
-import type { Release } from '@/lib/types'
+import { ReturnScroll } from '@/components/ReturnScroll'
+import type { HomeChecklist } from '@/lib/account-checklist'
 import type { ReviewPrompt } from '@/lib/attendance-review/trigger'
+import { firstName } from '@/lib/dashboard/format'
+import type { AttendanceStats, BadgeCounts, DashboardBadge, DashboardPlans, GoingByShow, HomeRelease, Loaded, Plan } from '@/lib/dashboard/types'
+import type { HomeExplore as HomeExploreData } from '@/lib/explore/read.server'
+import type { GoalView } from '@/lib/goals'
 import { AccountChecklist } from './AccountChecklist'
-import { ActivityStats } from './ActivityStats'
-import { ComingUp } from './ComingUp'
-import { FeaturedShow } from './FeaturedShow'
-import { FeaturedSkeleton, ReleasesSkeleton, RowsSkeleton, StatsSkeleton } from './HomeSkeletons'
-import { HomeShortcuts } from './HomeShortcuts'
+import { CommunityShows } from './CommunityShows'
+import { HomeExplore } from './HomeExplore'
+import { KeptPage } from '@/components/KeptPage'
+import { HomePlans } from './HomePlans'
+import { CommunitySkeleton, PlansSkeleton, ReleasesSkeleton, YearSkeleton } from './HomeSkeletons'
+import { HomeYear } from './HomeYear'
+import { NewMemberStart } from './NewMemberStart'
 import { NewMusic } from './NewMusic'
-import { RecentBadges } from './RecentBadges'
 import { ReviewCard } from './ReviewCard'
 import { SectionError } from './SectionError'
 import { SectionHeader } from './SectionHeader'
 import './home.css'
 
-interface HomeDashboardProps {
-  displayName: string | null
-  today: string
-  /** Each read starts before render and never rejects: a failure arrives as `{ ok: false }`. */
+/** Each read starts before render and never rejects: a failure arrives as `{ ok: false }` and costs its own section only. */
+export interface HomeDashboardProps {
+  /** Used in the new member's welcome only, so nothing waits for it. */
+  displayName: Promise<string | null>
+  /** The server's time for this page. */
+  now: string
   plans: Promise<Loaded<DashboardPlans>>
+  /** The other members going to the shows on the page. A failed read leaves their line out. */
+  going: Promise<Loaded<GoingByShow>>
+  /** The community's next shows, read only for a member with no plans; null for everyone else. */
+  community: Promise<Loaded<Plan[]> | null>
   attendance: Promise<Loaded<AttendanceStats>>
   earnedBadges: Promise<Loaded<{ counts: BadgeCounts; recent: DashboardBadge[] }>>
-  releases: Promise<Loaded<Release[]>>
-  /** FT-0018: the optional account checklist. A failed read shows nothing; absent in older callers. */
-  checklist?: Promise<Loaded<ChecklistItem[]>>
+  /** The running goals closest to done, only for a member who has goals. A failed read shows nothing. */
+  goals: Promise<Loaded<GoalView[]>>
+  releases: Promise<Loaded<HomeRelease[]>>
+  /** FT-0018: the optional account checklist, or a new member's Getting started (FT-0380). A failed read shows nothing. */
+  checklist: Promise<Loaded<HomeChecklist>>
   /** V2.1 Task 6: shows the member could review now (optional post-show review). A failed read shows nothing. */
-  reviews?: Promise<Loaded<ReviewPrompt[]>>
+  reviews: Promise<Loaded<ReviewPrompt[]>>
+  /** V2.2 WS-K: Explore Show Tracker; nothing unless a guide is published and not closed. A failed read shows nothing. */
+  explore: Promise<Loaded<HomeExploreData | null>>
+  /** Everything above has been read already: the page is sent in one piece. */
+  whole?: boolean
 }
 
 /**
- * Personalized Home (Concept B, Editorial). The markup is in desktop reading order (greeting,
- * featured show, activity, Coming up, Recent badges, New music) so keyboard focus follows what a
- * desktop viewer sees; below 1024px home.css reorders the cells to the mobile order.
- * Below 1024px only, a shortcut row follows the greeting; it is display:none from 1024px, so
- * desktop markup, order and focus are unchanged. Global branding, search and account controls
- * live in the shared application shell header across every width.
- * Headings render at once and each body streams in behind its own skeleton.
+ * Home: the next show and what this moment calls for, the plans after it, the member's year, then new music. The markup is in the order it
+ * is seen at every width, so nothing is reordered for the keyboard or a screen reader. Each part streams in behind its own skeleton.
  */
-export function HomeDashboard({ displayName, today, plans, attendance, earnedBadges, releases, checklist, reviews }: HomeDashboardProps) {
+export async function HomeDashboard(props: HomeDashboardProps) {
+  // Waiting for a part here puts it into the page itself. A part that follows, however closely, is first shown as its skeleton, and React
+  // then leaves that on screen for 0.3 seconds. The boundaries stay in both cases, so a Home that is read again keeps its place and focus.
+  const ready = async (part: (props: HomeDashboardProps) => Promise<ReactNode>) => (props.whole ? await part(props) : null)
+  const [start, review, plans, year, music] = await Promise.all([ready(Start), ready(Review), ready(Plans), ready(Year), ready(Music)])
   return (
     <main id="main-content" tabIndex={-1} className="home-page">
       <ReturnScroll pageKey="home" />
       <h1 className="sr-only">Home</h1>
-      <div className="home-grid">
-        <div className="home-intro">
-          <p className="home-welcome">Welcome back{firstName(displayName) && <>, <strong>{firstName(displayName)}</strong></>}</p>
-          <HomeInstallInvitation />
-          {reviews && <Suspense fallback={null}><ReviewBody reviews={reviews} /></Suspense>}
-          {checklist && <Suspense fallback={null}><ChecklistBody checklist={checklist} /></Suspense>}
-          <HomeShortcuts />
-        </div>
-
-        <div className="home-area-featured">
-          <Suspense fallback={<FeaturedSkeleton />}><FeaturedBody plans={plans} today={today} /></Suspense>
-        </div>
-
-        <div className="home-area-stats">
-          <Suspense fallback={<StatsSkeleton />}><ActivityBody attendance={attendance} earnedBadges={earnedBadges} /></Suspense>
-        </div>
-
-        <section aria-labelledby="home-coming-up-title" className="home-area-coming">
-          <SectionHeader id="home-coming-up-title" title="Coming up" href="/shows" linkLabel="All shows" secondaryHref="/shows?view=calendar" secondaryLabel="Calendar" />
-          <Suspense fallback={<RowsSkeleton label="Loading upcoming shows" rows={3} rowHeight={80} />}>
-            <ComingUpBody plans={plans} today={today} />
-          </Suspense>
-        </section>
-
-        <section aria-labelledby="home-badges-title" className="home-area-badges">
-          <SectionHeader id="home-badges-title" title="Recent badges" href="/profile/badges" linkLabel="All badges" />
-          <Suspense fallback={<RowsSkeleton label="Loading recent badges" rows={3} rowHeight={68} />}>
-            <BadgesBody earnedBadges={earnedBadges} />
-          </Suspense>
-        </section>
-
-        <section aria-labelledby="home-music-title" className="home-area-music">
-          <SectionHeader id="home-music-title" title="New music" href="/music" linkLabel="All releases" />
-          <Suspense fallback={<ReleasesSkeleton />}><MusicBody releases={releases} /></Suspense>
-        </section>
-      </div>
+      <KeptPage page="home" drawnAt={props.now} waiting={<HomeWaiting />}>
+      {/* Together, so neither card above the next show ever pushes it once it is on screen; it does not wait long for them. */}
+      <Suspense fallback={<PlansSkeleton />}>
+        {props.whole ? start : <Start {...props} />}
+        {props.whole ? review : <Review {...props} />}
+        {props.whole ? plans : <Plans {...props} />}
+      </Suspense>
+      <HomeInstallInvitation />
+      <Suspense fallback={<YearSkeleton />}>{props.whole ? year : <Year {...props} />}</Suspense>
+      <section aria-labelledby="home-music-title" className="home-music">
+        <SectionHeader id="home-music-title" title="New music" href="/music" linkLabel="All releases" />
+        <Suspense fallback={<ReleasesSkeleton />}>{props.whole ? music : <Music {...props} />}</Suspense>
+      </section>
+      <Suspense fallback={null}><Foot {...props} /></Suspense>
+      </KeptPage>
     </main>
   )
 }
 
-/** A checklist is never worth an error panel: a failed read, a closed checklist and nothing left all render nothing. */
-async function ChecklistBody({ checklist }: { checklist: Promise<Loaded<ChecklistItem[]>> }) {
-  const result = await checklist
-  return result.ok ? <AccountChecklist items={result.value} /> : null
+/** Home while a new one is on its way and the old one must not be shown any more. */
+function HomeWaiting() {
+  return <><PlansSkeleton /><YearSkeleton /></>
 }
 
-async function ReviewBody({ reviews }: { reviews: Promise<Loaded<ReviewPrompt[]>> }) {
-  const result = await reviews
-  return result.ok && result.value.length > 0 ? <ReviewCard prompts={result.value} /> : null
+/** How long the next show waits for a card above it once it is ready itself; a slower card is left for the next visit. */
+const CARD_PATIENCE_MS = 400
+
+const lateAfter = (plans: Promise<unknown>) => plans.then(() => new Promise<null>((resolve) => { setTimeout(resolve, CARD_PATIENCE_MS, null) }))
+
+/** For a new member only: Getting started, and the installed app's one offer of notifications. */
+async function Start({ checklist, plans }: Pick<HomeDashboardProps, 'checklist' | 'plans'>) {
+  const result = await Promise.race([checklist, lateAfter(plans)])
+  return result?.ok && result.value.start ? <NewMemberStart items={result.value.start} /> : null
 }
 
-async function FeaturedBody({ plans, today }: Pick<HomeDashboardProps, 'plans' | 'today'>) {
+async function Review({ reviews, plans }: Pick<HomeDashboardProps, 'reviews' | 'plans'>) {
+  const result = await Promise.race([reviews, lateAfter(plans)])
+  return result?.ok && result.value.length > 0 ? <ReviewCard prompts={result.value} /> : null
+}
+
+async function Plans({ plans, now, going, ...rest }: HomeDashboardProps) {
   const result = await plans
-  if (!result.ok) {
-    return <SectionError title="Could not load your next show" description="Your plans could not be loaded. Check your connection and try again." />
-  }
-  return <FeaturedShow show={result.value.featured} today={today} />
+  if (!result.ok) return <SectionError title="Could not load your next show" description="Your plans could not be loaded. Check your connection and try again." />
+  return (
+    <HomePlans plans={result.value.plans} later={result.value.later} now={now} going={going}
+      empty={result.value.plans.length > 0
+        ? <NoPlans title="Nothing planned" />
+        : <Suspense fallback={<CommunitySkeleton />}><NothingPlanned {...rest} now={now} going={going} /></Suspense>} />
+  )
 }
 
-async function ComingUpBody({ plans, today }: Pick<HomeDashboardProps, 'plans' | 'today'>) {
-  const result = await plans
-  if (!result.ok) {
-    return <SectionError title="Could not load upcoming shows" description="Your upcoming shows could not be loaded." />
-  }
-  return <ComingUp shows={result.value.comingUp} today={today} />
+function NoPlans({ title, children, text }: { title: string; text?: string; children?: React.ReactNode }) {
+  return (
+    <section className="home-open" aria-labelledby="home-open-title">
+      <h2 id="home-open-title" className="home-timing">{title}</h2>
+      {text && <p className="home-open-text">{text}</p>}
+      {children}
+      <Link href="/shows" className="home-more-link">All shows<ArrowRight aria-hidden="true" /></Link>
+    </section>
+  )
 }
 
-async function ActivityBody({ attendance, earnedBadges }: Pick<HomeDashboardProps, 'attendance' | 'earnedBadges'>) {
-  const [shows, badges] = await Promise.all([attendance, earnedBadges])
-  if (!shows.ok || !badges.ok) {
+/** Without plans: a welcome for a member who has not been to a show yet, and the community's next three for everyone. */
+async function NothingPlanned({ community, attendance, displayName, now, going }: Omit<HomeDashboardProps, 'plans'>) {
+  const [next, history, fullName] = await Promise.all([community, attendance, displayName])
+  const isNew = history.ok && history.value.allTime.pastShows === 0
+  const name = firstName(fullName)
+  const title = isNew ? `Welcome${name ? `, ${name}` : ''}` : 'Nothing planned'
+  const lead = isNew ? 'Say which shows you’re going to and Home fills in around them. ' : ''
+  if (!next || !next.ok) {
+    return <NoPlans title={title} text={lead || undefined}><SectionError title="Could not load the next shows" description="The community’s next shows could not be loaded." /></NoPlans>
+  }
+  if (next.value.length === 0) return <NoPlans title={title} text="No shows are on the community’s calendar yet. Shows you mark Going or Maybe will appear here." />
+  return (
+    <NoPlans title={title} text={`${lead}The next shows on the community’s calendar:`}>
+      <CommunityShows plans={next.value} now={now} going={going} />
+    </NoPlans>
+  )
+}
+
+/** A member with no history, badges or goals has no year to show yet. */
+async function Year({ attendance, earnedBadges, goals }: Pick<HomeDashboardProps, 'attendance' | 'earnedBadges' | 'goals'>) {
+  const [shows, badges, running] = await Promise.all([attendance, earnedBadges, goals])
+  if (!shows.ok) {
     return (
-      <section aria-labelledby="home-activity-title">
-        <SectionHeader id="home-activity-title" title="Your activity" />
+      <section aria-labelledby="home-year-title">
+        <SectionHeader id="home-year-title" title="Your activity" href="/profile" linkLabel="My Shows" />
         <SectionError title="Could not load your activity" description="Your statistics could not be loaded, so none are shown rather than partial figures." />
       </section>
     )
   }
   const { year, thisYear, allTime } = shows.value
-  const { counts } = badges.value
+  const targets = running.ok ? running.value : []
+  if (allTime.pastShows === 0 && targets.length === 0 && badges.ok && badges.value.counts.allTime === 0) return null
   return (
-    <ActivityStats
-      year={year}
-      thisYear={{ ...thisYear, badgesUnlocked: counts.thisYear }}
-      allTime={{ ...allTime, badgesUnlocked: counts.allTime }}
-    />
+    <HomeYear year={year} goals={targets} badges={badges.ok ? badges.value.recent : null}
+      thisYear={{ ...thisYear, badges: badges.ok ? badges.value.counts.thisYear : null }}
+      allTime={{ ...allTime, badges: badges.ok ? badges.value.counts.allTime : null }} />
   )
 }
 
-async function BadgesBody({ earnedBadges }: Pick<HomeDashboardProps, 'earnedBadges'>) {
-  const result = await earnedBadges
-  if (!result.ok) return <SectionError title="Could not load your badges" description="Your recent badges could not be loaded." />
-  return <RecentBadges badges={result.value.recent} />
-}
-
-async function MusicBody({ releases }: Pick<HomeDashboardProps, 'releases'>) {
+async function Music({ releases }: Pick<HomeDashboardProps, 'releases'>) {
   const result = await releases
   if (!result.ok) return <SectionError title="Could not load new music" description="Recent releases could not be loaded." />
   return <NewMusic releases={result.value} />
+}
+
+/** One quiet line at the foot, never two: finishing the profile first, then Explore. A new member has Getting started instead of the first. */
+async function Foot({ checklist, explore }: Pick<HomeDashboardProps, 'checklist' | 'explore'>) {
+  const [list, guide] = await Promise.all([checklist, explore])
+  if (list.ok && list.value.items.length > 0) return <AccountChecklist items={list.value.items} />
+  return guide.ok && guide.value ? <HomeExplore explore={guide.value} /> : null
 }

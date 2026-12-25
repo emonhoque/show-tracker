@@ -3,10 +3,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { addDays, format, parseISO, startOfWeek, subWeeks } from 'date-fns'
 import { ChevronDown, ChevronRight, SearchX } from 'lucide-react'
+import { failureText } from '@/lib/failure-text'
 import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
 import { AddArtistModal } from '@/components/AddArtistModal'
 import { ReleaseCard } from '@/components/ReleaseCard'
 import { ReleaseCardSkeleton } from '@/components/ReleaseCardSkeleton'
+import { Skeleton } from '@/components/ui/skeleton'
 import { ReleaseEmptyState } from '@/components/ReleaseEmptyState'
 import { ReleaseErrorState } from '@/components/ReleaseErrorState'
 import { MusicToolbar } from '@/components/MusicToolbar'
@@ -17,7 +19,8 @@ import { PageTitleBar } from '@/components/ui/page-title-bar'
 import { EmptyState } from '@/components/ui/state-panel'
 import { Tabs, TabsContent } from '@/components/ui/tabs'
 import { useToast } from '@/components/ui/toast'
-import { getReleaseArtistNames, normalizeReleaseSearch, readReleaseCatalog } from '@/lib/release-catalog'
+import { answerKeeper, useFirstAnswer } from '@/lib/page-answers'
+import { catalogPageUrl, getReleaseArtistNames, normalizeReleaseSearch, readReleaseCatalog, type CatalogPage } from '@/lib/release-catalog'
 import type { Artist, Release } from '@/lib/types'
 import { useInfiniteScroll } from '@/lib/useInfiniteScroll'
 
@@ -64,11 +67,21 @@ export function ReleasesFeed({ limit = 50, days = 30, weeks = 0, rangeLabel }: R
   const [view, setView] = useState<'releases' | 'artists'>(remembered.view ?? 'releases')
   const [addArtistOpen, setAddArtistOpen] = useState(false)
 
-  const [releases, setReleases] = useState<Release[]>([])
+  const firstPage = useFirstAnswer<CatalogPage>(catalogPageUrl({ days, weeks }))
+  // The newest releases are on that page, so the list opens with them while any older pages are read; a search that came back with the
+  // member waits for all of them.
+  const [first] = useState(() => {
+    const whole = firstPage?.data.pagination.hasNext === false
+    return { page: firstPage && (whole || !remembered.search) ? firstPage.data : null, whole, current: firstPage?.current === true }
+  })
+  const [releases, setReleases] = useState<Release[]>(first.page?.releases ?? [])
+  /** How many there are while only the first page is here; null once the list is whole. */
+  const [expected, setExpected] = useState<number | null>(first.whole ? null : first.page?.pagination.total ?? null)
+  const partial = useRef(!first.whole)
   const [page, setPage] = useState(remembered.page ?? 1)
   // The first load after a return keeps the remembered page; every later one starts at the first.
   const keepPage = useRef(remembered.page !== undefined)
-  const [isLoading, setIsLoading] = useState(true)
+  const [isLoading, setIsLoading] = useState(!first.page)
   const [activeRefreshes, setActiveRefreshes] = useState(0)
   const [error, setError] = useState<string | null>(null)
   const [spotifyUnavailable, setSpotifyUnavailable] = useState(false)
@@ -95,7 +108,7 @@ export function ReleasesFeed({ limit = 50, days = 30, weeks = 0, rangeLabel }: R
   const query = normalizeReleaseSearch(search)
   const isSearching = query.length > 0
 
-  const loadCatalog = useCallback(async (showLoading = true) => {
+  const loadCatalog = useCallback(async (showLoading = true, given: CatalogPage | null = null) => {
     requestRef.current?.abort()
     const request = new AbortController()
     requestRef.current = request
@@ -104,9 +117,11 @@ export function ReleasesFeed({ limit = 50, days = 30, weeks = 0, rangeLabel }: R
     setSpotifyUnavailable(false)
 
     try {
-      const result = await readReleaseCatalog({ days, weeks }, request.signal)
+      const result = await readReleaseCatalog({ days, weeks }, request.signal, answerKeeper, given)
       if (request.signal.aborted) return
-      setReleases(result.releases)
+      if (result.changed || showLoading || partial.current) setReleases(result.releases)
+      partial.current = false
+      setExpected(null)
       setSpotifyUnavailable(result.unavailable)
       if (keepPage.current) keepPage.current = false
       else setPage(1)
@@ -148,12 +163,17 @@ export function ReleasesFeed({ limit = 50, days = 30, weeks = 0, rangeLabel }: R
     }
   }, [])
 
+  // The catalogue's first page came with the page (then only the rest is read), or was kept from the last visit (then all of it is).
+  const opened = useRef(false)
   useEffect(() => {
     let disposed = false
     queueMicrotask(() => {
-      if (!disposed) {
-        void loadCatalog()
-      }
+      if (disposed) return
+      const opening = !opened.current
+      const known = opening && first.page !== null
+      opened.current = true
+      if (known && first.current && first.whole) keepPage.current = false
+      else void loadCatalog(!known, opening && first.current ? first.page : null)
     })
     return () => {
       disposed = true
@@ -162,7 +182,7 @@ export function ReleasesFeed({ limit = 50, days = 30, weeks = 0, rangeLabel }: R
       artistsRequestRef.current?.abort()
       artistsRequestRef.current = null
     }
-  }, [loadCatalog])
+  }, [loadCatalog, first])
 
   // The artist list is read when the Artists tab is first shown (not for every visit to Music); adding an artist reloads it.
   useEffect(() => {
@@ -240,7 +260,7 @@ export function ReleasesFeed({ limit = 50, days = 30, weeks = 0, rangeLabel }: R
       if (announce) {
         showToast({
           title: 'Refresh failed',
-          description: cause instanceof Error ? cause.message : 'Could not refresh releases from Spotify',
+          description: failureText(cause, 'Could not refresh releases from Spotify'),
           type: 'error',
           duration: 4000,
         })
@@ -322,8 +342,9 @@ export function ReleasesFeed({ limit = 50, days = 30, weeks = 0, rangeLabel }: R
 
         <TabsContent value="releases">
           {isLoading ? (
-            <div className="release-tiles">
-              <div className="release-grid" role="status">
+            <div className="release-weeks release-tiles" role="status">
+              {weeks > 0 && <Skeleton aria-hidden="true" className="h-11 w-48 rounded-control" />}
+              <div className="release-grid">
                 <span className="sr-only">Loading releases</span>
                 {Array.from({ length: 6 }, (_, index) => <ReleaseCardSkeleton key={index} layout="tile" />)}
               </div>
@@ -391,7 +412,7 @@ export function ReleasesFeed({ limit = 50, days = 30, weeks = 0, rangeLabel }: R
 
               {!isSearching && (
                 <div className="music-pagination">
-                  <p>Showing {visible.length} of {releases.length} releases</p>
+                  <p>Showing {visible.length} of {expected ?? releases.length} releases</p>
                   {hasMore && (
                     <ActionButton type="button" onClick={handleLoadMore} disabled={isRefreshing}>
                       Load more releases

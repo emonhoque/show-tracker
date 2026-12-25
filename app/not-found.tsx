@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import { Button } from '@/components/ui/button'
 import { getAccountIdentity } from '@/lib/auth/account'
 

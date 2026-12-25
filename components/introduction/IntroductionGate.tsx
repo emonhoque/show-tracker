@@ -2,12 +2,15 @@
 
 import { useEffect, useState } from 'react'
 import { usePathname } from 'next/navigation'
-import { WelcomeIntroduction } from '@/components/introduction/WelcomeIntroduction'
+import dynamic from 'next/dynamic'
 import { DEMO_UI } from '@/lib/demo/presentation'
 import { automaticInvitationAllowed, installEnvironment, recordInvitationShown, type InstallEnvironment } from '@/lib/install/client'
+import { loadWelcome } from '@/components/introduction/load-welcome'
 import { claimIntroduction, finishIntroduction, isIntroductionFinished } from '@/lib/introduction-client'
 import { isModalBusy } from '@/lib/modal-busy'
 import { isUsernameGatedRequest } from '@/lib/username-gate'
+
+const WelcomeIntroduction = dynamic(loadWelcome, { ssr: false })
 
 /**
  * Presents the one-time introduction (MAINT-16, DEC-278). The root layout mounts this only for a signed-in account whose
@@ -19,17 +22,18 @@ export function IntroductionGate() {
   const pathname = usePathname()
   const eligible = isUsernameGatedRequest('GET', pathname)
   const [claimed, setClaimed] = useState(false)
-  const [chooseAppearance, setChooseAppearance] = useState(false)
   const [open, setOpen] = useState(false)
-  // FC-054: whether the last step offers installation, decided once as the introduction opens (the step list stays fixed).
+  // FC-054: whether the last step offers installation, decided once as the introduction opens (the step list stays fixed). On an iPhone
+  // or iPad it was offered before the welcome, as the last part of setting up (app/auth/home-screen).
   const [install, setInstall] = useState<InstallEnvironment | null>(null)
 
   useEffect(() => {
     if (!eligible || claimed || isIntroductionFinished()) return
     let active = true
-    void claimIntroduction().then((claim) => {
-      if (!active || claim.outcome !== 'claimed') return
-      setChooseAppearance(claim.chooseAppearance)
+    // Beside the claim, not after it: this account has not been offered the welcome, so the claim is nearly always won.
+    void loadWelcome().catch(() => {})
+    void claimIntroduction().then((outcome) => {
+      if (!active || outcome !== 'claimed') return
       setClaimed(true)
     })
     return () => { active = false }
@@ -40,7 +44,8 @@ export function IntroductionGate() {
     if (!claimed || open || isIntroductionFinished()) return
     const release = () => {
       if (isModalBusy()) return false
-      setInstall(automaticInvitationAllowed({ demo: DEMO_UI }) ? installEnvironment() : null)
+      const environment = installEnvironment()
+      setInstall(environment.platform !== 'ios' && automaticInvitationAllowed({ demo: DEMO_UI }) ? environment : null)
       setOpen(true)
       return true
     }
@@ -52,7 +57,6 @@ export function IntroductionGate() {
   if (!claimed) return null
   return (
     <WelcomeIntroduction
-      chooseAppearance={chooseAppearance}
       open={open}
       install={install}
       onInstallStepShown={() => { recordInvitationShown() }}

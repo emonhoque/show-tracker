@@ -1,5 +1,6 @@
 import type { MyTicket, TicketStatus } from '@/lib/tickets'
 import type { ShowSelfDelete } from '@/lib/show-self-delete'
+import type { VenuePlace } from '@/lib/place-label'
 
 export interface ShowArtist {
   artist: string
@@ -65,6 +66,8 @@ export interface Show {
   venue_slug?: string | null
   /** The venue's IANA time zone when an administrator has set one (FT-0321); absent or null means the show zone. */
   venue_time_zone?: string | null
+  /** The region and country of the venue record, when set (FT-0368); lib/place-label.ts writes the place from it. */
+  venue_place?: VenuePlace | null
   /** The series' shared information, embedded by the list and show reads. */
   series?: SeriesRef | null
   created_at: string

@@ -3,8 +3,13 @@
 import { useSyncExternalStore } from 'react'
 import { useIsClient } from '@/lib/hooks/browser-state'
 import {
-  getInstallSnapshot, getServerInstallSnapshot, installPlatform, isInstalledMode, subscribeInstall, type InstallEnvironment,
+  getInstallSnapshot, getServerInstallSnapshot, installPlatform, isInstalledMode, subscribeInstall, subscribeInstalledMode, type InstallEnvironment,
 } from '@/lib/install/client'
+
+/** Whether this page runs as the installed app (false during the server render and hydration). */
+export function useInstalledMode(): boolean {
+  return useSyncExternalStore(subscribeInstalledMode, isInstalledMode, () => false)
+}
 
 /**
  * The install environment for React (FC-054). `null` during the server render and hydration: neither knows anything

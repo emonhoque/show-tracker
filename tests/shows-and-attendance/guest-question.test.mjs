@@ -138,7 +138,7 @@ test('No closes the question and Dismiss closes it: neither saves a guest count,
       assert.equal(state.status, 'going')
       assert.equal(view.container.querySelector('.show-guests-count'), null)
       assert.equal(view.container.querySelector('.show-attendance-guests'), null)
-      assert.ok(button(view, 'Bring guests to Guest Night'), 'the manual offer stays on the show page')
+      assert.ok(button(view, 'Bringing guests? Guest Night'), 'the manual offer stays on the show page')
       assert.equal(view.container.querySelector('[data-status="going"]').getAttribute('aria-pressed'), 'true')
     })
   }
@@ -189,7 +189,7 @@ test('opening a show that already has a Going RSVP never asks; the quiet manual 
   await mount(t, showPage, state.routes, async (view) => {
     assert.equal(question(view), null)
     assert.equal(ticketQuestion(view), null)
-    assert.ok(button(view, 'Bring guests to Guest Night'))
+    assert.ok(button(view, 'Bringing guests? Guest Night'))
   })
 })
 
@@ -241,7 +241,7 @@ test('the memory is per show, bounded to the 200 most recent, and fails closed w
 })
 
 test('a list card asks the same question and shows the saved count, but offers no manual guest button to a member who is already Going', async (t) => {
-  const listPage = () => import(new URL('app/shows/page.tsx', root).href)
+  const listPage = () => import(new URL('app/shows/ShowsPage.tsx', root).href)
   const state = server({ ticket: resolved })
   const upcoming = () => json([listShow(SHOW_ID, 'Guest Night', '15', { myStatus: state.status, myTicket: resolved, ...(state.mine ? { myGuests: state.mine } : {}), rsvps: attendance({ going: state.status === 'going', guests: state.mine }) })])
   await mount(t, listPage, { ...state.routes, '/api/shows/upcoming': upcoming, '/api/shows/past': json({ shows: [], pagination: { hasNext: false } }) }, async (view) => {

@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import { ArrowLeft, CheckCircle2, ExternalLink, Music } from 'lucide-react'
 import { AppleMusicIcon } from '@/components/AppleMusicIcon'
 import { AppleCandidateList } from '@/components/AppleMusicArtistPicker'

@@ -30,6 +30,7 @@ export const administrationSections = [
   { id: 'group-management', group: 'content', label: 'Groups', summary: 'Tours, festivals and other groups.', href: '/profile/settings/admin/groups' },
   { id: 'bulk-import', group: 'content', label: 'Bulk Import', summary: 'Import many shows at once.', href: '/profile/settings/admin/bulk-importer' },
   { id: 'registration', group: 'community', label: 'Registration & Members', summary: 'Who can join, invitations and members.', href: '/profile/settings/admin/registration' },
+  { id: 'explore', group: 'community', label: 'Explore Show Tracker', summary: 'Guide revisions and how many members explored them.', href: '/profile/settings/admin/explore' },
   { id: 'secret-badges', group: 'community', label: 'Secret Badges', summary: 'Secret artist badges.', href: '/profile/settings/admin/badges' },
   { id: 'integrations', group: 'system', label: 'Integrations & Jobs', summary: 'Spotify, Apple Music, Discord and background jobs.', href: '/profile/settings/admin/integrations' },
   { id: 'data-management', group: 'system', label: 'Data Management', summary: 'Check the health of your catalog.', href: '/profile/settings/admin/data' },

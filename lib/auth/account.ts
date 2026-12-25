@@ -2,11 +2,13 @@ import 'server-only'
 import { cache } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { memberPath } from '@/lib/entities'
-import { readIntroductionStatus, type IntroductionStatus } from '@/lib/introduction'
-import { hasPrimaryCredential } from '@/lib/auth/session-kind'
-import { createSupabaseServerClient } from '@/lib/supabase/server'
+import { introductionStatusOf, readIntroductionStatus, type IntroductionStatus } from '@/lib/introduction'
+import { readOwnAccount, type OwnAccount } from '@/lib/own-account'
+import { signedInMember } from '@/lib/auth/signed-in-member'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 import { normalizeThemePreferences, type ThemePreferences } from '@/lib/theme-registry'
+import { exploreGuidesFor } from '@/lib/explore/load'
+import { readExploreEnabled } from '@/lib/explore/enabled.server'
 import { readCompanionNav } from '@/lib/companion/read.server'
 import type { CompanionNavEvent } from '@/lib/companion/navigation'
 
@@ -33,20 +35,39 @@ export interface AccountShell {
   readAt: number
   /** Whether the account is an administrator, for drawing controls only (components/account/AccountStatus.tsx); null when unknown. */
   isAdmin: boolean | null
+  /** Whether an administrator has made Explore Show Tracker available (off by default; false when unknown or without a session). */
+  exploreEnabled: boolean
 }
 
-async function signedInMember(): Promise<{ supabase: SupabaseClient; userId: string } | null> {
-  const supabase = await createSupabaseServerClient()
-  const { data } = await supabase.auth.getClaims()
-  const claims = data?.claims
-  if (!claims?.sub || claims.is_anonymous === true || !hasPrimaryCredential(claims)) return null
-  return { supabase, userId: claims.sub }
-}
+/**
+ * Whether Explore Show Tracker is on, read once per render for the signed-in member: the shell, Home and the Explore pages all ask in the same
+ * render, and one read answers them all (like readAdminStatus). Unknown counts as off.
+ */
+export const readExploreEnabledOnce = cache(async (userId: string): Promise<boolean> => {
+  // No guide is published at all: Explore cannot be offered, so even the setting is not read (the catalog is a static file).
+  if (!exploreGuidesFor(true).guides.length) return false
+  const session = await signedInMember()
+  return session && session.userId === userId ? readExploreEnabled(session.supabase) : false
+})
+
+/**
+ * The member's own profile and preferences rows, read once per render: the shell's name, photo and introduction status, and Home's
+ * greeting, checklist and badge watermark all come from this one answer. Rejects when it cannot be read.
+ */
+export const readOwnAccountOnce = cache(async (userId: string): Promise<OwnAccount> => {
+  const session = await signedInMember()
+  if (session?.userId !== userId) throw new Error('No member session')
+  return readOwnAccount(session.supabase, userId)
+})
 
 /** The member's own profile row under RLS: name, photo and the address of their community profile. A failed read throws. */
 async function readAccountIdentity(supabase: SupabaseClient, userId: string): Promise<AccountIdentity> {
   const { data, error } = await supabase.from('profiles').select('display_name, avatar_url, username, theme_id, appearance_mode').eq('id', userId).maybeSingle()
   if (error) throw new Error(error.message)
+  return identityOf(userId, data)
+}
+
+function identityOf(userId: string, data: Omit<NonNullable<OwnAccount['profile']>, 'bio'> | null): AccountIdentity {
   return {
     id: userId,
     displayName: typeof data?.display_name === 'string' && data.display_name.trim() ? data.display_name.trim() : null,
@@ -54,6 +75,20 @@ async function readAccountIdentity(supabase: SupabaseClient, userId: string): Pr
     username: typeof data?.username === 'string' && data.username ? data.username : null,
     profileHref: data ? memberPath({ userId, username: typeof data.username === 'string' ? data.username : null }) : null,
     ...(data ? { preferences: normalizeThemePreferences(data) } : {}),
+  }
+}
+
+/** A joined read that failed sooner than this was refused, not waited for: its two halves are then asked for one by one, so that one of them can still answer. */
+const REFUSED_MS = 1000
+
+async function readIdentityAndIntroduction(supabase: SupabaseClient, userId: string): Promise<[AccountIdentity | null, IntroductionStatus]> {
+  const asked = Date.now()
+  try {
+    const { profile, preferences } = await readOwnAccountOnce(userId)
+    return [identityOf(userId, profile), introductionStatusOf(preferences)]
+  } catch {
+    if (Date.now() - asked > REFUSED_MS) return [null, 'unknown']
+    return Promise.all([readAccountIdentity(supabase, userId).catch(() => null), readIntroductionStatus(supabase, userId)])
   }
 }
 
@@ -65,7 +100,10 @@ async function readAccountIdentity(supabase: SupabaseClient, userId: string): Pr
 export async function getAccountIdentity(): Promise<AccountIdentity | null> {
   try {
     const session = await signedInMember()
-    return session ? await readAccountIdentity(session.supabase, session.userId) : null
+    if (!session) return null
+    // The page for a missing address is part of every full load, so this shares the shell's read (readOwnAccountOnce) instead of asking again.
+    const [member] = await readIdentityAndIntroduction(session.supabase, session.userId)
+    return member
   } catch {
     return null
   }
@@ -76,14 +114,14 @@ export async function getAccountIdentity(): Promise<AccountIdentity | null> {
  * one verified account and this one column (as GET /api/profile does). It only decides which controls are drawn; every
  * administrator route checks again on the server. Any failure is "unknown" (null), and the page then asks the server itself.
  */
-async function readAdminStatus(userId: string): Promise<boolean | null> {
+export const readAdminStatus = cache(async (userId: string): Promise<boolean | null> => {
   try {
     const { data, error } = await createSupabaseAdminClient().from('app_admins').select('user_id').eq('user_id', userId).maybeSingle()
     return error ? null : Boolean(data)
   } catch {
     return null
   }
-}
+})
 
 /**
  * The member's companion navigation entries, read once per request: the shell and the companion hub page ask for the same
@@ -107,16 +145,16 @@ export async function getAccountShell(): Promise<AccountShell> {
   const readAt = Date.now()
   try {
     const session = await signedInMember()
-    if (!session) return { member: null, introduction: null, companion: [], readAt, isAdmin: null }
-    const [member, introduction, companion, admin] = await Promise.all([
-      readAccountIdentity(session.supabase, session.userId).catch(() => null),
-      readIntroductionStatus(session.supabase, session.userId),
+    if (!session) return { member: null, introduction: null, companion: [], readAt, isAdmin: null, exploreEnabled: false }
+    const [[member, introduction], companion, admin, exploreEnabled] = await Promise.all([
+      readIdentityAndIntroduction(session.supabase, session.userId),
       readSharedCompanionNav(),
       readAdminStatus(session.userId),
+      readExploreEnabledOnce(session.userId),
     ])
     // Row-level security answers the profile read only for an active member (SEC-041 (c)): without that row the status is not used.
-    return { member, introduction, companion, readAt, isAdmin: member?.preferences ? admin : null }
+    return { member, introduction, companion, readAt, isAdmin: member?.preferences ? admin : null, exploreEnabled }
   } catch {
-    return { member: null, introduction: null, companion: [], readAt, isAdmin: null }
+    return { member: null, introduction: null, companion: [], readAt, isAdmin: null, exploreEnabled: false }
   }
 }

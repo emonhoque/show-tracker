@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import { CompanionHub } from '@/components/companion/CompanionHub'
 import { readSharedCompanionNav } from '@/lib/auth/account'
+import { PageAnswers } from '@/lib/page-answers.server'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import '../shows/shows.css'
 import '@/components/companion/companion.css'
@@ -15,5 +16,5 @@ export const metadata: Metadata = { title: 'Today' }
 export default async function CompanionPage() {
   const { user } = await getAuthenticatedUser()
   if (!user) redirect('/auth/login')
-  return <CompanionHub initialEvents={await readSharedCompanionNav()} />
+  return <PageAnswers reads={[]}><CompanionHub initialEvents={await readSharedCompanionNav()} /></PageAnswers>
 }

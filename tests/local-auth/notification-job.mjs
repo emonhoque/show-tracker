@@ -96,7 +96,8 @@ export async function notificationJob({ rec, psql, rows, API, SEC, rest, member,
   await runNotificationJob(store, sender, new Date())
   await runNotificationJob(store, sender, new Date())
   let requests = 0
-  const counting = createClient(API, SEC, { auth: { persistSession: false, autoRefreshToken: false }, global: { fetch: (...args) => { requests += 1; return fetch(...args) } } })
+  const paths = {}
+  const counting = createClient(API, SEC, { auth: { persistSession: false, autoRefreshToken: false }, global: { fetch: (...args) => { requests += 1; const key = String(args[0]).replace(/^.*\/(rest|auth)\/v1\//, '').replace(/\?.*$/, ''); paths[key] = (paths[key] ?? 0) + 1; return fetch(...args) } } })
   const t0 = Date.now()
   const idle = await runNotificationJob(createSupabaseNotificationStore(counting), sender, new Date())
   const idleMs = Date.now() - t0
@@ -114,10 +115,11 @@ export async function notificationJob({ rec, psql, rows, API, SEC, rest, member,
   const stored = Number(psql(`select count(*) from public.notifications where user_id = '${member.id}' and dedup_key = '${key}'`))
   const createdTotal = made.reduce((sum, m) => sum + m.created, 0)
 
+  // The limit was 14 (10 measured) before V2.2; the festival stage-change and bucket-list alert producers each add one step, 16 measured (WS-R, DEC-765).
   rec('LR-145', 'the notification job costs a handful of requests and no work when nothing is due, overlapping runs never both work, and the same notification produced by concurrent workers is stored once',
-    idle.status === 'succeeded' && requests >= 4 && requests <= 14 && idleQuiet && idleMs < 5000 &&
+    idle.status === 'succeeded' && requests >= 4 && requests <= 16 && idleQuiet && idleMs < 5000 &&
     statuses === 'busy+succeeded' && stored === 1 && createdTotal === 1,
-    `idle ${idle.status} ${requests} requests in ${idleMs} ms counts ${JSON.stringify(idle.counts)}, overlapping ${statuses}, stored ${stored}, created ${createdTotal}`)
+    `idle ${idle.status} ${requests} requests ${JSON.stringify(paths)} in ${idleMs} ms counts ${JSON.stringify(idle.counts)}, overlapping ${statuses}, stored ${stored}, created ${createdTotal}`)
 
   // ---- LR-146: the post-show attendance review as a producer of the engine (V2.1 Task 6, FT-0074, DR-416) ----------------------------
   // A show that started two days ago, with its companion closed: Going for the member and for a second member who has answered the

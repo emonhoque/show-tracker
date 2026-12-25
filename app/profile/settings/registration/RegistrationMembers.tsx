@@ -1,6 +1,6 @@
 'use client'
 
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { registrationTabHref } from '@/lib/settings-sections'
 import { useActionState, useState, startTransition } from 'react'

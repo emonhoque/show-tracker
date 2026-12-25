@@ -1,18 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { memberGet } from '@/lib/supabase/member-get'
 import { showToCalendarEvent, serializeCalendar, validateShowForCalendar, getDefaultDuration } from '@/lib/calendar'
 import { ianaTimezoneParam, uuidParam } from '@/lib/api-schemas'
+import type { VenuePlace } from '@/lib/place-label'
 
-export async function GET(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export const GET = memberGet(async ({ supabase }, request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }) => {
   try {
-    const { supabase, user } = await getAuthenticatedUser()
-    if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
-
     const parsedId = uuidParam.safeParse((await params).id)
     if (!parsedId.success) return NextResponse.json({ error: 'Invalid show ID' }, { status: 400 })
     const id = parsedId.data
@@ -63,11 +57,14 @@ export async function GET(
     // The venue's own time zone, when an administrator has set one (FT-0321). Without it the file stays in UTC, which preserves the
     // show instant in every client; the `timezone` parameter of older links is validated above and has never changed the file.
     let venueZone: string | null = null
+    // Its region and country write the place as the pages do (FT-0368); the venue name stays first.
+    let venuePlace: VenuePlace | null = null
     if (show.venue_id) {
-      const { data: venue } = await supabase.from('venues').select('time_zone').eq('id', show.venue_id).maybeSingle()
+      const { data: venue } = await supabase.from('venues').select('time_zone, region, country').eq('id', show.venue_id).maybeSingle()
       venueZone = venue?.time_zone ?? null
+      if (venue) venuePlace = { region: venue.region, country: venue.country }
     }
-    const icsContent = serializeCalendar([showToCalendarEvent(show, duration, venueZone)])
+    const icsContent = serializeCalendar([showToCalendarEvent({ ...show, venue_place: venuePlace }, duration, venueZone)])
 
     // Create filename
     const dateStr = show.date_time.split('T')[0]
@@ -90,7 +87,7 @@ export async function GET(
       { status: 500 }
     )
   }
-}
+})
 
 // Handle OPTIONS for CORS if needed
 export async function OPTIONS() {

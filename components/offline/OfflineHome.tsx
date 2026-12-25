@@ -1,6 +1,6 @@
 'use client'
 
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import { formatInTimeZone } from 'date-fns-tz'
 import { useState } from 'react'
 import { CalendarX } from 'lucide-react'
@@ -25,7 +25,8 @@ function dateLine(item: OfflineListItem) {
 export function OfflineHome({ snapshot, now }: { snapshot: OfflineSnapshot; now: Date }) {
   const items = offlineList(snapshot)
   const onNow = items.filter((item) => isWindowOpen(item, now))
-  const later = items.filter((item) => !isWindowOpen(item, now))
+  const over = items.filter((item) => !isWindowOpen(item, now) && Date.parse(item.closesAt) <= now.getTime())
+  const later = items.filter((item) => !isWindowOpen(item, now) && !over.includes(item))
   return (
     <main id="main-content" tabIndex={-1} className="show-page companion-page">
       <header className="app-page-header mb-4">
@@ -38,6 +39,7 @@ export function OfflineHome({ snapshot, now }: { snapshot: OfflineSnapshot; now:
         <div className="offline-agenda-groups">
           {onNow.length > 0 && <SavedList title="On now" items={onNow} />}
           {later.length > 0 && <SavedList title={onNow.length ? 'Coming up' : 'Upcoming'} items={later} />}
+          {over.length > 0 && <SavedList title="Earlier" items={over} />}
         </div>
       )}
     </main>

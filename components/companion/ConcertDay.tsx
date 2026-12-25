@@ -1,7 +1,7 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
-import Link from 'next/link'
+import { useEffect, useState } from 'react'
+import Link from '@/components/PressLink'
 import { useRouter } from 'next/navigation'
 import { CalendarClock, CalendarX, ChevronRight, Pencil, Plus, Tent } from 'lucide-react'
 import { DetailBackLink } from '@/components/DetailBackLink'
@@ -10,7 +10,6 @@ import { ProfileLoadError } from '@/components/ProfileLoadError'
 import { ShowAttendance } from '@/components/ShowAttendance'
 import { Button } from '@/components/ui/button'
 import { Disclosure } from '@/components/ui/disclosure'
-import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
 import { ArrivalCall, ArrivalToggle } from '@/components/companion/ArrivalControl'
 import { GettingThere } from '@/components/companion/GettingThere'
@@ -18,7 +17,7 @@ import { LiveBoard } from '@/components/companion/LiveBoard'
 import { useArrival } from '@/components/companion/useArrival'
 import { CopySchedule } from '@/components/companion/CopySchedule'
 import { formatScheduleText } from '@/lib/companion/copy'
-import { CompanionBoard, CompanionHero } from '@/components/companion/CompanionHero'
+import { CompanionBoard, CompanionHero, CompanionLoading } from '@/components/companion/CompanionHero'
 import { DayOfDetailsDialog } from '@/components/companion/DayOfDetailsDialog'
 import { ReadinessChecklist } from '@/components/companion/ReadinessChecklist'
 import { AlsoOn } from '@/components/companion/AlsoOn'
@@ -35,14 +34,16 @@ import { companionPhase, isWindowOpen } from '@/lib/companion/lifecycle'
 import { liveStateOf } from '@/lib/companion/live'
 import { dayWord } from '@/lib/companion/status'
 import { clockOf, detailLines } from '@/lib/companion/schedule'
-import { useIsClient } from '@/lib/hooks/browser-state'
+import { useOpensDrawn } from '@/lib/page-answers'
+import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
 import { useOfflineMode } from '@/lib/offline/mode'
 import { rememberOnlineShow } from '@/lib/offline/write-through'
 import { useAdminStatus } from '@/lib/hooks/use-admin-status'
+import { usePageLoad } from '@/lib/hooks/use-page-load'
 import { showUpdates } from '@/lib/show-client'
+import { showPlace } from '@/lib/place-label'
 import { showPath } from '@/lib/show-share'
 
-type State = { phase: 'loading' } | { phase: 'ready'; data: ShowCompanion } | { phase: 'missing' } | { phase: 'error' }
 
 /** Whether the member's ticket is settled, for the checklist's derived ticket line (null: nothing to say). */
 export function ticketLine(status: string | null | undefined, ticket: { status: string | null } | undefined) {
@@ -65,41 +66,18 @@ export function ConcertDay({ showId, saved }: {
   /** The saved copy to show instead of reading the route (the offline page, FT-0275): read-only. */
   saved?: ShowCompanion
 }) {
-  const mounted = useIsClient()
+  const drawn = useOpensDrawn()
   const router = useRouter()
   const now = useNow()
   const offline = useOfflineMode()
   const readOnly = Boolean(saved || offline)
   const { profile, loadFailed: profileFailed, retry: retryProfile } = useAdminStatus({ enabled: !readOnly })
-  const [state, setState] = useState<State>(saved ? { phase: 'ready', data: saved } : { phase: 'loading' })
-  const [attempt, setAttempt] = useState(0)
+  const { state, reload, retry, setData: patch } = usePageLoad<ShowCompanion>(`/api/shows/${showId}/companion`, { subject: 'the companion', saved })
   const [editing, setEditing] = useState<'schedule' | 'details' | null>(null)
+  useReturnedScroll(useReturnMemory(`concert-day:${showId}`), state.phase === 'ready')
   const isAdmin = profile?.is_admin ?? false
   const loaded = state.phase === 'ready' ? state.data.show : null
   const accent = useCompanionAccent(loaded?.poster_url, loaded?.id ?? null)
-
-  const load = useCallback(async (signal?: AbortSignal) => {
-    try {
-      const response = await fetch(`/api/shows/${showId}/companion`, { headers: { 'Cache-Control': 'no-cache' }, signal })
-      if (signal?.aborted) return
-      if (response.status === 401) { router.push('/auth/login'); return }
-      if (response.status === 404) { setState({ phase: 'missing' }); return }
-      if (!response.ok) throw new Error('Could not load the show')
-      const data = await response.json() as ShowCompanion
-      if (!signal?.aborted) setState({ phase: 'ready', data })
-    } catch (error) {
-      if (signal?.aborted) return
-      console.error('Error loading the companion:', error instanceof Error ? error.message : 'unknown')
-      setState({ phase: 'error' })
-    }
-  }, [showId, router])
-
-  useEffect(() => {
-    if (saved) return
-    const request = new AbortController()
-    queueMicrotask(() => { if (!request.signal.aborted) void load(request.signal) })
-    return () => request.abort()
-  }, [load, attempt, saved])
 
   // What this page has just read or changed online also refreshes the device's offline copy of this show (FT-0275).
   const fresh = !saved && state.phase === 'ready' ? state.data : null
@@ -107,9 +85,6 @@ export function ConcertDay({ showId, saved }: {
     if (fresh) rememberOnlineShow(fresh)
   }, [fresh])
 
-  const reload = () => setAttempt((count) => count + 1)
-  const patch = (change: (data: ShowCompanion) => ShowCompanion) =>
-    setState((current) => (current.phase === 'ready' ? { phase: 'ready', data: change(current.data) } : current))
   const updates = showUpdates<ShowCompanion['show']>({
     patchShow: (_id, change) => patch((data) => ({ ...data, show: change(data.show) })),
     storeAttendance: (_id, rsvps) => patch((data) => ({ ...data, show: { ...data.show, rsvps } })),
@@ -128,13 +103,9 @@ export function ConcertDay({ showId, saved }: {
   if (profileFailed) return <ProfileLoadError page="Concert Day" onRetry={retryProfile} />
 
   let content: React.ReactNode
-  if (!mounted || state.phase === 'loading') {
+  if (!drawn || state.phase === 'loading') {
     content = (
-      <div aria-label="Loading the day" className="grid gap-4">
-        <h1 className="sr-only">Loading the day</h1>
-        <Skeleton className="h-64 w-full rounded-card" />
-        <Skeleton className="h-48 w-full rounded-card" />
-      </div>
+      <CompanionLoading label="Loading the day" />
     )
   } else if (state.phase === 'missing') {
     content = (
@@ -148,7 +119,7 @@ export function ConcertDay({ showId, saved }: {
     content = (
       <>
         <h1 className="sr-only">Error loading the day</h1>
-        <ErrorState title="Could not load this show" onRetry={() => { setState({ phase: 'loading' }); reload() }} />
+        <ErrorState title="Could not load this show" onRetry={retry} />
       </>
     )
   } else {
@@ -172,7 +143,7 @@ export function ConcertDay({ showId, saved }: {
     const noTimes = (
       <p className="flex items-start gap-2 text-sm text-muted-foreground">
         <CalendarClock aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-        <span>No times yet. The show starts at {clockOf(show.date_time)}.{readOnly ? '' : ' If you know the set times, add them for everyone.'}</span>
+        <span>{ended ? 'No set times were added.' : `No times yet. The show ${isPast ? 'started' : 'starts'} at ${clockOf(show.date_time)}.`}{readOnly ? '' : ' If you know the set times, add them for everyone.'}</span>
       </p>
     )
 
@@ -211,18 +182,18 @@ export function ConcertDay({ showId, saved }: {
       <>
         {lines.length > 0
           ? <ul className="companion-know">{lines.map((line, index) => <li key={`${index}-${line}`}>{line}</li>)}</ul>
-          : <p className="text-sm text-muted-foreground">No day-of information yet. Check the venue’s bag and ID policy before you leave.</p>}
+          : <p className="text-sm text-muted-foreground">{ended ? 'Nothing was added for this show.' : 'Nothing here yet. Check the venue’s bag and ID policy before you leave.'}</p>}
         {show.notes && <p className="companion-note">{show.notes}</p>}
         {live && isAdmin && !readOnly && <Button type="button" variant="outline" size="sm" className="mt-3" onClick={() => setEditing('details')}><Pencil aria-hidden="true" />Edit</Button>}
       </>
     )
-    const whereBody = <GettingThere venue={data.venue} fallback={{ name: show.venue, city: show.city }} />
+    const whereBody = <GettingThere venue={data.venue} fallback={{ name: show.venue, city: showPlace(show) }} />
 
     content = (
       <>
         <AlsoOn />
         <CompanionHero
-          poster={show.poster_url} art={{ id: show.id, title: show.title, venue: show.venue, city: show.city }} title={show.title} venue={`${show.venue}${show.city ? ` · ${show.city}` : ''}`}
+          poster={show.poster_url} art={{ id: show.id, title: show.title, venue: show.venue, city: showPlace(show) }} title={show.title} venue={`${show.venue}${show.city ? ` · ${showPlace(show)}` : ''}`}
           when={[today, ...(doors ? [`Doors ${clockOf(doors.starts_at)}`] : []), `Show ${clockOf(show.date_time)}`]}
           compact={live}
           arrive={going && windowOpen && !live ? <ArrivalCall onCheckIn={arrival.checkIn} busy={arrival.busy} /> : undefined}
@@ -243,7 +214,7 @@ export function ConcertDay({ showId, saved }: {
               )}
             </>
           )}
-          board={<CompanionBoard start={show.date_time} window={data.window} schedule={data.schedule} now={now} dayText={today} />}
+          board={<CompanionBoard start={show.date_time} window={data.window} schedule={data.schedule} now={now} dayText={today} went={going} />}
           tickets={(
             <TicketStrip show={show} isPast={isPast} ended={ended} readOnly={readOnly}
               onRsvp={(status) => updates.updateRsvp(show.id, status)} onTicket={(ticket) => updates.updateTicket(show.id, ticket)}
@@ -298,7 +269,7 @@ export function ConcertDay({ showId, saved }: {
 
   return (
     <main id="main-content" tabIndex={-1} className="show-page companion-page" style={accent}>
-      <DetailBackLink />
+      <DetailBackLink href={loaded ? showPath(loaded) : `/shows/${showId}`} label="Show" />
       <div className="companion-body">{content}</div>
       {!readOnly && <PWAFeatures onRefresh={reload} />}
     </main>

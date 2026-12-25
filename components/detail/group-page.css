@@ -1,0 +1,129 @@
+/* The event group page (FT-0378): the viewer's sentence, the four header actions, "Who's going", a festival's earlier years and the
+   first shows of an empty group. Semantic theme tokens only; the masthead itself is detail.css. */
+
+/* ---- The header: the sentence and the actions ---- */
+.group-say { margin-bottom: 14px; max-width: 60ch; font-size: 1.0625rem; font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; text-wrap: pretty; }
+
+/* Add shows, New show, Share and the menu stay on one row. As on the artist and venue pages (detail.css) the room they have decides,
+   not the screen (a festival's tinted card is narrower), in rem so that it grows with the text; and what is only an icon shares the
+   rest of the row with the menu in equal slots. Share gives up its label first, then New show, then Add shows; each keeps its accessible
+   name, its title and a full-size target. */
+.detail-header[data-variant='tour'] .detail-actions { container: group-actions / inline-size; }
+.detail-header[data-variant='tour'] .detail-action-main { flex-wrap: nowrap; }
+@container group-actions (width < 29rem) {
+  .detail-action-row { --action-group: contents; --action-slot: 1 1 0; }
+  .group-action[data-order='3'] { flex: var(--action-slot); min-width: var(--action-control-size); padding-inline: 0; }
+  .group-action[data-order='3'] > span { display: none; }
+}
+@container group-actions (width < 23rem) {
+  .group-action:not([data-order='3']) { padding-inline: 12px; }
+}
+@container group-actions (width < 20.75rem) {
+  .group-action:not([data-order='3']) { gap: 6px; padding-inline: 8px; }
+}
+@container group-actions (width < 19.5rem) {
+  .group-action[data-order='1'] { padding-inline: 12px; }
+  .group-action[data-order='2'] { flex: var(--action-slot); min-width: var(--action-control-size); padding-inline: 0; }
+  .group-action[data-order='2'] > span { display: none; }
+}
+@container group-actions (width < 16.75rem) {
+  .group-action[data-order='1'] { flex: var(--action-slot); min-width: var(--action-control-size); padding-inline: 0; }
+  .group-action[data-order='1'] > span { display: none; }
+}
+
+/* ---- Who's going ----
+   One name column and equal date columns (a fixed layout): few dates share the whole width, and once each would fall under its
+   narrowest useful width the table scrolls sideways under a name column that stays. */
+.whos-going { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-width: 0; }
+.whos-going > h2 { font-size: 1.125rem; font-weight: 800; letter-spacing: -0.01em; }
+/* A shade at the end says that more dates follow; the first layer moves with the dates and covers it once the last one is in view. */
+.going-scroll {
+  position: relative;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  background:
+    linear-gradient(to left, var(--going-surface, var(--background)) 50%, transparent) right / 56px 100% no-repeat local,
+    linear-gradient(to left, color-mix(in srgb, var(--foreground) 26%, transparent), transparent) right / 28px 100% no-repeat scroll;
+}
+.whos-going table {
+  --going-name: 7rem;
+  --going-date: 3.25rem;
+  width: 100%;
+  min-width: calc(var(--going-name) + var(--dates) * var(--going-date));
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.875rem;
+}
+.whos-going table:is([data-under], [data-festival]) { --going-date: 4rem; }
+.whos-going .going-name { position: sticky; inset-inline-start: 0; z-index: 1; width: var(--going-name); background: var(--going-surface, var(--background)); text-align: start; }
+.whos-going thead th { font-weight: 600; vertical-align: bottom; }
+.whos-going thead button {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  width: 100%;
+  min-height: 44px;
+  padding: 4px 2px;
+  border-radius: 8px;
+  color: var(--going-quiet, var(--muted-foreground));
+  font-size: 0.75rem;
+  line-height: 1.25;
+}
+.whos-going thead button b { color: var(--foreground); font-size: 1.0625rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+@media (hover: hover) { .whos-going thead button:hover { background: color-mix(in srgb, var(--foreground) 8%, transparent); } }
+.going-under { max-width: 100%; overflow-wrap: anywhere; }
+.whos-going tbody :is(th, td) { height: 32px; padding: 0; border-top: 1px solid color-mix(in srgb, var(--border) 70%, transparent); vertical-align: middle; }
+.whos-going tbody td { text-align: center; }
+.going-person { display: flex; align-items: center; gap: 8px; min-width: 0; padding-inline-end: 8px; font-weight: 600; }
+.going-person > :not([data-slot='avatar']) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.going-person > a { padding-block: 5px; }
+@media (hover: hover) { .going-person > a:hover { text-decoration: underline; text-underline-offset: 3px; } }
+.whos-going tr[data-you] .going-person { font-weight: 800; }
+
+/* Three shapes as well as three colours. */
+.going-mark { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 999px; font-size: 0.75rem; font-weight: 800; line-height: 1; vertical-align: middle; }
+.going-mark svg { width: 13px; height: 13px; stroke-width: 3.2; }
+.going-mark[data-answer='going'] { background: var(--palette-success); color: var(--background); }
+.going-mark[data-answer='maybe'] { box-shadow: inset 0 0 0 2px var(--palette-warning); color: var(--palette-warning); }
+.going-mark[data-answer='not_going'] { color: var(--going-quiet, var(--muted-foreground)); }
+.going-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 16px; }
+.going-foot > button { margin-inline-start: -12px; }
+.going-key { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--going-quiet, var(--muted-foreground)); font-size: 0.8125rem; }
+.going-key > span { display: inline-flex; align-items: center; gap: 6px; }
+
+@media (min-width: 560px) {
+  .whos-going table { --going-name: 11rem; }
+  .whos-going table[data-under] { --going-date: 4.5rem; }
+}
+/* Beside the name where there is room: wide enough for its dates, never more than its share of the header. */
+@media (min-width: 1000px) {
+  .detail-header[data-variant='tour'][data-aside] {
+    grid-template-columns: auto minmax(0, 1fr) minmax(0, 40%);
+    grid-template-areas: 'art identity aside' 'art about aside' 'art actions aside';
+    grid-template-rows: auto auto 1fr;
+  }
+  .detail-header[data-variant='tour'] .detail-aside { align-self: start; }
+  .detail-aside .whos-going table { --going-name: 8.5rem; }
+}
+/* On a festival's tinted card the table stands on the card, not on the page. */
+.detail-header[data-branded] .whos-going { --going-surface: color-mix(in srgb, var(--show-fill) 24%, var(--card)); --going-quiet: var(--detail-quiet); }
+
+/* ---- A festival's earlier years ---- */
+.group-years { display: grid; grid-template-columns: minmax(0, 1fr); border-top: 1px solid var(--border); }
+.group-year { border-bottom: 1px solid var(--border); }
+.group-year > h3 > button { display: grid; grid-template-columns: auto minmax(0, 1fr) 20px; align-items: center; gap: 2px 16px; width: 100%; min-height: 56px; padding: 8px 4px 8px 0; text-align: start; }
+.group-year > h3 > button > b { font-size: 1.25rem; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+@media (hover: hover) { .group-year > h3 > button:hover > b { text-decoration: underline; text-underline-offset: 4px; } }
+.group-year-text { display: grid; min-width: 0; font-size: 0.875rem; font-weight: 650; line-height: 1.35; overflow-wrap: anywhere; }
+.group-year-text > span { color: var(--muted-foreground); font-weight: 500; }
+.group-year > h3 svg { width: 18px; height: 18px; color: var(--muted-foreground); }
+.group-year [aria-expanded='true'] svg { transform: rotate(180deg); }
+.group-year > .show-list { padding-block: 2px 16px; }
+
+/* ---- An empty group: its first shows ---- */
+.group-picker { max-width: 640px; }
+/* The first six shows are on their way: the button under them stays where it will be. */
+.group-picker > [aria-busy='true'] { min-height: 19rem; }
+.group-picker-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }

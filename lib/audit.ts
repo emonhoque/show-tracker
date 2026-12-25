@@ -21,11 +21,13 @@ export const AUDIT_RECORDS = [
   ['account_consolidation', 'Account consolidations'],
   // FT-0317: the one Discord server and where each kind of announcement goes. Ids, a boundary date and a time zone only.
   ['discord_configuration', 'Discord configuration'],
+  // MIG-101: an administrator turning an optional feature (Explore Show Tracker) on or off.
+  ['feature_setting', 'Feature availability'],
 ] as const
 export const AUDIT_ACTIONS = [['created', 'Created'], ['updated', 'Changed'], ['deleted', 'Deleted'], ['import', 'Imports']] as const
 
 export type AuditEntityType = 'show' | 'lineup' | 'group' | 'artist' | 'venue' | 'secret_badge' | 'badge_backfill' | 'show_import'
-  | 'release' | 'release_matching' | 'invitation' | 'member_history' | 'account_consolidation' | 'discord_configuration' | 'timetable'
+  | 'release' | 'release_matching' | 'invitation' | 'member_history' | 'account_consolidation' | 'discord_configuration' | 'timetable' | 'feature_setting'
 export type AuditOperation = 'created' | 'updated' | 'deleted'
 
 export interface AuditLineupEntry {
@@ -69,7 +71,7 @@ export const AUDIT_EXCLUDE_MAX = 20
 
 export const auditQuerySchema = z.object({
   search: z.string().trim().max(100).optional(),
-  record: z.enum(['show', 'group', 'artist', 'venue', 'secret_badge', 'badge_backfill', 'show_import', 'release', 'release_matching', 'invitation', 'member_history', 'account_consolidation', 'discord_configuration']).optional(),
+  record: z.enum(['show', 'group', 'artist', 'venue', 'secret_badge', 'badge_backfill', 'show_import', 'release', 'release_matching', 'invitation', 'member_history', 'account_consolidation', 'discord_configuration', 'feature_setting']).optional(),
   action: z.enum(['created', 'updated', 'deleted', 'import']).optional(),
   actor: z.string().uuid().optional(),
   // FT-0242: people whose changes are left out (comma-separated account ids in the address; up to 20). Events with no person
@@ -135,6 +137,7 @@ const FIELD_LABELS: Record<Exclude<AuditEntityType, 'lineup' | 'timetable'>, Rec
   // MAINT-21 (MIG-051): manual changes only; automatic links are summarized in the matching runs, not logged one by one.
   release: { apple_music_url: 'Apple Music link', apple_music_search: 'Automatic Apple Music search' },
   release_matching: { enabled: 'Automatic matching' },
+  feature_setting: { enabled: 'Available to members' },
   invitation: { token_issued_at: 'Signup link issued', expires_at: 'Link expires' },
   member_history: { association: 'Historical records' },
   account_consolidation: { basis: 'Common ownership verified by' },
@@ -145,13 +148,17 @@ const NOUN: Record<AuditEntityType, string> = {
   show: 'show', lineup: 'lineup', group: 'group', artist: 'artist', venue: 'venue', secret_badge: 'secret badge',
   badge_backfill: 'badge backfill', show_import: 'bulk import', release: 'release', release_matching: 'Apple Music matching',
   invitation: 'invitation', member_history: 'historical identity',
-  account_consolidation: 'account consolidation', discord_configuration: 'Discord setting', timetable: 'times',
+  account_consolidation: 'account consolidation', discord_configuration: 'Discord setting', timetable: 'times', feature_setting: 'feature setting',
 }
 const VERB: Record<AuditOperation, string> = { created: 'Created', updated: 'Updated', deleted: 'Deleted' }
 const IMAGE_FIELDS = new Set(['poster_url', 'artwork_url', 'image_url'])
 const LINK_FIELDS = new Set(['ticket_url', 'spotify_url', 'apple_music_url', 'soundcloud_url', 'google_photos_url'])
 
 const quoted = (label: string) => `“${label}”`
+const RECORD_WORDS: Partial<Record<AuditEntityType, string>> = {
+  show: 'show', group: 'group', artist: 'artist', venue: 'venue', secret_badge: 'secret badge', release: 'release', invitation: 'invitation',
+  discord_configuration: 'Discord setting', feature_setting: 'feature setting',
+}
 const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`
 
 /** A show's calendar day, already computed in the application's time zone. */
@@ -269,7 +276,14 @@ export function auditHeadline(event: AuditEvent): AuditHeadline {
     }
   }
   if (records.size > 1) {
-    return { title: `Changed ${records.size} records`, detail: 'One action', kind: 'updated' }
+    // One or two kinds are named ("Changed 3 shows and 1 venue"); more would be a list, which opens below.
+    const kinds = new Map<string, number>()
+    for (const key of records) {
+      const kind = RECORD_WORDS[key.slice(0, key.indexOf(':')) as AuditEntityType] ?? 'record'
+      kinds.set(kind, (kinds.get(kind) ?? 0) + 1)
+    }
+    const named = kinds.size <= 2 ? [...kinds].map(([kind, count]) => plural(count, kind)).join(' and ') : `${records.size} records`
+    return { title: `Changed ${named}`, detail: '', kind: 'updated' }
   }
 
   const show = shows[0]
@@ -323,6 +337,10 @@ export function auditHeadline(event: AuditEvent): AuditHeadline {
   }
   if (change.entity_type === 'discord_configuration') {
     return { title: `${change.operation === 'created' ? 'Set' : 'Changed'} the ${change.entity_label}`, detail: fieldSummary(change), kind: change.operation }
+  }
+  if (change.entity_type === 'feature_setting') {
+    const on = (change.changes.enabled as { to?: boolean } | undefined)?.to === true
+    return { title: `Turned ${on ? 'on' : 'off'} ${change.entity_label}`, detail: '', kind: 'updated' }
   }
   if (change.entity_type === 'release_matching') {
     const on = (change.changes.enabled as { to?: boolean } | undefined)?.to === true
@@ -394,6 +412,18 @@ export function isAuditImage(url: string): boolean {
   return isTrustedBlobUrl(url) || /^https:\/\/i\.scdn\.co\/[^\s]+$/.test(url)
 }
 
+/** "20:00" as "8:00 PM". */
+const clock12 = (time: string) => { const hour = Number(time.slice(0, 2)); return `${hour % 12 || 12}:${time.slice(3, 5)} ${hour < 12 ? 'AM' : 'PM'}` }
+
+/** The listed time is the start's own clock at the venue: in the start's row already, unless the venue is in another time zone. */
+function repeatsStart(change: AuditChange): boolean {
+  const start = change.changes.date_time as { from?: string; to?: string } | undefined
+  const listed = change.changes.time_local as { from?: string; to?: string } | undefined
+  if (!start || !listed) return false
+  return (['from', 'to'] as const).every((side) => listed[side] === undefined || listed[side] === null
+    || Boolean(start[side] && formatAdminTimestamp(start[side], '').includes(` ${clock12(String(listed[side]))}`)))
+}
+
 function fieldValue(field: string, value: unknown): AuditValue {
   if (value === undefined || value === null) return null
   if (typeof value === 'boolean') return { text: value ? 'On' : 'Off' }
@@ -404,6 +434,7 @@ function fieldValue(field: string, value: unknown): AuditValue {
   const text = String(value)
   if (IMAGE_FIELDS.has(field) && isAuditImage(text)) return { image: text }
   if (field === 'date_time') return { text: formatAdminTimestamp(text, text) }
+  if (field === 'time_local' && /^\d{2}:\d{2}/.test(text)) return { text: clock12(text) }
   if (field === 'ticket_provider') return { text: getTicketProvider(text)?.name ?? text }
   if (field === 'type') return { text: SERIES_TYPE_LABELS[text as keyof typeof SERIES_TYPE_LABELS] ?? text }
   if (field === 'scope') return { text: text === 'year' ? 'Yearly' : text === 'lifetime' ? 'Lifetime' : text }
@@ -416,7 +447,9 @@ function fieldValue(field: string, value: unknown): AuditValue {
 
 /** One row per recorded field of a show, group, artist, venue, secret badge or backfill summary. */
 export function auditFieldRows(change: AuditChange): AuditFieldRow[] {
-  return orderedFields(change).map(([field, label]) => {
+  const fields = orderedFields(change)
+  const shown = repeatsStart(change) ? fields.filter(([field]) => field !== 'time_local') : fields
+  return shown.map(([field, label]) => {
     const stored = change.changes[field] as { from?: unknown; to?: unknown; redacted?: boolean }
     if (stored.redacted) {
       const verb = stored.from === 'empty' ? 'Added' : stored.to === 'empty' ? 'Removed' : 'Edited'

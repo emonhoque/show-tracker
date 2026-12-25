@@ -183,11 +183,21 @@ export interface CollectionTotals {
 export const CONCEPT_TOTAL = CONCEPTS.length
 export const TIER_TOTAL = TRACKS.reduce((sum, track) => sum + track.keys.length, 0)
 
-export function collectionTotals(awards: readonly Award[]): CollectionTotals {
+/**
+ * Show Tracker Expert cannot be earned while no guide is published (WS-Q, Q-13), so until one is, it is left out of the collection and its
+ * total. An award the member already holds is never hidden: this only ever hides a locked entry.
+ */
+export function hiddenConcepts(awards: readonly Award[], noGuidePublished: boolean): ReadonlySet<string> {
+  const expert = DEFINITIONS.show_tracker_expert?.concept
+  if (!noGuidePublished || !expert || awards.some((award) => award.concept === expert)) return new Set()
+  return new Set([expert])
+}
+
+export function collectionTotals(awards: readonly Award[], noGuidePublished = false): CollectionTotals {
   const regular = awards.filter((award) => !award.secret)
   return {
     discovered: new Set(regular.map((award) => award.concept)).size,
-    conceptTotal: CONCEPT_TOTAL,
+    conceptTotal: CONCEPT_TOTAL - hiddenConcepts(awards, noGuidePublished).size,
     awards: awards.length,
     tiers: new Set(regular.filter((award) => award.tier).map((award) => award.lineage)).size,
     tierTotal: TIER_TOTAL,
@@ -201,19 +211,39 @@ export function achievementYear(award: Pick<Award, 'scopeYear' | 'achievedOn'>):
   return award.achievedOn ? Number(award.achievedOn.slice(0, 4)) : null
 }
 
-/** Home's year figure: awards achieved in `year` (yearly editions by edition year, lifetime awards by achievement date). */
-export const countAchievedIn = (awards: readonly Award[], year: number) => awards.filter((award) => achievementYear(award) === year).length
-
 export const awardsAchievedIn = (awards: readonly Award[], year: number) =>
   awards.filter((award) => achievementYear(award) === year)
 
 /**
- * Recap's awards for one year: that year's editions, lifetime awards with a recorded achievement date in it, and the
- * year's earned secrets. Never a lifetime award by its recorded year. Highest tiers first.
+ * What one year counts as earned, on Home, on the Recap page, in the Badges year drawer and in the story (DR-462): that year's
+ * editions, lifetime awards with a recorded achievement date in it, and the year's earned secrets, with only the highest
+ * tier of each track. Never a lifetime award by its recorded year. The awards keep their order.
  */
+export const yearAwards = (awards: readonly Award[], year: number): Award[] => highestPerTrack(awardsAchievedIn(awards, year))
+
+/** The year's awards as the Recap page lays them: the most prestigious first. */
 export function recapAwards(awards: readonly Award[], year: number): Award[] {
-  return highestPerTrack(awardsAchievedIn(awards, year))
+  return yearAwards(awards, year)
     .sort((a, b) => prestige(b) - prestige(a) || (a.achievedOn ?? '').localeCompare(b.achievedOn ?? '') || a.name.localeCompare(b.name))
+}
+
+/**
+ * FT-0199: every earned award under the year it was achieved, newest year first. The year is `achievementYear` (the edition
+ * year, else the achievement date), never the recorded date; awards with no known date come last under `year: null`. Within a
+ * year only the highest tier of a track is listed, then the most prestigious first.
+ */
+export function awardsByYear(awards: readonly Award[]): { year: number | null; awards: Award[] }[] {
+  const byYear = new Map<number | null, Award[]>()
+  for (const award of awards) {
+    const year = achievementYear(award)
+    byYear.set(year, [...(byYear.get(year) ?? []), award])
+  }
+  const order = (a: number | null, b: number | null) => (a === null ? 1 : b === null ? -1 : b - a)
+  return [...byYear.entries()].sort(([a], [b]) => order(a, b)).map(([year, group]) => ({
+    year,
+    awards: highestPerTrack(group)
+      .sort((a, b) => prestige(b) - prestige(a) || (a.achievedOn ?? '').localeCompare(b.achievedOn ?? '') || a.name.localeCompare(b.name)),
+  }))
 }
 
 /** Short accomplishment text: "250 shows", "2026", or the description. */
@@ -237,7 +267,7 @@ export interface TierView {
   award: Award | null
   /**
    * The member's count against this tier, for every unearned tier (the detail lists each threshold with the count). The
-   * first of them is the next tier: the one the card and Next up show.
+   * first of them is the next tier: the one the cabinet's ring and Nearly there show.
    */
   progress: ProgressView | null
 }
@@ -265,7 +295,7 @@ export interface ConceptView {
 type Figure = (f: ProgressFigures) => number
 const TRACK_FIGURES: Record<string, Figure> = {
   show_attendance: (f) => f.shows, artist_discovery: (f) => f.artists, venue_exploration: (f) => f.venues,
-  new_territory: (f) => f.cities, co_attendance: (f) => f.bestPair, merch_collection: (f) => f.merchItems,
+  new_territory: (f) => f.cities, around_the_world: (f) => f.countries, co_attendance: (f) => f.bestPair, merch_collection: (f) => f.merchItems,
   signed_collection: (f) => f.signedItems, artist_collection: (f) => f.merchArtists,
 }
 const STANDALONE_FIGURES: Record<string, { figure: Figure; threshold: number; unit: string }> = {
@@ -289,10 +319,11 @@ const STANDALONE_FIGURES: Record<string, { figure: Figure; threshold: number; un
 
 const progressKind = (key: string): ProgressKind => DEFINITIONS[key]?.progress ?? 'none'
 
-export function conceptViews(awards: readonly Award[], figures: ProgressFigures | null): ConceptView[] {
+export function conceptViews(awards: readonly Award[], figures: ProgressFigures | null, noGuidePublished = false): ConceptView[] {
   const regular = awards.filter((award) => !award.secret)
   const currentYear = figures?.year.year ?? null
-  return CONCEPTS.map((concept: ConceptDefinition): ConceptView => {
+  const hidden = hiddenConcepts(awards, noGuidePublished)
+  return CONCEPTS.filter((concept) => !hidden.has(concept.id)).map((concept: ConceptDefinition): ConceptView => {
     const held = regular.filter((award) => award.concept === concept.id).sort(newestFirst)
     if (concept.kind === 'track') {
       const track = concept.track!
@@ -341,7 +372,7 @@ export function conceptViews(awards: readonly Award[], figures: ProgressFigures 
   }).sort((a, b) => CATEGORY_ORDER.indexOf(a.category) - CATEGORY_ORDER.indexOf(b.category))
 }
 
-/** An achievement the member has started and has not yet earned: what to aim for next (Badges page, "Next up"). */
+/** An achievement the member has started and has not yet earned: what to aim for next (Badges page, "Nearly there"). */
 export interface NextUpItem {
   concept: ConceptView
   /** The tier for a milestone track, the achievement itself otherwise. */

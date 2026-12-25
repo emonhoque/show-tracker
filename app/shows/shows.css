@@ -46,6 +46,15 @@
   gap: 14px;
 }
 
+/* FT-0356: a plain month heading between runs of cards. Quiet type, no box, no rule; it takes the list's own gap. */
+.show-month {
+  margin: 6px 0 -4px;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--muted-foreground);
+}
+.show-list > .show-month:first-child { margin-top: 0; }
+
 .show-row {
   --show-poster-width: 180px;
   --show-poster-height: 240px;
@@ -103,6 +112,7 @@
   padding: 0;
   gap: 0;
   background: rgb(0 0 0 / 0.95);
+  --status-bar-edge: #000;
   color: #fff;
 }
 
@@ -250,7 +260,7 @@
   font-weight: 650;
 }
 
-.show-rsvp-button:hover, .show-expand:hover { background: var(--accent); color: var(--foreground); }
+@media (hover: hover) { .show-rsvp-button:hover, .show-expand:hover { background: var(--accent); color: var(--foreground); } }
 .show-rsvp-button[aria-pressed="true"] { color: var(--foreground); background: var(--accent); }
 .show-rsvp-button[data-status="going"][aria-pressed="true"] { --rsvp-active: var(--palette-success); }
 .show-rsvp-button[data-status="maybe"][aria-pressed="true"] { --rsvp-active: var(--palette-warning); }
@@ -260,7 +270,14 @@
   border-color: var(--rsvp-active);
   background: color-mix(in srgb, var(--rsvp-active) 12%, var(--muted));
 }
-.show-rsvp-button:disabled { opacity: 0.65; }
+.show-rsvp-button:is(:disabled, [aria-disabled='true']) { opacity: 0.65; }
+/* WS-M: the answer changes colour in a short, standard transition (reduced motion: at once, through the tokens); on a touch
+   screen the button also gives under the finger. Desktop keeps the colour change only. */
+.show-rsvp-button { transition-property: background-color, border-color, color, transform; transition-duration: var(--motion-fast); transition-timing-function: var(--ease-standard); }
+@media (pointer: coarse) {
+  .show-rsvp-button:active:not(:disabled) { transform: scale(0.96); }
+  .show-rsvp-button { --press-opacity: 1; }
+}
 
 @media (min-width: 760px) {
   .show-row[data-collapsed] {
@@ -391,7 +408,8 @@
   .show-menu-top { display: flex; position: absolute; inset-block-start: -8px; inset-inline-end: -8px; }
   .show-row:has(.show-menu-top) .show-menu-trigger-row { display: none; }
   .show-menu-trigger { color: var(--muted-foreground); }
-  .show-menu-trigger:hover, .show-menu-trigger[data-state="open"] { color: var(--foreground); }
+  .show-menu-trigger[data-state="open"] { color: var(--foreground); }
+  @media (hover: hover) { .show-menu-trigger:hover { color: var(--foreground); } }
   /* Expanded Compact: the collapse control already holds the corner (.show-expand), so the menu sits just left of it,
      on the same line. */
   .show-row[data-compact] .show-menu-top { inset-block-start: -2px; inset-inline-end: 0; }
@@ -440,18 +458,18 @@
 
 /* The show title links to its page (Detailed and expanded Compact). It keeps the title's type and colour. */
 .show-title-link { color: inherit; text-decoration: none; }
-.show-title-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+@media (hover: hover) { .show-title-link:hover { text-decoration: underline; text-underline-offset: 3px; } }
 .show-title-link:focus-visible { border-radius: 4px; }
 
 .show-series { margin: 2px 0 0; font-size: 0.8125rem; color: var(--muted-foreground); }
 .show-series-link { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
-.show-series-link:hover { color: var(--foreground); }
+@media (hover: hover) { .show-series-link:hover { color: var(--foreground); } }
 .show-series-link:focus-visible { border-radius: 4px; }
 /* Billing pill on collapsed artist-page cards (MAINT-13B). */
 .show-billing { display: block; width: fit-content; margin-top: 4px; padding: 1px 8px; border-radius: 999px; background: var(--muted); font-size: 0.75rem; font-weight: 700; }
 /* Venue identity link (Phase 6): the same quiet underline as the series link. */
 .show-venue-link { color: inherit; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); text-underline-offset: 3px; }
-.show-venue-link:hover { color: var(--foreground); text-decoration-color: currentColor; }
+@media (hover: hover) { .show-venue-link:hover { color: var(--foreground); text-decoration-color: currentColor; } }
 .show-venue-link:focus-visible { border-radius: 4px; }
 
 /* Series card (Shows list, grouped view): a collapsed header that expands to its matching dates. */
@@ -466,7 +484,7 @@
 /* The group name is a link to the group's page, and looks like one: the quiet underlined link style of venue names
    (DESIGN "Links in existing surfaces"). The rest of the header expands and collapses the group (FC-050). */
 .series-card-link { color: inherit; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); text-underline-offset: 3px; }
-.series-card-link:hover { text-decoration-color: currentColor; }
+@media (hover: hover) { .series-card-link:hover { text-decoration-color: currentColor; } }
 .series-card-link:focus-visible { border-radius: 4px; }
 .series-card-meta { margin: 2px 0 0; font-size: 0.8125rem; color: var(--muted-foreground); }
 /* A very long single word breaks inside the card and never widens the page. */
@@ -480,6 +498,7 @@
 
 /* Dedicated show page (/shows/[id]): the existing Detailed card, then the member's own expenses. */
 .show-detail { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+.show-detail.detail-flow { gap: 28px; }
 .show-detail-back { margin-block: 8px 4px; }
 .show-detail-section {
   padding: 18px 20px;
@@ -488,7 +507,7 @@
   border-radius: 14px;
 }
 .show-detail-section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin-bottom: 8px; }
-.entity-releases { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); }
+.entity-releases { display: grid; align-items: start; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); }
 
 /* The narrowest phones (320px). A smaller poster gives the text column room for a long word, and a word that still
    does not fit is hyphenated where the browser can. Collapsed Compact rows keep their own poster size. */
@@ -518,93 +537,195 @@
 .show-guest-question .show-guests-count { min-width: 2.5rem; font-size: 1rem; }
 .show-guest-dismiss { flex: 1 1 auto; }
 
-/* Dedicated show page (/shows/[id]): the page's own layout, between the list card and Concert Day. A poster-led masthead
-   (the poster tints it softly, the way it tints Concert Day, through the same --show variables with the theme accent as
-   the fallback), the day-of doorway on its foot, then the lineup beside the member's plan. Surfaces stay the application's
-   own flat cards; nothing here sets a colour of its own. */
+/* Dedicated show page (/shows/[id], FT-0379): the page's own layout, between the list card and Concert Day. One header says what, you
+   and who: a festival's days, the poster and the facts, the member's answer, one row of actions and the lineup, then everyone's names
+   and the day-of doorway on its foot. The poster tints it softly, the way it tints Concert Day, through the same --show variables with
+   the theme accent as the fallback. The screen sizes match the component's own (560px: names along the foot; 960px: the answer at the
+   right). Semantic theme tokens only. */
 .show-overview {
   --show: var(--primary);
   --show-fill: var(--primary-fill);
+  --show-line: color-mix(in srgb, var(--show-fill) 26%, var(--border));
   display: grid;
-  gap: 20px;
+  gap: 16px;
   min-width: 0;
 }
-
 .show-hero {
   overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--show-fill) 26%, var(--border));
+  min-width: 0;
+  border: 1px solid var(--show-line);
   border-radius: var(--radius-card);
   background:
     linear-gradient(135deg, color-mix(in srgb, var(--show-fill) 15%, transparent), transparent 62%),
     var(--card);
 }
-.show-hero-main { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 16px 20px; padding: 18px; align-items: start; }
-.show-hero-poster {
-  --show-poster-width: clamp(104px, 28vw, 208px);
-  --show-poster-height: 280px;
+
+/* ---- The festival and its days ---- */
+.show-hero-strip { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 16px; padding: 4px 14px; border-bottom: 1px solid var(--show-line); }
+.show-hero-series {
+  display: inline-flex; align-items: center; gap: 7px; min-width: 0; min-height: 40px;
+  font-size: 0.875rem; font-weight: 700; line-height: 1.25; text-decoration: none; overflow-wrap: anywhere;
+  color: color-mix(in srgb, var(--show) 72%, var(--foreground));
 }
+.show-hero-series > svg { flex: none; width: 16px; height: 16px; }
+@media (hover: hover) { .show-hero-series:hover > span { text-decoration: underline; text-underline-offset: 3px; } }
+.show-hero-info > .show-hero-series { justify-self: start; min-height: 30px; }
+/* Its own positioning box, so that a long festival opens scrolled to the day the page is about. */
+.show-hero-days { position: relative; display: flex; flex: 1 0 100%; gap: 4px; min-width: 0; padding: 3px 3px 7px; margin-inline: -3px; overflow-x: auto; scrollbar-width: none; }
+.show-hero-days[data-pending] { min-height: 54px; }
+.show-hero-days > a {
+  display: grid; flex: 1 0 auto; place-content: center; justify-items: center; min-width: 58px; min-height: 44px; padding: 2px 10px;
+  border: 1px solid transparent; border-radius: 9px; background: color-mix(in srgb, var(--foreground) 6%, transparent);
+  color: inherit; font-size: 0.875rem; font-weight: 650; line-height: 1.15; text-decoration: none; white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+@media (hover: hover) { .show-hero-days > a:hover { background: color-mix(in srgb, var(--foreground) 13%, transparent); } }
+.show-hero-days > a[aria-current] { border-color: var(--show); background: color-mix(in srgb, var(--show-fill) 24%, var(--background)); font-weight: 800; }
+.show-hero-days small { font-size: 0.75rem; font-weight: 500; }
+
+/* ---- What ---- */
+.show-hero-main { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px 14px; padding: 14px; align-items: start; }
+.show-hero-main > :is(.show-hero-you, .show-actions, .show-hero-door, .show-hero-bill) { grid-column: 1 / -1; }
+.show-hero-poster { --show-poster-width: 104px; --show-poster-height: 156px; }
 .show-hero-poster .show-poster {
   border: 1px solid color-mix(in srgb, var(--foreground) 14%, transparent);
   border-radius: var(--radius-control);
   box-shadow: 0 12px 28px -14px rgb(0 0 0 / 0.5);
 }
-.show-hero-info { display: flex; flex-direction: column; gap: 10px; min-width: 0; align-self: stretch; }
-.show-hero-eyebrow { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: 1.5rem; empty-cells: hide; }
-.show-hero-eyebrow:empty { display: none; }
-.show-hero-series { font-size: 0.8125rem; font-weight: 700; color: var(--show); text-decoration: none; overflow-wrap: anywhere; }
-.show-hero-series:hover { text-decoration: underline; text-underline-offset: 3px; }
+.show-hero-info { display: grid; gap: 5px; min-width: 0; align-self: center; }
 .show-hero-title {
-  font-size: clamp(1.5rem, 5.4vw, 2.625rem);
+  font-size: 1.5rem;
   font-weight: var(--font-weight-headline);
-  line-height: var(--leading-headline);
+  line-height: 1.1;
   letter-spacing: var(--tracking-headline);
   overflow-wrap: anywhere;
   text-wrap: balance;
 }
-.show-hero-facts { display: grid; gap: 6px; font-size: 0.9375rem; font-weight: 600; }
-.show-hero-facts li { display: flex; align-items: baseline; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
-.show-hero-facts svg { flex: none; width: 16px; height: 16px; align-self: center; color: var(--show); }
-.show-hero-info .show-actions { margin-block-start: auto; padding-block-start: 6px; }
+.show-hero-fact { font-size: 0.9375rem; font-weight: 700; line-height: 1.4; overflow-wrap: anywhere; }
+.show-hero-fact[data-place] { font-weight: 500; }
+.show-hero-fact [data-slot="badge"] { margin-inline-start: 2px; vertical-align: 0.06em; }
 
-.show-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; min-width: 0; }
-.show-main, .show-side { display: grid; gap: 20px; min-width: 0; align-content: start; }
-.show-side { order: -1; }
-.show-panel-title { margin-bottom: 12px; font-size: 0.9375rem; font-weight: 700; }
-.show-side .show-attendance { border: 0; padding: 0; }
+/* ---- You ---- */
 .show-plan { min-width: 0; }
+/* 13px text on the show's own tint: a little stronger than the muted colour, which is just under 4.5 in Crimson light. */
+.show-plan :is(.show-ticket-status, .show-guests-add) { color: color-mix(in srgb, var(--muted-foreground) 80%, var(--foreground)); }
 .show-plan .show-rsvp { gap: 10px; }
 /* SH-05: at 320px the ticket line's single unbroken label made the page scroll sideways; it now wraps inside the plan. */
 .show-plan .show-ticket-status { height: auto; min-height: var(--control-height-compact, 36px); padding-block: 6px; white-space: normal; text-align: start; }
 .show-plan .show-ticket-status-text { overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
 .show-plan .show-rsvp-main { flex: 1 0 100%; }
 .show-plan .show-rsvp-options { flex: 1; }
+.show-hero-you .show-rsvp { gap: 4px; }
+.show-hero-you .show-rsvp-main { gap: 8px; }
+/* After the show: Went, then Artists Seen with its count in the rest of the line. */
+.show-hero-you .show-rsvp-main > .show-rsvp-button { flex: 0 0 auto; min-width: 104px; font-size: 0.875rem; }
+.show-hero-you .show-rsvp-main > .show-rsvp-button:not(:last-child) { min-width: 84px; }
+.show-hero-you .artists-seen { flex: 1 1 0; min-width: 0; padding-inline: 10px; }
+.artists-seen-progress { font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+/* ---- One row of actions ----
+   As on the artist, venue and group pages the room they have decides, not the screen, in rem so that it grows with the text. What is
+   only an icon shares the rest of the row in equal slots; the first action keeps its words longest. Every name stays for assistive
+   technology, and every target its full size. */
+.show-hero .show-actions { container: show-hero-actions / inline-size; flex-wrap: nowrap; min-width: 0; }
+.show-hero .show-action-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.show-action-ticket { display: none; }
+.show-hero .show-actions > :first-child { flex: 0 1 auto; min-width: 0; }
+@container show-hero-actions (width < 38rem) {
+  .show-hero .show-actions[data-count='5'] > :not(:first-child) { flex: 1 1 0; min-width: var(--action-control-size); padding-inline: 0; }
+  .show-hero .show-actions[data-count='5'] > :not(:first-child) > .show-action-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+@container show-hero-actions (width < 30rem) {
+  .show-hero .show-actions[data-count='4'] > :not(:first-child) { flex: 1 1 0; min-width: var(--action-control-size); padding-inline: 0; }
+  .show-hero .show-actions[data-count='4'] > :not(:first-child) > .show-action-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+@container show-hero-actions (width < 18rem) {
+  .show-hero .show-actions[data-count='3'] > :not(:first-child) { flex: 1 1 0; min-width: var(--action-control-size); padding-inline: 0; }
+  .show-hero .show-actions[data-count='3'] > :not(:first-child) > .show-action-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+@container show-hero-actions (width < 20rem) {
+  .show-hero .show-actions[data-count='5'] > :first-child { flex: 1 1 0; min-width: var(--action-control-size); padding-inline: 0; }
+  .show-hero .show-actions[data-count='5'] > :first-child > .show-action-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .show-hero .show-actions[data-count='5'] .show-action-out { display: none; }
+  .show-hero .show-actions[data-count='5'] .show-action-ticket { display: block; }
+}
+@container show-hero-actions (width < 18.5rem) {
+  .show-hero .show-actions[data-count='4'] > :first-child { flex: 1 1 0; min-width: var(--action-control-size); padding-inline: 0; }
+  .show-hero .show-actions[data-count='4'] > :first-child > .show-action-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .show-hero .show-actions[data-count='4'] .show-action-out { display: none; }
+  .show-hero .show-actions[data-count='4'] .show-action-ticket { display: block; }
+}
+
+/* ---- The lineup ---- */
+.show-hero-bill { min-width: 0; }
+.show-hero-bill dl > div { gap: 2px 8px; }
+.show-hero-bill dl > :not(:first-child) { margin-block-start: 2px; }
+.show-hero-bill dd { gap: 0 6px; margin-inline-start: -6px; }
+.show-hero-bill [data-role="Headliner"] dd :is(a, [class*="min-h-9"]) { font-size: 1rem; font-weight: 750; }
+.lineup-set { display: inline-flex; min-width: 0; max-width: 100%; align-items: center; }
+.lineup-mark { flex: none; margin-inline-end: 6px; font-size: 0.75rem; color: var(--muted-foreground); }
+.lineup-mark > svg { width: 15px; height: 15px; margin-inline-start: -2px; color: var(--color-rsvp-going); }
+/* What the member did not see recedes: the name in the quiet text color, its picture faded. */
+.lineup-set[data-seen="false"] :is(a, [class*="min-h-9"]) { color: var(--muted-foreground); font-weight: 500; }
+.lineup-set[data-seen="false"] :is(img, svg) { opacity: 0.55; }
+.show-hero-private { display: flex; align-items: center; gap: 6px; margin-block-start: 6px; font-size: 0.8125rem; color: var(--muted-foreground); }
+.show-hero-private > svg { flex: none; width: 13px; height: 13px; }
+.show-hero-notes { margin-block-start: 6px; font-size: 0.875rem; color: var(--muted-foreground); white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* ---- The names: along the foot of the header, or in a section of their own on a phone ---- */
+.show-overview .show-attendance[data-variant="detailed"] { border: 0; padding: 0; }
+.show-attendance-more { justify-self: start; margin-inline-start: -12px; }
+.show-hero-people { padding: 12px 14px; border-top: 1px solid var(--show-line); }
+
+/* ---- Below the header: presales, then the member's own expenses ---- */
+.show-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; min-width: 0; }
+.show-panel-title { margin-bottom: 8px; font-size: 0.9375rem; font-weight: 700; }
+
+@media (max-width: 349.98px) {
+  .show-hero-main { gap: 10px 12px; padding: 12px; }
+  .show-hero-poster { --show-poster-width: 84px; --show-poster-height: 126px; }
+  .show-hero-title { font-size: 1.3125rem; hyphens: auto; }
+  .show-hero-fact { font-size: 0.875rem; }
+  .show-hero-you .show-rsvp-options { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.28fr); }
+  .show-hero-you .show-rsvp-options .show-rsvp-button { padding-inline: 2px; }
+  .show-hero-you .artists-seen { gap: 5px; padding-inline: 6px; }
+  .show-hero-you .artists-seen > .lucide-list-checks { display: none; }
+  /* Each billing's label stands above its names. */
+  .show-hero-bill dl > div { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .show-hero-bill dt { padding-block: 4px 0; }
+}
 
 @media (min-width: 560px) {
-  .show-hero-main { padding: 22px; gap: 20px 28px; }
+  .show-hero-strip { flex-wrap: nowrap; padding: 2px 22px; }
+  .show-hero-days { flex: 0 1 auto; padding: 3px; margin: 0; }
+  .show-hero-days[data-pending] { min-height: 50px; }
+  .show-hero-days > a { min-width: 74px; }
+  .show-hero-series { flex: 0 1 auto; }
+  .show-hero-strip > .show-hero-series { min-width: 9rem; }
+  .show-hero-main { grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto auto 1fr; gap: 14px 28px; padding: 22px; }
+  .show-hero-poster { --show-poster-width: 180px; --show-poster-height: 270px; grid-row: 1 / 5; }
+  .show-hero-main > :is(.show-hero-info, .show-hero-you, .show-actions, .show-hero-bill) { grid-column: 2; }
+  .show-hero-info { gap: 7px; }
+  .show-hero-title { font-size: clamp(1.75rem, 4.6vw, 2.5rem); }
+  .show-hero-fact { font-size: 1rem; }
+  .show-hero-you { max-width: 26.25rem; }
+  .show-hero-people { padding: 12px 22px; }
+  .show-hero-people .show-attendance { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 34px; }
+  .show-hero-people .show-attendance-group { display: flex; flex-wrap: nowrap; align-items: flex-start; gap: 0 14px; max-width: 100%; }
+  .show-hero-people .show-attendance-heading { flex: none; min-height: 28px; align-items: center; }
+  .show-hero-people .show-attendance-members { gap: 0 14px; }
+  .show-hero-people .show-attendance-members > li { min-height: 28px; display: flex; align-items: center; }
 }
 @media (min-width: 960px) {
-  .show-hero-main { padding: 28px 32px; gap: 20px 36px; }
-  .show-body { grid-template-columns: minmax(0, 1fr) clamp(18rem, 33%, 23rem); gap: 24px; }
-  .show-side { order: 0; }
-}
-@media (max-width: 359.98px) {
-  .show-hero-main { grid-template-columns: minmax(0, 1fr); }
-  .show-hero-poster { --show-poster-width: 96px; }
-}
-
-/* Phones: the poster and the facts share the first rows; the action row spans the masthead under them. */
-@media (max-width: 559.98px) {
-  .show-hero-main { row-gap: 10px; }
-  .show-hero-info { display: contents; }
-  .show-hero-poster { grid-column: 1; grid-row: 1 / span 3; }
-  .show-hero-info > :is(.show-hero-eyebrow, .show-hero-title, .show-hero-facts) { grid-column: 2; }
-  .show-hero-info > .show-actions { grid-column: 1 / -1; margin-block-start: 4px; }
-}
-
-/* Show page header, phones: Calendar shows its icon alone so Open tickets, Calendar, Share and the menu stay on one row. The name stays "Calendar" for assistive tech. */
-@media (max-width: 559.98px) {
-  .show-hero-info .show-actions [data-calendar-trigger] { width: var(--action-control-size); padding-inline: 0; }
-  .show-hero-info .show-actions .calendar-trigger-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .show-overview { gap: 20px; }
+  .show-hero-strip { padding-inline: 28px; }
+  .show-hero-main { grid-template-columns: auto minmax(0, 1fr) 21.5rem; grid-template-rows: auto auto 1fr; gap: 14px 32px; padding: 24px 28px; }
+  .show-hero-poster { --show-poster-width: 208px; --show-poster-height: 312px; grid-row: 1 / 4; }
+  .show-hero-main > .show-hero-you { grid-column: 3; grid-row: 1 / 4; align-self: stretch; max-width: none; padding-inline-start: 28px; border-inline-start: 1px solid var(--show-line); }
+  .show-hero-you .show-rsvp { gap: 8px; }
+  .show-hero-people { padding: 13px 28px; }
+  .show-hero .companion-entry[data-flush] { padding-inline: 28px; }
+  .show-body { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: 20px; }
+  .show-body > :only-child { grid-column: 1 / -1; }
 }
 
 /* ==== V2.1.6 Shows list refinement (visual only; filters, posters, member names, ticket indicators and actions are unchanged) ==== */
@@ -641,9 +762,10 @@
 
 /* RSVP: one segmented control. The selected choice keeps its own colour (Going green, Maybe amber, Not going muted red). */
 .show-rsvp-options { gap: 0; padding: 3px; border: 1px solid var(--border); border-radius: calc(var(--radius-control, 10px) + 3px); background: var(--muted); }
-.show-rsvp-options .show-rsvp-button { border-color: transparent; border-radius: var(--radius-control, 10px); }
+/* --bare-*: the answers lie flat in their shared track, so Prism puts no glass on them (app/themes/prism.css). */
+.show-rsvp-options .show-rsvp-button { --bare-paint: transparent; --bare-image: none; border-color: transparent; border-radius: var(--radius-control, 10px); }
 .show-rsvp-options .show-rsvp-button:not([aria-pressed="true"]) { background: transparent; }
-.show-rsvp-options .show-rsvp-button:not([aria-pressed="true"]):hover { background: color-mix(in srgb, var(--foreground) 8%, transparent); }
+@media (hover: hover) { .show-rsvp-options .show-rsvp-button:not([aria-pressed="true"]):hover { background: color-mix(in srgb, var(--foreground) 8%, transparent); } }
 .show-rsvp-options .show-rsvp-button[aria-pressed="true"] { border-color: var(--rsvp-active); }
 
 .show-rsvp-main:has(.show-rsvp-options) { min-width: 0; }
@@ -660,5 +782,142 @@
 .series-card-title { font-size: 1rem; font-weight: 750; letter-spacing: -0.01em; line-height: 1.25; }
 .series-card-meta { margin-top: 3px; line-height: 1.35; }
 .series-card-header > [data-slot="button"] { border-color: transparent; background: transparent; color: var(--muted-foreground); }
-.series-card-header > [data-slot="button"]:hover { background: var(--accent); color: var(--foreground); }
+@media (hover: hover) { .series-card-header > [data-slot="button"]:hover { background: var(--accent); color: var(--foreground); } }
 .series-card-body { gap: 8px; }
+
+/* ==== V2.2 Shows list refinements (FT-0376). Each numbered block stands alone: removing one leaves the others working. ==== */
+
+/* The list's own line in the toolbar: its count, its layout switch. */
+.show-toolbar > .show-result-row { flex: 0 0 100%; order: 1; min-width: 0; flex-wrap: wrap; gap: 8px 12px; margin-block: 2px 10px; }
+.show-result-line { display: flex; flex: 1 1 0; align-items: center; gap: 12px; min-width: 0; }
+
+/* 1. The card's action bar: the answer first and widest, then the direct actions as icons. The bar asks for a comfortable
+   width for the answer; where that and the icons do not fit one line, the icons take the next line and share it. */
+.show-bar { display: contents; }
+.show-actions[data-bar] { flex: 1 0 auto; flex-wrap: nowrap; gap: 6px; margin-block-start: 0; }
+.show-actions[data-bar] > * { flex: 1 0 auto; }
+.show-rsvp-main:has(.show-actions[data-bar]) { flex: 1 1 100%; flex-wrap: wrap; }
+.show-row .show-rsvp-main > .show-rsvp-options { flex: 999 1 10.25rem; width: auto; min-width: 0; }
+.show-row .show-rsvp-main > .show-rsvp-button { flex: 999 1 5rem; }
+/* "Not going" is the long answer: the three words, not the three boxes, sit evenly. */
+.show-row .show-rsvp-options { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.28fr); }
+.show-row .show-rsvp-options .show-rsvp-button { padding-inline: 2px; }
+.show-row .show-rsvp-main > .show-expand { flex: none; }
+@media (max-width: 759.98px) {
+  .show-row .show-actions[data-bar] { margin-block-start: 0; }
+  /* The words say it; the space goes to the Went button. */
+  .show-actions[data-bar] > .artists-seen > .lucide-list-checks { display: none; }
+}
+/* 360px phones: slightly narrower icons (still 44px tall) keep the bar on one line. */
+@media (max-width: 374.98px) {
+  .show-rsvp-main:has(.show-actions[data-bar]), .show-actions[data-bar] { gap: 5px; }
+  .show-actions[data-bar] > :not(.artists-seen) { width: 40px; min-width: 40px; }
+}
+@media (min-width: 760px) {
+  /* One width for the bar on every card, so upcoming and past bars line up down the page. */
+  .show-row:not([data-collapsed]) .show-rsvp-main { flex: 0 1 29rem; }
+  /* Compact rows: the names get the wider share, and between a tablet and a laptop the icons take the bar's second line. */
+  .show-row[data-collapsed] .show-info { grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr) 14rem; }
+  .show-row[data-collapsed] .show-rsvp-options ~ .show-actions[data-bar] { order: 1; }
+}
+@media (min-width: 760px) and (max-width: 1099.98px) {
+  .show-row[data-collapsed] .artists-seen-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+@media (min-width: 960px) {
+  .show-row:not([data-collapsed]) .show-bar { display: block; grid-area: 2 / 1; }
+  .show-row:not([data-collapsed]) .show-community { align-self: stretch; }
+  .show-row:not([data-collapsed]) .show-rsvp { border-top: 0; padding-top: 0; }
+}
+@media (min-width: 1100px) {
+  .show-row[data-collapsed] .show-info { grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr) 22rem; }
+  .show-row[data-collapsed] .show-rsvp-options ~ .show-actions[data-bar] { order: 0; }
+}
+/* With a mouse the ticket line and the icons of a Compact row need no finger-sized box. */
+@media (min-width: 760px) and (pointer: fine) {
+  .show-row:not([data-collapsed]) .show-ticket-status { height: 28px; }
+  .show-row[data-collapsed] :is(.show-actions[data-bar] > *, .show-expand) { min-width: 38px; padding-inline: 10px; }
+  .show-row[data-collapsed] :is(.show-actions[data-bar] > *, .show-expand):not(.artists-seen) { width: 38px; padding-inline: 0; }
+}
+
+/* 2. What each month holds, beside its heading: the month leads, the count is quiet text on the same line. */
+.show-month { color: var(--foreground); }
+.show-month-stats { font-size: 0.8125rem; font-weight: 500; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+
+/* 3. The month index (Upcoming only): text on the line of the count, scrolled sideways with it when the years do not fit. The end fades where there
+   is more. Each month is a 44px target on a touch screen; the line gives back the height the words do not need. */
+.show-result-line:has(.show-months) {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  margin-block: -6px;
+  mask-image: linear-gradient(to left, transparent, #000 24px);
+}
+.show-result-line:has(.show-months) > .show-result { flex: none; }
+.show-months { display: flex; flex: none; align-items: center; padding-inline-end: 24px; font-size: 0.8125rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.show-months-year { padding-inline-end: 3px; font-weight: 700; color: var(--foreground); }
+.show-months-year:not(:first-child) { margin-inline-start: 14px; }
+.show-months button { height: var(--action-control-size); padding-inline: 7px; border-radius: var(--radius-control); font-weight: 600; color: var(--muted-foreground); cursor: pointer; }
+.show-months button > span { font-weight: 400; }
+@media (hover: hover) { .show-months button:hover { color: var(--foreground); text-decoration: underline; text-underline-offset: 3px; } }
+.show-month { scroll-margin-top: calc(var(--app-nav-top, 0px) + 12px); }
+@media (pointer: fine) {
+  .show-result-line:has(.show-months) { scrollbar-width: thin; margin-block: 0; }
+  .show-months button { height: 32px; }
+}
+
+/* 4. The toolbar. Phones have two lines under the tabs: the search with Filters and the layout beside it, then the list's own
+   line. The narrowest give the search a line of its own, so nothing is squeezed. */
+.show-toolbar .show-result { display: flex; align-items: center; min-height: 32px; margin: 0; white-space: pre-wrap; }
+.show-toolbar .show-search input { text-overflow: ellipsis; }
+@media (max-width: 759.98px) {
+  .show-toolbar { margin-block-end: 6px; }
+  .show-toolbar .show-search { flex: 1 1 0; min-width: 150px; }
+  .show-toolbar .show-mobile-actions { flex: none; }
+  .show-toolbar .show-result-row { display: contents; }
+  .show-toolbar .show-density { order: 1; margin-inline-start: auto; }
+  .show-toolbar .show-filter-panel { order: 2; }
+  /* The list's own line starts here, however much room is left above it. */
+  .show-toolbar .show-result-row::before { content: ''; order: 3; flex: 0 0 100%; margin-block-start: -8px; }
+  .show-toolbar .show-result-line { order: 3; }
+}
+@media (max-width: 639.98px) {
+  .show-density label { padding-inline: 13px; }
+  .show-result-tab { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+@media (min-width: 360px) and (max-width: 639.98px) {
+  .show-mobile-actions .show-filter-trigger { position: relative; width: var(--action-control-size); padding-inline: 0; }
+  .show-filter-trigger > .show-filter-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .show-mobile-actions .show-filter-trigger > .rounded-full { position: absolute; inset-block-start: 9px; inset-inline-end: 9px; }
+}
+@media (max-width: 359.98px) { .show-toolbar .show-search { flex: 1 0 100%; } }
+
+/* 5. The date column: beside the poster and centred on it, where the list has room for it without taking any from the poster, the
+   names or the lineup. Everywhere else the date keeps its line under the venue. */
+.show-lead { display: contents; }
+.show-day { display: none; }
+.show-page .show-list { container: shows / inline-size; }
+@container shows (min-width: 1080px) {
+  .show-lead:has(> .show-day) { display: flex; flex: none; align-items: center; gap: 14px; }
+  .show-day { display: grid; justify-items: center; width: 5rem; text-align: center; font-size: 0.75rem; line-height: 1.3; font-variant-numeric: tabular-nums; }
+  .show-day-name { font-weight: 700; color: var(--primary); }
+  .show-day-number { font-size: 1.875rem; font-weight: 800; line-height: 1.1; letter-spacing: -0.02em; }
+  .show-day-time { font-weight: 650; }
+  .show-day-note { font-weight: 500; color: var(--muted-foreground); }
+  .show-row[data-collapsed] .show-day-number { font-size: 1.5rem; }
+  /* The date has left the text, so the names can have more of the row. */
+  .show-row[data-collapsed]:has(.show-day) .show-info { grid-template-columns: minmax(0, 0.7fr) minmax(0, 1fr) 22rem; }
+  .series-card-header { grid-template-columns: auto minmax(0, 1fr) auto; padding-inline-start: 14px; }
+  .show-lead:has(> .show-day) + .show-info .show-when, .series-card-span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+
+/* 6. The way to mark past attendance: a part of the list's own line, at its end. */
+@media (max-width: 759.98px) {
+  .show-toolbar .show-history-link { position: relative; order: 3; height: var(--control-height-compact); padding-inline: 10px; }
+  .show-history-link::after { content: ''; position: absolute; inset: -5px 0; }
+  .show-history-link > svg { display: none; }
+}
+/* The narrowest phones: beside Filters, whose icon says enough there, so the months keep the whole line. */
+@media (max-width: 359.98px) {
+  .show-toolbar .show-history-link { order: 1; height: var(--action-control-size); }
+  .show-mobile-actions:has(~ .show-result-row > .show-history-link) .show-filter-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}

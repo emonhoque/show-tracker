@@ -22,6 +22,11 @@ export const removalPreviewSchema = z.object({
   retire_usernames: count,
   anonymise_invitations: count,
   anonymise_audit_events: count,
+  // Counts of private member data that goes with the account (WS-Q). Optional so a preview from an older database still reads.
+  also_removed: z.object({
+    goals: count, bucket_list: count, explore_progress: count, companion_items: count, festival_costs: count, attendance_reviews: count,
+    notifications: count, push_devices: count, calendar_feed: count,
+  }).partial().optional(),
 })
 
 export type MemberRemovalPreview = z.infer<typeof removalPreviewSchema>
@@ -85,6 +90,16 @@ export function describeImpact(preview: MemberRemovalPreview) {
   if (d.ticket_status || d.ticket_private) deleted.push(plural(d.ticket_status + d.ticket_private, 'ticket record', 'ticket records'))
   if (d.rsvps) deleted.push(plural(d.rsvps, 'RSVP made in this app', 'RSVPs made in this app'))
   if (d.attendance_selections) deleted.push(plural(d.attendance_selections, 'artist attendance choice', 'artist attendance choices'))
+  const a = preview.also_removed
+  if (a?.goals) deleted.push(plural(a.goals, 'goal', 'goals'))
+  if (a?.bucket_list) deleted.push(plural(a.bucket_list, 'bucket-list artist', 'bucket-list artists'))
+  if (a?.explore_progress) deleted.push(plural(a.explore_progress, 'guide progress record', 'guide progress records'))
+  if (a?.companion_items) deleted.push(plural(a.companion_items, 'concert-day item', 'concert-day items'))
+  if (a?.festival_costs) deleted.push(plural(a.festival_costs, 'festival expense', 'festival expenses'))
+  if (a?.attendance_reviews) deleted.push(plural(a.attendance_reviews, 'attendance review', 'attendance reviews'))
+  if (a?.notifications) deleted.push(plural(a.notifications, 'notification', 'notifications'))
+  if (a?.push_devices) deleted.push(plural(a.push_devices, 'notification device', 'notification devices'))
+  if (a?.calendar_feed) deleted.push('Calendar feed link')
   const notes: string[] = []
   if (preview.detach.rsvps) notes.push(`${plural(preview.detach.rsvps, 'historical attendance record stays', 'historical attendance records stay')} in the show history under the original name, no longer linked to an account.`)
   if (preview.release_legacy_identities) notes.push(`${plural(preview.release_legacy_identities, 'historical identity becomes', 'historical identities become')} unclaimed again. Only an administrator’s approval can attach one to an account again.`)

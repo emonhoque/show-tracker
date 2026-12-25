@@ -7,8 +7,8 @@ import { nextPollDelay, WAKE_GAP_MS } from '@/lib/notifications/poll-schedule'
 
 /*
  * The signed-in member's unread count, kept fresh for the account menu, and the in-app toast for a notification that arrives
- * while Show Tracker is open (FT-0227). One cheap request when the page is visible, every minute and when the tab regains focus;
- * never while hidden. Only notifications that arrive after the page loaded are announced, so opening the app never replays old
+ * while Show Tracker is open (FT-0227). The page brings the first count; then one cheap request while the page is visible, every minute and
+ * when the tab regains focus, never while hidden. Only notifications that arrive after the page loaded are announced, so opening the app never replays old
  * ones (the count says what is waiting). Achievements are not announced here: the unlock celebration already is. The toast
  * is polite, never takes focus, and never stacks more than three at once.
  */
@@ -29,10 +29,20 @@ export const useNotifications = () => useContext(NotificationsContext)
 
 const MAX_TOASTS = 3
 
-export function NotificationsProvider({ enabled, children }: { enabled: boolean; children: ReactNode }) {
-  const [unread, setUnread] = useState(0)
+export function NotificationsProvider({ enabled, unread: counted = null, readAt = 0, children }: {
+  enabled: boolean
+  /** The count the layout read (lib/notifications/unread.server.ts), and when, by the server's clock. Null: this asks for it at once. */
+  unread?: number | null
+  readAt?: number
+  children: ReactNode
+}) {
+  const [unread, setUnread] = useState(counted ?? 0)
+  // The server drew the shell again (sign-in, a refreshed page): its count is the newer one.
+  const [drawn, setDrawn] = useState(readAt)
+  if (drawn !== readAt) { setDrawn(readAt); if (counted !== null) setUnread(counted) }
+  const brought = counted !== null
   const [announce, setAnnounce] = useState<FeedItem[]>([])
-  const seenAt = useRef(new Date().toISOString())
+  const seenAt = useRef((readAt ? new Date(readAt) : new Date()).toISOString())
   const inFlight = useRef(false)
   const lastInput = useRef(0)
   const lastCheck = useRef(0)
@@ -68,7 +78,8 @@ export function NotificationsProvider({ enabled, children }: { enabled: boolean;
       window.clearTimeout(timer)
       timer = window.setTimeout(() => { void refresh().finally(schedule) }, nextPollDelay(Date.now() - lastInput.current, emptyChecks.current))
     }
-    const first = window.setTimeout(() => { void refresh(); schedule() }, 0)
+    if (brought) lastCheck.current = Date.now()
+    const first = window.setTimeout(() => { if (!brought) void refresh(); schedule() }, 0)
     const wake = () => {
       if (document.visibilityState !== 'visible') return
       lastInput.current = Date.now()
@@ -88,7 +99,7 @@ export function NotificationsProvider({ enabled, children }: { enabled: boolean;
       window.removeEventListener('focus', wake)
       for (const type of ['pointerdown', 'keydown', 'touchstart', 'scroll'] as const) window.removeEventListener(type, touched)
     }
-  }, [enabled, refresh])
+  }, [enabled, refresh, brought])
 
   const clearAnnounced = useCallback(() => setAnnounce([]), [])
   const value = useMemo<NotificationsContextValue>(

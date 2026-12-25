@@ -125,7 +125,7 @@ test('series: summaries count individual shows and Eastern spans; artwork falls 
     mk('u2', '2027-01-11T01:00:00Z', { city: 'Chicago' }),
   ]
   const s = series.summarizeSeries(shows, now)
-  assert.deepEqual([s.count, s.upcoming, s.past, s.goingUpcoming, s.attended, s.ticketsSecured, s.places], [3, 2, 1, 1, 1, 1, '2 cities'])
+  assert.deepEqual([s.count, s.upcoming, s.past, s.goingUpcoming, s.attended, s.places], [3, 2, 1, 1, 1, '2 cities'])
   assert.match(s.span, /Jan 1 – Jan 10/, 'the first show starts 8 PM Jan 1 Eastern')
   assert.equal(series.seriesArtwork({ artwork_url: STORE_URL }, shows, now), STORE_URL)
   assert.equal(series.seriesArtwork({ artwork_url: null }, shows, now), 'https://x/u1.png', 'next upcoming poster first')
@@ -273,18 +273,63 @@ test('event group wording: festivals speak of days and of what a ticket covers, 
   assert.equal(line('tour', two), 'You’re going to 2 shows')
   assert.equal(line('tour', [past[0]], true), 'You attended 1 show')
 
-  const figure = (type, shows) => series.seriesTicketFigure(type, series.summarizeSeries(shows, now))
-  const covered = [day('2027-06-12', ticketed), day('2027-06-13', ticketed)]
-  assert.deepEqual(figure('festival', covered), { label: 'Ticket secured for', value: 'Both days' })
-  assert.deepEqual(figure('festival', [covered[0], two[1]]), { label: 'Ticket secured for', value: '1 of 2 days' })
-  assert.deepEqual(figure('festival', two), { label: 'Ticket secured for', value: '0 of 2 days' })
-  assert.deepEqual(figure('festival', [...covered, day('2027-06-14')]), { label: 'Ticket secured for', value: 'Your 2 days' })
-  assert.deepEqual(figure('festival', [covered[0], day('2027-06-13')]), { label: 'Ticket', value: 'Secured' })
-  assert.deepEqual(figure('festival', [two[0]]), { label: 'Ticket', value: 'Not yet secured' })
-  // A day with two Going sets is covered only when both are.
-  assert.equal(figure('festival', [mk('a', '2027-06-12T18:00:00Z', ticketed), mk('b', '2027-06-12T22:00:00Z', going)]).value, 'Not yet secured')
-  assert.deepEqual(figure('tour', [covered[0], two[1]]), { label: 'Tickets secured', value: '1 of 2' })
-  assert.equal(figure('festival', [day('2027-06-12')]), null)
+})
+
+test('the group page sentence: the member’s own part, in the group’s own unit, with the dates still without a ticket', () => {
+  const now = new Date('2027-06-01T12:00:00Z')
+  const going = { myStatus: 'going' }, ticketed = { ...going, myTicket: { status: 'secured' } }
+  const day = (date, extra) => mk(date, `${date}T20:00:00Z`, extra)
+  const say = (type, ...shows) => series.groupSentence(type, shows, now)
+  const past = ['2027-05-01', '2027-05-02', '2027-05-03', '2027-05-04'], ahead = ['2027-06-10', '2027-06-11', '2027-06-20', '2027-06-21', '2027-06-22']
+
+  assert.equal(say('tour', ...past.map((d, i) => day(d, i ? going : {})), day(ahead[0], ticketed), day(ahead[1]), day(ahead[2], going), day(ahead[3])),
+    'You went to 3 of the 4 stops so far, and you’re going to 2 of the 4 ahead. No ticket marked yet for Jun 20.')
+  assert.equal(say('tour'), null)
+  assert.equal(say('tour', day(past[0]), day(ahead[0], { myStatus: 'maybe' })), null, 'nothing attended or planned says nothing')
+  assert.equal(say(null, day(past[0], going)), 'You went.')
+  assert.equal(say('other', day(past[0], going), day(past[1], going)), 'You went to both shows.')
+  assert.equal(say('tour', day(past[0], going), day(ahead[0])), 'You went to the first stop.')
+  assert.equal(say('tour', day(past[0]), day(ahead[0], ticketed)), 'You’re going to the stop ahead. Ticket secured.')
+  assert.equal(say('tour', day(ahead[0], ticketed), day(ahead[1], ticketed), day(ahead[2])), 'You’re going to 2 of the 3 stops. Tickets secured.')
+  assert.equal(say('tour', day(past[0]), day(ahead[0], going), day(ahead[1], going)), 'You’re going to both stops ahead. No ticket marked yet for Jun 10 and Jun 11.')
+  assert.equal(say('tour', ...ahead.map((d) => day(d, going))), 'You’re going to all 5 stops. No tickets marked yet.')
+  assert.equal(say('tour', ...ahead.map((d, i) => day(d, i ? going : ticketed))), 'You’re going to all 5 stops. No ticket marked yet for 4 of them.')
+  // A festival counts days, and one ticket can cover several of them.
+  assert.equal(say('festival', day(ahead[0], ticketed), day(ahead[1], ticketed)), 'You’re going to both days. Ticket secured for both days.')
+  assert.equal(say('festival', mk('a', '2027-06-12T18:00:00Z', ticketed), mk('b', '2027-06-12T22:00:00Z', going)), 'You’re going. No ticket marked yet for Jun 12.', 'a day is covered when all its shows are')
+  assert.equal(say('festival', mk('a', '2027-06-12T18:00:00Z', ticketed), mk('b', '2027-06-12T22:00:00Z', ticketed), day('2027-06-13')), 'You’re going to 1 of the 2 days. Ticket secured.')
+})
+
+test('a festival’s years: editions of one year are one, New Year’s Eve belongs to the year it began, and the page opens on the current one', () => {
+  const on = (...dates) => dates.map((date) => mk(date, `${date}T20:00:00Z`))
+  const years = series.festivalYears(on('2027-07-10', '2026-07-11', '2026-07-12', '2026-07-18', '2025-12-31', '2026-01-01'))
+  assert.deepEqual(years.map(({ year, shows }) => [year, shows.map((show) => show.id)]), [
+    [2025, ['2025-12-31', '2026-01-01']], [2026, ['2026-07-11', '2026-07-12', '2026-07-18']], [2027, ['2027-07-10']],
+  ])
+  const opens = (at) => series.currentFestivalYear(years, new Date(at))?.year
+  assert.equal(opens('2026-07-01T12:00:00Z'), 2026)
+  assert.equal(opens('2026-07-15T12:00:00Z'), 2026, 'between two weekends')
+  assert.equal(opens('2026-09-01T12:00:00Z'), 2027, 'next year is announced')
+  assert.equal(opens('2028-01-01T12:00:00Z'), 2027, 'all over: the latest')
+  assert.equal(series.currentFestivalYear([], new Date()), null)
+})
+
+test('Who’s going: only dates ahead, only where a table helps, and people by name with no ranking', () => {
+  const now = new Date('2027-06-01T12:00:00Z')
+  const on = (date, rsvps = {}) => mk(date, `${date}T20:00:00Z`, { rsvps: { going: [], maybe: [], not_going: [], ...rsvps } })
+  const dates = [on('2027-05-01'), on('2027-06-10'), on('2027-06-11')]
+  assert.deepEqual(series.whosGoingDates('festival', dates, now).map((show) => show.id), ['2027-06-10', '2027-06-11'])
+  assert.deepEqual(series.whosGoingDates('tour', dates, now), [], 'a tour needs three dates ahead')
+  assert.equal(series.whosGoingDates('other', [...dates, on('2027-06-12')], now).length, 3)
+  const who = (userId, displayName) => ({ userId, displayName, avatarUrl: null })
+  const rows = series.whosGoingRows([on('a', { going: [who('b', 'Bo'), who(null, 'Old Name')], not_going: [who('c', 'Cy')] }), on('b', { going: [who('b', 'Bo')], maybe: [who('me', 'Zed')], not_going: [who(null, 'Old Name')] })], 'me')
+  assert.deepEqual(rows.map((row) => [row.member.displayName, row.you, row.answers]), [
+    ['Zed', true, [null, 'maybe']], ['Bo', false, ['going', 'going']], ['Old Name', false, ['going', 'not_going']],
+  ], 'someone who only said Not going has no row')
+  const names = (list, viewer) => series.whoWent([{ rsvps: { going: list, maybe: [], not_going: [] } }], viewer)
+  assert.equal(names([]), 'No attendance recorded')
+  assert.equal(names([who('b', 'Bo Lee'), who('me', 'Zed'), who('c', 'Al Ray')], 'me'), 'You, Al and Bo went')
+  assert.equal(names(Array.from({ length: 11 }, (_, i) => who(`m${i}`, `Name${i}`)), 'me').endsWith('and 3 others went'), true)
 })
 
 test('grouping preference: on unless the exact saved value is off; links are canonical UUID paths', () => {
@@ -338,17 +383,16 @@ test('calendar month route: marks only the caller\'s own RSVP and still serves t
   const urls = []
   handleRequest = (url) => {
     urls.push(url)
-    if (url.pathname.endsWith('/rsvps')) return Response.json([{ show_id: SHOW, status: 'going' }], { headers: { 'Content-Range': '0-0/1' } })
-    return Response.json([{ id: SHOW, date_time: '2026-12-31T04:30:00Z' }, { id: other, date_time: '2026-12-20T04:30:00Z' }])
+    return Response.json([{ id: SHOW, date_time: '2026-12-31T04:30:00Z', mine: [{ status: 'going' }] }, { id: other, date_time: '2026-12-20T04:30:00Z', mine: [] }])
   }
   let body = await (await monthRoute.GET(new Request('http://x/api/shows/month?month=2026-12'))).json()
-  const rsvpUrl = urls.find((url) => url.pathname.endsWith('/rsvps'))
-  assert.equal(read(rsvpUrl).get('user_id'), 'eq.' + me, 'identity comes from the session, never the request')
-  assert.equal(read(rsvpUrl).get('show_id'), `in.(${SHOW},${other})`)
-  assert.equal(read(rsvpUrl).get('select'), 'show_id,status', 'no other member, name or ticket data is read')
+  assert.equal(urls.length, 1, 'the answers come with the shows')
+  assert.equal(read(urls[0]).get('mine.user_id'), 'eq.' + me, 'identity comes from the session, never the request')
+  assert.match(read(urls[0]).get('select'), /,\s*mine:rsvps\(status\)$/, 'no other member, name or ticket data is read')
+  assert.equal(body.shows.some((show) => 'mine' in show), false)
   assert.deepEqual(body.shows.map((show) => show.myStatus), ['going', null])
 
-  handleRequest = (url) => url.pathname.endsWith('/rsvps') ? Response.json({ message: 'boom' }, { status: 500 }) : Response.json([{ id: SHOW, date_time: '2026-12-31T04:30:00Z' }])
+  handleRequest = (url) => /rsvps/.test(read(url).get('select')) ? Response.json({ message: 'boom' }, { status: 500 }) : Response.json([{ id: SHOW, date_time: '2026-12-31T04:30:00Z' }])
   const originalError = console.error
   console.error = () => {}
   try {
@@ -358,12 +402,12 @@ test('calendar month route: marks only the caller\'s own RSVP and still serves t
   } finally { console.error = originalError }
   assert.deepEqual(body.shows.map((show) => show.myStatus), [null])
 
-  // An empty month answers with no shows and reads no RSVPs at all.
+  // An empty month answers with no shows and asks nothing more.
   const reads = []
   handleRequest = (url) => { reads.push(url.pathname); return Response.json([]) }
   body = await (await monthRoute.GET(new Request('http://x/api/shows/month?month=2026-12'))).json()
   assert.deepEqual(body.shows, [])
-  assert.equal(reads.some((path) => path.endsWith('/rsvps')), false)
+  assert.deepEqual(reads.map((path) => path.split('/').pop()), ['shows'])
 })
 
 test('Add Show and Edit Show: series_id is validated, optional on edit, cleared only when named, and a missing series is a clean 400', async () => {

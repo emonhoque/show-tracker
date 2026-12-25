@@ -11,7 +11,7 @@
 // summary of what is on screen; the agenda lists the poster, a countdown and the member's own RSVP.
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import Image from 'next/image'
 import { CalendarDays, Check, ChevronLeft, ChevronRight } from 'lucide-react'
 import { ActionButton, Button } from '@/components/ui/button'
@@ -22,12 +22,15 @@ import { ErrorState } from '@/components/ui/state-panel'
 import { ExportToCalendar } from '@/components/ExportToCalendar'
 import { CalendarSubscribeButton, CalendarSubscribeDialog, CalendarSyncCard } from '@/components/CalendarSubscribe'
 import { useCalendarSubscription } from '@/lib/hooks/use-calendar-subscription'
+import { dayText } from '@/lib/day-text'
 import { hasShowStarted } from '@/lib/attendance'
 import { ShowCalendarWeek, weekLabel } from '@/components/ShowCalendarWeek'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import {
-  groupShowsByDay, isCalendarDay, monthGrid, monthsOfDays, shiftDay, shiftMonth, showDay, showMonthOf, weekAnchor, weekDays,
+  groupShowsByDay, isCalendarDay, monthGrid, monthListUrl, monthsOfDays, shiftDay, shiftMonth, showDay, showMonthOf, weekAnchor, weekDays,
 } from '@/lib/show-calendar'
+import { answerKeeper, keptAnswer, useFirstAnswers } from '@/lib/page-answers'
+import { showPlace } from '@/lib/place-label'
 import { showPath } from '@/lib/show-share'
 import { formatDaysUntilShow, formatShowClock } from '@/lib/time'
 import type { Show } from '@/lib/types'
@@ -38,16 +41,19 @@ const weekdays = [
   ['Thursday', 'Thu'], ['Friday', 'Fri'], ['Saturday', 'Sat'],
 ] as const
 
-// Calendar dates carry no time zone: format them as UTC so the browser's zone can never move them.
-const utcDate = (day: string) => new Date(`${day.length === 7 ? day + '-01' : day}T00:00:00Z`)
+
 export const calendarSpans = [{ value: 'month', label: 'Month' }, { value: 'week', label: 'Week' }] as const
 export type CalendarSpan = (typeof calendarSpans)[number]['value']
-const monthLabel = (month: string) => utcDate(month).toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' })
-const dayLabel = (day: string) => utcDate(day).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' })
-const fullDateLabel = (day: string) => utcDate(day).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
-const shortDayLabel = (day: string) => utcDate(day).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })
-const shortWeekdayLabel = (day: string) => utcDate(day).toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' })
+const monthLabel = dayText({ month: 'long', year: 'numeric' })
+const dayLabel = dayText({ weekday: 'long', month: 'long', day: 'numeric' })
+const fullDateLabel = dayText({ weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })
+const shortDayLabel = dayText({ weekday: 'short', month: 'short', day: 'numeric' })
+const shortWeekdayLabel = dayText({ weekday: 'short' })
 const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? '' : 's'}`
+
+interface MonthAnswer { shows?: Show[] }
+const monthUrls = (key: string) => key.split(',').filter(Boolean).map(monthListUrl)
+const showsOf = (answers: MonthAnswer[]) => answers.flatMap((answer) => (Array.isArray(answer.shows) ? answer.shows : []))
 
 interface Props {
   /** `yyyy-MM` being shown. */
@@ -70,7 +76,8 @@ export function ShowCalendar({ month, day, onMonthChange, onDayChange, span = 'm
   const days = weekDays(anchor)
   // What this view reads: the month, or the one or two months the week covers.
   const key = weekView ? monthsOfDays(days).join(',') : month
-  const [loaded, setLoaded] = useState<{ key: string; shows: Show[] } | null>(null)
+  const first = useFirstAnswers<MonthAnswer>(monthUrls(key))
+  const [loaded, setLoaded] = useState<{ key: string; shows: Show[] } | null>(() => first && { key, shows: showsOf(first.data) })
   const [failedKey, setFailedKey] = useState<string | null>(null)
   const [attempt, setAttempt] = useState(0)
   const panelRef = useRef<HTMLElement>(null)
@@ -80,19 +87,26 @@ export function ShowCalendar({ month, day, onMonthChange, onDayChange, span = 'm
   const subscription = useCalendarSubscription()
   const [subscribeOpen, setSubscribeOpen] = useState(false)
 
+  const given = first?.current === true && attempt === 0
   useEffect(() => {
+    if (given) return
     const request = new AbortController()
     queueMicrotask(async () => {
       if (request.signal.aborted) return
+      // A month seen a moment ago is there at once and is read again behind it.
+      const kept = monthUrls(key).map((url) => keptAnswer<MonthAnswer>(url)).filter((answer) => answer !== null)
+      if (kept.length === monthUrls(key).length) setLoaded((shown) => (shown?.key === key ? shown : { key, shows: showsOf(kept) }))
       try {
-        const lists = await Promise.all(key.split(',').filter(Boolean).map(async (part) => {
-          const response = await fetch(`/api/shows/month?month=${part}`, { headers: { 'Cache-Control': 'no-cache' }, signal: request.signal })
+        const lists = await Promise.all(monthUrls(key).map(async (url) => {
+          const keep = answerKeeper(url)
+          const response = await fetch(url, { headers: { 'Cache-Control': 'no-cache' }, signal: request.signal })
           if (!response.ok) throw new Error('Could not load the month')
-          const data = await response.json() as { shows?: Show[] }
-          return Array.isArray(data.shows) ? data.shows : []
+          const data = await response.json() as MonthAnswer
+          return { data, changed: keep(data) }
         }))
         if (request.signal.aborted) return
-        setLoaded({ key, shows: lists.flat() })
+        const changed = lists.some((list) => list.changed)
+        setLoaded((shown) => (shown?.key === key && !changed ? shown : { key, shows: showsOf(lists.map((list) => list.data)) }))
         setFailedKey(null)
       } catch (error) {
         if (request.signal.aborted) return
@@ -101,7 +115,7 @@ export function ShowCalendar({ month, day, onMonthChange, onDayChange, span = 'm
       }
     })
     return () => request.abort()
-  }, [key, attempt])
+  }, [key, attempt, given])
 
   const shows = loaded?.key === key ? loaded.shows : null
   const failed = failedKey === key && shows === null
@@ -190,11 +204,11 @@ export function ShowCalendar({ month, day, onMonthChange, onDayChange, span = 'm
               />
             )}
             {weekView ? (
-              <ActionButton type="button" className="cal-today" disabled={shownWeek} onClick={() => onWeekChange?.(today)}>
+              <ActionButton type="button" className="cal-today" aria-disabled={shownWeek || undefined} onClick={() => { if (!shownWeek) onWeekChange?.(today) }}>
                 Today
               </ActionButton>
             ) : (
-              <ActionButton type="button" className="cal-today" disabled={month === currentMonth && day === null} onClick={() => onMonthChange(currentMonth)}>
+              <ActionButton type="button" className="cal-today" aria-disabled={(month === currentMonth && day === null) || undefined} onClick={() => { if (month !== currentMonth || day !== null) onMonthChange(currentMonth) }}>
                 Today
               </ActionButton>
             )}
@@ -364,7 +378,7 @@ export function ShowCalendar({ month, day, onMonthChange, onDayChange, span = 'm
                           <Link href={showPath(show)} prefetch={false}>{show.title}</Link>
                           {isPast && <span className="show-past-label">Past</span>}
                         </p>
-                        <p className="cal-row-venue">{show.venue} · {show.city}</p>
+                        <p className="cal-row-venue">{show.venue} · {showPlace(show)}</p>
                         {(going || maybe) && (
                           <p className="cal-agenda-rsvp" data-status={going ? 'going' : 'maybe'}>
                             {going ? <Check aria-hidden="true" /> : <span aria-hidden="true">?</span>}
@@ -372,7 +386,7 @@ export function ShowCalendar({ month, day, onMonthChange, onDayChange, span = 'm
                           </p>
                         )}
                         {day && !isPast && (
-                          <div>
+                          <div className="cal-row-action">
                             <ExportToCalendar show={show} />
                           </div>
                         )}
@@ -380,7 +394,7 @@ export function ShowCalendar({ month, day, onMonthChange, onDayChange, span = 'm
                       <span className="cal-thumb" aria-hidden="true">
                         {show.poster_url
                           ? <Image src={show.poster_url} alt="" fill sizes="48px" className="object-cover" />
-                          : <GeneratedShowArt decorative id={show.id} title={show.title} venue={show.venue} city={show.city} />}
+                          : <GeneratedShowArt decorative id={show.id} title={show.title} venue={show.venue} city={showPlace(show)} />}
                       </span>
                     </li>
                   )

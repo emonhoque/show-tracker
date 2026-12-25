@@ -1,7 +1,8 @@
 'use client'
 
-import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'next/navigation'
+import { useGradualCount } from '@/lib/hooks/use-progressive-reveal'
 import { useRemembered } from '@/lib/page-memory'
 import { ActionButton } from '@/components/ui/button'
 import { SegmentedControl } from '@/components/ui/segmented-control'
@@ -13,6 +14,8 @@ import './detail.css'
  * or with the button below it. This is rendering only; nothing is left out of the list or its counts.
  */
 export const HISTORY_BATCH = 50
+/** Of those, the rows drawn with the page itself; the others follow a moment later (use-progressive-reveal.ts). */
+const FIRST_ROWS = 10
 /** The query parameter that keeps the personal filter in the address, so Back returns to it. Never saved. */
 export const HISTORY_PARAM = 'history'
 
@@ -22,10 +25,32 @@ export interface YearShowGroup<T> {
   shows: T[]
 }
 
-/**
- * Orders past shows newest first and groups them by Eastern year. Each year's count is that year's number of listed
- * shows, including rows not rendered yet (`limit`).
- */
+/** Past shows newest first, in groups by Eastern year. */
+function yearsOf<T extends { date_time: string }>(shows: readonly T[]): Array<{ year: number; shows: T[] }> {
+  const at = new Map(shows.map((show) => [show, Date.parse(show.date_time)]))
+  const years: Array<{ year: number; shows: T[] }> = []
+  for (const show of [...shows].sort((a, b) => at.get(b)! - at.get(a)!)) {
+    const year = showYear(show.date_time)
+    const group = years.at(-1)
+    if (group?.year === year) group.shows.push(show)
+    else years.push({ year, shows: [show] })
+  }
+  return years
+}
+
+/** The first `limit` of them. Each year's count is that year's number of listed shows, including rows not rendered yet. */
+function firstOf<T>(years: ReadonlyArray<{ year: number; shows: T[] }>, limit: number): YearShowGroup<T>[] {
+  const groups: YearShowGroup<T>[] = []
+  let left = limit
+  for (const { year, shows } of years) {
+    if (left <= 0) break
+    groups.push({ year, totalCount: shows.length, shows: left >= shows.length ? shows : shows.slice(0, left) })
+    left -= shows.length
+  }
+  return groups
+}
+
+/** Orders past shows newest first, groups them by Eastern year and keeps the first `limit`. */
 export function groupPastShows<T extends { date_time: string }>(
   shows: readonly T[],
   limit = Number.POSITIVE_INFINITY,
@@ -34,31 +59,19 @@ export function groupPastShows<T extends { date_time: string }>(
   totalCount: number
   remaining: number
 } {
-  const sorted = [...shows].sort((a, b) => Date.parse(b.date_time) - Date.parse(a.date_time))
-  const totalsByYear = new Map<number, number>()
-  for (const show of sorted) {
-    const year = showYear(show.date_time)
-    totalsByYear.set(year, (totalsByYear.get(year) ?? 0) + 1)
-  }
-
-  const visible = sorted.slice(0, limit)
-  const groups: YearShowGroup<T>[] = []
-  const groupByYear = new Map<number, YearShowGroup<T>>()
-  for (const show of visible) {
-    const year = showYear(show.date_time)
-    let group = groupByYear.get(year)
-    if (!group) {
-      group = { year, totalCount: totalsByYear.get(year) ?? 0, shows: [] }
-      groupByYear.set(year, group)
-      groups.push(group)
-    }
-    group.shows.push(show)
-  }
-
-  return { groups, totalCount: sorted.length, remaining: sorted.length - visible.length }
+  return { groups: firstOf(yearsOf(shows), limit), totalCount: shows.length, remaining: Math.max(0, shows.length - limit) }
 }
 
 export const plural = (count: number, unit: string) => `${count} ${unit}${count === 1 ? '' : 's'}`
+
+/** Draws each row once while the page's own drawing stays the same: the rows come a few at a time, and those already there are left alone. */
+function once<T extends { id: string }>(render: (show: T) => ReactNode) {
+  const made = new Map<string, ReactNode>()
+  return (show: T) => {
+    if (!made.has(show.id)) made.set(show.id, render(show))
+    return made.get(show.id)
+  }
+}
 
 /**
  * Keeps the filter in the address without a navigation. The state must be `null`: Next then copies its own entry data
@@ -70,6 +83,18 @@ function writeFilter(mine: boolean) {
   if (mine) url.searchParams.set(HISTORY_PARAM, 'mine')
   else url.searchParams.delete(HISTORY_PARAM)
   window.history.replaceState(null, '', url)
+}
+
+/**
+ * Narrows the history on this page to the viewer's own shows and goes there: the list's heading is scrolled into view and takes the
+ * focus, so a keyboard or a screen reader continues from the list.
+ */
+export function openMyHistory(headingId: string) {
+  writeFilter(true)
+  const heading = document.getElementById(headingId)
+  if (!heading) return
+  heading.focus({ preventScroll: true })
+  heading.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
 }
 
 /** Whether the address asks for the viewer's own history. */
@@ -100,6 +125,7 @@ export function ShowHistory<T extends { id: string; date_time: string }>({
   unit = 'show',
   renderShow,
   personal,
+  headingId: givenId,
 }: {
   shows: readonly T[]
   title?: string
@@ -107,20 +133,34 @@ export function ShowHistory<T extends { id: string; date_time: string }>({
   renderShow: (show: T) => ReactNode
   /** The viewer's own filter: its label ("Seen by me", "I went"), which shows match, and the text when none does. */
   personal?: { label: string; matches: (show: T) => boolean; emptyText: string }
+  /** Set where something else on the page leads to the list (`openMyHistory`). */
+  headingId?: string
 }) {
   const asked = useMineFilter()
   const mine = Boolean(personal) && asked
-  const listed = mine && personal ? shows.filter(personal.matches) : shows
+  const matches = mine && personal ? personal.matches : null
+  const listed = useMemo(() => (matches ? shows.filter(matches) : shows), [shows, matches])
+  // Sorted and grouped once; the rows then come a few at a time.
+  const years = useMemo(() => yearsOf(listed), [listed])
   // The rows already revealed come back with Back.
   const [limit, setLimit] = useRemembered(`history:${title}`, { key: '', count: HISTORY_BATCH })
+  const [restored] = useState(limit.key ? limit.count : null)
   const filterKey = mine ? 'mine' : 'all'
   // A new filter starts from the first rows again (adjusted during render, not in an effect).
   if (limit.key !== filterKey) setLimit({ key: filterKey, count: HISTORY_BATCH })
-  const headingId = useId()
+  const ownId = useId()
+  const headingId = givenId ?? ownId
   const listId = useId()
   const sentinel = useRef<HTMLDivElement>(null)
-  const { groups, totalCount, remaining } = groupPastShows(listed, limit.count)
-  const more = () => setLimit((current) => ({ ...current, count: current.count + HISTORY_BATCH }))
+  const { count: drawn, filling, jump } = useGradualCount(Math.min(listed.length, limit.count), { list: filterKey, first: FIRST_ROWS, restored })
+  const groups = firstOf(years, drawn)
+  const totalCount = listed.length
+  const row = useMemo(() => once(renderShow), [renderShow])
+  const remaining = filling ? 0 : totalCount - drawn
+  const more = () => {
+    jump(limit.count + HISTORY_BATCH)
+    setLimit((current) => ({ ...current, count: current.count + HISTORY_BATCH }))
+  }
 
   // More rows render as the end of the list approaches; the button does the same for keyboard and assistive technology.
   useEffect(() => {
@@ -137,7 +177,7 @@ export function ShowHistory<T extends { id: string; date_time: string }>({
   return (
     <section className="detail-section" aria-labelledby={headingId}>
       <div className="detail-section-head">
-        <h2 id={headingId}>{title}</h2>
+        <h2 id={headingId} tabIndex={givenId ? -1 : undefined}>{title}</h2>
         <span className="detail-count" aria-live="polite">{count}</span>
       </div>
       {personal && <HistoryFilter title={title} unit={unit} label={personal.label} mine={mine} />}
@@ -150,7 +190,7 @@ export function ShowHistory<T extends { id: string; date_time: string }>({
               <h3>
                 {group.year} <span>{plural(group.totalCount, unit)}</span>
               </h3>
-              <div className="show-list">{group.shows.map((show) => renderShow(show))}</div>
+              <div className="show-list">{group.shows.map((show) => row(show))}</div>
             </div>
           ))}
         </div>
@@ -159,7 +199,7 @@ export function ShowHistory<T extends { id: string; date_time: string }>({
         <>
           <div ref={sentinel} aria-hidden="true" />
           <ActionButton type="button" className="detail-more" aria-controls={listId} onClick={more}>
-            Show {Math.min(HISTORY_BATCH, remaining)} more <span className="detail-count">({remaining} left)</span>
+            Show {Math.min(HISTORY_BATCH, remaining)} more{remaining > HISTORY_BATCH && <> <span className="detail-count">({remaining} left)</span></>}
           </ActionButton>
         </>
       )}

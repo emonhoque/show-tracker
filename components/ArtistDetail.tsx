@@ -1,11 +1,12 @@
 'use client'
 
-// The artist page (/artists/[uuid], Phase 6, DEC-137; refreshed in MAINT-13B): identity, artwork/monogram,
-// Spotify link, edit/delete actions, community and personal figures, recent releases, and upcoming/past shows.
+// The artist page (/artists/[uuid], Phase 6, DEC-137; redesigned in FT-0377): a compact header with the platform links and actions,
+// the viewer's own history in one sentence with their first, latest and next show, upcoming shows, community facts, recent
+// releases, and past shows.
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Music, Pencil, Share2, Trash2 } from 'lucide-react'
+import { ListChecks, ListPlus, Music, Pencil, Share2, Trash2 } from 'lucide-react'
 import { ActionButton } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
@@ -13,47 +14,52 @@ import { useToast } from '@/components/ui/toast'
 import { EntityActions } from '@/components/detail/EntityActions'
 import { EntityArt, EntityHeader } from '@/components/detail/EntityHeader'
 import { AppleMusicIcon } from '@/components/AppleMusicIcon'
-import { ArtistAppleMusicDialog } from '@/components/ArtistAppleMusicDialog'
-import { ArtistSoundCloudDialog } from '@/components/ArtistSoundCloudDialog'
+import { AppleMusicLogo } from '@/components/AppleMusicLogo'
 import { SoundCloudIcon } from '@/components/SoundCloudIcon'
-import { ArtistSpotifyDialog } from '@/components/ArtistSpotifyDialog'
+import { CommunityFacts } from '@/components/detail/CommunityFacts'
+import { PAST_SHOWS_ID, PersonalHistory } from '@/components/detail/PersonalHistory'
 import { ArtistEditDialog } from '@/components/EntityDialogs'
 import {
-  EntityError, EntityFigures, EntityLoading, EntityMissing, EntityPageFrame, EntityShowSections, SEEN_BY_ME, useEntityPage,
+  EntityError, EntityLoading, EntityMissing, EntityPageFrame, EntityShowSections, SEEN_BY_ME, useEntityPage,
   type EntityStatsPayload, type LoadedShow,
 } from '@/components/EntityPage'
 import { ProfileLoadError } from '@/components/ProfileLoadError'
 import { ArtistReleases } from '@/components/ArtistReleases'
 import { SpotifyIcon } from '@/components/SpotifyIcon'
-import { useIsClient } from '@/lib/hooks/browser-state'
+import { useBucketEntry } from '@/components/bucket-list/useBucketEntry'
+import { failureText } from '@/lib/failure-text'
+import { useMediaQuery } from '@/lib/hooks/browser-state'
+import { useOpensDrawn } from '@/lib/page-answers'
 import { useAdminStatus } from '@/lib/hooks/use-admin-status'
 import { isAppleMusicArtistUrl } from '@/lib/apple-music'
 import { isSoundCloudProfileUrl } from '@/lib/soundcloud'
 import { recentOf, useRecordRecentlyViewed } from '@/components/search/RecentlyViewed'
 import { useShareLink } from '@/lib/hooks/use-share-link'
 import { artistPath, artistShowBilling, isSpotifyArtistUrl, isTrustedArtworkUrl, type ArtistIdentity } from '@/lib/entities'
+import { communityFacts, personalHistory, type ArtistGoal, type Billing } from '@/lib/entity-history'
 import type { Release } from '@/lib/types'
 
 interface ArtistPayload {
   artist: ArtistIdentity
   stats: EntityStatsPayload
-  billing: { Headliner: number; Support: number; Local: number; Unspecified: number }
+  billing: Billing
   shows: LoadedShow[]
+  /** The viewer's running goals for this artist. */
+  goals?: ArtistGoal[]
   releases: Release[]
   releasesUnavailable?: boolean
 }
 
 export function ArtistDetail({ artistId }: { artistId: string }) {
-  const mounted = useIsClient()
+  const drawn = useOpensDrawn()
+  const roomBeside = useMediaQuery('(min-width: 1000px)')
   const router = useRouter()
   const { showToast } = useToast()
   const share = useShareLink()
   const { profile, loadFailed, retry: retryProfile } = useAdminStatus()
   const page = useEntityPage<ArtistPayload>(`/api/artists/${artistId}`)
+  const bucket = useBucketEntry(artistId)
   const [editing, setEditing] = useState(false)
-  const [spotifyOpen, setSpotifyOpen] = useState(false)
-  const [appleOpen, setAppleOpen] = useState(false)
-  const [soundcloudOpen, setSoundcloudOpen] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [deleteBusy, setDeleteBusy] = useState(false)
   const [deleteError, setDeleteError] = useState('')
@@ -71,22 +77,30 @@ export function ArtistDetail({ artistId }: { artistId: string }) {
       showToast({ title: 'Artist deleted', description: 'Nothing referenced this artist.', type: 'success', duration: 4000 })
       router.replace('/shows')
     } catch (error) {
-      setDeleteError(error instanceof Error ? error.message : 'Could not delete the artist')
+      setDeleteError(failureText(error, 'Could not delete the artist'))
     } finally {
       setDeleteBusy(false)
     }
   }
 
+  const toggleBucket = () => void bucket.toggle().then((problem) => showToast(problem
+    ? { title: 'Bucket list', description: problem, type: 'error', duration: 5000 }
+    : { title: bucket.listed ? 'Removed from your bucket list' : 'Added to your bucket list', description: bucket.listed ? undefined : 'Only you can see it. It is in your Profile, where you can turn on alerts.', type: 'success', duration: 3500 }))
+
   const { state } = page
   let content
   let dialogs = null
-  if (!mounted || state.phase === 'loading') content = <EntityLoading label="Loading artist" />
+  if (!drawn || state.phase === 'loading') content = <EntityLoading label="Loading artist" variant="artist" />
   else if (state.phase === 'missing') content = <EntityMissing icon={Music} noun="artist" />
   else if (state.phase === 'error') content = <EntityError noun="artist" onRetry={page.retry} />
   else {
-    const { artist, stats, billing, shows, releases, releasesUnavailable } = state.data
+    const { artist, stats, billing, shows, goals, releases, releasesUnavailable } = state.data
     const trustedArt = artist.image_url && isTrustedArtworkUrl(artist.image_url) ? artist.image_url : null
-    const billingNote = `Past: headlined ${billing.Headliner} · support ${billing.Support} · local support ${billing.Local}`
+    const history = personalHistory('artist', shows)
+    const community = <CommunityFacts facts={communityFacts('artist', stats.community, billing)} />
+    // An artist not seen yet: the bucket list is an action beside the links. Once seen, the entry is a note and the action is in the menu.
+    const unseen = history.seen.length === 0
+    const onPlatform = isSpotifyArtistUrl(artist.spotify_url) || isAppleMusicArtistUrl(artist.apple_music_url) || isSoundCloudProfileUrl(artist.soundcloud_url)
 
     content = (
       <>
@@ -100,55 +114,54 @@ export function ArtistDetail({ artistId }: { artistId: string }) {
             <>
               <span>{['Artist', artist.disambiguation].filter(Boolean).join(' · ')}</span>
               {artist.is_active && <Badge variant="info">Tracked on Music</Badge>}
+              {bucket.entry && !unseen && <Badge variant="info">{bucket.entry.completed_at ? 'Seen · bucket list' : 'On your bucket list'}</Badge>}
             </>
           )}
           actions={(
             <EntityActions
               label="Artist actions"
               promote={false}
-              primary={(isSpotifyArtistUrl(artist.spotify_url) || isAppleMusicArtistUrl(artist.apple_music_url) || isSoundCloudProfileUrl(artist.soundcloud_url)) && (
+              primary={(onPlatform || unseen) && (
                 <>
                   {isSpotifyArtistUrl(artist.spotify_url) && (
                     <ActionButton asChild className="platform-action" data-platform="spotify">
-                      <a href={artist.spotify_url} target="_blank" rel="noopener noreferrer" aria-label="Open in Spotify" title="Open this artist on Spotify">
+                      <a href={artist.spotify_url} target="_blank" rel="noopener noreferrer" aria-label="Open on Spotify" title="Open this artist on Spotify">
                         <SpotifyIcon /><span className="platform-action-label">Spotify</span>
                       </a>
                     </ActionButton>
                   )}
                   {isAppleMusicArtistUrl(artist.apple_music_url) && (
                     <ActionButton asChild className="platform-action" data-platform="apple-music">
-                      <a href={artist.apple_music_url} target="_blank" rel="noopener noreferrer" aria-label="Open in Apple Music" title="Open this artist on Apple Music">
-                        <AppleMusicIcon /><span className="platform-action-label">Apple Music</span>
+                      <a href={artist.apple_music_url} target="_blank" rel="noopener noreferrer" aria-label="Open on Apple Music" title="Open this artist on Apple Music">
+                        <AppleMusicLogo className="platform-logo" /><AppleMusicIcon /><span className="platform-action-label">Apple Music</span>
                       </a>
                     </ActionButton>
                   )}
                   {isSoundCloudProfileUrl(artist.soundcloud_url) && (
                     <ActionButton asChild className="platform-action" data-platform="soundcloud">
-                      <a href={artist.soundcloud_url} target="_blank" rel="noopener noreferrer" aria-label="Open in SoundCloud" title="Open this artist on SoundCloud">
+                      <a href={artist.soundcloud_url} target="_blank" rel="noopener noreferrer" aria-label="Open on SoundCloud" title="Open this artist on SoundCloud">
                         <SoundCloudIcon /><span className="platform-action-label">SoundCloud</span>
                       </a>
+                    </ActionButton>
+                  )}
+                  {/* Its room is there before the answer, so the page does not move when it comes. */}
+                  {unseen && !bucket.ready && <ActionButton type="button" disabled className="invisible"><ListPlus aria-hidden="true" />Add to bucket list</ActionButton>}
+                  {unseen && bucket.ready && (
+                    <ActionButton type="button" loading={bucket.busy} onClick={toggleBucket}>
+                      {!bucket.busy && (bucket.entry ? <ListChecks aria-hidden="true" /> : <ListPlus aria-hidden="true" />)}
+                      {bucket.entry ? <>On your bucket list<span className="sr-only">. Remove</span></> : 'Add to bucket list'}
                     </ActionButton>
                   )}
                 </>
               )}
               menu={[
                 { label: 'Share artist', icon: <Share2 aria-hidden="true" />, onSelect: () => void share({ title: artist.artist_name, path: artistPath(artist) }) },
+                bucket.ready && !unseen && {
+                  label: bucket.listed ? 'Remove from bucket list' : 'Add to bucket list',
+                  icon: <ListChecks aria-hidden="true" />,
+                  onSelect: toggleBucket,
+                },
                 { label: 'Edit artist', icon: <Pencil aria-hidden="true" />, onSelect: () => setEditing(true) },
-                profile?.is_admin && {
-                  label: artist.spotify_id ? 'Spotify profile…' : 'Find on Spotify…',
-                  icon: <SpotifyIcon />,
-                  onSelect: () => setSpotifyOpen(true),
-                },
-                profile?.is_admin && {
-                  label: artist.apple_music_artist_id ? 'Apple Music profile…' : 'Find on Apple Music…',
-                  icon: <AppleMusicIcon />,
-                  onSelect: () => setAppleOpen(true),
-                },
-                profile?.is_admin && {
-                  label: artist.soundcloud_url ? 'SoundCloud profile…' : 'Add SoundCloud profile…',
-                  icon: <SoundCloudIcon />,
-                  onSelect: () => setSoundcloudOpen(true),
-                },
                 profile?.is_admin && {
                   label: 'Delete artist',
                   icon: <Trash2 aria-hidden="true" />,
@@ -158,8 +171,10 @@ export function ArtistDetail({ artistId }: { artistId: string }) {
               ]}
             />
           )}
-          figures={<EntityFigures stats={stats} includeHistorical communityNote={billingNote} />}
+          aside={roomBeside && community}
         />
+
+        <PersonalHistory kind="artist" id={artist.id} name={artist.artist_name} history={history} goals={goals} sets={stats.personal.sets} />
 
         <EntityShowSections
           shows={shows}
@@ -167,42 +182,27 @@ export function ArtistDetail({ artistId }: { artistId: string }) {
           patchShow={page.patchShow}
           onChanged={page.reload}
           emptyText="No shows list this artist yet."
-          billingFor={(show) => artistShowBilling(show, artist.id)}
+          historyId={PAST_SHOWS_ID}
+          // Only what is worth saying: most artists are most often the headliner.
+          billingFor={(show) => { const billed = artistShowBilling(show, artist.id); return billed === 'Headliner' ? null : billed }}
           personal={SEEN_BY_ME}
-          onPersonalChange={() => void page.refresh()}
-          between={<ArtistReleases releases={releases} unavailable={releasesUnavailable} artistId={artist.id} />}
+          onPersonalChange={() => { void page.refresh(); if (bucket.entry) void bucket.refresh() }}
+          between={(
+            <>
+              {!roomBeside && community}
+              <ArtistReleases releases={releases} unavailable={releasesUnavailable} artistId={artist.id} hideEmpty={!artist.is_active} />
+            </>
+          )}
         />
       </>
     )
     dialogs = (
       <>
-        <ArtistEditDialog open={editing} onOpenChange={setEditing} value={artist}
+        <ArtistEditDialog open={editing} onOpenChange={setEditing} value={artist} isAdmin={profile?.is_admin ?? false}
           onSaved={(saved) => {
             page.setData((data) => ({ ...data, artist: saved }))
             showToast({ title: 'Artist saved', description: `“${saved.artist_name}” was updated.`, type: 'success', duration: 3000 })
           }} />
-        {profile?.is_admin && (
-          <ArtistSpotifyDialog open={spotifyOpen} onOpenChange={setSpotifyOpen} artist={artist}
-            onDone={(updated, message) => {
-              page.setData((data) => ({ ...data, artist: updated }))
-              void page.refresh()
-              showToast({ title: 'Artist updated', description: message, type: 'success', duration: 6000 })
-            }} />
-        )}
-        {profile?.is_admin && (
-          <ArtistAppleMusicDialog open={appleOpen} onOpenChange={setAppleOpen} artist={artist}
-            onDone={(updated, message) => {
-              page.setData((data) => ({ ...data, artist: updated }))
-              showToast({ title: 'Artist updated', description: message, type: 'success', duration: 6000 })
-            }} />
-        )}
-        {profile?.is_admin && (
-          <ArtistSoundCloudDialog open={soundcloudOpen} onOpenChange={setSoundcloudOpen} artist={artist}
-            onDone={(updated, message) => {
-              page.setData((data) => ({ ...data, artist: updated }))
-              showToast({ title: 'Artist updated', description: message, type: 'success', duration: 6000 })
-            }} />
-        )}
         <ConfirmDialog open={deleting} onOpenChange={setDeleting}
           title="Delete this artist?"
           description={`“${artist.artist_name}” can be deleted only when no show, release, tracking, follow, merchandise or badge uses it.`}

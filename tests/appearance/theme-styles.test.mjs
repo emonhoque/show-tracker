@@ -113,7 +113,11 @@ test('Prism material is scoped to its own theme and falls back to opaque surface
   assert.match(css, /@supports \(backdrop-filter: blur\(1px\)\) or \(-webkit-backdrop-filter: blur\(1px\)\)/, 'glass only where blur is supported')
   assert.match(css, /@media \(prefers-reduced-transparency: reduce\), \(prefers-contrast: more\)/, 'opaque on request')
   assert.doesNotMatch(css, /@keyframes|animation\s*:|transition[^;]*(backdrop-)?filter/, 'nothing animates a filter')
-  assert.match(css, /\[data-slot="dialog-content"\]:not\(\.show-poster-dialog\)/, 'the poster viewer keeps its fixed treatment')
+  // The poster viewer and a new medal's window bring their own dark ground and light text: glass must reach neither.
+  // A rule that only takes the material away (`none`) is not one of them.
+  const glassed = [...css.matchAll(/\[data-slot="dialog-content"\]([^,{]*(?:,[^,{]*\))?)[^{]*\{([^}]*)\}/g)].filter(([, , body]) => /(background(-color|-image)?|box-shadow|content)\s*:(?!\s*none\s*;)/.test(body))
+  assert.equal(glassed.length, 3)
+  for (const [rule, exceptions] of glassed) assert.match(exceptions, /^:not\(\.show-poster-dialog, \.cab-reveal\)/, rule.slice(0, 120))
   // Text must stay readable over any backdrop when the preferences are not reported (see the file header).
   const opacity = (name) => [...css.matchAll(new RegExp(`--glass-${name}-opacity: (\\d+)%`, 'g'))].map((m) => Number(m[1]))
   assert.ok(Math.min(...opacity('chrome')) >= 86 && Math.min(...opacity('overlay')) >= 92)
@@ -189,4 +193,28 @@ test('appearance initialization has no bootstrap script, hidden body or suppress
   for (const file of ['../../app/globals.css', '../../components/ui/oauth-provider-button.css']) {
     assert.doesNotMatch(read(file), /(^|[\s,{])\.dark[\s{.:,]/m, `${file} still keys on the .dark class`)
   }
+})
+
+test('the installed iPhone app: every top surface gives the status bar a colour (DEC-846)', () => {
+  // iOS reads the background of a pinned layer at the top of the page. Glass has none, and a layer over the whole screen is not asked.
+  const prism = read('../../app/themes/prism.css').replace(/\r\n/g, '\n')
+  const installed = prism.slice(prism.indexOf('@supports (-webkit-touch-callout: none)'))
+  const bar = installed.match(/header\[data-slot="app-navigation"\] \{([^}]*)\}/)?.[1] ?? ''
+  assert.match(bar, /background-color: color-mix\(in srgb, #fff var\(--glass-sheen-top\), var\(--palette-surface\)\);/)
+  assert.match(bar, /\n\s*backdrop-filter: none;/)
+  assert.equal(prism.match(/--glass-sheen-top: 6%;/g)?.length, 2, 'dark, and system while the phone is dark')
+
+  const strip = read('../../app/globals.css').replace(/\r\n/g, '\n').match(/\.status-bar-edge \{\n\s+display: block;([^}]*)\}/)?.[1] ?? ''
+  assert.match(strip, /position: fixed;/)
+  assert.match(strip, /height: calc\(var\(--status-bar-fade, 12px\)/, 'iOS ignores a layer of 10px or less')
+  assert.match(strip, /background-color: var\(--status-bar-edge\);/)
+  for (const [component, styles] of [
+    ['achievements/AchievementReveal.tsx', '../../components/achievements/cabinet.css'],
+    ['recap/stories/RecapStoryPlayer.tsx', '../../components/recap/stories/story.css'],
+    ['PosterViewer.tsx', '../../app/shows/shows.css'],
+  ]) {
+    assert.match(read(`../../components/${component}`), /<span className="status-bar-edge" aria-hidden="true" \/>/, component)
+    assert.match(read(styles), /--status-bar-edge: /, styles)
+  }
+  assert.match(read('../../app/auth/auth.css').replace(/\r\n/g, '\n'), /\.auth-welcome \{\n\s+position: sticky;\n/)
 })

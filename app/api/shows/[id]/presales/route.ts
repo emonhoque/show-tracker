@@ -5,6 +5,7 @@ import { presaleFailure } from '@/lib/presale-api'
 import { presaleSchema } from '@/lib/presale-schemas'
 import { presaleInstant, type ShowPresale } from '@/lib/presales'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { memberGet } from '@/lib/supabase/member-get'
 
 /*
  * A show's presales (FT-0314). Identity is the session and every write is one database function that checks
@@ -18,10 +19,8 @@ import { getAuthenticatedUser } from '@/lib/supabase/server'
 
 const noStore = { headers: { 'Cache-Control': 'private, no-store' } }
 
-export async function GET(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+export const GET = memberGet(async ({ supabase }, _request: NextRequest, { params }: { params: Promise<{ id: string }> }) => {
   try {
-    const { supabase, user } = await getAuthenticatedUser()
-    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     const showId = uuidParam.safeParse((await params).id)
     if (!showId.success) return NextResponse.json({ error: 'Invalid show ID' }, { status: 400 })
 
@@ -35,7 +34,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
     console.error('API error:', error instanceof Error ? error.message : 'unknown')
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
-}
+})
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {

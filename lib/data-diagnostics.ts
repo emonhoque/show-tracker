@@ -19,10 +19,10 @@ export const DIAGNOSTIC_CLASS_TONES: Record<DiagnosticClass, 'danger' | 'warning
 
 export const DIAGNOSTIC_IDS = [
   'lineup_mirror_mismatch', 'show_time_irregular',
-  'artist_duplicates', 'venue_duplicates', 'shows_without_venue', 'shows_without_lineup', 'shows_without_headliner',
+  'artist_duplicates', 'venue_duplicates', 'shows_without_venue', 'shows_without_lineup',
   'unused_venues', 'empty_groups', 'unused_artists',
-  'shows_without_poster', 'lineup_unlinked', 'artists_without_spotify',
-  'shows_placeholder_venue', 'legacy_unclaimed', 'recycled_shows',
+  'shows_without_poster', 'lineup_unlinked', 'artists_without_streaming',
+  'shows_without_headliner', 'shows_placeholder_venue', 'legacy_unclaimed', 'recycled_shows',
 ] as const
 export type DiagnosticId = (typeof DIAGNOSTIC_IDS)[number]
 
@@ -70,8 +70,8 @@ export const DIAGNOSTICS: Record<DiagnosticId, DiagnosticDefinition> = {
     title: 'Artists with the same name',
     kind: 'review',
     what: 'Groups of artists whose names are the same once case, accents and punctuation are ignored.',
-    why: 'Two records can be one act (for example one tracked by Spotify ID and one from a lineup, B-91), or two different acts that share a name.',
-    action: 'Review only. Nothing is merged here; B-91 stays open for its Phase 9 remediation. Use Possible duplicates in Artist Management to compare them; if two records are one act, an administrator can merge them there by hand, after a preview.',
+    why: 'Two records can be one act (for example one tracked by its Spotify profile and one from a lineup), or two different acts that share a name.',
+    action: 'Review only. Nothing is merged here. Use Possible duplicates in Artist Management to compare them; if two records are one act, an administrator can merge them there by hand, after a preview.',
     where: { label: 'Possible duplicates in Artist Management', href: artistsWith('conflicts') },
     samples: 'artist_group',
   },
@@ -103,11 +103,12 @@ export const DIAGNOSTICS: Record<DiagnosticId, DiagnosticDefinition> = {
     samples: 'show',
   },
   shows_without_headliner: {
+    // FT-0357: a show without a headliner is valid. This is a count, never something to fix.
     title: 'Shows without a headliner',
-    kind: 'review',
-    what: 'Shows with a lineup where nobody is billed as a headliner.',
-    why: 'Exports and pages lead with the headliners; without one the lineup has no lead name.',
-    action: 'Check the billing and mark the headliners.',
+    kind: 'info',
+    what: 'Shows with a lineup where nobody is billed as a headliner, such as a local bill or a festival day.',
+    why: 'These shows are valid as they are. Pages and exports list the whole lineup.',
+    action: 'Nothing to do.',
     where: { label: 'Show Management', href: showsWith('no_headliner') },
     samples: 'show',
   },
@@ -156,13 +157,14 @@ export const DIAGNOSTICS: Record<DiagnosticId, DiagnosticDefinition> = {
     where: { label: 'Show Management', href: showsWith('unlinked') },
     samples: 'show',
   },
-  artists_without_spotify: {
-    title: 'Artists in lineups without Spotify',
+  // FT-0358: any one of the three platforms is enough. The database counts the same artists the two filters show (MIG-104).
+  artists_without_streaming: {
+    title: 'Artists in lineups without a streaming link',
     kind: 'optional',
-    what: 'Artists that appear in a lineup but have no Spotify profile.',
-    why: 'Without one there is no Spotify link or release tracking. Many local acts have none.',
+    what: 'Artists that appear in a lineup but have no Spotify, Apple Music or SoundCloud profile. One of the three is enough.',
+    why: 'Their page has nowhere to listen. Many local acts have no profile anywhere.',
     action: 'Nothing is required. Link a profile in Artist Management when there is one.',
-    where: { label: 'Artists without Spotify in Artist Management', href: artistsWith('unlinked', 'in-lineup') },
+    where: { label: 'Artists without a streaming link in Artist Management', href: artistsWith('no-streaming', 'in-lineup') },
     samples: 'none',
   },
   shows_placeholder_venue: {
@@ -175,7 +177,7 @@ export const DIAGNOSTICS: Record<DiagnosticId, DiagnosticDefinition> = {
     samples: 'none',
   },
   legacy_unclaimed: {
-    title: 'Unclaimed V1 identities',
+    title: 'Unclaimed historical names',
     kind: 'info',
     what: 'Members from the original site whose history is not yet linked to an account.',
     why: 'Their attendance is kept and joins their account when they claim it.',
@@ -218,6 +220,17 @@ export function diagnosticSummary(overview: DataOverview): Record<DiagnosticClas
   return summary
 }
 
+/** The class with its count, as a phrase: "1 confirmed issue", "0 confirmed issues", "3 need review". */
+export function diagnosticClassCount(kind: DiagnosticClass, count: number): string {
+  const one = count === 1
+  switch (kind) {
+    case 'issue': return `${count} confirmed ${one ? 'issue' : 'issues'}`
+    case 'review': return `${count} ${one ? 'needs' : 'need'} review`
+    case 'optional': return `${count} with optional information missing`
+    case 'info': return `${count} for information`
+  }
+}
+
 /**
  * FT-0239: where each total leads: the page, filtered the way the total was counted. A total with no queue behind it
  * (attendance records) is not a link.
@@ -229,8 +242,8 @@ export const OVERVIEW_COUNT_LINKS: Record<string, string | null> = {
   shows_past: `${ADMIN}/shows?when=past`,
   lineup_entries: `${ADMIN}/shows`,
   artists: `${ADMIN}/artists`,
-  artists_spotify: artistsWith('linked'),
-  artists_apple_music: artistsWith('apple-linked'),
+  artists_spotify: `${ADMIN}/artists?view=spotify&links=linked`,
+  artists_apple_music: `${ADMIN}/artists?view=apple&links=linked`,
   artists_tracked: artistsWith('tracking'),
   releases: `${ADMIN}/releases`,
   releases_apple_music: `${ADMIN}/releases`,
@@ -248,5 +261,5 @@ export const OVERVIEW_COUNT_LABELS: Array<[string, string]> = [
   ['artists', 'Artists'], ['artists_spotify', 'Artists on Spotify'], ['artists_apple_music', 'Artists on Apple Music'],
   ['artists_tracked', 'Artists tracked'], ['releases', 'Releases'], ['releases_apple_music', 'Releases on Apple Music'],
   ['venues', 'Venues'], ['venue_aliases', 'Other venue names'], ['groups', 'Groups'], ['member_accounts', 'Member accounts'],
-  ['legacy_identities', 'V1 identities'], ['attendance_going', 'Attendance records'], ['achievement_records', 'Badges earned'],
+  ['legacy_identities', 'Historical names'], ['attendance_going', 'Attendance records'], ['achievement_records', 'Badges earned'],
 ]

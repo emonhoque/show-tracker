@@ -46,13 +46,11 @@ export function parseAmountToMinorUnits(amountString: string): number | null {
   return cents
 }
 
+// Made once: making a formatter costs far more than writing an amount with it, and a list writes hundreds.
+const AMOUNT = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+
 export function formatMinorUnits(amountMinor: number): string {
-  const dollars = amountMinor / 100
-  const formatted = new Intl.NumberFormat('en-US', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(dollars)
-  return `$${formatted}`
+  return `$${AMOUNT.format(amountMinor / 100)}`
 }
 
 export function formatMinorToDecimal(amountMinor: number): string {
@@ -109,6 +107,8 @@ export interface ShowWithCosts {
   time_local: string
   venue: string
   city: string
+  /** The venue record's region and country, for writing the place (lib/place-label.ts). */
+  venue_place?: { region: string | null; country: string | null } | null
   poster_url?: string | null
   show_artists?: ShowCardArtist[]
   costs: ShowCost[]
@@ -198,39 +198,10 @@ export function spendingTotals(
   }
 }
 
-/** The figures along the foot of the My Shows masthead, read from the year's lists the page already loaded. */
-export interface YearFigures {
-  /** Past shows with a Going RSVP. */
-  attended: number
-  /** Distinct artists across those shows. */
-  artists: number
-  /** Distinct venues across those shows. */
-  venues: number
-  /** Upcoming shows the member is Going to. */
-  planned: number
-}
-
-export function yearFigures(
-  past: ReadonlyArray<Pick<ShowWithCosts, 'date_time' | 'venue' | 'city' | 'show_artists' | 'my_status'>>,
-  upcoming: ReadonlyArray<Pick<ShowWithCosts, 'my_status'>>,
-): YearFigures {
-  const attended = past.filter((show) => isAttended(show.date_time, show.my_status))
-  const artists = new Set<string>()
-  const venues = new Set<string>()
-  for (const show of attended) {
-    for (const artist of show.show_artists ?? []) artists.add(artist.artist_id ?? artist.artist.trim().toLowerCase())
-    venues.add(`${show.venue.trim().toLowerCase()}|${show.city.trim().toLowerCase()}`)
-  }
-  return {
-    attended: attended.length,
-    artists: artists.size,
-    venues: venues.size,
-    planned: upcoming.filter((show) => show.my_status === 'going').length,
-  }
-}
-
 export interface CostsSummary {
   year: number | 'all'
+  /** FT-0198: the member's own merchandise counts for the period (units; owner-only); null or absent when there are none. */
+  merch?: { items: number; signed: number; limited: number } | null
   /** Total recorded spending: every recorded expense on the period's shows, whatever the RSVP. */
   total_spend: number
   /** The part of `total_spend` that is festival-wide, each expense counted once (FT-0097); 0 when there are none. */
@@ -278,6 +249,11 @@ export interface FestivalWithCosts {
   first_day: string | null
   /** How many live days the festival has. */
   day_count: number
+  /** Its live days, so My Shows can show the festival's expenses inside the row of a day that is listed. */
+  show_ids: string[]
   costs: FestivalCost[]
   total_cents: number
 }
+
+/** Where the Profile page reads one year of shows with the member's spending, or every year. */
+export const yearHistoryUrl = (year: number | 'all') => `/api/costs/shows?year=${year}&include=summary`

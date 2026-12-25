@@ -39,7 +39,7 @@ const stubs = {
     return { user: t.who === 'anonymous' ? null : { id: '${ADMIN}' }, supabase: globalThis.m21Client('session') }
   }`,
   '@/lib/supabase/admin': `export function createSupabaseAdminClient() { globalThis.m21.serviceClients++; return globalThis.m21Client('service') }`,
-  'next/link': `import { createElement } from ${reactUrl}
+  '@/components/PressLink': `import { createElement } from ${reactUrl}
     export default function Link({ href, children, prefetch, ...rest }) { return createElement('a', { href: String(href), ...rest }, children) }`,
   'next/image': `import { createElement } from ${reactUrl}
     export default function Image({ src, alt }) { return createElement('img', { src: String(src), alt }) }`,

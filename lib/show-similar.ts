@@ -4,6 +4,7 @@
 // that matches ever blocks a save, so a second show on the same day stays possible.
 import { showDay } from '@/lib/show-calendar'
 import { compareShows, duplicateKeyOf } from '@/lib/show-import/review'
+import { showPlace, type VenuePlace } from '@/lib/place-label'
 import { showPath } from '@/lib/show-share'
 
 /** A show read for one day by GET /api/shows/similar. */
@@ -15,6 +16,7 @@ export interface SimilarShowRow {
   time_local: string
   venue: string
   city: string
+  venue_place?: VenuePlace | null
   venue_id: string | null
   show_artists: Array<{ artist: string; artist_id?: string | null }>
 }
@@ -36,6 +38,7 @@ export interface SimilarShow {
   title: string
   date_time: string
   venue: string
+  /** The place as it is written everywhere (lib/place-label.ts); the comparison uses the stored city. */
   city: string
   lineup: string[]
   /** `confirmed`: same venue, title and time. `possible`: any one of the other signals. */
@@ -63,7 +66,7 @@ export function findSimilarShows(draft: SimilarShowDraft, rows: readonly Similar
       title: row.title,
       date_time: row.date_time,
       venue: row.venue,
-      city: row.city,
+      city: showPlace(row),
       lineup: row.show_artists.map((entry) => entry.artist).filter(Boolean),
       kind: match.kind,
       reasons: match.reasons,

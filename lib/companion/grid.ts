@@ -133,6 +133,17 @@ export const TALL_PX_PER_MINUTE = 1.8
 export const MIN_CELL_HEIGHT = 84
 /** A set squeezed below this (a short set with another right after it) shows its name and time only. */
 export const SHORT_CELL_HEIGHT = 76
+/** The stage line of a tile, and what stands around it: the paddings, the time, a line of the name and the row of people and marks. */
+const STAGE_LINE = 17
+const TILE_FRAME = 18
+const TIME_LINE = 18
+const NAME_LINE = 15
+const HEAD_MIN = 22
+const FOOT_LINE = 22
+
+/** Whether a set this tall has room to name its stage under the time, for a name on `nameLines` lines and with or without its last row. */
+export const stageFits = (height: number, nameLines: number, foot: boolean) =>
+  height >= TILE_FRAME + Math.max(HEAD_MIN, nameLines * NAME_LINE) + TIME_LINE + STAGE_LINE + (foot ? FOOT_LINE : 0)
 
 
 /**

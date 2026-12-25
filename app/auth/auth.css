@@ -65,76 +65,401 @@
   }
 }
 
-.auth-layout:has(> .auth-screen-onboarding) {
-  width: min(100%, 54rem);
-  align-content: start;
-  gap: 0.875rem;
-  padding-block: max(1.25rem, env(safe-area-inset-top)) max(1.5rem, env(safe-area-inset-bottom));
+/* The brand's own ground (DEC-827) on sign-in and an invitation: a band above the form, half the page beside it when there is room. Its
+   colours are the brand's in every theme, like the mark's. Under the band the content stands a little above the middle of
+   what is left, with the legal links at the foot; taller content starts right under the band and the page scrolls (DEC-845). */
+.auth-layout:has(> .auth-welcome) {
+  justify-items: center;
+  align-content: stretch;
+  grid-template-rows: auto 2fr auto 3fr auto;
+  row-gap: 0;
+  width: 100%;
+  padding: 0;
+  padding-block-end: max(1.5rem, env(safe-area-inset-bottom));
 }
 
-@media (min-width: 38rem) {
-  .auth-layout:has(> .auth-screen-onboarding) {
-    padding-inline: max(2rem, env(safe-area-inset-left)) max(2rem, env(safe-area-inset-right));
-  }
-}
-
-.auth-screen-onboarding .auth-content {
-  gap: 0.875rem;
-}
-
-.auth-screen-onboarding {
-  gap: 1rem;
-}
-
-.auth-screen-onboarding .auth-heading p {
-  max-inline-size: 62ch;
-  margin-inline: auto;
-  margin-block-start: 0.5rem;
-}
-
-.auth-progress {
-  margin-block-end: 0.25rem;
-  color: var(--muted-foreground);
-  font-size: 0.8125rem;
-  font-weight: 700;
-}
-
-.auth-heading h1:focus {
-  outline: none;
-}
-
-.auth-step {
-  display: grid;
-  min-inline-size: 0;
-  gap: 0.875rem;
-}
-
-.auth-step[hidden] {
+.auth-layout:has(> .auth-welcome) > p {
   display: none;
 }
 
-.auth-profile,
-.auth-identity {
+.auth-welcome ~ :is(.auth-screen, nav) {
+  width: min(100%, 28.5rem);
+  padding-inline: max(1rem, env(safe-area-inset-left)) max(1rem, env(safe-area-inset-right));
+}
+
+.auth-welcome ~ .auth-screen {
+  grid-row: 3;
+  margin-block: 1.5rem;
+}
+
+.auth-welcome ~ nav {
+  grid-row: 5;
+}
+
+/* Its height follows the screen's, within limits, so it takes the same share of a small phone as of a tall one. */
+.auth-welcome {
+  --band-space: clamp(1rem, 2.6svh, 1.5rem);
+  position: relative;
+  justify-self: stretch;
   display: grid;
+  justify-items: center;
+  gap: 0.5rem;
+  overflow: hidden;
+  padding: calc(var(--band-space) + env(safe-area-inset-top)) 1rem var(--band-space);
+  background: #0b0b26;
+  color: #f5f5ff;
+  text-align: center;
+}
+
+.auth-welcome-mark {
+  inline-size: clamp(3.5rem, 8svh, 4.5rem);
+  block-size: clamp(3.5rem, 8svh, 4.5rem);
+}
+
+.auth-welcome-narrow {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.auth-welcome-narrow p:first-child {
+  font-size: 1.375rem;
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.auth-welcome-narrow p + p,
+.auth-welcome-wide p + p {
+  color: #c6c6e8;
+}
+
+.auth-welcome-narrow p + p {
+  font-size: 0.875rem;
+}
+
+.auth-welcome-brand,
+.auth-welcome-wide,
+.auth-welcome-narrow[data-app] {
+  display: none;
+}
+
+/* Only the web app on an iPhone or iPad keeps its own sign-in; the stylesheet knows it before any script, so the words never change in view. */
+@supports (-webkit-touch-callout: none) {
+  @media (display-mode: standalone) {
+    .auth-welcome-narrow[data-app] {
+      display: grid;
+    }
+
+    .auth-welcome-narrow[data-browser] {
+      display: none;
+    }
+
+    /* Stays where it is, having no offset; iOS colours its status bar only from a sticky or fixed layer (DEC-846). */
+    .auth-welcome {
+      position: sticky;
+    }
+  }
+}
+
+@media (min-width: 52rem) {
+  .auth-layout:has(> .auth-welcome) {
+    grid-template: 1fr auto auto 1fr / minmax(0, 1fr) minmax(0, 1fr);
+    row-gap: 1.5rem;
+    padding: 0;
+  }
+
+  .auth-welcome {
+    grid-row: 1 / -1;
+    align-content: center;
+    justify-items: start;
+    padding: 4rem;
+    text-align: start;
+  }
+
+  .auth-welcome ~ .auth-screen {
+    grid-area: 2 / 2;
+    margin-block: 0;
+    padding-block-start: 2rem;
+  }
+
+  .auth-welcome ~ nav {
+    grid-area: 3 / 2;
+    justify-content: start;
+    padding-block-end: 2rem;
+  }
+
+  .auth-welcome ~ .auth-screen .auth-heading {
+    text-align: start;
+  }
+
+  .auth-welcome ~ .auth-screen .auth-heading p {
+    margin-inline: 0;
+  }
+
+  .auth-welcome-narrow,
+  .auth-welcome-narrow[data-app] {
+    display: none;
+  }
+
+  .auth-welcome-brand {
+    position: absolute;
+    inset-block-start: 2.5rem;
+    inset-inline-start: 4rem;
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    font-size: 1.125rem;
+    font-weight: 800;
+    letter-spacing: -0.035em;
+  }
+
+  .auth-welcome-brand svg {
+    inline-size: 2.25rem;
+    block-size: 2.25rem;
+  }
+
+  .auth-welcome-mark {
+    position: absolute;
+    inset-block-end: -3.75rem;
+    inset-inline-end: -2.5rem;
+    inline-size: 23.75rem;
+    block-size: 23.75rem;
+  }
+
+  .auth-welcome-wide {
+    position: relative;
+    display: grid;
+    gap: 1.125rem;
+    /* Clear of the mark in the corner. */
+    margin-block-end: 9rem;
+  }
+
+  .auth-welcome-wide p:first-child {
+    max-width: 14ch;
+    font-size: clamp(2.25rem, 3.6vw, 2.75rem);
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    line-height: 1.05;
+    overflow-wrap: anywhere;
+  }
+
+  .auth-welcome-wide p + p {
+    max-width: 34ch;
+    font-size: 1.0625rem;
+    line-height: 1.5;
+  }
+}
+
+/* The invited address: fixed, so shown as itself rather than as a field. */
+.auth-address {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-block-size: 2.75rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--card);
+  font-size: 0.9375rem;
+  font-weight: 650;
+}
+
+.auth-address svg {
+  flex: none;
+  inline-size: 1.125rem;
+  block-size: 1.125rem;
+  color: var(--muted-foreground);
+}
+
+.auth-address span {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Adding the app to the Home Screen: the icon it gets there, and the steps with the symbols the iPhone shows. */
+.auth-app-tile {
+  display: grid;
+  justify-items: center;
+  gap: 0.625rem;
+  padding: 1.25rem;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-card);
+  background: var(--card);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.auth-steps {
+  display: grid;
+  gap: 0.625rem;
+  counter-reset: step;
+}
+
+.auth-steps li {
+  display: grid;
+  grid-template-columns: 1.75rem minmax(0, 1fr) auto;
+  align-items: center;
   gap: 0.75rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  font-size: 0.875rem;
+  line-height: 1.4;
+  counter-increment: step;
 }
 
-@media (min-width: 42rem) {
-  .auth-identity {
-    grid-template-columns: minmax(15rem, 0.85fr) minmax(0, 1fr);
-    align-items: start;
-    gap: 1.5rem;
-  }
-
-  .auth-identity > [data-slot='field'] {
-    align-self: center;
-  }
+.auth-steps li::before {
+  content: counter(step);
+  display: grid;
+  place-items: center;
+  block-size: 1.75rem;
+  border-radius: 50%;
+  background: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 800;
 }
 
-@media (min-width: 52rem) and (min-height: 46rem) {
-  .auth-layout:has(> .auth-screen-onboarding) {
-    align-content: safe center;
-  }
+.auth-steps svg {
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+}
+
+/* The code from the email: one field, so a paste, a password manager and the iPhone's own suggestion all fill it. */
+.auth-content .auth-code {
+  justify-self: center;
+  inline-size: min(100%, 17rem);
+  block-size: 3.5rem;
+  padding-inline-start: 0.4em;
+  font-size: 1.625rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.4em;
+  text-align: center;
+}
+
+/* Setting up (DEC-827): the photo beside the name, the pronouns folded away, and the name-sharing choice. */
+.auth-profile {
+  display: grid;
+  gap: 1rem;
+}
+
+.auth-identity {
+  display: flex;
+  align-items: flex-start;
+  gap: 1rem;
+}
+
+.auth-identity > [data-slot='field'] {
+  flex: 1;
+  min-inline-size: 0;
+}
+
+.auth-identity > [data-slot='profile-avatar'] {
+  flex: none;
+  max-inline-size: 100%;
+}
+
+/* A message about the photo needs the whole row. */
+.auth-identity:has(> [data-slot='profile-avatar'] > [data-slot='alert']) {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.profile-photo-button {
+  --focus-ring-offset: 3px;
+  position: relative;
+  border-radius: 50%;
+}
+
+.profile-photo-button:disabled {
+  opacity: 0.6;
+}
+
+.profile-photo-empty {
+  display: grid;
+  place-items: center;
+  inline-size: 4.75rem;
+  block-size: 4.75rem;
+  border: 1px solid var(--muted-foreground);
+  border-radius: 50%;
+  background: var(--muted);
+  color: var(--muted-foreground);
+}
+
+.profile-photo-empty svg {
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+}
+
+.profile-photo-badge {
+  position: absolute;
+  inset-block-end: 0;
+  inset-inline-end: -0.125rem;
+  display: grid;
+  place-items: center;
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
+  border: 2px solid var(--background);
+  border-radius: 50%;
+  background: var(--foreground);
+  color: var(--background);
+}
+
+.profile-photo-badge svg {
+  inline-size: 0.875rem;
+  block-size: 0.875rem;
+}
+
+.auth-more > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-block-size: 2.75rem;
+  cursor: pointer;
+  font-size: 0.875rem;
+  font-weight: 600;
+  list-style: none;
+}
+
+.auth-more > summary::-webkit-details-marker {
+  display: none;
+}
+
+.auth-more > summary svg {
+  inline-size: 1rem;
+  block-size: 1rem;
+  transition: rotate var(--motion-fast) ease;
+}
+
+.auth-more[open] > summary svg {
+  rotate: 90deg;
+}
+
+.auth-choice {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--card);
+}
+
+.auth-choice-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 0.75rem;
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+
+.auth-choice > p {
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+  line-height: 1.45;
 }
 
 /* Demo Mode (TD-01b): the account choices on the demo's sign-in page. */
@@ -150,12 +475,14 @@
   background: var(--card, var(--background));
   color: var(--foreground);
   cursor: pointer;
-  transition: border-color 150ms ease, background-color 150ms ease;
+  transition: border-color var(--motion-fast) ease, background-color var(--motion-fast) ease;
 }
 
-.demo-role:hover {
-  border-color: var(--primary);
-  background: var(--accent);
+@media (hover: hover) {
+  .demo-role:hover {
+    border-color: var(--primary);
+    background: var(--accent);
+  }
 }
 
 .demo-role-icon {

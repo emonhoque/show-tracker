@@ -22,8 +22,8 @@ into **Message body** (Source). `MANIFEST.json` lists the same subjects with eac
 
 | File | Dashboard template | Type | Subject | Variables |
 | --- | --- | --- | --- | --- |
-| `confirm-signup.html` | Confirm sign up | Authentication | Confirm your email address for Show Tracker | `.SiteURL`, `.TokenHash`, `.Email` |
-| `reset-password.html` | Reset password | Authentication | Reset your Show Tracker password | `.SiteURL`, `.TokenHash`, `.Email` |
+| `confirm-signup.html` | Confirm sign up | Authentication | `{{ .Token }} is your Show Tracker code` | `.SiteURL`, `.TokenHash`, `.Token`, `.Email` |
+| `reset-password.html` | Reset password | Authentication | Reset your Show Tracker password | `.SiteURL`, `.TokenHash`, `.Token`, `.Email` |
 | `change-email.html` | Change email address | Authentication | Confirm the change to your Show Tracker email | `.SiteURL`, `.TokenHash`, `.Email`, `.NewEmail` |
 | `reauthentication.html` | Reauthentication | Authentication | Your Show Tracker verification code | `.SiteURL`, `.Token` |
 | `password-changed.html` | Password changed | Security notification | Your Show Tracker password was changed | `.SiteURL`, `.Email` |
@@ -53,6 +53,9 @@ application's own). Leave their live templates as they are. MFA and phone notifi
 - Opening one of these links changes nothing: the page shows a button, and pressing it uses the token, so a mail scanner that
   follows links first cannot spend it (FT-0013). Supabase's stock templates (`{{ .ConfirmationURL }}`) are verified by Auth on the
   first request and have no such protection: install these files wherever that matters.
+- The confirmation and reset emails also show `{{ .Token }}`, the code the sign-up and reset pages ask for. It must have 6 digits
+  (Authentication → Providers → Email, email OTP length). Install these two before the application version that asks for a code: an
+  earlier version ignores the code, and a later one cannot be used with the old emails except through their link.
 - "Expires in 1 hour" is the email OTP expiry, 3600 seconds (Authentication → Providers → Email, DR-022). If that setting
   changes, change the wording in the source and regenerate.
 - Site URL must be the environment's own address (production: `https://edmadoptionclinic.org`).

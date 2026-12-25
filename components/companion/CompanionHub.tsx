@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import { useRouter } from 'next/navigation'
 import { ChevronRight, MicVocal, Sparkles, Tent } from 'lucide-react'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -9,16 +9,17 @@ import { EmptyState, ErrorState } from '@/components/ui/state-panel'
 import { useNow } from '@/components/companion/useCompanionNav'
 import { isWindowOpen } from '@/lib/companion/lifecycle'
 import type { CompanionNavEvent } from '@/lib/companion/navigation'
+import { clockOf } from '@/lib/companion/schedule'
 import { untilText } from '@/lib/companion/status'
-import { useIsClient } from '@/lib/hooks/browser-state'
+import { useOpensDrawn } from '@/lib/page-answers'
 
 /*
  * The companion hub (FT-0171): the navigation's one companion entry leads here when several shows or festivals the member
- * plans to attend are on at once. It lists what is on now, then what opens within the next day, and says plainly when
+ * plans to attend are on at once. It lists what is open now, then what opens within the next day, and says plainly when
  * nothing is on.
  */
 export function CompanionHub({ initialEvents }: { initialEvents: CompanionNavEvent[] }) {
-  const mounted = useIsClient()
+  const drawn = useOpensDrawn()
   const router = useRouter()
   const now = useNow()
   const [events, setEvents] = useState<CompanionNavEvent[] | null>(initialEvents)
@@ -47,20 +48,20 @@ export function CompanionHub({ initialEvents }: { initialEvents: CompanionNavEve
   const soon = (events ?? []).filter((event) => !isWindowOpen(event, now) && Date.parse(event.opensAt) > now.getTime())
 
   let content: React.ReactNode
-  if (!mounted || (!events && !failed)) {
+  if (!drawn || (!events && !failed)) {
     content = <div aria-label="Loading" className="grid gap-3"><Skeleton className="h-16 w-full rounded-card" /><Skeleton className="h-16 w-full rounded-card" /></div>
   } else if (failed) {
     content = <ErrorState title="Could not load today’s shows" onRetry={() => { setEvents(null); setFailed(false); setAttempt((count) => count + 1) }} />
   } else if (open.length === 0 && soon.length === 0) {
     content = (
       <EmptyState icon={Sparkles} title="Nothing on today"
-        description="On the day of a show you’re going to, Concert Day Mode opens here with the schedule, your ticket, directions and a checklist."
+        description="On the day of a show you’re going to, Concert Day opens here with the schedule, your ticket, directions and a checklist."
         actionLabel="Browse shows" onAction={() => router.push('/shows')} />
     )
   } else {
     content = (
       <div className="grid gap-6">
-        {open.length > 0 && <EventList title="On now" events={open} now={now} />}
+        {open.length > 0 && <EventList title="Open now" events={open} now={now} />}
         {soon.length > 0 && <EventList title="Coming up" events={soon} now={now} />}
       </div>
     )
@@ -92,7 +93,7 @@ function EventList({ title, events, now }: { title: string; events: CompanionNav
                 <span className="grid min-w-0 flex-1">
                   <span className="font-semibold [overflow-wrap:anywhere]">{event.title}</span>
                   <span className="text-sm text-muted-foreground">
-                    {event.kind === 'festival' ? 'Festival Mode' : 'Concert Day'}{opens > 0 ? ` · opens ${untilText(opens)}` : ''}
+                    {[event.kind === 'festival' ? 'Festival Mode' : 'Concert Day', event.startsAt && `Show ${clockOf(event.startsAt)}`, event.venue].filter(Boolean).join(' · ')}{opens > 0 ? ` · opens ${untilText(opens)}` : ''}
                   </span>
                 </span>
                 <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />

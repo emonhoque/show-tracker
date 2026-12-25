@@ -9,7 +9,7 @@ import { SELF_DELETE_MESSAGES, SELF_DELETE_WINDOW_MINUTES } from '@/lib/show-sel
 // bin, where only an administrator can bring it back) or, when another member has since added their own information, a short
 // explanation. It never says what was added or by whom. The server decides again when the member confirms.
 
-export function ShowSelfDeleteDialog({ open, onOpenChange, showTitle, blocked, onConfirm, loading = false }: {
+export function ShowSelfDeleteDialog({ open, onOpenChange, showTitle, blocked, onConfirm, loading = false, onCloseAutoFocus }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   showTitle: string
@@ -17,6 +17,7 @@ export function ShowSelfDeleteDialog({ open, onOpenChange, showTitle, blocked, o
   blocked: boolean
   onConfirm: () => void
   loading?: boolean
+  onCloseAutoFocus?: (event: Event) => void
 }) {
   if (blocked) {
     return (
@@ -50,6 +51,7 @@ export function ShowSelfDeleteDialog({ open, onOpenChange, showTitle, blocked, o
       loadingLabel="Deleting…"
       loading={loading}
       onConfirm={onConfirm}
+      onCloseAutoFocus={onCloseAutoFocus}
     />
   )
 }

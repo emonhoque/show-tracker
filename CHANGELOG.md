@@ -4,6 +4,114 @@ All notable changes to Show Tracker will be documented in this file.
 
 ---
 
+## [2.2.0] - 2026-12-25
+
+Your whole concert history, in better shape: a Concert Passport, personal goals and a bucket list, and new designs for most pages. Joining is shorter, administration is simpler, and the app loads faster. No existing member data is removed.
+
+### Added
+
+**Your concert life**
+- **Concert Passport** — A booklet in Profile with a stamp for every venue you attended, drawn from its name, city and the date of your first visit. Each city has its own pages, a stamp opens its shows, and a plain list is one tap away. A venue you only plan to visit is an outline until you have been there.
+- **Goals** — Set private goals for a year, for your own dates or for all time: shows, artists, new artists, new venues, cities, festivals, artists from your bucket list, or one artist. A goal is drawn from the posters, faces and places that counted, and says what your coming shows would add. Reaching one has one celebration.
+- **Bucket list** — A private list of artists you want to see. Those with a date come first, and once you have seen one, the list keeps the night. You can ask to be told when a listed artist is announced; this is off until you turn it on.
+- **Around the World** — Badges for shows in 2, 3, 4 and 5 countries, from Border Crossing to Mr. Worldwide. A venue counts once an administrator has set its country.
+- **Badges by year** — See your badges by the year you earned them.
+- **Marking past shows** — Mark attendance lists the past shows you have not answered. Tick the ones you went to and mark them together, then say who you saw.
+
+**Joining**
+- **Invitations that explain themselves** — An invitation page says who invited you and for which address. An expired, used or withdrawn link says so before you fill anything in. An account whose email was never confirmed can be finished from its own invitation.
+- **Codes in emails** — The confirmation and password reset emails carry a six-digit code beside the link, so you can finish on the page where you started. A code confirms an address or sets a new password. It never signs anyone in by itself.
+- **Getting started** — A new member's Home offers the first few things to do.
+- **Your sign-in email** — Change it in Settings, after a sign-in within the last 30 minutes.
+
+**Shows, festivals and groups**
+- **Festival information** — Maps, transport, facilities, policies and announcements inside Festival Mode, and a color for each festival.
+- **Festival reminders** — A reminder before the sets you planned, as early as you choose. It needs scheduled notifications.
+- **Months on the Shows page** — Upcoming and Past have month headings that say how many shows a month holds and how many are yours. On Upcoming, a line of months goes straight to any of them.
+- **Share a group** — A tour or festival has a Share button.
+
+**For administrators**
+- **Venue regions and countries** — Optional, never guessed, and set by an administrator. A Missing details view lists venues without a location, street address, time zone or artwork.
+- **Artist popularity** — An optional import of Spotify monthly listeners through Songstats, at most 18 requests a day. It only orders artists of equal standing on the Festival Lineup artwork. Without a key it is disabled.
+- **Explore** — A set of guides to the app, **switched off by default**. An administrator can turn it on in Administration.
+
+### Changed
+
+**Designs**
+- **Home** — Your next show leads the page: how soon it is, who else is going, your ticket, and the one thing to do next, on a color taken from the poster. Your other plans, goals, figures and latest badges follow. Without plans, Home shows the community's next three shows.
+- **Shows** — One action bar on each card: your answer, the ticket link, calendar and image. On phones the list starts higher; on wide screens the date stands beside the poster. Search and the answer filter on Past cover your whole history.
+- **Show page** — One header holds the night: poster, date and countdown, venue, your answer, your ticket, the lineup and who is going. A festival day has the festival's other days one tap away. After the show, the lineup marks who you saw, only for you.
+- **Artist and venue pages** — Each opens on your own history in one sentence ("You've seen Night Bureau 23 times"), then your first, latest and next show. An artist page adds your goal or bucket list; a venue page wears your Passport stamp.
+- **Group pages** — A tour or festival opens with what you did, then who is going to which date. A festival shows its current year, with each earlier year in one closed row.
+- **Profile** — On phones it opens on your name, your lifetime figures, now with sets, and a list of your sections, above My Shows. Wider screens keep the tabs. Settings opens from the account menu or the gear beside your name.
+- **Community profiles** — Another member's page opens with what you share: your shows together, the next plans you both have, and artists you have both seen. Past shows are a wall of posters by year.
+- **Badges** — Your medals lie in a cabinet with a drawer for each kind. Tap a medal to turn it over. A new one is revealed on the full screen, once, the next time you open Badges.
+- **Recap** — The page reads as your year in posters, month by month, and All time by year. Highlights name everyone in a tie. Every year's story plays in its own colors, and its last slide fits the screen. A year's badges count the highest tier of each track, everywhere.
+- **Recap images** — My Festival Lineup is billed like a festival, larger the more often you saw an artist. Year in Numbers uses the whole page.
+- **Shows without a poster** — The generated artwork has a title you can read, also in shared images.
+- **Signing in and setup** — New sign-in pages, one setup screen in place of several, and a welcome of five short steps you can try out.
+- **Settings** — On phones every Settings and Administration page has the same title bar with a way back.
+- **Offline settings** — "Save content on this device" now covers the pages and pictures you opened recently too, for up to 7 or 30 days. Without a connection, such a page says how old it is.
+- **Installed app** — It no longer shows the website's footer. The iPhone's status bar takes the color of the page, in every theme.
+
+**Behavior**
+- **Moving between pages** — On phones and tablets a page moves in a short way from the side. If it takes longer than a moment, a thin line under the top bar shows that it is on its way. With Reduce Motion, pages stand still.
+- **Notification Center** — Swipe, or press and hold, to mark read or dismiss, with Undo.
+- **Signing out** — It asks first and ends the session on this device only. The shows, pages and pictures kept there are removed.
+- **My Shows** — Every upcoming show is listed whichever year you choose. Expenses for a whole festival are inside the festival's days.
+- **Show menu** — The same four groups everywhere. Duplicate asks before it adds a show for everyone.
+- **Start times** — New shows offer every half hour. A show that starts between them keeps its own time.
+- **Dates at the venue** — A Passport stamp, a shared image and copied text give the day and time at the venue, also for a late show in another time zone.
+- **Locations** — A venue in the United States reads as city and state, any other as city and country.
+
+**Administration**
+- **One layout** — Shows, Artists, Releases, Venues and Groups share one compact design, and all pages follow Settings.
+- **Streaming profiles** — One dialog links, changes and removes an artist's Spotify, Apple Music and SoundCloud profiles. Artist Management has a tab for each.
+- **Integrations & Jobs** — The overview says what needs a look, with one line for each service. All Apple Music matching is here.
+- **Data Management** — Only real problems are listed: a show without a headliner is not one, and an artist needs a link only when all three are missing.
+- **Merging accounts and removing members** — Both include goals and bucket lists.
+
+### Fixed
+
+- **Shows under way** — A show left Home the moment it started. It now stays until its Concert Day or Festival Mode closes.
+- **Going back** — A list returns to the place you left, with its search, filters and year. The link at the top of a page names where it leads.
+- **Keeping your place** — Saving, deleting or refreshing no longer sends you to the top of Shows, My Shows or Merch.
+- **Unsaved text** — Forms, notes and set times ask before they drop what you typed.
+- **Without a connection** — Messages say what did not work, forms keep what you typed, and signing out says that it did not work and keeps your saved shows.
+- **Saving** — Two quick changes in Settings are both kept. A choice that cannot be saved says so and goes back.
+- **Edit show** — A show that starts at half past shows its own time instead of an empty field.
+- **Merch** — A linked show fills in its own day, not the day after.
+- **Expenses on phones** — Remove can be pressed while amounts are hidden, and a typed amount can be read.
+- **Posters** — A tap outside an enlarged poster closes it.
+- **Calendar** — The whole row opens its show.
+- **Festival timetable** — The hour lines stand at their hours, long festivals fit a phone, and each set names its stage while several are shown.
+- **Saved shows offline** — A show that is over is under Earlier.
+- **Music** — Add artist works again after Spotify was unavailable once.
+- **Audit Log** — An entry names what it changed.
+- **Bulk Import** — Leaving the page asks before it drops your decisions, and a package that cannot be read says what to change.
+- **Readable and reachable** — Stronger text in several themes, visible date icons in dark mode, keyboard focus that stays where you are, nothing under the notch of a phone held sideways, and nothing that moves with Reduce Motion on.
+
+### Security
+
+- **Staying signed in** — When the sign-in service was busy, a member could be signed out and lose the shows saved on the device. The app now asks again and keeps the session. A session that was really ended still ends at once.
+- **Changing the sign-in email** — It needs a recent sign-in with a password or a provider.
+
+### Performance
+
+- **Moving around is quicker** — A page you opened before comes back at once and is refreshed behind. This covers Home, Shows, shows, artists, venues, groups, Music, Profile, Recap, Badges and your lists. Money, tickets, merch, notifications, search and other members' pages always wait for the server, and so does the first page after the app was closed.
+- **Pages open with their content** — On phones, the first screen comes with the page instead of after it. Long lists draw what you see first.
+- **Fewer trips to the database** — A page's data is read together: shows arrive with their lineup, people and venue. Searching past shows takes one call, and a community profile reads one year at a time.
+- **Quicker taps** — A page is asked for when your finger lands on the link.
+- **Lighter badges** — Smaller medal pictures, kept on the phone, and a smoother reveal.
+
+### Technical
+
+- Eighteen database migrations, `20261229100000` to `20270102000000`. Apply all of them **before** this version of the app; version 2.1.8 keeps running on the new schema.
+- In Supabase Auth, set the email code length to 6 and install the updated **Confirm sign up** and **Reset password** templates before you deploy ([instructions](supabase/templates/README.md)).
+- New optional server-only variable: `SONGSTATS_API_KEY`. No new dependency and no new scheduled job.
+
+---
+
 ## [2.1.8] - 2026-12-23
 
 A second fix for uploading photos from an iPhone. No migration.

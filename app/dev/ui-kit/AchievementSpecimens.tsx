@@ -1,21 +1,22 @@
 'use client'
 
 import { useState } from 'react'
-import { AchievementCard } from '@/components/achievements/AchievementCard'
 import { AchievementDetail, type DetailSubject } from '@/components/achievements/AchievementDetail'
 import { AchievementMedal } from '@/components/achievements/AchievementMedal'
-import { EditionChips } from '@/components/achievements/EditionChips'
-import { TrackCard } from '@/components/achievements/TrackCard'
-import { UnlockNotice } from '@/components/achievements/UnlockToast'
+import { AchievementReveal } from '@/components/achievements/AchievementReveal'
+import { Cabinet } from '@/components/achievements/Cabinet'
+import { CollectionHeader } from '@/components/achievements/CollectionHeader'
+import { UnlockNotice } from '@/components/achievements/UnlockNotice'
 import '@/components/achievements/achievements.css'
+import '@/components/achievements/cabinet.css'
 import { Button } from '@/components/ui/button'
-import { conceptViews, notificationItems, toAwards, type AwardRow } from '@/lib/achievements/present'
+import { closestToEarning, conceptViews, notificationItems, toAwards, type Award, type AwardRow } from '@/lib/achievements/present'
 import type { EvidenceLabels } from '@/lib/achievements/evidence'
 import type { QualifyingRecords } from '@/lib/achievements/qualifying'
 import type { ProgressFigures } from '@/lib/achievements/rules'
 
 /*
- * MAINT-12 achievements with made-up awards: the real medal, cards, edition chips, detail and unlock notice. Nothing here
+ * MAINT-12 achievements with made-up awards: the real medals, header, cabinet, detail, reveal and unlock notice. Nothing here
  * calls an API or reads a member's records. The secret shown is a placeholder, never a real secret definition.
  */
 
@@ -49,7 +50,7 @@ const rows: AwardRow[] = [
 const awards = toAwards(rows)
 
 const figures: ProgressFigures = {
-  shows: 17, artists: 31, venues: 9, cities: 4, bestPair: 3, crew: 4, bestArtist: 3, merchItems: 2, signedItems: 0, merchArtists: 2,
+  shows: 17, artists: 31, venues: 9, cities: 4, countries: 2, bestPair: 3, crew: 4, bestArtist: 3, merchItems: 2, signedItems: 0, merchArtists: 2,
   year: { year: 2026, shows: 9, bestArtist: 2, headliners: 6, localShows: 3, bestVenue: 5, cities: 2, bestCity: 6, weekendShows: 2, months: 7, members: 3, monthRun: 2, dateRun: 2, weekShows: 2 },
 }
 const concepts = conceptViews(awards, figures)
@@ -76,10 +77,15 @@ const secretAwards = toAwards(
   new Map([['secret_kit_placeholder', { kind: 'artist' as const, name: 'Placeholder Secret', description: 'Saw the made-up artist live.' }]]),
 )
 
+const next = closestToEarning(concepts, 1)[0]
+const revealed = concept('night_owl').editions[0]
 const notices = notificationItems(awards.filter((award) => award.achievedOn))
 
 export function AchievementSpecimens() {
   const [subject, setSubject] = useState<DetailSubject | null>(null)
+  const [open, setOpen] = useState<string | null>('milestones')
+  const [arriving, setArriving] = useState<Award | null>(null)
+  const [revealing, setRevealing] = useState(false)
   const [noticeCount, setNoticeCount] = useState<1 | 3 | 0>(1)
   const sizes = [40, 48, 72, 160] as const
 
@@ -99,40 +105,34 @@ export function AchievementSpecimens() {
         ))}
       </div>
 
-      <div className="ach-tracks">
-        <TrackCard concept={concept('show_attendance')} isNew onOpen={() => setSubject({ kind: 'concept', concept: concept('show_attendance') })} />
-        <TrackCard concept={concept('venue_exploration')} onOpen={() => setSubject({ kind: 'concept', concept: concept('venue_exploration') })} />
+      <div className="cab">
+        <CollectionHeader
+          totals={{ awards: awards.length, discovered: 6, conceptTotal: 39, tiers: 3, tierTotal: 34, secretsDiscovered: 1 }}
+          latest={concept('night_owl').editions[0]}
+          next={next}
+          onLatest={() => setSubject({ kind: 'concept', concept: concept('night_owl') })}
+          onNext={() => setSubject({ kind: 'concept', concept: next.concept, select: next.artworkKey })}
+        />
+        <Cabinet
+          by="kind"
+          query=""
+          status="all"
+          concepts={concepts}
+          secrets={{ earned: secretAwards, hidden: 4 }}
+          awards={awards}
+          newIds={new Set(['night_owl|2026'])}
+          open={open}
+          onOpen={setOpen}
+          onConcept={(opened, tier) => setSubject({ kind: 'concept', concept: opened, select: tier })}
+          onAward={() => setSubject({ kind: 'secret', awards: secretAwards })}
+          arriving={arriving}
+          onArrived={() => setArriving(null)}
+        />
       </div>
 
-      <ul className="ach-grid">
-        {['venue_regular', 'back_to_back', 'night_owl', 'artist_devotee'].map((id) => (
-          <li key={id}>
-            <AchievementCard concept={concept(id)} isNew={id === 'night_owl'} onOpen={() => setSubject({ kind: 'concept', concept: concept(id) })} />
-          </li>
-        ))}
-        <li>
-          <button type="button" className="ach-card ach-tile" aria-haspopup="dialog" onClick={() => setSubject({ kind: 'secret', awards: secretAwards })}>
-            <AchievementMedal secret="earned" size={96} />
-            <span className="ach-text">
-              <span className="ach-name">{secretAwards[0].name}</span>
-              <span className="ach-state" data-earned="">Earned</span>
-            </span>
-          </button>
-        </li>
-        <li>
-          <div className="ach-card ach-tile ach-static">
-            <AchievementMedal secret="locked" size={96} />
-            <span className="ach-text">
-              <span className="ach-name">4 still hidden</span>
-              <span className="ach-meta">Keep going to shows and collecting to find them.</span>
-            </span>
-          </div>
-        </li>
-      </ul>
-
       <div className="grid gap-2">
-        <p className="text-sm text-muted-foreground">Edition chips: one per year a yearly achievement was earned.</p>
-        <EditionChips editions={concept('venue_regular').editions} label="Regular: earned years" />
+        <p className="text-sm text-muted-foreground">The reveal of a new award covers the screen and belongs to the Badges page only.</p>
+        <Button size="sm" variant="outline" className="w-fit" onClick={() => setRevealing(true)}>Reveal a medal</Button>
       </div>
 
       <div className="grid gap-3">
@@ -150,6 +150,17 @@ export function AchievementSpecimens() {
       </div>
 
       <AchievementDetail subject={subject} evidence={evidence} qualifying={qualifying} onClose={() => setSubject(null)} />
+      <AchievementReveal
+        award={revealed}
+        open={revealing}
+        remaining={0}
+        still={false}
+        onSeen={() => {}}
+        onKeep={() => { setRevealing(false); setOpen(revealed.category); setArriving(revealed) }}
+        onRead={() => { setRevealing(false); setSubject({ kind: 'concept', concept: concept('night_owl'), back: true }) }}
+        onKeepAll={() => setRevealing(false)}
+        onLeave={() => setRevealing(false)}
+      />
     </div>
   )
 }

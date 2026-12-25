@@ -82,7 +82,7 @@
   border-top: 1px solid var(--border);
 }
 
-[data-slot="dialog-content"][data-size] [data-slot="dialog-footer"]:not([data-has-error]) {
+[data-slot="dialog-content"][data-size] [data-slot="dialog-footer"]:not([data-can-fail]) {
   display: flex;
   flex-wrap: wrap;
   flex-direction: row;
@@ -90,7 +90,7 @@
   gap: 8px;
 }
 
-[data-slot="dialog-content"][data-size] [data-slot="dialog-footer"][data-has-error] {
+[data-slot="dialog-content"][data-size] [data-slot="dialog-footer"][data-can-fail] {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 10px;
@@ -139,23 +139,23 @@
     padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
   }
 
-  [data-slot="dialog-content"][data-size="complex"] [data-slot="dialog-footer"]:not([data-has-error]) > *,
+  [data-slot="dialog-content"][data-size="complex"] [data-slot="dialog-footer"]:not([data-can-fail]) > *,
   [data-slot="dialog-content"][data-size="complex"] [data-slot="dialog-footer-actions"] > *,
-  [data-slot="dialog-content"][data-size="picker"] [data-slot="dialog-footer"]:not([data-has-error]) > *,
+  [data-slot="dialog-content"][data-size="picker"] [data-slot="dialog-footer"]:not([data-can-fail]) > *,
   [data-slot="dialog-content"][data-size="picker"] [data-slot="dialog-footer-actions"] > * {
     flex: 1;
   }
 
-  [data-slot="dialog-content"][data-size="form"] [data-slot="dialog-footer"]:not([data-has-error]),
+  [data-slot="dialog-content"][data-size="form"] [data-slot="dialog-footer"]:not([data-can-fail]),
   [data-slot="dialog-content"][data-size="form"] [data-slot="dialog-footer-actions"],
-  [data-slot="dialog-content"][data-size="confirm"] [data-slot="dialog-footer"]:not([data-has-error]),
+  [data-slot="dialog-content"][data-size="confirm"] [data-slot="dialog-footer"]:not([data-can-fail]),
   [data-slot="dialog-content"][data-size="confirm"] [data-slot="dialog-footer-actions"] {
     flex-direction: column-reverse;
   }
 
-  [data-slot="dialog-content"][data-size="form"] [data-slot="dialog-footer"]:not([data-has-error]) > *,
+  [data-slot="dialog-content"][data-size="form"] [data-slot="dialog-footer"]:not([data-can-fail]) > *,
   [data-slot="dialog-content"][data-size="form"] [data-slot="dialog-footer-actions"] > *,
-  [data-slot="dialog-content"][data-size="confirm"] [data-slot="dialog-footer"]:not([data-has-error]) > *,
+  [data-slot="dialog-content"][data-size="confirm"] [data-slot="dialog-footer"]:not([data-can-fail]) > *,
   [data-slot="dialog-content"][data-size="confirm"] [data-slot="dialog-footer-actions"] > * {
     width: 100%;
   }
@@ -202,12 +202,12 @@
   }
 }
 
-[data-slot="dialog-content"][data-size="form"][data-short] [data-slot="dialog-footer"]:not([data-has-error]),
+[data-slot="dialog-content"][data-size="form"][data-short] [data-slot="dialog-footer"]:not([data-can-fail]),
 [data-slot="dialog-content"][data-size="form"][data-short] [data-slot="dialog-footer-actions"] {
   flex-direction: row;
 }
 
-[data-slot="dialog-content"][data-size="form"][data-short] [data-slot="dialog-footer"]:not([data-has-error]) > *,
+[data-slot="dialog-content"][data-size="form"][data-short] [data-slot="dialog-footer"]:not([data-can-fail]) > *,
 [data-slot="dialog-content"][data-size="form"][data-short] [data-slot="dialog-footer-actions"] > * {
   flex: 1;
   width: auto;
@@ -240,16 +240,18 @@
   min-height: 44px;
   padding: 0;
   border: 0;
+  border-radius: var(--radius-control);
   background: none;
   color: inherit;
   font: inherit;
   text-align: start;
   cursor: pointer;
+  --focus-ring-offset: -2px;
 }
 .presale-section-title { font-size: 0.9375rem; font-weight: 800; }
 .presale-section-optional { font-weight: 500; color: var(--muted-foreground); }
 .presale-section-pending { font-size: 0.75rem; font-weight: 600; color: var(--muted-foreground); }
-.presale-section-chevron { margin-inline-start: auto; width: 1rem; height: 1rem; flex: none; color: var(--muted-foreground); transition: transform 0.2s ease; }
+.presale-section-chevron { margin-inline-start: auto; width: 1rem; height: 1rem; flex: none; color: var(--muted-foreground); transition: transform var(--motion-base) ease; }
 .presale-section-chevron-open { transform: rotate(180deg); }
 .presale-section-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; min-width: 0; }
 .presale-section-lede { margin: 0; font-size: 0.8125rem; color: var(--muted-foreground); }

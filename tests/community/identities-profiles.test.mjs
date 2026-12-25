@@ -37,7 +37,7 @@ const stubs = {
   '@/lib/discord': 'export const discordService = { sendNotificationAsync() {} }',
   'next/headers': 'export const cookies = async () => ({ set() {}, get() {}, delete() {} })',
   'next/navigation': 'export function redirect(path) { throw new Error("REDIRECT " + path) } export function notFound() { throw new Error("NOT_FOUND") }',
-  'next/link': `import { createElement } from ${JSON.stringify(import.meta.resolve('react'))}
+  '@/components/PressLink': `import { createElement } from ${JSON.stringify(import.meta.resolve('react'))}
     export default function Link({ href, children, prefetch, ...rest }) { return createElement('a', { href: String(href), ...rest }, children) }`,
   'next/image': `import { createElement } from ${JSON.stringify(import.meta.resolve('react'))}
     export default function Image({ src, alt, width, height, ...rest }) { return createElement('img', { src, alt, width, height, ...rest }) }`,
@@ -472,6 +472,13 @@ test('E3: secret-key use is confined to the documented files', () => {
     // grant, as in app/api/profile/route.ts), so detail pages no longer request /api/profile for the flag. Display only; every
     // administrator action is still checked on the server.
     'lib/auth/account.ts',
+    // V2.2 WS-K and WS-Q (Q-21): the Expert award. The award function is service-role only because the guide list that decides it is the
+    // application's catalog; the route runs after the session check and the member's own progress (read on their session) must be complete.
+    'lib/explore/read.server.ts',
+    // V2.2 (FT-0201): a goal's artist picked from Spotify. As in app/api/artists/identities/route.ts, the client is created only after
+    // the active-member check and writes through the identity guard, with the member as the audited actor. Its one direct write removes
+    // the artist this same request created when the goal could not be saved (tests/artists/identity-guard.test.mjs holds it to that).
+    'lib/spotify-identity.server.ts',
   ])
   const walk = (dir, prefix) => readdirSync(dir).flatMap((name) => {
     const path = new URL(name, dir)

@@ -1,0 +1,36 @@
+/* Rebuilding a concert history (WS-E, FT-0075). Theme tokens only; the Settings language: plain headings, hairline rows. */
+.show-page.history-builder { display: grid; gap: 12px; align-content: start; padding-bottom: 5rem; }
+.history-lead { max-width: 60ch; font-size: 0.875rem; color: var(--muted-foreground); }
+.history-count { font-size: 0.8125rem; color: var(--muted-foreground); font-variant-numeric: tabular-nums; min-height: 1.25rem; }
+.history-skeleton { display: grid; gap: 8px; }
+.history-tools { display: flex; }
+.history-list { display: grid; margin: 0; padding: 0; list-style: none; border: 1px solid var(--border); border-radius: var(--radius-card, 14px); }
+.history-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; min-width: 0; padding: 8px 14px; }
+.history-row + .history-row { border-top: 1px solid var(--border); }
+/* A tick and a link are separate controls (WS-R, acceptance 6): the tick is a 44px target, the body opens the show, and who went sits under it. */
+.history-row { align-items: flex-start; flex-wrap: nowrap; }
+.history-check { display: grid; place-items: center; flex: none; width: 44px; height: 44px; margin-inline-start: -10px; cursor: pointer; }
+.history-check input { width: 20px; height: 20px; accent-color: var(--primary); cursor: pointer; }
+.history-row-body { display: grid; gap: 6px; flex: 1 1 auto; min-width: 0; padding-block: 4px; }
+.history-row-link { color: inherit; text-decoration: none; border-radius: var(--radius-control, 8px); }
+@media (hover: hover) { .history-row-link:hover .history-row-title { text-decoration: underline; text-underline-offset: 2px; } }
+.history-row-text { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.history-row-title { font-size: 0.9375rem; font-weight: 700; color: var(--foreground); }
+.history-row-detail { font-size: 0.8125rem; color: var(--muted-foreground); }
+.history-row-done > .history-row-text { flex: 1 1 12rem; padding-block: 6px; }
+.history-row-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.history-more { justify-self: center; }
+.history-marked { display: grid; gap: 8px; margin-top: 12px; }
+.history-marked-title { font-size: 1rem; font-weight: 800; line-height: 1.25; letter-spacing: var(--tracking-headline); color: var(--foreground); }
+.history-bar {
+  position: sticky; bottom: calc(env(safe-area-inset-bottom, 0px) + 72px); z-index: 5; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px;
+  padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--radius-card, 14px); background: var(--card); box-shadow: 0 6px 20px color-mix(in srgb, var(--foreground) 12%, transparent);
+  font-size: 0.875rem; font-weight: 600;
+}
+/* The button at the right edge stands above the bar while there is one, instead of on it. */
+@media (max-width: 1279px) { body:has(.history-bar) [data-slot='back-to-top'] { bottom: calc(5.75rem + var(--app-nav-bottom, 0px)); } }
+.history-bar-problem { flex: 1 1 100%; font-weight: 400; }
+@media (min-width: 760px) { .show-page.history-builder { padding-bottom: 2rem; } }
+@media (min-width: 1024px) { .history-bar { bottom: 16px; } }
+
+.history-row-done { flex-wrap: wrap; align-items: center; }

@@ -15,6 +15,7 @@ import { SeriesField } from '@/components/SeriesField'
 import { PresaleFormSection, type PresaleDraft } from '@/components/PresaleFields'
 import { UPLOAD_HINT } from '@/lib/image-limits'
 import { checkPickedImage } from '@/lib/image-upload-client'
+import { startTimes } from '@/lib/show-start-times'
 import type { SeriesRef, ShowArtist } from '@/lib/types'
 
 export interface ShowFormValues {
@@ -102,14 +103,6 @@ export function useShowFormRefs(): ShowFormRefs {
   }
 }
 
-/** The start times a show can take: 3:00 PM through 2:00 PM the next day. */
-const TIME_OPTIONS = Array.from({ length: 24 }, (_, index) => {
-  const hour = (15 + index) % 24
-  const value = `${hour.toString().padStart(2, '0')}:00`
-  const label = new Date(`2000-01-01T${value}`).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })
-  return { value, label }
-})
-
 interface ShowFormFieldsProps {
   form: ShowFormValues
   onChange: (field: ShowTextField, value: string) => void
@@ -184,7 +177,7 @@ export function ShowFormFields({
           <Field label="Time" required className="min-w-0">
             <NativeSelect ref={timeRef} value={form.time_local} onChange={(e) => onChange('time_local', e.target.value)}>
               <option value="">Select time</option>
-              {TIME_OPTIONS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+              {startTimes(form.time_local).map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
             </NativeSelect>
           </Field>
         </div>

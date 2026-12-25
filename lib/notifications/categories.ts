@@ -45,16 +45,16 @@ export const NOTIFICATION_CATEGORIES = [
   {
     id: 'festival_schedule',
     label: 'Festival sets',
-    description: 'A set you planned at a festival is about to start, or its time or stage changed.',
+    description: 'A set you planned at a festival is on another stage than the one before it, so it is time to head over.',
     defaults: { inApp: true, push: true },
-    status: 'reserved',
+    status: 'active',
   },
   {
     id: 'bucket_list',
     label: 'Bucket list',
     description: 'An artist on your bucket list is added to an upcoming show.',
     defaults: { inApp: true, push: false },
-    status: 'reserved',
+    status: 'active',
   },
 ] as const
 
@@ -76,10 +76,14 @@ export function categoryDefinition(id: NotificationCategory) {
 /** The categories a member can control today. */
 export const MEMBER_CATEGORIES = NOTIFICATION_CATEGORIES.filter((category) => category.status === 'active')
 
+/** Minutes before a planned set on another stage that the stage-change reminder arrives (Festival Mode, FT-0174). */
+export const FESTIVAL_LEAD_CHOICES = [5, 10, 15, 20, 30, 45, 60] as const
+export const DEFAULT_FESTIVAL_LEAD = 15
+
 /** When a show reminder arrives (notification_settings.reminder_lead). */
 export const REMINDER_LEADS = [
-  { id: 'evening_before', label: 'The evening before', summary: '6:00 PM the day before' },
-  { id: 'morning_of', label: 'The morning of the show', summary: '9:00 AM on the day' },
+  { id: 'evening_before', label: 'Evening before', summary: '6:00 PM' },
+  { id: 'morning_of', label: 'Morning of the show', summary: '9:00 AM' },
   { id: 'off', label: 'No reminders', summary: 'Never' },
 ] as const
 export type ReminderLead = (typeof REMINDER_LEADS)[number]['id']

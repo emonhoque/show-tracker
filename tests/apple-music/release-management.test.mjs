@@ -185,9 +185,8 @@ test('scheduler heartbeat: whether anything calls the worker, and what administr
   assert.equal(shared.schedulerLine({ ...base, scheduler_called_at: null }, now, ago), 'Not calling, no call ever recorded')
   assert.equal(shared.schedulerLine({ ...base, scheduler_called_at: '2026-12-18T11:58:00Z' }, now, ago), 'Calling, last call at 2026-12-18T11:58:00Z')
   // Both administration pages show the heartbeat and the warnings; neither creates or changes a schedule.
-  for (const page of ['components/releases/AppleMusicTab.tsx', 'components/admin/IntegrationsJobs.tsx']) {
-    assert.match(source(page), /matchingAttention\(status, now\)/, page)
-    assert.match(source(page), /schedulerLine\(status, now/, page)
-  }
-  assert.match(source('components/admin/IntegrationsOverview.tsx'), /matchingAttention\(matching, facts\.generated_at\)/)
+  assert.match(source('components/admin/ReleaseMatchingCard.tsx'), /matchingAttention\(status, now\)/)
+  assert.match(source('components/admin/ReleaseMatchingCard.tsx'), /schedulerLine\(status, now/)
+  assert.match(source('components/releases/MatchingSummary.tsx'), /matchingAttention\(status, at\)/)
+  assert.match(source('components/admin/IntegrationsOverview.tsx'), /matchingNotices\(facts\.release_matching, facts\.generated_at\)/)
 })

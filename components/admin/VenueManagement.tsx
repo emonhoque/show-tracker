@@ -1,9 +1,10 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
-import Link from 'next/link'
-import { CalendarDays, ExternalLink, GitMerge, MapPin, MoreHorizontal, Pencil, Plus, Tags, Trash2, X } from 'lucide-react'
-import { AdminRecordsLoading, AdminWorkspaceLayout } from '@/components/AdminWorkspace'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import Link from '@/components/PressLink'
+import { CalendarDays, CircleCheck, ExternalLink, GitMerge, MapPin, MoreHorizontal, Pencil, Plus, Tags, Trash2, X } from 'lucide-react'
+import { AdminPageActions, AdminPageViews, AdminRecordsLoading, AdminWorkspaceLayout } from '@/components/AdminWorkspace'
+import { AdminFilters } from '@/components/admin/AdminFilters'
 import { DirectoryPager, EntitySearchFilter, type EntityOption } from '@/components/admin/EntitySearchFilter'
 import { VenueEditDialog } from '@/components/EntityDialogs'
 import { Alert } from '@/components/ui/alert'
@@ -27,7 +28,15 @@ import {
   type VenueSort,
 } from '@/lib/admin-directories'
 import { isTrustedArtworkUrl, venuePath, type VenueIdentity } from '@/lib/entities'
+import { failureText } from '@/lib/failure-text'
+import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
+import { useRememberedIn } from '@/lib/page-memory'
 import { formatBostonDate } from '@/lib/time'
+import { placeLabel } from '@/lib/place-label'
+import {
+  MISSING_FILTERS, MISSING_FILTER_LABELS, firstMissingField, missingDetails, missingLabel, venueStart, type MissingFilter,
+  type VenueField, type VenueMissingPage, type VenueView,
+} from '@/lib/venue-details'
 import './admin-directories.css'
 import '@/components/settings/admin-directory.css'
 
@@ -37,23 +46,45 @@ import '@/components/settings/admin-directory.css'
 // MIG-052 functions, which check administrator rights, refuse ambiguity and write the audit log. Duplicate suggestions
 // are only suggestions: nothing is merged without a preview and an explicit confirmation.
 
-type View = 'directory' | 'duplicates'
 type Load<T> = { phase: 'loading' } | { phase: 'error' } | { phase: 'ready'; data: T }
 /** What the merge dialog needs to describe one side. */
 type MergeVenue = Pick<DuplicateVenue, 'id' | 'slug' | 'name' | 'city' | 'address' | 'aliases' | 'show_count'>
+
+/** What each quick filter of Missing details found, for the line above the list. */
+const MISSING_COUNT_TEXT: Record<MissingFilter, string> = {
+  any: 'with details missing', location: 'without a full location', address: 'without a street address', time_zone: 'without a time zone', artwork: 'without artwork',
+}
+
+const MISSING_EMPTY_TEXT: Record<MissingFilter, string> = {
+  any: 'Every venue has a location, a street address and a time zone.', location: 'Every venue has a location.', address: 'Every venue has a street address.',
+  time_zone: 'Every venue has a time zone.', artwork: 'Every venue has artwork.',
+}
+
+/** "Possible duplicates" is a view of its own: the pairs, why each is suggested and the merge. As a filter it listed the same venues without their other half. */
+const LIST_FILTERS = VENUE_FILTERS.filter((value) => value !== 'duplicates')
 
 const EMPTY_VENUE: VenueIdentity = { id: '', name: '', city: '', address: null, image_url: null }
 
 export default function VenueManagement() {
   return (
-    <AdminWorkspaceLayout section="venue-management" title="Venue Management" description="Edit venues, add other names and review possible duplicates.">
+    <AdminWorkspaceLayout section="venue-management" title="Venue Management">
       <Workspace />
     </AdminWorkspaceLayout>
   )
 }
 
+const noChanges = () => () => {}
+
+/** The address chooses the view and only the browser knows it, so the workspace starts there: rendering "All venues" on the server first did not match. */
 function Workspace() {
-  const [view, setView] = useState<View>(() => (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('view') === 'duplicates' ? 'duplicates' : 'directory'))
+  const inBrowser = useSyncExternalStore(noChanges, () => true, () => false)
+  return inBrowser ? <VenueWorkspace /> : <AdminRecordsLoading label="Loading venues" />
+}
+
+function VenueWorkspace() {
+  const [start] = useState(() => venueStart(new URLSearchParams(window.location.search)))
+  const [view, setView] = useState<VenueView>(start.view)
+  const [missing, setMissing] = useState<MissingFilter>(start.missing)
   const [adding, setAdding] = useState(false)
   const [merge, setMerge] = useState<{ source: MergeVenue; target: MergeVenue | null; pair: boolean } | null>(null)
   const [version, setVersion] = useState(0)
@@ -61,27 +92,33 @@ function Workspace() {
 
   useEffect(() => {
     const url = new URL(window.location.href)
-    if (view === 'duplicates') url.searchParams.set('view', 'duplicates')
-    else url.searchParams.delete('view')
+    if (view === 'directory') url.searchParams.delete('view')
+    else { url.searchParams.set('view', view); url.searchParams.delete('filter') }
+    if (view === 'missing' && missing !== 'any') url.searchParams.set('missing', missing)
+    else url.searchParams.delete('missing')
     window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}`)
-  }, [view])
+  }, [view, missing])
 
   return (
     <div className="admin-directory-page">
-      <div className="admin-directory-head">
+      <AdminPageViews>
         <SegmentedControl className="shrink-0" label="Venue view" value={view} onValueChange={setView}
-          options={[{ value: 'directory', label: 'All venues' }, { value: 'duplicates', label: 'Possible duplicates' }]} />
-        <div className="admin-directory-actions">
-          <Button type="button" onClick={() => setAdding(true)}><Plus aria-hidden="true" />Add venue</Button>
-        </div>
-      </div>
-      {view === 'directory'
-        ? <Directory key={`d${version}`} onAdd={() => setAdding(true)} onMerge={(source) => setMerge({ source, target: null, pair: false })} />
+          options={[{ value: 'directory', label: 'All venues' }, { value: 'missing', label: 'Missing details' }, {
+            value: 'duplicates', ariaLabel: 'Possible duplicates',
+            label: <><span className="max-[26rem]:hidden">Possible duplicates</span><span className="min-[26rem]:hidden">Duplicates</span></>,
+          }]} />
+      </AdminPageViews>
+      <AdminPageActions>
+        <Button type="button" onClick={() => setAdding(true)}><Plus aria-hidden="true" />Add venue</Button>
+      </AdminPageActions>
+      {view !== 'duplicates'
+        ? <Directory key={`${view}${version}`} missing={view === 'missing' ? missing : null} onMissing={setMissing}
+            onAdd={() => setAdding(true)} onMerge={(source) => setMerge({ source, target: null, pair: false })} />
         : <Duplicates key={`p${version}`} onMerge={(a, b) => setMerge({ source: a, target: b, pair: true })} />}
       {adding && (
         <VenueEditDialog canSetTimeZone open value={EMPTY_VENUE} onOpenChange={(open) => { if (!open) setAdding(false) }}
           onSaved={(saved) => {
-            showToast({ title: 'Venue added', description: `${saved.name}, ${saved.city}`, type: 'success', duration: 4000 })
+            showToast({ title: 'Venue added', description: `${saved.name}, ${placeLabel(saved)}`, type: 'success', duration: 4000 })
             setView('directory')
             setVersion((value) => value + 1)
           }} />
@@ -101,50 +138,76 @@ function Workspace() {
 
 // ---- Directory -----------------------------------------------------------------------------------------------------
 
-function Directory({ onAdd, onMerge }: { onAdd: () => void; onMerge: (venue: MergeVenue) => void }) {
+/** All venues, or (with `missing`) the ones whose record lacks a detail: the same search, order, rows and actions, with one row of quick filters. */
+function Directory({ missing, onMissing, onAdd, onMerge }: {
+  missing: MissingFilter | null
+  onMissing: (filter: MissingFilter) => void
+  onAdd: () => void
+  onMerge: (venue: MergeVenue) => void
+}) {
   const { showToast } = useToast()
-  const [query, setQuery] = useState('')
-  const [q, setQ] = useState('')
-  const [sort, setSort] = useState<VenueSort>('name')
+  const memory = useReturnMemory(`admin:venues:${missing ? 'missing' : 'all'}`)
+  const [q, setQ] = useRememberedIn(memory, 'q', '')
+  const [query, setQuery] = useState(q)
+  const [sort, setSort] = useRememberedIn<VenueSort>(memory, 'sort', missing ? 'shows' : 'name')
   // FT-0239: Data Management links here with the queue it counted (?filter=unused).
-  const [filter, setFilter] = useState<VenueFilter | null>(() => {
-    if (typeof window === 'undefined') return null
+  const [filter, setFilter] = useRememberedIn<VenueFilter | null>(memory, 'filter', () => {
+    if (missing) return null
     const wanted = new URLSearchParams(window.location.search).get('filter')
-    return VENUE_FILTERS.find((value) => value === wanted) ?? null
+    return LIST_FILTERS.find((value) => value === wanted) ?? null
   })
-  const [offset, setOffset] = useState(0)
+  const [offset, setOffset] = useRememberedIn(memory, 'offset', 0)
   const [attempt, setAttempt] = useState(0)
-  const [load, setLoad] = useState<Load<VenueDirectoryPage>>({ phase: 'loading' })
-  const [editing, setEditing] = useState<VenueIdentity | null>(null)
+  const [load, setLoad] = useState<Load<VenueDirectoryPage & Partial<Pick<VenueMissingPage, 'counts'>> & { missing: MissingFilter | null }>>({ phase: 'loading' })
+  const [editing, setEditing] = useState<{ venue: VenueIdentity; startOn?: VenueField } | null>(null)
   const [aliasesOf, setAliasesOf] = useState<DirectoryVenue | null>(null)
   const [deleting, setDeleting] = useState<DirectoryVenue | null>(null)
   const [deleteBusy, setDeleteBusy] = useState(false)
   const [deleteError, setDeleteError] = useState('')
   const listTop = useRef<HTMLDivElement>(null)
+  useReturnedScroll(memory, load.phase === 'ready')
+  /** The place in the list of a venue just saved: if it leaves the list, the keyboard goes on from there. */
+  const savedAt = useRef<number | null>(null)
   const reload = useCallback(() => setAttempt((value) => value + 1), [])
 
   useEffect(() => {
     if (query === q) return
     const timer = setTimeout(() => { setQ(query); setOffset(0) }, 300)
     return () => clearTimeout(timer)
-  }, [query, q])
+  }, [query, q, setQ, setOffset])
 
   useEffect(() => {
     const controller = new AbortController()
     const params = new URLSearchParams({ sort, offset: String(offset), limit: String(DIRECTORY_PAGE_SIZE) })
     if (q.trim()) params.set('q', q.trim())
-    if (filter) params.set('filter', filter)
+    if (missing) { params.set('view', 'missing'); params.set('missing', missing) }
+    else if (filter) params.set('filter', filter)
     fetch(`/api/venues/directory?${params}`, { cache: 'no-store', signal: controller.signal })
       .then(async (response) => {
         const data = await response.json().catch(() => null)
         if (!response.ok || !Array.isArray(data?.venues)) throw new Error('load')
-        setLoad({ phase: 'ready', data: data as VenueDirectoryPage })
+        // The last venue of the last page is gone: the page before it, with the list on screen until it arrives.
+        if (data.venues.length === 0 && data.total > 0 && offset > 0) { setOffset(Math.floor((data.total - 1) / DIRECTORY_PAGE_SIZE) * DIRECTORY_PAGE_SIZE); return }
+        setLoad({ phase: 'ready', data: { ...data, missing } })
       })
       .catch(() => { if (!controller.signal.aborted) setLoad({ phase: 'error' }) })
     return () => controller.abort()
-  }, [q, sort, filter, offset, attempt])
+  }, [q, sort, filter, missing, offset, setOffset, attempt])
 
   const page = load.phase === 'ready' ? load.data : null
+  // What the list on screen was read for: until the next answer arrives, its words belong to the filter before.
+  const listed = page?.missing ?? missing
+  // A saved venue that is complete leaves the list and takes its Edit button, and the focus, with it. The page stays where it is.
+  useEffect(() => {
+    const at = savedAt.current
+    if (!page || at === null) return
+    savedAt.current = null
+    if (document.activeElement && document.activeElement !== document.body) return
+    const region = listTop.current?.parentElement
+    const buttons = region?.querySelectorAll<HTMLElement>('.admin-directory .admin-fix') ?? []
+    const next = buttons[Math.min(at, buttons.length - 1)] ?? region?.querySelector<HTMLElement>('.admin-missing-filters [aria-pressed="true"]')
+    next?.focus({ preventScroll: true })
+  }, [page])
   const filtered = Boolean(q.trim() || filter)
   const clearAll = () => { setQuery(''); setQ(''); setFilter(null); setOffset(0) }
 
@@ -156,11 +219,11 @@ function Directory({ onAdd, onMerge }: { onAdd: () => void; onMerge: (venue: Mer
       const response = await fetch(`/api/venues/${deleting.id}`, { method: 'DELETE' })
       const data = await response.json().catch(() => ({}))
       if (!response.ok) throw new Error(data.error || 'Could not delete the venue.')
-      showToast({ title: 'Venue deleted', description: `${deleting.name}, ${deleting.city}`, type: 'success', duration: 4000 })
+      showToast({ title: 'Venue deleted', description: `${deleting.name}, ${placeLabel(deleting)}`, type: 'success', duration: 4000 })
       setDeleting(null)
       reload()
     } catch (caught) {
-      setDeleteError(caught instanceof Error ? caught.message : 'Could not delete the venue.')
+      setDeleteError(failureText(caught, 'Could not delete the venue.'))
     } finally {
       setDeleteBusy(false)
     }
@@ -168,23 +231,29 @@ function Directory({ onAdd, onMerge }: { onAdd: () => void; onMerge: (venue: Mer
 
   return (
     <>
-      <div className="admin-directory-controls">
+      <div ref={listTop} className="admin-toolbar">
         <SearchField label="Search venues" placeholder="Name, other name, city or address" value={query} maxLength={100}
           onValueChange={setQuery} onClear={() => { setQuery(''); setQ(''); setOffset(0) }} />
         <NativeSelect aria-label="Sort venues" value={sort} onChange={(event) => { setSort(event.target.value as VenueSort); setOffset(0) }}>
           {VENUE_SORTS.map((value) => <option key={value} value={value}>{VENUE_SORT_LABELS[value]}</option>)}
         </NativeSelect>
-      </div>
-      <div className="admin-filter-toolbar">
+        {!missing && <AdminFilters active={filter ? 1 : 0}>
         <ChipGroup label="Show only">
-          {VENUE_FILTERS.map((value) => (
+          {LIST_FILTERS.map((value) => (
             <FilterChip key={value} selected={filter === value} onClick={() => { setFilter(filter === value ? null : value); setOffset(0) }}>{VENUE_FILTER_LABELS[value]}</FilterChip>
           ))}
         </ChipGroup>
+        </AdminFilters>}
       </div>
-
-      <p ref={listTop} className="admin-directory-count" role="status">
-        {page ? (filtered ? `${countLabel(page.total, 'venue')} match` : countLabel(page.total, 'venue')) : 'Loading venues'}
+      {missing && (
+        <ChipGroup label="Missing" className="admin-missing-filters">
+          {MISSING_FILTERS.map((value) => (
+            <FilterChip key={value} selected={missing === value} count={page?.counts?.[value]} onClick={() => { onMissing(value); setOffset(0) }}>{MISSING_FILTER_LABELS[value]}</FilterChip>
+          ))}
+        </ChipGroup>
+      )}
+      <p className="admin-directory-count" role="status">
+        {!page ? 'Loading venues' : [countLabel(page.total, 'venue'), listed ? MISSING_COUNT_TEXT[listed] : filtered ? (page.total === 1 ? 'matches' : 'match') : ''].filter(Boolean).join(' ')}
       </p>
 
       {load.phase === 'loading' && <AdminRecordsLoading label="Loading venues" />}
@@ -192,48 +261,53 @@ function Directory({ onAdd, onMerge }: { onAdd: () => void; onMerge: (venue: Mer
       {page && page.venues.length === 0 && (
         filtered
           ? <EmptyState plain icon={MapPin} title="No venues match" description="Try a different search or filter." actionLabel="Clear search and filters" onAction={clearAll} />
+          : listed ? <EmptyState plain icon={CircleCheck} title="Everything is filled in" description={MISSING_EMPTY_TEXT[listed]} />
           : <EmptyState icon={MapPin} title="No venues yet" description="Venues are added from a show or with Add venue." actionLabel="Add venue" onAction={onAdd} />
       )}
       {page && page.venues.length > 0 && (
         <>
           <IdentityList className="admin-directory">
             {page.venues.map((venue) => (
-              <VenueRow key={venue.id} venue={venue}
-                onEdit={() => setEditing({ id: venue.id, name: venue.name, city: venue.city, address: venue.address, image_url: venue.image_url })}
+              <VenueRow key={venue.id} venue={venue} missing={listed}
+                onEdit={() => setEditing({ venue: { id: venue.id, name: venue.name, city: venue.city, address: venue.address, image_url: venue.image_url, region: venue.region ?? null, country: venue.country ?? null, time_zone: venue.time_zone }, startOn: listed ? firstMissingField(venue, listed) : undefined })}
                 onAliases={() => setAliasesOf(venue)}
                 onMerge={() => onMerge(venue)}
                 onDelete={() => { setDeleteError(''); setDeleting(venue) }} />
             ))}
           </IdentityList>
           <DirectoryPager offset={page.offset} limit={page.limit} total={page.total} noun="Venue"
-            onPage={(next) => { setOffset(next); listTop.current?.scrollIntoView({ block: 'start' }) }} />
+            onPage={setOffset} />
         </>
       )}
 
       {editing && (
-        <VenueEditDialog canSetTimeZone open value={editing} onOpenChange={(open) => { if (!open) setEditing(null) }}
+        <VenueEditDialog canSetTimeZone open value={editing.venue} startOn={editing.startOn} onOpenChange={(open) => { if (!open) setEditing(null) }}
           onSaved={(saved) => {
-            showToast({ title: editing.id ? 'Venue saved' : 'Venue added', description: `${saved.name}, ${saved.city}`, type: 'success', duration: 4000 })
+            showToast({ title: 'Venue saved', description: `${saved.name}, ${placeLabel(saved)}`, type: 'success', duration: 4000 })
+            if (missing) savedAt.current = page?.venues.findIndex((venue) => venue.id === saved.id) ?? null
             reload()
           }} />
       )}
       {aliasesOf && <AliasDialog venue={aliasesOf} onClose={() => setAliasesOf(null)} onChanged={reload} />}
       <ConfirmDialog open={deleting !== null} onOpenChange={(open) => { if (!open) setDeleting(null) }}
         title="Delete this venue?" confirmLabel="Delete venue" loadingLabel="Deleting…" loading={deleteBusy} error={deleteError}
-        description={deleting ? `${deleting.name}, ${deleting.city} is not used by any show. Deleting it removes the venue and its other names.` : ''}
+        description={deleting ? `${deleting.name}, ${placeLabel(deleting)} is not used by any show. Deleting it removes the venue and its other names.` : ''}
         onConfirm={() => void remove()} />
     </>
   )
 }
 
-function VenueRow({ venue, onEdit, onAliases, onMerge, onDelete }: {
+function VenueRow({ venue, missing, onEdit, onAliases, onMerge, onDelete }: {
   venue: DirectoryVenue
+  missing: MissingFilter | null
   onEdit: () => void
   onAliases: () => void
   onMerge: () => void
   onDelete: () => void
 }) {
   const art = venue.image_url && isTrustedArtworkUrl(venue.image_url) ? venue.image_url : null
+  // All venues says only that the address is missing. Artwork is optional, so it is named where it was asked for.
+  const lacking = missingDetails(venue).filter((detail) => (missing ? detail !== 'artwork' || missing === 'artwork' : detail === 'address'))
   const showsHref = `/profile/settings/admin/shows?${new URLSearchParams({ venue: venue.id, venue_name: venue.name })}`
   const counts = venue.show_count === 0
     ? 'No shows'
@@ -244,21 +318,22 @@ function VenueRow({ venue, onEdit, onAliases, onMerge, onDelete }: {
       title={<Link href={venuePath(venue)} className="hover:underline">{venue.name}</Link>}
       meta={(
         <>
-          <span className="admin-row-line">{[venue.city, venue.address].filter(Boolean).join(' · ')}</span>
+          <span className="admin-row-line">{[placeLabel(venue), venue.country && venue.country !== 'US' ? venue.region : null, venue.address].filter(Boolean).join(' · ')}</span>
           <span className="admin-row-line">{counts}</span>
           {venue.aliases.length > 0 && <span className="admin-row-line">Also called {venue.aliases.join(', ')}</span>}
           <span className="admin-row-flags">
             {venue.possible_duplicate && <Badge variant="warning">Possible duplicate</Badge>}
-            {!venue.address && <Badge variant="outline">No address</Badge>}
+            {lacking.map((detail) => <Badge key={detail} variant="outline">{missingLabel(venue, detail)}</Badge>)}
           </span>
         </>
       )}
       actions={(
         <>
-          <Button variant="outline" onClick={onEdit}><Pencil aria-hidden="true" />Edit</Button>
+          {/* Filling in what is missing is what that view is for, so its Edit does not fold into the menu on a phone. */}
+          <Button variant="outline" className={missing ? 'admin-fix' : 'admin-quick'} aria-label={`Edit ${venue.name}`} onClick={onEdit}><Pencil aria-hidden="true" /><span className="admin-fix-label">Edit</span></Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <IconButton type="button" label={`More actions for ${venue.name}, ${venue.city}`} variant="outline"><MoreHorizontal aria-hidden="true" /></IconButton>
+              <IconButton type="button" label={`More actions for ${venue.name}, ${placeLabel(venue)}`} variant="outline"><MoreHorizontal aria-hidden="true" /></IconButton>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="max-w-72">
               <DropdownMenuItem asChild><Link href={venuePath(venue)}><ExternalLink aria-hidden="true" />Open venue page</Link></DropdownMenuItem>
@@ -300,7 +375,7 @@ function AliasDialog({ venue, onClose, onChanged }: { venue: DirectoryVenue; onC
       changed.current = true
       if (method === 'POST') setText('')
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not save the change.')
+      setError(failureText(caught, 'Could not save the change.'))
     } finally {
       setBusy(null)
     }
@@ -459,7 +534,7 @@ function MergeDialog({ source: first, target: second, pair, onClose, onMerged }:
       if (!response.ok) throw new Error(data.error || 'The venues could not be merged. Nothing was changed.')
       onMerged(target, data.shows_moved ?? sourceShows)
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'The venues could not be merged. Nothing was changed.')
+      setError(failureText(caught, 'The venues could not be merged. Nothing was changed.'))
     } finally {
       setBusy(false)
     }

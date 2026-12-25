@@ -43,6 +43,7 @@ export function RemoveMemberDialog({ target, onClose, onRemoved, onRefresh }: {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
+  const titleRef = useRef<HTMLHeadingElement>(null)
   const targetId = target?.id
   // A different member starts with an empty confirmation (adjusting state while rendering, not in an effect).
   const [shownId, setShownId] = useState(targetId)
@@ -100,9 +101,9 @@ export function RemoveMemberDialog({ target, onClose, onRemoved, onRefresh }: {
   return (
     <Dialog open={Boolean(target)} onOpenChange={(open) => { if (!open && !removing) onClose() }}>
       <DialogContent size="form" busy={removing}
-        onOpenAutoFocus={(event) => { event.preventDefault(); (inputRef.current ?? (event.currentTarget as HTMLElement)).focus() }}>
+        onOpenAutoFocus={(event) => { event.preventDefault(); titleRef.current?.focus() }}>
         <DialogHeader>
-          <DialogTitle>Remove {name}?</DialogTitle>
+          <DialogTitle ref={titleRef} tabIndex={-1}>Remove {name}?</DialogTitle>
           <DialogDescription>
             This permanently removes their account and personal data. It cannot be undone.
           </DialogDescription>

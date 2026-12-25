@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { memberGet } from '@/lib/supabase/member-get'
 import { logStatisticsError } from '@/lib/statistics-read'
 import { buildSpendingSummary } from '@/lib/spending-summary'
 import { fetchMemberYear, requestedYear } from '@/lib/member-spending'
+import { readMerchFigures } from '@/lib/merch-figures.server'
 
 /**
  * The member's spending for one Eastern calendar year, by the show's date (B-43, B-44), or `year=all` for every show
@@ -15,13 +16,8 @@ import { fetchMemberYear, requestedYear } from '@/lib/member-spending'
  * to a day, so the most and least expensive show stay day-level and no amount is counted twice. `festival_spend` says how much
  * of the total they are.
  */
-export async function GET(request: NextRequest) {
+export const GET = memberGet(async ({ supabase, user }, request: NextRequest) => {
   try {
-    const { supabase, user } = await getAuthenticatedUser()
-    if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
-
     const now = new Date()
     const param = new URL(request.url).searchParams.get('year')
     const year = param === 'all' ? param : requestedYear(param, now)
@@ -29,17 +25,18 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Invalid year' }, { status: 400 })
     }
 
-    const data = await fetchMemberYear(supabase, user.id, year)
+    const [data, merch] = await Promise.all([fetchMemberYear(supabase, user.id, year, { lineups: true }), readMerchFigures(supabase, user.id, year)])
     if (!data.ok) {
       return NextResponse.json({ error: data.message }, { status: 500 })
     }
     const summary = await buildSpendingSummary(supabase, user.id, data, year, now)
 
-    const response = NextResponse.json(summary)
+    // The member's own merchandise counts ride in the same response (no extra request); owner-only, see lib/merch-figures.ts.
+    const response = NextResponse.json({ ...summary, merch })
     response.headers.set('Cache-Control', 'private, no-store')
     return response
   } catch (error) {
     logStatisticsError('cost summary', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
-}
+})

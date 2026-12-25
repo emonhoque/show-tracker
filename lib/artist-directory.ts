@@ -24,14 +24,18 @@ export interface DirectoryArtist {
   release_count: number | null
 }
 
-export const DIRECTORY_FILTERS = ['linked', 'unlinked', 'apple-linked', 'apple-unlinked', 'tracking', 'not-tracking', 'no-artwork', 'conflicts', 'in-lineup', 'unused'] as const
+export const DIRECTORY_FILTERS = ['no-streaming', 'linked', 'unlinked', 'apple-linked', 'apple-unlinked', 'soundcloud-linked', 'soundcloud-unlinked', 'tracking', 'not-tracking', 'no-artwork', 'conflicts', 'in-lineup', 'unused'] as const
 export type DirectoryFilter = (typeof DIRECTORY_FILTERS)[number]
 
 export const DIRECTORY_FILTER_LABELS: Record<DirectoryFilter, string> = {
+  // FT-0358: none of the three platforms. The one streaming state worth looking for; the pairs below narrow by platform.
+  'no-streaming': 'No streaming link',
   linked: 'Linked to Spotify',
   unlinked: 'Not linked to Spotify',
   'apple-linked': 'Linked to Apple Music',
   'apple-unlinked': 'Not linked to Apple Music',
+  'soundcloud-linked': 'Linked to SoundCloud',
+  'soundcloud-unlinked': 'Not linked to SoundCloud',
   tracking: 'Tracking on',
   'not-tracking': 'Tracking off',
   'no-artwork': 'No artwork',
@@ -39,6 +43,36 @@ export const DIRECTORY_FILTER_LABELS: Record<DirectoryFilter, string> = {
   // FT-0239: the queues Data Management links to.
   'in-lineup': 'In a lineup',
   unused: 'Unused',
+}
+
+// One platform at a time: each platform has its own tab in Artist Management, which opens on the artists still without it. The two
+// states are the platform filters above, so a tab, a deep link and Data Management's counts all mean the same artists.
+export const PLATFORM_FILTERS = {
+  spotify: { linked: 'linked', missing: 'unlinked' },
+  apple: { linked: 'apple-linked', missing: 'apple-unlinked' },
+  soundcloud: { linked: 'soundcloud-linked', missing: 'soundcloud-unlinked' },
+} as const satisfies Record<string, Record<'linked' | 'missing', DirectoryFilter>>
+export type DirectoryPlatform = keyof typeof PLATFORM_FILTERS
+export type PlatformState = 'missing' | 'linked' | 'everyone'
+export const DIRECTORY_VIEWS = ['all', 'spotify', 'apple', 'soundcloud'] as const
+export type DirectoryView = (typeof DIRECTORY_VIEWS)[number]
+/** The filters offered as switches: everything the platform tabs do not already choose. */
+const CHOSEN_BY_TABS = new Set<DirectoryFilter>(Object.values(PLATFORM_FILTERS).flatMap((pair) => [pair.linked, pair.missing]))
+export const GENERAL_FILTERS = DIRECTORY_FILTERS.filter((filter) => !CHOSEN_BY_TABS.has(filter))
+
+/** What an address asks for: `view` (with `links`) opens a platform's tab; a platform filter from an older link opens the same place. */
+export function directoryStart(params: URLSearchParams): { view: DirectoryView; links: PlatformState; filters: ReadonlySet<DirectoryFilter> } {
+  const wanted = DIRECTORY_FILTERS.filter((filter) => params.getAll('filter').includes(filter))
+  const filters = new Set(wanted.filter((filter) => !CHOSEN_BY_TABS.has(filter)))
+  const view = DIRECTORY_VIEWS.find((candidate) => candidate === params.get('view'))
+  if (view && view !== 'all') {
+    const links = params.get('links')
+    return { view, links: links === 'linked' || links === 'everyone' ? links : 'missing', filters }
+  }
+  for (const platform of ['spotify', 'apple', 'soundcloud'] as const) {
+    for (const links of ['missing', 'linked'] as const) if (wanted.includes(PLATFORM_FILTERS[platform][links])) return { view: platform, links, filters }
+  }
+  return { view: 'all', links: 'missing', filters }
 }
 
 export const DIRECTORY_SORTS = ['name', 'shows', 'releases', 'recent'] as const
@@ -87,12 +121,19 @@ export function sortArtists(artists: readonly DirectoryArtist[], sort: Directory
   return copy.sort(compareName)
 }
 
+/** FT-0358: a profile on any one of Spotify, Apple Music or SoundCloud is enough; public.admin_data_overview uses the same rule. */
+export const hasStreamingLink = (artist: Pick<DirectoryArtist, 'spotify_id' | 'apple_music_artist_id' | 'soundcloud_url'>): boolean =>
+  Boolean(artist.spotify_id || artist.apple_music_artist_id || artist.soundcloud_url)
+
 const matchesFilter = (artist: DirectoryArtist, filter: DirectoryFilter, hints: Map<string, DirectoryArtist[]>) => {
   switch (filter) {
+    case 'no-streaming': return !hasStreamingLink(artist)
     case 'linked': return Boolean(artist.spotify_id)
     case 'unlinked': return !artist.spotify_id
     case 'apple-linked': return Boolean(artist.apple_music_artist_id)
     case 'apple-unlinked': return !artist.apple_music_artist_id
+    case 'soundcloud-linked': return Boolean(artist.soundcloud_url)
+    case 'soundcloud-unlinked': return !artist.soundcloud_url
     case 'tracking': return artist.is_active === true
     case 'not-tracking': return artist.is_active !== true
     case 'no-artwork': return !artist.image_url

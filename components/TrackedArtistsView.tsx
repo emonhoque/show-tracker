@@ -1,18 +1,16 @@
 'use client'
 
 import { useMemo, useRef, useState } from 'react'
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import { MoreHorizontal, Music, SearchX, UserMinus } from 'lucide-react'
-import { AppleMusicIcon } from '@/components/AppleMusicIcon'
-import { SpotifyIcon } from '@/components/SpotifyIcon'
-import { ActionButton, IconButton } from '@/components/ui/button'
+import { PlatformLinks } from '@/components/artists/PlatformLinks'
+import { IconButton } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { IdentityRow, IdentityThumb } from '@/components/ui/identity-row'
-import { Spinner } from '@/components/ui/spinner'
+import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
 import { useToast } from '@/components/ui/toast'
-import { isAppleMusicArtistUrl } from '@/lib/apple-music'
 import { artistPath } from '@/lib/entities'
 import { normalizeReleaseSearch } from '@/lib/release-catalog'
 import type { Artist } from '@/lib/types'
@@ -107,10 +105,16 @@ export function TrackedArtistsView({
   return (
     <>
       {loading ? (
-        <p role="status" className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
-          <Spinner />
-          Loading artists…
-        </p>
+        <div role="status" aria-label="Loading artists">
+          <ul className="music-artist-grid" aria-hidden="true">
+            {Array.from({ length: 8 }, (_, index) => (
+              <li key={index} className="identity-row">
+                <Skeleton className="size-[52px] shrink-0 rounded-full" />
+                <div className="identity-row-text grid gap-2"><Skeleton className="h-4 w-3/5 rounded-chip" /><Skeleton className="h-3.5 w-2/5 rounded-chip" /></div>
+              </li>
+            ))}
+          </ul>
+        </div>
       ) : error ? (
         <ErrorState title="Could not load artists" description={error} onRetry={onRetry} />
       ) : artists.length === 0 ? (
@@ -162,31 +166,7 @@ export function TrackedArtistsView({
                 }
                 actions={
                   <>
-                    {artist.spotify_url && (
-                      <ActionButton asChild iconOnly className="music-icon-action music-spotify-action">
-                        <a
-                          href={artist.spotify_url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          aria-label={`Open ${artist.artist_name} on Spotify`}
-                        >
-                          <SpotifyIcon />
-                        </a>
-                      </ActionButton>
-                    )}
-                    {isAppleMusicArtistUrl(artist.apple_music_url) && (
-                      <ActionButton asChild iconOnly className="music-icon-action music-apple-action">
-                        <a
-                          href={artist.apple_music_url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          aria-label={`Open ${artist.artist_name} on Apple Music`}
-                          title="Open on Apple Music"
-                        >
-                          <AppleMusicIcon />
-                        </a>
-                      </ActionButton>
-                    )}
+                    <PlatformLinks artist={artist} />
                     {/* Stop tracking sits in the row's overflow menu, behind a confirmation, instead of a red X on
                         every row (FC-048, QA-016); the platform links stay one tap away. */}
                     <DropdownMenu>

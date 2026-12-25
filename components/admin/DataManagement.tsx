@@ -1,9 +1,10 @@
 'use client'
 
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import { ArrowRight, CheckCircle2, RefreshCw } from 'lucide-react'
 import { AdminRecordsLoading, AdminWorkspaceLayout } from '@/components/AdminWorkspace'
+import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Disclosure } from '@/components/ui/disclosure'
@@ -11,10 +12,11 @@ import { ErrorState } from '@/components/ui/state-panel'
 import { DUPLICATE_REASON_LABELS, type DuplicateReason } from '@/lib/admin-directories'
 import { formatAdminTimestamp } from '@/lib/admin-time'
 import {
-  DIAGNOSTIC_CLASSES, DIAGNOSTIC_CLASS_LABELS, DIAGNOSTIC_CLASS_TONES, OVERVIEW_COUNT_LABELS, OVERVIEW_COUNT_LINKS, diagnosticSummary, orderedDiagnostics,
+  DIAGNOSTIC_CLASSES, DIAGNOSTIC_CLASS_LABELS, DIAGNOSTIC_CLASS_TONES, OVERVIEW_COUNT_LABELS, OVERVIEW_COUNT_LINKS, diagnosticClassCount, diagnosticSummary, orderedDiagnostics,
   type DataOverview, type DiagnosticCheck, type DiagnosticDefinition, type DiagnosticId,
 } from '@/lib/data-diagnostics'
 import { artistPath, venuePath } from '@/lib/entities'
+import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
 import { seriesPath, showPath } from '@/lib/show-share'
 import { formatBostonDate } from '@/lib/time'
 import './admin-directories.css'
@@ -35,9 +37,11 @@ export default function DataManagement() {
 
 function Overview() {
   const [load, setLoad] = useState<Load>({ phase: 'loading' })
+  useReturnedScroll(useReturnMemory('admin:data'), load.phase === 'ready')
   const [attempt, setAttempt] = useState(0)
   const [checking, setChecking] = useState(false)
-  const check = useCallback(() => { setChecking(true); setAttempt((value) => value + 1) }, [])
+  const [stale, setStale] = useState(false)
+  const check = useCallback(() => { setChecking(true); setStale(false); setAttempt((value) => value + 1) }, [])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -47,7 +51,11 @@ function Overview() {
         if (!response.ok || !data?.checks) throw new Error('load')
         setLoad({ phase: 'ready', overview: data as DataOverview })
       })
-      .catch(() => { if (!controller.signal.aborted) setLoad((current) => (current.phase === 'ready' ? current : { phase: 'error' })) })
+      .catch(() => {
+        if (controller.signal.aborted) return
+        setLoad((current) => (current.phase === 'ready' ? current : { phase: 'error' }))
+        setStale(true)
+      })
       .finally(() => { if (!controller.signal.aborted) setChecking(false) })
     return () => controller.abort()
   }, [attempt])
@@ -66,6 +74,7 @@ function Overview() {
         <p className="admin-directory-count" role="status">Checked {formatAdminTimestamp(overview.generated_at)}</p>
         <Button variant="outline" onClick={check} loading={checking}><RefreshCw aria-hidden="true" />Check again</Button>
       </div>
+      {stale && <Alert tone="danger">The data could not be checked again. What you see is from the last check that worked.</Alert>}
 
       <Disclosure as="h2" title="Totals" defaultOpen
         summary={`${overview.counts.shows?.toLocaleString('en-US') ?? 0} shows · ${overview.counts.artists?.toLocaleString('en-US') ?? 0} artists · ${overview.counts.venues?.toLocaleString('en-US') ?? 0} venues`}>
@@ -90,7 +99,7 @@ function Overview() {
 
       <h2 className="admin-section-title">Findings</h2>
       <p className="admin-card-lede">
-        {DIAGNOSTIC_CLASSES.map((kind) => `${summary[kind]} ${DIAGNOSTIC_CLASS_LABELS[kind].toLowerCase()}`).join(' · ')}.
+        {DIAGNOSTIC_CLASSES.map((kind) => diagnosticClassCount(kind, summary[kind])).join(' · ')}.
         {' '}Open a finding to see what to do. Nothing is repaired automatically.
       </p>
       {found.length === 0

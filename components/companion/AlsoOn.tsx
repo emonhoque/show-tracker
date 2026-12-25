@@ -1,6 +1,6 @@
 'use client'
 
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import { usePathname } from 'next/navigation'
 import { createContext, useContext } from 'react'
 import { ChevronRight } from 'lucide-react'

@@ -1,4 +1,5 @@
 import type { Show } from './types'
+import { showPlace } from './place-label'
 import { isCalendarTimeZone, localCalendarStamp, vtimezoneLines } from './calendar-time-zone'
 
 export interface CalendarEvent {
@@ -32,7 +33,7 @@ export function showToCalendarEvent(show: Show, duration = getDefaultDuration(sh
     title: show.title,
     start,
     end: new Date(start.getTime() + duration * 60 * 60 * 1000),
-    location: [show.venue, show.city].filter(Boolean).join(', '),
+    location: [show.venue, showPlace(show)].filter(Boolean).join(', '),
     description,
     url: show.ticket_url || undefined,
     timeZone: timeZone ?? null,

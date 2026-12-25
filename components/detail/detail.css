@@ -11,7 +11,7 @@
   font-size: 0.875rem;
 }
 
-/* ---- Entity masthead (artist, venue, group, member; phone-first, compact below 760px) ----
+/* ---- Entity masthead (artist, venue, group; phone-first, compact below 760px) ----
    The artwork tints it softly through the same --show variables the show page and Concert Day use (EntityHeader reads them
    from the artwork; the theme's own accent is the fallback). Surfaces stay the application's flat card; the figures run
    along the foot as a tinted band. */
@@ -166,37 +166,74 @@
   margin-top: 10px;
 }
 
-.detail-action-row {
+.detail-action-row,
+.detail-action-main {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
 }
+/* The More menu keeps its place at the end of the first row; only the actions beside it wrap (AV-15). */
+.detail-action-row:has(> .detail-action-main) { flex-wrap: nowrap; align-items: flex-start; }
+.detail-action-main { display: var(--action-group, flex); min-width: 0; }
+.detail-action-main + * { flex: var(--action-slot, none); border-color: var(--bare-paint, revert-layer); }
+@media (hover: hover) { .detail-action-main + :not(:hover) { background-color: var(--bare-paint, revert-layer); } }
+@media (hover: none) { .detail-action-main + * { background-color: var(--bare-paint, revert-layer); } }
+.detail-action-main + :active { background-color: var(--bare-press, revert-layer); }
 
 /* MAINT-20 acceptance correction: compact, subtly branded platform links (Spotify, Apple Music) on the artist page. The
    tint is the theme's own success (Spotify) or danger (Apple Music) text colour mixed into the surface, so the label keeps
-   its contrast in every theme; the overflow menu stays neutral. Below 360px the label hides and the icon alone remains (the
-   link keeps its full accessible name). */
+   its contrast in every theme; the overflow menu stays neutral. Where the labels do not fit on one row they all hide and the
+   icons remain (each link keeps its full accessible name and its title): see the end of the artist and venue header below. */
 .platform-action {
   --platform-tone: var(--foreground);
+  flex: var(--action-slot, none);
   gap: 6px;
-  padding-inline: 12px;
-  color: var(--platform-tone);
-  background: color-mix(in srgb, var(--platform-tone) 10%, var(--background));
-  border-color: color-mix(in srgb, var(--platform-tone) 38%, var(--background));
+  padding-inline: var(--platform-pad, 12px);
+  color: var(--bare-logo, var(--platform-tone));
+  background: var(--bare-paint, color-mix(in srgb, var(--platform-tone) 10%, var(--background)));
+  border-color: var(--bare-paint, color-mix(in srgb, var(--platform-tone) 38%, var(--background)));
 }
-.platform-action:hover,
 .platform-action:focus-visible {
-  color: var(--platform-tone);
-  background: color-mix(in srgb, var(--platform-tone) 18%, var(--background));
-  border-color: color-mix(in srgb, var(--platform-tone) 55%, var(--background));
+  color: var(--bare-logo, var(--platform-tone));
+  background: var(--bare-paint, color-mix(in srgb, var(--platform-tone) 18%, var(--background)));
+  border-color: var(--bare-paint, color-mix(in srgb, var(--platform-tone) 55%, var(--background)));
 }
-.platform-action[data-platform="spotify"] { --platform-tone: var(--palette-success); }
+@media (hover: hover) {
+  .platform-action:hover {
+    color: var(--bare-logo, var(--platform-tone));
+    background: var(--bare-paint, color-mix(in srgb, var(--platform-tone) 18%, var(--background)));
+    border-color: var(--bare-paint, color-mix(in srgb, var(--platform-tone) 55%, var(--background)));
+  }
+}
+@media (hover: hover) { .platform-action:hover { background: var(--bare-hover, color-mix(in srgb, var(--platform-tone) 18%, var(--background))); } }
+.platform-action:active { background: var(--bare-press, color-mix(in srgb, var(--platform-tone) 18%, var(--background))); }
+
+/* Without their labels the platforms are their own logos in their own colors, with no box around them; the menu beside them is a bare
+   icon too. The row sets the empty switch --compact (the width rules below); where it is not set, each of these is invalid and the
+   labelled look above, or the theme's, applies. */
+.detail-action-row { --action-group: var(--compact) contents; --action-slot: var(--compact) 1 1 0; --platform-label: var(--compact) none; --platform-pad: var(--compact) 0; }
+.platform-action,
+.detail-action-main + * {
+  --bare-paint: var(--compact) transparent;
+  --bare-image: var(--compact) none;
+  --bare-hover: var(--compact) var(--accent);
+  --bare-press: var(--compact) color-mix(in srgb, var(--foreground) 16%, transparent);
+  --bare-logo: var(--compact) var(--platform-logo);
+}
+.platform-action > svg { width: var(--platform-size, var(--action-icon-size)); height: var(--platform-size, var(--action-icon-size)); }
+.platform-action { --platform-size: var(--compact) 1.625rem; }
+.platform-action > .platform-logo { display: var(--platform-shown, none); }
+.platform-action > .platform-logo + svg { display: var(--platform-label, block); }
+.platform-action[data-platform="apple-music"] { --platform-shown: var(--compact) block; }
+.platform-action[data-platform="spotify"] { --platform-tone: var(--palette-success); --platform-logo: var(--spotify-green); }
 .platform-action[data-platform="apple-music"] { --platform-tone: var(--palette-danger); }
-.platform-action[data-platform="soundcloud"] { --platform-tone: var(--palette-warning); }
-@media (max-width: 359.98px) {
-  .platform-action { width: var(--action-control-size); padding-inline: 0; }
-  .platform-action-label { display: none; }
-}
+.platform-action[data-platform="soundcloud"] { --platform-tone: var(--palette-warning); --platform-logo: #ff5500; }
+/* The cloud is wide and low: larger, so that it weighs as much as the two beside it. */
+.platform-action[data-platform="soundcloud"] { --platform-size: var(--compact) 2.125rem; }
+/* Spotify's two greens: the bright one is for dark surfaces. */
+.detail-action-row { --spotify-green: #1db954; }
+html[data-appearance='dark'] .detail-action-row { --spotify-green: #1ed760; }
+@media (prefers-color-scheme: dark) { html[data-appearance='system'] .detail-action-row { --spotify-green: #1ed760; } }
 
 .detail-figures {
   grid-area: figures;
@@ -346,163 +383,6 @@
   min-width: 0;
 }
 
-/* ---- Member split layout, badge shelf and divided show rows ---- */
-
-.detail-split {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 28px;
-}
-
-.detail-rail {
-  min-width: 0;
-}
-
-@media (min-width: 1024px) {
-  .detail-split {
-    grid-template-columns: minmax(0, 1fr) 22rem;
-    align-items: start;
-    column-gap: 40px;
-  }
-
-  .detail-rail {
-    order: 2;
-  }
-}
-
-.detail-shelf {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
-  gap: 14px 8px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.detail-shelf li {
-  display: grid;
-  justify-items: center;
-  align-content: start;
-  gap: 6px;
-  text-align: center;
-  min-width: 0;
-}
-
-.detail-shelf .detail-badge-name {
-  font-size: 0.75rem;
-  font-weight: 700;
-  line-height: 1.25;
-  overflow-wrap: anywhere;
-}
-
-@media (max-width: 759.98px) {
-  .detail-shelf {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-}
-
-.detail-badge-list {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
-  gap: 12px 20px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.detail-badge-list li {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 10px;
-  align-items: center;
-}
-
-.detail-badge-name {
-  font-size: 0.9375rem;
-  font-weight: 750;
-  overflow-wrap: anywhere;
-}
-
-.detail-badge-desc {
-  color: var(--muted-foreground);
-  font-size: 0.8125rem;
-  overflow-wrap: anywhere;
-}
-
-.detail-rows {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  border-top: 1px solid var(--border);
-}
-
-.detail-rows li {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 2px 12px;
-  align-items: center;
-  padding: 10px 0;
-  border-bottom: 1px solid var(--border);
-}
-
-.detail-rows time {
-  grid-column: 1 / -1;
-  color: var(--muted-foreground);
-  font-size: 0.8125rem;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-@media (min-width: 640px) {
-  .detail-rows li {
-    grid-template-columns: 7rem minmax(0, 1fr) auto;
-  }
-
-  .detail-rows time {
-    grid-column: auto;
-  }
-}
-
-/* Rows with a small poster (community profile shows, FC-048 QA-004): the thumbnail spans the date and title
-   lines, so a row keeps its compact height. */
-.detail-rows-thumbs li {
-  grid-template-columns: 32px minmax(0, 1fr) auto;
-  column-gap: 12px;
-}
-
-.detail-rows-thumbs .detail-row-thumb {
-  grid-column: 1;
-  grid-row: 1 / span 2;
-  align-self: center;
-}
-
-.detail-rows-thumbs time {
-  grid-column: 2;
-}
-
-.detail-rows-thumbs li > .min-w-0 {
-  grid-column: 2;
-}
-
-.detail-rows-thumbs li > [data-slot="badge"] {
-  grid-column: 3;
-  grid-row: 1 / span 2;
-}
-
-@media (min-width: 640px) {
-  .detail-rows-thumbs li {
-    grid-template-columns: 32px 7rem minmax(0, 1fr) auto;
-  }
-
-  .detail-rows-thumbs .detail-row-thumb,
-  .detail-rows-thumbs time,
-  .detail-rows-thumbs li > .min-w-0,
-  .detail-rows-thumbs li > [data-slot="badge"] {
-    grid-row: auto;
-    grid-column: auto;
-  }
-}
-
 /* ---- My Shows ledger list ---- */
 
 .detail-ledger {
@@ -558,18 +438,6 @@
 }
 .detail-figures > .figure-group + .figure-group { padding-top: 14px; border-top: 1px solid color-mix(in srgb, var(--show-fill) 18%, var(--border)); }
 
-/* Artist: the photograph leads. Round, larger, lifted off the tint. */
-.detail-header[data-variant='artist'] .detail-art { box-shadow: 0 0 0 4px color-mix(in srgb, var(--show-fill) 30%, transparent), 0 16px 32px -14px rgb(0 0 0 / 0.55); }
-
-/* Venue: the place and its address come first; the address is not fine print. */
-.detail-header[data-variant='venue'] .detail-description { max-width: none; font-size: 0.9375rem; font-weight: 650; white-space: normal; }
-.detail-header[data-variant='venue'] .detail-description:not([data-open]) { display: block; -webkit-line-clamp: unset; overflow: visible; }
-
-/* Member: a ringed portrait, and the bio set as a pull quote. */
-.detail-header[data-variant='member'] { --detail-art: 104px; }
-.detail-header[data-variant='member'] > [data-slot='avatar'] { box-shadow: 0 0 0 4px color-mix(in srgb, var(--show-fill) 30%, transparent), 0 14px 28px -14px rgb(0 0 0 / 0.5); }
-.detail-header[data-variant='member'] .detail-description { padding-inline-start: 12px; border-inline-start: 3px solid color-mix(in srgb, var(--show-fill) 55%, var(--border)); font-size: 0.9375rem; }
-
 /* Tour: the poster is the page; the title may take three lines beside it. */
 .detail-header[data-variant='tour'] { --detail-art: 120px; }
 .detail-header[data-variant='tour'] .detail-art { box-shadow: 0 14px 30px -12px rgb(0 0 0 / 0.6); }
@@ -581,7 +449,6 @@
 
 @media (min-width: 760px) {
   .detail-header { --detail-art: 176px; }
-  .detail-header[data-variant='member'] { --detail-art: 168px; }
   .detail-header[data-variant='tour'] { --detail-art: 200px; }
   .detail-header[data-variant='mine'] { --detail-art: 120px; }
   .detail-title { font-size: clamp(2rem, 4.4vw, 3.25rem); }
@@ -592,7 +459,7 @@
 
 /* ---- V2.1.6 correction: the approved direction is a header on the page, not a tinted card ----
    No border, no wash, no band: the artwork and the name lead, the figures sit under a hairline, and the artwork's own colour
-   survives in the portrait ring, the figure titles and the quote rule. The artist keeps a clear portrait (see below).
+   survives in the portrait ring, the figure titles and the quote rule.
    */
 .detail-header { padding: 0; overflow: visible; border: 0; border-radius: 0; background: none; }
 .detail-figures {
@@ -603,28 +470,71 @@
 }
 @media (min-width: 760px) { .detail-header { --detail-pad: 0px; } .detail-figures { margin-top: 24px; padding-block: 20px 0; } }
 
-/* Artist: the photograph is a clear, recognisable portrait beside the name, never a faded banner. It is a large round image,
-   ringed in the artist's own colour, on mobile and desktop alike. */
-.detail-header[data-variant='artist'] { --detail-art: 128px; column-gap: 16px; }
-.detail-header[data-variant='artist'] .detail-art { border: 0; }
-.detail-header[data-variant='artist'] .detail-monogram { font-size: 3rem; }
+/* ---- Artist and venue: compact (FT-0377) ----
+   A clear picture beside the name, the actions, and the community facts at the end of the row where there is room. The viewer's own
+   history and the upcoming shows follow at once, so the header stays short on a phone. The artist's portrait is round and ringed in its
+   own colour; a venue's picture is square. */
+.detail-header:is([data-variant='artist'], [data-variant='venue']) { --detail-art: 88px; column-gap: 16px; }
+.detail-header:is([data-variant='artist'], [data-variant='venue']) .detail-actions { margin-top: 14px; }
+.detail-header:is([data-variant='artist'], [data-variant='venue']) .detail-monogram { font-size: 2rem; }
+.detail-header[data-variant='artist'] .detail-art { border: 0; box-shadow: 0 0 0 3px color-mix(in srgb, var(--show-fill) 34%, transparent), 0 12px 26px -14px rgb(0 0 0 / 0.55); }
+.detail-header:is([data-variant='artist'], [data-variant='venue']) .detail-title[data-long] { font-size: clamp(1.25rem, 5vw, 2.25rem); }
+@media (max-width: 479.98px) { .detail-header[data-variant='tour'] .detail-title[data-long] { font-size: clamp(1.25rem, 5vw, 1.5rem); } }
+.detail-aside { grid-area: aside; align-self: center; min-width: 0; }
+
+/* Only the More menu (no platform links): it stands beside the name instead of taking a row of its own. */
+@media (max-width: 759.98px) {
+  .detail-header[data-variant='artist']:has(.detail-action-row > :only-child) { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: 'art identity actions'; }
+  .detail-header[data-variant='artist']:has(.detail-action-row > :only-child) .detail-actions { align-self: start; margin-top: 0; }
+}
+@media (max-width: 359.98px) {
+  .detail-header:is([data-variant='artist'], [data-variant='venue']) { --detail-art: 72px; column-gap: 12px; }
+}
 @media (min-width: 760px) {
-  .detail-header[data-variant='artist'] { --detail-art: 224px; column-gap: 32px; }
-  .detail-header[data-variant='artist'] .detail-monogram { font-size: 4.5rem; }
+  .detail-header:is([data-variant='artist'], [data-variant='venue']) { --detail-art: 164px; column-gap: 32px; }
+  .detail-header:is([data-variant='artist'], [data-variant='venue']) .detail-monogram { font-size: 3.5rem; }
+}
+@media (min-width: 1000px) {
+  .detail-header[data-aside] {
+    grid-template-columns: auto minmax(0, 1fr) 270px;
+    grid-template-areas: 'art identity aside' 'art about aside' 'art actions aside';
+    grid-template-rows: auto auto 1fr;
+  }
 }
 
-/* Member: the plain portrait, the bio as written, and what you have done together comes first and large. */
-.detail-header[data-variant='member'] .detail-description { padding: 0; border: 0; font-size: 1rem; }
-.detail-header[data-variant='member'] .detail-figures > .figure-group:last-child { order: -1; padding-bottom: 14px; margin-bottom: 4px; border-bottom: 1px solid var(--border); }
-.detail-header[data-variant='member'] .detail-figures > .figure-group:last-child .figure-group-list > div { flex-direction: row; align-items: baseline; gap: 12px; max-width: none; }
-.detail-header[data-variant='member'] .detail-figures > .figure-group:last-child dd { font-size: 3rem; line-height: 1; }
-.detail-header[data-variant='member'] .detail-figures > .figure-group:last-child dt { font-size: 1rem; color: var(--foreground); font-weight: 700; }
-@media (min-width: 760px) {
-  .detail-header[data-variant='member'] .detail-figures > .figure-group:last-child { padding-inline-start: 0; border-inline-start: 0; }
-  .detail-header[data-variant='member'] .detail-figures { flex-wrap: wrap; }
-  .detail-header[data-variant='member'] .detail-figures > .figure-group:last-child { flex: 1 0 100%; }
+/* The actions fit the room they have, not the screen's: beside the picture and the community facts it is narrow on a wide screen too.
+   Each width is what that many labels, the bucket list button (the action after the platforms) and the menu need on one row, in rem so
+   that it grows with the text. Platform labels go together, never one by one, and the icons and the menu then share the whole width in
+   equal slots; the bucket list button keeps its own width, or takes a full second row. A venue's two buttons close up instead. */
+.detail-header:is([data-variant='artist'], [data-variant='venue']) .detail-actions:has(.detail-action-main) { container: actions / inline-size; }
+.platform-action-label { display: var(--platform-label, block); }
+@container actions (width < 36rem) {
+  .detail-action-row:has(.platform-action ~ .platform-action ~ .platform-action + :not(.platform-action)) { --compact: ; }
 }
-.detail-header[data-variant='member'] .detail-figures > .figure-group:last-child .figure-group-list > div { flex-direction: row-reverse; justify-content: flex-end; }
+@container actions (width < 30rem) {
+  .detail-action-row:has(.platform-action ~ .platform-action + :not(.platform-action)) { --compact: ; }
+}
+@container actions (width < 25rem) {
+  .detail-action-row:has(.platform-action ~ .platform-action ~ .platform-action) { --compact: ; }
+  /* Three icons, the bucket list button and the menu, on a 390px phone. */
+  .platform-action ~ .platform-action ~ .platform-action + :not(.platform-action) { padding-inline: 10px; }
+}
+@container actions (width < 22.35rem) {
+  .detail-action-row:has(.platform-action ~ .platform-action ~ .platform-action + :not(.platform-action)) { flex-wrap: wrap; }
+  .platform-action ~ .platform-action ~ .platform-action + :not(.platform-action) { order: 1; flex: 1 0 100%; }
+}
+@container actions (width < 21.5rem) {
+  .detail-action-row:has(.platform-action + :not(.platform-action)) { --compact: ; }
+}
+@container actions (width < 20.5rem) {
+  .detail-action-row:has(.platform-action ~ .platform-action) { --compact: ; }
+  [data-variant='venue'] .detail-action-main > * { padding-inline: 8px; }
+  [data-variant='venue'] .detail-action-main > a > svg { display: none; }
+}
+@container actions (width < 19.75rem) {
+  .detail-action-row:has(.platform-action ~ .platform-action + :not(.platform-action)) { flex-wrap: wrap; }
+  .platform-action ~ .platform-action + :not(.platform-action) { order: 1; flex: 1 0 100%; }
+}
 
 /* ---- V2.1.6 consistency: figure titles are one neutral, legible colour on every header (not the page's accent) ---- */
 .detail-figures .figure-group-title { color: var(--detail-quiet); font-weight: 750; }
@@ -647,13 +557,6 @@
   .detail-figures .figure-group-list > [data-text] dd { font-size: 0.9375rem; line-height: 1.4; }
 }
 
-/* Member page, phones: the big "Attended" figures stack number over label so four of them fit in one row instead of overflowing. */
-@media (max-width: 759.98px) {
-  .detail-header[data-variant='member'] .detail-figures > .figure-group:last-child .figure-group-list > div { flex-direction: column; align-items: flex-start; gap: 2px; }
-  .detail-header[data-variant='member'] .detail-figures > .figure-group:last-child dd { font-size: 2rem; }
-  .detail-header[data-variant='member'] .detail-figures > .figure-group:last-child dt { font-size: 0.8125rem; font-weight: 600; }
-}
-
 /* Counts sit together in one compact row on phones (up to four fit; more wrap); dates and text values keep their own lines. */
 @media (max-width: 759.98px) {
   .detail-figures .figure-group-list { display: flex; flex-wrap: wrap; gap: 14px 12px; }
@@ -663,7 +566,35 @@
   .detail-figures .figure-group-list:has(> div:nth-child(5)) > div:not([data-text]) { flex: 1 1 4.5rem; }
 }
 
-/* Member page: the owner's small edit control sits in the header's top corner, out of the content flow, and the name keeps clear of it. */
-.detail-header[data-variant='member']:has(> .detail-actions) { position: relative; }
-.detail-header[data-variant='member'] > .detail-actions { grid-area: 1 / 1 / -1 / -1; position: absolute; top: 0; inset-inline-end: 0; z-index: 1; }
-.detail-header[data-variant='member']:has(> .detail-actions) .detail-identity { padding-inline-end: 44px; }
+/* Edit Artist: the one Streaming profiles section (WS-G, FT-0349). */
+.streaming-profiles { border: 0; margin: 0; padding: 0; min-width: 0; }
+.streaming-profiles-title { font-size: 0.875rem; font-weight: 500; padding: 0; }
+.streaming-profiles-note { margin: 0.25rem 0 0; font-size: 0.8125rem; color: var(--muted-foreground, inherit); }
+.streaming-profiles-list { list-style: none; margin: 0.5rem 0 0; padding: 0; display: grid; gap: 0.5rem; }
+.streaming-profiles-row { display: grid; grid-template-columns: minmax(7rem, 1fr) auto; align-items: center; gap: 0.25rem 0.75rem; }
+.streaming-profiles-name { display: inline-flex; align-items: center; gap: 0.5rem; font-size: 0.875rem; }
+/* The three platform glyphs are bare SVGs with no size of their own, so they filled the row (WS-R, acceptance 7): one fixed square for all of them, aspect ratio kept. */
+.streaming-profiles-name svg { width: 1.25rem; height: 1.25rem; flex: none; }
+.streaming-profiles-row { padding-block: 0.125rem; }
+.streaming-profiles-status { grid-column: 1; font-size: 0.8125rem; opacity: 0.8; overflow-wrap: anywhere; }
+.streaming-profiles-actions { grid-column: 2; grid-row: 1 / span 2; display: inline-flex; align-items: center; gap: 0.75rem; font-size: 0.875rem; }
+
+/* ---- A festival with its own color (FT-0174): the one group that is an identity of its own, so its page wears the color the way
+   Festival Mode does: a tinted masthead, a colored doorway and a mark on each heading. Every other page keeps the plain header. ---- */
+.detail-header[data-branded] {
+  --detail-pad: 18px;
+  --detail-quiet: color-mix(in srgb, var(--muted-foreground) 55%, var(--foreground));
+  padding: var(--detail-pad);
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--show-fill) 55%, var(--border));
+  border-radius: var(--radius-card, 14px);
+  background: color-mix(in srgb, var(--show-fill) 24%, var(--card));
+}
+.detail-header[data-branded] .detail-figures { border-top-color: color-mix(in srgb, var(--show-fill) 45%, var(--border)); }
+.detail-header[data-branded] .detail-kind svg { color: var(--show); }
+@media (min-width: 760px) { .detail-header[data-branded] { --detail-pad: 28px; } }
+.show-page[data-branded] .detail-section-head > h2::before { content: ''; display: inline-block; width: 10px; height: 10px; margin-inline-end: 10px; border-radius: 3px; background: var(--show-fill); }
+.show-page[data-branded] .companion-entry { background: color-mix(in srgb, var(--show-fill) 12%, var(--card)); border-color: color-mix(in srgb, var(--show-fill) 45%, var(--border)); }
+/* The --bare and --palette values keep Prism's glass (prism.css, outline) from replacing the fill under the ink. */
+.show-page[data-branded] .companion-entry-button { --bare-paint: var(--show-fill); --bare-image: none; --palette-selected: var(--show-fill); border-color: transparent; background: var(--show-fill); color: var(--show-ink); }
+@media (hover: hover) { .show-page[data-branded] .companion-entry-button:hover { filter: brightness(1.1); } }

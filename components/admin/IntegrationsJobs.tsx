@@ -1,44 +1,42 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import { useSearchParams } from 'next/navigation'
-import { Award, Bell, BellRing, CalendarCheck, FileUp, Play, RefreshCw, RotateCcw, Timer } from 'lucide-react'
+import { Award, BellRing, CalendarCheck, FileUp, RefreshCw, Timer } from 'lucide-react'
 import { AdminRecordsLoading, AdminWorkspaceLayout } from '@/components/AdminWorkspace'
 import { AppleMusicIcon } from '@/components/AppleMusicIcon'
 import { SpotifyIcon } from '@/components/SpotifyIcon'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import { ConfirmDialog } from '@/components/ui/confirm-dialog'
-import { ProgressBar } from '@/components/ui/progress'
+import { ReturnScroll } from '@/components/ReturnScroll'
 import { ErrorState } from '@/components/ui/state-panel'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { useToast } from '@/components/ui/toast'
 import {
-  stateForBackfill, stateForCalendarFeed, stateForDiscord, stateForPush, stateForReleaseMatching, stateForScheduler, stateForSpotify,
+  INTEGRATION_STATE_LABELS, flagFor, notificationAttention, stateForBackfill, stateForCalendarFeed, stateForPush, stateForScheduler, stateForSpotify,
   type IntegrationFacts, type JobRun,
 } from '@/lib/admin-integrations'
-import { formatAdminTimestamp } from '@/lib/admin-time'
+import { adminAgo, formatAdminTimestamp } from '@/lib/admin-time'
 import { INTEGRATION_TABS, INTEGRATION_TAB_LABELS, integrationTabFromSearch, integrationTabHref, type IntegrationTab } from '@/lib/admin-integrations-tabs'
 import type { DiscordSettings } from '@/lib/discord-admin'
-import { MATCHING_PACE, STOP_LABEL, estimateBackfill, matchingAttention, schedulerLine, type MatchingRun } from '@/lib/release-apple-music'
 import { DiscordTab, type DiscordLoad } from './DiscordAdmin'
 import { Card, Facts, ago, environmentLabel, setLabel } from './IntegrationCard'
 import { IntegrationsOverview } from './IntegrationsOverview'
+import { PopularityCard } from './PopularityCard'
+import { ReleaseMatchingCard } from './ReleaseMatchingCard'
 import './admin-directories.css'
 
-// MAINT-22 (22C): Integrations & Jobs. One card per real integration or job, each with an honest state taken from facts
-// that already exist (GET /api/admin/integrations). The only controls are the existing Apple Music matching actions
+// MAINT-22 (22C): Integrations & Jobs. One card per real integration or job, each saying what the records
+// that already exist show (GET /api/admin/integrations). The only controls are the existing Apple Music matching actions
 // (the same route, lease and request budget as Release Management, so no second runner can start). Nothing here shows a
 // secret: configuration is "set" or "not set". No schedule is created and no backfill is started from this page.
 
 type Load = { phase: 'loading' } | { phase: 'error' } | { phase: 'ready'; facts: IntegrationFacts }
 
-const RELEASES_HREF = '/profile/settings/admin/releases?tab=apple-music'
-
 export default function IntegrationsJobs() {
   return (
     <AdminWorkspaceLayout section="integrations" title="Integrations & Jobs" description="Spotify, Apple Music, Discord and the background jobs behind them. No secret is ever shown.">
+      <ReturnScroll pageKey="admin:integrations" />
       <Dashboard />
     </AdminWorkspaceLayout>
   )
@@ -52,7 +50,8 @@ function Dashboard() {
   const [attempt, setAttempt] = useState(0)
   const [discordAttempt, setDiscordAttempt] = useState(0)
   const [refreshing, setRefreshing] = useState(false)
-  const reload = useCallback(() => { setRefreshing(true); setAttempt((value) => value + 1); setDiscordAttempt((value) => value + 1) }, [])
+  const [stale, setStale] = useState(false)
+  const reload = useCallback(() => { setRefreshing(true); setStale(false); setAttempt((value) => value + 1); setDiscordAttempt((value) => value + 1) }, [])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -62,7 +61,11 @@ function Dashboard() {
         if (!response.ok || !data?.spotify) throw new Error('load')
         setLoad({ phase: 'ready', facts: data as IntegrationFacts })
       })
-      .catch(() => { if (!controller.signal.aborted) setLoad((current) => (current.phase === 'ready' ? current : { phase: 'error' })) })
+      .catch(() => {
+        if (controller.signal.aborted) return
+        setLoad((current) => (current.phase === 'ready' ? current : { phase: 'error' }))
+        if (attempt > 0) setStale(true)
+      })
       .finally(() => { if (!controller.signal.aborted) setRefreshing(false) })
     return () => controller.abort()
   }, [attempt])
@@ -76,7 +79,11 @@ function Dashboard() {
         if (!response.ok || !data?.destinations || !data?.bots) throw new Error('load')
         setDiscord({ phase: 'ready', settings: data as DiscordSettings, at: new Date().toISOString() })
       })
-      .catch(() => { if (!controller.signal.aborted) setDiscord((current) => (current.phase === 'ready' ? current : { phase: 'error' })) })
+      .catch(() => {
+        if (controller.signal.aborted) return
+        setDiscord((current) => (current.phase === 'ready' ? current : { phase: 'error' }))
+        if (discordAttempt > 0) setStale(true)
+      })
     return () => controller.abort()
   }, [discordAttempt])
 
@@ -93,10 +100,14 @@ function Dashboard() {
 
   return (
     <div className="admin-directory-page">
-      <div className="admin-directory-bar">
-        <p className="admin-directory-count" role="status">{facts ? `Checked ${formatAdminTimestamp(facts.generated_at)} · ${environmentLabel(facts.environment)}` : 'Integrations & Jobs'}</p>
-        <Button variant="outline" onClick={reload} loading={refreshing}><RefreshCw aria-hidden="true" />Check again</Button>
-      </div>
+      {/* When nothing could be read, the message below has its own Try again. */}
+      {(load.phase !== 'error' || tab === 'discord') && (
+        <div className="admin-directory-bar">
+          <p className="admin-directory-count" role="status">{facts ? `Checked ${formatAdminTimestamp(facts.generated_at)} · ${environmentLabel(facts.environment)}` : load.phase === 'loading' ? 'Checking…' : ''}</p>
+          <Button variant="outline" onClick={reload} loading={refreshing}><RefreshCw aria-hidden="true" />Check again</Button>
+        </div>
+      )}
+      {stale && facts && <Alert tone="danger">Not everything could be checked again. What you see is from the last check that worked.</Alert>}
       <Tabs value={tab} onValueChange={(value) => openTab(value as IntegrationTab)} className="gap-5">
         <TabsList aria-label="Integrations & Jobs" className="w-full sm:w-fit">
           {INTEGRATION_TABS.map((id) => <TabsTrigger key={id} value={id} className="px-2 sm:px-3.5">{INTEGRATION_TAB_LABELS[id]}</TabsTrigger>)}
@@ -109,12 +120,13 @@ function Dashboard() {
             <ul className="admin-cards">
               <SpotifyCard facts={facts} />
               <AppleMusicCard facts={facts} />
-              <ReleaseMatchingCard status={facts.release_matching} cronConfigured={facts.cron_secret_configured} now={facts.generated_at} onChanged={reload} />
+              <ReleaseMatchingCard facts={facts} onChanged={reload} />
+              <PopularityCard />
             </ul>
           ) : factsFallback}
         </TabsContent>
         <TabsContent value="discord">
-          <DiscordTab load={discord} retired={facts ? <DiscordCard facts={facts} /> : null}
+          <DiscordTab load={discord}
             onLoaded={(settings) => setDiscord({ phase: 'ready', settings, at: new Date().toISOString() })}
             onRetry={() => { setDiscord({ phase: 'loading' }); setDiscordAttempt((value) => value + 1) }} />
         </TabsContent>
@@ -125,7 +137,7 @@ function Dashboard() {
               <PushCard facts={facts} />
               <CalendarFeedCard facts={facts} />
               <BackfillCard facts={facts} />
-              <ImportCard runs={facts.bulk_import.recent} />
+              <ImportCard runs={facts.bulk_import.recent} now={facts.generated_at} />
             </ul>
           ) : factsFallback}
         </TabsContent>
@@ -138,13 +150,14 @@ function SpotifyCard({ facts }: { facts: IntegrationFacts }) {
   const spotify = facts.spotify
   const state = stateForSpotify(spotify)
   return (
-    <Card title="Spotify release sync" icon={<SpotifyIcon />} state={state}
-      summary={spotify.configured ? `${spotify.tracked} of ${spotify.artists} artists tracked · last check ${ago(spotify.newest_check, facts.generated_at)}` : 'Credentials not set'}
+    <Card title="Spotify release sync" icon={<SpotifyIcon />} flag={flagFor(state)}
+      summary={spotify.configured ? `${spotify.tracked} of ${spotify.artists} artists tracked${spotify.tracked ? ` · last checked ${adminAgo(spotify.newest_check, facts.generated_at)}` : ''}` : 'Credentials not set'}
       lede={spotify.configured
         ? 'Looks for new releases from tracked artists. It has no schedule: it runs when a member refreshes releases on Music, or when the scheduled endpoint is called. The check times below are the only record.'
         : 'Spotify credentials are not set here, so artist search and release sync are unavailable.'}
       actions={<Button variant="outline" asChild><Link href="/profile/settings/admin/artists">Manage artists</Link></Button>}>
       <Facts rows={[
+        ['Status', INTEGRATION_STATE_LABELS[state]],
         ['Credentials', setLabel(spotify.configured)],
         ['Tracked artists', `${spotify.tracked} of ${spotify.artists}`],
         ['Most recent check', ago(spotify.newest_check, facts.generated_at)],
@@ -158,162 +171,16 @@ function SpotifyCard({ facts }: { facts: IntegrationFacts }) {
 function AppleMusicCard({ facts }: { facts: IntegrationFacts }) {
   const budget = facts.release_matching?.budget
   return (
-    <Card title="Apple Music" icon={<AppleMusicIcon />} state="on_demand"
+    <Card title="Apple Music" icon={<AppleMusicIcon />}
       summary={`${facts.apple_music.linked} of ${facts.apple_music.artists} artists linked`}
       lede="Uses Apple’s public search, which needs no key. All requests share one allowance of 15 a minute, and Apple Music never blocks saving a show, artist or release."
       actions={<Button variant="outline" asChild><Link href="/profile/settings/admin/artists">Link artists</Link></Button>}>
       <Facts rows={[
+        ['Status', 'On demand'],
         ['Credentials', 'None needed'],
         ['Artists linked', `${facts.apple_music.linked} of ${facts.apple_music.artists}`],
         ['Requests in the last minute', budget ? `${budget.total} of 15${budget.background ? ` (${budget.background} by matching)` : ''}` : 'Unknown'],
         ['Paused by Apple', budget?.paused ? 'Yes, briefly: requests wait' : 'No'],
-      ]} />
-    </Card>
-  )
-}
-
-function runLine(run: MatchingRun): string {
-  const searched = run.linked + run.unmatched + run.ambiguous + run.failed
-  const parts = searched === 0 ? ['nothing searched'] : [`${searched} searched`, `${run.linked} linked`, ...(run.failed ? [`${run.failed} failed`] : [])]
-  return parts.join(', ')
-}
-
-function ReleaseMatchingCard({ status, cronConfigured, now, onChanged }: { status: IntegrationFacts['release_matching']; cronConfigured: boolean; now: string; onChanged: () => void }) {
-  const { showToast } = useToast()
-  const [busy, setBusy] = useState<'switch' | 'run' | 'retry' | null>(null)
-  const [confirmOff, setConfirmOff] = useState(false)
-  const [error, setError] = useState('')
-  const state = stateForReleaseMatching(status, now)
-
-  const send = async (kind: 'switch' | 'run' | 'retry', init: RequestInit) => {
-    setBusy(kind)
-    setError('')
-    try {
-      const response = await fetch('/api/releases/apple-music/matching', { ...init, headers: { 'Content-Type': 'application/json' } })
-      const data = await response.json().catch(() => ({})) as Record<string, unknown>
-      if (!response.ok) throw new Error(typeof data.error === 'string' ? data.error : 'Something went wrong. Try again.')
-      return data
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Something went wrong. Try again.')
-      return null
-    } finally {
-      setBusy(null)
-      setConfirmOff(false)
-    }
-  }
-
-  const toggle = async (enabled: boolean) => {
-    const data = await send('switch', { method: 'PATCH', body: JSON.stringify({ enabled }) })
-    if (!data) return
-    showToast({
-      title: enabled ? 'Automatic matching on' : 'Automatic matching off',
-      description: enabled ? 'Releases are searched in small batches on the schedule.' : 'No further automatic searches. Links already made are kept.',
-      type: 'success', duration: 5000,
-    })
-    onChanged()
-  }
-
-  const runAction = async (action: 'run' | 'retry_failed') => {
-    const data = await send(action === 'run' ? 'run' : 'retry', {
-      method: 'POST', body: JSON.stringify({ action }),
-    })
-    if (!data) return
-    if (action === 'run') {
-      showToast(data.status === 'busy'
-        ? { title: 'A batch is already running', description: 'Try again when it finishes.', type: 'info', duration: 4000 }
-        : { title: 'Batch finished', description: 'The run is listed below.', type: 'success', duration: 4000 })
-    } else {
-      const n = typeof data.retried === 'number' ? data.retried : 0
-      showToast({ title: n ? 'Failed searches queued' : 'Nothing to retry', description: n ? `${n} due at the next run.` : 'No failed search is waiting.', type: 'success', duration: 4000 })
-    }
-    onChanged()
-  }
-
-  if (!status) {
-    return <Card title="Apple Music release matching" icon={<AppleMusicIcon />} state="unknown" summary="Status could not be read" lede="The matching status could not be read." />
-  }
-  const c = status.counts
-  const searchedOnce = c.all - c.not_searched
-  const estimate = status.enabled ? estimateBackfill(c.due) : null
-  return (
-    <Card title="Apple Music release matching" icon={<AppleMusicIcon />} state={state}
-      summary={`${status.enabled ? 'Automatic matching on' : 'Automatic matching off'} · ${c.linked} of ${c.all} releases linked${c.failed ? ` · ${c.failed} failed` : ''}`}
-      lede={`${status.enabled ? 'On: scheduled runs search unlinked releases in small batches.' : 'Off: scheduled runs do nothing.'} Automatic matching needs both this switch and the external scheduler calling in every five minutes; this page does not create or change a schedule.`}
-      actions={(
-        <>
-          {status.enabled
-            ? <Button variant="outline" onClick={() => setConfirmOff(true)} disabled={busy !== null}>Turn off</Button>
-            : <Button onClick={() => void toggle(true)} loading={busy === 'switch'} disabled={busy !== null}>Turn on automatic matching</Button>}
-          <Button variant="outline" onClick={() => void runAction('run')} loading={busy === 'run'} disabled={busy !== null || status.running || c.due === 0}>
-            <Play aria-hidden="true" />Run a batch now
-          </Button>
-          {c.failed > 0 && (
-            <Button variant="outline" onClick={() => void runAction('retry_failed')} loading={busy === 'retry'} disabled={busy !== null}>
-              <RotateCcw aria-hidden="true" />Retry failed searches
-            </Button>
-          )}
-          <Button variant="ghost" asChild><Link href={RELEASES_HREF}>Open Releases</Link></Button>
-        </>
-      )}>
-      <Facts rows={[
-        ['Automatic matching', `${status.enabled ? 'On' : 'Off'}${status.changed_at ? ` since ${formatAdminTimestamp(status.changed_at)}${status.changed_by ? ` (${status.changed_by})` : ''}` : ''}`],
-        ['Releases linked', `${c.linked} of ${c.all}`],
-        ['Due now', String(c.due)],
-        ['Not searched yet', String(c.not_searched)],
-        ['Failed searches', String(c.failed)],
-        ['Scheduler', schedulerLine(status, now, (iso) => ago(iso, now))],
-        ['Last scheduled run', status.last_scheduled_run === undefined ? 'Not recorded by this database' : status.last_scheduled_run ? `${formatAdminTimestamp(status.last_scheduled_run.started_at)} · ${runLine(status.last_scheduled_run)}` : 'None recorded'],
-        ['Schedule pace', `External cron (${setLabel(cronConfigured)}) · ~${MATCHING_PACE.releasesPerRun} per run, up to ${MATCHING_PACE.runsPerHour}/hr`],
-        ['Shared Apple budget', `${status.budget.total} of 15/min (${status.budget.background} of 8/min background)${status.budget.paused ? ' · Paused by Apple' : ''}`],
-      ]} />
-      {matchingAttention(status, now).map(({ text, tone }) => <Alert key={text} tone={tone}>{text}</Alert>)}
-      {c.all > 0 && (
-        <div className="release-matching-progress">
-          <ProgressBar value={searchedOnce} max={c.all} label="Releases searched at least once" size="sm" />
-          <p className="admin-card-lede">
-            Initial search: {searchedOnce} of {c.all} searched at least once.
-            {c.due > 0 ? ` ${c.due} ${c.due === 1 ? 'is' : 'are'} due now${estimate ? `, ${estimate} at the scheduled pace` : ''}.` : ' Nothing is due now.'}
-          </p>
-        </div>
-      )}
-      {status.runs.length > 0 ? (
-        <div className="admin-runs-wrap">
-          <table className="admin-runs">
-            <caption className="sr-only">Recent matching runs</caption>
-            <thead><tr><th scope="col">Started</th><th scope="col">How</th><th scope="col">Result</th><th scope="col">Ended</th></tr></thead>
-            <tbody>
-              {status.runs.map((run) => (
-                <tr key={run.id}>
-                  <td>{formatAdminTimestamp(run.started_at)}</td>
-                  <td>{run.trigger === 'administrator' ? 'Administrator' : 'Scheduled'}</td>
-                  <td>{runLine(run)}</td>
-                  <td>{run.finished_at ? (run.stop_reason ? STOP_LABEL[run.stop_reason] : 'Finished') : 'Not finished'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ) : <p className="admin-card-lede">No run has been recorded.</p>}
-      {error && <Alert tone="danger">{error}</Alert>}
-      <ConfirmDialog open={confirmOff} onOpenChange={setConfirmOff} title="Turn off automatic matching?"
-        description="No further releases are searched automatically; a batch already running finishes its current release. Links already made, manual links and Don't search choices are kept. You can still link releases by hand and run a batch here."
-        confirmLabel="Turn off" loadingLabel="Turning off…" loading={busy === 'switch'} error={error}
-        onConfirm={() => void toggle(false)} />
-    </Card>
-  )
-}
-
-function DiscordCard({ facts }: { facts: IntegrationFacts }) {
-  const state = stateForDiscord(facts.discord)
-  return (
-    <Card title="Discord announcements" icon={<Bell aria-hidden="true" />} state={state}
-      summary={environmentLabel(facts.environment)}
-      lede={facts.discord.production
-        ? 'New shows are announced to Discord from the production site. A failed announcement never blocks saving the show.'
-        : 'Announcements are sent only from the production site, so they are off here. This keeps tests and previews out of the community’s Discord.'}>
-      <Facts rows={[
-        ['This deployment', environmentLabel(facts.environment)],
-        ['Bot address', facts.discord.production ? setLabel(facts.discord.configured) : 'Not used here'],
       ]} />
     </Card>
   )
@@ -325,11 +192,17 @@ function DiscordCard({ facts }: { facts: IntegrationFacts }) {
 function NotificationJobCard({ facts }: { facts: IntegrationFacts }) {
   const job = facts.notifications.scheduler
   const state = stateForScheduler(job, facts.generated_at)
+  // Working while members are told it is off is worth a look too: the label follows what the Overview lists.
+  const mismatch = state === 'verified' && !job.told_active
+  const notice = notificationAttention({ ...facts.notifications, push: { configured: false, readable: true, last_sent_at: null } }, facts.generated_at)
   return (
-    <Card title="Scheduled notifications" icon={<Timer aria-hidden="true" />} state={state}
-      summary={job.readable ? (job.last_success_at ? `Last success ${ago(job.last_success_at, facts.generated_at)}` : 'No success recorded') : 'Could not be read'}
+    <Card title="Scheduled notifications" icon={<Timer aria-hidden="true" />} flag={mismatch ? flagFor('attention') : flagFor(state)}
+      summary={!job.readable ? 'The run record could not be read' : `${state === 'disabled' ? 'Off · ' : ''}${job.last_success_at ? `${state === 'disabled' ? 'last' : 'Last'} succeeded ${adminAgo(job.last_success_at, facts.generated_at)}` : state === 'disabled' ? 'no run recorded' : 'No success recorded'}`}
       lede="Show changes, reminders and after-show prompts come from a notification job that a scheduler calls every five minutes. Nothing on this page starts or stops it.">
+      {/* The label already says that the run failed or the record was not read; a warning needs its reason. */}
+      {(state === 'attention' || mismatch) && notice.map(({ text, tone }) => <Alert key={text} tone={tone}>{text}</Alert>)}
       <Facts rows={[
+        ['Status', INTEGRATION_STATE_LABELS[state]],
         ['Members are told it runs', job.told_active ? 'Yes' : 'No: members see “coming soon”'],
         ['Last run', job.readable ? (job.last_run ? `${formatAdminTimestamp(job.last_run.started_at)} · ${job.last_run.status}${job.last_run.error_code ? ` (${job.last_run.error_code})` : ''}` : 'None recorded') : 'Could not be read'],
         ['Last success', job.readable ? (job.last_success_at ? formatAdminTimestamp(job.last_success_at) : 'None recorded') : 'Could not be read'],
@@ -343,10 +216,11 @@ function PushCard({ facts }: { facts: IntegrationFacts }) {
   const push = facts.notifications.push
   const state = stateForPush(push)
   return (
-    <Card title="Web Push" icon={<BellRing aria-hidden="true" />} state={state}
-      summary={`Push keys ${push.configured ? 'set' : 'not set'}`}
+    <Card title="Web Push" icon={<BellRing aria-hidden="true" />} flag={flagFor(state)}
+      summary={!push.configured ? 'Off · push keys not set' : !push.readable ? 'Push keys set · the send record could not be read' : push.last_sent_at ? `Push keys set · last sent ${adminAgo(push.last_sent_at, facts.generated_at)}` : 'Push keys set · nothing sent yet'}
       lede="Push needs the app’s push keys, and the scheduled notification job above sends it. Members pick a device in Settings > Notifications.">
       <Facts rows={[
+        ['Status', INTEGRATION_STATE_LABELS[state]],
         ['Push keys', setLabel(push.configured)],
         ['Last successful send', push.configured ? (push.readable ? (push.last_sent_at ? formatAdminTimestamp(push.last_sent_at) : 'None recorded') : 'Could not be read') : 'Not applicable'],
         ['Current health', 'Not measured here: a quiet spell proves nothing about push'],
@@ -357,39 +231,41 @@ function PushCard({ facts }: { facts: IntegrationFacts }) {
 
 function CalendarFeedCard({ facts }: { facts: IntegrationFacts }) {
   const calendar = facts.notifications.calendar
-  const state = stateForCalendarFeed(calendar)
   return (
-    <Card title="Calendar feed" icon={<CalendarCheck aria-hidden="true" />} state={state}
-      summary={`Gateway address ${calendar.configured ? 'set' : 'not set'}`}
+    <Card title="Calendar feed" icon={<CalendarCheck aria-hidden="true" />}
+      summary={calendar.configured ? 'Gateway address set' : 'Off · gateway address not set'}
       lede="Members subscribe their calendar to their Going shows through a separate gateway. Without its address no link can be made.">
       <Facts rows={[
+        ['Status', INTEGRATION_STATE_LABELS[stateForCalendarFeed(calendar)]],
         ['Gateway address', setLabel(calendar.configured)],
       ]} />
     </Card>
   )
 }
 
-function RunFacts({ run, none }: { run: JobRun | null; none: string }) {
-  if (!run) return <p className="admin-card-lede">{none}</p>
-  return <Facts rows={[['Last run', formatAdminTimestamp(run.at)], ['Result', run.summary], ...(run.by ? [['By', run.by] as [string, string]] : [])]} />
-}
-
 function BackfillCard({ facts }: { facts: IntegrationFacts }) {
+  const last = facts.badge_backfill.last
   const state = stateForBackfill(facts.badge_backfill, facts.cron_secret_configured)
   return (
-    <Card title="Badge backfill" icon={<Award aria-hidden="true" />} state={state}
-      summary={facts.badge_backfill.last ? `Last run ${formatAdminTimestamp(facts.badge_backfill.last.at)}` : 'No run recorded'}
+    <Card title="Badge backfill" icon={<Award aria-hidden="true" />} flag={flagFor(state)}
+      summary={!facts.cron_secret_configured ? 'Job secret not set, so it cannot run' : last ? `Last run ${state === 'successful' ? 'succeeded ' : ''}${adminAgo(last.at, facts.generated_at)}` : 'No run recorded'}
       lede="Re-checks achievements for every member. An operator runs it with the job secret, not from this page. Each run is logged with counts only."
       actions={<Button variant="ghost" asChild><Link href="/profile/settings/admin/audit">Open Audit Log</Link></Button>}>
-      <RunFacts run={facts.badge_backfill.last} none="No run has been recorded in the audit log." />
+      <Facts rows={[
+        ['Status', INTEGRATION_STATE_LABELS[state]],
+        ['Job secret', setLabel(facts.cron_secret_configured)],
+        ['Last run', last ? formatAdminTimestamp(last.at) : 'None in the audit log'],
+        ...(last ? [['Result', last.summary] as [string, string]] : []),
+        ...(last?.by ? [['By', last.by] as [string, string]] : []),
+      ]} />
     </Card>
   )
 }
 
-function ImportCard({ runs }: { runs: JobRun[] }) {
+function ImportCard({ runs, now }: { runs: JobRun[]; now: string }) {
   return (
-    <Card title="Bulk Import" icon={<FileUp aria-hidden="true" />} state="on_demand"
-      summary={runs[0] ? `Last import ${formatAdminTimestamp(runs[0].at)}` : 'No import recorded'}
+    <Card title="Bulk Import" icon={<FileUp aria-hidden="true" />}
+      summary={runs[0] ? `Last import ${adminAgo(runs[0].at, now)}` : 'No import recorded'}
       lede="Runs only when an administrator approves a package. Recent imports:"
       actions={<Button variant="outline" asChild><Link href="/profile/settings/admin/bulk-importer">Open Bulk Import</Link></Button>}>
       {runs.length === 0

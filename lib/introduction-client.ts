@@ -12,38 +12,34 @@ import type { IntroductionClaim } from '@/lib/introduction'
  *   next full page load reads the status again (if the claim did commit, it is consumed: never twice beats once).
  */
 export type ClaimOutcome = IntroductionClaim | 'failed'
-export type Claim = { outcome: ClaimOutcome; /** Start with the appearance step. Only ever true when claimed. */ chooseAppearance: boolean }
 
 export const CLAIM_TIMEOUT_MS = 8000
 
-let attempt: Promise<Claim> | null = null
+let attempt: Promise<ClaimOutcome> | null = null
 let finished = false
 
-const answered = (outcome: ClaimOutcome, chooseAppearance = false): Claim => ({ outcome, chooseAppearance })
-
-async function requestClaim(timeoutMs: number): Promise<Claim> {
+async function requestClaim(timeoutMs: number): Promise<ClaimOutcome> {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeoutMs)
   try {
     const res = await fetch('/api/profile/introduction', { method: 'POST', cache: 'no-store', signal: controller.signal })
-    if (!res.ok) return answered('failed')
-    const body = await res.json().catch(() => null) as { status?: unknown; chooseAppearance?: unknown } | null
-    if (body?.status === 'claimed') return answered('claimed', body.chooseAppearance === true)
-    return answered(body?.status === 'consumed' || body?.status === 'not-ready' ? body.status : 'failed')
+    if (!res.ok) return 'failed'
+    const body = await res.json().catch(() => null) as { status?: unknown } | null
+    return body?.status === 'claimed' || body?.status === 'consumed' || body?.status === 'not-ready' ? body.status : 'failed'
   } catch {
-    return answered('failed')
+    return 'failed'
   } finally {
     clearTimeout(timer)
   }
 }
 
 /** Claims the introduction once per page lifetime; concurrent and later callers share the same answer. */
-export function claimIntroduction(timeoutMs = CLAIM_TIMEOUT_MS): Promise<Claim> {
+export function claimIntroduction(timeoutMs = CLAIM_TIMEOUT_MS): Promise<ClaimOutcome> {
   if (attempt) return attempt
   const current = requestClaim(timeoutMs)
   attempt = current
   // Only an unfinished onboarding may be asked again (after the next route change).
-  void current.then(({ outcome }) => { if (outcome === 'not-ready' && attempt === current) attempt = null })
+  void current.then((outcome) => { if (outcome === 'not-ready' && attempt === current) attempt = null })
   return current
 }
 

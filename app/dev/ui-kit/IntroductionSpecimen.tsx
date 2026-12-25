@@ -3,16 +3,15 @@
 import { useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { Button } from '@/components/ui/button'
-import { introductionSteps, WelcomeIntroduction } from '@/components/introduction/WelcomeIntroduction'
+import { INTRODUCTION_STEPS as STEPS, WelcomeIntroduction } from '@/components/introduction/WelcomeIntroduction'
 import type { InstallEnvironment } from '@/lib/install/client'
 
 /**
  * The real one-time introduction (MAINT-16) opened on any step, with no claim and no request: the kit only previews the
- * dialog, with every step including the appearance one and the install block of the last step (FC-054, shown with the iPhone
- * steps). In the `introduction` frame, `?step=N` (1 to 8) opens it on that step, for fixed-width review.
+ * dialog, with the install block of the last step (FC-054, shown with the iPhone
+ * steps). In the `introduction` frame, `?step=N` (1 to 5) opens it on that step, for fixed-width review.
  */
 const SAMPLE_INSTALL: InstallEnvironment = { platform: 'ios', installedMode: false, canPrompt: false, installedHere: false }
-const STEPS = introductionSteps(true)
 
 export function IntroductionSpecimen() {
   const requested = Number(useSearchParams().get('step'))
@@ -27,7 +26,6 @@ export function IntroductionSpecimen() {
       ))}
       <WelcomeIntroduction
         key={view.opened}
-        chooseAppearance
         install={SAMPLE_INSTALL}
         open={view.open}
         initialStep={view.step}

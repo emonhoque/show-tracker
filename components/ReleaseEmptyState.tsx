@@ -9,7 +9,7 @@ export function ReleaseEmptyState({ range }: { range: string }) {
     <EmptyState
       icon={Music}
       title="No recent releases"
-      description={`No new releases from tracked artists in the last ${range}. Add some artists to the community pool to see their latest releases here.`}
+      description={`No new releases from tracked artists in the last ${range}. Track more artists to see their latest releases here.`}
     />
   )
 }

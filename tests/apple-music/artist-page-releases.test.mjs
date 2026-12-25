@@ -13,7 +13,7 @@ import { chainRel } from '../helpers/database/migration-source.mjs'
 const root = new URL('../../', import.meta.url)
 const stubs = {
   'server-only': '',
-  'next/link': `import { createElement } from ${JSON.stringify(import.meta.resolve('react'))}
+  '@/components/PressLink': `import { createElement } from ${JSON.stringify(import.meta.resolve('react'))}
     export default function Link({ href, children, prefetch, ...rest }) { return createElement('a', { href: String(href), ...rest }, children) }`,
   'next/image': `import { createElement } from ${JSON.stringify(import.meta.resolve('react'))}
     export default function Image({ src, alt, width, height, ...rest }) { return createElement('img', { src, alt, width, height, ...rest }) }`,

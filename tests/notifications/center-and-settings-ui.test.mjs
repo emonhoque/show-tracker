@@ -27,18 +27,32 @@ const settingsPage = async () => ({ default: (await page('components/notificatio
 const body = (init) => JSON.parse(init.body)
 const listRoute = (items, unread = items.filter((i) => !i.read).length) => () => json({ items, unread, nextBefore: null })
 
-test('the Center lists notifications newest first, marks unread in words, says why, and links to the subject', async (t) => {
-  await mount(t, centerPage, { '/api/notifications': listRoute([item(A), item(B, { read: true, category: 'show_reminders', reason: 'You are going to this show and asked for a reminder.' })]) }, async (view) => {
+/** The row's one set of controls (WS-R): open its Actions menu, then choose from it. */
+async function menuAction(view, name, title) {
+  const more = view.container.querySelector(`.notification-more[aria-label="Actions: ${title}"]`)
+  assert.ok(more, `no Actions button for "${title}"`)
+  await act(async () => { more.dispatchEvent(new view.window.Event('pointerdown', { bubbles: true, cancelable: true })) })
+  await act(async () => { more.dispatchEvent(new view.window.MouseEvent('click', { bubbles: true })) })
+  const choice = [...view.container.querySelectorAll('[role="menuitem"]')].find((button) => button.textContent.trim() === name)
+  assert.ok(choice, `no "${name}" in the menu of "${title}"`)
+  await act(async () => { choice.dispatchEvent(new view.window.MouseEvent('click', { bubbles: true })) })
+  await view.settle()
+}
+
+test('the Center lists notifications newest first, marks unread in words, says only what the notification does not, and links to the subject', async (t) => {
+  await mount(t, centerPage, { '/api/notifications': listRoute([item(A), item(B, { read: true, category: 'show_reminders', reason: 'You answered Maybe for this show.' })]) }, async (view) => {
     assert.equal(view.container.querySelector('h1').textContent, 'Notifications')
     const rows = [...view.container.querySelectorAll('.notification-item')]
     assert.equal(rows.length, 2)
     assert.match(rows[0].textContent, /Unread/)
     assert.doesNotMatch(rows[1].textContent, /Unread/)
     assert.equal(rows[0].dataset.read, 'false')
-    assert.match(rows[0].textContent, /You are going to this show\./)
-    assert.match(rows[1].textContent, /asked for a reminder/)
+    assert.doesNotMatch(rows[0].textContent, /You are going to this show/, 'a reason that only restates the notification is not repeated under it')
+    assert.doesNotMatch(rows[0].textContent, /Show changes/, 'the category icon says the category; no label repeats it')
+    assert.match(rows[1].textContent, /You answered Maybe for this show\./, 'a reason that adds context is shown')
     assert.equal(rows[0].querySelector('a').getAttribute('href'), `/shows/${A}`)
-    assert.ok(view.has('[aria-label="Dismiss: Fixture Fest a moved"]'))
+    assert.ok(view.has('[aria-label="Actions: Fixture Fest a moved"]'))
+    assert.equal(view.has('.notification-actions'), false, 'one set of controls: no second, hover-only set of buttons (WS-R)')
     assert.equal(view.container.querySelector('[role="status"]').textContent, '1 unread notification')
   })
 })
@@ -51,15 +65,15 @@ test('marking one read, dismissing, and marking all read send exactly that, and 
     return sent.length === 3 ? json({ error: 'Your notifications could not be updated. Try again.' }, 503) : json({ updated: 1, unread: 1 })
   } }
   await mount(t, centerPage, routes, async (view) => {
-    await view.click(`Mark read: Fixture Fest a moved`)
+    await menuAction(view, 'Mark read', 'Fixture Fest a moved')
     assert.deepEqual(sent[0], { action: 'read', ids: [A] })
     assert.equal(view.container.querySelectorAll('.notification-item')[0].dataset.read, 'true')
-    await view.click('Dismiss: Fixture Fest b moved')
+    await menuAction(view, 'Dismiss', 'Fixture Fest b moved')
     assert.deepEqual(sent[1], { action: 'dismiss', ids: [B] })
     assert.equal(view.container.querySelectorAll('.notification-item').length, 1, 'a dismissed notification leaves the main list')
     await view.click('Mark all read')
     assert.deepEqual(sent[2], { action: 'read', all: true })
-    assert.match(view.container.querySelector('[role="alert"]').textContent, /could not be updated/)
+    assert.match(globalThis.routeStatesToasts.at(-1).description, /could not be updated/, 'said beside the member, not above the list')
     assert.equal(view.container.querySelectorAll('.notification-item').length, 1)
   })
 })

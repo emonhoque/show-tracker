@@ -1,15 +1,13 @@
 'use client'
 
-// Global search (Phase 8A.1). Three separable parts, so the entry points can move (MAINT-13A) without touching search:
-//   GlobalSearchProvider  mounted once by the application shell: owns the dialog and Ctrl+K / Command+K.
-//   GlobalSearchButton    a trigger, placed wherever an entry point belongs.
-//   SearchPanel           the field and results.
+// Global search (Phase 8A.1): the dialog, and SearchPanel, the field and results in it. What opens it, the button and Ctrl+K or
+// Command+K, is in search/SearchOpener.tsx, which every page carries; this file comes after the page has loaded.
 
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Image from 'next/image'
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import { usePathname } from 'next/navigation'
-import { CalendarDays, Layers, MapPin, Mic2, Search, SearchX, X } from 'lucide-react'
+import { CalendarDays, Layers, MapPin, Mic2, SearchX, X } from 'lucide-react'
 import { GeneratedShowArt } from '@/components/artwork/GeneratedShowArt'
 import { Avatar } from '@/components/ui/avatar'
 import { Button, IconButton } from '@/components/ui/button'
@@ -18,13 +16,14 @@ import { SearchField } from '@/components/ui/search-field'
 import { useRecentlyViewed } from '@/components/search/RecentlyViewed'
 import { Spinner } from '@/components/ui/spinner'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
+import type { SearchLoader } from '@/components/search/SearchOpener'
 import type { SearchGroup, SearchGroupType, SearchResult } from '@/lib/global-search'
 import { SEARCH_MAX, SEARCH_MIN } from '@/lib/global-search-limits'
 import { cn } from '@/lib/utils'
 
 const DEBOUNCE_MS = 250
 
-export type SearchLoader = (query: string, signal: AbortSignal) => Promise<SearchGroup[]>
+export type { SearchLoader }
 
 const fetchGroups: SearchLoader = async (query, signal) => {
   const response = await fetch(`/api/search?q=${encodeURIComponent(query)}`, { signal })
@@ -145,7 +144,7 @@ export function SearchPanel({ load = fetchGroups, onResultClick }: {
         value={text}
         onValueChange={setText}
         label="Search everything"
-        placeholder="Shows, artists, venues, groups, members…"
+        placeholder="Search everything"
         maxLength={SEARCH_MAX}
         enterKeyHint="search"
       />
@@ -202,96 +201,44 @@ export function SearchPanel({ load = fetchGroups, onResultClick }: {
   )
 }
 
-const OpenSearch = createContext<() => void>(() => {})
-
-/** Full screen on phones; a dialog near the top of the window from 640px. */
-export function GlobalSearchProvider({ children, load }: { children: React.ReactNode; load?: SearchLoader }) {
+/** Full screen on phones; a dialog near the top of the window from 640px. Loaded and opened by the shell (search/SearchOpener.tsx). */
+export function GlobalSearchDialog({ open, onOpenChange, load }: { open: boolean; onOpenChange: (open: boolean) => void; load?: SearchLoader }) {
   const pathname = usePathname()
-  const [state, setState] = useState({ open: false, pathname })
-  // Arriving anywhere else closes the search, including when a guard held the link and let it go later.
-  if (state.pathname !== pathname) setState({ open: false, pathname })
   /** Set when a result is followed: focus then belongs to the new page, not to the button that opened the search. */
   const leaving = useRef(false)
-  const open = useCallback(() => {
-    leaving.current = false
-    setState((previous) => ({ ...previous, open: true }))
-  }, [])
-
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== 'k') return
-      // Never over another dialog: following a result from there would drop what is being edited.
-      if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return
-      event.preventDefault()
-      open()
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [open])
+  useEffect(() => { if (open) leaving.current = false }, [open])
 
   return (
-    <OpenSearch.Provider value={open}>
-      {children}
-      <Dialog open={state.open} onOpenChange={(next) => setState({ open: next, pathname })}>
-        <DialogContent
-          showCloseButton={false}
-          // The field, not the close button before it.
-          onOpenAutoFocus={(event) => {
-            event.preventDefault()
-            ;(event.target as HTMLElement).querySelector('input')?.focus()
-          }}
-          onCloseAutoFocus={(event) => { if (leaving.current) event.preventDefault() }}
-          // Escape empties a typed query first (the shared search field), then closes.
-          onEscapeKeyDown={(event) => {
-            if ((event.target as HTMLInputElement | null)?.value) event.preventDefault()
-          }}
-          className="top-0 left-0 flex h-[100dvh] max-w-none translate-x-0 translate-y-0 flex-col gap-2 rounded-none border-0 p-4 pt-[calc(0.75rem+env(safe-area-inset-top,0px))] pb-[env(safe-area-inset-bottom,0px)] sm:top-[10dvh] sm:left-[50%] sm:h-[min(36rem,80dvh)] sm:max-w-xl sm:translate-x-[-50%] sm:rounded-card sm:border sm:p-4"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <DialogTitle>Search</DialogTitle>
-            <DialogClose asChild><IconButton label="Close search" type="button"><X /></IconButton></DialogClose>
-          </div>
-          <DialogDescription className="sr-only">Find a show, artist, venue, group or member and open its page.</DialogDescription>
-          <SearchPanel
-            load={load}
-            onResultClick={(event, href) => {
-              // Opening in a new tab, or a link an unsaved-changes guard is holding, leaves the search as it is.
-              if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-              leaving.current = true
-              if (href === pathname) setState({ open: false, pathname })
-            }}
-          />
-        </DialogContent>
-      </Dialog>
-    </OpenSearch.Provider>
-  )
-}
-
-/** An entry point to the search. Place it anywhere inside the application shell. */
-export function GlobalSearchButton({ className, responsiveLabel = false }: { className?: string; responsiveLabel?: boolean }) {
-  const open = useContext(OpenSearch)
-  if (responsiveLabel) {
-    return (
-      <Button
-        variant="ghost"
-        aria-label="Search everything"
-        title="Search everything (Ctrl+K or ⌘K)"
-        aria-haspopup="dialog"
-        type="button"
-        onClick={open}
-        className={cn(
-          'size-[var(--control-height)] px-0 md:w-auto md:gap-2 md:px-2.5',
-          className,
-        )}
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        showCloseButton={false}
+        // The field, not the close button before it.
+        onOpenAutoFocus={(event) => {
+          event.preventDefault()
+          ;(event.target as HTMLElement).querySelector('input')?.focus()
+        }}
+        onCloseAutoFocus={(event) => { if (leaving.current) event.preventDefault() }}
+        // Escape empties a typed query first (the shared search field), then closes.
+        onEscapeKeyDown={(event) => {
+          if ((event.target as HTMLInputElement | null)?.value) event.preventDefault()
+        }}
+        className="global-search-dialog top-0 left-0 flex h-[100dvh] max-w-none translate-x-0 translate-y-0 flex-col gap-2 rounded-none border-0 p-4 pt-[calc(0.75rem+env(safe-area-inset-top,0px))] pb-[env(safe-area-inset-bottom,0px)] sm:top-[10dvh] sm:left-[50%] sm:h-[min(36rem,80dvh)] sm:max-w-xl sm:translate-x-[-50%] sm:rounded-card sm:border sm:p-4"
       >
-        <Search aria-hidden="true" className="size-5 md:size-[17px]" />
-        <span className="hidden text-[0.8125rem] font-bold md:inline">Search</span>
-      </Button>
-    )
-  }
-  return (
-    <IconButton label="Search everything" title="Search everything (Ctrl+K or ⌘K)" aria-haspopup="dialog" type="button" onClick={open} className={className}>
-      <Search />
-    </IconButton>
+        <div className="flex items-center justify-between gap-2">
+          <DialogTitle>Search</DialogTitle>
+          <DialogClose asChild><IconButton label="Close search" type="button"><X /></IconButton></DialogClose>
+        </div>
+        <DialogDescription className="sr-only">Find a show, artist, venue, group or member and open its page.</DialogDescription>
+        <SearchPanel
+          load={load}
+          onResultClick={(event, href) => {
+            // Opening in a new tab, or a link an unsaved-changes guard is holding, leaves the search as it is.
+            if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+            leaving.current = true
+            if (href === pathname) onOpenChange(false)
+          }}
+        />
+      </DialogContent>
+    </Dialog>
   )
 }

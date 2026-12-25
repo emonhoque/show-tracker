@@ -1,23 +1,29 @@
 'use client'
 
-import Link from 'next/link'
-import { usePathname } from 'next/navigation'
+import Link from '@/components/PressLink'
+import { usePathname, useRouter } from 'next/navigation'
+import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import { House, MicVocal, Music, Tent, TicketCheck, User, type LucideIcon } from 'lucide-react'
-import { AccountMenu } from '@/components/AccountMenu'
+import { AccountMenuButton } from '@/components/AccountMenuButton'
 import { OpenCompanions } from '@/components/companion/AlsoOn'
 import { isCompanionPath, useCompanionNavState, type CompanionEntry } from '@/components/companion/useCompanionNav'
 import { LaunchLanding } from '@/components/companion/LaunchLanding'
 import { BrandMark } from '@/components/BrandMark'
 import { LaunchSplashMeasure } from '@/components/launch-splash/LaunchSplashMeasure'
-import { useTabSlide, type ActiveTab } from '@/components/useTabSlide'
-import { GlobalSearchButton, GlobalSearchProvider } from '@/components/GlobalSearch'
+import { usePageMotion } from '@/components/usePageMotion'
+import { keepTabsReady } from '@/lib/tabs-ahead'
+import { GlobalSearchButton, GlobalSearchProvider } from '@/components/search/SearchOpener'
 import type { AccountIdentity } from '@/lib/auth/account'
 import type { CompanionNavEvent } from '@/lib/companion/navigation'
 import { isLegalPath, isUiKitPath } from '@/lib/supabase/public-paths'
 import { DEMO_REPOSITORY_URL, DEMO_UI } from '@/lib/demo/presentation'
 import { cn } from '@/lib/utils'
+import { EASE, MOTION, prefersReducedMotion } from '@/lib/motion'
+import { useInstalledMode } from '@/lib/install/use-install'
 import { BackToTop } from '@/components/BackToTop'
-import { RecentlyViewedProvider } from '@/components/search/RecentlyViewed'
+import { usePendingPathname } from '@/lib/navigation-history'
+import type { ActiveTab } from '@/lib/page-motion'
+import { RecentlyViewedProvider } from '@/components/search/RecentAccount'
 
 type Destination = { href: string; label: string; icon: LucideIcon; companion?: boolean }
 
@@ -60,16 +66,24 @@ function activeState(pathname: string, destination: Destination, hasEntry: boole
   return { isCurrent, isActive }
 }
 
-export function AppNavigation({ member, companion = [], renderedAt = 0, copyrightYear, children }: {
+export function AppNavigation({ member, companion = [], renderedAt = 0, copyrightYear, exploreAvailable = false, children }: {
   member: AccountIdentity | null
+  /** Explore Show Tracker has a published guide for this member (WS-K); until then its menu entry is not shown. */
+  exploreAvailable?: boolean
   companion?: CompanionNavEvent[]
   renderedAt?: number
   copyrightYear: number
   children: React.ReactNode
 }) {
   const pathname = usePathname()
+  // The tab the member has just chosen is marked at once, while its page is still on the way.
+  const pending = usePendingPathname()
+  const chosen = pending ?? pathname
   const { entry, open } = useCompanionNavState(companion, renderedAt, member !== null)
-  const content = useTabSlide<HTMLDivElement>(activeTab(pathname, entry))
+  const content = usePageMotion<HTMLDivElement>(pathname, activeTab(pathname, entry))
+  const router = useRouter()
+  const memberId = member?.id
+  useEffect(() => (memberId ? keepTabsReady(router, memberId) : undefined), [memberId, pathname, router])
   if (pathname === '/auth' || pathname.startsWith('/auth/')) return children
   if (isUiKitPath(pathname)) return children
   // The privacy policy and terms of service are public pages with their own frame (app/(legal)/layout.tsx).
@@ -87,19 +101,13 @@ export function AppNavigation({ member, companion = [], renderedAt = 0, copyrigh
           Skip to content
         </a>
         <LaunchLanding events={companion} signedIn={member !== null} />
-        <GlobalHeader pathname={pathname} member={member} entry={entry} />
+        <GlobalHeader pathname={pathname} chosen={chosen} waiting={pending !== null} member={member} entry={entry} exploreAvailable={exploreAvailable} />
         {/* FT-0273: lets the installed app's launch animation find the header logo (inert after the first document). */}
         <LaunchSplashMeasure />
-        <div ref={content} className="min-w-0 flex-1"><OpenCompanions.Provider value={open}>{children}</OpenCompanions.Provider></div>
-        <footer className="shrink-0 border-t border-border px-4 py-3 text-center text-xs/4 text-muted-foreground">
-          <p className="font-semibold">Show Tracker</p>
-          {DEMO_UI ? (
-            <p>Public demo with fictional data · <a href={DEMO_REPOSITORY_URL} className="underline underline-offset-4 hover:text-foreground">Source on GitHub</a></p>
-          ) : (
-            <p>EDM Adoption Clinic · {copyrightYear}</p>
-          )}
-        </footer>
-        <MobileNavigation pathname={pathname} entry={entry} />
+        {/* Held sideways, a phone's notch takes more than the pages' own 16px at one side: the rest is added here. */}
+        <div ref={content} className="min-w-0 flex-1 pl-[max(0px,env(safe-area-inset-left,0px)-16px)] pr-[max(0px,env(safe-area-inset-right,0px)-16px)]"><OpenCompanions.Provider value={open}>{children}</OpenCompanions.Provider></div>
+        <AppFooter copyrightYear={copyrightYear} />
+        <MobileNavigation pathname={pathname} chosen={chosen} entry={entry} />
         <BackToTop />
       </div>
     </GlobalSearchProvider>
@@ -107,7 +115,31 @@ export function AppNavigation({ member, companion = [], renderedAt = 0, copyrigh
   )
 }
 
-function GlobalHeader({ pathname, member, entry = null }: { pathname: string; member: AccountIdentity | null; entry?: CompanionEntry | null }) {
+/**
+ * A website's footer: the installed app has none, at any width. The media queries keep it out of the first paint; the hook then takes
+ * it out of the page, and covers an iOS Home Screen app that only says so through `navigator.standalone`.
+ */
+function AppFooter({ copyrightYear }: { copyrightYear: number }) {
+  if (useInstalledMode()) return null
+  return (
+    <footer className="shrink-0 border-t border-border px-4 py-3 text-center text-xs/4 text-muted-foreground [@media(display-mode:standalone)]:hidden [@media(display-mode:window-controls-overlay)]:hidden">
+      <p className="font-semibold">Show Tracker</p>
+      {DEMO_UI ? (
+        <p>Public demo with fictional data · <a href={DEMO_REPOSITORY_URL} className="underline underline-offset-4 hover:text-foreground">Source on GitHub</a></p>
+      ) : (
+        <p>EDM Adoption Clinic · {copyrightYear}</p>
+      )}
+    </footer>
+  )
+}
+
+/** The tab of the page on screen leads to its top, as in any app. A page opened from it, or another view of it, is a navigation. */
+function toTop(event: MouseEvent, isCurrent: boolean) {
+  if (!isCurrent || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return
+  window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'instant' : 'smooth' })
+}
+
+function GlobalHeader({ pathname, chosen = pathname, waiting = false, member, entry = null, exploreAvailable = false }: { pathname: string; chosen?: string; waiting?: boolean; member: AccountIdentity | null; entry?: CompanionEntry | null; exploreAvailable?: boolean }) {
   return (
     <header
       data-slot="app-navigation"
@@ -134,12 +166,15 @@ function GlobalHeader({ pathname, member, entry = null }: { pathname: string; me
         <nav aria-label="Primary" className="mx-auto hidden items-center gap-1 lg:flex">
           {destinationsWith(entry).map((destination) => {
             const { href, label, icon: Icon } = destination
-            const { isCurrent, isActive } = activeState(pathname, destination, entry !== null)
+            const { isActive } = activeState(chosen, destination, entry !== null)
+            const shown = activeState(pathname, destination, entry !== null)
             return (
               <Link
                 key={destination.companion ? 'companion' : href}
                 href={href}
-                aria-current={isCurrent ? 'page' : isActive ? 'location' : undefined}
+                prefetch={false}
+                onClick={(event) => toTop(event, shown.isCurrent)}
+                aria-current={shown.isCurrent ? 'page' : shown.isActive ? 'location' : undefined}
                 className={cn(
                   'inline-flex min-h-[var(--control-height)] items-center gap-1.5 rounded-chip px-3 text-[0.8125rem] font-semibold transition-colors',
                   isActive
@@ -155,27 +190,68 @@ function GlobalHeader({ pathname, member, entry = null }: { pathname: string; me
         </nav>
         <div className="flex shrink-0 items-center gap-1">
           <GlobalSearchButton responsiveLabel />
-          <AccountMenu
+          <AccountMenuButton
             displayName={member?.displayName ?? null}
             avatarUrl={member?.avatarUrl ?? null}
             profileHref={member?.profileHref ?? null}
             username={member?.username ?? null}
+            showExplore={exploreAvailable}
             avatarSize={32}
             triggerClassName="grid size-[var(--control-height)] shrink-0 place-items-center hover:bg-accent"
           />
         </div>
       </div>
+      {/* A page that takes longer than 0.4 seconds: a thin line that never says how far it is, because nobody knows. The page's name is
+          announced when it arrives. */}
+      {waiting && <span aria-hidden="true" data-nav-progress />}
     </header>
   )
 }
 
-function MobileNavigation({ pathname, entry = null }: { pathname: string; entry?: CompanionEntry | null }) {
-  const items = destinationsWith(entry)
-  const current = activeIndex(pathname, entry)
+/**
+ * The companion tab arrives and leaves with a short grow or shrink (WS-M), so the other tabs move over instead of jumping. The
+ * entry is kept for one transition after it ends so it has something to shrink; the first render never animates, and with
+ * reduced motion the tab simply appears or goes. Eligibility itself is never delayed: `entry` is the truth, `shown` only lags
+ * the removal by one transition. Returns what to render and the element to animate.
+ */
+function useCompanionTabMotion(entry: CompanionEntry | null) {
+  const [kept, setKept] = useState<CompanionEntry | null>(entry)
+  // Remembering the latest entry while it exists is a state adjustment during render, not an effect.
+  if (entry && entry !== kept) setKept(entry)
+  const nav = useRef<HTMLElement>(null)
+  const before = useRef<CompanionEntry | null>(entry)
+  const shown = entry ?? kept
+  useEffect(() => {
+    const was = before.current
+    before.current = entry
+    const element = nav.current?.querySelector<HTMLElement>('[data-companion-tab]') ?? null
+    const canAnimate = element !== null && typeof element.animate === 'function' && !prefersReducedMotion()
+    if (entry) {
+      if (!was && canAnimate) element.animate([{ flexGrow: 0, opacity: 0 }, { flexGrow: 1, opacity: 1 }], { duration: MOTION.slow, easing: EASE.emphasized })
+      return
+    }
+    if (!was) return
+    if (!canAnimate) { queueMicrotask(() => setKept(null)); return }
+    const leave = element.animate([{ flexGrow: 1, opacity: 1 }, { flexGrow: 0, opacity: 0 }], { duration: MOTION.slow, easing: EASE.emphasized, fill: 'forwards' })
+    const done = () => setKept(null)
+    leave.onfinish = done
+    leave.oncancel = done
+    return () => { leave.onfinish = null; leave.oncancel = null; leave.cancel() }
+  }, [entry])
+  return { shown, nav }
+}
+
+function MobileNavigation({ pathname, chosen = pathname, entry = null }: { pathname: string; chosen?: string; entry?: CompanionEntry | null }) {
+  const { shown, nav } = useCompanionTabMotion(entry)
+  // The tabs render with the lingering entry; the indicator follows the real one and glides to its new place.
+  const items = destinationsWith(shown)
+  const barItems = destinationsWith(entry)
+  const current = activeIndex(chosen, entry)
   // The companion entry marks itself with its raised circle, so the indicator only fades out when it arrives there.
-  const showIndicator = current >= 0 && !items[current].companion
+  const showIndicator = current >= 0 && !barItems[current].companion
   return (
     <nav
+      ref={nav}
       aria-label="Primary"
       data-slot="app-navigation"
       className="fixed inset-x-0 bottom-0 z-40 flex border-t bg-card pb-[env(safe-area-inset-bottom,0px)] pl-[env(safe-area-inset-left,0px)] pr-[env(safe-area-inset-right,0px)] lg:hidden"
@@ -185,25 +261,30 @@ function MobileNavigation({ pathname, entry = null }: { pathname: string; entry?
       <span aria-hidden="true" data-nav-indicator className="pointer-events-none absolute left-[env(safe-area-inset-left,0px)] right-[env(safe-area-inset-right,0px)] top-0 h-[3px]">
         <span
           className={cn(
-            'block h-full transition-[transform,opacity] duration-[420ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none',
+            'block h-full transition-[transform,opacity,width] duration-[420ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none',
             showIndicator ? 'opacity-100' : 'opacity-0',
           )}
-          style={{ width: `${100 / items.length}%`, transform: `translateX(${Math.max(current, 0) * 100}%)` }}
+          style={{ width: `${100 / barItems.length}%`, transform: `translateX(${Math.max(current, 0) * 100}%)` }}
         >
           <span className="mx-auto block h-full w-9 rounded-b-full bg-primary-fill" />
         </span>
       </span>
       {items.map((destination) => {
         const { href, label, icon: Icon } = destination
-        const { isCurrent, isActive } = activeState(pathname, destination, entry !== null)
+        const { isActive } = activeState(chosen, destination, shown !== null)
+        const onScreen = activeState(pathname, destination, shown !== null)
         return (
           <Link
             key={destination.companion ? 'companion' : href}
             href={href}
-            aria-current={isCurrent ? 'page' : isActive ? 'location' : undefined}
+            data-companion-tab={destination.companion ? '' : undefined}
+            prefetch={false} // lib/tabs-ahead.ts has it ready, and listens for the press
+            onClick={(event) => toTop(event, onScreen.isCurrent)}
+            aria-current={onScreen.isCurrent ? 'page' : onScreen.isActive ? 'location' : undefined}
             className={cn(
               'focus-inset flex min-h-[52px] min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-1 text-[0.6875rem] leading-[1.15] transition-colors duration-200 motion-reduce:transition-none',
               isActive ? 'font-extrabold text-primary' : 'font-medium text-text-subtle hover:text-foreground',
+              destination.companion && '[overflow-x:clip]',
             )}
           >
             {destination.companion ? (
@@ -218,7 +299,7 @@ function MobileNavigation({ pathname, entry = null }: { pathname: string; entry?
                 className={cn(
                   'box-border grid shrink-0 place-items-center rounded-full transition-[width,height,padding,margin-top,margin-bottom,background-color,color,box-shadow] duration-300 ease-[cubic-bezier(0.34,1.4,0.64,1)] motion-reduce:transition-none',
                   isActive
-                    ? '-mt-5 mb-2 size-12 bg-primary-fill p-3 text-primary-foreground shadow-[0_0_0_2px_var(--card),0_0_0_4px_var(--primary),0_0_0_6px_var(--card),0_6px_14px_-4px_rgb(0_0_0/0.35)]'
+                    ? '-mt-9 mb-2 size-12 bg-primary-fill p-3 text-primary-foreground shadow-[0_0_0_2px_var(--card),0_0_0_4px_var(--primary),0_0_0_6px_var(--card),0_6px_14px_-4px_rgb(0_0_0/0.35)]'
                     : 'mt-0 mb-0 size-5 bg-transparent p-0 text-inherit shadow-[0_0_0_0_var(--card),0_0_0_0_var(--primary),0_0_0_0_var(--card),0_0_0_0_rgb(0_0_0/0)]',
                 )}
               >

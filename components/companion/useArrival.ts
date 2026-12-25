@@ -3,6 +3,7 @@
 import { useCallback, useState, useSyncExternalStore } from 'react'
 import { useToast } from '@/components/ui/toast'
 import { decodeLive, encodeLive, liveStorageKey } from '@/lib/companion/live'
+import { failureText } from '@/lib/failure-text'
 
 /*
  * Live Mode and the shared arrival, for one show or one festival day (FT-0320, MIG-087). Two things are kept apart on purpose:
@@ -77,7 +78,7 @@ export function useArrival({ showId, viewerId, arrivals, closesAt, now, offline,
       // The layout stays (the member is here); only the sharing failed, and the page says so.
       onArrivals(false)
       setFailed(true)
-      showToast({ title: 'Arrival not shared', description: error instanceof Error ? error.message : 'Could not share your arrival.', type: 'error', duration: 4000 })
+      showToast({ title: 'Arrival not shared', description: failureText(error, 'Could not share your arrival.'), type: 'error', duration: 4000 })
     }).finally(() => setBusy(false))
   }, [showId, closesAt, offline, onArrivals, send, showToast])
 
@@ -93,7 +94,7 @@ export function useArrival({ showId, viewerId, arrivals, closesAt, now, offline,
       // Still shared on the server: put the member back where the others see them, and say so.
       onArrivals(true)
       write(showId, encodeLive(showId, new Date(), closesAt))
-      showToast({ title: 'Could not undo', description: error instanceof Error ? error.message : 'Could not update your arrival.', type: 'error', duration: 4000 })
+      showToast({ title: 'Could not undo', description: failureText(error, 'Could not update your arrival.'), type: 'error', duration: 4000 })
     }).finally(() => setBusy(false))
   }, [shared, showId, closesAt, offline, onArrivals, send, showToast])
 

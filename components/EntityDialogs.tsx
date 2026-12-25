@@ -1,16 +1,18 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ComponentProps } from 'react'
+import { failureText } from '@/lib/failure-text'
 import { knownTimeZones, normalizeTimeZoneInput, suggestTimeZone } from '@/lib/venue-time-zone'
+import { COUNTRIES, countryName, normalizeCountryInput, suggestRegion } from '@/lib/venue-region'
 import { Button } from '@/components/ui/button'
 import { DiscardConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Input } from '@/components/ui/input'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Field } from '@/components/ui/form'
 import { ImageDropzone } from '@/components/ui/image-dropzone'
-import { ArtistSpotifyDialog } from '@/components/ArtistSpotifyDialog'
-import { SpotifyIcon } from '@/components/SpotifyIcon'
-import { isSpotifyArtistUrl, type ArtistIdentity, type VenueIdentity } from '@/lib/entities'
+import { StreamingProfiles } from '@/components/artists/StreamingProfiles'
+import { type ArtistIdentity, type VenueIdentity } from '@/lib/entities'
+import type { VenueField } from '@/lib/venue-details'
 import { UPLOAD_HINT } from '@/lib/image-limits'
 import { checkPickedImage, uploadImage } from '@/lib/image-upload-client'
 
@@ -74,11 +76,12 @@ interface DialogProps<T> {
   onSaved: (value: T) => void
 }
 
-export function ArtistEditDialog(props: DialogProps<ArtistIdentity>) {
+/** `isAdmin` shows the administrator-only Apple Music and SoundCloud rows of the Streaming profiles section (Spotify is open to members). */
+export function ArtistEditDialog(props: DialogProps<ArtistIdentity> & { isAdmin?: boolean }) {
   return <ArtistEditForm key={`${props.open}-${props.value.id}`} {...props} />
 }
 
-function ArtistEditForm({ open, onOpenChange, value, onSaved }: DialogProps<ArtistIdentity>) {
+function ArtistEditForm({ open, onOpenChange, value, onSaved, isAdmin = false }: DialogProps<ArtistIdentity> & { isAdmin?: boolean }) {
   const [name, setName] = useState(value.artist_name)
   const [note, setNote] = useState(value.disambiguation ?? '')
   const artwork = useArtwork(value.image_url)
@@ -89,7 +92,6 @@ function ArtistEditForm({ open, onOpenChange, value, onSaved }: DialogProps<Arti
   // The Spotify profile is changed in its own dialog (a link is saved at once, never mixed with unsaved name or note edits),
   // so this form keeps the artist as it now stands to show the profile and to give that dialog the values it must match.
   const [current, setCurrent] = useState(value)
-  const [spotifyOpen, setSpotifyOpen] = useState(false)
   const [spotifyNote, setSpotifyNote] = useState('')
   const [profileName, setProfileName] = useState<{ id: string; name: string | null } | null>(null)
 
@@ -145,7 +147,7 @@ function ArtistEditForm({ open, onOpenChange, value, onSaved }: DialogProps<Arti
       onSaved(data.artist)
       onOpenChange(false)
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not save the artist.')
+      setError(failureText(caught, 'Could not save the artist.'))
     } finally {
       setSaving(false)
     }
@@ -174,23 +176,10 @@ function ArtistEditForm({ open, onOpenChange, value, onSaved }: DialogProps<Arti
               <Field label="Note to tell artists apart" description="Optional, for example the city or genre.">
                 <Input value={note} maxLength={80} onChange={(event) => setNote(event.target.value)} />
               </Field>
-              {/* Which Spotify profile this artist is linked to, and a way to search Spotify and choose another. The change is its own
-                  dialog and is saved on its own; a profile already used by another artist cannot be chosen. */}
-              <Field label="Spotify artist" description={spotifyNote || 'Search Spotify and choose the right profile. A profile that belongs to another artist can’t be chosen.'}>
-                <div>
-                <Input readOnly aria-readonly="true" aria-label="Spotify artist"
-                  value={!current.spotify_id ? 'Not linked to Spotify'
-                    : profileName?.id === current.spotify_id ? (profileName.name ?? 'Linked to Spotify') : 'Linked to Spotify'} />
-                <div className="mt-2 flex flex-wrap items-center gap-3">
-                  <Button type="button" variant="outline" size="sm" disabled={saving} onClick={() => setSpotifyOpen(true)}>
-                    <SpotifyIcon />{current.spotify_id ? 'Change Spotify profile' : 'Link to Spotify'}
-                  </Button>
-                  {isSpotifyArtistUrl(current.spotify_url) && (
-                    <a className="spotify-link" href={current.spotify_url} target="_blank" rel="noopener noreferrer">Open on Spotify<span className="sr-only"> (opens in a new tab)</span></a>
-                  )}
-                </div>
-                </div>
-              </Field>
+              <StreamingProfiles artist={current} isAdmin={isAdmin} disabled={saving}
+                spotifyName={current.spotify_id && profileName?.id === current.spotify_id ? profileName.name : null}
+                onChanged={(updated, message) => { setCurrent(updated); setSpotifyNote(message); onSaved(updated) }} />
+                {spotifyNote && <p role="status" className="streaming-profiles-note">{spotifyNote}</p>}
               {artwork.dropzone('artist-artwork-upload', 'Artwork', `Optional. ${UPLOAD_HINT}.`)}
             </DialogBody>
             <DialogFooter error={error || artwork.error}>
@@ -200,23 +189,35 @@ function ArtistEditForm({ open, onOpenChange, value, onSaved }: DialogProps<Arti
           </form>
         </DialogContent>
       </Dialog>
-      <ArtistSpotifyDialog open={spotifyOpen} onOpenChange={setSpotifyOpen} artist={current}
-        onDone={(updated, message) => {
-          setCurrent(updated)
-          setSpotifyNote(message)
-          onSaved(updated)
-        }} />
       <DiscardConfirmDialog open={discardOpen} onOpenChange={setDiscardOpen} subject="artist" onDiscard={() => onOpenChange(false)} />
     </>
   )
 }
 
+const VENUE_ARTWORK_ID = 'venue-artwork-upload'
+
+interface VenueEditProps extends DialogProps<VenueIdentity> {
+  canSetTimeZone?: boolean
+  /** The field to start on, when the form was opened to fill it in. */
+  startOn?: VenueField
+}
+
+/** An input with "Suggest from city" beside it. The field's label and description belong to the input, so it takes what Field gives. */
+function SuggestInput({ onSuggest, busy, ...input }: ComponentProps<typeof Input> & { onSuggest: () => void; busy: boolean; 'data-field': VenueField }) {
+  return (
+    <div className="flex gap-2">
+      <Input {...input} />
+      <Button type="button" variant="outline" disabled={busy} onClick={onSuggest}>Suggest from city</Button>
+    </div>
+  )
+}
+
 /** Edits a venue; with an empty `id` it adds one instead (Venue Management, MAINT-22), through the same form and checks. */
-export function VenueEditDialog(props: DialogProps<VenueIdentity> & { canSetTimeZone?: boolean }) {
+export function VenueEditDialog(props: VenueEditProps) {
   return <VenueEditForm key={`${props.open}-${props.value.id}`} {...props} />
 }
 
-function VenueEditForm({ open, onOpenChange, value, onSaved, canSetTimeZone = false }: DialogProps<VenueIdentity> & { canSetTimeZone?: boolean }) {
+function VenueEditForm({ open, onOpenChange, value, onSaved, canSetTimeZone = false, startOn }: VenueEditProps) {
   const [name, setName] = useState(value.name)
   const [city, setCity] = useState(value.city)
   const [address, setAddress] = useState(value.address ?? '')
@@ -243,13 +244,32 @@ function VenueEditForm({ open, onOpenChange, value, onSaved, canSetTimeZone = fa
   }, [canSetTimeZone, creating, value.id, value.time_zone])
   const zoneValue = normalizeTimeZoneInput(zone)
   const zoneChanged = canSetTimeZone && savedZone !== undefined && zoneValue !== undefined && zoneValue !== savedZone
+  // The venue's region and country (WS-J, FT-0202): administrators only, read with the venue when the form opens, never inferred.
+  const [savedPlace, setSavedPlace] = useState<{ region: string | null; country: string | null } | undefined>(creating ? { region: null, country: null } : value.region !== undefined ? { region: value.region ?? null, country: value.country ?? null } : undefined)
+  const [region, setRegion] = useState(value.region ?? '')
+  const [country, setCountry] = useState(countryName(value.country) ?? value.country ?? '')
+  const placeTouched = useRef(false)
+  useEffect(() => {
+    if (!canSetTimeZone || creating || value.region !== undefined) return
+    let live = true
+    fetch(`/api/venues/${value.id}`).then((response) => (response.ok ? response.json() : null)).then((data) => {
+      if (!live || !data?.venue) return
+      setSavedPlace({ region: data.venue.region ?? null, country: data.venue.country ?? null })
+      if (!placeTouched.current) { setRegion(data.venue.region ?? ''); setCountry(countryName(data.venue.country) ?? data.venue.country ?? '') }
+    }).catch(() => {})
+    return () => { live = false }
+  }, [canSetTimeZone, creating, value.id, value.region])
+  const countryValue = normalizeCountryInput(country)
+  const regionValue = region.trim() || null
+  const placeChanged = canSetTimeZone && savedPlace !== undefined && countryValue !== undefined && (regionValue !== savedPlace.region || countryValue !== savedPlace.country)
 
   const isDirty =
     name.trim() !== value.name ||
     city.trim() !== value.city ||
     (address.trim() || null) !== value.address ||
     artwork.changed ||
-    zoneChanged
+    zoneChanged ||
+    placeChanged
 
   const requestClose = () => {
     if (saving) return
@@ -271,6 +291,14 @@ function VenueEditForm({ open, onOpenChange, value, onSaved, canSetTimeZone = fa
       setError('Choose a time zone from the list, or leave it empty.')
       return
     }
+    if (canSetTimeZone && countryValue === undefined) {
+      setError('Choose a country from the list, or leave it empty.')
+      return
+    }
+    if (canSetTimeZone && regionValue && !countryValue) {
+      setError('Choose a country as well as a region.')
+      return
+    }
     setSaving(true)
     try {
       const image = await artwork.resolve()
@@ -286,6 +314,12 @@ function VenueEditForm({ open, onOpenChange, value, onSaved, canSetTimeZone = fa
           if (!zoneResponse.ok) throw new Error('The venue was added, but its time zone could not be saved. Edit the venue to set it.')
           data.venue.time_zone = zoneValue
         }
+        if (canSetTimeZone && (regionValue || countryValue)) {
+          const placeResponse = await fetch(`/api/venues/${data.venue.id}/region`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ region: regionValue, country: countryValue }) })
+          if (!placeResponse.ok) throw new Error('The venue was added, but its region could not be saved. Edit the venue to set it.')
+          data.venue.region = regionValue
+          data.venue.country = countryValue
+        }
         onSaved(data.venue)
         onOpenChange(false)
         return
@@ -295,7 +329,7 @@ function VenueEditForm({ open, onOpenChange, value, onSaved, canSetTimeZone = fa
       if (city.trim() !== value.city) body.city = city.trim()
       if ((address.trim() || null) !== value.address) body.address = address.trim() || null
       if (image !== undefined) body.image_url = image
-      if (Object.keys(body).length === 0 && !zoneChanged) { onOpenChange(false); return }
+      if (Object.keys(body).length === 0 && !zoneChanged && !placeChanged) { onOpenChange(false); return }
       let venue: VenueIdentity = value
       if (Object.keys(body).length > 0) {
         const response = await fetch(`/api/venues/${value.id}`, {
@@ -311,10 +345,16 @@ function VenueEditForm({ open, onOpenChange, value, onSaved, canSetTimeZone = fa
         if (!zoneResponse.ok) throw new Error(zoneData.error || 'Could not save the time zone.')
         venue = { ...venue, time_zone: zoneValue ?? null }
       }
+      if (placeChanged) {
+        const placeResponse = await fetch(`/api/venues/${value.id}/region`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ region: regionValue, country: countryValue }) })
+        const placeData = await placeResponse.json().catch(() => ({}))
+        if (!placeResponse.ok) throw new Error(placeData.error || 'Could not save the region.')
+        venue = { ...venue, region: regionValue, country: countryValue }
+      }
       onSaved(venue)
       onOpenChange(false)
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not save the venue.')
+      setError(failureText(caught, 'Could not save the venue.'))
     } finally {
       setSaving(false)
     }
@@ -326,6 +366,12 @@ function VenueEditForm({ open, onOpenChange, value, onSaved, canSetTimeZone = fa
         <DialogContent
           size="form"
           busy={saving}
+          onOpenAutoFocus={(event) => {
+            const field = startOn && (event.currentTarget as HTMLElement).querySelector<HTMLElement>(startOn === 'artwork' ? `#${VENUE_ARTWORK_ID}` : `[data-field="${startOn}"]`)
+            if (!field) return
+            event.preventDefault()
+            field.focus()
+          }}
           onEscapeKeyDown={(event) => { if (isDirty) { event.preventDefault(); setDiscardOpen(true) } }}
           onInteractOutside={(event) => { if (isDirty) { event.preventDefault(); setDiscardOpen(true) } }}
         >
@@ -346,22 +392,31 @@ function VenueEditForm({ open, onOpenChange, value, onSaved, canSetTimeZone = fa
                 <Input ref={cityRef} value={city} maxLength={100} onChange={(event) => setCity(event.target.value)} required />
               </Field>
               <Field label="Street address" description="Optional. Used for Open in Maps.">
-                <Input value={address} maxLength={200} onChange={(event) => setAddress(event.target.value)} />
+                <Input data-field="address" value={address} maxLength={200} onChange={(event) => setAddress(event.target.value)} />
               </Field>
               {canSetTimeZone && (
                 <Field label="Time zone" description="Optional. Calendar files then show the show in this zone, and a show’s time is read in it. Empty means unknown.">
-                  <div className="flex gap-2">
-                    <Input list="venue-time-zones" value={zone} maxLength={64} placeholder="For example America/Chicago"
-                      onChange={(event) => { zoneTouched.current = true; setZone(event.target.value) }} />
-                    <Button type="button" variant="outline" disabled={saving}
-                      onClick={() => { const suggestion = suggestTimeZone(city); zoneTouched.current = true; if (suggestion) setZone(suggestion); else setError('No time zone suggestion for that city. Choose one from the list.') }}>
-                      Suggest from city
-                    </Button>
-                    <datalist id="venue-time-zones">{knownTimeZones().map((name) => <option key={name} value={name} />)}</datalist>
-                  </div>
+                  <SuggestInput data-field="time_zone" list="venue-time-zones" value={zone} maxLength={64} placeholder="For example America/Chicago" busy={saving}
+                    onChange={(event) => { zoneTouched.current = true; setZone(event.target.value) }}
+                    onSuggest={() => { const suggestion = suggestTimeZone(city); zoneTouched.current = true; if (suggestion) setZone(suggestion); else setError('No time zone suggestion for that city. Choose one from the list.') }} />
                 </Field>
               )}
-              {artwork.dropzone('venue-artwork-upload', 'Artwork', `Optional. ${UPLOAD_HINT}.`)}
+              {canSetTimeZone && (
+                <>
+                  <Field label="Region" description="Optional. State, province or similar, for example MA or Ontario. Empty means not set; it is never filled in for you.">
+                    <SuggestInput data-field="region" value={region} maxLength={60} placeholder="For example MA" busy={saving}
+                      onChange={(event) => { placeTouched.current = true; setRegion(event.target.value) }}
+                      onSuggest={() => { const suggestion = suggestRegion(city); placeTouched.current = true; if (suggestion) { setRegion(suggestion.region); setCountry(countryName(suggestion.country) ?? suggestion.country) } else setError('The city text does not end in a state or province, so there is no suggestion. Enter it yourself.') }} />
+                  </Field>
+                  <Field label="Country" description="Optional. Needed when a region is set.">
+                    <Input data-field="country" list="venue-countries" value={country} maxLength={64} placeholder="For example United States"
+                      onChange={(event) => { placeTouched.current = true; setCountry(event.target.value) }} />
+                  </Field>
+                  <datalist id="venue-time-zones">{knownTimeZones().map((name) => <option key={name} value={name} />)}</datalist>
+                  <datalist id="venue-countries">{COUNTRIES.map((entry) => <option key={entry.code} value={entry.name} />)}</datalist>
+                </>
+              )}
+              {artwork.dropzone(VENUE_ARTWORK_ID, 'Artwork', `Optional. ${UPLOAD_HINT}.`)}
             </DialogBody>
             <DialogFooter error={error || artwork.error}>
               <Button type="button" variant="outline" onClick={requestClose} disabled={saving}>Cancel</Button>

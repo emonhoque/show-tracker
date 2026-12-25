@@ -205,7 +205,19 @@ export async function showAndVenueManagementChecks(db, ok) {
   ok('the overview names no member: no email, display name or account id', !/example\.test|Ada Admin|Mia Member/.test(text) && !text.includes(ADMIN) && !text.includes(MEMBER))
   ok('samples are bounded to ten per check', Object.values(checks).every((c) => c.samples.length <= 10))
   ok('the overview is timestamped', typeof overview.generated_at === 'string')
-  ok('artists with shows but no Spotify link are counted as optional information', checks.artists_without_spotify.count === 2)
+  // FT-0358 (MIG-104): one platform of the three is enough, and the count is the one Artist Management's two filters give.
+  const streaming = async () => (await admin(async () => (await one('select public.admin_data_overview() r')).r)).checks.artists_without_streaming.count
+  const none = checks.artists_without_streaming.count
+  ok('artists in a lineup with no streaming link at all are counted as optional information', none === 2)
+  ok('the Spotify-only check is gone', checks.artists_without_spotify === undefined)
+  const bare = await one(`select a.id from public.artists a where a.spotify_id is null and a.apple_music_artist_id is null and a.soundcloud_url is null
+    and exists (select 1 from public.show_lineup l join public.shows s on s.id = l.show_id where l.artist_id = a.id and s.recycled_at is null) limit 1`)
+  for (let bits = 0; bits < 8; bits++) {
+    await db.query('update public.artists set spotify_id = $2, apple_music_artist_id = $3, apple_music_url = $4, soundcloud_url = $5 where id = $1',
+      [bare.id, bits & 1 ? '0000000000000000000009' : null, bits & 2 ? '990099' : null, bits & 2 ? 'https://music.apple.com/us/artist/x/990099' : null, bits & 4 ? 'https://soundcloud.com/streaming-check' : null])
+    ok(`streaming link combination ${bits} of 8`, await streaming() === (bits === 0 ? none : none - 1))
+  }
+  await db.query('update public.artists set spotify_id = null, apple_music_artist_id = null, apple_music_url = null, soundcloud_url = null where id = $1', [bare.id])
 
   // -- Consolidation -------------------------------------------------------------------------------------------------------------
   const merge = (source, target, expected) => admin(async () => (await one('select public.merge_venues($1, $2, $3) r', [source, target, expected])).r)

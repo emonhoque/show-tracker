@@ -178,6 +178,14 @@ function DialogContent({
           const active = document.activeElement instanceof HTMLElement ? document.activeElement : null
           opener.current = active?.closest('[role="menu"]') ? lastMenuTrigger() : active
           onOpenAutoFocus?.(event)
+          if (event.defaultPrevented || !(event.target instanceof HTMLElement)) return
+          // A dialog that starts with a choice opens on the chosen option, not on the first one.
+          const first = event.target.querySelector<HTMLElement>('input:not([type="hidden"]):not(:disabled), select, textarea, button:not(:disabled), a[href]')
+          if (!(first instanceof HTMLInputElement) || first.type !== "radio" || first.checked) return
+          const chosen = first.closest('[role="radiogroup"]')?.querySelector<HTMLElement>("input:checked")
+          if (!chosen) return
+          event.preventDefault()
+          chosen.focus()
         }}
         onCloseAutoFocus={(event) => {
           onCloseAutoFocus?.(event)
@@ -223,6 +231,17 @@ function DialogContent({
   )
 }
 
+/**
+ * `onOpenAutoFocus` for a dialog that is read first: it opens on its title (`tabIndex={-1}`) instead of on its first control, which may
+ * stand at the very end of it or be the one that removes something.
+ */
+function focusDialogTitle(event: Event) {
+  const title = (event.currentTarget as HTMLElement | null)?.querySelector<HTMLElement>('[data-slot="dialog-title"]')
+  if (!title) return
+  event.preventDefault()
+  title.focus({ preventScroll: true })
+}
+
 /** The scrolling part of a dialog. Its side padding, cancelled by the margin, holds the rings of full-width controls. */
 function DialogBody({ className, ...props }: React.ComponentProps<"div">) {
   return (
@@ -259,28 +278,30 @@ function DialogHeader({
   )
 }
 
-function DialogFooter({
-  className,
-  error,
-  children,
-  ...props
-}: React.ComponentProps<"div"> & { error?: React.ReactNode }) {
-  const hasError = Boolean(error)
+/**
+ * The buttons of a dialog. A dialog that can fail passes `error` (empty until it does): its message stands above the buttons, which keep
+ * their own row from the start, so the one that was pressed is not drawn anew and keeps the keyboard when the message appears.
+ */
+function DialogFooter(allProps: React.ComponentProps<"div"> & { error?: React.ReactNode }) {
+  const { className, error, children, ...props } = allProps
+  const canFail = "error" in allProps
   return (
     <div
       data-slot="dialog-footer"
-      data-has-error={hasError ? "" : undefined}
+      data-can-fail={canFail ? "" : undefined}
       className={cn(
         "flex flex-col-reverse gap-2 sm:flex-row sm:justify-end",
         className
       )}
       {...props}
     >
-      {hasError ? (
+      {canFail ? (
         <>
-          <div data-slot="dialog-footer-error">
-            {typeof error === "string" ? <Alert tone="danger">{error}</Alert> : error}
-          </div>
+          {Boolean(error) && (
+            <div data-slot="dialog-footer-error">
+              {typeof error === "string" ? <Alert tone="danger">{error}</Alert> : error}
+            </div>
+          )}
           <div data-slot="dialog-footer-actions">{children}</div>
         </>
       ) : (
@@ -343,4 +364,5 @@ export {
   DialogSection,
   DialogTitle,
   DialogTrigger,
+  focusDialogTitle,
 }

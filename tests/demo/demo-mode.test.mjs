@@ -63,7 +63,7 @@ test('no integration credential, database address or production pin may be prese
   for (const name of guard.DEMO_FORBIDDEN_VARIABLES) {
     withEnv({ ...DEMO_ENV, [name]: 'present' }, () => assert.throws(() => guard.isDemoMode(), new RegExp(name)), name)
   }
-  for (const name of ['BLOB_READ_WRITE_TOKEN', 'RESEND_API_KEY', 'SPOTIFY_CLIENT_SECRET', 'DISCORD_BOT_API_URL', 'SUPABASE_PRODUCTION_PROJECT_REF_SHA256']) {
+  for (const name of ['BLOB_READ_WRITE_TOKEN', 'RESEND_API_KEY', 'SPOTIFY_CLIENT_SECRET', 'SONGSTATS_API_KEY', 'DISCORD_BOT_API_URL', 'SUPABASE_PRODUCTION_PROJECT_REF_SHA256']) {
     assert.ok(guard.DEMO_FORBIDDEN_VARIABLES.includes(name), `${name} is forbidden`)
   }
 })

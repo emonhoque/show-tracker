@@ -70,13 +70,21 @@ export function DirectoryPager({ offset, limit, total, noun, onPage }: {
   onPage: (offset: number) => void
 }) {
   if (total <= limit) return null
+  // The new page starts at the top of the list: its line says which rows these are, and takes the focus the button would keep below.
+  const turn = (button: HTMLElement, next: number) => {
+    onPage(next)
+    const list = button.closest('.admin-directory-page')
+    list?.querySelector('.admin-toolbar')?.scrollIntoView({ block: 'start' })
+    const count = list?.querySelector<HTMLElement>('.admin-directory-count')
+    if (count) { count.tabIndex = -1; count.focus({ preventScroll: true }) }
+  }
   const from = offset + 1
   const to = Math.min(offset + limit, total)
   return (
     <nav className="admin-pager" aria-label={`${noun} pages`}>
-      <Button type="button" variant="outline" disabled={offset === 0} onClick={() => onPage(Math.max(0, offset - limit))}>Previous</Button>
+      <Button type="button" variant="outline" disabled={offset === 0} onClick={(event) => turn(event.currentTarget, Math.max(0, offset - limit))}>Previous</Button>
       <span className="admin-pager-status" aria-live="polite">{from}–{to} of {total}</span>
-      <Button type="button" variant="outline" disabled={to >= total} onClick={() => onPage(offset + limit)}>Next</Button>
+      <Button type="button" variant="outline" disabled={to >= total} onClick={(event) => turn(event.currentTarget, offset + limit)}>Next</Button>
     </nav>
   )
 }

@@ -190,7 +190,8 @@ interface MerchFormFieldsProps {
   onImageProblem: (message: string) => void
 }
 
-const removeButtonClass = "absolute top-1 right-1 rounded-full bg-foreground/70 p-0.5 text-background before:absolute before:-inset-2 before:content-[''] hover:bg-foreground/90"
+/** 36px to press, in the corner of the thumbnail, around a small disc. */
+const removeButtonClass = 'focus-inset absolute top-0 right-0 grid size-9 cursor-pointer place-items-center rounded-control text-background [&>svg]:box-content [&>svg]:rounded-full [&>svg]:bg-foreground/70 [&>svg]:p-1 hover:[&>svg]:bg-foreground/90'
 const thumbClass = 'relative h-20 w-20 overflow-hidden rounded-control border border-border'
 
 export function MerchFormFields({

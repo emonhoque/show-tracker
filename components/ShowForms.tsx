@@ -1,0 +1,24 @@
+'use client'
+
+// The Add show and Edit show forms, fetched apart from the pages that offer them: the lineup editor, the pickers and the image
+// upload are more code than most of those pages, and most visits open neither form. A page that offers one calls `useShowFormsReady`,
+// which brings the code once the page has settled, so the press that opens a form still finds it there.
+
+import { useEffect } from 'react'
+import dynamic from 'next/dynamic'
+
+export const AddShowModal = dynamic(() => import('@/components/AddShowModal').then((module) => module.AddShowModal), { ssr: false })
+export const EditShowModal = dynamic(() => import('@/components/EditShowModal').then((module) => module.EditShowModal), { ssr: false })
+
+/** Long enough for the page's own content, pictures and list to have arrived on a slow phone. */
+const SETTLED_MS = 2500
+
+export function useShowFormsReady() {
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      // Offline, or gone after a new version: the form is asked for again when it is opened.
+      for (const code of [import('@/components/AddShowModal'), import('@/components/EditShowModal')]) code.catch(() => {})
+    }, SETTLED_MS)
+    return () => clearTimeout(timer)
+  }, [])
+}

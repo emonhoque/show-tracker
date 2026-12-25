@@ -602,10 +602,9 @@ export class Translator {
         if (!onConflict.length) throw unsupported('an upsert without a primary key')
         if (resolution === 'resolution=ignore-duplicates') conflict = ` on conflict (${onConflict.map(quoteIdent).join(', ')}) do nothing`
         else {
-          const updates = columns.filter((c) => !onConflict.includes(c))
-          conflict = updates.length
-            ? ` on conflict (${onConflict.map(quoteIdent).join(', ')}) do update set ${updates.map((c) => `${quoteIdent(c)} = excluded.${quoteIdent(c)}`).join(', ')}`
-            : ` on conflict (${onConflict.map(quoteIdent).join(', ')}) do nothing`
+          // PostgREST sets every column of the payload, the conflict key included, so the caller needs UPDATE on all of them.
+          // Leaving the key out here once hid a refused save (festival colour, explored guides) from the Demo and its tests.
+          conflict = ` on conflict (${onConflict.map(quoteIdent).join(', ')}) do update set ${columns.map((c) => `${quoteIdent(c)} = excluded.${quoteIdent(c)}`).join(', ')}`
         }
       }
       const insert = `insert into ${from} ${values}${conflict}`
@@ -679,6 +678,10 @@ export class Translator {
     const mutation = true // functions may write; the journal decides from captured changes
     if (fn.returns === 'void') return { sql: `select ${call}`, params: params.values, shape: { kind: 'void' }, status: 200, mutation }
     if (fn.returns === 'scalar') return { sql: `select to_json(${call}) as body`, params: params.values, shape: { kind: 'scalar' }, status: 200, mutation }
+    // `returns setof integer` and the like: a list of bare values, not of rows. The one use reads it whole.
+    if (fn.returns === 'set' && !fn.returnTable && fn.outColumns.length === 0) {
+      return { sql: `select coalesce(json_agg(t0), '[]'::json) as body from ${call} t0`, params: params.values, shape: { kind: 'scalar' }, status: 200, mutation }
+    }
     const source: Source = { alias: 't0', table: fn.returnTable, columns: fn.outColumns }
     if (fn.returns === 'composite') {
       // One row: PostgREST returns the object itself (or null when every column is null for a function returning a row).

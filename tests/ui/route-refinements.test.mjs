@@ -6,7 +6,7 @@ import test from 'node:test'
 import { act, createElement } from 'react'
 import { root, profile, json, pending, mount, failure, page, alertText, selectTab, selectedTab, listShow, cards, type } from '../helpers/ui/route-harness.mjs'
 
-// ---- MAINT-13B: ShowHistory grouping/limit, action promotion, Member profile and My Shows -------------------------
+// ---- MAINT-13B: ShowHistory grouping/limit, action promotion and My Shows -------------------------
 
 // MAINT-15 part B (decision D2) replaces the six-show preview of MAINT-13B §5.4: every past show is listed.
 test('groupPastShows lists every show newest first; rendering in batches never changes the year counts', async () => {
@@ -33,14 +33,17 @@ test('entity history lists more than 500 past shows, renders them progressively,
     id: `s${i}`, date_time: new Date(Date.UTC(2024, 0, 1, 23) + i * 2 * 86_400_000).toISOString(), mine: i % 4 === 0,
   }))
   const personal = { label: 'I went', matches: (show) => show.mine, emptyText: 'You have not marked Went on any past show here.' }
-  const History = () => createElement(ShowHistory, {
-    shows, personal, renderShow: (show) => createElement('article', { key: show.id, className: 'history-row' }, show.id),
-  })
+  const drawings = new Map()
+  const Row = ({ id }) => { drawings.set(id, (drawings.get(id) ?? 0) + 1); return createElement('article', { className: 'history-row' }, id) }
+  const History = () => createElement(ShowHistory, { shows, personal, renderShow: (show) => createElement(Row, { key: show.id, id: show.id }) })
   await mount(t, async () => ({ default: History }), {}, async (view) => {
     const rows = () => view.container.querySelectorAll('.history-row').length
     const yearCounts = () => [...view.container.querySelectorAll('.detail-year > h3')].map((h) => h.textContent.replace(/\s+/g, ' ').trim())
     assert.match(view.text(), /Past shows520 shows/, 'the total is every past show, beyond the old 500 cap')
-    assert.equal(rows(), 50, 'the first batch renders at once')
+    assert.equal(rows(), 10, 'the first screen renders with the page')
+    await view.until(() => rows() === 50)
+    assert.equal(rows(), 50, 'and the rest of the first batch follows by itself')
+    assert.equal(Math.max(...drawings.values()), 1, 'a row already there is not drawn again while the others come')
     assert.match(view.text(), /Show 50 more \(470 left\)/)
     const years = new Map()
     for (const show of shows) {
@@ -49,11 +52,14 @@ test('entity history lists more than 500 past shows, renders them progressively,
     }
     assert.equal(yearCounts()[0], `2026 ${years.get(2026)} shows`, 'a year heading counts the whole year, not only rendered rows')
     await view.click('Show 50 more (470 left)')
+    await view.until(() => rows() === 100)
     assert.equal(rows(), 100)
     for (let i = 0; i < 9; i++) {
+      await view.until(() => rows() === 100 + i * 50)
       const button = [...view.container.querySelectorAll('button')].find((b) => /^Show \d+ more/.test(b.textContent.trim()))
       await view.click(button.textContent.trim())
     }
+    await view.until(() => rows() === 520)
     assert.equal(rows(), 520, 'every past show is reachable')
     assert.ok(![...view.container.querySelectorAll('button')].some((b) => /more/.test(b.textContent)), 'no button once everything is listed')
     assert.deepEqual(yearCounts(), [...years].sort(([a], [b]) => b - a).map(([year, count]) => `${year} ${count} shows`))
@@ -65,6 +71,7 @@ test('entity history lists more than 500 past shows, renders them progressively,
     assert.equal(new URL(view.window.location.href).searchParams.get('history'), 'mine')
     assert.equal(view.window.localStorage.length, 0)
     assert.match(view.text(), /130 of 520 shows/)
+    await view.until(() => rows() === 50)
     assert.equal(rows(), 50, 'a new filter starts from the first batch')
     const all = [...view.container.querySelectorAll('input[type="radio"]')].find((input) => input.value === 'all')
     await act(async () => { all.click() })
@@ -144,6 +151,7 @@ test('Seen by me follows a Went change and an Artists Seen save without a reload
     assert.equal(server.artistReads, 1)
     await filter('mine')
     assert.match(view.text(), /0 of 1 show(?!s)/, 'not seen before Went')
+    assert.match(view.text(), /You haven’t seen Aurora Lane yet/)
     await filter('all')
 
     // Went on the past show: the server now counts it (Artists Seen defaults to every billed artist).
@@ -152,6 +160,7 @@ test('Seen by me follows a Went change and an Artists Seen save without a reload
     assert.equal(server.artistReads, 2, 'the page reads its flags again after the RSVP')
     await filter('mine')
     assert.match(view.text(), /1 of 1 show(?!s)/, 'Seen by me lists the show without a reload')
+    assert.match(view.text(), /You’ve seen Aurora Lane once/, 'the sentence that opens the page follows too')
 
     // Artists Seen without this artist: the show leaves Seen by me once saved.
     await press('Expand History Night')
@@ -162,6 +171,7 @@ test('Seen by me follows a Went change and an Artists Seen save without a reload
     assert.equal(server.artistReads, 3, 'the page reads its flags again after Artists Seen is saved')
     assert.match(view.text(), /0 of 1 show(?!s)/, 'deselecting the artist removes the show from Seen by me')
     assert.match(view.text(), /No past show here where you saw this artist/)
+    assert.match(view.text(), /You haven’t seen Aurora Lane yet/, 'going to the show is not claimed as seeing the artist')
 
     // A failed refresh keeps the page as it was, with no error state; the RSVP still clears the flag at once.
     server.sawArtist = true
@@ -174,6 +184,35 @@ test('Seen by me follows a Went change and an Artists Seen save without a reload
     assert.doesNotMatch(alertText(view), /Could not load this artist/)
     await filter('mine')
     assert.match(view.text(), /0 of 1 show(?!s)/)
+  })
+})
+
+test('a venue page says what is mine there: my visits and the artists I saw; nothing empty is shown', async (t) => {
+  const ID = '20000000-0000-4000-8000-000000000d10'
+  const page = (extra) => ({
+    venue: { id: ID, name: 'Sample Hall', city: 'Boston', address: null, image_url: null },
+    stats: { community: { pastShows: 0, upcomingShows: 0, membersAttended: 0, attendances: 0 }, personal: { attended: 0, firstAttended: null, lastAttended: null, upcomingGoing: 0, upcomingMaybe: 0 } },
+    shows: [], seenHere: [], stamp: null, ...extra,
+  })
+  const past = listShow('10000000-0000-4000-8000-000000000d01', 'First Night', '10', { date_time: '2025-02-10T01:00:00Z', myStatus: 'going' })
+  const loadPage = async () => {
+    const { VenueDetail } = await import(new URL('components/VenueDetail.tsx', root).href)
+    return { default: () => createElement(VenueDetail, { venueId: ID }) }
+  }
+  const open = (extra, check) => mount(t, loadPage, { [`/api/venues/${ID}`]: () => json(page(extra)) }, async (view) => { await view.settle(); await check(view) })
+
+  await open({}, async (view) => {
+    assert.match(view.text(), /You haven’t been here yet/)
+    assert.doesNotMatch(view.text(), /Artists you’ve seen here|Members who visited|Total visits/)
+    assert.equal(view.container.querySelector('a[href="/profile/passport"]'), null, 'opening the page gives no stamp')
+  })
+  await open({ shows: [past], seenHere: [{ key: 'a', id: 'a', slug: 'aurora', name: 'Aurora Lane', image: null, shows: 1 }, { key: 'n', id: null, slug: null, name: 'The Larks', image: null, shows: 1 }] }, async (view) => {
+    assert.match(view.text(), /You’ve been here once/)
+    assert.ok([...view.container.querySelectorAll('a')].some((link) => link.getAttribute('href') === '/artists/aurora'))
+    assert.ok(![...view.container.querySelectorAll('a')].some((link) => link.textContent.includes('The Larks')), 'an unlinked name leads nowhere')
+  })
+  await open({ shows: [past], seenHere: null }, async (view) => {
+    assert.match(view.text(), /could not/i, 'a failed read is not shown as nobody')
   })
 })
 
@@ -279,7 +318,7 @@ test('the Spotify artist view shows identity and releases without statistics, tr
   await mount(t, loadPage, routes, async (view) => {
     assert.equal(view.container.querySelector('h1').textContent, 'Guest Without Profile')
     assert.match(view.text(), /Artist · dream sample/)
-    assert.match(spotifyLink(view).textContent, /Open in Spotify/)
+    assert.match(spotifyLink(view).textContent, /Open on Spotify/)
     assert.ok(!view.has('.detail-figures') && !view.has('input[type="radio"]'), 'no attendance figures or history filter')
     assert.equal(view.container.querySelector('a[href="/artists/host-act"]').textContent, 'Host Act')
     assert.ok(!view.has(`a[href="/artists/spotify/${SPOTIFY}"]`), 'no link to itself')
@@ -319,78 +358,15 @@ test('splitEntityActions promotes the first non-destructive menu action only whe
   assert.deepEqual(splitEntityActions(false, [edit, del], false), { promoted: null, menuItems: [edit, del] })
 })
 
-test('MemberProfileView shows visible badge count, omits 0 on unavailable read, limits history to 12 and updates period figures', async (t) => {
-  const { MemberProfileView } = await import(new URL('components/MemberProfileView.tsx', root).href)
-  const mkBadges = (n) => Array.from({ length: n }, (_, i) => ({
-    id: `b${i}`, artworkKey: 'shows_1', name: `Badge ${i + 1}`, description: `Desc ${i + 1}`,
-    years: i === 0 ? [2026] : [], secret: false, recordedAt: '2026-06-01T00:00:00Z',
-  }))
-  const mkHistory = (n) => Array.from({ length: n }, (_, i) => ({
-    id: `h${i}`, title: `Show ${i + 1}`, date_time: `2026-${String(12 - (i % 12)).padStart(2, '0')}-10T01:00:00Z`,
-    venue: 'Venue', city: 'Boston', venue_id: null, poster_url: i === 0 ? 'https://posters.example.test/show-1.jpg' : null, year: i < 10 ? 2026 : 2025,
-  }))
-  const data = {
-    profile: { id: 'u1', displayName: 'Rowan', avatarUrl: null, username: 'rowan', bio: 'Front row.' },
-    stats: {
-      years: [2026, 2025],
-      allTime: { shows: 14, uniqueArtists: 9, uniqueVenues: 4 },
-      byYear: {
-        2026: { shows: 10, uniqueArtists: 7, uniqueVenues: 3 },
-        2025: { shows: 4, uniqueArtists: 3, uniqueVenues: 2 },
-      },
-    },
-    upcoming: [],
-    history: mkHistory(14),
-    badges: mkBadges(5),
-    unavailable: [],
-  }
-  await mount(t, async () => ({ default: () => createElement(MemberProfileView, { data, isOwner: false }) }), {}, async (view) => {
-    assert.match(view.text(), /5 earned/)
-    assert.ok([...view.container.querySelectorAll('button')].some((b) => b.textContent.trim() === 'View all badges (5)'))
-    assert.equal(view.container.querySelectorAll('.detail-rows > li').length, 12, 'preview shows 12 history rows')
-    // FC-048 (QA-004): every row carries a small decorative poster thumbnail; no poster falls back to the show icon.
-    const thumbs = [...view.container.querySelectorAll('.detail-rows-thumbs > li > [data-slot="identity-thumb"][data-kind="show"]')]
-    assert.equal(thumbs.length, 12)
-    assert.ok(thumbs.every((thumb) => thumb.getAttribute('aria-hidden') === 'true'))
-    assert.equal(thumbs[0].querySelector('img')?.getAttribute('src'), 'https://posters.example.test/show-1.jpg')
-    assert.equal(thumbs[1].querySelector('img'), null, 'fallback icon without a poster')
-    await view.click('Show all 14')
-    assert.equal(view.container.querySelectorAll('.detail-rows > li').length, 14)
-    await view.click('2025')
-    assert.match(view.text(), /Attended in 2025/)
-    assert.match(view.text(), /History · 2025/)
-  })
-  // FT-0034: how many shows were attended together, a figure with the member's own figures in the masthead's band, for
-  // another member only, and only with a count.
-  const together = async (count, isOwner = false) => {
-    let text = ''
-    await mount(t, async () => ({ default: () => createElement(MemberProfileView, { data: { ...data, together: count }, isOwner }) }), {}, async (view) => {
-      const group = [...view.container.querySelectorAll('.detail-figures .figure-group')].find((node) => node.querySelector('h2')?.textContent === 'With you')
-      text = group ? `${group.querySelector('dd').textContent} ${group.querySelector('dt').textContent}` : ''
-      assert.ok(!view.container.querySelector('.detail-meta')?.textContent.includes('together'), 'no longer part of the identity line')
-    })
-    return text
-  }
-  assert.equal(await together(1), '1 Show together')
-  assert.equal(await together(12), '12 Shows together')
-  assert.equal(await together(0), '0 Shows together')
-  assert.equal(await together(null), '', 'no count, no figure')
-  assert.equal(await together(3, true), '', 'never on the member\'s own profile')
-  const failedBadges = { ...data, badges: [], unavailable: ['badges'] }
-  await mount(t, async () => ({ default: () => createElement(MemberProfileView, { data: failedBadges, isOwner: false }) }), {}, async (view) => {
-    assert.doesNotMatch(view.text(), /0 earned/, 'never show 0 for an unavailable badge read')
-    assert.match(view.text(), /Badges could not be loaded right now\./)
-  })
-})
-
 test('My Shows links to community profile, labels private spending, and shows month-only Past headings', async (t) => {
   const memberProfile = { ...profile, username: 'fixture_user' }
   const costShow = (id, title, date_time) => ({
     id, title, date_time, venue: 'Fixture Hall', city: 'Boston',
     show_artists: [], costs: [], total_cents: 0, my_status: 'going', rsvps: { going: [], maybe: [], not_going: [] },
   })
-  await mount(t, page('app/profile/page.tsx'), {
+  await mount(t, page('app/profile/ProfilePage.tsx'), {
     '/api/profile': json(memberProfile),
+    '/api/profile/overview': json({ figures: { shows: 12, sets: 41, artists: 30, venues: 4 }, sections: null }),
     '/api/costs/shows': json({
       summary: {
         year: 2026, total_spend: 50, total_shows_with_costs: 1, total_attended_shows: 1,
@@ -413,7 +389,8 @@ test('My Shows links to community profile, labels private spending, and shows mo
     assert.equal(masthead.querySelector('h2.detail-title').textContent, 'Fixture Member', 'the masthead heading is an h2 under the shell\'s h1')
     assert.equal(view.container.querySelectorAll('h1').length, 1, 'one h1 on the page')
     const figures = [...masthead.querySelectorAll('.figure-group-list > div')].map((n) => `${n.querySelector('dt').textContent} ${n.querySelector('dd').textContent}`)
-    assert.deepEqual(figures, ['Shows 3', 'Artists 0', 'Venues 1', 'Going to 1'], 'the year\'s attended shows, artists and venues, then the upcoming shows going to, read from the loaded lists')
+    assert.deepEqual(figures, ['Shows 12', 'Sets 41', 'Artists 30', 'Venues 4'], 'the member\'s lifetime figures, whatever year is chosen below (FT-0374)')
+    assert.equal(masthead.parentElement.querySelector('a[aria-label="Settings"]').getAttribute('href'), '/profile/settings', 'the gear opens Settings')
     assert.match(view.text(), /Only you can see your spending\./)
     const sectionCounts = [...view.container.querySelectorAll('.detail-section-head .detail-count')].map((n) => n.textContent.trim())
     assert.deepEqual(sectionCounts, ['1', '3'], 'overall Upcoming and Past counts retained')
@@ -433,7 +410,7 @@ test('My Shows opens on the latest year and offers All time: the same lists for 
   }
   const asked = []
   const record = (body) => (_init, url) => { asked.push(url.searchParams.get('year')); return json(body) }
-  await mount(t, page('app/profile/page.tsx'), {
+  await mount(t, page('app/profile/ProfilePage.tsx'), {
     '/api/profile': json({ ...profile, username: 'fixture_user' }),
     '/api/costs/shows': record({
       summary,
@@ -454,8 +431,7 @@ test('My Shows opens on the latest year and offers All time: the same lists for 
     assert.ok(asked.includes('all'), 'both lists are asked for year=all')
     assert.equal(view.container.querySelector('[aria-pressed="true"]').textContent.trim(), 'All time')
     assert.match(view.text(), /All-time spending/)
-    assert.match(view.text(), /Attended, all time/)
-    assert.doesNotMatch(view.text(), new RegExp(`Attended in ${thisYear}`))
+    assert.doesNotMatch(view.text(), new RegExp(`Past in ${thisYear}`))
     const months = [...view.container.querySelectorAll('h3.detail-ledger-month')].map((n) => n.textContent.trim())
     assert.deepEqual(months, ['March 2026', 'March 2025'], 'the same month of two years stays two headings')
   })
@@ -759,7 +735,7 @@ test('Merch sorts by newest, oldest, artist and price, and offers a price order 
   })
   const priceOption = (view, value) => [...sortSelect(view).options].find((o) => o.value === value)
 
-  await mount(t, page('app/profile/merch/page.tsx'), routes(), async (view) => {
+  await mount(t, page('app/profile/merch/MerchPage.tsx'), routes(), async (view) => {
     assert.deepEqual(names(view), order('newest'), 'newest added is the default')
     assert.equal(sortSelect(view).value, 'newest')
     assert.equal(priceOption(view, 'price-high').disabled, true, 'prices are concealed, so no price order is offered')
@@ -781,17 +757,17 @@ test('Merch sorts by newest, oldest, artist and price, and offers a price order 
   })
 
   // "Always shown" starts revealed, so the price orders are available straight away.
-  await mount(t, page('app/profile/merch/page.tsx'), routes(true), async (view) => {
+  await mount(t, page('app/profile/merch/MerchPage.tsx'), routes(true), async (view) => {
     assert.equal(priceOption(view, 'price-low').disabled, false)
   })
   // No priced item: there is nothing to sort by price.
-  await mount(t, page('app/profile/merch/page.tsx'), { '/api/merch': json({ items: [items[2]] }) }, async (view) => {
+  await mount(t, page('app/profile/merch/MerchPage.tsx'), { '/api/merch': json({ items: [items[2]] }) }, async (view) => {
     assert.equal(priceOption(view, 'price-high'), undefined)
   })
 
   // The choice is device-local and comes back on the next visit (FT-0114); a bad value means newest added.
   const sortKey = 'show-tracker-merch-sort'
-  await mount(t, page('app/profile/merch/page.tsx'), routes(), async (view) => {
+  await mount(t, page('app/profile/merch/MerchPage.tsx'), routes(), async (view) => {
     assert.equal(sortSelect(view).value, 'artist', 'the saved sort is in place on the first render')
     assert.deepEqual(names(view), order('artist'))
     await choose(view, 'oldest')
@@ -799,13 +775,13 @@ test('Merch sorts by newest, oldest, artist and price, and offers a price order 
     assert.equal(globalThis.localStorage.length, 1)
   }, { [sortKey]: 'artist' })
   for (const bad of ['', 'ARTIST', 'price', '{"sort":"artist"}']) {
-    await mount(t, page('app/profile/merch/page.tsx'), routes(), async (view) => {
+    await mount(t, page('app/profile/merch/MerchPage.tsx'), routes(), async (view) => {
       assert.equal(sortSelect(view).value, 'newest')
       assert.deepEqual(names(view), order('newest'))
     }, { [sortKey]: bad })
   }
   // A saved price order never shows an amount ranking while prices are concealed; it applies after Reveal.
-  await mount(t, page('app/profile/merch/page.tsx'), routes(), async (view) => {
+  await mount(t, page('app/profile/merch/MerchPage.tsx'), routes(), async (view) => {
     assert.deepEqual(names(view), order('newest'))
     assert.equal(sortSelect(view).value, 'newest')
     await view.click('Reveal merch prices')
@@ -863,8 +839,8 @@ test('Music Artists tab reads count, confirms Stop tracking, moves focus cleanly
   })
 })
 
-// MAINT-15 (DEC-275): festival groups keep their day-by-day layout and take the same "I went" filter.
-test('a festival filters its past shows to the ones I went to, day by day, in order, keeping upcoming ones', async (t) => {
+// MAINT-15 (DEC-275): festival groups keep their day-by-day layout and take the same "I went" filter. FT-0378: one year at a time.
+test('a festival opens on its current year, keeps earlier years closed, and filters its past shows to the ones I went to', async (t) => {
   const ID = '20000000-0000-4000-8000-000000000f10'
   const day = (id, title, date, extra) => listShow(id, title, '10', { date_time: date, ...extra })
   const festivalShows = [
@@ -887,24 +863,44 @@ test('a festival filters its past shows to the ones I went to, day by day, in or
     await view.settle()
   }
 
+  const press = async (view, node) => { await act(async () => { node.click() }); await view.settle() }
+  const years = (view) => [...view.container.querySelectorAll('.group-year > h3 > button')]
+
+  // The next year leads; the year that is over is one closed row, opened on request.
   await mount(t, load, festival(festivalShows), async (view) => {
-    const all = days(view)
-    assert.deepEqual(all.slice(0, 3), [['2025-02-07', ['Friday Set']], ['2025-02-08', ['Saturday Early', 'Saturday Late']], ['2025-02-09', ['Sunday Set']]])
-    assert.deepEqual(all[3][1], ['Next Edition'])
+    assert.deepEqual(days(view).map(([, titles]) => titles), [['Next Edition']])
+    assert.deepEqual(cards(view), ['Next Edition'])
+    assert.equal(years(view).length, 1)
+    assert.match(years(view)[0].textContent, /2025.*Feb 7, 2025 – Feb 9, 2025/)
     assert.match(view.text(), /4 past shows/)
+    await press(view, years(view)[0])
+    assert.equal(years(view)[0].getAttribute('aria-expanded'), 'true')
+    assert.deepEqual(cards(view), ['Next Edition', 'Friday Set', 'Saturday Early', 'Saturday Late', 'Sunday Set'])
     await choose(view, 'mine')
     assert.equal(new URL(view.window.location.href).searchParams.get('history'), 'mine')
-    assert.deepEqual(days(view), [['2025-02-08', ['Saturday Early']], ['2025-02-09', ['Sunday Set']], all[3]], 'each show counts on its own; the day with none is hidden')
+    assert.deepEqual(cards(view), ['Next Edition', 'Saturday Early', 'Sunday Set'], 'each show counts on its own; the upcoming one stays')
     assert.match(view.text(), /2 of 4 past shows/)
     await choose(view, 'all')
-    assert.deepEqual(days(view), all)
+    assert.equal(cards(view).length, 5)
     assert.equal(new URL(view.window.location.href).searchParams.get('history'), null)
   })
 
-  // Nothing attended: the days with past shows go, the upcoming day stays, and the page says why.
+  // A festival that is over opens on its latest year, day by day.
+  await mount(t, load, festival([day('10000000-0000-4000-8000-000000000f06', 'Older', '2024-02-10T01:00:00Z', { myStatus: 'going' }), ...festivalShows.slice(0, 4)]), async (view) => {
+    const all = days(view)
+    assert.deepEqual(all, [['2025-02-07', ['Friday Set']], ['2025-02-08', ['Saturday Early', 'Saturday Late']], ['2025-02-09', ['Sunday Set']]])
+    assert.match(view.text(), /5 past shows/)
+    assert.equal(view.container.querySelectorAll('input[type="radio"][value="mine"]').length, 1, 'one filter for the whole page')
+    await choose(view, 'mine')
+    assert.deepEqual(days(view), [['2025-02-08', ['Saturday Early']], ['2025-02-09', ['Sunday Set']]], 'the day with none is hidden')
+    assert.equal(years(view).length, 1, 'the earlier year I was at stays')
+  })
+
+  // Nothing attended: the past year goes, the upcoming day stays, and the page says why.
   await mount(t, load, festival([festivalShows[0], festivalShows[4]]), async (view) => {
     await choose(view, 'mine')
     assert.deepEqual(days(view).map(([, titles]) => titles), [['Next Edition']])
+    assert.equal(years(view).length, 0)
     assert.match(view.text(), /You have not marked Went on any past show here\./)
   })
 
@@ -931,13 +927,16 @@ test('a festival page lists its whole lineup once above its days, with each act\
     const section = view.container.querySelector('section[aria-labelledby="series-lineup"]')
     assert.ok(section, 'a multi-day festival gets a lineup section')
     assert.ok(section.compareDocumentPosition(view.container.querySelector('section[aria-labelledby^="series-day-"]')) & 4, 'it sits above the days')
-    assert.match(section.textContent, /Festival lineup.*2 acts across 2 days/)
+    assert.match(section.textContent, /Festival lineup.*2 artists across 2 days/)
     const names = [...section.querySelectorAll('dd a, dd span.inline-flex')].map((el) => el.textContent)
     assert.equal(names.filter((text) => text.startsWith('Linked Act')).length, 1, 'a linked act appears once')
     assert.match(section.textContent, /Linked Act.*Fri 9, Sat 10/s)
     assert.match(section.textContent, /Plain Name.*Fri 9 · not linked/s)
     assert.equal(section.querySelector('a[href*="linked-act"]') !== null, true, 'a linked act opens its artist page')
     assert.equal(view.container.querySelectorAll('section[aria-labelledby^="series-day-"]').length, 2, 'the per-day shows are still listed')
+  }, {}, 1280)
+  await mount(t, load, festival(shows), async (view) => {
+    assert.ok(view.container.querySelector('section[aria-labelledby="series-lineup"]').compareDocumentPosition(view.container.querySelector('section[aria-labelledby^="series-day-"]')) & 2, 'on a phone the days come first')
   })
   // One day, no lineup, or another group type: nothing to consolidate.
   await mount(t, load, festival([shows[0]]), async (view) => assert.equal(view.has('section[aria-labelledby="series-lineup"]'), false))
@@ -966,11 +965,11 @@ test('the password recovery pages name where their way back leads', async (t) =>
   const reset = 'app/auth/reset-password/page.tsx'
   globalThis.routeStatesUser = { id: 'fixture-member' }
   globalThis.routeStatesRecovery = { id: 'fixture-member' }
-  const withRecovery = await render(reset)
+  const withRecovery = await render(reset, { searchParams: Promise.resolve({}) })
   assert.match(withRecovery, /Back to sign in/)
   assert.doesNotMatch(withRecovery, /Back to Home/)
   globalThis.routeStatesRecovery = null
-  const memberOnly = await render(reset)
+  const memberOnly = await render(reset, { searchParams: Promise.resolve({}) })
   assert.match(memberOnly, /<a[^>]*href="\/auth\/login"[^>]*>.*?Back to sign in<\/a>/)
   assert.doesNotMatch(memberOnly, /Back to Home|Save password/)
 })

@@ -30,13 +30,10 @@ export const PURCHASE_SOURCES: { value: PurchaseSource; label: string }[] = [
 ]
 
 // ── Price helpers (mirror lib/costs.ts pattern) ─────────
+const PRICE = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 2 })
+
 export function formatPriceMinor(amountMinor: number): string {
-  const dollars = amountMinor / 100
-  return new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency: 'USD',
-    minimumFractionDigits: 2,
-  }).format(dollars)
+  return PRICE.format(amountMinor / 100)
 }
 
 export function parsePriceToMinor(amountString: string): number | null {

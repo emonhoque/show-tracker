@@ -22,7 +22,8 @@
 .companion-entry-icon svg { width: 20px; height: 20px; }
 .companion-entry-text { flex: 1 1 14rem; min-width: 0; }
 .companion-entry-title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-weight: 700; }
-.companion-entry-note { font-size: 0.8125rem; color: var(--muted-foreground); }
+/* Muted text alone falls below 4.5:1 on the tint in Crimson Light. */
+.companion-entry-note { font-size: 0.8125rem; color: color-mix(in srgb, var(--muted-foreground) 65%, var(--foreground)); }
 .companion-entry-button { flex: 1 0 100%; }
 @media (min-width: 560px) {
   .companion-entry { padding: 14px 22px; }
@@ -30,4 +31,28 @@
 }
 @media (min-width: 960px) {
   .companion-entry[data-flush] { padding: 16px 32px; }
+}
+
+/* The same way in before it opens (FT-0379): one line on the foot of the show page's header. */
+.companion-line {
+  display: flex; align-items: center; gap: 10px; min-height: 50px; padding: 6px 14px;
+  border-top: 1px solid color-mix(in srgb, var(--show-fill, var(--primary-fill)) 26%, var(--border));
+  background: color-mix(in srgb, var(--show-fill, var(--primary-fill)) 8%, transparent);
+  color: inherit; font-size: 0.875rem; text-decoration: none;
+}
+@media (hover: hover) { .companion-line:hover { background: color-mix(in srgb, var(--show-fill, var(--primary-fill)) 16%, transparent); } }
+.companion-line { --focus-ring-offset: -3px; }
+.companion-line:focus-visible { border-radius: 0 0 calc(var(--radius-card, 14px) - 1px) calc(var(--radius-card, 14px) - 1px); }
+.companion-line > svg { flex: none; width: 18px; height: 18px; color: var(--show, var(--primary)); }
+.companion-line-text { flex: 1; min-width: 0; line-height: 1.3; }
+.companion-line-text strong { font-weight: 800; }
+.companion-line-opens { color: color-mix(in srgb, var(--muted-foreground) 60%, var(--foreground)); white-space: nowrap; }
+.companion-line-note { display: none; color: color-mix(in srgb, var(--muted-foreground) 70%, var(--foreground)); }
+@media (min-width: 560px) {
+  .companion-line { padding-inline: 22px; }
+  .companion-line-text { flex: none; }
+  .companion-line-note { display: block; flex: 1; min-width: 0; margin-inline-start: 10px; }
+}
+@media (min-width: 960px) {
+  .companion-line { padding-inline: 28px; }
 }

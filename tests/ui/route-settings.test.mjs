@@ -2,7 +2,7 @@
 // Rendered with the shared jsdom harness (tests/helpers/ui/route-harness.mjs): real pages, stubbed fetch, no network.
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { act } from 'react'
+import { act, createElement } from 'react'
 import { root, json, mount, failure, page, alertText, adminPage, memberProfile, adminProfile, type } from '../helpers/ui/route-harness.mjs'
 
 const settingsPage = async () => { if (window.location.pathname === '/') window.history.replaceState(null, '', '/profile/settings'); return page('components/settings/SettingsWorkspace.tsx')() }
@@ -12,7 +12,7 @@ const settingsRoutes = (who) => ({ '/api/profile': json(who), '/api/profile/expe
 const registrationTabsPath = 'app/profile/settings/registration/RegistrationMembersTabs.tsx'
 
 // MAINT-22 (22E): grouped as Content management, Community and System, in that order.
-const adminHrefs = ['/profile/settings/admin/shows', '/profile/settings/admin/artists', '/profile/settings/admin/releases', '/profile/settings/admin/venues', '/profile/settings/admin/groups', '/profile/settings/admin/bulk-importer', '/profile/settings/admin/registration', '/profile/settings/admin/badges', '/profile/settings/admin/integrations', '/profile/settings/admin/data', '/profile/settings/admin/audit']
+const adminHrefs = ['/profile/settings/admin/shows', '/profile/settings/admin/artists', '/profile/settings/admin/releases', '/profile/settings/admin/venues', '/profile/settings/admin/groups', '/profile/settings/admin/bulk-importer', '/profile/settings/admin/registration', '/profile/settings/admin/explore', '/profile/settings/admin/badges', '/profile/settings/admin/integrations', '/profile/settings/admin/data', '/profile/settings/admin/audit']
 
 const categoryLinks = (view) => [...view.container.querySelectorAll('.settings-nav-link')].map((link) => link.dataset.section)
 
@@ -82,6 +82,83 @@ test('Settings: Privacy keeps the member\'s name out of shared shows when they c
   })
 })
 
+const titleBar = (view) => ({
+  title: view.container.querySelector('h1 .profile-title-narrow')?.textContent ?? view.container.querySelector('h1').textContent,
+  back: [...view.container.querySelectorAll('a.profile-back')].map((link) => [link.getAttribute('aria-label'), link.getAttribute('href')]),
+})
+
+test('Settings: on a phone one title bar names each page and leads to the page it belongs to', async (t) => {
+  const { administrationSections, settingsHref, settingsSections } = await import(new URL('lib/settings-sections.ts', root).href)
+  await mount(t, settingsPage, settingsRoutes(adminProfile), async (view) => {
+    assert.deepEqual(titleBar(view), { title: 'Settings', back: [['Back to Profile', '/profile']] })
+    for (const [sections, back] of [[settingsSections, ['Back to Settings', '/profile/settings']], [administrationSections, ['Back to Administration', '/profile/settings/admin']]]) {
+      for (const { id, label } of sections) {
+        await act(async () => { view.window.history.pushState(null, '', settingsHref(id)) })
+        await view.settle()
+        assert.deepEqual(titleBar(view), { title: label, back: [back] })
+        assert.equal(view.container.querySelectorAll('h1').length, 1)
+        assert.equal(view.window.document.activeElement, view.container.querySelector('h1'), 'focus is on the heading that is shown')
+      }
+    }
+    assert.doesNotMatch(view.text(), /All settings/)
+  })
+})
+
+test('Settings: Back is the browser\'s own only where the parent is the entry before it, and never answers the unsaved question', async (t) => {
+  const { BackToParent } = await import(new URL('components/profile/BackToParent.tsx', root).href)
+  const { useRouter } = await import('next/navigation')
+  let prevent = false
+  const opened = (path, origin, props) => async () => {
+    window.history.replaceState(null, '', path)
+    window.sessionStorage.setItem('show-tracker-return-origins', JSON.stringify(origin ? { [path]: origin } : {}))
+    window.addEventListener('click', (event) => { if (prevent) event.preventDefault() }, true)
+    return { default: function Opened() {
+      useRouter().back = () => { backs += 1 }
+      return createElement(BackToParent, props)
+    } }
+  }
+  let backs = 0
+  const press = async (view) => {
+    const event = new view.window.MouseEvent('click', { bubbles: true, cancelable: true, button: 0 })
+    await act(async () => { view.container.querySelector('a').dispatchEvent(event) })
+    const count = backs
+    backs = 0
+    return count
+  }
+  const settings = { href: '/profile/settings', label: 'Settings' }
+  await mount(t, opened('/profile/settings/privacy', '/profile/settings', settings), {}, async (view) => {
+    assert.equal(await press(view), 1, 'opened from Settings')
+    prevent = true
+    assert.equal(await press(view), 0, 'the question about unsaved changes is open')
+    prevent = false
+  })
+  await mount(t, opened('/profile/settings/privacy', null, settings), {}, async (view) => assert.equal(await press(view), 0, 'a shared address opens Settings'))
+  await mount(t, opened('/profile/settings/privacy', '/shows', settings), {}, async (view) => assert.equal(await press(view), 0, 'opened from another page'))
+  await mount(t, opened('/profile/settings/admin/registration', '/profile/settings/admin', { href: '/profile/settings/admin', label: 'Administration', ownHistory: true }), {},
+    async (view) => assert.equal(await press(view), 0, 'its tabs are entries of their own'))
+})
+
+test('Settings: a page\'s actions stand in the title bar on phones and beside its heading from 760px, as one element', async (t) => {
+  const Workspace = async () => {
+    window.history.replaceState(null, '', '/profile/settings/admin/venues')
+    const { AdminWorkspaceLayout, AdminPageActions } = await import(new URL('components/AdminWorkspace.tsx', root).href)
+    const Settings = (await settingsPage()).default
+    return { default: () => createElement(Settings, null, createElement(AdminWorkspaceLayout, { section: 'venue-management', title: 'Venue Management' },
+      createElement(AdminPageActions, null, createElement('input', { id: 'sample-action' })))) }
+  }
+  await mount(t, Workspace, settingsRoutes(adminProfile), async (view) => {
+    const action = view.container.querySelector('#sample-action')
+    action.value = 'kept'
+    for (const width of [390, 1440, 390]) {
+      await view.resize(width)
+      assert.equal(view.container.querySelectorAll('#sample-action').length, 1)
+      assert.equal(view.container.querySelector('#sample-action'), action, `${width}px: the same element`)
+      assert.equal(action.value, 'kept')
+      assert.equal(Boolean(action.closest('.profile-title-bar')), width < 760, `${width}px`)
+    }
+  })
+})
+
 test('Settings: a saved #appearance link opens Appearance', async (t) => {
   const bookmarked = async () => {
     window.history.replaceState(null, '', '/profile/settings#appearance')
@@ -126,14 +203,16 @@ test('Integrated administration pages authorize on the server before returning m
   delete globalThis.routeStatesAccess
 })
 
-test('Integrated administration keeps the shared Settings and Profile navigation, highlights its destination and expands on direct entry', async (t) => {
+test('Integrated administration keeps the shared Settings navigation without the Profile tabs, highlights its destination and expands on direct entry', async (t) => {
   for (const [file, id, label, api, data] of [
     [registrationTabsPath, 'registration', 'Registration & Members', '/api/invitations/admin', { invitations: [] }],
     ['app/profile/badges/admin/BadgesAdmin.tsx', 'secret-badges', 'Secret Badges', '/api/badges/admin', { definitions: [] }],
   ]) {
     await mount(t, adminPage(file), { '/api/profile': json(adminProfile), [api]: json(data) }, async (view) => {
       assert.equal(view.container.querySelectorAll('main#main-content').length, 1)
-      assert.ok(view.has('nav[aria-label="Profile"]'))
+      assert.ok(!view.has('nav[aria-label="Profile"]'), 'Settings is not one of the Profile sections (FT-0374)')
+      assert.equal(view.container.querySelector('h1 .profile-title-wide').textContent, 'Settings')
+      assert.equal(view.container.querySelector('h1 .profile-title-narrow').textContent, label, 'the phone title bar names the page')
       assert.equal(view.container.querySelector(`${category(id)}[aria-current="page"]`)?.textContent, label)
       assert.ok(!view.has(category('invitations')))
       const toggle = view.container.querySelector('.settings-admin-toggle')
@@ -144,7 +223,7 @@ test('Integrated administration keeps the shared Settings and Profile navigation
       assert.ok(view.container.querySelector('#settings-admin-navigation').hidden)
       await act(async () => toggle.click())
       assert.equal(toggle.getAttribute('aria-expanded'), 'true')
-      assert.equal(view.container.querySelector('a.settings-back').getAttribute('href'), '/profile/settings/admin')
+      assert.equal(view.container.querySelector('a[aria-label="Back to Administration"]').getAttribute('href'), '/profile/settings/admin')
     }, {}, 1440)
     // Member/signed-out denial is exercised against the actual server leaves above. Mounting their raw
     // client content bypasses that boundary and would not represent an application entry point.
@@ -231,8 +310,7 @@ test('Settings: Administration is one mobile directory row or one desktop disclo
         await follow(view, category('administration'))
         assert.equal(view.window.location.pathname, '/profile/settings/admin')
         assert.equal(view.container.querySelectorAll('.settings-rows > li').length, adminHrefs.length)
-        await follow(view, 'a.settings-back')
-        assert.equal(view.window.location.pathname, '/profile/settings')
+        assert.equal(view.container.querySelector('a.profile-back').getAttribute('href'), '/profile/settings')
       }
     })
   }
@@ -550,9 +628,15 @@ test('B-122: invitations are emailed by default, show their latest email and all
     assert.match(view.text(), /39 of 40 invitation emails left in the last 24 hours\./)
     assert.match(view.text(), /Email accepted for delivery/)
     assert.doesNotMatch(view.text(), /delivered/i)
-    // Pending and expired rows have the actions menu; a used row does not.
-    for (const id of [PENDING, EXPIRED]) assert.ok(doc.querySelector(`[data-invitation-actions="${id}"]`), id)
-    assert.equal(doc.querySelector(`[data-invitation-actions="${USED}"]`), null)
+    // Every row has the actions menu on a phone; a used row's menu only repeats the button beside it, so wider lists leave it out.
+    const actions = (id) => doc.querySelector(`[data-invitation-actions="${id}"]`)
+    for (const id of [PENDING, EXPIRED]) assert.equal(actions(id).classList.contains('admin-menu-only'), false, id)
+    assert.equal(actions(USED).classList.contains('admin-menu-only'), true)
+    actions(USED).focus()
+    await send(actions(USED), new view.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+    assert.deepEqual([...doc.querySelectorAll('[role="menuitem"]')].map((item) => item.textContent.trim()), ['Historical records'], 'a used invitation cannot be renewed or revoked')
+    await send(doc.querySelector('[role="menu"]'), new view.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+    assert.equal(doc.querySelectorAll('[role="menuitem"]').length, 0)
 
     await view.click('Invite member')
     assert.match(dialog().textContent, /Only administrators see this\. It is never included in the email\./)
@@ -573,8 +657,8 @@ test('B-122: invitations are emailed by default, show their latest email and all
     trigger.focus()
     await send(trigger, new view.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
     const items = [...doc.querySelectorAll('[role="menuitem"]')]
-    assert.deepEqual(items.map((item) => item.textContent.trim()), ['Email a new link…', 'Get a new link to copy…', 'Revoke invitation…'])
-    await press(items[1])
+    assert.deepEqual(items.map((item) => item.textContent.trim()), ['Historical records', 'Email a new link…', 'Get a new link to copy…', 'Revoke invitation…'])
+    await press(items[2])
     assert.match(dialog().textContent, /Get a new link\?/)
     assert.match(dialog().textContent, /The current link stops working right away/)
     await press(button('Create new link', dialog()))
@@ -686,5 +770,29 @@ test('Settings: Calendar says so when no gateway is configured, when it cannot l
     await view.click('Turn on calendar subscription')
     assert.match(alertText(view), /could not be updated/)
     assert.ok(!view.has('#calendar-subscription-link'))
+  })
+})
+
+// A phone's page brings what the directory says of each category, so nothing is asked for and nothing on it changes after it is drawn.
+test('Settings: the phone directory opens with what is saved now and asks again only after a category was open', async (t) => {
+  const { PageAnswersProvider } = await import(new URL('lib/page-answers.tsx', root).href)
+  const facts = { '/api/notifications/preferences': (on) => ({ categories: [{ inApp: on }, { push: true }] }), '/api/calendar/subscription': (on) => ({ available: true, active: on }), '/api/profile/expense-visibility': (on) => ({ show_expenses_by_default: on }) }
+  const now = Object.fromEntries(Object.entries(facts).map(([url, answer]) => [url, json(answer(true))]))
+  const answers = { '/api/profile': JSON.stringify(memberProfile), ...Object.fromEntries(Object.entries(facts).map(([url, answer]) => [url, JSON.stringify(answer(false))])) }
+  const Phone = async () => {
+    const { default: Settings } = await settingsPage()
+    const at = Date.now()
+    return { default: () => createElement(PageAnswersProvider, { member: memberProfile.id, at, phone: true, answers }, createElement(Settings)) }
+  }
+  await mount(t, Phone, { ...settingsRoutes(memberProfile), ...now }, async (view) => {
+    const said = (id) => view.container.querySelector(`${category(id)} .settings-row-desc`).textContent
+    const read = () => view.requests.filter((url) => url in facts)
+    assert.deepEqual(['notifications', 'calendar', 'privacy'].map(said), ['1 of 2 on', 'Not subscribed', 'Spending hidden by default'])
+    assert.deepEqual(read(), [], 'the page brought the answers')
+    await follow(view, category('appearance'))
+    await act(async () => { window.history.pushState(null, '', '/profile/settings') })
+    await view.settle()
+    assert.deepEqual(read().sort(), Object.keys(facts).sort(), 'a choice may have changed meanwhile')
+    assert.deepEqual(['notifications', 'calendar', 'privacy'].map(said), ['All on', 'Subscribed', 'Spending shown'])
   })
 })

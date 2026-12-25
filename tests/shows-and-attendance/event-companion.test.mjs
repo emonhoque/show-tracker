@@ -39,6 +39,7 @@ const stubs = {
 }
 registerHooks({
   resolve(specifier, context, next) {
+    if (specifier === '@/lib/page-answers') return { shortCircuit: true, url: 'data:text/javascript,export const useDrawnAt = () => null' }
     if (Object.hasOwn(stubs, specifier)) return { shortCircuit: true, url: 'data:text/javascript,' + encodeURIComponent(stubs[specifier]) }
     return next(specifier === 'next/server' ? 'next/server.js' : specifier, context)
   },
@@ -46,6 +47,7 @@ registerHooks({
 
 const lifecycle = await import('../../lib/companion/lifecycle.ts')
 const schedule = await import('../../lib/companion/schedule.ts')
+const scheduleInputs = await import('../../lib/companion/schedule-schemas.ts')
 const status = await import('../../lib/companion/status.ts')
 const checklist = await import('../../lib/companion/checklist.ts')
 const navigation = await import('../../lib/companion/navigation.ts')
@@ -172,19 +174,19 @@ test('times read and enter in the show time zone, including a set that runs past
 
 test('the request schemas keep to their shape', () => {
   const valid = { kind: 'set', label: ' Alpha ', stage: '', starts_at: START, ends_at: '2027-06-13T01:00:00.000Z', entry_id: ITEM }
-  const parsed = schedule.scheduleItemInput.parse(valid)
+  const parsed = scheduleInputs.scheduleItemInput.parse(valid)
   assert.equal(parsed.label, 'Alpha')
   assert.equal(parsed.stage, null)
   for (const bad of [
     { ends_at: START }, { ends_at: '2027-06-12T23:00:00.000Z' }, { kind: 'doors' }, { kind: 'headliner' }, { label: '   ' },
     { label: 'x'.repeat(201) }, { stage: 'x'.repeat(81) }, { starts_at: '2027-06-12 20:00' }, { entry_id: 'nope' }, { show_id: SHOW },
-  ]) assert.equal(schedule.scheduleItemInput.safeParse({ ...valid, ...bad }).success, false, JSON.stringify(bad))
-  assert.deepEqual(schedule.scheduleSaveInput.parse({ items: [] }), { items: [], known_ids: [] })
-  assert.equal(schedule.scheduleSaveInput.safeParse({ items: Array.from({ length: 301 }, () => valid) }).success, false)
-  assert.deepEqual(schedule.dayOfDetailsInput.parse({ details: '   ', auto_tab: true }), { details: null, auto_tab: true })
-  assert.equal(schedule.dayOfDetailsInput.parse({ details: ' Gate B ', auto_tab: false }).details, 'Gate B')
-  assert.equal(schedule.dayOfDetailsInput.safeParse({ details: 'x'.repeat(2001), auto_tab: true }).success, false)
-  assert.equal(schedule.dayOfDetailsInput.safeParse({ details: 'x', auto_tab: true, hidden: true }).success, false)
+  ]) assert.equal(scheduleInputs.scheduleItemInput.safeParse({ ...valid, ...bad }).success, false, JSON.stringify(bad))
+  assert.deepEqual(scheduleInputs.scheduleSaveInput.parse({ items: [] }), { items: [], known_ids: [] })
+  assert.equal(scheduleInputs.scheduleSaveInput.safeParse({ items: Array.from({ length: 301 }, () => valid) }).success, false)
+  assert.deepEqual(scheduleInputs.dayOfDetailsInput.parse({ details: '   ', auto_tab: true }), { details: null, auto_tab: true })
+  assert.equal(scheduleInputs.dayOfDetailsInput.parse({ details: ' Gate B ', auto_tab: false }).details, 'Gate B')
+  assert.equal(scheduleInputs.dayOfDetailsInput.safeParse({ details: 'x'.repeat(2001), auto_tab: true }).success, false)
+  assert.equal(scheduleInputs.dayOfDetailsInput.safeParse({ details: 'x', auto_tab: true, hidden: true }).success, false)
 })
 
 // ---- Status ----------------------------------------------------------------------------------------------------------
@@ -272,6 +274,33 @@ test('companion addresses use the slug, and show pages offer the link until a da
   assert.equal(navigation.festivalCompanionPath({ id: SERIES, slug: 'fest' }), '/series/fest/festival')
   assert.equal(navigation.offersCompanionLink(START, at('2027-06-13T23:59:00Z')), true)
   assert.equal(navigation.offersCompanionLink(START, at('2027-06-14T00:00:00Z')), false)
+})
+
+test('the doorway of a show or a festival edition follows the lifecycle, and editions stay apart (FT-0379, DR-470)', () => {
+  const day = (id, start) => ({ id, date_time: start })
+  const { companionDoor, festivalDoor, editionOfShow } = navigation
+  // 10 PM in Los Angeles is 1 AM Eastern: it opens twelve hours before, at 10 AM there, and stays a day after the start.
+  const late = [day('la', '2027-06-13T05:00:00Z')]
+  assert.deepEqual(companionDoor(late, at('2027-06-12T16:59:00Z')), { opensAt: '2027-06-12T17:00:00.000Z', open: false })
+  assert.equal(companionDoor(late, at('2027-06-12T17:00:00Z')).open, true)
+  assert.equal(companionDoor(late, at('2027-06-14T04:59:00Z')).open, true)
+  assert.equal(companionDoor(late, at('2027-06-14T05:00:00Z')), null)
+  assert.equal(companionDoor([], at('2027-06-14T05:00:00Z')), null)
+
+  const last = [day('a', '2026-06-12T20:00:00Z'), day('b', '2026-06-13T20:00:00Z')]
+  const next = [day('c', '2027-06-11T20:00:00Z'), day('d', '2027-06-12T18:00:00Z'), day('e', '2027-06-13T02:00:00Z'), day('f', '2027-06-13T20:00:00Z')]
+  const group = [...next, ...last]
+  assert.deepEqual(editionOfShow(group, 'e').map((one) => one.id), ['c', 'd', 'e', 'f'])
+  assert.deepEqual(editionOfShow(group, 'a').map((one) => one.id), ['a', 'b'])
+  assert.deepEqual(editionOfShow(group, 'none'), [])
+  // Months before: last year's days opened long ago, this edition has not.
+  assert.deepEqual(festivalDoor(group, at('2027-01-01T12:00:00Z')), { opensAt: '2027-06-11T10:00:00.000Z', open: false })
+  // From the first day's morning to a day after the last start, the nights between included, from every day of it.
+  for (const when of ['2027-06-11T10:00:00Z', '2027-06-12T09:00:00Z', '2027-06-14T19:59:00Z']) {
+    assert.equal(festivalDoor(group, at(when)).open, true, when)
+    assert.equal(companionDoor(editionOfShow(group, 'f'), at(when)).open, true, when)
+  }
+  assert.equal(festivalDoor(group, at('2027-06-14T20:00:00Z')), null)
 })
 
 test('map links are plain searches built from the venue\'s own text, in Google Maps and Apple Maps', () => {
@@ -402,4 +431,16 @@ test('the navigation route answers the member\'s companions, never cached', asyn
   assert.equal(response.status, 200)
   assert.equal(response.headers.get('cache-control'), 'private, no-store')
   assert.deepEqual(await response.json(), { events: [{ kind: 'show', id: SHOW }] })
+})
+
+test('the festival ticket line: one secured day satisfies the requirement, the count stays honest, nobody is marked secured by another day', async () => {
+  const { festivalTicketLine } = await import('../../lib/companion/festival-ticket-line.ts')
+  const day = (myStatus, ticket) => ({ show: { myStatus, myTicket: ticket ? { status: ticket } : null } })
+  assert.equal(festivalTicketLine([day('maybe', 'secured')]), null, 'no day the member is Going to: nothing to say')
+  assert.deepEqual(festivalTicketLine([day('going', 'secured')]), { done: true, label: 'Ticket secured' }, 'a single day')
+  assert.deepEqual(festivalTicketLine([day('going', 'secured'), day('going', 'not_yet'), day('going', null)]), { done: true, label: 'Tickets secured for 1 of 3 days' }, 'one of three')
+  assert.deepEqual(festivalTicketLine([day('going', 'secured'), day('going', 'secured'), day('going', 'not_yet')]), { done: true, label: 'Tickets secured for 2 of 3 days' }, 'partial')
+  assert.deepEqual(festivalTicketLine([day('going', 'secured'), day('going', 'secured')]), { done: true, label: 'Tickets secured for all 2 days' }, 'full')
+  assert.deepEqual(festivalTicketLine([day('going', 'not_yet'), day('going', null)]), { done: false, label: 'Tickets secured for 0 of 2 days' }, 'none')
+  assert.deepEqual(festivalTicketLine([day('going', 'secured'), day('not_going', 'secured')]), { done: true, label: 'Ticket secured' }, 'a day not going to is not counted')
 })

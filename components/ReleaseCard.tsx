@@ -1,14 +1,15 @@
 'use client'
 
-import { useId, useState } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import Image from 'next/image'
-import Link from 'next/link'
-import { format, parseISO } from 'date-fns'
+import Link from '@/components/PressLink'
+import { format, isThisYear, parseISO } from 'date-fns'
 import { ChevronDown, Music } from 'lucide-react'
 import { ActionButton } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { AppleMusicIcon } from '@/components/AppleMusicIcon'
 import { ImageModal } from '@/components/ImageModal'
+import { useOnceOpen } from '@/lib/hooks/use-once-open'
 import { SpotifyIcon } from '@/components/SpotifyIcon'
 import { appleReleaseLinkMatches } from '@/lib/apple-music-release'
 import { releaseCredits } from '@/lib/release-catalog'
@@ -32,14 +33,18 @@ export function ReleaseCard({
   currentSpotifyId,
   showTracklist = false,
   layout = 'row',
+  note,
 }: {
   release: Release
   currentArtistId?: string
   currentSpotifyId?: string
   showTracklist?: boolean
   layout?: 'row' | 'tile'
+  /** A line of the page's own under the release's details (Home: the member's show that this artist plays). */
+  note?: ReactNode
 }) {
   const [imageModalOpen, setImageModalOpen] = useState(false)
+  const imageModalMounted = useOnceOpen(imageModalOpen)
   // Credits come resolved from the server; without them, the stored credits still open the Spotify artist view.
   const credits = release.credits ?? releaseCredits(release, NO_RECORDS)
   const releaseType = release.release_type === 'ep' ? 'EP' : release.release_type
@@ -53,23 +58,18 @@ export function ReleaseCard({
     <article className="release-card" data-layout={layout === 'tile' ? 'tile' : undefined}>
       <div className="release-art">
         {release.image_url ? (
-          <ImageModal
-            open={imageModalOpen}
-            onOpenChange={setImageModalOpen}
-            src={release.image_url}
-            alt={`${release.name} album art`}
-            trigger={
-              <button type="button" aria-label={`View ${release.name} artwork`}>
-                <Image
-                  src={release.image_url}
-                  alt=""
-                  fill
-                  sizes={imageSizes}
-                  className="rounded-control object-cover"
-                />
-              </button>
-            }
-          />
+          <>
+            <button type="button" aria-label={`View ${release.name} artwork`} aria-haspopup="dialog" aria-expanded={imageModalOpen} onClick={() => setImageModalOpen(true)}>
+              <Image
+                src={release.image_url}
+                alt=""
+                fill
+                sizes={imageSizes}
+                className="rounded-control object-cover"
+              />
+            </button>
+            {imageModalMounted && <ImageModal open={imageModalOpen} onOpenChange={setImageModalOpen} src={release.image_url} alt={`${release.name} album art`} />}
+          </>
         ) : (
           <div className="release-art-missing" role="img" aria-label="Artwork unavailable">
             <Music aria-hidden="true" className="size-6" />
@@ -94,11 +94,12 @@ export function ReleaseCard({
         </p>
         <div className="release-meta">
           {releaseType && <Badge className="capitalize">{releaseType}</Badge>}
-          <time dateTime={release.release_date}>{format(parseISO(release.release_date), 'MMM d')}</time>
+          <time dateTime={release.release_date}>{releaseDay(release.release_date)}</time>
           {release.total_tracks != null && (
             <span>{release.total_tracks} {release.total_tracks === 1 ? 'track' : 'tracks'}</span>
           )}
         </div>
+        {note}
       </div>
 
       {(release.spotify_url || apple) && (
@@ -133,6 +134,9 @@ function CreditName({ credit, current }: { credit: ReleaseCredit; current: boole
 }
 
 interface Track { id: string; name: string; number: number; disc: number; durationMs: number; spotifyUrl: string | null; artists: string[] }
+
+/** "Dec 18", and "May 31, 2019" for a release of another year. */
+const releaseDay = (value: string) => { const day = parseISO(value); return format(day, isThisYear(day) ? 'MMM d' : 'MMM d, yyyy') }
 
 const duration = (ms: number) => {
   const seconds = Math.round(ms / 1000)

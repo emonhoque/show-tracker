@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
-import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { memberGet } from '@/lib/supabase/member-get'
 import { getActiveMember } from '@/lib/active-member.server'
 import { getArtistAlbums, isSpotifyConfigured } from '@/lib/spotify'
 import { uuidParam, parsePagination, parseReleaseWindow } from '@/lib/api-schemas'
@@ -160,13 +160,8 @@ async function fetchReleasesForAllArtists(supabase: SupabaseClient) {
   }
 }
 
-export async function GET(request: NextRequest) {
+export const GET = memberGet(async ({ supabase }, request: NextRequest) => {
   try {
-    const { supabase, user } = await getAuthenticatedUser()
-    if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
-
     const { searchParams } = new URL(request.url)
     // The Music page reads the whole window (lib/release-catalog.ts): a large page keeps that to one or two requests, each of which
     // builds and counts the feed once.
@@ -224,7 +219,7 @@ export async function GET(request: NextRequest) {
     console.error('Error in GET /api/releases:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
-}
+})
 
 export async function POST(request: NextRequest) {
   try {

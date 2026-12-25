@@ -1,4 +1,5 @@
 import type { FestivalCompanion, ShowCompanion } from '@/lib/companion/read.server'
+import { showPlace } from '@/lib/place-label'
 
 /*
  * The offline copy (FT-0275): a read-only snapshot of the signed-in member's own upcoming shows and festivals, written by the
@@ -186,6 +187,7 @@ export interface OfflineListItem {
   /** The last start (a festival's last day). */
   end: string
   venue: string
+  /** The place as it is written everywhere (lib/place-label.ts). */
   city: string
   href: string
   poster: string | null
@@ -209,7 +211,7 @@ export function offlineList(snapshot: OfflineSnapshot): OfflineListItem[] {
     const status = ANSWERS.find((answer) => answer === entry.show.myStatus) ?? null
     items.push({
       kind: 'show', id: entry.show.id, title: entry.show.title, start: entry.show.date_time, end: entry.show.date_time,
-      venue: entry.show.venue, city: entry.show.city, href: `/shows/${entry.show.slug || entry.show.id}/day`,
+      venue: entry.show.venue, city: showPlace(entry.show), href: `/shows/${entry.show.slug || entry.show.id}/day`,
       poster: entry.show.poster_url ?? null, status, opensAt: entry.window.opensAt, closesAt: entry.window.closesAt,
     })
   }
@@ -220,7 +222,7 @@ export function offlineList(snapshot: OfflineSnapshot): OfflineListItem[] {
     const statuses = entry.days.map((day) => day.show.myStatus)
     items.push({
       kind: 'festival', id: entry.festival.id, title: entry.festival.name, start: first.date_time, end: last.date_time,
-      venue: first.venue, city: first.city, href: `/series/${entry.festival.slug || entry.festival.id}/festival`,
+      venue: first.venue, city: showPlace(first), href: `/series/${entry.festival.slug || entry.festival.id}/festival`,
       poster: first.poster_url ?? entry.festival.artwork_url ?? null,
       status: ANSWERS.find((answer) => statuses.includes(answer)) ?? null,
       opensAt: entry.window.opensAt, closesAt: entry.window.closesAt,

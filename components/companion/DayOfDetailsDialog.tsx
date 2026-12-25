@@ -2,10 +2,12 @@
 
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
+import { DiscardConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Field, Switch } from '@/components/ui/form'
 import { Textarea } from '@/components/ui/input'
 import { DAY_OF_DETAILS_MAX } from '@/lib/companion/schedule'
+import { failureText } from '@/lib/failure-text'
 
 /*
  * The administrator's day-of information for one show (FT-0172): "Know before you go" text (bag and ID policy, entry,
@@ -30,6 +32,8 @@ function DayOfDetailsForm({ open, onOpenChange, showId, showTitle, details, auto
   const [auto, setAuto] = useState(autoTab)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const [discardOpen, setDiscardOpen] = useState(false)
+  const close = () => { if (text !== (details ?? '') || auto !== autoTab) setDiscardOpen(true); else onOpenChange(false) }
 
   const save = async (event: React.FormEvent) => {
     event.preventDefault()
@@ -46,23 +50,23 @@ function DayOfDetailsForm({ open, onOpenChange, showId, showTitle, details, auto
       onSaved()
       onOpenChange(false)
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not save the day-of information.')
+      setError(failureText(caught, 'Could not save the day-of information.'))
     } finally {
       setSaving(false)
     }
   }
 
   return (
-    <Dialog open={open} onOpenChange={(next) => { if (!saving) onOpenChange(next) }}>
+    <Dialog open={open} onOpenChange={(next) => { if (!next && !saving) close() }}>
       <DialogContent size="form" busy={saving}>
         <DialogHeader>
-          <DialogTitle>Day-of information</DialogTitle>
+          <DialogTitle>Know before you go</DialogTitle>
           <DialogDescription>What members should know before {showTitle}. Every member can read it.</DialogDescription>
         </DialogHeader>
         <form onSubmit={save} className="contents" noValidate>
           <DialogBody>
             <div className="grid gap-4">
-              <Field label="Know before you go" description={`${text.trim().length.toLocaleString('en-US')} of ${DAY_OF_DETAILS_MAX.toLocaleString('en-US')} characters`}>
+              <Field label="Information" description={`${text.trim().length.toLocaleString('en-US')} of ${DAY_OF_DETAILS_MAX.toLocaleString('en-US')} characters`}>
                 <Textarea rows={7} value={text} onChange={(event) => setText(event.target.value)}
                   placeholder="Bag policy, ID, entry, parking, the nearest station…" />
               </Field>
@@ -78,10 +82,11 @@ function DayOfDetailsForm({ open, onOpenChange, showId, showTitle, details, auto
             </div>
           </DialogBody>
           <DialogFooter error={error}>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>Cancel</Button>
+            <Button type="button" variant="outline" onClick={close} disabled={saving}>Cancel</Button>
             <Button type="submit" loading={saving}>Save</Button>
           </DialogFooter>
         </form>
+        <DiscardConfirmDialog open={discardOpen} onOpenChange={setDiscardOpen} subject="information" onDiscard={() => onOpenChange(false)} />
       </DialogContent>
     </Dialog>
   )

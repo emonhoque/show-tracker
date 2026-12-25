@@ -8,6 +8,8 @@
 // - V2 has no list of sign-in methods and no unlink in account settings, so "check or remove the sign-in methods" became
 //   "message an administrator", who can remove a linked identity (E4, E6, E8, E9).
 // - The administrator contact is the community's Discord server (D-10), in place of the board's [ADMIN CONTACT EMAIL].
+// - Confirming and resetting carry a code beside the link (FT-0380): both use the same one-time token, so whichever is used first spends
+//   the other. The reset's code stays out of its subject and preview line, which a locked phone shows.
 // - {{ .Provider }} arrives in lower case ("google", "discord"); the templates spell the names.
 //
 // Template expressions are written raw on purpose: they are not values, and Supabase fills and escapes them.
@@ -23,6 +25,8 @@ const confirmLink = (type: string) => `${SITE}/auth/confirm?token_hash={{ .Token
 const FORGOT = `${SITE}/auth/forgot-password`
 const RESET_INLINE = inlineLink('reset your password', FORGOT)
 const ONE_HOUR = 'The link works once and expires in 1 hour.'
+const CODE_ONE_HOUR = 'The code and the link work once and expire in 1 hour.'
+const TOKEN = '{{ .Token }}'
 const esc = escapeHtml
 
 export interface AuthTemplate {
@@ -46,17 +50,19 @@ function template(t: Omit<AuthTemplate, 'variables'>): AuthTemplate {
 export const AUTH_TEMPLATES: AuthTemplate[] = [
   template({
     file: 'confirm-signup.html', dashboard: 'Confirm sign up', kind: 'Authentication',
-    subject: 'Confirm your email address for Show Tracker',
+    subject: `${TOKEN} is your Show Tracker code`,
     html: renderEmail({
-      subject: 'Confirm your email address for Show Tracker',
-      preheaderHtml: esc('Confirm this address to finish creating your account. The link expires in 1 hour.'),
+      subject: `${TOKEN} is your Show Tracker code`,
+      preheaderHtml: esc('Confirm this address to finish creating your account. The code expires in 1 hour.'),
       eyebrow: 'Account',
       headingHtml: 'Confirm your email address',
       blocks: [
-        paragraph('Confirm this address to finish creating your Show Tracker account.'),
+        paragraph('Enter this code where you created your account.'),
+        code(TOKEN),
         facts([['Email address', EMAIL]]),
+        paragraph('Or use the link instead:'),
         button('Confirm email address', confirmLink('signup')),
-        smallPrint(esc(`${ONE_HOUR} Confirming doesn't sign you in: afterwards, sign in with your email address and password. Didn't create an account? Ignore this email.`)),
+        smallPrint(esc(`${CODE_ONE_HOUR} The link doesn't sign you in: afterwards, sign in with your email address and password. Didn't create an account? Ignore this email.`)),
       ],
       reasonHtml: 'You got this email because someone signed up for Show Tracker with this address.',
       siteOriginHtml: SITE,
@@ -67,15 +73,18 @@ export const AUTH_TEMPLATES: AuthTemplate[] = [
     subject: 'Reset your Show Tracker password',
     html: renderEmail({
       subject: 'Reset your Show Tracker password',
-      preheaderHtml: 'Choose a new password. The link expires in 1 hour.',
+      preheaderHtml: 'Choose a new password. The code expires in 1 hour.',
       eyebrow: 'Account',
       headingHtml: 'Choose a new password',
       blocks: [
         paragraph('Someone asked to reset the password for the Show Tracker account that uses this address.'),
         facts([['Account', EMAIL]]),
+        paragraph('Enter this code on the reset page, with your new password.'),
+        code(TOKEN),
+        paragraph('Or use the link instead:'),
         button('Choose a new password', confirmLink('recovery')),
         notice(esc("Didn't ask for this?"), 'Ignore this email. Your password stays the same.'),
-        smallPrint(`${ONE_HOUR} After you choose a new password, sign in again with it.`),
+        smallPrint(`${CODE_ONE_HOUR} Never share the code. After you choose a new password, sign in again with it.`),
       ],
       reasonHtml: 'You got this email because a password reset was requested for this address.',
       siteOriginHtml: SITE,

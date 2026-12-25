@@ -3,7 +3,7 @@
 // FT-0056: a notice in Add Show when a similar show is already in Show Tracker. It informs and never blocks: saving
 // stays possible, so a second show on the same day is not in the way. Any member's show counts (every member can see
 // every show). A failed read shows nothing: the notice is advisory.
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import { useEffect, useMemo, useState } from 'react'
 import { Alert } from '@/components/ui/alert'
 import { isCalendarDay } from '@/lib/show-calendar'

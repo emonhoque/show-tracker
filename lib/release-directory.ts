@@ -28,44 +28,38 @@ export const RELEASE_CATALOG_SORT_LABELS: Record<ReleaseCatalogSort, string> = {
   added: 'Recently added',
 }
 
+// Only data a refresh should have stored and did not (FT-0361). Three things are ordinary and never noted: a credited
+// artist without a record here (nothing is created from a credit, DEC-272), a release whose credits leave its artist out
+// (Spotify returns the releases an artist only appears on), and an artist whose tracking is off. The details still say so.
 export const RELEASE_INCONSISTENCY_IDS = [
   'missing_owner',
-  'owner_untracked',
   'owner_no_spotify',
   'invalid_spotify_id',
   'missing_spotify_url',
   'missing_artwork',
   'missing_track_count',
   'missing_release_type',
-  'unlinked_credits',
-  'owner_not_in_credits',
 ] as const
 export type ReleaseInconsistencyId = (typeof RELEASE_INCONSISTENCY_IDS)[number]
 
 export const RELEASE_INCONSISTENCY_LABELS: Record<ReleaseInconsistencyId, string> = {
   missing_owner: 'No owning artist',
-  owner_untracked: 'Owning artist untracked',
   owner_no_spotify: 'Owning artist has no Spotify ID',
   invalid_spotify_id: 'Unusual Spotify ID',
   missing_spotify_url: 'Missing Spotify link',
   missing_artwork: 'Missing artwork',
   missing_track_count: 'Missing track count',
   missing_release_type: 'Missing release type',
-  unlinked_credits: 'Unlinked credited artist',
-  owner_not_in_credits: 'Owner missing from credits',
 }
 
 export const RELEASE_INCONSISTENCY_DESCRIPTIONS: Record<ReleaseInconsistencyId, string> = {
-  missing_owner: 'This release row has no primary artist_id reference.',
-  owner_untracked: 'The primary artist has release tracking turned off and no other credited artist is tracked.',
+  missing_owner: 'The release is not connected to an artist here.',
   owner_no_spotify: 'The primary artist record has no Spotify artist ID linked.',
-  invalid_spotify_id: 'The stored spotify_id does not match a standard 22-character Spotify album ID.',
+  invalid_spotify_id: 'The stored ID does not look like a Spotify album ID (22 letters and digits).',
   missing_spotify_url: 'No Spotify album URL is stored on this release.',
   missing_artwork: 'No trusted artwork URL is stored on this release.',
   missing_track_count: 'The stored track count is missing or zero.',
-  missing_release_type: 'Spotify release_type (album, single, ep, compilation) is not recorded.',
-  unlinked_credits: 'One or more credited Spotify artists on this release have no Show Tracker artist record.',
-  owner_not_in_credits: 'The primary artist’s Spotify ID does not appear in the release’s stored credits.',
+  missing_release_type: 'It is not recorded whether this is an album, a single, an EP or a compilation.',
 }
 
 export interface ReleaseCatalogCredit {
@@ -190,8 +184,6 @@ export function buildReleaseCatalogRow(
   if (!raw.artist_id || !owner) {
     inconsistencies.push('missing_owner')
   } else {
-    const anyTrackedCredit = credits.some((c) => c.is_active === true)
-    if (owner.is_active !== true && !anyTrackedCredit) inconsistencies.push('owner_untracked')
     if (!owner.spotify_id) inconsistencies.push('owner_no_spotify')
   }
   if (!isSpotifyArtistId(raw.spotify_id)) inconsistencies.push('invalid_spotify_id')
@@ -199,14 +191,6 @@ export function buildReleaseCatalogRow(
   if (!raw.image_url || !isTrustedArtworkUrl(raw.image_url)) inconsistencies.push('missing_artwork')
   if (raw.total_tracks === null || raw.total_tracks <= 0) inconsistencies.push('missing_track_count')
   if (!raw.release_type) inconsistencies.push('missing_release_type')
-
-  const creditSpotifyIds = credits.map((c) => c.spotify_id).filter((id): id is string => Boolean(id))
-  if (credits.some((c) => c.spotify_id && !c.artist_id)) {
-    inconsistencies.push('unlinked_credits')
-  }
-  if (owner?.spotify_id && creditSpotifyIds.length > 0 && !creditSpotifyIds.includes(owner.spotify_id)) {
-    inconsistencies.push('owner_not_in_credits')
-  }
 
   return {
     id: raw.id,

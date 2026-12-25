@@ -1,10 +1,12 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import Link from 'next/link'
+import Link from '@/components/PressLink'
 import { CalendarDays, ExternalLink, FileUp, Layers, MapPin, MoreHorizontal, Pencil, Plus, Trash2, UserRound, X } from 'lucide-react'
-import { AddShowModal } from '@/components/AddShowModal'
-import { AdminRecordsLoading, AdminWorkspaceLayout } from '@/components/AdminWorkspace'
+import { AddShowModal } from '@/components/ShowForms'
+import { useOnceOpen } from '@/lib/hooks/use-once-open'
+import { AdminPageActions, AdminPageViews, AdminRecordsLoading, AdminWorkspaceLayout } from '@/components/AdminWorkspace'
+import { AdminFilters } from '@/components/admin/AdminFilters'
 import { DirectoryPager, EntitySearchFilter, type EntityOption } from '@/components/admin/EntitySearchFilter'
 import { RecycleShowsDialog } from '@/components/admin/RecycleShowsDialog'
 import { RecyclingBin } from '@/components/admin/RecyclingBin'
@@ -26,6 +28,10 @@ import {
   countLabel, showGaps, type DirectoryShow, type ShowDirectoryPage, type ShowFlag, type ShowSort, type ShowWhen,
 } from '@/lib/admin-directories'
 import { artistPath, isTrustedArtworkUrl, venuePath } from '@/lib/entities'
+import { failureText } from '@/lib/failure-text'
+import { useStartAddress } from '@/lib/hooks/use-start-address'
+import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
+import { useRememberedIn } from '@/lib/page-memory'
 import { settingsHref } from '@/lib/settings-sections'
 import { seriesPath, showPath } from '@/lib/show-share'
 import { formatUserTime } from '@/lib/time'
@@ -54,9 +60,7 @@ const EMPTY: Filters = { q: '', when: 'all', year: '', sort: 'date_desc', flag: 
 type Load = { phase: 'loading' } | { phase: 'error' } | { phase: 'ready'; page: ShowDirectoryPage }
 
 /** Filters carried in the address (from Venue Management, Data Management, or a refresh). */
-function initialFilters(): Filters {
-  if (typeof window === 'undefined') return EMPTY
-  const params = new URLSearchParams(window.location.search)
+function initialFilters(params: URLSearchParams): Filters {
   const entity = (id: string | null, label: string | null): EntityOption | null => (id && /^[0-9a-f-]{36}$/i.test(id) ? { id, label: label || 'Selected' } : null)
   const flag = params.get('flag')
   const when = params.get('when')
@@ -64,6 +68,8 @@ function initialFilters(): Filters {
     ...EMPTY,
     q: params.get('q') ?? '',
     when: SHOW_WHEN.includes(when as ShowWhen) ? (when as ShowWhen) : 'all',
+    year: /^\d{4}$/.test(params.get('year') ?? '') ? params.get('year')! : '',
+    sort: SHOW_SORTS.includes(params.get('sort') as ShowSort) ? (params.get('sort') as ShowSort) : EMPTY.sort,
     flag: SHOW_FLAGS.includes(flag as ShowFlag) ? (flag as ShowFlag) : null,
     venue: entity(params.get('venue'), params.get('venue_name')),
     artist: entity(params.get('artist'), params.get('artist_name')),
@@ -75,6 +81,8 @@ function addressFor(filters: Filters) {
   const params = new URLSearchParams()
   if (filters.q.trim()) params.set('q', filters.q.trim())
   if (filters.when !== 'all') params.set('when', filters.when)
+  if (filters.year) params.set('year', filters.year)
+  if (filters.sort !== EMPTY.sort) params.set('sort', filters.sort)
   if (filters.flag) params.set('flag', filters.flag)
   for (const key of ['venue', 'artist', 'group'] as const) {
     const value = filters[key]
@@ -86,21 +94,26 @@ function addressFor(filters: Filters) {
 type View = 'shows' | 'recycling'
 
 /** FT-0304: the recycling bin is a second view of this page (?view=recycling), so the address can link straight to it. */
-function initialView(): View {
-  if (typeof window === 'undefined') return 'shows'
-  return new URLSearchParams(window.location.search).get('view') === 'recycling' ? 'recycling' : 'shows'
+function initialView(params: URLSearchParams): View {
+  return params.get('view') === 'recycling' ? 'recycling' : 'shows'
 }
 
 export default function ShowManagementDirectory() {
-  const [view, setView] = useState<View>(initialView)
+  const address = useStartAddress()
+  const [view, setView] = useState<View>(() => initialView(address()))
+  /** The list's own address while the recycling bin is open, so its search and filters are there on the way back. */
+  const listAddress = useRef('')
   const choose = (next: View) => {
+    if (next === 'recycling') listAddress.current = window.location.search
     setView(next)
-    window.history.replaceState(window.history.state, '', next === 'recycling' ? `${window.location.pathname}?view=recycling` : window.location.pathname)
+    window.history.replaceState(window.history.state, '', `${window.location.pathname}${next === 'recycling' ? '?view=recycling' : listAddress.current}`)
   }
   return (
-    <AdminWorkspaceLayout section="show-management" title="Show Management" description="Find, edit and remove any show. Removed shows wait in the recycling bin.">
-      <SegmentedControl className="shrink-0" label="View" value={view} onValueChange={choose}
-        options={[{ value: 'shows', label: 'Shows' }, { value: 'recycling', label: 'Recycling bin' }]} />
+    <AdminWorkspaceLayout section="show-management" title="Show Management">
+      <AdminPageViews>
+        <SegmentedControl className="shrink-0" label="View" value={view} onValueChange={choose}
+          options={[{ value: 'shows', label: 'Shows' }, { value: 'recycling', label: 'Recycling bin' }]} />
+      </AdminPageViews>
       {view === 'recycling' ? <RecyclingBin /> : <Directory />}
     </AdminWorkspaceLayout>
   )
@@ -108,13 +121,16 @@ export default function ShowManagementDirectory() {
 
 function Directory() {
   const { showToast } = useToast()
-  const [filters, setFilters] = useState<Filters>(initialFilters)
+  const memory = useReturnMemory('admin:shows')
+  const address = useStartAddress()
+  const [filters, setFilters] = useRememberedIn<Filters>(memory, 'filters', () => initialFilters(address()))
   const [query, setQuery] = useState(filters.q)
-  const [offset, setOffset] = useState(0)
+  const [offset, setOffset] = useRememberedIn(memory, 'offset', 0)
   const [load, setLoad] = useState<Load>({ phase: 'loading' })
   const [attempt, setAttempt] = useState(0)
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
   const [adding, setAdding] = useState(false)
+  const addMounted = useOnceOpen(adding)
   const [addSession, setAddSession] = useState(0)
   const [grouping, setGrouping] = useState(false)
   /** The shows being moved to the recycling bin (FT-0310 bulk, or one from a row's menu), held so the dialog reads a stable list. */
@@ -122,6 +138,7 @@ function Directory() {
   const [moreFilters, setMoreFilters] = useState(Boolean(filters.venue || filters.artist || filters.group))
   const [groups, setGroups] = useState<EntityOption[] | null>(null)
   const listTop = useRef<HTMLDivElement>(null)
+  useReturnedScroll(memory, load.phase === 'ready')
 
   const reload = useCallback(() => setAttempt((value) => value + 1), [])
   const management = useShowManagement({ onChanged: reload })
@@ -131,7 +148,7 @@ function Directory() {
     if (query === filters.q) return
     const timer = setTimeout(() => { setFilters((current) => ({ ...current, q: query })); setOffset(0) }, 300)
     return () => clearTimeout(timer)
-  }, [query, filters.q])
+  }, [query, filters.q, setFilters, setOffset])
 
   useEffect(() => {
     window.history.replaceState(window.history.state, '', addressFor(filters))
@@ -198,21 +215,21 @@ function Directory() {
 
   return (
     <div className="admin-directory-page">
-      <div className="admin-directory-actions">
-        <Button variant="outline" asChild>
-          <Link href={settingsHref('bulk-import')}><FileUp aria-hidden="true" />Bulk Import</Link>
+      <AdminPageActions>
+        <Button variant="outline" asChild className="admin-action-secondary">
+          <Link href={settingsHref('bulk-import')} title="Bulk Import"><FileUp aria-hidden="true" /><span className="admin-action-label">Bulk Import</span></Link>
         </Button>
         <Button type="button" onClick={openAddShow}>
           <Plus aria-hidden="true" />Add show
         </Button>
-      </div>
-      <div className="admin-directory-controls">
+      </AdminPageActions>
+      <div ref={listTop} className="admin-toolbar">
         <SearchField label="Search shows" placeholder="Title, artist, venue, city or group" value={query} maxLength={100}
           onValueChange={setQuery} onClear={() => change({ q: '' })} />
         <NativeSelect aria-label="Sort shows" value={filters.sort} onChange={(event) => change({ sort: event.target.value as ShowSort })}>
           {SHOW_SORTS.map((value) => <option key={value} value={value}>{SHOW_SORT_LABELS[value]}</option>)}
         </NativeSelect>
-      </div>
+      <AdminFilters active={(filters.when !== 'all' ? 1 : 0) + (filters.year ? 1 : 0) + (filters.flag ? 1 : 0) + (filters.venue ? 1 : 0) + (filters.artist ? 1 : 0) + (filters.group ? 1 : 0)}>
       <div className="admin-show-filters">
         <SegmentedControl className="shrink-0" label="When" value={filters.when} onValueChange={(when) => change({ when })}
           options={SHOW_WHEN.map((value) => ({ value, label: SHOW_WHEN_LABELS[value] }))} />
@@ -254,20 +271,11 @@ function Directory() {
           ))}
         </ChipGroup>
       )}
-
-      <div ref={listTop} className="admin-directory-bar">
-        <p className="admin-directory-count" role="status">
-          {page ? (filtered ? `${countLabel(page.total, 'show')} match` : countLabel(page.total, 'show')) : 'Loading shows'}
-        </p>
-        {selected.size > 0 && (
-          <div className="admin-selection">
-            <span>{countLabel(selected.size, 'show')} selected</span>
-            <Button variant="outline" onClick={() => setGrouping(true)}><Layers aria-hidden="true" />Add to group</Button>
-            <Button variant="outline" onClick={() => setRecycling(page?.shows.filter((show) => selected.has(show.id)).map((show) => ({ id: show.id, title: show.title })) ?? [])}><Trash2 aria-hidden="true" />Move to recycling bin</Button>
-            <Button variant="ghost" onClick={() => setSelected(new Set())}>Clear selection</Button>
-          </div>
-        )}
+      </AdminFilters>
       </div>
+      <p className="admin-directory-count" role="status">
+        {page ? (filtered ? `${countLabel(page.total, 'show')} ${page.total === 1 ? 'matches' : 'match'}` : countLabel(page.total, 'show')) : 'Loading shows'}
+      </p>
 
       {load.phase === 'loading' && <AdminRecordsLoading label="Loading shows" />}
       {load.phase === 'error' && <ErrorState title="Could not load shows" description="Check your connection and try again." onRetry={() => { setLoad({ phase: 'loading' }); reload() }} />}
@@ -287,11 +295,20 @@ function Directory() {
             ))}
           </IdentityList>
           <DirectoryPager offset={page.offset} limit={page.limit} total={page.total} noun="Show"
-            onPage={(next) => { setOffset(next); listTop.current?.scrollIntoView({ block: 'start' }) }} />
+            onPage={setOffset} />
         </>
       )}
 
-      <AddShowModal
+      {selected.size > 0 && (
+        <div className="admin-selection" role="region" aria-label="Selected shows">
+          <p role="status">{countLabel(selected.size, 'show')} selected</p>
+          <Button variant="outline" onClick={() => setGrouping(true)}><Layers aria-hidden="true" />Add to group</Button>
+          <Button variant="outline" onClick={() => setRecycling(page?.shows.filter((show) => selected.has(show.id)).map((show) => ({ id: show.id, title: show.title })) ?? [])}><Trash2 aria-hidden="true" />Move to recycling bin</Button>
+          <Button variant="ghost" onClick={() => setSelected(new Set())}>Clear selection</Button>
+        </div>
+      )}
+
+      {addMounted && <AddShowModal
         key={addSession}
         open={adding}
         onOpenChange={setAdding}
@@ -299,7 +316,7 @@ function Directory() {
           showToast({ title: 'Show added', type: 'success', duration: 4000 })
           reload()
         }}
-      />
+      />}
       {management.dialogs}
       {recycling && recycling.length > 0 && (
         <RecycleShowsDialog shows={recycling} onClose={() => setRecycling(null)}
@@ -349,8 +366,8 @@ function ShowRow({ show, selected, onToggle, onEdit, onDelete, onFilter }: {
         <>
           <span className="admin-row-line">
             {formatUserTime(show.date_time, show.time_local)} · {show.venue}, {show.city}
-            {show.upcoming && <Badge variant="info" className="ml-1.5">Upcoming</Badge>}
           </span>
+          {show.group && <span className="admin-row-line">{show.group.name}</span>}
           {show.lineup_count > 0 && (
             <span className="admin-row-line admin-row-lineup">
               {headliners.map((entry, index) => <span key={`h${index}`} className="admin-lineup-head">{index > 0 && ' · '}{entry.name}</span>)}
@@ -359,14 +376,13 @@ function ShowRow({ show, selected, onToggle, onEdit, onDelete, onFilter }: {
             </span>
           )}
           <span className="admin-row-flags">
-            {show.group && <Badge variant="outline" className="h-auto max-w-full min-w-0 whitespace-normal [overflow-wrap:anywhere]"><Layers aria-hidden="true" />{show.group.name}</Badge>}
             {gaps.map((gap) => <Badge key={gap} variant="warning">{SHOW_FLAG_LABELS[gap]}</Badge>)}
           </span>
         </>
       )}
       actions={(
         <>
-          <Button variant="outline" onClick={onEdit}><Pencil aria-hidden="true" />Edit</Button>
+          <Button variant="outline" className="admin-quick" aria-label={`Edit ${show.title}`} onClick={onEdit}><Pencil aria-hidden="true" />Edit</Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <IconButton type="button" label={`More actions for ${show.title}`} variant="outline"><MoreHorizontal aria-hidden="true" /></IconButton>
@@ -434,7 +450,7 @@ function AddToGroup({ open, onOpenChange, groups, showIds, onDone }: {
       setGroupId('')
       onDone(group.label, data.added ?? showIds.length)
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not add the shows to the group.')
+      setError(failureText(caught, 'Could not add the shows to the group.'))
     } finally {
       setBusy(false)
     }

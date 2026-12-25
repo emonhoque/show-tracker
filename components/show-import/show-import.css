@@ -22,7 +22,10 @@
 .import-paste { display: grid; gap: 12px; min-width: 0; }
 .import-invalid { display: grid; gap: 6px; overflow-wrap: anywhere; }
 .import-issue-list { display: grid; gap: 4px; padding-inline-start: 18px; list-style: disc; font-size: 0.8125rem; max-height: 20rem; overflow-y: auto; }
-.import-reference summary { cursor: pointer; font-size: 0.875rem; font-weight: 600; min-height: var(--control-height); display: flex; align-items: center; }
+.import-reference summary { cursor: pointer; font-size: 0.875rem; font-weight: 600; min-height: var(--control-height); width: fit-content; display: flex; align-items: center; list-style: none; }
+.import-reference summary::-webkit-details-marker { display: none; }
+.import-reference summary::after { content: ''; width: 6px; height: 6px; margin: -3px 0 0 8px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); }
+.import-reference[open] summary::after { margin-top: 3px; transform: rotate(-135deg); }
 .import-table-wrap { overflow-x: auto; }
 .import-table { width: 100%; border-collapse: collapse; font-size: 0.8125rem; }
 .import-table th, .import-table td { padding: 6px 8px; border-top: 1px solid var(--border); text-align: start; vertical-align: top; }
@@ -107,7 +110,9 @@
 .import-confirm-list, .import-result-list { display: grid; gap: 6px; max-height: 24rem; overflow-y: auto; }
 .import-confirm-list li { display: grid; gap: 2px; padding-block: 6px; border-top: 1px solid var(--border); }
 .import-confirm-list li:first-child { border-top: 0; }
-.import-result-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.import-result-list li { display: grid; grid-template-columns: 1rem auto minmax(0, 1fr); align-items: center; gap: 4px 8px; }
+.import-result-list .import-link { grid-column: 2 / -1; justify-self: start; overflow-wrap: anywhere; }
+.import-result-kind { grid-column: 2; }
 .import-result-icon { width: 1rem; height: 1rem; color: var(--color-success); flex-shrink: 0; }
 .import-enrichment-pair { margin-block: .5rem 1rem; overflow-wrap: anywhere; }
 .import-enrichment-pair dd { margin: 0; }

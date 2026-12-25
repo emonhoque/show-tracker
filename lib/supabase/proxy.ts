@@ -1,9 +1,11 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { createServerClient } from '@supabase/ssr'
+import { isAuthRetryableFetchError } from '@supabase/supabase-js'
 import { getSupabasePublicEnv } from './env'
 import { assertV2SupabaseEnv, isDemoMode } from './project-guard'
-import { isGuestOnlyRequest, isPublicPath, isUiKitPath } from './public-paths'
+import { CRON_PATH_PREFIX, isGuestOnlyRequest, isPublicPath, isUiKitPath } from './public-paths'
 import { sessionCookieOptions } from './session-cookie'
+import { sessionNotChecked, sessionRenewal } from './session-renewal'
 import { calendarFeedPath } from '@/lib/calendar-subscription'
 import { fetchAppearancePreferences } from '@/lib/auth/appearance'
 import { hasPrimaryCredential } from '@/lib/auth/session-kind'
@@ -28,6 +30,9 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
   // reads nothing else. Every other calendar route needs a session.
   if (pathname === calendarFeedPath) return NextResponse.next({ request })
 
+  // Scheduled jobs (576 calls a day) hold no session either: each route verifies its own secret and answers 401 without it.
+  if (pathname.startsWith(CRON_PATH_PREFIX)) return NextResponse.next({ request })
+
   // Synthetic previews have no session dependency and are absent in production.
   if (isUiKitPath(pathname)) {
     if (isPublicPath(pathname)) return NextResponse.next({ request })
@@ -36,16 +41,19 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
 
   const { url, publishableKey } = getSupabasePublicEnv()
   let response = NextResponse.next({ request })
+  const renewal = sessionRenewal()
 
   const supabase = createServerClient(url, publishableKey, {
     // Demo Mode (TD-01b): sessions are verified in-process; the demo adapter is loaded only there.
-    ...(isDemoMode() ? { global: { fetch: (await import('@/lib/demo/proxy-fetch')).demoProxyFetch(request) } } : {}),
+    global: { fetch: isDemoMode() ? (await import('@/lib/demo/proxy-fetch')).demoProxyFetch(request) : renewal.fetch },
     cookieOptions: sessionCookieOptions(),
     cookies: {
       getAll() {
         return request.cookies.getAll()
       },
       setAll(cookiesToSet, headers) {
+        // Auth did not say this session is over, so its cookies stay (lib/supabase/session-renewal.ts).
+        if (renewal.unavailable) return
         cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value))
         response = NextResponse.next({ request })
         cookiesToSet.forEach(({ name, value, options }) => response.cookies.set(name, value, options))
@@ -56,13 +64,15 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
   })
 
   // Do not run code between client creation and getClaims().
-  const { data } = await supabase.auth.getClaims()
+  const { data, error } = await supabase.auth.getClaims()
   const claims = data?.claims
   // An ordinary member session is a password or OAuth sign-in. A session an email link created (password recovery,
   // confirmation, magic link) is not one, whatever else it holds, so it reaches nothing here (AUTH-D02).
   const isAuthenticated = Boolean(claims?.sub) && claims?.is_anonymous !== true && hasPrimaryCredential(claims)
 
   if (!isAuthenticated && !isPublicPath(pathname)) {
+    // Nobody is let in, but only an answer from Auth says that a member is signed out.
+    if (renewal.unavailable || isAuthRetryableFetchError(error)) return sessionNotChecked(pathname)
     if (pathname.startsWith('/api/')) {
       return withCookies(NextResponse.json({ error: 'Unauthorized' }, { status: 401 }), response)
     }

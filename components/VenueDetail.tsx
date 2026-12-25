@@ -1,7 +1,8 @@
 'use client'
 
-// The venue page (/venues/[uuid], Phase 6, DEC-137; refreshed in MAINT-13B): name, city, optional address and
-// artwork/monogram, Open in Maps link, edit/delete actions, community and personal figures, and upcoming/past shows.
+// The venue page (/venues/[uuid], Phase 6, DEC-137; redesigned in FT-0377): a compact header with the venue's picture or the viewer's
+// Passport stamp, its address and actions, the viewer's own visits in one sentence with their first, latest and next show, upcoming
+// shows, community facts, the artists they saw here, and past shows.
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -11,25 +12,44 @@ import { CopyButton } from '@/components/ui/copy-button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { useToast } from '@/components/ui/toast'
 import { EntityActions } from '@/components/detail/EntityActions'
-import { EntityArt, EntityHeader } from '@/components/detail/EntityHeader'
+import { ArtistsSeenHere } from '@/components/detail/ArtistsSeenHere'
+import { CommunityFacts } from '@/components/detail/CommunityFacts'
+import { EntityHeader } from '@/components/detail/EntityHeader'
+import { PAST_SHOWS_ID, PersonalHistory } from '@/components/detail/PersonalHistory'
+import { VenueArt } from '@/components/detail/VenueArt'
 import { VenueEditDialog } from '@/components/EntityDialogs'
 import {
-  EntityError, EntityFigures, EntityLoading, EntityMissing, EntityPageFrame, EntityShowSections, I_WENT, useEntityPage,
+  EntityError, EntityLoading, EntityMissing, EntityPageFrame, EntityShowSections, I_WENT, useEntityPage,
   type EntityStatsPayload, type LoadedShow,
 } from '@/components/EntityPage'
 import { ProfileLoadError } from '@/components/ProfileLoadError'
-import { useIsClient } from '@/lib/hooks/browser-state'
+import { failureText } from '@/lib/failure-text'
+import { useMediaQuery } from '@/lib/hooks/browser-state'
+import { useOpensDrawn } from '@/lib/page-answers'
 import { useAdminStatus } from '@/lib/hooks/use-admin-status'
 import { isTrustedArtworkUrl, type VenueIdentity } from '@/lib/entities'
 import { mapsSearchUrl, placeText } from '@/lib/maps'
+import { placeLabel } from '@/lib/place-label'
 import { recentOf, useRecordRecentlyViewed } from '@/components/search/RecentlyViewed'
 import { useShareLink } from '@/lib/hooks/use-share-link'
 import { venuePath } from '@/lib/entities'
+import type { ArtistSeenHere } from '@/lib/artists-seen-here'
+import { communityFacts, personalHistory } from '@/lib/entity-history'
+import type { VenueStamp } from '@/lib/passport-venues'
 
-interface VenuePayload { venue: VenueIdentity; stats: EntityStatsPayload; shows: LoadedShow[] }
+interface VenuePayload {
+  venue: VenueIdentity
+  stats: EntityStatsPayload
+  shows: LoadedShow[]
+  /** The artists the viewer saw here; null when they could not be read. */
+  seenHere?: ArtistSeenHere[] | null
+  /** The viewer's own Passport stamp: inked, or an outline for a plan. */
+  stamp?: VenueStamp | null
+}
 
 export function VenueDetail({ venueId }: { venueId: string }) {
-  const mounted = useIsClient()
+  const drawn = useOpensDrawn()
+  const roomBeside = useMediaQuery('(min-width: 1000px)')
   const router = useRouter()
   const { showToast } = useToast()
   const share = useShareLink()
@@ -53,7 +73,7 @@ export function VenueDetail({ venueId }: { venueId: string }) {
       showToast({ title: 'Venue deleted', description: 'No show used this venue.', type: 'success', duration: 4000 })
       router.replace('/shows')
     } catch (error) {
-      setDeleteError(error instanceof Error ? error.message : 'Could not delete the venue')
+      setDeleteError(failureText(error, 'Could not delete the venue'))
     } finally {
       setDeleteBusy(false)
     }
@@ -62,23 +82,25 @@ export function VenueDetail({ venueId }: { venueId: string }) {
   const { state } = page
   let content
   let dialogs = null
-  if (!mounted || state.phase === 'loading') content = <EntityLoading label="Loading venue" />
+  if (!drawn || state.phase === 'loading') content = <EntityLoading label="Loading venue" variant="venue" />
   else if (state.phase === 'missing') content = <EntityMissing icon={MapPin} noun="venue" />
   else if (state.phase === 'error') content = <EntityError noun="venue" onRetry={page.retry} />
   else {
-    const { venue, stats, shows } = state.data
+    const { venue, stats, shows, seenHere = [], stamp } = state.data
     const trustedArt = venue.image_url && isTrustedArtworkUrl(venue.image_url) ? venue.image_url : null
+
+    const community = <CommunityFacts facts={communityFacts('venue', stats.community)} />
+    const refresh = () => void page.refresh()
 
     content = (
       <>
         <EntityHeader
           variant="venue"
-          art={<EntityArt src={trustedArt} name={venue.name} shape="square" />}
+          art={<VenueArt image={trustedArt} name={venue.name} stamp={stamp} />}
           title={venue.name}
           accentSrc={trustedArt}
           accentSeed={venue.id}
-          meta={<span>Venue · {venue.city}</span>}
-          description={venue.address}
+          meta={<span>{[venue.address, placeLabel(venue)].filter(Boolean).join(', ')}</span>}
           actions={(
             <EntityActions
               label="Venue actions"
@@ -94,7 +116,7 @@ export function VenueDetail({ venueId }: { venueId: string }) {
                 </>
               )}
               menu={[
-                { label: 'Share venue', icon: <Share2 aria-hidden="true" />, onSelect: () => void share({ title: venue.name, text: `${venue.name} · ${venue.city}`, path: venuePath(venue) }) },
+                { label: 'Share venue', icon: <Share2 aria-hidden="true" />, onSelect: () => void share({ title: venue.name, text: `${venue.name} · ${placeLabel(venue)}`, path: venuePath(venue) }) },
                 { label: 'Edit venue', icon: <Pencil aria-hidden="true" />, onSelect: () => setEditing(true) },
                 profile?.is_admin && {
                   label: 'Delete venue',
@@ -105,8 +127,10 @@ export function VenueDetail({ venueId }: { venueId: string }) {
               ]}
             />
           )}
-          figures={<EntityFigures stats={stats} />}
+          aside={roomBeside && community}
         />
+
+        <PersonalHistory kind="venue" id={venue.id} name={venue.name} history={personalHistory('venue', shows)} />
 
         <EntityShowSections
           shows={shows}
@@ -115,14 +139,22 @@ export function VenueDetail({ venueId }: { venueId: string }) {
           onChanged={page.reload}
           emptyText="No shows are linked to this venue yet."
           personal={I_WENT}
+          hideVenue
+          historyId={PAST_SHOWS_ID}
+          onPersonalChange={refresh}
+          // Only a first visit's outline depends on plans; an inked stamp does not.
+          onPlanChange={stamp && !stamp.planned ? undefined : refresh}
+          between={<>{!roomBeside && community}<ArtistsSeenHere artists={seenHere} /></>}
         />
       </>
     )
     dialogs = (
       <>
-        <VenueEditDialog open={editing} onOpenChange={setEditing} value={venue}
+        <VenueEditDialog canSetTimeZone={profile?.is_admin ?? false} open={editing} onOpenChange={setEditing} value={venue}
           onSaved={(saved) => {
-            page.setData((data) => ({ ...data, venue: saved }))
+            // The shows below write their place from the same record, so they follow a changed region or country at once.
+            const venue_place = { region: saved.region ?? null, country: saved.country ?? null }
+            page.setData((data) => ({ ...data, venue: saved, shows: data.shows.map((show) => ({ ...show, venue_place })) }))
             showToast({ title: 'Venue saved', description: `“${saved.name}” was updated.`, type: 'success', duration: 3000 })
           }} />
         <ConfirmDialog open={deleting} onOpenChange={setDeleting}

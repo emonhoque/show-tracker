@@ -43,8 +43,9 @@
 }
 
 .appearance-legend {
-  /* A fieldset's legend sits outside its grid, so the group's gap never reaches it: the space below is its own. */
-  margin-block-end: 12px;
+  /* Floated, a legend is an ordinary first row of the grid, under the group's own rule, instead of sitting on its border. */
+  float: inline-start;
+  margin-block-end: 2px;
   padding: 0;
   color: var(--foreground);
   font-size: 1rem;
@@ -84,8 +85,10 @@
   cursor: pointer;
 }
 
-.theme-option:hover {
-  background: var(--muted);
+@media (hover: hover) {
+  .theme-option:hover {
+    background: var(--muted);
+  }
 }
 
 .theme-option[data-selected='true'] {

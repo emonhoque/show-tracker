@@ -8,6 +8,7 @@ import ts from 'typescript'
 /** A `load` result that transpiles one TypeScript/TSX source for Node (React automatic runtime). */
 export function transpileTsx(url, { es2022 = false } = {}) {
   const { outputText } = ts.transpileModule(readFileSync(new URL(url), 'utf8'), {
+    fileName: new URL(url).pathname, // a .ts file is not read as TSX, where `<T>(` would begin an element
     compilerOptions: {
       jsx: ts.JsxEmit.ReactJSX,
       module: ts.ModuleKind.ESNext,

@@ -255,6 +255,15 @@ test('directory: Apple Music linked and unlinked are their own filters, independ
   assert.equal(directory.DIRECTORY_FILTER_LABELS['apple-linked'], 'Linked to Apple Music')
   assert.equal(directory.DIRECTORY_FILTER_LABELS.unlinked, 'Not linked to Spotify')
   for (const filter of directory.DIRECTORY_FILTERS) assert.ok(directory.DIRECTORY_FILTER_LABELS[filter], filter)
+  // The platform tabs choose the platform filters, so they are not offered twice; an address naming one opens its tab.
+  assert.deepEqual(directory.GENERAL_FILTERS, ['no-streaming', 'tracking', 'not-tracking', 'no-artwork', 'conflicts', 'in-lineup', 'unused'])
+  const start = (query) => { const { view, links, filters } = directory.directoryStart(new URLSearchParams(query)); return [view, links, [...filters]] }
+  assert.deepEqual(start(''), ['all', 'missing', []])
+  assert.deepEqual(start('view=apple'), ['apple', 'missing', []])
+  assert.deepEqual(start('view=soundcloud&links=linked&filter=in-lineup'), ['soundcloud', 'linked', ['in-lineup']])
+  assert.deepEqual(start('filter=unlinked&filter=in-lineup'), ['spotify', 'missing', ['in-lineup']])
+  assert.deepEqual(start('filter=no-streaming&filter=in-lineup'), ['all', 'missing', ['no-streaming', 'in-lineup']])
+  assert.deepEqual(start('view=nonsense&links=x&filter=y'), ['all', 'missing', []])
 })
 
 // ---- And structure: source-level guarantees ---------------------------------------------------------------------------------
@@ -264,12 +273,15 @@ const source = (path) => readFileSync(new URL(`../../${path}`, import.meta.url),
 test('surfaces: the artist page and the Music page show Apple Music only for a valid linked profile, beside Spotify; nothing else gained a link', () => {
   const page = source('components/ArtistDetail.tsx')
   assert.match(page, /isAppleMusicArtistUrl\(artist\.apple_music_url\) && \(/, 'only a valid stored link renders')
-  assert.match(page, /Open in Apple Music/)
+  assert.match(page, /Open on Apple Music/)
   assert.match(page, /isSpotifyArtistUrl\(artist\.spotify_url\) && \(/, 'Spotify is independent')
-  assert.match(page, /profile\?\.is_admin && \(\s*<ArtistAppleMusicDialog/, 'the dialog is offered to administrators only')
-  const tracked = source('components/TrackedArtistsView.tsx')
-  assert.match(tracked, /isAppleMusicArtistUrl\(artist\.apple_music_url\) && \(/)
-  assert.match(tracked, /aria-label=\{`Open \$\{artist\.artist_name\} on Apple Music`\}/)
+  // V2.2 WS-G (FT-0349): the dialog moved into Edit Artist's one Streaming profiles section, still administrators only.
+  assert.match(source('components/artists/StreamingProfiles.tsx'), /\{isAdmin && <ArtistAppleMusicDialog/, 'the dialog is offered to administrators only')
+  // FT-0363: the Music page and Artist Management draw the linked platforms with one component, which validates each link.
+  assert.match(source('components/TrackedArtistsView.tsx'), /<PlatformLinks artist=\{artist\} \/>/)
+  const links = source('components/artists/PlatformLinks.tsx')
+  assert.match(links, /isAppleMusicArtistUrl\(artist\.apple_music_url\) \? artist\.apple_music_url : null/)
+  assert.match(links, /label=\{`Open \$\{artist\.artist_name\} on \$\{label\}`\}/)
   assert.match(source('app/music/music.css'), /\.music-apple-action[\s\S]*color: var\(--foreground\)/, 'contrast comes from the theme text colour')
   // ReleaseCard carries Apple Music release links (tests/apple-music/release-card.test.mjs); lineups and the Spotify view stay without.
   for (const untouched of ['components/ShowLineup.tsx', 'components/SpotifyArtistDetail.tsx']) {
@@ -286,16 +298,18 @@ test('icon: decorative, in the surrounding text colour, with the name carried by
   assert.match(source('components/ShowActions.tsx'), /import \{ AppleMusicIcon \}/, 'the show-level link shares the one icon')
 })
 
-test('Artist Management: separate platform badges, buttons, filters and a bulk entry point', () => {
+test('Artist Management: linked platforms are logos, one button manages all three, and only an artist with no link at all is marked', () => {
   const view = source('components/artists/ArtistManagement.tsx')
-  assert.match(view, /Linked to Spotify/)
-  assert.match(view, /Linked to Apple Music/)
-  assert.match(view, /No Apple Music/)
-  assert.match(view, /Find on Apple Music/)
+  // FT-0363: no per-platform "Find on" buttons or "No Spotify" badges; the Streaming profiles section does the linking.
+  assert.doesNotMatch(view, /Find on|Linked to Spotify|No Spotify|No Apple Music/)
+  assert.match(view, /<PlatformLinks artist=\{artist\} status/)
+  assert.match(view, /<StreamingProfilesDialog/)
+  assert.match(view, /!hasStreamingLink\(artist\) && <Badge variant="outline">No streaming link/)
   assert.match(view, /Match Apple Music/)
-  assert.match(view, /Open in Apple Music/)
-  assert.match(view, /Change or remove Apple Music link/)
   assert.match(view, /disabled=\{!linked\} onSelect=\{onStart\}/, 'starting release tracking still needs Spotify, and Apple Music never enables it')
+  const links = source('components/artists/PlatformLinks.tsx')
+  assert.deepEqual([...links.matchAll(/id: '([a-z]+)', label/g)].map((m) => m[1]), ['spotify', 'apple', 'soundcloud'])
+  assert.match(links, /target="_blank" rel="noopener noreferrer"/)
   assert.doesNotMatch(source('components/ArtistAppleMusicDialog.tsx'), /startTracking|\/tracking|is_active/, 'the dialog never touches release tracking')
 })
 

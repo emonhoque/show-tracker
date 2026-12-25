@@ -10,11 +10,11 @@ const stubs = {
   'server-only': '',
   // The membership probe is covered in tests/administration/active-member.test.mjs; here the session stands for an active member.
   '@/lib/active-member.server': "import { getAuthenticatedUser } from '@/lib/supabase/server'; export const getActiveMember = () => getAuthenticatedUser()",
-  '@/lib/supabase/server': 'export const getAuthenticatedUser = async () => globalThis.maint15Session',
+  '@/lib/supabase/server': 'export const getAuthenticatedUser = async () => globalThis.maint15Session; export const readAsMember = async (read) => { const { supabase, user } = await getAuthenticatedUser(); return user ? { supabase, user, value: await read({ supabase, user }) } : { supabase, user: null } }',
   'next/navigation': `
     export const redirect = (path) => { throw Object.assign(new Error('redirect'), { redirectTo: path }) }
     export const notFound = () => { throw Object.assign(new Error('not found'), { notFound: true }) }`,
-  'next/link': `import { createElement } from ${reactUrl}
+  '@/components/PressLink': `import { createElement } from ${reactUrl}
     export default function Link({ href, children, prefetch, ...rest }) { return createElement('a', { href: String(href), ...rest }, children) }`,
   'next/image': `import { createElement } from ${reactUrl}
     export default function Image({ src, alt }) { return createElement('img', { src: String(src), alt }) }`,

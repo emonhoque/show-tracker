@@ -1,13 +1,9 @@
 import { z } from 'zod'
+import { invitationRequired, registrationClosed, registrationModeIds, registrationUnavailable } from '@/lib/auth/registration-words'
 
-export const registrationModeSchema = z.enum(['invite_only', 'open', 'closed'])
-export type RegistrationMode = z.infer<typeof registrationModeSchema>
+export * from '@/lib/auth/registration-words'
 
-export const registrationModes = {
-  invite_only: { label: 'Invite only', description: 'New members need a valid invitation for their email address.' },
-  open: { label: 'Open registration', description: 'Anyone with a verified email address can create a member account.' },
-  closed: { label: 'Registration closed', description: 'New accounts are blocked, including invited accounts. Existing members can still sign in.' },
-} satisfies Record<RegistrationMode, { label: string; description: string }>
+export const registrationModeSchema = z.enum(registrationModeIds)
 
 export const registrationSettingsSchema = z.object({
   mode: registrationModeSchema,
@@ -21,10 +17,8 @@ export const oauthProviderSchema = z.enum(['google', 'discord'])
 export type OAuthProvider = z.infer<typeof oauthProviderSchema>
 export const oauthProviders = { google: 'Google', discord: 'Discord' } as const
 
-export const registrationUnavailable = 'Registration is temporarily unavailable.'
-export const registrationClosed = 'Registration is currently closed.'
-export const invitationRequired = 'Registration requires a valid invitation.'
-export const verifiedEmailRequired = 'Use a Google or Discord account with a verified email address.'
+/** The token of an invitation link: 32 random bytes in hex. */
+export const invitationTokenSchema = z.string().regex(/^[a-f0-9]{64}$/)
 
 export function oauthFailureNotice(params: URLSearchParams) {
   const error = params.get('error')

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { memberGet } from '@/lib/supabase/member-get'
 import { appearanceCookie, appearanceModes, isThemeId, normalizeThemePreferences, type ThemeId } from '@/lib/theme-registry'
 
 const fields = 'theme_id, appearance_mode'
@@ -20,12 +21,10 @@ function preferencesResponse(userId: string, data: { theme_id?: unknown; appeara
   return response
 }
 
-export async function GET() {
-  const { supabase, user } = await getAuthenticatedUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+export const GET = memberGet(async ({ supabase, user }) => {
   const { data, error } = await supabase.from('profiles').select(fields).eq('id', user.id).maybeSingle()
   return preferencesResponse(user.id, data, error)
-}
+})
 
 export async function PATCH(request: Request) {
   const { supabase, user } = await getAuthenticatedUser()

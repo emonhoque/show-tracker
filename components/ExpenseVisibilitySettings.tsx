@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { Eye, EyeOff } from 'lucide-react'
 import { FieldError } from '@/components/ui/form'
 import { SegmentedControl } from '@/components/ui/segmented-control'
+import { cn } from '@/lib/utils'
 import { fetchExpenseVisibilityPreference } from '@/components/FinancialPrivacy'
 
 // Settings → Privacy (MAINT-07.3). The member's own expense visibility, saved to their account (MIG-032) so it follows
@@ -29,7 +30,8 @@ export function ExpenseVisibilitySettings() {
   }, [])
 
   const change = async (choice: Choice) => {
-    if (choice === saved) return
+    // The choices stay enabled while one saves, so the keyboard keeps its place.
+    if (choice === saved || saving) return
     const previous = saved
     setSaved(choice)
     setSaving(true)
@@ -52,9 +54,9 @@ export function ExpenseVisibilitySettings() {
 
   return (
     <div className="settings-form settings-form-wide privacy-box">
-      <fieldset className="privacy-group" disabled={state !== 'ready' || saving} aria-busy={saving || state === 'loading'}>
+      <fieldset className="privacy-group" disabled={state !== 'ready'} aria-busy={saving || state === 'loading'}>
         <legend className="privacy-group-title">Expense visibility</legend>
-        <p className="privacy-group-lead" role="status">
+        <p className={cn('privacy-group-lead', state === 'loading' && 'min-h-[2lh] sm:min-h-0')} role="status">
           {state === 'loading' ? 'Loading your preference…'
             : state === 'unavailable' ? 'Your preference could not be loaded. Amounts stay hidden until it can be.'
             : saved === 'shown' ? 'Your amounts are always shown on My Shows, Recap, Merch and show pages.'
@@ -62,7 +64,8 @@ export function ExpenseVisibilitySettings() {
         </p>
         <SegmentedControl
           label="Expense amounts"
-          value={saved ?? 'hidden'}
+          // Neither choice is selected until the saved one is known.
+          value={(saved ?? '') as Choice}
           onValueChange={(choice) => void change(choice)}
           options={[
             { value: 'hidden', label: 'Hidden by default', icon: <EyeOff aria-hidden="true" /> },

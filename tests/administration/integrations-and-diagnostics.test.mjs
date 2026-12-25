@@ -10,6 +10,7 @@ import { chainRel } from '../helpers/database/migration-source.mjs'
 const directories = await import('../../lib/admin-directories.ts')
 const sections = await import('../../lib/settings-sections.ts')
 const integrations = await import('../../lib/admin-integrations.ts')
+const time = await import('../../lib/admin-time.ts')
 const diagnostics = await import('../../lib/data-diagnostics.ts')
 const integrationsRoute = await import('../../app/api/admin/integrations/route.ts')
 const dataRoute = await import('../../app/api/admin/data/route.ts')
@@ -47,15 +48,53 @@ test('states: each integration reports one honest state from existing facts', ()
   const spotify = { configured: true, artists: 10, tracked: 4, newest_check: '2026-12-01T00:00:00Z', oldest_check: '2026-11-01T00:00:00Z' }
   assert.equal(integrations.stateForSpotify({ ...spotify, configured: false }), 'not_configured')
   assert.equal(integrations.stateForSpotify({ ...spotify, tracked: 0 }), 'never_run')
-  assert.equal(integrations.stateForSpotify(spotify), 'unknown', 'no run history is invented for Spotify sync')
-  assert.equal(integrations.stateForDiscord({ production: false, configured: true }), 'disabled', 'outside production Discord is off (DEC-020)')
-  assert.equal(integrations.stateForDiscord({ production: true, configured: false }), 'not_configured')
+  assert.equal(integrations.stateForSpotify(spotify), 'unmonitored', 'no run history is invented for Spotify sync')
   assert.equal(integrations.stateForBackfill({ last: null }, false), 'not_configured')
   assert.equal(integrations.stateForBackfill({ last: null }, true), 'never_run')
   assert.equal(integrations.stateForBackfill({ last: { at: 'x', by: null, summary: 'Ran the badge backfill: 3 members, 2 awards added' } }, true), 'successful')
   assert.equal(integrations.stateForBackfill({ last: { at: 'x', by: null, summary: 'Ran the badge backfill: 3 members, 0 awards added, 1 failure' } }, true), 'failed')
-  for (const state of integrations.INTEGRATION_STATES) assert.ok(integrations.INTEGRATION_STATE_LABELS[state] && integrations.INTEGRATION_STATE_TONES[state])
-  assert.equal(integrations.daysBetween('2026-12-01T00:00:00Z', '2026-12-04T12:00:00Z'), 3)
+  for (const state of integrations.INTEGRATION_STATES) assert.ok(integrations.INTEGRATION_STATE_LABELS[state])
+})
+
+test('labels: red is a recorded failure, amber a warning or an unreadable record, and every other state is plain text', () => {
+  const tones = Object.fromEntries(integrations.INTEGRATION_STATES.map((state) => [state, integrations.flagFor(state)?.tone ?? null]))
+  assert.deepEqual(tones, {
+    not_configured: 'warning', disabled: null, never_run: null, running: null, successful: null, failed: 'danger', unknown: 'warning', on_demand: null,
+    configured: null, delivered: null, verified: null, attention: 'warning', unmonitored: null,
+  })
+  assert.equal(integrations.flagFor('unknown').label, 'Could not be read')
+  assert.match(integrations.INTEGRATION_STATE_LABELS.unmonitored, /^Not monitored/, 'an unmonitored service says so and never reads as working')
+})
+
+test('matching: one notice per cause, the label follows the notices, and the words never repeat the label', () => {
+  const now = '2026-12-09T12:00:00Z'
+  const run = (fields) => ({ id: 1, trigger: 'scheduled', started_at: '2026-12-09T11:56:00Z', finished_at: '2026-12-09T11:57:00Z', claimed: 2, linked: 1, unmatched: 1, ambiguous: 0, failed: 0, stale: 0, released: 0, requests: 3, stop_reason: 'done', ...fields })
+  const status = ({ failed = 0, ...fields } = {}) => ({ enabled: true, changed_at: null, changed_by: null, running: false, counts: { all: 9, linked: 5, failed }, runs: [], budget: { total: 0, background: 0, paused: false }, scheduler_called_at: '2026-12-09T11:57:00Z', last_scheduled_run: run(), ...fields })
+  const check = (value, tones, label, words) => {
+    assert.deepEqual(integrations.matchingNotices(value, now).map((notice) => notice.tone), tones)
+    assert.equal(integrations.matchingFlag(value, now)?.label ?? null, label)
+    if (words) assert.equal(integrations.matchingWords(value, now), words)
+  }
+  check(status(), [], null, 'Matching on, last run succeeded')
+  check(status({ last_scheduled_run: null }), [], null, 'Matching on, no run recorded yet')
+  check(status({ enabled: false, scheduler_called_at: null, last_scheduled_run: null }), [], null, 'Matching off')
+  check(status({ running: true }), [], null, 'Matching on, a batch is running now')
+  check(status({ failed: 6, last_scheduled_run: run({ failed: 6 }) }), ['danger'], 'Last run had failures', 'Matching on')
+  assert.equal(integrations.matchingNotices(status({ failed: 6, last_scheduled_run: run({ failed: 6 }) }), now)[0].text, '6 Apple Music searches failed and can be retried.', 'a failed run and its failed searches are one notice')
+  assert.match(integrations.matchingNotices(status({ failed: 1, last_scheduled_run: run({ stop_reason: 'error' }) }), now)[0].text, /stopped by an error\. 1 Apple Music search failed/)
+  check(status({ failed: 2 }), ['danger'], 'Searches failed', 'Matching on, last run succeeded')
+  check(status({ scheduler_called_at: '2026-12-09T11:00:00Z' }), ['warning'], 'Needs attention', 'Matching on, but the scheduler is not calling')
+  check(status({ enabled: false }), ['warning'], 'Needs attention', 'Matching off')
+  check(status({ last_scheduled_run: run({ finished_at: null, stop_reason: null }) }), ['warning'], 'Needs attention', 'Matching on')
+  check(null, ['warning'], 'Could not be read')
+})
+
+test('how long ago: calendar days in New York, minutes for what just happened, and never an invented time', () => {
+  const now = '2026-12-17T14:00:00Z' // 9:00 AM in New York
+  for (const [value, words] of [
+    ['2026-12-17T13:59:40Z', 'just now'], ['2026-12-17T13:59:00Z', '1 minute ago'], ['2026-12-17T13:55:00Z', '5 minutes ago'], ['2026-12-17T06:00:00Z', 'today'],
+    ['2026-12-17T04:30:00Z', 'yesterday'], ['2026-12-05T18:00:00Z', '12 days ago'], [null, 'never'], ['not a time', 'at an unknown time'],
+  ]) assert.equal(time.adminAgo(value, now), words, String(value))
 })
 
 test('states: the notification engine, Web Push and calendar feed separate disabled, configured and verified', () => {
@@ -63,11 +102,12 @@ test('states: the notification engine, Web Push and calendar feed separate disab
   const run = (status, startedAt = '2026-12-08T09:58:00Z') => ({ status, started_at: startedAt, finished_at: startedAt, error_code: status === 'failed' ? 'step_failed' : null })
   const job = (fields) => ({ told_active: false, readable: true, last_run: null, last_success_at: null, ...fields })
   assert.equal(integrations.stateForScheduler(job({}), now), 'disabled', 'nothing recorded and members are told it is off')
-  assert.equal(integrations.stateForScheduler(job({ told_active: true }), now), 'configured', 'members are told it runs, but nothing is recorded yet')
+  assert.equal(integrations.stateForScheduler(job({ told_active: true }), now), 'attention', 'members are told it runs, but nothing is recorded yet')
   assert.equal(integrations.stateForScheduler(job({ told_active: true, last_run: run('succeeded'), last_success_at: '2026-12-08T09:58:00Z' }), now), 'verified')
   assert.equal(integrations.stateForScheduler(job({ last_run: run('succeeded'), last_success_at: '2026-12-08T09:58:00Z' }), now), 'verified', 'verified by the record, whatever members are told')
-  assert.equal(integrations.stateForScheduler(job({ told_active: true, last_run: run('failed'), last_success_at: '2026-12-08T09:30:00Z' }), now), 'attention', 'the last success is older than 15 minutes')
-  assert.equal(integrations.stateForScheduler(job({ told_active: true, last_run: run('failed', '2026-12-08T09:59:00Z'), last_success_at: '2026-12-08T09:50:00Z' }), now), 'attention')
+  assert.equal(integrations.stateForScheduler(job({ told_active: true, last_run: run('failed'), last_success_at: '2026-12-08T09:30:00Z' }), now), 'failed', 'a recorded failure, not only an overdue job')
+  assert.equal(integrations.stateForScheduler(job({ told_active: true, last_run: run('succeeded', '2026-12-08T09:30:00Z'), last_success_at: '2026-12-08T09:30:00Z' }), now), 'attention', 'overdue: the last success is older than 15 minutes')
+  assert.equal(integrations.stateForScheduler(job({ told_active: true, last_run: run('failed', '2026-12-08T09:59:00Z'), last_success_at: '2026-12-08T09:50:00Z' }), now), 'failed')
   assert.equal(integrations.stateForScheduler(job({ last_run: run('succeeded', '2026-12-01T00:00:00Z'), last_success_at: '2026-12-01T00:00:00Z' }), now), 'disabled', 'an old history of a job that members are told is off')
   assert.equal(integrations.stateForScheduler(job({ readable: false }), now), 'unknown', 'a failed read is never reported as off')
   assert.equal(integrations.stateForScheduler(job({ last_success_at: '2026-12-08T09:45:00Z', last_run: run('succeeded', '2026-12-08T09:45:00Z') }), now), 'verified', 'exactly 15 minutes old is fresh')
@@ -81,10 +121,12 @@ test('states: the notification engine, Web Push and calendar feed separate disab
   assert.equal(integrations.stateForCalendarFeed({ configured: true }), 'configured', 'never verified from here: the fetch record is private to each member')
   const facts = (scheduler) => ({ scheduler, push: { configured: false, readable: true, last_sent_at: null }, calendar: { configured: false } })
   assert.deepEqual(integrations.notificationAttention(facts(job({})), now), [])
-  assert.match(integrations.notificationAttention(facts(job({ last_run: run('succeeded'), last_success_at: '2026-12-08T09:58:00Z' })), now)[0], /running, but members are told they are not/)
-  assert.match(integrations.notificationAttention(facts(job({ told_active: true })), now)[0], /no run has been recorded yet/)
-  assert.match(integrations.notificationAttention(facts(job({ told_active: true, last_run: run('failed'), last_success_at: null })), now)[0], /last scheduled notification run failed/)
-  assert.match(integrations.notificationAttention(facts(job({ told_active: true, last_run: run('succeeded', '2026-12-08T09:00:00Z'), last_success_at: '2026-12-08T09:00:00Z' })), now)[0], /no run has succeeded in the last 15 minutes/)
+  assert.match(integrations.notificationAttention(facts(job({ last_run: run('succeeded'), last_success_at: '2026-12-08T09:58:00Z' })), now)[0].text, /running, but members are told they are not/)
+  assert.match(integrations.notificationAttention(facts(job({ told_active: true })), now)[0].text, /no run has been recorded yet/)
+  assert.match(integrations.notificationAttention(facts(job({ told_active: true, last_run: run('failed'), last_success_at: null })), now)[0].text, /last scheduled notification run failed/)
+  assert.equal(integrations.notificationAttention(facts(job({ told_active: true, last_run: run('failed'), last_success_at: null })), now)[0].tone, 'danger')
+  assert.match(integrations.notificationAttention(facts(job({ readable: false })), now)[0].text, /could not be read/, 'an unreadable record is listed, never silent')
+  assert.match(integrations.notificationAttention(facts(job({ told_active: true, last_run: run('succeeded', '2026-12-08T09:00:00Z'), last_success_at: '2026-12-08T09:00:00Z' })), now)[0].text, /no run has succeeded in the last 15 minutes/)
   assert.equal(integrations.INTEGRATION_STATE_LABELS.verified, 'Verified working')
   assert.equal(integrations.INTEGRATION_STATE_LABELS.configured, 'Configured, not verified')
   assert.equal(integrations.INTEGRATION_STATE_LABELS.delivered, 'Sent before, health not confirmed')
@@ -119,7 +161,7 @@ test('route: read only, built from existing records, configuration as booleans, 
   assert.deepEqual(facts.spotify, { configured: facts.spotify.configured, artists: 3, tracked: 2, newest_check: '2026-12-01T00:00:00Z', oldest_check: '2026-11-01T00:00:00Z' })
   assert.deepEqual(facts.apple_music, { artists: 3, linked: 1 })
   assert.equal(facts.cron_secret_configured, true)
-  assert.deepEqual(facts.discord, { production: false, configured: true })
+  assert.equal('discord' in facts, false, 'the retired web-to-Discord notice is no longer reported (V2.2 UI audit)')
   assert.equal(facts.environment, 'local')
   // Notification engine, Web Push and calendar feed: facts only, booleans and timestamps.
   assert.equal(facts.notifications.scheduler.told_active, false, 'members are told it is off unless NOTIFICATIONS_SCHEDULER_ACTIVE is 1')
@@ -136,11 +178,12 @@ test('route: read only, built from existing records, configuration as booleans, 
   const code = source('app/api/admin/integrations/route.ts')
   assert.doesNotMatch(code, /SPOTIFY_CLIENT_SECRET|SPOTIFY_CLIENT_ID|SERVICE_ROLE|authorization/i)
   assert.match(code, /Boolean\(process\.env\.CRON_SECRET\)/)
-  assert.match(code, /Boolean\(process\.env\.DISCORD_BOT_API_URL\)/)
   // No runner, schedule or backfill is started from Integrations & Jobs: the only actions are the existing Apple matching ones.
   const page = source('components/admin/IntegrationsJobs.tsx')
   assert.doesNotMatch(page, /\/api\/cron\/|\/api\/badges\/backfill|cron\.schedule/)
-  assert.match(page, /'\/api\/releases\/apple-music\/matching'/)
+  const matching = source('components/admin/ReleaseMatchingCard.tsx') + source('lib/hooks/use-release-matching.ts')
+  assert.match(matching, /'\/api\/releases\/apple-music\/matching'/)
+  assert.doesNotMatch(matching, /\/api\/cron\/|\/api\/badges\/backfill|cron\.schedule/)
 })
 
 // ---- Data management ---------------------------------------------------------------------------------------------------
@@ -152,6 +195,12 @@ test('diagnostics: every database check is explained, classified and linked to a
   const redefined = [...new Set([...RECYCLING.slice(start, RECYCLING.indexOf('\n$$;', start)).matchAll(/select '([a-z_]+)'(?: as id)?,/g)].map((m) => m[1]))]
   assert.deepEqual(redefined.filter((id) => !ids.includes(id)), ['recycled_shows'], 'the redefinition only adds the recycling bin check')
   ids.push('recycled_shows')
+  // MIG-104 (FT-0358): the Spotify-only check became one that any of the three platforms satisfies; nothing else changed.
+  const streaming = source('supabase/migrations/20261231210000_streaming_link_check.sql')
+  const latest = [...new Set([...streaming.matchAll(/select '([a-z_]+)'(?: as id)?,/g)].map((m) => m[1]))]
+  assert.deepEqual(latest.filter((id) => !ids.includes(id)), ['artists_without_streaming'])
+  assert.deepEqual(ids.filter((id) => !latest.includes(id)), ['artists_without_spotify'])
+  ids.splice(ids.indexOf('artists_without_spotify'), 1, 'artists_without_streaming')
   assert.equal(ids.length, diagnostics.DIAGNOSTIC_IDS.length)
   assert.deepEqual([...ids].sort(), [...diagnostics.DIAGNOSTIC_IDS].sort(), 'the database checks and the explanations are the same set')
   const pages = new Set(sections.administrationSections.map((s) => s.href))
@@ -163,7 +212,7 @@ test('diagnostics: every database check is explained, classified and linked to a
     assert.doesNotMatch(d.action, /automatic(ally)? (repair|fix|delete)/i)
   }
   assert.equal(diagnostics.DIAGNOSTICS.artist_duplicates.kind, 'review')
-  assert.match(diagnostics.DIAGNOSTICS.artist_duplicates.action, /Review only\. Nothing is merged here; B-91/)
+  assert.match(diagnostics.DIAGNOSTICS.artist_duplicates.action, /Review only\. Nothing is merged here\./)
   assert.equal(diagnostics.DIAGNOSTICS.shows_without_poster.kind, 'optional')
   assert.equal(diagnostics.DIAGNOSTICS.lineup_mirror_mismatch.kind, 'issue')
   // Filters named by the links exist in Show Management.

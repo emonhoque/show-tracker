@@ -16,7 +16,7 @@ const reactUrl = JSON.stringify(import.meta.resolve('react'))
 const stubs = {
   'next/image': `import { createElement } from ${reactUrl}
     export default function Image({ src, alt }) { return createElement('img', { src: String(src), alt }) }`,
-  'next/link': `import { createElement } from ${reactUrl}
+  '@/components/PressLink': `import { createElement } from ${reactUrl}
     export default function Link({ href, children, ...rest }) { return createElement('a', { href: String(href), ...rest }, children) }`,
 }
 const inRepo = (url) => url.startsWith(root.href) && !url.includes('/node_modules/')
@@ -54,15 +54,14 @@ for (const [key, value] of Object.entries({
 const { ACTIVE_DEFINITIONS } = await import('../../lib/achievements/catalogue.ts')
 const present = await import('../../lib/achievements/present.ts')
 const { progressFigures, qualifications, longestRunEndingIn, mostShowsInAWeekEndingIn } = await import('../../lib/achievements/rules.ts')
-const { AchievementCard } = await import('../../components/achievements/AchievementCard.tsx')
-const { TrackCard } = await import('../../components/achievements/TrackCard.tsx')
-const { NextUp } = await import('../../components/achievements/NextUp.tsx')
+const { Cabinet } = await import('../../components/achievements/Cabinet.tsx')
+const { CollectionHeader } = await import('../../components/achievements/CollectionHeader.tsx')
 const { AchievementProgress } = await import('../../components/achievements/AchievementProgress.tsx')
 const { AchievementDetail } = await import('../../components/achievements/AchievementDetail.tsx')
 
 const row = (badge_key, scope_year = null) => ({ badge_key, scope_year, unlocked_at: '2026-05-01T12:00:00Z', metadata: null })
 const NONE = {
-  shows: 0, artists: 0, venues: 0, cities: 0, bestPair: 0, crew: 0, bestArtist: 0, merchItems: 0, signedItems: 0, merchArtists: 0,
+  shows: 0, artists: 0, venues: 0, cities: 0, countries: 0, bestPair: 0, crew: 0, bestArtist: 0, merchItems: 0, signedItems: 0, merchArtists: 0,
   year: { year: 2026, shows: 0, bestArtist: 0, headliners: 0, localShows: 0, bestVenue: 0, cities: 0, bestCity: 0, weekendShows: 0, months: 0, members: 0, monthRun: 0, dateRun: 0, weekShows: 0 },
 }
 const figures = (patch = {}, year = {}) => ({ ...NONE, ...patch, year: { ...NONE.year, ...year } })
@@ -72,14 +71,14 @@ const view = (id, awards = [], f = figures()) => present.conceptViews(present.to
 const SINGLE_EVENT = [
   'then_and_now', 'moved_up', 'festival_debut', 'festival_finisher', 'on_the_road', 'back_to_back_v2',
   'night_owl', 'early_bird_v2', 'doubleheader', 'new_years_eve', 'solo_adventurer', 'squad_goals',
-  'merch_limited', 'merch_custom',
+  'merch_limited', 'merch_custom', 'show_tracker_expert',
 ]
 /** The streaks that count something: months, nights or shows in a row. */
 const STREAKS = ['monthly_streak_3', 'marathon', 'three_in_a_week_v2']
 
-test('45 achievements measure their own progress (the 42 counts and the 3 streaks) and the other 14 are earned or not', () => {
+test('49 achievements measure their own progress (the 46 counts and the 3 streaks) and the other 15 are earned or not', () => {
   const measured = ACTIVE_DEFINITIONS.filter((d) => d.progress !== 'none').map((d) => d.key)
-  assert.equal(measured.length, 45)
+  assert.equal(measured.length, 49)
   assert.ok(STREAKS.every((key) => measured.includes(key)))
   assert.deepEqual(ACTIVE_DEFINITIONS.filter((d) => d.progress === 'none').map((d) => d.key).sort(), [...SINGLE_EVENT].sort())
   const views = present.conceptViews([], figures())
@@ -147,34 +146,39 @@ test('what the browser receives about progress contains only counts of the membe
   const flat = JSON.stringify(progressFigures({ userId: 'u', shows: [], groups: new Map(), merch: [], secrets: [{ key: 'secret_fixture_hidden', spotifyId: 'spFx', scope: 'lifetime' }] }, 2026))
   assert.ok(!flat.includes('secret') && !flat.includes('spFx'), 'the progress figures are numbers only')
   assert.deepEqual(Object.keys(JSON.parse(flat)).sort(),
-    ['artists', 'bestArtist', 'bestPair', 'cities', 'crew', 'merchArtists', 'merchItems', 'shows', 'signedItems', 'venues', 'year'])
+    ['artists', 'bestArtist', 'bestPair', 'cities', 'countries', 'crew', 'merchArtists', 'merchItems', 'shows', 'signedItems', 'venues', 'year'])
 })
 
 test('the own-achievements route sends hidden secrets as one anonymous count and reads no definition itself', () => {
   const route = readFileSync(new URL('../../app/api/badges/route.ts', import.meta.url), 'utf8')
   assert.match(route, /hidden: secretsHidden/)
   assert.doesNotMatch(route, /fetchSecretArtistBadges|secret_badge_definitions|spotify/i)
-  assert.match(route, /concepts: conceptViews\(awards, details\.figures\)/)
+  assert.match(route, /concepts: conceptViews\(awards, details\.figures[,)]/)
 })
 
 const markup = (element) => renderToStaticMarkup(element)
 
-test('a card, a track card and Next up each show the count in words with a bar that assistive technology skips', () => {
+test('the cabinet and Nearly there each show the count in words, with a ring that assistive technology skips', () => {
   const f = figures({ shows: 7 }, { shows: 7 })
-  const views = present.conceptViews(present.toAwards([row('first_show'), row('shows_5')]), f)
+  const awards = present.toAwards([row('first_show'), row('shows_5')])
+  const concepts = present.conceptViews(awards, f)
   const noop = () => {}
-  const card = markup(createElement(AchievementCard, { concept: views.find((c) => c.id === 'yearly_warrior'), onOpen: noop }))
-  assert.match(card, /7 of 12 shows this year/)
-  assert.match(card, /aria-hidden="true"[^>]*data-slot="progress"|data-slot="progress"[^>]*aria-hidden="true"/)
-  const track = markup(createElement(TrackCard, { concept: views.find((c) => c.id === 'show_attendance'), onOpen: noop }))
-  assert.match(track, /Next tier: 7 of 10 shows/)
-  const items = present.closestToEarning(views, 3)
-  const next = markup(createElement(NextUp, { items, onOpen: noop }))
-  assert.match(next, /of \d+/)
-  assert.equal(markup(createElement(NextUp, { items: [], onOpen: noop })), '', 'nothing started, no section')
-  const locked = markup(createElement(AchievementCard, { concept: views.find((c) => c.id === 'night_owl'), onOpen: noop }))
-  assert.doesNotMatch(locked, /data-slot="progress"/, 'a single-event achievement has no bar')
-  assert.match(locked, /Locked/)
+  const cabinet = markup(createElement(Cabinet, {
+    by: 'kind', query: '', status: 'all', concepts, secrets: { earned: [], hidden: 2 }, awards, newIds: new Set(), open: 'milestones',
+    onOpen: noop, onConcept: noop, onAward: noop, arriving: null, onArrived: noop,
+  }))
+  assert.match(cabinet, /7 of 12 shows this year/)
+  assert.match(cabinet, /7 of 10 shows to Double Digits/, 'a track says what its next tier needs')
+  const rings = [...cabinet.matchAll(/<svg class="cab-ring"[^>]*>/g)]
+  assert.equal(rings.length, 2, 'only the next tier and the started yearly achievement have a ring')
+  assert.ok(rings.every(([ring]) => ring.includes('aria-hidden="true"')))
+  assert.match(cabinet, /stroke-dasharray:70\.00 100/, '7 of 10 fills seven tenths')
+  assert.match(cabinet, /stroke-dasharray:58\.33 100/)
+  const totals = present.collectionTotals(awards)
+  const next = present.closestToEarning(concepts, 1)[0]
+  const header = (props) => markup(createElement(CollectionHeader, { totals, latest: null, next: null, onLatest: noop, onNext: noop, ...props }))
+  assert.match(header({ next }), /Nearly there[\s\S]*of \d+/)
+  assert.doesNotMatch(header({}), /Nearly there|Recently earned/, 'nothing started and nothing earned: no empty highlight')
 })
 
 // ---- Streaks: the count is the number the rules award on -------------------------------------------------------------
@@ -241,17 +245,16 @@ test('each streak figure reaches its threshold exactly when the rules credit the
   }
 })
 
-test('a streak shows nothing on a card until it has begun, and 0 of 3 on the detail', () => {
+test('a streak shows nothing in its place until it has begun, and 0 of 3 on the detail', () => {
   const none = view('marathon', [], figures())
   assert.deepEqual(none.progress, { current: 0, threshold: 3, text: '0 of 3 nights in a row this year' })
   const html = (surface, concept) => renderToStaticMarkup(createElement(AchievementProgress, { progress: concept.progress, surface }))
-  assert.equal(html('card', none), '', 'a card with nothing done stays quiet')
-  assert.equal(html('nextUp', none), '')
+  assert.equal(html('place', none), '', 'a place with nothing done stays quiet')
   assert.match(html('detail', none), /0 of 3 nights in a row this year/)
   const started = view('marathon', [], figures({}, { dateRun: 2 }))
-  assert.match(html('card', started), /2 of 3 nights in a row this year/)
-  assert.match(html('card', started), /width:66\.6/)
-  assert.doesNotMatch(html('card', started) + html('detail', started), /%</, 'no percentage is written out')
+  assert.match(html('place', started), /2 of 3 nights in a row this year/)
+  assert.match(html('detail', started), /width:66\.6/)
+  assert.doesNotMatch(html('place', started) + html('detail', started), /%</, 'no percentage is written out')
   assert.equal(view('marathon', [row('marathon', 2026)], figures({}, { dateRun: 3 })).progress, null, 'earned this year: nothing left to count')
   assert.equal(view('marathon', [row('marathon', 2025)], figures({}, { dateRun: 1 })).progress.current, 1, 'earned last year: this year starts again')
 })
@@ -281,8 +284,13 @@ test('the detail of a yearly achievement says it counts this year only; a lifeti
   assert.match(lifetime, /0 of 5 shows with one artist/, 'the detail shows 0 of N')
   assert.doesNotMatch(lifetime, /starts again on January 1/)
   const track = await render(concept('show_attendance', [row('first_show')], figures({ shows: 3 })))
-  assert.match(track, /Next tier: 3 of 5 shows/)
-  for (const threshold of ['3 of 5 shows', '3 of 10 shows', '3 of 25 shows', '3 of 50 shows', '3 of 100 shows', '3 of 250 shows']) assert.match(track, new RegExp(threshold), threshold)
+  assert.match(track, /Debut/, 'a track opens on its highest earned tier')
+  // Every tier is one of the choices, named with its state and what it still needs; choosing one shows its requirement and progress.
+  const tiers = [...document.querySelectorAll('.cab-choose-tier button')]
+  assert.deepEqual(tiers.map((tier) => tier.getAttribute('aria-label').replace(/^[^,]+, /, '')),
+    ['earned', ...['3 of 5 shows', '3 of 10 shows', '3 of 25 shows', '3 of 50 shows', '3 of 100 shows', '3 of 250 shows'].map((count) => `not earned, ${count}`)])
+  await act(async () => tiers[2].dispatchEvent(new window.MouseEvent('click', { bubbles: true })))
+  assert.match(document.body.textContent, /Double Digits[\s\S]*3 of 10 shows/)
   await act(async () => root.unmount())
   host.remove()
 })
