@@ -275,6 +275,9 @@ export async function buildDemoDatabase({ today } = {}) {
   await db.exec(seed.seedSql())
   await db.exec(CAPTURE_SQL)
   await db.exec(SHIFT_SQL)
+  // What the clock stamped while the seed was written counts as the reference day, so the shift below carries it to the anchor day
+  // and never past it. demo/build-snapshot.mjs does the same afterwards for the badge step.
+  await db.query(`select demo.settle_build_time($1, clock_timestamp(), ($2::date)::timestamp at time zone 'America/New_York')`, [buildStartedAt, seed.REFERENCE_DAY])
   const shiftDays = weeksBetween(seed.REFERENCE_DAY, day) * 7
   if (shiftDays) await db.query('select demo.shift_dates($1)', [shiftDays])
   const anchorDay = new Date(Date.parse(`${seed.REFERENCE_DAY}T12:00:00Z`) + shiftDays * 86400000).toISOString().slice(0, 10)

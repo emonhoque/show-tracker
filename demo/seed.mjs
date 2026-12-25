@@ -197,7 +197,7 @@ const GOING = {
     'x23', 'p01', 'p02', 'p03', 'x21', 'p04', 'p05', 'p07', 'p09', 'p10', 'p12', 'p13', 'p14', 'x19', 'p16', 'p18', 'x18', 'p19', 'c04', 'c05', 'p20', 'p23', 'x16', 'p22', 'p24', 'p26',
     'x12', 'x09', 'x10', 'x11', 'x05', 'x06', 'x07', 'x08', 'x04', 'x01'],
   jordan: ['u11', 'u12', 'c01', 'c02', 'c03', 'u01', 'x24', 'u02', 'u04', 'u06', 'x28', 'x29', 'u09', 'x36',
-    'x22', 'p01', 'p02', 'p03', 'x21', 'p06', 'p08', 'p09', 'p10', 'p13', 'p14', 'x19', 'p16', 'p19', 'c04', 'c05', 'p21', 'p23', 'p25', 'x09', 'x10', 'x11', 'x05', 'x06', 'x03'],
+    'x22', 'p01', 'p02', 'p03', 'x21', 'p06', 'p08', 'p09', 'p10', 'p13', 'p14', 'x19', 'p16', 'p19', 'c04', 'c05', 'p20', 'p21', 'p23', 'x15', 'p25', 'p26', 'x09', 'x10', 'x11', 'x05', 'x06', 'x03'],
   sam: ['c02', 'c03', 'u02', 'x25', 'u05', 'x28', 'u08', 'x35', 'x23', 'p01', 'p04', 'p07', 'p08', 'p09', 'p10', 'p15', 'p18', 'x15', 'x04'],
   priya: ['u11', 'c01', 'c02', 'u01', 'x26', 'u07', 'u10', 'x37', 'p05', 'p08', 'p09', 'p11', 'p12', 'p17', 'p20', 'p24', 'x18', 'x19', 'x12', 'x01'],
   casey: ['c03', 'u02', 'u03', 'u06', 'x28', 'x34', 'p03', 'p10', 'p14', 'c05', 'p25', 'x10', 'x05', 'x06'],
@@ -240,7 +240,7 @@ const COSTS = {
     p01: [['ticket', 6500], ['merch', 4500]], p02: [['ticket', 3000]], p03: [['ticket', 4000], ['food_drink', 2100]], p06: [['ticket', 3600], ['rideshare', 1900]], p08: [['ticket', 5000], ['parking', 2500]],
     p09: [['lodging', 12000], ['food_drink', 5200]], p10: [['merch', 3800]], p13: [['ticket', 9500], ['parking', 2500]],
     p14: [['ticket', 3500]], p16: [['ticket', 5500], ['rideshare', 2600]], p19: [['ticket', 6000]], p21: [['ticket', 4200]], p23: [['ticket', 3300]],
-    p25: [['ticket', 4000], ['travel', 1800]], u11: [['ticket', 4800]], u12: [['ticket', 2900]], u01: [['ticket', 5200]], u02: [['other', 1000]], u09: [['ticket', 14500]],
+    p20: [['ticket', 5800]], p25: [['ticket', 4000], ['travel', 1800]], p26: [['ticket', 4100]], x15: [['ticket', 4400], ['travel', 26000]], u11: [['ticket', 4800]], u12: [['ticket', 2900]], u01: [['ticket', 5200]], u02: [['other', 1000]], u09: [['ticket', 14500]],
   },
   sam: { p01: [['ticket', 6500]], p04: [['ticket', 3800]], p08: [['ticket', 5000], ['food_drink', 2000]], u02: [['ticket', 8500]] },
   priya: { p05: [['ticket', 7200]], p11: [['ticket', 3900]], p12: [['ticket', 4500], ['travel', 9800]] },
@@ -262,7 +262,7 @@ const SEEN = [
 // a calendar-year goal on the year it was set in, so "this year" (set two days before the current week) stays this year.
 export const GOALS = {
   avery: [['shows', 30, null, 'year', -2, null], ['new_venues', 8, null, 'year', -367, null], ['unique_artists', 25, null, null, -300, null], ['festivals', 4, null, null, -600, -170],
-    ['cities', 20, null, null, -600, null], ['artist', 10, 'aurora', null, -380, null], ['new_artists', 5, null, [-60, 120], -60, null], ['bucket_list', 5, null, null, -200, null]],
+    ['cities', 20, null, null, -600, null], ['artist', 10, 'aurora', null, -380, null], ['new_artists', 5, null, [-60, 120], -60, null], ['bucket_list', 7, null, null, -200, null]],
   jordan: [['shows', 25, null, 'year', -2, null], ['new_artists', 10, null, 'year', -367, null], ['festivals', 3, null, null, -500, null], ['cities', 5, null, null, -600, -250],
     ['shows', 12, null, [-30, 150], -30, null], ['artist', 8, 'night', null, -300, null], ['bucket_list', 4, null, null, -100, null]],
   maya: [['festivals', 6, null, null, -300, null]], omar: [['shows', 12, null, 'year', -2, null]], theo: [['artist', 5, 'night', null, -900, -340]], riley: [['shows', 5, null, 'year', -2, null]],
@@ -382,7 +382,7 @@ export function seedSql() {
       on conflict (user_id) do update set introduction_claimed_at = excluded.introduction_claimed_at, badges_acknowledged_through = excluded.badges_acknowledged_through;`)
   }
   // Two awards whose reveal Jordan has not seen yet, so a visitor meets the unlock experience on the Badges page.
-  sql.push(`insert into public.member_preferences (user_id, badges_to_reveal) values (${q(U.jordan)}, array['countries_4|', 'diverse_taste|'])
+  sql.push(`insert into public.member_preferences (user_id, badges_to_reveal) values (${q(U.jordan)}, array['countries_4|', 'inseparable|'])
     on conflict (user_id) do update set badges_to_reveal = excluded.badges_to_reveal;`)
   sql.push(`insert into public.app_admins (user_id, note) values (${q(U.avery)}, 'Demo administrator (fictional)');`)
 
@@ -579,27 +579,7 @@ export function seedSql() {
       values (${S[key]}, ${q(type)}, ${at(offset, time, zone)}, ${q(zone)}, ${q(provider)}, ${q(link)}, ${q(code)}, ${q(U.avery)}, ${at(Math.min(offset, 0) - 6)}, ${cancelled ? at(-2) : 'null'});`)
   }
 
-  // Notification Center (FT-0290), in the application's own words (lib/notifications/templates.ts). A sentence that would carry a
-  // date is left out, because the demo's calendar moves on. [members, key, category, kind, title, text, link, reason, day, time, state]
-  const showLink = (key) => `'/shows/' || ${S[key]}`
-  const GOING_REASON = 'You are going to this show.'
-  const NOTES = [
-    [['jordan', 'avery'], 'venue-u02', 'show_changes', 'show.changed', 'Night Bureau: Midnight Session has a new venue', 'At Echo Warehouse, Boston (was Foundry Social, Somerville).', showLink('u02'), GOING_REASON, -2, '18:05', 'read', 'u02'],
-    [['jordan'], 'review-x22', 'attendance_review', 'attendance.review', 'Which sets did you see at Velvet Harbor?', 'Optional, and it takes a minute. Your Going answer stays as it is.', q('/'), 'You were going to this show.', -8, '11:00', 'read', 'x22'],
-    [['avery'], 'review-x23', 'attendance_review', 'attendance.review', 'Which sets did you see at Tin Lantern?', 'Optional, and it takes a minute. Your Going answer stays as it is.', q('/'), 'You were going to this show.', -3, '11:00', 'new', 'x23'],
-    [['jordan'], 'bucket-orbit', 'bucket_list', 'bucket_list.artist_announced', 'Second Orbit is playing City Lights Festival: Thursday', 'At Harborline Hall, Boston.', showLink('c01'), 'This artist is on your bucket list and you turned on alerts for them.', -1, '10:20', 'new', 'c01'],
-    [['jordan'], 'bucket-hollow', 'bucket_list', 'bucket_list.artist_announced', 'Hollow Coast is playing Hollow Coast', 'At Brick & Tide, Brooklyn.', showLink('u04'), 'This artist is on your bucket list and you turned on alerts for them.', -30, '10:20', 'read', 'u04'],
-    [['avery'], 'bucket-paloma', 'bucket_list', 'bucket_list.artist_announced', 'Paloma Wires is playing Frost & Frequency: Night Two', 'At Harborline Hall, Boston.', showLink('x29'), 'This artist is on your bucket list and you turned on alerts for them.', -1, '10:20', 'new', 'x29'],
-    [['jordan'], 'badge-countries', 'achievements', 'achievement.unlocked', 'You unlocked Frequent Flyer', 'Four countries. The suitcase stays packed.', q('/profile/badges'), 'You earned this achievement.', -1, '09:30', 'new'],
-    [['avery'], 'badge-merch', 'achievements', 'achievement.unlocked', 'You unlocked Collector', 'Ten items in the collection.', q('/profile/badges'), 'You earned this achievement.', -57, '09:30', 'read'],
-    [['jordan', 'avery'], 'test', 'system', 'system.test', 'Notifications are working', 'This is a test you sent yourself. Change what you receive under Settings, Notifications.', q('/profile/settings/notifications'), 'You sent yourself a test.', -16, '19:00', 'read'],
-    [['jordan'], 'reminder-p01', 'show_reminders', 'show.reminder', 'Aurora Vale: Northern Lights Tour is today at 8 PM', 'Harborline Hall, Boston', showLink('p01'), 'You are going to this show and asked for a reminder.', -22, '10:00', 'gone', 'p01'],
-  ]
-  for (const [members, key, category, kind, title, body, url, reason, offset, time, state, show] of NOTES) for (const u of members) {
-    sql.push(`insert into public.notifications (user_id, category, kind, title, body, url, reason, topic, dedup_key, created_at, visible_at, read_at, dismissed_at)
-      values (${q(U[u])}, ${q(category)}, ${q(kind)}, ${q(title)}, ${q(body)}, ${url}, ${q(reason)}, ${show ? `'show:' || ${S[show]}` : 'null'}, ${q(`demo:${key}`)}, ${at(offset, time)}, ${at(offset, time)},
-        ${state === 'new' ? 'null' : at(offset, '21:00')}, ${state === 'gone' ? at(offset, '21:00') : 'null'});`)
-  }
+  // No notifications: in Demo Mode the application answers with an empty Notification Center (app/api/notifications/route.ts).
 
   // Invitations (no email is ever sent in Demo Mode; token hashes are random-looking constants, not usable links): two open for the
   // whole of the current week, one accepted, one expired and one revoked.

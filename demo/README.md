@@ -13,7 +13,9 @@ The public demo is this same application, built with Demo Mode switched on. It n
 - Each visitor's changes travel in a signed, compressed cookie (`st-demo-changes.*`). Nothing about a visitor is stored on the server. Any function instance can serve any request, and one visitor can never see or change another visitor's demo.
 - Visitors pick **Continue as a member** or **Continue as an administrator** on the sign-in page. There is no password, email or sign-up. Sign-out returns to that choice. **Reset demo** in Settings, under Account, throws away this browser's changes. Changes are kept for 24 hours; after that the visitor starts again from the fictional baseline.
 - Both accounts start without a chosen theme, so the first visit opens the app's own welcome, whose last step offers the look. The choice follows the visitor when they switch between member and administrator, and Reset offers it again.
-- The dates move forward one week at a time from the snapshot's anchor day, so upcoming shows stay upcoming. Days are counted on the America/New_York calendar, so show times stay put across daylight-saving changes.
+- The dates move forward one week at a time from the snapshot's anchor day, so upcoming shows stay upcoming. Days are counted on the America/New_York calendar and each show keeps the clock of its own venue, so show times stay put across daylight-saving changes. A goal for a calendar year stays on a calendar year.
+- "Today" is always day 0 (Sunday) to day 6 (Saturday) of the seed's calendar. The shows on those days are what opens Concert Day and Festival Mode, by the application's own rules: a concert on Sunday and on Tuesday, and a three-day festival from Thursday to Saturday. On Monday and Wednesday nothing is on, so a visitor sees an ordinary day. Both accounts are Going to all of them.
+- Badges are awarded at build time by the application's own code, as of the first moment of the week. Awards are never taken back, so a badge for this week's shows must not be in the snapshot: those shows come round again next week.
 - Artwork (posters, release covers, artist images, merchandise) lives in `demo/art/` and is copied to `public/demo-art/` only for demo builds; see `demo/art/README.md`.
 
 ## Turning it on
@@ -58,5 +60,7 @@ Use a shell with no `.env.local` from the real app, because a real Supabase vari
 ## Updating the demo
 
 The demo moves only by the owner's decision, to a reviewed commit on `main`; a release tag is welcome but not required. Record that commit and the current `demo-release` commit, the rollback target. In a clean checkout of the exact commit (no `.env.local`), run `npm run demo:check -- --full` and review the kept server output. Then fast-forward `demo-release` to the commit, and check the public address with `demo/smoke.mjs --expect-commit <sha>` and the hosted logs. A defect that only affects the demo is fixed on a topic branch from `main` through a reviewed pull request, never on `demo-release`. The full procedure is kept in the project's private documentation.
+
+When a release adds something worth showing, add data for it to `demo/seed.mjs`: the header explains the offsets. Write no date in a text, because the calendar moves on. Then run `node demo/generate-art.mjs --missing` for the pictures that are not there yet.
 
 Migrations and seed are applied fresh at every build, so a new migration needs no demo work unless it renames something the seed writes; the snapshot step then fails and names the statement. A new query shape the translator does not support fails the conformance test. The badge step uses the app's own `lib/badges.ts` and the TypeScript loader in `tests/helpers/app/`; if it cannot run, the build says why and the demo awards badges on first visits instead.
