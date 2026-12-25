@@ -29,10 +29,14 @@ test('the date icon follows color-scheme and is not inverted on top of it', () =
   assert.doesNotMatch(read('app/globals.css'), /calendar-picker-indicator[^}]*filter/)
 })
 
-test('the event pages: the clock line runs under the sets, and the hour lines follow the scale the grid is drawn in', () => {
+test('the event pages: the clock line runs across a set and behind its words, and the hour lines follow the scale the grid is drawn in', () => {
   const css = read('components/companion/companion.css')
-  for (const line of ['rail', 'grid', 'tall-grid']) assert.match(css, new RegExp(`\\.companion-${line}-now \\{[^}]*z-index: 0;`), line)
-  for (const set of ['slot-body', 'cell', 'tall-cell']) assert.match(css, new RegExp(`\\.companion-${set} \\{[^}]*z-index: 1;`), set)
+  // DR-499: under the card the line could not be seen while its set was on. No card may make a layer of its own, or the line
+  // is under its words and its background alike.
+  for (const line of ['rail', 'grid', 'tall-grid']) assert.match(css, new RegExp(`\\.companion-${line}-now \\{[^}]*z-index: 1;`), line)
+  for (const set of ['slot-body', 'cell', 'tall-cell']) assert.doesNotMatch(css, new RegExp(`\\.companion-${set} \\{[^}]*z-index`), set)
+  assert.match(css, /\.companion-slot-text > p, [^{]*\{ position: relative; z-index: 2;/)
+  assert.match(css, /\.companion-tile > :not\(\.sr-only, \.companion-tile-mark\) \{ position: relative; z-index: 2;[^}]*background: inherit;/)
   assert.match(css, /calc\(60px \* var\(--px-min, 2\.4\)\)/)
   assert.match(read('components/companion/FestivalSchedule.tsx'), /'--px-min' as string\]: fitted/)
 })
