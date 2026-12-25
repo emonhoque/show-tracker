@@ -45,8 +45,15 @@ export default function PrivacyPolicy() {
           <li>ticket status and private ticket notes, such as how you got a ticket;</li>
           <li>expenses you record for a show;</li>
           <li>your merchandise collection, including photos you upload;</li>
-          <li>artists you follow, and preferences such as your theme, light or dark appearance and expense privacy.</li>
+          <li>artists you follow, and preferences such as your theme, light or dark appearance and expense privacy;</li>
+          <li>guests you are bringing, the sets you plan to see and whether you marked &ldquo;I&rsquo;m Here&rdquo;;</li>
+          <li>your goals, artist bucket list, show checklists and festival expenses;</li>
+          <li>if you turn on notifications, the address your browser or phone gives us for sending them to that device;</li>
+          <li>if you turn on the calendar link, a private web address for your calendar app.</li>
         </ul>
+        <p>Photos taken with a phone or camera can carry data inside the file, such as where and when they were taken
+          and on what device. Show Tracker removes it from posters and photos you upload, before saving them. Posters and
+          merchandise photos uploaded before this was introduced may still carry it.</p>
         <p>Badges and recaps are calculated from this activity. Show and RSVP history from the earlier version of Show
           Tracker may be linked to your account when an administrator confirms it is yours.</p>
         <p><strong>Technical information.</strong> Our hosting and database providers keep standard technical logs, such
@@ -61,7 +68,7 @@ export default function PrivacyPolicy() {
           <li>To create and secure your account and sign you in.</li>
           <li>To show members the group&rsquo;s shows, RSVPs and attendance, and your profile.</li>
           <li>To calculate badges, statistics and recaps, and to show new releases from artists you follow.</li>
-          <li>To post new and updated shows (title, date, venue and city only) to the group&rsquo;s Discord server.</li>
+          <li>To send you the notifications you have turned on.</li>
           <li>To administer the group, keep the service working and investigate misuse.</li>
         </ul>
         <p>We do not sell your information, show advertising or use it to build advertising profiles.</p>
@@ -70,11 +77,14 @@ export default function PrivacyPolicy() {
       <section>
         <h2>Who can see your information</h2>
         <p>Show Tracker is shared among signed-in members. Other members can see your display name, username, profile
-          photo, bio and pronouns, your RSVPs and attended shows, the artists you follow and the badges you have earned. Your email
-          address, expenses, merchandise collection and private ticket details are not shown to other members.
+          photo, bio and pronouns, your RSVPs and attended shows, your ticket status for a show, how many guests you are
+          bringing, the sets you plan to see, when you have marked &ldquo;I&rsquo;m Here&rdquo;, the artists you follow and the
+          badges you have earned. Your email address, expenses, merchandise collection, ticket notes, goals, bucket list
+          and checklists are not shown to other members.
           Administrators can see member email addresses and manage invitations, accounts and shared records.</p>
         <p>Uploaded photos are stored as files at unlisted web addresses: anyone who has the exact address of an image
-          can open it.</p>
+          can open it. A calendar link works the same way: anyone who has it can read the shows it lists, so keep it to
+          yourself. You can turn it off or replace it in the app.</p>
       </section>
 
       <section>
@@ -86,10 +96,13 @@ export default function PrivacyPolicy() {
           <li><strong>Resend</strong>: delivery of invitations and account emails, such as confirmations, password resets
             and security notices. Open and click tracking is not used.</li>
           <li><strong>Vercel</strong>: hosting, storage for uploaded photos and page performance measurement.</li>
-          <li><strong>Google</strong> and <strong>Discord</strong>: sign-in, if you choose them. Discord also receives the
-            show announcements described above.</li>
+          <li><strong>Google</strong> and <strong>Discord</strong>: sign-in, if you choose them.</li>
+          <li><strong>Apple</strong>, <strong>Google</strong> and <strong>Mozilla</strong>: delivery of notifications to
+            your device, by the service your browser or phone uses.</li>
+          <li><strong>Cloudflare</strong>: delivery of the calendar link to your calendar app.</li>
           <li><strong>Spotify</strong> and <strong>Apple Music</strong>: artist, artwork and release information. We send
             them artist names and searches, not your personal information.</li>
+          <li><strong>Songstats</strong>: artist popularity figures. We send it artist identifiers only.</li>
         </ul>
         <p>Show pages can link to ticket sellers and music services. We do not share your information with them, and
           what you do on their sites is covered by their own policies.</p>
