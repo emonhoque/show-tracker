@@ -8,7 +8,7 @@ const root = new URL('../../', import.meta.url)
 const load = (path) => import(new URL(path, root).href)
 const { accentFrom, accentVariables, contrastOf, fitRole, fromHsl, huesFromPixels, parseColor, toHsl } = await load('lib/companion/accent.ts')
 const { boardOf, clockParts } = await load('lib/companion/board.ts')
-const { showWindow } = await load('lib/companion/lifecycle.ts')
+const { showWindow } = await load('lib/show-lifecycle.ts')
 
 /** RGBA data: `parts` is a list of [r, g, b, pixelCount]. */
 const poster = (parts) => Uint8ClampedArray.from(parts.flatMap(([r, g, b, count]) => Array.from({ length: count }, () => [r, g, b, 255]).flat()))

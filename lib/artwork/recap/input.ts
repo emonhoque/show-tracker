@@ -5,6 +5,7 @@
 import { isLifetime, type AnyRecap, type PersonalFigures, type RecapPeriod, type YearCount } from '../../recap-stats'
 import type { LineupPosition } from '../../entities'
 import type { ArtworkFlyer } from './flyers'
+import { SHOW_TIME_ZONE } from '../../show-calendar'
 import { compareWithPopularity } from '../../popularity/order'
 
 export interface ArtworkArtist { name: string; count: number }
@@ -109,7 +110,7 @@ export function recapArtworkInput(recap: AnyRecap, options: RecapArtworkOptions)
   const festivalBill = ordered.map((artist) => ({ ...named(artist), billing: highest(artist) })).filter((artist) => artist.name)
   const topVenues = me.venues.ranking.filter((venue) => venue.count === me.venues.ranking[0].count)
     .map((venue) => ({ name: tidy(venue.name), count: venue.count }))
-  const through = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', month: 'long', day: 'numeric' }).format(options.now)
+  const through = new Intl.DateTimeFormat('en-US', { timeZone: SHOW_TIME_ZONE, month: 'long', day: 'numeric' }).format(options.now)
   const name = options.includeName ? firstName(options.displayName) : null
   const placed = options.includeRank ? ownRank(me) : null
   const rank = placed ? { rank: placed } : {}

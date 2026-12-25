@@ -29,6 +29,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 import { artistKey, artistsAtShow, entriesSeen, type Selections } from '@/lib/artist-attendance'
 import { bySlot, idChunks, joinedSelections, LINEUP_COLUMNS, OWN_PICKS, readAll, logStatisticsError, type JoinedPicks, type StatisticsLineupRow } from '@/lib/statistics-read'
+import { hasShowStarted } from '@/lib/attendance'
 import { showDay, showYear } from '@/lib/show-calendar'
 import { venueAttendanceKey } from '@/lib/entities'
 import { cityIdentity, countedCountry } from '@/lib/place-identity'
@@ -116,7 +117,7 @@ function groupsOf(rows: readonly ShowRow[], now: Date): Map<string, RuleGroup & 
     return [[group.id, {
       type: group.type,
       dates: [...new Set([...days].sort((a, b) => (a.id < b.id ? -1 : 1)).map((show) => showDay(show.date_time)))],
-      hasFuture: days.some((show) => Date.parse(show.date_time) >= now.getTime()),
+      hasFuture: days.some((show) => !hasShowStarted(show.date_time, now)),
     }] as const]
   }))
 }

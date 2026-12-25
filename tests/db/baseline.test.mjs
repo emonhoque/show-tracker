@@ -64,6 +64,7 @@ import { memberDirectoryChecks } from './features/member-directory-database.mjs'
 import { accountChecklistChecks } from './features/account-checklist-database.mjs'
 import { showGuestChecks } from './features/show-guests-database.mjs'
 import { calendarFeedChecks, calendarFeedPrototypeCleanupChecks } from './features/calendar-feed-database.mjs'
+import { showLifecycleChecks } from './features/show-lifecycle-database.mjs'
 import { performanceChecks } from './features/performances-database.mjs'
 import { performanceApplicationChecks } from './features/performances-application.mjs'
 import { showRecyclingChecks } from './features/show-recycling-database.mjs'
@@ -2917,6 +2918,13 @@ await showGuests.exec(STUBS)
 for (const file of files) await showGuests.exec(readFileSync(join(dir, file), 'utf8'))
 await showGuestChecks(showGuests, ok)
 await showGuests.close()
+
+console.log('A show\'s day and its start: the same cases as in the application')
+const showLifecycle = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await showLifecycle.exec(STUBS)
+for (const file of files) await showLifecycle.exec(readFileSync(join(dir, file), 'utf8'))
+await showLifecycleChecks(showLifecycle, ok)
+await showLifecycle.close()
 
 console.log('Personal Going calendar feed: credential, owner controls and the feed function (FT-0053)')
 const calendarFeed = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })

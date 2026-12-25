@@ -43,5 +43,5 @@ test('every administrative timestamp uses the shared helper; stored values and d
     assert.match(source, /<time dateTime=\{/, `${file} keeps the machine-readable instant`)
   }
   assert.match(read('../../lib/admin-time.ts'), /timeZone: ADMIN_TIME_ZONE/, 'the helper converts for display only')
-  assert.match(read('../../lib/time.ts'), /America\/New_York/, 'event time conventions are unchanged')
+  assert.match(read('../../lib/time.ts'), /BOSTON_TZ = SHOW_TIME_ZONE/, 'event times stay in the show time zone')
 })

@@ -7,6 +7,7 @@ import { isTrustedBlobUrl } from '@/lib/blob-store'
 import { artistPath, isSpotifyImageUrl, isTrustedArtworkUrl, memberPath, venuePath } from '@/lib/entities'
 import { SEARCH_MAX, SEARCH_MIN } from '@/lib/global-search-limits'
 import { placeLabel, type VenuePlace } from '@/lib/place-label'
+import { SHOW_TIME_ZONE } from '@/lib/show-calendar'
 import { seriesPath, showPath } from '@/lib/show-share'
 
 export { SEARCH_MAX, SEARCH_MIN }
@@ -46,7 +47,7 @@ export interface SearchRows {
 }
 
 const shows = (count: number) => (count === 0 ? 'No shows yet' : count === 1 ? '1 show' : `${count} shows`)
-const when = (value: string) => formatInTimeZone(value, 'America/New_York', 'EEE MMM d, yyyy')
+const when = (value: string) => formatInTimeZone(value, SHOW_TIME_ZONE, 'EEE MMM d, yyyy')
 const line = (...parts: Array<string | null | undefined>) => parts.filter(Boolean).join(' · ')
 
 /** Display fields only: a name, one line of context, a trusted image and where it leads. `places` is the venue place by show or venue id. */

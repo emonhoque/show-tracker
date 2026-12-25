@@ -1,5 +1,5 @@
 import { fromZonedTime } from 'date-fns-tz'
-import { combinedWindow, festivalEditions, showWindow, type CompanionWindow, type TimedEntry } from '@/lib/companion/lifecycle'
+import { combinedWindow, festivalEditions, showWindow, type CompanionWindow, type TimedEntry } from '@/lib/show-lifecycle'
 import { SHOW_TIME_ZONE, shiftDay, showDay } from '@/lib/show-calendar'
 
 /*

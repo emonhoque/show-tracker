@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { memberGet } from '@/lib/supabase/member-get'
 import { showToCalendarEvent, serializeCalendar, validateShowForCalendar, getDefaultDuration } from '@/lib/calendar'
 import { ianaTimezoneParam, uuidParam } from '@/lib/api-schemas'
+import { SHOW_TIME_ZONE } from '@/lib/show-calendar'
 import type { VenuePlace } from '@/lib/place-label'
 
 export const GET = memberGet(async ({ supabase }, request: NextRequest,
@@ -37,7 +38,7 @@ export const GET = memberGet(async ({ supabase }, request: NextRequest,
     // Get query parameters
     const { searchParams } = new URL(request.url)
     const duration = parseFloat(searchParams.get('duration') || getDefaultDuration(show).toString())
-    const timezoneRaw = searchParams.get('timezone') || 'America/New_York'
+    const timezoneRaw = searchParams.get('timezone') || SHOW_TIME_ZONE
 
     // Validate duration
     if (isNaN(duration) || duration <= 0 || duration > 24) {

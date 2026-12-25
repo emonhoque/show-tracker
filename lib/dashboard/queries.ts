@@ -2,12 +2,13 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import {
   accomplishment, artworkKeyOf, collectionTotals, recentAwards, secretArtworkOf, toAwards, yearAwards, type Award, type AwardRow,
 } from '@/lib/achievements/present'
+import { hasShowStarted } from '@/lib/attendance'
 import { SHOW_TIME_ZONE, showDay, showYear } from '@/lib/show-calendar'
 import { showPlace, type VenuePlace } from '@/lib/place-label'
 import { formatInTimeZone } from 'date-fns-tz'
 import { trustedAvatarUrl } from '@/lib/avatar-url'
 import { isCalendarTimeZone } from '@/lib/calendar-time-zone'
-import { FESTIVAL_REACH_DAYS, candidateStartRange, type TimedEntry } from '@/lib/companion/lifecycle'
+import { FESTIVAL_REACH_DAYS, candidateStartRange, type TimedEntry } from '@/lib/show-lifecycle'
 import { SERIES_EMBED } from '@/lib/series'
 import { showPath } from '@/lib/show-share'
 import { formatNameForDisplay } from '@/lib/validation'
@@ -124,7 +125,7 @@ const PLANS_IN_FULL = 9
 type Timetable = Map<string, Array<TimedEntry & { label: string }>>
 
 /**
- * The published times of the shows that are on or about to be: they decide when a show is over (lib/companion/lifecycle.ts). Later
+ * The published times of the shows that are on or about to be: they decide when a show is over (lib/show-lifecycle.ts). Later
  * shows have no use for them yet. A failed read is not fatal: the default length applies, as everywhere else.
  */
 async function readTimetables(db: Db, shows: readonly DashboardShow[], now: Date): Promise<Timetable> {
@@ -225,7 +226,7 @@ export const hasAnyGoing = (db: Db, userId: string): Promise<boolean> => readGoi
 export async function fetchAttendance(db: Db, userId: string, now: Date): Promise<AttendanceStats> {
   const going = readGoingShows(db, userId)
   const [shows, selected] = await Promise.all([going, readOwnOverrides(db, userId, going, now)])
-  const rows = shows.filter((show) => Date.parse(show.date_time) < now.getTime())
+  const rows = shows.filter((show) => hasShowStarted(show.date_time, now))
 
   const year = showYear(now)
   // The one counting engine (lib/performances.ts): shows are shows, artists are distinct identities, sets are performances.

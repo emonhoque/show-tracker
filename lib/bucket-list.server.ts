@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { joinedSelection, OWN_PICKS, readAll, type JoinedPicks } from '@/lib/statistics-read'
+import { isAttended } from '@/lib/attendance'
 import { deriveBucketList, BUCKET_LIST_MAX, type BucketCycle, type BucketEarlier, type BucketEntry, type BucketLineupRow, type BucketShow, type BucketStatus } from '@/lib/bucket-list'
 
 type Named = { artist_name: string; image_url: string | null }
@@ -50,7 +51,7 @@ export async function readBucketList(supabase: SupabaseClient, userId: string, o
   // As everywhere, a selection says something about a past show the member is Going to; elsewhere it is not read.
   const mine = new Map(joined.flatMap((show) => {
     const selected = joinedSelection(show.picks)
-    return selected && show.mine?.[0]?.status === 'going' && Date.parse(show.date_time) < now.getTime() ? [[show.id, selected] as const] : []
+    return selected && isAttended(show.date_time, show.mine?.[0]?.status, now) ? [[show.id, selected] as const] : []
   }))
 
   const list = deriveBucketList({ entries, history, lineup, grouped, shows, myStatus, selections: mine, now })

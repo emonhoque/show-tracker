@@ -1,3 +1,4 @@
+import { hasShowStarted } from '@/lib/attendance'
 import { isTrustedBlobUrl } from '@/lib/blob-store'
 import { BILLING_POSITION } from '@/lib/show-import/contract'
 import { isTicketProviderKey, suggestTicketProvider } from '@/lib/ticket-providers'
@@ -45,7 +46,7 @@ export function describeEnrichment(ctx: ReviewContext, show: ShowDraft, target: 
     proposals.push({ key: `poster:${show.poster}`, kind: 'poster', value: show.poster, previous: target.poster_url, review: Boolean(target.poster_url) })
   }
 
-  const past = Date.parse(saved.date_time) <= (ctx.now?.getTime() ?? Date.now())
+  const past = hasShowStarted(saved.date_time, ctx.now)
   if (past) return { proposals, artistNotes, past }
   const seen = new Set<string>()
   for (const entry of show.lineup) {

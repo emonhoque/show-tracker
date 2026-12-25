@@ -32,6 +32,7 @@ import { EntityResolution } from './EntityResolution'
 import { ImportFormat } from './ImportFormat'
 import { ShowEditor } from './ShowEditor'
 import { ShowList, formatImportDate, matchesFilter, type ShowFilter } from './ShowList'
+import { SHOW_TIME_ZONE } from '@/lib/show-calendar'
 import './show-import.css'
 
 type PreparedImport = { batch: ImportBatch; uploads: PosterUpload[] }
@@ -540,7 +541,7 @@ function BulkImport({ onOpenChange }: { onOpenChange: (open: false | 'review' | 
               <CheckCircle2 aria-hidden="true" className="import-result-icon" />
               <Link href={showPath({ id: show.id, slug: show.slug })} className="import-link">{show.title}</Link>
               <Badge variant="outline" className="import-result-kind">{show.updated ? 'Updated' : 'New'}</Badge>
-              <span className="import-muted">{new Date(show.date_time).toLocaleDateString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', year: 'numeric' })}{show.poster ? '' : ' · no poster'}</span>
+              <span className="import-muted">{new Date(show.date_time).toLocaleDateString('en-US', { timeZone: SHOW_TIME_ZONE, month: 'short', day: 'numeric', year: 'numeric' })}{show.poster ? '' : ' · no poster'}</span>
             </li>
           ))}
         </ul>

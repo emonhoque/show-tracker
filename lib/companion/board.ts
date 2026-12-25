@@ -1,4 +1,4 @@
-import { companionPhase, type CompanionWindow } from '@/lib/companion/lifecycle'
+import { companionPhase, type CompanionWindow } from '@/lib/show-lifecycle'
 import { nowAndNext, type ScheduleItem } from '@/lib/companion/schedule'
 
 /*

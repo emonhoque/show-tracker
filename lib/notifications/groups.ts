@@ -1,3 +1,4 @@
+import { SHOW_TIME_ZONE } from '@/lib/show-calendar'
 import type { FeedItem } from '@/lib/notifications/feed'
 
 /*
@@ -6,7 +7,7 @@ import type { FeedItem } from '@/lib/notifications/feed'
  * on tomorrow's heading. Pure and clock-free (the caller passes `now`) so it can be tested.
  */
 
-const TIME_ZONE = 'America/New_York'
+const TIME_ZONE = SHOW_TIME_ZONE
 
 const dayKeyFormat = new Intl.DateTimeFormat('en-CA', { timeZone: TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' })
 const headingFormat = new Intl.DateTimeFormat('en-US', { timeZone: TIME_ZONE, weekday: 'long', month: 'short', day: 'numeric' })

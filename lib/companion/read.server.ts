@@ -6,7 +6,7 @@ import { idChunks, memberDirectory, readAttendanceMembers, readChunks } from '@/
 import { readShow, shapeShows, SHOW_WITH_MEMBER_DATA, type ShowWithMemberData } from '@/lib/show-read'
 import type { MemberIdentity, SeriesRef } from '@/lib/types'
 import type { ChecklistRow } from '@/lib/companion/checklist'
-import { candidateStartRange, combinedWindow, FESTIVAL_REACH_DAYS, currentEdition, festivalEditions, isWindowOpen, launchWindow, showWindow, type CompanionWindow } from '@/lib/companion/lifecycle'
+import { candidateStartRange, combinedWindow, FESTIVAL_REACH_DAYS, currentEdition, festivalEditions, isWindowOpen, launchWindow, showWindow, type CompanionWindow } from '@/lib/show-lifecycle'
 import { sortSchedule, type LineupEntry, type ScheduleItem } from '@/lib/companion/schedule'
 import { INFO_ITEMS_MAX, isFestivalInfoKind, type FestivalBranding, type FestivalInfoItem } from '@/lib/companion/festival-info'
 import { festivalCompanionPath, showCompanionPath, type CompanionNavEvent } from '@/lib/companion/navigation'
@@ -176,7 +176,7 @@ export async function readCompanionNav(supabase: SupabaseClient, viewerId: strin
       if (relevant(window)) events.push({ kind: 'show', id: show.id, title: show.title, href: showCompanionPath(show), startsAt: show.date_time, venue: show.venue, ...window, launch: [launchWindow(show.date_time, entriesOf(show))] })
     }
     for (const group of festivals) {
-      // One edition at a time: last year's days never stretch this year's window (lib/companion/lifecycle.ts).
+      // One edition at a time: last year's days never stretch this year's window (lib/show-lifecycle.ts).
       for (const days of festivalEditions(festivalDays.filter((day) => day.series_id === group.id))) {
         if (!days.some((day) => planning.has(day.id))) continue
         const window = combinedWindow(days.filter((day) => !day.companion?.hidden).map(windowOf))

@@ -1,6 +1,6 @@
 import { formatInTimeZone } from 'date-fns-tz'
 import { SHOW_TIME_ZONE, showDay } from '@/lib/show-calendar'
-import { companionPhase, type CompanionWindow } from '@/lib/companion/lifecycle'
+import { companionPhase, type CompanionWindow } from '@/lib/show-lifecycle'
 import { clockOf, nowAndNext, type ScheduleItem } from '@/lib/companion/schedule'
 
 /*

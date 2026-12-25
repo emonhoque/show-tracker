@@ -1,6 +1,6 @@
 import { hasShowStarted } from '@/lib/attendance'
 import { selectAttendeeNames } from '@/lib/attendee-names'
-import { currentEdition, festivalEditions } from '@/lib/companion/lifecycle'
+import { currentEdition, festivalEditions } from '@/lib/show-lifecycle'
 import { dayText } from '@/lib/day-text'
 import { displayPerformances, tagLabel } from '@/lib/lineup-display'
 import { showDay } from '@/lib/show-calendar'
@@ -211,7 +211,7 @@ export interface FestivalYear<T> { year: number; shows: T[] }
 
 /**
  * A festival's shows by the year it was held, oldest first, each in time order. Days that belong together (an edition,
- * lib/companion/lifecycle.ts) are never split, so a festival over New Year's Eve belongs to the year it began; two
+ * lib/show-lifecycle.ts) are never split, so a festival over New Year's Eve belongs to the year it began; two
  * weekends of one year are one year.
  */
 export function festivalYears<T extends { date_time: string }>(shows: readonly T[]): FestivalYear<T>[] {

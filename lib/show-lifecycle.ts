@@ -2,7 +2,7 @@ import { fromZonedTime } from 'date-fns-tz'
 import { SHOW_TIME_ZONE, showDay } from '@/lib/show-calendar'
 
 /*
- * The event companion lifecycle (FT-0171, DEC-624): when Concert Day Mode or Festival Mode opens and closes for a show.
+ * The lifecycle of a show (FT-0171, FT-0293, DEC-624): when it is over, and when Concert Day Mode or Festival Mode opens and closes.
  * It is computed from what is stored (the show's start instant and its published timetable), never stored itself, and it
  * changes nothing else: a show is still "past" the moment its start instant passes (DEC-117, lib/attendance.ts), and
  * attendance is still the member's RSVP. Every rule reads the show time zone (America/New_York, lib/show-calendar.ts).

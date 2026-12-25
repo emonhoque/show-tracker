@@ -2,9 +2,10 @@ import { format } from 'date-fns'
 import { toZonedTime, fromZonedTime } from 'date-fns-tz'
 import { hasShowStarted } from '@/lib/attendance'
 import { isCalendarTimeZone } from '@/lib/calendar-time-zone'
+import { SHOW_TIME_ZONE } from '@/lib/show-calendar'
 import { remembered } from '@/lib/remembered'
 
-export const BOSTON_TZ = 'America/New_York'
+export const BOSTON_TZ = SHOW_TIME_ZONE
 
 const zonedInstant = remembered((key) => {
   const at = key.indexOf(' ')
@@ -216,7 +217,7 @@ export function formatDaysUntilShow(showDateTime: string | Date, now: Date = new
     const showDay = new Date(show.getFullYear(), show.getMonth(), show.getDate() - (night ? 1 : 0))
     const nowDay = new Date(today.getFullYear(), today.getMonth(), today.getDate())
     const days = Math.round((showDay.getTime() - nowDay.getTime()) / 86_400_000)
-    const started = start.getTime() <= now.getTime()
+    const started = hasShowStarted(start, now)
 
     if (started) {
       const ago = Math.abs(Math.round((new Date(show.getFullYear(), show.getMonth(), show.getDate()).getTime() - nowDay.getTime()) / 86_400_000))

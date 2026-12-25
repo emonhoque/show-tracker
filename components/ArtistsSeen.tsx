@@ -24,6 +24,7 @@ import type { AttendancePerformance, AttendanceSheet } from '@/lib/attendance-se
 import { tagLabel } from '@/lib/lineup-display'
 import { answerKeeper, useFirstAnswer } from '@/lib/page-answers'
 import { matchesSearch } from '@/lib/search'
+import { SHOW_TIME_ZONE } from '@/lib/show-calendar'
 import { cn } from '@/lib/utils'
 
 /** A search field appears above this many artists. */
@@ -645,7 +646,7 @@ export function SetChecklist({ rows, picked, query, disabled, onToggle }: {
 function setTime(row: AttendancePerformance): string | null {
   if (!row.startsAt && !row.stage) return null
   const at = row.startsAt
-    ? new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' }).format(new Date(row.startsAt))
+    ? new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', timeZone: SHOW_TIME_ZONE }).format(new Date(row.startsAt))
     : null
   return [at, row.stage].filter(Boolean).join(' · ')
 }

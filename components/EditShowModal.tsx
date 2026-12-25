@@ -16,6 +16,7 @@ import { withoutSeconds } from '@/lib/show-start-times'
 import { emptyPresaleDraft, presaleDraftEntered, presaleDraftError, savePresaleDraft } from '@/components/PresaleFields'
 import { Spinner } from '@/components/ui/spinner'
 import { useToast } from '@/components/ui/toast'
+import { SHOW_TIME_ZONE } from '@/lib/show-calendar'
 import { DEMO_UI } from '@/lib/demo/presentation'
 
 interface EditShowModalProps {
@@ -71,7 +72,7 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
   if (show && show !== lastShow) {
     setLastShow(show)
     // The date is the venue's own local day when it has a zone (FT-0321), so saving without a change never moves the show
-    const bostonDate = formatInTimeZone(show.date_time, isCalendarTimeZone(show.venue_time_zone) ? show.venue_time_zone : 'America/New_York', 'yyyy-MM-dd')
+    const bostonDate = formatInTimeZone(show.date_time, isCalendarTimeZone(show.venue_time_zone) ? show.venue_time_zone : SHOW_TIME_ZONE, 'yyyy-MM-dd')
 
     const initial = {
       title: show.title,
