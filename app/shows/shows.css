@@ -105,17 +105,6 @@
   inset: 0;
 }
 
-/* The fullscreen poster viewer (components/PosterViewer.tsx). Named so the Prism theme leaves its fixed treatment alone. */
-.show-poster-dialog {
-  max-width: none;
-  border: 0;
-  padding: 0;
-  gap: 0;
-  background: rgb(0 0 0 / 0.95);
-  --status-bar-edge: #000;
-  color: #fff;
-}
-
 .show-expand {
   display: grid;
   place-items: center;

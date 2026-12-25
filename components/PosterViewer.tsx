@@ -10,17 +10,27 @@ import { download } from '@/lib/artwork/share'
 import {
   FIT, TAP_SLOP, ZOOM_STEP, isOnPicture, panView, pinchView, posterFileName, toggleZoom, wheelZoom, zoomAround, type Box, type Point, type View,
 } from '@/lib/poster-zoom'
+import './poster-viewer.css'
 
 const DOUBLE_TAP_MS = 300
 const DISMISS_DRAG = 120
 
+interface PosterViewerProps {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  src: string
+  title: string
+  /** What the picture is, in the words of the viewer. A release cover belongs to its publisher, so it has no Download. */
+  kind?: 'poster' | 'cover'
+}
+
 /**
- * The fullscreen poster (FT-0337): pinch or scroll to zoom, double-tap or double-click to jump in and out, drag to move a zoomed
- * poster, buttons and the + - 0 keys for a keyboard, Download for the artwork itself. It closes with Escape, the close button,
+ * The fullscreen poster or release cover (FT-0337): pinch or scroll to zoom, double-tap or double-click to jump in and out, drag to move a zoomed
+ * poster, buttons and the + - 0 keys for a keyboard, Download for a poster. It closes with Escape, the close button,
  * a tap or click anywhere outside the picture, fitted or zoomed (FT-0367), or a long drag down from a fitted poster. A Dialog underneath, so focus is held, the page behind
  * stays still and focus returns to the poster that opened it. `touch-action: none` hands every gesture to the viewer.
  */
-export function PosterViewer({ open, onOpenChange, src, title }: { open: boolean; onOpenChange: (open: boolean) => void; src: string; title: string }) {
+export function PosterViewer({ open, onOpenChange, src, title, kind = 'poster' }: PosterViewerProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
@@ -29,19 +39,19 @@ export function PosterViewer({ open, onOpenChange, src, title }: { open: boolean
         aria-describedby={undefined}
         className="show-poster-dialog top-0 left-0 h-[100dvh] w-screen translate-x-0 translate-y-0 overflow-hidden rounded-none [--ring:#fff] sm:max-w-none"
       >
-        <DialogTitle className="sr-only">{title} poster</DialogTitle>
+        <DialogTitle className="sr-only">{title} {kind}</DialogTitle>
         <DialogDescription className="sr-only">
-          Fullscreen poster. Pinch or scroll to zoom, double-tap to zoom in and out, drag to move a zoomed poster. The plus, minus and zero keys zoom and reset. Tap outside the poster or press Escape to close.
+          Fullscreen {kind}. Pinch or scroll to zoom, double-tap to zoom in and out, drag to move a zoomed {kind}. The plus, minus and zero keys zoom and reset. Tap outside the {kind} or press Escape to close.
         </DialogDescription>
         {/* Mounted only while open, so every opening starts fitted with nothing carried over. */}
-        <Stage src={src} title={title} onClose={() => onOpenChange(false)} />
+        <Stage src={src} title={title} kind={kind} onClose={() => onOpenChange(false)} />
         <span className="status-bar-edge" aria-hidden="true" />
       </DialogContent>
     </Dialog>
   )
 }
 
-function Stage({ src, title, onClose }: { src: string; title: string; onClose: () => void }) {
+function Stage({ src, title, kind, onClose }: { src: string; title: string; kind: 'poster' | 'cover'; onClose: () => void }) {
   const { showToast } = useToast()
   const stage = useRef<HTMLDivElement>(null)
   const [view, setView] = useState<View>(FIT)
@@ -176,20 +186,20 @@ function Stage({ src, title, onClose }: { src: string; title: string; onClose: (
             transition: dragging ? 'none' : 'transform 160ms ease-out, opacity 160ms ease-out',
           }}
         >
-          <Image src={src} alt={`${title} poster`} fill sizes="100vw" draggable={false} priority className="pointer-events-none object-contain" />
+          <Image src={src} alt={`${title} ${kind}`} fill sizes="100vw" draggable={false} priority className="pointer-events-none object-contain" />
         </div>
       </div>
       <div className="pointer-events-none absolute inset-x-0 top-0 flex justify-end p-[max(0.75rem,env(safe-area-inset-top,0px))] pe-[max(0.75rem,env(safe-area-inset-right,0px))]">
         <DialogClose asChild>
-          <IconButton label="Close poster" className={`pointer-events-auto rounded-full bg-black/50 ${control}`}><X /></IconButton>
+          <IconButton label={`Close ${kind}`} className={`pointer-events-auto rounded-full bg-black/50 ${control}`}><X /></IconButton>
         </DialogClose>
       </div>
       <div className="pointer-events-none absolute inset-x-0 bottom-0 flex justify-center p-[max(0.75rem,env(safe-area-inset-bottom,0px))]">
-        <div role="toolbar" aria-label="Poster zoom and download" className="pointer-events-auto flex items-center gap-1 rounded-full bg-black/60 p-1">
+        <div role="toolbar" aria-label={kind === 'poster' ? 'Poster zoom and download' : 'Cover zoom'} className="pointer-events-auto flex items-center gap-1 rounded-full bg-black/60 p-1">
           <IconButton label="Zoom out" disabled={!zoomed} onClick={() => zoomBy(1 / ZOOM_STEP)} className={`rounded-full ${control}`}><Minus /></IconButton>
           <IconButton label="Fit to screen" disabled={!zoomed} onClick={() => apply(FIT)} className={`rounded-full ${control}`}><RotateCcw /></IconButton>
           <IconButton label="Zoom in" onClick={() => zoomBy(ZOOM_STEP)} className={`rounded-full ${control}`}><Plus /></IconButton>
-          <IconButton label="Download poster" onClick={() => void save()} className={`rounded-full ${control}`}><Download /></IconButton>
+          {kind === 'poster' && <IconButton label="Download poster" onClick={() => void save()} className={`rounded-full ${control}`}><Download /></IconButton>}
         </div>
       </div>
     </div>

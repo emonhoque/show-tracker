@@ -6,7 +6,7 @@ import Link from '@/components/PressLink'
 
 import { Badge, badgeVariants } from '@/components/ui/badge'
 import { ChevronDown, Music, DollarSign, Users } from 'lucide-react'
-import { ImageModal } from '@/components/ImageModal'
+import { PosterViewer } from '@/components/PosterViewer'
 import { SmallShowArt } from '@/components/artwork/GeneratedShowArt'
 import { ExpenseList } from '@/components/ExpenseEditor'
 import { WholeFestivalExpenses } from '@/components/FestivalExpenses'
@@ -258,12 +258,7 @@ export const ShowCostsCard = memo(function ShowCostsCard({ show, festival, isPas
       </div>
 
       {show.poster_url && posterMounted && (
-        <ImageModal
-          open={posterOpen}
-          onOpenChange={setPosterOpen}
-          src={show.poster_url}
-          alt={`${show.title} poster`}
-        />
+        <PosterViewer open={posterOpen} onOpenChange={setPosterOpen} src={show.poster_url} title={show.title} />
       )}
     </>
   )
