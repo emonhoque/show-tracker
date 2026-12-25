@@ -69,7 +69,7 @@ Thank you for your interest in contributing to Show Tracker! This document provi
 
 ### Database Changes
 
-- Database changes are new incremental migrations in `supabase/migrations/`, versioned after the baseline files. Never edit a migration once it is applied anywhere, and never edit a baseline file or the archive in `supabase/migration-archive/`: `tests/infrastructure/migration-integrity.test.mjs` pins the SHA-256 of every migration applied to hosted development (the archived 41), `tests/infrastructure/migration-lineage.test.mjs` pins the baseline files, and a new migration is added to the integrity manifest once it is applied. A new baseline revision is made only at a release milestone ([rolling baseline convention](supabase/README.md))
+- Database changes are new incremental migrations in `supabase/migrations/`, versioned after the baseline files. Never edit a migration once it is applied anywhere, and never edit a baseline file or the archive in `supabase/migration-archive/`: `tests/infrastructure/migration-integrity.test.mjs` pins the 41 historical migrations, `tests/infrastructure/migration-lineage.test.mjs` pins the baseline files, and `tests/infrastructure/incremental-migrations.test.mjs` pins every later migration, archived ones included; a new one gets its line there before it is applied to hosted development. A new baseline revision is made only at a release milestone ([rolling baseline convention](supabase/README.md))
 - Test changes thoroughly before submitting
 - Consider backward compatibility
 - Update indexes if adding new query patterns

@@ -462,7 +462,9 @@ queue and the settings, and needs a bot of its own to post.
 Read the [changelog](CHANGELOG.md) for the versions in between, then:
 
 1. Back up the database.
-2. Apply the new files of `supabase/migrations/`, in filename order. Never edit or repeat one that was applied.
+2. Apply the migrations your database does not have yet, in filename order. Never edit or repeat one that was applied, and never run the
+   `baseline` files on a database that already holds the schema. `scripts/check-migration-history.mjs` lists what is missing; older migrations are
+   in `supabase/migration-archive/baseline-r1/` ([how to](supabase/README.md#applying-migrations)).
 3. Make the changes the changelog names, such as a new environment variable or email template.
 4. Deploy the new version of the app.
 

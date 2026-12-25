@@ -1,13 +1,17 @@
-# Database baseline, revision r1
+# Database baseline, revision r2
 
-Three SQL files install the complete application schema into an **empty** database. They replace the 41 historical migrations
-(`20261205000000` to `20261211140000`) for every new database: fresh production, local resets, CI and the real-Auth suite.
+Three SQL files install the complete application schema into an **empty** database: a fresh production, local resets, CI and the real-Auth
+suite. They hold the schema of version 2.2.0. They replace revision r1 and the 55 migrations that followed it (`20261213120000` to
+`20270102000000`), which are kept unchanged in `supabase/migration-archive/baseline-r1/`.
+
+**A database that already exists never runs these three files.** It keeps its history and receives only the migrations it lacks, archived ones
+included; the planner below lists them.
 
 | Order | File | Contents |
 | --- | --- | --- |
-| 1 | `20261211150000_baseline_r1_schema.sql` | Extensions, the `private` schema, types, tables with keys, foreign keys and indexes, row-level security switched on per table, the three initialization rows. |
-| 2 | `20261211150100_baseline_r1_logic.sql` | Functions, RPCs and triggers (including the application-owned triggers on `auth.users`), grouped by area. |
-| 3 | `20261211150200_baseline_r1_security.sql` | Privileges and row-level security policies. |
+| 1 | `20270103000000_baseline_r2_schema.sql` | Extensions, the `private` schema, types, tables with keys, foreign keys and indexes, row-level security switched on per table, the three initialization rows. |
+| 2 | `20270103000100_baseline_r2_logic.sql` | Functions, RPCs and triggers (including the application-owned triggers on `auth.users` and `auth.identities`), and the one view. In an order in which each finds what it calls. |
+| 3 | `20270103000200_baseline_r2_security.sql` | Privileges and row-level security policies. |
 
 The files are separate because they have a real dependency order and different readers: structure, behaviour, and the security surface that
 is reviewed on its own.
@@ -18,9 +22,9 @@ but it does not restrict TRUNCATE, REFERENCES, TRIGGER or MAINTAIN, and the serv
 own transaction, every privilege on every object it created from every API role and from PUBLIC, whatever default privileges the platform
 applied to them:
 
-- file 1 revokes the private schema as soon as it is created, then every privilege on every table and sequence it created and on the two functions
+- file 1 revokes the private schema as soon as it is created, then every privilege on every table and sequence it created and on the functions
   that table constraints call (the objects are named, never "everything in public", so a platform object in public keeps its privileges);
-- file 2 revokes every function it created (public ones by name, those of `private` by schema);
+- file 2 revokes every function and view it created (public ones by name, functions of `private` by schema);
 - file 3 revokes and grants again, so the finished privileges are exactly what it states and do not depend on the platform's defaults.
 
 `tests/infrastructure/baseline-install-safety.test.mjs` measures the effective privileges (a grant to the role, through membership or to PUBLIC;
@@ -35,6 +39,8 @@ the answer must be nothing at all, and the finished installation must be identic
 - Supabase-managed configuration: the Before User Created hook binding, Auth settings, Data API exposure and similar dashboard or
   management-API settings. The application schema requires them; the production setup steps apply them.
 - The archived calendar-subscription objects and the development-only `_v1_import_backup` schema (accepted exclusions).
+- The schedule of the background jobs (`pg_cron`, `pg_net` and the secret they send). It is set up by hand on production, never by a migration.
+- The switch of an optional feature that is off: a missing row reads as off.
 
 ## Initialization rows
 
@@ -54,14 +60,15 @@ A database's migration history is one **lineage** followed by incremental migrat
 | Lineage | Versions | Used by |
 | --- | --- | --- |
 | `chain-001` | the 41 historical migrations, archived unchanged in `supabase/migration-archive/chain-001/` | no live database since 2026-12-12; kept for history and the equivalence comparison |
-| `baseline-r1` | the three files above | hosted development (rebuilt on it on 2026-12-12) and every new database |
+| `baseline-r1` | three files (`20261211150000` to `20261211150200`), archived with the 55 migrations it was followed by in `supabase/migration-archive/baseline-r1/` | production, hosted development (rebuilt on it on 2026-12-12) and every installation made before r2 |
+| `baseline-r2` | the three files above | every new database |
 
-Both lineages produce the same application schema. The comparison is made by the schema-equivalence tooling with the policy
-`chain-001-vs-baseline-r1`; its one intentional difference is that four `artists` constraints that the chain added `NOT VALID` are
-created validated on an empty database (identical for every new row).
+All lineages reach the same application schema. The comparison is made by the schema-equivalence tooling. Policy `chain-001-vs-baseline-r1` has one
+intentional difference: four `artists` constraints that the chain added `NOT VALID` are created validated on an empty database (identical for
+every new row). Policy `baseline-r1-folded-vs-baseline-r2` has none.
 
-Incremental migrations that come after the baseline (version greater than `20261211150200`) apply to a database of either lineage. A
-database of one lineage never runs the other lineage's files. Do not assume two databases share a version list; compare lineage plus
+Incremental migrations that come after the newest baseline apply to a database of every lineage. A database of one lineage never runs another
+lineage's files; the migrations r2 folded (`folded` in `lineages.json`) belong to the older lineages and are never applied to an r2 database. Do not assume two databases share a version list; compare lineage plus
 incrementals.
 
 ## Applying migrations
@@ -85,8 +92,8 @@ that is not 14 digits) or contradictory (two states, a repeated version). It nev
 
 | The database | The plan | What you apply |
 | --- | --- | --- |
-| Empty: no history, no application object (a new database) | `install-baseline` | the three `baseline_r1` files in order, then every incremental migration in order |
-| Lineage `baseline-r1` or `chain-001`, plus the first *k* incremental migrations | `apply-incremental` | the incremental migrations it lacks, in order, and nothing else |
+| Empty: no history, no application object (a new database) | `install-baseline` | the three `baseline_r2` files in order, then every incremental migration after them |
+| Any lineage, plus the first *k* incremental migrations of its path | `apply-incremental` | the incremental migrations it lacks, in order, and nothing else. A file that is not in `supabase/migrations/` is in `supabase/migration-archive/baseline-r1/` |
 | The same, with nothing missing | `up-to-date` | nothing |
 | Anything else | refused, with the reason | nothing: stop and ask |
 
@@ -105,12 +112,13 @@ Per target:
 - **Hosted development** is lineage `baseline-r1` (rebuilt from the three files on 2026-12-12) and receives incremental migrations only,
   by the recipe in `DATABASE.md` section 3 (never `supabase db push`, never the baseline again); every remote step needs its own approval
   (`AGENTS.md` section 4).
-- **Fresh production** is lineage `baseline-r1`: the three files, then the incremental migrations, by the production runbook, on a target
-  that carries the production target authorization record. The record names the three baseline versions plus the incrementals and the
-  schema digest measured on the production-like build; the import executor still refuses any other history, digest or target identity.
+- **Production** is lineage `baseline-r1` with its 55 migrations. Like hosted development it receives incremental migrations only, each with its
+  own approval, and is never moved to r2.
+- **A fresh production** (a new project) is lineage `baseline-r2`: the three files, then the incremental migrations after them. A data backup is
+  restored into a database that holds **the versions of the backup**: for a backup of production that is r1 and its migrations, from the archive.
 
 **Refused, and where it is enforced.** The planner refuses every history that is not one lineage followed by incremental migrations in
-order: a *mixed* history (versions of both lineages), a *partial* installation (one or two baseline files), a *missing* or *unexpected*
+order: a *mixed* history (versions of two lineages, or a folded migration on an r2 database), a *partial* installation (one or two baseline files), a *missing* or *unexpected*
 version (including a version this checkout does not have), a gap or an *out-of-order* incremental migration, a history with no schema
 (the database was emptied or replaced) and an *unknown* lineage. A baseline is never applied to a populated database: with no history but
 application objects the planner refuses, and file 1 itself refuses (any relation in `public`, or the `private` schema) whatever tool applies
@@ -137,7 +145,7 @@ room for another:
 | Class | Pinned in | Rule |
 | --- | --- | --- |
 | The 41 archived historical migrations (`chain-001`) | `tests/infrastructure/migration-integrity.test.mjs` | Immutable. Exactly 41 pins; the test reads the archive. Never extended. |
-| An accepted baseline revision (`baseline-r1`: three files) | `tests/infrastructure/migration-lineage.test.mjs` | Pinned when the revision is accepted; a new revision gets its own set. |
+| An accepted baseline revision (`baseline-r1`, `baseline-r2`: three files each) | `tests/infrastructure/migration-lineage.test.mjs` | Pinned when the revision is accepted; a new revision gets its own set. |
 | Incremental migrations (version after the first baseline revision's last file; archived when a later revision folds them) | `tests/infrastructure/incremental-migrations.test.mjs` | One line per file, added for the final, locally accepted file in the commit that is applied to hosted development. The line stays when the file is archived. |
 
 A new incremental migration is a new file after the last one; it needs no pin while it is only local. Once it is final and accepted locally, `node
@@ -161,17 +169,18 @@ migration in a temporary directory; no synthetic migration is kept in the reposi
 
 ## Layout
 
-`supabase/migrations/` holds the three baseline files and, after them, only incremental migrations. The 41 originals of `chain-001` are
-not there: they are in `supabase/migration-archive/chain-001/` (manifest, checksums, traceability), unchanged and still pinned by
-`tests/infrastructure/migration-integrity.test.mjs`. Tests read the historical files through `tests/helpers/database/migration-source.mjs`
-(`ST_MIGRATION_SOURCE=chain` installs the 41 files, `baseline` the three, `active` whatever `supabase/migrations/` holds, the default).
-A database built from the chain keeps its history; see the lineage section above.
+`supabase/migrations/` holds the three files of the newest revision and, after them, only incremental migrations. Everything older is in
+`supabase/migration-archive/`, unchanged, still pinned, each folder with a manifest, checksums and traceability: `chain-001/` (41 files) and
+`baseline-r1/` (58 files: r1 and the 55 migrations r2 folded). Tests find a file by its name wherever it lives
+(`tests/helpers/database/migration-source.mjs`). `ST_MIGRATION_SOURCE` chooses what a test database is built from: `active` (the default:
+`supabase/migrations/`), `chain`, `baseline`, or a folder. `ST_MIGRATION_SOURCE=supabase/migration-archive/baseline-r1` builds the database
+production has.
 
 ## Rolling baseline convention
 
 From **V2.1.0**, every **minor and major** version release is a baseline consolidation checkpoint (DEC-582). **Patch releases** keep their
 separate incremental migrations. Routine consolidation happens only at these milestones; a consolidation outside them needs the
-owner's explicit approval. Nothing is consolidated for V2.0.5.
+owner's explicit approval.
 
 1. **During development** each change is a small, focused forward migration in `supabase/migrations/`, after the current baseline.
 2. **At a checkpoint**, after the release's schema changes are final and before final release verification, the incremental migrations
@@ -191,9 +200,9 @@ owner's explicit approval. Nothing is consolidated for V2.0.5.
    - the upgrade of an existing database that holds none, some and all of the folded incrementals, with its data preserved;
    - regression compatibility: the same behavioural suites pass against both builds.
 
-### Tooling for a second and later revision (DR-150 stage 1)
+### Tooling
 
-Recurring revisions are supported by the tooling; the first consolidation itself (`r2`) is release preparation and has not happened.
+Revision r2 was made with it from the 58 files of version 2.2.0.
 
 - **Declaration.** `supabase/lineages.json` lists the lineages in history order. A baseline revision that a later one supersedes names its
   `archive` directory and, under `folded`, the incremental migrations (versions and files) it absorbed; the later revision names what it
@@ -208,17 +217,18 @@ Recurring revisions are supported by the tooling; the first consolidation itself
   scratch database that holds the current revision plus every incremental and writes the next revision's three files into a new directory;
   `archive` copies the superseded files and the folded incrementals with their records. The generator refuses anything it cannot write
   (materialized views, generated columns, default privileges in `private`, a function that keeps the default privileges, unexpected rows). Function
-  bodies are the database's own text. The notes authors wrote above a function, view, table, index, trigger or policy (locking order, why a
+  bodies are the database's own text, and privileges are granted in the order the database stores them. The notes authors wrote above a function, view, table, index, trigger or policy (locking order, why a
   function runs as its owner) are read from the files in `--from` and written above the same definition, oldest first; a note from an incremental
   starts with that file's version. Area headings, the introduction of a migration and notes above anything else stay in the archive. The
   committed files must come from a PostgreSQL 17 target (a local Supabase container); `tests/infrastructure/baseline-generator.test.mjs` proves
   the round trip on PGlite.
 
-At a checkpoint (V2.1.0 and later minor or major releases, after the schema is final): reset a scratch local database to `supabase/migrations/`
-and run `generate`; run `archive`; move the superseded revision and the folded incrementals into `supabase/migration-archive/<lineage>/` and the
+At a checkpoint (a minor or major release, after its schema is final): build a scratch local database from the current revision and every
+migration after it, and run `generate`; run `archive`; move the superseded revision and the folded incrementals into `supabase/migration-archive/<lineage>/` and the
 new files into `supabase/migrations/`; declare the revision and its `folded` list in `lineages.json`; add its pin set to `BASELINE_PINS`; run the
 verification above (equivalence, fresh install, upgrade from the previous revision with none, some and all folded incrementals, real Auth).
-The install-safety and equivalence tests that name `baseline-r1` are updated to the new revision in that change.
+The install-safety and equivalence tests read the newest revision from `lineages.json`; what they expect of each revision by name (the pins, the
+functions anon may call, the views) gets an entry for the new one in that change.
 
 ## Reading the SQL without the private documentation
 
