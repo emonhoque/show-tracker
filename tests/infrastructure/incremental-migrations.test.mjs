@@ -126,6 +126,8 @@ const PINNED_INCREMENTAL = {
   '20270104000400_artist_platform_absent.sql': '9822cdb94adb0876b035e137f23b4fafef01eca5da06b15870eed05ddfad779f',
   // MIG-114 (V2.2.1, FT-0381): final and accepted locally 2026-12-25; not yet applied to any hosted database.
   '20270104000500_passport_stamped.sql': '15a73148063d4534c1a39bac16a6b27a47aaffff026bd4c4e001ab60a7f0167b',
+  // MIG-115 (V2.2.1, DR-017): final and accepted locally 2026-12-25; not yet applied to any hosted database.
+  '20270104000600_apple_music_early_retries.sql': '7eaf5ecde202dfaa2d00614f97411a64d4721ba4001e0e43a99f8e4df33b5f08',
 }
 
 test('incremental migrations: every pinned file is as pinned, and nothing is inserted before an applied one', () => {

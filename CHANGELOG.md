@@ -16,6 +16,7 @@ Corrections after 2.2.0, and a few small additions. No existing member data is r
 ### Changed
 - **Invitations when signed in** — Opening an invitation or sign-up link while signed in goes to Home. The invitation is not used; sign out to open it.
 - **Music** — A week's count covers the whole week, and tracking artists is suggested only when you track none.
+- **Apple Music links** — A new release that is not on Apple Music yet is looked up again after about 1 and 6 hours, then daily as before.
 - **Badges** — The button after a new badge reads "Put in drawer".
 - **Linking an artist** — Choosing Spotify, Apple Music or SoundCloud now changes what is in the window, with a way back, instead of opening a window on top of it. Names stay whole on a small screen.
 
