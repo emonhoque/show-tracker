@@ -1,6 +1,7 @@
 import type { Show } from './types'
 import { showPlace } from './place-label'
 import { isCalendarTimeZone, localCalendarStamp, vtimezoneLines } from './calendar-time-zone'
+import { downloadFile } from './download'
 import { showEnd, type TimedEntry } from './show-lifecycle'
 
 export interface CalendarEvent {
@@ -147,21 +148,8 @@ export function serializeCalendar(events: CalendarEvent[], now = new Date(), fee
   return lines.concat('END:VCALENDAR', '').map(foldLine).join('\r\n')
 }
 
-export function downloadICSFile(content: string, filename = 'show.ics'): void {
-  const blob = new Blob([content], { type: 'text/calendar;charset=utf-8' })
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = filename
-  document.body.appendChild(link)
-  link.click()
-  document.body.removeChild(link)
-  URL.revokeObjectURL(url)
-}
-
-export function isMobileDevice(): boolean {
-  return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent)
-}
+export const downloadICSFile = (content: string, filename: string): void =>
+  downloadFile(new Blob([content], { type: 'text/calendar;charset=utf-8' }), filename)
 
 export function validateShowForCalendar(show: Show): { isValid: boolean; errors: string[] } {
   const errors: string[] = []

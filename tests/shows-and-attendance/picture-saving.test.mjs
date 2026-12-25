@@ -79,6 +79,6 @@ test('no other file writes a canvas to a file, reads its colours or builds a dow
   assert.deepEqual({ toBlob: found.toBlob.sort(), getImageData: found.getImageData.sort(), download: found.download.sort() }, {
     toBlob: ['components/passport/pictures.ts', 'lib/artwork/canvas.ts'], // the booklet draws its stamps in slices between frames
     getImageData: ['components/passport/stamp-art.ts', 'lib/artwork/canvas.ts', 'lib/image-upload-client.ts'], // ink, and transparency in strips
-    download: ['lib/calendar.ts', 'lib/download.ts'],
+    download: ['lib/download.ts'],
   })
 })

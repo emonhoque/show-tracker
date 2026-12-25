@@ -26,7 +26,7 @@ export const STORE_LIMIT_MS = 30_000
 /**
  * One request to the file store, given up after the limit. The store's client repeats a request that fails, ten times with
  * growing pauses, and takes an ordinary timeout for such a failure; only an AbortError ends it. A stopped upload may still
- * have been stored: its name is never used again, so nothing refers to it.
+ * have been stored: nothing refers to it, and Bulk Import finds its own by name when it tries again.
  */
 export async function withinStoreLimit<T>(request: (abortSignal: AbortSignal) => Promise<T>, limitMs = STORE_LIMIT_MS): Promise<T> {
   const controller = new AbortController()

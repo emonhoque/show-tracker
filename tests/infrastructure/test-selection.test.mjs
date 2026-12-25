@@ -18,7 +18,7 @@ test('authentication, authorization, database, API, dependency, configuration an
   for (const path of ['supabase/migrations/20261213120000_invitation_email_delivery.sql', 'supabase/README.md', 'supabase/config.toml', '.github/workflows/ci.yml',
     'proxy.ts', 'next.config.ts', 'vercel.json', 'package.json', 'package-lock.json', 'instrumentation.ts', 'app/api/shows/route.ts', 'app/auth/login/page.tsx',
     'app/auth/actions.ts', 'app/anything/new/route.ts', 'lib/auth/claims.ts', 'lib/supabase/server.ts', 'lib/demo/engine.ts', 'lib/admin.ts', 'lib/cron-auth.ts',
-    'lib/admin-session.server.ts', 'lib/validation.ts', 'lib/request-input.ts', 'lib/api-schemas.ts', 'lib/image-upload.ts', 'lib/blob-paths.ts', 'lib/blob-store.ts', 'public/sw.js',
+    'lib/admin-session.server.ts', 'lib/validation.ts', 'lib/request-input.ts', 'lib/api-schemas.ts', 'lib/image-file.ts', 'lib/image-upload.ts', 'lib/blob-paths.ts', 'lib/blob-store.ts', 'public/sw.js',
     'tests/infrastructure/ci-workflow.test.mjs', 'tests/infrastructure/test-selection.test.mjs', 'tests/auth/proxy-gates.test.mjs', 'tests/db/baseline.test.mjs', 'tests/helpers/database/synthetic-members.mjs', 'tests/local-auth/localreg.mjs', 'tests/helpers/env/test-env-guard.mjs', 'scripts/test.mjs', 'scripts/lib/test-selection.mjs']) {
     assert.equal(classifyPath(path).level, 'high', path)
     assert.deepEqual(on(selectSuites([path], { wordingOnly: () => true })), ALL, `${path}: no proof of wording lowers it`)
