@@ -1,7 +1,7 @@
 import 'server-only'
 import { NextRequest, NextResponse } from 'next/server'
 import { put } from '@vercel/blob'
-import { BlobTargetError, getBlobWriteTarget, uploadLandedInTarget } from '@/lib/blob-store.server'
+import { BlobTargetError, getBlobWriteTarget, uploadLandedInTarget, withinStoreLimit } from '@/lib/blob-store.server'
 import { newUploadPath, type UploadKind } from '@/lib/blob-paths'
 import { matchesImageSignature } from '@/lib/image-file'
 import { allowedUploadTypes, imageExtensionFor } from '@/lib/image-upload'
@@ -76,11 +76,12 @@ export async function handleImageUpload(request: NextRequest, kind: UploadKind):
     // Unique name under the upload's UTC year and month (lib/blob-paths.ts); extension from the validated type
     const filename = newUploadPath(kind, imageExtensionFor(file.type)!)
 
-    const blob = await put(filename, new File([picture], file.name, { type: file.type }), {
+    const blob = await withinStoreLimit((abortSignal) => put(filename, new File([picture], file.name, { type: file.type }), {
       access: 'public',
       allowOverwrite: false, // never replace an existing object
       token: target.token,
-    })
+      abortSignal,
+    }))
 
     if (!uploadLandedInTarget(blob.url, target.host)) {
       console.error('Upload returned an unexpected store host')

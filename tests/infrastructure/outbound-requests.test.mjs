@@ -52,6 +52,25 @@ test('each request to an outside service carries a time limit', () => {
   ])
 })
 
+test('each request to the file store carries a time limit', () => {
+  const found = {}
+  for (const file of files) {
+    const source = withoutComments(read(file))
+    if (!/from '@vercel\/blob'/.test(source)) continue
+    found[file] = [...source.matchAll(/(?<![.\w])(put|head|del|copy|list)\(/g)].map((match) => {
+      const call = callAt(source, match.index + match[0].length - 1)
+      assert.match(call, /\babortSignal\b/, `${file} calls the file store with no time limit: ${match[1]}${call.slice(0, 100)}`)
+      assert.match(source.slice(0, match.index), /withinStoreLimit\(\(abortSignal\) => $/, `${file}: ${match[1]} belongs inside withinStoreLimit (lib/blob-store.server.ts)`)
+      return match[1]
+    })
+  }
+  assert.deepEqual(found, {
+    'lib/profile-photo.server.ts': ['del', 'put'],
+    'lib/show-import/posters.server.ts': ['head', 'put', 'del'],
+    'lib/upload-route.server.ts': ['put'],
+  })
+})
+
 test('the guarded request and the Spotify client stay in server code', () => {
   assert.deepEqual(files.filter((file) => /integrations\/request\.server/.test(read(file))), ['lib/spotify.ts'])
   for (const file of files) {

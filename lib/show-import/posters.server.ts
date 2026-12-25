@@ -2,7 +2,7 @@ import 'server-only'
 import { createHash } from 'node:crypto'
 import sharp from 'sharp'
 import { BlobNotFoundError, del, head, put } from '@vercel/blob'
-import { getBlobWriteTarget, isManagedBlobUrl, uploadLandedInTarget } from '@/lib/blob-store.server'
+import { getBlobWriteTarget, isManagedBlobUrl, uploadLandedInTarget, withinStoreLimit } from '@/lib/blob-store.server'
 import { IMPORT_LIMITS } from '@/lib/show-import/contract'
 import { matchesImageSignature } from '@/lib/image-file'
 import { imageExtensionFor } from '@/lib/image-upload'
@@ -53,12 +53,12 @@ export async function processImportPoster(bytes: Uint8Array, declared: string): 
 /** Stores one processed poster under its operation name, or returns the existing object of a retried upload. */
 export async function storeImportPoster(path: string, data: Buffer, type: ImportPosterType): Promise<string> {
   const target = getBlobWriteTarget()
-  const existing = await head(path, { token: target.token }).catch((error) => {
+  const existing = await withinStoreLimit((abortSignal) => head(path, { token: target.token, abortSignal })).catch((error) => {
     if (error instanceof BlobNotFoundError) return null
     throw error
   })
   const url = existing ? existing.url
-    : (await put(path, data, { access: 'public', contentType: type, allowOverwrite: false, token: target.token })).url
+    : (await withinStoreLimit((abortSignal) => put(path, data, { access: 'public', contentType: type, allowOverwrite: false, token: target.token, abortSignal }))).url
   if (!uploadLandedInTarget(url, target.host) || URL.parse(url)?.pathname !== `/${path}`) throw new Error('Unexpected store location')
   return url
 }
@@ -78,7 +78,8 @@ export async function deleteReleasedPosters(urls: readonly string[], operation: 
   const own = urls.filter((url) => isOperationPosterUrl(url, operation))
   if (!own.length) return urls.length
   try {
-    await del(own, { token: getBlobWriteTarget().token })
+    const { token } = getBlobWriteTarget()
+    await withinStoreLimit((abortSignal) => del(own, { token, abortSignal }))
     return urls.length - own.length
   } catch {
     console.error('Could not clean up the posters of a failed show import')
