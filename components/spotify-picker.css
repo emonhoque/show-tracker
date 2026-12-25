@@ -9,7 +9,7 @@
 
 .spotify-candidates { display: grid; gap: 6px; margin: 0; padding: 0; border: 0; min-width: 0; }
 .spotify-candidate {
-  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 8px;
+  display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; gap: 0 8px;
   min-height: 56px; padding: 6px 8px 6px 12px; border: 1px solid var(--border); border-radius: var(--radius-control, 8px); background: var(--card);
 }
 .spotify-candidate[data-selected='true'] { border-color: var(--primary); background: var(--accent); }
@@ -25,11 +25,7 @@
 .spotify-candidate-name { font-size: 0.9375rem; font-weight: 600; color: var(--foreground); overflow-wrap: anywhere; }
 .spotify-candidate-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-size: 0.8125rem; color: var(--muted-foreground); overflow-wrap: anywhere; }
 .spotify-candidate-meta [data-slot=badge] { white-space: normal; max-width: 100%; overflow-wrap: anywhere; }
-.spotify-candidate-open { justify-self: end; }
-@media (max-width: 30rem) {
-  .spotify-candidate { grid-template-columns: minmax(0, 1fr); }
-  .spotify-candidate-open { justify-self: start; }
-}
+.spotify-candidate-open { justify-self: start; }
 .spotify-picker-note { font-size: 0.8125rem; color: var(--foreground); overflow-wrap: anywhere; }
 
 .spotify-link { display: inline-flex; align-items: center; gap: 4px; font-weight: 500; color: var(--primary); text-decoration: underline; text-underline-offset: 2px; }

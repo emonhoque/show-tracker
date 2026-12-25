@@ -12,7 +12,7 @@
 
 .apple-candidates { display: grid; gap: 6px; margin: 0; padding: 0; border: 0; min-width: 0; }
 .apple-candidate {
-  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 8px;
+  display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; gap: 0 8px;
   min-height: 56px; padding: 6px 8px 6px 12px; border: 1px solid var(--border); border-radius: var(--radius-control, 8px); background: var(--card);
 }
 .apple-candidate[data-selected='true'] { border-color: var(--primary); background: var(--accent); }
@@ -29,8 +29,4 @@
 .apple-candidate-name { font-size: 0.9375rem; font-weight: 600; color: var(--foreground); overflow-wrap: anywhere; }
 .apple-candidate-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-size: 0.8125rem; color: var(--muted-foreground); overflow-wrap: anywhere; }
 .apple-candidate-meta [data-slot=badge] { white-space: normal; max-width: 100%; overflow-wrap: anywhere; }
-.apple-candidate-open { justify-self: end; }
-@media (max-width: 30rem) {
-  .apple-candidate { grid-template-columns: minmax(0, 1fr); }
-  .apple-candidate-open { justify-self: start; }
-}
+.apple-candidate-open { justify-self: start; }

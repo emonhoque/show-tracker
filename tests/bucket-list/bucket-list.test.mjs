@@ -199,5 +199,5 @@ test('Streaming profiles are one entry under Edit Artist; the three separate men
   assert.doesNotMatch(page, /Find on Spotify|Find on Apple Music|SoundCloud profile…|Add SoundCloud profile/)
   assert.match(source('components/EntityDialogs.tsx'), /<StreamingProfiles/)
   const sp = source('components/artists/StreamingProfiles.tsx')
-  for (const dialog of ['ArtistSpotifyDialog', 'ArtistAppleMusicDialog', 'ArtistSoundCloudDialog']) assert.match(sp, new RegExp(dialog), `${dialog} is still used`)
+  for (const dialog of ['ArtistSpotifyPanel', 'ArtistAppleMusicPanel', 'ArtistSoundCloudPanel']) assert.match(sp, new RegExp(dialog), `${dialog} is still used`)
 })

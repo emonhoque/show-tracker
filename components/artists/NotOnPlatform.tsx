@@ -42,11 +42,9 @@ export function NotOnPlatform({ artist, platform, disabled, onDone }: {
 
   return (
     <div className="apple-picker">
-      <p className="apple-picker-note">
-        {marked ? `Marked as not on ${name}, so it is not listed as missing a link.` : `If this artist has no ${name} profile, mark that so it is not listed as missing a link.`}
-      </p>
+      {marked && <p className="apple-picker-note">Marked as not on {name}, so it is not listed as missing a link.</p>}
       <div className="apple-actions">
-        <Button type="button" variant="outline" onClick={() => void save()} loading={busy} disabled={disabled}>
+        <Button type="button" variant="link" className="px-0 underline" onClick={() => void save()} loading={busy} disabled={disabled}>
           {marked ? 'Take the mark back' : `Not on ${name}`}
         </Button>
       </div>

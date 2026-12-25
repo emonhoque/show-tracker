@@ -213,7 +213,7 @@ test('source: the artist page offers the link to everyone and the editing only t
   // V2.2 WS-G (FT-0349): the three profile entries became one Streaming profiles section in Edit Artist; SoundCloud stays administrators only.
   const streaming = readFileSync(new URL('../../components/artists/StreamingProfiles.tsx', import.meta.url), 'utf8')
   assert.match(streaming, /platform\.id === 'spotify' \|\| isAdmin/)
-  assert.match(streaming, /\{isAdmin && <ArtistSoundCloudDialog/)
+  assert.match(streaming, /platform === 'soundcloud' && isAdmin && <ArtistSoundCloudPanel/)
   assert.doesNotMatch(page, /SoundCloud profile…|Add SoundCloud profile/)
   const order = ['Open on Spotify', 'Open on Apple Music', 'Open on SoundCloud'].map((label) => page.indexOf(label))
   assert.deepEqual([...order].sort((a, b) => a - b), order, 'Spotify, then Apple Music, then SoundCloud')
