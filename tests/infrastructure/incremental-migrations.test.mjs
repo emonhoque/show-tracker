@@ -114,6 +114,18 @@ const PINNED_INCREMENTAL = {
   '20270101000000_bucket_list_history.sql': '4067f59824f09c23b2aedd597d62e16cd5f2079ef35cc53015b7caedd2b26883',
   // MIG-108 (V2.2, FT-0380): what an invitation link may say about itself. Final 2026-12-24; not yet applied to any hosted database.
   '20270102000000_invitation_preview.sql': '51714feb10226a8c18203ea9dd5a1a06799c42cc40fc14adbabb3fbbab919697',
+  // MIG-109 (V2.2.1, DR-484 L2): final and accepted locally 2026-12-25; not yet applied to any hosted database.
+  '20270104000000_bucket_list_alert_record.sql': 'd4f6edeb922ee49b849e578b8e313765613d5b5bb996bda1144e1e80f47cce5e',
+  // MIG-110 (V2.2.1, DR-485 M1, S4): final and accepted locally 2026-12-25; not yet applied to any hosted database.
+  '20270104000100_removal_preview_and_bucket_limit.sql': '4ce89257d8303cccd8d7a0f6be8c6d7ae0f17c8996a27fd639dd0091cabd1ff1',
+  // MIG-111 (V2.2.1, DR-511): final and accepted locally 2026-12-25; not yet applied to any hosted database.
+  '20270104000200_duplicate_index_and_job_history.sql': '404e96f6d913080b39e38a543f7f1925a8b91d7cc4380c927c82d5b8ca2dbf04',
+  // MIG-112 (V2.2.1, FT-0388): final and accepted locally 2026-12-25; not yet applied to any hosted database.
+  '20270104000300_export_brand_name.sql': 'fa3bcc538cd1a8667eaa27ed72540d7d1c3de70c8e92c9945e7e820cf42e6b50',
+  // MIG-113 (V2.2.1, FT-0383): final and accepted locally 2026-12-25; not yet applied to any hosted database.
+  '20270104000400_artist_platform_absent.sql': '41b116f8ea88c279c34384ea85bf03e19861523edcba3f47097e8f04578a6ae5',
+  // MIG-114 (V2.2.1, FT-0381): final and accepted locally 2026-12-25; not yet applied to any hosted database.
+  '20270104000500_passport_stamped.sql': '4d63cb13bc3b33e804283530a607263ab3d94de8c6e24725ebb8c2f9be410148',
 }
 
 test('incremental migrations: every pinned file is as pinned, and nothing is inserted before an applied one', () => {

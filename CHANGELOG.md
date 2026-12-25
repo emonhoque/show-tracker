@@ -4,6 +4,48 @@ All notable changes to Show Tracker will be documented in this file.
 
 ---
 
+## [2.2.1] - Unreleased
+
+Corrections after 2.2.0, and a few small additions. No existing member data is removed.
+
+### Added
+- **All your stamps, pressed** — The first time you open the Passport, every stamp is pressed as you turn to its page. What you have seen pressed is now remembered on your account, so it happens once, on whichever device. If you opened the Passport in 2.2.0, you see it once more.
+- **The name on your images** — A switch in the show image and Recap windows leaves "Show Tracker" off what you export. The small mark stays. The choice is saved on your account.
+- **Not on a service** — An administrator can mark an artist as not on Apple Music or not on SoundCloud, so the artist is no longer listed as missing that link. The mark can be taken back.
+
+### Changed
+- **Invitations when signed in** — Opening an invitation or sign-up link while signed in goes to Home. The invitation is not used; sign out to open it.
+- **Music** — A week's count covers the whole week, and tracking artists is suggested only when you track none.
+- **Badges** — The button after a new badge reads "Put in drawer".
+
+### Fixed
+- A poster's color no longer appears after a flash of the theme color.
+- The current-time line in Concert Day and Festival Mode can be seen across the set that is on.
+- The installed iPhone app no longer zooms when you pinch or double-tap ordinary content. Posters, pictures and the Passport still zoom, and so does the website in a browser.
+- Saving content on the device saves pages again from the first one, clears them in every open tab, and keeps saved pictures when two clean-ups overlap.
+- A page that needs a connection opens by itself when the connection is back.
+- Saved shows keep the venue's time zone.
+- When the sign-in service cannot be reached, the app says so instead of treating you as signed out.
+- A bucket list alert is sent once, also after you delete the notification. The limit of 200 artists holds.
+- A notification no longer prevents an administrator from removing a member.
+- "Send a test" notification says what reached your devices.
+- Merchandise lists and searches your whole collection, not only the newest 50 items.
+- A festival color you may not remove is now refused instead of reported as removed.
+- Spacing of the pressed state on Profile, and of the Manage button on the calendar sync card.
+- Spotify no longer answers "no artist with that ID" when the request failed for another reason.
+
+### Security and privacy
+- Camera data, such as location, is removed from new posters and merchandise photos.
+- The privacy policy names what was added since 2.1 and says what happens to camera data.
+
+### For administrators and maintenance
+- Database changes: six new migrations, to be applied before the application is deployed.
+- A duplicate database index is removed and old job history is trimmed monthly.
+- A dependency with a published advisory is updated.
+- Pages read directories and statistics with fewer wasted requests.
+
+---
+
 ## [2.2.0] - 2026-12-25
 
 Your whole concert history, in better shape: a Concert Passport, personal goals and a bucket list, and new designs for most pages. Joining is shorter, administration is simpler, and the app loads faster. No existing member data is removed.
