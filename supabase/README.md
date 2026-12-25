@@ -208,8 +208,11 @@ Recurring revisions are supported by the tooling; the first consolidation itself
   scratch database that holds the current revision plus every incremental and writes the next revision's three files into a new directory;
   `archive` copies the superseded files and the folded incrementals with their records. The generator refuses anything it cannot write
   (materialized views, generated columns, default privileges in `private`, a function that keeps the default privileges, unexpected rows). Function
-  bodies are the database's own text. Generated files carry no hand-written area commentary. The committed files must come from a PostgreSQL 17
-  target (a local Supabase container); `tests/infrastructure/baseline-generator.test.mjs` proves the round trip on PGlite.
+  bodies are the database's own text. The notes authors wrote above a function, view, table, index, trigger or policy (locking order, why a
+  function runs as its owner) are read from the files in `--from` and written above the same definition, oldest first; a note from an incremental
+  starts with that file's version. Area headings, the introduction of a migration and notes above anything else stay in the archive. The
+  committed files must come from a PostgreSQL 17 target (a local Supabase container); `tests/infrastructure/baseline-generator.test.mjs` proves
+  the round trip on PGlite.
 
 At a checkpoint (V2.1.0 and later minor or major releases, after the schema is final): reset a scratch local database to `supabase/migrations/`
 and run `generate`; run `archive`; move the superseded revision and the folded incrementals into `supabase/migration-archive/<lineage>/` and the

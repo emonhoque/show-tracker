@@ -6,8 +6,9 @@
 // generator refuses (GeneratorError, with every reason) rather than leave out anything it cannot write, and the test of this file proves the
 // round trip: the files install a database whose catalog is the one they were generated from.
 //
-// Hand-written commentary of an earlier revision (area headings, notes before a function) is not carried over: it lives in the files
-// that revision's archive keeps. What is generated is mechanical and deterministic.
+// The catalog does not hold the notes that authors wrote above a definition (why a function runs as its owner, which lock comes first), so
+// they are read from the migration files (authoredNotesOf) and written above the same definition. Area headings and the introduction of each
+// migration are not carried over: they live in the files the archive keeps. What is generated is mechanical and deterministic.
 
 export class GeneratorError extends Error {
   constructor(reasons) { super(`the baseline cannot be generated:\n- ${reasons.join('\n- ')}`); this.reasons = reasons }
@@ -56,6 +57,62 @@ export function authoredChecksOf(texts) {
     }
   }
   return found
+}
+
+const NOTED = [
+  ['function', /^create (?:or replace )?function ([\w.]+)/i], ['view', /^create (?:or replace )?view ([\w.]+)/i], ['table', /^create table (?:if not exists )?([\w.]+)/i],
+  ['type', /^create type ([\w.]+)/i], ['index', /^create (?:unique )?index (?:if not exists )?(\w+)/i],
+  ['trigger', /^create (?:or replace )?(?:constraint )?trigger (\w+)\s[^;]*?\son ([\w.]+)/i], ['policy', /^create policy "?([\w ]+?)"?\s+on ([\w.]+)/i],
+  ['function', /^grant execute on function ([\w.]+)\s*\([^)]*\)\s+to /i], ['table', /^grant [\w\s,()]+?\son table ([\w.]+)\s+to /i],
+]
+const DROPPED = /^drop (function|view|table|type|index|trigger|policy) (?:if exists )?"?([\w.]+)"?(?:\s*\([^)]*\))?(?:\s+on ([\w.]+))?/i
+const BAR = /[=-]{10,}\s*$/
+const AUTH_TRIGGERS = '-- On the platform tables auth.users and auth.identities (the application owns these triggers).'
+const noteKey = (kind, name, table) => `${kind} ${name.toLowerCase()}${table ? ` on ${table.toLowerCase()}` : ''}`
+
+/**
+ * The notes authors wrote above a definition, which the catalog does not hold: the comment lines directly above the statement that creates a function,
+ * view, table, type, index, trigger or policy (a blank line or a ruled heading ends a note), those inside a table, under the name of the column or
+ * constraint they stand above, and those above a grant on one function or one table. A later definition of the same object adds its note after the
+ * earlier ones; dropping the object drops its notes. A note from an incremental migration starts with that file's version, so a reader finds the file
+ * in the archive and sees which of two notes is the later. Notes above anything else (a grant on several objects, a block of statements) stay there.
+ * @param {{ name: string, text: string }[]} files the previous revision, then each incremental migration, in order
+ * @returns {Map<string, string[]>} object -> comment lines
+ */
+export function authoredNotesOf(files) {
+  const notes = new Map()
+  for (const { name, text } of files) {
+    const version = /_baseline_r\d+_/.test(name) ? '' : `${name.slice(0, 14)}: `
+    const add = (key, lines) => { if (lines.length) notes.set(key, [...(notes.get(key) ?? []), ...lines.map((l, i) => (i || !version ? l : l.replace(/^--\s?/, `-- ${version}`)))]) }
+    const lines = text.split('\n')
+    let body = null, table = null, above = []
+    lines.forEach((line, i) => {
+      if (body) { if (line.includes(body)) body = null; above = []; return }
+      const opened = /\$\w*\$/.exec(line)?.[0]
+      if (opened && line.split(opened).length === 2) body = opened
+      const remark = /^\s*(--.*?)\s*$/.exec(line)?.[1]
+      if (remark !== undefined) { above = BAR.test(remark) || remark === AUTH_TRIGGERS ? [] : [...above, remark]; return }
+      const found = above
+      above = []
+      if (table) {
+        const member = /^\s+(?:constraint\s+)?"?(\w+)/i.exec(line)?.[1]
+        if (found.length && member) add(table, [found[0].replace(/^--\s?/, `-- ${member}: `), ...found.slice(1)])
+        if (/^\)/.test(line)) table = null
+        return
+      }
+      if (!/^\w/.test(line)) return
+      const statement = lines.slice(i, i + 12).join('\n')
+      const dropped = DROPPED.exec(statement)
+      if (dropped) { notes.delete(noteKey(dropped[1].toLowerCase(), dropped[2], dropped[3])); above = found; return } // dropped to be created again: the note is about the new one
+      for (const [kind, form] of NOTED) {
+        const m = form.exec(statement)
+        if (!m) continue
+        add(noteKey(kind, m[1], m[2]), found)
+        if (/^create table/i.test(line) && !/;\s*$/.test(line)) table = noteKey(kind, m[1])
+      }
+    })
+  }
+  return notes
 }
 
 /** The three versions of a revision: the first, and one and two minutes later (as revision r1 did). */
@@ -209,9 +266,10 @@ const policyDdl = (p) => {
  * @param {string[]} options.initialization the `insert into` statements of the previous revision's schema file (initializationOf)
  * @param {string[]} options.extensions the `create extension` statements of the previous revision's schema file (extensionsOf)
  * @param {Map<string, string>} [options.authoredChecks] authoredChecksOf the previous revision and the incrementals
+ * @param {Map<string, string[]>} [options.authoredNotes] authoredNotesOf the previous revision and the incrementals
  * @returns {{ files: { name: string, text: string }[], notices: string[] }}
  */
-export function renderBaseline(catalog, { revision, version, previousRevision, previousLineage, initialization, extensions, authoredChecks = new Map() }) {
+export function renderBaseline(catalog, { revision, version, previousRevision, previousLineage, initialization, extensions, authoredChecks = new Map(), authoredNotes = new Map() }) {
   if (!/^r\d+$/.test(revision)) throw new GeneratorError([`the revision ${revision} is not r<number>`])
   check(catalog, { initialization, extensions })
   const versions = revisionVersions(version)
@@ -228,6 +286,8 @@ export function renderBaseline(catalog, { revision, version, previousRevision, p
   const later = objects.filter((o) => !isView(o))
   const notices = []
   for (const t of tables) for (const c of t.constraints) if (!c.validated) notices.push(`${qualified(t)}.${c.name} is NOT VALID in the source and is validated in ${revision} (an empty installation); name it in the equivalence policy`)
+  const written = new Set()
+  const noted = (kind, name, table) => { const key = noteKey(kind, name, table); written.add(key); return authoredNotes.get(key) ?? [] }
 
   const header = (n, title, lines) => [`-- Show Tracker V2 · baseline revision ${revision} · file ${n} of 3: ${title}`, '--', ...lines.map((l) => (l ? `-- ${l}` : '--')), ''].join('\n')
   const filesList = names.map((f, i) => `${f}  ${['structure', 'functions, RPCs and triggers', 'privileges and row-level security policies'][i]}`)
@@ -239,6 +299,8 @@ export function renderBaseline(catalog, { revision, version, previousRevision, p
     `archived unchanged in supabase/migration-archive/${previousLineage}/. A database built from ${previousRevision} does not run these files (this one refuses); it receives`,
     'incremental migrations only, the archived ones included. See supabase/README.md.', '',
     'Generated by scripts/generate-baseline.mjs from the catalog of that database (supabase/diagnostics/baseline-catalog.sql). Function bodies are the database\'s own text.',
+    'The notes above a definition are its authors\', oldest first. One that starts with a version comes from that incremental migration, which the archive holds, and speaks',
+    'of that file ("above", "below", "as before"); where two notes differ, the later one holds.',
   ]
 
   // ---- file 1: schema -------------------------------------------------------------------------------------------------------
@@ -254,11 +316,11 @@ export function renderBaseline(catalog, { revision, version, previousRevision, p
   '-- No API role may reach the private schema, whatever default privileges the platform applies to a new schema. The security file grants usage.',
   `revoke all on schema private from ${API_ROLES};`, '',
   bar('Types'),
-  ...catalog.types.flatMap((t) => [`create type ${t.schema}.${t.name} as enum (${t.labels.map(q).join(', ')});`, ...(t.comment ? [comment('type', `${t.schema}.${t.name}`, t.comment)] : [])]),
+  ...catalog.types.flatMap((t) => [...noted('type', `${t.schema}.${t.name}`), `create type ${t.schema}.${t.name} as enum (${t.labels.map(q).join(', ')});`, ...(t.comment ? [comment('type', `${t.schema}.${t.name}`, t.comment)] : [])]),
   '',
-  ...(early.length ? [bar('Functions that table constraints, defaults and indexes call'), ...early.flatMap((f) => [functionDdl(f), '']) ] : []),
+  ...(early.length ? [bar('Functions that table constraints, defaults and indexes call'), ...early.flatMap((f) => [...noted('function', `${f.schema}.${f.name}`), functionDdl(f), '']) ] : []),
   bar('Tables'),
-  ...tables.flatMap((r) => [tableDdl(r, authoredChecks),
+  ...tables.flatMap((r) => [...noted('table', qualified(r)), tableDdl(r, authoredChecks),
     ...(r.rls ? [`alter table ${qualified(r)} enable row level security;`] : []), ...(r.force ? [`alter table ${qualified(r)} force row level security;`] : []),
     ...(r.comment ? [comment('table', qualified(r), r.comment)] : []),
     ...r.columns.filter((c) => c.comment).map((c) => comment('column', `${qualified(r)}.${c.name}`, c.comment)),
@@ -267,7 +329,7 @@ export function renderBaseline(catalog, { revision, version, previousRevision, p
   ...tables.flatMap((r) => r.constraints.filter((c) => c.type === 'f').flatMap((c) => [`alter table ${qualified(r)}\n  add constraint ${c.name} ${c.definition.replace(/ NOT VALID$/, '')};`,
     ...(c.comment ? [comment('constraint', `${c.name} on ${qualified(r)}`, c.comment)] : [])])),
   '', bar('Indexes'),
-  ...tables.flatMap((r) => r.indexes.flatMap((i) => [`${i.definition};`, ...(i.comment ? [comment('index', `${r.schema}.${i.name}`, i.comment)] : [])])),
+  ...tables.flatMap((r) => r.indexes.flatMap((i) => [...noted('index', i.name), `${i.definition};`, ...(i.comment ? [comment('index', `${r.schema}.${i.name}`, i.comment)] : [])])),
   '', bar('Fail closed until the security file'),
   '-- Objects created in a schema receive the platform\'s default privileges: on a hosted project the API roles get TRUNCATE, REFERENCES and TRIGGER on every',
   '-- table, on a local stack every privilege on tables, sequences and functions, and PUBLIC may execute any function. Row-level security does not restrict',
@@ -278,7 +340,8 @@ export function renderBaseline(catalog, { revision, version, previousRevision, p
   ...(sequences.length ? [`revoke all on sequence ${list(sequences.map(qualified))}\n  from ${API_ROLES};`] : []),
   ...(early.length ? [`revoke all on function ${list(early.map((f) => `${f.schema}.${f.name}(${f.arguments})`))}\n  from ${API_ROLES};`] : []),
   '', bar('Initialization records'),
-  '-- Exactly the rows the previous revision wrote, and nothing else is seeded.',
+  '-- Exactly the rows the previous revision wrote, and nothing else is seeded: no member, administrator, invitation, identity, token or deployment marker',
+  '-- (the deployment identity row is written once by the reviewed production setup step).',
   ...initialization, '', 'commit;', ''].join('\n')
 
   // ---- file 2: logic --------------------------------------------------------------------------------------------------------
@@ -288,12 +351,12 @@ export function renderBaseline(catalog, { revision, version, previousRevision, p
   'begin;', '',
   `do $$\nbegin\n  if to_regprocedure('private.is_member()') is not null then\n    raise exception 'The baseline functions are already installed.';\n  end if;\nend\n$$;\n`,
   bar(views.length ? 'Functions and views' : 'Functions'),
-  ...objects.flatMap((o) => [isView(o) ? viewDdl(o) : functionDdl(o), '']),
+  ...objects.flatMap((o) => [...noted(isView(o) ? 'view' : 'function', qualified(o)), isView(o) ? viewDdl(o) : functionDdl(o), '']),
   bar('Triggers'),
   '-- After every function, because a trigger may call a function of another area.', '',
-  ...(catalog.authTriggers.length ? ['-- On the platform tables auth.users and auth.identities (the application owns these triggers).',
-    ...catalog.authTriggers.flatMap((t) => [`${t.definition};`, ...(t.comment ? [comment('trigger', `${t.name} on ${t.table}`, t.comment)] : [])]), ''] : []),
-  ...granted.flatMap((r) => r.triggers.flatMap((t) => [`${t.definition};`, ...(t.comment ? [comment('trigger', `${t.name} on ${qualified(r)}`, t.comment)] : [])])),
+  ...(catalog.authTriggers.length ? [AUTH_TRIGGERS,
+    ...catalog.authTriggers.flatMap((t) => [...noted('trigger', t.name, t.table), `${t.definition};`, ...(t.comment ? [comment('trigger', `${t.name} on ${t.table}`, t.comment)] : [])]), ''] : []),
+  ...granted.flatMap((r) => r.triggers.flatMap((t) => [...noted('trigger', t.name, qualified(r)), `${t.definition};`, ...(t.comment ? [comment('trigger', `${t.name} on ${qualified(r)}`, t.comment)] : [])])),
   '', bar('Fail closed until the security file'),
   '-- The functions above were created with the platform\'s default execute privileges (PUBLIC at least, the API roles on some platforms). Until the',
   '-- security file grants exactly what each function needs, none may be callable through the API, so every function of this file is revoked now',
@@ -336,7 +399,8 @@ export function renderBaseline(catalog, { revision, version, previousRevision, p
   `revoke all on function ${list(catalog.functions.map(signature))}\n  from ${API_ROLES};`,
   ...[...execGrant].sort(([x], [y]) => byName(x, y)).map(([grantee, fns]) => `grant execute on function ${list(fns)}\n  to ${grantee};`),
   '', bar('Row-level security policies'),
-  ...catalog.policies.map(policyDdl), '', 'commit;', ''].join('\n')
+  ...catalog.policies.flatMap((p) => [...noted('policy', p.name, p.table), policyDdl(p)]), '', 'commit;', ''].join('\n')
 
+  for (const key of authoredNotes.keys()) if (!written.has(key)) notices.push(`a note is about ${key}, which the source does not hold; it is not carried over`)
   return { files: [f1, f2, f3].map((text, i) => ({ name: names[i], text })), notices }
 }

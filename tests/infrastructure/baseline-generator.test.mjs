@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { GeneratorError, authoredChecksOf, extensionsOf, initializationOf, renderBaseline, revisionVersions } from '../../scripts/lib/baseline-generator.mjs'
+import { GeneratorError, authoredChecksOf, authoredNotesOf, extensionsOf, initializationOf, renderBaseline, revisionVersions } from '../../scripts/lib/baseline-generator.mjs'
 import { baselinesOf, loadLineages, newestBaseline, verifyArchive } from '../../scripts/lib/migration-lineage.mjs'
 import { ACTIVE_DIR } from '../helpers/database/migration-source.mjs'
 import { buildV2Target, emptyPlatform } from '../helpers/database/v2-target.mjs'
@@ -21,8 +21,10 @@ const lineages = loadLineages()
 const [previousLineage, previous] = newestBaseline(lineages)
 const schemaText = readFileSync(join(ACTIVE_DIR, previous.files[0]), 'utf8')
 const initialization = initializationOf(schemaText)
-const authoredChecks = authoredChecksOf(readdirSync(ACTIVE_DIR).filter((f) => f.endsWith('.sql')).sort().map((f) => readFileSync(join(ACTIVE_DIR, f), 'utf8')))
-const OPTIONS = { revision: 'r9', version: '20270301100000', previousRevision: 'r1', previousLineage, initialization, extensions: extensionsOf(schemaText), authoredChecks }
+const active = readdirSync(ACTIVE_DIR).filter((f) => f.endsWith('.sql')).sort().map((name) => ({ name, text: readFileSync(join(ACTIVE_DIR, name), 'utf8') }))
+const authoredNotes = authoredNotesOf(active)
+const previousNumber = Number(previousLineage.replace('baseline-r', ''))
+const OPTIONS = { revision: 'r9', version: '20270301100000', previousRevision: `r${previousNumber}`, previousLineage, initialization, extensions: extensionsOf(schemaText), authoredChecks: authoredChecksOf(active.map((f) => f.text)), authoredNotes }
 
 // The catalog query empties search_path for its session (as psql would for one run); the test session gets its own back.
 const catalogOf = async (db) => { const [, result] = await db.exec(CATALOG_SQL); await db.exec('reset search_path'); return result.rows[0].catalog }
@@ -115,6 +117,40 @@ test('every function body in the files is the database\'s own text, byte for byt
   }
 })
 
+test('the notes authors wrote above a definition stand above the same definition, and a second folding keeps every one', () => {
+  const all = generated.files.map((f) => f.text).join('\n')
+  for (const [name, rule] of [['lock_member_for_removal', /LOCKING ORDER\. Every transaction that can change what a removal would do/], ['claim_badge_notifications', /The epoch lock waits for award writers in flight/]]) {
+    const above = all.slice(0, all.search(new RegExp(`create function (public|private)\\.${name}\\(`))).trimEnd().split('\n')
+    const start = above.findLastIndex((l) => !l.startsWith('--'))
+    assert.match(above.slice(start + 1).join('\n'), rule, `${name}: the locking rule is directly above it`)
+  }
+  assert.ok(authoredNotes.size > 200, `${authoredNotes.size} objects have a note`)
+  assert.deepEqual(generated.notices, [], 'every note belongs to an object the schema still holds')
+  const sorted = (notes) => [...notes].sort(([a], [b]) => (a < b ? -1 : 1))
+  assert.deepEqual(sorted(authoredNotesOf(generated.files)), sorted(authoredNotes), 'the notes read from the generated files are the notes they were generated with')
+})
+
+test('authoredNotesOf: what counts as a note, whose it is, and which file it came from', () => {
+  const notes = authoredNotesOf([
+    { name: '20260101000000_baseline_r1_logic.sql', text: ['-- ' + '='.repeat(40), '-- A heading', '-- ' + '='.repeat(40), '-- Takes lock A,', '--   then lock B.', 'create function private.a() returns void language sql as $$', '  -- inside a body', '$$;',
+      '-- A note that a blank line ends.', '', 'create function private.b() returns void language sql as $$ select 1 $$;', '-- Gone with its function.', 'create function private.c() returns void language sql as $$ select 1 $$;',
+      '-- About the table.', 'create table public.t (', '  id bigint primary key,', '  -- Never shown.', '  secret text,', '  -- One rule.', '  constraint t_check check (id > 0)', ');'].join('\n') },
+    { name: '20260202000000_change.sql', text: ['-- Lock B is no longer needed.', 'create or replace function private.a() returns void language sql as $$ select 1 $$;', 'drop function private.c();', '-- The new one.', 'drop function if exists private.d(text, integer);', 'create function private.d() returns void language sql as $$ select 1 $$;',
+      '-- Name order matters.', 'create trigger z_last before insert or update of id', '  on public.t for each row execute function private.a();', '-- Own rows only.', 'create policy t_own on public.t for select using (true);', '-- The policies call it.', 'grant execute on function private.b() to authenticated;',
+      '-- Reads the place.', 'grant select (id, secret) on table public.t to service_role;', '-- About two functions at once.', 'grant execute on function private.a(), private.b() to authenticated;'].join('\r\n') },
+  ])
+  assert.deepEqual(Object.fromEntries(notes), {
+    'function private.a': ['-- Takes lock A,', '--   then lock B.', '-- 20260202000000: Lock B is no longer needed.'],
+    'table public.t': ['-- About the table.', '-- secret: Never shown.', '-- t_check: One rule.', '-- 20260202000000: Reads the place.'],
+    'function private.d': ['-- 20260202000000: The new one.'],
+    'trigger z_last on public.t': ['-- 20260202000000: Name order matters.'],
+    'policy t_own on public.t': ['-- 20260202000000: Own rows only.'],
+    'function private.b': ['-- 20260202000000: The policies call it.'],
+  })
+  const { notices } = generate(sourceCatalog, { ...OPTIONS, authoredNotes: new Map([['function private.no_such_function', ['-- lost']]]) })
+  assert.match(notices.join('\n'), /a note is about function private\.no_such_function, which the source does not hold/)
+})
+
 test('a second installation attempt is refused by each file and leaves the database as it was', async () => {
   for (const f of generated.files.slice(0, 2)) { await assert.rejects(installed.exec(f.text), /already holds|already installed/); await installed.exec('rollback') }
   assert.equal((await inventory(installed)).size, (await inventory(source)).size)
@@ -172,7 +208,7 @@ test('generate: writes the files of the next revision into a new directory, and 
     const out = join(dir, 'revision')
     const done = run('generate', '--from', ACTIVE_DIR, '--version', '20270301100000', '--catalog', catalog, '--out', out)
     assert.equal(done.status, 0, done.stderr)
-    const expected = generate(sourceCatalog, { ...OPTIONS, revision: 'r2' })
+    const expected = generate(sourceCatalog, { ...OPTIONS, revision: `r${previousNumber + 1}` })
     assert.deepEqual(readdirSync(out), expected.files.map((f) => f.name))
     for (const f of expected.files) assert.equal(readFileSync(join(out, f.name), 'utf8'), f.text)
     assert.deepEqual(JSON.parse(done.stdout).files.map((f) => f.name), expected.files.map((f) => f.name))

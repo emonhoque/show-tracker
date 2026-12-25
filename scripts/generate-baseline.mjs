@@ -8,8 +8,9 @@
 //
 // generate  Reads the catalog of a database that holds the newest revision in --from plus every incremental migration after it (a scratch
 //           database on a LOCAL container, read-only; or a catalog file captured earlier) and writes the three files of the next revision.
-//           The previous revision's extensions and initialization rows are read from its schema file in --from. The database must hold
-//           no application data: its initialization rows are compared with the previous revision's. Output: file names, sizes and digests.
+//           The previous revision's extensions and initialization rows are read from its schema file in --from, and the notes authors wrote
+//           above a definition from every file there. The database must hold no application data: its initialization rows are compared with
+//           the previous revision's. Output: file names, sizes and digests, and notices (anything that needs a look; none is the normal case).
 // archive   Copies the files of a baseline lineage and every incremental migration after it from --from into the directory that becomes
 //           supabase/migration-archive/<lineage>/, with MANIFEST.json, SHA256SUMS and a traceability table, and prints the `folded` part of that
 //           lineage's declaration in supabase/lineages.json. Moving the files, declaring the new revision and pinning it stay manual steps.
@@ -20,7 +21,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { GeneratorError, authoredChecksOf, extensionsOf, initializationOf, renderBaseline } from './lib/baseline-generator.mjs'
+import { GeneratorError, authoredChecksOf, authoredNotesOf, extensionsOf, initializationOf, renderBaseline } from './lib/baseline-generator.mjs'
 import { archiveRecords, loadLineages, pinOf } from './lib/migration-lineage.mjs'
 
 const CATALOG_SQL = fileURLToPath(new URL('../supabase/diagnostics/baseline-catalog.sql', import.meta.url))
@@ -59,11 +60,12 @@ try {
     if (!newest) { console.error('REFUSED: --from holds no baseline revision'); process.exit(1) }
     const n = Number(/_r(\d+)_/.exec(newest)[1])
     const schemaText = readFileSync(join(flags.from, newest), 'utf8')
+    const texts = files.map((name) => ({ name, text: readFileSync(join(flags.from, name), 'utf8') }))
     const catalog = readCatalog()
     const result = renderBaseline(catalog, {
       revision: flags.revision ?? `r${n + 1}`, version: flags.version, previousRevision: `r${n}`, previousLineage: `baseline-r${n}`,
       initialization: initializationOf(schemaText), extensions: extensionsOf(schemaText),
-      authoredChecks: authoredChecksOf(files.map((f) => readFileSync(join(flags.from, f), 'utf8'))),
+      authoredChecks: authoredChecksOf(texts.map((f) => f.text)), authoredNotes: authoredNotesOf(texts),
     })
     const out = newOutput()
     for (const f of result.files) writeFileSync(join(out, f.name), f.text)
