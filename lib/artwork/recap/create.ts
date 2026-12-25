@@ -57,14 +57,14 @@ export async function loadRecapAssets(
 }
 
 /** What a picture of a style needs to be drawn, whatever becomes of it. */
-type Drawing = [style: RecapStyleId, input: RecapArtworkInput, formatId: ArtworkFormatId, assets: RecapAssets, colors?: RecapColors, brandName?: boolean]
+type Drawing = [style: RecapStyleId, input: RecapArtworkInput, formatId: ArtworkFormatId, assets: RecapAssets, colors?: RecapColors]
 
 const formatOf = (id: ArtworkFormatId) => ARTWORK_FORMATS.find((candidate) => candidate.id === id)!
 
 /** The drawing of one style at full size, once the lettering is there. */
-async function painter(...[style, input, formatId, assets, colors, brandName = true]: Drawing) {
+async function painter(...[style, input, formatId, assets, colors]: Drawing) {
   const family = await loadFontFamily()
-  return (ctx: CanvasRenderingContext2D) => { renderRecap({ ctx, family, noBrandName: !brandName }, style, input, formatId, assets, colors) }
+  return (ctx: CanvasRenderingContext2D) => { renderRecap({ ctx, family }, style, input, formatId, assets, colors) }
 }
 
 export async function createRecapImage(...drawing: Drawing): Promise<Blob> {

@@ -4,7 +4,7 @@ import { SHOW_IMAGE_FORMAT as format } from './formats'
 import type { ArtworkInput } from './input'
 import type { Palette } from './palette'
 import {
-  brandMarkRoom, drawBlock, drawFlow, fitAttendees, fitBlock, fitFlow, setType, writeBrand, type Pen,
+  brandMarkRoom, drawBlock, drawBrand, drawFlow, fitAttendees, fitBlock, fitFlow, setType, type Pen,
 } from './text'
 
 export interface Flyer {
@@ -17,6 +17,7 @@ export interface Flyer {
 const PAD = 56
 const WHITE = '#ffffff'
 const SOFT = 'rgba(255,255,255,0.84)'
+/** Never drawn: the letters the Tally mark takes its size from. */
 const BRAND = 'SHOW TRACKER'
 /** A small flyer is not enlarged past this. */
 const MAX_UPSCALE = 2.4
@@ -152,7 +153,7 @@ const complete = (info: Caption) => !info.omitted && !info.truncated && info.hea
 /** The venue band: venue and city left, brand right. Its text ends at the safe line; its color runs to the edge. */
 function footerBand(pen: Pen, input: ArtworkInput, palette: Palette) {
   setType(pen, 900, 22, 0.14)
-  // The name's room, plus the Tally mark before it (DEC-500 D-7), so the venue keeps its distance from the brand.
+  // The room at the right end of the band, so the venue keeps its distance from the Tally mark.
   const width = format.width - PAD * 2 - 230 - brandMarkRoom(pen, BRAND)
   const headline = input.venue || input.city
   const venue = headline ? fitBlock(pen, upper(headline), {
@@ -170,7 +171,7 @@ function footerBand(pen: Pen, input: ArtworkInput, palette: Palette) {
   if (venue) y = drawBlock(pen, venue, PAD, y, palette.onAccent)
   if (city) drawBlock(pen, city, PAD, y + 8, palette.onAccent)
   setType(pen, 900, 22, 0.14)
-  writeBrand(pen, BRAND, format.width - PAD, bottom - 6, palette.onAccent, 'right')
+  drawBrand(pen, BRAND, format.width - PAD, bottom - 6, palette.onAccent, 'right')
   return top
 }
 

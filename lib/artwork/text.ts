@@ -8,8 +8,6 @@ export interface Pen {
   ctx: CanvasRenderingContext2D
   /** CSS font-family list. */
   family: string
-  /** The member leaves the product name off what they export (FT-0388): the mark alone is drawn where the group would be. */
-  noBrandName?: boolean
 }
 
 export type Align = 'left' | 'center'
@@ -27,31 +25,21 @@ export function write({ ctx }: Pen, text: string, x: number, baseline: number, c
   ctx.fillText(text, x, baseline)
 }
 
-/**
- * How much wider `writeBrand` sets `text` than `write` would, in the type already set: the mark and the gap after it.
- * A layout that keeps a fixed width for the name beside other text adds this, so the mark does not eat into the gap.
- */
-export function brandMarkRoom(pen: Pen, text: string): number {
-  const mark = brandMarkSize(pen.ctx.measureText(text).actualBoundingBoxAscent)
+/** How much wider than its fixed room for the brand a layout keeps the space beside its text: the mark and a gap, in the type already set. */
+export function brandMarkRoom(pen: Pen, letters: string): number {
+  const mark = brandMarkSize(pen.ctx.measureText(letters).actualBoundingBoxAscent)
   return mark.width + mark.gap
 }
 
 /**
- * The product name with the Tally mark before it, both in `color` (DEC-500 D-7), in the type already set. `x` is the left
- * edge, centre or right edge of the whole group, so a right-aligned name ends where it did without the mark.
+ * The Tally mark, the only branding of a picture: the product's name is never written (DEC-913). It is as large as it would stand
+ * before `letters` in the type already set, on their baseline. `x` is its left edge, centre or right edge.
  */
-export function writeBrand(pen: Pen, text: string, x: number, baseline: number, color: string, align: Align | 'right' = 'left') {
-  const metrics = pen.ctx.measureText(text)
-  const mark = brandMarkSize(metrics.actualBoundingBoxAscent)
-  if (pen.noBrandName) {
-    const at = align === 'left' ? x : align === 'center' ? x - mark.width / 2 : x - mark.width
-    drawTallyMark(pen.ctx, at, baseline - metrics.actualBoundingBoxAscent / 2, mark.scale, color)
-    return
-  }
-  const width = mark.width + mark.gap + metrics.width
-  const left = align === 'left' ? x : align === 'center' ? x - width / 2 : x - width
-  drawTallyMark(pen.ctx, left, baseline - metrics.actualBoundingBoxAscent / 2, mark.scale, color)
-  write(pen, text, left + mark.width + mark.gap, baseline, color)
+export function drawBrand(pen: Pen, letters: string, x: number, baseline: number, color: string, align: Align | 'right' = 'left') {
+  const height = pen.ctx.measureText(letters).actualBoundingBoxAscent
+  const mark = brandMarkSize(height)
+  const left = align === 'left' ? x : align === 'center' ? x - mark.width / 2 : x - mark.width
+  drawTallyMark(pen.ctx, left, baseline - height / 2, mark.scale, color)
 }
 
 const segmenter = new Intl.Segmenter()

@@ -4,7 +4,7 @@ import { SHOW_IMAGE_FORMAT as format } from './formats'
 import { artGradient } from './generated-show-art'
 import type { ArtworkInput } from './input'
 import {
-  drawBlock, drawFlow, fitAttendees, fitBlock, fitFlow, setType, titleAddsNothing, titleRemainder, writeBrand, type Block, type Flow, type Pen,
+  drawBlock, drawBrand, drawFlow, fitAttendees, fitBlock, fitFlow, setType, titleAddsNothing, titleRemainder, type Block, type Flow, type Pen,
 } from './text'
 
 /** Four fixed colorways for an artist without a picture and for the companion's accent. Every text pair is 4.5:1 or better. */
@@ -59,7 +59,7 @@ function footerBand(pen: Pen, input: ArtworkInput, way: Colorway) {
   if (venue) y = drawBlock(pen, venue, centre, y, way.on, 'center')
   if (city) drawBlock(pen, city, centre, y + 10, way.on, 'center')
   setType(pen, 700, 26)
-  writeBrand(pen, 'Show Tracker', centre, format.height - format.safeBottom - 4, way.on, 'center')
+  drawBrand(pen, 'Show Tracker', centre, format.height - format.safeBottom - 4, way.on, 'center')
   return top
 }
 

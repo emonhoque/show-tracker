@@ -1,5 +1,5 @@
 // Recap artwork (MAINT-08.4): what the three styles share. Text measuring and fitting are the show artwork's own.
-import { brandMarkRoom, fitBlock, setType, writeBrand, type Block, type Pen } from '../text'
+import { brandMarkRoom, drawBrand, fitBlock, setType, type Block, type Pen } from '../text'
 import type { ArtworkFormat } from '../formats'
 import type { LineupPosition } from '../../entities'
 import { MONTH_NAMES } from '../../recap-stats'
@@ -49,16 +49,16 @@ export function measure(pen: Pen, text: string, weight: number, size: number, tr
   return pen.ctx.measureText(text).width
 }
 
-export const BRAND = 'SHOW TRACKER'
+/** Never drawn: the letters the Tally mark takes its size from. */
+const BRAND = 'SHOW TRACKER'
 
-/** The one mention of the product, set as on the Print show artwork, with the Tally mark before it (DEC-500 D-7).
- *  `x` is the left, centre or right edge of the mark and name together. */
+/** The one mention of the product, as on the Print show artwork: the Tally mark alone (DEC-913). `x` is its left edge, centre or right edge. */
 export function brand(pen: Pen, x: number, baseline: number, color: string, align: 'left' | 'center' | 'right' = 'right') {
   setType(pen, 900, 22, 0.14)
-  writeBrand(pen, BRAND, x, baseline, color, align)
+  drawBrand(pen, BRAND, x, baseline, color, align)
 }
 
-/** The width the Tally mark adds before the brand: added to the room a layout keeps for the name beside its text. */
+/** The mark and a gap: added to the room a layout keeps for the brand beside its text. */
 export function brandMarkWidth(pen: Pen): number {
   setType(pen, 900, 22, 0.14)
   return brandMarkRoom(pen, BRAND)

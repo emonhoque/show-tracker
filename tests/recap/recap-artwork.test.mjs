@@ -57,7 +57,6 @@ const { balanceByYear, gatherFlyers, spread, WALL_CAP, WALL_POOL } = await load(
 const { markedFrom, stepsOf } = await load('lib/artwork/recap/festival-lineup.ts')
 const { wallCaption } = await load('lib/artwork/recap/poster-wall.ts')
 const { automaticWall, chosenPool, included, movePoster, showAllPosters, startSelection, togglePoster, wallPositions } = await load('lib/artwork/recap/selection.ts')
-const { brandMarkWidth } = await load('lib/artwork/recap/kit.ts')
 
 // ---- Synthetic years -----------------------------------------------------------------------------------------------
 
@@ -199,25 +198,20 @@ test('every style and size keeps its text on the page, inside the safe areas, an
   }
 })
 
-test('the product name carries the Tally mark before it, in its colour, at the same edge as before (DEC-500 D-7)', () => {
+test('the Tally mark is the only branding on every style and size: the name is never written (DEC-913)', () => {
   const input = inputFor(YEARS.one)
   for (const style of ['wall', 'numbers', 'lineup']) {
     if (unavailable(style, input, wallFlyers(input).length)) continue
     for (const format of ARTWORK_FORMATS) {
       const at = `${style} ${format.id}`
       const { texts, marks } = draw(input, style, format.id)
-      const name = texts.find((item) => item.text === 'SHOW TRACKER')
+      assert.ok(!texts.some((item) => /show tracker/i.test(item.text)), `${at}: no name`)
+      assert.equal(marks.length, 1, `${at}: one mark`)
       const [mark] = marks
-      assert.ok(name && mark, at)
       assert.equal(mark.strokes.length, 5, `${at}: four beams and the strike`)
-      assert.ok(mark.strokes.every((s) => s.cap === 'round' && s.color === name.color), `${at}: one colour, round caps`)
-      const cap = name.size * 0.74
-      assert.ok(Math.abs(name.left - mark.right - cap * 0.55) < 0.01, `${at}: the gap`)
-      // The layouts widen the brand's reserved room by exactly what the mark and its gap take.
-      assert.ok(Math.abs(name.left - mark.left - brandMarkWidth(recorder().pen)) < 0.01, `${at}: the room kept for the mark`)
-      assert.ok(Math.abs((mark.top + mark.bottom) / 2 - (name.top + cap / 2)) < 0.01, `${at}: centred on the capitals`)
-      if (style === 'lineup') assert.ok(Math.abs((mark.left + name.right) / 2 - format.width / 2) < 0.01, `${at}: centred together`)
-      else assert.ok(name.right < format.width - 40, `${at}: the name keeps its margin`)
+      assert.ok(mark.strokes.every((s) => s.cap === 'round' && s.color === mark.strokes[0].color), `${at}: one colour, round caps`)
+      if (style === 'lineup') assert.ok(Math.abs((mark.left + mark.right) / 2 - format.width / 2) < 0.01, `${at}: centred`)
+      else assert.ok(mark.right < format.width - 40, `${at}: it keeps its margin`)
     }
   }
 })

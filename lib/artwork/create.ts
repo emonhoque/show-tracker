@@ -64,9 +64,9 @@ export interface Artwork {
   flyerFailed: boolean
 }
 
-export async function createArtwork(input: ArtworkInput, brandName = true): Promise<Artwork> {
+export async function createArtwork(input: ArtworkInput): Promise<Artwork> {
   const [family, flyer] = await Promise.all([loadFontFamily(), input.flyerUrl ? loadFlyer(input.flyerUrl) : null])
   let layout!: ArtworkLayout
-  const blob = await drawToFile(SHOW_IMAGE_FORMAT, (ctx) => { layout = renderArtwork({ ctx, family, noBrandName: !brandName }, input, flyer) })
+  const blob = await drawToFile(SHOW_IMAGE_FORMAT, (ctx) => { layout = renderArtwork({ ctx, family }, input, flyer) })
   return { blob, layout, flyerFailed: Boolean(input.flyerUrl) && !flyer }
 }

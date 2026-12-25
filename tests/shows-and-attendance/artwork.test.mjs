@@ -312,7 +312,6 @@ test('Print: one palette, the venue band to the foot, and the flyer leads', () =
   const foot = rects.find(([, x, y, , , fill]) => x === 0 && y > 0 && fill === palette.accent)
   assert.equal(foot[2] + foot[4], format.height, 'the band runs to the edge')
   assert.ok(texts.every((item) => item.bottom <= band || item.top >= band), 'no text straddles the band')
-  assert.ok(texts.some((item) => item.text === 'SHOW TRACKER' && item.top > band))
   assert.ok(texts.some((item) => item.color === palette.accent), 'the date takes the accent')
   const usable = format.height - format.safeTop - format.safeBottom
   assert.ok(images[0].h / usable >= 0.5, `the flyer has ${Math.round((images[0].h / usable) * 100)}% of the usable height`)
@@ -320,34 +319,18 @@ test('Print: one palette, the venue band to the foot, and the flyer leads', () =
   assert.equal(draw(byId('typical'), { image: {}, width: 1920, height: 1080, palette }).images[0].w, 1080)
 })
 
-test('the product name carries the Tally mark before it, in its colour, without moving its edge (DEC-500 D-7)', () => {
-  for (const [show, flyer] of [[byId('typical'), undefined], [byId('typical'), null]]) {
-    const result = draw(show, flyer)
-    const name = result.texts.find((item) => /^show tracker$/i.test(item.text))
-    const [mark] = result.marks
-    const at = result.layout
-    assert.ok(name && mark, `${at}: the name and the mark`)
-    assert.equal(mark.strokes.length, 5, `${at}: four beams and the strike`)
-    assert.ok(mark.strokes.every((s) => s.cap === 'round' && s.color === name.color && s.points.length === 2), `${at}: one colour, round caps`)
-    const cap = name.size * 0.74
-    assert.ok(Math.abs(mark.bottom - mark.top - cap * 1.45) < 0.01, `${at}: the mark's ink is 1.45 cap heights`)
-    assert.ok(Math.abs(name.left - mark.right - cap * 0.55) < 0.01, `${at}: a 0.55 cap-height gap before the name`)
-    assert.ok(Math.abs((mark.top + mark.bottom) / 2 - (name.top + cap / 2)) < 0.01, `${at}: centred on the capitals`)
-    if (result.layout === 'print') assert.ok(Math.abs(name.right - (format.width - 56)) < 0.01, `${at}: the name keeps its right edge`)
-    else assert.ok(Math.abs((mark.left + name.right) / 2 - format.width / 2) < 0.01, `${at}: mark and name are centred together`)
-  }
-})
-
-test('a member who leaves the name off gets the mark alone, where the group was (FT-0388)', () => {
+test('the Tally mark is the only branding: the name is never written (DEC-913)', () => {
   for (const flyer of [undefined, null]) {
-    const surface = recorder()
-    const layout = renderArtwork({ ...surface.pen, noBrandName: true }, artworkInput(byId('typical'), null), flyer === null ? null : flyerFor(byId('typical')))
-    const at = layout
-    assert.ok(!surface.texts.some((item) => /show tracker/i.test(item.text)), `${at}: no name`)
-    assert.equal(surface.marks.length, 1, `${at}: the mark stays`)
-    const [mark] = surface.marks
-    if (layout === 'print') assert.ok(Math.abs(mark.right - (format.width - 56)) < 0.01, `${at}: at the right edge`)
-    else assert.ok(Math.abs((mark.left + mark.right) / 2 - format.width / 2) < 0.01, `${at}: centred`)
+    const { texts, marks, layout, band } = draw(byId('typical'), flyer)
+    assert.ok(!texts.some((item) => /show tracker/i.test(item.text)), `${layout}: no name`)
+    assert.equal(marks.length, 1, `${layout}: one mark`)
+    const [mark] = marks
+    assert.equal(mark.strokes.length, 5, `${layout}: four beams and the strike`)
+    assert.ok(mark.strokes.every((s) => s.cap === 'round' && s.color === mark.strokes[0].color && s.points.length === 2), `${layout}: one colour, round caps`)
+    if (layout === 'print') {
+      assert.ok(mark.top > band, 'print: in the venue band')
+      assert.ok(Math.abs(mark.right - (format.width - 56)) < 0.01, 'print: at the right edge')
+    } else assert.ok(Math.abs((mark.left + mark.right) / 2 - format.width / 2) < 0.01, `${layout}: centred`)
   }
 })
 
@@ -575,8 +558,6 @@ test('Show image names (FT-0305) and Copy info (FT-0207) in the share window', a
   const fetched = []
   let reply = { ok: true, body: { names: ['Avery', 'Cal M.', 'Cal R.'], more: 2 } }
   Object.defineProperty(globalThis, 'fetch', { configurable: true, writable: true, value: async (url) => {
-    // The window reads the export name preference each time it opens (FT-0388); it says nothing about the show.
-    if (String(url) === '/api/profile/export-brand-name') return { ok: true, json: async () => ({ export_brand_name: true }) }
     fetched.push(String(url))
     return { ok: reply.ok, json: async () => reply.body }
   } })
