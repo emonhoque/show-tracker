@@ -158,7 +158,7 @@ A visual refinement release. No migration, no new feature and nothing removed: e
 - Notification Center overhaul (swipe actions); private production-data test environment; the Went button; one consolidated streaming-profiles entry; the Administration pages in the Settings design language; changing the account email address.
 
 ### Technical
-- No migration. Concert Day, Festival Mode and Live Mode are intentionally unchanged. Design record: DEC-704, DEC-706, DEC-710, DEC-711 and DEC-714 in the private project documents.
+- No migration. Concert Day, Festival Mode and Live Mode are intentionally unchanged.
 
 ---
 
@@ -177,7 +177,7 @@ A performance release: fewer requests, less script and steadier pages. No migrat
 ### Fixed
 - **Pages that jumped as they loaded** — My Shows (layout shift 0.52 to 0.07), Merch (0.27 to 0.01) and Settings Account (0.29 to 0) now hold their places: the loading screens fill the first screen, the Coming up figure and the Merch statistics keep their space, and the page footer is below the fold from the first paint.
 - **The upcoming shows list never leaves a show out** — It is read in verified pages with an exact count and answers with an error, not a shorter list, if a page cannot be read.
-- **Windows development loop** — Linting changed files is batched to fit a Windows command line (DR-412).
+- **Windows development loop** — Linting changed files is batched to fit a Windows command line.
 
 ### Technical
 - No migration. Measured in the Demo build at 390 px width with a 4x CPU slowdown, median of five runs; the record is in the private project documents.

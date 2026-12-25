@@ -8,7 +8,7 @@ import { notificationRuntime } from '@/lib/notifications/runtime.server'
 // Vercel Hobby cron runs only daily) every five minutes, never from the browser. Exactly `Authorization: Bearer <CRON_SECRET>`,
 // failing closed; without it nothing is read or written. One run at a time (the job ledger's lease): an overlapping call
 // answers "busy". The run stops itself after about 40 seconds. Without VAPID keys push is off and the run still creates and
-// plans notifications. **No scheduler is activated by this change.**
+// plans notifications. The scheduler itself is configured outside this repository.
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
