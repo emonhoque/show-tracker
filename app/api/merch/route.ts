@@ -39,6 +39,7 @@ export const GET = memberGet(async ({ supabase, user }, request: NextRequest) =>
       .select('*', { count: 'exact' })
       .eq('user_id', user.id)
       .order('created_at', { ascending: false })
+      .order('id') // one order across pages, also for items added in the same moment
 
     if (category) {
       query = query.eq('category', category)

@@ -2,6 +2,7 @@
 
 import { MerchLoading } from '@/components/PageLoading'
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
+import { wholeMerchCollection, type MerchListAnswer } from '@/lib/merch-collection'
 import { failureText } from '@/lib/failure-text'
 import { useOwnProfile } from '@/lib/hooks/use-own-profile'
 import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
@@ -50,7 +51,7 @@ function MerchContent() {
   const mounted = useIsClient()
   const drawn = useOpensDrawn()
   const { profile, loadFailed: profileFailed, retry: retryProfile } = useOwnProfile<Profile>()
-  const first = useFirstAnswer<{ items?: MerchItem[] }>('/api/merch')
+  const first = useFirstAnswer<MerchListAnswer<MerchItem>>('/api/merch')
   const firstStats = useFirstAnswer<MerchStats>('/api/merch/stats')
   const [allItems, setAllItems] = useState<MerchItem[]>(first?.data.items ?? [])
   const [loading, setLoading] = useState(!first)
@@ -99,7 +100,8 @@ function MerchContent() {
       if (!res.ok) throw new Error('Your collection could not be loaded.')
 
       const data = await res.json()
-      if (keep(data) || !quiet) setAllItems(data.items || [])
+      // With more than one page, the first being unchanged says nothing about the rest.
+      if (keep(data) || !quiet || data.pagination?.hasNext) setAllItems(await wholeMerchCollection<MerchItem>(data))
       setError(null)
     } catch (err) {
       if (quiet) {
@@ -167,7 +169,7 @@ function MerchContent() {
   const opening = useRef({ items: first, stats: firstStats })
   useEffect(() => {
     queueMicrotask(() => {
-      if (!opening.current.items?.current) fetchMerch(Boolean(opening.current.items))
+      if (!opening.current.items?.current || opening.current.items.data.pagination?.hasNext) fetchMerch(Boolean(opening.current.items))
       if (!opening.current.stats?.current) fetchStats(Boolean(opening.current.stats))
     })
   }, [fetchMerch, fetchStats])
