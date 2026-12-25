@@ -33,7 +33,7 @@ Corrections after 2.2.0, and a few small additions. No existing member data is r
 - "Send a test" notification says what reached your devices.
 - Merchandise lists and searches your whole collection, not only the newest 50 items.
 - A festival color you may not remove is now refused instead of reported as removed.
-- Spacing of the pressed state on Profile, and of the Manage button on the calendar sync card.
+- Spacing of the pressed state on Profile, and of the Manage button on the calendar sync card, which no longer shows an icon while sync is on.
 - Spotify no longer answers "no artist with that ID" when the request failed for another reason.
 
 ### Security and privacy
