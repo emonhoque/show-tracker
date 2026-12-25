@@ -1,16 +1,8 @@
 // Handing a finished PNG to the member: the show artwork and the Recap artwork use the same two ways.
 
-export const isPhone = () => /iPhone|iPad|iPod|Android/i.test(navigator.userAgent)
+import { downloadFile } from '@/lib/download'
 
-export function download(blob: Blob, name: string) {
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = name
-  link.click()
-  // Revoking at once can cancel the download in some browsers.
-  setTimeout(() => URL.revokeObjectURL(url), 30_000)
-}
+export const isPhone = () => /iPhone|iPad|iPod|Android/i.test(navigator.userAgent)
 
 let takesFiles: { by: Navigator['canShare']; answer: boolean } | null = null
 
@@ -44,6 +36,6 @@ export async function shareOrDownload(blob: Blob, name: string): Promise<'shared
       if ((error as Error).name === 'AbortError') return 'cancelled'
     }
   }
-  download(blob, name)
+  downloadFile(blob, name)
   return 'downloaded'
 }

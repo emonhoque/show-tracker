@@ -7,6 +7,7 @@
 //   uploadImage        prepare, POST, and turn every failure into a short message that is safe to show
 //
 // Budget and byte definitions: lib/image-limits.ts. The server checks everything again; this is for the member's benefit.
+import { canvasFile } from '@/lib/artwork/canvas'
 import { isTrustedBlobUrl } from '@/lib/blob-store'
 import {
   MAX_IMAGE_PIXELS, MAX_IMAGE_SIDE, MAX_ORIGINAL_IMAGE_BYTES, MAX_UPLOAD_IMAGE_BYTES,
@@ -111,12 +112,6 @@ function hasTransparentPixel(context: CanvasRenderingContext2D, width: number, h
   return false
 }
 
-function encode(canvas: HTMLCanvasElement, type: string, quality?: number): Promise<Blob | null> {
-  return new Promise((resolve) => {
-    try { canvas.toBlob(resolve, type, quality) } catch { resolve(null) }
-  })
-}
-
 /**
  * The picture decoded with its orientation applied and written again as a smaller still image of an honest type. The caller
  * has checked the original against its own limits (size, pixels, animation). Throws only ImageUploadError: `unreadable`,
@@ -154,10 +149,10 @@ export async function shrinkImage(bytes: Uint8Array, limits: ShrinkLimits): Prom
       let blob: Blob | null
       if (transparent) {
         // Keep the alpha channel. A browser that cannot write WebP answers with PNG, which the type check below reports honestly.
-        blob = await encode(canvas, 'image/webp', quality)
-        if (blob && blob.type !== 'image/webp') blob = await encode(canvas, 'image/png')
+        blob = await canvasFile(canvas, 'image/webp', quality)
+        if (blob && blob.type !== 'image/webp') blob = await canvasFile(canvas)
       } else {
-        blob = await encode(canvas, 'image/jpeg', quality)
+        blob = await canvasFile(canvas, 'image/jpeg', quality)
       }
       if (blob && blob.size > 0 && blob.size <= limits.maxBytes && ['image/jpeg', 'image/png', 'image/webp'].includes(blob.type)) {
         return { bytes: new Uint8Array(await blob.arrayBuffer()), type: blob.type }

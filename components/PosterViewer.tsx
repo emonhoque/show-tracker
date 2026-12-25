@@ -6,7 +6,7 @@ import { Download, Minus, Plus, RotateCcw, X } from 'lucide-react'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { IconButton } from '@/components/ui/button'
 import { useToast } from '@/components/ui/toast'
-import { download } from '@/lib/artwork/share'
+import { downloadFile } from '@/lib/download'
 import {
   FIT, TAP_SLOP, ZOOM_STEP, isOnPicture, panView, pinchView, posterFileName, toggleZoom, wheelZoom, zoomAround, type Box, type Point, type View,
 } from '@/lib/poster-zoom'
@@ -155,7 +155,7 @@ function Stage({ src, title, kind, onClose }: { src: string; title: string; kind
       const response = await fetch(src)
       if (!response.ok) throw new Error('download')
       const blob = await response.blob()
-      download(blob, posterFileName(title, src, blob.type))
+      downloadFile(blob, posterFileName(title, src, blob.type))
     } catch {
       // The artwork host did not allow a download from here: open the image itself, where the browser can save it.
       window.open(src, '_blank', 'noopener,noreferrer')

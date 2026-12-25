@@ -23,7 +23,8 @@ import { createRecapImage, drawRecapThumbnail, EMPTY_ASSETS, loadRecapAssets, ty
 import { firstName, ownRank, recapArtworkInput } from '@/lib/artwork/recap/input'
 import { periodLine, rankLine } from '@/lib/artwork/recap/kit'
 import { recapFileName, recapStyles, unavailable, type RecapStyleId } from '@/lib/artwork/recap/render'
-import { canShareImageFile, download, isPhone, shareOrDownload } from '@/lib/artwork/share'
+import { canShareImageFile, isPhone, shareOrDownload } from '@/lib/artwork/share'
+import { downloadFile } from '@/lib/download'
 import { useExportBrandName } from '@/lib/hooks/use-export-brand-name'
 import type { AnyRecap } from '@/lib/recap-stats'
 
@@ -154,7 +155,7 @@ function ArtworkExport({ recap, displayName, load }: Props) {
 
   const save = () => {
     if (!ready) return
-    download(preview.blob, fileName)
+    downloadFile(preview.blob, fileName)
     setNote({ key, text: `Saved ${fileName}` })
   }
   const share = async () => {

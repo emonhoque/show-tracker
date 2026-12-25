@@ -1,6 +1,7 @@
 // MAINT-17, browser side: open a package (bounded ZIP or JSON), prepare posters for upload (scaled down in the browser
 // only when a poster exceeds the request limit or the stored size), and run an approved import through the
 // administrator routes. Nothing here is a security boundary; the server re-checks everything.
+import { canvasFile } from '@/lib/artwork/canvas'
 import { readImageInfo } from '@/lib/image-file'
 import { ImageUploadError, shrinkImage, type ShrinkLimits } from '@/lib/image-upload-client'
 import { EXAMPLE_MANIFEST, IMPORT_LIMITS, parseManifest, type ContractIssue, type ImportManifest } from '@/lib/show-import/contract'
@@ -204,18 +205,7 @@ export async function readImportStatus(operationId: string): Promise<{ status: '
   }
 }
 
-// ---- Downloads -------------------------------------------------------------------------------------------------------
-
-export function downloadFile(name: string, data: BlobPart, type: string) {
-  const url = URL.createObjectURL(new Blob([data], { type }))
-  const link = document.createElement('a')
-  link.href = url
-  link.download = name
-  document.body.append(link)
-  link.click()
-  link.remove()
-  setTimeout(() => URL.revokeObjectURL(url), 1000)
-}
+// ---- The example package -----------------------------------------------------------------------------------------------
 
 async function examplePoster(title: string, subtitle: string, hue: number): Promise<Uint8Array> {
   const canvas = document.createElement('canvas')
@@ -232,7 +222,7 @@ async function examplePoster(title: string, subtitle: string, hue: number): Prom
   context.fillText(subtitle, 300, 440)
   context.font = '18px sans-serif'
   context.fillText('Example poster (synthetic)', 300, 800)
-  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'))
+  const blob = await canvasFile(canvas)
   return new Uint8Array(await blob!.arrayBuffer())
 }
 

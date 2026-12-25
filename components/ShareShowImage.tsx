@@ -18,7 +18,8 @@ import { useOnceOpen } from '@/lib/hooks/use-once-open'
 import { formatShowAsText } from '@/lib/show-share'
 import { SHOW_IMAGE_FORMAT } from '@/lib/artwork/formats'
 import { artworkFileName, artworkInput, type ArtworkSource } from '@/lib/artwork/input'
-import { canShareImageFile, download, isPhone, shareOrDownload } from '@/lib/artwork/share'
+import { canShareImageFile, isPhone, shareOrDownload } from '@/lib/artwork/share'
+import { downloadFile } from '@/lib/download'
 import { useExportBrandName } from '@/lib/hooks/use-export-brand-name'
 import './share-show-image.css'
 
@@ -142,7 +143,7 @@ function ShowArtworkPreview({ show, shareable, onDone }: { show: ArtworkSource; 
           showToast({ title: 'Image downloaded', description: 'Sharing is not available here, so the image was saved to your downloads.', type: 'success', duration: 4000 })
         }
       } else {
-        download(current.blob, fileName)
+        downloadFile(current.blob, fileName)
         showToast({ title: 'Image downloaded', description: 'The show image was saved to your downloads.', type: 'success', duration: 3000 })
       }
       onDone()
