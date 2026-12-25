@@ -46,6 +46,10 @@ export async function performanceIndexChecks(db, ok) {
     const names = (await q(INDEXES)).map((r) => r.name)
     return (!names.includes('idx_shows_past') && names.includes('idx_shows_upcoming')) || JSON.stringify(names)
   })
+  await step('discord_release_posts has one index on release_spotify_id, not two (MIG-111)', async () => {
+    const names = (await q(INDEXES)).map((r) => r.name)
+    return (names.includes('discord_release_posts_spotify_idx') && !names.includes('idx_drp_spotify_release')) || JSON.stringify(names)
+  })
   await step('the foreign key and the post ledger constraints are untouched', async () => {
     const r = await q(`select conname from pg_constraint where conrelid = 'public.discord_release_posts'::regclass order by 1`)
     return (r.some((x) => x.conname === 'discord_release_posts_release_id_fkey') && r.some((x) => x.conname === 'discord_release_posts_pkey')) || JSON.stringify(r)
