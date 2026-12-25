@@ -272,7 +272,7 @@ const ROUTINES = {
     // MAINT-20 (MIG-050): administrator-only Apple Music profile writes and the shared request budget; each checks private.is_admin() inside.
     'public.set_artist_apple_music(uuid, text, text, text)', 'public.link_artists_apple_music(jsonb)', 'public.claim_apple_music_request(text)',
     // FT-0124: administrator-only SoundCloud profile link writer; SECURITY DEFINER, checks private.is_admin() inside. The soundcloud_url column is read through the existing artists select grant and has no write grant.
-    'public.set_artist_soundcloud(uuid, text, text)',
+    'public.set_artist_soundcloud(uuid, text, text)', 'public.set_artist_platform_absent(uuid, text, boolean)',
     // MAINT-21 (MIG-051): administrator-only release links, the matching switch and the Release Management reads; each checks private.is_admin() inside.
     'public.set_release_apple_music(uuid, text, text, text, text, boolean)', 'public.set_release_apple_music_search(uuid, boolean)',
     'public.set_apple_music_release_matching(boolean)', 'public.admin_release_apple_music(jsonb)', 'public.admin_apple_music_release_status()',

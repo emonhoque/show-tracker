@@ -58,9 +58,9 @@ export function AppleMusicMatcher({ artists, duplicates, onBack, onLinked }: {
   const { showToast } = useToast()
   const client = useMemo(() => appleSearchClient(), [])
 
-  const unlinked = useMemo(() => artists.filter((artist) => !artist.apple_music_artist_id)
+  const unlinked = useMemo(() => artists.filter((artist) => !artist.apple_music_artist_id && !artist.apple_music_absent)
     .sort((a, b) => (b.show_count ?? -1) - (a.show_count ?? -1) || a.artist_name.localeCompare(b.artist_name, undefined, { sensitivity: 'base' }) || a.id.localeCompare(b.id)), [artists])
-  const linkedCount = artists.length - unlinked.length
+  const linkedCount = artists.filter((artist) => artist.apple_music_artist_id).length
   const holders = useMemo(() => {
     const map = new Map<string, { id: string; artist_name: string }>()
     for (const artist of artists) if (artist.apple_music_artist_id) map.set(artist.apple_music_artist_id, { id: artist.id, artist_name: artist.artist_name })

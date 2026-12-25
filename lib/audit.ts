@@ -116,6 +116,8 @@ const FIELD_LABELS: Record<Exclude<AuditEntityType, 'lineup' | 'timetable'>, Rec
     apple_music_artist_id: 'Apple Music ID', apple_music_url: 'Apple Music link',
     // FT-0124: the SoundCloud profile, an administrator-only link.
     soundcloud_url: 'SoundCloud link',
+    // FT-0383: the artist is marked as having no profile there.
+    apple_music_absent: 'Not on Apple Music', soundcloud_absent: 'Not on SoundCloud',
     image_url: 'Image', is_active: 'Release tracking',
     // FT-0138: the summary an artist merge records on the artist that stays.
     merged_artist: 'Merged artist', merged_entries: 'Lineup entries moved', merged_shows: 'Shows affected', merged_releases: 'Releases moved', merge_dropped: 'Not carried over',

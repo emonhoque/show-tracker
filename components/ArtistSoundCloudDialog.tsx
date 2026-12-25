@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react'
 import Link from '@/components/PressLink'
 import { ExternalLink } from 'lucide-react'
 import { SoundCloudIcon } from '@/components/SoundCloudIcon'
+import { NotOnPlatform } from '@/components/artists/NotOnPlatform'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
@@ -84,6 +85,7 @@ function ArtistSoundCloudForm({ open, onOpenChange, artist, onDone }: Parameters
           </DialogHeader>
           <DialogBody>
             <div className="apple-picker">
+              {!current && <NotOnPlatform artist={artist} platform="soundcloud" disabled={busy} onDone={(updated, message) => { onDone(updated, message); onOpenChange(false) }} />}
               {current && (
                 <p className="apple-picker-note">
                   Linked profile:{' '}

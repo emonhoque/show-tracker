@@ -5,6 +5,7 @@ import Link from '@/components/PressLink'
 import { ExternalLink } from 'lucide-react'
 import { AppleMusicIcon } from '@/components/AppleMusicIcon'
 import { AppleCandidateList } from '@/components/AppleMusicArtistPicker'
+import { NotOnPlatform } from '@/components/artists/NotOnPlatform'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
@@ -83,7 +84,7 @@ function ArtistAppleMusicForm({ open, onOpenChange, artist, onDone }: Parameters
   }
   // The administrator asked for this by opening the dialog on an unlinked artist: search for the name straight away.
   useEffect(() => {
-    if (started.current || linked) return
+    if (started.current || linked || artist.apple_music_absent) return
     started.current = true
     void run(artist.artist_name)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per opening
@@ -172,6 +173,7 @@ function ArtistAppleMusicForm({ open, onOpenChange, artist, onDone }: Parameters
           </DialogDescription>
         </DialogHeader>
         <DialogBody>
+          {!linked && <NotOnPlatform artist={artist} platform="apple" disabled={busy} onDone={(updated, message) => { onDone(updated, message); onOpenChange(false) }} />}
           {linked && (
             <div className="apple-picker">
               <p className="apple-picker-note">
