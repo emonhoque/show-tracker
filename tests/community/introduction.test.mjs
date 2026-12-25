@@ -22,7 +22,9 @@ registerHooks({
       // The membership probe is covered in tests/administration/active-member.test.mjs; here the session stands for an active member.
       '@/lib/active-member.server': "import { getAuthenticatedUser } from '@/lib/supabase/server'; export const getActiveMember = () => getAuthenticatedUser()",
       '@/lib/supabase/server': `export const getAuthenticatedUser = async () => globalThis.introSession
-        export const createSupabaseServerClient = async () => globalThis.introServerClient`,
+        export const createSupabaseServerClient = async () => globalThis.introServerClient
+        import { hasPrimaryCredential } from "${new URL('../../lib/auth/session-kind.ts', import.meta.url).href}"
+        export const claimedMember = async () => { const supabase = globalThis.introServerClient; const { data } = await supabase.auth.getClaims(); const c = data?.claims; return c?.sub && c.is_anonymous !== true && hasPrimaryCredential(c) ? { supabase, userId: c.sub } : null }`,
       // The companion read (FT-0171) is covered in tests/companion/; here it stands for a read with nothing open.
       '@/lib/companion/read.server': 'export const readCompanionNav = async () => []',
       // app_admins is read with the secret-key client for the verified account only; here it answers from a fixture.
