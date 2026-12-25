@@ -45,6 +45,28 @@ test('a read, a write and a function that are never answered end once and are no
   assert.ok(DATABASE_LIMIT_MS > 8000 * 2 && DATABASE_LIMIT_MS < 60_000, 'well past the 8 seconds a statement may take, inside the shortest route limit')
 })
 
+test('a read whose answer begins and never ends is given up too', async (t) => {
+  const { client } = silentService(t)
+  t.mock.method(globalThis, 'fetch', async () => new Response(new ReadableStream({ start(stream) { stream.enqueue(new TextEncoder().encode('[')) } })))
+  const { error } = await client.from('shows').select('id')
+  assert.match(error.message, /did not answer in time/)
+})
+
+test('a read is asked for without a signal, so a page shares one answer between its parts; a write carries the limit', async (t) => {
+  const seen = []
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    seen.push([init.method, init.signal instanceof AbortSignal])
+    return init.method === 'HEAD' ? new Response(null, { headers: { 'content-range': '*/7' } }) : init.method === 'POST' ? new Response(null, { status: 204 })
+      : Response.json([{ id: 1 }], { headers: { 'content-range': '0-0/1' } })
+  })
+  const client = createClient(BASE, 'fixture-key', { auth: { persistSession: false, autoRefreshToken: false }, global: { fetch: limitedFetch } })
+  const read = await client.from('shows').select('id', { count: 'exact' })
+  assert.deepEqual([read.data, read.count, read.status], [[{ id: 1 }], 1, 200], 'the answer arrives whole, with its status and headers')
+  assert.equal((await client.from('shows').select('id', { count: 'exact', head: true })).count, 7)
+  assert.equal((await client.from('shows').insert({ title: 'Fixture' })).error, null)
+  assert.deepEqual(seen, [['GET', false], ['HEAD', false], ['POST', true]])
+})
+
 test('a caller\'s own signal still ends a request, and is not called a timeout', async (t) => {
   const { client } = silentService(t)
   const { error } = await client.from('shows').select('id').abortSignal(AbortSignal.abort())
