@@ -1,8 +1,8 @@
 -- Show Tracker V2 · baseline revision r2 · file 2 of 3: functions and triggers
 --
 -- Every function, RPC and trigger of the application. A language sql function is created after the functions it calls (it is validated when created);
--- triggers come last. Execute privileges are granted in the security file, never here; this file grants nothing, and its last section revokes every function from every
--- API role so that nothing is callable until the security file has run.
+-- triggers come last. Execute privileges are granted in the security file, never here; this file grants nothing, and its last section revokes every
+-- function from every API role so that nothing is callable until the security file has run.
 
 begin;
 
@@ -28,6 +28,11 @@ AS $function$
                       where c.secondary_sha256 = encode(sha256(convert_to(p_user::text, 'UTF8')), 'hex'));
 $function$;
 
+-- The supported operation announces itself with a transaction-local setting naming exactly the account it removes. Anything else
+-- (the dashboard, the Auth API, SQL) is let through only for an account that holds nothing the lifecycle has to process. Having no
+-- username is NOT such a state: the account may still have used an invitation (its email would stay on the invitation row), authored
+-- audit events (its name would stay on them), set a profile photo (a stored file) or chosen a username on the profile, or hold any
+-- record the removal deletes, detaches or releases. The test is therefore the union of everything private.remove_member_data touches.
 create function private.account_lifecycle_hold(p_user uuid)
  RETURNS text
  LANGUAGE sql
@@ -55,6 +60,7 @@ AS $function$
   end
 $function$;
 
+-- Text search: case-insensitive "contains", with LIKE wildcards in the query taken literally.
 create function private.admin_like(p_query text)
  RETURNS text
  LANGUAGE sql
@@ -65,6 +71,7 @@ AS $function$
     else '%' || replace(replace(replace(lower(btrim(p_query)), '\', '\\'), '%', '\%'), '_', '\_') || '%' end
 $function$;
 
+-- 20261231140000: The registry gains the one permanent achievement (mirrors lib/achievements/catalogue.ts). It is awarded only by the function below.
 create function private.badge_registry()
  RETURNS TABLE(key text, status text, lineage text, scope text)
  LANGUAGE sql
@@ -150,6 +157,7 @@ $function$;
 comment on function private.badge_registry() is
   'Built-in badge keys (MIG-040): active, superseded or retired, with lineage and scope. Mirrors lib/achievements/catalogue.ts.';
 
+-- The merchandise companion of secret definition secret_<name> is secret_merch_<name>.
 create function private.secret_twin_key(p_key text)
  RETURNS text
  LANGUAGE sql
@@ -159,6 +167,7 @@ AS $function$
   select 'secret_merch_' || substr(p_key, 8)
 $function$;
 
+-- The rows of a proposal that may be written, in proposal order, with their lineage and the scope they require.
 create function private.allowed_awards(p_awards jsonb)
  RETURNS TABLE(ord bigint, badge_key text, scope_year integer, metadata jsonb, lineage text, scope text)
  LANGUAGE sql
@@ -181,6 +190,8 @@ AS $function$
       on private.secret_twin_key(d.key) = i.badge_key and d.archived_at is null
 $function$;
 
+-- An append uses stable IDs and the next revision. Do not pass the existing lineup through the full replacement
+-- writer: that path refreshes old billing JSON and may renumber legacy slots.
 create function private.append_show_import_lineup(p_id uuid, p_lineup jsonb, p_revision integer)
  RETURNS void
  LANGUAGE plpgsql
@@ -259,6 +270,8 @@ begin
 end;
 $function$;
 
+-- p_expected is the Apple Music id the caller saw (null when it saw none). p_id null unlinks. Returns a jsonb object whose
+-- "status" is one of: linked, unlinked, unchanged, stale, conflict, invalid, not_found.
 create function private.apply_artist_apple_music(p_artist_id uuid, p_id text, p_url text, p_expected text)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -317,6 +330,17 @@ exception
 end;
 $function$;
 
+-- Claim rules: only identities an administrator mapped to an invitation that
+-- this account consumed AND that is bound to this account's verified email; an
+-- identity already claimed by another account is never reassigned (reported as
+-- a conflict); rows that would break a per-user uniqueness rule stay
+-- unclaimed and are reported. Transactional and safe to retry.
+-- 20261216180000: Claim rules: only identities an administrator mapped to an invitation for this account's verified e-mail, where this account
+-- used that invitation or it is still open; never a revoked invitation; an identity claimed by another account is never
+-- reassigned (reported as a conflict); one an administrator released from this account is not attached again; rows that would
+-- break a per-user uniqueness rule stay unclaimed and are reported. Transactional and safe to retry.
+-- 20261216230000: MIG-063's rules, with two additions: a frozen or consolidated account claims nothing, and an open invitation counts only
+-- for an account that holds its proof.
 create function private.apply_legacy_claims(p_user uuid)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -406,6 +430,8 @@ begin
 end;
 $function$;
 
+-- 20261217140100: A change of the server or of the shows channel moves the jobs not yet claimed, and creates the jobs of the upcoming shows
+-- that have none and can still be announced (a date is never given a second live job).
 create function private.apply_show_destination()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -453,6 +479,7 @@ AS $function$
     'old_addresses', (select count(*) from public.entity_slugs es where es.entity_type = 'artist' and es.entity_id = p_artist))
 $function$;
 
+-- Awards an Artists Seen correction can remove, besides secret attendance awards (MAINT-09, extended by MAINT-12).
 create function private.artist_dependent_badge(p_key text)
  RETURNS boolean
  LANGUAGE sql
@@ -531,6 +558,8 @@ begin
 end;
 $function$;
 
+-- NFC, JavaScript whitespace collapsed and trimmed, then ASCII case folded. Non-ASCII case stays distinct.
+-- Match normalizedArtistName in lib/artist-attendance.ts. C collation makes the regex range lexical.
 create function private.artist_name_key(p_name text)
  RETURNS text
  LANGUAGE sql
@@ -554,6 +583,8 @@ AS $function$
     from public.artists a where a.id = p_artist
 $function$;
 
+-- Keeps the slug while the text it is made of is unchanged; otherwise claims one for the new text. Any value a writer
+-- supplied is replaced.
 create function private.assign_entity_slug()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -577,6 +608,8 @@ begin
 end;
 $function$;
 
+-- 20261216180000: Records without per-user uniqueness are all attached; of the others, the newest RSVP per show, the earliest badge per
+-- key and scope and one follow per artist. What the account already holds is never overwritten.
 create function private.attach_legacy_records(p_user uuid, p_names text[])
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -650,6 +683,7 @@ begin
 end;
 $function$;
 
+-- The role is the one the request was given (SET ROLE), which SECURITY DEFINER does not change.
 create function private.audit_actor(OUT kind text, OUT id uuid, OUT name text, OUT username text, OUT is_admin boolean)
  RETURNS record
  LANGUAGE plpgsql
@@ -698,6 +732,8 @@ begin
 end;
 $function$;
 
+-- For the production import only, over a direct database connection, in the transaction that loads the data. Changes
+-- are counted into one migration event instead of being recorded one by one, and no person is named.
 create function private.audit_begin_import(p_label text)
  RETURNS bigint
  LANGUAGE plpgsql
@@ -721,6 +757,9 @@ begin
 end;
 $function$;
 
+-- Scheme and host, plus the identifying path of a structure above. Sign-in parts, ports, queries and fragments are
+-- dropped, and a path that hides one of their delimiters by percent-encoding is not trusted. An ellipsis (chr 8230,
+-- written in ASCII) marks a path, or the end of one, that was not kept.
 create function private.audit_link(p_url text, p_paths boolean DEFAULT true)
  RETURNS text
  LANGUAGE plpgsql
@@ -763,6 +802,7 @@ AS $function$
   end
 $function$;
 
+-- The record's name now, or the last name the log saw for it (it may have just been deleted).
 create function private.audit_name(p_type text, p_id uuid)
  RETURNS text
  LANGUAGE sql
@@ -808,6 +848,7 @@ AS $function$
   end
 $function$;
 
+-- True when the change was counted into an import and needs no record of its own.
 create function private.audit_count_import(p_table text, p_operation text)
  RETURNS boolean
  LANGUAGE plpgsql
@@ -836,6 +877,8 @@ create function private.audit_date(p_at timestamp with time zone)
  SET search_path TO ''
 AS $function$ select to_char(p_at at time zone 'America/New_York', 'YYYY-MM-DD') $function$;
 
+-- 20261217170000: Writes one audit change for the Discord configuration: only the fields whose value differs. p_before is null when nothing was
+-- set before (the change is then 'created'). Nothing is written when nothing differs.
 create function private.audit_discord_configuration(p_entity_id uuid, p_label text, p_before jsonb, p_after jsonb)
  RETURNS void
  LANGUAGE plpgsql
@@ -860,6 +903,7 @@ begin
 end;
 $function$;
 
+-- The event of the current transaction, created when the first change needs it.
 create function private.audit_event()
  RETURNS bigint
  LANGUAGE plpgsql
@@ -880,6 +924,8 @@ begin
 end;
 $function$;
 
+-- 20261216180000: One change per identity. p_from and p_to say on what authority the identity was, or now is, held: 'invitation' or
+-- 'administrator'. A claim made by a database trigger has no member acting, so it is recorded as the system's.
 create function private.audit_history(p_identity_ids uuid[], p_user uuid, p_from text, p_to text)
  RETURNS void
  LANGUAGE plpgsql
@@ -905,6 +951,7 @@ begin
 end;
 $function$;
 
+-- An import that changed nothing leaves no event.
 create function private.audit_import_close()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -1001,6 +1048,11 @@ begin
 end;
 $function$;
 
+-- The whole ordered lineup before the first change and at commit. Slot numbers are not stored, so renumbering without
+-- a change of order is not a change. An entry with no artist profile carries its own artwork and Spotify link in the
+-- show's billing copy, which the application displays, so they are part of the lineup here. (A linked entry takes them
+-- from the profile, which is recorded as an artist.) set_show_lineup writes that copy after the entries, so the first
+-- snapshot still sees the old one.
 create function private.audit_lineup_snapshot(p_show_id uuid)
  RETURNS jsonb
  LANGUAGE sql
@@ -1028,6 +1080,7 @@ AS $function$
    where l.show_id = p_show_id
 $function$;
 
+-- A record changed twice in one transaction keeps its first "from" and its last "to".
 create function private.audit_merge(p_first jsonb, p_next jsonb)
  RETURNS jsonb
  LANGUAGE sql
@@ -1055,6 +1108,8 @@ AS $function$
      and c.entity_type = 'lineup' and c.entity_id = p_show_id
 $function$;
 
+-- One audited change of a release's Apple Music link or search setting, in the administrator's transaction (the actor is
+-- the signed-in administrator). Automatic changes are not audited (they are summarized in apple_music_release_runs).
 create function private.audit_release_apple_music(p_release_id uuid, p_changes jsonb)
  RETURNS void
  LANGUAGE plpgsql
@@ -1070,6 +1125,7 @@ begin
 end;
 $function$;
 
+-- The row trigger of every audited table: records the change in the transaction's audit event (private.audit_rules lists what is audited).
 create function private.audit_row()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -1119,6 +1175,8 @@ begin
 end;
 $function$;
 
+-- What is audited: the tables and columns that are recorded, and by which rule.
+-- 20261222100000: The new columns are recorded by the notes below, not as field changes (a copy of the latest function with three more rows).
 create function private.audit_rules()
  RETURNS TABLE(table_name text, column_name text, rule text)
  LANGUAGE sql
@@ -1158,6 +1216,11 @@ AS $function$
     ('secret_badge_definitions', 'revoked_at', 'value'), ('secret_badge_definitions', 'revoked_reason', 'value')
 $function$;
 
+-- Public page structures whose path identifies an event or catalogue item, matched case by case. The first group is
+-- what is kept; whatever a pattern allows outside it is free text and is never stored. A path that matches none keeps
+-- the site name only, whatever its length.
+-- 20261219100000: Audit links keep only the host unless the path is on this allowlist (a copy of the baseline function with one more row):
+-- a SoundCloud profile permalink is public and is what the administrator changed.
 create function private.audit_safe_paths()
  RETURNS TABLE(host text, path text)
  LANGUAGE sql
@@ -1193,6 +1256,7 @@ AS $function$
       where c.entity_id = p_id and c.entity_type = 'show' order by c.id desc limit 1))
 $function$;
 
+-- 20261222100000: One audited note on a show, in the administrator's transaction (merged into the show's change of this event).
 create function private.audit_show_note(p_show_id uuid, p_changes jsonb)
  RETURNS void
  LANGUAGE plpgsql
@@ -1208,6 +1272,9 @@ begin
 end;
 $function$;
 
+-- 20261224110000: The row trigger of the timetable: on the first real change of a show's timetable in a transaction it keeps the "before" snapshot in
+-- the transaction's audit event, and on every real change it stamps who changed the times and when. A show that no longer exists (the
+-- cascade of its own removal) is left to the show's record.
 create function private.audit_timetable()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -1243,6 +1310,8 @@ $function$;
 comment on function private.audit_timetable() is
   'MIG-082: row trigger of show_schedule_items. Keeps the first "before" snapshot of a show''s timetable per audit event and stamps show_schedule_edits. SECURITY DEFINER, no API grant.';
 
+-- 20261224110000: At commit: replaces the "before" snapshot with what changed (added, removed, changed) and its counts, or drops the record when
+-- nothing changed in the end or the show is gone.
 create function private.audit_timetable_close()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -1294,6 +1363,8 @@ $function$;
 comment on function private.audit_timetable_close() is
   'MIG-082: commit-time trigger on audit_changes. Turns the snapshot into added, removed and changed entries with counts, or drops the record when nothing changed or the show is gone. SECURITY DEFINER, no API grant.';
 
+-- 20261224110000: A show's whole timetable in time order, for the audit record: only what the page shows (type, name, stage, start, end). Times are
+-- written in UTC so the record does not depend on a session time zone.
 create function private.audit_timetable_snapshot(p_show_id uuid)
  RETURNS jsonb
  LANGUAGE sql
@@ -1309,6 +1380,7 @@ AS $function$
    where i.show_id = p_show_id
 $function$;
 
+-- One audited note on a venue, in the administrator's transaction (merged into the venue's change of this event).
 create function private.audit_venue_note(p_venue_id uuid, p_changes jsonb)
  RETURNS void
  LANGUAGE plpgsql
@@ -1324,6 +1396,8 @@ begin
 end;
 $function$;
 
+-- Take the same lock before each input statement. The increment and the write commit or roll back together.
+-- Statement triggers also cover cascade DML, multi-row imports and owner-side corrections.
 create function private.bump_badge_input_epoch()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -1336,6 +1410,9 @@ begin
 end;
 $function$;
 
+-- 20261217140000: Cancels a live presale (contract 4.2): a pending reminder is cancelled; an announcement that has a message is queued to be
+-- retracted, one never posted is cancelled, an uncertain post stays as it is, and a claimed one is queued again when its claim
+-- finishes. A reminder already claimed or closed is not changed.
 create function private.cancel_presale(p_presale_id uuid)
  RETURNS void
  LANGUAGE plpgsql
@@ -1360,6 +1437,8 @@ begin
 end;
 $function$;
 
+-- When an entry is removed but the same artist is still billed on the show (a second set, or the artist added again in
+-- the same save), the selection moves to that entry. A different artist never inherits it.
 create function private.carry_attendance_to_duplicate()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -1387,6 +1466,8 @@ begin
 end;
 $function$;
 
+-- Returns 0 when a request may be sent now (the claim is recorded), otherwise the seconds to wait. Not granted to anyone:
+-- reached only through the two checked doors below.
 create function private.claim_apple_music_slot(p_kind text)
  RETURNS integer
  LANGUAGE plpgsql
@@ -1456,6 +1537,8 @@ begin
 end;
 $function$;
 
+-- The first candidate that is free or already this entity's; otherwise the first candidate numbered from 2. The
+-- history's primary key decides concurrent claims: a losing insert sees the winner and moves on.
 create function private.claim_entity_slug(p_type text, p_entity uuid, p_candidates text[])
  RETURNS text
  LANGUAGE plpgsql
@@ -1484,6 +1567,10 @@ begin
 end;
 $function$;
 
+-- 20261216180000: E-mail confirmation never signs anyone in (AUTH-D02), so no application call follows it. This runs inside Auth's own
+-- transaction and must never make it fail: a busy lock or any error leaves the claim to the next sign-in.
+-- 20261216230000: Runs inside Auth's own transaction and must never make it fail or hold it up: a busy lock or any error leaves the claim to
+-- the next sign-in.
 create function private.claim_history_on_verified_email()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -1552,6 +1639,7 @@ begin
 end;
 $function$;
 
+-- 20261219130000: No stale count: removes the row when the RSVP stops being Going or no longer belongs to the same show and member.
 create function private.clear_rsvp_guests()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -1595,6 +1683,13 @@ begin
 end;
 $function$;
 
+-- 20261222100000: Consolidation moves a retired account's selections, entries and guest counts by inserting them for the kept account. A show in
+-- the bin does not block that (the rows come with it and stay hidden). Below is the 20261221100000 definition of the function,
+-- unchanged except for the two set_config lines that open and close the exception the insert guard honours. Its grants (none)
+-- and comment are kept by CREATE OR REPLACE.
+-- 20261223100000: Below is the 20261222100000 definition of the function (V2.1 Task 7, the latest, which carries every earlier V2.1 change: guests,
+-- the checklist and companion rows, the calendar link, notification data, review answers and the recycled-show exception), unchanged
+-- except for the one statement marked "Pronouns (V2.1 Task 8)". Its grants (none) and comment are kept by CREATE OR REPLACE.
 create function private.consolidate_accounts(p_canonical uuid, p_secondary uuid, p_administrator uuid, p_ownership_basis text, p_digest text, p_confirm text, p_adopt_photo boolean DEFAULT false, p_adopt_bio boolean DEFAULT false)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -2161,6 +2256,7 @@ begin
 end;
 $function$;
 
+-- 20261216200000: Everything either account owns, hashed: a plan approved against one state is refused against any other.
 create function private.consolidation_fingerprint(p_user uuid)
  RETURNS text
  LANGUAGE plpgsql
@@ -2325,6 +2421,7 @@ begin
 end;
 $function$;
 
+-- 20261217140000: The one place a kind is resolved to a server and channel. No row: no server, or no channel, so nothing is claimed.
 create function private.discord_destination(p_kind text)
  RETURNS TABLE(guild_id text, channel_id text, role_id text, announce_from date)
  LANGUAGE sql
@@ -2338,6 +2435,7 @@ AS $function$
     where coalesce(d.channel_id, f.channel_id) is not null;
 $function$;
 
+-- 20261217140000: Text that goes into a Discord message: no mention or channel syntax, one line (contract 7). Null stays null.
 create function private.discord_text(p_text text)
  RETURNS text
  LANGUAGE sql
@@ -2347,6 +2445,8 @@ AS $function$
   select btrim(regexp_replace(translate(p_text, '<>@', '   '), '\s+', ' ', 'g'));
 $function$;
 
+-- Candidates in order of preference. A name with no Latin letters or digits falls back to the type and a short id; a
+-- result shaped like a UUID is prefixed, so a slug can never be mistaken for an identifier.
 create function private.entity_slug_candidates(p_type text, p_row jsonb)
  RETURNS text[]
  LANGUAGE plpgsql
@@ -2385,6 +2485,7 @@ begin
 end;
 $function$;
 
+-- 20261231180000: No new progress while Explore is off, whoever writes it. Deleting is never blocked (a removed member's rows still go).
 create function private.explore_progress_enabled()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -2400,6 +2501,7 @@ begin
 end;
 $function$;
 
+-- 20261231140000: A revision only moves forward; an older or equal one changes nothing. A newer revision restamps the time.
 create function private.explore_progress_guard()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -2420,6 +2522,9 @@ begin
 end;
 $function$;
 
+-- 20261217140000: Whatever closes a reminder, a posted announcement is queued again so that its next claim is an edit with subscriptions
+-- closed (contract 4.7). One that is claimed right now is queued once more when the claim finishes. A cancelled presale is
+-- left to cancel_presale, which has already queued the retraction.
 create function private.finalize_presale_announcement()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -2519,6 +2624,8 @@ begin
 end;
 $function$;
 
+-- Supabase Auth writes provider-derived identity data both when linking and
+-- when signing in through an existing OAuth identity.
 create function private.guard_oauth_identity_email()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -2534,6 +2641,11 @@ begin
 end;
 $function$;
 
+-- Layer 2a: recheck inside the Auth insert transaction under a shared policy
+-- row lock, so policy saves and account creation have a definite order, and
+-- lock the exact eligible invitation so a concurrent revocation or
+-- replacement can never turn a stale token into a claim. Fires before
+-- strip_invite_token_on_insert (triggers run in name order).
 create function private.guard_registration_insert()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -2573,6 +2685,9 @@ begin
 end;
 $function$;
 
+-- 20261222100000: A group is never deleted while a show in the bin belongs to it: deleting it would set the show's group to none, and restoring
+-- the show would not put it back. (Live shows keep the earlier behaviour: they stay and leave the group.) The administrator
+-- restores or deletes those shows first.
 create function private.guard_series_with_recycled_shows()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -2587,6 +2702,8 @@ begin
 end;
 $function$;
 
+-- 20261217140100: The legal status moves of a job, for every writer (contract 5.3): nothing leaves sent or cancelled or a confirmed failure;
+-- an uncertain job leaves only to sent or failed (the owner settling it in SQL).
 create function private.guard_show_announcement_job()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -2604,6 +2721,7 @@ begin
 end;
 $function$;
 
+-- 20261222100000: A show is not deleted directly by an API role. (The service role and the SECURITY DEFINER purge below are trusted server code.)
 create function private.guard_show_removal()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -2617,6 +2735,9 @@ begin
 end;
 $function$;
 
+-- Layer 2c: consume the invitation (invite-only mode) and create the profile.
+-- A user created without passing the policy gets no profile, so
+-- private.is_member() is false and RLS denies all application data.
 create function private.handle_new_auth_user()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -2679,6 +2800,7 @@ AS $function$
   select coalesce(length(p_email) <= 254 and p_email ~ '^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$', false);
 $function$;
 
+-- 20261216180000: What associating these identities with this account would do. Counts only: no amount, note or ticket detail.
 create function private.history_association_plan(p_user uuid, p_identity_ids uuid[])
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -2776,6 +2898,8 @@ begin
 end;
 $function$;
 
+-- 20261216180000: Why an identity cannot be released from the account holding it, or null. A release is offered only while the records are as
+-- they were attached and nothing has been derived from them.
 create function private.history_release_blocker(p_user uuid, p_identity uuid)
  RETURNS text
  LANGUAGE plpgsql
@@ -2831,6 +2955,7 @@ AS $function$
                     and d.identity_data -> 'email_verified' = 'true'::jsonb);
 $function$;
 
+-- Callers compare shows on the same Eastern calendar date only. Names use private.artist_name_key (MIG-034).
 create function private.import_duplicate_kind(a_title text, a_time text, a_venue_id uuid, a_venue text, a_city text, a_artists text[], b_title text, b_time text, b_venue_id uuid, b_venue text, b_city text, b_artists text[])
  RETURNS text
  LANGUAGE plpgsql
@@ -2855,6 +2980,8 @@ begin
 end;
 $function$;
 
+-- private.artist_name_key is executable by no API role (MIG-034). The import runs under the administrator's own
+-- privileges, so it reaches the same normalization through this definer wrapper, which does nothing else.
 create function private.import_name_key(p_value text)
  RETURNS text
  LANGUAGE sql
@@ -2862,6 +2989,7 @@ create function private.import_name_key(p_value text)
  SET search_path TO ''
 AS $function$ select private.artist_name_key(p_value) $function$;
 
+-- 20261213120000: An attempt counts against the daily allowance unless the provider definitely refused it.
 create function private.invitation_email_counted(p_status text)
  RETURNS boolean
  LANGUAGE sql
@@ -2869,6 +2997,7 @@ create function private.invitation_email_counted(p_status text)
  SET search_path TO ''
 AS $function$ select p_status in ('sending', 'submitted', 'unknown') $function$;
 
+-- 20261213120000: A new invitation's link is issued when the invitation is created, including rows written with an explicit creation time.
 create function private.invitation_token_issued()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -2903,6 +3032,7 @@ AS $function$
      and exists (select 1 from public.app_admins a where a.user_id = auth.uid());
 $function$;
 
+-- Placeholder venue text that MIG-030 deliberately left without a venue identity.
 create function private.is_placeholder_venue(p_value text)
  RETURNS boolean
  LANGUAGE sql
@@ -2926,6 +3056,8 @@ begin
 end;
 $function$;
 
+-- 20261217190000: At most 20 reminders of a member's own per show (a festival edition's are kept on its first day). Concurrent inserts for one member and event wait on one
+-- transaction lock, so two requests at once cannot both pass the count. Runs as the inserting member (RLS: own rows only).
 create function private.limit_companion_checklist()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -3000,6 +3132,8 @@ begin
 end;
 $function$;
 
+-- Follow the statement triggers' lock order (badge write fence, then show row). This takes the existing lock
+-- without advancing the badge input epoch. The actual write continues to use the existing triggers.
 create function private.lock_checked_show_write()
  RETURNS void
  LANGUAGE plpgsql
@@ -3014,6 +3148,22 @@ begin
 end;
 $function$;
 
+-- LOCKING ORDER. Every transaction that can change what a removal would do takes its locks in this order, so no two of them can wait
+-- for each other:
+--   1. show_tracker.member_removal   advisory, shared by removals only (two administrators can never remove each other)
+--   2. legacy_claim:<account>        advisory, the key private.apply_legacy_claims (claims, administrator re-applies, the post-sign-in
+--                                    claim) takes before it writes anything; a claim in flight finishes first, a later claim waits and then
+--                                    finds nothing to attach
+--   3. the account row (auth.users)  FOR UPDATE: waits for every transaction that has already written a row pointing at the account (the
+--                                    foreign key check holds a KEY SHARE lock on it until commit); later writers wait here and then fail
+--   4. the profile row               FOR UPDATE: attendance selections, preferences and attendance state point at the profile, not the account
+--   5. the administrators            FOR UPDATE on app_admins: the last-administrator rule reads them
+-- A claim holds (2) and then wants (3) through its foreign key checks; a removal never holds (3) without already holding (2), so the
+-- two cannot form a cycle. A concurrent ordinary write by the member only ever waits for (3), or finishes before it.
+-- The plan and the confirmation are checked AFTER these locks, and each statement below must change exactly the number of rows the
+-- approved plan promised. Anything that slipped in between (an in-flight update that moved a row into or out of the scope, a row that
+-- changed hands at commit time) makes a count differ, the whole transaction rolls back and the administrator is asked to review again
+-- (PT409, hint stale). A serialization failure or a detected deadlock rolls back the same way; nothing is ever half removed.
 create function private.lock_member_for_removal(p_user uuid)
  RETURNS void
  LANGUAGE plpgsql
@@ -3031,6 +3181,9 @@ begin
 end;
 $function$;
 
+-- 20261217140100: Creates the job for a show's New York date when it still has time to be announced and no live job holds the key. A cancelled
+-- or confirmed-failed job for the date does not block it; a pending, claimed, sent or uncertain one does (the date is announced
+-- at most once).
 create function private.make_show_announcement_job(p_show_id uuid, p_event_at timestamp with time zone)
  RETURNS void
  LANGUAGE plpgsql
@@ -3053,6 +3206,9 @@ begin
 end;
 $function$;
 
+-- 20261231120000: Goals: the Create goal form also edits. The kind, target, artist and period become updatable. A claimed celebration is still
+-- never reset or moved by itself; it may be cleared only in the same update that changes what the goal counts, so a goal that
+-- is changed to something not yet reached can be celebrated when it is reached.
 create function private.member_goals_guard()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -3086,6 +3242,7 @@ AS $function$
   select encode(sha256(convert_to(p_plan::text, 'UTF8')), 'hex')
 $function$;
 
+-- 20261231160000: The member removal preview (WS-Q): counts of the member-owned rows that cascade with the account and were not listed.
 create function private.member_removal_plan(p_user uuid)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -3156,6 +3313,8 @@ begin
 end;
 $function$;
 
+-- 20261217140000: Account consolidation (MIG-064): presales the retired account added belong to the kept account. The consolidation record
+-- holds only a hash of the retired account id, so the rows are matched by it.
 create function private.move_consolidated_presales()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -3182,6 +3341,8 @@ AS $function$
   select pg_catalog.btrim(pg_catalog.lower(pg_catalog.regexp_replace(normalize(coalesce(p_value, ''), NFD), '[\u0300-\u036f\u0483-\u0489\u0591-\u05bd\u05bf\u05c1-\u05c2\u05c4-\u05c5\u05c7\u0610-\u061a\u064b-\u065f\u0670\u06d6-\u06dc\u06df-\u06e4\u06e7-\u06e8\u06ea-\u06ed\u0711\u0730-\u074a\u07a6-\u07b0\u07eb-\u07f3\u07fd\u0816-\u0819\u081b-\u0823\u0825-\u0827\u0829-\u082d\u0859-\u085b\u0897-\u089f\u08ca-\u08e1\u08e3-\u0903\u093a-\u093c\u093e-\u094f\u0951-\u0957\u0962-\u0963\u0981-\u0983\u09bc\u09be-\u09c4\u09c7-\u09c8\u09cb-\u09cd\u09d7\u09e2-\u09e3\u09fe\u0a01-\u0a03\u0a3c\u0a3e-\u0a42\u0a47-\u0a48\u0a4b-\u0a4d\u0a51\u0a70-\u0a71\u0a75\u0a81-\u0a83\u0abc\u0abe-\u0ac5\u0ac7-\u0ac9\u0acb-\u0acd\u0ae2-\u0ae3\u0afa-\u0aff\u0b01-\u0b03\u0b3c\u0b3e-\u0b44\u0b47-\u0b48\u0b4b-\u0b4d\u0b55-\u0b57\u0b62-\u0b63\u0b82\u0bbe-\u0bc2\u0bc6-\u0bc8\u0bca-\u0bcd\u0bd7\u0c00-\u0c04\u0c3c\u0c3e-\u0c44\u0c46-\u0c48\u0c4a-\u0c4d\u0c55-\u0c56\u0c62-\u0c63\u0c81-\u0c83\u0cbc\u0cbe-\u0cc4\u0cc6-\u0cc8\u0cca-\u0ccd\u0cd5-\u0cd6\u0ce2-\u0ce3\u0cf3\u0d00-\u0d03\u0d3b-\u0d3c\u0d3e-\u0d44\u0d46-\u0d48\u0d4a-\u0d4d\u0d57\u0d62-\u0d63\u0d81-\u0d83\u0dca\u0dcf-\u0dd4\u0dd6\u0dd8-\u0ddf\u0df2-\u0df3\u0e31\u0e34-\u0e3a\u0e47-\u0e4e\u0eb1\u0eb4-\u0ebc\u0ec8-\u0ece\u0f18-\u0f19\u0f35\u0f37\u0f39\u0f3e-\u0f3f\u0f71-\u0f84\u0f86-\u0f87\u0f8d-\u0f97\u0f99-\u0fbc\u0fc6\u102b-\u103e\u1056-\u1059\u105e-\u1060\u1062-\u1064\u1067-\u106d\u1071-\u1074\u1082-\u108d\u108f\u109a-\u109d\u135d-\u135f\u1712-\u1715\u1732-\u1734\u1752-\u1753\u1772-\u1773\u17b4-\u17d3\u17dd\u180b-\u180d\u180f\u1885-\u1886\u18a9\u1920-\u192b\u1930-\u193b\u1a17-\u1a1b\u1a55-\u1a5e\u1a60-\u1a7c\u1a7f\u1ab0-\u1add\u1ae0-\u1aeb\u1b00-\u1b04\u1b34-\u1b44\u1b6b-\u1b73\u1b80-\u1b82\u1ba1-\u1bad\u1be6-\u1bf3\u1c24-\u1c37\u1cd0-\u1cd2\u1cd4-\u1ce8\u1ced\u1cf4\u1cf7-\u1cf9\u1dc0-\u1dff\u20d0-\u20f0\u2cef-\u2cf1\u2d7f\u2de0-\u2dff\u302a-\u302f\u3099-\u309a\ua66f-\ua672\ua674-\ua67d\ua69e-\ua69f\ua6f0-\ua6f1\ua802\ua806\ua80b\ua823-\ua827\ua82c\ua880-\ua881\ua8b4-\ua8c5\ua8e0-\ua8f1\ua8ff\ua926-\ua92d\ua947-\ua953\ua980-\ua983\ua9b3-\ua9c0\ua9e5\uaa29-\uaa36\uaa43\uaa4c-\uaa4d\uaa7b-\uaa7d\uaab0\uaab2-\uaab4\uaab7-\uaab8\uaabe-\uaabf\uaac1\uaaeb-\uaaef\uaaf5-\uaaf6\uabe3-\uabea\uabec-\uabed\ufb1e\ufe00-\ufe0f\ufe20-\ufe2f\U000101fd\U000102e0\U00010376-\U0001037a\U00010a01-\U00010a03\U00010a05-\U00010a06\U00010a0c-\U00010a0f\U00010a38-\U00010a3a\U00010a3f\U00010ae5-\U00010ae6\U00010d24-\U00010d27\U00010d69-\U00010d6d\U00010eab-\U00010eac\U00010efa-\U00010eff\U00010f46-\U00010f50\U00010f82-\U00010f85\U00011000-\U00011002\U00011038-\U00011046\U00011070\U00011073-\U00011074\U0001107f-\U00011082\U000110b0-\U000110ba\U000110c2\U00011100-\U00011102\U00011127-\U00011134\U00011145-\U00011146\U00011173\U00011180-\U00011182\U000111b3-\U000111c0\U000111c9-\U000111cc\U000111ce-\U000111cf\U0001122c-\U00011237\U0001123e\U00011241\U000112df-\U000112ea\U00011300-\U00011303\U0001133b-\U0001133c\U0001133e-\U00011344\U00011347-\U00011348\U0001134b-\U0001134d\U00011357\U00011362-\U00011363\U00011366-\U0001136c\U00011370-\U00011374\U000113b8-\U000113c0\U000113c2\U000113c5\U000113c7-\U000113ca\U000113cc-\U000113d0\U000113d2\U000113e1-\U000113e2\U00011435-\U00011446\U0001145e\U000114b0-\U000114c3\U000115af-\U000115b5\U000115b8-\U000115c0\U000115dc-\U000115dd\U00011630-\U00011640\U000116ab-\U000116b7\U0001171d-\U0001172b\U0001182c-\U0001183a\U00011930-\U00011935\U00011937-\U00011938\U0001193b-\U0001193e\U00011940\U00011942-\U00011943\U000119d1-\U000119d7\U000119da-\U000119e0\U000119e4\U00011a01-\U00011a0a\U00011a33-\U00011a39\U00011a3b-\U00011a3e\U00011a47\U00011a51-\U00011a5b\U00011a8a-\U00011a99\U00011b60-\U00011b67\U00011c2f-\U00011c36\U00011c38-\U00011c3f\U00011c92-\U00011ca7\U00011ca9-\U00011cb6\U00011d31-\U00011d36\U00011d3a\U00011d3c-\U00011d3d\U00011d3f-\U00011d45\U00011d47\U00011d8a-\U00011d8e\U00011d90-\U00011d91\U00011d93-\U00011d97\U00011ef3-\U00011ef6\U00011f00-\U00011f01\U00011f03\U00011f34-\U00011f3a\U00011f3e-\U00011f42\U00011f5a\U00013440\U00013447-\U00013455\U0001611e-\U0001612f\U00016af0-\U00016af4\U00016b30-\U00016b36\U00016f4f\U00016f51-\U00016f87\U00016f8f-\U00016f92\U00016fe4\U00016ff0-\U00016ff1\U0001bc9d-\U0001bc9e\U0001cf00-\U0001cf2d\U0001cf30-\U0001cf46\U0001d165-\U0001d169\U0001d16d-\U0001d172\U0001d17b-\U0001d182\U0001d185-\U0001d18b\U0001d1aa-\U0001d1ad\U0001d242-\U0001d244\U0001da00-\U0001da36\U0001da3b-\U0001da6c\U0001da75\U0001da84\U0001da9b-\U0001da9f\U0001daa1-\U0001daaf\U0001e000-\U0001e006\U0001e008-\U0001e018\U0001e01b-\U0001e021\U0001e023-\U0001e024\U0001e026-\U0001e02a\U0001e08f\U0001e130-\U0001e136\U0001e2ae\U0001e2ec-\U0001e2ef\U0001e4ec-\U0001e4ef\U0001e5ee-\U0001e5ef\U0001e6e3\U0001e6e6\U0001e6ee-\U0001e6ef\U0001e6f5\U0001e8d0-\U0001e8d6\U0001e944-\U0001e94a\U000e0100-\U000e01ef]', '', 'g')))
 $function$;
 
+-- 20261231170000: The years an import may target: the current calendar year and the one before (an import begun in December finishes in January);
+-- one more year of room covers the hours when the database date is already the next year but Eastern time is not. The application offers two.
 create function private.popularity_year_ok(p_year integer)
  RETURNS boolean
  LANGUAGE sql
@@ -3189,6 +3350,7 @@ create function private.popularity_year_ok(p_year integer)
  SET search_path TO ''
 AS $function$ select p_year between extract(year from current_date)::integer - 2 and extract(year from current_date)::integer $function$;
 
+-- 20261217140000: The reminder of a server's button code. P0002 when there is none.
 create function private.presale_reminder_by_code(p_guild_id text, p_code text)
  RETURNS public.presale_deliveries
  LANGUAGE plpgsql
@@ -3211,6 +3373,7 @@ begin
 end;
 $function$;
 
+-- 20261217140000: Whether a presale still takes subscriptions (contract 4.7).
 create function private.presale_takes_subscriptions(p_reminder public.presale_deliveries)
  RETURNS boolean
  LANGUAGE sql
@@ -3236,6 +3399,8 @@ begin
 end;
 $function$;
 
+-- Never deleted; the snapshot and its author are immutable. A foreign-key action may clear artist_id, decided_by or
+-- reviewed_by (a later deletion of the identity or the account must not destroy the record).
 create function private.protect_artist_identity_decision()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -3261,6 +3426,8 @@ begin
 end;
 $function$;
 
+-- Append-only. The one change allowed is the foreign key clearing user_id when an account is deleted (a separately
+-- approved operation); the snapshot keeps what the award was.
 create function private.protect_badge_archive()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -3311,6 +3478,10 @@ begin
 end;
 $function$;
 
+-- 20261220100000: A show that has not started yet had its start, venue or city changed. The edit is already authorized by the shows policies;
+-- this function only records the previous values and who edited, for the job to settle (10 minutes, so quick successive edits
+-- become one notice) and compare with the show as it is by then. SECURITY DEFINER because the editor holds no privilege on
+-- the outbox; it writes nothing else.
 create function private.record_show_change()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -3343,6 +3514,9 @@ begin
 end;
 $function$;
 
+-- 20261222100000: Moves shows to the recycling bin, all or none. A show that is missing or already recycled makes the call 'stale' and changes
+-- nothing, so the confirmation always matches what the administrator saw. FT-0058 (creator deletion) will call
+-- private.recycle_show_rows after its own authorization check; nothing else may.
 create function private.recycle_show_rows(p_ids uuid[], p_note text, p_actor uuid)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -3387,6 +3561,7 @@ $function$;
 comment on function private.recycled_show_ids() is
   'MIG-085: ids of the shows in the recycling bin, for a member (empty for anyone else). Read once per statement by the hide_recycled_show policies.';
 
+-- 20261222100000: A normalized id list: 1 to 100 distinct, non-null ids.
 create function private.recycling_ids(p_ids uuid[])
  RETURNS uuid[]
  LANGUAGE plpgsql
@@ -3407,6 +3582,7 @@ begin
 end;
 $function$;
 
+-- 20261222100000: A new reference to a recycled show is refused, whatever writes it. tg_argv[0] names the column (default show_id).
 create function private.refuse_recycled_show_reference()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -3435,6 +3611,7 @@ begin
 end;
 $function$;
 
+-- No writer can award a revoked key or its merchandise twin again.
 create function private.refuse_revoked_secret_award()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -3451,6 +3628,8 @@ begin
 end;
 $function$;
 
+-- One rule set for both enforcement layers. Returns a rejection message, or
+-- NULL when the registration is allowed.
 create function private.registration_rejection(p_mode text, p_email text, p_provider text, p_anonymous boolean, p_email_verified boolean, p_token text)
  RETURNS text
  LANGUAGE plpgsql
@@ -3502,6 +3681,7 @@ AS $function$
   from public.releases r left join private.release_apple_music s on s.release_id = r.id
 $function$;
 
+-- The derived status of a release, for the directory: automatic, manual, disabled, failed, unmatched or not_searched.
 create function private.release_apple_music_status(p_id text, p_method text, p_disabled boolean, p_outcome text)
  RETURNS text
  LANGUAGE sql
@@ -3517,6 +3697,7 @@ AS $function$
   end
 $function$;
 
+-- 20261217140200: Whether a release credits any tracked artist, as its artist or among its artists.
 create function private.release_credits_tracked_artist(p_artist_id uuid, p_artists jsonb)
  RETURNS boolean
  LANGUAGE sql
@@ -3530,6 +3711,7 @@ AS $function$
              or (a.spotify_id is not null and p_artists @> jsonb_build_array(jsonb_build_object('id', a.spotify_id)))));
 $function$;
 
+-- 20261217140000: A deleted show cancels its presales as a member would; each keeps the show's title.
 create function private.release_presales_of_deleted_show()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -3549,6 +3731,9 @@ begin
 end;
 $function$;
 
+-- Only called by public.admin_remove_member. Authorizes nothing by itself (the caller has checked the administrator); it takes the
+-- locks again (a no-op for the locks the caller already holds), computes the plan, and deletes only what that plan, matching the
+-- digest the administrator saw, promised.
 create function private.remove_member_data(p_user uuid, p_actor uuid, p_confirm text, p_digest text)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -3655,6 +3840,7 @@ begin
 end;
 $function$;
 
+-- 20261217140000: Every bot function that is given a server refuses any other one, and every one while none is set.
 create function private.require_discord_server(p_guild_id text)
  RETURNS void
  LANGUAGE plpgsql
@@ -3671,6 +3857,7 @@ begin
 end;
 $function$;
 
+-- 20261228110000: Only a festival can hold festival-wide expenses. Runs as the caller; every member can read the group.
 create function private.require_festival_group()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -3684,6 +3871,7 @@ begin
 end;
 $function$;
 
+-- 20261213120000: Only an administrator, named by the audited actor of the request, may send or regenerate.
 create function private.require_invitation_admin()
  RETURNS uuid
  LANGUAGE plpgsql
@@ -3733,6 +3921,8 @@ begin
 end;
 $function$;
 
+-- 20261216230000: Used invitations are already made anonymous by the removal. Open ones for the person's addresses would let the same
+-- address register again, or claim again, on the authority of the removed membership.
 create function private.revoke_invitations_of_removed_member()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -3750,6 +3940,7 @@ begin
 end;
 $function$;
 
+-- 20261217140000: The announcement (due now) and the reminder (15 minutes before the start) of a presale that has no delivery yet.
 create function private.schedule_presale_deliveries(p_presale_id uuid, p_starts_at timestamp with time zone)
  RETURNS void
  LANGUAGE plpgsql
@@ -3786,6 +3977,9 @@ AS $function$
   select lower(extensions.unaccent('extensions.unaccent'::regdictionary, normalize(coalesce(p_value, ''), NFC)))
 $function$;
 
+-- p_query is already a search key with single spaces. Words may be spread over the name and the other text.
+-- 0 the name is the query, 1 starts with it, 2 every word starts a word of the name, 3 every word is inside the name,
+-- 4 some word was found only in the other text.
 create function private.search_rank(p_name text, p_other text, p_query text)
  RETURNS integer
  LANGUAGE sql
@@ -3889,6 +4083,10 @@ begin
 end;
 $function$;
 
+-- 5. Legacy identity register and administrator-approved claims
+-- seed_legacy_identities registers every distinct legacy name (idempotent;
+-- inserts nothing on an empty project). Run public.admin_seed_legacy_identities()
+-- after importing V1 data. It never modifies application rows.
 create function private.seed_legacy_identities()
  RETURNS integer
  LANGUAGE sql
@@ -3910,6 +4108,8 @@ AS $function$
   select count(*)::integer from inserted;
 $function$;
 
+-- Optimistic concurrency: a stale revision raises PT409 (PostgREST maps it to
+-- HTTP 409 immediately; SQLSTATE 40001 would be retried until the gateway times out).
 create function private.set_registration_mode(p_mode text, p_expected_revision integer)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -3960,6 +4160,8 @@ AS $function$
   select (p_event_at at time zone 'America/New_York')::date;
 $function$;
 
+-- 20261217140100: 12:00 America/New_York three calendar days before a New York date. Noon always exists in New York, so the result does not
+-- depend on the daylight saving change (which happens at 02:00).
 create function private.show_announcement_time(p_event_date date)
  RETURNS timestamp with time zone
  LANGUAGE sql
@@ -3993,6 +4195,9 @@ AS $function$
    where s.id = any (p_ids)
 $function$;
 
+-- 20261228100000: Whether any member other than p_actor has a record on the show. Reads every table that holds a show_id and a member (the recycling
+-- bin's dependency list, private.show_dependency_counts, plus the member-keyed tables it deliberately leaves out: arrivals, planned
+-- sets, checklist items, who last edited the timetable).
 create function private.show_has_other_member_records(p_show uuid, p_actor uuid)
  RETURNS boolean
  LANGUAGE sql
@@ -4016,6 +4221,9 @@ AS $function$
       or exists (select 1 from public.show_schedule_edits e where e.show_id = p_show and e.edited_by is distinct from p_actor)
 $function$;
 
+-- 20261222100000: Whether a show is in the recycling bin. SECURITY DEFINER because members cannot see a recycled show's row; it answers false for a
+-- show that does not exist, so a write to a missing show still fails on its foreign key as before. Reads one row by primary key.
+-- 20261222100000: The restrictive policies call this helper as the signed-in role.
 create function private.show_is_recycled(p_show_id uuid)
  RETURNS boolean
  LANGUAGE sql
@@ -4026,6 +4234,7 @@ AS $function$
   select (select private.is_member()) and exists (select 1 from public.shows s where s.id = p_show_id and s.recycled_at is not null)
 $function$;
 
+-- 20261217140000: The billed names of a show in order, as they may go into a Discord message. Used by both announcement kinds.
 create function private.show_lineup_names(p_show_artists jsonb)
  RETURNS text[]
  LANGUAGE sql
@@ -4038,6 +4247,9 @@ AS $function$
                     where jsonb_typeof(e.value) = 'object' and coalesce(btrim(e.value ->> 'artist'), '') <> ''), '{}'::text[]);
 $function$;
 
+-- 20261228100000: The answer for one show and one member: 'ok', 'not_found' (no such show, or it is already in the bin), 'not_creator' (not the creator,
+-- or the show has no creator), 'too_old' or 'others_have_data'. The order matters: someone who is not the creator is never told anything
+-- about the show's records.
 create function private.show_self_delete_state(p_show uuid, p_actor uuid)
  RETURNS text
  LANGUAGE plpgsql
@@ -4072,6 +4284,7 @@ create function private.show_self_delete_window()
  SET search_path TO ''
 AS $function$ select interval '60 minutes' $function$;
 
+-- 20261222100000: No announcement job is ever created for a recycled show (the destination setting creates jobs for every upcoming show).
 create function private.skip_recycled_show_job()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -4109,6 +4322,7 @@ begin
 end;
 $function$;
 
+-- 20261228110000: Entries keep the order they were made in, as show_costs does (MIG-047): each insert is stamped after the member's earlier ones for the group.
 create function private.stamp_festival_cost_created()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -4124,6 +4338,7 @@ begin
 end;
 $function$;
 
+-- Any award of the key or its twin, from any writer (including the legacy claim), locks the definition for good.
 create function private.stamp_secret_first_award()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -4139,6 +4354,9 @@ begin
 end;
 $function$;
 
+-- A row-level BEFORE trigger sees the rows already inserted by the same statement, so each expense of a batch is
+-- stamped after the one before it even when the clock has not moved. Runs as the caller: the owner policy limits the
+-- read to the caller's own rows, which are the ones that matter for their order.
 create function private.stamp_show_cost_created()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -4155,6 +4373,8 @@ begin
 end;
 $function$;
 
+-- 20261217150000: SECURITY INVOKER on purpose: it only rewrites the row being written, so it needs no privilege of its own. A trigger function is
+-- checked for EXECUTE when the trigger is created, not each time it fires.
 create function private.strip_identity_invite_token()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -4166,6 +4386,7 @@ begin
 end;
 $function$;
 
+-- Layer 2b: never persist the plaintext invitation token.
 create function private.strip_invite_token()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -4180,6 +4401,8 @@ begin
 end;
 $function$;
 
+-- Copies each entry's id into the billing JSON the editor reads. Idempotent. Run here for existing shows, and by the
+-- production import after it loads lineups (as the database owner; no application role may execute it).
 create function private.sync_billing_entry_ids()
  RETURNS integer
  LANGUAGE sql
@@ -4233,6 +4456,8 @@ begin
 end;
 $function$;
 
+-- 20261222100000: What recycling and restoring do to the show's notifications. Errors are not swallowed: a recycle that cannot cancel its
+-- presales fails whole.
 create function private.sync_show_recycling()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -4273,6 +4498,8 @@ AS $function$
   select coalesce(jsonb_agg(a.alias order by lower(a.alias), a.alias), '[]'::jsonb) from public.venue_aliases a where a.venue_id = p_venue_id
 $function$;
 
+-- SECURITY DEFINER only to reach private.artist_name_key, which no API role may execute; it only normalizes its argument
+-- (the same precedent as private.import_name_key, MIG-045).
 create function private.venue_key(p_value text)
  RETURNS text
  LANGUAGE sql
@@ -4293,6 +4520,12 @@ AS $function$
            '^the ', '')
 $function$;
 
+-- Pairs (a < b) of venues in the same city (by key) with at least one reason:
+--   same_name     equal loose names ("The Lanternworks" and "Lanternworks", "Cobalt Music Hall" and "Cobalt Music Hall.")
+--   alias         a name or alias of one equals a name or alias of the other (loosely)
+--   similar_name  one loose name contains the other as whole words, at least 4 characters ("Meridian" and "Meridian Boston")
+--   same_address  equal loose street addresses
+-- Read under the caller's RLS. Venues in different cities are never paired, whatever their names.
 create function private.venue_duplicate_pairs()
  RETURNS TABLE(a uuid, b uuid, reasons text[])
  LANGUAGE sql
@@ -4324,6 +4557,8 @@ AS $function$
   select f.a, f.b, array_agg(distinct f.reason order by f.reason) from found f group by f.a, f.b
 $function$;
 
+-- True when another venue in the same city (by key) is called, or also known as, this key. p_ignore are venues to leave
+-- out of the comparison (the venue itself; during a merge, the source as well).
 create function private.venue_name_taken(p_city text, p_key text, p_ignore uuid[])
  RETURNS uuid
  LANGUAGE sql
@@ -4396,6 +4631,7 @@ begin
 end;
 $function$;
 
+-- The matching panel: the switch, counts, the worker lease, the last runs and this minute's budget use.
 create function public.admin_apple_music_release_status()
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -4433,6 +4669,8 @@ begin
 end;
 $function$;
 
+-- 20261216180000: An administrator saved an approval: apply it now to the account it already qualifies, so no sign-in is needed. Trusted
+-- server only, after the route's own administrator check.
 create function public.admin_apply_invitation_claims(p_invitation uuid)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -4461,6 +4699,8 @@ begin
 end;
 $function$;
 
+-- Trusted server only: re-apply claims after an administrator adds a mapping
+-- for an existing account, and register legacy names after a V1 import.
 create function public.admin_apply_legacy_claims(p_user uuid)
  RETURNS jsonb
  LANGUAGE sql
@@ -4484,6 +4724,7 @@ begin
 end;
 $function$;
 
+-- 20261216180000: One transaction: the preview the administrator approved, or nothing. Locks in the order Remove member uses.
 create function public.admin_associate_history(p_user uuid, p_identity_ids uuid[], p_confirm text, p_digest text)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -4562,6 +4803,9 @@ begin
 end;
 $function$;
 
+-- SECURITY DEFINER because no API role can read the private tables. Both check the signed-in administrator first.
+-- 20261224110000: The audit log lists a timetable change under the Shows record filter, with the lineup. The function is the 20261222120000
+-- definition with that one change; its signature, grants and security are unchanged.
 create function public.admin_audit_log(p_filter jsonb DEFAULT '{}'::jsonb)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -4631,6 +4875,7 @@ begin
 end;
 $function$;
 
+-- 20261222100000: The data overview counts live shows only, reports the recycling bin, and no longer counts a recycled show's lineup or attendance.
 create function public.admin_data_overview()
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -4768,6 +5013,8 @@ begin
 end;
 $function$;
 
+-- 20261217170000: The three ledgers in one shape, newest first. kind is shows, presales or releases. p_offset skips that many rows of the
+-- filtered, ordered history; total is the number of rows the filters match, the same on every row.
 create function public.admin_discord_deliveries(p_kind text DEFAULT NULL::text, p_status text DEFAULT NULL::text, p_limit integer DEFAULT 50, p_offset integer DEFAULT 0)
  RETURNS TABLE(kind text, title text, status text, scheduled_for timestamp with time zone, next_attempt_at timestamp with time zone, sent_at timestamp with time zone, attempts integer, last_error text, channel_id text, message_id text, total bigint)
  LANGUAGE plpgsql
@@ -4816,6 +5063,9 @@ begin
 end;
 $function$;
 
+-- 20261217140300: {server: {guild_id, time_zone, updated_at} | null,
+--  destinations: {shows|presales|releases|birthdays: {channel_id, role_id, announce_from, time_zone, resolved_channel_id, updated_at}},
+--  bots: {shows|presales|releases: {last_claim_at, pending, claiming, sent, failed, uncertain, cancelled}}}
 create function public.admin_discord_settings()
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -4858,6 +5108,7 @@ begin
 end;
 $function$;
 
+-- 20261231140000: Administrators see how many members opened each guide, never who. A count under five is not shown as a number.
 create function public.admin_explore_counts()
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -4939,6 +5190,13 @@ begin
 end;
 $function$;
 
+-- 20261222110000: p_expected: the digest of the preview the administrator confirmed. p_resolution: for each differing profile, which artist's
+-- profile the kept artist holds: {"spotify": "target"|"source", "apple_music": ..., "soundcloud": ...}.
+-- 20261230100000: A new reference to artists must be handled by the merge (the integration guard in tests/db/features/artist-merge-database.mjs).
+-- This is the 20261222110000 definition, unchanged, plus step 3b: bucket list entries move to the kept artist, one per member. Its
+-- grants are kept by CREATE OR REPLACE.
+-- 20261231100000: A new reference to artists must be handled by the merge (the integration guard in tests/db/features/artist-merge-database.mjs).
+-- This is the 20261230100000 definition, unchanged, plus step 3c. Its grants are kept by CREATE OR REPLACE.
 create function public.admin_merge_artists(p_source uuid, p_target uuid, p_expected text, p_resolution jsonb DEFAULT '{}'::jsonb)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -5157,6 +5415,7 @@ begin
 end;
 $function$;
 
+-- 20261220100000: Administrators: what the push channel and the scheduled jobs did in the last 7 days, without any member or content.
 create function public.admin_notification_summary()
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -5185,6 +5444,7 @@ $function$;
 comment on function public.admin_notification_summary() is
   'Administrators: push outcomes and recent job runs of the last 7 days, no members and no content. SECURITY INVOKER: administrator-only RLS decides.';
 
+-- 20261222100000: The recycling bin, newest first. p: { q, offset, limit (1..100) }.
 create function public.admin_recycled_shows(p jsonb DEFAULT '{}'::jsonb)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -5233,6 +5493,10 @@ begin
 end;
 $function$;
 
+-- The Release Management directory: filtered, sorted and paged in the database.
+-- p_filter: search (title or credited artist), status (all, linked, automatic, manual, unmatched, failed, not_searched,
+-- disabled), sort (newest, oldest, title, artist, searched), offset (0+), limit (1 to 100); release_id narrows the answer
+-- to one release (the row read back after a change).
 create function public.admin_release_apple_music(p_filter jsonb DEFAULT '{}'::jsonb)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -5402,6 +5666,9 @@ AS $function$
   select private.seed_legacy_identities();
 $function$;
 
+-- 20261217140300: Sets one destination; a null channel or role clears it. announce_from (releases only) is today in New York when releases are
+-- first given a channel, unless a later date is given; it is kept from then on. p_time_zone is for birthdays only, which take
+-- no role; null means the server's time zone.
 create function public.admin_set_discord_destination(p_kind text, p_channel_id text, p_role_id text, p_announce_from date DEFAULT NULL::date, p_time_zone text DEFAULT NULL::text)
  RETURNS void
  LANGUAGE plpgsql
@@ -5453,6 +5720,8 @@ begin
 end;
 $function$;
 
+-- 20261217140300: Sets the one authorized server. A null time zone keeps the current one (America/New_York on the first set). Nothing is
+-- imported from the old bot's settings.
 create function public.admin_set_discord_server(p_guild_id text, p_time_zone text DEFAULT NULL::text)
  RETURNS void
  LANGUAGE plpgsql
@@ -5485,6 +5754,10 @@ begin
 end;
 $function$;
 
+-- Shows. p: { q, when: all|upcoming|past, year, venue_id, artist_id, group_id, flag: no_poster|no_lineup|no_headliner|
+-- unlinked|no_venue|time, sort: date_desc|date_asc|title|venue|added, offset, limit (1..100) }.
+-- 20261222100000: The directory (SECURITY INVOKER) already hides recycled shows through row-level security. New flag: the saved lineup and its
+-- copy on the show differ in size (the Data Management finding "Lineup copies out of step", FT-0239).
 create function public.admin_show_directory(p jsonb)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -5589,6 +5862,7 @@ begin
 end;
 $function$;
 
+-- 20261222100000: Preview before recycling: what each live show holds, and what is no longer available.
 create function public.admin_show_recycle_preview(p_ids uuid[])
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -5615,6 +5889,7 @@ begin
 end;
 $function$;
 
+-- Venues. p: { q, filter: unused|no_address|aliases|duplicates, sort: name|city|shows|upcoming|recent, offset, limit }.
 create function public.admin_venue_directory(p jsonb)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -5717,6 +5992,11 @@ begin
 end;
 $function$;
 
+-- Starts a run and claims up to p_limit due releases for p_lease_seconds. A scheduled run does nothing while the switch is
+-- off; an administrator's run is allowed (a deliberate action). Only one run at a time: another invocation while the lease
+-- holds answers "busy". Due: unlinked, not "Don't search", next_search_at reached (or never searched), not claimed. Order:
+-- releases discovered in the last 7 days and never searched first, then the rest by when they became due (oldest first:
+-- a never-searched release counts from when it was stored), so no retry is starved.
 create function public.apple_music_release_worker_begin(p_trigger text, p_limit integer, p_lease_seconds integer, p_started_by uuid DEFAULT NULL::uuid)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -5787,6 +6067,8 @@ begin
 end;
 $function$;
 
+-- Ends a run: releases the claims it did not use (only where they are still its own, without touching any outcome), records
+-- the request count and why it stopped, gives up the worker lease and prunes history older than 60 days.
 create function public.apple_music_release_worker_finish(p_run bigint, p_unprocessed jsonb, p_requests integer, p_stop text)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -5820,6 +6102,9 @@ begin
 end;
 $function$;
 
+-- Records one result. Written only while the claim is still this run's, the release still exists, is still unlinked and is
+-- not "Don't search"; otherwise "stale" and nothing but the claim is cleared. p_outcome: matched (with id, url and kind),
+-- unmatched, ambiguous or failed. Returns linked, recorded, stale or invalid.
 create function public.apple_music_release_worker_record(p_run bigint, p_release_id uuid, p_claim uuid, p_outcome text, p_id text DEFAULT NULL::text, p_url text DEFAULT NULL::text, p_kind text DEFAULT NULL::text)
  RETURNS text
  LANGUAGE plpgsql
@@ -5886,6 +6171,10 @@ begin
 end;
 $function$;
 
+-- Moves awards earned only through a double count out of the active collection. SECURITY DEFINER: user_badges is not
+-- writable by any API role and the archive is private. Authorization is the grant (service role only: the server reaches it
+-- after verifying the member's session or an operator) plus every check below. Returns the input epoch after the write, for
+-- the award call that follows in the same evaluation; null means an input changed and nothing was written.
 create function public.archive_double_counted_badges(p_user uuid, p_badge_epoch text, p_identity_ids uuid[], p_items jsonb)
  RETURNS text
  LANGUAGE plpgsql
@@ -5958,6 +6247,7 @@ begin
 end;
 $function$;
 
+-- An artist page: releases the identity recorded or is credited on, tracked or not.
 create function public.artist_releases(p_artist uuid, p_since date)
  RETURNS SETOF public.releases
  LANGUAGE sql
@@ -5991,6 +6281,10 @@ begin
 end;
 $function$;
 
+-- What a member may learn about attendance selections: for past shows, for members who are Going, the lineup entries of
+-- the artists they saw, and only when that is not every artist. Artists are compared the way statistics count them
+-- (identity, otherwise normalized billed name), so a duplicate billing reveals nothing. No mode, no timestamp, nothing
+-- upcoming; a customization that selects everyone looks exactly like the default.
 create function public.attendance_overrides(p_show_ids uuid[])
  RETURNS TABLE(show_id uuid, user_id uuid, entry_ids uuid[])
  LANGUAGE sql
@@ -6032,6 +6326,7 @@ AS $function$
    group by p.show_id, p.user_id
 $function$;
 
+-- Owner-only action indicator. Qualifying artists have no older billing and no selected billing of that identity.
 create function public.attendance_review_shows(p_show_ids uuid[])
  RETURNS TABLE(show_id uuid)
  LANGUAGE sql
@@ -6056,6 +6351,7 @@ AS $function$
      )
 $function$;
 
+-- False: an input changed during evaluation. Read again before trying to insert. Existing awards are never rewritten.
 create function public.award_badges(p_user uuid, p_badge_epoch text, p_awards jsonb)
  RETURNS boolean
  LANGUAGE plpgsql
@@ -6103,6 +6399,10 @@ begin
 end;
 $function$;
 
+-- 20261231140000: Show Tracker Expert. Called by the server only (service role), after it computed the member's eligible guides from the catalog.
+-- It verifies against the member's own stored progress that every listed guide was opened at (at least) its current revision,
+-- refuses an empty list (an empty catalog never awards), and inserts the award once. It never removes or rewrites an award.
+-- 20261231180000: The same award, but nothing is awarded while Explore is off. Everything else is unchanged from MIG-097.
 create function public.award_show_tracker_expert(p_user uuid, p_guides jsonb)
  RETURNS text
  LANGUAGE plpgsql
@@ -6205,6 +6505,7 @@ begin
 end;
 $function$;
 
+-- 20261231170000: One batch at a time. Returns false while another batch holds the lease.
 create function public.begin_popularity_batch()
  RETURNS boolean
  LANGUAGE plpgsql
@@ -6271,6 +6572,8 @@ begin
 end;
 $function$;
 
+-- 20261217140000: Cancels a pending reminder and an announcement never posted; the presale's details are not changed. Refused (42501) unless
+-- the bot's own Discord permission check passed, or the actor created the presale in Discord (contract 4.5).
 create function public.bot_cancel_presale_reminder(p_guild_id text, p_display_number integer, p_actor_user_id text, p_actor_can_manage boolean)
  RETURNS text
  LANGUAGE plpgsql
@@ -6306,6 +6609,8 @@ begin
 end;
 $function$;
 
+-- 20261217140000: A presale created by a Discord command (contract 4.6): the same record, ledger and destination as one entered in Show
+-- Tracker, without a show. No show is created. The bot applies its command permission before calling.
 create function public.bot_create_presale(p_guild_id text, p_actor_user_id text, p_description text, p_starts_at timestamp with time zone, p_time_zone text DEFAULT NULL::text, p_presale_code text DEFAULT NULL::text)
  RETURNS TABLE(display_number integer, code text, starts_at timestamp with time zone, time_zone text, remind_at timestamp with time zone)
  LANGUAGE plpgsql
@@ -6342,6 +6647,7 @@ begin
 end;
 $function$;
 
+-- 20261217140300: The server and each kind's resolved channel and role. No row while no server is set.
 create function public.bot_get_discord_settings()
  RETURNS TABLE(guild_id text, time_zone text, shows_channel_id text, shows_role_id text, presales_channel_id text, presales_role_id text, releases_channel_id text, releases_role_id text, birthdays_channel_id text, birthdays_time_zone text)
  LANGUAGE sql
@@ -6399,6 +6705,8 @@ begin
 end;
 $function$;
 
+-- 20261217140000: Sets the code of a Discord presale while its reminder is still pending (contract 4.6); an empty code removes it. A posted
+-- announcement is queued for an edit; nothing new is posted.
 create function public.bot_set_presale_code(p_guild_id text, p_display_number integer, p_actor_user_id text, p_actor_can_manage boolean, p_presale_code text)
  RETURNS text
  LANGUAGE plpgsql
@@ -6444,6 +6752,7 @@ begin
 end;
 $function$;
 
+-- 20261217140300: The retained Discord configuration commands: presale channel, mention role and time zone. A null leaves a value unchanged.
 create function public.bot_set_presale_settings(p_guild_id text, p_actor_user_id text, p_actor_can_manage boolean, p_channel_id text DEFAULT NULL::text, p_role_id text DEFAULT NULL::text, p_time_zone text DEFAULT NULL::text)
  RETURNS void
  LANGUAGE plpgsql
@@ -6519,6 +6828,11 @@ begin
 end;
 $function$;
 
+-- 20261222100000: The calendar feed, the notification engine's read functions and the post-show review's read functions each read shows and answers through
+-- the definer role, where row-level security does not apply. A show in the bin is left out of every one of them: the calendar link
+-- drops it (it returns when restored), no reminder, change notice or review request is created for it, and the audit of who attended
+-- does not reveal who was there. The bodies are the latest definitions (20261219150000, 20261220100000, 20261221100000) with the one
+-- condition added; CREATE OR REPLACE keeps their grants and comments.
 create function public.calendar_feed_events(p_token_hash text)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -6589,6 +6903,7 @@ begin
 end;
 $function$;
 
+-- The administrator's door to the shared Apple Music request budget; the limits count bulk artist matching and the background worker together.
 create function public.claim_apple_music_request(p_kind text)
  RETURNS integer
  LANGUAGE plpgsql
@@ -6606,6 +6921,8 @@ begin
 end;
 $function$;
 
+-- The worker's door: SECURITY DEFINER because the table is private; executable by the service role only (the scheduled
+-- job and the administrator's "run now" on the trusted server). No API session can reach it.
 create function public.claim_apple_music_worker_request(p_kind text)
  RETURNS integer
  LANGUAGE plpgsql
@@ -6620,6 +6937,13 @@ begin
 end;
 $function$;
 
+-- Delivers the caller's unseen awards once, across every tab and device, and moves the watermark to the newest of them.
+-- Unseen: recorded after the watermark by the version 1 evaluator outside a backfill, for a key that is shown (active,
+-- superseded, or an existing secret definition or its twin). History and imports carry no version 1 metadata, so a
+-- null watermark never floods. The epoch lock waits for award writers in flight: each holds it until it commits and
+-- dates its rows while holding it, so no award can later appear behind the new watermark.
+-- SECURITY DEFINER: it takes the private epoch lock and reads the earned secrets' display fields, which members cannot
+-- read. It acts only for auth.uid(), and only for members.
 create function public.claim_badge_notifications()
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -6717,6 +7041,8 @@ $function$;
 comment on function public.claim_introduction() is
   'Claims the caller''s one-time introduction (MIG-044): true for exactly one call per account. SECURITY DEFINER: members cannot write the column directly.';
 
+-- 20261213120000: Claims one email for an invitation's current link, or says why not. Serialized by a transaction lock, so concurrent
+-- requests cannot pass the daily limit, the cooldown or the one-attempt-in-flight rule together.
 create function public.claim_invitation_email(p_invitation uuid, p_token_issued_at timestamp with time zone, p_limit integer, p_cooldown_seconds integer)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -6787,6 +7113,11 @@ AS $function$
   end;
 $function$;
 
+-- 20261220100000: Leases up to p_limit due push deliveries and returns what the sender needs (the endpoint and keys, and the text). Before
+-- leasing it settles what no longer needs sending: a delivery more than a day late is expired, one whose device was removed
+-- fails, one whose notification the member already read or dismissed, or the producer withdrew, is cancelled (the push would
+-- only repeat what they have seen), and a lease that ran out three times is failed. FOR UPDATE SKIP LOCKED lets two workers
+-- share the queue.
 create function public.claim_notification_deliveries(p_limit integer DEFAULT 25, p_lease_seconds integer DEFAULT 90)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -6857,6 +7188,9 @@ $function$;
 comment on function public.claim_notification_deliveries(p_limit integer, p_lease_seconds integer) is
   'Settles stale push deliveries, cancels what is pending for a frozen or consolidated account, then leases up to p_limit due ones and returns what the sender needs. Service role only; SECURITY DEFINER.';
 
+-- 20261231170000: Counts one attempted request before it is sent (a failure or a retry is an attempt too). The row is locked while it is counted, so
+-- overlapping calls and separate invocations share one count, kept in the table and surviving a restart. Returns the attempts still
+-- available after this one, or -1 when the period's cap of 18 is spent and nothing may be sent.
 create function public.claim_popularity_request()
  RETURNS integer
  LANGUAGE plpgsql
@@ -6885,6 +7219,8 @@ begin
 end;
 $function$;
 
+-- 20261217140000: Claims due work, reminders first. Before claiming, a reminder more than 10 minutes late or at or after the start is
+-- cancelled as stale, and an announcement never posted whose presale can no longer be subscribed to is cancelled.
 create function public.claim_presale_deliveries(p_limit integer DEFAULT 1)
  RETURNS TABLE(delivery_id uuid, presale_id uuid, kind text, action text, guild_id text, channel_id text, role_id text, message_id text, announcement_message_id text, code text, display_number integer, title text, presale_type text, provider text, link text, shareable_code text, starts_at timestamp with time zone, time_zone text, venue text, city text, show_path text, origin text, image_url text, lineup_names text[], subscriptions_open boolean, subscriber_ids text[])
  LANGUAGE plpgsql
@@ -6960,6 +7296,9 @@ begin
 end;
 $function$;
 
+-- 20261217140200: Claims due work: first the retries, then releases nothing has handled yet (no ledger row for the Spotify id in any
+-- channel), dated on or after announce_from, within the last two days and not in the future (New York). A pending retry that
+-- left the window or lost its tracked artist is cancelled. One caller at a time, so a release has one row.
 create function public.claim_release_announcements(p_limit integer DEFAULT 1)
  RETURNS TABLE(id uuid, guild_id text, channel_id text, attempts integer, release_spotify_id text, name text, release_type text, release_date date, spotify_url text, apple_music_url text, image_url text, total_tracks integer, artists jsonb)
  LANGUAGE plpgsql
@@ -7038,6 +7377,13 @@ begin
 end;
 $function$;
 
+-- 20261217140100: Claim of due jobs (contract 5.3, 5.5): one statement with skip locked. Before it, the stale guard cancels a job that may no
+-- longer be posted: more than 12 hours after its time, after the show started, or whose show is gone or moved to another date.
+-- With no server or shows channel nothing is claimed, so clearing either stops announcements; a job of another server is
+-- never claimed.
+-- 20261222100000: 7c. A claimed announcement job, a guest count and an account consolidation meet a show in the bin
+-- A job that was already claimed when the show was recycled and is retried later must not post it: the claim cancels it and the
+-- bot's payload read returns nothing. Setting guests to zero is a delete that the insert guard does not see, so it refuses too.
 create function public.claim_show_announcement_jobs(p_limit integer DEFAULT 5)
  RETURNS TABLE(id uuid, show_id uuid, event_date date, scheduled_for timestamp with time zone, guild_id text, channel_id text, attempts integer)
  LANGUAGE plpgsql
@@ -7074,6 +7420,8 @@ begin
 end;
 $function$;
 
+-- B-81: suppress confirmed duplicate rows within a show. An account RSVP takes precedence in any status.
+-- If only claimed aliases remain, keep one, preferring Going, then Maybe, then Not going. Return row IDs only.
 create function public.claimed_duplicate_rsvps(p_show_ids uuid[])
  RETURNS TABLE(rsvp_id uuid)
  LANGUAGE sql
@@ -7113,6 +7461,8 @@ $function$;
 comment on function public.complete_badge_reveals(p_ids text[]) is
   'Takes awards off the caller''s own list of reveals still to be seen (FT-0187). Acts only for auth.uid(); the list can only get shorter.';
 
+-- 20261220100000: Records the outcome of one leased delivery: sent; retry (back-off, at most three attempts); gone (the push service says the
+-- device is unsubscribed, so it is removed); failed (a permanent refusal, the device is dropped after five in a row).
 create function public.complete_notification_delivery(p_id uuid, p_outcome text, p_error text DEFAULT NULL::text, p_retry_seconds integer DEFAULT NULL::integer)
  RETURNS boolean
  LANGUAGE plpgsql
@@ -7248,6 +7598,9 @@ begin
 end;
 $function$;
 
+-- p_artist: the columns of the new identity (artist_name, disambiguation, spotify_id, spotify_url, image_url, genres,
+-- popularity, followers_count, created_by, is_active). p_actor and p_role come from the server's session, never from the
+-- request body. p_candidates is the snapshot the person saw: [{ id, name, disambiguation, tier, lineup_count, ... }].
 create function public.create_artist_with_decision(p_artist jsonb, p_actor uuid, p_role text, p_candidates jsonb)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -7288,6 +7641,8 @@ begin
 end;
 $function$;
 
+-- 20261228100000: Deletes (recycles) the caller's own show when the rule allows it. Returns {status: 'recycled'} or {status: 'refused', reason}; it
+-- raises only for a caller who is not a signed-in member. Nothing is changed on a refusal.
 create function public.delete_my_show(p_show_id uuid)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -7320,6 +7675,7 @@ begin
 end;
 $function$;
 
+-- 20261217140200: As before, except that a follow no longer keeps an artist: a follow row goes with its artist (the foreign key cascades).
 create function public.delete_unused_artist(p_artist_id uuid)
  RETURNS void
  LANGUAGE plpgsql
@@ -7404,6 +7760,7 @@ begin
 end;
 $function$;
 
+-- 20261231180000: Whether a feature is on. Any active member may ask (anyone else reads off); an unknown feature, or no row, is off.
 create function public.feature_enabled(p_feature text)
  RETURNS boolean
  LANGUAGE sql
@@ -7414,6 +7771,7 @@ AS $function$
     and (select private.is_member());
 $function$;
 
+-- 20261213120000: Records the provider's answer for a claimed attempt. Only an attempt still in flight changes.
 create function public.finish_invitation_email(p_send_id bigint, p_status text, p_failure text, p_message_id text)
  RETURNS boolean
  LANGUAGE plpgsql
@@ -7456,6 +7814,8 @@ $function$;
 comment on function public.finish_job_run(p_id uuid, p_status text, p_summary jsonb, p_error text) is
   'Closes a running run with its outcome and a small counts-only summary. Service role only.';
 
+-- 20261217140000: The outcome of a claimed delivery: sent, retry (a confirmed failure; the fifth ends failed), uncertain or cancelled. The
+-- attempts and backoff rules live here only. Returns the status the row now has.
 create function public.finish_presale_delivery(p_id uuid, p_outcome text, p_message_id text DEFAULT NULL::text, p_error text DEFAULT NULL::text)
  RETURNS text
  LANGUAGE plpgsql
@@ -7529,6 +7889,8 @@ begin
 end;
 $function$;
 
+-- 20261217140200: The outcome of a claimed announcement: sent (with the message id), retry (a confirmed failure: after 1, 5, 15 and 60
+-- minutes, the fifth ends failed), uncertain (never retried) or cancelled. Returns the status the row now has.
 create function public.finish_release_announcement(p_id uuid, p_outcome text, p_message_id text DEFAULT NULL::text, p_error text DEFAULT NULL::text)
  RETURNS text
  LANGUAGE plpgsql
@@ -7572,6 +7934,9 @@ begin
 end;
 $function$;
 
+-- 20261217140100: The outcome of a claimed job: sent (with the message id), retry (a confirmed failure: nothing was posted), uncertain (a post
+-- may have happened; never retried) or cancelled. The retry and backoff rules live here only: the fifth confirmed failure ends
+-- failed, earlier ones wait 1, 5, 15 and 60 minutes. Returns the new status.
 create function public.finish_show_announcement_job(p_id uuid, p_outcome text, p_message_id text DEFAULT NULL::text, p_error text DEFAULT NULL::text)
  RETURNS text
  LANGUAGE plpgsql
@@ -7636,6 +8001,7 @@ $function$;
 comment on function public.get_my_calendar_feed() is
   'The caller''s own calendar feed status: whether a credential exists, when it was issued and when a calendar application last used it. Never returns the digest.';
 
+-- The only publicly readable policy field; supports signed-out auth pages.
 create function public.get_registration_mode()
  RETURNS text
  LANGUAGE sql
@@ -7645,6 +8011,8 @@ AS $function$
   select mode from private.registration_policy where singleton;
 $function$;
 
+-- The exposed wrappers run with the caller's privileges; the private functions
+-- independently enforce membership and administrator authorization.
 create function public.get_registration_settings()
  RETURNS jsonb
  LANGUAGE sql
@@ -7652,6 +8020,7 @@ create function public.get_registration_settings()
  SET search_path TO ''
 AS $function$ select private.get_registration_settings(); $function$;
 
+-- Global search for signed-in members; each result carries its entity's slug.
 create function public.global_search(p_query text)
  RETURNS jsonb
  LANGUAGE sql
@@ -7741,6 +8110,8 @@ AS $function$
   )
 $function$;
 
+-- Layer 1: Supabase Auth "Before User Created" hook. Keep this name and
+-- signature: the hook is configured by name in the Auth settings.
 create function public.hook_before_user_created(event jsonb)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -7767,6 +8138,8 @@ begin
 end;
 $function$;
 
+-- 20261213120000: The daily allowance and each invitation's latest attempt. An attempt still "sending" after two minutes was interrupted:
+-- it is reported as unknown (it may have been sent) and keeps counting.
 create function public.invitation_email_state(p_limit integer)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -7838,6 +8211,9 @@ $function$;
 comment on function public.invitation_preview(p_token text) is
   'What the invitation page may say about the link it was opened with (MIG-108): state, inviter, address, expiry. Read only; it explains and never decides. Callable signed out: the token is the authority.';
 
+-- p_expected_* are what the administrator saw (stale check, as MAINT-18). p_image_url null leaves the image alone.
+-- p_candidates, when given, records the administrator's `link` decision in the same transaction. Returns a jsonb object
+-- whose "status" is one of: linked, stale, conflict, invalid, not_found.
 create function public.link_artist_spotify(p_artist_id uuid, p_spotify_id text, p_expected_spotify_id text, p_expected_image_url text, p_image_url text, p_candidates jsonb)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -7893,6 +8269,8 @@ exception
 end;
 $function$;
 
+-- The bulk writer: items are [{ "artist_id": uuid, "apple_music_id": text, "apple_music_url": text }]. It only links artists
+-- that are still unlinked; there is no way to replace or unlink through it.
 create function public.link_artists_apple_music(p_items jsonb)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -7970,6 +8348,11 @@ create function public.list_registration_members(p_offset integer)
  SET search_path TO ''
 AS $function$ select private.list_registration_members(p_offset); $function$;
 
+-- 20261217140000: A show's presales with the state of their deliveries. reminder_state: scheduled, delivering, sent, failed (confirmed not
+-- sent), uncertain, not_sent (cancelled without the presale being cancelled, for example late), none or cancelled.
+-- announcement_state: pending, claiming, announced, update_pending, cancel_pending, cancelled (removed), failed, uncertain,
+-- or null when there is no message and none is coming. Every member sees the same list.
+-- 20261222100000: A recycled show lists no presales (their links and codes are not shown). The presales were already cancelled when it was recycled.
 create function public.list_show_presales(p_show_id uuid)
  RETURNS TABLE(id uuid, show_id uuid, presale_type text, starts_at timestamp with time zone, time_zone text, provider text, link text, shareable_code text, cancelled_at timestamp with time zone, can_manage boolean, reminder_state text, reminder_at timestamp with time zone, announcement_state text)
  LANGUAGE plpgsql
@@ -8009,6 +8392,8 @@ begin
 end;
 $function$;
 
+-- Marks identities the member owns as reconciled. Identities the member does not own are ignored, so a caller can never
+-- mark another member's claim. Idempotent. Returns how many were newly marked.
 create function public.mark_legacy_reconciled(p_user uuid, p_identity_ids uuid[])
  RETURNS integer
  LANGUAGE plpgsql
@@ -8061,6 +8446,9 @@ $function$;
 comment on function public.member_badges(p_member uuid) is
   'Community badge projection (MIG-026, revised by MIG-031 and MIG-040): one member''s earned active and superseded registry badges and earned secret badges (archived included) with their display fields. Retired and financial keys and locked secret badges are never returned.';
 
+-- p_expected_shows is the number of shows the administrator saw in the preview; any other current number means the
+-- preview is stale and nothing changes. Returns jsonb with "status": merged, stale, not_found or invalid.
+-- 20261222100000: Only the live shows are counted for the preview the administrator confirmed; every show that uses the venue moves.
 create function public.merge_venues(p_source uuid, p_target uuid, p_expected_shows integer)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -8167,6 +8555,9 @@ begin
 end;
 $function$;
 
+-- 20261228100000: Which of the given shows the caller may still delete themselves: only shows the caller added, live, inside the window. blocked is true
+-- when another member has since added a record (the control then explains instead of deleting). Other shows are not listed at all, so
+-- the answer reveals nothing about who added a show to anyone but its creator.
 create function public.my_show_self_delete_windows(p_show_ids uuid[])
  RETURNS TABLE(show_id uuid, deletable_until timestamp with time zone, blocked boolean)
  LANGUAGE plpgsql
@@ -8191,6 +8582,8 @@ begin
 end;
 $function$;
 
+-- 20261231170000: What an import of the chosen year still has to fetch. Resume (the default) takes only the tracked artists with no snapshot for that
+-- year. Refresh also takes the year's snapshots older than the refresh start day, oldest first. No other year is ever touched.
 create function public.next_popularity_artists(p_year integer, p_limit integer DEFAULT 6, p_refresh boolean DEFAULT false)
  RETURNS TABLE(artist_id uuid, spotify_id text)
  LANGUAGE plpgsql
@@ -8220,6 +8613,7 @@ begin
 end;
 $function$;
 
+-- 20261220100000: Of the given accounts, the ones that are active members.
 create function public.notification_active_members(p_ids uuid[])
  RETURNS uuid[]
  LANGUAGE sql
@@ -8235,6 +8629,9 @@ $function$;
 comment on function public.notification_active_members(p_ids uuid[]) is
   'Of up to 500 accounts, the active members, for the service-role notification job. SECURITY DEFINER; service role only.';
 
+-- 20261230100000: Upcoming shows (not recycled, starting after p_now and within a year) whose lineup holds a listed artist, for members whose
+-- entry has alerts on and who have not already answered Going or Maybe for that show. Inactive accounts are left out. The
+-- consumer's dedup key (member, artist, show) makes each alert once only.
 create function public.notification_bucket_list_candidates(p_now timestamp with time zone)
  RETURNS TABLE(user_id uuid, artist_id uuid, artist_name text, show_id uuid, title text, venue text, city text, starts_at timestamp with time zone)
  LANGUAGE sql
@@ -8256,6 +8653,9 @@ $function$;
 comment on function public.notification_bucket_list_candidates(p_now timestamp with time zone) is
   'Upcoming shows whose lineup holds an artist a member listed with alerts on, for the service-role bucket list alert step (FT-0140). Excludes recycled shows, inactive accounts and shows the member already answered Going or Maybe. SECURITY DEFINER; service role only.';
 
+-- 20261229100000: Planned sets that start inside the window, on a different stage than the member's previous planned set the same day. A set with
+-- no stage, or no earlier planned set within 12 hours, needs no reminder. Shows in the recycling bin and accounts that are not
+-- active are left out (the rule for every service-role show read).
 create function public.notification_festival_candidates(p_from timestamp with time zone, p_to timestamp with time zone)
  RETURNS TABLE(user_id uuid, item_id uuid, show_id uuid, label text, stage text, starts_at timestamp with time zone, prev_stage text, prev_label text)
  LANGUAGE sql
@@ -8284,6 +8684,7 @@ $function$;
 comment on function public.notification_festival_candidates(p_from timestamp with time zone, p_to timestamp with time zone) is
   'Planned sets that start in a window of at most 48 hours on a different stage than the member''s previous planned set, for the service-role stage-change reminder step (FT-0174). Excludes recycled shows and inactive accounts. SECURITY DEFINER; service role only.';
 
+-- 20261220100000: Active members who are Going to a show that starts in the window, with when they last answered.
 create function public.notification_reminder_candidates(p_from timestamp with time zone, p_to timestamp with time zone)
  RETURNS TABLE(show_id uuid, title text, date_time timestamp with time zone, venue text, city text, user_id uuid, rsvp_updated_at timestamp with time zone)
  LANGUAGE sql
@@ -8303,6 +8704,7 @@ $function$;
 comment on function public.notification_reminder_candidates(p_from timestamp with time zone, p_to timestamp with time zone) is
   'Active members who are Going to a show starting within a window of at most 14 days, for the service-role reminder step. SECURITY DEFINER; service role only.';
 
+-- 20261221100000: Pairs of (show, member): started in the window, the member is Going and has not answered the review.
 create function public.notification_review_candidates(p_from timestamp with time zone, p_to timestamp with time zone)
  RETURNS TABLE(show_id uuid, user_id uuid)
  LANGUAGE sql
@@ -8322,6 +8724,9 @@ $function$;
 comment on function public.notification_review_candidates(p_from timestamp with time zone, p_to timestamp with time zone) is
   'Active members who are Going to a show that started within a window of at most 14 days and have not answered its post-show review, for the service-role attendance-review step (FT-0074). SECURITY DEFINER; service role only.';
 
+-- 20261221100000: The shows of those pairs, with the published timetable (when a show is over) and the group they belong to. Whether a group is a
+-- Festival is read by the job from the group's id and type, which service_role may already read; no function here touches the
+-- group table (an invariant of the baseline tests: only the audit log and the data overview do).
 create function public.notification_review_shows(p_from timestamp with time zone, p_to timestamp with time zone)
  RETURNS TABLE(show_id uuid, title text, date_time timestamp with time zone, venue text, city text, series_id uuid, schedule jsonb)
  LANGUAGE sql
@@ -8342,6 +8747,7 @@ $function$;
 comment on function public.notification_review_shows(p_from timestamp with time zone, p_to timestamp with time zone) is
   'The shows behind notification_review_candidates, with their published timetable and group, for the service-role attendance-review step (FT-0074). SECURITY DEFINER; service role only.';
 
+-- 20261221100000: Every day of the given groups near the window, with its timetable: a festival edition is over only when its last day is.
 create function public.notification_series_days(p_series uuid[], p_from timestamp with time zone, p_to timestamp with time zone)
  RETURNS TABLE(show_id uuid, title text, date_time timestamp with time zone, venue text, city text, series_id uuid, schedule jsonb)
  LANGUAGE sql
@@ -8360,6 +8766,7 @@ $function$;
 comment on function public.notification_series_days(p_series uuid[], p_from timestamp with time zone, p_to timestamp with time zone) is
   'The days of up to 50 groups near a window, with their timetables, for the service-role attendance-review step (FT-0074). SECURITY DEFINER; service role only.';
 
+-- 20261220100000: The active members who answered Going or Maybe for one show.
 create function public.notification_show_audience(p_show uuid)
  RETURNS TABLE(user_id uuid, status text)
  LANGUAGE sql
@@ -8376,6 +8783,9 @@ $function$;
 comment on function public.notification_show_audience(p_show uuid) is
   'The active members who answered Going or Maybe for a show, for the service-role notification job. SECURITY DEFINER; service role only.';
 
+-- Claimed identities of the member that no reconciliation has covered yet.
+-- SECURITY DEFINER: reads a private table. Authorization is the grant: service role only (server code after its own
+-- session check), the same pattern as public.award_badges.
 create function public.pending_legacy_reconciliation(p_user uuid)
  RETURNS uuid[]
  LANGUAGE sql
@@ -8389,6 +8799,7 @@ AS $function$
                       where r.user_id = li.user_id and r.legacy_identity_id = li.id);
 $function$;
 
+-- 20261231170000: Progress for the year and the request budget of the current period.
 create function public.popularity_status(p_year integer)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -8423,6 +8834,9 @@ begin
 end;
 $function$;
 
+-- 20261222100000: Permanent deletion of recycled shows: only a show that is in the bin can be deleted for good, all or none. The deletion
+-- cascades to the records the show held, exactly as the earlier direct deletion did (the audit trigger records the show and
+-- its lineup first). The confirmation is the administrator's; the audit note says it was a permanent deletion.
 create function public.purge_recycled_shows(p_ids uuid[])
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -8452,6 +8866,8 @@ begin
 end;
 $function$;
 
+-- SECURITY DEFINER: the revocation columns change only here. Authorization: execute is granted to service_role only, and
+-- the audited actor must be an administrator (the route names the signed-in administrator after requireAdmin()).
 create function public.reactivate_secret_badge(p_id uuid, p_reason text)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -8505,6 +8921,7 @@ AS $function$
   select e.epoch::text from private.badge_input_epoch e where e.singleton
 $function$;
 
+-- 20261220100000: The due, unprocessed events (oldest first), as a JSON array.
 create function public.read_due_notification_events(p_limit integer DEFAULT 50)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -8526,6 +8943,9 @@ $function$;
 comment on function public.read_due_notification_events(p_limit integer) is
   'The due, unprocessed outbox events for the notification job. Service role only; SECURITY DEFINER because no role holds a privilege on private.notification_events; reads only.';
 
+-- 20261231170000: Records one result. The Spotify identity must be the artist's own, so a result can never be filed under the wrong artist.
+-- An empty value object (the provider does not know the artist) records the attempt without overwriting an earlier snapshot, and a refresh keeps
+-- the last known figure where the provider now returns none. Only the named year's row changes.
 create function public.record_artist_popularity(p_artist_id uuid, p_year integer, p_spotify_id text, p_values jsonb)
  RETURNS void
  LANGUAGE plpgsql
@@ -8561,6 +8981,7 @@ begin
 end;
 $function$;
 
+-- One counts-only event per backfill run. The actor is resolved as for every audited write (x-audit-actor or System).
 create function public.record_badge_backfill(p_summary jsonb)
  RETURNS void
  LANGUAGE plpgsql
@@ -8622,6 +9043,9 @@ begin
 end;
 $function$;
 
+-- 20261217140300: A claim older than 10 minutes. A post or a reminder may have happened: uncertain, never retried. An edit or a retraction
+-- of a known message cannot create a second post: tried again, or failed on the fifth attempt. The bot calls this and holds no
+-- threshold of its own. Returns how many presale deliveries, show jobs and release announcements it settled.
 create function public.recover_stale_announcement_claims()
  RETURNS TABLE(presale_announcements integer, show_jobs integer, release_announcements integer)
  LANGUAGE plpgsql
@@ -8682,6 +9106,9 @@ begin
 end;
 $function$;
 
+-- 20261213120000: Issues a new signup link on the same invitation: the previous link stops working at once, the legacy identity mappings and
+-- the note stay. Refused for a used or revoked invitation and while an email of the current link is being sent. The row
+-- lock orders it against registration (private.guard_registration_insert locks the same row): whichever commits first wins.
 create function public.regenerate_invitation_link(p_invitation uuid, p_token_hash text, p_days integer)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -8729,6 +9156,10 @@ begin
 end;
 $function$;
 
+-- 20261220100000: A member enables push on this device. If another account on the same browser held the endpoint, it moves to the signed-in
+-- member (the previous member stops receiving here, which is the shared-device protection). At most 10 devices a member.
+-- SECURITY DEFINER because moving the endpoint changes a row the caller does not own; it takes the member from auth.uid()
+-- only, requires membership, and fixes search_path.
 create function public.register_push_subscription(p_endpoint text, p_p256dh text, p_auth text, p_label text DEFAULT NULL::text)
  RETURNS uuid
  LANGUAGE plpgsql
@@ -8765,6 +9196,7 @@ $function$;
 comment on function public.register_push_subscription(p_endpoint text, p_p256dh text, p_auth text, p_label text) is
   'A member turns on Web Push on this device. Moves the endpoint from any other account on the same browser. SECURITY DEFINER: takes the member from auth.uid() only and writes only that member''s row. Returns the device id.';
 
+-- The Music feed: a release is listed when any artist identity that recorded it or is credited on it is tracked.
 create function public.release_feed(p_since date)
  RETURNS SETOF public.releases
  LANGUAGE sql
@@ -8884,6 +9316,8 @@ begin
 end;
 $function$;
 
+-- The entity a slug was issued to, current or earlier, including a deleted one (the page then reports it missing, as
+-- its UUID does). Nothing else from the history is readable.
 create function public.resolve_entity_slug(p_type text, p_slug text)
  RETURNS uuid
  LANGUAGE sql
@@ -8894,6 +9328,9 @@ AS $function$
    where (select private.is_member()) and s.entity_type = p_type and s.slug = p_slug
 $function$;
 
+-- 20261222100000: Restores recycled shows exactly as they were: the row, its lineup and every record that was kept. A show that is not in the
+-- bin makes the call 'stale'. The result flags a restored show that now looks like another live show (same title, same New York
+-- date) so the administrator can review it; nothing is merged or changed.
 create function public.restore_recycled_shows(p_ids uuid[])
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -8928,6 +9365,9 @@ begin
 end;
 $function$;
 
+-- "Retry failed searches now": releases whose last search failed (Apple unreachable or busy) become due at the next run
+-- instead of waiting out their back-off. Only the schedule changes: no link, outcome or "Don't search" choice is touched,
+-- so it is not an audited change. Returns how many releases became due.
 create function public.retry_failed_release_apple_music()
  RETURNS integer
  LANGUAGE plpgsql
@@ -8949,6 +9389,8 @@ begin
 end;
 $function$;
 
+-- p_action: keep_separate (confirmed_separate) or dismiss (dismissed). Only an open decision can be reviewed.
+-- Returns { status: confirmed_separate | dismissed | stale | not_found }.
 create function public.review_artist_identity_decision(p_id uuid, p_action text, p_note text DEFAULT NULL::text)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -9000,6 +9442,9 @@ $function$;
 comment on function public.revoke_my_calendar_feed() is
   'Deletes the caller''s own calendar feed credential. Idempotent.';
 
+-- SECURITY DEFINER: members and the secret-key client cannot delete awards (MIG-035), and the definition's revocation
+-- columns change only here. Authorization: execute is granted to service_role only, and the audited actor must be an
+-- administrator (the route names the signed-in administrator after requireAdmin()).
 create function public.revoke_secret_badge(p_id uuid, p_reason text, p_expected_awards integer, p_expected_members integer)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -9085,6 +9530,8 @@ $function$;
 comment on function public.rotate_my_calendar_feed(p_token_hash text) is
   'Issues (or replaces) the caller''s own calendar feed credential from the SHA-256 digest of a token generated by the application. The previous digest stops working at once.';
 
+-- 20261220100000: The history is kept 90 days, the delivery ledger and job runs 30, handled outbox events 7; a device the push service
+-- rejected five times in a row is dropped. Returns what it removed.
 create function public.run_notification_maintenance()
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -9359,6 +9806,8 @@ begin
 end;
 $function$;
 
+-- 20261221100000: Records the caller's answer to the review of one show. Confirmed is final for that show; dismissing a show that was already
+-- confirmed changes nothing (a confirmed review is never downgraded by a late "not now").
 create function public.save_attendance_review(p_show_id uuid, p_status text)
  RETURNS void
  LANGUAGE plpgsql
@@ -9384,6 +9833,7 @@ $function$;
 comment on function public.save_attendance_review(p_show_id uuid, p_status text) is
   'Members: records the caller''s answer to the post-show review of one past Going show (FT-0074). Prompt suppression only. SECURITY INVOKER: grants and RLS apply.';
 
+-- Writes one member's attendance selection for a show; private.artist_dependent_badge() names the awards a changed selection can remove.
 create function public.save_attendance_selection(p_user uuid, p_show_id uuid, p_custom boolean, p_entry_ids uuid[], p_lineup_revision integer, p_state_version bigint, p_badge_epoch text, p_evaluated_at timestamp with time zone, p_revoke jsonb)
  RETURNS bigint
  LANGUAGE plpgsql
@@ -9472,6 +9922,8 @@ begin
 end;
 $function$;
 
+-- 20261228110000: The batch save of the expense editor for one festival: the contract of public.save_show_costs (MIG-047) over festival_costs.
+-- SECURITY INVOKER, so the owner-only grants and policies above apply unchanged.
 create function public.save_festival_costs(p_series_id uuid, p_expected jsonb, p_changes jsonb)
  RETURNS SETOF public.festival_costs
  LANGUAGE plpgsql
@@ -9574,6 +10026,12 @@ $function$;
 comment on function public.save_festival_costs(p_series_id uuid, p_expected jsonb, p_changes jsonb) is
   'MIG-089 (FT-0097): saves the caller''s additions, edits and removals of their own festival-wide expenses for one festival atomically, refusing a stale list (PT409 expenses_changed).';
 
+-- 20261220100000: A member saves their notification choices in one transaction: the per-category switches (an array of {category, in_app,
+-- push}) and/or the timing and privacy settings (an object). Either may be null to leave it unchanged. SECURITY INVOKER: the
+-- member's own-row policies and column grants decide every write, so this only makes the two tables change together and
+-- gives the upsert the column grants allow (a plain Data API upsert would also try to update the key columns).
+-- 20261229100000: The member's own save carries the new choice. Copy of the latest body (MIG-029 baseline) with one more column; an absent value keeps
+-- the stored one, so clients that do not send it are unaffected. Grants are kept by create or replace.
 create function public.save_my_notification_settings(p_categories jsonb, p_settings jsonb)
  RETURNS void
  LANGUAGE plpgsql
@@ -9614,6 +10072,11 @@ $function$;
 comment on function public.save_my_notification_settings(p_categories jsonb, p_settings jsonb) is
   'A member saves their notification category switches and timing settings together. SECURITY INVOKER: own-row policies and column grants apply.';
 
+-- Replaces the caller's ticket record for one show in a single transaction: the shared status (NULL clears it),
+-- the personal provider override and the non-provider access method. A first save records the question as answered;
+-- a save over a 'reopened' question resolves it as answered; an existing 'answered' or 'dismissed' state is never
+-- changed. SECURITY INVOKER: the caller's own privileges and row-level policies decide every write, and a non-member
+-- is refused by them.
 create function public.save_my_ticket(p_show_id uuid, p_status text, p_provider text, p_access text)
  RETURNS void
  LANGUAGE plpgsql
@@ -9732,6 +10195,7 @@ begin
 end;
 $function$;
 
+-- 20261217190000: Saves the day-of information of one show. Blank details are stored as none.
 create function public.save_show_companion(p_show_id uuid, p_details text, p_hidden boolean)
  RETURNS void
  LANGUAGE plpgsql
@@ -9856,6 +10320,8 @@ $function$;
 comment on function public.save_show_costs(p_show_id uuid, p_expected jsonb, p_changes jsonb) is
   'MAINT-19A (MIG-047): saves the caller''s additions, edits and removals of their own expenses for one show atomically, refusing a stale list (PT409 expenses_changed).';
 
+-- 20261217140000: Adds (p_presale_id null) or corrects (its creator or an administrator) a presale. Returns the presale id. A presale keeps
+-- its one announcement and one reminder for life: a schedule change moves them, it never adds another.
 create function public.save_show_presale(p_show_id uuid, p_presale_id uuid, p_type text, p_starts_at timestamp with time zone, p_time_zone text, p_provider text, p_link text, p_code text)
  RETURNS uuid
  LANGUAGE plpgsql
@@ -9952,6 +10418,11 @@ begin
 end;
 $function$;
 
+-- 20261217190000: Replaces the timetable of one show with p_items, an array of {id?, kind, label, entry_id?, stage?, starts_at, ends_at?}.
+-- An item with an id updates that item (so members' picks of it survive); an item without one is new. Of the items the
+-- editor loaded (p_known_ids), those no longer listed are deleted; an item another administrator added meanwhile is kept.
+-- Times must lie within 24 hours before and 36 hours after the show's start (a festival day running past midnight fits).
+-- 20261224110000: The timetable save: the 20261217190000 definition with one change, the gate (members, not only administrators).
 create function public.save_show_schedule(p_show_id uuid, p_items jsonb, p_known_ids uuid[] DEFAULT '{}'::uuid[])
  RETURNS integer
  LANGUAGE plpgsql
@@ -10100,6 +10571,8 @@ $function$;
 comment on function public.search_past_show_ids(p_search text, p_rsvp text, p_sort text, p_now timestamp with time zone, p_offset integer, p_limit integer) is
   'MIG-098: ids of one page of the past shows matching a search and the caller''s answer filter (all, none, going, maybe, not_going), with the total of matches on every row. Security invoker: row security decides which shows exist for the caller.';
 
+-- The switch. Off stops further automatic work at the next run (a run in progress finishes its current release); nothing
+-- already linked is undone. Recorded in the audit log under a fixed record id.
 create function public.set_apple_music_release_matching(p_enabled boolean)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -10127,6 +10600,7 @@ begin
 end;
 $function$;
 
+-- SECURITY DEFINER: members hold no grant on the Apple Music columns. Authorization is the administrator check inside.
 create function public.set_artist_apple_music(p_artist_id uuid, p_apple_music_id text, p_apple_music_url text, p_expected_id text)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -10148,6 +10622,7 @@ begin
 end;
 $function$;
 
+-- 20261219100000: SECURITY DEFINER because members hold no write grant on the column; the administrator check is the first statement.
 create function public.set_artist_soundcloud(p_artist_id uuid, p_url text, p_expected_url text)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -10287,6 +10762,9 @@ $function$;
 comment on function public.set_my_expense_visibility(p_show boolean) is
   'Saves the caller''s own show_expenses_by_default preference (MIG-032). SECURITY INVOKER: grants and RLS apply.';
 
+-- 20261219130000: Sets (1 to 5) or clears (0) the caller's guest count for one show. Returns the stored count.
+-- Errors (SQLSTATE): 28000 not signed in, P0002 show not found or the caller is not a member, 22023 count outside 0 to 5,
+-- 55000 the member is not Going or the show started more than 24 hours ago.
 create function public.set_my_guests(p_show_id uuid, p_guests integer)
  RETURNS integer
  LANGUAGE plpgsql
@@ -10331,6 +10809,9 @@ begin
 end;
 $function$;
 
+-- Writes the caller's RSVP and, for an explicit Not Going only, resets the caller's own shared ticket status and
+-- reopens the one-time ticket question, in one call. Validates the status and the show (including the past-show rule)
+-- before any write.
 create function public.set_my_rsvp(p_show_id uuid, p_status text)
  RETURNS public.rsvps
  LANGUAGE plpgsql
@@ -10382,6 +10863,7 @@ begin
 end;
 $function$;
 
+-- A retired name is taken. (Before, a NULL owner meant "free", which would now be wrong.)
 create function public.set_my_username(p_username text)
  RETURNS text
  LANGUAGE plpgsql
@@ -10440,6 +10922,11 @@ create function public.set_registration_mode(p_mode text, p_expected_revision in
  SET search_path TO ''
 AS $function$ select private.set_registration_mode(p_mode, p_expected_revision); $function$;
 
+-- Manual link, change or unlink. p_expected_id is the Apple Music id the administrator saw (null: none). p_id null unlinks;
+-- p_search_disabled then chooses between "allow automatic matching again" (false, the release is due at once) and "Don't
+-- search" (true). A link made here is manual and is never replaced by automatic matching. Any change cancels a worker's
+-- claim on the release, so a search already running cannot write over it. Returns jsonb with "status": linked, unlinked, updated,
+-- unchanged, stale, invalid or not_found, and the stored values.
 create function public.set_release_apple_music(p_release_id uuid, p_id text, p_url text, p_kind text, p_expected_id text, p_search_disabled boolean DEFAULT false)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -10516,6 +11003,8 @@ begin
 end;
 $function$;
 
+-- "Don't search" (true) and re-enable (false). Re-enabling makes the release due at once. Turning it on cancels a worker's
+-- claim, so a search already running cannot link it. A manual link is still allowed while "Don't search" is on.
 create function public.set_release_apple_music_search(p_release_id uuid, p_disabled boolean)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -10551,6 +11040,11 @@ begin
 end;
 $function$;
 
+-- The one lineup writer: keeps stable entry ids and checks the lineup revision the caller has seen.
+-- 20261221100000: The one lineup writer: keeps stable entry ids and checks the lineup revision the caller has seen. Also saves each entry's
+-- set label and whether it shares the set of the entry above it (V2.1 Task 6).
+-- 20261222100000: A lineup cannot be rewritten for a recycled show: it is "not found", exactly as a show that does not exist (the lineup editor
+-- is a member function that runs as the owner, so row-level security would not stop it). Everything else is the baseline text.
 create function public.set_show_lineup(p_show_id uuid, p_lineup jsonb, p_expected_revision integer DEFAULT NULL::integer)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -10795,6 +11289,8 @@ begin
 end;
 $function$;
 
+-- 20261222100000: Who is going, for the Discord bot service and the member function show_attendee_summary: a recycled show has no attendance
+-- to report. Same columns and grants as before; only the show must be live.
 create view public.show_attendance_public_summary with (security_invoker = false) as
  SELECT r.show_id,
     (count(*))::integer AS going_count,
@@ -10812,6 +11308,11 @@ create view public.show_attendance_public_summary with (security_invoker = false
 comment on view public.show_attendance_public_summary is
   'Going members per show, for the Discord bot service: going_count counts every active Going member anonymously; shared_names lists display names in RSVP order without members who opted out (member_preferences.share_attendance_names). Evaluated at read time. Owner-rights view (member_preferences is owner-only): service_role select only.';
 
+-- 20261217140100: What the bot may know about a claimed job's show, at delivery time. No row when the job is not claiming, the show is gone,
+-- or its New York date is no longer the job's event_date (the bot then cancels the job). Text that goes into a Discord message is
+-- sanitized here (no mention or channel syntax). Attendance comes from public.show_attendance_public_summary, which applies
+-- every member's name-sharing choice as it is now (FT-0305); the function reads it when called, so a choice made after the
+-- job was scheduled is honoured.
 create function public.show_announcement_payload(p_job_id uuid)
  RETURNS TABLE(job_id uuid, show_id uuid, starts_at timestamp with time zone, show_date text, show_time text, title text, venue text, city text, poster_url text, show_path text, lineup_names text[], going_count integer, shared_names text[])
  LANGUAGE plpgsql
@@ -10882,6 +11383,8 @@ begin
 end;
 $function$;
 
+-- 20261220100000: Starts a run of one job, or returns null when a run of it holds a live lease. A run whose lease has passed is closed as
+-- failed (lease_expired) first, so a crashed run never blocks the job.
 create function public.start_job_run(p_job text, p_lease_seconds integer DEFAULT 120)
  RETURNS uuid
  LANGUAGE plpgsql
@@ -10911,6 +11414,8 @@ $function$;
 comment on function public.start_job_run(p_job text, p_lease_seconds integer) is
   'Opens a run of a scheduled job unless a run holds a live lease (then null). Service role only.';
 
+-- 20261231170000: Starts (or continues) a deliberate refresh of one year's snapshots. A refresh already under way keeps its start day, so it can be
+-- finished across days; once nothing is stale, the next call begins a new one. Returns the start day.
 create function public.start_popularity_refresh(p_year integer)
  RETURNS date
  LANGUAGE plpgsql
@@ -10982,11 +11487,15 @@ $function$;
 
 -- On the platform tables auth.users and auth.identities (the application owns these triggers).
 CREATE TRIGGER registration_oauth_email_guard BEFORE INSERT OR UPDATE OF identity_data ON auth.identities FOR EACH ROW WHEN ((new.provider = ANY (ARRAY['google'::text, 'discord'::text]))) EXECUTE FUNCTION private.guard_oauth_identity_email();
+-- 20261217150000: The condition keeps every other identity write (sign-in refreshes of Google and Discord data included) untouched.
 CREATE TRIGGER strip_invite_token_on_identity BEFORE INSERT OR UPDATE OF identity_data ON auth.identities FOR EACH ROW WHEN ((new.identity_data ? 'invite_token'::text)) EXECUTE FUNCTION private.strip_identity_invite_token();
+-- 20261216230000: Before strip_invite_token_on_insert (triggers run in name order).
 CREATE TRIGGER invitation_proof_on_insert BEFORE INSERT ON auth.users FOR EACH ROW WHEN ((new.raw_user_meta_data ? 'invite_token'::text)) EXECUTE FUNCTION private.record_invitation_proof();
 CREATE TRIGGER member_removal_guard BEFORE DELETE ON auth.users FOR EACH ROW EXECUTE FUNCTION private.guard_auth_user_delete();
+-- 20261216230000: Only Remove member sets the marker (guard_auth_user_delete).
 CREATE TRIGGER member_removal_revoke_invitations BEFORE DELETE ON auth.users FOR EACH ROW WHEN ((current_setting('show_tracker.member_removal'::text, true) = (old.id)::text)) EXECUTE FUNCTION private.revoke_invitations_of_removed_member();
 CREATE TRIGGER on_auth_user_created AFTER INSERT ON auth.users FOR EACH ROW EXECUTE FUNCTION private.handle_new_auth_user();
+-- 20261216180000: Named to run after on_auth_user_created, which creates the profile.
 CREATE TRIGGER on_auth_user_verified_insert AFTER INSERT ON auth.users FOR EACH ROW EXECUTE FUNCTION private.claim_history_on_verified_email();
 CREATE TRIGGER on_auth_user_verified_update AFTER UPDATE OF email, email_confirmed_at ON auth.users FOR EACH ROW EXECUTE FUNCTION private.claim_history_on_verified_email();
 CREATE TRIGGER registration_guard_on_insert BEFORE INSERT ON auth.users FOR EACH ROW EXECUTE FUNCTION private.guard_registration_insert();

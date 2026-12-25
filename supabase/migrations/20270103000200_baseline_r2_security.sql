@@ -3,7 +3,11 @@
 -- Privileges and row-level security. Local and hosted Supabase differ in their default privileges, so nothing relies on a default:
 -- every table, sequence and function is first revoked from PUBLIC, anon, authenticated and service_role, then granted exactly what it needs.
 -- - No role holds TRUNCATE, REFERENCES, TRIGGER or MAINTAIN on any table. Members write through column-level grants.
--- - Adding an object means adding its revoke, its grants and its policies here, and the privilege allowlist in tests/local-auth/localreg.mjs.
+-- - A table with no grant to authenticated is reached only through functions or the service role.
+-- - anon holds nothing except what is listed under Function privileges.
+-- - Every permissive policy requires private.is_member() or private.is_admin(); a user that never passed the registration policy has no profile and sees nothing.
+-- - An accepted file never changes. A new object comes in a migration of its own, with its revoke, its grants and its policies, and its privileges are
+--   added to the allowlist in tests/local-auth/localreg.mjs.
 
 begin;
 
@@ -857,6 +861,7 @@ create policy attendance_reviews_hide_recycled_show
   to authenticated
   using ((NOT COALESCE((show_id = ANY (( SELECT private.recycled_show_ids() AS recycled_show_ids)::uuid[])), false)))
   with check (true);
+-- 20261221100000: Only for a show that has started and that the member is Going to: the same attendance rule as everywhere (lib/attendance.ts).
 create policy attendance_reviews_insert_own
   on public.attendance_reviews
   as permissive
@@ -890,6 +895,9 @@ create policy companion_arrivals_delete_own
   for delete
   to authenticated
   using (((user_id = ( SELECT auth.uid() AS uid)) AND ( SELECT private.is_member() AS is_member)));
+-- 20261227100000: Show recycling (FT-0304): the arrivals of a recycled show are invisible and unchangeable, and no check-in can name one, like every
+-- other show record. They are not part of private.show_dependency_counts: an arrival is momentary, not something to count before a
+-- show is recycled.
 create policy companion_arrivals_hide_recycled_show
   on public.companion_arrivals
   as restrictive
@@ -949,6 +957,8 @@ create policy companion_set_picks_delete_own
   for delete
   to authenticated
   using (((user_id = ( SELECT auth.uid() AS uid)) AND ( SELECT private.is_member() AS is_member)));
+-- 20261222100000: Planned-set picks have no show_id: they belong to a schedule item, and a schedule item of a recycled show is invisible, so a pick is
+-- visible (and changeable) only while its item is.
 create policy companion_set_picks_hide_recycled_show
   on public.companion_set_picks
   as restrictive
@@ -1429,6 +1439,9 @@ create policy show_lineup_select_members
   for select
   to authenticated
   using (( SELECT private.is_member() AS is_member));
+-- 20261224110000: The stamp of a recycled show is invisible with the show (MIG-077's rule for every table with a show_id). It has no
+-- write grant, and its only writer is the row trigger of show_schedule_items, which already refuses a recycled show, so it
+-- needs no before-write check of its own.
 create policy show_schedule_edits_hide_recycled_show
   on public.show_schedule_edits
   as restrictive
