@@ -77,7 +77,11 @@ export const ARTWORK_SQL = `
 /**
  * demo.shift_dates(days): moves every date and timestamp in the application tables by whole days, triggers off. The
  * days are counted on the community's calendar (America/New_York, set for the function call only), so a show keeps its
- * local start time when the shift crosses a daylight-saving change.
+ * local start time when the shift crosses a daylight-saving change. Three things are not a plain "add the days":
+ *   - a show at a venue with its own time zone, and its timetable, keep the clock of that venue;
+ *   - a goal for a calendar year stays one (January 1 to December 31, which the table requires): its year is the one the
+ *     goal was made in, so "this year's" goal becomes the new year's when the demo's calendar turns;
+ *   - an award's text date (metadata.achievedOn) and its year move with the show that earned it.
  */
 export const SHIFT_SQL = `
   create function demo.shift_dates(p_days integer) returns void language plpgsql
@@ -86,6 +90,15 @@ export const SHIFT_SQL = `
   begin
     if p_days = 0 then return; end if;
     perform set_config('session_replication_role', 'replica', true);
+    -- Shows and their timetables, on the venue's own clock.
+    update public.show_schedule_items i set
+        starts_at = ((i.starts_at at time zone z.zone) + make_interval(days => p_days)) at time zone z.zone,
+        ends_at = ((i.ends_at at time zone z.zone) + make_interval(days => p_days)) at time zone z.zone
+      from (select s.id, coalesce(v.time_zone, 'America/New_York') as zone from public.shows s left join public.venues v on v.id = s.venue_id) z
+      where z.id = i.show_id;
+    update public.shows s set date_time = ((s.date_time at time zone z.zone) + make_interval(days => p_days)) at time zone z.zone
+      from (select x.id, coalesce(v.time_zone, 'America/New_York') as zone from public.shows x left join public.venues v on v.id = x.venue_id) z
+      where z.id = s.id;
     for r in
       select n.nspname, c.relname,
         string_agg(format('%I = %I + %s', a.attname, a.attname,
@@ -96,11 +109,30 @@ export const SHIFT_SQL = `
       join pg_type t on t.oid = a.atttypid
       where c.relkind = 'r' and a.attnum > 0 and not a.attisdropped and a.attgenerated = ''
         and t.typname in ('date', 'timestamptz', 'timestamp')
+        and (c.relname, a.attname) not in (('shows', 'date_time'), ('show_schedule_items', 'starts_at'), ('show_schedule_items', 'ends_at'),
+          ('member_goals', 'period_start'), ('member_goals', 'period_end'))
         and (n.nspname in ('public', 'private') or (n.nspname = 'auth' and c.relname = 'users'))
       group by n.nspname, c.relname
     loop
       execute format('update %I.%I set %s', r.nspname, r.relname, r.sets);
     end loop;
+    -- Goals: created_at has moved above, and a calendar-year goal is for the year it was made in.
+    update public.member_goals set
+      period_start = case period_kind when 'year' then make_date(extract(year from created_at)::integer, 1, 1) else period_start + p_days end,
+      period_end = case period_kind when 'year' then make_date(extract(year from created_at)::integer, 12, 31) else period_end + p_days end;
+    -- Awards: the date they were earned, and for a yearly award its year. Two editions that land in one year become one.
+    update public.user_badges set metadata = jsonb_set(metadata, '{achievedOn}', to_jsonb(to_char((metadata ->> 'achievedOn')::date + p_days, 'YYYY-MM-DD')))
+      where metadata ->> 'achievedOn' ~ '^\\d{4}-\\d{2}-\\d{2}$';
+    delete from public.user_badges b using public.user_badges other
+      where b.user_id = other.user_id and b.badge_key = other.badge_key and b.ctid <> other.ctid
+        and b.scope_year is not null and other.scope_year is not null
+        and extract(year from (b.metadata ->> 'achievedOn')::date) = extract(year from (other.metadata ->> 'achievedOn')::date)
+        and b.scope_year < other.scope_year;
+    -- Two passes (negative first), so an award for 2026 can become 2027 while the one for 2025 becomes 2026.
+    update public.user_badges set scope_year = -extract(year from (metadata ->> 'achievedOn')::date)::integer
+      where scope_year is not null and metadata ->> 'achievedOn' is not null
+        and scope_year <> extract(year from (metadata ->> 'achievedOn')::date)::integer;
+    update public.user_badges set scope_year = -scope_year where scope_year < 0;
     -- A show's readable address carries its local date (private.entity_slug_candidates): move it with the show. Two
     -- passes, so two same-title shows a whole number of weeks apart never collide on the unique slug mid-update.
     update public.entity_slugs set slug = slug || '-zshiftz' where entity_type = 'show' and slug ~ '\\d{4}-\\d{2}-\\d{2}';
