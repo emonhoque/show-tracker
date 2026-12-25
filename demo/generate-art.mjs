@@ -5,10 +5,11 @@
 // moves its dates forward every week.
 //
 // The output is committed; the demo build only copies it (demo/prepare.mjs). Run this again only to change the artwork:
-//   DEMO_PLAYWRIGHT=file:///…/playwright-core/index.mjs CHROMIUM_PATH=…/chrome.exe node demo/generate-art.mjs [kind] [name]
+//   DEMO_PLAYWRIGHT=file:///…/playwright-core/index.mjs CHROMIUM_PATH=…/chrome.exe node demo/generate-art.mjs [kind] [name] [--missing]
+// --missing draws only the pictures that are not in demo/art yet.
 // Fonts: Satoshi (the application's own) and Geist / Geist Mono (SIL OFL, shipped with Next.js), plus a few Windows
 // display faces for variety, all rasterised into the images.
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import sharp from 'sharp'
@@ -17,7 +18,8 @@ import { ARTISTS, GROUPS, MERCH, RELEASES, SHOWS, VENUES, art } from './seed.mjs
 const here = dirname(fileURLToPath(import.meta.url))
 const root = join(here, '..')
 const out = join(here, 'art')
-const [onlyKind, onlyName] = process.argv.slice(2)
+const onlyMissing = process.argv.includes('--missing') // draw only the pictures that are not there yet
+const [onlyKind, onlyName] = process.argv.slice(2).filter((word) => word !== '--missing')
 
 const font = (path) => readFileSync(join(root, path)).toString('base64')
 const SATOSHI = font('public/assets/fonts/satoshi-variable.woff2')
@@ -40,6 +42,8 @@ const between = (r, a, b) => a + (b - a) * r()
 const pick = (r, list) => list[Math.floor(r() * list.length)]
 const esc = (s) => String(s).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
 const f = (n) => Math.round(n * 10) / 10
+/** Brightness of a colour, 0 to 255: whether an image is a light or a dark one. */
+const luma = (color) => { const n = parseInt(color.slice(1), 16); return 0.3 * (n >> 16) + 0.59 * ((n >> 8) & 255) + 0.11 * (n & 255) }
 let uid = 0
 const id = (name) => `${name}${++uid}`
 
@@ -89,8 +93,8 @@ const ID = {
   lowtide: { bg: '#f4f1ea', c: ['#111111', '#ffe14d', '#e5412d'], ink: '#111111', type: 'Impact', weight: 400, motif: 'xerox', members: [['spiky', 1], ['beanie', 0.95], ['long', 0.97], ['short', 0.93]] },
 }
 const SERIES_ID = {
-  solstice: { bg: '#ffb267', c: ['#ff6b4a', '#1f6f78', '#ffe08a'], ink: '#2b1a12', type: 'Satoshi', weight: 900, motif: 'solstice' },
-  bloom: { bg: '#e9f6ef', c: ['#ff8fb1', '#ffd166', '#6cc5a3'], ink: '#24413a', type: 'Satoshi', weight: 800, motif: 'springbloom' },
+  solstice: { bg: '#ffb267', c: ['#ff6b4a', '#1f6f78', '#ffe08a'], ink: '#2b1a12', type: 'Satoshi', weight: 900, motif: 'solstice', foot: '#0e3d43', footInk: '#fff6e5' },
+  bloom: { bg: '#e9f6ef', c: ['#ff8fb1', '#ffd166', '#6cc5a3'], ink: '#24413a', type: 'Satoshi', weight: 800, motif: 'springbloom', foot: '#ffffff', footInk: '#24413a' },
   ferryrun: { ...ID_FERRY_SERIES() },
   hollowrun: { bg: '#d9e3ea', c: ['#23384a', '#8fb0c4', '#ffffff'], ink: '#18242f', type: 'Georgia', weight: 700, caps: true, motif: 'winterrun' },
 }
@@ -440,6 +444,19 @@ const POSTER = {
   p14: { layout: 'bottom', kicker: 'All night long' }, p16: { layout: 'mono' }, p17: { layout: 'framed' }, p18: { layout: 'bottom' },
   p19: { layout: 'mono', kicker: 'Midnight Session', motifSeed: 3 }, p20: { layout: 'top', motifSeed: 4 }, p22: { series: 'solstice', layout: 'festival', variant: 3 },
   p23: { layout: 'vertical' }, p25: { layout: 'series', variant: 3 }, p26: { layout: 'top', motifSeed: 5 },
+  u11: { layout: 'framed', kicker: 'By Candlelight', motifSeed: 4 }, u12: { layout: 'top', motifSeed: 2 },
+  c01: { series: 'lights', layout: 'festival' }, c02: { series: 'lights', layout: 'festival', variant: 2 }, c03: { series: 'lights', layout: 'festival', variant: 3 },
+  c04: { series: 'lights', layout: 'festival', variant: 4 }, c05: { series: 'lights', layout: 'festival', variant: 5 },
+  x01: { layout: 'vertical' }, x03: { layout: 'bottom', motifSeed: 6 }, x04: { layout: 'framed', motifSeed: 7 },
+  x05: { layout: 'mono', kicker: 'Continental Drift Tour', motifSeed: 5 }, x06: { layout: 'mono', kicker: 'Continental Drift Tour', motifSeed: 6 },
+  x07: { layout: 'mono', kicker: 'Continental Drift Tour', motifSeed: 7 }, x08: { layout: 'mono', kicker: 'Continental Drift Tour', motifSeed: 8 },
+  x09: { series: 'desert', layout: 'festival' }, x10: { series: 'desert', layout: 'festival', variant: 2 }, x11: { series: 'desert', layout: 'festival', variant: 3 },
+  x12: { layout: 'bottom', kicker: 'One night in Tokyo' }, x15: { layout: 'bottom', kicker: 'Coast to Coast', motifSeed: 3 }, x16: { layout: 'top', kicker: 'Coast to Coast', motifSeed: 4 },
+  x18: { layout: 'bottom' }, x19: { layout: 'bottom', motifSeed: 8 }, x20: { layout: 'vertical', motifSeed: 3 }, x21: { layout: 'framed' }, x22: { layout: 'top' },
+  x24: { layout: 'bottom', kicker: 'Late Show' }, x25: { layout: 'bottom' }, x26: { layout: 'top' },
+  x27: { layout: 'bottom', kicker: 'Afterglow Tour', motifSeed: 9, palette: 1 }, x30: { layout: 'top', kicker: 'Afterglow Tour', motifSeed: 10, palette: 1 }, x32: { layout: 'framed', motifSeed: 12, palette: 1 },
+  x28: { series: 'frost', layout: 'festival' }, x29: { series: 'frost', layout: 'festival', variant: 2 }, x34: { layout: 'vertical', motifSeed: 4 },
+  x35: { series: 'moon', layout: 'festival' }, x36: { series: 'moon', layout: 'festival', variant: 2 }, x37: { series: 'moon', layout: 'festival', variant: 3 },
 }
 const showTime = (t) => { const [hh, mm] = t.split(':').map(Number); const h12 = hh % 12 || 12; return `${h12}${mm ? `:${String(mm).padStart(2, '0')}` : ''} ${hh < 12 ? 'AM' : 'PM'}` }
 
@@ -447,7 +464,7 @@ function posterHtml(show, spec) {
   const [key, title, , time, venueKey, lineup, , group] = show
   const W = 720, H = 960
   const head = lineup[0][0]
-  const P = spec.series ? SERIES_ID[spec.series] : ID[head]
+  const P = spec.series ? SERIES_ID[spec.series] : spec.palette ? AFTERGLOW : ID[head]
   const motifName = spec.series ? SERIES_ID[spec.series].motif : ID[head].motif
   const r = rng(`${key}:${spec.motifSeed ?? 1}`)
   const artSvg = svg(W, H, MOTIFS[motifName](W, H, P, r, { variant: spec.variant }))
@@ -459,7 +476,7 @@ function posterHtml(show, spec) {
   const style = `font-family:${fam};font-weight:${P.weight};${P.italic ? 'font-style:italic;' : ''}${P.condensed ? 'font-stretch:condensed;' : ''}`
   const kicker = spec.kicker ?? (title.includes(': ') && !group ? title.split(': ')[1] : '')
   const info = `${esc(venue)} · ${esc(city)}`
-  const when = `Show ${showTime(time)}`
+  const when = spec.when ?? `Show ${showTime(time)}`
   const tx = (text, cls, extra = '') => `<div class="${cls}" style="${extra}">${text}</div>`
   let body = artSvg
   const css = `.k{font-family:'Geist',sans-serif;font-size:20px;letter-spacing:.24em;text-transform:uppercase;font-weight:600}
@@ -516,12 +533,12 @@ function posterHtml(show, spec) {
     case 'festival': {
       const series = GROUPS[group][0]
       const day = title.split(': ')[1] ?? ''
-      body += `<div class="abs" style="left:0;right:0;bottom:0;height:52%;background:linear-gradient(to top, ${P.c[1] === '#1f6f78' ? '#0e3d43' : '#ffffff'} 40%, transparent)"></div>
+      body += `<div class="abs" style="left:0;right:0;bottom:0;height:52%;background:linear-gradient(to top, ${P.foot} 40%, transparent)"></div>
         <div class="abs" style="left:40px;right:40px;top:40px;text-align:center;color:${P.ink}">${tx(esc(series), 'fit', `${style};font-size:96px;line-height:1;text-transform:uppercase;letter-spacing:-.02em`)}
         ${tx(esc(day), 'k', 'margin-top:12px;font-size:26px')}</div>
-        <div class="abs" style="left:40px;right:40px;bottom:44px;text-align:center;color:${P.c[1] === '#1f6f78' ? '#fff6e5' : P.ink}">
+        <div class="abs" style="left:40px;right:40px;bottom:44px;text-align:center;color:${P.footInk}">
         ${tx(esc(names[0]), 'fit', `${style};font-size:76px;line-height:1.05;text-transform:uppercase`)}
-        ${tx(esc(names.slice(1, -1).join('  ·  ') || ''), 'fit', `font-family:'Geist',sans-serif;font-weight:700;font-size:34px;margin-top:10px`)}
+        ${tx(esc(names.slice(1, -1).join('  ·  ') || ''), names.length > 6 ? '' : 'fit', `font-family:'Geist',sans-serif;font-weight:700;font-size:${names.length > 6 ? 27 : 34}px;line-height:${names.length > 6 ? 1.35 : 'normal'};margin-top:10px`)}
         ${names.length > 2 ? tx(esc(names.at(-1)), '', `font-family:'Geist',sans-serif;font-weight:500;font-size:26px;margin-top:6px`) : ''}
         ${tx(`${info} — Gates ${showTime(time)}`, 'i', 'margin-top:22px')}</div>`
       break
@@ -567,8 +584,8 @@ function coverHtml(artistKey, name, type) {
   let body = svg(W, H, MOTIFS[motif](W, H, P, r, {}))
   const artist = ARTISTS[artistKey][0]
   const fam = fontStack(base.type)
-  const light = ['#f1d5cf', '#dcebf5', '#f2ead8', '#e9dcc3', '#e8e2f4', '#dfe8e6', '#e7e3d4', '#f4f1ea', '#fbe8d2', '#cfd8f0'].includes(P.bg)
-  const ink = light ? base.ink : '#ffffff'
+  const light = luma(P.bg) > 140
+  const ink = spec.ink ?? (light ? base.ink : '#ffffff')
   const label = type === 'single' ? '' : type === 'ep' ? 'EP' : ''
   switch (spec.text) {
     case 'title': body += `<div class="abs" style="left:36px;right:36px;bottom:34px;color:${ink}"><div class="fit" style="font-family:${fam};font-weight:${base.weight};${base.italic ? 'font-style:italic;' : ''}font-size:84px;line-height:1">${esc(name)}</div><div style="font-family:'Geist',sans-serif;font-size:20px;letter-spacing:.2em;text-transform:uppercase;margin-top:12px;opacity:.85">${esc(artist)}</div></div>`; break
@@ -590,7 +607,7 @@ function artistHtml(key) {
   const P = ID[key]
   const r = rng(`artist:${key}`)
   const [b, bd] = blur(3)
-  const dark = ['#0a0f2a', '#0d0d0d', '#18181b', '#1b0f2e', '#14213d', '#1d0b30', '#0c0c0e', '#06122b'].includes(P.bg)
+  const dark = luma(P.bg) < 105
   const [v, vd] = radial([[0.6, '#000', 0], [1, '#000', dark ? 0.5 : 0.16]])
   const fill = dark ? '#05060a' : P.ink
   const rim = P.c[0]
@@ -759,6 +776,149 @@ function stickers() {
     ${sticker(220, 520, 12, '<rect x="-110" y="-70" width="220" height="140" rx="70"/>', `<rect x="-110" y="-70" width="220" height="140" rx="70" fill="${P.c[2]}"/><text y="-6" text-anchor="middle" font-family="Satoshi" font-weight="300" font-size="20" letter-spacing="4" fill="#fff">slow</text><text y="26" text-anchor="middle" font-family="Satoshi" font-weight="700" font-size="30" letter-spacing="4" fill="#ffb347">BLOOM</text>`)}`))
 }
 
+// --- V2.2: more artists, festivals and merchandise ---------------------------------------------------------------------
+// Same rules as above: drawn in code, fictional, no dates on a poster.
+
+Object.assign(ID, {
+  velvet: { bg: '#2b0a2e', c: ['#ff5d8f', '#7b1e5c', '#ffd0a8'], ink: '#ffeaf2', type: 'Satoshi', weight: 800, motif: 'drape', members: [['curly', 0.98], ['long', 1]] },
+  cobalt: { bg: '#0b2bd6', c: ['#ffffff', '#05070f', '#ff5a36'], ink: '#ffffff', type: 'Impact', weight: 400, motif: 'blocks', members: [['spiky', 0.95], ['short', 1], ['bob', 0.95]] },
+  marisol: { bg: '#f7dcc4', c: ['#7a4fc9', '#d1552e', '#f2a33c'], ink: '#3b1d4f', type: 'Georgia', italic: true, weight: 700, motif: 'jacaranda', members: [['curly', 1]] },
+  tin: { bg: '#17201c', c: ['#ffb84d', '#c9742b', '#e9e0c8'], ink: '#f6ead0', type: 'Rockwell', weight: 700, motif: 'lantern', members: [['hat', 1], ['beanie', 0.95], ['ponytail', 0.96]] },
+  ondine: { bg: '#062a33', c: ['#7fe3dc', '#2e8c99', '#e7fbf8'], ink: '#eafffb', type: 'Satoshi', weight: 300, spaced: true, motif: 'ripple', members: [['bob', 1]] },
+  sable: { bg: '#fbeee6', c: ['#e2725b', '#5a4a6f', '#8fb7a5'], ink: '#33263f', type: 'Georgia', weight: 700, motif: 'finch', members: [['bob', 1], ['cap', 0.96]] },
+  radio: { bg: '#f4a62a', c: ['#d7263d', '#1b998b', '#2e294e'], ink: '#2e294e', type: 'Rockwell', weight: 800, motif: 'psych', members: [['curly', 0.95], ['headphones', 1], ['long', 0.95]] },
+  parallel: { bg: '#0e1a2b', c: ['#8ec5ff', '#f7c59f', '#3f6fb5'], ink: '#eaf4ff', type: 'Satoshi', weight: 500, motif: 'strata', members: [['headphones', 1]] },
+  halogen: { bg: '#07080c', c: ['#f6ff8a', '#7df9ff', '#ff3df2'], ink: '#fbffe0', type: 'Bahnschrift', weight: 700, motif: 'tubes', members: [['cap', 1], ['cap', 1]] },
+  orbit: { bg: '#141026', c: ['#a78bfa', '#f472b6', '#67e8f9'], ink: '#f3efff', type: 'GeistMono', weight: 700, motif: 'dots', members: [['bun', 1]] },
+  kite: { bg: '#cfe9f7', c: ['#ff7f50', '#ffd166', '#2a7f9e'], ink: '#17384a', type: 'Satoshi', weight: 800, motif: 'kites', members: [['ponytail', 0.95], ['short', 1], ['bun', 0.94]] },
+  paloma: { bg: '#d92b2b', c: ['#fff3e0', '#1a0d0d', '#ffc83d'], ink: '#fff3e0', type: 'Impact', weight: 400, motif: 'wires', members: [['spiky', 1], ['bob', 0.95]] },
+  lune: { bg: '#10182f', c: ['#ffe9b0', '#ff8f6b', '#6f7cff'], ink: '#fff6da', type: 'Satoshi', italic: true, weight: 900, motif: 'phases', members: [['headphones', 0.96], ['curly', 1]] },
+  porch: { bg: '#27314d', c: ['#ffd98a', '#8c5a3c', '#f3efe2'], ink: '#fff3d6', type: 'Rockwell', weight: 700, motif: 'porch', members: [['hat', 0.95], ['long', 1], ['beanie', 0.95], ['short', 0.95]] },
+})
+Object.assign(SERIES_ID, {
+  lights: { bg: '#160a2e', c: ['#ffc857', '#8f6bff', '#ff5d8f'], ink: '#fff6df', type: 'Satoshi', weight: 900, motif: 'stage', foot: '#0d0620', footInk: '#fff6df' },
+  desert: { bg: '#f0a35e', c: ['#b5402a', '#5b2245', '#ffe0a3'], ink: '#3a1230', type: 'Satoshi', weight: 900, motif: 'desert', foot: '#3a1230', footInk: '#ffeccc' },
+  frost: { bg: '#0b1d3a', c: ['#9fe3ff', '#5aa9e6', '#ffffff'], ink: '#eaf8ff', type: 'Satoshi', weight: 800, motif: 'frost', foot: '#071327', footInk: '#eaf8ff' },
+  moon: { bg: '#2c1a3b', c: ['#ffb74a', '#5b3a29', '#ffe7b8'], ink: '#fff0d2', type: 'Rockwell', weight: 800, motif: 'harvest', foot: '#1a0f22', footInk: '#fff0d2' },
+})
+const times = (n, draw) => Array.from({ length: n }, (_, i) => draw(i)).join('')
+const rect = (x, y, w, h, fill, extra = '') => '<rect x="' + f(x) + '" y="' + f(y) + '" width="' + f(w) + '" height="' + f(h) + '" fill="' + fill + '" ' + extra + '/>'
+const disc = (x, y, r, fill, extra = '') => '<circle cx="' + f(x) + '" cy="' + f(y) + '" r="' + f(r) + '" fill="' + fill + '" ' + extra + '/>'
+const line = (x1, y1, x2, y2, stroke, width, extra = '') => '<line x1="' + f(x1) + '" y1="' + f(y1) + '" x2="' + f(x2) + '" y2="' + f(y2) + '" stroke="' + stroke + '" stroke-width="' + f(width) + '" ' + extra + '/>'
+const path = (d, fill, extra = '') => '<path d="' + d + '" fill="' + fill + '" ' + extra + '/>'
+const poly = (points, fill, extra = '') => '<polygon points="' + points.map(([x, y]) => f(x) + ',' + f(y)).join(' ') + '" fill="' + fill + '" ' + extra + '/>'
+const placed = (x, y, a, inner, s = 1) => '<g transform="translate(' + f(x) + ' ' + f(y) + ') rotate(' + f(a) + ') scale(' + f(s * 10) / 10 + ')">' + inner + '</g>'
+const stars = (r, w, h, n, color = '#fff') => times(n, () => disc(between(r, 0, w), between(r, 0, h), between(r, 0.5, 1.8), color, 'opacity="' + f(between(r, 0.3, 0.9)) + '"'))
+const defs = (...list) => '<defs>' + list.join('') + '</defs>'
+const BIRD = 'M0,0 C10,-20 34,-24 50,-10 L66,-8 L52,0 C50,20 28,30 6,22 L-34,34 L-10,8 Z'
+
+Object.assign(MOTIFS, {
+  drape(w, h, P, r) {
+    const n = 13, [g, gd] = linear([[0, '#14041a'], [0.35, P.c[1]], [0.5, P.c[0]], [0.65, P.c[1]], [1, '#14041a']], 1, 0), [b, bd] = blur(w * 0.03)
+    const folds = times(n, (i) => { const x = (i * w) / n, s = between(r, 14, 46); return path('M' + f(x) + ',0 C' + f(x + s) + ',' + f(h * 0.35) + ' ' + f(x - s) + ',' + f(h * 0.7) + ' ' + f(x) + ',' + h + ' L' + f(x + w / n + 2) + ',' + h + ' C' + f(x + w / n - s) + ',' + f(h * 0.7) + ' ' + f(x + w / n + s) + ',' + f(h * 0.35) + ' ' + f(x + w / n + 2) + ',0Z', 'url(#' + g + ')') })
+    return defs(gd, bd) + rect(0, 0, w, h, P.bg) + folds + '<g filter="url(#' + b + ')">' + disc(w * 0.62, h * 0.3, w * 0.2, P.c[2], 'opacity="0.55"') + '</g>' + disc(w * 0.62, h * 0.3, w * 0.11, P.c[2]) + times(9, (i) => rect(w * 0.62 - w * (0.17 - i * 0.012), h * 0.46 + i * h * 0.018, w * (0.34 - i * 0.024), 4, P.c[2], 'opacity="' + f(0.8 - i * 0.08) + '"')) + grain(w, h, 0.25)
+  },
+  blocks(w, h, P, r) {
+    const bars = times(6, (i) => placed(w * (0.05 + i * 0.2), h * between(r, 0.1, 0.55), -24, rect(-w * 0.05, -h * 0.3, w * between(r, 0.05, 0.13), h * between(r, 0.35, 0.75), i % 3 === 1 ? P.c[0] : P.c[1])))
+    return rect(0, 0, w, h, P.bg) + bars + disc(w * 0.66, h * 0.32, w * 0.2, P.c[2]) + times(12, (i) => rect(w * 0.44, h * 0.32 - w * 0.2 + i * w * 0.034, w * 0.44, w * 0.011, P.bg)) + grain(w, h, 0.5, 1.2)
+  },
+  jacaranda(w, h, P, r) {
+    const petal = (x, y, s, a, c) => placed(x, y, a, '<ellipse rx="' + f(s * 0.36) + '" ry="' + f(s) + '" fill="' + c + '" opacity="0.9"/>')
+    const bloom = () => { const x = between(r, -0.02, 1.02) * w, y = Math.pow(r(), 1.7) * h * 0.5, s = between(r, 9, 24), a = between(r, 0, 60); return times(5, (i) => petal(x + Math.cos(i * 1.256 + a) * s, y + Math.sin(i * 1.256 + a) * s, s, i * 72 + (a * 180) / Math.PI + 90, pick(r, [P.c[0], '#9a78dd', '#5d34a8']))) + disc(x, y, s * 0.3, P.c[2]) }
+    return rect(0, 0, w, h, P.bg) + times(5, (i) => disc(w * 0.5, h * 0.68, w * (0.46 - i * 0.075), [P.c[1], P.c[2], '#f7c98b', P.c[1], '#fff0dc'][i])) + rect(0, h * 0.68, w, h * 0.32, '#a63f24') + times(7, (i) => rect(0, h * (0.7 + i * 0.042), w, 3 + i, '#8a3019', 'opacity="0.6"')) + path(smooth([[w * 1.05, h * 0.02], [w * 0.7, h * 0.13], [w * 0.4, h * 0.1], [w * 0.06, h * 0.24]]), 'none', 'stroke="#4b2a22" stroke-width="7"') + times(70, bloom) + grain(w, h, 0.25)
+  },
+  lantern(w, h, P, r) {
+    const [g, gd] = radial([[0, '#fff3cf'], [0.3, P.c[0], 0.8], [1, P.c[0], 0]]), [sky, sd] = linear([[0, '#0c1210'], [1, '#2b3a30']])
+    const one = (x, y, s) => line(x, 0, x, y - 46 * s, '#3b3527', 2) + disc(x, y, 130 * s, 'url(#' + g + ')', 'opacity="0.85"') + placed(x, y, between(r, -5, 5), path('M-24,-34 L24,-34 L32,34 L-32,34Z', P.c[0]) + path('M-24,-34 L24,-34 L32,34 L-32,34Z', 'none', 'stroke="#2a2016" stroke-width="6"') + line(0, -34, 0, 34, '#2a2016', 3) + rect(-18, -48, 36, 14, '#2a2016') + rect(-38, 34, 76, 9, '#2a2016') + path('M-14,-48 Q0,-70 14,-48', 'none', 'stroke="#2a2016" stroke-width="4"'), s)
+    const trees = times(16, (i) => { const x = (i / 15) * w, t = between(r, 0.1, 0.24) * h; return poly([[x - 34, h * 0.86], [x, h * 0.86 - t], [x + 34, h * 0.86]], '#0b110e') })
+    return defs(gd, sd) + rect(0, 0, w, h, 'url(#' + sky + ')') + stars(r, w, h * 0.5, 50, P.c[2]) + one(w * 0.5, h * 0.36, w / 330) + one(w * 0.2, h * 0.2, w / 560) + one(w * 0.8, h * 0.24, w / 480) + one(w * 0.88, h * 0.56, w / 700) + one(w * 0.1, h * 0.52, w / 640) + trees + rect(0, h * 0.855, w, h * 0.15, '#0b110e') + grain(w, h, 0.25)
+  },
+  ripple(w, h, P) {
+    const [g, gd] = radial([[0, '#d9fffb'], [0.25, P.c[0], 0.6], [1, P.c[1], 0]]), [sea, sd] = linear([[0, '#0a4450'], [1, '#03161c']])
+    const rings = (cx, cy, n, s) => times(n, (i) => '<ellipse cx="' + f(cx) + '" cy="' + f(cy) + '" rx="' + f(s * (i + 1)) + '" ry="' + f(s * (i + 1) * 0.42) + '" fill="none" stroke="' + P.c[i % 2 ? 1 : 0] + '" stroke-width="' + f(3.4 - (i / n) * 2.6) + '" opacity="' + f(0.95 - (i / n) * 0.8) + '"/>')
+    return defs(gd, sd) + rect(0, 0, w, h, 'url(#' + sea + ')') + '<ellipse cx="' + f(w * 0.5) + '" cy="' + f(h * 0.42) + '" rx="' + f(w * 0.42) + '" ry="' + f(w * 0.2) + '" fill="url(#' + g + ')"/>' + rings(w * 0.5, h * 0.42, 15, w * 0.045) + rings(w * 0.16, h * 0.76, 8, w * 0.03) + rings(w * 0.86, h * 0.16, 6, w * 0.026) + disc(w * 0.5, h * 0.3, w * 0.02, P.c[2]) + path('M' + f(w * 0.5 - w * 0.0165) + ',' + f(h * 0.296) + ' L' + f(w * 0.5) + ',' + f(h * 0.296 - w * 0.05) + ' L' + f(w * 0.5 + w * 0.0165) + ',' + f(h * 0.296) + 'Z', P.c[2]) + grain(w, h, 0.22)
+  },
+  finch(w, h, P, r) {
+    const bird = (x, y, s, c, flip) => placed(x, y, between(r, -8, 8), '<g transform="scale(' + (flip ? -1 : 1) + ' 1)">' + path(BIRD, c) + path('M4,4 C-10,-14 -34,-10 -44,6 C-26,6 -10,14 4,18Z', '#33263f', 'opacity="0.55"') + disc(42, -11, 2.6, '#fff') + line(16, 24, 16, 38, '#33263f', 2.4) + line(24, 23, 24, 38, '#33263f', 2.4) + '</g>', s)
+    const wire = (y, a) => smooth([[-10, y], [w * 0.35, y + a], [w * 0.7, y + a * 0.6], [w + 10, y - a]])
+    return rect(0, 0, w, h, P.bg) + disc(w * 0.72, h * 0.27, w * 0.17, '#f6c9a8') + times(9, () => { const x = between(r, 0, w), y = between(r, 0.62, 1) * h; return placed(x, y, between(r, -50, 50), '<ellipse rx="16" ry="58" fill="' + pick(r, [P.c[2], '#6f9c89', '#b9d3c6']) + '" opacity="0.8"/>', w / 520) }) + [0.3, 0.42, 0.55].map((y, i) => path(wire(h * y, h * 0.02 * (i % 2 ? -1 : 1)), 'none', 'stroke="#33263f" stroke-width="3"')).join('') + bird(w * 0.24, h * 0.262, w / 330, P.c[0]) + bird(w * 0.63, h * 0.392, w / 300, P.c[1], true) + bird(w * 0.38, h * 0.512, w / 370, P.c[2]) + grain(w, h, 0.28)
+  },
+  psych(w, h, P, r) {
+    const colors = [P.c[0], P.bg, P.c[1], '#fff1cf', P.c[2], '#f26419'], n = 17, turn = between(r, 0, 6)
+    return rect(0, 0, w, h, P.c[2]) + times(n, (i) => { const R = w * (1.08 - i * 0.064); return path(smooth(Array.from({ length: 40 }, (_, k) => { const a = (k / 40) * Math.PI * 2, d = R * (1 + 0.1 * Math.sin(a * 5 + turn + i * 0.34) + 0.05 * Math.sin(a * 3 - i * 0.3)); return [w * 0.5 + Math.cos(a) * d, h * 0.42 + Math.sin(a) * d] }), true), colors[i % 6]) }) + grain(w, h, 0.4, 0.9)
+  },
+  strata(w, h, P, r) {
+    const [sky, sd] = linear([[0, '#0a1220'], [0.55, '#35557f'], [0.75, P.c[1]], [1, '#1a2b45']]), y0 = h * 0.56
+    return defs(sd) + rect(0, 0, w, h, 'url(#' + sky + ')') + disc(w * 0.5, y0 - w * 0.04, w * 0.19, '#ffe3c4') + rect(0, y0, w, h - y0, '#0e1a2b') + times(26, (i) => { const y = y0 + 6 + i * i * h * 0.00062, half = w * between(r, 0.12, 0.6); return rect(w * 0.5 - half, y, half * 2, 2 + i * 0.28, i % 3 ? P.c[0] : P.c[1], 'opacity="' + f(0.95 - i * 0.026) + '"') }) + times(8, (i) => rect(0, h * (0.08 + i * 0.05), w, 1.6, P.c[0], 'opacity="' + f(0.18 + i * 0.05) + '"')) + grain(w, h, 0.2)
+  },
+  tubes(w, h, P, r) {
+    const [g, gd] = glow(w * 0.018), tube = (x, y, a, c) => placed(x, y, a, rect(-w * 0.35, -9, w * 0.7, 18, c, 'rx="9" filter="url(#' + g + ')"') + rect(-w * 0.34, -4, w * 0.68, 8, '#fff', 'rx="4"') + rect(-w * 0.38, -12, w * 0.04, 24, '#555') + rect(w * 0.34, -12, w * 0.04, 24, '#555'))
+    return defs(gd) + rect(0, 0, w, h, P.bg) + times(38, () => { const y = between(r, 0, h); return line(between(r, -0.2, 0.7) * w, y, between(r, 0.5, 1.2) * w, y - h * 0.1, pick(r, P.c), between(r, 0.6, 2), 'opacity="' + f(between(r, 0.12, 0.45)) + '"') }) + tube(w * 0.45, h * 0.32, -58, P.c[0]) + tube(w * 0.62, h * 0.36, -58, P.c[1]) + grain(w, h, 0.2)
+  },
+  dots(w, h, P, r) {
+    const cx = w * 0.5, cy = h * 0.4
+    return rect(0, 0, w, h, P.bg) + times(13, (i) => { const R = w * (0.08 + i * 0.045), n = 10 + i * 6, skip = between(r, 0, 6); return times(n, (k) => { const a = (k / n) * Math.PI * 2 + skip, wave = 0.5 + 0.5 * Math.sin(a * 2 + i * 0.5); return disc(cx + Math.cos(a) * R, cy + Math.sin(a) * R, w * (0.002 + 0.009 * wave), P.c[(i + (wave > 0.6 ? 1 : 0)) % 3], 'opacity="' + f(0.35 + wave * 0.65) + '"') }) }) + disc(cx, cy, w * 0.055, P.c[2]) + disc(cx + w * 0.3, cy - w * 0.21, w * 0.032, P.c[1]) + grain(w, h, 0.15)
+  },
+  kites(w, h, P, r) {
+    const [sky, sd] = linear([[0, '#8fcdea'], [1, '#f4fbff']]), cloud = (x, y, s) => '<g fill="#fff" opacity="0.85">' + disc(x, y, 34 * s, '#fff') + disc(x + 38 * s, y - 12 * s, 44 * s, '#fff') + disc(x + 84 * s, y, 32 * s, '#fff') + rect(x, y, 84 * s, 32 * s, '#fff') + '</g>'
+    const kite = (x, y, s, a, c, c2) => path(smooth([[x, y + 60 * s], [x - 26 * s, y + 130 * s], [x + 22 * s, y + 190 * s], [x - 10 * s, y + 270 * s]]), 'none', 'stroke="' + P.ink + '" stroke-width="2.4"') + times(3, (i) => placed(x + (i % 2 ? 14 : -20) * s, y + (125 + i * 52) * s, 20, poly([[-13, -7], [0, 0], [-13, 7]], c2) + poly([[13, -7], [0, 0], [13, 7]], c2), s)) + placed(x, y, a, poly([[0, -80], [54, -10], [0, 70], [-54, -10]], c) + poly([[0, -80], [54, -10], [0, -10]], c2) + poly([[0, 70], [-54, -10], [0, -10]], c2) + line(0, -80, 0, 70, P.ink, 2) + line(-54, -10, 54, -10, P.ink, 2), s)
+    return defs(sd) + rect(0, 0, w, h, 'url(#' + sky + ')') + cloud(w * 0.08, h * 0.44, w / 620) + cloud(w * 0.62, h * 0.12, w / 720) + kite(w * 0.6, h * 0.25, w / 380, 18, P.c[0], P.c[1]) + kite(w * 0.24, h * 0.2, w / 640, -14, P.c[2], '#fff') + kite(w * 0.86, h * 0.46, w / 800, 10, P.c[1], P.c[0]) + path(smooth(ridge(r, w, h * 0.84, h * 0.02, 6)) + ' L' + w + ',' + h + ' L0,' + h + 'Z', '#7fb069') + path(smooth(ridge(r, w, h * 0.91, h * 0.02, 5)) + ' L' + w + ',' + h + ' L0,' + h + 'Z', '#5a8f4e') + grain(w, h, 0.2)
+  },
+  wires(w, h, P, r) {
+    const pole = w * 0.16
+    return rect(0, 0, w, h, P.bg) + disc(w * 0.66, h * 0.3, w * 0.24, P.c[2]) + rect(pole - 9, h * 0.08, 18, h, P.c[1]) + rect(pole - w * 0.12, h * 0.13, w * 0.24, 14, P.c[1]) + rect(pole - w * 0.09, h * 0.19, w * 0.18, 12, P.c[1]) + times(6, (i) => path(smooth([[pole + (i % 3 - 1) * w * 0.09, h * (i < 3 ? 0.13 : 0.19)], [w * 0.55, h * (0.24 + i * 0.055)], [w * 1.05, h * (0.08 + i * 0.06)]]), 'none', 'stroke="' + P.c[1] + '" stroke-width="4"')) + placed(w * 0.58, h * 0.3, -6, path(BIRD, P.c[0]) + path('M-4,2 C-20,-40 -50,-54 -74,-52 C-60,-34 -50,-8 -10,16Z', P.c[0]) + disc(42, -11, 2.8, P.c[1]), w / 210) + times(5, () => placed(between(r, 0.1, 0.95) * w, between(r, 0.55, 0.92) * h, between(r, -40, 40), poly([[0, -26], [9, -4], [2, -4], [10, 24], [-10, -1], [-2, -1]], P.c[2]), w / 480)) + grain(w, h, 0.5, 1.2)
+  },
+  phases(w, h, P, r) {
+    const [halo, hd] = radial([[0, P.c[0], 0.5], [1, P.c[0], 0]]), cy = h * 0.36, R = w * 0.2, moon = (x, y, s, cut) => disc(x, y, s, P.c[0]) + (cut ? disc(x + s * cut, y, s * 1.02, P.bg) : '')
+    return defs(hd) + rect(0, 0, w, h, P.bg) + stars(r, w, h, 80, P.c[0]) + disc(w * 0.5, cy, R * 2.1, 'url(#' + halo + ')') + moon(w * 0.5, cy, R) + times(7, () => disc(w * 0.5 + between(r, -0.7, 0.6) * R, cy + between(r, -0.7, 0.7) * R, between(r, 5, 20) * w / 720, '#e8cf8c')) + [[0.1, 1.2], [0.24, 0.6], [0.76, -0.6], [0.9, -1.2]].map(([x, cut]) => moon(w * x, cy, w * 0.055, cut)).join('') + times(7, (i) => rect(0, h * (0.66 + i * 0.05), w, h * (0.008 + i * 0.004), i % 2 ? P.c[1] : P.c[2], 'opacity="0.75"')) + grain(w, h, 0.18)
+  },
+  porch(w, h, P, r) {
+    const [sky, sd] = linear([[0, '#141b33'], [0.7, '#5b5170'], [1, '#d98a5b']]), [g, gd] = glow(7), base = h * 0.8, rope = Array.from({ length: 13 }, (_, i) => [(i / 12) * w, h * 0.2 + Math.sin((i / 12) * Math.PI * 3) * h * 0.025 + Math.abs(i - 6) * -h * 0.008])
+    return defs(sd, gd) + rect(0, 0, w, h, 'url(#' + sky + ')') + stars(r, w, h * 0.4, 50) + poly([[w * 0.1, h * 0.5], [w * 0.5, h * 0.29], [w * 0.9, h * 0.5]], '#1a1626') + rect(w * 0.17, h * 0.5, w * 0.66, base - h * 0.5, '#241d33') + rect(w * 0.44, h * 0.57, w * 0.12, base - h * 0.57, P.c[0]) + [0.24, 0.65].map((x) => rect(w * x, h * 0.57, w * 0.11, h * 0.1, P.c[0]) + line(w * (x + 0.055), h * 0.57, w * (x + 0.055), h * 0.67, '#241d33', 4)).join('') + [0.13, 0.33, 0.655, 0.855].map((x) => rect(w * x, h * 0.49, w * 0.016, base - h * 0.49, P.c[2])).join('') + rect(w * 0.08, base - 12, w * 0.84, 22, P.c[1]) + rect(0, base + 10, w, h, '#161a22') + path(smooth(rope), 'none', 'stroke="#0d0f18" stroke-width="3"') + rope.map(([x, y]) => disc(x, y + 9, w * 0.011, P.c[0], 'filter="url(#' + g + ')"')).join('') + grain(w, h, 0.25)
+  },
+  // Festivals
+  desert(w, h, P, r, opts = {}) {
+    const dusk = [['#ffd08a', '#f0a35e', '#d65a3a'], ['#ffb36b', '#e4623f', '#8f2d4a'], ['#f7c4a0', '#c9507a', '#5b2245']][(opts.variant ?? 1) - 1], [sky, sd] = linear([[0, dusk[0]], [0.45, dusk[1]], [0.8, dusk[2]]]), cx = w * 0.5, cy = h * 0.4
+    const mesa = (x, y, ww, c) => poly([[x, h], [x + ww * 0.12, y], [x + ww * 0.8, y], [x + ww, h]], c), cactus = (x, y, s) => placed(x, y, 0, '<g fill="none" stroke="#2a0c22" stroke-width="22" stroke-linecap="round"><path d="M0,0 V-150 M0,-60 H-44 V-108 M0,-40 H42 V-92"/></g>', s)
+    return defs(sd) + rect(0, 0, w, h, 'url(#' + sky + ')') + times(6, (i) => '<circle cx="' + f(cx) + '" cy="' + f(cy) + '" r="' + f(w * (0.2 + i * 0.075)) + '" fill="none" stroke="' + P.c[2] + '" stroke-width="' + f(5 - i * 0.6) + '" opacity="' + f(0.9 - i * 0.14) + '"/>') + disc(cx, cy, w * 0.14, P.c[2]) + mesa(-w * 0.1, h * 0.5, w * 0.46, '#a8432f') + mesa(w * 0.62, h * 0.47, w * 0.52, '#8f3429') + mesa(w * 0.24, h * 0.58, w * 0.5, '#74263a') + rect(0, h * 0.7, w, h * 0.3, '#4a1732') + cactus(w * 0.13, h * 0.74, w / 720) + cactus(w * 0.87, h * 0.72, w / 860) + grain(w, h, 0.3)
+  },
+  frost(w, h, P, r, opts = {}) {
+    const warm = opts.variant === 2, [sky, sd] = linear([[0, warm ? '#1a1446' : '#0b1d3a'], [1, warm ? '#3f2b7a' : '#1f4f86']]), [g, gd] = glow(5)
+    const flake = (x, y, s, o) => placed(x, y, between(r, 0, 60), '<g stroke="' + P.c[2] + '" stroke-width="5" stroke-linecap="round" opacity="' + o + '">' + times(6, (i) => '<g transform="rotate(' + i * 60 + ')"><path d="M0,0 V-100 M0,-46 L-24,-70 M0,-46 L24,-70 M0,-74 L-16,-90 M0,-74 L16,-90" fill="none"/></g>') + '</g>', s)
+    const wave = (y, amp, len, c, sw) => path(smooth(Array.from({ length: 60 }, (_, i) => [(i / 59) * w, y + Math.sin(i / len) * amp * Math.sin((i / 59) * Math.PI)])), 'none', 'stroke="' + c + '" stroke-width="' + sw + '" filter="url(#' + g + ')"')
+    return defs(sd, gd) + rect(0, 0, w, h, 'url(#' + sky + ')') + times(80, () => disc(between(r, 0, w), between(r, 0, h), between(r, 1, 3.4), '#fff', 'opacity="' + f(between(r, 0.2, 0.8)) + '"')) + flake(w * 0.5, h * 0.4, w / 330, 0.95) + flake(w * 0.14, h * 0.26, w / 1100, 0.6) + flake(w * 0.87, h * 0.54, w / 900, 0.6) + flake(w * 0.84, h * 0.25, w / 1500, 0.5) + wave(h * 0.4, h * 0.075, 1.6, P.c[0], 4) + wave(h * 0.4, h * 0.05, 1.1, warm ? '#ff8fd0' : P.c[1], 3) + grain(w, h, 0.18)
+  },
+  harvest(w, h, P, r, opts = {}) {
+    const v = opts.variant ?? 1, [sky, sd] = linear([[0, ['#2c1a3b', '#1b2347', '#3a1a2e'][v - 1]], [0.7, ['#a34b36', '#7b4b7a', '#c86a3a'][v - 1]]]), [g, gd] = glow(16), y = h * 0.62
+    const tree = (x, yy, s) => placed(x, yy, 0, rect(-6, -40, 12, 46, '#1a0f16') + disc(0, -66, 40, '#1f1420') + disc(-26, -50, 26, '#1f1420') + disc(26, -50, 26, '#1f1420') + times(5, () => disc(between(r, -40, 40), between(r, -92, -36), 5, P.c[0])), s)
+    return defs(sd, gd) + rect(0, 0, w, h, 'url(#' + sky + ')') + stars(r, w, h * 0.4, 60) + disc(w * [0.5, 0.42, 0.58][v - 1], h * 0.42, w * 0.25, P.c[0], 'filter="url(#' + g + ')"') + times(6, () => disc(w * [0.5, 0.42, 0.58][v - 1] + between(r, -0.16, 0.16) * w, h * 0.42 + between(r, -0.15, 0.1) * w, between(r, 8, 30), '#f09f34', 'opacity="0.6"')) + path(smooth(ridge(r, w, y, h * 0.015, 5)) + ' L' + w + ',' + h + ' L0,' + h + 'Z', '#3a2030') + times(9, (i) => line(w * 0.5, y, w * (-0.7 + i * 0.3), h, '#5b3a29', 5)) + times(4, (i) => tree(w * (0.06 + i * 0.045), y + i * 26, (w / 720) * (0.8 + i * 0.25)) + tree(w * (0.94 - i * 0.045), y + i * 26, (w / 720) * (0.8 + i * 0.25))) + grain(w, h, 0.28)
+  },
+  stage(w, h, P, r, opts = {}) {
+    const v = opts.variant ?? 1, set = [[P.c[0], P.c[2], '#ff2d75'], [P.c[1], '#5a7bff', P.c[2]], ['#b46bff', P.c[0], P.c[1]]][(v - 1) % 3], [b, bd] = blur(6), y = h * 0.6
+    const beam = (x, a, c) => { const [g, gd] = linear([[0, c, 0.95], [1, c, 0]]); return defs(gd) + placed(x, h * 0.17, a, poly([[-6, 0], [6, 0], [w * 0.13, h * 0.62], [-w * 0.13, h * 0.62]], 'url(#' + g + ')', 'filter="url(#' + b + ')" style="mix-blend-mode:screen"')) }
+    return defs(bd) + rect(0, 0, w, h, P.bg) + times(7, (i) => beam(w * (0.1 + i * 0.133), between(r, -30, 30), set[i % 3])) + rect(0, h * 0.145, w, 5, '#4a4247') + rect(0, h * 0.18, w, 5, '#4a4247') + times(18, (i) => line((i * w) / 18, h * 0.147, ((i + 1) * w) / 18, h * 0.182, '#4a4247', 3)) + times(7, (i) => rect(w * (0.1 + i * 0.133) - 11, h * 0.182, 22, 17, '#8a8086')) + rect(w * 0.12, y - 14, w * 0.76, 14, '#2a2024') + times(46, () => { const x = between(r, -0.02, 1.02) * w, s = between(r, 0.7, 1.35), yy = between(r, 0.62, 0.72) * h; return disc(x, yy, 17 * s, '#080305') + rect(x - 24 * s, yy + 12 * s, 48 * s, h * 0.2, '#080305', 'rx="14"') + (r() > 0.55 ? line(x + 15 * s, yy + 24 * s, x + 24 * s, yy - 46 * s, '#080305', 9 * s, 'stroke-linecap="round"') : '') }) + rect(0, h * 0.76, w, h * 0.3, '#080305') + times(60, () => rect(between(r, 0, w), between(r, 0.2, 0.62) * h, between(r, 4, 9), between(r, 4, 12), pick(r, [...set, '#fff']), 'opacity="' + f(between(r, 0.5, 1)) + '" transform="rotate(' + f(between(r, -2, 2)) + ')"')) + grain(w, h, 0.18)
+  },
+})
+const AFTERGLOW = { ...ID.aurora, bg: '#2a0f2e', c: ['#ff9a5c', '#ff5fa2', '#ffd27a'], ink: '#fff0e2' }
+Object.assign(COVER, {
+  'velvet:Saltglass': { text: 'title' }, 'cobalt:Blue Hour': { text: 'band' }, 'marisol:Jacarandas': { text: 'serif', bottom: true, ink: '#fff0dc' }, 'ondine:Undertow': { text: 'spaced' }, 'radio:Static Season': { text: 'none' },
+  'parallel:Meridian': { text: 'corner' }, 'halogen:Filament': { text: 'mono' }, 'orbit:Perigee': { text: 'none' }, 'sable:Small Hours': { text: 'serif', bottom: true }, 'tin:Lamplighter': { text: 'title' },
+})
+const sheet = (inner, tone = '#e7e1d8') => page(720, 720, svg(720, 720, surface(720, 720, tone) + inner))
+Object.assign(MERCH_ART, {
+  'night-continental-drift-tour-tee': () => garment('tee', '#101112', motifPrint('night'), { printBox: [282, 206, 156, 170], caption: ['CONTINENTAL DRIFT', 'EUROPE BY TRAIN'], captionColor: '#d7ff3a' }),
+  'kestrel-desert-signal-bandana': () => { const [s, d] = shadow(10, 10, 0.28); const P = SERIES_ID.desert
+    const corner = times(4, (i) => '<g transform="rotate(' + i * 90 + ')">' + times(5, (k) => '<path d="M-' + (190 - k * 22) + ',-190 Q-190,-190 -190,-' + (190 - k * 22) + '" fill="none" stroke="' + P.c[k % 2] + '" stroke-width="6"/>') + '</g>')
+    return sheet(defs(d) + '<g transform="translate(360 360) rotate(8)" filter="url(#' + s + ')">' + rect(-235, -235, 470, 470, '#e9cfa3') + rect(-215, -215, 430, 430, 'none', 'stroke="' + P.c[0] + '" stroke-width="7"') + rect(-200, -200, 400, 400, 'none', 'stroke="' + P.c[1] + '" stroke-width="2"') + corner + times(5, (i) => '<circle r="' + (40 + i * 18) + '" fill="none" stroke="' + P.c[i % 2] + '" stroke-width="4"/>') + disc(0, 0, 26, P.c[0]) + '<text y="172" text-anchor="middle" font-family="Satoshi" font-weight="900" font-size="24" letter-spacing="6" fill="' + P.c[1] + '">DESERT SIGNAL</text></g>', '#dcd6ca') },
+  'static-soft-focus-on-vinyl': () => vinyl('static', 'Soft Focus', '#e8eef2').replaceAll('#c2185b', '#cfd9e2').replaceAll('#7a1236', '#b8c6d4'),
+  'ondine-tokyo-one-night-poster': () => screenPrint('x12'),
+  'halogen-halogen-twin-hockey-jersey': () => garment('jacket', '#0c0d14', ([x, y, w]) => rect(x - 160, y + 190, w + 320, 26, '#f6ff8a') + rect(x - 160, y + 222, w + 320, 14, '#7df9ff') + '<text x="' + (x + w / 2) + '" y="' + (y + 62) + '" text-anchor="middle" font-family="Bahnschrift" font-weight="700" font-size="42" letter-spacing="4" fill="#fbffe0">HALOGEN</text><text x="' + (x + w / 2) + '" y="' + (y + 172) + '" text-anchor="middle" font-family="Bahnschrift" font-weight="700" font-size="112" fill="#f6ff8a" stroke="#7df9ff" stroke-width="3">22</text>', { printBox: [196, 196, 328, 260], surface: '#d9dce2' }).replace(/<line x1="360" y1="150" x2="360" y2="618"[^>]*>/, ''),
+  'lowtide-hand-painted-lowtide-tote': () => { const [s, d] = shadow(12, 12, 0.3); const P = ID.lowtide, r = rng('tote')
+    return sheet(defs(d) + '<g filter="url(#' + s + ')"><path d="M270,250 C262,90 458,90 450,250" fill="none" stroke="#d8c9a6" stroke-width="22"/><path d="M180,230 L540,230 L566,640 Q360,656 154,640Z" fill="#efe4cb"/></g>' + times(9, () => path(smooth(Array.from({ length: 6 }, (_, i) => { const a = (i / 6) * Math.PI * 2; return [between(r, 220, 500) * 0 + 360 + Math.cos(a) * between(r, 30, 120), 400 + Math.sin(a) * between(r, 20, 80)] }), true), pick(r, [P.c[1], P.c[2], '#2f6db5']), 'opacity="0.28"')) + '<g transform="rotate(-5 360 420)" font-family="\'Ink Free\', \'Segoe Print\', cursive" font-weight="700" text-anchor="middle"><text x="360" y="400" font-size="78" fill="#111">lowtide</text><text x="360" y="468" font-size="78" fill="' + P.c[2] + '">KIDS</text></g>' + path('M232,540 q22,-20 44,0 t44,0 t44,0 t44,0 t44,0 t44,0', 'none', 'stroke="#2f6db5" stroke-width="9" stroke-linecap="round"') + path('M240,570 q22,-20 44,0 t44,0 t44,0 t44,0 t44,0', 'none', 'stroke="#2f6db5" stroke-width="6" stroke-linecap="round" opacity="0.7"'), '#cfd6d2') },
+  'marisol-marisol-vega-embroidered-cap': () => cap().replaceAll('#2f6db5', '#3f7a52').replaceAll('#1d4c86', '#24563a').replaceAll('#173f70', '#1d4630').replaceAll('#123a66', '#173a27').replaceAll('#e63b2e', '#f2a33c').replace('GLASS PILOTS', 'MARISOL VEGA').replaceAll('font-family="Bahnschrift"', 'font-family="Georgia" font-style="italic"'),
+  'radio-grey-matter-radio-hoodie': () => garment('hoodie', '#8b9096', ([x, y, w, h]) => '<clipPath id="psy"><circle cx="' + (x + w / 2) + '" cy="' + (y + h / 2) + '" r="74"/></clipPath><g clip-path="url(#psy)">' + motifPrint('radio')([x, y + 16, w, h - 20]) + '</g>', { printBox: [282, 262, 156, 170] }).replace(/<path d="M262,470[^>]*>/g, ''),
+})
+
 // --- run -----------------------------------------------------------------------------------------------------------------
 
 const jobs = []
@@ -777,6 +937,7 @@ let total = 0
 for (const [kind, name, html, path, quality] of jobs) {
   if (onlyKind && onlyKind !== kind) continue
   if (onlyName && onlyName !== name) continue
+  if (onlyMissing && existsSync(join(out, path.replace('/demo-art/', '')))) continue
   uid = 0
   await tab.setContent(html(), { waitUntil: 'load' })
   await tab.evaluate(async () => { await document.fonts.ready; window.fitAll() })

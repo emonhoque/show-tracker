@@ -16,7 +16,7 @@ const files = (dir) => readdirSync(dir).flatMap((name) => statSync(join(dir, nam
 const referenced = [...new Set(seed.seedSql().match(/\/demo-art\/[a-z]+\/[a-z0-9-]+\.webp/g))]
 
 test('every artwork path in the seed exists and is trusted by demo builds', () => {
-  assert.ok(referenced.length >= 70, `only ${referenced.length} artwork references`)
+  assert.ok(referenced.length >= 140, `only ${referenced.length} artwork references`)
   for (const path of referenced) {
     assert.match(path, DEMO_ARTWORK_PATH, path)
     const file = join(artDir, path.replace('/demo-art/', ''))
@@ -44,7 +44,7 @@ test('every artist, release and merchandise item has artwork; most shows have a 
   for (const item of seed.MERCH) assert.ok(sql.includes(seed.art.merch(item.at(-1))), `merch ${item[3]}`)
   const upcoming = seed.SHOWS.filter((s) => s[2] > 0)
   const without = seed.SHOWS.filter((s) => !s[6])
-  assert.ok(without.length >= 3 && without.length <= 6, `${without.length} shows without a poster`)
+  assert.ok(without.length >= 3 && without.length <= 8, `${without.length} shows without a poster`)
   assert.ok(upcoming.some((s) => !s[6]), 'an upcoming show shows the poster fallback')
   assert.ok(upcoming.filter((s) => s[6]).length / upcoming.length >= 0.8, 'most upcoming shows have a poster')
 })

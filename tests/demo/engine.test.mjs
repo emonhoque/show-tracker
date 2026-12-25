@@ -20,6 +20,7 @@ registerHooks({
 const { buildSnapshot } = await import('../../demo/build-snapshot.mjs')
 const { DEMO_ROLES } = await import('../../lib/demo/accounts.ts')
 const { emptyJournal } = await import('../../lib/demo/journal.ts')
+const { SHOWS } = await import('../../demo/seed.mjs')
 
 const { updateOrInsert } = await import('../../lib/supabase/update-or-insert.ts')
 const { createClient } = await import('@supabase/supabase-js')
@@ -80,8 +81,8 @@ test('two engine copies are separate instances that load the same baseline', asy
   assert.equal(instanceA.demoMeta().snapshotSha256, instanceB.demoMeta().snapshotSha256)
   const a = await instanceA.warmDemoDatabase()
   const b = await instanceB.warmDemoDatabase()
-  assert.equal(a.shows, 36)
-  assert.equal(b.shows, 36)
+  assert.equal(a.shows, SHOWS.length)
+  assert.equal(b.shows, SHOWS.length)
   // Members' badges are awarded at build time by the app's own backfill, so a first visit writes nothing for them.
   assert.ok(instanceA.demoMeta().counts.badges >= 50, `pre-awarded badges: ${instanceA.demoMeta().counts.badges}`)
 })
@@ -359,7 +360,8 @@ test('artist, release, poster and merchandise images point at the demo\'s own ar
   const releases = await (await rest(instanceA, { path: 'releases?select=image_url', as: JORDAN })).response.json()
   assert.ok(releases.length >= 21 && releases.every((r) => /^\/demo-art\/covers\/[a-z0-9-]+\.webp$/.test(r.image_url)))
   const shows = await (await rest(instanceA, { path: 'shows?select=poster_url', as: JORDAN })).response.json()
-  assert.equal(shows.filter((s) => s.poster_url === null).length, 5)
+  // The one in the Recycle Bin is not among them.
+  assert.equal(shows.filter((s) => s.poster_url === null).length, SHOWS.filter((s) => !s[6]).length - 1)
   // The widened artwork rule accepts only the demo's own artist image paths, not other local paths.
   const bad = await rest(instanceA, { method: 'PATCH', path: `artists?artist_name=eq.Kestrel`, body: { image_url: '/api/profile' }, as: AVERY })
   assert.notEqual(bad.response.status, 200)

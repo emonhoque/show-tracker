@@ -44,6 +44,13 @@ export async function buildSnapshot({ today, outDir } = {}) {
     writeFileSync(join(OUT, 'snapshot.tgz'), dump)
     writeFileSync(join(OUT, 'schema.json'), JSON.stringify(meta))
   }
+  // Awards are kept for good, and this week's shows come round again next week. So the badges are those of the first moment of
+  // the week, whatever day the build runs: the answers for shows from the anchor day on are held back while they are awarded.
+  await db.exec(`create table demo.held_rsvps as select r.* from public.rsvps r join public.shows s on s.id = r.show_id
+      where s.date_time >= ('${anchorDay}'::date)::timestamp at time zone 'America/New_York';
+    set session_replication_role = 'replica';
+    delete from public.rsvps r using demo.held_rsvps h where h.id = r.id;
+    set session_replication_role = 'origin';`)
   await write()
 
   // Members' badges, awarded by the application's own backfill through the demo engine (demo/award-badges.mjs), which
@@ -55,6 +62,10 @@ export async function buildSnapshot({ today, outDir } = {}) {
       meta.counts.badges = awarded.awards
     }
   }
+  await db.exec(`set session_replication_role = 'replica';
+    insert into public.rsvps select * from demo.held_rsvps;
+    set session_replication_role = 'origin';
+    drop table demo.held_rsvps;`)
   // Clock-stamped rows move to the anchor day (demo.settle_build_time), so the weekly shift never dates them ahead.
   await db.query(`select demo.settle_build_time($1, clock_timestamp(), ($2::date)::timestamp at time zone 'America/New_York')`, [buildStartedAt, anchorDay])
   await write()
