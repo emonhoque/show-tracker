@@ -20,12 +20,12 @@
   color: var(--selected-foreground);
 }
 .cal-sync-icon svg { width: 20px; height: 20px; }
-.cal-sync[data-active] .cal-sync-icon { background: color-mix(in srgb, var(--palette-success) 15%, transparent); color: color-mix(in srgb, var(--palette-success) 85%, var(--foreground)); }
 .cal-sync-copy h3 { font-size: 0.9375rem; font-weight: 800; }
 .cal-sync-copy p { margin-top: 2px; color: var(--muted-foreground); font-size: 0.8125rem; }
 .cal-sync > [data-slot="button"] { grid-column: 1 / -1; margin-top: 8px; }
-/* "Manage" starts where the words above it start, not under the icon (DR-495). */
-.cal-sync[data-active] > [data-slot="button"] { grid-column: 2; justify-self: start; }
+/* With sync on there is no icon: the words take the whole width, and "Manage" starts where they start. */
+.cal-sync[data-active] > .cal-sync-copy { grid-column: 1 / -1; }
+.cal-sync[data-active] > [data-slot="button"] { justify-self: start; }
 
 .cal-sub-stack { display: grid; gap: 14px; }
 .cal-sub-note { display: flex; align-items: center; gap: 8px; color: var(--muted-foreground); font-size: 0.875rem; }

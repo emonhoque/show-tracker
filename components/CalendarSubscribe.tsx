@@ -41,7 +41,7 @@ export function CalendarSyncCard({ subscription, onOpen }: { subscription: Calen
   const { status } = state
   return (
     <section className="cal-sync" aria-labelledby="cal-sync-title" data-active={status.active ? '' : undefined}>
-      <span className="cal-sync-icon" aria-hidden="true">{status.active ? <CalendarCheck /> : <CalendarPlus />}</span>
+      {!status.active && <span className="cal-sync-icon" aria-hidden="true"><CalendarPlus /></span>}
       <div className="cal-sync-copy">
         <h3 id="cal-sync-title">{status.active ? 'Calendar sync is on' : 'Take your shows with you'}</h3>
         <p>
