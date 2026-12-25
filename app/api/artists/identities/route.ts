@@ -7,6 +7,7 @@ import {
 } from '@/lib/artist-identity-guard'
 import { getArtist, isSpotifyConfigured } from '@/lib/spotify'
 import { spotifyReadFailure } from '@/lib/artist-spotify'
+import { showsBilledOn } from '@/lib/artist-identity-match'
 import { searchQueryParam } from '@/lib/api-schemas'
 import {
   ARTIST_IDENTITY_COLUMNS, entityWriteError, isSpotifyImageUrl, spotifyArtistUrl,
@@ -30,7 +31,7 @@ export const GET = memberGet(async ({ supabase }, request: NextRequest) => {
 
     const { data, error } = await supabase
       .from('artists')
-      .select(`${ARTIST_IDENTITY_COLUMNS}, show_lineup(count)`)
+      .select(`${ARTIST_IDENTITY_COLUMNS}, show_lineup(show_id)`)
       .ilike('artist_name', likePattern(parsed.data))
       .order('artist_name', { ascending: true })
       .limit(20)
@@ -40,7 +41,7 @@ export const GET = memberGet(async ({ supabase }, request: NextRequest) => {
     }
     const artists = ((data ?? []) as unknown as Array<Record<string, unknown>>).map(({ show_lineup, ...artist }) => ({
       ...artist,
-      lineup_count: Array.isArray(show_lineup) ? Number((show_lineup[0] as { count?: number } | undefined)?.count ?? 0) : 0,
+      lineup_count: Array.isArray(show_lineup) ? showsBilledOn(show_lineup) : 0,
     }))
     return NextResponse.json({ artists })
   } catch (error) {

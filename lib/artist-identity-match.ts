@@ -22,9 +22,12 @@ export interface IdentityCandidateSource {
 
 export interface IdentityCandidate extends IdentityCandidateSource {
   tier: IdentityTier
-  /** Shows this identity is billed on. Filled by the server; part of what the person is shown. */
+  /** Shows this identity is billed on, each once. Filled by the server; part of what the person is shown. */
   lineup_count: number
 }
+
+/** How many shows an artist's line-up entries are for: two sets at one show are one show, as search and the artist page count. */
+export const showsBilledOn = (entries: readonly { show_id: string }[]): number => new Set(entries.map((entry) => entry.show_id)).size
 
 /**
  * The strict key: Unicode NFKC, case-folded, accents folded, `&` read as "and", a leading "the " ignored, punctuation

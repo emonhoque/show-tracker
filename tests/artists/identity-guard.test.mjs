@@ -241,7 +241,8 @@ test('no same-name artist: a tracked identity is created by the secret-key clien
 
 test('a same-name artist without a Spotify profile: the server creates nothing and answers 409 choice_required', async () => {
   resetState('member', [manual(MANUAL, 'Spotify Name', { disambiguation: 'Boston' })])
-  state().lineup = [{ artist_id: MANUAL }, { artist_id: MANUAL }]
+  // Two sets at one show, and one at another: two shows.
+  state().lineup = [{ artist_id: MANUAL, show_id: 's1' }, { artist_id: MANUAL, show_id: 's1' }, { artist_id: MANUAL, show_id: 's2' }]
   const response = await artistsRoute.POST(post('/api/artists', { spotifyId: SP }))
   assert.equal(response.status, 409)
   const body = await response.json()
