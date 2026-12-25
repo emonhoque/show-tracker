@@ -22,6 +22,7 @@ const stubs = {
   '@/components/AppNavigation': 'export const AppNavigation = () => null',
   '@/components/AppSpeedInsights': 'export const AppSpeedInsights = () => null',
   '@/components/ServiceWorkerRegistration': 'export const ServiceWorkerRegistration = () => null',
+  '@/components/InstalledZoomGuard': 'export const InstalledZoomGuard = () => null',
   '@/lib/navigation-history': 'export const NavigationHistory = () => null',
   '@/components/ThemeProvider': 'export const ThemeProvider = ({ children }) => children',
   '@/components/account/AccountStatus': 'export const AdminStatusProvider = ({ children }) => children',
