@@ -245,7 +245,7 @@ const ROUTINES = {
   authenticated: ['public.get_registration_mode()', 'public.invitation_preview(text)', 'private.is_member()', 'private.is_admin()', 'public.claim_my_legacy_identities()', 'private.get_registration_settings()', 'private.set_registration_mode(text, integer)',
     'private.list_registration_members(integer)', 'public.get_registration_settings()', 'public.set_registration_mode(text, integer)', 'public.list_registration_members(integer)', 'public.save_my_ticket(uuid, text, text, text)', 'public.set_my_rsvp(uuid, text)',
     'public.set_show_lineup(uuid, jsonb, integer)', 'public.save_show(uuid, jsonb, jsonb, integer)', 'public.delete_unused_artist(uuid)', 'public.set_my_username(text)', 'public.member_badges(uuid)', 'private.is_reserved_username(text)',
-    'public.set_my_expense_visibility(boolean)', 'public.set_my_attendance_name_sharing(boolean)', 'public.set_my_export_brand_name(boolean)', 'public.dismiss_my_account_checklist()', 'public.show_attendee_summary(uuid)', 'public.attendance_overrides(uuid[])', 'public.claimed_duplicate_rsvps(uuid[])',
+    'public.set_my_expense_visibility(boolean)', 'public.set_my_attendance_name_sharing(boolean)', 'public.set_my_export_brand_name(boolean)', 'public.add_my_passport_stamps(text[])', 'public.dismiss_my_account_checklist()', 'public.show_attendee_summary(uuid)', 'public.attendance_overrides(uuid[])', 'public.claimed_duplicate_rsvps(uuid[])',
     'public.attendance_review_shows(uuid[])', 'public.global_search(text)', 'private.search_key(text)', 'private.search_rank(text, text, text)',
     'public.admin_audit_log(jsonb)', 'public.admin_audit_actors()', 'public.claim_badge_notifications()',
     // V2.2 (MIG-106): the member takes awards they have seen revealed off their own list.

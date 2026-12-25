@@ -60,35 +60,38 @@ test('the holder number is eight digits that do not contain the account id; mach
   }
 })
 
-test('first ever opening: only the newest stamp is pressed, and the booklet turns to it', () => {
-  const first = planMoments(parseSeen(null), ['a', 'b', 'c'], 'c')
-  assert.deepEqual([[...first.waiting], first.turnTo], [['c'], 'c'])
-  assert.deepEqual([...planMoments(null, [], null).waiting], [])
+test('first opening on an account: every stamp waits, and at most three in a row are pressed (FT-0381)', () => {
+  const waiting = planMoments(parseSeen([]), ['a', 'b', 'c', 'd', 'e'])
+  assert.deepEqual([...waiting], ['a', 'b', 'c', 'd', 'e'])
+  assert.deepEqual(splitDue(['a', 'b', 'c', 'd'], waiting), { press: ['a', 'b', 'c'], appear: ['d'] })
 })
 
-test('later: unseen stamps wait for their page, at most three are pressed in a row, the rest appear', () => {
-  const { waiting, turnTo } = planMoments(parseSeen('["a"]'), ['a', 'b', 'c', 'd', 'e'], 'e')
-  assert.deepEqual([[...waiting], turnTo], [['b', 'c', 'd', 'e'], null])
-  assert.deepEqual(splitDue(['a', 'b', 'c', 'd', 'e'], waiting), { press: ['b', 'c', 'd'], appear: ['e'] })
+test('later: only stamps not yet on the record wait; a record that cannot be read leaves every stamp there', () => {
+  assert.deepEqual([...planMoments(parseSeen(['a']), ['a', 'b'])], ['b'])
+  for (const value of [undefined, null, '', {}, [1]]) assert.equal(planMoments(parseSeen(value), ['a']).size, 0, String(value))
 })
 
-test('an unreadable record or blocked storage means every stamp is simply there', () => {
-  for (const raw of ['', '{', '{}', '[1]', 'null']) assert.equal(planMoments(parseSeen(raw), ['a'], 'a').waiting.size, 0, raw)
-  globalThis.window = { get localStorage() { throw new Error('blocked') } }
+test('the record is the account\'s: read from it, added to as stamps are pressed, and kept for no other account (FT-0381)', async () => {
+  const sent = []
+  let reply = { ok: true, stamped: ['a'] }
+  const realFetch = globalThis.fetch
+  globalThis.fetch = async (url, init = {}) => {
+    if (init.method === 'POST') { sent.push(JSON.parse(init.body).keys); return { ok: true } }
+    return { ok: reply.ok, json: async () => ({ stamped: reply.stamped }) }
+  }
+  const map = new Map([['other', 'kept'], [`${SEEN_KEY_PREFIX}one`, '["z"]']])
+  globalThis.window = { localStorage: { get length() { return map.size }, key: (i) => [...map.keys()][i] ?? null, removeItem: (k) => map.delete(k) } }
   try {
-    assert.equal(readSeen('m'), 'unknown')
-    writeSeen('m', ['a']); clearAllPassportSeen()
-  } finally { delete globalThis.window }
-})
-
-test('records of two accounts do not mix, and sign-out removes both and nothing else', () => {
-  const map = new Map([['other', 'kept']])
-  globalThis.window = { localStorage: { get length() { return map.size }, key: (i) => [...map.keys()][i] ?? null, getItem: (k) => map.get(k) ?? null, setItem: (k, v) => map.set(k, v), removeItem: (k) => map.delete(k) } }
-  try {
-    writeSeen('one', ['a']); writeSeen('two', ['b'])
-    assert.deepEqual([[...readSeen('one')], [...readSeen('two')]], [['a'], ['b']])
-    assert.ok(map.has(`${SEEN_KEY_PREFIX}one`))
+    assert.deepEqual([...await readSeen('one')], ['a'], 'the 2.2.0 browser record is not read')
+    writeSeen('one', 'b'); writeSeen('one', 'c')
+    await new Promise((resolve) => setTimeout(resolve))
+    assert.deepEqual(sent, [['b', 'c']])
+    assert.deepEqual([...await readSeen('one')], ['a', 'b', 'c'], 'not pressed twice before the account answers')
+    assert.deepEqual([...await readSeen('two')], ['a'])
     clearAllPassportSeen()
     assert.deepEqual([...map.keys()], ['other'])
-  } finally { delete globalThis.window }
+    assert.deepEqual([...await readSeen('one')], ['a'])
+    reply = { ok: false }
+    assert.equal(await readSeen('one'), 'unknown')
+  } finally { globalThis.fetch = realFetch; delete globalThis.window }
 })

@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { AlignLeft, ChevronLeft, ChevronRight } from 'lucide-react'
 import { Booklet, type BookletPlace } from '@/components/passport/engine'
+import { readSeen, type SeenRecord } from '@/lib/passport-seen'
 import { passportMono, signatureHand } from '@/components/passport/fonts'
 import { stampSans, stampSlab } from '@/components/passport/stamp-fonts'
 import { PassportCover } from '@/components/passport/PassportCover'
@@ -52,19 +53,19 @@ export function PassportBooklet({ accountId, passport, planned, holder, openAt }
     const back = left?.accountId === accountId ? left.page : null
     const forget = setTimeout(() => { left = null }, 0)
     const letters = lettering(), startPage = openAt.current ?? back
-    const open = () => {
+    const open = (record: SeenRecord) => {
       if (gone || !stage.current) return
       engine = booklet.current = new Booklet({
-        stage: stage.current, accountId, book, passport, holder, fonts: FONTS, lettering: letters, startPage,
+        stage: stage.current, accountId, record, book, passport, holder, fonts: FONTS, lettering: letters, startPage,
         onPlace: (next) => { openAt.current = next.pages[0] ?? null; setPlace(next) },
         onSay: setSaid,
         onStamp: (stamp) => setSheet({ open: true, content: { kind: 'venue', stamp, picture: engine?.picture(stamp) ?? null, outline: stamp.planned && engine ? engine.outline(stamp) : null } }),
       })
       setReady(true)
     }
-    // A closed booklet can be used at once; its letters are here before a page is turned. An open one shows its stamps first thing.
-    if (startPage === null) queueMicrotask(open)
-    else void letters.then(open)
+    // The record of what has been pressed decides what the pages hold, so it is here first. A closed booklet's letters are here
+    // before a page is turned; an open one shows its stamps first thing, so it waits for them too.
+    void Promise.all([readSeen(accountId), startPage === null ? null : letters]).then(([record]) => open(record))
     return () => {
       gone = true
       clearTimeout(forget)

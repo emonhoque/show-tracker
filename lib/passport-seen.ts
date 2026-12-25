@@ -1,34 +1,28 @@
-// Which stamps a member has already seen being stamped. Kept in this browser only, never in the account, one record per account (the key
-// carries the account id, so a shared device never mixes two members); sign-out removes every record (lib/sign-out-client.ts). It decides
-// only what is animated: a lost or unreadable record means every stamp simply appears.
+// Which stamps a member has already seen being stamped. Kept on their account (FT-0381, DEC-892), so it follows them to every device
+// and survives signing out. It decides only what is animated: a record that cannot be read means every stamp simply appears.
 
+/** Where 2.2.0 kept the record, one per account in this browser. Nothing reads it now; sign-out still removes it. */
 export const SEEN_KEY_PREFIX = 'st:passport-seen:v1:'
 /** At most this many stamps are pressed in a row when a page is shown; any others on it are just there. */
 export const STAMPS_IN_A_ROW = 3
+const ROUTE = '/api/profile/passport-stamps'
+/** A booklet waits no longer than this for its record. */
+const READ_WAIT = 3000
 
-/** null: this member has never opened the booklet here. 'unknown': there is a record that cannot be read, or no storage. */
-export type SeenRecord = ReadonlySet<string> | null | 'unknown'
+/** The venue keys already pressed, empty for a member who has never watched one; 'unknown': the record could not be read. */
+export type SeenRecord = ReadonlySet<string> | 'unknown'
 
-export function parseSeen(raw: string | null): SeenRecord {
-  if (raw === null) return null
-  try {
-    const value: unknown = JSON.parse(raw)
-    return Array.isArray(value) && value.every((key) => typeof key === 'string') ? new Set(value as string[]) : 'unknown'
-  } catch { return 'unknown' }
+/** What was pressed in this tab, so a page opened again before the account has answered presses nothing twice. */
+let here: { accountId: string; keys: Set<string> } | null = null
+let unsent: string[] = []
+
+export function parseSeen(value: unknown): SeenRecord {
+  return Array.isArray(value) && value.every((key) => typeof key === 'string') ? new Set(value as string[]) : 'unknown'
 }
 
-export interface StampMoments {
-  /** Stamps that are still to be pressed: their page shows them only then. */
-  waiting: Set<string>
-  /** The first ever opening: the booklet turns to this one by itself. */
-  turnTo: string | null
-}
-
-/** `keys` are the member's venues, `newest` the last one they first visited. */
-export function planMoments(record: SeenRecord, keys: readonly string[], newest: string | null): StampMoments {
-  if (record === 'unknown') return { waiting: new Set(), turnTo: null }
-  if (record === null) return { waiting: new Set(newest ? [newest] : []), turnTo: newest }
-  return { waiting: new Set(keys.filter((key) => !record.has(key))), turnTo: null }
+/** The stamps still to be pressed, of the member's venues: their page shows them only then. */
+export function planMoments(record: SeenRecord, keys: readonly string[]): Set<string> {
+  return record === 'unknown' ? new Set() : new Set(keys.filter((key) => !record.has(key)))
 }
 
 /** Of the waiting stamps on the pages now shown (in page order): the ones to press, and the ones that simply appear. */
@@ -37,16 +31,35 @@ export function splitDue(shown: readonly string[], waiting: ReadonlySet<string>)
   return { press: due.slice(0, STAMPS_IN_A_ROW), appear: due.slice(STAMPS_IN_A_ROW) }
 }
 
-export function readSeen(accountId: string): SeenRecord {
-  try { return parseSeen(window.localStorage.getItem(SEEN_KEY_PREFIX + accountId)) } catch { return 'unknown' }
+export async function readSeen(accountId: string): Promise<SeenRecord> {
+  try {
+    const response = await fetch(ROUTE, { cache: 'no-store', signal: AbortSignal.timeout(READ_WAIT) })
+    if (!response.ok) return 'unknown'
+    const record = parseSeen((await response.json()).stamped)
+    if (record === 'unknown' || here?.accountId !== accountId) return record
+    return new Set([...record, ...here.keys])
+  } catch { return 'unknown' }
 }
 
-export function writeSeen(accountId: string, seen: Iterable<string>): void {
-  try { window.localStorage.setItem(SEEN_KEY_PREFIX + accountId, JSON.stringify([...seen])) } catch { /* blocked or full: the stamps appear without the moment */ }
+/** Records one pressed stamp. Those pressed together are sent together. */
+export function writeSeen(accountId: string, key: string): void {
+  if (here?.accountId !== accountId) here = { accountId, keys: new Set() }
+  here.keys.add(key)
+  if (!unsent.length) queueMicrotask(send)
+  unsent.push(key)
 }
 
-/** Removes every account's record from this browser (sign-out). */
+function send() {
+  const keys = unsent.splice(0, 500)
+  if (unsent.length) queueMicrotask(send)
+  // A lost write only means this stamp is pressed once more another time.
+  void fetch(ROUTE, { method: 'POST', headers: { 'Content-Type': 'application/json' }, keepalive: true, body: JSON.stringify({ keys }) }).catch(() => {})
+}
+
+/** Removes what this browser holds about any account (sign-out). */
 export function clearAllPassportSeen(): void {
+  here = null
+  unsent = []
   try {
     const { localStorage } = window
     for (const key of Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i))) if (key?.startsWith(SEEN_KEY_PREFIX)) localStorage.removeItem(key)
