@@ -81,11 +81,16 @@ const verifiedSession = async () => verifiedSessionOf(await memberClient())
  * session. Only for saying whose page this is, so a device never mixes two members: whatever is read for the page is checked by its own reader.
  */
 export async function claimedMemberId(): Promise<string | null> {
-  const client = await memberClient()
-  const { data, error } = await client.auth.getClaims()
-  if (error && isAuthRetryableFetchError(error)) markUnchecked(client)
+  return (await claimedMember())?.userId ?? null
+}
+
+/** The same with the client that member's own reads go through, shared with everything else of the render. */
+export async function claimedMember(): Promise<{ supabase: MemberSession['supabase']; userId: string } | null> {
+  const supabase = await memberClient()
+  const { data, error } = await supabase.auth.getClaims()
+  if (error && isAuthRetryableFetchError(error)) markUnchecked(supabase)
   const claims = data?.claims
-  return claims?.sub && claims.is_anonymous !== true && hasPrimaryCredential(claims) ? claims.sub : null
+  return claims?.sub && claims.is_anonymous !== true && hasPrimaryCredential(claims) ? { supabase, userId: claims.sub } : null
 }
 
 export type MemberAnswer<T> = { supabase: MemberSession['supabase'] } & ({ user: User; value: T } | { user: null })

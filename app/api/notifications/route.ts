@@ -90,7 +90,9 @@ export async function PATCH(request: NextRequest) {
         : action === 'dismiss' ? { dismissed_at: now, read_at: now }
           : asUnread ? { dismissed_at: null, read_at: null } : { dismissed_at: null },
   )
-  update = ids ? update.in('id', ids) : action === 'restore' ? update.not('dismissed_at', 'is', null) : update.is('dismissed_at', null)
+  // Restoring everything is bounded by its own condition below.
+  if (ids) update = update.in('id', ids)
+  else if (action !== 'restore') update = update.is('dismissed_at', null)
   if (action === 'read' || action === 'dismiss') update = update.is(action === 'read' ? 'read_at' : 'dismissed_at', null)
   if (action === 'unread') update = update.not('read_at', 'is', null)
   if (action === 'restore') update = update.not('dismissed_at', 'is', null)
