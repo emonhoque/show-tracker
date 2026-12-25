@@ -507,7 +507,7 @@ rec('LR-50', 'ACL guard: every privilege on every table, column, sequence, routi
   aclBaseViolations.length === 0, aclBaseViolations.length ? aclBaseViolations.slice(0, 3).join(' | ') : `${aclFacts(aclBase).length} privilege entries over ${aclBase.rels.length} relations and ${aclBase.fns.length} routines`)
 const aclFactsBase = aclFacts(aclBase)
 rec('LR-50b', 'ACL guard keeps the intentional exceptions: anon runs only the pre-authentication registration-mode lookup and the invitation lookup, Auth runs only the hook, and the private tables are granted to no role',
-  JSON.stringify(aclFactsBase.filter((f) => f.g === 'anon').map((f) => f.text)) === JSON.stringify(['fn public.get_registration_mode() anon X', 'fn public.invitation_preview(text) anon X']) &&
+  JSON.stringify(aclFactsBase.filter((f) => f.g === 'anon').map((f) => f.text).sort()) === JSON.stringify(['fn public.get_registration_mode() anon X', 'fn public.invitation_preview(text) anon X']) &&
   JSON.stringify(aclFactsBase.filter((f) => f.g === 'supabase_auth_admin').map((f) => f.text)) === JSON.stringify(['fn public.hook_before_user_created(jsonb) supabase_auth_admin X']) &&
   !aclFactsBase.some((f) => f.k === 'rel' && f.o.startsWith('private.')) &&
   JSON.stringify(aclBase.rels.map((r) => r.name).filter((name) => name.startsWith('private.')).sort()) ===
@@ -2067,7 +2067,8 @@ await signup(busyEmail, busyPass, busyTok)
 const busyId = userByEmail(busyEmail).id
 const busyLink = (await mailLink(busyEmail)).link
 const histHolding = session(`begin; select pg_advisory_xact_lock(hashtextextended('legacy_claim:${busyId}', 0)); select pg_sleep(4); commit;`)
-await pause(900)
+// Until the other connection really holds the lock: on a busy computer that takes longer than any fixed pause.
+for (let i = 0; i < 100 && psql(`select pg_try_advisory_xact_lock(hashtextextended('legacy_claim:${busyId}', 0))`) === 't'; i++) await pause(50)
 await follow(busyLink)
 const confirmedWhileBusy = userByEmail(busyEmail).email_confirmed_at !== null
 const heldDuring = holderOf(h4)
