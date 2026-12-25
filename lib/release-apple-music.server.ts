@@ -223,6 +223,24 @@ export async function runReleaseMatching(supabase: SupabaseClient, trigger: 'sch
   return { status: 'finished', run, claimed: items.length, ...summary, unprocessed: unprocessed.length, requests, stop }
 }
 
+/**
+ * One line in the shared list of scheduled runs, written after the run. The worker's own lease and history stay in charge: a
+ * line that cannot be written is logged and changes nothing.
+ */
+export async function recordMatchingRun(supabase: SupabaseClient, started: Date, run: RunSummary): Promise<void> {
+  const failed = run.status === 'error' || run.stop === 'error'
+  const skipped = run.status === 'disabled' || run.status === 'busy'
+  const { linked = 0, unmatched = 0, ambiguous = 0, failed: failures = 0, unprocessed = 0, requests = 0 } = run
+  const now = new Date().toISOString()
+  const { error } = await supabase.from('job_runs').insert({
+    job: 'apple-music-releases', status: failed ? 'failed' : skipped ? 'skipped' : 'succeeded',
+    started_at: started.toISOString(), lease_until: now, finished_at: now,
+    summary: skipped ? {} : { linked, unmatched, ambiguous, failed: failures, given_back: unprocessed, requests },
+    error_code: failed ? (run.status === 'error' ? 'not_started' : 'stopped_by_error') : skipped ? (run.status === 'busy' ? 'busy' : 'switched_off') : null,
+  })
+  if (error) console.error('Apple Music release matching: the run could not be listed:', error.code ?? 'unknown')
+}
+
 // ---- Release Management (administrator) --------------------------------------------------------------------------------------
 
 export interface ReleaseForMatching extends MatchableRelease {

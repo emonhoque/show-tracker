@@ -276,6 +276,24 @@ test('Music and System: a healthy or unmonitored card has no label, a failing on
   })
 })
 
+test('System: both scheduled jobs in one list, with what a run did and the step that failed', async (t) => {
+  const run = (over) => ({ job: 'notifications', status: 'succeeded', started_at: '2026-12-17T11:55:00Z', finished_at: '2026-12-17T11:55:05Z', error_code: null, counts: {}, failed_steps: [], ...over })
+  const jobs = {
+    last_day: { notifications: 288, 'apple-music-releases': 271 }, failed_last_day: 1, push_week: { sent: 4, failed: 1 },
+    runs: [run({ counts: { reminders_created: 3 } }), run({ job: 'apple-music-releases', started_at: '2026-12-17T11:54:00Z' }), run({ status: 'failed', started_at: '2026-12-17T09:00:00Z', error_code: 'step_failed', failed_steps: ['plan'] })],
+  }
+  const body = facts({ notifications: { ...facts().notifications, push: { configured: true, readable: true, last_sent_at: '2026-12-17T11:55:05Z' }, jobs } })
+  await mount(t, integrationsPage('?tab=system'), routes({ factsBody: json(body) }).table, async (view) => {
+    assert.match(panel(view), /Last 24 hours: 288 notification runs, 271 Apple Music runs · 1 failed/)
+    const rows = [...view.container.querySelectorAll('.admin-runs tbody tr')].map((tr) => [...tr.querySelectorAll('td')].slice(1).map((td) => td.textContent))
+    assert.deepEqual(rows, [['Notifications', 'reminders created 3'], ['Apple Music', 'Nothing to do'], ['Notifications', 'Failed: plan']])
+    assert.match(panel(view), /Last 7 days 4 sent, 1 failed/)
+  })
+  await mount(t, integrationsPage('?tab=system'), routes({ factsBody: json(facts({ notifications: { ...facts().notifications, jobs: null } })) }).table, async (view) => {
+    assert.match(panel(view), /No list of runs to show/)
+  })
+})
+
 test('matching controls: a batch, a retry and the switch use the one route; a switch that fails keeps its question open', async (t) => {
   const sent = []
   let allow = false

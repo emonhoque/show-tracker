@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import Link from '@/components/PressLink'
 import { useSearchParams } from 'next/navigation'
-import { Award, BellRing, CalendarCheck, FileUp, RefreshCw, Timer } from 'lucide-react'
+import { Award, BellRing, CalendarCheck, FileUp, ListChecks, RefreshCw, Timer } from 'lucide-react'
 import { AdminRecordsLoading, AdminWorkspaceLayout } from '@/components/AdminWorkspace'
 import { AppleMusicIcon } from '@/components/AppleMusicIcon'
 import { SpotifyIcon } from '@/components/SpotifyIcon'
@@ -18,6 +18,7 @@ import {
 } from '@/lib/admin-integrations'
 import { adminAgo, formatAdminTimestamp } from '@/lib/admin-time'
 import { INTEGRATION_TABS, INTEGRATION_TAB_LABELS, integrationTabFromSearch, integrationTabHref, type IntegrationTab } from '@/lib/admin-integrations-tabs'
+import { JOB_CALLS_PER_DAY, JOB_NAMES, runWords } from '@/lib/job-runs'
 import type { DiscordSettings } from '@/lib/discord-admin'
 import { DiscordTab, type DiscordLoad } from './DiscordAdmin'
 import { Card, Facts, ago, environmentLabel, setLabel } from './IntegrationCard'
@@ -134,6 +135,7 @@ function Dashboard() {
           {facts ? (
             <ul className="admin-cards">
               <NotificationJobCard facts={facts} />
+              <JobRunsCard facts={facts} />
               <PushCard facts={facts} />
               <CalendarFeedCard facts={facts} />
               <BackfillCard facts={facts} />
@@ -212,9 +214,40 @@ function NotificationJobCard({ facts }: { facts: IntegrationFacts }) {
   )
 }
 
+/** Both scheduled jobs from one list. A stopped scheduler, or calls that get lost on the way, show as a low day. */
+function JobRunsCard({ facts }: { facts: IntegrationFacts }) {
+  const jobs = facts.notifications.jobs
+  return (
+    <Card title="Scheduled job runs" icon={<ListChecks aria-hidden="true" />}
+      summary={jobs ? `Last 24 hours: ${jobs.last_day.notifications} notification runs, ${jobs.last_day['apple-music-releases']} Apple Music runs${jobs.failed_last_day ? ` · ${jobs.failed_last_day} failed` : ''}` : 'No list of runs to show'}
+      lede={jobs
+        ? `Every five minutes the scheduler calls both jobs, which makes ${JOB_CALLS_PER_DAY} runs of each in a full day. A lower number means that calls did not arrive or that a run was cut off.`
+        : 'The list of runs could not be read, or this copy has no scheduled jobs.'}>
+      {jobs && (jobs.runs.length === 0 ? <p className="admin-card-lede">No run has been recorded.</p> : (
+        <div className="admin-runs-wrap">
+          <table className="admin-runs admin-runs-stack" role="table">
+            <caption className="sr-only">Newest runs of both jobs, and the newest failures of the last 24 hours</caption>
+            <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Started</th><th scope="col" role="columnheader">Job</th><th scope="col" role="columnheader">Result</th></tr></thead>
+            <tbody role="rowgroup">
+              {jobs.runs.map((run) => (
+                <tr key={`${run.job} ${run.started_at}`} role="row">
+                  <td role="cell">{formatAdminTimestamp(run.started_at)}</td>
+                  <td role="cell" data-label="Job">{JOB_NAMES[run.job]}</td>
+                  <td role="cell" data-label="Result">{runWords(run)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ))}
+    </Card>
+  )
+}
+
 function PushCard({ facts }: { facts: IntegrationFacts }) {
   const push = facts.notifications.push
   const state = stateForPush(push)
+  const week = Object.entries(facts.notifications.jobs?.push_week ?? {})
   return (
     <Card title="Web Push" icon={<BellRing aria-hidden="true" />} flag={flagFor(state)}
       summary={!push.configured ? 'Off · push keys not set' : !push.readable ? 'Push keys set · the send record could not be read' : push.last_sent_at ? `Push keys set · last sent ${adminAgo(push.last_sent_at, facts.generated_at)}` : 'Push keys set · nothing sent yet'}
@@ -223,6 +256,7 @@ function PushCard({ facts }: { facts: IntegrationFacts }) {
         ['Status', INTEGRATION_STATE_LABELS[state]],
         ['Push keys', setLabel(push.configured)],
         ['Last successful send', push.configured ? (push.readable ? (push.last_sent_at ? formatAdminTimestamp(push.last_sent_at) : 'None recorded') : 'Could not be read') : 'Not applicable'],
+        ...(week.length ? [['Last 7 days', week.map(([outcome, count]) => `${count} ${outcome}`).join(', ')] as [string, string]] : []),
         ['Current health', 'Not measured here: a quiet spell proves nothing about push'],
       ]} />
     </Card>

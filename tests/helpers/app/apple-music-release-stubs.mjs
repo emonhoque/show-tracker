@@ -69,6 +69,8 @@ registerHooks({
 globalThis.m21Client = (kind) => ({
   kind,
   from(table) {
+    // The shared list of scheduled runs: one line per call, nothing read back.
+    if (table === 'job_runs') return { async insert(row) { t().jobRuns.push(row); return { error: t().jobRunsError ?? null } } }
     const rows = table === 'releases' ? t().releases : table === 'artists' ? t().artists : assert.fail(`unexpected table ${table}`)
     const state = { filters: [] }
     const matches = () => rows.filter((row) => state.filters.every((f) => f(row)))
@@ -89,7 +91,7 @@ globalThis.m21Client = (kind) => ({
   },
 })
 
-export const reset = (who = 'admin') => Object.assign(t(), { who, rpcCalls: [], fetches: [], apple: null, serviceClients: 0, rpc: null, releases: [], artists: [] })
+export const reset = (who = 'admin') => Object.assign(t(), { who, rpcCalls: [], fetches: [], apple: null, serviceClients: 0, rpc: null, releases: [], artists: [], jobRuns: [], jobRunsError: null })
 
 // ---- Fake of Apple's public API, shaped like the real answers ----------------------------------------------------------
 const day = (date, hour = '12') => `${date}T${hour}:00:00Z`

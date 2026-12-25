@@ -1,7 +1,6 @@
-import { NextRequest, NextResponse } from 'next/server'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
-import { isAuthorizedCronRequest } from '@/lib/cron-auth'
-import { runReleaseMatching } from '@/lib/release-apple-music.server'
+import { cronRoute } from '@/lib/cron-route.server'
+import { recordMatchingRun, runReleaseMatching } from '@/lib/release-apple-music.server'
 
 // MAINT-21 (21C): one bounded run of automatic Apple Music release matching. Called by the V2 project's own scheduler
 // (pg_cron + pg_net, activated by the owner; see docs/v2/MAINT-21-APPLE-MUSIC-RELEASE-LINKING.md §7) every few minutes.
@@ -13,20 +12,14 @@ import { runReleaseMatching } from '@/lib/release-apple-music.server'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
-const reply = (body: unknown, status = 200) => NextResponse.json(body, { status, headers: { 'Cache-Control': 'no-store' } })
-
-async function handle(request: NextRequest) {
-  if (!isAuthorizedCronRequest(request)) return reply({ error: 'Unauthorized' }, 401)
-  try {
-    // Retained elevation (E3): a scheduled job has no member session, and the worker functions are granted to the service
-    // role only. Created only after the cron secret is verified.
-    const summary = await runReleaseMatching(createSupabaseAdminClient(), 'scheduled', null)
-    return reply(summary, summary.status === 'error' ? 500 : 200)
-  } catch (error) {
-    console.error('Error in Apple Music release matching:', error instanceof Error ? error.name : 'unexpected')
-    return reply({ status: 'error' }, 500)
-  }
-}
+// Retained elevation (E3): a scheduled job has no member session, and the worker functions are granted to the service role only.
+const handle = cronRoute('Apple Music release matching', 'error', async () => {
+  const db = createSupabaseAdminClient()
+  const started = new Date()
+  const summary = await runReleaseMatching(db, 'scheduled', null)
+  await recordMatchingRun(db, started, summary)
+  return summary
+})
 
 export const GET = handle
 export const POST = handle

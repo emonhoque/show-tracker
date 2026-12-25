@@ -145,6 +145,6 @@ export interface NotificationStore {
   /** Upcoming shows listing an artist a member put on their bucket list with alerts on (the member's own choice, off by default). */
   bucketListCandidates(now: Date): Promise<BucketListCandidate[]>
   startRun(job: string, leaseSeconds: number): Promise<string | null>
-  finishRun(id: string, status: 'succeeded' | 'failed' | 'skipped', summary: Record<string, number | string>, errorCode?: string): Promise<void>
+  finishRun(id: string, status: 'succeeded' | 'failed' | 'skipped', summary: Record<string, number | string[]>, errorCode?: string): Promise<void>
   maintenance(): Promise<Record<string, number>>
 }
