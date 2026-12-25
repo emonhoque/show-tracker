@@ -153,12 +153,13 @@ export function OfflineSettings() {
               {on ? <CloudDownload /> : <CloudOff />}
             </span>
             <div className="settings-item-text">
-              <p className="settings-item-title" id="offline-saving-label">Save my shows on this device</p>
+              <p className="settings-item-title" id="offline-saving-label">Save content on this device</p>
               <p className="settings-item-body" role="status">
-                {!on && 'Off. Nothing is saved on this device.'}
+                {!on && 'Off. Shows, recently opened pages and pictures are not kept for offline use or faster reopening.'}
                 {on && saved && `${status.shows} ${status.shows === 1 ? 'show' : 'shows'}${status.festivals ? ` and ${status.festivals} ${status.festivals === 1 ? 'festival' : 'festivals'}` : ''} saved. ${lastUpdated}.`}
                 {on && !saved && (status.syncedAt ? `Nothing coming up to save. ${lastUpdated}.` : 'Nothing saved yet. It’s saved the next time Show Tracker updates while you’re online.')}
               </p>
+              {on && <p className="settings-item-body">Also keeps pages and pictures you opened recently, so they show at once.</p>}
             </div>
             <Switch id="offline-saving" checked={on} aria-disabled={busy || undefined} onCheckedChange={(value) => { if (!busy) void resume(value) }} aria-labelledby="offline-saving-label" />
           </div>
@@ -197,7 +198,9 @@ export function OfflineSettings() {
               <li>Works offline: your upcoming shows, Concert Day and Festival Mode with every day and stage, set times, what’s on now and next, your saved plans, your checklist, ticket status and venue details.</li>
               <li>Offline, everything is read-only. RSVPs, plans, checklists and other changes need a connection, and nothing is held back to send later.</li>
               <li>Maps, directions, ticket apps and music links open other services, which need a connection.</li>
-              <li>Saved information is removed when you sign out, when another account signs in on this device, and after {OFFLINE_MAX_AGE_DAYS} days without an update.</li>
+              <li>Everything saved is removed when you sign out or another account signs in on this device.</li>
+              <li>Saved shows are also removed after {OFFLINE_MAX_AGE_DAYS} days without an update.</li>
+              <li>Recently opened pages and pictures are kept for up to 7 or 30 days after you last opened them, depending on the content: 7 days for show pages and Music, 30 days for other saved pages and for pictures. What has expired is cleared while you use Show Tracker.</li>
               <li>Your phone or browser can clear saved data when it runs low on space. Install Show Tracker on your Home Screen and open it before you leave, so the latest is saved.</li>
               <li>On a shared device, sign out when you’re done, or turn saving off here.</li>
             </ul>
@@ -206,8 +209,8 @@ export function OfflineSettings() {
       </div>
 
       <ConfirmDialog open={confirm} onOpenChange={(open) => { if (!open) setConfirm(false) }}
-        title="Remove saved shows from this device?"
-        description="Your shows stay in your account. This device stops saving them for offline use until you turn saving on again."
+        title="Remove what’s saved on this device?"
+        description="Your shows stay in your account. The saved shows, pages and pictures go from this device, and it saves nothing more until you turn saving on again."
         confirmLabel="Remove" loadingLabel="Removing…" tone="default" loading={busy} onConfirm={() => void remove()}
         onCloseAutoFocus={(event) => {
           // Removed: the button that asked is gone, so the keyboard goes to the switch that turns saving on again.
