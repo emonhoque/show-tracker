@@ -55,7 +55,7 @@ It is this same application in Demo Mode, which needs no database server or host
 Home leads with your next show: how soon it is, who else is going, your ticket and the one thing to do next.
 
 <p align="center">
-  <img src=".github/readme/home.png" alt="The home page: the next show with its countdown, poster, venue, who else is going and the ticket, the member's other plans beside it, and their figures, goals and latest badges below" width="100%">
+  <img src=".github/readme/home.png" alt="The home page: the next show with how soon it is, its poster, venue, who else is going and the ticket, the member's other plans beside it, and their figures, goals and latest badges below" width="100%">
 </p>
 
 - **Going, Maybe or Not going**, with a list, a calendar and month headings that count your shows.
@@ -72,7 +72,7 @@ Home leads with your next show: how soon it is, who else is going, your ticket a
 </p>
 
 <p align="center">
-  <img src=".github/readme/show-page.png" alt="A show page: one header with the poster, date, countdown, venue, the member's answer and ticket, then the lineup and who is going" width="100%">
+  <img src=".github/readme/show-page.png" alt="The page of a festival day: one header with the poster, the date and how many days are left, the venue, the lineup, the member's answer and ticket, then who is going and the way into Festival Mode" width="100%">
 </p>
 
 ### On the night
@@ -94,20 +94,26 @@ their set times and your plan.
 first visit. A place you only plan to visit is an outline until you've been there.
 
 <p align="center">
-  <img src=".github/readme/passport.gif" alt="A page of the Concert Passport: a venue is a dotted outline while its show is still ahead; after the show, its stamp is pressed onto the page and the ink settles" width="420">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset=".github/readme/passport-still.png">
+    <img src=".github/readme/passport.gif" alt="A page of the Concert Passport: a venue is a dotted outline while its show is still ahead; after the show, its stamp is pressed onto the page and the ink settles" width="420">
+  </picture>
 </p>
 
 **Badges** mark the shows you go to, the artists and venues you discover, festivals, and time with friends. They lie in
 a cabinet, with an engraved place for each one still to earn. Secret ones appear only once you have them.
 
 <p align="center">
-  <img src=".github/readme/badges.gif" alt="A new badge is revealed: the medal turns to show its front with its name, and is then put into its drawer in the cabinet" width="340">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset=".github/readme/badges-still.png">
+    <img src=".github/readme/badges.gif" alt="A new badge is revealed: the medal turns to show its front with its name, and is then put into its drawer in the cabinet" width="340">
+  </picture>
 </p>
 
 **Goals and a bucket list,** both private, are drawn from the shows, faces and places that count.
 
 <p align="center">
-  <img src=".github/readme/goals.png" alt="The Goals page: a goal drawn from show posters, one from city names, and a portrait of an artist that fills in with every show" width="100%">
+  <img src=".github/readme/goals.png" alt="The Goals page: a goal just reached with the poster of the show that did it, one drawn from city names, one from artists' faces, and a portrait of an artist that fills in with every show" width="100%">
 </p>
 
 **Recap** turns any year, or all of them, into posters month by month, with your most seen artist, top venue and the
