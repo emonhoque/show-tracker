@@ -108,7 +108,7 @@ export function OfflineShell() {
           title={route.kind === 'unsaved-show' ? 'This show isn’t available offline' : route.kind === 'unsaved-festival' ? 'This festival isn’t available offline' : 'This page needs a connection'}
           description={route.kind === 'online-only'
             ? 'Your saved shows, Concert Day and Festival Mode work offline. Everything else opens when you’re back online.'
-            : 'Connect to load it. Shows and festivals you’re Going to or marked Maybe for in the coming weeks are saved automatically.'} />
+            : 'Connect to load it. Shows and festivals you answered Going, Maybe or Not going for in the coming weeks are saved automatically.'} />
       )
     }
   }

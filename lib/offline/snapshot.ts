@@ -186,6 +186,9 @@ export interface OfflineListItem {
   start: string
   /** The last start (a festival's last day). */
   end: string
+  /** The venue's own zone, where it has one, and the start time as the member typed it. */
+  timeZone: string | null
+  timeLocal: string
   venue: string
   /** The place as it is written everywhere (lib/place-label.ts). */
   city: string
@@ -211,6 +214,7 @@ export function offlineList(snapshot: OfflineSnapshot): OfflineListItem[] {
     const status = ANSWERS.find((answer) => answer === entry.show.myStatus) ?? null
     items.push({
       kind: 'show', id: entry.show.id, title: entry.show.title, start: entry.show.date_time, end: entry.show.date_time,
+      timeZone: entry.show.venue_time_zone ?? null, timeLocal: entry.show.time_local,
       venue: entry.show.venue, city: showPlace(entry.show), href: `/shows/${entry.show.slug || entry.show.id}/day`,
       poster: entry.show.poster_url ?? null, status, opensAt: entry.window.opensAt, closesAt: entry.window.closesAt,
     })
@@ -222,6 +226,7 @@ export function offlineList(snapshot: OfflineSnapshot): OfflineListItem[] {
     const statuses = entry.days.map((day) => day.show.myStatus)
     items.push({
       kind: 'festival', id: entry.festival.id, title: entry.festival.name, start: first.date_time, end: last.date_time,
+      timeZone: first.venue_time_zone ?? null, timeLocal: first.time_local,
       venue: first.venue, city: showPlace(first), href: `/series/${entry.festival.slug || entry.festival.id}/festival`,
       poster: first.poster_url ?? entry.festival.artwork_url ?? null,
       status: ANSWERS.find((answer) => statuses.includes(answer)) ?? null,
