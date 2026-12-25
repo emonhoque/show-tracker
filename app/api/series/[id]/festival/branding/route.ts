@@ -20,8 +20,14 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     if (!parsed.success) return reply({ error: parsed.error.issues[0]?.message ?? 'Invalid colour' }, 400)
     const { supabase } = session
     if (parsed.data.accent === null) {
-      const { error } = await supabase.from('festival_branding').delete().eq('series_id', seriesId.data)
+      const { data: removed, error } = await supabase.from('festival_branding').delete().eq('series_id', seriesId.data).select('series_id')
       if (error) return companionFailure(error, 'festival branding')
+      // Row-level security removes nothing for anybody else, without an error: a colour that is still there was not theirs to remove.
+      if (!removed?.length) {
+        const { data: left, error: readError } = await supabase.from('festival_branding').select('series_id').eq('series_id', seriesId.data).maybeSingle()
+        if (readError) return companionFailure(readError, 'festival branding')
+        if (left) return reply({ error: 'Only administrators can change this.' }, 403)
+      }
       return reply({ accent: null })
     }
     const accent = parsed.data.accent.toLowerCase()
