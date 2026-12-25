@@ -14,7 +14,7 @@ export type IntroductionStatus = 'pending' | 'consumed' | 'unknown'
  * Accounts that claim the welcome from this moment on are offered Getting started on Home (FT-0380); an account that claimed it before
  * finished onboarding under an earlier version and is never onboarded again. Set to the day V2.2 is released.
  */
-export const GETTING_STARTED_SINCE = '2026-12-24T00:00:00Z'
+export const GETTING_STARTED_SINCE = '2026-12-25T05:00:00Z'
 
 export const isNewMember = (claimedAt: string | null | undefined) => Boolean(claimedAt) && Date.parse(claimedAt!) >= Date.parse(GETTING_STARTED_SINCE)
 

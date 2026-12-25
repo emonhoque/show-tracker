@@ -14,7 +14,7 @@ export default function PrivacyPolicy() {
     <article className="legal-document">
       <header>
         <h1>Privacy Policy</h1>
-        <p>Last updated December 13, 2026</p>
+        <p>Last updated December 25, 2026</p>
       </header>
 
       <section>

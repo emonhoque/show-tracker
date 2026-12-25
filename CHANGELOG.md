@@ -4,7 +4,7 @@ All notable changes to Show Tracker will be documented in this file.
 
 ---
 
-## [2.2.0] - Unreleased
+## [2.2.0] - 2026-12-25
 
 Your whole concert history, in better shape: a Concert Passport, personal goals and a bucket list, and new designs for most pages. Joining is shorter, administration is simpler, and the app loads faster. No existing member data is removed.
 
@@ -58,7 +58,6 @@ Your whole concert history, in better shape: a Concert Passport, personal goals 
 - **Moving between pages** — On phones and tablets a page moves in a short way from the side. If it takes longer than a moment, a thin line under the top bar shows that it is on its way. With Reduce Motion, pages stand still.
 - **Notification Center** — Swipe, or press and hold, to mark read or dismiss, with Undo.
 - **Signing out** — It asks first and ends the session on this device only. The shows, pages and pictures kept there are removed.
-- **Opening a notification** — Its page opens inside the running app, without starting the app again.
 - **My Shows** — Every upcoming show is listed whichever year you choose. Expenses for a whole festival are inside the festival's days.
 - **Show menu** — The same four groups everywhere. Duplicate asks before it adds a show for everyone.
 - **Start times** — New shows offer every half hour. A show that starts between them keeps its own time.
