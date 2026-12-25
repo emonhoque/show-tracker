@@ -7,6 +7,7 @@ import { isDemoMode } from '@/lib/supabase/project-guard'
 import { FEED_COLUMNS, toFeedItem, type FeedRow } from '@/lib/notifications/feed'
 import { SYSTEM_CATEGORY, isNotificationCategory } from '@/lib/notifications/categories'
 import { scheduledNotificationsActive } from '@/lib/notifications/availability.server'
+import { signInNotChecked } from '@/lib/auth/refusal'
 
 // The member's Notification Center (FT-0227): their own notification history, read through their own session, so row-level
 // security shows them nothing else and nothing scheduled for later or withdrawn. GET lists (newest first, 25 a page) and counts
@@ -73,7 +74,7 @@ export const GET = memberGet(async ({ supabase }, request: NextRequest) => {
 
 export async function PATCH(request: NextRequest) {
   const { supabase, user } = await getAuthenticatedUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  if (!user) return signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const restricted = demoRestriction('notifications')
   if (restricted) return restricted
   const parsed = patchSchema.safeParse(await request.json().catch(() => null))
@@ -89,7 +90,9 @@ export async function PATCH(request: NextRequest) {
         : action === 'dismiss' ? { dismissed_at: now, read_at: now }
           : asUnread ? { dismissed_at: null, read_at: null } : { dismissed_at: null },
   )
-  update = ids ? update.in('id', ids) : action === 'restore' ? update.not('dismissed_at', 'is', null) : update.is('dismissed_at', null)
+  // Restoring everything is bounded by its own condition below.
+  if (ids) update = update.in('id', ids)
+  else if (action !== 'restore') update = update.is('dismissed_at', null)
   if (action === 'read' || action === 'dismiss') update = update.is(action === 'read' ? 'read_at' : 'dismissed_at', null)
   if (action === 'unread') update = update.not('read_at', 'is', null)
   if (action === 'restore') update = update.not('dismissed_at', 'is', null)

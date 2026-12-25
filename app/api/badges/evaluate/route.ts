@@ -4,6 +4,7 @@ import { getActiveMember } from '@/lib/active-member.server'
 import { logStatisticsError } from '@/lib/statistics-read'
 import { evaluateAndUnlockBadges } from '@/lib/badges'
 import { claimNotifications } from '@/lib/achievements/notify'
+import { signInNotChecked } from '@/lib/auth/refusal'
 
 /**
  * POST /api/badges/evaluate — evaluates the signed-in member (never an id from the request) and returns their unseen
@@ -19,7 +20,7 @@ const lastRun = new Map<string, number>()
 export async function POST(request: NextRequest) {
   const { supabase, user } = await getActiveMember()
   if (!user) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    return signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
   const parsed = bodySchema.safeParse(await request.json().catch(() => ({})))
   if (!parsed.success) {

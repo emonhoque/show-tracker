@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { requireAdmin } from '@/lib/admin'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { signInNotChecked } from '@/lib/auth/refusal'
 
 // Shared by the MAINT-17 import routes. Every route checks administrator status here (session, then app_admins), and
 // the database functions check it again from the verified token. All responses are private and uncacheable.
@@ -15,7 +16,7 @@ export async function importAdminSession(): Promise<{ ok: true; supabase: Supaba
   const admin = await requireAdmin()
   if (!admin.ok) return { ok: false, response: reply(await admin.response.json(), admin.response.status) }
   const { supabase, user } = await getAuthenticatedUser()
-  if (!user || user.id !== admin.userId) return { ok: false, response: reply({ error: 'Unauthorized' }, 401) }
+  if (!user || user.id !== admin.userId) return { ok: false, response: signInNotChecked(supabase) ?? reply({ error: 'Unauthorized' }, 401) }
   return { ok: true, supabase, userId: user.id }
 }
 

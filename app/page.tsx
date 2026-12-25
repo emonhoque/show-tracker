@@ -1,5 +1,4 @@
 import type { Metadata } from 'next'
-import { redirect } from 'next/navigation'
 import { HomeDashboard } from '@/components/home/HomeDashboard'
 import { fetchReviewPrompts } from '@/lib/attendance-review/read'
 import { HomeFragmentRedirect } from '@/components/home/HomeFragmentRedirect'
@@ -18,6 +17,7 @@ import { fromTap, within } from '@/lib/page-answers.server'
 import { getAuthenticatedUser, readAsMember, type MemberSession } from '@/lib/supabase/server'
 import { enrichEarnedSecretArtwork } from '@/lib/badges'
 import { rootPageTitle } from '@/lib/page-title'
+import { redirectSignedOut } from '@/lib/auth/refusal-page'
 
 export const metadata: Metadata = { title: rootPageTitle('Home') }
 
@@ -31,7 +31,7 @@ export default async function HomePage() {
   const now = new Date()
   // The proxy already requires a session for `/`. The reads start beside the check of the session, and nothing is sent before it has passed.
   const answer = await readAsMember(async (session) => startReads(session, now))
-  if (!answer.user) redirect('/auth/login')
+  if (!answer.user) redirectSignedOut(answer.supabase)
 
   // What stands beside Home is sent at once, and with it the names of the page's scripts: they load while Home itself is waited for.
   return (

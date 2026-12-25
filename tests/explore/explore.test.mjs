@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import '../helpers/app/load-app-typescript.mjs'
+import { migrationRel } from '../helpers/database/migration-source.mjs'
 
 const { catalogProblems, availableGuides } = await import('../../lib/explore/catalog.ts')
 const { summarize, guideState, viewOf, neighbours } = await import('../../lib/explore/progress.ts')
@@ -103,7 +104,7 @@ test('the Expert badge is awarded only by the server, only for a complete non-em
   assert.match(server, /if \(!summarize\(catalog, guides, opened\)\.complete\) return/)
   assert.match(server, /rpc\('award_show_tracker_expert'/)
   assert.doesNotMatch(server, /user_badges/, 'the application never writes or removes badges directly')
-  const sql = read('supabase/migrations/20261231140000_explore.sql')
+  const sql = read(migrationRel('20261231140000_explore.sql'))
   assert.match(sql, /grant execute on function public\.award_show_tracker_expert\(uuid, jsonb\) to service_role;/)
   assert.doesNotMatch(sql.replace(/--[^\n]*/g, ''), /delete from public\.user_badges|update public\.user_badges/)
 })
@@ -118,7 +119,7 @@ test('Explore stays hidden without a published guide, and costs nothing on Home 
 })
 
 test('the administrator page shows counts only, never a member', () => {
-  const sql = read('supabase/migrations/20261231140000_explore.sql')
+  const sql = read(migrationRel('20261231140000_explore.sql'))
   assert.match(sql, /case when c\.n >= 5 then c\.n else null end/)
   const admin = read('components/explore/ExploreAdmin.tsx')
   assert.doesNotMatch(admin, /user_id|username|display_name/)
@@ -137,7 +138,7 @@ test('the Home entry is one quiet line that stays closed once closed', () => {
 })
 
 test('badge evaluation may read a venue region and country: the service role is granted them, and a denied read falls back', () => {
-  assert.match(read('supabase/migrations/20261231140000_explore.sql'), /grant select \(region, country\) on table public\.venues to service_role/)
+  assert.match(read(migrationRel('20261231140000_explore.sql')), /grant select \(region, country\) on table public\.venues to service_role/)
   assert.match(read('lib/badges.ts'), /'42501'/)
 })
 

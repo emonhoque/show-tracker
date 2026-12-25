@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import '../helpers/app/load-app-typescript.mjs'
-import { chainFile } from '../helpers/database/migration-source.mjs'
+import { chainFile, migrationText } from '../helpers/database/migration-source.mjs'
 
 const catalogue = await import('../../lib/achievements/catalogue.ts')
 const { qualifications, addYears } = await import('../../lib/achievements/rules.ts')
@@ -17,7 +17,7 @@ const { ACTIVE_DEFINITIONS, SUPERSEDED_DEFINITIONS, CONCEPTS, TRACKS, RETIRED_KE
 
 const MIGRATION = readFileSync(chainFile('20261207230000_badge_redesign.sql'), 'utf8')
 /** The migration that last replaced private.badge_registry(), always with its complete list. */
-const REGISTRY = readFileSync(new URL('../../supabase/migrations/20261231200000_countries_badges.sql', import.meta.url), 'utf8')
+const REGISTRY = migrationText('20261231200000_countries_badges.sql')
 
 // ---- Catalogue ------------------------------------------------------------------------------------------------------
 

@@ -38,7 +38,7 @@ export const TRIGGER_DISABLE = [
   { table: 'discord_rsvps', name: 'sync_discord_rsvp_delete', why: 'RSVP sync is retired (MIG-054); disabled as defence in depth' },
 ]
 export const TRIGGER_KEEP = [
-  ['artists', 'artists_guard_spotify_identity'], ['artists', 'audit_delete'], ['artists', 'audit_write'], ['artists', 'badge_input_changed'], ['artists', 'zz_entity_slug'],
+  ['artists', 'artists_clear_platform_absent'], ['artists', 'artists_guard_spotify_identity'], ['artists', 'audit_delete'], ['artists', 'audit_write'], ['artists', 'badge_input_changed'], ['artists', 'zz_entity_slug'],
   ['merch_items', 'badge_input_changed'], ['merch_items', 'update_merch_items_updated_at'],
   ['presale_reminders', 'presale_reminders_assign_display_id'],
   ['rsvps', 'badge_input_changed'], ['rsvps', 'rsvps_clear_guests'],

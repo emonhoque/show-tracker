@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { uuidParam } from '@/lib/api-schemas'
 import { getActiveMember } from '@/lib/active-member.server'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
+import { signInNotChecked } from '@/lib/auth/refusal'
 
 // Stop tracking an artist (the Music page's former "Remove", DEC-137). The identity, its lineups and its stored releases
 // are all kept; only `is_active` is cleared, so the release refresh skips the artist, its releases are no longer
@@ -12,8 +13,8 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
-    const { user } = await getActiveMember()
-    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    const { supabase, user } = await getActiveMember()
+    if (!user) return signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
     const parsedId = uuidParam.safeParse((await params).id)
     if (!parsedId.success) return NextResponse.json({ error: 'Invalid artist ID' }, { status: 400 })

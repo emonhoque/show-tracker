@@ -3,6 +3,7 @@ import { uuidParam } from '@/lib/api-schemas'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { myTicketFrom, type MyTicket } from '@/lib/tickets'
 import { ticketEditSchema, ticketQuestionSchema } from '@/lib/ticket-schemas'
+import { signInNotChecked } from '@/lib/auth/refusal'
 
 /*
  * The signed-in member's own ticket record for one show (Phase 4A). Identity is the session; the show id is the
@@ -36,7 +37,7 @@ function failure(error: { code?: string } | null) {
 
 async function context(request: NextRequest, params: Promise<{ id: string }>) {
   const { supabase, user } = await getAuthenticatedUser()
-  if (!user) return { response: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }) } as const
+  if (!user) return { response: signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 }) } as const
   const showId = uuidParam.safeParse((await params).id)
   if (!showId.success) return { response: NextResponse.json({ error: 'Invalid show ID' }, { status: 400 }) } as const
   let body: unknown

@@ -184,12 +184,14 @@ export function ReleasesFeed({ limit = 50, days = 30, weeks = 0, rangeLabel }: R
     }
   }, [loadCatalog, first])
 
-  // The artist list is read when the Artists tab is first shown (not for every visit to Music); adding an artist reloads it.
+  // The artist list is read when the Artists tab is first shown (not for every visit to Music), or when there is nothing new and the
+  // empty page has to know whether anybody is tracked; adding an artist reloads it.
+  const nothingNew = !isLoading && !error && releases.length === 0
   useEffect(() => {
-    if (view !== 'artists' || artistsLoaded) return
+    if ((view !== 'artists' && !nothingNew) || artistsLoaded) return
     const timer = window.setTimeout(() => { void loadArtists() }, 0)
     return () => window.clearTimeout(timer)
-  }, [view, artistsLoaded, loadArtists])
+  }, [view, nothingNew, artistsLoaded, loadArtists])
 
   const refreshFromSpotify = async (announce: boolean) => {
     setActiveRefreshes(count => count + 1)
@@ -283,6 +285,8 @@ export function ReleasesFeed({ limit = 50, days = 30, weeks = 0, rangeLabel }: R
   }, [query, searchIndex])
 
   const visible = isSearching ? matches : releases.slice(0, page * limit)
+  // A week's count is all of that week's releases, also while only part of them has been paged in (DR-467).
+  const weekTotals = new Map(groupReleasesByWeek(isSearching ? matches : releases).map(([week, items]) => [week, items.length]))
   const totalPages = Math.ceil(releases.length / limit)
   const hasMore = !isSearching && !error && !isLoading && page < totalPages
   const handleLoadMore = useCallback(() => {
@@ -354,7 +358,7 @@ export function ReleasesFeed({ limit = 50, days = 30, weeks = 0, rangeLabel }: R
           ) : error ? (
             <ReleaseErrorState error={error} onRetry={() => void loadCatalog()} />
           ) : releases.length === 0 ? (
-            <ReleaseEmptyState range={releaseRange} />
+            <ReleaseEmptyState range={releaseRange} tracking={artistsLoaded && artists.length === 0 ? 'none' : 'some'} />
           ) : visible.length === 0 ? (
             <EmptyState
               icon={SearchX}
@@ -388,7 +392,7 @@ export function ReleasesFeed({ limit = 50, days = 30, weeks = 0, rangeLabel }: R
                           >
                             {expanded ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}
                             <span className="release-week-date">{formatWeekLabel(week)}</span>
-                            <span className="release-week-count">{items.length} {items.length === 1 ? 'release' : 'releases'}</span>
+                            <span className="release-week-count">{weekTotals.get(week)} {weekTotals.get(week) === 1 ? 'release' : 'releases'}</span>
                           </ActionButton>
                         </h2>
                         <div id={panelId} hidden={!expanded}>

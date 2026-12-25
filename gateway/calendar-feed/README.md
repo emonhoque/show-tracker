@@ -21,12 +21,11 @@ Calendar app ──GET https://<gateway>/feed/<token>.ics──▶ Worker ──
 
 ## Status
 
-**Integrated and switched off; the gateway is not deployed.** The feature is in the V2.1 branch and its migration is on hosted
-development (MIG-074, `20261219150000_calendar_feed.sql`, 2026-12-17), but `CALENDAR_FEED_BASE_URL` is set nowhere, so Settings →
-Calendar says subscriptions are not switched on and issues nothing, and the feed route answers 404 to everyone. The application
-never falls back to a URL of its own. Deploying the Worker and setting that variable are hosted-configuration changes that need the
-owner's approval (AGENTS.md section 4), and **the telemetry checks below are an activation gate**: the variable is set for real
-members only after they pass (DEC-627).
+**Deployed and switched on in production** (since 2026-12-18), at a custom domain, `https://calendar.edmadoptionclinic.org`; the
+`workers.dev` address stays in service. On a custom domain, Cloudflare's zone analytics record the requested path, the
+credential included. The owner accepted that exposure, so the telemetry checks below are not all passed for that address. A
+credential seen there stops working as soon as its member replaces or turns off the link. Changes to hosted configuration
+need the owner's approval.
 
 ## Deployment boundaries
 

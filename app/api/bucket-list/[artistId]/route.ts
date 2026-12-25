@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { uuidParam } from '@/lib/api-schemas'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { signInNotChecked } from '@/lib/auth/refusal'
 
 // One bucket list entry (WS-G): turn its alerts on or off, or remove it. Own rows only, enforced by row-level security.
 
@@ -15,7 +16,7 @@ async function readId(params: Promise<{ artistId: string }>) {
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ artistId: string }> }) {
   try {
     const { supabase, user } = await getAuthenticatedUser()
-    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    if (!user) return signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     const id = await readId(params)
     if (!id) return NextResponse.json({ error: 'Invalid artist ID' }, { status: 400 })
     const body = patchSchema.safeParse(await request.json().catch(() => null))
@@ -33,7 +34,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
 export async function DELETE(_request: NextRequest, { params }: { params: Promise<{ artistId: string }> }) {
   try {
     const { supabase, user } = await getAuthenticatedUser()
-    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    if (!user) return signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     const id = await readId(params)
     if (!id) return NextResponse.json({ error: 'Invalid artist ID' }, { status: 400 })
     const { error } = await supabase.from('artist_bucket_list').delete().eq('artist_id', id).eq('user_id', user.id)

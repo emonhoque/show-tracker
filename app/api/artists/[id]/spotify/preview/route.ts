@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { uuidParam } from '@/lib/api-schemas'
 import { previewRequestSchema, previewSpotifyArtist } from '@/lib/artist-link-preview'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { signInNotChecked } from '@/lib/auth/refusal'
 
 // Who a pasted Spotify link, URI or ID names, shown before anything is saved. Any signed-in member may ask (the same people who
 // may link, MIG-081). Nothing is written. Only the 22-character ID read out of the pasted text is sent to Spotify, through the
@@ -11,7 +12,7 @@ const reply = (body: unknown, status = 200) => NextResponse.json(body, { status,
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { supabase, user } = await getAuthenticatedUser()
-    if (!user) return reply({ error: 'Unauthorized' }, 401)
+    if (!user) return signInNotChecked(supabase) ?? reply({ error: 'Unauthorized' }, 401)
     const id = uuidParam.safeParse((await params).id)
     if (!id.success) return reply({ error: 'Invalid artist ID' }, 400)
     const body = previewRequestSchema.safeParse(await request.json().catch(() => null))

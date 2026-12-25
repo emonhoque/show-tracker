@@ -20,6 +20,7 @@ import { buildPlan, runLoad, sanitizedEvidence, verifyCommitted } from '../../sc
 import { openProductionExecutor, remoteExecutor } from '../../scripts/lib/v1-import/remote-executor.mjs'
 import { observeTarget } from '../../scripts/lib/v1-import/production-observation.mjs'
 import { AUTHORIZATION_FORMAT, AUTHORIZATION_VERSION, PRODUCTION_PIN_VARIABLE, ProductionRefused, buildProductionBinding, projectRefHash } from '../../scripts/lib/v1-import/production-authorization.mjs'
+import { baselinesOf, loadLineages } from '../../scripts/lib/migration-lineage.mjs'
 import { parseTsv, applicationDigest } from '../../scripts/lib/schema-equivalence/snapshot.mjs'
 
 const repo = resolve(fileURLToPath(new URL('../../', import.meta.url)))
@@ -47,7 +48,7 @@ try {
   // A stack built from the consolidated baseline (ST_MIGRATION_SOURCE=baseline, tests/helpers/database/migration-source.mjs) already holds all of
   // it and applies nothing here; a stack built from the historical chain still receives the Bundle 4 files.
   const registered = psql(DB, 'select version from supabase_migrations.schema_migrations').split('\n')
-  const baselineStack = registered.includes('20261211150000')
+  const baselineStack = baselinesOf(loadLineages()).some(([, l]) => registered.includes(l.versions[0]))
   const chain = baselineStack ? [] : readdirSync(chainDir()).filter((f) => f >= '20261211120000' && f.endsWith('.sql')).sort()
   for (const f of chain) {
     psql(DB, readFileSync(join(chainDir(), f), 'utf8'))

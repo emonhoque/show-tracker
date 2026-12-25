@@ -3,7 +3,7 @@ import { formatInTimeZone, fromZonedTime } from 'date-fns-tz'
 /*
  * Presales members add to a show (FT-0314). Pure helpers shared by the routes and the show page; nothing here reads
  * the database or reaches Discord. The announcement and the reminder are rows of the presale delivery ledger, scheduled by
- * the database functions behind /api/shows/[id]/presales (supabase/migrations/20261217140000_show_presales.sql).
+ * the database functions behind /api/shows/[id]/presales (written in migration 20261217140000_show_presales).
  */
 
 export const PRESALE_TYPES = ['artist', 'fan_club', 'venue', 'card', 'general_sale', 'other'] as const

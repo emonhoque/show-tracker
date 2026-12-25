@@ -40,6 +40,8 @@ export async function sendSelfTest(store: NotificationStore, sender: PushSender,
     if (outcome.status === 'sent') result.delivered += 1
     else if (outcome.status === 'gone') { gone.push(device.id); result.removed += 1 }
     else result.failed += 1
+    // The kind of failure only: a device's address is a secret of that device (DR-492).
+    if (outcome.status !== 'sent') console.warn('Test notification not delivered:', outcome.status, 'code' in outcome ? outcome.code : '')
   }
   await store.removeDevices(gone)
   return { status: 'sent', ...result }

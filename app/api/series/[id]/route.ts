@@ -7,6 +7,7 @@ import { seriesPatchSchema } from '@/lib/series-schemas'
 import { SHOW_WITH_MEMBER_DATA, shapeShows } from '@/lib/show-read'
 import { memberDirectory, readAll } from '@/lib/statistics-read'
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { signInNotChecked } from '@/lib/auth/refusal'
 
 const PRIVATE = { 'Cache-Control': 'private, no-store' }
 type Ctx = { params: Promise<{ id: string }> }
@@ -65,7 +66,7 @@ export const GET = memberGet(async ({ supabase, user }, _request: NextRequest, {
 export async function PATCH(request: NextRequest, { params }: Ctx) {
   try {
     const { supabase, user } = await getAuthenticatedUser()
-    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    if (!user) return signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     const id = uuidParam.safeParse((await params).id)
     if (!id.success) return NextResponse.json({ error: 'Invalid group ID' }, { status: 400 })
 
@@ -98,7 +99,7 @@ export async function PATCH(request: NextRequest, { params }: Ctx) {
 export async function DELETE(_request: NextRequest, { params }: Ctx) {
   try {
     const { supabase, user } = await getAuthenticatedUser()
-    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    if (!user) return signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     const id = uuidParam.safeParse((await params).id)
     if (!id.success) return NextResponse.json({ error: 'Invalid group ID' }, { status: 400 })
 

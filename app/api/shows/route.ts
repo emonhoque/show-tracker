@@ -15,12 +15,13 @@ import {
   validateDate,
   validateTime
 } from '@/lib/validation'
+import { signInNotChecked } from '@/lib/auth/refusal'
 
 export async function POST(request: NextRequest) {
   try {
     const { supabase, user } = await getAuthenticatedUser()
     if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+      return signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
     const body = await readJsonObject(request)

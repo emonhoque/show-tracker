@@ -79,3 +79,16 @@ test('page: the section is administration-only, uses the shared layout and reuse
   assert.doesNotMatch(ui, /is_active:\s*true[^}]*spotify/, 'linking never turns tracking on')
   assert.match(readFileSync(new URL('../../lib/settings-sections.ts', import.meta.url), 'utf8'), /id: 'artist-management'.*\/settings\/admin\/artists/)
 })
+
+test('model: an artist marked as not on a service is not listed as missing that link, and is as before everywhere else (FT-0383)', () => {
+  const list = [
+    { id: 'marked', artist_name: 'Marked', apple_music_absent: true, soundcloud_absent: true, is_active: false },
+    { id: 'open', artist_name: 'Open', is_active: false },
+  ]
+  const run = (filter) => directory.filterArtists(list, { search: '', filters: new Set([filter]) }, new Map()).map((a) => a.id).sort()
+  assert.deepEqual(run('apple-unlinked'), ['open'])
+  assert.deepEqual(run('soundcloud-unlinked'), ['open'])
+  // Spotify has no mark, and "no streaming link" still says what is true of the links.
+  assert.deepEqual(run('unlinked'), ['marked', 'open'])
+  assert.deepEqual(run('no-streaming'), ['marked', 'open'])
+})

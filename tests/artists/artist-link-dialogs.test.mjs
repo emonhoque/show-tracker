@@ -62,7 +62,7 @@ test('the matched Apple Music artist is shown with its genre, a link to open it 
 
 test('the Spotify dialog can paste a link or ID, checks it with the server before saving, and offers removal to administrators only', () => {
   const dialog = source('components/ArtistSpotifyDialog.tsx')
-  assert.match(dialog, /Paste a link or ID/)
+  assert.match(dialog, /label: 'Paste link'/)
   assert.match(dialog, /parseSpotifyArtistInput\(pasted\)/, 'what was understood is shown at once, from the same parser the server uses')
   assert.match(dialog, /\/api\/artists\/\$\{artist\.id\}\/spotify\/preview/)
   assert.match(dialog, /submit\(\{ spotify_id: selected\.id \}, false\)/, 'what is saved is the ID the server returned for the preview')
@@ -75,7 +75,7 @@ test('the Spotify dialog can paste a link or ID, checks it with the server befor
 
 test('the Apple Music dialog can paste a link or number, checks it with the server before saving, and keeps its removal confirmation', () => {
   const dialog = source('components/ArtistAppleMusicDialog.tsx')
-  assert.match(dialog, /Paste a link or number/)
+  assert.match(dialog, /label: 'Paste link'/)
   assert.match(dialog, /parseAppleMusicArtistInput\(url\)/)
   assert.match(dialog, /\/api\/artists\/\$\{artist\.id\}\/apple-music\/preview/)
   assert.match(dialog, /pasted\.id === previewed\.id/, 'the saved link is the one that was previewed')
@@ -86,7 +86,18 @@ test('the Apple Music dialog can paste a link or number, checks it with the serv
 
 test('the member-visible Spotify link surfaces keep working for members, and removal never appears outside the dialog', () => {
   const edit = source('components/EntityDialogs.tsx')
-  assert.match(edit, /<StreamingProfiles/, 'Edit artist opens the Streaming profiles section (WS-G), whose Spotify row opens the dialog for any member')
-  assert.match(source('components/artists/StreamingProfiles.tsx'), /<ArtistSpotifyDialog/)
+  assert.match(edit, /<StreamingProfiles/, 'Edit artist opens the Streaming profiles section (WS-G), whose Spotify row opens that step for any member')
+  assert.match(source('components/artists/StreamingProfiles.tsx'), /<ArtistSpotifyPanel/)
   assert.doesNotMatch(edit + source('components/ArtistDetail.tsx') + source('components/artists/ArtistManagement.tsx'), /spotify\/unlink/, 'the unlink route is called from one place')
+})
+
+test('a service is a step inside the open window, not a window on top of it (DR-493)', () => {
+  const list = source('components/artists/StreamingProfiles.tsx')
+  assert.doesNotMatch(list, /<Artist(Spotify|AppleMusic|SoundCloud)Dialog/, 'the list and Edit artist open no second dialog')
+  assert.match(list, /step \? \(\s*<StreamingServicePanel/, 'the chosen service takes the place of the list')
+  assert.match(source('components/EntityDialogs.tsx'), /<form onSubmit=\{submit\} hidden=\{Boolean\(step\)\}>/, 'unsaved edits of the artist stay behind the step')
+  assert.match(source('components/artists/ServiceWindow.tsx'), /aria-label="Back to streaming profiles"/)
+  for (const sheet of ['components/spotify-picker.css', 'components/apple-music-picker.css']) {
+    assert.doesNotMatch(source(sheet), /candidate \{[^}]*minmax\(0, 1fr\) auto/, `${sheet}: the name has the whole width of the card`)
+  }
 })

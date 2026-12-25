@@ -6,6 +6,7 @@ import {
 import { entityWriteError, isSpotifyImageUrl, spotifyArtistUrl } from '@/lib/entities'
 import { getArtist, isSpotifyConfigured } from '@/lib/spotify'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
+import { couldNotCheck } from '@/lib/supabase/unchecked'
 
 // The artist a goal names when the member picked it from Spotify (FT-0201). It runs only while the goal is being saved, so choosing a
 // result or cancelling the form creates nothing. The artist that already holds the Spotify profile is reused; otherwise one identity is
@@ -22,7 +23,7 @@ const keep = async () => {}
 export async function ensureSpotifyArtist(spotifyId: string, decision: IdentityDecision | undefined): Promise<SpotifyIdentityResult> {
   // The creation below uses the secret-key client, so the person must be an active member, not only signed in (SEC-041).
   const { supabase, user } = await getActiveMember()
-  if (!user) return refuse(401, 'Unauthorized')
+  if (!user) return couldNotCheck(supabase) ? refuse(503, 'Your sign-in could not be checked. Try again in a moment.') : refuse(401, 'Unauthorized')
   const existing = async () => supabase.from('artists').select('id').eq('spotify_id', spotifyId).maybeSingle()
 
   const { data: held, error: heldError } = await existing()

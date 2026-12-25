@@ -460,13 +460,14 @@ test('a picture stays for thirty days since it was last shown, noted once a day'
   box.world.next = () => optimized()
   await show(box, picture())
   await show(box, picture())
-  assert.equal(box.log.puts.length, 1, 'shown again the same day: nothing is written')
+  const written = () => box.log.puts.filter((entry) => entry.cache === PICTURES).length
+  assert.equal(written(), 1, 'shown again the same day: nothing is written')
   for (const days of [20, 40]) {
     box.world.later = days * DAY
     await show(box, picture())
   }
   assert.equal(box.log.fetched.length, 1, 'in use for forty days')
-  assert.equal(box.log.puts.length, 3)
+  assert.equal(written(), 3)
   // A worker started again looks after the cache with its first picture.
   const next = boot()
   next.world.next = () => optimized()
@@ -511,7 +512,7 @@ test('nothing is kept while saving is turned off on this device; both survive a 
   await show(box, picture())
   box.store.set('show-tracker-pictures-off', new Map())
   await box.activate()
-  assert.deepEqual([...box.store.keys()].sort(), [PICTURES, 'show-tracker-pictures-off'])
+  assert.deepEqual([...box.store.keys()].filter((key) => !ASSETS.test(key)).sort(), [PICTURES, 'show-tracker-pictures-off'])
   const names = readFileSync(new URL('../../lib/kept/pictures.ts', import.meta.url), 'utf8')
   for (const name of ['PICTURES', 'PICTURES_OFF']) assert.equal(names.match(new RegExp(`${name} = '([^']+)'`))[1], source.match(new RegExp(`const ${name} = '([^']+)'`))[1], 'the page and the worker mean the same cache')
 })
@@ -599,4 +600,55 @@ test('an icon that cannot be fetched (a sign-in gate, an outage) does not stop t
   await box.install()
   assert.equal(box.log.skipped, true, 'installed')
   assert.ok(box.store.get(cacheNamed(box, SHELL))?.has(`${ORIGIN}/__offline-shell-ready`), 'the offline page was still stored')
+})
+
+test('pictures saved at the same moment clean up once, and only the expired ones go', async () => {
+  const box = boot()
+  const DAY = 86400000
+  const keptPicture = (age) => new Response('x', { headers: { 'X-Kept-At': String(Date.now() - age * DAY), 'X-Kept-Size': '1' } })
+  box.store.set(PICTURES, new Map(Array.from({ length: 300 }, (_, index) => [`${ORIGIN}/${index < 20 ? 'old' : 'new'}-${index}`, keptPicture(index < 20 ? 31 : 1)])))
+  box.world.next = () => optimized()
+  // As on a device: a read of the cache takes a moment, so other work runs between the reads and the deletes.
+  const open = box.world.caches.open
+  box.world.caches.open = async (name) => {
+    const cache = await open(name)
+    let turn = 0
+    return { ...cache, async match(request) { for (let left = turn++ % 7; left >= 0; left -= 1) await new Promise((resolve) => setImmediate(resolve)); return cache.match(request) } }
+  }
+  await Promise.all(Array.from({ length: 12 }, (_, index) => show(box, picture(POSTER.replace('1-a', `${index}-z`)))))
+  const left = [...box.store.get(PICTURES).keys()]
+  assert.equal(left.filter((url) => /\/old-/.test(url)).length, 0)
+  assert.equal(left.filter((url) => /\/new-/.test(url)).length, 280)
+  assert.equal(left.length, 292)
+})
+
+test('a worker started again does not clean the pictures up straight away', async () => {
+  const box = boot()
+  box.world.next = () => optimized()
+  await show(box, picture())
+  const next = boot()
+  for (const [name, entries] of box.store) next.store.set(name, entries)
+  // In front, where the picture used longest ago stands.
+  next.store.set(PICTURES, new Map([[`${ORIGIN}/unmarked`, new Response('x', { headers: { 'X-Kept-At': '0', 'X-Kept-Size': '1' } })], ...next.store.get(PICTURES)]))
+  next.world.next = () => optimized()
+  await show(next, picture(POSTER.replace('1-a', '2-b')))
+  assert.ok(next.store.get(PICTURES).has(`${ORIGIN}/unmarked`), 'cleaned up less than a day ago')
+  const later = boot()
+  for (const [name, entries] of next.store) later.store.set(name, entries)
+  later.world.later = 2 * 86400000
+  later.world.next = () => optimized()
+  await show(later, picture(POSTER.replace('1-a', '3-c')))
+  assert.equal(later.store.get(PICTURES).has(`${ORIGIN}/unmarked`), false, 'a day later it is')
+})
+
+test('a picture that arrives after sign-out is not kept', async () => {
+  const box = boot()
+  let arrive
+  box.world.next = () => new Promise((resolve) => { arrive = () => resolve(optimized()) })
+  const asked = show(box, picture())
+  while (!arrive) await new Promise((resolve) => setImmediate(resolve))
+  await box.world.caches.delete(PICTURES) // what signing out does (lib/kept/pictures.ts)
+  arrive()
+  await asked
+  assert.equal(box.store.has(PICTURES), false)
 })

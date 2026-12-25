@@ -12,6 +12,7 @@ import { useToast } from '@/components/ui/toast'
 import { FESTIVAL_LEAD_CHOICES, type ReminderLead } from '@/lib/notifications/categories'
 import { createChoiceSaves, type SaveResult } from '@/lib/notifications/choice-saves'
 import { PUSH_COPY, type PushState } from '@/lib/notifications/push-support'
+import { selfTestMessage } from '@/lib/notifications/self-test-message'
 import { Disclosure } from '@/components/ui/disclosure'
 import { deviceLabel, enablePush, forgetThisDevice, readPushState } from '@/lib/notifications/push-client'
 import './notifications.css'
@@ -137,9 +138,12 @@ export function NotificationSettings() {
 
   const sendTest = () => onDevice(async () => {
     const response = await fetch('/api/notifications/push/test', { method: 'POST' })
-    const payload = await response.json().catch(() => ({})) as { error?: string }
-    if (response.ok) say('A test notification is on its way to your devices.')
-    else say(payload.error ?? 'The test could not be sent.', 'error')
+    const payload = await response.json().catch(() => ({})) as { error?: string } & Parameters<typeof selfTestMessage>[0]
+    if (!response.ok) { say(payload.error ?? 'The test could not be sent.', 'error'); return }
+    const outcome = selfTestMessage(payload)
+    say(outcome.text, outcome.tone)
+    // A device the push service dropped is gone from the list too.
+    if (payload.removed) await load()
   })
 
   if (error) return <ErrorState title="Notifications" description={error} onRetry={() => { setError(null); void load() }} />

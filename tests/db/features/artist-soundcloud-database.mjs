@@ -117,4 +117,22 @@ export async function artistSoundcloudChecks(db, ok) {
   // -- Audit coverage ------------------------------------------------------------------------------------------------
   const rule = await q("select rule from private.audit_rules() where table_name = 'artists' and column_name = 'soundcloud_url'")
   ok('the audit rules list the new column once, as a link', rule.length === 1 && rule[0].rule === 'link', JSON.stringify(rule))
+
+  // -- FT-0383 (V2.2.1): the mark "not on Apple Music / SoundCloud" ---------------------------------------------------
+  const marks = () => one('select apple_music_absent a, soundcloud_absent s from artists where id = $1', [a2])
+  const absentMark = (platform, absent, who = admin, artist = a2) => who(async () => (await one('select public.set_artist_platform_absent($1, $2, $3) r', [artist, platform, absent])).r)
+  ok('FT-0383: an artist starts with neither mark', JSON.stringify(await marks()) === '{"a":false,"s":false}')
+  ok('an administrator marks one service, and only that one', (await absentMark('soundcloud', true)).status === 'saved' && JSON.stringify(await marks()) === '{"a":false,"s":true}')
+  await set(a2, URL3)
+  ok('linking a profile removes the mark for that service', (await marks()).s === false)
+  ok('a linked artist cannot be marked for that service', (await absentMark('soundcloud', true)).status === 'linked' && (await marks()).s === false)
+  await set(a2, null, URL3)
+  await absentMark('apple', true)
+  ok('the mark can be taken back', (await absentMark('apple', false)).status === 'saved' && (await marks()).a === false)
+  const markedByMember = await failure(() => absentMark('apple', true, member))
+  ok('a member cannot mark an artist (42501), by the function or by writing the column', markedByMember?.code === '42501' && (await failure(() => member(() => q('update artists set apple_music_absent = true where id = $1', [a2]))))?.code === '42501' && (await marks()).a === false, markedByMember?.message)
+  ok('a signed-out caller has no execute right on the mark', (await failure(() => as('anon', null, () => q("select public.set_artist_platform_absent($1, 'apple', true)", [a2]))))?.code === '42501')
+  ok('an unknown service is refused', (await failure(() => absentMark('spotify', true)))?.code === '22023')
+  const absentRules = await q("select column_name c from private.audit_rules() where table_name = 'artists' and column_name like '%_absent' order by 1")
+  ok('the audit records both marks', JSON.stringify(absentRules) === '[{"c":"apple_music_absent"},{"c":"soundcloud_absent"}]', JSON.stringify(absentRules))
 }

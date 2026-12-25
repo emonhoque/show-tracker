@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { z } from 'zod'
 import { getActiveMember } from '@/lib/active-member.server'
 import { completeReveals } from '@/lib/achievements/notify'
+import { signInNotChecked } from '@/lib/auth/refusal'
 
 /**
  * POST /api/badges/reveals: the signed-in member has seen these awards revealed on the Badges page, so they are not
@@ -12,7 +13,7 @@ const bodySchema = z.object({ ids: z.array(z.string().min(1).max(120)).min(1).ma
 export async function POST(request: NextRequest) {
   const { supabase, user } = await getActiveMember()
   if (!user) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    return signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
   const parsed = bodySchema.safeParse(await request.json().catch(() => null))
   if (!parsed.success) {

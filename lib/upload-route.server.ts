@@ -4,9 +4,11 @@ import { put } from '@vercel/blob'
 import { BlobTargetError, getBlobWriteTarget, uploadLandedInTarget } from '@/lib/blob-store.server'
 import { newUploadPath, type UploadKind } from '@/lib/blob-paths'
 import { allowedUploadTypes, imageExtensionFor, matchesImageSignature } from '@/lib/image-upload'
+import { withoutCameraData } from '@/lib/image-metadata'
 import { MAX_UPLOAD_IMAGE_BYTES, MAX_UPLOAD_REQUEST_BYTES, UPLOAD_SERVER_MESSAGES as messages } from '@/lib/image-limits'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { demoRestriction } from '@/lib/demo/restrictions'
+import { signInNotChecked } from '@/lib/auth/refusal'
 
 // The poster and merchandise upload routes share this handler (Bundle 7B). The browser prepares the image first
 // (lib/image-upload-client.ts) so the request fits the hosting platform's body limit; nothing here trusts that:
@@ -17,9 +19,9 @@ const failure: Record<UploadKind, string> = { poster: 'Could not upload poster',
 
 export async function handleImageUpload(request: NextRequest, kind: UploadKind): Promise<NextResponse> {
   try {
-    const { user } = await getAuthenticatedUser()
+    const { supabase, user } = await getAuthenticatedUser()
     if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+      return signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
     const restricted = demoRestriction('upload') // Demo Mode (TD-01b): no uploads
     if (restricted) return restricted
@@ -66,10 +68,14 @@ export async function handleImageUpload(request: NextRequest, kind: UploadKind):
       return NextResponse.json({ error: messages.notAnImage }, { status: 400 })
     }
 
+    // The stored file is public: it goes without the camera's data (place, time, device), the orientation kept (DR-505).
+    const picture = withoutCameraData(new Uint8Array(await file.arrayBuffer()), file.type)
+    if (!picture) return NextResponse.json({ error: messages.notAnImage }, { status: 400 })
+
     // Unique name under the upload's UTC year and month (lib/blob-paths.ts); extension from the validated type
     const filename = newUploadPath(kind, imageExtensionFor(file.type)!)
 
-    const blob = await put(filename, file, {
+    const blob = await put(filename, new File([picture], file.name, { type: file.type }), {
       access: 'public',
       allowOverwrite: false, // never replace an existing object
       token: target.token,

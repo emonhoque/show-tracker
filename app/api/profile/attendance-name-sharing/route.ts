@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { memberGet } from '@/lib/supabase/member-get'
+import { signInNotChecked } from '@/lib/auth/refusal'
 
 // The member's own "share my name" preference for what is shown outside the application: show images and Discord reminders
 // (FT-0305, FT-0306). Stored in public.member_preferences, which is owner-only (RLS); the save function always writes the
@@ -23,7 +24,7 @@ export const GET = memberGet(async ({ supabase, user }) => {
 
 export async function PATCH(request: Request) {
   const { supabase, user } = await getAuthenticatedUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  if (!user) return signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const parsed = patchSchema.safeParse(await request.json().catch(() => null))
   if (!parsed.success) return NextResponse.json({ error: 'Invalid preference.' }, { status: 400 })
   const { data, error } = await supabase.rpc('set_my_attendance_name_sharing', { p_share: parsed.data.share_attendance_names })

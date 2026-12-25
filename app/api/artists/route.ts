@@ -8,6 +8,7 @@ import { isSpotifyArtistId } from '@/lib/entities'
 import {
   choiceRequiredBody, choiceRequiredStatus, createSpotifyIdentity, identityDecisionSchema, isAdministrator, startTracking,
 } from '@/lib/artist-identity-guard'
+import { signInNotChecked } from '@/lib/auth/refusal'
 
 // The Music page's tracked artists (DEC-137): identity and tracking are separate. Every artist identity is readable by
 // members; this route lists and starts tracking. Tracking writes `is_active`, which members cannot set on an existing
@@ -42,7 +43,7 @@ export async function POST(request: NextRequest) {
   try {
     const { supabase: userClient, user } = await getActiveMember()
     if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+      return signInNotChecked(userClient) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
     if (!isSpotifyConfigured) {

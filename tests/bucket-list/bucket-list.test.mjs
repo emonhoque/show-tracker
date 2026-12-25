@@ -6,6 +6,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import '../helpers/app/load-app-typescript.mjs'
+import { migrationRel } from '../helpers/database/migration-source.mjs'
 import { memoryStore, synthetic } from '../helpers/fixtures/notification-store.mjs'
 
 const { deriveBucketList } = await import('../../lib/bucket-list.ts')
@@ -176,7 +177,7 @@ test('private by design: the routes use the member\'s own session, never an elev
     assert.doesNotMatch(text, /createSupabaseAdminClient|service_role|SUPABASE_SECRET/, `${file} has no elevated client`)
     assert.doesNotMatch(text, /user_artists|is_active|discord_artist_follows|\/tracking/, `${file} does not touch tracking or follows`)
   }
-  const migration = source('supabase/migrations/20261230100000_artist_bucket_list.sql')
+  const migration = source(migrationRel('20261230100000_artist_bucket_list.sql'))
   assert.match(migration, /alerts\s+boolean not null default false/, 'alerts are off by default')
   assert.doesNotMatch(migration.slice(0, migration.indexOf('-- 2. Alert candidates')), /is_admin/, 'no administrator exception on the table or its policies')
 })
@@ -198,5 +199,5 @@ test('Streaming profiles are one entry under Edit Artist; the three separate men
   assert.doesNotMatch(page, /Find on Spotify|Find on Apple Music|SoundCloud profile…|Add SoundCloud profile/)
   assert.match(source('components/EntityDialogs.tsx'), /<StreamingProfiles/)
   const sp = source('components/artists/StreamingProfiles.tsx')
-  for (const dialog of ['ArtistSpotifyDialog', 'ArtistAppleMusicDialog', 'ArtistSoundCloudDialog']) assert.match(sp, new RegExp(dialog), `${dialog} is still used`)
+  for (const dialog of ['ArtistSpotifyPanel', 'ArtistAppleMusicPanel', 'ArtistSoundCloudPanel']) assert.match(sp, new RegExp(dialog), `${dialog} is still used`)
 })

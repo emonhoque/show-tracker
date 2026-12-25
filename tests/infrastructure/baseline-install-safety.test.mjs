@@ -9,25 +9,29 @@
 //   2. each file is one transaction: a failure leaves nothing of the file behind and the file can be applied again;
 //   3. files out of order, repeated, or run against a database that is not empty refuse and change nothing;
 //   4. the read-only probe and the planner (scripts/check-migration-history.mjs) accept exactly the histories the procedure supports;
-//   5. one incremental migration applies to both lineages (the 41-file chain and the baseline) and behaves the same on both.
+//   5. one incremental migration applies to every lineage (the 41-file chain and revision r1, each with the folded migrations, and the newest
+//      revision) and behaves the same on all.
+// The newest revision is what a new database installs. The first check also covers every superseded one: a restore builds it again.
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { loadLineages, parseProbeOutput, planApplication } from '../../scripts/lib/migration-lineage.mjs'
-import { ACTIVE_DIR, baselineDir, chainDir } from '../helpers/database/migration-source.mjs'
+import { baselinesOf, loadLineages, newestBaseline, parseProbeOutput, planApplication } from '../../scripts/lib/migration-lineage.mjs'
+import { ACTIVE_DIR, chainDir, revisionDir } from '../helpers/database/migration-source.mjs'
 import { exposure } from '../helpers/database/exposure.mjs'
 import { emptyPlatform } from '../helpers/database/v2-target.mjs'
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url))
 const lineages = loadLineages()
 const chain = lineages.lineages['chain-001']
-const base = lineages.lineages['baseline-r1']
+const [newest, base] = newestBaseline(lineages)
+const r1 = lineages.lineages['baseline-r1'], folded = r1.folded.versions
 const PROBE = readFileSync(join(ROOT, 'supabase/diagnostics/migration-state.sql'), 'utf8')
-const baselineSql = base.files.map((f) => readFileSync(join(baselineDir(), f), 'utf8'))
-// The repository's own incremental migrations after the baseline (MIG-061 onward), as scripts/check-migration-history.mjs reads them.
+const revisionSql = (id) => lineages.lineages[id].files.map((f) => readFileSync(join(revisionDir(id), f), 'utf8'))
+const baselineSql = revisionSql(newest)
+// The repository's own incremental migrations after the baseline (MIG-109 onward), as scripts/check-migration-history.mjs reads them.
 const repoIncremental = readdirSync(ACTIVE_DIR).filter((f) => /^\d{14}_.*\.sql$/.test(f) && f.slice(0, 14) > base.versions.at(-1)).sort()
 const API = ['anon', 'authenticated']
 
@@ -87,24 +91,29 @@ async function probe(db) {
   return { state: r.state, versions: r.versions }
 }
 
-for (const profile of ['hosted', 'local', 'global']) {
-  test(`${profile} defaults: an incomplete baseline installation grants an API role no privilege at all, then the finished one grants what it must`, async () => {
+// What a visitor without an account may call, per revision (MIG-108 added the second).
+const ANON_FUNCTIONS = { 'baseline-r1': ['public.get_registration_mode'], 'baseline-r2': ['public.get_registration_mode', 'public.invitation_preview'] }
+// The views of a revision, by name: a view has no row-level security of its own (it reads tables that have it), so it is listed here, and nothing else may be.
+const VIEWS = { 'baseline-r1': [], 'baseline-r2': ['public.show_attendance_public_summary'] }
+for (const [id] of baselinesOf(lineages)) for (const profile of ['hosted', 'local', 'global']) {
+  test(`${id}, ${profile} defaults: an incomplete baseline installation grants an API role no privilege at all, then the finished one grants what it must`, async () => {
     const db = await emptyPlatform(profile)
     const stages = []
     for (let i = 0; i < 3; i++) {
-      await apply(db, baselineSql[i], `file ${i + 1}`)
+      await apply(db, revisionSql(id)[i], `file ${i + 1}`)
       stages.push({ reach: await reach(db), held: await exposure(db) })
     }
     // After file 1 and after file 2: not one privilege, of any kind, on any application object, for anon, authenticated, service_role or PUBLIC.
     // Row-level security is not part of the argument: it does not restrict TRUNCATE, REFERENCES, TRIGGER or MAINTAIN and service_role bypasses it.
     for (const [i, s] of stages.slice(0, 2).entries()) {
       assert.deepEqual(s.held, [], `after file ${i + 1}: no effective privilege (table, column, sequence, function, private schema) for an API role or PUBLIC`)
-      assert.deepEqual(s.reach.rlsOff, [], `after file ${i + 1}: row-level security is on for every table (defence in depth, not the argument)`)
+      assert.deepEqual(s.reach.rlsOff, i ? VIEWS[id] : [], `after file ${i + 1}: row-level security is on for every table (defence in depth, not the argument)`)
     }
     // The finished installation is what the security file defines, whatever the platform defaults were.
     const done = stages[2]
-    assert.deepEqual(done.reach.rlsOff, [])
-    assert.deepEqual(done.reach.functions.anon, ['public.get_registration_mode'])
+    assert.deepEqual(done.reach.rlsOff, VIEWS[id])
+    for (const v of VIEWS[id]) for (const role of ['anon', 'authenticated', 'PUBLIC']) assert.ok(!done.held.some((l) => l.startsWith(`${role}|table|${v}|`) || l.startsWith(`${role}|column|${v}|`)), `${v} is out of reach for ${role}`)
+    assert.deepEqual(done.reach.functions.anon.sort(), ANON_FUNCTIONS[id])
     assert.deepEqual(done.reach.tables.anon, [])
     assert.ok(done.reach.tables.authenticated.length > 0 && done.reach.functions.authenticated.length > 1)
     assert.ok(done.held.includes('authenticated|schema|private|usage') && done.held.includes('service_role|schema|private|usage'), 'file 3 grants the private schema')
@@ -214,12 +223,12 @@ test('the baseline refuses a database that already holds application objects, an
 })
 
 test('probe and planner: a supported history is planned, every other history is refused with its reason', async () => {
-  const inc = '20270101000000'
+  const inc = '20280101000000', inc2 = '20280102000000'
   const plan = (versions, state, incremental = []) => planApplication(versions, state, lineages, incremental)
   // An empty database installs the baseline, then the incremental migrations.
   const empty = await emptyPlatform('hosted')
   assert.deepEqual(await probe(empty), { state: 'empty', versions: [] })
-  assert.deepEqual(plan([], 'empty', [inc]), { ok: true, action: 'install-baseline', lineage: 'baseline-r1', apply: [...base.versions, inc] })
+  assert.deepEqual(plan([], 'empty', [inc]), { ok: true, action: 'install-baseline', lineage: newest, apply: [...base.versions, inc] })
   // After each baseline file the database is a partial installation: the planner refuses to continue it in place.
   const db = await emptyPlatform('hosted')
   const done = []
@@ -231,12 +240,15 @@ test('probe and planner: a supported history is planned, every other history is 
     assert.equal(p.state, 'populated')
     assert.deepEqual(p.versions, done)
     const r = plan(p.versions, 'populated')
-    if (i < 2) assert.match(r.reason ?? '', /partial installation of baseline-r1/, `after file ${i + 1}`)
-    else assert.deepEqual(r, { ok: true, action: 'up-to-date', lineage: 'baseline-r1', apply: [] })
+    if (i < 2) assert.match(r.reason ?? '', new RegExp(`partial installation of ${newest}`), `after file ${i + 1}`)
+    else assert.deepEqual(r, { ok: true, action: 'up-to-date', lineage: newest, apply: [] })
   }
   // Behind by one incremental migration: only that one is planned.
-  assert.deepEqual(plan(base.versions, 'populated', [inc]), { ok: true, action: 'apply-incremental', lineage: 'baseline-r1', apply: [inc] })
-  assert.deepEqual(plan(chain.versions, 'populated', [inc]), { ok: true, action: 'apply-incremental', lineage: 'chain-001', apply: [inc] })
+  assert.deepEqual(plan(base.versions, 'populated', [inc]), { ok: true, action: 'apply-incremental', lineage: newest, apply: [inc] })
+  // An older lineage first needs what the newest revision folded: revision r1 with none, 37 (40 versions), and all 55 (58 versions, production), and the chain.
+  assert.deepEqual(plan(chain.versions, 'populated', [inc]), { ok: true, action: 'apply-incremental', lineage: 'chain-001', apply: [...folded, inc] })
+  for (const n of [0, 37, 55]) assert.deepEqual(plan([...r1.versions, ...folded.slice(0, n)], 'populated', [inc]), { ok: true, action: 'apply-incremental', lineage: 'baseline-r1', apply: [...folded.slice(n), inc] })
+  assert.deepEqual(plan([...r1.versions, ...folded], 'populated'), { ok: true, action: 'up-to-date', lineage: 'baseline-r1', apply: [] })
   const refused = (r, re, why) => { assert.equal(r.ok, false, why); assert.match(r.reason, re, why) }
   refused(plan([], 'populated'), /never applied to a populated one/, 'a baseline against a populated database with no history')
   refused(plan(base.versions, 'empty'), /do not belong together/, 'a history without a schema')
@@ -245,8 +257,12 @@ test('probe and planner: a supported history is planned, every other history is 
   refused(plan([...base.versions, ...chain.versions.slice(0, 3)], 'populated'), /no known lineage/, 'a baseline with part of the chain')
   refused(plan(chain.versions.slice(0, 30), 'populated'), /partial installation of chain-001/, 'a partial chain')
   refused(plan(chain.versions.filter((v) => v !== chain.versions[10]), 'populated'), /no known lineage/, 'one chain migration missing')
-  refused(plan([...base.versions, '20261231000000'], 'populated'), /no known lineage/, 'a version this checkout does not have')
-  refused(plan([...base.versions, '20270102000000'], 'populated', [inc, '20270102000000']), /no known lineage/, 'an incremental migration skipped (out of order)')
+  refused(plan([...r1.versions, ...folded, ...base.versions], 'populated'), /no known lineage/, 'the newest revision registered on a database that has revision r1 and all it folded')
+  refused(plan([...r1.versions, ...base.versions], 'populated'), /no known lineage/, 'two revisions mixed')
+  refused(plan([...r1.versions, ...folded.slice(1)], 'populated'), /no known lineage/, 'a folded migration skipped')
+  refused(plan([...base.versions, ...folded], 'populated'), /no known lineage/, 'folded migrations on a database that already holds them')
+  refused(plan([...base.versions, '20271231000000'], 'populated'), /no known lineage/, 'a version this checkout does not have')
+  refused(plan([...base.versions, inc2], 'populated', [inc, inc2]), /no known lineage/, 'an incremental migration skipped (out of order)')
   refused(plan([...base.versions, 'x'], 'populated'), /14-digit/, 'not a version')
   // The CLI says the same and exits 1.
   const cli = (...args) => spawnSync(process.execPath, [join(ROOT, 'scripts/check-migration-history.mjs'), ...args], { encoding: 'utf8' })
@@ -329,7 +345,7 @@ test('the probe fails closed: a failed connection or query, a cut-off, malformed
 // A representative incremental migration, following the project's rules for a new object: a table with row-level security and a policy gated on
 // membership, privileges revoked then granted, a SECURITY DEFINER function with a fixed search_path and an internal authorization check,
 // a column and an index on an existing table. Synthetic; it exists only inside this test.
-const SYNTHETIC_VERSION = '20270101000000'
+const SYNTHETIC_VERSION = '20280101000000'
 const SYNTHETIC = `begin;
 create table public.synthetic_notes (
   id bigint generated always as identity primary key,
@@ -354,17 +370,24 @@ grant execute on function public.synthetic_note_count(uuid) to authenticated;
 commit;
 `
 
-test('one incremental migration applies to a database of either lineage, once, and behaves the same on both', async () => {
+test('one incremental migration applies to a database of every lineage, once, and behaves the same on all', async () => {
   const MEMBER = '00000000-0000-0000-0000-0000000000a1', OUTSIDER = '00000000-0000-0000-0000-0000000000a2', SHOW = '10000000-0000-0000-0000-000000000001'
   const built = {}
-  // Chain-001: the 41 historical files in order, registered as the hosted database is. Baseline-r1: the three files.
+  // Chain-001 and baseline-r1: their files and the 55 folded migrations, as production took them. The newest revision: its three files.
+  const foldedSql = r1.folded.files.map((f) => readFileSync(join(revisionDir('baseline-r1'), f), 'utf8'))
+  const upgrade = async (db) => { for (const [i, sql] of foldedSql.entries()) await apply(db, sql, r1.folded.files[i]); await registered(db, folded) }
   const chainDb = await emptyPlatform('hosted')
   for (const f of chain.files) await apply(chainDb, readFileSync(join(chainDir(), f), 'utf8'), f)
   await registered(chainDb, chain.versions)
+  await upgrade(chainDb)
+  const r1Db = await emptyPlatform('hosted')
+  for (const [i, sql] of revisionSql('baseline-r1').entries()) await apply(r1Db, sql, r1.files[i])
+  await registered(r1Db, r1.versions)
+  await upgrade(r1Db)
   const baseDb = await emptyPlatform('hosted')
   for (const [i, sql] of baselineSql.entries()) await apply(baseDb, sql, base.files[i])
   await registered(baseDb, base.versions)
-  built['chain-001'] = chainDb; built['baseline-r1'] = baseDb
+  built['chain-001'] = chainDb; built['baseline-r1'] = r1Db; built[newest] = baseDb
 
   const result = {}
   for (const [lineage, db] of Object.entries(built)) {
@@ -407,12 +430,12 @@ test('one incremental migration applies to a database of either lineage, once, a
       acl: (await db.query(`select c.relacl::text as t, (select string_agg(p.proacl::text, ',') from pg_proc p where p.proname = 'synthetic_note_count') as f from pg_class c where c.relname = 'synthetic_notes'`)).rows[0],
     }
   }
-  assert.deepEqual(result['baseline-r1'].memberReads, { rows: [{ n: 1 }] })
-  assert.deepEqual(result['baseline-r1'].outsiderReads, { rows: [{ n: 0 }] }, 'a non-member sees nothing')
-  assert.ok(result['baseline-r1'].anonReads.error, 'anon has no privilege on the new table')
-  assert.deepEqual(result['baseline-r1'].memberCalls, { rows: [{ n: 1 }] })
-  assert.match(result['baseline-r1'].outsiderCalls.error, /not a member/)
-  assert.ok(result['baseline-r1'].anonCalls.error, 'anon cannot execute the new function')
-  assert.ok(result['baseline-r1'].memberWrites.error, 'a member holds no write privilege on it')
-  assert.deepEqual(result['chain-001'], result['baseline-r1'], 'the incremental migration behaves identically on both lineages')
+  assert.deepEqual(result[newest].memberReads, { rows: [{ n: 1 }] })
+  assert.deepEqual(result[newest].outsiderReads, { rows: [{ n: 0 }] }, 'a non-member sees nothing')
+  assert.ok(result[newest].anonReads.error, 'anon has no privilege on the new table')
+  assert.deepEqual(result[newest].memberCalls, { rows: [{ n: 1 }] })
+  assert.match(result[newest].outsiderCalls.error, /not a member/)
+  assert.ok(result[newest].anonCalls.error, 'anon cannot execute the new function')
+  assert.ok(result[newest].memberWrites.error, 'a member holds no write privilege on it')
+  for (const [lineage, r] of Object.entries(result)) assert.deepEqual(r, result[newest], `the incremental migration behaves identically on ${lineage}`)
 })

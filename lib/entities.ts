@@ -70,10 +70,13 @@ export interface ArtistIdentity {
   apple_music_url: string | null
   /** FT-0124: the optional SoundCloud profile link, entered by an administrator. A link only. */
   soundcloud_url: string | null
+  /** FT-0383: an administrator has said there is no profile there. Absent where a page did not read it. */
+  apple_music_absent?: boolean
+  soundcloud_absent?: boolean
   image_url: string | null
   is_active: boolean | null
 }
-export const ARTIST_IDENTITY_COLUMNS = 'id, artist_name, disambiguation, spotify_id, spotify_url, apple_music_artist_id, apple_music_url, soundcloud_url, image_url, is_active'
+export const ARTIST_IDENTITY_COLUMNS = 'id, artist_name, disambiguation, spotify_id, spotify_url, apple_music_artist_id, apple_music_url, soundcloud_url, apple_music_absent, soundcloud_absent, image_url, is_active'
 
 export interface VenueIdentity {
   id: string

@@ -25,6 +25,7 @@ export function PosterViewer({ open, onOpenChange, src, title }: { open: boolean
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         showCloseButton={false}
+        data-zoom=""
         aria-describedby={undefined}
         className="show-poster-dialog top-0 left-0 h-[100dvh] w-screen translate-x-0 translate-y-0 overflow-hidden rounded-none [--ring:#fff] sm:max-w-none"
       >

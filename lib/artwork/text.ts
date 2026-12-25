@@ -8,6 +8,8 @@ export interface Pen {
   ctx: CanvasRenderingContext2D
   /** CSS font-family list. */
   family: string
+  /** The member leaves the product name off what they export (FT-0388): the mark alone is drawn where the group would be. */
+  noBrandName?: boolean
 }
 
 export type Align = 'left' | 'center'
@@ -41,6 +43,11 @@ export function brandMarkRoom(pen: Pen, text: string): number {
 export function writeBrand(pen: Pen, text: string, x: number, baseline: number, color: string, align: Align | 'right' = 'left') {
   const metrics = pen.ctx.measureText(text)
   const mark = brandMarkSize(metrics.actualBoundingBoxAscent)
+  if (pen.noBrandName) {
+    const at = align === 'left' ? x : align === 'center' ? x - mark.width / 2 : x - mark.width
+    drawTallyMark(pen.ctx, at, baseline - metrics.actualBoundingBoxAscent / 2, mark.scale, color)
+    return
+  }
   const width = mark.width + mark.gap + metrics.width
   const left = align === 'left' ? x : align === 'center' ? x - width / 2 : x - width
   drawTallyMark(pen.ctx, left, baseline - metrics.actualBoundingBoxAscent / 2, mark.scale, color)

@@ -1,11 +1,11 @@
 import type { Metadata } from 'next'
-import { redirect } from 'next/navigation'
 import { CompanionHub } from '@/components/companion/CompanionHub'
 import { readSharedCompanionNav } from '@/lib/auth/account'
 import { PageAnswers } from '@/lib/page-answers.server'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import '../shows/shows.css'
 import '@/components/companion/companion.css'
+import { redirectSignedOut } from '@/lib/auth/refusal-page'
 
 export const metadata: Metadata = { title: 'Today' }
 
@@ -14,7 +14,7 @@ export const metadata: Metadata = { title: 'Today' }
 // The list is read on the server, from the same request-scoped read the navigation shell already made, so the page does not
 // ask the browser to fetch what the server just had (the session is still verified with the Auth server here).
 export default async function CompanionPage() {
-  const { user } = await getAuthenticatedUser()
-  if (!user) redirect('/auth/login')
+  const { supabase, user } = await getAuthenticatedUser()
+  if (!user) redirectSignedOut(supabase)
   return <PageAnswers reads={[]}><CompanionHub initialEvents={await readSharedCompanionNav()} /></PageAnswers>
 }

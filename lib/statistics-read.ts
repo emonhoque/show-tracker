@@ -289,15 +289,15 @@ const MEMBER_COLUMNS = 'id, display_name, username, avatar_url'
 const DIRECTORY_MAX = 500
 
 /**
- * The community's names and photos, read once per request, or null when it is larger than DIRECTORY_MAX or cannot be read (the
- * members are then read by id, as before). It asks nothing about the shows, so a reader that will need names starts it beside
+ * The community's names and photos, read once per request: up to DIRECTORY_MAX of them, or null when they cannot be read.
+ * `complete` says that this is the whole community; if not, whoever is not among them is read by id. It asks nothing about the shows, so a reader that will need names starts it beside
  * its first read and waits for no extra round trip. The same columns, session and row-level security as the read by id.
  */
-export function memberDirectory(db: SupabaseClient): Promise<ReadonlyMap<string, StatisticsMember> | null> {
+export function memberDirectory(db: SupabaseClient): Promise<{ byId: ReadonlyMap<string, StatisticsMember>; complete: boolean } | null> {
   return shared(db, 'members', async () => {
     const { data, error, count } = await db.from('profiles').select(MEMBER_COLUMNS, { count: 'exact' }).order('id').range(0, DIRECTORY_MAX - 1)
-    if (error || !data || count === null || data.length !== count) return null
-    return new Map((data as StatisticsMember[]).map((row) => [row.id, row]))
+    if (error || !data || count === null) return null
+    return { byId: new Map((data as StatisticsMember[]).map((row) => [row.id, row])), complete: data.length === count }
   }).catch(() => null)
 }
 
@@ -307,11 +307,10 @@ export async function readAttendanceMembers(db: SupabaseClient, rsvps: ReadonlyA
   const wanted = [...new Set(rsvps.flatMap((row) => row.user_id ? [row.user_id] : []))]
   if (wanted.length === 0) return members
   const directory = await memberDirectory(db)
-  if (directory) {
-    for (const id of wanted) { const member = directory.get(id); if (member) members.set(id, member) }
-    return members
-  }
-  const chunks = await readChunks(wanted, (ids) => readAll<StatisticsMember>((from, to) => db.from('profiles')
+  for (const id of wanted) { const member = directory?.byId.get(id); if (member) members.set(id, member) }
+  // Only the whole community says that an id it does not hold has no profile.
+  if (directory?.complete) return members
+  const chunks = await readChunks(wanted.filter((id) => !members.has(id)), (ids) => readAll<StatisticsMember>((from, to) => db.from('profiles')
     .select(MEMBER_COLUMNS, { count: 'exact' }).in('id', ids)
     .order('id').range(from, to), (row) => row.id))
   for (const rows of chunks) for (const row of rows) members.set(row.id, row)

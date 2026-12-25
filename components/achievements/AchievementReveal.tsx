@@ -106,7 +106,7 @@ export function AchievementReveal({ award, open, remaining, still, onSeen, onKee
             <p>{awardDateLine(award)}</p>
           </div>
           <div className="cab-reveal-actions">
-            <Button data-first="" className="cab-reveal-keep" onClick={keep}>Put it in its drawer</Button>
+            <Button data-first="" className="cab-reveal-keep" onClick={keep}>Put in drawer</Button>
             <Button variant="outline" onClick={onRead}>Read the back</Button>
             {remaining > 0 && (
               <p>

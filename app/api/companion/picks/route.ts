@@ -13,7 +13,7 @@ const input = z.strictObject({ item_id: z.uuid(), planned: z.boolean() })
 export async function PUT(request: NextRequest) {
   try {
     const session = await companionSession()
-    if (!session) return reply({ error: 'Unauthorized' }, 401)
+    if ('refused' in session) return session.refused
     const parsed = input.safeParse(await jsonBody(request))
     if (!parsed.success) return reply({ error: 'Invalid request' }, 400)
     const { supabase, userId } = session

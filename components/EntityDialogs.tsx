@@ -10,7 +10,8 @@ import { Input } from '@/components/ui/input'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Field } from '@/components/ui/form'
 import { ImageDropzone } from '@/components/ui/image-dropzone'
-import { StreamingProfiles } from '@/components/artists/StreamingProfiles'
+import { StreamingProfiles, StreamingServicePanel } from '@/components/artists/StreamingProfiles'
+import type { StreamingPlatform } from '@/components/artists/PlatformLinks'
 import { type ArtistIdentity, type VenueIdentity } from '@/lib/entities'
 import type { VenueField } from '@/lib/venue-details'
 import { UPLOAD_HINT } from '@/lib/image-limits'
@@ -93,6 +94,9 @@ function ArtistEditForm({ open, onOpenChange, value, onSaved, isAdmin = false }:
   // so this form keeps the artist as it now stands to show the profile and to give that dialog the values it must match.
   const [current, setCurrent] = useState(value)
   const [spotifyNote, setSpotifyNote] = useState('')
+  const [step, setStep] = useState<StreamingPlatform | null>(null)
+  const [lastStep, setLastStep] = useState<StreamingPlatform | null>(null)
+  const [linking, setLinking] = useState(false)
   const [profileName, setProfileName] = useState<{ id: string; name: string | null } | null>(null)
 
   useEffect(() => {
@@ -117,7 +121,7 @@ function ArtistEditForm({ open, onOpenChange, value, onSaved, isAdmin = false }:
     artwork.changed
 
   const requestClose = () => {
-    if (saving) return
+    if (saving || linking) return
     if (isDirty) setDiscardOpen(true)
     else onOpenChange(false)
   }
@@ -157,18 +161,23 @@ function ArtistEditForm({ open, onOpenChange, value, onSaved, isAdmin = false }:
     <>
       <Dialog open={open} onOpenChange={(next) => { if (next) onOpenChange(true); else requestClose() }}>
         <DialogContent
-          size="form"
-          busy={saving}
+          size={step ? 'complex' : 'form'}
+          busy={saving || linking}
           onEscapeKeyDown={(event) => { if (isDirty) { event.preventDefault(); setDiscardOpen(true) } }}
           onInteractOutside={(event) => { if (isDirty) { event.preventDefault(); setDiscardOpen(true) } }}
         >
-          <DialogHeader>
-            <DialogTitle>Edit artist</DialogTitle>
-            <DialogDescription>
-              Changes apply everywhere this artist is linked. Names already billed on shows stay as they were.
-            </DialogDescription>
-          </DialogHeader>
-          <form onSubmit={submit}>
+          {step ? (
+            <StreamingServicePanel platform={step} isAdmin={isAdmin} artist={current} stepped onClose={() => setStep(null)} onBusy={setLinking}
+              onDone={(updated, message) => { setCurrent(updated); setSpotifyNote(message); onSaved(updated) }} />
+          ) : (
+            <DialogHeader>
+              <DialogTitle>Edit artist</DialogTitle>
+              <DialogDescription>
+                Changes apply everywhere this artist is linked. Names already billed on shows stay as they were.
+              </DialogDescription>
+            </DialogHeader>
+          )}
+          <form onSubmit={submit} hidden={Boolean(step)}>
             <DialogBody>
               <Field label="Name" required>
                 <Input ref={nameRef} value={name} maxLength={200} onChange={(event) => setName(event.target.value)} required />
@@ -178,7 +187,7 @@ function ArtistEditForm({ open, onOpenChange, value, onSaved, isAdmin = false }:
               </Field>
               <StreamingProfiles artist={current} isAdmin={isAdmin} disabled={saving}
                 spotifyName={current.spotify_id && profileName?.id === current.spotify_id ? profileName.name : null}
-                onChanged={(updated, message) => { setCurrent(updated); setSpotifyNote(message); onSaved(updated) }} />
+                returnedFrom={step ? null : lastStep} onOpen={(platform) => { setLastStep(platform); setStep(platform) }} />
                 {spotifyNote && <p role="status" className="streaming-profiles-note">{spotifyNote}</p>}
               {artwork.dropzone('artist-artwork-upload', 'Artwork', `Optional. ${UPLOAD_HINT}.`)}
             </DialogBody>

@@ -331,6 +331,21 @@ test('the product name carries the Tally mark before it, in its colour, without 
   }
 })
 
+test('a member who leaves the name off gets the mark alone, where the group was (FT-0388)', () => {
+  for (const format of ARTWORK_FORMATS) {
+    for (const flyer of [undefined, null]) {
+      const surface = recorder()
+      const layout = renderArtwork({ ...surface.pen, noBrandName: true }, artworkInput(byId('typical'), null), format.id, flyer === null ? null : flyerFor(byId('typical')))
+      const at = `${format.id}/${layout}`
+      assert.ok(!surface.texts.some((item) => /show tracker/i.test(item.text)), `${at}: no name`)
+      assert.equal(surface.marks.length, 1, `${at}: the mark stays`)
+      const [mark] = surface.marks
+      if (layout === 'print') assert.ok(Math.abs(mark.right - (format.width - 56)) < 0.01, `${at}: at the right edge`)
+      else assert.ok(Math.abs((mark.left + mark.right) / 2 - format.width / 2) < 0.01, `${at}: centred`)
+    }
+  }
+})
+
 test('file names keep any script and never collapse to dashes', () => {
   assert.equal(artworkFileName('Night Orchard: Afterbloom Tour!', 'story'), 'Night-Orchard-Afterbloom-Tour-story.png')
   assert.equal(artworkFileName('東京シンドローム', 'portrait'), '東京シンドローム-portrait.png')
@@ -564,6 +579,8 @@ test('Show image names (FT-0305) and Copy info (FT-0207) in the share window', a
   const fetched = []
   let reply = { ok: true, body: { names: ['Avery', 'Cal M.', 'Cal R.'], more: 2 } }
   Object.defineProperty(globalThis, 'fetch', { configurable: true, writable: true, value: async (url) => {
+    // The window reads the export name preference each time it opens (FT-0388); it says nothing about the show.
+    if (String(url) === '/api/profile/export-brand-name') return { ok: true, json: async () => ({ export_brand_name: true }) }
     fetched.push(String(url))
     return { ok: reply.ok, json: async () => reply.body }
   } })

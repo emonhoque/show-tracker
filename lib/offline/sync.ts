@@ -20,18 +20,6 @@ const RETRY_AFTER_FAILURE_MS = 30_000
 
 export type SyncOutcome = NonNullable<SyncState['lastOutcome']> | 'skipped' | 'unavailable'
 
-/** Asks the open pages to refresh the copy soon (an RSVP, a plan or the checklist changed). */
-export const OFFLINE_STALE_EVENT = 'offline:stale'
-
-export function announceOfflineStale() {
-  if (typeof window === 'undefined') return
-  try {
-    window.dispatchEvent(new window.Event(OFFLINE_STALE_EVENT))
-  } catch {
-    // The next timed refresh catches up.
-  }
-}
-
 async function withLock<T>(work: () => Promise<T>, skipped: T): Promise<T> {
   const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined
   if (!locks?.request) return work()

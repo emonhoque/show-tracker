@@ -24,7 +24,8 @@
 .cal-sync-copy h3 { font-size: 0.9375rem; font-weight: 800; }
 .cal-sync-copy p { margin-top: 2px; color: var(--muted-foreground); font-size: 0.8125rem; }
 .cal-sync > [data-slot="button"] { grid-column: 1 / -1; margin-top: 8px; }
-.cal-sync[data-active] > [data-slot="button"] { justify-self: start; }
+/* "Manage" starts where the words above it start, not under the icon (DR-495). */
+.cal-sync[data-active] > [data-slot="button"] { grid-column: 2; justify-self: start; }
 
 .cal-sub-stack { display: grid; gap: 14px; }
 .cal-sub-note { display: flex; align-items: center; gap: 8px; color: var(--muted-foreground); font-size: 0.875rem; }

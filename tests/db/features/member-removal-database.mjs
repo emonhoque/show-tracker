@@ -259,6 +259,13 @@ export async function memberRemovalChecks(db, ok) {
     plan = await preview(ADMIN1, CLAIMED)
     return (e === true && fresh.digest !== p.digest && fresh.delete.show_costs === 3) || JSON.stringify({ e, a: p.delete.show_costs, b: fresh.delete.show_costs })
   })
+  await step('a notification that arrives after the preview does not make it stale: it only goes with the account (MIG-110)', async () => {
+    const before = await preview(ADMIN1, CLAIMED)
+    await db.query(`insert into public.notifications (user_id, category, kind, title, reason, dedup_key) values ($1, 'shows', 'show.changed', 'Changed', 'Your show', 'mig-110')`, [CLAIMED])
+    const after = await preview(ADMIN1, CLAIMED)
+    await db.query("delete from public.notifications where dedup_key = 'mig-110'")
+    return (after.digest === before.digest && after.also_removed.notifications === before.also_removed.notifications + 1) || JSON.stringify({ before: before.also_removed, after: after.also_removed })
+  })
   await step('a failure inside the removal rolls everything back: the account, profile, usernames and record are untouched', async () => {
     await db.exec(`create function public.b4_boom() returns trigger language plpgsql as $$ begin raise exception 'b4 boom'; end $$;
       create trigger b4_boom before delete on public.profiles for each row when (old.id = '${FAILING}') execute function public.b4_boom();`)

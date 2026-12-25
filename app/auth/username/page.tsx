@@ -7,6 +7,7 @@ import { onboardingReturnPath } from '@/lib/username'
 import { AuthScreen } from '../AuthScreen'
 import { LeaveSetup } from '../LeaveSetup'
 import { UsernameForm } from './UsernameForm'
+import { redirectSignedOut } from '@/lib/auth/refusal-page'
 
 export const metadata: Metadata = { title: 'Choose a Username' }
 
@@ -15,7 +16,7 @@ export const metadata: Metadata = { title: 'Choose a Username' }
 // finishing can never lead back here. A member who already has a username is sent straight on.
 export default async function ChooseUsername({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { supabase, user } = await getAuthenticatedUser()
-  if (!user) redirect('/auth/login')
+  if (!user) redirectSignedOut(supabase)
 
   const { next: requested } = await searchParams
   const next = onboardingReturnPath(typeof requested === 'string' ? requested : null)

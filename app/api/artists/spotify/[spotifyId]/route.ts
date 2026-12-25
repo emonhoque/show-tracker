@@ -7,6 +7,7 @@ import { ARTIST_RELEASES_MAX } from '@/lib/artist-releases'
 import { withReleaseCredits } from '@/lib/release-credits'
 import { lookalikesFor, readUnlinkedArtists } from '@/lib/unlinked-lookalikes'
 import type { Release, SpotifyArtist } from '@/lib/types'
+import { signInNotChecked } from '@/lib/auth/refusal'
 
 // A credited artist with no artist record (MAINT-15, DEC-272): the identity is the exact Spotify ID, never a name.
 // Read-only: opening the view creates, tracks and changes nothing. Everything stored is read through the member's
@@ -17,7 +18,7 @@ const SPOTIFY_TIMEOUT_MS = 5000
 export async function GET(_request: NextRequest, { params }: { params: Promise<{ spotifyId: string }> }) {
   try {
     const { supabase, user } = await getAuthenticatedUser()
-    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    if (!user) return signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     const { spotifyId } = await params
     if (!isSpotifyArtistId(spotifyId)) return NextResponse.json({ error: 'Invalid Spotify artist ID' }, { status: 400 })
     const headers = { 'Cache-Control': 'private, no-store' }

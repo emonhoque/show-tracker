@@ -414,6 +414,8 @@ const MAX_PICTURE_BYTES = 1500000;
 const MAX_PICTURES_BYTES = 150000000; // all of them together
 const KEPT_AT = 'X-Kept-At';
 const KEPT_SIZE = 'X-Kept-Size';
+// In the assets cache: when the pictures were last cleaned up, so that a worker started again does not do it at once.
+const PICTURES_CLEANED = '/__pictures-cleaned';
 
 /** The key of a picture that may be kept: one of this site's optimized posters or Spotify pictures, whatever deployment asks. Else null. */
 function pictureKey(url) {
@@ -430,11 +432,15 @@ function pictureKey(url) {
 
 /** The stored picture at once, else the network's, which is stored behind it. Storage that fails leaves the network alone. */
 async function keptPicture(event, key) {
+  // Opened before anything is downloaded: signing out deletes the cache, and a picture that arrives afterwards then goes into
+  // the deleted one, which nothing can read, instead of creating it again.
+  let cache = null;
   try {
-    const stored = await (await caches.open(PICTURES)).match(key);
+    cache = await caches.open(PICTURES);
+    const stored = await cache.match(key);
     if (stored) {
       // Its place in the cache is when it was last used: written again once a day, it moves to the end.
-      if (Date.now() - Number(stored.headers.get(KEPT_AT)) > PICTURE_DAY) event.waitUntil(keepPicture(key, stored.clone()));
+      if (Date.now() - Number(stored.headers.get(KEPT_AT)) > PICTURE_DAY) event.waitUntil(keepPicture(cache, key, stored.clone()));
       return stored;
     }
   } catch {
@@ -442,39 +448,63 @@ async function keptPicture(event, key) {
   }
   const response = await fetch(event.request);
   const type = response.headers.get('Content-Type') || '';
-  if (response.status === 200 && response.type === 'basic' && !response.redirected && /^image\/(?:webp|avif|jpeg|png|gif)\b/.test(type)) {
-    event.waitUntil(keepPicture(key, response.clone()));
+  if (cache && response.status === 200 && response.type === 'basic' && !response.redirected && /^image\/(?:webp|avif|jpeg|png|gif)\b/.test(type)) {
+    event.waitUntil(keepPicture(cache, key, response.clone()));
   }
   return response;
 }
 
+// One clean-up at a time: two that overlap would count pictures the other has already deleted.
+let pruning = null;
+function prunePicturesOnce(cache, limit) {
+  pruning = pruning || prunePictures(cache, limit).finally(() => { pruning = null; });
+  return pruning;
+}
+
+async function cleanedToday() {
+  const noted = await (await caches.open(ASSETS)).match(new Request(PICTURES_CLEANED));
+  return Boolean(noted) && Date.now() - Number(noted.headers.get(KEPT_AT)) < PICTURE_DAY;
+}
+
+// Cleaned up with every fiftieth picture stored, and with the first one after a start if that was not done today.
 let sincePruned = 0;
-async function keepPicture(key, response) {
+let justStarted = true;
+async function lookAfterPictures(cache) {
+  const first = justStarted;
+  justStarted = false;
+  sincePruned += 1;
+  if (sincePruned < 50 && !(first && !(await cleanedToday()))) return;
+  sincePruned = 0;
+  await prunePicturesOnce(cache, MAX_PICTURES);
+  await (await caches.open(ASSETS)).put(new Request(PICTURES_CLEANED), new Response('', { headers: { [KEPT_AT]: String(Date.now()) } }));
+}
+
+async function keepPicture(cache, key, response) {
   try {
     if (await caches.has(PICTURES_OFF)) return;
     const body = await response.blob();
     if (body.size === 0 || body.size > MAX_PICTURE_BYTES) return;
-    const cache = await caches.open(PICTURES);
     // Without the host's Vary: Accept, which would keep a stored picture from being found.
     await cache.put(key, new Response(body, { headers: {
       'Content-Type': response.headers.get('Content-Type'), 'X-Content-Type-Options': 'nosniff', [KEPT_AT]: String(Date.now()), [KEPT_SIZE]: String(body.size)
     } }));
-    if (sincePruned === 0) await prunePictures(cache, MAX_PICTURES);
-    sincePruned = (sincePruned + 1) % 50;
+    await lookAfterPictures(cache);
   } catch (error) {
     // A full device: the half used longest ago makes room; this picture is kept the next time it is shown.
-    if (error && error.name === 'QuotaExceededError') await prunePictures(await caches.open(PICTURES), 0.5).catch(() => {});
+    if (error && error.name === 'QuotaExceededError') await prunePicturesOnce(cache, 0.5).catch(() => {});
   }
 }
 
 /** Deletes from the front, where the pictures used longest ago are: down to `limit` (below 1: that share) and to the bytes, and every one past its days. */
 async function prunePictures(cache, limit) {
   const keys = await cache.keys();
-  const pictures = await Promise.all(keys.map(async (key) => {
+  const found = await Promise.all(keys.map(async (key) => {
     const stored = await cache.match(key);
-    return { key, at: Number(stored && stored.headers.get(KEPT_AT)), size: Number(stored && stored.headers.get(KEPT_SIZE)) };
+    return stored ? { key, at: Number(stored.headers.get(KEPT_AT)), size: Number(stored.headers.get(KEPT_SIZE)) || 0 } : null;
   }));
-  let surplus = keys.length - (limit < 1 ? Math.floor(keys.length * limit) : limit);
+  // A picture deleted meanwhile (sign-out, a full device) is not counted.
+  const pictures = found.filter(Boolean);
+  let surplus = pictures.length - (limit < 1 ? Math.floor(pictures.length * limit) : limit);
   let bytes = pictures.reduce((sum, { size }) => sum + size, 0);
   for (const { key, at, size } of pictures) {
     if (surplus <= 0 && bytes <= MAX_PICTURES_BYTES && Date.now() - at <= PICTURE_DAYS * PICTURE_DAY) return;

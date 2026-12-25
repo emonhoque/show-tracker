@@ -1,6 +1,7 @@
 import 'server-only'
 import { NextResponse } from 'next/server'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { signInNotChecked } from '@/lib/auth/refusal'
 
 /*
  * Shared by the event companion routes (FT-0171). Identity is always the session; every write runs on the member's own
@@ -12,9 +13,10 @@ export const NO_STORE = { 'Cache-Control': 'private, no-store' }
 
 export const reply = (body: unknown, status = 200) => NextResponse.json(body, { status, headers: NO_STORE })
 
+/** The member's own client and id, or the refusal to return. */
 export async function companionSession() {
   const { supabase, user } = await getAuthenticatedUser()
-  return user ? { supabase, userId: user.id } : null
+  return user ? { supabase, userId: user.id } : { refused: signInNotChecked(supabase) ?? reply({ error: 'Unauthorized' }, 401) }
 }
 
 export async function jsonBody(request: Request): Promise<unknown | undefined> {

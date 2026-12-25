@@ -15,6 +15,7 @@ import { artistSetCounts, sawArtistAtShow, type PerformanceEntry } from '@/lib/p
 import { withReleaseCredits } from '@/lib/release-credits'
 import { ARTIST_RELEASES_MAX, ARTIST_RELEASES_SINCE } from '@/lib/artist-releases'
 import type { Release } from '@/lib/types'
+import { signInNotChecked } from '@/lib/auth/refusal'
 
 // One artist identity (DEC-137). Members edit identities through their own session (RLS and column grants decide);
 // deleting is administrator-only and only for an identity nothing references, decided by public.delete_unused_artist
@@ -138,7 +139,7 @@ export const GET = memberGet(async ({ supabase, user }, _request: NextRequest, {
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { supabase, user } = await getAuthenticatedUser()
-    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    if (!user) return signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     const id = await readId(params)
     if (!id) return NextResponse.json({ error: 'Invalid artist ID' }, { status: 400 })
 
@@ -178,7 +179,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
 export async function DELETE(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { supabase, user } = await getAuthenticatedUser()
-    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    if (!user) return signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     const id = await readId(params)
     if (!id) return NextResponse.json({ error: 'Invalid artist ID' }, { status: 400 })
 

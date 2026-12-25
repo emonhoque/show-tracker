@@ -41,7 +41,7 @@ export async function appleMusicArtistChecks(db, ok) {
   const set = (artist, id, url, expected = null, who = admin) => who(async () => (await one('select public.set_artist_apple_music($1, $2, $3, $4) r', [artist, id, url, expected])).r)
 
   // -- Shape and independence ---------------------------------------------------------------------------------------
-  const cols = await q("select column_name, is_nullable from information_schema.columns where table_schema = 'public' and table_name = 'artists' and column_name like 'apple_music%' order by 1")
+  const cols = await q("select column_name, is_nullable from information_schema.columns where table_schema = 'public' and table_name = 'artists' and column_name in ('apple_music_artist_id', 'apple_music_url') order by 1")
   ok('MIG-050: apple_music_artist_id and apple_music_url exist and are optional', JSON.stringify(cols) === JSON.stringify([
     { column_name: 'apple_music_artist_id', is_nullable: 'YES' }, { column_name: 'apple_music_url', is_nullable: 'YES' }]))
   ok('a new artist starts with no Apple Music profile and the Spotify columns are as before',

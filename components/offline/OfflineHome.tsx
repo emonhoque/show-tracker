@@ -9,16 +9,20 @@ import { Badge } from '@/components/ui/badge'
 import { EmptyState } from '@/components/ui/state-panel'
 import { isWindowOpen } from '@/lib/companion/lifecycle'
 import { offlineList, type OfflineListItem, type OfflineSnapshot } from '@/lib/offline/snapshot'
+import { isCalendarTimeZone } from '@/lib/calendar-time-zone'
 import { SHOW_TIME_ZONE } from '@/lib/show-calendar'
+import { formatShowClock } from '@/lib/time'
 
 /*
  * The saved list on the offline page (FT-0275): what is on now first, then everything else saved, in the order it happens.
  * Each entry opens its saved Concert Day or Festival Mode. Drawn only from the device's copy; nothing here reaches the server.
  */
 
+const zoneOf = (item: OfflineListItem) => (isCalendarTimeZone(item.timeZone) ? item.timeZone : SHOW_TIME_ZONE)
+
 function dateLine(item: OfflineListItem) {
-  const first = formatInTimeZone(item.start, SHOW_TIME_ZONE, 'EEE, MMM d')
-  const last = formatInTimeZone(item.end, SHOW_TIME_ZONE, 'EEE, MMM d')
+  const first = formatInTimeZone(item.start, zoneOf(item), 'EEE, MMM d')
+  const last = formatInTimeZone(item.end, zoneOf(item), 'EEE, MMM d')
   return first === last ? first : `${first} – ${last}`
 }
 
@@ -34,7 +38,7 @@ export function OfflineHome({ snapshot, now }: { snapshot: OfflineSnapshot; now:
       </header>
       {items.length === 0 ? (
         <EmptyState icon={CalendarX} title="No upcoming shows saved"
-          description={`Shows you’re Going to or marked Maybe for in the next ${snapshot.windowDays} days are saved on this device while you’re online.`} />
+          description={`Shows you answered Going, Maybe or Not going for in the next ${snapshot.windowDays} days are saved on this device while you’re online.`} />
       ) : (
         <div className="offline-agenda-groups">
           {onNow.length > 0 && <SavedList title="On now" items={onNow} />}
@@ -54,20 +58,21 @@ function SavedList({ title, items }: { title: string; items: OfflineListItem[] }
       <ul className="offline-agenda">
         {items.map((item) => {
           const start = new Date(item.start)
+          const zone = zoneOf(item)
           const place = `${item.venue}${item.city ? `, ${item.city}` : ''}`
           return (
             <li key={`${item.kind}:${item.id}`}>
               <Link href={item.href} className="offline-row" prefetch={false}>
                 <span className="offline-row-day" aria-hidden="true">
-                  <span className="offline-row-month">{formatInTimeZone(start, SHOW_TIME_ZONE, 'MMM')}</span>
-                  <span className="offline-row-number">{formatInTimeZone(start, SHOW_TIME_ZONE, 'd')}</span>
-                  <span className="offline-row-weekday">{formatInTimeZone(start, SHOW_TIME_ZONE, 'EEE')}</span>
+                  <span className="offline-row-month">{formatInTimeZone(start, zone, 'MMM')}</span>
+                  <span className="offline-row-number">{formatInTimeZone(start, zone, 'd')}</span>
+                  <span className="offline-row-weekday">{formatInTimeZone(start, zone, 'EEE')}</span>
                 </span>
                 <SavedArt item={item} />
                 <span className="offline-row-body">
                   <span className="offline-row-title">{item.title}</span>
                   <span className="offline-row-meta">
-                    {item.kind === 'festival' ? `Festival · ${dateLine(item)}` : formatInTimeZone(start, SHOW_TIME_ZONE, 'h:mm a')}
+                    {item.kind === 'festival' ? `Festival · ${dateLine(item)}` : (formatShowClock(item.start, item.timeLocal, item.timeZone) || formatInTimeZone(start, zone, 'h:mm a'))}
                   </span>
                   <span className="offline-row-meta">{place}</span>
                 </span>

@@ -7,7 +7,7 @@ import { Pictures } from '@/components/passport/pictures'
 import { plannedOutline, type StampFonts } from '@/components/passport/stamp-art'
 import { prefersReducedMotion } from '@/lib/motion'
 import { longDate, type BookStamp, type PassportBook, type PassportHolder } from '@/lib/passport-book'
-import { planMoments, readSeen, splitDue, writeSeen, type SeenRecord } from '@/lib/passport-seen'
+import { planMoments, splitDue, writeSeen, type SeenRecord } from '@/lib/passport-seen'
 import type { Passport } from '@/lib/passport'
 
 export interface BookletPlace { closed: boolean; pages: number[]; atStart: boolean; atEnd: boolean }
@@ -15,6 +15,8 @@ export interface BookletPlace { closed: boolean; pages: number[]; atStart: boole
 export interface BookletOptions {
   stage: HTMLElement
   accountId: string
+  /** What this account has already seen pressed (FT-0381). */
+  record: SeenRecord
   book: PassportBook
   passport: Passport
   holder: PassportHolder
@@ -61,10 +63,7 @@ export class Booklet {
   private gone = false
   /** The page has nothing to scroll, so the booklet keeps the finger. */
   private held = false
-  private record: SeenRecord
-  private seen: Set<string>
   private waiting: Set<string>
-  private turnTo: BookStamp | null
   private pictures: Pictures
   private context: PageContext
   private lettered = false
@@ -83,12 +82,8 @@ export class Booklet {
   private cover: HTMLElement
 
   constructor(private options: BookletOptions) {
-    const { book, passport, holder, fonts, accountId, stage } = options
-    this.record = readSeen(accountId)
-    const moments = planMoments(this.record, book.visited.map((stamp) => stamp.key), book.newest?.key ?? null)
-    this.waiting = moments.waiting
-    this.turnTo = moments.turnTo && options.startPage === null ? book.newest : null
-    this.seen = new Set(book.visited.map((stamp) => stamp.key).filter((key) => !this.waiting.has(key)))
+    const { book, passport, holder, fonts, stage } = options
+    this.waiting = planMoments(options.record, book.visited.map((stamp) => stamp.key))
     this.pictures = new Pictures(fonts, options.lettering, (stamp, url) => this.showPicture(stamp, url))
     void options.lettering.then(() => {
       if (this.gone) return
@@ -110,7 +105,7 @@ export class Booklet {
     this.pictures.tile('fibre', 220, 0.1, 2.4, 11, (image) => stage.style.setProperty('--pb-fibre', image))
     this.pictures.tile('leather', 256, 0.13, 1.6, 5, (image) => stage.style.setProperty('--pb-leather', image))
     this.measure()
-    if (options.startPage !== null) { this.pos = this.positionOf(Math.min(options.startPage, this.lastPage)); this.saveOpening(); this.rest(); this.arrive(true) }
+    if (options.startPage !== null) { this.pos = this.positionOf(Math.min(options.startPage, this.lastPage)); this.rest(); this.arrive(true) }
     this.listen()
   }
 
@@ -141,7 +136,7 @@ export class Booklet {
   // ---- What the controls call.
   next() { this.go(this.target() + 1) }
   previous() { this.go(this.target() - 1) }
-  openPage(page: number) { this.turnTo = null; this.go(this.positionOf(page)) }
+  openPage(page: number) { this.go(this.positionOf(page)) }
   picture(stamp: BookStamp) { return this.pictures.stamp(stamp) ?? null }
   outline(stamp: BookStamp) { return plannedOutline(stamp, this.options.fonts) }
   get page(): number | null { return this.pagesAt(this.pos)[0] ?? null }
@@ -342,8 +337,6 @@ export class Booklet {
     if (this.turn) this.finish(this.turn)
     this.stopPressing()
     if (to === this.pos) { this.arrive(); return }
-    // Turned to its page by itself only from the first opening, never when the member comes back to the holder's page.
-    if (this.pos === 0) this.saveOpening(); else this.turnTo = null
     if (prefersReducedMotion()) {
       if (this.shaker.contains(document.activeElement)) this.options.stage.focus({ preventScroll: true })
       this.pos = to
@@ -371,25 +364,15 @@ export class Booklet {
     const { press, appear } = splitDue(shown.map((stamp) => stamp.key), this.waiting)
     for (const key of appear) this.settleStamp(shown.find((stamp) => stamp.key === key)!)
     if (press.length) {
-      this.turnTo = null
       const due = press.map((key) => shown.find((stamp) => stamp.key === key)!)
       this.greetTimer = setTimeout(() => this.pressNext(due), reduced ? 60 : 320)
-    } else if (this.turnTo && this.pos === 1) {
-      const { page } = this.turnTo
-      this.greetTimer = setTimeout(() => { this.turnTo = null; this.go(this.positionOf(page)) }, reduced ? 900 : 1500)
     }
   }
 
   // ---- New stamps.
-  /** The booklet has been opened: what is not waiting to be pressed counts as seen from now on. */
-  private saveOpening() {
-    const known = this.record instanceof Set ? this.record : null
-    if (!known || this.seen.size !== known.size) writeSeen(this.options.accountId, this.seen)
-  }
   private settleStamp(stamp: BookStamp) {
     if (!this.waiting.delete(stamp.key)) return
-    this.seen.add(stamp.key)
-    writeSeen(this.options.accountId, this.seen)
+    writeSeen(this.options.accountId, stamp.key)
     const button = this.buttonOf(stamp)
     button?.classList.remove('pb-waiting')
     button?.removeAttribute('tabindex')
@@ -501,8 +484,6 @@ export class Booklet {
       if (forward ? pos === this.lastPosition : pos === 0) return
       this.stopPressing()
       this.sequence++
-      this.turnTo = null
-      if (pos === 0) this.saveOpening()
       Object.assign(drag, { on: true, forward, startX: event.clientX })
       try { this.options.stage.setPointerCapture(event.pointerId) } catch { /* the pointer is already gone */ }
       if (!prefersReducedMotion()) {

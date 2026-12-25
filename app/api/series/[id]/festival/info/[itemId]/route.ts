@@ -22,7 +22,7 @@ async function target(context: Context) {
 export async function PATCH(request: NextRequest, context: Context) {
   try {
     const session = await companionSession()
-    if (!session) return reply({ error: 'Unauthorized' }, 401)
+    if ('refused' in session) return session.refused
     const ids = await target(context)
     if (!ids) return reply({ error: 'Invalid ID' }, 400)
     const parsed = infoPatch.safeParse(await jsonBody(request))
@@ -41,7 +41,7 @@ export async function PATCH(request: NextRequest, context: Context) {
 export async function DELETE(_request: NextRequest, context: Context) {
   try {
     const session = await companionSession()
-    if (!session) return reply({ error: 'Unauthorized' }, 401)
+    if ('refused' in session) return session.refused
     const ids = await target(context)
     if (!ids) return reply({ error: 'Invalid ID' }, 400)
     const { data, error } = await session.supabase.from('festival_info_items').delete().eq('id', ids.item).eq('series_id', ids.series).select('id')

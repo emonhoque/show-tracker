@@ -238,7 +238,7 @@ export function MerchFormFields({
             type="text"
             value={form.name}
             onChange={(e) => onField('name', e.target.value)}
-            placeholder="e.g. Lost Lands 2024 Tour Tee"
+            placeholder="e.g. Moonwake 2027 Tour Tee"
             required
           />
         </Field>

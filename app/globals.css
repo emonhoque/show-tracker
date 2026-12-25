@@ -392,6 +392,8 @@ html[data-appearance="dark"] .scrollbar-thin::-webkit-scrollbar-thumb:hover {
    its page arrives (data-nav-pending, lib/navigation-history.ts), so a tap is answered at once. Hover belongs to a mouse only: on a
    touch screen it would stay on after the tap. A control with a press of its own sets --press-opacity to 1. */
 html { -webkit-tap-highlight-color: transparent; }
+/* The installed iPhone and iPad app does not zoom on a double tap (components/InstalledZoomGuard.tsx, DR-502). */
+html[data-ios-app] { touch-action: manipulation; }
 :where(a[href], button, summary, [role='button'], [role^='menuitem'], [role='option'], [role='tab'], label:has(input:is([type='checkbox'], [type='radio']))):active:not(:disabled, [aria-disabled='true'], [aria-busy='true'], :has(:where(a[href], button, summary):active)),
 :where(a)[data-nav-pending] {
   opacity: var(--press-opacity, 0.7);

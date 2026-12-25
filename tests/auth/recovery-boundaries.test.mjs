@@ -112,7 +112,8 @@ test('the session check trusts only an ordinary sign-in in the proxy, server cod
   const server = read('lib/supabase/server.ts')
   assert.match(server, /hasPrimaryCredential\(claims\.claims\)/)
   // The account shell and the unread count share one check, and neither opens a session or reads its claims beside it.
-  assert.match(read('lib/auth/signed-in-member.ts'), /claims\.is_anonymous === true \|\| !hasPrimaryCredential\(claims\)\) return null/)
+  assert.match(read('lib/supabase/server.ts'), /claims\.is_anonymous !== true && hasPrimaryCredential\(claims\) \? \{ supabase, userId: claims\.sub \} : null/)
+  assert.match(read('lib/auth/signed-in-member.ts'), /=> claimedMember\(\)\)/)
   for (const file of ['lib/auth/account.ts', 'lib/notifications/unread.server.ts']) {
     assert.match(read(file), /await signedInMember\(\)/)
     assert.doesNotMatch(read(file), /getClaims|createSupabaseServerClient|auth\.get(?:User|Session)/)

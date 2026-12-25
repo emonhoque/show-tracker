@@ -9,6 +9,7 @@ import { withReleaseCredits } from '@/lib/release-credits'
 import { claimRefresh, refreshWaitSeconds, releaseClaim, storeArtistReleases, type RefreshClaimArtist } from '@/lib/release-refresh'
 import type { Release } from '@/lib/types'
 import { readJsonObject } from '@/lib/request-input'
+import { signInNotChecked } from '@/lib/auth/refusal'
 
 // Reading releases uses the member's session (GET). Refreshing them (POST) is a catalog write: releases and
 // artists.last_checked are not member-writable, so after the session check the refresh keeps the secret-key client
@@ -223,9 +224,9 @@ export const GET = memberGet(async ({ supabase }, request: NextRequest) => {
 
 export async function POST(request: NextRequest) {
   try {
-    const { user } = await getActiveMember()
+    const { supabase: session, user } = await getActiveMember()
     if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+      return signInNotChecked(session) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
     if (!isSpotifyConfigured) {

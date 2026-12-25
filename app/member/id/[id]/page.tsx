@@ -6,6 +6,7 @@ import { uuidParam } from '@/lib/api-schemas'
 import { readMemberProfile } from '@/lib/member-profile-read'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import '../../../shows/shows.css'
+import { redirectSignedOut } from '@/lib/auth/refusal-page'
 
 // The tab names the member once the page is shown (DocumentTitle); the metadata title, which link prefetches
 // resolve, stays generic and costs no query (DEC-395).
@@ -18,7 +19,7 @@ export default async function MemberById({ params }: { params: Promise<{ id: str
   if (!parsed.success) notFound()
 
   const { supabase, user } = await getAuthenticatedUser()
-  if (!user) redirect(`/auth/login?next=${encodeURIComponent(`/member/id/${parsed.data}`)}`)
+  if (!user) redirectSignedOut(supabase, `/auth/login?next=${encodeURIComponent(`/member/id/${parsed.data}`)}`)
 
   const { data: profile, error } = await supabase.from('profiles').select('username').eq('id', parsed.data).maybeSingle()
   if (error) throw new Error('Could not load this member')

@@ -114,6 +114,20 @@ const PINNED_INCREMENTAL = {
   '20270101000000_bucket_list_history.sql': '4067f59824f09c23b2aedd597d62e16cd5f2079ef35cc53015b7caedd2b26883',
   // MIG-108 (V2.2, FT-0380): what an invitation link may say about itself. Final 2026-12-24; not yet applied to any hosted database.
   '20270102000000_invitation_preview.sql': '51714feb10226a8c18203ea9dd5a1a06799c42cc40fc14adbabb3fbbab919697',
+  // MIG-109 (V2.2.1, DR-484 L2): final and accepted locally 2026-12-25; not yet applied to any hosted database.
+  '20270104000000_bucket_list_alert_record.sql': 'd4f6edeb922ee49b849e578b8e313765613d5b5bb996bda1144e1e80f47cce5e',
+  // MIG-110 (V2.2.1, DR-485 M1, S4): final and accepted locally 2026-12-25; not yet applied to any hosted database.
+  '20270104000100_removal_preview_and_bucket_limit.sql': '4ce89257d8303cccd8d7a0f6be8c6d7ae0f17c8996a27fd639dd0091cabd1ff1',
+  // MIG-111 (V2.2.1, DR-511): final and accepted locally 2026-12-25; not yet applied to any hosted database.
+  '20270104000200_duplicate_index_and_job_history.sql': '404e96f6d913080b39e38a543f7f1925a8b91d7cc4380c927c82d5b8ca2dbf04',
+  // MIG-112 (V2.2.1, FT-0388): final and accepted locally 2026-12-25; not yet applied to any hosted database.
+  '20270104000300_export_brand_name.sql': 'b9f8f029f278022c83f312c788dea316335db2efb3456191e92a5ad42bcbc6d8',
+  // MIG-113 (V2.2.1, FT-0383): final and accepted locally 2026-12-25; not yet applied to any hosted database.
+  '20270104000400_artist_platform_absent.sql': '9822cdb94adb0876b035e137f23b4fafef01eca5da06b15870eed05ddfad779f',
+  // MIG-114 (V2.2.1, FT-0381): final and accepted locally 2026-12-25; not yet applied to any hosted database.
+  '20270104000500_passport_stamped.sql': '15a73148063d4534c1a39bac16a6b27a47aaffff026bd4c4e001ab60a7f0167b',
+  // MIG-115 (V2.2.1, DR-017): final and accepted locally 2026-12-25; not yet applied to any hosted database.
+  '20270104000600_apple_music_early_retries.sql': '7eaf5ecde202dfaa2d00614f97411a64d4721ba4001e0e43a99f8e4df33b5f08',
 }
 
 test('incremental migrations: every pinned file is as pinned, and nothing is inserted before an applied one', () => {

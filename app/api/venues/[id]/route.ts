@@ -10,6 +10,7 @@ import { lineupsByShow, memberDirectory, readAll, readLineups, readOverrides, rs
 import { isAttended } from '@/lib/attendance'
 import { artistsSeenHere } from '@/lib/artists-seen-here'
 import { readVenueStamp } from '@/lib/passport.server'
+import { signInNotChecked } from '@/lib/auth/refusal'
 
 // One venue identity (DEC-137), always through the member's session. Editing is open to members. Deleting is decided by
 // the database: RLS lets only administrators delete, and the shows foreign key (RESTRICT) refuses a venue any show
@@ -94,7 +95,7 @@ export const GET = memberGet(async ({ supabase, user }, request: NextRequest, { 
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { supabase, user } = await getAuthenticatedUser()
-    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    if (!user) return signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     const id = await readId(params)
     if (!id) return NextResponse.json({ error: 'Invalid venue ID' }, { status: 400 })
     const parsed = venuePatchSchema.safeParse(await request.json().catch(() => null))
@@ -118,7 +119,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
 export async function DELETE(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { supabase, user } = await getAuthenticatedUser()
-    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    if (!user) return signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     const id = await readId(params)
     if (!id) return NextResponse.json({ error: 'Invalid venue ID' }, { status: 400 })
 

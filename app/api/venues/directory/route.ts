@@ -37,6 +37,7 @@ export async function GET(request: NextRequest) {
 
 /** The rows of one directory read: the most the function returns at once. */
 const READ_LIMIT = 100
+const READS_AT_ONCE = 4
 
 /**
  * The rule needs every matching venue: its counts cover all of them, and the function returns no time zone. So the directory is read
@@ -57,7 +58,8 @@ async function missingDetails(db: SupabaseClient, params: URLSearchParams) {
   const first = await read(0)
   if (first.error) return failure(first.error)
   const starts = Array.from({ length: Math.max(0, Math.ceil(first.page.total / READ_LIMIT) - 1) }, (_, index) => (index + 1) * READ_LIMIT)
-  const pages = [first, ...await Promise.all(starts.map(read))]
+  const pages = [first]
+  for (let next = 0; next < starts.length; next += READS_AT_ONCE) pages.push(...await Promise.all(starts.slice(next, next + READS_AT_ONCE).map(read)))
   const failed = pages.find((entry) => entry.error)?.error
   if (failed) return failure(failed)
   const zoneOf = new Map((await zones).map((row) => [row.id, row.time_zone]))

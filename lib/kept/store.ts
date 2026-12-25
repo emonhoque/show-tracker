@@ -44,7 +44,10 @@ interface Entry { at: number; used: number; size: number }
 export type KeptAnswers = ReadonlyMap<string, { text: string; at: number }>
 /** `held`: what the device holds, as far as this page knows; `at` tells whether another tab has written the address since. */
 interface Session { member: string; epoch: number; held: Map<string, { text: string; at: number; used: number }> }
-interface Opening { member: string; answers: Promise<KeptAnswers>; /** Dropped while it was being read. */ dropped: Set<string>; droppedAll: boolean; settled: boolean }
+interface Opening { member: string; answers: Promise<KeptAnswers>; /** Dropped while it was being read. */ dropped: Gone[]; settled: boolean }
+/** Which addresses a change made old: all of them, these, or the ones a rule names (whether or not this page knows of them). */
+export type Gone = 'all' | readonly string[] | ((url: string) => boolean)
+const isGone = (gone: Gone, url: string) => gone === 'all' || (typeof gone === 'function' ? gone(url) : gone.includes(url))
 /** Without a text: the address was only used again. */
 interface Change { text: string | null; at: number }
 
@@ -124,6 +127,9 @@ async function read(member: string, current: Opening): Promise<KeptAnswers> {
   }
   if (!isOwner(stored.owner, owner)) {
     // Another member's, another database's or another build's: deleted before anything of this member is written.
+    const before = (stored.owner as Partial<Owner> | undefined)?.member
+    // Which pictures are kept says what the member before looked at (a sign-out that did not finish on this device).
+    if (before && before !== member) await forgetPictures()
     const epoch = await database.run(STORES, 'readwrite', async (store) => {
       const now = count(await request<unknown>(store('state').get('epoch')))
       await claim(store, owner)
@@ -141,8 +147,7 @@ async function read(member: string, current: Opening): Promise<KeptAnswers> {
     else held.set(url, { text, at: entry.at, used: entry.used })
   }
   for (const url of stored.texts.keys()) if (!held.has(url)) gone.add(url)
-  if (current.droppedAll) held.clear()
-  for (const url of current.dropped) held.delete(url)
+  for (const url of held.keys()) if (current.dropped.some((dropped) => isGone(dropped, url))) held.delete(url)
   session = { member, epoch: stored.epoch, held }
   if (gone.size) void remove(member, [...gone])
   return shown(held)
@@ -159,7 +164,7 @@ export function openKept(member: string): Promise<KeptAnswers> {
   if (opening?.member === member) return session ? Promise.resolve(shown(session.held)) : opening.answers
   end()
   listen()
-  const current: Opening = { member, answers: Promise.resolve(NOTHING), dropped: new Set(), droppedAll: false, settled: false }
+  const current: Opening = { member, answers: Promise.resolve(NOTHING), dropped: [], settled: false }
   opening = current
   const reading = read(member, current).catch(() => NOTHING).finally(() => {
     current.settled = true
@@ -193,15 +198,16 @@ export function touchKept(member: string, url: string): void {
 
 /**
  * Deletes kept answers. `member` null: the session is over (signed out, a 401, another member): everything goes, in every tab, and nothing
- * is kept until `openKept` is called again. With a member: only what a change of theirs made old, all of it or these addresses; keeping
- * goes on. An answer waiting to be written goes with it.
+ * is kept until `openKept` is called again. With a member: only what a change of theirs made old, on the device also where another tab
+ * saved it; keeping goes on. An answer waiting to be written goes with it.
  */
-export async function dropKept(member: string | null, urls: 'all' | readonly string[] = 'all'): Promise<void> {
+export async function dropKept(member: string | null, urls: Gone = 'all'): Promise<void> {
   if (member !== null) {
-    if (opening?.member !== member) return
-    if (urls === 'all') { waiting.clear(); session?.held.clear(); opening.droppedAll = true }
-    else for (const url of urls) { waiting.delete(url); session?.held.delete(url); opening.dropped.add(url) }
-    return remove(member, urls)
+    if (opening?.member === member) {
+      opening.dropped.push(urls)
+      for (const held of [waiting, session?.held]) for (const url of [...held?.keys() ?? []]) if (isGone(urls, url)) held!.delete(url)
+    }
+    return typeof indexedDB === 'undefined' ? undefined : remove(member, urls)
   }
   end()
   for (const listener of endListeners) listener()
@@ -236,13 +242,16 @@ function end() {
   timer = undefined
 }
 
-async function remove(member: string, urls: 'all' | readonly string[]) {
+async function remove(member: string, urls: Gone) {
   try {
     await database.run(STORES, 'readwrite', async (store) => {
       if (!isOwner(await request<unknown>(store('state').get('owner')), ownerOf(member))) return
       for (const name of ['entries', 'texts']) {
         if (urls === 'all') store(name).clear()
-        else for (const url of urls) store(name).delete(url)
+        else {
+          const found = typeof urls === 'function' ? (await request(store(name).getAllKeys())).map(String).filter(urls) : urls
+          for (const url of found) store(name).delete(url)
+        }
       }
     })
   } catch {

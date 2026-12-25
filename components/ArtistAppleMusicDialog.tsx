@@ -5,10 +5,12 @@ import Link from '@/components/PressLink'
 import { ExternalLink } from 'lucide-react'
 import { AppleMusicIcon } from '@/components/AppleMusicIcon'
 import { AppleCandidateList } from '@/components/AppleMusicArtistPicker'
+import { NotOnPlatform } from '@/components/artists/NotOnPlatform'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogBody, DialogContent, DialogFooter } from '@/components/ui/dialog'
+import { ServiceHeader, type ServicePanelProps } from '@/components/artists/ServiceWindow'
 import { Field } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { SegmentedControl } from '@/components/ui/segmented-control'
@@ -39,11 +41,18 @@ export function ArtistAppleMusicDialog({ open, onOpenChange, artist, onDone }: {
   /** Called with the updated artist and a sentence describing what changed. */
   onDone: (artist: ArtistIdentity, message: string) => void
 }) {
-  // Remount for each opening so a stale selection or message never carries over.
-  return <ArtistAppleMusicForm key={`${open}-${artist.id}`} open={open} onOpenChange={onOpenChange} artist={artist} onDone={onDone} />
+  const [busy, setBusy] = useState(false)
+  // The panel is mounted afresh for each opening, so a stale selection or message never carries over.
+  return (
+    <Dialog open={open} onOpenChange={(next) => { if (!busy) onOpenChange(next) }}>
+      <DialogContent size="complex" busy={busy}>
+        <ArtistAppleMusicPanel key={artist.id} artist={artist} onDone={onDone} onClose={() => onOpenChange(false)} onBusy={setBusy} />
+      </DialogContent>
+    </Dialog>
+  )
 }
 
-function ArtistAppleMusicForm({ open, onOpenChange, artist, onDone }: Parameters<typeof ArtistAppleMusicDialog>[0]) {
+export function ArtistAppleMusicPanel({ artist, onDone, onClose, stepped, onBusy }: ServicePanelProps<ArtistIdentity, ArtistIdentity>) {
   const generated = useId()
   const client = useMemo(() => appleSearchClient(), [])
   const linked = Boolean(artist.apple_music_artist_id)
@@ -54,6 +63,7 @@ function ArtistAppleMusicForm({ open, onOpenChange, artist, onDone }: Parameters
   const [selected, setSelected] = useState<AppleMusicCandidate | null>(null)
   const [url, setUrl] = useState('')
   const [busy, setBusy] = useState(false)
+  useEffect(() => { onBusy?.(busy); return () => onBusy?.(false) }, [busy, onBusy])
   const [error, setError] = useState('')
   const [holder, setHolder] = useState<{ id: string; artist_name: string } | null>(null)
   const [confirmUnlink, setConfirmUnlink] = useState(false)
@@ -83,7 +93,7 @@ function ArtistAppleMusicForm({ open, onOpenChange, artist, onDone }: Parameters
   }
   // The administrator asked for this by opening the dialog on an unlinked artist: search for the name straight away.
   useEffect(() => {
-    if (started.current || linked) return
+    if (started.current || linked || artist.apple_music_absent) return
     started.current = true
     void run(artist.artist_name)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per opening
@@ -137,7 +147,7 @@ function ArtistAppleMusicForm({ open, onOpenChange, artist, onDone }: Parameters
       onDone(data.artist, data.outcome === 'unlinked'
         ? 'Apple Music profile removed. Spotify, artwork and everything else are unchanged.'
         : `Linked to Apple Music.${spelling}`)
-      onOpenChange(false)
+      onClose()
     } catch {
       setError('Could not reach Show Tracker. Check your connection and try again.')
     } finally {
@@ -161,16 +171,7 @@ function ArtistAppleMusicForm({ open, onOpenChange, artist, onDone }: Parameters
 
   return (
     <>
-    <Dialog open={open} onOpenChange={(next) => { if (!busy) onOpenChange(next) }}>
-      <DialogContent size="complex" busy={busy}>
-        <DialogHeader>
-          <DialogTitle>Apple Music profile for {artist.artist_name}</DialogTitle>
-          <DialogDescription>
-            {linked
-              ? 'This artist is linked to Apple Music. Change the profile, or remove the link. Spotify and release tracking are not affected.'
-              : 'Choose the Apple Music profile for this artist, or paste its link. This is a profile link only: its shows, follows and history stay with it, its name is not changed and release tracking is not turned on.'}
-          </DialogDescription>
-        </DialogHeader>
+      <ServiceHeader title="Apple Music" artistName={artist.artist_name} onBack={stepped ? () => { if (!busy) onClose() } : undefined} />
         <DialogBody>
           {linked && (
             <div className="apple-picker">
@@ -189,7 +190,7 @@ function ArtistAppleMusicForm({ open, onOpenChange, artist, onDone }: Parameters
           {choosing && (
             <div className="apple-picker">
               <SegmentedControl label="How to choose the profile" value={mode} onValueChange={(next) => { setMode(next); setError(''); setHolder(null) }}
-                options={[{ value: 'search', label: 'Search Apple Music' }, { value: 'url', label: 'Paste a link or number' }]} className="w-full" />
+                options={[{ value: 'search', label: 'Search' }, { value: 'url', label: 'Paste link' }]} className="w-full" />
               {mode === 'search' ? (
                 <>
                   <div className="apple-picker-form">
@@ -241,19 +242,18 @@ function ArtistAppleMusicForm({ open, onOpenChange, artist, onDone }: Parameters
               )}
             </div>
           )}
+          {!linked && <NotOnPlatform artist={artist} platform="apple" disabled={busy} onDone={(updated, message) => { onDone(updated, message); onClose() }} />}
         </DialogBody>
         <DialogFooter error={holder
           ? <Alert tone="danger">Another artist already uses that Apple Music profile: <Link className="apple-link" href={artistPath(holder)}>{holder.artist_name}<ExternalLink aria-hidden="true" /></Link>. Nothing was changed.</Alert>
           : error}>
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>Cancel</Button>
+          <Button type="button" variant="outline" onClick={onClose} disabled={busy}>{stepped ? 'Back' : 'Cancel'}</Button>
           {choosing && (
             <Button type="button" onClick={link} loading={busy && !confirmUnlink} disabled={!canLink}>
               {linked ? 'Switch to this profile' : 'Link this artist'}
             </Button>
           )}
         </DialogFooter>
-      </DialogContent>
-    </Dialog>
       <ConfirmDialog open={confirmUnlink} onOpenChange={setConfirmUnlink}
         title={`Remove the Apple Music link for ${artist.artist_name}?`}
         description="Only the Apple Music profile link is removed. The artist, its Spotify profile, artwork, shows, lineups, attendance, release tracking and the releases already stored (with any Apple Music release links they hold) are kept. You can link an Apple Music profile again at any time."

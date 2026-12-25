@@ -5,6 +5,7 @@ import { presaleFailure } from '@/lib/presale-api'
 import { presaleSchema } from '@/lib/presale-schemas'
 import { presaleInstant } from '@/lib/presales'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { signInNotChecked } from '@/lib/auth/refusal'
 
 /*
  * One presale (FT-0314). Same rules as the collection route: the session is the identity, the database functions
@@ -27,7 +28,7 @@ async function ids(params: Params['params']) {
 export async function PUT(request: NextRequest, { params }: Params) {
   try {
     const { supabase, user } = await getAuthenticatedUser()
-    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    if (!user) return signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     const restricted = demoRestriction('presaleReminder')
     if (restricted) return restricted
     const target = await ids(params)
@@ -68,7 +69,7 @@ export async function PUT(request: NextRequest, { params }: Params) {
 export async function DELETE(_request: NextRequest, { params }: Params) {
   try {
     const { supabase, user } = await getAuthenticatedUser()
-    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    if (!user) return signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     const restricted = demoRestriction('presaleReminder')
     if (restricted) return restricted
     const target = await ids(params)

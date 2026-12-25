@@ -9,6 +9,7 @@ import { exploreAvailable } from '@/lib/explore/load'
 import { readExploreEnabled } from '@/lib/explore/enabled.server'
 import { claimNotifications } from '@/lib/achievements/notify'
 import { resolveEvidence } from '@/lib/achievements/evidence'
+import { signInNotChecked } from '@/lib/auth/refusal'
 
 /**
  * GET /api/badges — the signed-in member's own achievements (MAINT-12 §6, §8).
@@ -23,7 +24,7 @@ export async function GET(request: NextRequest) {
   try {
     const { supabase, user } = await getActiveMember()
     if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+      return signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
     const acknowledge = request.nextUrl.searchParams.get('acknowledge') !== 'false'

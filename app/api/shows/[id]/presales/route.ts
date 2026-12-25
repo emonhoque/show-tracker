@@ -6,6 +6,7 @@ import { presaleSchema } from '@/lib/presale-schemas'
 import { presaleInstant, type ShowPresale } from '@/lib/presales'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { memberGet } from '@/lib/supabase/member-get'
+import { signInNotChecked } from '@/lib/auth/refusal'
 
 /*
  * A show's presales (FT-0314). Identity is the session and every write is one database function that checks
@@ -39,7 +40,7 @@ export const GET = memberGet(async ({ supabase }, _request: NextRequest, { param
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { supabase, user } = await getAuthenticatedUser()
-    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    if (!user) return signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     const restricted = demoRestriction('presaleReminder') // Demo Mode: no reminder is ever delivered
     if (restricted) return restricted
     const showId = uuidParam.safeParse((await params).id)

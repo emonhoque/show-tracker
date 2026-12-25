@@ -4,6 +4,50 @@ All notable changes to Show Tracker will be documented in this file.
 
 ---
 
+## [2.2.1] - 2026-12-25
+
+Corrections after 2.2.0, and a few small additions. No existing member data is removed.
+
+### Added
+- **All your stamps, pressed** — The first time you open the Passport, every stamp is pressed as you turn to its page. What you have seen pressed is now remembered on your account, so it happens once, on whichever device. If you opened the Passport in 2.2.0, you see it once more.
+- **The name on your images** — A switch in the show image and Recap windows leaves "Show Tracker" off what you export. The small mark stays. The choice is saved on your account.
+- **Not on a service** — An administrator can mark an artist as not on Apple Music or not on SoundCloud, so the artist is no longer listed as missing that link. The mark can be taken back.
+
+### Changed
+- **Invitations when signed in** — Opening an invitation or sign-up link while signed in goes to Home. The invitation is not used; sign out to open it.
+- **Music** — A week's count covers the whole week, and tracking artists is suggested only when you track none.
+- **Apple Music links** — A new release that is not on Apple Music yet is looked up again after about 1 and 6 hours, then daily as before.
+- **Badges** — The button after a new badge reads "Put in drawer".
+- **Linking an artist** — Choosing Spotify, Apple Music or SoundCloud now changes what is in the window, with a way back, instead of opening a window on top of it. Names stay whole on a small screen.
+
+### Fixed
+- A poster's color no longer appears after a flash of the theme color.
+- The current-time line in Concert Day and Festival Mode can be seen across the set that is on.
+- The installed iPhone app no longer zooms when you pinch or double-tap ordinary content. Posters, pictures and the Passport still zoom, and so does the website in a browser.
+- Saving content on the device saves pages again from the first one, clears them in every open tab, and keeps saved pictures when two clean-ups overlap.
+- A page that needs a connection opens by itself when the connection is back.
+- Saved shows keep the venue's time zone.
+- When the sign-in service cannot be reached, the app says so instead of treating you as signed out.
+- A bucket list alert is sent once, also after you delete the notification. The limit of 200 artists holds.
+- A notification no longer prevents an administrator from removing a member.
+- "Send a test" notification says what reached your devices.
+- Merchandise lists and searches your whole collection, not only the newest 50 items.
+- A festival color you may not remove is now refused instead of reported as removed.
+- Spacing of the pressed state on Profile, and of the Manage button on the calendar sync card.
+- Spotify no longer answers "no artist with that ID" when the request failed for another reason.
+
+### Security and privacy
+- Camera data, such as location, is removed from new posters and merchandise photos.
+- The privacy policy names what was added since 2.1 and says what happens to camera data.
+
+### For administrators and maintenance
+- Database changes: seven new migrations, `20270104000000` to `20270104000600`, to be applied before the application is deployed.
+- A duplicate database index is removed and old job history is trimmed monthly.
+- A dependency with a published advisory is updated.
+- Pages read directories and statistics with fewer wasted requests.
+
+---
+
 ## [2.2.0] - 2026-12-25
 
 Your whole concert history, in better shape: a Concert Passport, personal goals and a bucket list, and new designs for most pages. Joining is shorter, administration is simpler, and the app loads faster. No existing member data is removed.
@@ -98,7 +142,7 @@ Your whole concert history, in better shape: a Concert Passport, personal goals 
 
 ### Performance
 
-- **Moving around is quicker** — A page you opened before comes back at once and is refreshed behind. This covers Home, Shows, shows, artists, venues, groups, Music, Profile, Recap, Badges and your lists. Money, tickets, merch, notifications, search and other members' pages always wait for the server, and so does the first page after the app was closed.
+- **Moving around is quicker** — A page you opened before comes back at once and is refreshed behind. This covers Home, Shows, shows, artists, venues, groups, Music, Profile, Recap, Badges and your lists. Money, your merch list, notifications, search and other members' pages always wait for the server, and so does the first page after the app was closed. Your ticket status, and the names of some merch items, are part of pages that are kept on the device.
 - **Pages open with their content** — On phones, the first screen comes with the page instead of after it. Long lists draw what you see first.
 - **Fewer trips to the database** — A page's data is read together: shows arrive with their lineup, people and venue. Searching past shows takes one call, and a community profile reads one year at a time.
 - **Quicker taps** — A page is asked for when your finger lands on the link.
@@ -158,7 +202,7 @@ A visual refinement release. No migration, no new feature and nothing removed: e
 - Notification Center overhaul (swipe actions); private production-data test environment; the Went button; one consolidated streaming-profiles entry; the Administration pages in the Settings design language; changing the account email address.
 
 ### Technical
-- No migration. Concert Day, Festival Mode and Live Mode are intentionally unchanged. Design record: DEC-704, DEC-706, DEC-710, DEC-711 and DEC-714 in the private project documents.
+- No migration. Concert Day, Festival Mode and Live Mode are intentionally unchanged.
 
 ---
 
@@ -177,7 +221,7 @@ A performance release: fewer requests, less script and steadier pages. No migrat
 ### Fixed
 - **Pages that jumped as they loaded** — My Shows (layout shift 0.52 to 0.07), Merch (0.27 to 0.01) and Settings Account (0.29 to 0) now hold their places: the loading screens fill the first screen, the Coming up figure and the Merch statistics keep their space, and the page footer is below the fold from the first paint.
 - **The upcoming shows list never leaves a show out** — It is read in verified pages with an exact count and answers with an error, not a shorter list, if a page cannot be read.
-- **Windows development loop** — Linting changed files is batched to fit a Windows command line (DR-412).
+- **Windows development loop** — Linting changed files is batched to fit a Windows command line.
 
 ### Technical
 - No migration. Measured in the Demo build at 390 px width with a 4x CPU slowdown, median of five runs; the record is in the private project documents.

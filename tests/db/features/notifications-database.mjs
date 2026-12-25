@@ -1,7 +1,5 @@
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { dbSession } from '../../helpers/database/db-session.mjs'
-import { ACTIVE_DIR } from '../../helpers/database/migration-source.mjs'
+import { migrationText } from '../../helpers/database/migration-source.mjs'
 import { seedMembers } from '../../helpers/database/synthetic-members.mjs'
 // FT-0226, FT-0227, FT-0295: the notification engine's tables and job functions. Synthetic data only. The rules under test:
 // a member reads and marks only their own visible notifications and can create none except their own achievement unlock;
@@ -394,7 +392,7 @@ export async function notificationChecks(db, ok) {
 
   // -- MIG-084: the stored default reminder timing ----------------------------------------------------------------------
   await step('MIG-084: the column defaults to the morning of the show; a stale evening-before row is repaired once, a later choice and every other timing are kept', async () => {
-    const file = readFileSync(join(ACTIVE_DIR, '20261225110000_reminder_timing_default.sql'), 'utf8')
+    const file = migrationText('20261225110000_reminder_timing_default.sql')
     await q('delete from public.notification_settings where user_id = any($1::uuid[])', [[ADA, BEN, CAL]])
     // Saved before the 9:00 AM default existed (pre-selected, never chosen), saved after it (a choice), and a timing that is not in question.
     await q(`insert into public.notification_settings (user_id, reminder_lead, updated_at) values

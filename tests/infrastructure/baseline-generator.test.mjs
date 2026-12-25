@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { GeneratorError, authoredChecksOf, extensionsOf, initializationOf, renderBaseline, revisionVersions } from '../../scripts/lib/baseline-generator.mjs'
+import { GeneratorError, authoredChecksOf, authoredNotesOf, extensionsOf, initializationOf, renderBaseline, revisionVersions } from '../../scripts/lib/baseline-generator.mjs'
 import { baselinesOf, loadLineages, newestBaseline, verifyArchive } from '../../scripts/lib/migration-lineage.mjs'
 import { ACTIVE_DIR } from '../helpers/database/migration-source.mjs'
 import { buildV2Target, emptyPlatform } from '../helpers/database/v2-target.mjs'
@@ -21,8 +21,10 @@ const lineages = loadLineages()
 const [previousLineage, previous] = newestBaseline(lineages)
 const schemaText = readFileSync(join(ACTIVE_DIR, previous.files[0]), 'utf8')
 const initialization = initializationOf(schemaText)
-const authoredChecks = authoredChecksOf(readdirSync(ACTIVE_DIR).filter((f) => f.endsWith('.sql')).sort().map((f) => readFileSync(join(ACTIVE_DIR, f), 'utf8')))
-const OPTIONS = { revision: 'r9', version: '20270301100000', previousRevision: 'r1', previousLineage, initialization, extensions: extensionsOf(schemaText), authoredChecks }
+const active = readdirSync(ACTIVE_DIR).filter((f) => f.endsWith('.sql')).sort().map((name) => ({ name, text: readFileSync(join(ACTIVE_DIR, name), 'utf8') }))
+const authoredNotes = authoredNotesOf(active)
+const previousNumber = Number(previousLineage.replace('baseline-r', ''))
+const OPTIONS = { revision: 'r9', version: '20270301100000', previousRevision: `r${previousNumber}`, previousLineage, initialization, extensions: extensionsOf(schemaText), authoredChecks: authoredChecksOf(active.map((f) => f.text)), authoredNotes }
 
 // The catalog query empties search_path for its session (as psql would for one run); the test session gets its own back.
 const catalogOf = async (db) => { const [, result] = await db.exec(CATALOG_SQL); await db.exec('reset search_path'); return result.rows[0].catalog }
@@ -93,6 +95,16 @@ test('the catalog of the generated installation is the catalog it was generated 
   assert.deepEqual(again.files.map((f) => f.text), generated.files.map((f) => f.text), 'generating from the installation reproduces the files byte for byte')
 })
 
+test('every privilege list is stored in the order of the source, so two databases can also be compared by their stored text', async () => {
+  const lists = async (db) => (await db.query(`
+    select c.oid::regclass::text || ' ' || c.relacl::text x from pg_class c where c.relnamespace in ('public'::regnamespace, 'private'::regnamespace) and c.relacl is not null
+    union all select a.attrelid::regclass::text || '.' || a.attname || ' ' || a.attacl::text from pg_attribute a join pg_class c on c.oid = a.attrelid
+      where c.relnamespace in ('public'::regnamespace, 'private'::regnamespace) and a.attnum > 0 and not a.attisdropped and a.attacl is not null
+    union all select p.oid::regprocedure::text || ' ' || p.proacl::text from pg_proc p where p.pronamespace in ('public'::regnamespace, 'private'::regnamespace) and p.proacl is not null
+    order by 1`)).rows.map((r) => r.x)
+  assert.deepEqual(await lists(installed), await lists(source))
+})
+
 test('three files, named by revision and version, each one transaction with LF endings, in the form revision r1 has', () => {
   assert.deepEqual(generated.files.map((f) => f.name), ['20270301100000_baseline_r9_schema.sql', '20270301100100_baseline_r9_logic.sql', '20270301100200_baseline_r9_security.sql'])
   for (const f of generated.files) {
@@ -113,6 +125,40 @@ test('every function body in the files is the database\'s own text, byte for byt
     const body = f.definition.slice(f.definition.indexOf('$function$'))
     assert.ok(logic.includes(body.trimEnd()), `${f.schema}.${f.name}`)
   }
+})
+
+test('the notes authors wrote above a definition stand above the same definition, and a second folding keeps every one', () => {
+  const all = generated.files.map((f) => f.text).join('\n')
+  for (const [name, rule] of [['lock_member_for_removal', /LOCKING ORDER\. Every transaction that can change what a removal would do/], ['claim_badge_notifications', /The epoch lock waits for award writers in flight/]]) {
+    const above = all.slice(0, all.search(new RegExp(`create function (public|private)\\.${name}\\(`))).trimEnd().split('\n')
+    const start = above.findLastIndex((l) => !l.startsWith('--'))
+    assert.match(above.slice(start + 1).join('\n'), rule, `${name}: the locking rule is directly above it`)
+  }
+  assert.ok(authoredNotes.size > 200, `${authoredNotes.size} objects have a note`)
+  assert.deepEqual(generated.notices, [], 'every note belongs to an object the schema still holds')
+  const sorted = (notes) => [...notes].sort(([a], [b]) => (a < b ? -1 : 1))
+  assert.deepEqual(sorted(authoredNotesOf(generated.files)), sorted(authoredNotes), 'the notes read from the generated files are the notes they were generated with')
+})
+
+test('authoredNotesOf: what counts as a note, whose it is, and which file it came from', () => {
+  const notes = authoredNotesOf([
+    { name: '20260101000000_baseline_r1_logic.sql', text: ['-- ' + '='.repeat(40), '-- A heading', '-- ' + '='.repeat(40), '-- Takes lock A,', '--   then lock B.', 'create function private.a() returns void language sql as $$', '  -- inside a body', '$$;',
+      '-- A note that a blank line ends.', '', 'create function private.b() returns void language sql as $$ select 1 $$;', '-- Gone with its function.', 'create function private.c() returns void language sql as $$ select 1 $$;',
+      '-- About the table.', 'create table public.t (', '  id bigint primary key,', '  -- Never shown.', '  secret text,', '  -- One rule.', '  constraint t_check check (id > 0)', ');'].join('\n') },
+    { name: '20260202000000_change.sql', text: ['-- Lock B is no longer needed.', 'create or replace function private.a() returns void language sql as $$ select 1 $$;', 'drop function private.c();', '-- The new one.', 'drop function if exists private.d(text, integer);', 'create function private.d() returns void language sql as $$ select 1 $$;',
+      '-- Name order matters.', 'create trigger z_last before insert or update of id', '  on public.t for each row execute function private.a();', '-- Own rows only.', 'create policy t_own on public.t for select using (true);', '-- The policies call it.', 'grant execute on function private.b() to authenticated;',
+      '-- Reads the place.', 'grant select (id, secret) on table public.t to service_role;', '-- About two functions at once.', 'grant execute on function private.a(), private.b() to authenticated;'].join('\r\n') },
+  ])
+  assert.deepEqual(Object.fromEntries(notes), {
+    'function private.a': ['-- Takes lock A,', '--   then lock B.', '-- 20260202000000: Lock B is no longer needed.'],
+    'table public.t': ['-- About the table.', '-- secret: Never shown.', '-- t_check: One rule.', '-- 20260202000000: Reads the place.'],
+    'function private.d': ['-- 20260202000000: The new one.'],
+    'trigger z_last on public.t': ['-- 20260202000000: Name order matters.'],
+    'policy t_own on public.t': ['-- 20260202000000: Own rows only.'],
+    'function private.b': ['-- 20260202000000: The policies call it.'],
+  })
+  const { notices } = generate(sourceCatalog, { ...OPTIONS, authoredNotes: new Map([['function private.no_such_function', ['-- lost']]]) })
+  assert.match(notices.join('\n'), /a note is about function private\.no_such_function, which the source does not hold/)
 })
 
 test('a second installation attempt is refused by each file and leaves the database as it was', async () => {
@@ -140,8 +186,26 @@ test('views are created after what they read, closed until the security file, an
   assert.match(security, /grant select \(title\)\n {2}on table public\.synthetic_shows_again to service_role;/)
 })
 
+const edit = (change) => { const c = structuredClone(sourceCatalog); change(c); return c }
+
+test('the security file states its rules truthfully: an accepted file never changes, and a rule the catalog does not bear out is left out', () => {
+  const security = (catalog) => generate(catalog).files[2].text.split('begin;')[0]
+  const [anon, members] = [/^-- - anon holds nothing except what is listed under Function privileges\.$/m, /^-- - Every permissive policy requires private\.is_member\(\) or private\.is_admin\(\)/m]
+  const now = security(sourceCatalog)
+  assert.match(now, /An accepted file never changes\. A new object comes in a migration of its own/)
+  assert.doesNotMatch(now, /its policies here/)
+  assert.match(now, anon)
+  assert.match(now, members)
+  const open = security(edit((c) => {
+    c.relations.find((r) => r.name === 'artists').acl.push({ grantee: 'anon', privilege: 'SELECT', grantor: 'postgres', grantable: false })
+    c.policies.find((p) => p.permissive && p.table === 'public.artists').using = 'true'
+    c.policies.find((p) => p.permissive && p.using === 'true').check = null
+  }))
+  assert.doesNotMatch(open, anon)
+  assert.doesNotMatch(open, members)
+})
+
 test('what the generator cannot write is refused with every reason, never left out', () => {
-  const edit = (change) => { const c = structuredClone(sourceCatalog); change(c); return c }
   const refusal = (catalog, options = OPTIONS) => { try { generate(catalog, options) } catch (e) { assert.ok(e instanceof GeneratorError); return e.reasons.join('\n') } return '' }
   assert.match(refusal(edit((c) => { c.unsupported.push('type public.d') })), /unsupported object: type public\.d/)
   assert.match(refusal(edit((c) => { c.relations[0].kind = 'm' })), /relation of kind m/)
@@ -172,7 +236,7 @@ test('generate: writes the files of the next revision into a new directory, and 
     const out = join(dir, 'revision')
     const done = run('generate', '--from', ACTIVE_DIR, '--version', '20270301100000', '--catalog', catalog, '--out', out)
     assert.equal(done.status, 0, done.stderr)
-    const expected = generate(sourceCatalog, { ...OPTIONS, revision: 'r2' })
+    const expected = generate(sourceCatalog, { ...OPTIONS, revision: `r${previousNumber + 1}` })
     assert.deepEqual(readdirSync(out), expected.files.map((f) => f.name))
     for (const f of expected.files) assert.equal(readFileSync(join(out, f.name), 'utf8'), f.text)
     assert.deepEqual(JSON.parse(done.stdout).files.map((f) => f.name), expected.files.map((f) => f.name))
@@ -191,17 +255,23 @@ test('generate: writes the files of the next revision into a new directory, and 
 test('archive: the superseded revision and every incremental after it are copied unchanged with records that verify', () => {
   const dir = mkdtempSync(join(tmpdir(), 'st-archive-'))
   try {
-    const out = join(dir, previousLineage)
-    const done = run('archive', '--lineage', previousLineage, '--from', ACTIVE_DIR, '--out', out)
-    assert.equal(done.status, 0, done.stderr)
-    const { folded } = JSON.parse(done.stdout)
-    const incrementals = readdirSync(ACTIVE_DIR).filter((f) => f.slice(0, 14) > previous.versions.at(-1))
-    assert.deepEqual(folded.files, incrementals)
-    assert.deepEqual(folded.versions, incrementals.map((f) => f.slice(0, 14)))
-    assert.deepEqual(verifyArchive(out, previousLineage, [...previous.files, ...folded.files]), [])
-    for (const f of [...previous.files, ...folded.files]) assert.equal(readFileSync(join(out, f), 'utf8'), readFileSync(join(ACTIVE_DIR, f), 'utf8'), `${f} is copied unchanged`)
-    assert.match(readFileSync(join(out, 'TRACEABILITY.md'), 'utf8'), /folded incremental/)
-    assert.equal(run('archive', '--lineage', previousLineage, '--from', ACTIVE_DIR, '--out', out).status, 1, 'an archive directory is never overwritten')
+    // The newest revision with what follows it in supabase/migrations, and revision r1 with the 55 migrations that were really folded.
+    const r1 = lineages.lineages['baseline-r1'], r1Dir = join(ROOT, r1.archive)
+    for (const [lineage, declared, from] of [[previousLineage, previous, ACTIVE_DIR], ['baseline-r1', r1, r1Dir]]) {
+      const out = join(dir, lineage)
+      const done = run('archive', '--lineage', lineage, '--from', from, '--out', out)
+      assert.equal(done.status, 0, done.stderr)
+      const { folded } = JSON.parse(done.stdout)
+      const incrementals = readdirSync(from).filter((f) => f.endsWith('.sql') && f.slice(0, 14) > declared.versions.at(-1))
+      assert.deepEqual(folded.files, incrementals)
+      assert.deepEqual(folded.versions, incrementals.map((f) => f.slice(0, 14)))
+      assert.deepEqual(verifyArchive(out, lineage, [...declared.files, ...folded.files]), [])
+      for (const f of [...declared.files, ...folded.files]) assert.equal(readFileSync(join(out, f), 'utf8'), readFileSync(join(from, f), 'utf8'), `${f} is copied unchanged`)
+      assert.equal(run('archive', '--lineage', lineage, '--from', from, '--out', out).status, 1, 'an archive directory is never overwritten')
+    }
+    const lf = (path) => readFileSync(path, 'utf8').replace(/\r\n/g, '\n')
+    assert.match(lf(join(dir, 'baseline-r1/TRACEABILITY.md')), /folded incremental/)
+    for (const f of ['MANIFEST.json', 'SHA256SUMS', 'TRACEABILITY.md']) assert.equal(lf(join(dir, 'baseline-r1', f)), lf(join(r1Dir, f)), `${f}: the committed archive of revision r1 is what the command makes`)
     assert.equal(run('archive', '--lineage', 'chain-001', '--from', ACTIVE_DIR, '--out', join(dir, 'c')).status, 2, 'only a baseline lineage is archived this way')
   } finally { rmSync(dir, { recursive: true, force: true }) }
 })

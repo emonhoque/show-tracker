@@ -797,8 +797,9 @@ test('Music Artists tab reads count, confirms Stop tracking, moves focus cleanly
     { id: 'a2', spotify_id: 's2', artist_name: 'Second Act', image_url: null, genres: ['house'], popularity: 55, followers_count: 2500, spotify_url: null, is_active: true, created_at: '2026-01-01T00:00:00Z' },
   ]
   const deletes = []
+  const oneRelease = { id: 'r0', spotify_id: 'r0', name: 'Track 0', release_date: '2026-03-04', album_type: 'single', artists: [{ id: 'a1', name: 'First Act' }], image_url: null, spotify_url: null }
   await mount(t, async () => ({ default: ReleasesFeed }), {
-    '/api/releases': json({ releases: [], pagination: { hasNext: false } }),
+    '/api/releases': json({ releases: [oneRelease], pagination: { hasNext: false } }),
     '/api/artists': json(artistsData),
     '/api/artists/a1/tracking': (init) => { if (init?.method === 'DELETE') deletes.push('a1'); return json({ ok: true }) },
   }, async (view) => {
@@ -836,6 +837,25 @@ test('Music Artists tab reads count, confirms Stop tracking, moves focus cleanly
     assert.ok(!view.has('[role="alert"]'), 'no alert on Releases view when /api/artists fails')
     await selectTab(view, 'Artists')
     assert.match(alertText(view), /Could not load artists/)
+  })
+})
+
+test('Music counts a whole week, not only the part paged in, and advises tracking artists only when none are tracked (DR-467)', async (t) => {
+  const { ReleasesFeed } = await import(new URL('components/ReleasesFeed.tsx', root).href)
+  const releases = Array.from({ length: 60 }, (_, i) => ({ id: `r${i}`, spotify_id: `r${i}`, name: `Track ${i}`, release_date: '2026-03-04', album_type: 'single', artists: [{ id: 'a1', name: 'First Act' }], image_url: null, spotify_url: null }))
+  const feed = async () => ({ default: () => createElement(ReleasesFeed, { weeks: 4 }) })
+  await mount(t, feed, { '/api/releases': json({ releases, pagination: { hasNext: false } }), '/api/artists': json([]) }, async (view) => {
+    assert.equal(view.container.querySelector('.release-week-count').textContent, '60 releases')
+  })
+  const empty = json({ releases: [], pagination: { hasNext: false } })
+  await mount(t, feed, { '/api/releases': empty, '/api/artists': json([]) }, async (view) => {
+    await view.until(() => /No artists are tracked yet/.test(view.text()))
+    assert.match(view.text(), /No artists are tracked yet/)
+  })
+  await mount(t, feed, { '/api/releases': empty, '/api/artists': json([{ id: 'a1', artist_name: 'First Act', is_active: true, created_at: '2026-01-01T00:00:00Z' }]) }, async (view) => {
+    await view.settle()
+    assert.match(view.text(), /No new releases from tracked artists in the last 4 weeks\./)
+    assert.doesNotMatch(view.text(), /Track artists|Track more/)
   })
 })
 

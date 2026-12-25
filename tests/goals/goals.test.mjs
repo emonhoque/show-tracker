@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import '../helpers/app/load-app-typescript.mjs'
+import { migrationRel } from '../helpers/database/migration-source.mjs'
 
 const { goalCount, goalProgress, goalTitle, periodLabel, periodProblem, periodState, yearPeriod, lifetimePeriod, draftFromTemplate, GOAL_TEMPLATES, GOAL_KINDS, isCalendarDay } = await import('../../lib/goals.ts')
 const { attendedFacts } = await import('../../lib/goal-facts.ts')
@@ -280,5 +281,5 @@ test('a celebration is claimed by one conditional update, so only the first sess
 
 test('budget goals are deferred: no budget kind exists in the rules, the table or the form', () => {
   assert.ok(!GOAL_KINDS.includes('budget'))
-  assert.doesNotMatch(read('supabase/migrations/20261231100000_member_goals.sql').split('create or replace function public.admin_merge_artists')[0].replace(/--.*$/gm, ''), /budget|expense|spend/i)
+  assert.doesNotMatch(read(migrationRel('20261231100000_member_goals.sql')).split('create or replace function public.admin_merge_artists')[0].replace(/--.*$/gm, ''), /budget|expense|spend/i)
 })

@@ -13,15 +13,21 @@ import { updateOrInsert } from '@/lib/supabase/update-or-insert'
 export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const session = await companionSession()
-    if (!session) return reply({ error: 'Unauthorized' }, 401)
+    if ('refused' in session) return session.refused
     const seriesId = uuidParam.safeParse((await params).id)
     if (!seriesId.success) return reply({ error: 'Invalid festival ID' }, 400)
     const parsed = brandingInput.safeParse(await jsonBody(request))
     if (!parsed.success) return reply({ error: parsed.error.issues[0]?.message ?? 'Invalid colour' }, 400)
     const { supabase } = session
     if (parsed.data.accent === null) {
-      const { error } = await supabase.from('festival_branding').delete().eq('series_id', seriesId.data)
+      const { data: removed, error } = await supabase.from('festival_branding').delete().eq('series_id', seriesId.data).select('series_id')
       if (error) return companionFailure(error, 'festival branding')
+      // Row-level security removes nothing for anybody else, without an error: a colour that is still there was not theirs to remove.
+      if (!removed?.length) {
+        const { data: left, error: readError } = await supabase.from('festival_branding').select('series_id').eq('series_id', seriesId.data).maybeSingle()
+        if (readError) return companionFailure(readError, 'festival branding')
+        if (left) return reply({ error: 'Only administrators can change this.' }, 403)
+      }
       return reply({ accent: null })
     }
     const accent = parsed.data.accent.toLowerCase()

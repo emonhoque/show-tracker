@@ -8,6 +8,7 @@ import { readBucketList } from '@/lib/bucket-list.server'
 import { periodState } from '@/lib/goals'
 import { readGoalRows, readGoals } from '@/lib/goals.server'
 import { showDay } from '@/lib/show-calendar'
+import { signInNotChecked } from '@/lib/auth/refusal'
 
 // The artist bucket list (WS-G, FT-0140, D-19): the member's own, private list. Everything runs on the member's session, so row-level
 // security (own rows only, no administrator exception) is the gate; there is no elevated client here.
@@ -43,7 +44,7 @@ async function relatedGoals(supabase: Awaited<ReturnType<typeof getAuthenticated
 export async function POST(request: NextRequest) {
   try {
     const { supabase, user } = await getAuthenticatedUser()
-    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    if (!user) return signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     const parsed = addSchema.safeParse(await request.json().catch(() => null))
     if (!parsed.success) return NextResponse.json({ error: 'Invalid request' }, { status: 400 })
     // An artist already on the list: one the member has seen since is listed again, and that night stays in Seen (MIG-107). The
@@ -57,11 +58,15 @@ export async function POST(request: NextRequest) {
       if (error) { console.error('Error listing the artist again:', error); return NextResponse.json({ error: 'Could not add the artist' }, { status: 500 }) }
       return NextResponse.json({ message: 'Added', again: again === true }, { status: again === true ? 201 : 200 })
     }
-    const { count } = await supabase.from('artist_bucket_list').select('artist_id', { count: 'exact', head: true }).eq('user_id', user.id)
-    if ((count ?? 0) >= BUCKET_LIST_MAX) return NextResponse.json({ error: `Your bucket list is full (${BUCKET_LIST_MAX} artists).` }, { status: 409 })
+    const full = () => NextResponse.json({ error: `Your bucket list is full (${BUCKET_LIST_MAX} artists).` }, { status: 409 })
+    const { count, error: countError } = await supabase.from('artist_bucket_list').select('artist_id', { count: 'exact', head: true }).eq('user_id', user.id)
+    if (countError) { console.error('Error counting the bucket list:', countError); return NextResponse.json({ error: 'Could not add the artist' }, { status: 500 }) }
+    if ((count ?? 0) >= BUCKET_LIST_MAX) return full()
     const { error } = await supabase.from('artist_bucket_list')
       .insert({ artist_id: parsed.data.artist_id, ...(parsed.data.alerts ? { alerts: true } : {}) })
     if (error && error.code !== '23505') {
+      // The database holds the limit too (MIG-110), for additions made at the same moment.
+      if (error.code === '23514') return full()
       if (error.code === '23503') return NextResponse.json({ error: 'Artist not found' }, { status: 404 })
       console.error('Error adding to the bucket list:', error)
       return NextResponse.json({ error: 'Could not add the artist' }, { status: 500 })

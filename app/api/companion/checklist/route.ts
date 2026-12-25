@@ -17,7 +17,7 @@ import { CHECKLIST_CUSTOM_MAX, checklistCreateInput, checklistUpdateInput } from
 export async function POST(request: NextRequest) {
   try {
     const session = await companionSession()
-    if (!session) return reply({ error: 'Unauthorized' }, 401)
+    if ('refused' in session) return session.refused
     const parsed = checklistCreateInput.safeParse(await jsonBody(request))
     if (!parsed.success) return reply({ error: parsed.error.issues[0]?.message ?? 'Invalid request' }, 400)
     const { supabase, userId } = session
@@ -59,7 +59,7 @@ export async function POST(request: NextRequest) {
 export async function PATCH(request: NextRequest) {
   try {
     const session = await companionSession()
-    if (!session) return reply({ error: 'Unauthorized' }, 401)
+    if ('refused' in session) return session.refused
     const parsed = checklistUpdateInput.safeParse(await jsonBody(request))
     if (!parsed.success) return reply({ error: 'Invalid request' }, 400)
     const { data, error } = await session.supabase.from('companion_checklist_items').update({ done: parsed.data.done })
@@ -76,7 +76,7 @@ export async function PATCH(request: NextRequest) {
 export async function DELETE(request: NextRequest) {
   try {
     const session = await companionSession()
-    if (!session) return reply({ error: 'Unauthorized' }, 401)
+    if ('refused' in session) return session.refused
     const id = uuidParam.safeParse(request.nextUrl.searchParams.get('id'))
     if (!id.success) return reply({ error: 'Invalid request' }, 400)
     // Built-in items are unticked, never deleted.

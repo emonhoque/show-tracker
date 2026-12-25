@@ -309,6 +309,21 @@ test('a damaged entry is left out and deleted; the rest is shown', async () => {
   assert.deepEqual(stored(), [GOALS])
 })
 
+test('pictures another member left on the device go when a different one opens it', async () => {
+  const names = new Set()
+  define('caches', { delete: async (name) => names.delete(name), open: async (name) => { names.add(name); return {} } })
+  try {
+    await filled(ANN)
+    names.add('show-tracker-pictures')
+    await (await page()).openKept(ANN)
+    assert.ok(names.has('show-tracker-pictures'), 'the same member keeps them')
+    await (await page()).openKept(BEN)
+    assert.equal(names.has('show-tracker-pictures'), false)
+  } finally {
+    define('caches', undefined)
+  }
+})
+
 test('the pictures the worker keeps go with a sign-out, and stay off while saving is turned off', async () => {
   const names = new Set(['show-tracker-pictures', 'show-tracker-offline-art', 'show-tracker-assets-v1'])
   define('caches', { delete: async (name) => names.delete(name), open: async (name) => { names.add(name); return {} } })

@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { COST_CATEGORIES } from '@/lib/costs'
 import { readJsonObject } from '@/lib/request-input'
+import { signInNotChecked } from '@/lib/auth/refusal'
 
 // Expenses belong to the member and are independent of RSVP and attendance (B-43): the owner can
 // edit or delete their own expense whatever their RSVP is, or without one. Ownership is the session
@@ -15,7 +16,7 @@ export async function PATCH(
   try {
     const { supabase, user } = await getAuthenticatedUser()
     if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+      return signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
     const parsedId = uuidParam.safeParse((await params).costId)
@@ -90,7 +91,7 @@ export async function DELETE(
   try {
     const { supabase, user } = await getAuthenticatedUser()
     if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+      return signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
     const parsedId = uuidParam.safeParse((await params).costId)

@@ -4,6 +4,7 @@ import { avatarMimeTypes, maxAvatarBytes } from '@/lib/profile-avatar'
 import { deleteOwnedBlob, ProfilePhotoError, readLimitedBody, uploadProfilePhoto } from '@/lib/profile-photo.server'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { demoRestriction } from '@/lib/demo/restrictions'
+import { signInNotChecked } from '@/lib/auth/refusal'
 
 export const runtime = 'nodejs'
 
@@ -46,7 +47,7 @@ async function replaceAvatar(supabase: SessionClient, userId: string, previous: 
 
 export async function PUT(request: Request) {
   const { supabase, user } = await getAuthenticatedUser()
-  if (!user) return avatarError('Unauthorized', 401)
+  if (!user) return signInNotChecked(supabase) ?? avatarError('Unauthorized', 401)
   const restricted = demoRestriction('upload') // Demo Mode (TD-01b): no uploads
   if (restricted) return restricted
 
@@ -74,7 +75,7 @@ export async function PUT(request: Request) {
 
 export async function DELETE() {
   const { supabase, user } = await getAuthenticatedUser()
-  if (!user) return avatarError('Unauthorized', 401)
+  if (!user) return signInNotChecked(supabase) ?? avatarError('Unauthorized', 401)
 
   const profile = await readProfileAvatar(supabase, user.id)
   if (profile.error) return avatarError('Could not load your profile.', 503)

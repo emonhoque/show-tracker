@@ -3,6 +3,7 @@ import { searchArtists, isSpotifyConfigured } from '@/lib/spotify'
 import { searchQueryParam } from '@/lib/api-schemas'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { lookalikesFor, readUnlinkedArtists } from '@/lib/unlinked-lookalikes'
+import { signInNotChecked } from '@/lib/auth/refusal'
 
 /**
  * Spotify artist search for members (Add Show, tracking) and, from MAINT-18, the shared Spotify picker. Additive
@@ -13,7 +14,7 @@ export async function GET(request: NextRequest) {
   try {
     // Members only: the route spends the application's Spotify quota. (The proxy also requires a session.)
     const { supabase, user } = await getAuthenticatedUser()
-    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    if (!user) return signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
     const { searchParams } = new URL(request.url)
     const parsedQuery = searchQueryParam.safeParse(searchParams.get('q'))

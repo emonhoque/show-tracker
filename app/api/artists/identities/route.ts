@@ -6,11 +6,13 @@ import {
   choiceRequiredBody, choiceRequiredStatus, createSpotifyIdentity, identityDecisionSchema, isAdministrator,
 } from '@/lib/artist-identity-guard'
 import { getArtist, isSpotifyConfigured } from '@/lib/spotify'
+import { spotifyReadFailure } from '@/lib/artist-spotify'
 import { searchQueryParam } from '@/lib/api-schemas'
 import {
   ARTIST_IDENTITY_COLUMNS, entityWriteError, isSpotifyImageUrl, spotifyArtistUrl,
 } from '@/lib/entities'
 import { artistCreateSchema } from '@/lib/entity-schemas'
+import { signInNotChecked } from '@/lib/auth/refusal'
 
 // Artist identities for the show editor's selector (DEC-137). Reads run on the member's session: members read every
 // identity. Creating an identity WITHOUT a Spotify profile also runs on the member's session (RLS requires is_active
@@ -52,7 +54,7 @@ const identityCreateSchema = artistCreateSchema.extend({ decision: identityDecis
 export async function POST(request: NextRequest) {
   try {
     const { supabase, user } = await getActiveMember()
-    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    if (!user) return signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     const parsed = identityCreateSchema.safeParse(await request.json().catch(() => null))
     if (!parsed.success) {
       return NextResponse.json({ error: parsed.error.issues[0]?.message ?? 'Invalid request' }, { status: 400 })
@@ -70,8 +72,12 @@ export async function POST(request: NextRequest) {
       if (existing) return NextResponse.json({ artist: existing, existing: true })
       let spotifyImage: string | null = null
       if (isSpotifyConfigured) {
-        const found = await getArtist(spotify_id).catch(() => null)
-        if (!found) return NextResponse.json({ error: 'Spotify has no artist with that ID.' }, { status: 400 })
+        let found
+        try { found = await getArtist(spotify_id) } catch (error) {
+          // "No such artist" is not "Spotify cannot be reached" (DR-504).
+          const failure = spotifyReadFailure(error)
+          return NextResponse.json({ error: failure.error }, { status: failure.status })
+        }
         const image = found.images?.[0]?.url
         spotifyImage = isSpotifyImageUrl(image) ? image : null
       }

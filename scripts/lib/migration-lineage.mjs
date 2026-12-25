@@ -1,9 +1,10 @@
 // Migration lineages (docs: supabase/README.md). A database's migration history is one of the lineages declared in
 // supabase/lineages.json, optionally followed by incremental migrations:
 //
-//   chain-001    the 41 historical migrations (hosted development);
-//   baseline-r1  the consolidated baseline, three files (every new database until a later revision replaces it);
-//   baseline-r2, ...  later revisions, declared at a release checkpoint (docs: supabase/README.md, "Rolling baseline convention").
+//   chain-001    the 41 historical migrations (no live database);
+//   baseline-r1  the first consolidated baseline, three files, and the migrations after it (production, hosted development);
+//   baseline-r2  the newest revision, three files (every new database until a later revision replaces it). Later ones are declared at a release
+//                checkpoint (docs: supabase/README.md, "Rolling baseline convention").
 //
 // A baseline revision that a later one supersedes keeps its three files and the incremental migrations it folded (`folded`) in its
 // archive directory. A database of ANY lineage reaches the current schema by the same sequence: the incrementals folded by every revision

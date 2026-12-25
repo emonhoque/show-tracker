@@ -1,6 +1,6 @@
 'use client'
 
-import { useId, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useState } from 'react'
 import Link from '@/components/PressLink'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -8,7 +8,8 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { CheckboxField, Field, FieldDescription } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { SegmentedControl } from '@/components/ui/segmented-control'
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogBody, DialogContent, DialogFooter } from '@/components/ui/dialog'
+import { ServiceHeader, type ServicePanelProps } from '@/components/artists/ServiceWindow'
 import { SpotifyArtistPicker, SpotifyCandidateList, useSuggestionQueue } from '@/components/SpotifyArtistPicker'
 import { SpotifyIcon } from '@/components/SpotifyIcon'
 import './spotify-picker.css'
@@ -49,11 +50,18 @@ export function ArtistSpotifyDialog({ open, onOpenChange, artist, onDone }: {
   /** Called with the updated artist and a sentence describing what changed. */
   onDone: (artist: ArtistIdentity, message: string) => void
 }) {
-  // Remount for each opening so a stale selection or message never carries over.
-  return <ArtistSpotifyForm key={`${open}-${artist.id}`} open={open} onOpenChange={onOpenChange} artist={artist} onDone={onDone} />
+  const [busy, setBusy] = useState(false)
+  // The panel is mounted afresh for each opening, so a stale selection or message never carries over.
+  return (
+    <Dialog open={open} onOpenChange={(next) => { if (!busy) onOpenChange(next) }}>
+      <DialogContent size="complex" busy={busy}>
+        <ArtistSpotifyPanel key={artist.id} artist={artist} onDone={onDone} onClose={() => onOpenChange(false)} onBusy={setBusy} />
+      </DialogContent>
+    </Dialog>
+  )
 }
 
-function ArtistSpotifyForm({ open, onOpenChange, artist, onDone }: Parameters<typeof ArtistSpotifyDialog>[0]) {
+export function ArtistSpotifyPanel({ artist, onDone, onClose, stepped, onBusy }: ServicePanelProps<ArtistIdentity, ArtistIdentity>) {
   const queue = useSuggestionQueue()
   const generated = useId()
   const { profile } = useAdminStatus()
@@ -67,6 +75,7 @@ function ArtistSpotifyForm({ open, onOpenChange, artist, onDone }: Parameters<ty
   const [selected, setSelected] = useState<SpotifyCandidate | null>(null)
   const [replaceUpload, setReplaceUpload] = useState(false)
   const [busy, setBusy] = useState(false)
+  useEffect(() => { onBusy?.(busy); return () => onBusy?.(false) }, [busy, onBusy])
   const [error, setError] = useState('')
   const [holder, setHolder] = useState<{ id: string; artist_name: string } | null>(null)
 
@@ -92,7 +101,7 @@ function ArtistSpotifyForm({ open, onOpenChange, artist, onDone }: Parameters<ty
         return
       }
       onDone(data.artist, describeLink(data as SpotifyLinkResult, !wasLinked || body.refresh !== true))
-      onOpenChange(false)
+      onClose()
     } catch {
       setError('Could not reach Show Tracker. Check your connection and try again.')
     } finally {
@@ -138,7 +147,7 @@ function ArtistSpotifyForm({ open, onOpenChange, artist, onDone }: Parameters<ty
       }
       onDone(data.artist, `Spotify link removed.${data.tracking_stopped ? ' Release tracking stopped.' : ''} The artist, its shows, releases and artwork are unchanged.`)
       setConfirmUnlink(false)
-      onOpenChange(false)
+      onClose()
     } catch {
       setError('Could not reach Show Tracker. Check your connection and try again.')
     } finally {
@@ -148,16 +157,7 @@ function ArtistSpotifyForm({ open, onOpenChange, artist, onDone }: Parameters<ty
 
   return (
     <>
-    <Dialog open={open} onOpenChange={(next) => { if (!busy) onOpenChange(next) }}>
-      <DialogContent size="complex" busy={busy}>
-        <DialogHeader>
-          <DialogTitle>Spotify profile for {artist.artist_name}</DialogTitle>
-          <DialogDescription>
-            {linked
-              ? `This artist is linked to Spotify. Refresh to fetch Spotify’s current artwork${isAdmin ? ', choose a different profile, or remove the link' : ' or choose a different profile'}.`
-              : 'Choose the Spotify profile for this artist. Its shows, follows and history stay with it, and its name is not changed.'}
-          </DialogDescription>
-        </DialogHeader>
+      <ServiceHeader title="Spotify" artistName={artist.artist_name} onBack={stepped ? () => { if (!busy) onClose() } : undefined} />
         <DialogBody>
           {linked && (
             <div className="spotify-picker">
@@ -181,7 +181,7 @@ function ArtistSpotifyForm({ open, onOpenChange, artist, onDone }: Parameters<ty
           {choosing && (
             <>
               <SegmentedControl label="How to choose the profile" value={mode} onValueChange={(next) => { setMode(next); setSelected(null); setError(''); setHolder(null) }}
-                options={[{ value: 'search', label: 'Search Spotify' }, { value: 'paste', label: 'Paste a link or ID' }]} className="w-full" />
+                options={[{ value: 'search', label: 'Search' }, { value: 'paste', label: 'Paste link' }]} className="w-full" />
               {mode === 'search' ? (
                 <SpotifyArtistPicker name={artist.artist_name} queue={queue} value={selected?.id ?? null} onChange={(candidate) => { setSelected(candidate); setError(''); setHolder(null) }} autoSearch />
               ) : (
@@ -226,15 +226,13 @@ function ArtistSpotifyForm({ open, onOpenChange, artist, onDone }: Parameters<ty
         <DialogFooter error={holder
           ? <Alert tone="danger">Another artist already uses that Spotify profile: <Link className="spotify-link" href={artistPath(holder)}>{holder.artist_name}</Link>. Nothing was changed.</Alert>
           : error}>
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>Cancel</Button>
+          <Button type="button" variant="outline" onClick={onClose} disabled={busy}>{stepped ? 'Back' : 'Cancel'}</Button>
           {choosing && (
             <Button type="button" onClick={() => selected && void submit({ spotify_id: selected.id }, false)} loading={busy && !confirmUnlink} disabled={!selected || checking || Boolean(heldElsewhere) || alreadyThis}>
               {linked ? 'Switch to this profile' : 'Link this artist'}
             </Button>
           )}
         </DialogFooter>
-      </DialogContent>
-    </Dialog>
       <ConfirmDialog open={confirmUnlink} onOpenChange={setConfirmUnlink}
         title={`Remove the Spotify link for ${artist.artist_name}?`}
         description={`Only the Spotify link is removed. The artist, its shows, lineups, attendance, follows, Apple Music profile, artwork and the releases already stored all stay as they are.${artist.is_active ? ' Release tracking stops, because it needs a Spotify profile.' : ''} You can link a Spotify profile again at any time.`}

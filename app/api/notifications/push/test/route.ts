@@ -3,6 +3,7 @@ import { getActiveMember } from '@/lib/active-member.server'
 import { demoRestriction } from '@/lib/demo/restrictions'
 import { sendSelfTest } from '@/lib/notifications/self-test'
 import { notificationRuntime } from '@/lib/notifications/runtime.server'
+import { signInNotChecked } from '@/lib/auth/refusal'
 
 // "Send me a test" (FT-0227): one notification to the signed-in member's own devices, so they can check that push reaches
 // this phone (the installed web app, permission, Focus modes) without waiting for a real event. It cannot name another member:
@@ -14,8 +15,8 @@ export const dynamic = 'force-dynamic'
 const noStore = { 'Cache-Control': 'private, no-store' }
 
 export async function POST() {
-  const { user } = await getActiveMember()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const { supabase, user } = await getActiveMember()
+  if (!user) return signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const restricted = demoRestriction('notifications')
   if (restricted) return restricted
   try {

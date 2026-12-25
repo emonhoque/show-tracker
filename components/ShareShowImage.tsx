@@ -20,6 +20,7 @@ import { formatShowAsText } from '@/lib/show-share'
 import { ARTWORK_FORMATS, DEFAULT_ARTWORK_FORMAT, type ArtworkFormatId } from '@/lib/artwork/formats'
 import { artworkFileName, artworkInput, type ArtworkSource } from '@/lib/artwork/input'
 import { canShareImageFile, download, isPhone, shareOrDownload } from '@/lib/artwork/share'
+import { useExportBrandName } from '@/lib/hooks/use-export-brand-name'
 import './share-show-image.css'
 
 interface ShareShowImageProps {
@@ -71,6 +72,8 @@ function ShowArtworkPreview({ show, shareable, onDone }: { show: ArtworkSource; 
   const [namesState, setNamesState] = useState<'idle' | 'loading' | 'failed'>('idle')
   const input = useMemo(() => artworkInput(show, includeNames ? names : null), [show, includeNames, names])
   const switchId = useId()
+  const brandId = useId()
+  const brand = useExportBrandName()
   const past = hasShowStarted(show.date_time)
   const [format, setFormat] = useState<ArtworkFormatId>(DEFAULT_ARTWORK_FORMAT)
   // A picture per size, for the names on or off.
@@ -81,16 +84,16 @@ function ShowArtworkPreview({ show, shareable, onDone }: { show: ArtworkSource; 
   const urls = useRef<string[]>([])
   const [phone] = useState(isPhone)
 
-  const variant = input.attendees ? 'names' : 'plain'
+  const variant = `${input.attendees ? 'names' : 'plain'}${brand.shown === false ? '-unnamed' : ''}`
   const current = made[`${variant}:${format}`]
   const size = ARTWORK_FORMATS.find((candidate) => candidate.id === format)!
   const fileName = artworkFileName(input.title, format)
 
   useEffect(() => {
-    if (made[`${variant}:${format}`]) return
+    if (brand.shown === null || made[`${variant}:${format}`]) return
     let live = true
     // The drawing code is large and every card has this button, so it comes with the first picture.
-    import('@/lib/artwork/create').then(({ createArtwork }) => createArtwork(input, format)).then(
+    import('@/lib/artwork/create').then(({ createArtwork }) => createArtwork(input, format, brand.shown !== false)).then(
       ({ blob, flyerFailed }) => {
         const url = URL.createObjectURL(blob)
         urls.current.push(url)
@@ -105,7 +108,7 @@ function ShowArtworkPreview({ show, shareable, onDone }: { show: ArtworkSource; 
       },
     )
     return () => { live = false }
-  }, [format, input, made, attempt, variant])
+  }, [format, input, made, attempt, variant, brand.shown])
 
   useEffect(() => () => { for (const url of urls.current) URL.revokeObjectURL(url) }, [])
 
@@ -176,6 +179,11 @@ function ShowArtworkPreview({ show, shareable, onDone }: { show: ArtworkSource; 
             : includeNames && input.attendees ? `The image will read: ${[`${input.attendees.label}:`, ...input.attendees.names, unnamedCountLabel(input.attendees)].filter(Boolean).join(' ')}`
             : ''}
         </p>
+        <div className="show-artwork-option">
+          <Label htmlFor={brandId}>Show Tracker name</Label>
+          <Switch id={brandId} checked={brand.shown !== false} disabled={brand.shown === null} onCheckedChange={(on) => void brand.change(on)} />
+        </div>
+        {brand.unsaved && <p role="status" className="show-artwork-hint">This choice could not be saved, so it applies to this image only.</p>}
         <div className="show-artwork-stage" aria-busy={!current && !isFailed}>
           {current ? (
             // eslint-disable-next-line @next/next/no-img-element -- a local blob of the exact PNG that is shared or saved

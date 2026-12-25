@@ -5,7 +5,7 @@ import { COMPANION_REFRESH } from '@/lib/companion/navigation'
 import { useNotificationOpens } from '@/components/offline/useNotificationOpens'
 import { dropKept } from '@/lib/kept/store'
 import { readOfflineCopy } from '@/lib/offline/store'
-import { OFFLINE_SHELL_ID, OFFLINE_STALE_EVENT, syncOfflineCopy } from '@/lib/offline/sync'
+import { OFFLINE_SHELL_ID, syncOfflineCopy } from '@/lib/offline/sync'
 
 /*
  * Keeps the device's offline copy current while the online application is open (FT-0275). Mounted once in the root layout.
@@ -41,7 +41,6 @@ export function OfflineSync({ signedIn }: { signedIn: boolean }) {
     document.addEventListener('visibilitychange', due)
     window.addEventListener('online', now)
     window.addEventListener(COMPANION_REFRESH, soon)
-    window.addEventListener(OFFLINE_STALE_EVENT, soon)
     return () => {
       clearTimeout(opening)
       if (changeTimer) clearTimeout(changeTimer)
@@ -49,7 +48,6 @@ export function OfflineSync({ signedIn }: { signedIn: boolean }) {
       document.removeEventListener('visibilitychange', due)
       window.removeEventListener('online', now)
       window.removeEventListener(COMPANION_REFRESH, soon)
-      window.removeEventListener(OFFLINE_STALE_EVENT, soon)
     }
   }, [signedIn])
   return null

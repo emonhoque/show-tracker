@@ -126,7 +126,7 @@ const stubs = {
   }`,
   '@/lib/supabase/admin': `export function createSupabaseAdminClient() { return globalThis.w2Catalog() }`,
   '@/lib/spotify': `export const isSpotifyConfigured = true
-    export async function getArtist(id) { return { id, name: globalThis.w2.spotifyName, external_urls: { spotify: 'https://open.spotify.com/artist/' + id }, images: [{ url: '${SPOTIFY_IMG}' }], genres: [] } }
+    export async function getArtist(id) { if (globalThis.w2.spotifyStatus) throw Object.assign(new Error('Spotify'), { status: globalThis.w2.spotifyStatus }); return { id, name: globalThis.w2.spotifyName, external_urls: { spotify: 'https://open.spotify.com/artist/' + id }, images: [{ url: '${SPOTIFY_IMG}' }], genres: [] } }
     export function mapSpotifyArtistToArtist(a, createdBy) { return { artist_name: a.name, spotify_id: a.id, spotify_url: a.external_urls.spotify, image_url: a.images?.[0]?.url || null, genres: [], popularity: null, followers_count: null, created_by: createdBy || null, is_active: true } }`,
 }
 registerHooks({
@@ -363,6 +363,17 @@ test('with a Spotify id and no same-name artist the identity is created by the s
   assert.equal(state().inserted.length, 1)
   assert.equal(state().inserted[0].is_active, false)
   assert.equal(state().memberInserts.length, 0)
+})
+
+test('"no such artist" is said only when Spotify says so; busy or down says that (DR-504)', async () => {
+  for (const [spotifyStatus, status, words] of [[404, 400, /no artist with that ID/], [429, 429, /busy/], [503, 502, /could not be reached/], [401, 502, /could not be reached/]]) {
+    resetState('member')
+    state().spotifyStatus = spotifyStatus
+    const response = await identitiesRoute.POST(post('/api/artists/identities', { artist_name: 'Brand New', spotify_id: SP }))
+    assert.equal(response.status, status)
+    assert.match((await response.json()).error, words)
+    assert.equal(state().inserted.length, 0)
+  }
 })
 
 test('an administrator linking from the editor returns the existing artist and creates nothing', async () => {

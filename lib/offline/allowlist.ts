@@ -39,6 +39,8 @@ export function pickShow(show: ShowWithMemberData): ShowWithMemberData {
     venue_id: show.venue_id ?? null,
     venue_slug: show.venue_slug ?? null,
     ...(show.venue_place ? { venue_place: { region: show.venue_place.region, country: show.venue_place.country } } : {}),
+    // Dates and times are read in the venue's own zone, offline as online (DR-487).
+    ...(show.venue_time_zone ? { venue_time_zone: show.venue_time_zone } : {}),
     series_id: show.series_id ?? null,
     series: show.series
       ? { id: show.series.id, slug: show.series.slug ?? null, name: show.series.name, type: show.series.type, artwork_url: show.series.artwork_url ?? null }

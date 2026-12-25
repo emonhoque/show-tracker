@@ -16,6 +16,7 @@ import {
   type RecapMemberRow,
   type RecapShowRow,
 } from '@/lib/recap-stats'
+import { signInNotChecked } from '@/lib/auth/refusal'
 
 export type { RecapData } from '@/lib/recap-stats'
 
@@ -63,7 +64,7 @@ export async function GET(request: NextRequest) {
   try {
     const { supabase, user } = await getActiveMember()
     if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+      return signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
     const now = new Date()

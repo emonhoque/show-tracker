@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { memberGet } from '@/lib/supabase/member-get'
 import { appearanceCookie, appearanceModes, isThemeId, normalizeThemePreferences, type ThemeId } from '@/lib/theme-registry'
+import { signInNotChecked } from '@/lib/auth/refusal'
 
 const fields = 'theme_id, appearance_mode'
 const patchSchema = z.strictObject({
@@ -28,7 +29,7 @@ export const GET = memberGet(async ({ supabase, user }) => {
 
 export async function PATCH(request: Request) {
   const { supabase, user } = await getAuthenticatedUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  if (!user) return signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const patch = patchSchema.safeParse(await request.json().catch(() => null))
   if (!patch.success) return NextResponse.json({ error: 'Invalid appearance preference' }, { status: 400 })
   const { data, error } = await supabase.from('profiles')

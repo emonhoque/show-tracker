@@ -138,7 +138,7 @@ test('Artist Management: a platform tab opens on the artists without it, switche
     await selectTab(view, 'SoundCloud')
     assert.deepEqual(names(view), ['Night Ferry', 'Quiet Harbour'], 'each tab starts on what is missing')
     await press(view, view.container.querySelector('[aria-label="Link Night Ferry to SoundCloud"]'))
-    assert.match(view.window.document.querySelector('[role="dialog"]').textContent, /SoundCloud profile for Night Ferry/)
+    assert.match(view.window.document.querySelector('[role="dialog"]').textContent, /^SoundCloudNight FerrySoundCloud profile link/)
   }, {}, 1440)
 })
 

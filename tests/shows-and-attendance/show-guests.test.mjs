@@ -10,6 +10,8 @@ import { join, relative, sep } from 'node:path'
 import test from 'node:test'
 import { createClient } from '@supabase/supabase-js'
 import '../helpers/app/load-app-typescript.mjs'
+import { baselinesOf, loadLineages } from '../../scripts/lib/migration-lineage.mjs'
+import { migrationRel } from '../helpers/database/migration-source.mjs'
 
 const me = '20000000-0000-4000-8000-000000000002'
 const other = '20000000-0000-4000-8000-000000000003'
@@ -159,28 +161,30 @@ test('only the attendee lists and the member\'s own control touch the guest tabl
   const allowed = new Set([
     'app/api/shows/[id]/guests/route.ts', 'lib/show-guests.server.ts', 'lib/show-guests.ts', 'lib/show-read.ts', 'tests/shows-and-attendance/show-guests.test.mjs', 'tests/shows-and-attendance/series-calendar.test.mjs',
     'tests/db/features/show-guests-database.mjs', 'tests/db/baseline.test.mjs', 'tests/local-auth/localreg.mjs', 'demo/seed.mjs',
-    'supabase/migrations/20261219130000_show_guest_attendance.sql',
+    migrationRel('20261219130000_show_guest_attendance.sql'),
     // Account consolidation moves a duplicate's counts to the kept account's answer, and says so in the archive.
-    'supabase/migrations/20261219140000_consolidation_guests_and_checklist.sql', 'tests/db/features/account-consolidation-database.mjs',
+    migrationRel('20261219140000_consolidation_guests_and_checklist.sql'), 'tests/db/features/account-consolidation-database.mjs',
     // The calendar feed migration (FT-0053) carries the same consolidation function with one more statement (the duplicate's calendar link).
-    'supabase/migrations/20261219150000_calendar_feed.sql',
+    migrationRel('20261219150000_calendar_feed.sql'),
     // The notification engine migration (FT-0226) carries it again with a block that retires the duplicate's notification data.
-    'supabase/migrations/20261220100000_notification_engine.sql',
+    migrationRel('20261220100000_notification_engine.sql'),
     // The post-show review migration (FT-0074) carries it once more with a block for the duplicate's review answers.
-    'supabase/migrations/20261221100000_performances_and_attendance_review.sql',
+    migrationRel('20261221100000_performances_and_attendance_review.sql'),
     // FT-0304: a recycled show hides its guest records like every other show record (row-level security and a before-insert check),
     // and the administrator's recycling preview counts them. Counts only; no member or guest is named.
-    'supabase/migrations/20261222100000_show_recycling_bin.sql', 'tests/db/features/show-recycling-database.mjs',
+    migrationRel('20261222100000_show_recycling_bin.sql'), 'tests/db/features/show-recycling-database.mjs',
     // V2.1 Task 8 replaces private.consolidate_accounts with the latest definition plus the pronouns statement, so it repeats the guest handling.
-    'supabase/migrations/20261223100000_profile_pronouns.sql',
+    migrationRel('20261223100000_profile_pronouns.sql'),
     // MIG-085 (performance pass) rewrites the USING of the guest table's recycled-show policy with the same expression as the other twelve tables.
-    'supabase/migrations/20261226100000_recycled_show_check_once_per_query.sql',
+    migrationRel('20261226100000_recycled_show_check_once_per_query.sql'),
     // FT-0058 and FT-0097 (MIG-088, MIG-089): the creator self-delete and festival expense functions repeat the recycling and guest handling they share with the other show records.
-    'supabase/migrations/20261228100000_creator_show_self_delete.sql', 'supabase/migrations/20261228110000_festival_expenses.sql', 'tests/db/features/show-self-deletion-database.mjs',
+    migrationRel('20261228100000_creator_show_self_delete.sql'), migrationRel('20261228110000_festival_expenses.sql'), 'tests/db/features/show-self-deletion-database.mjs',
     // MIG-099 (V2.2) replaces private.consolidate_accounts with the latest definition plus the V2.2 member data, so it repeats the guest handling.
-    'supabase/migrations/20261231160000_consolidation_v22_member_data.sql',
+    migrationRel('20261231160000_consolidation_v22_member_data.sql'),
     // MIG-107 (FT-0140) replaces it once more, adding only the bucket list's history.
-    'supabase/migrations/20270101000000_bucket_list_history.sql',
+    migrationRel('20270101000000_bucket_list_history.sql'),
+    // The files of the later baseline revisions hold the final state of all of the above.
+    ...baselinesOf(loadLineages()).slice(1).flatMap(([, l]) => l.files).map(migrationRel),
   ])
   const hits = walk(appRoot)
     .filter((file) => /\.(ts|tsx|mjs|sql)$/.test(file) && !file.includes(`${sep}docs${sep}`))

@@ -3,6 +3,7 @@ import { uuidParam } from '@/lib/api-schemas'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { isSpotifyConfigured } from '@/lib/spotify'
 import { readTracklist } from '@/lib/release-tracks'
+import { signInNotChecked } from '@/lib/auth/refusal'
 
 // The tracklist of one stored release (P6-11, DEC-137). The release is read through the member's session, and only its
 // stored Spotify album ID is sent to Spotify, so a member cannot make the server fetch an arbitrary album or URL.
@@ -10,7 +11,7 @@ import { readTracklist } from '@/lib/release-tracks'
 export async function GET(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { supabase, user } = await getAuthenticatedUser()
-    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    if (!user) return signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     const parsed = uuidParam.safeParse((await params).id)
     if (!parsed.success) return NextResponse.json({ error: 'Invalid release ID' }, { status: 400 })
 

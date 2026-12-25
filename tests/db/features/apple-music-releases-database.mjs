@@ -190,7 +190,7 @@ export async function appleMusicReleaseChecks(db, ok) {
   ok('linked releases are not searched again', (await begin()).items.length === 0)
   await finish((await one('select max(id)::int id from private.apple_music_release_runs')).id)
 
-  // Unmatched releases come back the next day; failures back off; nothing becomes permanently ineligible.
+  // Unmatched releases come back (MIG-115: sooner while they are new); failures back off; nothing becomes permanently ineligible.
   const r5 = await release('Fifth Song')
   const run2 = await begin()
   const item5 = run2.items.find((i) => i.release_id === r5)
@@ -198,9 +198,9 @@ export async function appleMusicReleaseChecks(db, ok) {
   await record(run2.run, r5, item5.claim, 'unmatched')
   await finish(run2.run)
   const next5 = await one("select extract(epoch from next_search_at - searched_at)::int s, search_outcome from private.release_apple_music where release_id = $1", [r5])
-  ok('an unmatched release is retried after 23 hours (the next daily cycle)', next5.s === 23 * 3600 && next5.search_outcome === 'unmatched', JSON.stringify(next5))
+  ok('MIG-115: a release stored just now that has no match is searched again after 1 hour', next5.s === 3600 && next5.search_outcome === 'unmatched', JSON.stringify(next5))
   const run3 = await begin()
-  ok('an unmatched release is not searched again within the same daily cycle, however many runs happen', !run3.items.some((i) => i.release_id === r5))
+  ok('an unmatched release is not searched again before it is due, however many runs happen', !run3.items.some((i) => i.release_id === r5))
   await finish(run3.run)
   await q("update private.release_apple_music set next_search_at = now() - interval '1 minute' where release_id = $1", [r5])
   const run4 = await begin()
@@ -226,6 +226,36 @@ export async function appleMusicReleaseChecks(db, ok) {
   ok('"Retry failed searches now" makes the failed release due without touching its outcome', retried === 1 && afterRetry.next_search_at === null
     && afterRetry.search_outcome === 'failed' && afterRetry.failures === 10, JSON.stringify({ retried, afterRetry }))
   ok('a second retry finds nothing left to retry', (await admin(() => one('select public.retry_failed_release_apple_music() n'))).n === 0)
+
+  // MIG-115 (DR-017, DEC-903): in the first two days after a release was stored, searches follow after 1 and 6 hours.
+  const search = async (rel, outcome) => {
+    await q("update private.release_apple_music set next_search_at = next_search_at - (next_search_at - now()) - interval '1 second', searched_at = searched_at - (next_search_at - now()) - interval '1 second' where release_id = $1 and next_search_at > now()", [rel])
+    const run = await begin('scheduled', 100)
+    const claimed = run.items.find((i) => i.release_id === rel)
+    const result = await record(run.run, rel, claimed.claim, outcome)
+    await finish(run.run, run.items.filter((i) => i.release_id !== rel).map((i) => ({ release_id: i.release_id, claim: i.claim })))
+    const { s } = await one('select extract(epoch from next_search_at - searched_at)::int s from private.release_apple_music where release_id = $1', [rel])
+    return result === 'recorded' ? s / 3600 : result
+  }
+  const age = (rel, interval) => q('update releases set created_at = now() - $2::interval where id = $1', [rel, interval])
+  const early = await release('Early Song', { date: '2019-01-01' })
+  const steps = [await search(early, 'unmatched'), await search(early, 'ambiguous'), await search(early, 'unmatched'), await search(early, 'unmatched')]
+  ok('MIG-115: a new release without a match is searched again after 1 hour, 5 hours later, then every 23 hours (by when it was stored, not its release date)',
+    JSON.stringify(steps) === '[1,5,23,23]', JSON.stringify(steps))
+  const late = await release('Late Song', { created: new Date(Date.now() - 47 * 3_600_000).toISOString() })
+  const lateSteps = [await search(late, 'ambiguous')]
+  await age(late, '49 hours')
+  lateSteps.push(await search(late, 'ambiguous'))
+  ok('MIG-115: the early searches end two days after the release was stored', JSON.stringify(lateSteps) === '[1,23]', JSON.stringify(lateSteps))
+  const old = await release('Old Song', { date: '2026-12-01', created: '2026-01-01' })
+  const oldSteps = [await search(old, 'unmatched'), await search(old, 'ambiguous')]
+  ok('MIG-115: a release stored earlier is searched every 23 hours, also the first time', JSON.stringify(oldSteps) === '[23,23]', JSON.stringify(oldSteps))
+  const flaky = await release('Flaky Song')
+  const flakySteps = [await search(flaky, 'failed'), await search(flaky, 'unmatched'), await search(flaky, 'failed'), await search(flaky, 'unmatched'), await search(flaky, 'unmatched')]
+  ok('MIG-115: a failed search keeps its own wait, and the early searches follow the next answer', JSON.stringify(flakySteps) === '[0.25,1,0.25,1,5]', JSON.stringify(flakySteps))
+  const plan = await one("select has_function_privilege('service_role', oid, 'execute') service, has_function_privilege('authenticated', oid, 'execute') member, has_function_privilege('anon', oid, 'execute') visitor from pg_proc where proname = 'apple_music_release_worker_record'")
+  ok('MIG-115: only the service role records a result', plan.service === true && plan.member === false && plan.visitor === false, JSON.stringify(plan))
+  await q('delete from releases where id = any($1)', [[early, late, old, flaky]])
 
   // "Don't search" during a run, interrupted runs and unprocessed claims.
   await q("update private.release_apple_music set next_search_at = null where release_id = $1", [r5])

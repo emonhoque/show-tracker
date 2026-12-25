@@ -1,5 +1,6 @@
 import 'server-only'
 import { readAsMember, type getAuthenticatedUser } from '@/lib/supabase/server'
+import { markUnchecked } from '@/lib/supabase/unchecked'
 
 /**
  * The session check for every handler that then works with the secret-key client (SEC-041 (c)).
@@ -14,11 +15,12 @@ import { readAsMember, type getAuthenticatedUser } from '@/lib/supabase/server'
  * The profile is read beside the Auth server's check of the same session and counts only once that check has passed (readAsMember),
  * so the second question costs no second wait.
  *
- * The read fails closed: an error is treated as "not a member". Handlers that use only the person's own session
+ * The read fails closed: an error is treated as "not a member", and refused as a check that could not be made (503), not as signed out. Handlers that use only the person's own session
  * keep `getAuthenticatedUser`; the database already enforces membership for them.
  */
 export async function getActiveMember(): ReturnType<typeof getAuthenticatedUser> {
   const found = await readAsMember(({ supabase, user }) => Promise.resolve(supabase.from('profiles').select('id').eq('id', user.id).maybeSingle()))
+  if (found.user && found.value.error) markUnchecked(found.supabase)
   if (!found.user || found.value.error || !found.value.data) return { supabase: found.supabase, user: null }
   return { supabase: found.supabase, user: found.user }
 }

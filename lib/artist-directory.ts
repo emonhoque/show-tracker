@@ -15,6 +15,9 @@ export interface DirectoryArtist {
   apple_music_url: string | null
   /** FT-0124: the optional SoundCloud profile link. */
   soundcloud_url: string | null
+  /** FT-0383: an administrator has said there is no profile there, so the artist is not listed as missing one. */
+  apple_music_absent?: boolean
+  soundcloud_absent?: boolean
   image_url: string | null
   is_active: boolean | null
   created_at: string | null
@@ -131,9 +134,9 @@ const matchesFilter = (artist: DirectoryArtist, filter: DirectoryFilter, hints: 
     case 'linked': return Boolean(artist.spotify_id)
     case 'unlinked': return !artist.spotify_id
     case 'apple-linked': return Boolean(artist.apple_music_artist_id)
-    case 'apple-unlinked': return !artist.apple_music_artist_id
+    case 'apple-unlinked': return !artist.apple_music_artist_id && !artist.apple_music_absent
     case 'soundcloud-linked': return Boolean(artist.soundcloud_url)
-    case 'soundcloud-unlinked': return !artist.soundcloud_url
+    case 'soundcloud-unlinked': return !artist.soundcloud_url && !artist.soundcloud_absent
     case 'tracking': return artist.is_active === true
     case 'not-tracking': return artist.is_active !== true
     case 'no-artwork': return !artist.image_url

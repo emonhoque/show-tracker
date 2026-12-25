@@ -121,7 +121,7 @@ function Directory() {
   const merge = (updated: ArtistIdentity) => patch(updated.id, {
     artist_name: updated.artist_name, disambiguation: updated.disambiguation, spotify_id: updated.spotify_id,
     spotify_url: updated.spotify_url, apple_music_artist_id: updated.apple_music_artist_id, apple_music_url: updated.apple_music_url,
-    soundcloud_url: updated.soundcloud_url, image_url: updated.image_url, is_active: updated.is_active,
+    soundcloud_url: updated.soundcloud_url, apple_music_absent: updated.apple_music_absent, soundcloud_absent: updated.soundcloud_absent, image_url: updated.image_url, is_active: updated.is_active,
   })
 
   const onLinked = (updated: ArtistIdentity, message: string) => {
@@ -342,6 +342,8 @@ function ArtistRow({ artist, platform, others, busy, onLink, onProfiles, onEdit,
             {!platform && !hasStreamingLink(artist) && <Badge variant="outline">No streaming link</Badge>}
             {(!platform || platform.id === 'spotify') && linked && !tracking && <Badge variant="outline">Tracking off</Badge>}
             {!platform && !artist.image_url && <Badge variant="outline">No artwork</Badge>}
+            {(!platform || platform.id === 'apple') && artist.apple_music_absent && <Badge variant="outline">Not on Apple Music</Badge>}
+            {(!platform || platform.id === 'soundcloud') && artist.soundcloud_absent && <Badge variant="outline">Not on SoundCloud</Badge>}
             {others.length > 0 && <Badge variant="warning">Possible duplicate</Badge>}
           </span>
           {others.length > 0 && (

@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { getActiveMember } from '@/lib/active-member.server'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
+import { signInNotChecked } from '@/lib/auth/refusal'
 
 export type AdminCheckResult =
   | { ok: true; userId: string; supabase: SupabaseClient }
@@ -17,7 +18,7 @@ export type AdminCheckResult =
 export async function requireAdmin(): Promise<AdminCheckResult> {
   const { supabase, user } = await getActiveMember()
   if (!user) {
-    return { ok: false, response: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }) }
+    return { ok: false, response: signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 }) }
   }
   const admin = createSupabaseAdminClient()
   const { data: adminRow } = await admin

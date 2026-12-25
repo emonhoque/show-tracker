@@ -4,7 +4,8 @@
  *
  * An ALLOWLIST by address. An address or a parameter not named here is never stored, so a new route stays off the device until
  * somebody decides otherwise. Never on the list:
- * - money (`/costs`, spending summaries, expense visibility, merchandise), administration, invitations, calendar credentials;
+ * - money (`/costs`, spending summaries, expense visibility), the merchandise list, administration, invitations, calendar
+ *   credentials. An allowed answer can still carry the member's ticket status or the name of a merchandise item;
  * - notifications, search and anything typed into a search field;
  * - another member's own pages (`/api/members`);
  * - what must be right at this minute: Concert Day, Festival Mode, presales, checklists. Those come from the network, or from the

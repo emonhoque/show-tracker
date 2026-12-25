@@ -8,13 +8,14 @@ import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { AuthScreen } from '../AuthScreen'
 import { LeaveSetup } from '../LeaveSetup'
 import { ProfileForm } from './ProfileForm'
+import { redirectSignedOut } from '@/lib/auth/refusal-page'
 
 // One required screen (DEC-827): who the member is to the group. The look is part of the welcome, not of setup.
 export const metadata: Metadata = { title: 'Set Up Profile' }
 
 export default async function SetupProfile({ searchParams }: PageProps<'/auth/setup-profile'>) {
   const { supabase, user } = await getAuthenticatedUser()
-  if (!user) redirect('/auth/login')
+  if (!user) redirectSignedOut(supabase)
 
   const { next: requested } = await searchParams
   const next = safeNextPath(typeof requested === 'string' ? requested : null)

@@ -1,5 +1,5 @@
 // End-to-end rehearsal of the PRODUCTION COMMAND (AB-2) and the marker setup step (AB-4) over TCP, on a scratch database cloned inside a local
-// baseline-r1 Supabase stack. The command (runProductionCli) runs exactly as scripts/v1-import-production.mjs runs it, except that the test injects
+// Supabase stack that was built from a baseline revision. The command (runProductionCli) runs exactly as scripts/v1-import-production.mjs runs it, except that the test injects
 // the loopback-rehearsal door: the only way any test opens it, honoured for loopback hosts only. SYNTHETIC data only.
 //
 // Usage: node tests/local-auth/import-production-command.mjs --container supabase_db_<project> --port <host port of the stack database>
@@ -15,6 +15,7 @@ import { runProductionCli } from '../../scripts/lib/v1-import/production-cli.mjs
 import { openProductionExecutor } from '../../scripts/lib/v1-import/remote-executor.mjs'
 import { buildPlan } from '../../scripts/lib/v1-import/index.mjs'
 import { AUTHORIZATION_FORMAT, AUTHORIZATION_VERSION, PRODUCTION_PIN_VARIABLE, projectRefHash, sha256Text } from '../../scripts/lib/v1-import/production-authorization.mjs'
+import { baselinesOf, loadLineages } from '../../scripts/lib/migration-lineage.mjs'
 import { parseTsv, applicationDigest } from '../../scripts/lib/schema-equivalence/snapshot.mjs'
 import { markerSetup } from '../../scripts/production-identity-marker.mjs'
 
@@ -34,7 +35,7 @@ const work = mkdtempSync(join(tmpdir(), 'ex1-prodcmd-'))
 let exitCode = 0
 try {
   const registered = psql('postgres', 'select version from supabase_migrations.schema_migrations order by 1').split('\n')
-  if (!registered.includes('20261211150000')) throw new Error('the stack is not a baseline-r1 stack')
+  if (!baselinesOf(loadLineages()).some(([, l]) => registered.includes(l.versions[0]))) throw new Error('the stack was not built from a baseline revision')
   psql('postgres', `drop database if exists ${DB} with (force); create database ${DB};`)
   psql(DB, 'create schema if not exists extensions; create extension if not exists pgcrypto with schema extensions; create extension if not exists "uuid-ossp" with schema extensions; create extension if not exists unaccent with schema extensions;')
   // Schema only (the stack may hold rehearsal data, which must never be copied), then the migration history and the three initialization rows

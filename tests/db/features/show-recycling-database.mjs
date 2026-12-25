@@ -419,7 +419,8 @@ export async function showRecyclingChecks(db, ok) {
   await step('INTEGRATION GUARD: every foreign key to shows is accounted for, and a deletion cascades only where the table is classified as kept with the show', async () => {
     const fks = await q("select conrelid::regclass::text t, confdeltype d from pg_constraint where confrelid = 'public.shows'::regclass and contype = 'f' order by 1")
     // private.show_creators (MIG-088) records who added a show; it cascades with the show and holds no member-facing record.
-    const unknown = fks.filter((f) => f.t !== 'private.show_creators' && !((f.t.replace('public.', '')) in SHOW_TABLES))
+    // private.bucket_list_alerts (MIG-109) says which alerts were sent; no member reads it.
+    const unknown = fks.filter((f) => !['private.show_creators', 'private.bucket_list_alerts'].includes(f.t) && !((f.t.replace('public.', '')) in SHOW_TABLES))
     return unknown.length === 0 || `a foreign key from an unclassified table: ${JSON.stringify(unknown)}`
   })
   await step('INTEGRATION GUARD: definer functions that read shows or their records without a recycled filter are the reviewed list, no more', async () => {

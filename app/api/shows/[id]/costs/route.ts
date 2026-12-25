@@ -5,6 +5,7 @@ import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { memberGet } from '@/lib/supabase/member-get'
 import { COST_CATEGORIES, MAX_AMOUNT_MINOR } from '@/lib/costs'
 import { readJsonObject } from '@/lib/request-input'
+import { signInNotChecked } from '@/lib/auth/refusal'
 
 // Expenses are independent of RSVP and attendance (B-43): a member can record, read, edit and delete
 // their own expenses for any show, with any RSVP or none. `user_id` is always the session user.
@@ -45,7 +46,7 @@ export async function POST(
   try {
     const { supabase, user } = await getAuthenticatedUser()
     if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+      return signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
     const parsedId = uuidParam.safeParse((await params).id)
@@ -121,7 +122,7 @@ export async function PUT(
   try {
     const { supabase, user } = await getAuthenticatedUser()
     if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+      return signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
     const parsedId = uuidParam.safeParse((await params).id)

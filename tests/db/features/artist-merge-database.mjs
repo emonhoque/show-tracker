@@ -30,6 +30,7 @@ const ARTIST_REFERENCES = {
   'merch_items.artist_id': 'repointed',
   'user_artists.artist_id': 'merged: one follow per member, the earlier date',
   'artist_bucket_list.artist_id': 'merged: one entry per member, the earlier date, alerts on if either had them (MIG-092)',
+  'private.bucket_list_alerts.artist_id': 'moved with the artist\'s addresses, so no alert is sent again (MIG-109)',
   'artist_bucket_history.artist_id': 'repointed; two entries of a member who listed either artist again become one closed and one open listing (MIG-107)',
   'member_goals.artist_id': 'repointed; a duplicate goal of the same member is dropped (MIG-093)',
   'discord_artist_follows.artist_id': 'merged: one row per channel, the later posted marker, every release type',
@@ -73,6 +74,7 @@ export async function artistMergeChecks(db, ok) {
   await db.query("insert into public.merch_items (user_id, artist_name, artist_id, name) values ($1, 'Merge Fixture Band', $2, 'Fixture patch')", [BEN, SRC])
   await db.query("insert into public.user_artists (user_id, artist_id, added_at) values ($1, $3, '2026-01-01'), ($1, $4, '2026-06-01'), ($2, $3, '2026-03-01')", [BEN, CAL, SRC, TGT])
   await db.query("insert into public.artist_bucket_list (user_id, artist_id, alerts, created_at) values ($1, $3, false, '2026-02-01'), ($1, $4, true, '2026-05-01'), ($2, $3, true, '2026-03-01')", [BEN, CAL, SRC, TGT])
+  await db.query(`insert into public.notifications (user_id, category, kind, title, reason, dedup_key) values ($1, 'bucket_list', 'bucket_list.artist_announced', 'Announced', 'Your bucket list', $2)`, [CAL, `bucket-list:${CAL}:${SRC}:${SH1}`])
   await db.query("insert into public.member_goals (user_id, kind, target, artist_id, period_kind) values ($1, 'artist', 1, $3, 'lifetime'), ($1, 'artist', 1, $4, 'lifetime'), ($2, 'artist', 2, $3, 'lifetime')", [BEN, CAL, SRC, TGT])
   await db.query(`insert into public.discord_artist_follows (guild_id, channel_id, artist_id, notify_types, is_paused, latest_posted_release_date, latest_posted_release_spotify_id) values
     ('g1', 'c1', $1, array['album'], true, '2026-05-01', $3), ('g1', 'c1', $2, array['single'], false, '2026-02-01', $4), ('g2', 'c2', $1, array['album'], false, null, null)`, [SRC, TGT, 'S'.repeat(22), 'T'.repeat(22)])
@@ -205,6 +207,10 @@ export async function artistMergeChecks(db, ok) {
     const ben = await q('select artist_id, added_at from public.user_artists where user_id = $1', [BEN])
     const cal = await q('select artist_id from public.user_artists where user_id = $1', [CAL])
     return (ben.length === 1 && ben[0].artist_id === TGT && new Date(ben[0].added_at).toISOString().startsWith('2026-01-01') && cal.length === 1 && cal[0].artist_id === TGT) || JSON.stringify({ ben, cal })
+  })
+  await step('a sent bucket list alert follows the merged artist', async () => {
+    const rows = await q('select artist_id, show_id from private.bucket_list_alerts where user_id = $1', [CAL])
+    return rows.length === 1 && rows[0].artist_id === TGT && rows[0].show_id === SH1 ? true : rows
   })
   await step('bucket lists (MIG-092): a member who listed both keeps one entry with the earlier date and alerts on; the other entry moves', async () => {
     const ben = await q('select artist_id, alerts, created_at from public.artist_bucket_list where user_id = $1', [BEN])
