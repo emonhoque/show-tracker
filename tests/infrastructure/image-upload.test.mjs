@@ -38,8 +38,16 @@ const contract = await import('../../lib/show-import/contract.ts')
 const { POST: uploadPoster } = await import('../../app/api/upload-poster/route.ts')
 const { POST: uploadMerch } = await import('../../app/api/upload-merch-image/route.ts')
 
-const pngHead = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13])
-const sized = (bytes, head = pngHead) => Buffer.concat([head, Buffer.alloc(Math.max(0, bytes - head.length))])
+const pngHead = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])
+/** A complete PNG of exactly this many bytes: the signature, one chunk of filler and the end (the route reads the file's parts, DR-505). */
+const sized = (bytes, head = pngHead) => {
+  const out = Buffer.alloc(bytes)
+  head.copy(out)
+  out.writeUInt32BE(bytes - head.length - 24, head.length)
+  out.write('IDAT', head.length + 4, 'latin1')
+  out.write('IEND', bytes - 8, 'latin1')
+  return out
+}
 const file = (bytes, type = 'image/png', name = 'a.png') => new File([bytes], name, { type })
 const form = (body, extraHeaders = {}) => {
   const data = new FormData()
