@@ -95,7 +95,8 @@ test('Music: loading status, the empty state, the unavailable notice and an erro
   } }, async (view) => {
     assert.equal(view.container.querySelector('.music-range').textContent, 'Last 90 days')
     assert.match(view.text(), /No recent releases/)
-    assert.match(view.text(), /in the last 90 days/)
+    await view.until(() => /No artists are tracked yet/.test(view.text()))
+    assert.match(view.text(), /No artists are tracked yet/, 'nobody tracks anybody here (DR-467)')
   })
   await mount(t, feed, { '/api/releases': json({}, 503) }, async (view) => {
     assert.ok(!view.has('[role="alert"]'), 'Spotify not configured is a notice, not a failure')
