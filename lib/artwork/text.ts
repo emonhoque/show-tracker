@@ -214,34 +214,56 @@ export interface FlowOptions {
 const flowGap = (size: number) => size * 0.9
 const leadGap = (size: number) => size * 0.4
 
-function arrange(pen: Pen, items: Omit<FlowItem, 'width'>[], width: number, size: number, weight: number, strongWeight = weight): Flow['rows'] {
-  const rows: Flow['rows'] = []
-  let row: FlowItem[] = []
+/**
+ * Names into rows, in order and as many to a row as fit: the one packing of every picture. A name wider than the row
+ * is given to `split`, which sets it on rows of its own; it is never cut. `gap` is the space after a name when another follows.
+ */
+export function packRows<Item, Placed extends { width: number }, Row>(items: readonly Item[], width: number, { place, gap, split, row, single = false }: {
+  place: (item: Item) => Placed
+  gap: (previous: Placed) => number
+  split: (item: Placed) => Row[]
+  row: (items: Placed[], used: number) => Row
+  /** One name to a row. */
+  single?: boolean
+}): Row[] {
+  const rows: Row[] = []
+  let current: Placed[] = []
   let used = 0
   const close = () => {
-    if (row.length) rows.push({ items: row, width: used })
-    row = []
+    if (current.length) rows.push(row(current, used))
+    current = []
     used = 0
   }
   for (const item of items) {
-    setType(pen, item.strong ? strongWeight : weight, size)
-    const own = widthOf(pen, item.text)
-    if (own > width) {
-      // A name wider than the column wraps onto rows of its own; it is never cut.
+    const placed = place(item)
+    if (placed.width > width) {
       close()
-      for (const line of wrap(pen, item.text, width).lines) {
-        const lineWidth = widthOf(pen, line)
-        rows.push({ items: [{ ...item, text: line, width: lineWidth }], width: lineWidth })
-      }
+      rows.push(...split(placed))
       continue
     }
-    const gap = () => (row.length ? (row[row.length - 1].lead ? leadGap(size) : flowGap(size)) : 0)
-    if (row.length && used + gap() + own > width) close()
-    used += gap() + own
-    row.push({ ...item, width: own })
+    const space = () => (current.length ? gap(current[current.length - 1]) : 0)
+    if (current.length && (single || used + space() + placed.width > width)) close()
+    used += space() + placed.width
+    current.push(placed)
   }
   close()
   return rows
+}
+
+function arrange(pen: Pen, items: Omit<FlowItem, 'width'>[], width: number, size: number, weight: number, strongWeight = weight): Flow['rows'] {
+  const measured = (item: Omit<FlowItem, 'width'>): FlowItem => {
+    setType(pen, item.strong ? strongWeight : weight, size)
+    return { ...item, width: widthOf(pen, item.text) }
+  }
+  return packRows(items, width, {
+    place: measured,
+    gap: (previous) => (previous.lead ? leadGap(size) : flowGap(size)),
+    split: (item) => wrap(pen, item.text, width).lines.map((text) => {
+      const line = measured({ ...item, text })
+      return { items: [line], width: line.width }
+    }),
+    row: (placed, used) => ({ items: placed, width: used }),
+  })
 }
 
 /** Names flowing in rows. Names that cannot fit are counted in a visible "+N more", never dropped silently. */

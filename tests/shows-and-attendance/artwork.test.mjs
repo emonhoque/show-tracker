@@ -28,6 +28,7 @@ const load = (path) => import(new URL(path, root).href)
 const { artworkInput, artworkFileName } = await load('lib/artwork/input.ts')
 const { ARTWORK_FORMATS, DEFAULT_ARTWORK_FORMAT, SHOW_IMAGE_FORMAT: format } = await load('lib/artwork/formats.ts')
 const { renderArtwork } = await load('lib/artwork/render.ts')
+const { packRows } = await load('lib/artwork/text.ts')
 const { NEUTRAL_PALETTE, paletteFromPixels } = await load('lib/artwork/palette.ts')
 const { COLORWAYS, colorwayFor, showColorway } = await load('lib/artwork/billing.ts')
 const { ART_GRADIENTS, generatedShowArt } = await load('lib/artwork/generated-show-art.ts')
@@ -50,6 +51,19 @@ const byId = (id) => SHOWS.find((show) => show.id === id)
 const squash = (text) => text.toUpperCase().replace(/[\s·]+/g, '')
 const MARK_CLEARANCE = 32
 const overlaps = (a, b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5
+
+test('names are packed into rows in order; one wider than the row takes rows of its own and is never cut', () => {
+  const pack = (widths, single = false) => packRows(widths, 100, {
+    single, place: (width) => ({ width }), gap: (previous) => (previous.width === 1 ? 1 : 10),
+    split: ({ width }) => [`split ${width}`], row: (items, used) => `${items.map((item) => item.width).join('+')} = ${used}`,
+  })
+  assert.deepEqual(pack([45, 45, 20]), ['45+45 = 100', '20 = 20'], 'a row may be exactly full')
+  assert.deepEqual(pack([45, 46]), ['45 = 45', '46 = 46'])
+  assert.deepEqual(pack([1, 98, 30]), ['1+98 = 100', '30 = 30'], 'a label is followed by a smaller space')
+  assert.deepEqual(pack([20, 101, 20]), ['20 = 20', 'split 101', '20 = 20'])
+  assert.deepEqual(pack([20, 20], true), ['20 = 20', '20 = 20'])
+  assert.deepEqual(pack([]), [])
+})
 
 test('the renderer input is an allow-list: no attendance, ticket, note or member data can reach a layout', () => {
   const secret = 'PRIVATE-SENTINEL'
