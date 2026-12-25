@@ -37,17 +37,14 @@ export function isPublicPath(pathname: string): boolean {
     || PUBLIC_PATH_PREFIXES.some((p) => pathname.startsWith(p))
 }
 
-/** An invitation link's token, as the signup action accepts it. */
-const INVITATION_TOKEN = /^[a-f0-9]{64}$/
-
 /**
- * Pages a signed-in member is sent Home from (MAINT-15, DEC-273): sign-in, and sign-up without an invitation token. An
- * invitation link stays reachable, so one opened where another account is signed in is not lost. Forgot password,
- * reset password, email confirmation, the callbacks and onboarding are never guest-only: a signed-in member uses
- * forgot password to change a password. Page requests only: the forms on these pages post back to them.
+ * Pages a signed-in member is sent Home from (MAINT-15, DEC-273): sign-in and sign-up, an invitation link included
+ * (DR-496: it offered a member who is already in to join and to sign in). The link is only not shown, never used: the
+ * account is unchanged, and after signing out the same link opens. Forgot password, reset password, email confirmation,
+ * the callbacks and onboarding are never guest-only: a signed-in member uses forgot password to change a password. Page
+ * requests only: the forms on these pages post back to them.
  */
-export function isGuestOnlyRequest(method: string, url: { pathname: string; searchParams: URLSearchParams }): boolean {
+export function isGuestOnlyRequest(method: string, url: { pathname: string }): boolean {
   if (method !== 'GET' && method !== 'HEAD') return false
-  if (url.pathname === '/auth/login') return true
-  return url.pathname === '/auth/signup' && !INVITATION_TOKEN.test(url.searchParams.get('token') ?? '')
+  return url.pathname === '/auth/login' || url.pathname === '/auth/signup'
 }

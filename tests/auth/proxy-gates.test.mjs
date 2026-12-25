@@ -13,7 +13,7 @@ const location = (result) => result.response.headers.get('location')
 const invitation = 'a1'.repeat(32)
 
 test('proxy: a signed-in member is sent Home from sign-in and sign-up before anything renders, never to a given address', async () => {
-  for (const path of ['/auth/login', '/auth/login?next=%2Fshows', '/auth/login?next=https%3A%2F%2Fevil.example', '/auth/login?error=link_invalid_or_expired', '/auth/signup', '/auth/signup?token=', '/auth/signup?token=not-an-invitation']) {
+  for (const path of ['/auth/login', '/auth/login?next=%2Fshows', '/auth/login?next=https%3A%2F%2Fevil.example', '/auth/login?error=link_invalid_or_expired', '/auth/signup', '/auth/signup?token=', '/auth/signup?token=not-an-invitation', `/auth/signup?token=${invitation}`]) {
     for (const method of ['GET', 'HEAD']) {
       const result = await proxy({ path, method, userId: alice, refresh: true })
       assert.equal(result.response.status, 307, path)
@@ -24,15 +24,15 @@ test('proxy: a signed-in member is sent Home from sign-in and sign-up before any
   }
 })
 
-test('proxy: recovery, invitations, callbacks, onboarding and the forms themselves stay reachable', async () => {
-  for (const path of ['/auth/forgot-password', '/auth/reset-password', '/auth/verify-email?purpose=recovery', `/auth/signup?token=${invitation}`, '/auth/confirm?token_hash=x&type=recovery', '/auth/callback?code=x', '/auth/setup-profile', '/auth/username']) {
+test('proxy: recovery, callbacks, onboarding and the forms themselves stay reachable', async () => {
+  for (const path of ['/auth/forgot-password', '/auth/reset-password', '/auth/verify-email?purpose=recovery', '/auth/confirm?token_hash=x&type=recovery', '/auth/callback?code=x', '/auth/setup-profile', '/auth/username']) {
     const result = await proxy({ path, userId: alice, username: null })
     assert.equal(location(result), null, path)
   }
   // Sign-in, sign-up and sign-out are server actions posted to these pages.
   for (const path of ['/auth/login', '/auth/signup']) assert.equal(location(await proxy({ path, method: 'POST', userId: alice })), null, path)
-  // Signed out, the pages render.
-  for (const path of ['/auth/login', '/auth/signup', '/auth/forgot-password']) assert.equal(location(await proxy({ path })), null, path)
+  // Signed out, the pages render, an invitation among them.
+  for (const path of ['/auth/login', '/auth/signup', `/auth/signup?token=${invitation}`, '/auth/forgot-password']) assert.equal(location(await proxy({ path })), null, path)
 })
 
 test('proxy: a session the Auth server no longer accepts gets the sign-in page, so there is no loop with Home', async () => {
