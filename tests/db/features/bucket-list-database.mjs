@@ -107,4 +107,22 @@ export async function bucketListChecks(db, ok) {
   await db.query("insert into public.artist_bucket_history (user_id, artist_id, listed_at, ended_at) values ($1, $2, '2025-01-01', '2026-01-01')", [BEN, ARTIST_B])
   await db.query('delete from public.artists where id = $1', [ARTIST_B])
   ok('bucket list: removing the artist removes its entries', (await db.query('select 1 from public.artist_bucket_list where artist_id = $1', [ARTIST_B])).rows.length === 0 && (await history()).length === 0)
+
+  // MIG-109: an alert is sent once, also after its notification has been deleted (90 days).
+  await as_(BEN, 'insert into public.artist_bucket_list (artist_id, alerts) values ($1, true)', [ARTIST_A])
+  await db.query('delete from public.rsvps where user_id = $1', [BEN])
+  const forFuture = async () => (await candidates()).filter((row) => row.show_id === FUTURE && row.user_id === BEN).length
+  ok('alerts: an alert not yet sent is a candidate', (await forFuture()) === 1)
+  const alert = () => db.query(`insert into public.notifications (user_id, category, kind, title, reason, dedup_key) values ($1, 'bucket_list', 'bucket_list.artist_announced', 'Announced', 'Your bucket list', $2)`, [BEN, `bucket-list:${BEN}:${ARTIST_A}:${FUTURE}`])
+  await alert()
+  await db.query('delete from public.notifications where user_id = $1', [BEN])
+  ok('alerts: the deleted notification does not bring the alert back', (await forFuture()) === 0)
+  await as_(BEN, 'delete from public.artist_bucket_list where artist_id = $1', [ARTIST_A])
+  await as_(BEN, 'insert into public.artist_bucket_list (artist_id, alerts) values ($1, true)', [ARTIST_A])
+  ok('alerts: listing the artist again does not repeat it', (await forFuture()) === 0)
+  const readers = []
+  for (const role of ['anon', 'authenticated', 'service_role']) readers.push(await failure(() => as(role, role === 'authenticated' ? BEN : null, () => q('select * from private.bucket_list_alerts'))))
+  ok('alerts: no API role reads the record', readers.every((e) => /permission denied/.test(e?.message ?? '')), JSON.stringify(readers))
+  await db.query('delete from public.shows where id = $1', [FUTURE])
+  ok('alerts: the record goes with its show', (await db.query('select 1 from private.bucket_list_alerts where show_id = $1', [FUTURE])).rows.length === 0)
 }
