@@ -5,9 +5,9 @@
 // be tested without a canvas.
 
 import { decodeImage, type DecodedImage } from '@/lib/image-decode'
+import { readImageInfo } from '@/lib/image-file'
 import { MAX_IMAGE_PIXELS, MAX_IMAGE_SIDE } from '@/lib/image-limits'
 import { avatarMimeTypes, maxAvatarBytes } from '@/lib/profile-avatar'
-import { readImageInfo } from '@/lib/show-import/images'
 
 /** The largest original a member may pick: a full-resolution phone photo. It never leaves the browser. */
 export const MAX_AVATAR_ORIGINAL_BYTES = 20 * 1024 * 1024

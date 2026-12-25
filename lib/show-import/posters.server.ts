@@ -4,7 +4,8 @@ import sharp from 'sharp'
 import { BlobNotFoundError, del, head, put } from '@vercel/blob'
 import { getBlobWriteTarget, isManagedBlobUrl, uploadLandedInTarget } from '@/lib/blob-store.server'
 import { IMPORT_LIMITS } from '@/lib/show-import/contract'
-import { imageExtensionFor, matchesImageSignature } from '@/lib/image-upload'
+import { matchesImageSignature } from '@/lib/image-file'
+import { imageExtensionFor } from '@/lib/image-upload'
 
 // MAINT-17 poster processing (DEC-282). The bytes the browser sends are untrusted: the declared type must match the
 // leading bytes, sharp must decode the whole image within the pixel limits as one still frame of that type, and the

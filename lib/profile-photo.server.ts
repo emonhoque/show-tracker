@@ -3,6 +3,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { del, put } from '@vercel/blob'
 import sharp from 'sharp'
 import { BlobTargetError, getBlobWriteTarget, isManagedBlobUrl, uploadLandedInTarget } from '@/lib/blob-store.server'
+import { matchesImageSignature } from '@/lib/image-file'
 import { maxAvatarBytes, type AvatarMimeType } from '@/lib/profile-avatar'
 
 const maxInputPixels = 20_000_000
@@ -28,17 +29,6 @@ export async function readLimitedBody(request: Request, maxBytes = maxAvatarByte
     }
   } finally {
     reader.releaseLock()
-  }
-}
-
-function matchesImageType(bytes: Buffer, format: 'jpeg' | 'png' | 'webp') {
-  switch (format) {
-    case 'jpeg':
-      return bytes.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]))
-    case 'png':
-      return bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
-    case 'webp':
-      return bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP'
   }
 }
 
@@ -87,7 +77,7 @@ export async function uploadProfilePhoto(bytes: Buffer, type: AvatarMimeType, us
   let image: Buffer
   try {
     const format = formats[type]
-    if (!matchesImageType(bytes, format)) throw new Error('Invalid image signature')
+    if (!matchesImageSignature(bytes, type)) throw new Error('Invalid image signature')
     const input = sharp(bytes, { limitInputPixels: maxInputPixels, failOn: 'warning' })
     const metadata = await input.metadata()
     if (metadata.format !== format || (metadata.pages ?? 1) > 1) throw new Error('Invalid avatar format')

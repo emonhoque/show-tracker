@@ -10,7 +10,8 @@ const {
   storeIdFromToken,
   trustedBlobHosts,
 } = await import('../../lib/blob-store.ts')
-const { allowedUploadTypes, imageExtensionFor, matchesImageSignature } = await import('../../lib/image-upload.ts')
+const { allowedUploadTypes, imageExtensionFor } = await import('../../lib/image-upload.ts')
+const { matchesImageSignature } = await import('../../lib/image-file.ts')
 
 const trusted = TRUSTED_BLOB_STORE_IDS[0]
 const trustedToken = `vercel_blob_rw_${trusted.toUpperCase()}_abcDEF123456`
