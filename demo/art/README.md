@@ -7,13 +7,13 @@ any outside service. The demo's legal pages state that everything in it is ficti
 
 | Folder | What | Used by |
 | --- | --- | --- |
-| `posters/<show>.webp` | 31 show posters, 720 × 960, without dates (the demo's dates move forward weekly) | `shows.poster_url` |
-| `covers/<artist>-<release>.webp` | 21 album, EP and single covers, 640 × 640 | `releases.image_url` |
-| `artists/<artist>.webp` | 16 promotional artist images, 480 × 480 | `artists.image_url` (and show lineups) |
-| `merch/<item>.webp` | 11 merchandise photos, 720 × 720 | `merch_item_images.image_url` |
+| `posters/<show>.webp` | 68 show posters, 720 × 960, without dates (the demo's dates move forward weekly) | `shows.poster_url` |
+| `covers/<artist>-<release>.webp` | 31 album, EP and single covers, 640 × 640 | `releases.image_url` |
+| `artists/<artist>.webp` | 30 promotional artist images, 480 × 480 | `artists.image_url` (and show lineups) |
+| `merch/<item>.webp` | 19 merchandise photos, 720 × 720 | `merch_item_images.image_url` |
 
-Five shows have no poster on purpose (`u08`, `p05`, `p15`, `p21`, `p24`), so the application's poster fallback stays
-visible.
+Six shows have no poster on purpose (`u08`, `x23`, `p05`, `p15`, `p21`, `p24`), so the application's poster fallback stays
+visible. A seventh without one, `x38`, is in the Recycle Bin.
 
 The files here are what the demo serves. `demo/prepare.mjs` copies them to `public/demo-art/` (git-ignored) in demo builds
 only, and removes that copy in any other build, so production deployments never contain them. The application trusts
@@ -24,8 +24,10 @@ To change the artwork, edit `demo/generate-art.mjs` and run it (Playwright Core 
 `demo/verify.mjs`):
 
 ```sh
-DEMO_PLAYWRIGHT=file:///…/playwright-core/index.mjs CHROMIUM_PATH=…/chrome.exe node demo/generate-art.mjs [posters|covers|artists|merch] [name]
+DEMO_PLAYWRIGHT=file:///…/playwright-core/index.mjs CHROMIUM_PATH=…/chrome.exe node demo/generate-art.mjs [posters|covers|artists|merch] [name] [--missing]
 ```
+
+`--missing` draws only the pictures that are not here yet.
 
 Covers come before merchandise (the vinyl and cassette photos show their covers) and posters before the screen print.
 Fonts: Satoshi (the application's own), Geist and Geist Mono (SIL OFL), and Windows display faces, rasterised into the

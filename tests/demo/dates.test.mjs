@@ -26,6 +26,25 @@ test('shifting across daylight-saving changes keeps every show at its local star
   }
 })
 
+// Everything the database stamps with the clock (audit events, the registration mode, a row's updated_at) is stamped while the snapshot is built.
+// Once a page of the demo said "Last modified" with a date a week ahead: those stamps had moved with the calendar.
+test('nothing in the snapshot claims to have been written after its anchor day', async () => {
+  const { db, anchorDay } = await buildDemoDatabase({ today: '2027-02-10' })
+  try {
+    assert.equal(anchorDay, '2027-02-07')
+    const { rows: columns } = await db.query(`select n.nspname as s, c.relname as t, a.attname as c from pg_attribute a join pg_class c on c.oid = a.attrelid join pg_namespace n on n.oid = c.relnamespace
+      where c.relkind = 'r' and a.attnum > 0 and not a.attisdropped and a.atttypid = 'timestamptz'::regtype and (n.nspname in ('public', 'private') or (n.nspname = 'auth' and c.relname = 'users'))
+        and a.attname in ('created_at', 'updated_at', 'occurred_at', 'set_at', 'changed_at', 'last_sign_in_at', 'claimed_at', 'sent_at', 'used_at', 'revoked_at')`)
+    assert.ok(columns.length > 40)
+    for (const { s, t, c } of columns) {
+      const { rows } = await db.query(`select count(*)::int as n from "${s}"."${t}" where "${c}" > ($1::date + 1)::timestamp at time zone 'America/New_York'`, [anchorDay])
+      assert.equal(rows[0].n, 0, `${s}.${t}.${c}`)
+    }
+  } finally {
+    await db.close()
+  }
+})
+
 test('a timetable moves with its show on the venue\'s clock', async () => {
   const { db } = await buildDemoDatabase({ today: '2026-12-13' })
   try {
