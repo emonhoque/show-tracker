@@ -14,6 +14,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { StatePanel } from '@/components/ui/state-panel'
 import { useConfirmedConnectivity, type Connectivity } from '@/lib/offline/connectivity'
 import { OfflineModeProvider, READ_ONLY_MESSAGE } from '@/lib/offline/mode'
+import { mayReopenByItself } from '@/lib/offline/reopen'
 import { pruneFinished, resolveOfflineRoute, savedAtText, type OfflineRecord, type OfflineSnapshot } from '@/lib/offline/snapshot'
 import { OFFLINE_CHANNEL, readOfflineCopy, writeSyncState, type ReadResult } from '@/lib/offline/store'
 import { OFFLINE_SHELL_ID, syncOfflineCopy } from '@/lib/offline/sync'
@@ -80,6 +81,13 @@ export function OfflineShell() {
   const record = copy?.status === 'ok' ? copy.record : null
   useSavedAppearance(record)
 
+  // Nothing saved can be shown for this address: with a confirmed connection the full application opens it, without a tap.
+  const route = record ? resolveOfflineRoute(pathname, pruneFinished(record.snapshot, now)) : null
+  const nothingToShow = !!copy && (!route || (route.kind !== 'home' && route.kind !== 'show' && route.kind !== 'festival'))
+  useEffect(() => {
+    if (connectivity === 'online' && nothingToShow && mayReopenByItself(() => window.sessionStorage, pathname, Date.now())) void openFullApp()
+  }, [connectivity, nothingToShow, pathname])
+
   let content: React.ReactNode
   if (!copy) {
     content = (
@@ -87,10 +95,9 @@ export function OfflineShell() {
         <Skeleton className="h-64 w-full rounded-card" />
       </main>
     )
-  } else if (!record) {
+  } else if (!record || !route) {
     content = <NoCopy status={copy.status} connectivity={connectivity} />
   } else {
-    const route = resolveOfflineRoute(pathname, pruneFinished(record.snapshot, now))
     if (route.kind === 'home') content = <OfflineHome snapshot={pruneFinished(record.snapshot, now)} now={now} />
     else if (route.kind === 'show') content = <ConcertDay key={`${route.entry.show.id}:${record.syncedAt}`} showId={route.entry.show.id} saved={route.entry} />
     else if (route.kind === 'festival') {
