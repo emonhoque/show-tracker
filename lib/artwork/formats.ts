@@ -10,3 +10,5 @@ export const ARTWORK_FORMATS = [
 export type ArtworkFormat = (typeof ARTWORK_FORMATS)[number]
 export type ArtworkFormatId = ArtworkFormat['id']
 export const DEFAULT_ARTWORK_FORMAT: ArtworkFormatId = 'portrait'
+/** The one size of a show image. Recap offers all three. */
+export const SHOW_IMAGE_FORMAT = ARTWORK_FORMATS[0]

@@ -1,7 +1,7 @@
 'use client'
 
 // The show card's image action (MAINT-08.2). It opens a preview of the finished picture before anything is saved or
-// shared (FC-048, QA-002): choose a size, see the exact PNG (the whole flyer is drawn contained, never cropped), then
+// shared (FC-048, QA-002): see the exact PNG (the whole flyer is drawn contained, never cropped), then
 // Share or Download that same file, or Cancel. On a phone whose share sheet takes files, Share is the one action,
 // because the sheet already offers Save Image (QA-010); elsewhere it is Download, and a refused share still downloads.
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react'
@@ -9,7 +9,6 @@ import { Copy, Download, RefreshCw, Share2 } from 'lucide-react'
 import { ActionButton, Button } from '@/components/ui/button'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Label, Switch } from '@/components/ui/form'
-import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Spinner } from '@/components/ui/spinner'
 import { useToast } from '@/components/ui/toast'
 import { hasShowStarted } from '@/lib/attendance'
@@ -17,7 +16,7 @@ import { unnamedCountLabel, type AttendeeNames } from '@/lib/attendee-names'
 import { useCopy } from '@/lib/hooks/use-copy'
 import { useOnceOpen } from '@/lib/hooks/use-once-open'
 import { formatShowAsText } from '@/lib/show-share'
-import { ARTWORK_FORMATS, DEFAULT_ARTWORK_FORMAT, type ArtworkFormatId } from '@/lib/artwork/formats'
+import { SHOW_IMAGE_FORMAT } from '@/lib/artwork/formats'
 import { artworkFileName, artworkInput, type ArtworkSource } from '@/lib/artwork/input'
 import { canShareImageFile, download, isPhone, shareOrDownload } from '@/lib/artwork/share'
 import { useExportBrandName } from '@/lib/hooks/use-export-brand-name'
@@ -75,40 +74,38 @@ function ShowArtworkPreview({ show, shareable, onDone }: { show: ArtworkSource; 
   const brandId = useId()
   const brand = useExportBrandName()
   const past = hasShowStarted(show.date_time)
-  const [format, setFormat] = useState<ArtworkFormatId>(DEFAULT_ARTWORK_FORMAT)
-  // A picture per size, for the names on or off.
+  // A picture for the names on or off, with and without the Show Tracker name.
   const [made, setMade] = useState<Partial<Record<string, Made>>>({})
-  const [failed, setFailed] = useState<ArtworkFormatId | null>(null)
+  const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const [working, setWorking] = useState(false)
   const urls = useRef<string[]>([])
   const [phone] = useState(isPhone)
 
   const variant = `${input.attendees ? 'names' : 'plain'}${brand.shown === false ? '-unnamed' : ''}`
-  const current = made[`${variant}:${format}`]
-  const size = ARTWORK_FORMATS.find((candidate) => candidate.id === format)!
-  const fileName = artworkFileName(input.title, format)
+  const current = made[variant]
+  const fileName = artworkFileName(input.title, SHOW_IMAGE_FORMAT.id)
 
   useEffect(() => {
-    if (brand.shown === null || made[`${variant}:${format}`]) return
+    if (brand.shown === null || made[variant]) return
     let live = true
     // The drawing code is large and every card has this button, so it comes with the first picture.
-    import('@/lib/artwork/create').then(({ createArtwork }) => createArtwork(input, format, brand.shown !== false)).then(
+    import('@/lib/artwork/create').then(({ createArtwork }) => createArtwork(input, brand.shown !== false)).then(
       ({ blob, flyerFailed }) => {
         const url = URL.createObjectURL(blob)
         urls.current.push(url)
         if (live) {
-          setFailed(null)
-          setMade((previous) => ({ ...previous, [`${variant}:${format}`]: { blob, url, flyerFailed } }))
+          setFailed(false)
+          setMade((previous) => ({ ...previous, [variant]: { blob, url, flyerFailed } }))
         }
       },
       (error) => {
         console.error('Error generating show image:', error)
-        if (live) setFailed(format)
+        if (live) setFailed(true)
       },
     )
     return () => { live = false }
-  }, [format, input, made, attempt, variant, brand.shown])
+  }, [input, made, attempt, variant, brand.shown])
 
   useEffect(() => () => { for (const url of urls.current) URL.revokeObjectURL(url) }, [])
 
@@ -154,7 +151,7 @@ function ShowArtworkPreview({ show, shareable, onDone }: { show: ArtworkSource; 
     }
   }
 
-  const isFailed = failed === format && !current
+  const isFailed = failed && !current
   const primary = shareable ? 'Share' : phone ? 'Save image' : 'Download'
   return (
     <>
@@ -163,9 +160,6 @@ function ShowArtworkPreview({ show, shareable, onDone }: { show: ArtworkSource; 
         <DialogDescription>{input.title}</DialogDescription>
       </DialogHeader>
       <DialogBody>
-        <SegmentedControl label="Size" className="w-full" value={format} onValueChange={setFormat}
-          options={ARTWORK_FORMATS.map((option) => ({ value: option.id, label: option.label }))} />
-        <p className="show-artwork-hint">{size.width} × {size.height}</p>
         <div className="show-artwork-option">
           <Label htmlFor={switchId}>{past ? 'Show who went' : 'Show who is going'}</Label>
           <Switch id={switchId} checked={includeNames} disabled={namesState === 'loading'}
@@ -187,13 +181,13 @@ function ShowArtworkPreview({ show, shareable, onDone }: { show: ArtworkSource; 
         <div className="show-artwork-stage" aria-busy={!current && !isFailed}>
           {current ? (
             // eslint-disable-next-line @next/next/no-img-element -- a local blob of the exact PNG that is shared or saved
-            <img src={current.url} alt={`Preview: ${input.title}, ${size.label}, ${size.width} by ${size.height}.`} />
+            <img src={current.url} alt={`Preview: ${input.title}.`} />
           ) : (
             <div className="show-artwork-message">
               {isFailed ? (
                 <>
                   <p>The image could not be created.</p>
-                  <Button variant="outline" size="sm" onClick={() => { setFailed(null); setAttempt((value) => value + 1) }}>
+                  <Button variant="outline" size="sm" onClick={() => { setFailed(false); setAttempt((value) => value + 1) }}>
                     <RefreshCw aria-hidden="true" />Try again
                   </Button>
                 </>

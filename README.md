@@ -64,7 +64,7 @@ Home leads with your next show: how soon it is, who else is going, your ticket a
 - **Guests,** if you are bringing up to five people.
 - **Presales** with times, links and a reminder to the group in Discord.
 - **Tours and festivals** as pages of their own, saying who is going to which date.
-- **A show as an image** in portrait, square or story format, or as text. Names appear only when you choose it, and never
+- **A show as an image**, or as text. Names appear only when you choose it, and never
   for a member who opted out.
 
 <p align="center">

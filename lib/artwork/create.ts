@@ -1,5 +1,5 @@
 // Browser side of the show artwork: load Satoshi and the flyer, draw, and encode a PNG.
-import { ARTWORK_FORMATS, type ArtworkFormatId } from './formats'
+import { SHOW_IMAGE_FORMAT } from './formats'
 import type { ArtworkInput } from './input'
 import { NEUTRAL_PALETTE, paletteFromPixels, type Palette } from './palette'
 import type { Flyer } from './print'
@@ -67,17 +67,16 @@ export interface Artwork {
   flyerFailed: boolean
 }
 
-export async function createArtwork(input: ArtworkInput, formatId: ArtworkFormatId, brandName = true): Promise<Artwork> {
-  const format = ARTWORK_FORMATS.find((candidate) => candidate.id === formatId)!
+export async function createArtwork(input: ArtworkInput, brandName = true): Promise<Artwork> {
   const [family, flyer] = await Promise.all([loadFontFamily(), input.flyerUrl ? loadFlyer(input.flyerUrl) : null])
   const canvas = document.createElement('canvas')
-  canvas.width = format.width
-  canvas.height = format.height
+  canvas.width = SHOW_IMAGE_FORMAT.width
+  canvas.height = SHOW_IMAGE_FORMAT.height
   try {
     // A software canvas rasterizes the same way every time; a GPU one varies the anti-aliasing of large type.
     const context = canvas.getContext('2d', { willReadFrequently: true })
     if (!context) throw new Error('Canvas is unavailable')
-    const layout = renderArtwork({ ctx: context, family, noBrandName: !brandName }, input, formatId, flyer)
+    const layout = renderArtwork({ ctx: context, family, noBrandName: !brandName }, input, flyer)
     const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'))
     if (!blob) throw new Error('Could not encode the image')
     return { blob, layout, flyerFailed: Boolean(input.flyerUrl) && !flyer }
