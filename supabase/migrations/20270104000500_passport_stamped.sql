@@ -36,7 +36,7 @@ end;
 $$;
 comment on function public.add_my_passport_stamps(text[]) is
   'Adds to the caller''s own passport_stamped record (FT-0381). SECURITY INVOKER: grants and RLS apply.';
-revoke all on function public.add_my_passport_stamps(text[]) from public, anon;
+revoke all on function public.add_my_passport_stamps(text[]) from public, anon, service_role;
 grant execute on function public.add_my_passport_stamps(text[]) to authenticated;
 
 do $guard$

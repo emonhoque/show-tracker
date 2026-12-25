@@ -32,7 +32,7 @@ end;
 $$;
 comment on function public.set_my_export_brand_name(boolean) is
   'Saves the caller''s own export_brand_name preference. SECURITY INVOKER: grants and RLS apply.';
-revoke all on function public.set_my_export_brand_name(boolean) from public, anon;
+revoke all on function public.set_my_export_brand_name(boolean) from public, anon, service_role;
 grant execute on function public.set_my_export_brand_name(boolean) to authenticated;
 
 do $guard$

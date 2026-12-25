@@ -21,7 +21,7 @@ begin
   return new;
 end;
 $$;
-revoke all on function private.clear_artist_platform_absent() from public, anon, authenticated;
+revoke all on function private.clear_artist_platform_absent() from public, anon, authenticated, service_role;
 create trigger artists_clear_platform_absent before insert or update on public.artists
   for each row execute function private.clear_artist_platform_absent();
 
@@ -59,7 +59,7 @@ end;
 $$;
 comment on function public.set_artist_platform_absent(uuid, text, boolean) is
   'Administrators only: mark or unmark an artist as having no Apple Music or SoundCloud profile (FT-0383).';
-revoke all on function public.set_artist_platform_absent(uuid, text, boolean) from public, anon;
+revoke all on function public.set_artist_platform_absent(uuid, text, boolean) from public, anon, service_role;
 grant execute on function public.set_artist_platform_absent(uuid, text, boolean) to authenticated;
 
 -- The audit records the two marks: a copy of the baseline rules with one more row.

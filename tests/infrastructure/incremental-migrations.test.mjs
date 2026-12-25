@@ -121,11 +121,11 @@ const PINNED_INCREMENTAL = {
   // MIG-111 (V2.2.1, DR-511): final and accepted locally 2026-12-25; not yet applied to any hosted database.
   '20270104000200_duplicate_index_and_job_history.sql': '404e96f6d913080b39e38a543f7f1925a8b91d7cc4380c927c82d5b8ca2dbf04',
   // MIG-112 (V2.2.1, FT-0388): final and accepted locally 2026-12-25; not yet applied to any hosted database.
-  '20270104000300_export_brand_name.sql': 'fa3bcc538cd1a8667eaa27ed72540d7d1c3de70c8e92c9945e7e820cf42e6b50',
+  '20270104000300_export_brand_name.sql': 'b9f8f029f278022c83f312c788dea316335db2efb3456191e92a5ad42bcbc6d8',
   // MIG-113 (V2.2.1, FT-0383): final and accepted locally 2026-12-25; not yet applied to any hosted database.
-  '20270104000400_artist_platform_absent.sql': '41b116f8ea88c279c34384ea85bf03e19861523edcba3f47097e8f04578a6ae5',
+  '20270104000400_artist_platform_absent.sql': '9822cdb94adb0876b035e137f23b4fafef01eca5da06b15870eed05ddfad779f',
   // MIG-114 (V2.2.1, FT-0381): final and accepted locally 2026-12-25; not yet applied to any hosted database.
-  '20270104000500_passport_stamped.sql': '4d63cb13bc3b33e804283530a607263ab3d94de8c6e24725ebb8c2f9be410148',
+  '20270104000500_passport_stamped.sql': '15a73148063d4534c1a39bac16a6b27a47aaffff026bd4c4e001ab60a7f0167b',
 }
 
 test('incremental migrations: every pinned file is as pinned, and nothing is inserted before an applied one', () => {
