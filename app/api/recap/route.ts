@@ -12,10 +12,10 @@ import {
   availableYears,
   buildLifetimeRecap,
   buildRecap,
-  showAttendees,
   type RecapMemberRow,
   type RecapShowRow,
 } from '@/lib/recap-stats'
+import { showAttendees } from '@/lib/statistics/rules'
 import { signInNotChecked } from '@/lib/auth/refusal'
 
 export type { RecapData } from '@/lib/recap-stats'

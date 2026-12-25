@@ -1,7 +1,8 @@
 // V2.2 WS-J: the attended shows of one member as the facts a goal counts (lib/goals.ts), built with the Recap's own rules
-// (lib/recap-stats.ts): attendance, the venue identity, the artists the member saw, and the festival group. Pure.
+// (lib/statistics/rules.ts): attendance, the venue identity, the artists the member saw, and the festival group. Pure.
 
-import { showArtistsOf, showAttendees, showVenueOf, seenBy, type RecapLineupRow, type RecapShowRow, type RecapVenueRow } from '@/lib/recap-stats'
+import type { RecapLineupRow, RecapShowRow, RecapVenueRow } from '@/lib/recap-stats'
+import { seenBy, showArtistsOf, showAttendees, showVenueOf } from '@/lib/statistics/rules'
 import type { Overrides } from '@/lib/artist-attendance'
 import { seenPerformances } from '@/lib/performances'
 import { showDay } from '@/lib/show-calendar'
