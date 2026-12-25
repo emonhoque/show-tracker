@@ -189,7 +189,8 @@ export async function setOfflinePaused(paused: boolean): Promise<boolean> {
   }
   await allowPictures(!paused)
   if (paused) await clearOfflineCopy()
-  else announce('changed')
+  // Nothing was kept meanwhile: this ends the store as it was opened while saving was off, so the next page opens it anew (lib/kept/store.ts).
+  else { await dropKept(null); announce('changed') }
   return true
 }
 

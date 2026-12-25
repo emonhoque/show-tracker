@@ -116,3 +116,52 @@ test('a refused session empties the device, and another member never sees anythi
   await rest()
   await soon(() => [ben.keptAnswer(LIST), onDevice()], [null, []])
 })
+
+test('what the tab already holds when the store opens is saved, the page that opened the application included', async () => {
+  status = 200
+  const HOME = '/api/shows/upcoming'
+  const idle = globalThis.requestIdleCallback
+  let ready
+  globalThis.requestIdleCallback = (work) => { ready ??= work } // the store is opened when the test says
+  try {
+    await act(async () => { reactRoot.render(null) })
+    const app = await open(BEN)
+    app.answerKeeper(HOME)(['launch page'])
+    globalThis.requestIdleCallback = idle
+    ready()
+    await rest()
+    await leave()
+    await soon(() => onDevice().includes(HOME), true)
+  } finally { globalThis.requestIdleCallback = idle }
+})
+
+test('a change clears what another tab saved, though this one never read it', async () => {
+  const other = await open(BEN)
+  const SHOW = '/api/shows/another-tab-2027'
+  other.answerKeeper(SHOW)(['saved by the other tab'])
+  await leave()
+  await soon(() => onDevice().includes(SHOW), true)
+  const store = await import(new URL('lib/kept/store.ts', root).href)
+  await store.dropKept(BEN, (url) => url.startsWith('/api/shows/'))
+  await soon(() => onDevice().includes(SHOW), false)
+})
+
+test('after saving is turned off and on again, the next page is saved without a reload', async () => {
+  const offline = await import(new URL('lib/offline/store.ts', root).href)
+  const app = await open(BEN)
+  const page = async () => {
+    await act(async () => { reactRoot.render(null) })
+    await act(async () => { reactRoot.render(createElement(app.AnswerMemory, { account: BEN })) })
+    await rest()
+  }
+  await act(async () => { await offline.setOfflinePaused(true) })
+  await page()
+  app.answerKeeper(LIST)(['while off'])
+  await leave()
+  assert.deepEqual(onDevice(), [], 'nothing is kept while saving is off')
+  await act(async () => { await offline.setOfflinePaused(false) })
+  await page()
+  app.answerKeeper(LIST)(['on again'])
+  await leave()
+  await soon(() => onDevice().includes(LIST), true)
+})

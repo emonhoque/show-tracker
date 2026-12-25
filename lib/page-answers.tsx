@@ -90,33 +90,32 @@ function forgetChanged(pathname: string) {
     const group = keptPolicy(url)?.group
     return group !== undefined && (untouched === 'all' || untouched.includes(group))
   }
-  const gone = [...kept.keys()].filter((url) => !stays(url))
   changes += 1
   onTheirWay.clear()
-  for (const url of gone) kept.delete(url)
-  // Until the device's answers have been read here nobody knows which there are: then all of them go.
-  if (account && untouched !== 'all') void dropKept(account, opened && untouched.length > 0 ? gone : 'all')
+  for (const url of [...kept.keys()]) if (!stays(url)) kept.delete(url)
+  // By kind of page, not by what this tab remembers: another tab may have saved what this one never read.
+  if (account && untouched !== 'all') void dropKept(account, untouched.length > 0 ? (url) => !stays(url) : 'all')
 }
 
 /** How often something was changed: a page drawn under an earlier number may show what is no longer so. */
 export const changesSoFar = () => changes
 
-/** The device's answers for this member are being read into `kept`, and have been. */
+/** The device's answers for this member are being, or have been, read into `kept`. Not any more once saving has ended. */
 let opening = false
-let opened = false
 /** They are read within this time: a member who opens the application and taps at once is shown them too. */
 const READ_DEVICE_MS = 300
 let hearing = false
 
 function useAccount(id: string | null) {
   useEffect(() => {
-    if (id !== account) { forgetAnswers(); opening = false; opened = false }
+    if (id !== account) { forgetAnswers(); opening = false }
     const before = account
     account = id
     if (!id) return
     watchRequests()
-    if (DEMO_UI || before === id) return
-    if (!hearing) { hearing = true; onKeptEnded(forgetAnswers) }
+    // Again for the same member only after saving ended (turned off and on, a copy too old): a page made for them opens it anew.
+    if (DEMO_UI || (before === id && opening)) return
+    if (!hearing) { hearing = true; onKeptEnded(() => { forgetAnswers(); opening = false }) }
     const readDevice = () => {
       if (account !== id || opening) return
       opening = true
@@ -126,7 +125,8 @@ function useAccount(id: string | null) {
         const read = [...kept]
         kept.clear()
         for (const [url, answer] of [...answers, ...read]) kept.set(url, answer)
-        opened = true
+        // The page that opened the application was handed over before the store was open: it is saved now.
+        for (const [url, { text }] of read) putKept(id, url, text)
       })
     }
     whenIdle(readDevice, READ_DEVICE_MS)
