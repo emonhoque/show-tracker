@@ -18,6 +18,11 @@ import { signInNotChecked } from '@/lib/auth/refusal'
 
 /** This many artists failing in a row ends a full refresh: Spotify is down, and asking for the rest helps nobody. */
 const MAX_CONSECUTIVE_FAILURES = 5
+/**
+ * A refresh stops asking Spotify after this long. The platform ends a request at 300 seconds, and a refresh it ended would
+ * leave the artists it had not reached marked as checked; the rest of that time is for giving them back.
+ */
+const REFRESH_LIMIT_MS = 240_000
 
 /** Nothing is due: every tracked artist was checked within the cooldown, or another request is checking it now. */
 function refreshedRecently(artists: readonly RefreshClaimArtist[]) {
@@ -78,12 +83,13 @@ async function fetchReleasesForAllArtists(supabase: SupabaseClient) {
     const results = []
     let failuresInARow = 0
     let stoppedEarly = false
+    const limit = AbortSignal.timeout(REFRESH_LIMIT_MS)
 
     // Check each claimed artist for new releases
     for (const [index, artist] of claim.claimed.entries()) {
       try {
         // Fetch latest albums from Spotify
-        const spotifyReleases = await getArtistAlbums(artist.spotify_id)
+        const spotifyReleases = await getArtistAlbums(artist.spotify_id, limit)
 
         // Filter for recent releases (last 6 months)
         const sixMonthsAgo = new Date()
@@ -127,6 +133,13 @@ async function fetchReleasesForAllArtists(supabase: SupabaseClient) {
         await new Promise(resolve => setTimeout(resolve, 100))
 
       } catch (error) {
+        if (limit.aborted) {
+          // Out of time: this artist and the ones after it were not checked, so none of them counts as checked or failed.
+          console.error(`Release refresh stopped at its time limit after ${results.length} of ${claim.claimed.length} artists`)
+          await Promise.all(claim.claimed.slice(index).map((other) => releaseClaim(supabase, other, claim.stamp)))
+          stoppedEarly = true
+          break
+        }
         console.error(`Error checking releases for ${artist.artist_name}:`, error)
         results.push({
           artist: artist.artist_name,
@@ -136,7 +149,7 @@ async function fetchReleasesForAllArtists(supabase: SupabaseClient) {
         await releaseClaim(supabase, artist, claim.stamp)
 
         failuresInARow++
-        const rateLimited = (error as { status?: number }).status === 429
+        const rateLimited = (error as { kind?: string }).kind === 'rate_limited'
         const remaining = claim.claimed.slice(index + 1)
         if (remaining.length > 0 && (rateLimited || failuresInARow >= MAX_CONSECUTIVE_FAILURES)) {
           await Promise.all(remaining.map((other) => releaseClaim(supabase, other, claim.stamp)))
@@ -274,7 +287,7 @@ export async function POST(request: NextRequest) {
 
     try {
       // Fetch latest albums from Spotify
-      const spotifyReleases = await getArtistAlbums(artist.spotify_id)
+      const spotifyReleases = await getArtistAlbums(artist.spotify_id, AbortSignal.timeout(REFRESH_LIMIT_MS))
 
       // Filter for recent releases (last 6 months)
       const sixMonthsAgo = new Date()

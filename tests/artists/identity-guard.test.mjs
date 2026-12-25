@@ -376,6 +376,17 @@ test('"no such artist" is said only when Spotify says so; busy or down says that
   }
 })
 
+test('tracking an artist tells an unknown ID from a Spotify that is busy or down', async () => {
+  for (const [spotifyStatus, status, words] of [[404, 400, /no artist with that ID/], [429, 429, /busy/], [503, 502, /could not be reached/], [401, 502, /could not be reached/]]) {
+    resetState('member')
+    state().spotifyStatus = spotifyStatus
+    const response = await artistsRoute.POST(post('/api/artists', { spotifyId: SP }))
+    assert.equal(response.status, status)
+    assert.match((await response.json()).error, words)
+    assert.equal(state().inserted.length, 0)
+  }
+})
+
 test('an administrator linking from the editor returns the existing artist and creates nothing', async () => {
   resetState('admin', [manual(MANUAL, 'Spotify Name')])
   const response = await identitiesRoute.POST(post('/api/artists/identities', { artist_name: 'Spotify Name', spotify_id: SP, decision: { decision: 'link', acknowledged: [MANUAL], link_artist_id: MANUAL } }))
