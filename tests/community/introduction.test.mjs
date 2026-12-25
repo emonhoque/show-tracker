@@ -663,10 +663,10 @@ test('everything in the samples can be tried, is remembered while the welcome is
     const pressed = (name) => button(name).getAttribute('aria-pressed')
 
     assert.match(text(), /Your next show leads Home/)
-    await click('Going: Mau P')
+    await click('Going: ILLENIUM')
     assert.match(text(), /In 107 days.*Ticket: not yet/, 'the countdown is counted from today')
     await click('Going: Electric Forest')
-    assert.deepEqual([pressed('Going: Mau P'), pressed('Going: Electric Forest')], ['false', 'true'])
+    assert.deepEqual([pressed('Going: ILLENIUM'), pressed('Going: Electric Forest')], ['false', 'true'])
 
     await click('Continue')
     assert.match(text(), /8:00 PM ?Doors/)
@@ -731,10 +731,10 @@ test('the facts: nothing past is shown as a plan, on the day they were checked o
   await withDom(async ({ render, click, button, dialog }) => {
     const { WelcomeIntroduction } = await import('../../components/introduction/WelcomeIntroduction.tsx')
     await render(createElement(WelcomeIntroduction, { open: true, onClose() {} }))
-    assert.equal(button('Going: Mau P'), undefined)
+    assert.equal(button('Going: ILLENIUM'), undefined)
     assert.ok(button('Going: Electric Forest'))
     await click('Continue')
-    assert.doesNotMatch(dialog().textContent, /Mau P/)
+    assert.doesNotMatch(dialog().textContent, /ILLENIUM/)
     assert.match(dialog().textContent, /EDC Las Vegas 2026/)
   })
   t.mock.timers.setTime(new Date('2028-01-01T12:00:00').getTime())
