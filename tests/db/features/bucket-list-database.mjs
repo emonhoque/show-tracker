@@ -108,6 +108,14 @@ export async function bucketListChecks(db, ok) {
   await db.query('delete from public.artists where id = $1', [ARTIST_B])
   ok('bucket list: removing the artist removes its entries', (await db.query('select 1 from public.artist_bucket_list where artist_id = $1', [ARTIST_B])).rows.length === 0 && (await history()).length === 0)
 
+  // MIG-110: at most 200 artists, also for a direct or a simultaneous insert.
+  await db.query("insert into public.artists (id, artist_name, is_active) select ('f1400000-0000-4000-9000-' || lpad(n::text, 12, '0'))::uuid, 'Limit ' || n, false from generate_series(1, 201) n")
+  await db.query("insert into public.artist_bucket_list (user_id, artist_id) select $1, id from public.artists where artist_name like 'Limit %' and artist_name <> 'Limit 201' order by id limit (200 - (select count(*) from public.artist_bucket_list where user_id = $1))", [CAL])
+  const over = await failure(() => as_(CAL, "insert into public.artist_bucket_list (artist_id) values ('f1400000-0000-4000-9000-000000000201')"))
+  const again = await failure(() => as_(CAL, "insert into public.artist_bucket_list (artist_id) select artist_id from public.artist_bucket_list limit 1"))
+  ok('bucket list: the 201st artist is refused, and one already listed is answered as before', over?.code === '23514' && again?.code === '23505', JSON.stringify([over?.code, again?.code]))
+  await db.query("delete from public.artists where artist_name like 'Limit %'")
+
   // MIG-109: an alert is sent once, also after its notification has been deleted (90 days).
   await as_(BEN, 'insert into public.artist_bucket_list (artist_id, alerts) values ($1, true)', [ARTIST_A])
   await db.query('delete from public.rsvps where user_id = $1', [BEN])
