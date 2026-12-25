@@ -4,7 +4,7 @@ All notable changes to Show Tracker will be documented in this file.
 
 ---
 
-## [2.2.1] - Unreleased
+## [2.2.1] - 2026-12-25
 
 Corrections after 2.2.0, and a few small additions. No existing member data is removed.
 
@@ -41,7 +41,7 @@ Corrections after 2.2.0, and a few small additions. No existing member data is r
 - The privacy policy names what was added since 2.1 and says what happens to camera data.
 
 ### For administrators and maintenance
-- Database changes: six new migrations, to be applied before the application is deployed.
+- Database changes: seven new migrations, `20270104000000` to `20270104000600`, to be applied before the application is deployed.
 - A duplicate database index is removed and old job history is trimmed monthly.
 - A dependency with a published advisory is updated.
 - Pages read directories and statistics with fewer wasted requests.
