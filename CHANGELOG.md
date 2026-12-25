@@ -98,7 +98,7 @@ Your whole concert history, in better shape: a Concert Passport, personal goals 
 
 ### Performance
 
-- **Moving around is quicker** — A page you opened before comes back at once and is refreshed behind. This covers Home, Shows, shows, artists, venues, groups, Music, Profile, Recap, Badges and your lists. Money, tickets, merch, notifications, search and other members' pages always wait for the server, and so does the first page after the app was closed.
+- **Moving around is quicker** — A page you opened before comes back at once and is refreshed behind. This covers Home, Shows, shows, artists, venues, groups, Music, Profile, Recap, Badges and your lists. Money, your merch list, notifications, search and other members' pages always wait for the server, and so does the first page after the app was closed. Your ticket status, and the names of some merch items, are part of pages that are kept on the device.
 - **Pages open with their content** — On phones, the first screen comes with the page instead of after it. Long lists draw what you see first.
 - **Fewer trips to the database** — A page's data is read together: shows arrive with their lineup, people and venue. Searching past shows takes one call, and a community profile reads one year at a time.
 - **Quicker taps** — A page is asked for when your finger lands on the link.
