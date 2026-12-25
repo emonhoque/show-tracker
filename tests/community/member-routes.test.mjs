@@ -780,7 +780,7 @@ test('calendar export is a well-formed iCalendar file with escaped text', async 
   assert.ok(lines.includes('LOCATION:Hall\\, North\\, Boston'))
   assert.ok(lines.some((line) => line.startsWith('DESCRIPTION:Line one\\nLine two\\; with\\, punctuation')))
   assert.ok(lines.includes('DTSTART:20300701T230000Z'))
-  assert.ok(lines.includes('DTEND:20300702T010000Z'))
+  assert.ok(lines.includes('DTEND:20300702T030000Z'))
   assert.equal(lines.filter((line) => line === 'BEGIN:VEVENT').length, 1)
 })
 
@@ -795,7 +795,7 @@ test('calendar downloads serialize UTC through DST, fold UTF-8 lines, and keep t
     time_local: '01:30',
     notes: 'Fixture note\r\nBEGIN:VEVENT',
     ticket_url: 'https://tickets.example.test/show',
-  }, 2)
+  }, new Date('2026-03-08T08:30:00Z'))
   const body = serializeCalendar([event], new Date('2026-03-07T23:59:59-05:00'))
   const unfolded = body.replace(/\r\n /g, '')
   assert.ok(body.split('\r\n').every(line => Buffer.byteLength(line) <= 75))

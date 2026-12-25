@@ -48,7 +48,7 @@ export async function venueTimeZoneChecks(db, ok) {
   const feed = await q('select public.calendar_feed_events($1) r', [TOKEN])
   const row = feed[0].r[0]
   ok('venue time zones: the calendar feed returns the venue zone with its show, and only the documented fields',
-    row.time_zone === 'America/Chicago' && Object.keys(row).sort().join() === 'city,date_time,id,time_local,time_zone,title,venue', JSON.stringify(row))
+    row.time_zone === 'America/Chicago' && Object.keys(row).sort().join() === 'city,date_time,id,schedule,time_local,time_zone,title,venue', JSON.stringify(row))
 
   await member(ADA, () => one('select public.set_venue_time_zone($1, $2)', [VENUE, '']))
   const cleared = (await q('select public.calendar_feed_events($1) r', [TOKEN]))[0].r[0]

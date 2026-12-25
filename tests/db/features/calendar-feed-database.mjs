@@ -94,11 +94,22 @@ export async function calendarFeedChecks(db, ok) {
     const titles = events.map((e) => e.title)
     return (JSON.stringify(titles) === JSON.stringify(['Last Year', 'Soon', 'Later, with; punctuation'])) || JSON.stringify(titles)
   })
-  await step('every event has exactly the id, title, venue, city, start and local time: no notes, ticket link, member or RSVP data', async () => {
+  await step('every event has exactly the id, title, venue, city, start, local time, zone and timetable times: no notes, ticket link, member or RSVP data', async () => {
     const events = await feed(H_A1)
     const keys = events.map((e) => Object.keys(e).sort().join(','))
     const text = JSON.stringify(events)
-    return (keys.every((k) => k === 'city,date_time,id,time_local,time_zone,title,venue') && !/private note|tickets\.example|Legacy Name|Ben Feed|Cal Feed/.test(text)) || JSON.stringify(keys)
+    return (keys.every((k) => k === 'city,date_time,id,schedule,time_local,time_zone,title,venue') && !/private note|tickets\.example|Legacy Name|Ben Feed|Cal Feed/.test(text)) || JSON.stringify(keys)
+  })
+  await step('the timetable of a show is its kinds, starts and ends in time order, without labels or stages; a show without one has an empty list', async () => {
+    await db.query(`insert into public.show_schedule_items (show_id, kind, label, stage, starts_at, ends_at)
+      select $1, k, 'private label', 'private stage', s.date_time + a::interval, s.date_time + b::interval
+        from public.shows s, (values ('set', '2 hours', '3 hours'), ('doors', '-1 hour', null)) t(k, a, b) where s.id = $1`, [show(1)])
+    const events = await feed(H_A1)
+    const soon = events.find((e) => e.title === 'Soon')
+    const hours = soon.schedule.map((i) => [i.kind, ...[i.starts_at, i.ends_at].map((at) => at === null ? null : (new Date(at) - new Date(soon.date_time)) / 3600000)])
+    await db.query('delete from public.show_schedule_items where show_id = $1', [show(1)])
+    return (JSON.stringify(hours) === JSON.stringify([['doors', -1, null], ['set', 2, 3]]) && soon.schedule.every((i) => Object.keys(i).sort().join(',') === 'ends_at,kind,starts_at')
+      && !/private (label|stage)/.test(JSON.stringify(events)) && events.filter((e) => e !== soon).every((e) => e.schedule.length === 0)) || JSON.stringify(soon.schedule)
   })
   await step('another member\'s digest returns that member\'s shows only', async () => {
     const ben = (await feed(H_B1)).map((e) => e.title)

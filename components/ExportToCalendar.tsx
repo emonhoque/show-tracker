@@ -1,11 +1,12 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ActionButton } from '@/components/ui/button'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { NativeSelect } from '@/components/ui/select'
 import { Field } from '@/components/ui/form'
 import { useOnceOpen } from '@/lib/hooks/use-once-open'
+import { clockOf } from '@/lib/companion/schedule'
 import { failureText } from '@/lib/failure-text'
 import { showPlace } from '@/lib/place-label'
 import { Show } from '@/lib/types'
@@ -15,7 +16,9 @@ import {
   serializeCalendar,
   downloadICSFile,
   validateShowForCalendar,
-  getDefaultDuration,
+  calendarEnd,
+  endAfterHours,
+  CALENDAR_DEFAULT_HOURS,
 } from '@/lib/calendar'
 import { Calendar, Download, ExternalLink } from 'lucide-react'
 
@@ -28,9 +31,22 @@ interface ExportToCalendarProps {
 export function ExportToCalendar({ show, iconOnly = false }: ExportToCalendarProps) {
   const [isOpen, setIsOpen] = useState(false)
   const mounted = useOnceOpen(isOpen)
-  const [duration, setDuration] = useState(getDefaultDuration(show))
+  // The end the timetable gives, once the server has said it; null without a timetable, offline or when the question fails.
+  const [publishedEnd, setPublishedEnd] = useState<string | null>(null)
+  // Hours the member chose; null is the rule: the end of the timetable, else four hours.
+  const [hours, setHours] = useState<number | null>(null)
   const [isExporting, setIsExporting] = useState(false)
   const [validationError, setValidationError] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!isOpen) return
+    const asked = new AbortController()
+    fetch(`/api/calendar/export/${show.id}?format=end`, { signal: asked.signal })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((answer: { ends_at: string; published: boolean } | null) => setPublishedEnd(answer?.published ? answer.ends_at : null))
+      .catch(() => {})
+    return () => asked.abort()
+  }, [isOpen, show.id, show.date_time])
 
   const handleExport = async (type: 'google' | 'ics') => {
     setIsExporting(true)
@@ -43,14 +59,15 @@ export function ExportToCalendar({ show, iconOnly = false }: ExportToCalendarPro
         return
       }
 
-      const event = showToCalendarEvent(show, duration)
+      const end = hours !== null ? endAfterHours(show.date_time, hours) : publishedEnd ? new Date(publishedEnd) : calendarEnd(show.date_time)
+      const event = showToCalendarEvent(show, end)
 
       if (type === 'google') {
         const url = generateGoogleCalendarUrl(event)
         window.open(url, '_blank')
       } else {
         // The file comes from the server so it carries the venue's time zone when one is set; this device builds it only if that fails.
-        const served = await fetch(`/api/calendar/export/${show.id}?duration=${duration}`).then((response) => (response.ok ? response.text() : null)).catch(() => null)
+        const served = await fetch(`/api/calendar/export/${show.id}${hours === null ? '' : `?duration=${hours}`}`).then((response) => (response.ok ? response.text() : null)).catch(() => null)
         const icsContent = served ?? serializeCalendar([event])
         const filename = `${show.title.replace(/[^a-z0-9]/gi, '_').toLowerCase()}_${show.date_time.split('T')[0]}.ics`
         downloadICSFile(icsContent, filename)
@@ -83,9 +100,11 @@ export function ExportToCalendar({ show, iconOnly = false }: ExportToCalendarPro
 
         <DialogBody>
           <Field label="Approximate duration" description="Your calendar shows the time in its own time zone.">
-            <NativeSelect value={duration.toString()} onChange={(e) => setDuration(Number(e.target.value))}>
-              {[1, 2, 3, 4, 5, 6].map((hours) => (
-                <option key={hours} value={hours}>{hours} hour{hours !== 1 ? 's' : ''}</option>
+            <NativeSelect value={hours ?? (publishedEnd ? 'timetable' : CALENDAR_DEFAULT_HOURS)}
+              onChange={(e) => setHours(e.target.value === 'timetable' ? null : Number(e.target.value))}>
+              {publishedEnd && <option value="timetable">Until {clockOf(publishedEnd)} (set times)</option>}
+              {[1, 2, 3, 4, 5, 6].map((choice) => (
+                <option key={choice} value={choice}>{choice} hour{choice !== 1 ? 's' : ''}</option>
               ))}
             </NativeSelect>
           </Field>

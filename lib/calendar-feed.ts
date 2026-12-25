@@ -1,5 +1,6 @@
-import { getDefaultDuration, showEventUid, type CalendarEvent } from '@/lib/calendar'
+import { calendarEnd, showEventUid, type CalendarEvent } from '@/lib/calendar'
 import { calendarFeedName } from '@/lib/calendar-subscription'
+import type { TimedEntry } from '@/lib/show-lifecycle'
 import { showUrl } from '@/lib/show-share'
 
 // The personal calendar subscription feed (FT-0053, B-85): configuration of its public address and the mapping of the
@@ -15,6 +16,8 @@ export interface FeedShow {
   time_local: string
   /** The venue's IANA time zone, or null when it is not known (MIG-090). */
   time_zone?: string | null
+  /** The times of the show's timetable, from which the end is read; absent from a database without MIG-116. */
+  schedule?: TimedEntry[]
 }
 
 /** Applications decide their own refresh interval; this is the advisory hint in the feed (hours). */
@@ -22,7 +25,7 @@ export const calendarFeedRefreshHours = 1
 
 export const calendarFeedOptions = { name: calendarFeedName, refreshHours: calendarFeedRefreshHours }
 
-/** A feed event keeps the individual export's duration rule, so an event is not a zero-length mark in a calendar. */
+/** A feed event ends when the individual export's does. */
 export function feedShowToEvent(show: FeedShow, origin: string): (CalendarEvent & { end: Date }) | null {
   const start = new Date(show.date_time)
   if (Number.isNaN(start.getTime())) return null
@@ -30,7 +33,7 @@ export function feedShowToEvent(show: FeedShow, origin: string): (CalendarEvent 
     uid: showEventUid(show.id),
     title: show.title,
     start,
-    end: new Date(start.getTime() + getDefaultDuration(show) * 60 * 60 * 1000),
+    end: calendarEnd(show.date_time, show.schedule),
     location: [show.venue, show.city].filter(Boolean).join(', '),
     url: showUrl(origin, { id: show.id }),
     timeZone: show.time_zone ?? null,
