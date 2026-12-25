@@ -183,7 +183,7 @@ separate incremental migrations. Routine consolidation happens only at these mil
 owner's explicit approval.
 
 1. **During development** each change is a small, focused forward migration in `supabase/migrations/`, after the current baseline.
-2. **At a checkpoint**, after the release's schema changes are final and before final release verification, the incremental migrations
+2. **At a checkpoint**, after the release is closed and before the next feature cycle begins, the incremental migrations
    accumulated since the current revision are folded into the next one (`r2`, ...), in the same three files: **schema, logic, security**.
    Superseded definitions and intermediate steps disappear from the fresh-install files. If no database change has accumulated, the
    current revision is retained.
@@ -223,7 +223,7 @@ Revision r2 was made with it from the 58 files of version 2.2.0.
   committed files must come from a PostgreSQL 17 target (a local Supabase container); `tests/infrastructure/baseline-generator.test.mjs` proves
   the round trip on PGlite.
 
-At a checkpoint (a minor or major release, after its schema is final): build a scratch local database from the current revision and every
+At a checkpoint (after a minor or major release is closed): build a scratch local database from the current revision and every
 migration after it, and run `generate`; run `archive`; move the superseded revision and the folded incrementals into `supabase/migration-archive/<lineage>/` and the
 new files into `supabase/migrations/`; declare the revision and its `folded` list in `lineages.json`; add its pin set to `BASELINE_PINS`; run the
 verification above (equivalence, fresh install, upgrade from the previous revision with none, some and all folded incrementals, real Auth).
