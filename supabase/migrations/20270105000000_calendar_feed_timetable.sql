@@ -1,4 +1,4 @@
--- MIG-116 (V2.3): the subscribed calendar learns when a show ends (DEC-908, DEC-909).
+-- MIG-116: the subscribed calendar learns when a show ends (DEC-908, DEC-909).
 --
 -- Every show in the answer gains "schedule": the kind, start and end of each entry of its timetable, an empty list without one.
 -- The application reads the end of the calendar entry from it with the same function as for a single entry. No label, stage,
