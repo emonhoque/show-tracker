@@ -151,7 +151,7 @@ test('every refusal of a request without a member asks first whether the check c
   const files = (dir) => readdirSync(new URL(dir, root), { withFileTypes: true }).flatMap((entry) =>
     entry.isDirectory() ? files(`${dir}${entry.name}/`) : entry.name.endsWith('.ts') ? [`${dir}${entry.name}`] : [])
   // Secrets of their own, not a member's session; the two page readers answer 503 before they reach this line.
-  const other = /^(app\/api\/cron\/|app\/api\/badges\/backfill\/|app\/api\/calendar\/feed\/|app\/api\/offline\/snapshot\/|app\/api\/page-answers\/|lib\/supabase\/proxy\.ts)/
+  const other = /^(app\/api\/cron\/|lib\/cron-route\.server\.ts|app\/api\/badges\/backfill\/|app\/api\/calendar\/feed\/|app\/api\/offline\/snapshot\/|app\/api\/page-answers\/|lib\/supabase\/proxy\.ts)/
   const plain = []
   for (const file of [...files('app/api/'), ...files('lib/')]) {
     if (other.test(file)) continue
