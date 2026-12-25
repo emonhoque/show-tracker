@@ -8,6 +8,7 @@ import { getSupabasePublicEnv } from './env'
 import { hasPrimaryCredential } from '@/lib/auth/session-kind'
 import { assertV2SupabaseEnv, isDemoMode } from './project-guard'
 import { sessionCookieOptions } from './session-cookie'
+import { couldNotCheck, markUnchecked } from '@/lib/supabase/unchecked'
 
 /**
  * Per-request Supabase client acting as the signed-in user.
@@ -41,6 +42,9 @@ export async function createSupabaseServerClient() {
 
 /** Demo Mode only: loads the demo adapter on first use, so no other deployment ever imports it. */
 const demoFetch: typeof fetch = async (input, init) => (await import('@/lib/demo/supabase.server')).demoServerFetch(input, init)
+
+/** Whether this request's Auth check could not be made (lib/supabase/unchecked.ts). For a reader that has no client of its own. */
+export const memberCheckFailed = async (): Promise<boolean> => couldNotCheck(await memberClient())
 
 /**
  * Returns the user verified by the Supabase Auth server, or null.
@@ -77,7 +81,9 @@ const verifiedSession = async () => verifiedSessionOf(await memberClient())
  * session. Only for saying whose page this is, so a device never mixes two members: whatever is read for the page is checked by its own reader.
  */
 export async function claimedMemberId(): Promise<string | null> {
-  const { data } = await (await memberClient()).auth.getClaims()
+  const client = await memberClient()
+  const { data, error } = await client.auth.getClaims()
+  if (error && isAuthRetryableFetchError(error)) markUnchecked(client)
   const claims = data?.claims
   return claims?.sub && claims.is_anonymous !== true && hasPrimaryCredential(claims) ? claims.sub : null
 }
@@ -99,8 +105,9 @@ export async function readAsMember<T>(read: (session: MemberSession) => Promise<
   const supabase = await memberClient()
   const checking = verifiedSessionOf(supabase)
   checking.catch(() => {}) // awaited below
-  const { data } = await supabase.auth.getClaims()
+  const { data, error } = await supabase.auth.getClaims()
   const claims = data?.claims
+  if (error && isAuthRetryableFetchError(error)) markUnchecked(supabase)
   if (!claims?.sub || claims.is_anonymous === true || !hasPrimaryCredential(claims)) return { supabase, user: null }
   const reading = read({ supabase, user: { id: claims.sub } })
   reading.catch(() => {}) // awaited below, and only for a verified member
@@ -133,7 +140,10 @@ async function verify(supabase: MemberSession['supabase']) {
   const { data, error } = await supabase.auth.getUser()
   if (error) {
     const status = typeof error.status === 'number' ? error.status : 0
-    return { supabase, user: null, unavailable: isAuthRetryableFetchError(error) || status >= 500 }
+    // "Too many requests" is no answer either (lib/supabase/session-renewal.ts).
+    const unavailable = isAuthRetryableFetchError(error) || status === 429 || status >= 500
+    if (unavailable) markUnchecked(supabase)
+    return { supabase, user: null, unavailable }
   }
   if (!data.user || data.user.is_anonymous) return { supabase, user: null, unavailable: false }
   // Only an ordinary sign-in counts (AUTH-D02). A session created by an email link, such as a password recovery

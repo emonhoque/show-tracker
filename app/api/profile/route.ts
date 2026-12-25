@@ -7,6 +7,7 @@ import { deleteOwnedBlob, ProfilePhotoError, readLimitedBody, uploadProfilePhoto
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { getActiveMember } from '@/lib/active-member.server'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
+import { signInNotChecked } from '@/lib/auth/refusal'
 
 const editableProfile = 'display_name, avatar_url, pronouns'
 const maxProfileBytes = maxAvatarBytes + 8192
@@ -25,7 +26,7 @@ function editError(error: string, status: number) {
 
 export async function PATCH(request: Request) {
   const { supabase, user } = await getAuthenticatedUser()
-  if (!user) return editError('Unauthorized', 401)
+  if (!user) return signInNotChecked(supabase) ?? editError('Unauthorized', 401)
 
   if (!request.headers.get('content-type')?.startsWith('multipart/form-data;')) {
     return editError('Invalid profile details.', 415)
@@ -115,7 +116,7 @@ export async function GET() {
   try {
     const { supabase, user } = await getActiveMember()
     if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+      return signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
     // app_admins is service-role-only (no authenticated grant), so the admin

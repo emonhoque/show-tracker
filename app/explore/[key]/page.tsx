@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
 import Link from '@/components/PressLink'
-import { notFound, redirect } from 'next/navigation'
+import { notFound } from 'next/navigation'
 import { ArrowLeft, ArrowRight, ExternalLink } from 'lucide-react'
 import { ExploreDemo } from '@/components/explore/ExploreDemo'
 import { ExploreMark } from '@/components/explore/ExploreMark'
@@ -13,14 +13,15 @@ import { readExploreEnabledOnce } from '@/lib/auth/account'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import '../../shows/shows.css'
 import '@/components/explore/explore.css'
+import { redirectSignedOut } from '@/lib/auth/refusal-page'
 
 export const dynamic = 'force-dynamic'
 export const metadata: Metadata = { title: 'Explore' }
 
 // One guide (FT-0329). Rendering it records nothing: <ExploreMark> does, in the browser after the page is shown, so a prefetch never marks a guide.
 export default async function GuidePage({ params }: { params: Promise<{ key: string }> }) {
-  const { user } = await getAuthenticatedUser()
-  if (!user) redirect('/auth/login')
+  const { supabase, user } = await getAuthenticatedUser()
+  if (!user) redirectSignedOut(supabase)
   if (!(await readExploreEnabledOnce(user.id))) notFound()
   const { key } = await params
   const { catalog, guides } = exploreGuidesFor(await memberIsAdmin(user.id))

@@ -15,6 +15,7 @@ import {
 } from '@/lib/validation'
 import { parsePriceToMinor } from '@/lib/merch'
 import { readJsonObject, optionalUuid } from '@/lib/request-input'
+import { signInNotChecked } from '@/lib/auth/refusal'
 
 // GET /api/merch/[id] — Get a single merch item owned by the signed-in member
 export const GET = memberGet(async ({ supabase }, request: NextRequest,
@@ -84,7 +85,7 @@ export async function PUT(
   try {
     const { supabase, user } = await getAuthenticatedUser()
     if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+      return signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
     const parsedId = uuidParam.safeParse((await params).id)
@@ -247,7 +248,7 @@ export async function DELETE(
   try {
     const { supabase, user } = await getAuthenticatedUser()
     if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+      return signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
     const parsedId = uuidParam.safeParse((await params).id)

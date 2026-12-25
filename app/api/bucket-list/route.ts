@@ -8,6 +8,7 @@ import { readBucketList } from '@/lib/bucket-list.server'
 import { periodState } from '@/lib/goals'
 import { readGoalRows, readGoals } from '@/lib/goals.server'
 import { showDay } from '@/lib/show-calendar'
+import { signInNotChecked } from '@/lib/auth/refusal'
 
 // The artist bucket list (WS-G, FT-0140, D-19): the member's own, private list. Everything runs on the member's session, so row-level
 // security (own rows only, no administrator exception) is the gate; there is no elevated client here.
@@ -43,7 +44,7 @@ async function relatedGoals(supabase: Awaited<ReturnType<typeof getAuthenticated
 export async function POST(request: NextRequest) {
   try {
     const { supabase, user } = await getAuthenticatedUser()
-    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    if (!user) return signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     const parsed = addSchema.safeParse(await request.json().catch(() => null))
     if (!parsed.success) return NextResponse.json({ error: 'Invalid request' }, { status: 400 })
     // An artist already on the list: one the member has seen since is listed again, and that night stays in Seen (MIG-107). The

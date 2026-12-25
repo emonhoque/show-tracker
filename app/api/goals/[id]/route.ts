@@ -4,6 +4,7 @@ import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { goalBody } from '@/lib/goal-schema'
 import { readGoalRows, readGoals } from '@/lib/goals.server'
 import { ensureSpotifyArtist } from '@/lib/spotify-identity.server'
+import { signInNotChecked } from '@/lib/auth/refusal'
 
 // Editing and removing one of the member's own goals (WS-J). Row-level security limits both to the member's own rows.
 // An edit is checked against the new definition: a goal that is reached after the edit keeps whatever celebration state it had (so
@@ -12,7 +13,7 @@ import { ensureSpotifyArtist } from '@/lib/spotify-identity.server'
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { supabase, user } = await getAuthenticatedUser()
-    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    if (!user) return signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     const id = uuidParam.safeParse((await params).id)
     if (!id.success) return NextResponse.json({ error: 'Invalid goal ID' }, { status: 400 })
     const parsed = goalBody.safeParse(await request.json().catch(() => null))
@@ -49,7 +50,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
 export async function DELETE(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { supabase, user } = await getAuthenticatedUser()
-    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    if (!user) return signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     const id = uuidParam.safeParse((await params).id)
     if (!id.success) return NextResponse.json({ error: 'Invalid goal ID' }, { status: 400 })
     const { data, error } = await supabase.from('member_goals').delete().eq('id', id.data).eq('user_id', user.id).select('id')

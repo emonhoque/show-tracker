@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getActiveMember } from '@/lib/active-member.server'
 import { guestCountBody, uuidParam } from '@/lib/api-schemas'
 import { readJsonObject } from '@/lib/request-input'
+import { signInNotChecked } from '@/lib/auth/refusal'
 
 /**
  * The signed-in member's own guest count for one show (FT-0315): `{ guests: 0 to 5 }`, 0 clears it. A count only: no guest has a
@@ -12,7 +13,7 @@ import { readJsonObject } from '@/lib/request-input'
 export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { supabase, user } = await getActiveMember()
-    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    if (!user) return signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
     const showId = uuidParam.safeParse((await params).id)
     if (!showId.success) return NextResponse.json({ error: 'Invalid show ID' }, { status: 400 })

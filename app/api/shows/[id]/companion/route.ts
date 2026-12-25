@@ -31,7 +31,7 @@ export const GET = memberGet(async ({ supabase, user }, _request: NextRequest, {
 export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const session = await companionSession()
-    if (!session) return reply({ error: 'Unauthorized' }, 401)
+    if ('refused' in session) return session.refused
     const showId = uuidParam.safeParse((await params).id)
     if (!showId.success) return reply({ error: 'Invalid show ID' }, 400)
     const parsed = dayOfDetailsInput.safeParse(await jsonBody(request))

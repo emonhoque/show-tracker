@@ -9,10 +9,11 @@ import { displayNameSchema } from '@/lib/profile'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { normalizeUsername, usernameSaveError } from '@/lib/username'
 import { usernameGateCookie } from '@/lib/username-gate'
+import { redirectSignedOut } from '@/lib/auth/refusal-page'
 
 export async function saveProfile(_: string, form: FormData) {
   const { supabase, user } = await getAuthenticatedUser()
-  if (!user) redirect('/auth/login')
+  if (!user) redirectSignedOut(supabase)
 
   const next = safeNextPath(String(form.get('next') ?? ''))
   if (user.user_metadata.profile_setup_complete === true) redirect(next)

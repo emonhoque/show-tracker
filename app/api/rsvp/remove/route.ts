@@ -2,12 +2,13 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { uuidParam } from '@/lib/api-schemas'
 import { readJsonObject } from '@/lib/request-input'
+import { signInNotChecked } from '@/lib/auth/refusal'
 
 export async function POST(request: NextRequest) {
   try {
     const { supabase, user } = await getAuthenticatedUser()
     if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+      return signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
     const body = await readJsonObject(request)

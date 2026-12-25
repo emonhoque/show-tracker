@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { GUIDE_KEY } from '@/lib/explore/catalog'
 import { markGuide, memberIsAdmin } from '@/lib/explore/read.server'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { signInNotChecked } from '@/lib/auth/refusal'
 
 // Records that the member opened a guide (WS-K). Called by the guide page after it has rendered in the browser, never by a link or
 // its prefetch, so a prefetched page marks nothing. Idempotent. A member session only: row-level security keeps progress private.
@@ -10,7 +11,7 @@ export const dynamic = 'force-dynamic'
 export async function POST(_request: NextRequest, { params }: { params: Promise<{ key: string }> }) {
   try {
     const { supabase, user } = await getAuthenticatedUser()
-    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    if (!user) return signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     const { key } = await params
     if (!GUIDE_KEY.test(key)) return NextResponse.json({ error: 'Guide not found' }, { status: 404 })
     const result = await markGuide(supabase, user.id, await memberIsAdmin(user.id), key)

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { memberGet } from '@/lib/supabase/member-get'
+import { signInNotChecked } from '@/lib/auth/refusal'
 
 // The member's own "show expenses by default" preference (MAINT-07.3, MIG-032). Read and written through the member's
 // session: public.member_preferences is owner-only (RLS), and the save function always writes the caller's own row.
@@ -23,7 +24,7 @@ export const GET = memberGet(async ({ supabase, user }) => {
 
 export async function PATCH(request: Request) {
   const { supabase, user } = await getAuthenticatedUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  if (!user) return signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const parsed = patchSchema.safeParse(await request.json().catch(() => null))
   if (!parsed.success) return NextResponse.json({ error: 'Invalid preference.' }, { status: 400 })
   const { data, error } = await supabase.rpc('set_my_expense_visibility', { p_show: parsed.data.show_expenses_by_default })

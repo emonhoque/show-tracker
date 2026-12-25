@@ -1,11 +1,12 @@
 import type { Metadata } from 'next'
-import { notFound, redirect } from 'next/navigation'
+import { notFound } from 'next/navigation'
 import { ExploreCatalog } from '@/components/explore/ExploreCatalog'
 import { PageTitleBar } from '@/components/ui/page-title-bar'
 import { readExplore, memberIsAdmin } from '@/lib/explore/read.server'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import '../shows/shows.css'
 import '@/components/explore/explore.css'
+import { redirectSignedOut } from '@/lib/auth/refusal-page'
 
 export const metadata: Metadata = { title: 'Explore' }
 export const dynamic = 'force-dynamic'
@@ -13,7 +14,7 @@ export const dynamic = 'force-dynamic'
 // Explore Show Tracker (FT-0329): the guides, the member's own progress, and where to continue. Hidden (not found) until a guide is published.
 export default async function ExplorePage() {
   const { supabase, user } = await getAuthenticatedUser()
-  if (!user) redirect('/auth/login')
+  if (!user) redirectSignedOut(supabase)
   const state = await readExplore(supabase, user.id, await memberIsAdmin(user.id))
   if (!state) notFound()
   const { summary } = state

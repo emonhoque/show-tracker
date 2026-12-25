@@ -5,6 +5,7 @@ import { demoRestriction } from '@/lib/demo/restrictions'
 import { isDemoMode } from '@/lib/supabase/project-guard'
 import { readVapidConfig } from '@/lib/notifications/push.server'
 import { isAllowedPushEndpoint } from '@/lib/notifications/push-endpoint'
+import { signInNotChecked } from '@/lib/auth/refusal'
 
 // Web Push devices (FT-0227): the member's own. GET says whether push is available here (VAPID configured) with the public
 // application server key the browser subscribes with, and lists the member's devices (never an endpoint or key: the table
@@ -24,7 +25,7 @@ const removeSchema = z.union([z.strictObject({ id: z.uuid() }), z.strictObject({
 
 export async function GET() {
   const { supabase, user } = await getAuthenticatedUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  if (!user) return signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const config = isDemoMode() ? null : readVapidConfig()
   if (isDemoMode()) return NextResponse.json({ configured: false, publicKey: null, devices: [], demo: true }, { headers: noStore })
   const { data, error } = await supabase.from('push_subscriptions')
@@ -42,7 +43,7 @@ export async function GET() {
 
 export async function POST(request: Request) {
   const { supabase, user } = await getAuthenticatedUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  if (!user) return signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const restricted = demoRestriction('notifications')
   if (restricted) return restricted
   if (!readVapidConfig()) return NextResponse.json({ error: 'Push notifications are not available here.' }, { status: 409 })
@@ -61,7 +62,7 @@ export async function POST(request: Request) {
 
 export async function DELETE(request: Request) {
   const { supabase, user } = await getAuthenticatedUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  if (!user) return signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const restricted = demoRestriction('notifications')
   if (restricted) return restricted
   const parsed = removeSchema.safeParse(await request.json().catch(() => null))

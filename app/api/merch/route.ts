@@ -15,6 +15,7 @@ import {
 import { parsePriceToMinor } from '@/lib/merch'
 import { parsePagination, uuidParam } from '@/lib/api-schemas'
 import { readJsonObject, optionalUuid, containsPattern } from '@/lib/request-input'
+import { signInNotChecked } from '@/lib/auth/refusal'
 
 // GET /api/merch — List the signed-in member's own merch items
 export const GET = memberGet(async ({ supabase, user }, request: NextRequest) => {
@@ -135,7 +136,7 @@ export async function POST(request: NextRequest) {
   try {
     const { supabase, user } = await getAuthenticatedUser()
     if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+      return signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
     const body = await readJsonObject(request)

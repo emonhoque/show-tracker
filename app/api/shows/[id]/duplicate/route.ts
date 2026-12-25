@@ -5,6 +5,7 @@ import { discordService, type ShowData } from '@/lib/discord'
 import { lineupEntryFromShowArtist } from '@/lib/entities'
 import { saveShow } from '@/lib/show-entities'
 import type { ShowArtist } from '@/lib/types'
+import { signInNotChecked } from '@/lib/auth/refusal'
 
 export async function POST(
   request: NextRequest,
@@ -13,7 +14,7 @@ export async function POST(
   try {
     const { supabase, user } = await getAuthenticatedUser()
     if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+      return signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
     const parsedId = uuidParam.safeParse((await params).id)

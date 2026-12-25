@@ -69,7 +69,7 @@ test('member links, sign-in returns and Back labels use the new addresses', asyn
   assert.match(history, /if \(pathname\.startsWith\('\/member\/'\)\) return 'Community profile'/)
   assert.match(history, /export function currentAppPath/, 'saved Back origins are read at their new address (tests/ui/return-navigation)')
   const member = read('app/member/[username]/page.tsx')
-  assert.match(member, /redirect\(`\/auth\/login\?next=\$\{encodeURIComponent\(`\/member\/\$\{username\}`\)\}`\)/)
+  assert.match(member, /redirectSignedOut\(answer\.supabase, `\/auth\/login\?next=\$\{encodeURIComponent\(`\/member\/\$\{username\}`\)\}`\)/)
   assert.match(read('lib/settings-sections.ts'), /settingsPath = '\/profile\/settings'/)
   assert.match(read('components/UsernameField.tsx'), /Your profile will be \/member\//)
 })

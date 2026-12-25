@@ -12,7 +12,7 @@ import { INFO_ITEMS_MAX, infoInput } from '@/lib/companion/festival-info'
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const session = await companionSession()
-    if (!session) return reply({ error: 'Unauthorized' }, 401)
+    if ('refused' in session) return session.refused
     const seriesId = uuidParam.safeParse((await params).id)
     if (!seriesId.success) return reply({ error: 'Invalid festival ID' }, 400)
     const parsed = infoInput.safeParse(await jsonBody(request))

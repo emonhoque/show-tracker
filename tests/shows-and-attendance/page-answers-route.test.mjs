@@ -12,7 +12,7 @@ const stubs = {
   'server-only': '',
   'next/headers': 'export const headers = async () => new Headers()',
   '@/lib/page-answers': 'export function PageAnswersProvider() {}',
-  '@/lib/supabase/server': 'export const claimedMemberId = async () => globalThis.member; export const sharingSession = (run) => run(); export const getAuthenticatedUser = async () => ({ user: null })',
+  '@/lib/supabase/server': 'export const claimedMemberId = async () => globalThis.member; export const sharingSession = (run) => run(); export const memberCheckFailed = async () => Boolean(globalThis.authDown); export const getAuthenticatedUser = async () => ({ user: null })',
   ...Object.fromEntries(['costs/shows', 'profile', 'profile/expense-visibility', 'profile/overview', 'releases', 'shows/past', 'shows/upcoming'].map((name) => [`@/app/api/${name}/route`, route(name)])),
 }
 registerHooks({
@@ -53,6 +53,9 @@ test('nobody signed in reads nothing, and no other page is known', async () => {
   globalThis.routes['shows/upcoming'] = () => { reads += 1; return Response.json([]) }
   globalThis.member = null
   assert.equal((await ask('page=%2Fshows')).status, 401)
+  globalThis.authDown = true
+  assert.equal((await ask('page=%2Fshows')).status, 503, 'nobody could say who is asking: not "signed out"')
+  globalThis.authDown = false
   assert.equal(reads, 0)
   globalThis.member = 'ann'
   for (const page of ['', '/', '/profile/settings', '/member/ben']) assert.equal((await ask(`page=${encodeURIComponent(page)}`)).status, 400)

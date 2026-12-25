@@ -6,6 +6,7 @@ import { isDemoMode } from '@/lib/supabase/project-guard'
 import { MEMBER_CATEGORIES, REMINDER_LEADS } from '@/lib/notifications/categories'
 import { scheduledNotificationsActive } from '@/lib/notifications/availability.server'
 import { effectiveChoices, effectiveSettings, saveSchema } from '@/lib/notifications/preferences'
+import { signInNotChecked } from '@/lib/auth/refusal'
 
 // The member's notification choices (FT-0227): which categories reach the Notification Center and which push, with quiet hours,
 // the time zone they use, when a show reminder arrives, and whether a push may name the show on the lock screen. Read and
@@ -56,7 +57,7 @@ export const GET = memberGet(async ({ supabase, user }) => {
 
 export async function PUT(request: Request) {
   const { supabase, user } = await getAuthenticatedUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  if (!user) return signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const restricted = demoRestriction('notifications')
   if (restricted) return restricted
   const parsed = saveSchema.safeParse(await request.json().catch(() => null))

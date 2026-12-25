@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { uuidParam } from '@/lib/api-schemas'
 import { artistSpotifyProfile, linkArtistToSpotify, linkRequestSchema } from '@/lib/artist-spotify'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { signInNotChecked } from '@/lib/auth/refusal'
 
 // An artist's Spotify profile. Any signed-in member may see which Spotify profile an artist is linked to (GET), and may link
 // an artist or replace its profile (POST; V2.1 acceptance, MIG-081). The write runs on the member's OWN session, so row level
@@ -14,7 +15,7 @@ const reply = (body: unknown, status = 200) => NextResponse.json(body, { status,
 export async function GET(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { supabase, user } = await getAuthenticatedUser()
-    if (!user) return reply({ error: 'Unauthorized' }, 401)
+    if (!user) return signInNotChecked(supabase) ?? reply({ error: 'Unauthorized' }, 401)
     const id = uuidParam.safeParse((await params).id)
     if (!id.success) return reply({ error: 'Invalid artist ID' }, 400)
     const result = await artistSpotifyProfile(supabase, id.data)
@@ -34,7 +35,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { supabase, user } = await getAuthenticatedUser()
-    if (!user) return reply({ error: 'Unauthorized' }, 401)
+    if (!user) return signInNotChecked(supabase) ?? reply({ error: 'Unauthorized' }, 401)
     const id = uuidParam.safeParse((await params).id)
     if (!id.success) return reply({ error: 'Invalid artist ID' }, 400)
     const body = linkRequestSchema.safeParse(await request.json().catch(() => null))

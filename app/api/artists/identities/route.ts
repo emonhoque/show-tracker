@@ -11,6 +11,7 @@ import {
   ARTIST_IDENTITY_COLUMNS, entityWriteError, isSpotifyImageUrl, spotifyArtistUrl,
 } from '@/lib/entities'
 import { artistCreateSchema } from '@/lib/entity-schemas'
+import { signInNotChecked } from '@/lib/auth/refusal'
 
 // Artist identities for the show editor's selector (DEC-137). Reads run on the member's session: members read every
 // identity. Creating an identity WITHOUT a Spotify profile also runs on the member's session (RLS requires is_active
@@ -52,7 +53,7 @@ const identityCreateSchema = artistCreateSchema.extend({ decision: identityDecis
 export async function POST(request: NextRequest) {
   try {
     const { supabase, user } = await getActiveMember()
-    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    if (!user) return signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     const parsed = identityCreateSchema.safeParse(await request.json().catch(() => null))
     if (!parsed.success) {
       return NextResponse.json({ error: parsed.error.issues[0]?.message ?? 'Invalid request' }, { status: 400 })

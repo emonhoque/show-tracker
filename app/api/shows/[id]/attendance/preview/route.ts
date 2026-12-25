@@ -3,6 +3,7 @@ import { uuidParam } from '@/lib/api-schemas'
 import { previewSelection, selectionSchema } from '@/lib/attendance-selection'
 import { logStatisticsError } from '@/lib/statistics-read'
 import { getActiveMember } from '@/lib/active-member.server'
+import { signInNotChecked } from '@/lib/auth/refusal'
 
 /*
  * What saving an artist selection would take away: the signed-in member's own earned badges that only the current
@@ -13,7 +14,7 @@ import { getActiveMember } from '@/lib/active-member.server'
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { supabase, user } = await getActiveMember()
-    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    if (!user) return signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     const showId = uuidParam.safeParse((await params).id)
     if (!showId.success) return NextResponse.json({ error: 'Invalid show ID' }, { status: 400 })
     const input = selectionSchema.safeParse(await request.json().catch(() => null))

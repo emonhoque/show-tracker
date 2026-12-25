@@ -7,6 +7,7 @@ import { evaluateAndUnlockBadges } from '@/lib/badges'
 import { uuidParam } from '@/lib/api-schemas'
 import { readJsonObject } from '@/lib/request-input'
 import { MAX_HISTORY_BATCH } from '@/lib/history-marking'
+import { signInNotChecked } from '@/lib/auth/refusal'
 
 /**
  * Marks several past shows "Went" for the signed-in member (FT-0075, rebuilding a concert history). Each show goes through
@@ -17,7 +18,7 @@ import { MAX_HISTORY_BATCH } from '@/lib/history-marking'
 export async function POST(request: NextRequest) {
   try {
     const { supabase, user } = await getActiveMember()
-    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    if (!user) return signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
     const body = await readJsonObject(request)
     if (!body) return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 })

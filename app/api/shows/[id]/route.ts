@@ -21,6 +21,7 @@ import {
   validateDate,
   validateTime
 } from '@/lib/validation'
+import { signInNotChecked } from '@/lib/auth/refusal'
 
 const expectedDetails = z.strictObject({
   ticket_url: z.string().max(2048).nullable().optional(),
@@ -54,7 +55,7 @@ export async function DELETE(
   try {
     const { supabase, user } = await getActiveMember()
     if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+      return signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
     const parsedId = uuidParam.safeParse((await params).id)
@@ -129,7 +130,7 @@ export async function PUT(
   try {
     const { supabase, user } = await getAuthenticatedUser()
     if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+      return signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
     const parsedId = uuidParam.safeParse((await params).id)

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import type { IntroductionClaim } from '@/lib/introduction'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { isProfileSetupComplete } from '@/lib/username-gate'
+import { signInNotChecked } from '@/lib/auth/refusal'
 
 // The one-time welcome introduction (MAINT-16, DEC-278). POST claims the signed-in member's introduction for
 // presentation: the database answers true to exactly one claim per account, ever (public.claim_introduction, MIG-044),
@@ -15,7 +16,7 @@ const unavailable = () => NextResponse.json({ error: 'Introduction unavailable' 
 
 export async function POST() {
   const { supabase, user } = await getAuthenticatedUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401, headers: noStore })
+  if (!user) return signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401, headers: noStore })
   if (!isProfileSetupComplete(user.user_metadata)) return answer('not-ready')
 
   const { data: profile, error: profileError } = await supabase.from('profiles').select('username').eq('id', user.id).maybeSingle()

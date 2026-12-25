@@ -3,6 +3,7 @@ import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { memberGet } from '@/lib/supabase/member-get'
 import { normalizeUsername, usernameSaveError, type UsernameAvailability } from '@/lib/username'
 import { isProfileSetupComplete, usernameGateCookie } from '@/lib/username-gate'
+import { signInNotChecked } from '@/lib/auth/refusal'
 
 // The member's own username (MAINT-01, DEC-137), always through the member's session.
 //   GET ?u=name  availability: available, current (already yours), taken, reserved or invalid. It answers only that;
@@ -25,7 +26,7 @@ export const GET = memberGet(async ({ supabase, user }, request: NextRequest) =>
 
 export async function POST(request: NextRequest) {
   const { supabase, user } = await getAuthenticatedUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  if (!user) return signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const body = await request.json().catch(() => null)
   const check = normalizeUsername(body?.username)
   if (!check.ok) return NextResponse.json({ error: check.message }, { status: 400, headers: PRIVATE })

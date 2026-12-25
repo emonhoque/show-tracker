@@ -5,6 +5,7 @@ import { demoRestriction } from '@/lib/demo/restrictions'
 import { calendarTokenHash, newCalendarToken } from '@/lib/calendar-credential'
 import { calendarFeedBaseUrl, calendarFeedUrl } from '@/lib/calendar-feed'
 import { isSameOriginRequest } from '@/lib/calendar-feed.server'
+import { signInNotChecked } from '@/lib/auth/refusal'
 
 // A member's own calendar subscription controls (FT-0053): status, issue or replace, revoke. The credential is made here,
 // returned once in the response to the member who asked, and never stored: the database keeps only its digest. The member
@@ -28,7 +29,7 @@ async function manage(request: NextRequest, action: 'status' | 'rotate' | 'revok
   if (action !== 'status' && !isSameOriginRequest(request)) return fail(403, 'Request origin is not allowed')
 
   const { supabase, user } = await getAuthenticatedUser()
-  if (!user) return fail(401, 'Unauthorized')
+  if (!user) return signInNotChecked(supabase) ?? fail(401, 'Unauthorized')
 
   // Without a configured gateway no subscription URL can be made safely, so none is issued (see lib/calendar-feed.ts).
   const base = calendarFeedBaseUrl(request.headers.get('host') ?? request.nextUrl.host)

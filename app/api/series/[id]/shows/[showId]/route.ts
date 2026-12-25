@@ -1,12 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { uuidParam } from '@/lib/api-schemas'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { signInNotChecked } from '@/lib/auth/refusal'
 
 /** Removes one show from the series. The show itself, its RSVPs, tickets and expenses are untouched. */
 export async function DELETE(_request: NextRequest, { params }: { params: Promise<{ id: string; showId: string }> }) {
   try {
     const { supabase, user } = await getAuthenticatedUser()
-    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    if (!user) return signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     const { id: rawId, showId: rawShowId } = await params
     const id = uuidParam.safeParse(rawId)
     const showId = uuidParam.safeParse(rawShowId)

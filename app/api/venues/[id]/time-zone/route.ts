@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { uuidParam } from '@/lib/api-schemas'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { isCalendarTimeZone } from '@/lib/calendar-time-zone'
+import { signInNotChecked } from '@/lib/auth/refusal'
 
 // Setting a venue's time zone (FT-0321, MIG-090). Administrators only: the database function checks it, this route only
 // validates the request and translates the answer. An empty zone clears it (the venue is then "unknown").
@@ -13,7 +14,7 @@ const bodySchema = z.strictObject({
 export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { supabase, user } = await getAuthenticatedUser()
-    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    if (!user) return signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     const id = uuidParam.safeParse((await params).id)
     if (!id.success) return NextResponse.json({ error: 'Invalid venue ID' }, { status: 400 })
     const body = bodySchema.safeParse(await request.json().catch(() => null))

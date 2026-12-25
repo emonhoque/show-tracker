@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { uuidParam } from '@/lib/api-schemas'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { signInNotChecked } from '@/lib/auth/refusal'
 
 // Claiming the one celebration of a reached goal (WS-J). The claim is a single conditional update (only while celebrated_at is still
 // empty), so whichever session or device asks first gets `celebrate: true` and every later one gets `false`; the database also refuses to
@@ -8,7 +9,7 @@ import { getAuthenticatedUser } from '@/lib/supabase/server'
 export async function POST(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { supabase, user } = await getAuthenticatedUser()
-    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    if (!user) return signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     const id = uuidParam.safeParse((await params).id)
     if (!id.success) return NextResponse.json({ error: 'Invalid goal ID' }, { status: 400 })
     const { data, error } = await supabase.from('member_goals')

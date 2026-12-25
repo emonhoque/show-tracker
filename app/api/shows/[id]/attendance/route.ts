@@ -4,6 +4,7 @@ import { readAttendanceSheet, saveSelection, selectionSaveSchema } from '@/lib/a
 import { logStatisticsError } from '@/lib/statistics-read'
 import { memberGet } from '@/lib/supabase/member-get'
 import { getActiveMember } from '@/lib/active-member.server'
+import { signInNotChecked } from '@/lib/auth/refusal'
 
 /*
  * The signed-in member's own artist attendance for one show (MAINT-09). The member is the session; the show id is the
@@ -33,7 +34,7 @@ export const GET = memberGet(async ({ supabase, user }, _request: NextRequest, {
 export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { supabase, user } = await getActiveMember()
-    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    if (!user) return signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     const showId = uuidParam.safeParse((await params).id)
     if (!showId.success) return NextResponse.json({ error: 'Invalid show ID' }, { status: 400 })
     const input = selectionSaveSchema.safeParse(await request.json().catch(() => null))

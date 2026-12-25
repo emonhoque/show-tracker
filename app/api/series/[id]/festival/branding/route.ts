@@ -13,7 +13,7 @@ import { updateOrInsert } from '@/lib/supabase/update-or-insert'
 export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const session = await companionSession()
-    if (!session) return reply({ error: 'Unauthorized' }, 401)
+    if ('refused' in session) return session.refused
     const seriesId = uuidParam.safeParse((await params).id)
     if (!seriesId.success) return reply({ error: 'Invalid festival ID' }, 400)
     const parsed = brandingInput.safeParse(await jsonBody(request))

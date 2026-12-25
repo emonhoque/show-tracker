@@ -5,6 +5,7 @@ import { memberGet } from '@/lib/supabase/member-get'
 import { GOAL_MAX } from '@/lib/goals'
 import { readGoalPage } from '@/lib/goals.server'
 import { ensureSpotifyArtist } from '@/lib/spotify-identity.server'
+import { signInNotChecked } from '@/lib/auth/refusal'
 
 // Personal concert goals (WS-J, FT-0201): the member's own, private goals. Everything runs on the member's session, so row-level
 // security (own rows only, no administrator exception) is the gate; there is no elevated client here. Progress is computed per read.
@@ -23,7 +24,7 @@ export const GET = memberGet(async ({ supabase, user }) => {
 export async function POST(request: NextRequest) {
   try {
     const { supabase, user } = await getAuthenticatedUser()
-    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    if (!user) return signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     const parsed = goalBody.safeParse(await request.json().catch(() => null))
     if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message ?? 'Invalid request' }, { status: 400 })
     const { count } = await supabase.from('member_goals').select('id', { count: 'exact', head: true }).eq('user_id', user.id)

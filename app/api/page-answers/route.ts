@@ -1,8 +1,9 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { laterAnswers } from '@/lib/page-answers.server'
-import { claimedMemberId, sharingSession } from '@/lib/supabase/server'
+import { claimedMemberId, memberCheckFailed, sharingSession } from '@/lib/supabase/server'
 import { isTabPage } from '@/lib/tab-answers'
 import { tabReads } from '@/lib/tab-reads.server'
+import { sessionNotChecked } from '@/lib/supabase/session-renewal'
 
 const PRIVATE = { 'Cache-Control': 'private, no-store' }
 
@@ -16,7 +17,13 @@ export async function GET(request: NextRequest) {
   const { searchParams } = request.nextUrl
   const page = searchParams.get('page')
   if (!isTabPage(page)) return NextResponse.json({ error: 'Unknown page' }, { status: 400, headers: PRIVATE })
-  const answers = await sharingSession(async () => (await claimedMemberId()) ? laterAnswers(tabReads(page, searchParams.get('sections') === '1')) : null)
+  let unchecked = false
+  const answers = await sharingSession(async () => {
+    if (await claimedMemberId()) return laterAnswers(tabReads(page, searchParams.get('sections') === '1'))
+    unchecked = await memberCheckFailed()
+    return null
+  })
+  if (unchecked) return sessionNotChecked(request.nextUrl.pathname)
   if (!answers) return NextResponse.json({ error: 'Unauthorized' }, { status: 401, headers: PRIVATE })
 
   const encoder = new TextEncoder()
