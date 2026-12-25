@@ -13,226 +13,189 @@
 [![CI](https://github.com/emonhoque/show-tracker/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/emonhoque/show-tracker/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
+[Try the demo](https://show-tracker.emontofazzal.com/) · [Take the tour](#the-tour) · [Run it yourself](#run-it-locally) · [Changelog](CHANGELOG.md)
+
 </div>
 
-Show Tracker is a web app for groups of friends who go to shows together. It keeps everything in one place: what's
-coming up and who's going, who has tickets, what everyone has seen, the artists and venues behind it all, new music
-from the artists the group follows, and a look back at every year. It runs in the browser, installs on a phone like an
-app, and any group can run its own copy.
+Show Tracker is a web app for groups of friends who go to shows together. Before a show, it knows who is going and who
+has a ticket. On the night, it has the set times. Afterwards, it remembers: every show, artist and venue, collected into
+a Concert Passport, badges and a recap of each year.
 
-Show Tracker began in 2025 as a private tracker for one group of concert-going friends, who still use it, and grew over
-two major versions into the app described here.
+It runs in the browser, installs on a phone like an app, and any group can run its own copy. It began in 2025 as a
+private tracker for one group of friends, who still use it.
 
 <p align="center">
-  <img src=".github/readme/themes.png" alt="The Show Tracker home screen on a phone in five colour themes: Monochrome light, Blacklight dark, Lemonade light, Crimson dark and Prism dark" width="100%">
+  <img src=".github/readme/themes.png" alt="The Show Tracker home page on a phone in five color themes: Monochrome light, Blacklight dark, Lemonade light, Crimson dark and Prism dark" width="100%">
 </p>
 
-<p align="center"><sub>Left to right: <b>Monochrome</b> (light), <b>Blacklight</b> (dark), <b>Lemonade</b> (light), <b>Crimson</b> (dark) and <b>Prism</b> (dark).<br>All screenshots use made-up members, artists, venues and posters.</sub></p>
+<p align="center"><sub>Left to right: <b>Monochrome</b>, <b>Blacklight</b>, <b>Lemonade</b>, <b>Crimson</b> and <b>Prism</b>, each in light and dark.<br>Every picture on this page uses made-up members, artists, venues and posters.</sub></p>
 
 ## Contents
 
-- [Try it](#try-it)
-- [What it does](#what-it-does)
-- [From version 1 to version 2](#from-version-1-to-version-2)
-- [Privacy and security](#privacy-and-security)
-- [How it's built](#how-its-built)
-- [Run it locally](#run-it-locally)
-- [Deploy your own copy](#deploy-your-own-copy)
-- [Known limitations](#known-limitations)
-- [Contributing](#contributing) · [License](#license)
+**Using it:** [Try it](#try-it) · [The tour](#the-tour) · [Install it on your phone](#install-it-on-your-phone) · [Privacy and security](#privacy-and-security)
+
+**Running it:** [How it's built](#how-its-built) · [Run it locally](#run-it-locally) · [Deploy your own copy](#deploy-your-own-copy) · [Integrations](#integrations) · [Updating](#updating) · [Known limitations](#known-limitations)
+
+**The project:** [Contributing](#contributing) · [License and credits](#license-and-credits)
 
 ## Try it
 
-- **Run your own copy:** start with [Run it locally](#run-it-locally), then [Deploy your own copy](#deploy-your-own-copy).
-- **A public demo** of this version runs at [show-tracker.emontofazzal.com](https://show-tracker.emontofazzal.com/),
-  with made-up people, shows and artwork. Continue as a member or as an administrator; no account is needed. Your
-  changes stay in your own browser for 24 hours, and email, uploads and music services are not connected
-  ([how the demo works](demo/README.md)).
-- The original group's own instance is private and invitation-only, so there is no public sign-up to try.
+A **public demo** runs at **[show-tracker.emontofazzal.com](https://show-tracker.emontofazzal.com/)**, with made-up
+people, shows and artwork. Continue as a member or as an administrator; no account is needed. Your changes stay in your
+own browser for 24 hours, and email, uploads and music services are not connected. The demo is updated after a release,
+so it can be a version behind.
 
-## What it does
+It is this same application in Demo Mode, which needs no database server or hosted service, and you can
+[run it on your own computer](demo/README.md) too. The original group's own site is private and by invitation.
 
-### Plans and RSVPs
+## The tour
 
-- **Upcoming, Past and Calendar** views of every show, with search, filters by RSVP and by person, and a detailed or
-  compact layout that each device remembers. Any member can add a show.
-- **A page for every show** with its poster, full lineup (headliners, support and local acts), venue, notes, who's
-  going, tickets and links to Spotify, Apple Music and the group's photo album.
-- **Going, Maybe or Not going** for upcoming shows. After the show, Going counts as attended, and **I went** lets you
-  correct it either way.
-- **Guests.** Say how many guests you're bringing, from one to five. It's only a number beside your name.
-- **Sets, not only artists.** A lineup can mark a back-to-back set, list the same artist twice and label a set, such
-  as a Detox set. After a show you were going to, **Which sets did you see?** on Home lets you say which ones you
-  caught, or that you weren't there. Your counts follow, and a show is still one show.
-- **Tickets without the chaos.** Say whether you've secured your ticket, see a ticket icon next to each friend who has
-  one, and jump straight to the right ticketing site. Where you keep your ticket stays private to you.
-- **Presales on the show page:** times, links and optional shared codes, with a reminder to the group in Discord shortly
-  before each one starts.
-- **Add to calendar** (Google Calendar or an `.ics` file). The Shows calendar has a month and a week view that mark your
-  own RSVPs, and you can **filter upcoming shows by your ticket**.
-- **Share a show** as a ready-made image in portrait, square or story format. It can list who is going by first name,
-  which stays off until the person making the image turns it on and never names a member who opted out. **Copy info**
-  gives the same details as text.
-- **A warning about similar shows** when you add one with the same artist, venue and day. It never stops you saving.
+### Your next show, and everyone's plans
+
+Home leads with your next show: how soon it is, who else is going, your ticket and the one thing to do next.
 
 <p align="center">
-  <img src=".github/readme/phones-show.png" alt="Four phone screens: the Shows calendar in month view, a show page with its header and Concert Day entry, Your plan with the RSVP control, ticket and Bringing guests counter, and the show image window with Show who is going switched on" width="100%">
+  <img src=".github/readme/home.png" alt="The home page: the next show with how soon it is, its poster, venue, who else is going and the ticket, the member's other plans beside it, and their figures, goals and latest badges below" width="100%">
 </p>
 
-<p align="center"><sub>Left to right: the week calendar, a show page, guests and the show image with names switched on.</sub></p>
+- **Going, Maybe or Not going**, with a list, a calendar and month headings that count your shows.
+- **Lineups with sets, not only names:** headliners, support, back-to-back sets, and the same artist twice.
+- **Tickets.** See which friends have theirs and go straight to the right ticketing site. Where you keep yours is private.
+- **Guests,** if you are bringing up to five people.
+- **Presales** with times, links and a reminder to the group in Discord.
+- **Tours and festivals** as pages of their own, saying who is going to which date.
+- **A show as an image** in portrait, square or story format, or as text. Names appear only when you choose it, and never
+  for a member who opted out.
 
 <p align="center">
-  <img src=".github/readme/shows-list.png" alt="The Upcoming shows list with the Detailed and Compact switch beside the results count: shows with posters, headliner and support lineups, who is going or maybe, one segmented Going, Maybe and Not going control and the member's own ticket, and a collapsed two-stop tour group" width="100%">
+  <img src=".github/readme/shows-list.png" alt="The Upcoming shows list: a line of months, then shows with posters, lineups, who is going, and one action bar with the answer, ticket link, calendar and image" width="100%">
 </p>
 
 <p align="center">
-  <img src=".github/readme/show-page.png" alt="A show page on a computer: a header with the poster, date, venue, who is going and actions, a Concert Day entry, the lineup, Your plan with the RSVP control, the member's own ticket and the Bringing guests prompt, who is going, a Presales section and a hidden expenses panel" width="100%">
+  <img src=".github/readme/show-page.png" alt="The page of a festival day: one header with the poster, the date and how many days are left, the venue, the lineup, the member's answer and ticket, then who is going and the way into Festival Mode" width="100%">
 </p>
 
-### On the day
+### On the night
 
-- **Event Companion.** From the morning of a show you're going to until it's over, a Concert tab appears in the
-  navigation, opening Concert Day (Festival Mode for a festival): the countdown to doors, the schedule with what's on now
-  and next, your ticket, how to get there, what to know before you go, who is going and a private checklist. "I'm Here"
-  lets your friends know you've arrived and switches the page to a live view, with the next set up front and the
-  schedule below; the title opens the details, where I'm Here shows as checked and one press undoes it.
-- **Notification Center.** One page lists what Show Tracker told you: the badges you earn and, once scheduled
-  notifications are on, show changes (a time or place that moved) and reminders. Mark items read or dismiss them, and
-  choose in Settings → Notifications what appears. Scheduled notifications and push need a scheduler and keys of your
-  own ([Known limitations](#known-limitations)).
-- **Calendar subscription.** A private link that Apple, Google or Outlook calendars follow, so the shows you're going to
-  appear in your own calendar. It needs a small gateway of your own and is off until you set one up
-  ([Known limitations](#known-limitations)).
+From the morning of a show you're going to, a **Concert** tab opens **Concert Day**: the countdown to doors, set times
+with what's on now and next, your ticket, how to get there and a checklist. **I'm Here** tells your friends that you've
+arrived. A festival gets **Festival Mode**, with a timetable by stage, your own plan, maps and other information.
+
+It still works without a signal. The installed app keeps your shows of the next 30 days on your phone, to read, with
+their set times and your plan.
 
 <p align="center">
-  <img src=".github/readme/phones-day.png" alt="Four phone screens of Concert Day for a show happening tonight: the countdown to doors with the I'm Here button; the live view after pressing I'm Here, with the next set and the schedule; the show's details opened to show I'm Here checked, with a press to undo; and who is going" width="100%">
+  <img src=".github/readme/phones-day.png" alt="Four phone screens: Concert Day with the countdown to doors, the live view with the set playing now and the next one, the Festival Mode timetable by stage, and festival information" width="100%">
+</p>
+
+### Every night you were there
+
+**The Concert Passport** has a stamp for every venue you've been to, drawn from its name, its city and the date of your
+first visit. A place you only plan to visit is an outline until you've been there.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset=".github/readme/passport-still.png">
+    <img src=".github/readme/passport.gif" alt="A page of the Concert Passport: a venue is a dotted outline while its show is still ahead; after the show, its stamp is pressed onto the page and the ink settles" width="420">
+  </picture>
+</p>
+
+**Badges** mark the shows you go to, the artists and venues you discover, festivals, and time with friends. They lie in
+a cabinet, with an engraved place for each one still to earn. Secret ones appear only once you have them.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset=".github/readme/badges-still.png">
+    <img src=".github/readme/badges.gif" alt="A new badge is revealed: the medal turns to show its front with its name, and is then put into its drawer in the cabinet" width="340">
+  </picture>
+</p>
+
+**Goals and a bucket list,** both private, are drawn from the shows, faces and places that count.
+
+<p align="center">
+  <img src=".github/readme/goals.png" alt="The Goals page: a goal just reached with the poster of the show that did it, one drawn from city names, one from artists' faces, and a portrait of an artist that fills in with every show" width="100%">
+</p>
+
+**Recap** turns any year, or all of them, into posters month by month, with your most seen artist, top venue and the
+group's leaderboard. Play it as a full-screen story, or save it as artwork. Artwork shows attendance only, never spending
+or other members.
+
+<p align="center">
+  <img src=".github/readme/recap.png" alt="The Recap page of a year: total shows, sets, artists and venues, highlights, and a poster for each show stacked by month" width="100%">
 </p>
 
 <p align="center">
-  <img src=".github/readme/phones-settings.png" alt="Four phone screens: the Settings list with each category's saved state, Notifications with the in-app and push switches per category, the Notification Center with an unread badge, and Settings, Account with the profile rows and the Install Show Tracker button" width="100%">
+  <img src=".github/readme/phones-recap.png" alt="Four phone screens: a slide of the Recap story, its last slide, and two styles of Recap artwork" width="100%">
 </p>
-
-<p align="center"><sub>The Event Companion, then Settings, notification preferences, the Notification Center and Account.<br>Settings lists what is saved now; features that need setup say so plainly instead of promising delivery.</sub></p>
 
 ### Artists, venues and music
 
-- **Artist pages** with every show the group has seen them at, what's coming up, recent releases with track lists,
-  your own history next to the group's, and links to Spotify and Apple Music.
-- **Artists who aren't on Spotify** are full artists too, not just a name on a poster.
-- **Spotify and SoundCloud links.** Any member can see which Spotify profile an artist is linked to and replace it by
-  searching Spotify; a profile that already belongs to another artist can't be chosen, and every change is recorded in
-  the audit log. Administrators can add a SoundCloud link.
-- **Venue pages** with the venue's history with the group and a map link.
-- **Groups** tie related shows together, such as a tour run or a festival weekend, while every show still counts on
-  its own. A multi-day festival page shows one lineup, with the days each act plays.
-- **Music:** new releases from the artists the group tracks, with release types, collaborators, track lists and
-  Apple Music links where available.
-- **Search everything** with <kbd>Ctrl</kbd>+<kbd>K</kbd> or <kbd>⌘</kbd>+<kbd>K</kbd>: shows, artists, venues,
-  groups and members, without tripping over accents.
+- **Artist and venue pages** open on your own history in one sentence, then your first, latest and next show, and what
+  the rest of the group has seen.
+- **New music** from the artists the group follows, with track lists and Apple Music links where available. Home says
+  which of your shows an artist is playing.
+- **Streaming profiles** on Spotify, Apple Music and SoundCloud. An artist who has none is a full artist too.
+- **Search everything** with <kbd>Ctrl</kbd>+<kbd>K</kbd> or <kbd>⌘</kbd>+<kbd>K</kbd>, without tripping over accents.
 
 <p align="center">
-  <img src=".github/readme/artist-page.png" alt="An artist page with the member's and the group's statistics, a recent release and past shows" width="100%">
+  <img src=".github/readme/artist-page.png" alt="An artist page that opens with the sentence You've seen this artist, the number of times, then the first, latest and next show with their posters" width="100%">
 </p>
 
-### Your concert life
+### The things around a show
 
-- **A home page about you:** your next show with a countdown, what you're going to, your numbers (shows, sets and
-  artists) for this year or all time, newly earned badges and fresh releases. A small, optional card can remind you to
-  add a profile photo and a bio, and you can close it for good.
-- **Spending per show** in eight categories (ticket, travel, merch, food and drink, lodging, parking, rideshare and
-  other), with yearly totals, cheapest and priciest shows, and cost per artist seen. Nobody else can see your amounts,
-  and they stay hidden on screen until you reveal them.
-- **A merchandise collection** with photos, variants, prices, signed and limited-edition items, where you bought each
-  piece and which show it came from, plus search, filters and totals.
-- **Badges** for the shows you go to, the artists and venues you discover, festivals and tours, special experiences,
-  time with friends and your collection. Many come in tiers, locked ones show how close you are, and secret ones only
-  appear once you earn them.
-- **Member profiles** with a photo, username, optional pronouns, short bio, numbers, upcoming plans and the shows you
-  attended together, visible only to signed-in members.
+- **Spending** in eight categories, with yearly totals and the cost for each artist seen. Nobody else can see it, and the
+  amounts stay hidden on your own screen until you reveal them.
+- **Merch:** a collection with photos, variants, prices and the show each piece came from.
+- **Notifications** when a time or place changes, before your shows, before the sets you planned, and when an artist from
+  your bucket list is announced. You choose each kind, in the app or as push.
+- **A private calendar link** that Apple, Google or Outlook calendars can follow.
+- **Community profiles** with what the two of you share: shows together, plans you both have, artists you've both seen.
+
+Notifications outside the app, calendar links and Discord posts need [some setup](#integrations) on your own copy.
 
 <p align="center">
-  <img src=".github/readme/home.png" alt="The home page: a welcome line, your next show with its countdown, four equal activity figures (shows attended with its festival days, sets seen, unique artists, badges earned), a dated list of upcoming shows and the most recent badges" width="100%">
+  <img src=".github/readme/phones-profile.png" alt="Four phone screens: the Profile page with its sections, among them Concert Passport, Badges, Goals and Bucket list; another member's profile; a festival's group page; and saved shows without a connection" width="100%">
 </p>
-
-<p align="center">
-  <img src=".github/readme/badges.png" alt="The Badges page: discovered achievements, recently earned badges and tiered milestone tracks with progress" width="100%">
-</p>
-
-### Looking back
-
-- **Recap** for any year, or **All time**: your shows, sets, artists, venues, busiest months, favourite night, streaks
-  and longest break, beside the group's leaderboard.
-- **Story mode** plays your year as full-screen slides.
-- **Recap artwork** in three styles and three sizes, ready to share, with posters you choose to keep, leave out or put
-  first. It shows attendance, artists and venues only: never spending, tickets or other members. An optional switch,
-  off by default, adds your own place in the group's ranking and nobody else's.
-- **Copy a summary** of your year as text.
-
-<p align="center">
-  <img src=".github/readme/recap.png" alt="The Recap page for 2026: total shows, sets, artists, venues, shows per month and community rank, with highlights such as the first show, latest show and most seen artist" width="100%">
-</p>
-
-<p align="center">
-  <img src=".github/readme/phones-recap.png" alt="Four phone screens: the Recap hero with shows, sets, artists and venues, the story's top artists slide reading 23 sets from 9 artists, the story's wrap-up slide, and the Recap artwork window with the Year in Numbers poster selected" width="100%">
-</p>
-
-<p align="center"><sub>Recap, story mode and the artwork window.</sub></p>
 
 ### Running the group
 
-- **Individual accounts** with email and password, Google or Discord sign-in. Registration is **Invite only**,
-  **Open** or **Closed**, set by an administrator.
-- **Invitations by email.** An administrator invites someone by address: the app emails the single-use signup link,
-  and the link can always be copied instead. A pending or expired invitation can get a new link, which replaces the
-  old one. Invitation emails have a daily limit, shown on the page.
-- **A short welcome tour** of seven steps for new members, shown once after they choose a username and replayable from
-  Settings → Account.
-- **Administration** in Settings for shows (deleting moves a show to a recycling bin, singly or up to 100 at a time),
-  artists (including merging duplicates), releases, venues (other names, merging duplicates), groups, registration and
-  members (including removal), secret badges, a bulk show importer, integrations and jobs (including the Discord
-  server and where each kind of announcement goes), data checks that open the matching list, and an audit log of
-  administrative changes.
+- **Accounts** with email and password, Google or Discord. Registration is **Invite only**, **Open** or **Closed**.
+- **Invitations by email** or as a link to copy. New members set up on one screen and get a short welcome.
+- **Administration** on a phone or a computer: shows with a recycling bin, artists and venues with merging of duplicates,
+  releases, groups, members, secret badges, a bulk importer, data checks, integrations, and a log of what was changed.
 
-### Everywhere you are
+## Install it on your phone
 
-- **Five colour themes:** Monochrome, Blacklight, Lemonade, Crimson and Prism (marked experimental). Each comes in light
-  and dark, follows your device by default and is remembered with your account.
-- **Installable** on phones and computers from the browser. The installed app adds pull-to-refresh and scroll-to-top.
-- **Phone-first layouts** built on accessible components, with full-screen poster viewing.
-- **Privacy Policy and Terms of Service** pages, readable without an account.
+Show Tracker is a progressive web app: nothing to download from a store. Open your group's address, sign in, then:
 
-## From version 1 to version 2
+| Device | How |
+| --- | --- |
+| iPhone, iPad | **Share**, then **Add to Home Screen**. Sign in once more in the installed app |
+| Android | Browser menu **⋮**, then **Install** or **Add to Home screen** |
+| Computer | The install button in the address bar of Chrome or Edge; in Safari on a Mac, **File**, then **Add to Dock** |
 
-Version 1 (2025 to 2026) was a single shared page behind a group password: a list of shows with RSVPs, a release
-radar, spending, merch, badges and a year-end recap.
+**Settings → Account** has a button or the steps for your device. The installed app adds pull-to-refresh, the offline
+copy where you need it, and push notifications on an iPhone, which Apple allows only for installed web apps
+(iOS 16.4 or later).
 
-Version 2 rebuilds the same idea as a proper multi-member app. Everyone has their own account; every show, artist, venue,
-group and member has a page; the home screen is personal; tickets and spending have privacy rules enforced by the
-database; badges and Recap were redesigned; and the interface was redrawn around phones and themes. The original
-group's history from version 1 carried over. The details are in the [changelog](CHANGELOG.md) and the
-[2.0.0 release notes](https://github.com/emonhoque/show-tracker/releases/tag/v2.0.0).
-
-Version 2.1 (December 2026) added back-to-back and repeat sets, the Event Companion, the Notification Center,
-presales, guests, calendar subscriptions, a recycling bin for shows, duplicate-artist merging and a refreshed welcome
-tour. Version 2.1.6 (December 2026) was a visual refinement release: a calmer Home, Shows list, Settings, account menu,
-onboarding and Offline page, with no new feature and no migration. Its details are in the [changelog](CHANGELOG.md).
+**Without a connection** you can read your saved shows, Concert Day and Festival Mode. Changes need a connection. The
+saved copy is removed when you sign out, and you can switch saving off in **Settings → Offline**. Open the app once
+before you leave, so the latest is on your phone.
 
 ## Privacy and security
 
-- Every member signs in; there is no shared password. Without a session you can reach only the account pages under
-  `/auth/` (sign-in, sign-up, password recovery, email verification and the sign-in callbacks) and the Privacy Policy
-  and Terms of Service. The scheduled endpoints under `/api/cron/` also answer without a session but require the
-  endpoint secret. The app asks search engines not to index it.
-- **Row-level security** decides who can read and change each row in the database, so private details such as spending
-  and where you keep your ticket are visible only to you.
-- **You decide how you're shown.** Names on shared show images and in Discord reminders follow each member's own setting
-  in Settings → Privacy, and pronouns are visible only to signed-in members.
-- Registration rules are enforced by the database at account creation, not only by the sign-in screens.
-- Scheduled and maintenance endpoints require a secret token. Secrets live only in environment variables.
-- Every deployment is pinned to the database it may use and refuses to start against any other
-  ([safeguards](#safeguards-to-configure)).
+- **You sign in with your own account.** Without one, only the account pages, the Privacy Policy and the Terms of Service
+  can be read. The app asks search engines not to index it.
+- **The database enforces who sees what.** Row-level security keeps your spending, goals, bucket list, Passport and the
+  place of your ticket to you.
+- **You decide how you're shown.** Your name on shared images and in Discord reminders follows Settings → Privacy.
+- **Registration rules** are enforced when an account is created, not only by the sign-in page.
+- **Every deployment is tied to its database** and refuses to start against any other ([safeguards](#safeguards-to-configure)).
+- **Secrets** live in environment variables, and the scheduled endpoints require one.
 - Uploaded images are checked and reduced in the browser before upload: originals up to 20 MB, uploads at most 4 MB,
   JPEG, PNG or WebP only.
+- **Your device keeps** the offline copy, the pages and pictures you opened recently, your settings and app files. Signing
+  out removes the copies of shows, pages and pictures. Money is never among them.
 
 Found a security problem? Please report it privately through
 [GitHub's private vulnerability reporting](https://github.com/emonhoque/show-tracker/security/advisories/new), not in a
@@ -246,8 +209,9 @@ public issue. [SECURITY.md](SECURITY.md) explains what to include.
 | Interface | [Tailwind CSS](https://tailwindcss.com) 4, [Radix UI](https://www.radix-ui.com) primitives, [Lucide](https://lucide.dev) icons, [Recharts](https://recharts.org) |
 | Data and sign-in | [Supabase](https://supabase.com): PostgreSQL with row-level security, database functions, Auth |
 | Images | [Vercel Blob](https://vercel.com/docs/vercel-blob), resized in the browser before upload |
-| Music data | [Spotify Web API](https://developer.spotify.com/documentation/web-api) and Apple's public iTunes Search API |
+| Music data | [Spotify Web API](https://developer.spotify.com/documentation/web-api), Apple's public iTunes Search API and, optionally, [Songstats](https://songstats.com) |
 | Email | [Resend](https://resend.com): Supabase Auth's mail (SMTP) and the app's invitation emails |
+| On your device | A service worker for the installed app and the offline copy, [Web Push](https://www.rfc-editor.org/rfc/rfc8030) for notifications |
 | Hosting | [Vercel](https://vercel.com), with Speed Insights |
 | Tests | Node's built-in test runner, JSDOM, [PGlite](https://pglite.dev) (in-process PostgreSQL) and a throwaway local Supabase stack |
 
@@ -258,11 +222,13 @@ How the pieces fit:
 - **The database does the access control.** Most reads and writes run with the member's own session, so row-level
   security and database functions decide what is allowed. The secret key never leaves the server; it is used only
   after the request has been checked, where no member session applies or a step acts across members, such as
-  scheduled release checks, invitations and badge awards.
+  notifications, invitations and badge awards.
 - **`supabase/migrations/`** installs the whole schema from three baseline files (structure, logic, security),
   followed by later migrations in filename order; [supabase/README.md](supabase/README.md) explains the layout and how
   to apply them.
 - **Shared UI components** live in `components/ui/`; feature components in `components/`; logic in `lib/`.
+- **`demo/`** builds the public demo from the same code, on PostgreSQL compiled to WebAssembly
+  ([how it works](demo/README.md)). **`gateway/calendar-feed/`** is the small Cloudflare Worker behind calendar links.
 
 **Environments are kept apart.** A production deployment accepts only the database named by
 `SUPABASE_PRODUCTION_PROJECT_REF_SHA256`. Preview and development deployments accept only the development databases
@@ -342,9 +308,9 @@ long enough to add yourself, then close it again before doing anything else:
    insert into public.app_admins (user_id) select id from auth.users where email = 'you@example.com';
    ```
 
-Now sign in and choose your look, display name and username. Settings → Administration → Registration & Members
-should show **Invite only**; invite other people from there. Without invitation emails set up (see [Email](#email)),
-untick **Email the invitation** and copy the link instead.
+Now sign in and choose your name and username. Settings → Administration → Registration & Members should show
+**Invite only**; invite other people from there. Without invitation emails set up (see [Email](#email)), untick
+**Email the invitation** and copy the link instead.
 
 ### Environment variables
 
@@ -362,10 +328,11 @@ untick **Email the invitation** and copy the link instead.
 | `RESEND_API_KEY` | For invitation emails | A [Resend](https://resend.com) sending key; without it invitations are created and their links copied by hand ([Email](#email)) |
 | `EMAIL_TEST_RECIPIENTS` | Outside production | Comma-separated addresses that a Preview or local deployment may email; every other invitation email is held back. Ignored in production |
 | `INVITATION_EMAIL_DAILY_LIMIT` | Optional | Invitation emails per rolling 24 hours, 40 by default, at most 100 |
-| `DISCORD_BOT_API_URL` | Optional | Companion Discord bot; used only by a production deployment |
-| `NOTIFICATIONS_SCHEDULER_ACTIVE` | Optional | Set to `1` only once a scheduler is calling `/api/cron/notifications`; until then Settings → Notifications and the Notification Center say scheduled notifications aren't switched on |
+| `DISCORD_BOT_API_URL` | Optional | Address of the companion Discord bot ([Discord bots](#discord-bots)); used only by a production deployment |
+| `NOTIFICATIONS_SCHEDULER_ACTIVE` | Optional | Set to `1` only once a scheduler is calling `/api/cron/notifications`; until then the app says that scheduled notifications aren't switched on ([Notifications](#notifications-and-push)) |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | For push | Web Push keys from `npx web-push generate-vapid-keys --json`, and a `mailto:` or https contact; push stays unavailable without them |
 | `CALENDAR_FEED_BASE_URL` | For calendar subscriptions | The https address of your calendar gateway ([gateway/calendar-feed](gateway/calendar-feed/README.md)); unset, Settings → Calendar issues no link |
+| `SONGSTATS_API_KEY` | Optional | Server-only key for the artist popularity import; without it the import is disabled and nothing else changes |
 | `NEXT_PUBLIC_BADGE_IMAGE_BASE`, `NEXT_PUBLIC_BASE_URL` | Optional | Badge artwork base URL; target of `scripts/backfill-badges.mjs` |
 
 Only the modern Supabase keys are accepted; the legacy `anon` and `service_role` variables are refused.
@@ -379,6 +346,7 @@ npm run typecheck
 npm run lint
 npm run test:auth   # real sign-in flows on a throwaway local Supabase stack (needs Docker, about 3 minutes)
 npm run build
+npm run demo:check  # the public demo: its data and its tests
 ```
 
 The tests never touch a hosted project. More in [tests/README.md](tests/README.md) and
@@ -401,7 +369,7 @@ remove or bypass them.
 
 1. **A Supabase project.** Apply the files in `supabase/migrations/` to an **empty** project, in filename order,
    following [supabase/README.md](supabase/README.md). In the Supabase dashboard, bind the **Before User Created** Auth
-   hook to `public.hook_before_user_created`, set the minimum password length to 12, set the Site URL to your address
+   hook to `public.hook_before_user_created`, set the minimum password length to 12 and the email code length to 6, set the Site URL to your address
    and add `https://<your-address>/auth/callback` as a redirect URL. Google and Discord sign-in need those providers
    configured in Supabase Auth. Create the first administrator as in [Run it locally](#run-it-locally), using the
    dashboard's SQL editor and Users page, before you share the address with anyone.
@@ -413,7 +381,7 @@ remove or bypass them.
 5. **Your own name.** The app's title and description in `app/layout.tsx`, the Privacy Policy and Terms of Service
    in `app/(legal)/`, and the sender, group name and help line of the emails in `lib/email/layout.ts` name the original
    group. Replace them with your own, then run `node scripts/email-templates.mjs` to regenerate the email templates.
-6. **Optional:** a Spotify app for artist search and new releases, and a scheduler for release checks (below).
+6. **Optional:** Spotify, notifications, calendar links and Discord ([Integrations](#integrations)).
 
 ### Email
 
@@ -434,6 +402,8 @@ itself sends invitation emails. For a hosted project:
   ```
 
   Password reset relies on this; the default template link bypasses the handler.
+- **Codes.** The sign-up and password reset emails also carry `{{ .Token }}`, the six-digit code the app asks for. Set the
+  email OTP length to **6** and its expiry to 3600 seconds, which is the hour the emails promise.
 - **Invitation emails** go through [Resend](https://resend.com)'s API from a domain you have verified there. Set
   `RESEND_API_KEY` to a key with sending access only; it can be the same key you use as the SMTP password. Turn off
   open and click tracking for the domain. Outside production only the addresses in `EMAIL_TEST_RECIPIENTS` receive
@@ -455,29 +425,60 @@ yours.
 | Deployment kind | `VERCEL_ENV` | Set by Vercel; it decides whether the production pin applies. On another host, set `VERCEL_ENV=production` together with the pin. |
 | Endpoint secret | `CRON_SECRET` | A long random string, also given to your scheduler. The app won't start without it. |
 
-**New releases.** Spotify releases are fetched when someone refreshes them in the app; this repository includes no
-scheduler for it. Automatic Apple Music matching for releases (`/api/cron/apple-music-releases`) is off until an
-administrator turns it on under Settings → Administration → Integrations & Jobs. A scheduled or maintenance endpoint
-answers `401` when the secret is missing or differs between the caller and the deployment.
+## Integrations
+
+Everything here is optional. Until it is set up, the app says so in the place concerned.
+
+### Spotify, Apple Music and Songstats
+
+A [Spotify app](https://developer.spotify.com/dashboard) gives artist search, artwork and new releases. Releases are
+fetched when someone refreshes them on the Music page; this repository includes no scheduler for that. Apple Music links
+need no key. Matching releases to Apple Music automatically (`/api/cron/apple-music-releases`) is off until an
+administrator turns it on under Settings → Administration → Integrations & Jobs. A Songstats key lets an administrator
+import monthly listeners, which only order artists on the Festival Lineup artwork.
+
+### Notifications and push
+
+The Notification Center works by itself for the badges you earn. Show changes, reminders and bucket list alerts need a
+scheduler of yours that calls `/api/cron/notifications` every five minutes with the `CRON_SECRET`. When it runs, set
+`NOTIFICATIONS_SCHEDULER_ACTIVE=1`. Push also needs your own VAPID keys. [lib/notifications](lib/notifications/README.md)
+has the details. A scheduled endpoint answers `401` when the secret is missing or different.
+
+### Calendar links
+
+A calendar app can only be given an address, so the address itself is the key to a member's shows. To keep it out of the
+app's request logs, a small gateway stands in between. Deploy [gateway/calendar-feed](gateway/calendar-feed/README.md),
+then set `CALENDAR_FEED_BASE_URL`. Until then Settings → Calendar issues no link.
+
+### Discord bots
+
+Sign-in with Discord needs only a provider in Supabase Auth. **Announcements** of shows, releases and presales are
+queued by the app and posted by a separate companion bot service. An administrator chooses the server and the channel
+for each kind in Integrations & Jobs. The original group's bots are not part of this repository, so a new copy has the
+queue and the settings, and needs a bot of its own to post.
+
+## Updating
+
+Read the [changelog](CHANGELOG.md) for the versions in between, then:
+
+1. Back up the database.
+2. Apply the new files of `supabase/migrations/`, in filename order. Never edit or repeat one that was applied.
+3. Make the changes the changelog names, such as a new environment variable or email template.
+4. Deploy the new version of the app.
+
+The database comes first: the app expects its schema to be there.
 
 ## Known limitations
 
-- **Discord announcements need the companion bot.** Sign-in with Discord works on its own. Show, release and presale
-  announcements are queued by the app and delivered by the original group's companion Discord bot, which is not part
-  of this repository.
-- **Scheduled notifications and push are off out of the box.** Show-change alerts, reminders, the after-the-show prompt
-  and Web Push need a scheduler that calls `/api/cron/notifications`, plus `NOTIFICATIONS_SCHEDULER_ACTIVE=1` and,
-  for push, your own VAPID keys. Until then the Notification Center holds only the badges you earn, and says so.
-- **Calendar subscriptions are off out of the box.** They need the gateway in `gateway/calendar-feed` deployed and
-  `CALENDAR_FEED_BASE_URL` set; Settings → Calendar issues no link without it.
-- **Release checks are not scheduled out of the box.** The included workflow is switched off; without a scheduler, new
-  music appears when someone refreshes releases on the Music page.
-- **Offline use is limited.** When there's no connection the installed app shows an offline screen; shows and other
-  data are not stored for offline reading.
-- **Google and Discord sign-in aren't part of the local setup above.** The documented local configuration enables
-  email and password only. The Supabase CLI can configure OAuth providers for a local stack
-  (`[auth.external.<provider>]` in `config.toml`, with your own client credentials), but this project hasn't
-  documented or tested that; both providers are set up and used on hosted projects.
+- **A hosted copy needs changes to its own source code,** because the safeguards and some texts name the original group's
+  services ([Deploy your own copy](#deploy-your-own-copy)).
+- **Discord announcements need a bot of your own,** and automatic release checks a scheduler of your own
+  ([Integrations](#integrations)).
+- **Offline is for reading.** An answer or a note made without a connection is refused, not saved for later.
+- **Dates follow New York.** Years, months and "today" are counted on the US Eastern calendar. A venue can have its own
+  time zone for the day and time of its shows.
+- **Google and Discord sign-in aren't part of the local setup above.** The Supabase CLI can configure them
+  (`[auth.external.<provider>]` in `config.toml`), but this project hasn't documented or tested that.
 
 ## Contributing
 
@@ -485,8 +486,17 @@ Contributions are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md); for an
 first to talk it through. Please run `npm run typecheck`, `npm run lint` and `npm test` before opening a pull request,
 and use made-up data in tests, screenshots and examples.
 
-Release history: [CHANGELOG.md](CHANGELOG.md) and [GitHub Releases](https://github.com/emonhoque/show-tracker/releases).
+Version 1 (2025 to 2026) was one shared page behind a group password. Version 2 rebuilt it as an app with an account for
+every member, and carried the group's history over. What came after is in the [changelog](CHANGELOG.md) and the
+[releases](https://github.com/emonhoque/show-tracker/releases).
 
-## License
+## License and credits
 
-[MIT](LICENSE) © Emon Tofazzal
+The code is under the [MIT License](LICENSE) © Emon Tofazzal.
+
+- **Fonts:** [Satoshi](https://www.fontshare.com/fonts/satoshi) by Indian Type Foundry, downloaded from Fontshare at
+  build time under its own license. Google Sans ([license](public/assets/google-sans-OFL.txt)) and the Passport's B612 Mono,
+  Sacramento, Barlow Condensed and Zilla Slab are under the SIL Open Font License.
+- **Icons:** [Lucide](https://lucide.dev).
+- **Music data and links** come from Spotify, Apple and Songstats and stay subject to their terms. Show Tracker is an
+  independent project, not affiliated with or endorsed by them, or by Discord, Google or any artist, venue or promoter.
