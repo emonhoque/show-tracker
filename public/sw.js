@@ -96,6 +96,9 @@ if (!retire) {
     }
 
     if (url.pathname.startsWith('/api/')) {
+      // File uploads go straight to the network. When a worker sends a request with a picked file again, iOS 26.5 and
+      // later deliver an empty body (WebKit bug 319985). The page reports a lost connection itself.
+      if (/^(?:multipart|image)\//i.test(request.headers.get('content-type') || '')) return;
       event.respondWith(fetch(request).catch(() => Response.json(
         { error: 'You’re offline. Connect to the internet to make changes.', offline: true },
         { status: 503, headers: { 'Cache-Control': 'no-store' } }

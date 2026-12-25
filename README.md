@@ -231,7 +231,7 @@ onboarding and Offline page, with no new feature and no migration. Its details a
 - Scheduled and maintenance endpoints require a secret token. Secrets live only in environment variables.
 - Every deployment is pinned to the database it may use and refuses to start against any other
   ([safeguards](#safeguards-to-configure)).
-- Uploaded images are checked and reduced in the browser before upload: originals up to 10 MB, uploads at most 4 MB,
+- Uploaded images are checked and reduced in the browser before upload: originals up to 20 MB, uploads at most 4 MB,
   JPEG, PNG or WebP only.
 
 Found a security problem? Please report it privately through

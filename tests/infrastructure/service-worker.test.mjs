@@ -298,6 +298,21 @@ test('API requests are network-only: never cached, and offline a no-store reply 
   assert.equal(box.log.fetched.length, 6, 'one attempt each: nothing is queued or retried')
 })
 
+test('file uploads are never sent through the worker: iOS 26.5 and later would deliver them empty (WebKit bug 319985)', async () => {
+  const box = boot()
+  for (const [url, method, type] of [
+    ['/api/upload-poster', 'POST', 'multipart/form-data; boundary=----WebKitFormBoundaryx'],
+    ['/api/upload-merch-image', 'POST', 'multipart/form-data; boundary=----WebKitFormBoundaryx'],
+    ['/api/profile', 'PATCH', 'multipart/form-data; boundary=x'],
+    ['/api/profile/avatar', 'PUT', 'image/webp'],
+  ]) {
+    const result = await box.request({ url, method, headers: { 'Content-Type': type } })
+    assert.equal(result.intercepted, false, url)
+  }
+  assert.deepEqual(box.log.fetched, [], 'the worker sends nothing again')
+  assert.equal((await box.request({ url: '/api/shows', method: 'POST', headers: { 'Content-Type': 'application/json' } })).intercepted, true, 'other changes keep the offline answer')
+})
+
 test('React Server Component payloads, data fetches, non-GET requests and other files are not intercepted at all', async () => {
   const box = boot()
   const untouched = [

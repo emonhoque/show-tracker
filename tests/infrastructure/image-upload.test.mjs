@@ -4,7 +4,7 @@
 // The real image-processing path (decode, orientation, transparency, re-encode) needs a browser: see
 // .local/phase-9/bundle7/7b-corrections/VERIFICATION-RECORD.md for the Chromium run that exercises it.
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { registerHooks } from 'node:module'
 import test from 'node:test'
 import { stubResolution } from '../helpers/app/tsx-loader.mjs'
@@ -49,8 +49,8 @@ const form = (body, extraHeaders = {}) => {
 
 // ---- The payload budget -----------------------------------------------------------------------------------------------
 
-test('three limits stay distinct: 10 MiB original, 4,000,000-byte processed image, 4.5 MB platform body', () => {
-  assert.equal(limits.MAX_ORIGINAL_IMAGE_BYTES, 10 * 1024 * 1024)
+test('three limits stay distinct: 20 MiB original, 4,000,000-byte processed image, 4.5 MB platform body', () => {
+  assert.equal(limits.MAX_ORIGINAL_IMAGE_BYTES, 20 * 1024 * 1024)
   assert.equal(limits.MAX_UPLOAD_IMAGE_BYTES, 4_000_000)
   assert.equal(limits.PLATFORM_REQUEST_BODY_BYTES, 4_500_000)
   assert.ok(limits.MAX_UPLOAD_IMAGE_BYTES <= 4 * 1024 * 1024, 'at most 4 MB, as the assignment requires')
@@ -180,13 +180,24 @@ test('an oversized request is refused from Content-Length before its body is rea
   assert.equal(read, false)
 })
 
-test('an unreadable body is a friendly 413, and a signed-out caller is refused before anything is read or stored', async () => {
-  const unreadable = { headers: new Headers(), formData: async () => { throw new TypeError('body size limit exceeded') } }
-  for (const route of [uploadPoster, uploadMerch]) {
-    const response = await route(unreadable)
-    assert.equal(response.status, 413)
-    assert.doesNotMatch(JSON.stringify(await response.json()), /TypeError|limit exceeded/)
+test('a body that did not arrive says so, never "too large", and a signed-out caller is refused before anything is read or stored', async () => {
+  // What an iPhone sent (WebKit bug 319985): the multipart header, and no body at all.
+  const empty = () => new Request('http://localhost/api/upload', { method: 'POST', body: '', headers: { 'content-type': 'multipart/form-data; boundary=----WebKitFormBoundaryx' } })
+  const cutOff = () => new Request('http://localhost/api/upload', { method: 'POST', body: '------WebKitFormBoundaryx\r\nContent-Disposition: form-data; name="file"; filename="a.png"\r\n', headers: { 'content-type': 'multipart/form-data; boundary=----WebKitFormBoundaryx' } })
+  const warn = console.warn
+  const logged = []
+  console.warn = (...args) => logged.push(args)
+  try {
+    for (const route of [uploadPoster, uploadMerch]) for (const request of [empty(), cutOff()]) {
+      const response = await route(request)
+      assert.equal(response.status, 400)
+      assert.deepEqual(await response.json(), { error: limits.UPLOAD_SERVER_MESSAGES.notReceived })
+    }
+  } finally {
+    console.warn = warn
   }
+  assert.equal(logged.length, 4)
+  assert.deepEqual(Object.keys(logged[0][1]), ['kind', 'contentLength', 'reason'], 'the log names no file and no content')
   const user = globalThis.uploadTest.user
   globalThis.uploadTest.user = null
   try {
@@ -227,10 +238,12 @@ test('a Blob failure is a generic 500 and the route never leaks the exception', 
 const UNSAFE = /json|unexpected token|syntax|<\/?html|<!doctype|stack|at \w+ \(|undefined|null|\[object|request en/i
 const respond = (body, init = {}) => async () => new Response(body, init)
 
-test('selection checks: supported type and the 10 MB original limit, with plain messages', () => {
+test('selection checks: supported type and the 20 MB original limit, with plain messages', () => {
   assert.equal(client.checkPickedImage({ type: 'image/jpeg', size: limits.MAX_ORIGINAL_IMAGE_BYTES }), null)
   assert.equal(client.checkPickedImage({ type: 'image/webp', size: 1 }), null)
-  assert.match(client.checkPickedImage({ type: 'image/jpeg', size: limits.MAX_ORIGINAL_IMAGE_BYTES + 1 }), /larger than 10 MB/)
+  assert.match(client.checkPickedImage({ type: 'image/jpeg', size: limits.MAX_ORIGINAL_IMAGE_BYTES + 1 }), /larger than 20 MB/)
+  assert.equal(client.checkPickedImage({ type: 'image/jpeg', size: 12_000_000 }), null, 'a phone photo iOS converted from HEIC')
+  assert.match(client.checkPickedImage({ type: 'image/heic', size: 10 }), /JPEG, PNG and WebP/)
   assert.match(client.checkPickedImage({ type: 'image/gif', size: 10 }), /JPEG, PNG and WebP/)
   assert.match(client.checkPickedImage({ type: 'application/pdf', size: 10 }), /JPEG, PNG and WebP/)
 })
@@ -349,6 +362,77 @@ test('the diagnostics for a failure carry only the status and a code: no URL, bo
     console.warn = warn
   }
   assert.deepEqual(seen, [['Image upload refused', { status: 500, code: 'server' }]])
+})
+
+test('the request carries bytes the page read, not the picked file itself; a file that cannot be read is never sent', async () => {
+  const picked = file(sized(133_000), 'image/png', 'IMG_0001.png')
+  let sent
+  const send = async (_route, init) => { sent = init.body.get('file'); return Response.json({ url: trustedHost + 'posters/2026/12/1-a.png' }) }
+  let reads = 0
+  const read = picked.arrayBuffer.bind(picked)
+  picked.arrayBuffer = () => { reads++; return read() }
+  await client.uploadImage('poster', picked, send)
+  assert.equal(reads, 1)
+  assert.notEqual(sent, picked)
+  assert.deepEqual([sent.name, sent.type, sent.size], ['IMG_0001.png', 'image/png', 133_000])
+  assert.deepEqual(Buffer.from(await sent.arrayBuffer()), sized(133_000), 'the same bytes')
+
+  sent = undefined
+  for (const broken of [async () => { throw new DOMException('gone', 'NotReadableError') }, async () => new ArrayBuffer(0)]) {
+    const lost = file(sized(133_000))
+    lost.arrayBuffer = broken
+    await assert.rejects(client.uploadImage('poster', lost, send), { code: 'unreadable' })
+  }
+  assert.equal(sent, undefined)
+})
+
+// ---- Phones ------------------------------------------------------------------------------------------------------------
+
+test('no image picker accepts image/*: an iPhone would hand over the original HEIC photo instead of a JPEG', () => {
+  assert.equal(limits.IMAGE_ACCEPT, 'image/jpeg,image/png,image/webp')
+  for (const name of ['ui/image-dropzone', 'MerchFormFields']) {
+    const inputs = readFileSync(new URL(`components/${name}.tsx`, root), 'utf8').match(/<input\b[^>]*?type="file"[^>]*/g)
+    assert.ok(inputs?.length, name)
+    for (const input of inputs) assert.match(input, /accept=\{IMAGE_ACCEPT\}/, name)
+  }
+  for (const entry of readdirSync(new URL('components/', root), { recursive: true })) {
+    if (String(entry).endsWith('.tsx')) assert.doesNotMatch(readFileSync(new URL(`components/${String(entry).replaceAll('\\', '/')}`, root), 'utf8'), /accept="image\/\*"/, String(entry))
+  }
+})
+
+test('a large photo is drawn from an <img>, never from a full-size bitmap; a damaged one is refused; nothing leaks', async (t) => {
+  const { decodeImage } = await import('../../lib/image-decode.ts')
+  const bitmaps = []
+  let closed = 0
+  let damaged = false
+  const revoked = []
+  class FakeImage {
+    naturalWidth = 4284
+    naturalHeight = 5712
+    set src(value) { this.url = value; queueMicrotask(() => this.onload()) }
+    removeAttribute() { this.url = null }
+  }
+  globalThis.Image = FakeImage
+  globalThis.createImageBitmap = async (_blob, options) => {
+    bitmaps.push(options)
+    if (damaged) throw new DOMException('The source image could not be decoded.', 'InvalidStateError')
+    return { close: () => { closed++ } }
+  }
+  t.after(() => { delete globalThis.Image; delete globalThis.createImageBitmap })
+  t.mock.method(URL, 'createObjectURL', () => 'blob:photo')
+  t.mock.method(URL, 'revokeObjectURL', (url) => revoked.push(url))
+
+  const image = await decodeImage(new Uint8Array(8), 'image/jpeg')
+  assert.ok(image.source instanceof FakeImage)
+  assert.deepEqual([image.width, image.height], [4284, 5712])
+  assert.deepEqual(bitmaps, [{ resizeWidth: 1, resizeHeight: 1 }], 'the check keeps one pixel, not the photo')
+  assert.equal(closed, 1)
+  assert.deepEqual(revoked, [], 'the photo stays readable until drawing is finished')
+  image.release()
+  assert.deepEqual(revoked, ['blob:photo'])
+
+  damaged = true
+  await assert.rejects(decodeImage(new Uint8Array(8), 'image/jpeg'))
 })
 
 // ---- Callers -------------------------------------------------------------------------------------------------------------

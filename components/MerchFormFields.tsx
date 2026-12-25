@@ -13,6 +13,7 @@ import { DialogBody, DialogSection } from '@/components/ui/dialog'
 import { CheckboxField, Field } from '@/components/ui/form'
 import { Input, Textarea } from '@/components/ui/input'
 import { NativeSelect } from '@/components/ui/select'
+import { IMAGE_ACCEPT } from '@/lib/image-limits'
 import { checkPickedImage, uploadImage } from '@/lib/image-upload-client'
 import { MERCH_CATEGORIES, PURCHASE_SOURCES, parsePriceToMinor } from '@/lib/merch'
 import type { Show } from '@/lib/types'
@@ -369,7 +370,7 @@ export function MerchFormFields({
             <input
               ref={fileInputRef}
               type="file"
-              accept="image/jpeg,image/png,image/webp"
+              accept={IMAGE_ACCEPT}
               multiple
               onChange={handleImageSelect}
               className="hidden"

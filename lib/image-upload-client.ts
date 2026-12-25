@@ -1,6 +1,6 @@
 // Browser side of poster and merchandise image uploads (Bundle 7B, WP-A). One implementation for every dialog.
 //
-//   checkPickedImage   at selection: supported type and the 10 MB original limit
+//   checkPickedImage   at selection: supported type and the 20 MB original limit
 //   prepareImageForUpload  an image already within the 4,000,000-byte budget is sent UNCHANGED; a larger one is decoded
 //                      (orientation applied), scaled down keeping its proportions and re-encoded until it fits
 //   uploadImage        prepare, POST, and turn every failure into a short message that is safe to show
@@ -11,6 +11,7 @@ import {
   MAX_IMAGE_PIXELS, MAX_IMAGE_SIDE, MAX_ORIGINAL_IMAGE_BYTES, MAX_UPLOAD_IMAGE_BYTES,
   ORIGINAL_LIMIT_LABEL, UPLOAD_LIMIT_LABEL, UPLOAD_SERVER_MESSAGES,
 } from '@/lib/image-limits'
+import { decodeImage, type DecodedImage } from '@/lib/image-decode'
 import { readImageInfo } from '@/lib/show-import/images'
 import type { UploadKind } from '@/lib/blob-paths'
 
@@ -53,7 +54,7 @@ export function uploadErrorMessage(error: unknown): string {
 
 const SUPPORTED_TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp']
 
-/** Problem with a freshly chosen file (type, 10 MB original limit), or null. */
+/** Problem with a freshly chosen file (type, 20 MB original limit), or null. */
 export function checkPickedImage(file: Pick<File, 'type' | 'size'>): string | null {
   if (!SUPPORTED_TYPES.includes(file.type)) return MESSAGES['unsupported-type']
   if (file.size > MAX_ORIGINAL_IMAGE_BYTES) return MESSAGES['original-too-large']
@@ -115,7 +116,7 @@ export async function prepareImageForUpload(file: File): Promise<PreparedImage> 
   if (problem) throw new ImageUploadError(file.size > MAX_ORIGINAL_IMAGE_BYTES ? 'original-too-large' : 'unsupported-type')
   if (file.size <= MAX_UPLOAD_IMAGE_BYTES) return { file, processed: false }
 
-  if (typeof createImageBitmap !== 'function' || typeof document === 'undefined') throw new ImageUploadError('processing-failed')
+  if (typeof document === 'undefined') throw new ImageUploadError('processing-failed')
   let bytes: Uint8Array
   try { bytes = new Uint8Array(await file.arrayBuffer()) } catch { throw new ImageUploadError('unreadable') }
   const info = readImageInfo(bytes)
@@ -126,9 +127,9 @@ export async function prepareImageForUpload(file: File): Promise<PreparedImage> 
   }
   const alphaCapable = mayHaveAlpha(bytes, info.type)
 
-  let bitmap: ImageBitmap
+  let image: DecodedImage
   try {
-    bitmap = await createImageBitmap(new Blob([bytes as BlobPart], { type: info.type }), { imageOrientation: 'from-image' })
+    image = await decodeImage(bytes, info.type)
   } catch {
     throw new ImageUploadError('unreadable')
   }
@@ -138,9 +139,9 @@ export async function prepareImageForUpload(file: File): Promise<PreparedImage> 
     if (!context) throw new ImageUploadError('processing-failed')
     let transparent: boolean | null = alphaCapable ? null : false
     for (const [edge, quality] of LADDER) {
-      const scale = Math.min(1, edge / Math.max(bitmap.width, bitmap.height))
-      canvas.width = Math.max(1, Math.round(bitmap.width * scale))
-      canvas.height = Math.max(1, Math.round(bitmap.height * scale))
+      const scale = Math.min(1, edge / Math.max(image.width, image.height))
+      canvas.width = Math.max(1, Math.round(image.width * scale))
+      canvas.height = Math.max(1, Math.round(image.height * scale))
       context.clearRect(0, 0, canvas.width, canvas.height)
       if (transparent === false) {
         // Known opaque: JPEG has no alpha, so anything left transparent would turn black. Lay white underneath.
@@ -148,7 +149,7 @@ export async function prepareImageForUpload(file: File): Promise<PreparedImage> 
         context.fillRect(0, 0, canvas.width, canvas.height)
       }
       context.imageSmoothingQuality = 'high'
-      context.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+      context.drawImage(image.source, 0, 0, canvas.width, canvas.height)
       if (transparent === null) transparent = hasTransparentPixel(context, canvas.width, canvas.height)
       let blob: Blob | null
       if (transparent) {
@@ -168,7 +169,7 @@ export async function prepareImageForUpload(file: File): Promise<PreparedImage> 
     throw new ImageUploadError('processing-failed')
   } finally {
     canvas.width = canvas.height = 0
-    bitmap.close()
+    image.release()
   }
   throw new ImageUploadError('cannot-reduce')
 }
@@ -190,6 +191,17 @@ function failureFor(status: number, serverMessage: unknown): ImageUploadError {
 }
 
 /**
+ * The same image as bytes this page holds. iOS 26.5 and later can send an empty request for a file straight from the
+ * photo picker, although the page can read it (WebKit bug 319985).
+ */
+async function inMemoryCopy(file: File): Promise<File> {
+  let bytes: ArrayBuffer
+  try { bytes = await file.arrayBuffer() } catch { throw new ImageUploadError('unreadable') }
+  if (bytes.byteLength === 0 || bytes.byteLength !== file.size) throw new ImageUploadError('unreadable')
+  return new File([bytes], file.name, { type: file.type })
+}
+
+/**
  * Prepares and uploads one image; returns its stored URL. Throws only ImageUploadError (message safe to display).
  * `send` is injectable for tests.
  */
@@ -197,7 +209,7 @@ export async function uploadImage(kind: UploadKind, file: File, send: typeof fet
   // Whatever goes wrong while preparing, the member sees one of this module's fixed messages, never an exception text.
   let prepared: File
   try {
-    prepared = (await prepareImageForUpload(file)).file
+    prepared = await inMemoryCopy((await prepareImageForUpload(file)).file)
   } catch (error) {
     throw error instanceof ImageUploadError ? error : new ImageUploadError('processing-failed')
   }
