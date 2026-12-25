@@ -29,7 +29,7 @@ export interface WelcomeEvent {
 
 /** Still to come when the facts were checked. Shown as plans only while they are (`stillAhead`). */
 export const UPCOMING = {
-  roadrunner: { title: 'Mau P', venue: 'Roadrunner', city: 'Boston', first: '2027-05-07', when: 'Fri, May 7, 2027', detail: 'Roadrunner, Boston' },
+  roadrunner: { title: 'ILLENIUM', venue: 'Roadrunner', city: 'Boston', first: '2027-05-07', when: 'Fri, May 7, 2027', detail: 'Roadrunner, Boston' },
   edc: { title: 'EDC Las Vegas', venue: 'Las Vegas Motor Speedway', city: 'Las Vegas', first: '2027-05-14', last: '2027-05-16', when: 'May 14 – 16, 2027', detail: 'EDC Dusk · 3 days' },
   forest: { title: 'Electric Forest', venue: 'Double JJ Resort', city: 'Rothbury', first: '2027-06-24', last: '2027-06-27', when: 'Jun 24 – 27, 2027', detail: '4 days' },
 } as const satisfies Record<string, WelcomeEvent>
@@ -67,7 +67,7 @@ export const SAMPLE = {
   seenBefore: [['ILLENIUM', 2], ['EXCISION', 2], ['SUBTRONICS', 1]],
   goal: { title: 'See 6 festivals', target: 6 },
   spending: [
-    { id: 'ticket', title: 'Mau P · May 7', note: 'Ticket secured', amount: '$62' },
+    { id: 'ticket', title: 'ILLENIUM · May 7', note: 'Ticket secured', amount: '$62' },
     { id: 'merch', title: 'ILLENIUM hoodie', note: 'Merch', amount: '$75' },
   ],
 } as const
