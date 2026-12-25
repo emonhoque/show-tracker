@@ -2,7 +2,7 @@
 
 // The show card's image action (MAINT-08.2). It opens a preview of the finished picture before anything is saved or
 // shared (FC-048, QA-002): see the exact PNG (the whole flyer is drawn contained, never cropped), then
-// Share or Download that same file, or Cancel. On a phone whose share sheet takes files, Share is the one action,
+// Share or Download that same file, or close the window. On a phone whose share sheet takes files, Share is the one action,
 // because the sheet already offers Save Image (QA-010); elsewhere it is Download, and a refused share still downloads.
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { Copy, Download, RefreshCw, Share2 } from 'lucide-react'
@@ -193,7 +193,6 @@ function ShowArtworkPreview({ show, shareable, onDone }: { show: ArtworkSource; 
         <p role="status" className="show-artwork-hint">{current?.flyerFailed ? FLYER_NOTE : ''}</p>
       </DialogBody>
       <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone}>Cancel</Button>
         <Button type="button" variant="outline" onClick={() => void copyDetails()}>
           <Copy aria-hidden="true" />Copy info
         </Button>

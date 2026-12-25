@@ -443,8 +443,9 @@ test('Show image (FC-048, QA-002/QA-010): a preview of the exact PNG, then Downl
   assert.doesNotMatch(document.body.textContent, /Portrait|Square|Story|1080/)
   assert.doesNotMatch(document.body.textContent, /Print|Billing/, 'the layout is not the member\'s choice')
   assert.equal(saved.length, 0)
-  // Cancel saves nothing and releases the preview.
-  await click(button('Cancel'))
+  // Closing saves nothing and releases the preview; the window's own close button is the one way to say so.
+  assert.equal(button('Cancel'), undefined)
+  await click(button('Close'))
   assert.equal(saved.length, 0)
   assert.equal(revoke.mock.callCount(), 1, 'the preview is released on close')
   // Download saves the previewed picture.
@@ -603,7 +604,7 @@ test('Show image names (FT-0305) and Copy info (FT-0207) in the share window', a
   await click(toggle())
   assert.equal(fetched.length, 1, 'the names are not requested twice')
   assert.equal(calls.length, drawn, 'the picture with names is still there')
-  await click(button('Cancel'))
+  await click(button('Close'))
 
   // Past: the same switch says who went, and the picture says "Went".
   await mount(past)
@@ -611,7 +612,7 @@ test('Show image names (FT-0305) and Copy info (FT-0207) in the share window', a
   assert.match(document.querySelector(`[role="dialog"] label[for="${toggle().id}"]`).textContent, /Show who went/)
   await click(toggle())
   assert.equal(calls.at(-1)[0].attendees.label, 'Went')
-  await click(button('Cancel'))
+  await click(button('Close'))
 
   // A failed request leaves the names off and says so.
   reply = { ok: false, body: { error: 'x' } }
@@ -621,7 +622,7 @@ test('Show image names (FT-0305) and Copy info (FT-0207) in the share window', a
   assert.equal(toggle().getAttribute('aria-checked'), 'false')
   assert.match(note(), /The names could not be loaded/)
   assert.equal(calls.at(-1)[0].attendees, null)
-  await click(button('Cancel'))
+  await click(button('Close'))
 
   // Everyone Going keeps their name out: the picture counts them and names nobody, and the note says so.
   reply = { ok: true, body: { names: [], more: 3 } }
@@ -630,7 +631,7 @@ test('Show image names (FT-0305) and Copy info (FT-0207) in the share window', a
   await click(toggle())
   assert.deepEqual(calls.at(-1)[0].attendees, { label: 'Going', names: [], more: 3 })
   assert.match(note(), /Nobody marked Going shares their name, so the image shows the count only/)
-  await click(button('Cancel'))
+  await click(button('Close'))
 
   // Nobody is Going: the switch stays on, the picture stays plain, and the note says why.
   reply = { ok: true, body: { names: [], more: 0 } }
