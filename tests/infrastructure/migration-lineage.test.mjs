@@ -38,7 +38,7 @@ const BASELINE_PINS = {
   'baseline-r2': {
     '20270103000000_baseline_r2_schema.sql': '68c2f1c32f1dfe168c8636272f303f6a867eae1d7aabdd04f5d41ebc6ce08764',
     '20270103000100_baseline_r2_logic.sql': '70fda36b5ed5cc363574c11a75900c5b82d088372dceb603722b29df7ccd0de5',
-    '20270103000200_baseline_r2_security.sql': '5cba5dff9f66dab747eb6fba2f2bf082354835f1cf9d8c89e39b05b6ba3403a6',
+    '20270103000200_baseline_r2_security.sql': '6bc4d1a4656835a262b942c23a5ca077d5aac505cf5d13a020528dd6ec402888',
   },
 }
 

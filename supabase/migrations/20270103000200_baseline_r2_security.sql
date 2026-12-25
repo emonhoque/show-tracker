@@ -124,30 +124,21 @@ grant delete, select on table public.artist_bucket_history,
   public.festival_costs,
   public.festival_info_items,
   public.member_goals,
-  public.merch_item_images,
-  public.merch_items,
   public.notification_preferences,
   public.notification_settings,
   public.notifications,
-  public.rsvps,
-  public.show_costs,
   public.show_schedule_items,
   public.show_series,
   public.show_ticket_status,
-  public.shows,
-  public.user_artists,
   public.venues
   to authenticated;
 grant select on table public.artist_popularity,
-  public.artists,
   public.attendance_reviews,
   public.explore_home_dismissal,
   public.explore_progress,
   public.job_runs,
   public.member_attendance_state,
   public.member_preferences,
-  public.profiles,
-  public.releases,
   public.rsvp_guests,
   public.show_attendance_entries,
   public.show_attendance_selections,
@@ -155,7 +146,6 @@ grant select on table public.artist_popularity,
   public.show_lineup,
   public.show_schedule_edits,
   public.show_ticket_private,
-  public.user_badges,
   public.venue_aliases
   to authenticated;
 grant delete, insert, select, update on table public.app_admins,
@@ -163,12 +153,10 @@ grant delete, insert, select, update on table public.app_admins,
   public.discord_annual_posts,
   public.invitation_legacy_identities,
   public.invitations,
-  public.job_runs,
   public.legacy_identities,
   public.merch_item_images,
   public.merch_items,
   public.notification_deliveries,
-  public.notifications,
   public.profiles,
   public.releases,
   public.rsvps,
@@ -177,22 +165,38 @@ grant delete, insert, select, update on table public.app_admins,
   public.shows,
   public.user_artists
   to service_role;
-grant delete, select, update on table public.push_subscriptions
-  to service_role;
 grant insert on table public.artist_identity_decisions
   to service_role;
 grant select on table public.discord_release_posts,
   public.discord_rsvps,
   public.discord_user_mapping,
-  public.member_attendance_state,
+  public.show_announcement_jobs,
+  public.show_attendance_public_summary,
+  public.user_badges
+  to service_role;
+grant delete, select on table public.merch_item_images,
+  public.merch_items,
+  public.rsvps,
+  public.show_costs,
+  public.shows,
+  public.user_artists
+  to authenticated;
+grant select on table public.artists,
+  public.profiles,
+  public.releases,
+  public.user_badges
+  to authenticated;
+grant delete, insert, select, update on table public.job_runs,
+  public.notifications
+  to service_role;
+grant delete, select, update on table public.push_subscriptions
+  to service_role;
+grant select on table public.member_attendance_state,
   public.notification_preferences,
   public.notification_settings,
-  public.show_announcement_jobs,
   public.show_attendance_entries,
-  public.show_attendance_public_summary,
   public.show_attendance_selections,
-  public.show_lineup,
-  public.user_badges
+  public.show_lineup
   to service_role;
 grant insert (artist_id, alerts), update (alerts)
   on table public.artist_bucket_list to authenticated;
@@ -666,10 +670,8 @@ grant execute on function private.admin_like(p_query text),
   public.end_popularity_batch(),
   public.feature_enabled(p_feature text),
   public.get_my_calendar_feed(),
-  public.get_registration_mode(),
   public.get_registration_settings(),
   public.global_search(p_query text),
-  public.invitation_preview(p_token text),
   public.link_artist_spotify(p_artist_id uuid, p_spotify_id text, p_expected_spotify_id text, p_expected_image_url text, p_image_url text, p_candidates jsonb),
   public.link_artists_apple_music(p_items jsonb),
   public.list_artist_identity_decisions(p_status text, p_limit integer),
@@ -727,9 +729,7 @@ grant execute on function private.admin_like(p_query text),
   public.start_popularity_refresh(p_year integer),
   public.started_show_years(p_before timestamp with time zone)
   to authenticated;
-grant execute on function private.is_admin(),
-  private.is_member(),
-  public.admin_apply_invitation_claims(p_invitation uuid),
+grant execute on function public.admin_apply_invitation_claims(p_invitation uuid),
   public.admin_apply_legacy_claims(p_user uuid),
   public.admin_seed_legacy_identities(),
   public.apple_music_release_worker_begin(p_trigger text, p_limit integer, p_lease_seconds integer, p_started_by uuid),
@@ -788,6 +788,12 @@ grant execute on function private.is_admin(),
   to service_role;
 grant execute on function public.hook_before_user_created(event jsonb)
   to supabase_auth_admin;
+grant execute on function public.get_registration_mode(),
+  public.invitation_preview(p_token text)
+  to authenticated;
+grant execute on function private.is_admin(),
+  private.is_member()
+  to service_role;
 
 -- ====================================================================================================================
 -- Row-level security policies
