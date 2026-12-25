@@ -96,7 +96,7 @@ first visit. A place you only plan to visit is an outline until you've been ther
 <p align="center">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset=".github/readme/passport-still.png">
-    <img src=".github/readme/passport.gif" alt="A page of the Concert Passport: a venue is a dotted outline while its show is still ahead; after the show, its stamp is pressed onto the page and the ink settles" width="420">
+    <img src=".github/readme/passport.gif" alt="The open Concert Passport: the page with the holder’s details turns over to Boston and Cambridge; a wooden hand stamp comes down on the Boston page and leaves the stamp of a fourth venue there" width="720">
   </picture>
 </p>
 
