@@ -52,7 +52,6 @@ const stubs = {
       throw Error("Unexpected admin client")
     }
   `,
-  '@/lib/discord': 'export const discordService = {}',
   '@/components/ui/toast': 'export const useToast = () => ({ showToast() {} })',
   '@/components/ShowPoster': 'export const ShowPoster = () => globalThis.routeTestCardControls.poster',
   '@/components/ArtistsSeen': 'export const ArtistsSeenPrompt = () => null',

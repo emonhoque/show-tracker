@@ -34,7 +34,6 @@ const stubs = {
   '@/lib/supabase/server': 'export const getAuthenticatedUser = async () => globalThis.identityTestSession',
   // E3: none of the identity, venue, username or profile routes may reach for the secret-key client.
   '@/lib/supabase/admin': 'export const createSupabaseAdminClient = () => { if (globalThis.identityTestAdmin) return globalThis.identityTestAdmin; throw Error("Unexpected admin client") }',
-  '@/lib/discord': 'export const discordService = { sendNotificationAsync() {} }',
   'next/headers': 'export const cookies = async () => ({ set() {}, get() {}, delete() {} })',
   'next/navigation': 'export function redirect(path) { throw new Error("REDIRECT " + path) } export function notFound() { throw new Error("NOT_FOUND") }',
   '@/components/PressLink': `import { createElement } from ${JSON.stringify(import.meta.resolve('react'))}

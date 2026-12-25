@@ -38,7 +38,6 @@ registerHooks({
       '@/lib/active-member.server': "import { getAuthenticatedUser } from '@/lib/supabase/server'; export const getActiveMember = () => getAuthenticatedUser()",
       '@/lib/supabase/server': 'export const getAuthenticatedUser = async () => globalThis.g29.session; export const createSupabaseServerClient = async () => globalThis.g29.session?.supabase; export const readAsMember = async (read) => { const { supabase, user } = globalThis.g29.session; return user ? { supabase, user, value: await read({ supabase, user }) } : { supabase, user: null } }',
       '@/lib/supabase/admin': 'export const createSupabaseAdminClient = () => globalThis.g29.admin',
-      '@/lib/discord': 'export const discordService = {}; export const ShowData = undefined',
       '@/lib/badges': 'export const evaluateAndUnlockBadges = async () => []',
       '@/lib/spotify': 'export const isSpotifyConfigured = () => true; export const getArtistAlbums = async () => []',
       // The refresh claim must never be reached by a refused body.

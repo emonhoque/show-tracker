@@ -24,7 +24,6 @@ const stubs = {
   '@/lib/active-member.server': "import { getAuthenticatedUser } from '@/lib/supabase/server'; export const getActiveMember = () => getAuthenticatedUser()",
   '@/lib/supabase/server': 'export const getAuthenticatedUser = async () => globalThis.seriesTestSession',
   '@/lib/supabase/admin': 'export const createSupabaseAdminClient = () => { throw Error("Unexpected admin client") }',
-  '@/lib/discord': 'export const discordService = { sendNotificationAsync() {} }; export const ShowData = undefined',
   'server-only': '',
 }
 registerHooks({
