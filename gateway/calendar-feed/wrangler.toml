@@ -3,7 +3,9 @@ name = "show-tracker-calendar"
 main = "worker.mjs"
 compatibility_date = "2026-12-01"
 
-# The free *.workers.dev address: no domain, no zone, so no zone analytics, WAF event log or Logpush ever sees a subscription URL.
+# The free *.workers.dev address has no zone, so no zone analytics, WAF event log or Logpush sees a subscription URL there.
+# Production also serves this Worker on a custom domain (set in the Cloudflare dashboard), where zone analytics do record the
+# path: an exposure the owner accepted. README.md, Status.
 workers_dev = true
 preview_urls = false
 
