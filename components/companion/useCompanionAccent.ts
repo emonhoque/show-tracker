@@ -16,6 +16,14 @@ import { accentFrom, accentVariables, huesFromPixels, parseColor, type PosterHue
 
 const SAMPLE_WIDTH = 56
 const cache = new Map<string, Promise<PosterHues | null>>()
+/** What has been read, at hand while drawing: a card drawn again, or opened, has its colour from its first frame (DR-501). */
+const known = new Map<string, PosterHues | null>()
+
+/** While a colour is on its way the accent is neutral, so the member's theme colour is never seen turning into the poster's. */
+const PENDING = {
+  '--show': 'var(--muted-foreground)', '--show-fill': 'var(--muted)', '--show-ink': 'var(--foreground)',
+  '--show-2': 'var(--muted-foreground)', '--show-2-fill': 'var(--muted)', '--show-2-ink': 'var(--foreground)',
+} as CSSProperties
 
 function sameOriginSource(url: string): string {
   if (url.startsWith('/') && !url.startsWith('//')) return url
@@ -25,8 +33,8 @@ function sameOriginSource(url: string): string {
 
 /** The hues of the poster at `url`, or null when it cannot be read. Read once per image. */
 function readHues(url: string): Promise<PosterHues | null> {
-  const known = cache.get(url)
-  if (known) return known
+  const started = cache.get(url)
+  if (started) return started
   const pending = new Promise<PosterHues | null>((resolve) => {
     const image = new Image()
     image.decoding = 'async'
@@ -49,6 +57,7 @@ function readHues(url: string): Promise<PosterHues | null> {
     image.src = sameOriginSource(url)
   })
   cache.set(url, pending)
+  void pending.then((hues) => { known.set(url, hues) })
   return pending
 }
 
@@ -90,7 +99,8 @@ const seededHues = (seed: string | null): PosterHues => ({ primary: seed ? parse
  * @param seed      the show's id, for the fixed colourway of a show with no usable poster
  * @param brand     the festival's own accent colour (#rrggbb) when an administrator set one: it takes the place of the poster's
  *                  hue and is fitted to the member's theme in the same way, so it cannot make text unreadable
- * @returns style variables for the page root; empty until the poster is read or when it has no colour
+ * @returns style variables for the page root: neutral until the poster is read, empty (the theme's accent) when it has no
+ *          colour or there is nothing to take one from
  */
 export function useCompanionAccent(posterUrl: string | null | undefined, seed: string | null, brand?: string | null): CSSProperties {
   const theme = useSyncExternalStore(subscribeTheme, themeKey, () => '')
@@ -105,13 +115,15 @@ export function useCompanionAccent(posterUrl: string | null | undefined, seed: s
   }, [url])
 
   return useMemo(() => {
-    if (!theme) return {}
     const branded = brand ? parseColor(brand) : null
+    if (!branded && !url && !seed) return {}
+    // The server, and the first render in the browser, know neither the theme nor the poster.
+    if (!theme) return PENDING
     if (branded) return accentVariables(accentFrom({ primary: branded, secondary: null }, cardColour(theme))) as CSSProperties
-    if (!url && !seed) return {}
     // Only a poster that has been read for this url counts; a missing or unreadable one takes the seeded colourway.
-    const hues = !url ? seededHues(seed) : read?.url === url ? (read.hues ?? seededHues(seed)) : null
-    if (!hues) return {}
+    const found = !url ? undefined : known.has(url) ? known.get(url) : read?.url === url ? read.hues : undefined
+    if (url && found === undefined) return PENDING
+    const hues = found ?? seededHues(seed)
     return accentVariables(accentFrom(hues, cardColour(theme))) as CSSProperties
   }, [theme, url, read, seed, brand])
 }
