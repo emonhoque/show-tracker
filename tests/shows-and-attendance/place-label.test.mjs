@@ -103,6 +103,15 @@ test('calendar file, share texts, artwork, series line and duplicate notice writ
   assert.equal(similar.city, 'Toronto, Canada')
 })
 
+test('a group counts a city once, however it is written, and a city that is not known yet not at all', () => {
+  const at = (city, venue_place) => ({ ...show, city, venue_place })
+  const boston = { region: 'MA', country: 'US' }
+  assert.equal(summarizeSeries([at('Boston', boston), at('Boston, MA', null), at('boston', boston)]).places, 'Boston, MA')
+  assert.equal(summarizeSeries([at('TBA', null), at('Boston', boston)]).places, 'Boston, MA')
+  assert.equal(summarizeSeries([at('TBA', null)]).places, 'TBA')
+  assert.equal(summarizeSeries([at('Portland', { region: 'OR', country: 'US' }), at('Portland', { region: 'ME', country: 'US' })]).places, '2 cities')
+})
+
 test('maps keep the name and the street address first', () => {
   const venue = { name: 'Lake Hall', address: '1 Pier Road', city: 'Toronto, ON', region: 'ON', country: 'CA' }
   assert.equal(placeText(venue), 'Lake Hall, 1 Pier Road, Toronto, Canada')
