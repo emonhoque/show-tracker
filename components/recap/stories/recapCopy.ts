@@ -8,6 +8,7 @@
 
 import { formatInTimeZone } from 'date-fns-tz'
 import { SHOW_TIME_ZONE } from '@/lib/show-calendar'
+import { ordinal } from '@/lib/ordinal'
 import { MONTH_NAMES, type EqualMonthRun } from '@/lib/recap-stats'
 import type { StoryRecap } from './types'
 
@@ -339,14 +340,4 @@ export function generateCopySummary(recap: StoryRecap): string {
   if (recap.topVenue) lines.push(`Top venue: ${recap.topVenue.name}${times(recap.topVenue.count, 'visit', recap.topVenue.tiedWith > 0)}`)
   if (recap.rank) lines.push(`Ranked ${ordinal(recap.rank.position)}${recap.rank.tiedWith > 0 ? ' (tied)' : ''} out of ${recap.rank.total} attendees`)
   return lines.join('\n')
-}
-
-/** 1st, 2nd, 3rd, 4th, 11th, 12th, 13th, 21st ... */
-export function ordinal(value: number): string {
-  const j = value % 10
-  const k = value % 100
-  if (j === 1 && k !== 11) return `${value}st`
-  if (j === 2 && k !== 12) return `${value}nd`
-  if (j === 3 && k !== 13) return `${value}rd`
-  return `${value}th`
 }

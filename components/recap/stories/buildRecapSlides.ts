@@ -18,8 +18,8 @@ import {
   getComparisonCopy,
   getOutroCopy,
   generateCopySummary,
-  ordinal,
 } from './recapCopy'
+import { ordinal } from '@/lib/ordinal'
 
 
 /** Rows the story lists and keeps from each ranking. */

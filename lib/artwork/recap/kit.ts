@@ -3,7 +3,7 @@ import { brandMarkRoom, fitBlock, setType, writeBrand, type Block, type Pen } fr
 import type { ArtworkFormat } from '../formats'
 import type { LineupPosition } from '../../entities'
 import { MONTH_NAMES } from '../../recap-stats'
-import { ordinal } from '@/components/recap/stories/recapCopy'
+import { ordinal } from '@/lib/ordinal'
 import type { RecapArtworkInput } from './input'
 
 export const PAD = 64
