@@ -124,6 +124,9 @@ async function read(member: string, current: Opening): Promise<KeptAnswers> {
   }
   if (!isOwner(stored.owner, owner)) {
     // Another member's, another database's or another build's: deleted before anything of this member is written.
+    const before = (stored.owner as Partial<Owner> | undefined)?.member
+    // Which pictures are kept says what the member before looked at (a sign-out that did not finish on this device).
+    if (before && before !== member) await forgetPictures()
     const epoch = await database.run(STORES, 'readwrite', async (store) => {
       const now = count(await request<unknown>(store('state').get('epoch')))
       await claim(store, owner)
