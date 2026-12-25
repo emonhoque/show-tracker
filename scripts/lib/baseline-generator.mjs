@@ -174,11 +174,11 @@ function check(catalog, previous) {
   if (bad.length) throw new GeneratorError(bad)
 }
 
-/** Grants by grantee, in a stable order, for everything except the owner's own privileges. */
+/** Grants by grantee, in the order the database stores them (the order they were first granted in), for everything except the owner's own privileges. */
 const grantsOf = (acl, owner) => {
   const by = new Map()
   for (const a of acl ?? []) if (a.grantee !== owner) by.set(a.grantee, [...(by.get(a.grantee) ?? []), a.privilege.toLowerCase()])
-  return [...by].sort(([x], [y]) => byName(x, y)).map(([grantee, privileges]) => [grantee, privileges.sort()])
+  return [...by].map(([grantee, privileges]) => [grantee, privileges.sort()])
 }
 
 function tableDdl(r, authored) {
@@ -368,19 +368,23 @@ export function renderBaseline(catalog, { revision, version, previousRevision, p
   '', 'commit;', ''].join('\n')
 
   // ---- file 3: security -----------------------------------------------------------------------------------------------------
-  const tableGrant = new Map()
-  for (const r of granted) for (const [grantee, privileges] of grantsOf(r.acl, owner)) { const key = `${grantee}|${privileges.join(',')}`; tableGrant.set(key, [...(tableGrant.get(key) ?? []), qualified(r)]) }
+  // A new grantee goes to the end of an object's privilege list. The statements for the first grantee of every object come first, then those for the
+  // second, and so on: the installed lists are then equal to the source's in order too, not only in content.
+  const tableGrant = new Map(), execGrant = new Map()
+  const add = (map, key, name) => map.set(key, [...(map.get(key) ?? []), name])
+  for (const r of granted) for (const [i, [grantee, privileges]] of grantsOf(r.acl, owner).entries()) add(tableGrant, `${i}|${grantee}|${privileges.join(',')}`, qualified(r))
   const columnGrants = granted.flatMap((r) => {
     const byGrantee = new Map()
     for (const c of r.columns) for (const [grantee, privileges] of grantsOf(c.acl, owner)) for (const p of privileges) {
       const m = byGrantee.get(grantee) ?? new Map(); m.set(p, [...(m.get(p) ?? []), c.name]); byGrantee.set(grantee, m)
     }
-    return [...byGrantee].sort(([x], [y]) => byName(x, y)).map(([grantee, m]) => `grant ${[...m].sort(([x], [y]) => byName(x, y)).map(([p, cols]) => `${p} (${cols.join(', ')})`).join(', ')}\n  on table ${qualified(r)} to ${grantee};`)
+    // One statement for each grantee; the one that some column lists first comes first.
+    const first = (x, y) => r.columns.some((c) => { const names = grantsOf(c.acl, owner).map(([grantee]) => grantee); return names.includes(x) && names.indexOf(x) < names.indexOf(y) })
+    return [...byGrantee].sort(([x], [y]) => (first(x, y) ? -1 : first(y, x) ? 1 : byName(x, y))).map(([grantee, m]) => `grant ${[...m].sort(([x], [y]) => byName(x, y)).map(([p, cols]) => `${p} (${cols.join(', ')})`).join(', ')}\n  on table ${qualified(r)} to ${grantee};`)
   })
-  const execGrant = new Map()
-  for (const f of catalog.functions) for (const [grantee, privileges] of grantsOf(f.acl, owner)) {
+  for (const f of catalog.functions) for (const [i, [grantee, privileges]] of grantsOf(f.acl, owner).entries()) {
     if (privileges.join() !== 'execute') throw new GeneratorError([`${signature(f)} holds a privilege other than execute`])
-    execGrant.set(grantee, [...(execGrant.get(grantee) ?? []), signature(f)])
+    add(execGrant, `${i}|${grantee}`, signature(f))
   }
   const schemaGrants = grantsOf(catalog.schemas.find((s) => s.name === 'private').acl, owner)
   // Two rules of the application, stated only while the catalog bears them out.
@@ -399,12 +403,12 @@ export function renderBaseline(catalog, { revision, version, previousRevision, p
   ...schemaGrants.map(([grantee, privileges]) => `grant ${privileges.join(', ')} on schema private to ${grantee};`), '',
   bar('Table, column and sequence privileges'),
   `revoke all on table ${list(granted.map(qualified))}\n  from ${API_ROLES};`,
-  ...[...tableGrant].sort(([x], [y]) => byName(x, y)).map(([key, ts]) => { const [grantee, privileges] = key.split('|'); return `grant ${privileges.split(',').join(', ')} on table ${list(ts)}\n  to ${grantee};` }),
+  ...[...tableGrant].sort(([x], [y]) => byName(x, y)).map(([key, ts]) => { const [, grantee, privileges] = key.split('|'); return `grant ${privileges.split(',').join(', ')} on table ${list(ts)}\n  to ${grantee};` }),
   ...columnGrants,
   ...(sequences.length ? [`revoke all on sequence ${list(sequences.map(qualified))}\n  from ${API_ROLES};`] : []),
   '', bar('Function privileges'),
   `revoke all on function ${list(catalog.functions.map(signature))}\n  from ${API_ROLES};`,
-  ...[...execGrant].sort(([x], [y]) => byName(x, y)).map(([grantee, fns]) => `grant execute on function ${list(fns)}\n  to ${grantee};`),
+  ...[...execGrant].sort(([x], [y]) => byName(x, y)).map(([key, fns]) => `grant execute on function ${list(fns)}\n  to ${key.split('|')[1]};`),
   '', bar('Row-level security policies'),
   ...catalog.policies.flatMap((p) => [...noted('policy', p.name, p.table), policyDdl(p)]), '', 'commit;', ''].join('\n')
 

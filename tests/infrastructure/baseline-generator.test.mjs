@@ -95,6 +95,16 @@ test('the catalog of the generated installation is the catalog it was generated 
   assert.deepEqual(again.files.map((f) => f.text), generated.files.map((f) => f.text), 'generating from the installation reproduces the files byte for byte')
 })
 
+test('every privilege list is stored in the order of the source, so two databases can also be compared by their stored text', async () => {
+  const lists = async (db) => (await db.query(`
+    select c.oid::regclass::text || ' ' || c.relacl::text x from pg_class c where c.relnamespace in ('public'::regnamespace, 'private'::regnamespace) and c.relacl is not null
+    union all select a.attrelid::regclass::text || '.' || a.attname || ' ' || a.attacl::text from pg_attribute a join pg_class c on c.oid = a.attrelid
+      where c.relnamespace in ('public'::regnamespace, 'private'::regnamespace) and a.attnum > 0 and not a.attisdropped and a.attacl is not null
+    union all select p.oid::regprocedure::text || ' ' || p.proacl::text from pg_proc p where p.pronamespace in ('public'::regnamespace, 'private'::regnamespace) and p.proacl is not null
+    order by 1`)).rows.map((r) => r.x)
+  assert.deepEqual(await lists(installed), await lists(source))
+})
+
 test('three files, named by revision and version, each one transaction with LF endings, in the form revision r1 has', () => {
   assert.deepEqual(generated.files.map((f) => f.name), ['20270301100000_baseline_r9_schema.sql', '20270301100100_baseline_r9_logic.sql', '20270301100200_baseline_r9_security.sql'])
   for (const f of generated.files) {
