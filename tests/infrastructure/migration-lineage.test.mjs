@@ -1,7 +1,8 @@
 // Migration lineages and the historical archive (docs: supabase/README.md, supabase/migration-archive/chain-001/README.md).
 //
-// Two lineages exist: chain-001 (the 41 migrations that built hosted development, archived unchanged) and baseline-r1 (the three
-// consolidated files that install every new database). This test keeps both honest: the archive is complete and byte-exact, the
+// Three lineages exist: chain-001 (the 41 first migrations, archived unchanged), baseline-r1 (three files and the 55 incremental migrations
+// that production and hosted development hold, archived unchanged) and baseline-r2 (the three consolidated files that install every new
+// database). This test keeps them honest: each archive is complete and byte-exact, the
 // baseline files are pinned the way applied migrations are, supabase/migrations holds exactly one lineage plus later incrementals, and
 // the classifier recognises a database history as one lineage plus incrementals, never as a mixture. Later baseline revisions are
 // declared in the same file at a release checkpoint; the mechanism for them is tested in baseline-revisions.test.mjs.
@@ -17,7 +18,7 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { baselinesOf, classifyHistory, expectedHistory, loadLineages, newestBaseline, validateLineages, verifyArchive } from '../../scripts/lib/migration-lineage.mjs'
-import { ACTIVE_DIR, CHAIN_ARCHIVE_DIR, baselineDir } from '../helpers/database/migration-source.mjs'
+import { ACTIVE_DIR, CHAIN_ARCHIVE_DIR, baselineDir, revisionDir } from '../helpers/database/migration-source.mjs'
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url))
 const lineages = loadLineages()
@@ -34,9 +35,12 @@ const BASELINE_PINS = {
     '20261211150100_baseline_r1_logic.sql': 'd1eafe19c72d9da514b644bc6f5d3361792a684bb9a1ea57acdb865d04176420',
     '20261211150200_baseline_r1_security.sql': '4e619bb1cd8796e0de6746e8af6fc2aa47b90252ad459b3fa33b3cebeb5e8506',
   },
+  'baseline-r2': {
+    '20270103000000_baseline_r2_schema.sql': '68c2f1c32f1dfe168c8636272f303f6a867eae1d7aabdd04f5d41ebc6ce08764',
+    '20270103000100_baseline_r2_logic.sql': '70fda36b5ed5cc363574c11a75900c5b82d088372dceb603722b29df7ccd0de5',
+    '20270103000200_baseline_r2_security.sql': '5cba5dff9f66dab747eb6fba2f2bf082354835f1cf9d8c89e39b05b6ba3403a6',
+  },
 }
-/** Where a revision's files are: the active directory for the newest, its archive for one that a later revision superseded. */
-const revisionDir = (id) => (id === newestBaseline(lineages)[0] ? baselineDir() : join(ROOT, lineages.lineages[id].archive))
 
 test('the lineage declaration is sound: ordered versions, matching file names, an archive for every superseded revision', () => {
   assert.deepEqual(validateLineages(lineages), [])
@@ -138,18 +142,29 @@ test('active migrations: exactly one lineage (the 41 chain files, or the three b
 })
 
 test('lineage classifier: a history is one lineage plus the incremental migrations in order', () => {
-  const inc = ['20270101000000', '20270102000000']
+  const inc = ['20280101000000', '20280102000000']
+  const [newest] = newestBaseline(lineages)
   assert.deepEqual(classifyHistory(chain.versions, lineages), { ok: true, lineage: 'chain-001', incremental: [] })
-  assert.deepEqual(classifyHistory(base.versions, lineages), { ok: true, lineage: 'baseline-r1', incremental: [] })
-  assert.deepEqual(classifyHistory([...base.versions, inc[0]], lineages, inc), { ok: true, lineage: 'baseline-r1', incremental: [inc[0]] })
-  assert.deepEqual(classifyHistory([...chain.versions, ...inc], lineages, inc), { ok: true, lineage: 'chain-001', incremental: inc })
-  assert.deepEqual(expectedHistory('baseline-r1', lineages, inc), [...base.versions, ...inc])
+  assert.deepEqual(classifyHistory(base.versions, lineages), { ok: true, lineage: newest, incremental: [] })
+  assert.deepEqual(classifyHistory([...base.versions, inc[0]], lineages, inc), { ok: true, lineage: newest, incremental: [inc[0]] })
+  // Production and hosted development: revision r1 and the 55 migrations folded into r2, then what comes after r2. The chain needs the same 55.
+  const r1 = lineages.lineages['baseline-r1'], folded = r1.folded.versions
+  assert.equal(folded.length, 55)
+  assert.deepEqual(classifyHistory([...r1.versions, ...folded], lineages, inc), { ok: true, lineage: 'baseline-r1', incremental: folded })
+  assert.deepEqual(classifyHistory([...r1.versions, ...folded, ...inc], lineages, inc), { ok: true, lineage: 'baseline-r1', incremental: [...folded, ...inc] })
+  assert.deepEqual(classifyHistory([...chain.versions, ...folded, ...inc], lineages, inc), { ok: true, lineage: 'chain-001', incremental: [...folded, ...inc] })
+  assert.deepEqual(expectedHistory(newest, lineages, inc), [...base.versions, ...inc])
+  assert.deepEqual(expectedHistory('baseline-r1', lineages, inc), [...r1.versions, ...folded, ...inc])
   assert.equal(classifyHistory([...chain.versions].reverse(), lineages).ok, true, 'order of the list does not matter')
   const refuses = (versions, incremental = []) => assert.equal(classifyHistory(versions, lineages, incremental).ok, false)
   refuses(chain.versions.slice(0, 40))                       // one migration missing
   refuses(chain.versions.slice(1))                           // the first migration missing
   refuses([...chain.versions, base.versions[0]])             // chain plus a baseline version: mixed lineages
   refuses([...base.versions, chain.versions[0]])
+  refuses([...r1.versions, ...folded, ...base.versions], inc) // production with r2 applied on top
+  refuses([...r1.versions, ...inc], inc)                     // r1 without the folded migrations
+  refuses([...r1.versions, ...folded.slice(1)])              // the first folded migration missing
+  refuses([...base.versions, folded[0]])                     // r2 with a migration it already holds
   refuses(base.versions.slice(0, 2))                         // an unfinished baseline installation
   refuses([...base.versions, inc[1]], inc)                   // an incremental skipped
   refuses([...base.versions, '20261211150300'])              // an unknown version
@@ -162,7 +177,9 @@ test('scripts/check-migration-history.mjs: exit 0 for a known lineage, exit 1 fo
   const run = (versions) => spawnSync(process.execPath, [join(ROOT, 'scripts/check-migration-history.mjs'), ...versions], { encoding: 'utf8' })
   const chainRun = run(chain.versions), baseRun = run(base.versions)
   assert.equal(chainRun.status, 0); assert.equal(JSON.parse(chainRun.stdout).lineage, 'chain-001')
-  assert.equal(baseRun.status, 0); assert.equal(JSON.parse(baseRun.stdout).lineage, 'baseline-r1')
+  assert.equal(baseRun.status, 0); assert.equal(JSON.parse(baseRun.stdout).lineage, newestBaseline(lineages)[0])
+  const r1 = lineages.lineages['baseline-r1'], production = run([...r1.versions, ...r1.folded.versions])
+  assert.equal(production.status, 0); assert.equal(JSON.parse(production.stdout).lineage, 'baseline-r1')
   assert.equal(run(chain.versions.slice(1)).status, 1)
   assert.equal(run([...chain.versions, base.versions[0]]).status, 1)
   assert.equal(run(['not-a-version']).status, 1)

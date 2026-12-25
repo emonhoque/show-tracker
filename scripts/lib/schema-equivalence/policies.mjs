@@ -105,6 +105,12 @@ export const CHAIN_001_VS_BASELINE_R1 = [...PLATFORM_RULES, validatedConstraints
  */
 export const BASELINE_R1_VS_HOSTED_DEVELOPMENT = [...FRESH_CHAIN_VS_HOSTED_DEVELOPMENT, validatedConstraintsRule('right')]
 
+/**
+ * Revision r1 with the 55 incremental migrations folded into r2 (left: what production and hosted development hold) against a fresh build of
+ * revision r2 (right), on the same platform. No difference of any kind is allowed, so the list is empty; a rule may only be added with a decision.
+ */
+export const BASELINE_R1_FOLDED_VS_BASELINE_R2 = []
+
 /** Clean install against an upgrade of the accepted checkpoint, on the same platform. No intentional differences are expected. */
 export const FRESH_VS_UPGRADE = [...PLATFORM_RULES]
 
@@ -113,6 +119,7 @@ export const POLICIES = {
   'fresh-vs-upgrade': FRESH_VS_UPGRADE,
   'chain-001-vs-baseline-r1': CHAIN_001_VS_BASELINE_R1,
   'baseline-r1-vs-hosted-development': BASELINE_R1_VS_HOSTED_DEVELOPMENT,
+  'baseline-r1-folded-vs-baseline-r2': BASELINE_R1_FOLDED_VS_BASELINE_R2,
   'platform-only': PLATFORM_RULES,
   strict: [],
 }

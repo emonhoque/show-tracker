@@ -3,11 +3,9 @@
 // body it cannot read instead of leaving the function out of the comparison.
 import assert from 'node:assert/strict'
 import crypto from 'node:crypto'
-import { readFileSync, readdirSync } from 'node:fs'
-import { join } from 'node:path'
 import test from 'node:test'
 import { functionBodyHashes, functionDefinitions } from '../../scripts/lib/migration-function-bodies.mjs'
-import { ACTIVE_DIR } from '../helpers/database/migration-source.mjs'
+import { migrationNames, migrationText } from '../helpers/database/migration-source.mjs'
 
 const md5 = (text) => crypto.createHash('md5').update(text).digest('hex')
 
@@ -49,10 +47,10 @@ test('a body that cannot be read is refused, never skipped', () => {
 })
 
 test('every migration file of the project is readable and each CREATE FUNCTION in it yields a body', () => {
-  const files = readdirSync(ACTIVE_DIR).filter((name) => name.endsWith('.sql'))
-  assert.ok(files.length > 10)
+  const files = migrationNames()
+  assert.ok(files.length >= 61, 'the files of every revision and every incremental, folded or not')
   for (const file of files) {
-    const sql = readFileSync(join(ACTIVE_DIR, file), 'utf8')
+    const sql = migrationText(file)
     const definitions = functionDefinitions(sql)
     const stripped = sql.replace(/^\s*--.*$/gm, '')
     const declared = [...stripped.matchAll(/^create (?:or replace )?function /gim)].length
@@ -63,8 +61,8 @@ test('every migration file of the project is readable and each CREATE FUNCTION i
 // The earlier pattern is restricted here to definitions whose first dollar quote is $$ (it matched across functions otherwise, the DR-411 fault).
 test('the reader finds what the earlier $$-only pattern found, with the same hashes, and the $function$ bodies it missed (DR-411)', () => {
   let tagged = 0
-  for (const file of readdirSync(ACTIVE_DIR).filter((name) => name.endsWith('.sql'))) {
-    const sql = readFileSync(join(ACTIVE_DIR, file), 'utf8')
+  for (const file of migrationNames()) {
+    const sql = migrationText(file)
     const oldPattern = Object.fromEntries([...sql.matchAll(/create (?:or replace )?function (public|private)\.(\w+)\([^$]*?\$\$(.*?)\$\$/gs)].map((m) => [`${m[1]}.${m[2]}`, md5(m[3])]))
     const now = functionBodyHashes(sql)
     for (const [name, hash] of Object.entries(oldPattern)) assert.equal(now[name], hash, `${file}: ${name}`)
@@ -74,7 +72,7 @@ test('the reader finds what the earlier $$-only pattern found, with the same has
 })
 
 test('MIG-071 (quoted as $function$) is read: this is the body the hosted check could not compare', () => {
-  const sql = readFileSync(join(ACTIVE_DIR, '20261219120000_admin_member_avatars.sql'), 'utf8')
+  const sql = migrationText('20261219120000_admin_member_avatars.sql')
   assert.ok(sql.includes('$function$'))
   const hashes = functionBodyHashes(sql)
   assert.ok(hashes['private.list_registration_members'] || Object.keys(hashes).length > 0)

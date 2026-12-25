@@ -245,17 +245,23 @@ test('generate: writes the files of the next revision into a new directory, and 
 test('archive: the superseded revision and every incremental after it are copied unchanged with records that verify', () => {
   const dir = mkdtempSync(join(tmpdir(), 'st-archive-'))
   try {
-    const out = join(dir, previousLineage)
-    const done = run('archive', '--lineage', previousLineage, '--from', ACTIVE_DIR, '--out', out)
-    assert.equal(done.status, 0, done.stderr)
-    const { folded } = JSON.parse(done.stdout)
-    const incrementals = readdirSync(ACTIVE_DIR).filter((f) => f.slice(0, 14) > previous.versions.at(-1))
-    assert.deepEqual(folded.files, incrementals)
-    assert.deepEqual(folded.versions, incrementals.map((f) => f.slice(0, 14)))
-    assert.deepEqual(verifyArchive(out, previousLineage, [...previous.files, ...folded.files]), [])
-    for (const f of [...previous.files, ...folded.files]) assert.equal(readFileSync(join(out, f), 'utf8'), readFileSync(join(ACTIVE_DIR, f), 'utf8'), `${f} is copied unchanged`)
-    assert.match(readFileSync(join(out, 'TRACEABILITY.md'), 'utf8'), /folded incremental/)
-    assert.equal(run('archive', '--lineage', previousLineage, '--from', ACTIVE_DIR, '--out', out).status, 1, 'an archive directory is never overwritten')
+    // The newest revision with what follows it in supabase/migrations, and revision r1 with the 55 migrations that were really folded.
+    const r1 = lineages.lineages['baseline-r1'], r1Dir = join(ROOT, r1.archive)
+    for (const [lineage, declared, from] of [[previousLineage, previous, ACTIVE_DIR], ['baseline-r1', r1, r1Dir]]) {
+      const out = join(dir, lineage)
+      const done = run('archive', '--lineage', lineage, '--from', from, '--out', out)
+      assert.equal(done.status, 0, done.stderr)
+      const { folded } = JSON.parse(done.stdout)
+      const incrementals = readdirSync(from).filter((f) => f.endsWith('.sql') && f.slice(0, 14) > declared.versions.at(-1))
+      assert.deepEqual(folded.files, incrementals)
+      assert.deepEqual(folded.versions, incrementals.map((f) => f.slice(0, 14)))
+      assert.deepEqual(verifyArchive(out, lineage, [...declared.files, ...folded.files]), [])
+      for (const f of [...declared.files, ...folded.files]) assert.equal(readFileSync(join(out, f), 'utf8'), readFileSync(join(from, f), 'utf8'), `${f} is copied unchanged`)
+      assert.equal(run('archive', '--lineage', lineage, '--from', from, '--out', out).status, 1, 'an archive directory is never overwritten')
+    }
+    const lf = (path) => readFileSync(path, 'utf8').replace(/\r\n/g, '\n')
+    assert.match(lf(join(dir, 'baseline-r1/TRACEABILITY.md')), /folded incremental/)
+    for (const f of ['MANIFEST.json', 'SHA256SUMS', 'TRACEABILITY.md']) assert.equal(lf(join(dir, 'baseline-r1', f)), lf(join(r1Dir, f)), `${f}: the committed archive of revision r1 is what the command makes`)
     assert.equal(run('archive', '--lineage', 'chain-001', '--from', ACTIVE_DIR, '--out', join(dir, 'c')).status, 2, 'only a baseline lineage is archived this way')
   } finally { rmSync(dir, { recursive: true, force: true }) }
 })

@@ -71,11 +71,12 @@ import { artistMergeChecks } from './features/artist-merge-database.mjs'
 import { auditExclusionChecks } from './features/audit-exclusion-database.mjs'
 import { showSelfDeletionChecks } from './features/show-self-deletion-database.mjs'
 import { removeShowsPermanently } from '../helpers/database/show-removal.mjs'
-import { installDir, chainDir, BASELINE_FILE } from '../helpers/database/migration-source.mjs'
+import { installDir, chainDir, BASELINE_FILE, incrementalNames, migrationText, upgradeNames } from '../helpers/database/migration-source.mjs'
 
 // The directory a fresh database is installed from: the active migrations (default), or ST_MIGRATION_SOURCE=baseline | chain | <path>.
 // The upgrade-path sections below replay the historical chain-001 files one by one (the upgrade path of databases built from that chain):
 // they always read those files from `chain` (the active directory until the cutover to the consolidated baseline, the archive afterwards).
+// Sections that stop in the middle of the later migrations use `upgradeNames()`: revision r1 and every incremental after it, as production took them.
 const dir = process.argv[2] ?? installDir()
 const chain = chainDir()
 const db = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
@@ -134,7 +135,7 @@ if (files[0] === '20261205000000_v2_baseline.sql') {
   ok('the V2 baseline is the first migration, followed only by timestamped roll-forward files',
     /^20261205000000_v2_baseline\.sql$/.test(files[0]) && files.slice(1).every(f => /^\d{14}_[a-z0-9_]+\.sql$/.test(f) && f > files[0]), files.join())
 } else {
-  // The consolidated baseline (revision r1): its three files, in order, then only timestamped incremental files.
+  // The consolidated baseline (the newest revision, or r1 from its archive): its three files, in order, then only timestamped incremental files.
   ok('the consolidated baseline is installed first (three files: structure, logic, security), followed only by timestamped incremental files',
     BASELINE_FILE.test(files[0]) && files.slice(0, 3).map((f) => f.replace(/^\d+_baseline_r\d+_/, '')).join() === 'schema.sql,logic.sql,security.sql' && files.slice(3).every(f => /^\d{14}_[a-z0-9_]+\.sql$/.test(f) && f > files[2]), files.join())
 }
@@ -2536,7 +2537,7 @@ const baselineMain = files[0] !== '20261205000000_v2_baseline.sql'
 // The incremental files after the consolidated baseline (MIG-061 onward) apply to every way of building the schema, so the
 // chain-built databases receive them too before the comparison.
 if (baselineMain) {
-  for (const file of files.slice(3)) for (const target of [fresh, U]) await target.exec(readFileSync(join(dir, file), 'utf8'))
+  for (const file of incrementalNames()) for (const target of [fresh, U]) await target.exec(migrationText(file))
 }
 ok('fresh install and upgrade produce the same ticket schema fingerprint', await fingerprint(fresh) === await fingerprint(U) && await fingerprint(fresh) === await fingerprint(db))
 ok('fresh install, upgrade and the main test database produce the same application schema (public and private: columns, constraints, indexes, policies, grants, comments, functions, triggers)',
@@ -2827,8 +2828,8 @@ await identityInvitationTokenChecks(tokenFresh, ok)
 await tokenFresh.close()
 const tokenUpgrade = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
 await tokenUpgrade.exec(STUBS)
-for (const file of files.filter((name) => name < IDENTITY_TOKEN)) await tokenUpgrade.exec(readFileSync(join(dir, file), 'utf8'))
-await identityInvitationTokenUpgradeChecks(tokenUpgrade, ok, () => tokenUpgrade.exec(readFileSync(join(dir, IDENTITY_TOKEN), 'utf8')))
+for (const file of upgradeNames().filter((name) => name < IDENTITY_TOKEN)) await tokenUpgrade.exec(migrationText(file))
+await identityInvitationTokenUpgradeChecks(tokenUpgrade, ok, () => tokenUpgrade.exec(migrationText(IDENTITY_TOKEN)))
 await tokenUpgrade.close()
 
 console.log('Presales entered in Show Tracker and the bot reminders they keep (FT-0314)')
@@ -2849,8 +2850,8 @@ await botContract.close()
 const V21 = '20261217140000'
 const botMigration = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
 await botMigration.exec(STUBS)
-for (const file of files.filter((name) => name < V21)) await botMigration.exec(readFileSync(join(dir, file), 'utf8'))
-await botMigrationChecks(botMigration, ok, async () => { for (const file of files.filter((name) => name >= V21)) await botMigration.exec(readFileSync(join(dir, file), 'utf8')) })
+for (const file of upgradeNames().filter((name) => name < V21)) await botMigration.exec(migrationText(file))
+await botMigrationChecks(botMigration, ok, async () => { for (const file of upgradeNames().filter((name) => name >= V21)) await botMigration.exec(migrationText(file)) })
 await botMigration.close()
 
 console.log('Discord configuration in the Audit Log and the paged delivery history (FT-0317)')
@@ -2928,7 +2929,7 @@ console.log('Calendar feed migration over the unregistered MIG-037 prototype obj
 const calendarFeedPrototype = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
 await calendarFeedPrototype.exec(STUBS)
 for (const file of files) await calendarFeedPrototype.exec(readFileSync(join(dir, file), 'utf8'))
-await calendarFeedPrototypeCleanupChecks(calendarFeedPrototype, readFileSync(join(dir, files.find((name) => name.endsWith('_calendar_feed.sql'))), 'utf8'), ok)
+await calendarFeedPrototypeCleanupChecks(calendarFeedPrototype, migrationText('20261219150000_calendar_feed.sql'), ok)
 await calendarFeedPrototype.close()
 
 console.log('Performances: back-to-back sets, multiple sets, set labels and the post-show review record (V2.1 Task 6)')

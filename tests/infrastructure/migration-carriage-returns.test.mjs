@@ -2,12 +2,12 @@
 // endings, checked here on the files themselves, and a paste into the SQL editor, which only the database can see. For
 // the second, every new incremental migration ends with supabase/migration-guard.sql, and this test runs that block.
 import assert from 'node:assert/strict'
-import { readFileSync, readdirSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { PGlite } from '@electric-sql/pglite'
-import { ACTIVE_DIR } from '../helpers/database/migration-source.mjs'
+import { incrementalNames, migrationNames, migrationText } from '../helpers/database/migration-source.mjs'
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url))
 const lf = (text) => text.replace(/\r\n/g, '\n')
@@ -22,19 +22,19 @@ const BEFORE_THE_GUARD = '20261216100000'
  */
 const APPLIED_WITHOUT_THE_GUARD = ['20261225110000_reminder_timing_default.sql'] // MIG-084: a column default and one UPDATE
 
-const activeFiles = () => readdirSync(ACTIVE_DIR).filter((name) => name.endsWith('.sql')).sort()
-
 test('no migration file holds a carriage return', () => {
-  const withReturns = activeFiles().filter((name) => readFileSync(join(ACTIVE_DIR, name)).includes(13))
+  const withReturns = migrationNames().filter((name) => migrationText(name).includes('\r'))
   assert.deepEqual(withReturns, [])
+  assert.ok(migrationNames().length >= 61, 'the files of every revision and every incremental, folded or not')
 })
 
 test('every incremental migration after the guard was introduced ends with it, inside its transaction', () => {
-  const missing = activeFiles()
+  assert.ok(incrementalNames().length >= 55, 'the folded migrations are still covered')
+  const missing = incrementalNames()
     .filter((name) => name.slice(0, 14) > BEFORE_THE_GUARD)
     .filter((name) => !APPLIED_WITHOUT_THE_GUARD.includes(name))
     .filter((name) => {
-      const sql = lf(readFileSync(join(ACTIVE_DIR, name), 'utf8')).trim()
+      const sql = lf(migrationText(name)).trim()
       return !sql.endsWith(`${GUARD}\n\ncommit;`)
     })
   assert.deepEqual(missing, [], 'append supabase/migration-guard.sql just before the closing commit;')
@@ -42,7 +42,7 @@ test('every incremental migration after the guard was introduced ends with it, i
 
 test('a migration applied without the guard writes no function', () => {
   for (const name of APPLIED_WITHOUT_THE_GUARD) {
-    const sql = lf(readFileSync(join(ACTIVE_DIR, name), 'utf8')).replace(/^\s*--.*$/gm, '')
+    const sql = lf(migrationText(name)).replace(/^\s*--.*$/gm, '')
     assert.doesNotMatch(sql, /create\s+(or\s+replace\s+)?(function|procedure)|alter\s+function/i, `${name} writes a function, so it needs the guard`)
   }
 })

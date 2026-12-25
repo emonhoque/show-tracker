@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { reset, t, root } from '../helpers/app/administration-stubs.mjs'
 import '../helpers/app/load-app-typescript.mjs'
-import { chainRel } from '../helpers/database/migration-source.mjs'
+import { chainRel, migrationRel } from '../helpers/database/migration-source.mjs'
 
 const directories = await import('../../lib/admin-directories.ts')
 const sections = await import('../../lib/settings-sections.ts')
@@ -18,7 +18,7 @@ const dataRoute = await import('../../app/api/admin/data/route.ts')
 const source = (path) => readFileSync(new URL(path, root), 'utf8')
 const MIGRATION = source(chainRel('20261209190000_administration_expansion.sql'))
 // FT-0304 redefines the overview (live shows only, and the recycling bin as one more check). The diagnostics are the checks of both.
-const RECYCLING = source('supabase/migrations/20261222100000_show_recycling_bin.sql')
+const RECYCLING = source(migrationRel('20261222100000_show_recycling_bin.sql'))
 
 // ---- Integrations ------------------------------------------------------------------------------------------------------
 
@@ -196,7 +196,7 @@ test('diagnostics: every database check is explained, classified and linked to a
   assert.deepEqual(redefined.filter((id) => !ids.includes(id)), ['recycled_shows'], 'the redefinition only adds the recycling bin check')
   ids.push('recycled_shows')
   // MIG-104 (FT-0358): the Spotify-only check became one that any of the three platforms satisfies; nothing else changed.
-  const streaming = source('supabase/migrations/20261231210000_streaming_link_check.sql')
+  const streaming = source(migrationRel('20261231210000_streaming_link_check.sql'))
   const latest = [...new Set([...streaming.matchAll(/select '([a-z_]+)'(?: as id)?,/g)].map((m) => m[1]))]
   assert.deepEqual(latest.filter((id) => !ids.includes(id)), ['artists_without_streaming'])
   assert.deepEqual(ids.filter((id) => !latest.includes(id)), ['artists_without_spotify'])
