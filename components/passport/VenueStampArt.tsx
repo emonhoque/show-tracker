@@ -6,18 +6,9 @@
 import { useEffect, useRef } from 'react'
 import { Pictures } from '@/components/passport/pictures'
 import { plannedOutline, STAMP_BOX } from '@/components/passport/stamp-art'
-import { stampSans, stampSlab } from '@/components/passport/stamp-fonts'
+import { STAMP_FONTS, stampLettering } from '@/components/passport/stamp-fonts'
 import type { BookStamp } from '@/lib/passport-book'
 import type { VenueStamp } from '@/lib/passport-venues'
-
-const FONTS = { sans: stampSans.style.fontFamily, slab: stampSlab.style.fontFamily }
-/** The stamp is drawn with the fonts there are after this long, like the booklet's. */
-const FONT_WAIT = 1500
-
-const lettering = () => Promise.race([
-  Promise.allSettled([FONTS.sans, FONTS.slab].map((family) => document.fonts.load(`700 20px ${family}`, 'AŁ'))),
-  new Promise((resolve) => setTimeout(resolve, FONT_WAIT)),
-])
 
 export function VenueStampArt({ stamp, onFailed }: { stamp: VenueStamp; onFailed: () => void }) {
   const host = useRef<HTMLSpanElement>(null)
@@ -31,12 +22,12 @@ export function VenueStampArt({ stamp, onFailed }: { stamp: VenueStamp; onFailed
     if (!node) return
     const { day, ...rest } = JSON.parse(drawn) as VenueStamp
     const art: BookStamp = { ...rest, city: '', place: '', page: 0, shows: [{ id: '', slug: null, day, printed: day, title: '' }] }
-    const letters = lettering()
-    const pictures = new Pictures(FONTS, letters, () => {})
+    const letters = stampLettering()
+    const pictures = new Pictures(STAMP_FONTS, letters, () => {})
     let gone = false
     void letters.then(async () => {
       if (gone) return
-      if (art.planned) { node.replaceChildren(plannedOutline(art, FONTS)); return }
+      if (art.planned) { node.replaceChildren(plannedOutline(art, STAMP_FONTS)); return }
       pictures.setScale(node.clientWidth / STAMP_BOX)
       await pictures.ready(art)
       const url = pictures.stamp(art)
