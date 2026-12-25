@@ -88,7 +88,7 @@ export function PassportBooklet({ accountId, passport, planned, holder, openAt }
   return (
     <section aria-label="Booklet" className={cn('pb-booklet', stampSans.variable, stampSlab.variable, passportMono.variable, signatureHand.variable)}>
       <div className="pb-table">
-        <div ref={stage} className="pb-stage" role="group" aria-label="Concert Passport, arrow keys turn pages" tabIndex={-1} />
+        <div ref={stage} className="pb-stage" data-zoom="" role="group" aria-label="Concert Passport, arrow keys turn pages" tabIndex={-1} />
         {!ready && (returning ? <BookletShape /> : <PassportCover name={holder.name} />)}
       </div>
       <nav className="pb-nav" aria-label="Passport pages">

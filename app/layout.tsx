@@ -4,6 +4,7 @@ import { cookies } from "next/headers";
 import { AppNavigation } from "@/components/AppNavigation";
 import { AppSpeedInsights } from "@/components/AppSpeedInsights";
 import { ServiceWorkerRegistration } from "@/components/ServiceWorkerRegistration";
+import { InstalledZoomGuard } from "@/components/InstalledZoomGuard";
 import { NavigationHistory } from "@/lib/navigation-history";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { ToastProvider } from "@/components/ui/toast";
@@ -171,6 +172,7 @@ export default async function RootLayout({
           </ExploreAvailabilityProvider>
         </ThemeProvider>
         <ServiceWorkerRegistration />
+        <InstalledZoomGuard />
         {/* FT-0275: keeps this device's read-only offline copy current, and says so when the connection drops. */}
         <OfflineSync signedIn={Boolean(member)} />
         {member && <OfflineNotice />}

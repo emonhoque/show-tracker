@@ -99,6 +99,7 @@ export function ImageModal({ open, onOpenChange, src, alt, images, trigger }: Im
       <DialogContent 
         className="max-w-[95vw] max-h-[95vh] w-[95vw] h-[95vh] grid-rows-1 p-0 bg-transparent border-0 shadow-none"
         showCloseButton={false}
+        data-zoom=""
         onPointerDownOutside={(e) => {
           // Allow clicking outside to close
           e.preventDefault()
