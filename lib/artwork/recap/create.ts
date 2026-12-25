@@ -66,6 +66,7 @@ async function paint(
   formatId: ArtworkFormatId,
   assets: RecapAssets,
   colors?: RecapColors,
+  brandName = true,
 ) {
   const family = await loadFontFamily()
   const format = ARTWORK_FORMATS.find((candidate) => candidate.id === formatId)!
@@ -75,7 +76,7 @@ async function paint(
   // A software canvas rasterizes the same way every time (as for the show artwork).
   const context = canvas.getContext('2d', { willReadFrequently: true })
   if (!context) throw new Error('Canvas is unavailable')
-  renderRecap({ ctx: context, family }, style, input, formatId, assets, colors)
+  renderRecap({ ctx: context, family, noBrandName: !brandName }, style, input, formatId, assets, colors)
   return canvas
 }
 
@@ -85,8 +86,9 @@ export async function createRecapImage(
   formatId: ArtworkFormatId,
   assets: RecapAssets,
   colors?: RecapColors,
+  brandName = true,
 ): Promise<Blob> {
-  const canvas = await paint(style, input, formatId, assets, colors)
+  const canvas = await paint(style, input, formatId, assets, colors, brandName)
   try {
     const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'))
     if (!blob) throw new Error('Could not encode the image')
@@ -104,8 +106,9 @@ export async function drawRecapThumbnail(
   formatId: ArtworkFormatId,
   assets: RecapAssets,
   colors?: RecapColors,
+  brandName = true,
 ): Promise<void> {
-  const canvas = await paint(style, input, formatId, assets, colors)
+  const canvas = await paint(style, input, formatId, assets, colors, brandName)
   try {
     target.height = Math.round((target.width * canvas.height) / canvas.width)
     target.getContext('2d')?.drawImage(canvas, 0, 0, target.width, target.height)

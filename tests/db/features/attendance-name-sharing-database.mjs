@@ -101,6 +101,21 @@ export async function attendanceNameSharingChecks(db, ok) {
     return (JSON.stringify(columns) === '["going_count","shared_names"]' && /permission denied/.test(service?.message ?? '') && definer.d === true && definer.c.includes('search_path=""')) || JSON.stringify([columns, service?.message, definer])
   })
 
+  // -- FT-0388 (V2.2.1): the "Show Tracker" name on exported images, another private preference of the member -------------
+  await step('the export name is on by default, saved on the caller\'s own row only, and leaves the other choices alone', async () => {
+    const before = await one('select export_brand_name b, share_attendance_names s from public.member_preferences where user_id = $1', [AVA])
+    const saved = await member(AVA, () => one('select public.set_my_export_brand_name(false) v'))
+    const after = await one('select export_brand_name b, share_attendance_names s from public.member_preferences where user_id = $1', [AVA])
+    const others = await q('select 1 from public.member_preferences where not export_brand_name and user_id <> $1', [AVA])
+    return (before.b === true && saved.v === false && after.b === false && after.s === before.s && others.length === 0) || JSON.stringify([before, saved, after, others])
+  })
+  await step('the export name has no other writer: no null, no outsider, no anonymous caller', async () => {
+    const nothing = await failure(() => member(ASK, () => q('select public.set_my_export_brand_name(null)')))
+    const outsider = await failure(() => member(OUTSIDER, () => q('select public.set_my_export_brand_name(false)')))
+    const anon = await failure(() => as('anon', null, () => q('select public.set_my_export_brand_name(false)')))
+    return (/Choose whether/.test(nothing?.message ?? '') && /Only members/.test(outsider?.message ?? '') && /permission denied/.test(anon?.message ?? '')) || JSON.stringify([nothing?.message, outsider?.message, anon?.message])
+  })
+
   // -- The projection the Discord bot service reads (bot contract section 5) --------------------------------------------------
   const summary = (sql = 'select * from public.show_attendance_public_summary', params = []) => as('service_role', null, () => q(sql, params))
   const forShow = async (showId) => (await summary('select going_count, shared_names from public.show_attendance_public_summary where show_id = $1', [showId]))[0]

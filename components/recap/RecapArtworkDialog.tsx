@@ -24,6 +24,7 @@ import { firstName, ownRank, recapArtworkInput } from '@/lib/artwork/recap/input
 import { periodLine, rankLine } from '@/lib/artwork/recap/kit'
 import { recapFileName, recapStyles, unavailable, type RecapStyleId } from '@/lib/artwork/recap/render'
 import { canShareImageFile, download, isPhone, shareOrDownload } from '@/lib/artwork/share'
+import { useExportBrandName } from '@/lib/hooks/use-export-brand-name'
 import type { AnyRecap } from '@/lib/recap-stats'
 
 interface Props {
@@ -53,6 +54,9 @@ function ArtworkExport({ recap, displayName, load }: Props) {
   // A phone whose share sheet takes files gets Share alone: the sheet offers Save Image (FC-048, QA-010).
   const [shareable] = useState(canShareImageFile)
   const [includeName, setIncludeName] = useState(true)
+  // FT-0388: whether "Show Tracker" is written beside the mark, as saved on the account. Nothing is drawn until it has been read.
+  const brand = useExportBrandName()
+  const brandName = brand.shown !== false
   // FT-0313: the member's own rank, off until they turn it on, and offered only when there is a rank to print.
   const [includeRank, setIncludeRank] = useState(false)
   const rankOffer = ownRank(recap.personal)
@@ -84,7 +88,8 @@ function ArtworkExport({ recap, displayName, load }: Props) {
   const reason = (style: RecapStyleId) => unavailable(style, input, assets ? assets.flyers.length : sources.length)
   const style = reason(picked) ? 'numbers' : picked
   const waiting = style === 'wall' && !assets
-  const key = `${style}|${format}|${includeName}|${includeRank}|${recapPaletteKey(input.year, themeId)}${style === 'wall' && selection ? `|${selection.order.join('.')}-${selection.left.join('.')}` : ''}`
+  const unread = brand.shown === null
+  const key = `${style}|${format}|${includeName}|${includeRank}|${brandName}|${recapPaletteKey(input.year, themeId)}${style === 'wall' && selection ? `|${selection.order.join('.')}-${selection.left.join('.')}` : ''}`
   const size = ARTWORK_FORMATS.find((candidate) => candidate.id === format)!
   const label = styles.find((candidate) => candidate.id === style)!.label
   const fileName = recapFileName(input.year, style, format)
@@ -95,9 +100,9 @@ function ArtworkExport({ recap, displayName, load }: Props) {
   const [note, setNote] = useState<{ key: string; text: string } | null>(null)
 
   useEffect(() => {
-    if (waiting) return
+    if (waiting || unread) return
     let live = true
-    createRecapImage(style, input, format, assets ?? EMPTY_ASSETS, colors).then(
+    createRecapImage(style, input, format, assets ?? EMPTY_ASSETS, colors, brandName).then(
       (blob) => {
         if (!live) return
         setFailedKey(null)
@@ -109,7 +114,7 @@ function ArtworkExport({ recap, displayName, load }: Props) {
       },
     )
     return () => { live = false }
-  }, [key, style, input, format, assets, waiting, attempt, colors])
+  }, [key, style, input, format, assets, waiting, unread, attempt, colors, brandName])
 
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview.url) }, [preview])
 
@@ -124,12 +129,12 @@ function ArtworkExport({ recap, displayName, load }: Props) {
         const target = thumbnails.current.get(id)
         const count = assets ? assets.flyers.length : 0
         if (!target || unavailable(id, input, count)) continue
-        await drawRecapThumbnail(target, id, input, format, assets ?? EMPTY_ASSETS, colors).catch(() => {})
+        await drawRecapThumbnail(target, id, input, format, assets ?? EMPTY_ASSETS, colors, brandName).catch(() => {})
       }
     }
     void draw()
     return () => { live = false }
-  }, [styles, input, format, assets, colors])
+  }, [styles, input, format, assets, colors, brandName])
 
   const failed = failedKey === key
   const ready = !waiting && !failed && preview?.key === key
@@ -250,6 +255,16 @@ function ArtworkExport({ recap, displayName, load }: Props) {
                   aria-labelledby="recap-export-rank-label" aria-describedby="recap-export-rank-note" />
               </label>
             )}
+            <label className="recap-export-switch">
+              <span>
+                <span id="recap-export-brand-label">Show Tracker name</span>
+                <span id="recap-export-brand-note" className="recap-export-hint">
+                  {brand.unsaved ? 'This choice could not be saved, so it applies to this image only.' : 'Off leaves only the mark on the image.'}
+                </span>
+              </span>
+              <Switch checked={brandName} disabled={unread} onCheckedChange={(on) => void brand.change(on)}
+                aria-labelledby="recap-export-brand-label" aria-describedby="recap-export-brand-note" />
+            </label>
             <p className="recap-export-hint">
               Attendance, artists and venues only{includeRank ? ', and your own community rank' : ''}. Never spending, tickets, badges{includeRank ? '' : ', rank'} or other members.
             </p>

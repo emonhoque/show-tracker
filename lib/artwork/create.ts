@@ -67,7 +67,7 @@ export interface Artwork {
   flyerFailed: boolean
 }
 
-export async function createArtwork(input: ArtworkInput, formatId: ArtworkFormatId): Promise<Artwork> {
+export async function createArtwork(input: ArtworkInput, formatId: ArtworkFormatId, brandName = true): Promise<Artwork> {
   const format = ARTWORK_FORMATS.find((candidate) => candidate.id === formatId)!
   const [family, flyer] = await Promise.all([loadFontFamily(), input.flyerUrl ? loadFlyer(input.flyerUrl) : null])
   const canvas = document.createElement('canvas')
@@ -77,7 +77,7 @@ export async function createArtwork(input: ArtworkInput, formatId: ArtworkFormat
     // A software canvas rasterizes the same way every time; a GPU one varies the anti-aliasing of large type.
     const context = canvas.getContext('2d', { willReadFrequently: true })
     if (!context) throw new Error('Canvas is unavailable')
-    const layout = renderArtwork({ ctx: context, family }, input, formatId, flyer)
+    const layout = renderArtwork({ ctx: context, family, noBrandName: !brandName }, input, formatId, flyer)
     const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'))
     if (!blob) throw new Error('Could not encode the image')
     return { blob, layout, flyerFailed: Boolean(input.flyerUrl) && !flyer }
