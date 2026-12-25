@@ -2279,7 +2279,7 @@ const cfExposed = [
 rec('LR-135', 'calendar feed: a member issues and reads only their own credential; the feed function answers the server alone, with each member\'s own Going shows in the restricted shape and null for an unknown digest; the credential table is unreachable for every API role',
   cfIssueA.status === 200 && cfIssueB.status === 200 && cfStatusA.json?.active === true && cfStatusA.json?.last_fetched_at === null &&
   JSON.stringify(cfFeedA.json?.map((e) => e.title)) === JSON.stringify(['CF Soon', 'CF Later']) && JSON.stringify(cfFeedB.json?.map((e) => e.title)) === JSON.stringify(['CF Ben']) &&
-  cfFeedA.json.every((e) => JSON.stringify(Object.keys(e).sort()) === JSON.stringify(['city', 'date_time', 'id', 'time_local', 'time_zone', 'title', 'venue'])) && !cfFeedA.text.includes('cf-private-note') &&
+  cfFeedA.json.every((e) => JSON.stringify(Object.keys(e).sort()) === JSON.stringify(['city', 'date_time', 'id', 'schedule', 'time_local', 'time_zone', 'title', 'venue'])) && !cfFeedA.text.includes('cf-private-note') &&
   cfUnknown.status === 200 && cfUnknown.json === null && cfExposed.every((r) => r.status >= 400),
   `issue ${cfIssueA.status}/${cfIssueB.status}, feed A ${JSON.stringify(cfFeedA.json?.map((e) => e.title))}, B ${JSON.stringify(cfFeedB.json?.map((e) => e.title))}, unknown ${cfUnknown.json}, refusals ${cfExposed.map((r) => r.status).join(',')}`)
 
