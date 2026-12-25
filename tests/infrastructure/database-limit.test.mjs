@@ -1,0 +1,64 @@
+// A database request that is never answered ends once, as a failed request; sign-in requests are left alone. The real client
+// library runs against a local double, because it repeats failed reads by itself.
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { test } from 'node:test'
+import { createClient } from '@supabase/supabase-js'
+import '../helpers/app/load-app-typescript.mjs'
+
+const { limitedFetch, DATABASE_LIMIT_MS } = await import('../../lib/supabase/database-limit.ts')
+const BASE = 'https://limit.show-tracker.invalid'
+
+/** Nothing is ever answered; the limit is shortened. Like the real fetch, a request ends when its signal does. */
+function silentService(t) {
+  const seen = []
+  const limits = []
+  const realTimeout = AbortSignal.timeout.bind(AbortSignal)
+  t.mock.method(AbortSignal, 'timeout', (ms) => { limits.push(ms); return realTimeout(20) })
+  t.mock.method(console, 'error', () => {})
+  t.mock.method(globalThis, 'fetch', (url, init) => {
+    seen.push({ url: String(url), signal: init?.signal })
+    return new Promise((_, reject) => {
+      if (init?.signal?.aborted) reject(init.signal.reason)
+      init?.signal?.addEventListener('abort', () => reject(init.signal.reason))
+    })
+  })
+  const alive = setInterval(() => {}, 1000)
+  t.after(() => clearInterval(alive))
+  return { seen, limits, client: createClient(BASE, 'fixture-key', { auth: { persistSession: false, autoRefreshToken: false }, global: { fetch: limitedFetch } }) }
+}
+
+test('a read, a write and a function that are never answered end once and are not repeated', async (t) => {
+  const { seen, limits, client } = silentService(t)
+  for (const [name, call] of [
+    ['read', () => client.from('shows').select('id')],
+    ['write', () => client.from('shows').insert({ title: 'Fixture' })],
+    ['function', () => client.rpc('fixture')],
+  ]) {
+    seen.length = 0
+    const { data, error } = await call()
+    assert.equal(data, null, name)
+    assert.match(error.message, /did not answer in time/, name)
+    assert.equal(seen.length, 1, `${name}: asked once`)
+  }
+  assert.deepEqual([...new Set(limits)], [DATABASE_LIMIT_MS])
+  assert.ok(DATABASE_LIMIT_MS > 8000 * 2 && DATABASE_LIMIT_MS < 60_000, 'well past the 8 seconds a statement may take, inside the shortest route limit')
+})
+
+test('a caller\'s own signal still ends a request, and is not called a timeout', async (t) => {
+  const { client } = silentService(t)
+  const { error } = await client.from('shows').select('id').abortSignal(AbortSignal.abort())
+  assert.doesNotMatch(error.message, /did not answer in time/)
+})
+
+test('sign-in requests get no limit here', async (t) => {
+  const { seen } = silentService(t)
+  void limitedFetch(`${BASE}/auth/v1/token?grant_type=refresh_token`, { method: 'POST' })
+  assert.equal(seen[0].signal, undefined)
+})
+
+test('both server clients use the limit, and the clients that only sign in do not', () => {
+  const source = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8')
+  for (const file of ['lib/supabase/server.ts', 'lib/supabase/admin.ts']) assert.match(source(file), /isDemoMode\(\) \? demoFetch : limitedFetch/, file)
+  for (const file of ['lib/supabase/proxy.ts', 'lib/supabase/link-session.ts']) assert.doesNotMatch(source(file), /limitedFetch/, file)
+})

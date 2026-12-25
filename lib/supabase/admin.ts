@@ -1,5 +1,6 @@
 import 'server-only'
 import { createClient } from '@supabase/supabase-js'
+import { limitedFetch } from './database-limit'
 import { getSupabaseServerEnv, isDemoMode } from './project-guard'
 
 /**
@@ -33,7 +34,7 @@ export function createSupabaseAdminClient({ auditActorId }: { auditActorId?: str
     global: {
       ...(auditActorId ? { headers: { 'x-audit-actor': auditActorId } } : {}),
       // Demo Mode (TD-01b): answered in-process from the visitor's private synthetic database.
-      ...(isDemoMode() ? { fetch: demoFetch } : {}),
+      fetch: isDemoMode() ? demoFetch : limitedFetch,
     },
   })
 }

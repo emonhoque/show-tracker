@@ -4,6 +4,7 @@ import { cache } from 'react'
 import { cookies } from 'next/headers'
 import { createServerClient } from '@supabase/ssr'
 import { isAuthRetryableFetchError, type User } from '@supabase/supabase-js'
+import { limitedFetch } from './database-limit'
 import { getSupabasePublicEnv } from './env'
 import { hasPrimaryCredential } from '@/lib/auth/session-kind'
 import { assertV2SupabaseEnv, isDemoMode } from './project-guard'
@@ -22,7 +23,7 @@ export async function createSupabaseServerClient() {
 
   return createServerClient(url, publishableKey, {
     // Demo Mode (TD-01b): Supabase is answered in-process from the visitor's private synthetic database.
-    ...(isDemoMode() ? { global: { fetch: demoFetch } } : {}),
+    global: { fetch: isDemoMode() ? demoFetch : limitedFetch },
     cookieOptions: sessionCookieOptions(),
     cookies: {
       getAll() {
