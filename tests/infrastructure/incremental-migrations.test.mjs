@@ -138,6 +138,16 @@ const PINNED_INCREMENTAL = {
   '20270107000100_artist_picture_refresh.sql': '98b2fb7d1224a3cb1f960e3c146ed1b6bb6f3014d9aae76eb7b12575bce3fd3f',
   // MIG-120 (V2.2.4, FT-0384): final and accepted locally 2026-12-26; not yet applied to any hosted database.
   '20270107000200_feature_visibility.sql': '40792d7da93f6f7cebff26917eb80f11cc8a88be43d181078ef9e5f33530e8a4',
+  // MIG-121 (V2.2.5, FT-0397): final and accepted locally 2026-12-26; not yet applied to any hosted database.
+  '20270108000000_save_show_with_details.sql': '70f5400bf7257e5671f9bccc7ac6eff7d7ed680b85912e2e29f3868274372da1',
+  // MIG-122 (V2.2.5, FT-0397): final and accepted locally 2026-12-26; not yet applied to any hosted database.
+  '20270108000100_venue_place_on_creation.sql': '62221e238f1b2d9f8fef11d7516fd782b9b95845ceb92d4607048c7f30599118',
+  // MIG-123 (V2.2.5, FT-0246): final and accepted locally 2026-12-26; not yet applied to any hosted database.
+  '20270108000200_data_transfers.sql': 'e6e345678feffb702cdc9839d9f9400724d03e17f7cfcfa5dfeba4e3f1e75e72',
+  // MIG-124 (V2.2.5, FT-0246): final and accepted locally 2026-12-26; not yet applied to any hosted database.
+  '20270108000300_run_show_package.sql': 'b079235a37330ac83761b061d5b9a3c59d0632f5fcf8acd310836bbed10c6515',
+  // MIG-125 (V2.2.5, FT-0250): final and accepted locally 2026-12-26; not yet applied to any hosted database.
+  '20270108000400_personal_export_limit.sql': '7c340e6fbb6b55f7b0a37d47c4875d897fff3f36894ce17ce4de8023194911dd',
 }
 
 test('incremental migrations: every pinned file is as pinned, and nothing is inserted before an applied one', () => {
