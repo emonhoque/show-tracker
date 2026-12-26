@@ -9,7 +9,7 @@ import { fetchExpenseVisibilityPreference } from '@/components/FinancialPrivacy'
 import { SpendingPreview } from '@/components/settings/SettingsPreviews'
 
 // Settings → Privacy (MAINT-07.3). The member's own expense visibility, saved to their account (MIG-032) so it follows
-// them across devices. "Always shown" shows their own amounts on My Shows, Recap, Merch and show pages with no Reveal /
+// them across devices. "Always shown" shows their own amounts on Spending, Recap, Merch, show pages and My Shows with no Reveal /
 // Hide action; "Hidden by default" conceals them and keeps the action, whose effect is temporary (FC-048, QA-017).
 
 type Choice = 'hidden' | 'shown'

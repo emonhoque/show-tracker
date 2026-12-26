@@ -14,7 +14,7 @@ import {
 
 /**
  * The spending summary for one period from the member's own history already read by fetchMemberYear (B-43, B-44, MAINT-14,
- * FT-0097). Shared by GET /api/costs/summary and by GET /api/costs/shows?include=summary, so My Shows reads the history once.
+ * FT-0097). Shared by GET /api/costs/summary and by GET /api/costs/shows?include=summary, so Spending reads the history once.
  * The history carries the lineups and the member's own artist selections (`lineups`), for the cost per artist: nothing more is read here.
  */
 export async function buildSpendingSummary(
