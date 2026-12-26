@@ -1,5 +1,5 @@
 import { ShowCardSkeleton } from '@/components/ShowCardSkeleton'
-import { MerchCardSkeleton } from '@/components/MerchCardSkeleton'
+import { MerchShelvesSkeleton } from '@/components/MerchShelves'
 import { Skeleton } from '@/components/ui/skeleton'
 import '@/components/detail/detail.css'
 
@@ -71,11 +71,8 @@ export function RecapLoading() {
 export function MerchLoading() {
   return (
     <Region label="Loading your merch" tall>
-      <Skeleton className="h-24 rounded-card" />
       <Skeleton className="h-11 rounded-control" />
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-        {Array.from({ length: 6 }, (_, index) => <MerchCardSkeleton key={index} />)}
-      </div>
+      <MerchShelvesSkeleton />
     </Region>
   )
 }

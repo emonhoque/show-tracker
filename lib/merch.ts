@@ -29,6 +29,23 @@ export const PURCHASE_SOURCES: { value: PurchaseSource; label: string }[] = [
   { value: 'other', label: 'Other' },
 ]
 
+/** Where an item came from, in the words of a caption; null where the category says more. */
+export function merchOrigin(item: Pick<MerchItem, 'show' | 'purchase_source'>): string | null {
+  if (item.show) return item.show.title
+  switch (item.purchase_source) {
+    case 'concert': return 'Bought at a concert'
+    case 'online': return 'Bought online'
+    case 'resale': return 'Bought resale'
+    case 'gift': return 'A gift'
+    default: return null
+  }
+}
+
+const CONDITIONS: Record<MerchItem['condition'], string> = { new: 'New', good: 'Good', worn: 'Worn', sealed: 'Sealed' }
+/** Every item is saved as new unless something says otherwise, and no form asks, so only another condition is worth a line. */
+export const merchConditionLabel = (item: Pick<MerchItem, 'condition'>): string | null =>
+  item.condition === 'new' ? null : CONDITIONS[item.condition] ?? null
+
 // ── Price helpers (mirror lib/costs.ts pattern) ─────────
 const PRICE = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 2 })
 

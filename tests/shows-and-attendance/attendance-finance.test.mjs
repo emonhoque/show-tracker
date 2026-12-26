@@ -1034,7 +1034,7 @@ test('financial privacy placement (FC-048, QA-003/QA-017): My Shows puts Reveal 
   assert.match(body, /spending-panel-privacy[\s\S]{0,200}<PrivacyToggle subject="spending amounts" \/>/)
   assert.match(myShows, /<SpendingPrivacyScope empty=\{!hasRecordedSpending\(summary\)\}>/)
   assert.match(readFileSync(new URL('components/ShowExpenses.tsx', root), 'utf8'), /costs && costs\.length > 0 && <PrivacyToggle subject="expenses" \/>/)
-  assert.match(readFileSync(new URL('app/profile/merch/MerchPage.tsx', root), 'utf8'), /hasPrices && <PrivacyToggle subject="merch prices" \/>/)
+  assert.match(readFileSync(new URL('app/profile/merch/MerchPage.tsx', root), 'utf8'), /hasPrices && \([\s\S]{0,300}<PrivacyToggle subject="merch prices" iconOnly \/>/)
   assert.match(readFileSync(new URL('components/recap/RecapRecords.tsx', root), 'utf8'), /\{spent && <PrivacyToggle subject="spending" \/>\}/)
 })
 

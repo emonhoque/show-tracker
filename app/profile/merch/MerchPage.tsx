@@ -10,24 +10,25 @@ import { answerKeeper, useFirstAnswer, useOpensDrawn } from '@/lib/page-answers'
 import { useRememberedIn } from '@/lib/page-memory'
 import { ProfileLoadError } from '@/components/ProfileLoadError'
 import { ProfileShell } from '@/components/ProfileShell'
-import { MerchCard } from '@/components/MerchCard'
-import { MerchCardSkeleton } from '@/components/MerchCardSkeleton'
+import { MerchArtists } from '@/components/MerchArtists'
 import { MerchEmptyState } from '@/components/MerchEmptyState'
 import { MerchErrorState } from '@/components/MerchErrorState'
-import { MerchFilters } from '@/components/MerchFilters'
-import { MerchStatsBar } from '@/components/MerchStatsBar'
+import { merchFilterCount, MerchFilterDialog, MerchToolbar, passesMerchFilters, type MerchFlag } from '@/components/MerchFilters'
+import { MerchItemDialog } from '@/components/MerchItemDialog'
+import { MerchShelves, MerchShelvesSkeleton } from '@/components/MerchShelves'
 import '@/components/merch.css'
 import { AddMerchModal } from '@/components/AddMerchModal'
 import { EditMerchModal } from '@/components/EditMerchModal'
 import { DeleteMerchDialog } from '@/components/DeleteMerchDialog'
 import { useToast } from '@/components/ui/toast'
-import { ActionButton } from '@/components/ui/button'
-import { FinancialPrivacyProvider, PrivacyToggle, useFinancialPrivacy } from '@/components/FinancialPrivacy'
+import { ActionButton, Button } from '@/components/ui/button'
+import { FinancialPrivacyProvider, PrivacyToggle, PrivateValue, useFinancialPrivacy } from '@/components/FinancialPrivacy'
 import { Plus } from 'lucide-react'
 import { MerchItem, MerchStats } from '@/lib/types'
 import { useIsClient } from '@/lib/hooks/browser-state'
 import { ReturningPage } from '@/components/ReturningPage'
-import { getCategoryLabel, isPriceSort, sortMerch } from '@/lib/merch'
+import { formatPriceMinor, getCategoryLabel, isPriceSort, PURCHASE_SOURCES, sortMerch } from '@/lib/merch'
+import { groupMerchByArtist, merchArtists, merchShelves } from '@/lib/merch-shelves'
 import { useMerchSort } from '@/lib/hooks/use-merch-sort'
 import { matchesSearch } from '@/lib/search'
 
@@ -54,21 +55,20 @@ function MerchContent() {
   const first = useFirstAnswer<MerchListAnswer<MerchItem>>('/api/merch')
   const firstStats = useFirstAnswer<MerchStats>('/api/merch/stats')
   const [allItems, setAllItems] = useState<MerchItem[]>(first?.data.items ?? [])
-  const [loading, setLoading] = useState(!first)
+  // The first page alone would put the artists in an order that changes when the rest arrives, so the page waits for the whole collection.
+  const [loading, setLoading] = useState(!first || Boolean(first.data.pagination?.hasNext))
   const [error, setError] = useState<string | null>(null)
   const [stats, setStats] = useState<MerchStats | null>(firstStats?.data ?? null)
-  // Starts loading so the first paint holds the statistics row's place (an empty first paint, then the row, shifted the page).
-  const [statsLoading, setStatsLoading] = useState(!firstStats)
 
   // Filters, kept with the place on the page for a return with Back.
   const memory = useReturnMemory('merch')
   useReturnedScroll(memory, !loading && Boolean(profile))
   const [search, setSearch] = useRememberedIn(memory, 'search', '')
-  const [selectedCategory, setSelectedCategory] = useRememberedIn(memory, 'category', '')
-  const [selectedArtist, setSelectedArtist] = useRememberedIn(memory, 'artist', '')
-  const [signedOnly, setSignedOnly] = useRememberedIn(memory, 'signed', false)
-  const [customOnly, setCustomOnly] = useRememberedIn(memory, 'custom', false)
-  const [showLinkedOnly, setShowLinkedOnly] = useRememberedIn(memory, 'linked', false)
+  const [category, setCategory] = useRememberedIn(memory, 'category', '')
+  const [flags, setFlags] = useRememberedIn<readonly MerchFlag[]>(memory, 'flags', [])
+  // The chosen artist's key (lib/merch-shelves.ts); one that is no longer in the collection counts as All.
+  const [chosenArtist, setChosenArtist] = useRememberedIn<string | null>(memory, 'artist', null)
+  const filters = useMemo(() => ({ category, flags }), [category, flags])
 
   // Sort (FT-0114): a device-local choice, restored on the next visit. A price order is applied only while prices are
   // revealed (DEC-012), and they are concealed on every visit, so a saved price order shows newest added until Reveal.
@@ -76,18 +76,19 @@ function MerchContent() {
   const { revealed: pricesRevealed } = useFinancialPrivacy()
   const activeSort = isPriceSort(sort) && !pricesRevealed ? 'newest' : sort
 
-  // Modals
+  // Dialogs. An item stays set while its dialog closes, so the dialog does not empty itself first.
+  const [filtersOpen, setFiltersOpen] = useState(false)
   const [showAddModal, setShowAddModal] = useState(false)
+  const [viewing, setViewing] = useState<{ item: MerchItem; open: boolean } | null>(null)
   const [showEditModal, setShowEditModal] = useState(false)
   const [editingItem, setEditingItem] = useState<MerchItem | null>(null)
+  const [deletingItem, setDeletingItem] = useState<MerchItem | null>(null)
   const [showDeleteDialog, setShowDeleteDialog] = useState(false)
-  const [deletingItemId, setDeletingItemId] = useState<string | null>(null)
-  const [deletingItemName, setDeletingItemName] = useState('')
   const [deleting, setDeleting] = useState(false)
 
   const { showToast } = useToast()
 
-  // After a change the collection is read again quietly: the cards, the place and the focus stay.
+  // After a change the collection is read again quietly: the shelves, the place and the focus stay.
   const fetchMerch = useCallback(async (quiet = false) => {
     if (!quiet) {
       setLoading(true)
@@ -116,39 +117,28 @@ function MerchContent() {
 
   // Filters are applied client-side to the one fetched collection, so
   // changing a filter is instant and never re-requests or flashes skeletons.
+  const artists = useMemo(() => merchArtists(allItems), [allItems])
+  const found = useMemo(() => {
+    const wanted = search.trim()
+    const matching = allItems.filter((item) => passesMerchFilters(item, filters) && (!wanted || matchesSearch([
+      item.name, item.artist_name, artists.get(item.id)?.name, item.variant, item.notes, getCategoryLabel(item.category),
+      PURCHASE_SOURCES.find(({ value }) => value === item.purchase_source)?.label, item.show?.title, item.show?.venue,
+    ], wanted)))
+    return sortMerch(matching, activeSort)
+  }, [allItems, artists, search, filters, activeSort])
+
+  // The artists of what was found, in the order of the shelves. The chosen one stays among them, even with nothing found.
+  const selected = useMemo(() => [...artists.values()].find(({ key }) => key === chosenArtist) ?? null, [artists, chosenArtist])
+  const groups = useMemo(() => groupMerchByArtist(found, artists, activeSort === 'artist' ? 'name' : 'size'), [found, artists, activeSort])
+  const faces = selected && !groups.some(({ key }) => key === selected.key) ? [...groups, { ...selected, items: [] }] : groups
+  const shown = selected ? groups.filter(({ key }) => key === selected.key) : groups
+  // The items as they stand on the page, one after another.
   const items = useMemo(() => {
-    let filtered = allItems
-    // Instant, case-insensitive search over the loaded collection (no request).
-    if (search.trim()) {
-      filtered = filtered.filter(i =>
-        matchesSearch(
-          [i.name, i.artist_name, i.variant, i.notes, getCategoryLabel(i.category), i.show?.title, i.show?.venue],
-          search,
-        ),
-      )
-    }
-    if (selectedCategory) filtered = filtered.filter(i => i.category === selectedCategory)
-    if (selectedArtist) filtered = filtered.filter(i => i.artist_name === selectedArtist)
-    if (signedOnly) filtered = filtered.filter(i => i.is_signed)
-    if (customOnly) filtered = filtered.filter(i => i.is_custom)
-    if (showLinkedOnly) filtered = filtered.filter(i => i.show_id)
-    return sortMerch(filtered, activeSort)
-  }, [allItems, search, selectedCategory, selectedArtist, signedOnly, customOnly, showLinkedOnly, activeSort])
+    const { shelves, singles } = merchShelves(shown)
+    return [...shelves, ...singles].flatMap((group) => group.items)
+  }, [shown])
 
-  const availableArtists = useMemo(
-    () => [...new Set(allItems.map(i => i.artist_name))].sort(),
-    [allItems],
-  )
-  const availableCategories = useMemo(() => [...new Set(allItems.map(i => i.category))], [allItems])
-  const categoryCounts = useMemo(() => {
-    const counts: Record<string, number> = {}
-    for (const item of allItems) counts[item.category] = (counts[item.category] ?? 0) + 1
-    return counts
-  }, [allItems])
-
-  const fetchStats = useCallback(async (quiet = false) => {
-    if (!quiet) setStatsLoading(true)
-
+  const fetchStats = useCallback(async () => {
     try {
       const keep = answerKeeper('/api/merch/stats')
       const res = await fetch('/api/merch/stats')
@@ -159,8 +149,6 @@ function MerchContent() {
       }
     } catch {
       // Stats are non-critical, don't show error
-    } finally {
-      setStatsLoading(false)
     }
   }, [])
 
@@ -170,47 +158,56 @@ function MerchContent() {
   useEffect(() => {
     queueMicrotask(() => {
       if (!opening.current.items?.current || opening.current.items.data.pagination?.hasNext) fetchMerch(Boolean(opening.current.items))
-      if (!opening.current.stats?.current) fetchStats(Boolean(opening.current.stats))
+      if (!opening.current.stats?.current) fetchStats()
     })
   }, [fetchMerch, fetchStats])
 
-  const handleEdit = (item: MerchItem) => {
-    setEditingItem(item)
-    setShowEditModal(true)
-  }
-
-  const handleDeletePrompt = (itemId: string, itemName: string) => {
-    setDeletingItemId(itemId)
-    setDeletingItemName(itemName)
-    setShowDeleteDialog(true)
-  }
-
-  // Once the item's card and its menu button are gone, the keyboard goes on from the card that takes its place.
-  const afterDelete = useRef<string | null>(null)
+  // Where the keyboard goes once a dialog closes, when that is not the control that opened it: the tile of this item, or with '' the
+  // way to add one. Deleting closes two dialogs, one after the other, and both land on the same place.
+  const returnTo = useRef<string | null>(null)
   const layout = useRef<HTMLDivElement>(null)
-  const focusAfterDelete = (event: Event) => {
-    if (afterDelete.current === null) return
-    const next = layout.current?.querySelector<HTMLElement>(afterDelete.current ? `[data-merch-item="${afterDelete.current}"] .merch-card-menu` : '[data-merch-add], [data-slot="state-panel"] button')
-    afterDelete.current = null
+  const focusTile = (event: Event) => {
+    if (returnTo.current === null) return
+    const page = layout.current
+    const next = (returnTo.current && page?.querySelector<HTMLElement>(`[data-merch-item="${returnTo.current}"]`))
+      || page?.querySelector<HTMLElement>('[data-merch-add], [data-slot="state-panel"] button')
     if (!next) return
     event.preventDefault()
     next.focus({ preventScroll: true })
   }
 
+  const handleOpen = (item: MerchItem) => {
+    returnTo.current = null
+    setViewing({ item, open: true })
+  }
+  const closeItem = () => setViewing((current) => current && { ...current, open: false })
+
+  const handleEdit = (item: MerchItem) => {
+    returnTo.current = item.id
+    closeItem()
+    setEditingItem(item)
+    setShowEditModal(true)
+  }
+
+  const handleDeletePrompt = (item: MerchItem) => {
+    setDeletingItem(item)
+    setShowDeleteDialog(true)
+  }
+
   const handleDeleteConfirm = async () => {
-    if (!deletingItemId) return
+    if (!deletingItem) return
     setDeleting(true)
 
     try {
-      const res = await fetch(`/api/merch/${deletingItemId}`, { method: 'DELETE' })
+      const res = await fetch(`/api/merch/${deletingItem.id}`, { method: 'DELETE' })
       if (!res.ok) throw new Error('Could not delete item')
 
       showToast({ title: 'Item deleted', type: 'success' })
-      const index = items.findIndex((item) => item.id === deletingItemId)
-      afterDelete.current = (items[index + 1] ?? items[index - 1])?.id ?? ''
-      setAllItems((all) => all.filter((item) => item.id !== deletingItemId))
+      const index = items.findIndex((item) => item.id === deletingItem.id)
+      returnTo.current = (items[index + 1] ?? items[index - 1])?.id ?? ''
+      setAllItems((all) => all.filter((item) => item.id !== deletingItem.id))
       setShowDeleteDialog(false)
-      setDeletingItemId(null)
+      closeItem()
       fetchMerch(true)
       fetchStats()
     } catch {
@@ -230,13 +227,14 @@ function MerchContent() {
     fetchStats()
   }
 
-  const clearAllFilters = () => {
+  const clearFilters = () => {
     setSearch('')
-    setSelectedCategory('')
-    setSelectedArtist('')
-    setSignedOnly(false)
-    setCustomOnly(false)
-    setShowLinkedOnly(false)
+    setCategory('')
+    setFlags([])
+  }
+  const clearAll = () => {
+    clearFilters()
+    setChosenArtist(null)
   }
 
   if (profileFailed) return <ProfileLoadError page="Merch" onRetry={retryProfile} />
@@ -252,83 +250,89 @@ function MerchContent() {
   const hasCollection = allItems.length > 0
   // Reveal / Hide only when some price is recorded (FC-048, QA-017); the total covers items beyond the loaded page.
   const hasPrices = (stats?.totalSpent ?? 0) > 0 || allItems.some(i => (i.purchase_price_minor ?? 0) > 0)
-  const hasPricedItems = allItems.some(i => (i.purchase_price_minor ?? 0) > 0)
+  const narrowed = search.trim() !== '' || merchFilterCount(filters) > 0
+  const pieces = allItems.reduce((sum, item) => sum + item.quantity, 0)
+  const artistCount = new Set([...artists.values()].map(({ key }) => key)).size
 
   return (
     <>
       <ProfileShell title="Merch">
         <div ref={layout} className="merch-layout">
-          <MerchStatsBar stats={stats} loading={statsLoading} />
-
           {/* An empty collection has nothing to search or sort: its own state offers the first item. */}
-          {(hasCollection || loading) && <MerchFilters
-            search={search}
-            onSearchChange={setSearch}
-            selectedCategory={selectedCategory}
-            selectedArtist={selectedArtist}
-            signedOnly={signedOnly}
-            customOnly={customOnly}
-            showLinkedOnly={showLinkedOnly}
-            availableCategories={availableCategories}
-            categoryCounts={categoryCounts}
-            availableArtists={availableArtists}
-            hasSigned={allItems.some(i => i.is_signed)}
-            hasCustom={allItems.some(i => i.is_custom)}
-            hasShowLinked={allItems.some(i => i.show_id)}
-            filteredCount={items.length}
-            totalCount={allItems.length}
-            sort={activeSort}
-            hasPrices={hasPricedItems}
-            pricesRevealed={pricesRevealed}
-            onSortChange={setSort}
-            onCategoryChange={setSelectedCategory}
-            onArtistChange={setSelectedArtist}
-            onSignedToggle={setSignedOnly}
-            onCustomToggle={setCustomOnly}
-            onShowLinkedToggle={setShowLinkedOnly}
-            onClearAll={clearAllFilters}
-            actions={
-              <>
-                {/* Only when some item has a price to conceal (FC-048, QA-017). */}
-                {hasPrices && <PrivacyToggle subject="merch prices" />}
-                <ActionButton type="button" variant="default" data-merch-add="" onClick={() => setShowAddModal(true)}>
+          {hasCollection && !loading && (
+            <MerchToolbar
+              search={search}
+              onSearchChange={setSearch}
+              filterCount={merchFilterCount(filters)}
+              onOpenFilters={() => setFiltersOpen(true)}
+              summary={
+                <>
+                  <p>
+                    <b>{allItems.length} {allItems.length === 1 ? 'item' : 'items'}</b>
+                    {pieces > allItems.length && ` (${pieces} pieces)`} from {artistCount} {artistCount === 1 ? 'artist' : 'artists'}
+                  </p>
+                  {/* Only when some item has a price to conceal (FC-048, QA-017). */}
+                  {hasPrices && (
+                    <p className="merch-spent">
+                      {stats ? <>Spent <PrivateValue size="sm">{formatPriceMinor(stats.totalSpent)}</PrivateValue></> : 'Prices'}
+                      <PrivacyToggle subject="merch prices" iconOnly />
+                    </p>
+                  )}
+                </>
+              }
+              actions={
+                <ActionButton type="button" variant="default" iconOnly="mobile" data-merch-add="" onClick={() => setShowAddModal(true)}>
                   <Plus aria-hidden="true" />
-                  Add Item
+                  <span className="max-sm:sr-only">Add item</span>
                 </ActionButton>
-              </>
-            }
-          />}
+              }
+            />
+          )}
 
           {loading ? (
-            <div className="merch-grid" aria-hidden="true">
-              {Array.from({ length: 8 }).map((_, i) => (
-                <MerchCardSkeleton key={i} />
-              ))}
-            </div>
+            <MerchShelvesSkeleton />
           ) : error ? (
             <MerchErrorState error={error} onRetry={() => void fetchMerch()} />
-          ) : items.length === 0 ? (
-            <MerchEmptyState
-              onAddItem={() => setShowAddModal(true)}
-              filtered={hasCollection}
-              onClearFilters={clearAllFilters}
-            />
+          ) : !hasCollection ? (
+            <MerchEmptyState onAddItem={() => setShowAddModal(true)} />
           ) : (
-            <div className="merch-grid" data-undecided={mounted ? undefined : 'merch'}>
-              {items.map(item => (
-                <MerchCard
-                  key={item.id}
-                  item={item}
-                  onEdit={handleEdit}
-                  onDelete={handleDeletePrompt}
-                />
-              ))}
-            </div>
+            <>
+              <MerchArtists groups={faces} total={found.length} selected={selected?.key ?? null} onSelect={setChosenArtist} undecided={!mounted} />
+              {/* Always here, so that a screen reader hears it change. */}
+              <div className="merch-found" data-empty={!narrowed || undefined}>
+                <p aria-live="polite">{narrowed ? `${items.length} of ${allItems.length} items` : ''}</p>
+                {narrowed && <Button type="button" variant="ghost" size="sm" onClick={clearFilters}>Clear filters</Button>}
+              </div>
+              {items.length === 0
+                ? <MerchEmptyState filtered onClearFilters={clearAll} />
+                : <MerchShelves groups={shown} single={selected !== null} onOpen={handleOpen} undecided={!mounted} />}
+            </>
           )}
         </div>
       </ProfileShell>
 
-      {/* Modals */}
+      {/* Dialogs */}
+      <MerchFilterDialog
+        open={filtersOpen}
+        onOpenChange={setFiltersOpen}
+        items={allItems}
+        matching={items.length}
+        filters={filters}
+        onChange={(next) => { setCategory(next.category); setFlags(next.flags) }}
+        sort={activeSort}
+        onSortChange={setSort}
+        pricesRevealed={pricesRevealed}
+      />
+
+      <MerchItemDialog
+        item={viewing?.item ?? null}
+        open={viewing?.open ?? false}
+        onOpenChange={(open) => { if (!open) closeItem() }}
+        onEdit={handleEdit}
+        onDelete={handleDeletePrompt}
+        onCloseAutoFocus={(event) => { if (showEditModal) event.preventDefault(); else focusTile(event) }}
+      />
+
       <AddMerchModal
         open={showAddModal}
         onOpenChange={setShowAddModal}
@@ -340,15 +344,16 @@ function MerchContent() {
         onOpenChange={setShowEditModal}
         item={editingItem}
         onItemUpdated={handleItemUpdated}
+        onCloseAutoFocus={focusTile}
       />
 
       <DeleteMerchDialog
         open={showDeleteDialog}
         onOpenChange={setShowDeleteDialog}
-        itemName={deletingItemName}
+        itemName={deletingItem?.name ?? ''}
         onConfirm={handleDeleteConfirm}
         loading={deleting}
-        onCloseAutoFocus={focusAfterDelete}
+        onCloseAutoFocus={focusTile}
       />
     </>
   )

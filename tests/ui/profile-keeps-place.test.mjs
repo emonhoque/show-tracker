@@ -146,7 +146,9 @@ test('Merch: an item changed or deleted keeps the other cards on the page; an em
     '/api/merch': () => json({ items }), '/api/merch/stats': json({ totalItems: 2, totalQuantity: 2, totalSpent: 0 }),
   }, async (view) => {
     assert.equal(view.container.querySelectorAll('[data-merch-item]').length, 2)
-    assert.ok(view.container.querySelector('input[type="search"], [role="searchbox"], input'), 'a collection can be searched')
+    assert.equal(view.container.querySelector('input'), null, 'the search field waits until it is asked for')
+    await view.click('Search')
+    assert.ok(view.container.querySelector('input[type="search"]'), 'a collection can be searched')
   })
   items = []
   await mount(t, page('app/profile/merch/MerchPage.tsx'), { '/api/merch': () => json({ items }), '/api/merch/stats': json({ totalItems: 0 }) }, async (view) => {

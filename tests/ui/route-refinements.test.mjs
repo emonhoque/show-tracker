@@ -720,8 +720,14 @@ test('Merch sorts by newest, oldest, artist and price, and offers a price order 
   assert.deepEqual(order('price-low'), ['Cheap Tee', 'Mid Poster', 'Tied Sticker', 'Pricey Hoodie', 'Free Pin'], 'no price stays last when ascending')
   assert.equal(items[0].name, 'Cheap Tee', 'the loaded collection is not reordered in place')
 
-  const names = (view) => [...view.container.querySelectorAll('.merch-card-name')].map((el) => el.textContent)
-  const sortSelect = (view) => view.container.querySelector('select[aria-label="Sort by"]')
+  // On the page the items stand by artist, the artists with several items first; the sort orders the items of each artist, and the
+  // artists with one item among themselves. Artist A to Z orders the artists too.
+  const shelved = (sort) => {
+    const sorted = sortMerch(items, sort)
+    return ['Alpha', 'Charlie', 'bravo'].flatMap((artist) => sorted.filter((i) => i.artist_name === artist)).map((i) => i.name)
+  }
+  const names = (view) => [...view.container.querySelectorAll('[data-merch-item]')].map((tile) => items.find((i) => i.id === tile.dataset.merchItem).name)
+  const sortSelect = (view) => view.window.document.querySelector('[role="dialog"] select')
   const choose = async (view, value) => {
     const select = sortSelect(view)
     const setter = Object.getOwnPropertyDescriptor(view.window.HTMLSelectElement.prototype, 'value').set
@@ -736,56 +742,62 @@ test('Merch sorts by newest, oldest, artist and price, and offers a price order 
   const priceOption = (view, value) => [...sortSelect(view).options].find((o) => o.value === value)
 
   await mount(t, page('app/profile/merch/MerchPage.tsx'), routes(), async (view) => {
-    assert.deepEqual(names(view), order('newest'), 'newest added is the default')
+    await view.click('Filter and sort')
+    assert.deepEqual(names(view), shelved('newest'), 'newest added is the default')
     assert.equal(sortSelect(view).value, 'newest')
     assert.equal(priceOption(view, 'price-high').disabled, true, 'prices are concealed, so no price order is offered')
     assert.match(priceOption(view, 'price-high').textContent, /reveal prices/)
     await choose(view, 'artist')
-    assert.deepEqual(names(view), order('artist'))
+    assert.deepEqual(names(view), shelved('artist'))
     await choose(view, 'oldest')
-    assert.deepEqual(names(view), order('oldest'))
+    assert.deepEqual(names(view), shelved('oldest'))
     assert.match(view.text(), /5 items/, 'sorting changes no filter or count')
 
     await view.click('Reveal merch prices')
     assert.equal(priceOption(view, 'price-high').disabled, false)
     await choose(view, 'price-high')
-    assert.deepEqual(names(view), order('price-high'))
+    assert.deepEqual(names(view), shelved('price-high'))
     await view.click('Hide merch prices')
-    assert.deepEqual(names(view), order('newest'), 'hiding prices drops the price order instead of showing how hidden amounts rank')
+    assert.deepEqual(names(view), shelved('newest'), 'hiding prices drops the price order instead of showing how hidden amounts rank')
     assert.equal(sortSelect(view).value, 'newest')
-    assert.ok(![...view.container.querySelectorAll('.merch-card-price')].some((el) => /\$/.test(el.textContent)), 'no amount is rendered while concealed')
+    assert.ok(!view.container.querySelector('.merch-tile-price'), 'no amount is rendered while concealed')
   })
 
   // "Always shown" starts revealed, so the price orders are available straight away.
   await mount(t, page('app/profile/merch/MerchPage.tsx'), routes(true), async (view) => {
+    await view.click('Filter and sort')
     assert.equal(priceOption(view, 'price-low').disabled, false)
   })
   // No priced item: there is nothing to sort by price.
   await mount(t, page('app/profile/merch/MerchPage.tsx'), { '/api/merch': json({ items: [items[2]] }) }, async (view) => {
+    await view.click('Filter and sort')
     assert.equal(priceOption(view, 'price-high'), undefined)
   })
 
   // The choice is device-local and comes back on the next visit (FT-0114); a bad value means newest added.
   const sortKey = 'show-tracker-merch-sort'
   await mount(t, page('app/profile/merch/MerchPage.tsx'), routes(), async (view) => {
+    await view.click('Filter and sort')
     assert.equal(sortSelect(view).value, 'artist', 'the saved sort is in place on the first render')
-    assert.deepEqual(names(view), order('artist'))
+    assert.deepEqual(names(view), shelved('artist'))
     await choose(view, 'oldest')
     assert.equal(globalThis.localStorage.getItem(sortKey), 'oldest', 'only the sort name is stored')
     assert.equal(globalThis.localStorage.length, 1)
   }, { [sortKey]: 'artist' })
   for (const bad of ['', 'ARTIST', 'price', '{"sort":"artist"}']) {
     await mount(t, page('app/profile/merch/MerchPage.tsx'), routes(), async (view) => {
+    await view.click('Filter and sort')
       assert.equal(sortSelect(view).value, 'newest')
-      assert.deepEqual(names(view), order('newest'))
+      assert.deepEqual(names(view), shelved('newest'))
     }, { [sortKey]: bad })
   }
   // A saved price order never shows an amount ranking while prices are concealed; it applies after Reveal.
   await mount(t, page('app/profile/merch/MerchPage.tsx'), routes(), async (view) => {
-    assert.deepEqual(names(view), order('newest'))
+    await view.click('Filter and sort')
+    assert.deepEqual(names(view), shelved('newest'))
     assert.equal(sortSelect(view).value, 'newest')
     await view.click('Reveal merch prices')
-    assert.deepEqual(names(view), order('price-high'))
+    assert.deepEqual(names(view), shelved('price-high'))
     assert.equal(sortSelect(view).value, 'price-high')
   }, { [sortKey]: 'price-high' })
 })

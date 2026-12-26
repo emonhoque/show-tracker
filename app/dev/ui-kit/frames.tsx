@@ -5,9 +5,6 @@ import { ChevronDown, Pencil, Plus, Trash2 } from 'lucide-react'
 import { PrimaryNavigation } from '@/components/AppNavigation'
 import { IntroductionSpecimen } from './IntroductionSpecimen'
 import { GlobalSearchProvider } from '@/components/search/SearchOpener'
-import { PrivacyToggle, FinancialPrivacyProvider, useFinancialPrivacy } from '@/components/FinancialPrivacy'
-import { isPriceSort, type MerchSort } from '@/lib/merch'
-import { MerchFilters } from '@/components/MerchFilters'
 import { MusicToolbar } from '@/components/MusicToolbar'
 import { ProfileSections } from '@/components/profile/ProfileSections'
 import { ProfileTabs } from '@/components/ProfileTabs'
@@ -42,7 +39,6 @@ import { NativeSelect } from '@/components/ui/select'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Tabs } from '@/components/ui/tabs'
 import { ToastProvider, useToast } from '@/components/ui/toast'
-import { MerchCard } from '@/components/MerchCard'
 import { SeriesCard } from '@/components/SeriesCard'
 import { AppearancePicker } from '@/components/AppearancePicker'
 import { AdminLinks } from '@/components/settings/AdminLinks'
@@ -53,13 +49,13 @@ import { SettingsLayout, SettingsPanel, settingsTitleBar } from '@/components/se
 import { administrationSections, isAdministrationSection, settingsSections, type SettingsSection } from '@/lib/settings-sections'
 import { ShowCalendar } from '@/components/ShowCalendar'
 import { showMonthOf } from '@/lib/show-calendar'
-import { matchesSearch } from '@/lib/search'
 import { isCompactCardSurfaceClick } from '@/lib/compact-show-card'
 import { afterRsvp, noTicket, type MyTicket } from '@/lib/tickets'
 import type { RSVPSummary, SeriesRef, Show } from '@/lib/types'
 import { AuditEntry } from '@/components/audit/AuditEntry'
 import { auditDays } from '@/lib/audit'
-import { syntheticAttendanceScenarios, syntheticAttendees, syntheticAuditEvents, syntheticMerch, syntheticRsvps, syntheticShow } from './kit-data'
+import { MerchKit } from './MerchKit'
+import { syntheticAttendanceScenarios, syntheticAttendees, syntheticAuditEvents, syntheticRsvps, syntheticShow } from './kit-data'
 import type { FrameName } from './frame-names'
 import '@/app/shows/shows.css'
 import '@/app/music/music.css'
@@ -209,68 +205,7 @@ function ProfileNavFrame() {
 }
 
 function MerchToolbarFrame() {
-  return (
-    <FinancialPrivacyProvider>
-      <MerchToolbarFrameContent />
-    </FinancialPrivacyProvider>
-  )
-}
-
-function MerchToolbarFrameContent() {
-  const { revealed } = useFinancialPrivacy()
-  const [sort, setSort] = useState<MerchSort>('newest')
-  const [search, setSearch] = useState('')
-  const [category, setCategory] = useState('')
-  const [artist, setArtist] = useState('')
-  const [signedOnly, setSignedOnly] = useState(false)
-  const [customOnly, setCustomOnly] = useState(false)
-  const [showLinkedOnly, setShowLinkedOnly] = useState(false)
-  const filtered = syntheticMerch.filter((item) =>
-    matchesSearch([item.name, item.artist_name, item.show?.title, item.notes], search)
-    && (!category || item.category === category)
-    && (!artist || item.artist_name === artist)
-    && (!signedOnly || item.is_signed)
-    && (!customOnly || item.is_custom)
-    && (!showLinkedOnly || item.show))
-  return (
-    <main className="profile-page">
-      <MerchFilters
-        search={search}
-        selectedCategory={category}
-        selectedArtist={artist}
-        signedOnly={signedOnly}
-        customOnly={customOnly}
-        showLinkedOnly={showLinkedOnly}
-        availableCategories={['shirt', 'vinyl']}
-        categoryCounts={{ shirt: 1, vinyl: 1 }}
-        availableArtists={syntheticMerch.map((item) => item.artist_name)}
-        hasSigned
-        hasCustom
-        hasShowLinked
-        filteredCount={filtered.length}
-        totalCount={syntheticMerch.length}
-        sort={isPriceSort(sort) && !revealed ? 'newest' : sort}
-        hasPrices
-        pricesRevealed={revealed}
-        onSortChange={setSort}
-        onSearchChange={setSearch}
-        onCategoryChange={setCategory}
-        onArtistChange={setArtist}
-        onSignedToggle={setSignedOnly}
-        onCustomToggle={setCustomOnly}
-        onShowLinkedToggle={setShowLinkedOnly}
-        onClearAll={() => {
-          setSearch('')
-          setCategory('')
-          setArtist('')
-          setSignedOnly(false)
-          setCustomOnly(false)
-          setShowLinkedOnly(false)
-        }}
-        actions={<><PrivacyToggle subject="merch prices" /><ActionButton variant="default"><Plus />Add Item</ActionButton></>}
-      />
-    </main>
-  )
+  return <main className="profile-page"><MerchKit /></main>
 }
 
 function CardActionsFrame() {
@@ -293,9 +228,6 @@ function CardActionsFrame() {
             onCopyInfo={() => {}} onCopyLink={() => {}} onEdit={() => {}} onDuplicate={() => {}} onDelete={() => {}} />
         </CardContent>
       </Card>
-      <div className="merch-grid">
-        {syntheticMerch.slice(0, 1).map((item) => <MerchCard key={item.id} item={item} onEdit={() => {}} onDelete={() => {}} />)}
-      </div>
     </main>
   )
 }

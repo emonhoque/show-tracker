@@ -12,12 +12,14 @@ interface ImageModalProps {
   src: string
   alt: string
   images?: string[]
+  /** The picture of `images` to open on. */
+  start?: number
 }
 
 /** The photos of a merchandise item, one after another. A single poster or cover opens in PosterViewer, with zoom. */
-export function ImageModal({ open, onOpenChange, src, alt, images }: ImageModalProps) {
+export function ImageModal({ open, onOpenChange, src, alt, images, start = 0 }: ImageModalProps) {
   const allImages = images && images.length > 0 ? images : [src]
-  const [currentIndex, setCurrentIndex] = useState(0)
+  const [currentIndex, setCurrentIndex] = useState(start)
   const hasMultiple = allImages.length > 1
 
   const goNext = useCallback(() => {
@@ -32,7 +34,7 @@ export function ImageModal({ open, onOpenChange, src, alt, images }: ImageModalP
   const [prevOpen, setPrevOpen] = useState(open)
   if (open !== prevOpen) {
     setPrevOpen(open)
-    if (open) setCurrentIndex(0)
+    if (open) setCurrentIndex(start)
   }
 
   // Prevent body scroll when modal is open

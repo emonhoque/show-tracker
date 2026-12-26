@@ -2,7 +2,7 @@
 
 import { cloneElement, createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { Eye, EyeOff } from 'lucide-react'
-import { ActionButton, Button } from '@/components/ui/button'
+import { ActionButton, Button, IconButton } from '@/components/ui/button'
 import { Field } from '@/components/ui/form'
 import { useFirstAnswer } from '@/lib/page-answers'
 import { cn } from '@/lib/utils'
@@ -172,17 +172,21 @@ export function PrivateBarFill({
  * technology; the visible label stays "Reveal" / "Hide". The name states the
  * action the button will take, so it deliberately has no `aria-pressed`: a
  * toggle must change either its name or its pressed state, never both.
+ * `iconOnly` is for a place directly beside the amount, where the eye alone says what it does.
  */
 export function PrivacyToggle({
   subject = 'amounts',
+  iconOnly = false,
   className,
 }: {
   subject?: string
+  iconOnly?: boolean
   className?: string
 }) {
   const { revealed, canToggle, toggle } = useFinancialPrivacy()
   if (!canToggle) return null
   const Icon = revealed ? EyeOff : Eye
+  if (iconOnly) return <IconButton type="button" label={`${revealed ? 'Hide' : 'Reveal'} ${subject}`} onClick={toggle} className={className}><Icon aria-hidden="true" /></IconButton>
   return (
     <ActionButton
       type="button"
