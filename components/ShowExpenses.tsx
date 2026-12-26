@@ -5,7 +5,7 @@
 // are concealed until the member reveals them (FinancialPrivacy), the read is limited to the session member, and a
 // failed read says so rather than showing an empty list.
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useId, useState } from 'react'
 import { PrivacyToggle, FinancialPrivacyProvider, PrivateValue } from '@/components/FinancialPrivacy'
 import { ExpenseList } from '@/components/ExpenseEditor'
 import { Button } from '@/components/ui/button'
@@ -26,7 +26,10 @@ export function ShowExpenses({ showId, festival = null }: { showId: string; fest
   )
 }
 
-function ExpensesSection({ showId, festival }: { showId: string; festival: FestivalRef | null }) {
+/** The section inside a page that has its own FinancialPrivacyProvider (My Shows). */
+export function ExpensesSection({ showId, festival, headingLevel: Heading = 'h2' }: { showId: string; festival: FestivalRef | null; headingLevel?: 'h2' | 'h4' }) {
+  // Several opened shows can stand on one page.
+  const headingId = useId()
   const url = `/api/shows/${showId}/costs`
   const first = useFirstAnswer<ShowCost[]>(url)
   const [costs, setCosts] = useState<ShowCost[] | null>(first?.data ?? null)
@@ -61,9 +64,9 @@ function ExpensesSection({ showId, festival }: { showId: string; festival: Festi
   const total = (costs ?? []).reduce((sum, cost) => sum + cost.amount_minor, 0)
 
   return (
-    <section className="show-detail-section" aria-labelledby="show-expenses-title">
+    <section className="show-detail-section" aria-labelledby={headingId}>
       <div className="show-detail-section-head">
-        <h2 id="show-expenses-title" className="text-base font-bold">{festival ? 'Your expenses for this day' : 'Your expenses'}</h2>
+        <Heading id={headingId} className="text-base font-bold">{festival ? 'Your expenses for this day' : 'Your expenses'}</Heading>
         <div className="flex items-center gap-3">
           {costs && total > 0 && <span className="text-sm font-semibold"><PrivateValue size="sm">{formatMinorUnits(total)}</PrivateValue></span>}
           {/* Nothing to reveal until an expense exists (FC-048, QA-017). */}

@@ -238,7 +238,7 @@ export function usePendingPathname(): string | null {
 /** The member's own pages under /profile, the longer address first. */
 const PROFILE_PAGES = [
   ['/profile/goals/bucket-list', 'Bucket list'], ['/profile/goals', 'Goals'], ['/profile/passport', 'Passport'], ['/profile/badges', 'Badges'],
-  ['/profile/recap', 'Recap'], ['/profile/merch', 'Merch'], ['/profile/settings', 'Settings'],
+  ['/profile/recap', 'Recap'], ['/profile/merch', 'Merch'], ['/profile/spending', 'Spending'], ['/profile/settings', 'Settings'],
 ] as const
 
 /** The name of the page a return goes to: the destination itself, so the control says where it leads. */

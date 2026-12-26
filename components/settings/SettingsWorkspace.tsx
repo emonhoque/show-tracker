@@ -7,11 +7,13 @@ import { AttendanceNameSettings } from '@/components/AttendanceNameSettings'
 import { CommunityProfileSettings } from '@/components/CommunityProfileSettings'
 import type { EditableProfile } from '@/components/EditProfileDialog'
 import { ExpenseVisibilitySettings } from '@/components/ExpenseVisibilitySettings'
+import { useFeature } from '@/components/features/FeatureVisibility'
 import { ProfileShell } from '@/components/ProfileShell'
 import { ReturnScroll } from '@/components/ReturnScroll'
 import { AccountSettings } from '@/components/settings/AccountSettings'
 import { AdminLinks } from '@/components/settings/AdminLinks'
 import { CalendarSettings } from '@/components/settings/CalendarSettings'
+import { FeatureSettings } from '@/components/settings/FeatureSettings'
 import { LegalSettingsLinks } from '@/components/settings/LegalSettingsLinks'
 import { settingsTitleId, useSettingsFocus, useSettingsSection } from '@/components/settings/navigation'
 import { useUnsavedGuard } from '@/lib/hooks/use-unsaved-guard'
@@ -42,6 +44,8 @@ interface Profile extends EditableProfile {
 
 export default function SettingsWorkspace({ children }: { children?: ReactNode }) {
   const mounted = useIsClient()
+  // The hidden amounts are about spending and merch prices: with both features hidden there is nothing to choose (FT-0384).
+  const spending = useFeature('spending'), merch = useFeature('merch'), amounts = spending || merch
   const { profile, setProfile, loadFailed, retry } = useOwnProfile<Profile>()
   const ready = mounted ? profile : null
   // The directory's rows are links and text: a phone's page brings them drawn. The editors wait for the browser.
@@ -109,8 +113,8 @@ export default function SettingsWorkspace({ children }: { children?: ReactNode }
         )
       case 'privacy':
         return (
-          <SettingsPanel section={id} title="Privacy" description="Who sees your spending and your name.">
-            <ExpenseVisibilitySettings />
+          <SettingsPanel section={id} title="Privacy" description={amounts ? 'Who sees your spending and your name.' : 'Who sees your name.'}>
+            {amounts && <ExpenseVisibilitySettings />}
             <AttendanceNameSettings />
             <LegalSettingsLinks />
           </SettingsPanel>
@@ -127,6 +131,12 @@ export default function SettingsWorkspace({ children }: { children?: ReactNode }
           <SettingsPanel section={id} title="Offline" description="What this device keeps for when there’s no signal, and how the app opens here.">
             <OfflineSettings />
             <LaunchSettings />
+          </SettingsPanel>
+        )
+      case 'features':
+        return (
+          <SettingsPanel section={id} title="Features" description="Hide what you don’t use. Nothing is deleted, and it all comes back when you turn it on again.">
+            <FeatureSettings />
           </SettingsPanel>
         )
       case 'administration':

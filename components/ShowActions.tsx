@@ -7,6 +7,7 @@ import { ActionButton } from '@/components/ui/button'
 import * as DropdownMenu from '@/components/ui/dropdown-menu'
 import { AppleMusicIcon } from '@/components/AppleMusicIcon'
 import { ArtistsSeen } from '@/components/ArtistsSeen'
+import { useFeature } from '@/components/features/FeatureVisibility'
 import { ExportToCalendar } from '@/components/ExportToCalendar'
 import { ShareShowImage } from '@/components/ShareShowImage'
 import { ticketAction } from '@/lib/tickets'
@@ -68,13 +69,14 @@ export function ShowActionsMenu({
 }: ShowMenuProps) {
   const { DropdownMenuItem: Item } = DropdownMenu
   const [open, setOpen] = useState(false)
+  const merch = useFeature('merch')
   // The items are made for an open menu only: a list has a menu on every card. Closing keeps them until the exit has played.
   const mounted = useOnceOpen(open)
   const groups = !mounted ? [] : [
     { name: 'Your evening', items: [
       detailHref && <Item key="open" asChild><Link href={detailHref}><ArrowRight />Open show page</Link></Item>,
       onEditTicket && !isPast && <Item key="ticket" onSelect={onEditTicket}><Ticket />Your ticket</Item>,
-      onAddMerch && isPast && <Item key="merch" onSelect={() => onAddMerch(show)}><ShoppingBag />Add merch</Item>,
+      onAddMerch && merch && isPast && <Item key="merch" onSelect={() => onAddMerch(show)}><ShoppingBag />Add merch</Item>,
     ] },
     { name: 'Share', items: [
       <Item key="info" onSelect={onCopyInfo}><Copy />Copy info</Item>,

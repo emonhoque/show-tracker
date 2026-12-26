@@ -45,7 +45,7 @@ const CURRENT_MS = 15_000
 /** In memory: what must be right at this minute (a festival's days, presales, attendance) only for a moment, a page's own lists for longer. */
 const KEPT_MS = 10 * 60_000
 const LISTS_MS = 4 * 60 * 60_000
-const LISTS = [/^\/api\/costs\/shows\?/, /^\/api\/profile(?:\/expense-visibility)?$/, /^\/api\/merch(?:\/stats)?$/]
+const LISTS = [/^\/api\/(?:costs\/shows|my-shows)\?/, /^\/api\/profile(?:\/expense-visibility)?$/, /^\/api\/merch(?:\/stats)?$/]
 const MAX_KEPT = 300
 /** Methods that change nothing, by definition. A Vercel Preview's own toolbar sends OPTIONS and HEAD to the page on screen. */
 const SAFE = new Set(['GET', 'HEAD', 'OPTIONS'])
@@ -53,7 +53,7 @@ const SAFE = new Set(['GET', 'HEAD', 'OPTIONS'])
 const HARMLESS = [/^\/api\/badges\/evaluate$/, /^\/api\/notifications(?:\/|$)/, /^\/_vercel\//]
 /** What a change cannot have touched, of the answers that stay on the device; everything else goes with it. */
 const UNTOUCHED: ReadonlyArray<[RegExp, 'all' | readonly KeptGroup[]]> = [
-  [/^\/api\/profile\/(?:preferences|introduction|account-checklist)$/, 'all'],
+  [/^\/api\/profile\/(?:preferences|introduction|account-checklist|features)$/, 'all'],
   [/^\/api\/(?:explore|calendar)\//, 'all'],
   [/^\/api\/(?:rsvp|costs|merch|goals|bucket-list|companion)(?:\/|$)/, ['music']],
   [/^\/api\/shows\/[^/]+\/(?:arrival|attendance|companion|costs|guests|ticket)(?:\/|$)/, ['music']],

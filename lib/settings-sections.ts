@@ -9,6 +9,7 @@ export const settingsSections = [
   { id: 'privacy', label: 'Privacy', summary: 'Your spending, your name and legal' },
   { id: 'calendar', label: 'Calendar', summary: 'Your Going shows in your calendar' },
   { id: 'offline', label: 'Offline', summary: 'Your shows without a connection' },
+  { id: 'features', label: 'Features', summary: 'What you use, and what you hide' },
   /** Listed for administrators only. Visibility is not authorization: every destination checks on the server. */
   { id: 'administration', label: 'Administration', summary: 'Shows, members, integrations and more', adminOnly: true },
 ] as const

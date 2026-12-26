@@ -10,6 +10,7 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ErrorState } from '@/components/ui/state-panel'
+import { useFeature } from '@/components/features/FeatureVisibility'
 import { useToast } from '@/components/ui/toast'
 import { fireConfetti } from '@/lib/confetti'
 import type { GoalPage, GoalPageGoal } from '@/lib/goal-page'
@@ -58,6 +59,7 @@ export function GoalsSection() {
   const claimed = useRef(new Set<string>())
   const cards = useRef(new Map<string, HTMLElement>())
   const section = useRef<HTMLElement>(null)
+  const listing = useFeature('bucket_list')
   /** The goal whose menu gets the keyboard back when its dialog closes, however the dialog was opened. */
   const edited = useRef<string | null>(null)
   const { showToast } = useToast()
@@ -167,8 +169,8 @@ export function GoalsSection() {
         <div className="goal-item-proof"><GoalProof goal={goal} pictures={pictures} onOpen={() => setOpened(goal.id)} /></div>
         <p className="goal-ahead">
           {ahead.before}{ahead.show && <Link href={showPath(ahead.show)}>{ahead.show.name}</Link>}{ahead.after}
-          {goal.kind === 'bucket_list' && <> <Link href={BUCKET_LIST}>Open bucket list</Link></>}
-          {goal.listed && <> They’re on your <Link href={BUCKET_LIST}>bucket list</Link>.</>}
+          {listing && goal.kind === 'bucket_list' && <> <Link href={BUCKET_LIST}>Open bucket list</Link></>}
+          {listing && goal.listed && <> They’re on your <Link href={BUCKET_LIST}>bucket list</Link>.</>}
         </p>
       </li>
     )

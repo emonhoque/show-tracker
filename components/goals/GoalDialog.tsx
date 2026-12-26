@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useArtistIdentityChoice } from '@/components/ArtistIdentityChoice'
 import { ArtistFinder, type ArtistChoice } from '@/components/artists/ArtistFinder'
+import { useFeature } from '@/components/features/FeatureVisibility'
 import { Button } from '@/components/ui/button'
 import { DiscardConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -69,6 +70,9 @@ export function GoalDialog({ open, onOpenChange, year, onCreated, goal, seed, on
   onCloseAutoFocus?: (event: Event) => void
 }) {
   const editing = Boolean(goal)
+  // A goal about a hidden bucket list is not offered; one that already counts it keeps its kind.
+  const listing = useFeature('bucket_list')
+  const offered = (kind: GoalKind) => kind !== 'bucket_list' || listing || goal?.kind === kind || seed?.again?.kind === kind
   const [start, setStart] = useState(SCRATCH)
   const [draft, setDraft] = useState<GoalDraft>(() => draftFromTemplate(null, year))
   const [artist, setArtist] = useState<ArtistChoice | null>(null)
@@ -186,12 +190,12 @@ export function GoalDialog({ open, onOpenChange, year, onCreated, goal, seed, on
             {!editing && <Field label="Start from">
               <MenuSelect value={start} onValueChange={choose} groups={[
                 { options: [{ value: SCRATCH, label: 'From scratch' }] },
-                { label: 'Suggestions', options: GOAL_TEMPLATES.map((template) => ({ value: template.label, label: template.label.replace(/this year/, `in ${year}`) })) },
+                { label: 'Suggestions', options: GOAL_TEMPLATES.filter(({ kind }) => offered(kind)).map((template) => ({ value: template.label, label: template.label.replace(/this year/, `in ${year}`) })) },
               ]} />
             </Field>}
             <Field label="Goal">
               <MenuSelect value={draft.kind} onValueChange={(value) => setKind(value as GoalKind)}
-                groups={[{ options: (Object.keys(KIND_LABELS) as GoalKind[]).map((kind) => ({ value: kind, label: KIND_LABELS[kind] })) }]} />
+                groups={[{ options: (Object.keys(KIND_LABELS) as GoalKind[]).filter(offered).map((kind) => ({ value: kind, label: KIND_LABELS[kind] })) }]} />
             </Field>
             {draft.kind === 'bucket_list' && (
               <p className="text-xs text-muted-foreground">Counts shows you attend after you add an artist to your bucket list. If you add someone again after seeing them, the night you saw them still counts.</p>

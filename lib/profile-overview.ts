@@ -28,6 +28,8 @@ export interface ProfileSummaries {
   bucketList: { open: number; seen: number; image: string | null; next: { artist: string; startsAt: string; timeZone: string | null } | null } | null
   recap: { year: number; current: boolean; shows: number; image: string | null } | null
   merch: { items: number; image: string | null } | null
+  /** How much is recorded, never an amount: the shows with an expense of their own and the festivals with one for the whole festival. */
+  spending: { shows: number; festivals: number } | null
 }
 
 export interface ProfileOverview {
@@ -150,6 +152,12 @@ export function sectionFact<K extends SectionKey>(key: K, summaries: ProfileSumm
     case 'merch': {
       const own = summaries.merch
       return own && (own.items === 0 ? 'Nothing added yet' : count(own.items, 'item'))
+    }
+    case 'spending': {
+      const own = summaries.spending
+      if (!own) return null
+      const parts = [...(own.shows ? [count(own.shows, 'show')] : []), ...(own.festivals ? [count(own.festivals, 'festival')] : [])]
+      return parts.length ? `Recorded for ${parts.join(' and ')}` : 'Nothing recorded yet'
     }
   }
 }
