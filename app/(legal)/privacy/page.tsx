@@ -105,6 +105,10 @@ export default function PrivacyPolicy() {
           <li><strong>Songstats</strong>: artist popularity figures. We send it artist identifiers only.</li>
           <li><strong>National Weather Service</strong>: the forecast on the page of an upcoming show in the United States. We
             send it the location of the show&rsquo;s city only, nothing about you.</li>
+          <li><strong>Pirate Weather</strong>: the same forecast for a show outside the United States. We send it the location of
+            the show&rsquo;s city only, nothing about you. Its forecasts are made from the data of public weather agencies, mainly the
+            European Centre for Medium-Range Weather Forecasts (ECMWF), the German Weather Service (DWD), Environment and Climate
+            Change Canada and the US agency NOAA.</li>
         </ul>
         <p>Show pages can link to ticket sellers and music services. We do not share your information with them, and
           what you do on their sites is covered by their own policies.</p>
