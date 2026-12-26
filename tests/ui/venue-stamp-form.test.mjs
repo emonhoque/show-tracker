@@ -117,7 +117,9 @@ test('a member who is not an administrator, and a venue that is only a placehold
 async function mountPlaceholder(t) {
   await mount(t, async () => {
     const { VenueEditDialog } = await import('../../components/EntityDialogs.tsx')
-    return () => createElement(VenueEditDialog, { open: true, onOpenChange() {}, value: { ...HALL, name: 'TBA' }, onSaved() {}, canSetTimeZone: true })
+    return function Page() {
+      return createElement(VenueEditDialog, { open: true, onOpenChange() {}, value: { ...HALL, name: 'TBA' }, onSaved() {}, canSetTimeZone: true })
+    }
   }, {}, async (view) => {
     assert.ok(view.window.document.querySelector('[role="dialog"]'))
     assert.equal(view.window.document.querySelector('[data-field="stamp"]'), null)

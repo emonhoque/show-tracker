@@ -328,7 +328,9 @@ const ROUTINES = {
     // the artist popularity import (MIG-100): seven functions, each requiring an administrator inside; the snapshot table is member-readable (MIG-100).
     'public.set_venue_region(uuid, text, text)', 'public.admin_explore_counts()', 'public.search_past_show_ids(text, text, text, timestamp with time zone, integer, integer)', 'private.past_search_fold(text)',
     'public.feature_enabled(text)', 'public.set_feature_enabled(text, boolean)', 'public.claim_popularity_request()', 'public.begin_popularity_batch()', 'public.end_popularity_batch()', 'public.next_popularity_artists(integer, integer, boolean)',
-    'public.start_popularity_refresh(integer)', 'public.record_artist_popularity(uuid, integer, text, jsonb)', 'public.popularity_status(integer)'],
+    'public.start_popularity_refresh(integer)', 'public.record_artist_popularity(uuid, integer, text, jsonb)', 'public.popularity_status(integer)',
+    // FT-0382 (MIG-117): an administrator chooses a venue's Passport stamp (checked inside the function).
+    'public.set_venue_stamp(uuid, integer, uuid)'],
   service_role: [
     // FT-0053: the calendar feed route's one function: a stored credential digest in, that member's Going shows (restricted fields) out, null for any other digest.
     'public.calendar_feed_events(text)',
