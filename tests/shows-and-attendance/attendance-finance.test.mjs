@@ -97,7 +97,12 @@ const handler = async (url, init) => {
     if (input.p_status === 'not_going') store.show_ticket_status = store.show_ticket_status.filter((r) => !(r.show_id === input.p_show_id && r.user_id === viewer))
     return Response.json(row)
   }
-  if (table === 'rpc/member_badges') return respond([], 200, '', 0)
+  if (table === 'rpc/member_badges') {
+    if (failedTable === 'member_badges') return Response.json({ code: 'XX000', message: 'synthetic read failure' }, { status: 500 })
+    // The function of the database decides what may be shown (tests/db); here it holds what one member earned.
+    const held = (store.member_badges ?? []).filter((row) => row.member === JSON.parse(init.body ?? 'null')?.p_member)
+    return respond(held, 200, '', held.length)
+  }
   // MIG-035 functions, in the shape the database returns them. The database suite tests the real ones.
   if (table === 'rpc/claimed_duplicate_rsvps' || table === 'rpc/attendance_review_shows' || table === 'rpc/artist_releases') return respond([], 200, '', 0)
   if (table === 'rpc/read_badge_input_epoch') return Response.json('0')
@@ -1061,6 +1066,7 @@ test('source: no application code reads a badge year, month or weekday in UTC, a
 const { artistsAtShow, artistAttendanceTotals, normalizedArtistName } = await import('../../lib/artist-attendance.ts')
 const { memberAttendanceStats } = await import('../../lib/entity-stats.ts')
 const { readMemberProfile, readWallPage } = await import('../../lib/member-profile-read.ts')
+const { GET: getMemberBadges } = await import('../../app/api/members/[id]/badges/route.ts')
 const { GET: getMemberShows } = await import('../../app/api/members/[id]/shows/route.ts')
 const { readAll, readLineups } = await import('../../lib/statistics-read.ts')
 const { GET: getArtistPage } = await import('../../app/api/artists/[id]/route.ts')
@@ -1652,6 +1658,33 @@ test('community profile: the wall reads one Eastern year or the shared shows a p
   })
 })
 
+test('community profile: the full badge list is the profile\'s own entries, for signed-in members only, and nothing beyond what was earned', async () => {
+  resetStore()
+  signInAs(A)
+  store.profiles.push({ id: B, display_name: 'Member B', username: null, avatar_url: null, bio: null })
+  const keys = ['first_show', 'marathon', 'night_owl', 'home_turf', 'shows_5', 'shows_10', 'diverse_taste_5', 'venue_master', 'artist_devotee', 'yearly_warrior', 'weekend_warrior', 'explorer', 'early_bird', 'festival_first', 'road_trip']
+  store.member_badges = [...keys, 'secret_not_known_to_the_catalog'].map((badge_key, i) => ({ member: B, badge_key, scope_year: null, unlocked_at: `2026-01-${String(i + 1).padStart(2, '0')}T00:00:00Z`, metadata: null }))
+  const { data } = await readMemberProfile(client, B, new Date(NOW), A)
+  const route = (id = B) => getMemberBadges(req(`/api/members/${id}/badges`), { params: Promise.resolve({ id }) })
+  const response = await route()
+  assert.equal(response.status, 200); assert.equal(response.headers.get('cache-control'), 'private, no-store')
+  const body = await response.json()
+  assert.deepEqual(Object.keys(body), ['badges'])
+  assert.equal(body.badges.length, data.badges.total, 'as many as the profile says')
+  const ids = body.badges.map((badge) => badge.id)
+  for (const badge of [...data.badges.featured, ...data.badges.more]) assert.ok(ids.includes(badge.id), badge.id)
+  assert.ok(body.badges.every((badge, i) => !i || Date.parse(body.badges[i - 1].recordedAt) >= Date.parse(badge.recordedAt)), 'newest first')
+  assert.ok(!JSON.stringify([body, data.badges]).includes('secret_not_known'), 'a secret without a definition is not named')
+  assert.equal((await route('not-an-id')).status, 400)
+  const log = mock.method(console, 'error', () => {})
+  failedTable = 'member_badges'
+  assert.equal((await route()).status, 500)
+  log.mock.restore()
+  failedTable = null
+  globalThis.routeTestSession = { supabase: client, user: null }
+  assert.equal((await route()).status, 401)
+  signInAs(A)
+})
 
 // ---- Festival-wide expenses: counted once, at festival level ------------------------------------------------------------------
 

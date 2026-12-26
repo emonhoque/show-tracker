@@ -3,6 +3,10 @@ import type { ProfileEntry } from '@/lib/achievements/present'
 
 /** How many achievements stand beside the member's name on their community profile. */
 export const FEATURED = 3
+/** The latest others shown under them on a community profile. */
+export const RECENT = 6
+/** Up to this many in all, everything is shown: a button that brings one or two more is not worth pressing. */
+export const SHOWN_WHOLE = 11
 
 const CATALOGUE_ORDER = new Map(Object.keys(DEFINITIONS).map((key, index) => [key, index]))
 const TRACK_LENGTH = new Map(TRACKS.map((track) => [track.id, track.keys.length]))
@@ -54,4 +58,10 @@ export function featuredEntries(entries: readonly ProfileEntry[]): { featured: P
     if (featured.length === before) take(secrets)
   }
   return { featured, more: entries.filter((entry) => !featured.includes(entry)) }
+}
+
+/** What a community profile opens with: the featured three, the latest others and how many there are in all. The rest is read on request. */
+export function profileBadges(entries: readonly ProfileEntry[]): { featured: ProfileEntry[]; more: ProfileEntry[]; total: number } {
+  const { featured, more } = featuredEntries(entries)
+  return { featured, more: entries.length > SHOWN_WHOLE ? more.slice(0, RECENT) : more, total: entries.length }
 }
