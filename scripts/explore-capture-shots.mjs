@@ -40,7 +40,7 @@ export const SHOTS = [
     await go('/shows'); await page.getByRole('button', { name: /account menu|Jordan|JR/i }).first().click(); await settle(page) } },
   { id: 'account-settings', guide: 'account-sign-in', height: 640, run: async ({ go }) => { await go('/profile/settings/account') } },
   { id: 'install-card', guide: 'install-offline', height: 2400, run: async ({ page, go }) => {
-    await go('/profile/settings/account'); return around(page.locator('section.install-settings')) } },
+    await go('/profile/settings/offline'); return around(page.locator('section.install-settings')) } },
   { id: 'offline-settings', guide: 'install-offline', height: 820, run: async ({ go }) => { await go('/profile/settings/offline') } },
   { id: 'appearance', guide: 'make-it-yours', height: 900, run: async ({ go }) => { await go('/profile/settings/appearance') } },
   { id: 'privacy-settings', guide: 'privacy', height: 760, run: async ({ go }) => { await go('/profile/settings/privacy') } },

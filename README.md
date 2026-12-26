@@ -174,12 +174,12 @@ Show Tracker is a progressive web app: nothing to download from a store. Open yo
 | Android | Browser menu **⋮**, then **Install** or **Add to Home screen** |
 | Computer | The install button in the address bar of Chrome or Edge; in Safari on a Mac, **File**, then **Add to Dock** |
 
-**Settings → Account** has a button or the steps for your device. The installed app adds pull-to-refresh, the offline
+**Settings → This app** has a button or the steps for your device. The installed app adds pull-to-refresh, the offline
 copy where you need it, and push notifications on an iPhone, which Apple allows only for installed web apps
 (iOS 16.4 or later).
 
 **Without a connection** you can read your saved shows, Concert Day and Festival Mode. Changes need a connection. The
-saved copy is removed when you sign out, and you can switch saving off in **Settings → Offline**. Open the app once
+saved copy is removed when you sign out, and you can switch saving off in **Settings → This app**. Open the app once
 before you leave, so the latest is on your phone.
 
 ## Privacy and security
