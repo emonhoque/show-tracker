@@ -1,5 +1,6 @@
 // The forecast on an upcoming show's page (FT-0393): which place a venue's city is, which hours belong to the show, the words, and that
-// every way it can fail ends in no forecast. The National Weather Service is always a stub here: a request to anywhere else fails the test.
+// every way it can fail ends in no forecast. Both services, the National Weather Service and Pirate Weather, are always stubs here, and the
+// key is made up.
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { registerHooks } from 'node:module'
@@ -32,6 +33,7 @@ const { placeOf } = await import('../../lib/weather/places.server.ts')
 const { hoursBetween, summarize, weatherWords, canHaveForecast } = await import('../../lib/weather/show-weather.ts')
 const { fetchForecast, userAgent } = await import('../../lib/weather/service.server.ts')
 const { readShowWeather, startThere } = await import('../../lib/weather/read.server.ts')
+const { forecastPlace } = await import('../../lib/weather/sources.server.ts')
 const { GET } = await import('../../app/api/shows/[id]/weather/route.ts')
 
 const us = (city, region = null) => placeOf({ city, region, country: 'US' })
@@ -52,6 +54,7 @@ const hourly = (list) => Response.json({ properties: { periods: list } })
 async function withService(t, answers, run, state = {}) {
   const asked = []
   const logged = []
+  process.env.PIRATE_WEATHER_API_KEY = state.key ?? ''
   globalThis.weatherTest = { kept: new Map(), demo: false, user: { id: 'u1' }, supabase: null, ...state }
   t.mock.method(console, 'error', (...parts) => logged.push(parts.map((part) => (typeof part === 'string' ? part : JSON.stringify(part))).join(' ')))
   t.mock.method(globalThis, 'fetch', async (input, init) => {
@@ -60,7 +63,7 @@ async function withService(t, answers, run, state = {}) {
     if (answer === undefined) throw new Error(`unexpected request to ${input}`)
     return typeof answer === 'function' ? answer(init) : answer
   })
-  try { return { result: await run(), asked, logged } } finally { t.mock.restoreAll() }
+  try { return { result: await run(), asked, logged } } finally { t.mock.restoreAll(); delete process.env.PIRATE_WEATHER_API_KEY }
 }
 
 const NOW = new Date('2027-06-10T12:20:00Z')
@@ -115,7 +118,7 @@ test('a name that several places in one state share is the one where most people
   near(us('Voorhees', 'NJ'), 39.85, -74.95)
 })
 
-test('nothing is guessed: unknown names, no state, no country, other countries', () => {
+test('nothing is guessed: unknown names, no state, no country, a country that is not the city’s', () => {
   assert.equal(us('Allston', 'MA'), null, 'a neighborhood')
   assert.equal(us('Boston'), null)
   assert.equal(us('Boston', 'XX'), null)
@@ -124,10 +127,43 @@ test('nothing is guessed: unknown names, no state, no country, other countries',
   assert.equal(us('|', 'MA'), null)
   assert.equal(us('City', 'MA'), null)
   assert.equal(placeOf({ city: 'Boston, MA', region: 'MA', country: null }), null)
-  assert.equal(placeOf({ city: 'Toronto', region: 'ON', country: 'CA' }), null)
-  assert.equal(placeOf({ city: 'London', region: null, country: 'GB' }), null)
+  assert.equal(placeOf({ city: 'Toronto', region: null, country: 'GB' }), null)
+  assert.equal(placeOf({ city: 'London', region: null, country: 'constructor' }), null)
   assert.equal(placeOf({ city: null, region: 'MA', country: 'US' }), null)
   assert.equal(placeOf(null), null)
+})
+
+test('a city abroad is found in its country, with or without its accents, its region and its country behind it', () => {
+  const abroad = (country, city, region = null) => placeOf({ city, region, country })
+  near(abroad('CA', 'Montreal', 'QC'), 45.5, -73.59)
+  for (const [city, region] of [['Montréal', 'Québec'], ['Montreal, QC', null], ['Montreal QC', 'QC'], ['Montréal, QC, Canada', null], ['Montreal', null]]) {
+    assert.deepEqual(abroad('CA', city, region), abroad('CA', 'Montreal', 'QC'), `${city} ${region}`)
+  }
+  near(abroad('MY', 'Kuala Lumpur'), 3.17, 101.7)
+  near(abroad('GB', 'London'), 51.5, -0.12)
+  assert.deepEqual(abroad('GB', 'London, England', 'England'), abroad('GB', 'London'))
+  assert.deepEqual(abroad('DE', 'Köln'), abroad('DE', 'Cologne'))
+  assert.deepEqual(abroad('DE', 'München', 'BY'), abroad('DE', 'Munich'))
+  assert.deepEqual(abroad('PL', 'Łódź'), abroad('PL', 'Lodz'))
+  near(abroad('AU', 'Sydney, NSW'), -33.87, 151.21)
+  near(abroad('MX', 'Mexico City'), 19.43, -99.13)
+  near(abroad('SG', 'Singapore'), 1.29, 103.85)
+})
+
+test('one name in two countries, or twice in one: the country decides, then the region, then the number of people', () => {
+  const abroad = (country, city, region = null) => placeOf({ city, region, country })
+  near(abroad('CA', 'London', 'ON'), 42.97, -81.25)
+  assert.equal(abroad('CA', 'London', 'BC'), null, 'a province where the list has no such city')
+  assert.equal(abroad('CA', 'Montreal, QC', 'ON'), null, 'venue and text disagree')
+  near(abroad('AU', 'Richmond'), -33.6, 150.74)
+  near(abroad('AU', 'Richmond', 'Queensland'), -20.72, 143.13)
+  assert.equal(abroad('AU', 'Richmond', 'Victoria'), null, 'two of that name, neither in this region')
+  assert.equal(abroad('AU', 'Richmond, Victoria'), null)
+  near(abroad('CN', 'Suzhou'), 31.3, 120.62)
+  // Names the source gives to a wrong place as well.
+  near(abroad('MX', 'Mazatlán'), 23.22, -106.42)
+  near(abroad('BR', 'Vila Velha'), -20.37, -40.32)
+  near(abroad('MX', 'Guanajuato'), 21.02, -101.28)
 })
 
 test('the list of places covers every state, holds plausible coordinates, and only the server can import it', async () => {
@@ -140,8 +176,15 @@ test('the list of places covers every state, holds plausible coordinates, and on
       assert.ok(+lat > 18 && +lat < 72 && (+lon < -66 || +lon > 172), `${state} ${name}`)
     }
   }
+  const { WORLD_PLACES } = await import('../../lib/weather/world-places.ts')
+  assert.ok(Object.keys(WORLD_PLACES).length > 200 && !('US' in WORLD_PLACES))
+  for (const [country, list] of Object.entries(WORLD_PLACES)) {
+    assert.match(country, /^[A-Z]{2}$/)
+    assert.match(list, /^\|(?:[a-z0-9]+(?: [a-z0-9]+)*,(?:[a-z0-9]+(?: [a-z0-9]+)*)?,-?\d+(?:\.\d+)?,-?\d+(?:\.\d+)?\|)+$/, country)
+    for (const entry of list.slice(1, -1).split('|')) { const [name, , lat, lon] = entry.split(','); assert.ok(Math.abs(lat) <= 90 && Math.abs(lon) <= 180, `${country} ${name}`) }
+  }
   const importers = ['app', 'components', 'lib'].flatMap((folder) => readdirSync(new URL(folder, root), { recursive: true })
-    .map((file) => `${folder}/${String(file).replaceAll('\\', '/')}`)).filter((file) => /\.tsx?$/.test(file) && /['"/]us-places['"]/.test(readFileSync(new URL(file, root), 'utf8')))
+    .map((file) => `${folder}/${String(file).replaceAll('\\', '/')}`)).filter((file) => /\.tsx?$/.test(file) && /['"/](?:us|world)-places['"]/.test(readFileSync(new URL(file, root), 'utf8')))
   assert.deepEqual(importers, ['lib/weather/places.server.ts'])
   assert.match(readFileSync(new URL('lib/weather/places.server.ts', root), 'utf8'), /^import 'server-only'/)
 })
@@ -305,7 +348,7 @@ test('a place the service does not cover is remembered for the hour, and hours i
 })
 
 test('nothing is asked for a show that cannot have a forecast', async (t) => {
-  const none = [show({}, { country: 'CA', region: 'ON', city: 'Toronto' }), show({}, { city: 'Allston' }), show({ place: null }),
+  const none = [show({}, { country: null }), show({}, { city: 'Allston' }), show({ place: null }),
     show({ date_time: '2027-06-20T00:00:00Z' }), show({ date_time: '2027-06-10T00:00:00Z' })]
   const { asked } = await withService(t, [], async () => { for (const one of none) assert.equal(await readShowWeather(one, NOW), null) })
   assert.equal(asked.length, 0)
@@ -323,11 +366,129 @@ test('both requests share one time limit on top of their own, and temperatures i
   assert.deepEqual(result.hours, [{ at: START, temperature: 68, chance: null, wind: null, words: '' }])
 })
 
-test('the demo makes its weather up and asks nobody', async (t) => {
-  const { result, asked } = await withService(t, [], async () => [await readShowWeather(show(), NOW), await readShowWeather(show(), NOW)], { demo: true })
+test('the demo makes its weather up, abroad as well and without a key, and asks nobody', async (t) => {
+  const { result, asked } = await withService(t, [], async () => [await readShowWeather(show(), NOW), await readShowWeather(show(), NOW), await readShowWeather(toronto(), NOW)], { demo: true })
   assert.deepEqual(result[0], result[1], 'the same show has the same weather')
+  assert.ok(result[2])
   assert.ok(result[0].high > 50 && result[0].high < 95, 'an evening in June')
   assert.equal(asked.length, 0)
+})
+
+// ---- Abroad: Pirate Weather, shaped as its documentation describes the answer ----
+const KEY = 'made-up-key-1234567890'
+const toronto = (more = {}, venue = {}) => show(more, { city: 'Toronto', region: 'ON', country: 'CA', time_zone: 'America/Toronto', ...venue })
+/** Hourly data from an instant on; `at(index)` changes one. */
+const abroadAnswer = (from, count, at = () => ({}), timezone = 'America/Toronto') => Response.json({
+  latitude: 43.7, longitude: -79.42, timezone, offset: -4, elevation: 250,
+  hourly: { summary: 'Light rain until tonight.', icon: 'rain', data: Array.from({ length: count }, (_, index) => ({
+    time: from / 1000 + index * 3600, summary: 'Light Rain', icon: 'rain', precipIntensity: 0.01, precipProbability: 0.1, precipType: 'none',
+    temperature: 60.4, apparentTemperature: 60, windSpeed: 5.2, windGust: 40, windBearing: 288, ...at(index),
+  })) },
+})
+
+test('a show abroad is asked of Pirate Weather and one in the United States of the National Weather Service', async (t) => {
+  const from = Date.parse('2027-06-10T12:00:00Z')
+  const rain = (index) => {
+    const at = (from + index * HOUR - START) / HOUR
+    return at >= 0 && at < 6 ? { temperature: 68.4 - at, precipProbability: 0.3 + at / 100, precipType: 'rain', windSpeed: 19.6 } : { temperature: 20, windSpeed: 60 }
+  }
+  const abroad = await withService(t, [abroadAnswer(from, 168, rain)], () => readShowWeather(toronto(), NOW), { key: KEY })
+  assert.deepEqual(abroad.result, { low: 63, high: 68, chance: 35, falling: 'rain', wind: 20 })
+  assert.deepEqual(abroad.asked.map(({ url }) => url), ['https://api.pirateweather.net/forecast/key-in-header/43.7,-79.42?units=us&extend=hourly&exclude=currently,minutely,daily,alerts,flags'])
+  const { init } = abroad.asked[0]
+  assert.deepEqual(init.headers, { apikey: KEY, Accept: 'application/json' })
+  assert.equal(init.redirect, 'error', 'the key goes to no other address')
+  assert.ok(init.signal instanceof AbortSignal)
+  assert.equal(init.body, undefined)
+
+  const home = await withService(t, [place(), hourly(periods(from, 156))], () => readShowWeather(show(), NOW), { key: KEY })
+  assert.ok(home.result)
+  assert.ok(home.asked.every(({ url, init: sent }) => url.startsWith('https://api.weather.gov/') && !JSON.stringify(sent.headers).includes(KEY)))
+})
+
+test('snow, sleet and missing values abroad', async (t) => {
+  const from = Date.parse('2027-06-10T12:00:00Z')
+  const read = async (more) => (await withService(t, [abroadAnswer(from, 168, () => more)], () => readShowWeather(toronto(), NOW), { key: KEY })).result
+  assert.equal((await read({ precipType: 'snow', temperature: 34 })).falling, 'snow')
+  assert.equal((await read({ precipType: 'sleet' })).falling, 'rain or snow')
+  assert.deepEqual(await read({ precipProbability: -999, windSpeed: -999 }), { low: 60, high: 60, chance: null, falling: 'rain', wind: null })
+  assert.equal(await read({ temperature: -999 }), null, 'no temperature is no forecast')
+  assert.equal(await read({ temperature: null }), null)
+})
+
+test('a venue abroad without a time zone has its clock read in the zone the service gives, also one of half an hour', async (t) => {
+  // Saved as 8 PM Eastern; the show is at 8 PM in Mumbai, 14:30 UTC on 11 June.
+  const start = Date.parse('2027-06-11T14:30:00Z')
+  const mumbai = show({}, { city: 'Mumbai', region: null, country: 'IN', time_zone: null })
+  const { result } = await withService(t, [abroadAnswer(Date.parse('2027-06-10T12:00:00Z'), 168, (index) => {
+    const at = Date.parse('2027-06-10T12:00:00Z') + index * HOUR
+    return { temperature: at + HOUR > start && at < start + 6 * HOUR ? 85 : 50 }
+  }, 'Asia/Kolkata')], () => readShowWeather(mumbai, NOW), { key: KEY })
+  assert.deepEqual([result.low, result.high], [85, 85])
+})
+
+test('without a key a show abroad has no forecast, no request and no error, and the page is not told to expect one', async (t) => {
+  for (const key of ['', '  ']) {
+    const { result, asked, logged } = await withService(t, [], async () => [await readShowWeather(toronto(), NOW), forecastPlace(toronto().place)], { key })
+    assert.deepEqual([result, asked, logged], [[null, null], [], []])
+  }
+  const { result } = await withService(t, [], async () => [forecastPlace(toronto().place), forecastPlace(show().place), forecastPlace(null)], { key: KEY })
+  assert.deepEqual(result, [{ lat: 43.7, lon: -79.42, abroad: true }, { ...us('Boston', 'MA'), abroad: false }, null])
+})
+
+test('one city abroad is asked for once an hour, a failure is not kept, and the key is not in what the cache holds', async (t) => {
+  const good = () => abroadAnswer(Date.parse('2027-06-10T12:00:00Z'), 168)
+  const { asked } = await withService(t, [new Response(null, { status: 500 }), good(), good()], async () => {
+    assert.equal(await readShowWeather(toronto(), NOW), null)
+    assert.ok(await readShowWeather(toronto(), NOW))
+    assert.ok(await readShowWeather(toronto({}, { city: 'Toronto, ON', region: null }), NOW), 'another venue in the same city')
+    assert.ok(await readShowWeather(toronto(), new Date('2027-06-10T13:00:00Z')), 'the next hour')
+    assert.ok(!JSON.stringify([...globalThis.weatherTest.kept]).includes(KEY))
+  }, { key: KEY })
+  assert.equal(asked.length, 3)
+})
+
+test('every failure abroad ends in no forecast, and neither log nor answer holds the key', async (t) => {
+  const ways = {
+    'no connection': () => { throw new TypeError(`fetch failed for ${KEY}`) },
+    'too slow': () => { throw new DOMException('The operation was aborted due to timeout', 'TimeoutError') },
+    'a wrong key': new Response(`{"message":"Unauthorized ${KEY}"}`, { status: 401 }),
+    'the month is used up': new Response(null, { status: 429 }),
+    'down': new Response(null, { status: 503 }),
+    'not found': new Response(null, { status: 404 }),
+    'not JSON': new Response(`<html>${KEY}</html>`),
+    'another shape': Response.json({ hourly: { data: [] }, key: KEY }),
+    'no hours': Response.json({ timezone: 'America/Toronto', hourly: { data: [] } }),
+  }
+  for (const [way, answer] of Object.entries(ways)) {
+    const { result, logged } = await withService(t, [answer], async () => {
+      const response = await ask()
+      return [response.status, await response.text()]
+    }, { key: KEY, supabase: client(toronto({ date_time: soon().date_time })) })
+    assert.deepEqual(result, [200, '{"weather":null}'], way)
+    assert.equal(logged.length, 1, way)
+    assert.match(logged[0], /^Pirate Weather request failed: /, way)
+    assert.doesNotMatch(logged.join(), new RegExp(`${KEY}|Toronto|43\\.7|${SHOW}`), way)
+  }
+  // A key with a character no header may hold: refused before it is sent, and the refusal, which would quote it, is not logged.
+  const real = globalThis.fetch
+  const broken = await withService(t, [(init) => { new Headers(init.headers); return real('data:,') }], () => readShowWeather(toronto(), NOW), { key: `${KEY}\n${KEY}` })
+  assert.equal(broken.result, null)
+  assert.ok(!broken.logged.join().includes(KEY))
+})
+
+test('the key is read on the server only and has no public name', () => {
+  const named = ['app', 'components', 'lib'].flatMap((folder) => readdirSync(new URL(folder, root), { recursive: true }).map((file) => `${folder}/${String(file).replaceAll('\\', '/')}`))
+    .filter((file) => /\.tsx?$/.test(file) && readFileSync(new URL(file, root), 'utf8').includes('PIRATE_WEATHER_API_KEY'))
+  assert.deepEqual(named.sort(), ['lib/supabase/project-guard.ts', 'lib/weather/abroad.server.ts'])
+  assert.match(readFileSync(new URL('lib/weather/abroad.server.ts', root), 'utf8'), /^import 'server-only'/)
+  assert.doesNotMatch(readFileSync(new URL('env.example', root), 'utf8'), /NEXT_PUBLIC_PIRATE|PIRATE_WEATHER_API_KEY=\S/)
+})
+
+test('the privacy page names both services, what they are sent, and the agencies behind the second', () => {
+  const page = readFileSync(new URL('app/(legal)/privacy/page.tsx', root), 'utf8').replace(/\s+/g, ' ')
+  for (const service of ['National Weather Service', 'Pirate Weather']) assert.match(page, new RegExp(`<strong>${service}</strong>:[^<]*location of the show&rsquo;s city only, nothing about you`))
+  for (const agency of ['ECMWF', 'DWD', 'NOAA', 'Environment and Climate Change Canada']) assert.ok(page.includes(agency), agency)
 })
 
 // ---- The route ----
@@ -363,6 +524,7 @@ test('the route: signed out, a wrong id, a show that is not visible, a failed re
 })
 
 test('the show itself says whether its venue is in a place with forecasts, and nothing more of where that is', async () => {
+  globalThis.weatherTest = { demo: false }
   const { readShow } = await import('../../lib/show-read.ts')
   const read = async (venue_link) => {
     const row = { id: SHOW, title: 'Midnight Session', date_time: '2027-06-12T00:00:00Z', city: 'Elsewhere', venue_link }

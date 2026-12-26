@@ -332,6 +332,7 @@ Now sign in and choose your name and username. Settings → Administration → R
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | For push | Web Push keys from `npx web-push generate-vapid-keys --json`, and a `mailto:` or https contact; push stays unavailable without them |
 | `CALENDAR_FEED_BASE_URL` | For calendar subscriptions | The https address of your calendar gateway ([gateway/calendar-feed](gateway/calendar-feed/README.md)); unset, Settings → Calendar issues no link |
 | `SONGSTATS_API_KEY` | Optional | Server-only key for the artist popularity import; without it the import is disabled and nothing else changes |
+| `PIRATE_WEATHER_API_KEY` | Optional | Server-only key for the forecast on the page of a show outside the United States; without it those shows have no forecast and nothing else changes |
 | `NEXT_PUBLIC_BADGE_IMAGE_BASE`, `NEXT_PUBLIC_BASE_URL` | Optional | Badge artwork base URL; target of `scripts/backfill-badges.mjs` |
 
 Only the modern Supabase keys are accepted; the legacy `anon` and `service_role` variables are refused.

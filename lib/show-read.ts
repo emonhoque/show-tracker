@@ -11,7 +11,7 @@ import { isAttended } from '@/lib/attendance'
 import { overlayLineup, type LineupArtistFields } from '@/lib/lineup-overlay'
 import { myTicketFrom, ticketStatusByMember, TICKET_EMBEDS, type TicketPrivateRow, type TicketStatusRow } from '@/lib/tickets'
 import type { VenuePlace } from '@/lib/place-label'
-import { placeOf } from '@/lib/weather/places.server'
+import { forecastPlace } from '@/lib/weather/sources.server'
 import type { RSVPSummary, Show } from '@/lib/types'
 
 // The one place a show is read together with the signed-in member's own data: RSVPs, the community ticket
@@ -146,7 +146,7 @@ export async function readShow(supabase: SupabaseClient, viewerId: string, id: s
   try {
     const row = data as unknown as Row
     const [show] = await shapeShows(supabase, [row], viewerId)
-    return { status: 'ok', show: placeOf(row.venue_link) ? { ...show, forecast_place: true } : show }
+    return { status: 'ok', show: forecastPlace(row.venue_link) ? { ...show, forecast_place: true } : show }
   } catch {
     return { status: 'error' }
   }
