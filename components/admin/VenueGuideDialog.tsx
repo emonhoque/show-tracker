@@ -119,7 +119,7 @@ function GuideForm({ venue, onClose, onSaved }: { venue: VenueIdentity; onClose:
                   <Input {...field('coordinates_source')} maxLength={120} />
                 </Field>
               </fieldset>
-              <NearbyPlacesFinder coordinates={point.ok ? point.value : ''} ready={point.ok} listed={{ stations: draft.stations, parking: draft.parking_places }} disabled={saving}
+              <NearbyPlacesFinder coordinates={point.ok ? point.value : ''} notReady={point.ok ? null : draft.coordinates.trim() ? point.error : 'Needs the coordinates of the entrance.'} listed={{ stations: draft.stations, parking: draft.parking_places }} disabled={saving}
                 onAdd={({ stations, parking }) => {
                   setError(null)
                   setDraft((now) => ({

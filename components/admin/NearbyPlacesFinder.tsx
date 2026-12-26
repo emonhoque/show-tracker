@@ -14,10 +14,10 @@ import { isListed, type FoundPlace, type NearbyPlaces } from '@/lib/venue-guide'
 type Kind = 'stations' | 'parking'
 const KINDS: Array<[Kind, string, string]> = [['stations', 'Stations', 'No station with a name within 20 minutes or so.'], ['parking', 'Parking', 'No parking with a name close by.']]
 
-export function NearbyPlacesFinder({ coordinates, ready, listed, disabled, onAdd, children }: {
+export function NearbyPlacesFinder({ coordinates, notReady, listed, disabled, onAdd, children }: {
   coordinates: string
-  /** Whether the coordinates can be read. */
-  ready: boolean
+  /** Why these coordinates cannot be searched yet; null when they can. */
+  notReady: string | null
   /** The two fields as they stand, one place on each line. */
   listed: Record<Kind, string>
   disabled: boolean
@@ -55,8 +55,8 @@ export function NearbyPlacesFinder({ coordinates, ready, listed, disabled, onAdd
     <fieldset className="venue-guide-part">
       <legend>Stations and parking nearby</legend>
       <div className="nearby-ask">
-        <Button ref={search} type="button" variant="outline" onClick={() => void ask()} loading={state.phase === 'asking'} disabled={!ready || disabled}><Search aria-hidden="true" />{state.phase === 'asking' ? 'Searching…' : 'Find nearby'}</Button>
-        <p className="admin-card-lede">{ready ? 'Looks around the coordinates above for stations and parking, with minutes on foot.' : 'Needs the coordinates of the entrance.'}</p>
+        <Button ref={search} type="button" variant="outline" onClick={() => void ask()} loading={state.phase === 'asking'} disabled={!!notReady || disabled}><Search aria-hidden="true" />{state.phase === 'asking' ? 'Searching…' : 'Find nearby'}</Button>
+        <p className="admin-card-lede">{notReady ?? 'Looks around the coordinates above for stations and parking, with minutes on foot.'}</p>
       </div>
       <p role="status" className="admin-card-lede empty:hidden">
         {state.phase === 'added' && `${state.count === 1 ? 'One place was' : `${state.count} places were`} added below. Check them, then save the guide.`}
