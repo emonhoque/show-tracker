@@ -130,6 +130,8 @@ const PINNED_INCREMENTAL = {
   '20270104000600_apple_music_early_retries.sql': '7eaf5ecde202dfaa2d00614f97411a64d4721ba4001e0e43a99f8e4df33b5f08',
   // MIG-116: final and accepted locally 2026-12-25; not yet applied to any hosted database.
   '20270105000000_calendar_feed_timetable.sql': '3cb0f82a3caaad8b897ab570912874035715f306162791ae48876cc535503c41',
+  // MIG-117 (V2.2.3): final and accepted locally 2026-12-25; not yet applied to any hosted database.
+  '20270106000000_venue_stamp_design.sql': 'b242bc2029bda3b5aa48356dced09c79e49e77e63351ff528d3eec4bf80731f0',
 }
 
 test('incremental migrations: every pinned file is as pinned, and nothing is inserted before an applied one', () => {

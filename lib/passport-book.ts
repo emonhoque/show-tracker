@@ -3,7 +3,7 @@
 
 import { cityCode, foldName } from '@/lib/passport-codes'
 import { cityPrints, type PagePrint } from '@/lib/passport-print'
-import { assignStamps, stableHash, type StampSpec } from '@/lib/passport-stamps'
+import { stableHash, stampSpecs, type StampSpec } from '@/lib/passport-stamps'
 import { UNKNOWN_CITY, type CityStamp, type Passport, type StampShow } from '@/lib/passport'
 import { regionName } from '@/lib/place-identity'
 import { countryName } from '@/lib/venue-region'
@@ -11,7 +11,7 @@ import { countryName } from '@/lib/venue-region'
 export const STAMPS_PER_PAGE = 4
 
 /** A venue the member has only plans for: a show they answered Going to, at a venue without a stamp. */
-export interface PlannedVenue { key: string; name: string; cityKey: string; cityName: string; region: string | null; country: string | null; shows: StampShow[] }
+export interface PlannedVenue { key: string; name: string; cityKey: string; cityName: string; region: string | null; country: string | null; design?: number | null; shows: StampShow[] }
 
 export interface PassportHolder {
   name: string
@@ -87,6 +87,7 @@ export function buildBook(passport: Passport, planned: readonly PlannedVenue[]):
   const contents: PassportBook['contents'] = [{ page: 1, label: 'Holder', detail: '' }]
   const stamps: BookStamp[] = []
   const prints = cityPrints(cities.map((city) => city.key))
+  const specs = stampSpecs(cities.flatMap((city) => [...city.visited, ...city.planned]))
   cities.forEach((city, index) => {
     const unknown = city.name === UNKNOWN_CITY
     const code = cityCode(unknown ? null : city.name, city.country)
@@ -94,10 +95,9 @@ export function buildBook(passport: Passport, planned: readonly PlannedVenue[]):
     const place = [city.name, line].filter(Boolean).join(', ')
     const venues = [...city.visited.map((venue) => ({ key: venue.key, name: venue.name, shows: venue.shows, planned: false })),
       ...city.planned.map((venue) => ({ key: venue.key, name: venue.name, shows: venue.shows, planned: true }))]
-    const specs = assignStamps(venues.map((venue) => venue.key), STAMPS_PER_PAGE)
     contents.push({ page: pages.length, label: city.name, detail: city.visited.length === 0 ? 'Upcoming' : city.visited.length === 1 ? '1 venue' : `${city.visited.length} venues` })
     for (let at = 0, part = 0; at < venues.length; at += STAMPS_PER_PAGE, part++) {
-      const onPage = venues.slice(at, at + STAMPS_PER_PAGE).map((venue, i): BookStamp => ({ ...venue, city: city.name, place, code, spec: specs[at + i], page: pages.length }))
+      const onPage = venues.slice(at, at + STAMPS_PER_PAGE).map((venue): BookStamp => ({ ...venue, city: city.name, place, code, spec: specs.get(venue.key)!, page: pages.length }))
       stamps.push(...onPage)
       pages.push({ kind: 'city', label: city.name, cityKey: city.key, title: city.name, subtitle: part ? 'Continued' : line, code, print: { ...prints[index], part }, places: stableHash(city.key, 3) % 2, stamps: onPage })
     }

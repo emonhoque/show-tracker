@@ -16,7 +16,7 @@ import { readAll, readGoingShows } from '@/lib/statistics-read'
 const PLANNED_SHOWS = 60
 
 const GOING_COLUMNS = 'id, slug, title, date_time, venue, city, venue_id, rsvps!inner(status)'
-const PLACE_COLUMNS = 'id, name, city, image_url, region, country, time_zone'
+const PLACE_COLUMNS = 'id, name, city, image_url, region, country, time_zone, stamp_design'
 
 export interface PassportPageData { passport: Passport; planned: PlannedVenue[]; holder: PassportHolder }
 
@@ -29,7 +29,7 @@ export async function readPlannedVenues(db: SupabaseClient, userId: string, now:
 
 /**
  * The member's own stamp of one venue, for its page: inked, an outline for a plan, or null. It reads only their Going shows in that
- * city (at venue records there, and shows written without one), because the neighbouring stamps decide how this one looks.
+ * city (at venue records there, and shows written without one), because the city's name and code come from all its venues, as in the booklet.
  */
 export async function readVenueStamp(db: SupabaseClient, userId: string, venue: { id: string; city: string }, now: Date): Promise<VenueStamp | null> {
   const word = cityWord(venue.city)

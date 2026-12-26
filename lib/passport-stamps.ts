@@ -1,27 +1,141 @@
-// The look of a Passport stamp, decided entirely by code: no venue ever needs a stamp made for it. Everything comes from the venue's
-// permanent identity key (the same key the Passport counts by), never its name, so a renamed venue keeps its design and every device
-// draws the same one. The drawing itself is components/passport/stamp-art.ts. Pure: no DOM.
+// The look of a Passport stamp (FT-0382). Every venue record carries the number of one of these designs (venues.stamp_design): given by the
+// database when the venue is added, and changed only by an administrator. So a venue's stamp is the same for every member, on every device,
+// and a renamed venue keeps it. What a design draws is in components/passport/designs; here is only what a page needs to place it. Pure: no DOM.
 
-export const STAMP_SHAPES = ['circle', 'oval', 'rect', 'hexagon', 'ticket', 'shield', 'triangle', 'octagon', 'arch', 'pick'] as const
-export type StampShape = (typeof STAMP_SHAPES)[number]
+/** The designs are drawn on a larger square than a stamp has on a page; this brings them to it. */
+export const STAMP_SCALE = 0.87
 
-/** Six inks, each dark enough for 4.5:1 on the booklet's light and dark paper even where the impression is worn. */
-export const STAMP_INKS = [
-  { id: 'blue', rgb: [26, 42, 112] }, { id: 'red', rgb: [116, 14, 32] }, { id: 'green', rgb: [12, 63, 39] },
-  { id: 'violet', rgb: [76, 30, 110] }, { id: 'black', rgb: [36, 34, 42] }, { id: 'teal', rgb: [6, 59, 73] },
-] as const
-export type StampInk = (typeof STAMP_INKS)[number]
+export interface StampDesign {
+  id: number
+  title: string
+  /** Dark enough for 4.5:1 on the booklet's light and dark paper even where the impression is worn. */
+  ink: string
+  /** Degrees. */
+  rotation: number
+  /** Left, top, right and bottom around the centre, in page units (a page is 350 units wide, about one CSS pixel each on a phone). */
+  box: readonly [number, number, number, number]
+}
 
-const ORNAMENTS = ['bars', 'star', 'wave', 'dots'] as const
-export type StampOrnament = (typeof ORNAMENTS)[number]
+type Row = readonly [id: number, title: string, ink: string, rotation: number, box: readonly [number, number, number, number]]
+// The numbers are those of the owner's design sheets and are stored with the venues: never reuse or renumber one. The database holds the same
+// list (private.stamp_designs); a new design needs a row here, its drawing, and a migration.
+const ROWS: readonly Row[] = [
+  [3, 'Block', '#0c3f27', -4, [-79, -54, 79, 54]],
+  [5, 'Ticket', '#24222a', -5, [-82, -50, 82, 50]],
+  [8, 'Octagon', '#1a2a70', 5, [-78, -78, 78, 78]],
+  [9, 'Arch', '#4c1e6e', -5, [-66, -80, 66, 80]],
+  [12, 'Scallop', '#8a1454', -6, [-87, -86, 87, 86]],
+  [14, 'Starburst seal', '#7a3208', -5, [-91, -91, 91, 91]],
+  [16, 'Capsule', '#1a2a70', -4, [-56, -95, 56, 95]],
+  [18, 'Banner', '#4c1e6e', 5, [-100, -78, 100, 78]],
+  [19, 'Ticket plaque', '#8a1454', -3, [-88, -60, 88, 60]],
+  [21, 'Vinyl record', '#24222a', -8, [-92, -92, 92, 92]],
+  [22, 'Cassette', '#740e20', 5, [-89, -58, 89, 58]],
+  [24, 'Headphones', '#4c1e6e', 4, [-86, -82.5, 86, 92]],
+  [26, 'Piano keys', '#24222a', 5, [-86, -66, 86, 66]],
+  [28, 'Equalizer', '#063b49', 4, [-88, -88, 88, 88]],
+  [30, 'Speaker stack', '#4c1e6e', 3, [-59, -93, 59, 93]],
+  [31, 'Mountains', '#7a3208', -5, [-90, -90, 90, 90]],
+  [32, 'Bridge', '#1a2a70', 4, [-98, -70, 98, 70]],
+  [34, 'Harbor porthole', '#063b49', 5, [-92, -92, 92, 92]],
+  [37, 'Globe', '#4c1e6e', -5, [-96, -90, 96, 90]],
+  [39, 'Festival tent', '#4c4a0c', -3, [-92, -92, 92, 92]],
+  [40, 'Sunset palms', '#8a1454', 5, [-75, -88, 75, 88]],
+  [42, 'Postage stamp', '#1a2a70', 4, [-71, -89, 71, 89]],
+  [43, 'Luggage tag', '#7a3208', -6, [-101, -46, 94, 46]],
+  [44, 'Wristband', '#0c3f27', -9, [-99, -27, 99, 27]],
+  [45, 'Stage pass', '#4c1e6e', 4, [-58, -94, 58, 94]],
+  [46, 'Calendar page', '#740e20', -4, [-74, -94, 74, 88]],
+  [48, 'Wax seal', '#8a1454', -5, [-88.5, -92, 90.5, 87.5]],
+  [49, 'Show Tracker tally', '#063b49', 4, [-75, -88, 75, 88]],
+  [50, 'Disco ball', '#1a2a70', -4, [-90, -90, 90, 90]],
+  [52, 'Flower', '#8a1454', -5, [-95, -95, 95, 95]],
+  [57, 'Slant', '#063b49', 0, [-97, -56, 97, 56]],
+  [58, 'Hotel key fob', '#7a3208', 5, [-56, -95, 56, 95]],
+  [61, 'Turntable', '#24222a', -4, [-92, -75, 92, 75]],
+  [64, 'Mixer faders', '#4c1e6e', 4, [-83, -83, 83, 83]],
+  [66, 'Compact disc', '#1a2a70', 6, [-92, -92, 92, 92]],
+  [68, 'Sheet music', '#24222a', 3, [-85, -75, 85, 75]],
+  [71, 'Spotlights', '#4c1e6e', -3, [-84, -84, 84, 84]],
+  [72, 'Crowd', '#24222a', 4, [-92, -92, 92, 92]],
+  [74, 'Neon arrow', '#8a1454', 5, [-101.5, -82, 88, 54]],
+  [76, 'Bottle cap', '#7a3208', 6, [-92, -92, 92, 91]],
+  [78, 'Playing card', '#24222a', 5, [-65, -93, 65, 93]],
+  [79, 'Poker chip', '#1a2a70', -6, [-92, -92, 92, 92]],
+  [81, 'Subway roundel', '#1a2a70', -3, [-101, -74.5, 101, 74.5]],
+  [83, 'License plate', '#24222a', -4, [-94, -53, 94, 53]],
+  [85, 'Desert cactus', '#4c4a0c', -4, [-92, -86, 92, 86]],
+  [90, 'Compass', '#1a2a70', 5, [-92, -92, 92, 92]],
+  [91, 'Checkerboard', '#24222a', -4, [-92, -66, 92, 66]],
+  [94, 'Film strip', '#4c1e6e', 5, [-98, -54, 98, 54]],
+  [95, 'Set list', '#4c4a0c', -5, [-66, -92.5, 66, 88]],
+  [96, 'Barcode', '#24222a', 3, [-86, -62, 86, 62]],
+  [97, 'Target', '#740e20', 6, [-96, -92, 96, 92]],
+  [99, 'Sunburst', '#7a3208', 5, [-100, -92, 100, 92]],
+  [101, 'Synthesizer', '#4c1e6e', -5, [-94, -60, 94, 60]],
+  [102, 'Drum pads', '#740e20', 5, [-77, -90, 77, 90]],
+  [104, 'Jukebox', '#8a1454', 2, [-68, -92, 68, 90]],
+  [112, 'Laser fan', '#4c1e6e', -6, [-82, -84, 82, 84]],
+  [115, 'Patch cable', '#063b49', 5, [-90, -72, 90, 72]],
+  [116, 'Volume knob', '#1a2a70', -2, [-89.5, -80, 89.5, 74.5]],
+  [119, 'Guitar amp', '#7a3208', 4, [-84, -90, 84, 85]],
+  [120, 'Stompbox', '#0c3f27', -4, [-64, -94, 64, 94]],
+  [121, 'Glow sticks', '#0c3f27', -3, [-93.5, -81.5, 93.5, 81.5]],
+  [122, 'Bead bracelet', '#8a1454', 4, [-86.5, -86.5, 86.5, 86.5]],
+  [123, 'Rave totem', '#4c1e6e', -4, [-80, -104, 80, 92]],
+  [125, 'Sunglasses', '#24222a', -6, [-86, -86, 86, 86]],
+  [128, 'Water bottle', '#1a2a70', 5, [-48, -90, 48, 92]],
+  [129, 'Neon grid sunset', '#8a1454', -2, [-86, -86, 86, 86]],
+  [130, 'LED ticker', '#24222a', -4, [-93, -52, 93, 52]],
+  [131, 'Boarding pass', '#1a2a70', -4, [-93.5, -51.5, 93.5, 51.5]],
+  [132, 'Passport cover', '#740e20', -2, [-64, -90, 64, 90]],
+  [133, 'Arrival', '#0c3f27', 5, [-88, -63.5, 88, 61]],
+  [134, 'Departure', '#4c1e6e', -6, [-86, -60, 91.5, 60]],
+  [137, 'Plane window', '#063b49', 3, [-69, -94, 69, 94]],
+  [138, 'Departures board', '#24222a', -6, [-90, -72, 90, 72]],
+  [139, 'Punched ticket', '#4c4a0c', 6, [-79.5, -53.5, 79.5, 53.5]],
+  [153, 'Amphitheatre', '#7a3208', 3, [-94, -93.5, 94, 78]],
+  [160, 'Clock tower', '#1a2a70', -3, [-64, -93.5, 64, 90]],
+  [161, 'Big wave', '#063b49', -2, [-86, -86, 86, 86]],
+  [164, 'Palm island', '#0c3f27', 4, [-94, -74, 94, 74]],
+  [168, 'Rainbow', '#4c1e6e', -3, [-93.5, -81, 93.5, 68.5]],
+  [169, 'Thunderstorm', '#1a2a70', -5, [-80, -84, 80, 84]],
+  [185, 'Donut', '#8a1454', -5, [-88, -88.5, 89, 90]],
+  [192, 'Dartboard', '#0c3f27', -3, [-92, -92, 92, 92]],
+  [196, 'Domino', '#24222a', 5, [-93, -46, 93, 46]],
+  [208, 'Award rosette', '#740e20', -3, [-78, -94, 78, 100]],
+  [209, 'Crossed drumsticks', '#24222a', -6, [-86, -86, 86, 86]],
+  [210, 'Crystal', '#4c1e6e', 5, [-60, -95.5, 60, 96]],
+  [218, 'Two circles', '#4c1e6e', -4, [-96, -60, 96, 60]],
+  [221, 'Giant day', '#740e20', -4, [-88, -68.5, 89, 90.5]],
+  [222, 'Side strip', '#063b49', 4, [-87, -72, 87, 72]],
+  [224, 'Year block', '#1a2a70', -3, [-86, -78, 86, 80.5]],
+  [225, 'Big month', '#0c3f27', 4, [-91, -77, 91, 77]],
+  [226, 'Type ring', '#7a3208', 0, [-92, -92, 92, 92]],
+  [227, 'Newspaper', '#24222a', -3, [-81, -91, 81, 91]],
+  [228, 'Index card', '#1a2a70', 3, [-93.5, -60.5, 93.5, 60.5]],
+  [229, 'Bold underline', '#8a1454', -6, [-92, -62.5, 94, 73.5]],
+  [230, 'Rubber date stamp', '#740e20', 5, [-91.5, -52, 91.5, 65]],
+  [237, 'Spiral', '#4c1e6e', -3, [-89.5, -92.5, 89.5, 84.5]],
+  [239, 'Contour lines', '#4c4a0c', 6, [-88, -88, 88, 88]],
+  [241, 'Instant photo', '#24222a', -6, [-71.5, -89.5, 71.5, 89.5]],
+  [242, 'Photo strip', '#4c1e6e', 3, [-81, -92, 93, 92]],
+  [243, 'Film camera', '#24222a', 3, [-94, -64, 94, 74]],
+  [250, 'Coat check', '#4c4a0c', 5, [-66, -92, 66, 92]],
+]
+const scaled = (value: number) => Math.round(value * STAMP_SCALE * 10) / 10
+export const STAMP_DESIGNS: readonly StampDesign[] = ROWS.map(([id, title, ink, rotation, [left, top, right, bottom]]) => (
+  { id, title, ink, rotation, box: [scaled(left), scaled(top), scaled(right), scaled(bottom)] }))
+const BY_ID = new Map(STAMP_DESIGNS.map((design) => [design.id, design]))
+
+/** The design with this number, or undefined for one this version does not know. */
+export const stampDesign = (id: number | null | undefined): StampDesign | undefined => (id == null ? undefined : BY_ID.get(id))
 
 export interface StampSpec {
-  shape: StampShape
-  ink: StampInk
-  face: 'sans' | 'slab'
-  /** Degrees, 2.5 to 9.5 either way. */
+  /** The number of its design; always one of STAMP_DESIGNS. */
+  design: number
+  /** Degrees. */
   rotation: number
-  ornament: StampOrnament
   /** Seeds the wear of the ink. */
   seed: number
   /** A nudge from the exact place on the page, in page units. */
@@ -37,132 +151,36 @@ export function stableHash(text: string, salt = 0): number {
   return h >>> 0
 }
 
-/** Changing this redraws every stamp of every member. */
+/** Changing this moves and wears every stamp of every member differently. */
 const SALT = 158240
 
-/** The look a key asks for on its own, before the stamps around it are considered. */
-export function stampSpec(key: string): StampSpec {
-  const h = (n: number) => stableHash(key, SALT + n * 7919)
-  const turn = (h(3) % 1000) / 1000
-  return {
-    shape: STAMP_SHAPES[h(1) % STAMP_SHAPES.length],
-    ink: STAMP_INKS[h(2) % STAMP_INKS.length],
-    face: h(4) % 3 === 0 ? 'slab' : 'sans',
-    rotation: (turn < 0.5 ? -1 : 1) * (2.5 + ((turn * 2) % 1) * 7),
-    ornament: ORNAMENTS[h(5) % ORNAMENTS.length],
-    seed: h(6),
-    dx: ((h(7) % 9) - 4) / 2,
-    dy: ((h(8) % 9) - 4) / 2,
-  }
-}
-
-/** The first of `all` from `wanted` onward, going round, that `taken` does not hold. */
-function nextFree<T>(all: readonly T[], wanted: T, taken: readonly T[]): T {
-  const start = all.indexOf(wanted)
-  for (let i = 0; i < all.length; i++) {
-    const candidate = all[(start + i) % all.length]
-    if (!taken.includes(candidate)) return candidate
-  }
-  return wanted
-}
-
 /**
- * The looks of one city's stamps, in the order they stand on its pages. A shape already used by one of the seven stamps before it (this
- * page and the one facing it) gives way to the next free shape, and an ink already on the page to the next free ink.
+ * How the stamp of a venue looks. `key` is the venue's permanent identity key. A venue without a stored design (a show whose venue is only
+ * written text) gets one from its key, the first from there onward that `taken` does not hold.
  */
-export function assignStamps(keys: readonly string[], perPage: number): StampSpec[] {
-  const done: StampSpec[] = []
-  keys.forEach((key, index) => {
-    const wanted = stampSpec(key)
-    const near = done.slice(Math.max(0, index - (2 * perPage - 1)))
-    const page = done.slice(index - (index % perPage))
-    done.push({
-      ...wanted,
-      shape: nextFree(STAMP_SHAPES, wanted.shape, near.map((spec) => spec.shape)),
-      ink: nextFree(STAMP_INKS, wanted.ink, page.map((spec) => spec.ink)),
-    })
-  })
-  return done
-}
-
-// ---- Outlines ----------------------------------------------------------------------------------------------------------------
-// Closed outlines around 0,0 in page units (a page is 350 units wide, so one unit is about one CSS pixel on a phone).
-
-export type Point = readonly [number, number]
-const TAU = Math.PI * 2
-
-function roundPolygon(points: readonly Point[], radius: number | readonly number[]): Point[] {
-  const out: Point[] = []
-  const n = points.length
-  points.forEach((p, i) => {
-    const a = points[(i + n - 1) % n], b = points[(i + 1) % n]
-    const wanted = typeof radius === 'number' ? radius : radius[i]
-    const v1 = [a[0] - p[0], a[1] - p[1]], v2 = [b[0] - p[0], b[1] - p[1]]
-    const l1 = Math.hypot(v1[0], v1[1]), l2 = Math.hypot(v2[0], v2[1])
-    const angle = Math.acos((v1[0] * v2[0] + v1[1] * v2[1]) / (l1 * l2))
-    const cut = Math.min(wanted / Math.tan(angle / 2), l1 * 0.49, l2 * 0.49), real = cut * Math.tan(angle / 2)
-    const bisector = [v1[0] / l1 + v2[0] / l2, v1[1] / l1 + v2[1] / l2], length = Math.hypot(bisector[0], bisector[1]), away = real / Math.sin(angle / 2)
-    const c = [p[0] + bisector[0] / length * away, p[1] + bisector[1] / length * away]
-    const s = [p[0] + v1[0] / l1 * cut, p[1] + v1[1] / l1 * cut], e = [p[0] + v2[0] / l2 * cut, p[1] + v2[1] / l2 * cut]
-    const from = Math.atan2(s[1] - c[1], s[0] - c[0])
-    let sweep = Math.atan2(e[1] - c[1], e[0] - c[0]) - from
-    while (sweep > Math.PI) sweep -= TAU
-    while (sweep < -Math.PI) sweep += TAU
-    for (let k = 0; k <= 10; k++) { const t = from + sweep * k / 10; out.push([c[0] + Math.cos(t) * real, c[1] + Math.sin(t) * real]) }
-  })
-  return out
-}
-
-const ellipse = (rx: number, ry: number): Point[] => Array.from({ length: 96 }, (_, i) => [Math.cos(i / 96 * TAU) * rx, Math.sin(i / 96 * TAU) * ry] as const)
-
-function bezier(p0: Point, p1: Point, p2: Point, p3: Point, n = 18): Point[] {
-  return Array.from({ length: n }, (_, i) => {
-    const t = i / n, u = 1 - t
-    const at = (k: 0 | 1) => u * u * u * p0[k] + 3 * u * u * t * p1[k] + 3 * u * t * t * p2[k] + t * t * t * p3[k]
-    return [at(0), at(1)] as const
-  })
-}
-
-function ticketOutline(): Point[] {
-  const points: Point[] = [], w = 82, h = 50, x = 42, r = 9
-  const arc = (cx: number, cy: number, from: number, to: number, radius: number) => {
-    for (let i = 0; i <= 10; i++) { const a = from + (to - from) * i / 10; points.push([cx + Math.cos(a) * radius, cy + Math.sin(a) * radius]) }
+export function stampSpec(key: string, design: number | null | undefined, taken: ReadonlySet<number> = new Set()): StampSpec {
+  const h = (n: number) => stableHash(key, SALT + n * 7919)
+  let found = stampDesign(design)
+  if (!found) {
+    const start = h(1) % STAMP_DESIGNS.length
+    const order = [...STAMP_DESIGNS.slice(start), ...STAMP_DESIGNS.slice(0, start)]
+    found = order.find(({ id }) => !taken.has(id)) ?? order[0]
   }
-  arc(-w + 7, -h + 7, Math.PI, Math.PI * 1.5, 7); arc(x, -h, Math.PI, 0, r); arc(w - 7, -h + 7, -Math.PI / 2, 0, 7)
-  arc(w - 7, h - 7, 0, Math.PI / 2, 7); arc(x, h, 0, -Math.PI, r); arc(-w + 7, h - 7, Math.PI / 2, Math.PI, 7)
-  return points
+  return { design: found.id, rotation: found.rotation, seed: h(6), dx: ((h(7) % 9) - 4) / 2, dy: ((h(8) % 9) - 4) / 2 }
 }
 
-export const STAMP_OUTLINES: Record<StampShape, readonly Point[]> = {
-  circle: ellipse(80, 80),
-  oval: ellipse(81, 59),
-  rect: roundPolygon([[-79, -54], [79, -54], [79, 54], [-79, 54]], 11),
-  hexagon: roundPolygon([[-48, -73], [48, -73], [86, 0], [48, 73], [-48, 73], [-86, 0]], 7),
-  octagon: roundPolygon([[-33, -78], [33, -78], [78, -33], [78, 33], [33, 78], [-33, 78], [-78, 33], [-78, -33]], 6),
-  triangle: roundPolygon([[0, -86], [88, 68], [-88, 68]], 13),
-  pick: roundPolygon([[-96, -74], [96, -74], [0, 106]], [36, 36, 26]),
-  arch: [
-    ...ellipse(66, 66).filter((p) => p[1] <= 0.01).sort((a, b) => a[0] - b[0]).map(([x, y]) => [x, y - 14] as const),
-    ...roundPolygon([[66, 40], [66, 80], [-66, 80], [-66, 40]], [1, 7, 7, 1]).slice(11, 33),
-  ],
-  shield: [
-    ...bezier([-70, 8], [-70, 46], [-34, 70], [0, 86]), ...bezier([0, 86], [34, 70], [70, 46], [70, 8]),
-    ...roundPolygon([[70, 0], [70, -76], [-70, -76], [-70, 0]], [1, 9, 9, 1]).slice(11, 33),
-  ],
-  ticket: ticketOutline(),
+/** The looks of a whole book's stamps. Stored designs come first, so a written venue never takes the design of a venue record. */
+export function stampSpecs(venues: readonly { key: string; design?: number | null }[]): Map<string, StampSpec> {
+  const specs = new Map<string, StampSpec>()
+  const stored = venues.filter((venue) => stampDesign(venue.design)), written = venues.filter((venue) => !stampDesign(venue.design))
+  const taken = new Set<number>()
+  for (const venue of [...stored, ...written]) {
+    const spec = stampSpec(venue.key, venue.design, taken)
+    taken.add(spec.design)
+    specs.set(venue.key, spec)
+  }
+  return specs
 }
 
-/** An outline moved inward by `distance` along its normals (outward when negative). */
-export function insetOutline(outline: readonly Point[], distance: number): readonly Point[] {
-  if (!distance) return outline
-  const n = outline.length
-  let area = 0
-  outline.forEach((p, i) => { const q = outline[(i + 1) % n]; area += p[0] * q[1] - q[0] * p[1] })
-  const side = area > 0 ? 1 : -1
-  return outline.map((p, i) => {
-    const a = outline[(i + n - 1) % n], b = outline[(i + 1) % n], tx = b[0] - a[0], ty = b[1] - a[1], length = Math.hypot(tx, ty) || 1
-    return [p[0] - ty / length * distance * side, p[1] + tx / length * distance * side] as const
-  })
-}
-
-export const outlinePath = (outline: readonly Point[]) => 'M' + outline.map((p) => `${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join('L') + 'Z'
+/** A venue with its stored design, for choosing one. */
+export interface StampVenue { id: string; name: string; city: string; stamp_design: number }

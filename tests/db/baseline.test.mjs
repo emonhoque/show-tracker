@@ -34,6 +34,7 @@ import { goalsChecks } from './features/goals-database.mjs'
 import { invitationPreviewChecks } from './features/invitation-preview-database.mjs'
 import { venueTimeZoneChecks } from './features/venue-time-zones-database.mjs'
 import { venueRegionChecks } from './features/venue-regions-database.mjs'
+import { venueStampChecks, venueStampUpgradeChecks } from './features/venue-stamps-database.mjs'
 import { exploreChecks } from './features/explore-database.mjs'
 import { pastShowSearchChecks } from './features/past-show-search-database.mjs'
 import { secretBadgeRevocationChecks, secretBadgeRevocationUpgradeChecks } from './features/secret-badge-revocation-database.mjs'
@@ -2982,6 +2983,18 @@ await showSelfDeletion.exec(STUBS)
 for (const file of files) await showSelfDeletion.exec(readFileSync(join(dir, file), 'utf8'))
 await showSelfDeletionChecks(showSelfDeletion, ok)
 await showSelfDeletion.close()
+
+console.log('One Passport stamp for every venue (MIG-117)')
+const venueStamps = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await venueStamps.exec(STUBS)
+for (const file of files) await venueStamps.exec(readFileSync(join(dir, file), 'utf8'))
+await venueStampChecks(venueStamps, ok)
+await venueStamps.close()
+const venueStampsBefore = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await venueStampsBefore.exec(STUBS)
+for (const file of files.filter((name) => name < '20270106000000')) await venueStampsBefore.exec(readFileSync(join(dir, file), 'utf8'))
+await venueStampUpgradeChecks(venueStampsBefore, ok)
+await venueStampsBefore.close()
 
 console.log(`\n${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)

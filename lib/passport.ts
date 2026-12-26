@@ -17,7 +17,7 @@ export interface StampShow {
   printed: string
   title: string
 }
-export interface VenueStamp { key: string; name: string; first: string; visits: number; /** Every visit, oldest first. */ shows: StampShow[] }
+export interface VenueStamp { key: string; name: string; /** The number of its stamp design, as stored with the venue. */ design: number | null; first: string; visits: number; /** Every visit, oldest first. */ shows: StampShow[] }
 export interface CityStamp { key: string; name: string; first: string; visits: number; venues: VenueStamp[] }
 export interface RegionGroup { region: string | null; cities: CityStamp[] }
 export interface CountryGroup { country: string | null; regions: RegionGroup[] }
@@ -43,7 +43,7 @@ export function buildPassport(facts: readonly AttendedFact[]): Passport {
     if (existing) { existing.visits += 1; existing.shows.push(show); continue }
     const place = fact.place
     venues.set(fact.venue, {
-      key: fact.venue, name: place?.venueName || 'Unnamed venue', first: fact.day, visits: 1, shows: [show],
+      key: fact.venue, name: place?.venueName || 'Unnamed venue', design: place?.stampDesign ?? null, first: fact.day, visits: 1, shows: [show],
       // An unnamed city is one stamp per country, so a country is never hidden behind another one's unnamed city.
       cityKey: passportCityKey(fact.city, place?.country ?? null), cityName: place?.city || UNKNOWN_CITY, region: place?.region ?? null, country: place?.country ?? null,
     })
@@ -56,7 +56,7 @@ export function buildPassport(facts: readonly AttendedFact[]): Passport {
     const city = cities.get(venue.cityKey) ?? { stamp: { key: venue.cityKey, name: venue.cityName, first: venue.first, visits: 0, venues: [] }, region: null, country: null }
     city.stamp.visits += venue.visits
     if (venue.first < city.stamp.first) city.stamp.first = venue.first
-    city.stamp.venues.push({ key: venue.key, name: venue.name, first: venue.first, visits: venue.visits, shows: venue.shows })
+    city.stamp.venues.push({ key: venue.key, name: venue.name, design: venue.design, first: venue.first, visits: venue.visits, shows: venue.shows })
     // A country alone places the city; a venue that also has the region completes it.
     if (venue.country && (!city.country || (!city.region && city.country === venue.country))) { city.region = venue.region; city.country = venue.country }
     cities.set(venue.cityKey, city)

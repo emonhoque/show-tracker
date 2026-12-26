@@ -1,39 +1,56 @@
 // FT-0202: a Passport stamp's look, city code and lettering come from code alone, are the same everywhere and always hold their text. Synthetic data only.
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import '../helpers/app/load-app-typescript.mjs'
 
-const { assignStamps, stampSpec, STAMP_SHAPES, STAMP_INKS, STAMP_OUTLINES } = await import('../../lib/passport-stamps.ts')
+const { stampDesign, stampSpec, stampSpecs, STAMP_DESIGNS } = await import('../../lib/passport-stamps.ts')
+const { loadStampArt, stampArt, stampOutline } = await import('../../components/passport/stamp-designs.ts')
 const { cityCode, NO_CITY_CODE } = await import('../../lib/passport-codes.ts')
 const { layoutName, layoutArc, plainName, SMALLEST_NAME } = await import('../../lib/passport-lettering.ts')
 const { cityPrints, PRINT_FIELDS } = await import('../../lib/passport-print.ts')
 const keys = (n, from = 'venue') => Array.from({ length: n }, (_, i) => `${from}:${i}`)
 
-test('a stamp depends on the venue\'s permanent key only, and this key keeps the look it has always had', () => {
-  assert.deepEqual(stampSpec('venue:1'), stampSpec('venue:1'))
-  const { shape, ink, rotation } = stampSpec('venue:example')
-  assert.ok(STAMP_SHAPES.includes(shape) && STAMP_INKS.includes(ink))
-  assert.ok(Math.abs(rotation) >= 2.5 && Math.abs(rotation) <= 9.5)
-  const shapes = new Set(keys(200).map((key) => stampSpec(key).shape))
-  assert.equal(shapes.size, STAMP_SHAPES.length, 'every shape is used')
+test('there are 102 designs, each with its own number, title and drawing', async () => {
+  const ids = STAMP_DESIGNS.map(({ id }) => id)
+  assert.deepEqual([STAMP_DESIGNS.length, new Set(ids).size, new Set(STAMP_DESIGNS.map(({ title }) => title)).size], [102, 102, 102])
+  await loadStampArt(ids)
+  for (const id of ids) {
+    const art = stampArt(id)
+    assert.ok(art && art.ops.length > 0, `${id} has a drawing`)
+    assert.match(stampOutline(art), /^M/, `${id} has a form for its outline`)
+    assert.ok(art.ops.some((op) => op.k === 'n' || ('v' in op && op.v.includes('{name}'))), `${id} prints the venue's name`)
+    assert.equal(art.ops.filter((op) => op.k === '(' || op.k === '[').length, art.ops.filter((op) => op.k === ')').length, `${id} closes what it opens`)
+    for (const op of art.ops) if ('v' in op) for (const [, word] of op.v.matchAll(/\{(\w+)\}/g)) assert.ok(['name', 'city', 'code', 'date', 'day', 'dom', 'mon', 'month', 'year', 'yy'].includes(word), `${id}: {${word}}`)
+  }
+  const files = Array.from({ length: 8 }, (_, n) => JSON.parse(readFileSync(new URL(`../../components/passport/designs/${n}.json`, import.meta.url), 'utf8')))
+  assert.deepEqual(files.flatMap((file) => Object.keys(file)).map(Number).sort((a, b) => a - b), [...ids].sort((a, b) => a - b), 'no drawing without a row')
 })
 
-test('no shape repeats on a page or the one facing it, and no ink repeats on a page', () => {
-  for (const set of ['a', 'b', 'c', 'd']) {
-    const specs = assignStamps(keys(40, set), 4)
-    for (let i = 0; i < specs.length; i += 4) {
-      assert.equal(new Set(specs.slice(i, i + 4).map((spec) => spec.ink.id)).size, 4)
-      assert.equal(new Set(specs.slice(i, i + 8).map((spec) => spec.shape)).size, Math.min(8, specs.length - i))
-    }
+test('a design stays inside the square a stamp is drawn in, turns a little, and its ink is dark enough for the paper', () => {
+  const channel = (value) => (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4)
+  const light = (hex) => [1, 3, 5].map((at) => channel(parseInt(hex.slice(at, at + 2), 16) / 255)).reduce((sum, value, i) => sum + value * [0.2126, 0.7152, 0.0722][i], 0)
+  for (const { id, ink, rotation, box } of STAMP_DESIGNS) {
+    assert.ok(box.every((side) => Math.abs(side) <= 96) && box[0] < box[2] && box[1] < box[3], `${id} ${box}`)
+    assert.ok(Math.abs(rotation) <= 9, `${id} turns ${rotation}`)
+    for (const paper of ['#f2eddf', '#cfc5b0']) assert.ok((light(paper) + 0.05) / (light(ink) + 0.05) >= 4.5, `${id} ${ink} on ${paper}`)
   }
 })
 
-test('a new venue at the end never changes the stamps before it', () => {
-  assert.deepEqual(assignStamps(keys(9), 4).slice(0, 8), assignStamps(keys(8), 4))
+test('a stored design is used as it is; its wear and place depend on the venue alone', () => {
+  assert.deepEqual(stampSpec('venue:1', 112), stampSpec('venue:1', 112))
+  assert.equal(stampSpec('venue:1', 112).design, 112)
+  assert.notEqual(stampSpec('venue:1', 112).seed, stampSpec('venue:2', 112).seed)
+  for (const unknown of [null, undefined, 0, 7, 999]) assert.ok(stampDesign(stampSpec('venue:1', unknown).design), 'a missing or unknown number still gives a stamp')
 })
 
-test('every outline stays inside the square a stamp is drawn in', () => {
-  for (const [shape, points] of Object.entries(STAMP_OUTLINES)) for (const [x, y] of points) assert.ok(Math.abs(x) <= 96 && Math.abs(y) <= 96, `${shape} ${x} ${y}`)
+test('a venue that is only written on a show gets a design of its own, and never one a venue record has', () => {
+  const stored = STAMP_DESIGNS.slice(0, 90).map(({ id }, n) => ({ key: `venue:${n}`, design: id }))
+  const written = keys(12, 'text').map((key) => ({ key }))
+  const specs = stampSpecs([...written, ...stored])
+  for (const { key, design } of stored) assert.equal(specs.get(key).design, design)
+  assert.equal(new Set([...specs.values()].map(({ design }) => design)).size, 102)
+  assert.equal(stampSpecs(keys(130, 'text').map((key) => ({ key }))).size, 130, 'more venues than designs still all have one')
 })
 
 test('city codes: known cities, one word, several words, accents, other scripts, nothing at all', () => {

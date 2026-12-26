@@ -4,7 +4,8 @@
 import { holderInitials, longDate, machineLines, monthYear, type BookPage, type BookStamp, type PassportBook, type PassportHolder } from '@/lib/passport-book'
 import { PRINT_TINTS } from '@/lib/passport-print'
 import type { Passport } from '@/lib/passport'
-import { STAMP_OUTLINES, stableHash, outlinePath, insetOutline } from '@/lib/passport-stamps'
+import { STAMP_SCALE, stableHash, stampDesign } from '@/lib/passport-stamps'
+import { stampArt, stampOutline } from '@/components/passport/stamp-designs'
 import { TALLY_DARK_GROUND, TALLY_STROKES, TALLY_STROKE_WIDTH } from '@/lib/brand/tally'
 import { FOIL_CENTRE, foilRings, portraitRings, type FixedPrint } from '@/components/passport/print'
 import { plannedOutline, random, svg, type StampFonts } from '@/components/passport/stamp-art'
@@ -89,9 +90,8 @@ export function stampLabel(stamp: BookStamp): string {
 
 function stampButton(stamp: BookStamp, index: number, place: readonly [number, number], context: PageContext) {
   const { spec } = stamp
-  const outline = STAMP_OUTLINES[spec.shape], xs = outline.map((p) => p[0]), ys = outline.map((p) => p[1])
-  const left = Math.min(...xs), top = Math.min(...ys), width = Math.max(...xs) - left, height = Math.max(...ys) - top
-  // The button is the stamp's own outline box, so its focus ring and its touch area are the stamp; the art fills a square around it.
+  const [left, top, right, bottom] = stampDesign(spec.design)!.box, width = right - left, height = bottom - top
+  // The button is the box around the stamp's design, so its focus ring and its touch area are the stamp; the art fills a square around it.
   const button = make('button', 'pb-stamp')
   button.type = 'button'
   button.dataset.stamp = String(index)
@@ -151,20 +151,24 @@ export function buildCover(holder: PassportHolder): HTMLButtonElement {
 let blocks = 0
 /** A wood-mounted rubber stamp seen from above: its own design is printed on the top of the block, as on real ones. */
 export function stampBlock(stamp: BookStamp, picture: PageContext['picture']): HTMLElement {
-  const top = outlinePath(insetOutline(STAMP_OUTLINES[stamp.spec.shape], -8)), viewBox = '-96 -96 192 192', id = `pb-wood-${++blocks}`
+  const viewBox = '-96 -96 192 192', id = `pb-wood-${++blocks}`, art = stampArt(stamp.spec.design)
+  const [x0, y0, x1, y1] = stampDesign(stamp.spec.design)!.box, x = (x0 + x1) / 2, y = (y0 + y1) / 2
+  // The block is the stamp's form, 8 units larger all round.
+  const larger = `translate(${x} ${y}) scale(${((x1 - x0 + 16) / (x1 - x0)).toFixed(3)} ${((y1 - y0 + 16) / (y1 - y0)).toFixed(3)}) translate(${-x} ${-y}) scale(${STAMP_SCALE})`
+  const form = (attributes: Record<string, string | number> = {}) => svg('path', { d: art ? stampOutline(art) : '', transform: larger, ...attributes })
   const r = random(stableHash(stamp.key, 9))
   let grain = ''
   for (let i = 0; i < 34; i++) {
-    const y = -104 + i * 6.2 + r() * 3, k = r() * 6
-    for (let s = 0; s <= 26; s++) { const t = s / 26; grain += `${s ? 'L' : 'M'}${(-108 + t * 216).toFixed(1)} ${(y + 2.6 * Math.sin(t * 5 + k) + 1.4 * Math.sin(t * 13 + i)).toFixed(1)}` }
+    const row = -104 + i * 6.2 + r() * 3, k = r() * 6
+    for (let s = 0; s <= 26; s++) { const t = s / 26; grain += `${s ? 'L' : 'M'}${(-108 + t * 216).toFixed(1)} ${(row + 2.6 * Math.sin(t * 5 + k) + 1.4 * Math.sin(t * 13 + i)).toFixed(1)}` }
   }
   const image = make('img')
   image.alt = ''
   picture(image, stamp)
   return hidden(make('div', 'pb-tool',
-    svg('svg', { class: 'pb-tool-shadow', viewBox }, svg('path', { d: top, fill: '#1a1206' })),
-    svg('svg', { viewBox }, svg('clipPath', { id }, svg('path', { d: top })), svg('path', { d: top, fill: '#4e3019', transform: 'translate(0 6)' }),
-      svg('path', { d: top, fill: '#65421f', transform: 'translate(0 3)' }), svg('path', { d: top, fill: '#b88d5c' }),
-      svg('g', { 'clip-path': `url(#${id})`, fill: 'none' }, svg('path', { d: grain, stroke: '#93693a', 'stroke-width': 1.1, opacity: 0.6 }), svg('path', { d: top, stroke: '#d3ab79', 'stroke-width': 3 }))),
+    svg('svg', { class: 'pb-tool-shadow', viewBox }, form({ fill: '#1a1206' })),
+    svg('svg', { viewBox }, svg('clipPath', { id }, form()), svg('g', { transform: 'translate(0 6)' }, form({ fill: '#4e3019' })),
+      svg('g', { transform: 'translate(0 3)' }, form({ fill: '#65421f' })), form({ fill: '#b88d5c' }),
+      svg('g', { 'clip-path': `url(#${id})`, fill: 'none' }, svg('path', { d: grain, stroke: '#93693a', 'stroke-width': 1.1, opacity: 0.6 }), form({ stroke: '#d3ab79', 'stroke-width': 3 }))),
     image))
 }

@@ -13,7 +13,7 @@ import { SegmentedControl } from '@/components/ui/segmented-control'
 import { drawerTones } from '@/lib/achievements/cabinet'
 import { medalBack } from '@/lib/achievements/medal-svg'
 import { generatedShowArt } from '@/lib/artwork/generated-show-art'
-import { STAMP_INKS, stampSpec, type StampInk, type StampShape } from '@/lib/passport-stamps'
+import { stampSpec } from '@/lib/passport-stamps'
 import {
   countdownTo, NIGHT_TIMES, PAST, RELEASE, SAMPLE, stillAhead, TIMETABLE, UPCOMING, type WelcomeEvent,
 } from '@/lib/welcome/sample'
@@ -209,14 +209,14 @@ export function MusicSample({ tried, change }: SampleProps) {
 const VenueStampArt = dynamic(() => import('@/components/passport/VenueStampArt').then((module) => module.VenueStampArt), { ssr: false })
 
 /** Drawn like the member's own (VenueStampArt); only the look is chosen here, so that the four differ. */
-const stampOf = (event: WelcomeEvent, code: string, shape: StampShape, ink: StampInk['id']) => ({
-  event, art: { key: `welcome:${event.venue}`, name: event.venue, code, day: event.first, spec: { ...stampSpec(event.venue), shape, ink: STAMP_INKS.find(({ id }) => id === ink)! } },
+const stampOf = (event: WelcomeEvent, code: string, design: number) => ({
+  event, art: { key: `welcome:${event.venue}`, name: event.venue, city: event.city, code, day: event.first, spec: stampSpec(event.venue, design) },
 })
 const STAMPS = [
-  stampOf(PAST.illeniumClub, 'BOS', 'circle', 'red'),
-  stampOf(PAST.illeniumHall, 'BOS', 'rect', 'blue'),
-  stampOf(PAST.lostLands, 'THO', 'hexagon', 'green'),
-  stampOf(UPCOMING.roadrunner, 'BOS', 'pick', 'violet'),
+  stampOf(PAST.illeniumClub, 'BOS', 112),
+  stampOf(PAST.illeniumHall, 'BOS', 64),
+  stampOf(PAST.lostLands, 'THO', 39),
+  stampOf(UPCOMING.roadrunner, 'BOS', 83),
 ]
 
 const MEDALS = [

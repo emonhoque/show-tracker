@@ -5,6 +5,7 @@ import { AlignLeft, ChevronLeft, ChevronRight } from 'lucide-react'
 import { Booklet, type BookletPlace } from '@/components/passport/engine'
 import { readSeen, type SeenRecord } from '@/lib/passport-seen'
 import { passportMono, signatureHand } from '@/components/passport/fonts'
+import { loadStampArt } from '@/components/passport/stamp-designs'
 import { STAMP_FONTS, stampLettering, stampSans, stampSlab } from '@/components/passport/stamp-fonts'
 import { PassportCover } from '@/components/passport/PassportCover'
 import { BookletShape } from '@/components/passport/PassportLoading'
@@ -42,7 +43,7 @@ export function PassportBooklet({ accountId, passport, planned, holder, openAt }
     let engine: Booklet | null = null
     const back = left?.accountId === accountId ? left.page : null
     const forget = setTimeout(() => { left = null }, 0)
-    const letters = stampLettering([passportMono, signatureHand]), startPage = openAt.current ?? back
+    const letters = Promise.all([stampLettering([passportMono, signatureHand]), loadStampArt(book.stamps.map((stamp) => stamp.spec.design))]), startPage = openAt.current ?? back
     const open = (record: SeenRecord) => {
       if (gone || !stage.current) return
       engine = booklet.current = new Booklet({

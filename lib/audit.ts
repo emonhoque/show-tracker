@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { fromZonedTime } from 'date-fns-tz'
 import { ADMIN_TIME_ZONE, formatAdminTimestamp } from '@/lib/admin-time'
 import { isTrustedBlobUrl } from '@/lib/blob-store'
+import { stampDesign } from '@/lib/passport-stamps'
 import { SERIES_TYPE_LABELS } from '@/lib/series'
 import { getTicketProvider } from '@/lib/ticket-providers'
 
@@ -123,7 +124,8 @@ const FIELD_LABELS: Record<Exclude<AuditEntityType, 'lineup' | 'timetable'>, Rec
     merged_artist: 'Merged artist', merged_entries: 'Lineup entries moved', merged_shows: 'Shows affected', merged_releases: 'Releases moved', merge_dropped: 'Not carried over',
   },
   // MAINT-22 (MIG-052): alternative names, and the summary a merge records on the venue that stays.
-  venue: { name: 'Name', city: 'City', address: 'Address', image_url: 'Image', aliases: 'Other names', merged_venue: 'Merged venue', shows_moved: 'Shows moved' },
+  // MIG-117: the Passport stamp design, by its title.
+  venue: { name: 'Name', city: 'City', address: 'Address', image_url: 'Image', stamp_design: 'Passport stamp', aliases: 'Other names', merged_venue: 'Merged venue', shows_moved: 'Shows moved' },
   secret_badge: {
     name: 'Name', description: 'Description', spotify_id: 'Spotify artist ID', scope: 'Unlock type', image_url: 'Artwork',
     archived_at: 'Archived',
@@ -443,6 +445,7 @@ function fieldValue(field: string, value: unknown): AuditValue {
   if (field === 'archived_at' || field === 'revoked_at' || field === 'token_issued_at' || field === 'expires_at') return { text: formatAdminTimestamp(text, text) }
   if (field === 'association') return { text: text === 'invitation' ? 'Associated through an invitation' : 'Associated by an administrator' }
   if (field === 'basis') return { text: text === 'signed_in_to_both' ? 'Signing in to both accounts' : 'A request from both addresses' }
+  if (field === 'stamp_design') return { text: stampDesign(Number(value))?.title ?? text }
   if (field === 'apple_music_search') return { text: text === 'off' ? "Don't search" : 'Automatic' }
   return { text }
 }
