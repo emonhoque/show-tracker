@@ -1,6 +1,6 @@
 // FC-054 (DEC-503): installing Show Tracker. Which browsers can install and how, the device-local memory of the automatic
 // invitation (Not now for 90 days, Don't ask again, installed), the native prompt, installed-mode detection, the optional
-// last step of the one-time introduction, the one-time Home card and the permanent Settings → Account row.
+// last step of the one-time introduction, the one-time Home card and the permanent Settings → This app row.
 // Browser behaviour that cannot run here (Chromium's install dialog, iOS Add to Home Screen) is mocked: a synthetic
 // `beforeinstallprompt` event, a stubbed `matchMedia`, user agents and storage that throws. No network and no Supabase.
 import assert from 'node:assert/strict'
