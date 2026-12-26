@@ -62,7 +62,7 @@ export function EnrichmentEditor({ show, context, initial, suggested, poster, on
           {target && details && (
             <>
               <Link className="import-link" href={showPath(target)} target="_blank" rel="noreferrer">Open {target.title}</Link>
-              {details.past && show.lineup.length > 0 && <Alert tone="info">This show has started. Bulk Import can still change its poster or ticket information.</Alert>}
+              {details.past && show.lineup.length > 0 && <Alert tone="info">This show has started. The import can still change its poster or ticket information.</Alert>}
               {show.review_flags.length > 0 && (
                 <DialogSection title="Package review flags">
                   <ul className="import-issue-list">{show.review_flags.map((flag, i) => <li key={i}>{flag}</li>)}</ul>

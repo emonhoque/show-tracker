@@ -1,0 +1,51 @@
+/* Import & Export (V2.2.5). Theme tokens only; narrow layouts follow the width of the settings panel (container settings-admin). */
+.transfer-views { width: 100%; max-width: 32rem; }
+.transfer-views label { padding-inline: 8px; }
+
+.transfer-form, .transfer-review, .transfer-sections, .transfer-history { display: grid; gap: 20px; min-width: 0; }
+.transfer-form { max-width: 36rem; }
+.transfer-narrow { display: grid; gap: 12px; }
+.transfer-group { display: grid; gap: 8px; min-width: 0; }
+.transfer-group legend { margin-bottom: 8px; font-size: 0.875rem; font-weight: 500; }
+.transfer-title { font-size: 1rem; font-weight: 700; overflow-wrap: anywhere; outline: none; }
+.transfer-strong { font-weight: 600; outline: none; }
+.transfer-muted { font-size: 0.8125rem; color: var(--muted-foreground); }
+.transfer-muted:empty { display: none; }
+.transfer-measure { max-width: 62ch; }
+.transfer-start { display: grid; justify-items: center; gap: 10px; padding: 28px 16px; border: 1px dashed var(--border); border-radius: var(--radius-card); text-align: center; }
+.transfer-wait { display: flex; align-items: center; gap: 10px; font-size: 0.875rem; color: var(--muted-foreground); }
+.transfer-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.transfer-head, .transfer-section-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; min-width: 0; }
+.transfer-section-head { align-items: center; min-height: var(--control-height-compact); border-bottom: 1px solid var(--border); }
+.transfer-section-head h3 { font-size: 0.9375rem; font-weight: 700; }
+.transfer-section { display: grid; min-width: 0; }
+.transfer-rows { display: grid; min-width: 0; }
+.transfer-row { min-width: 0; padding-block: 8px; border-bottom: 1px solid var(--border); }
+.transfer-rows > .transfer-row:last-child { border-bottom: 0; }
+.transfer-name { font-size: 0.875rem; font-weight: 600; overflow-wrap: anywhere; }
+.transfer-name span, .transfer-field { margin-inline-start: 4px; font-weight: 400; color: var(--muted-foreground); }
+.transfer-row s { opacity: 0.8; }
+.transfer-new { color: var(--foreground); }
+.transfer-note { display: block; color: var(--color-warning); }
+
+/* One of a few answers; the whole box is the target. */
+.transfer-options { display: grid; gap: 6px; margin-top: 8px; }
+@container settings-admin (min-width: 34rem) { .transfer-options[data-pair] { grid-template-columns: repeat(2, minmax(0, 1fr)); } .transfer-narrow { grid-template-columns: repeat(2, minmax(0, 1fr)); } .transfer-narrow > :last-child { grid-column: 1 / -1; } }
+.transfer-option { display: flex; align-items: center; gap: 10px; min-height: var(--control-height); padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--card); font-size: 0.8125rem; cursor: pointer; }
+.transfer-option:hover { background: var(--muted); }
+.transfer-option[data-checked] { border-color: var(--primary); background: var(--accent); color: var(--selected-foreground); }
+.transfer-option input { flex: none; width: 1rem; height: 1rem; accent-color: var(--primary); outline: none; }
+.transfer-option span span { margin-inline-start: 6px; opacity: 0.8; }
+
+.transfer-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 12px; padding-top: 12px; border-top: 1px solid var(--border); }
+.transfer-bar > p { min-width: 0; overflow-wrap: anywhere; }
+/* The review can be long: its button stays in reach, above the bottom navigation on a phone. */
+.transfer-bar[data-sticky] { position: sticky; bottom: calc(env(safe-area-inset-bottom, 0px) + 64px); z-index: 1; padding-block: 12px; background: var(--background); }
+@media (min-width: 1024px) { .transfer-bar[data-sticky] { bottom: 0; } }
+@container settings-admin (max-width: 33.9375rem) { .transfer-bar > button { width: 100%; } .transfer-bar > p { flex: 1 1 100%; text-align: center; } }
+@media (max-width: 1279px) { body:has(.transfer-bar[data-sticky]) [data-slot='back-to-top'] { bottom: calc(6.5rem + var(--app-nav-bottom, 0px)); } }
+
+.transfer-history { gap: 0; }
+.transfer-history > button { margin-top: 16px; }
+.transfer-entry { display: grid; justify-items: start; gap: 6px; font-size: 0.8125rem; color: var(--muted-foreground); }

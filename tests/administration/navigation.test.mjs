@@ -14,7 +14,7 @@ const source = (path) => readFileSync(new URL(path, root), 'utf8')
 test('navigation: three administration groups in order, short labels, unchanged URLs, an icon for every section', () => {
   assert.deepEqual(sections.administrationGroups.map((group) => [group.id, group.label]), [['content', 'Content management'], ['community', 'Community'], ['system', 'System']])
   assert.deepEqual(sections.administrationByGroup().map(({ id, sections: list }) => [id, list.map((s) => s.label)]), [
-    ['content', ['Shows', 'Artists', 'Releases', 'Venues', 'Groups', 'Bulk Import']],
+    ['content', ['Shows', 'Artists', 'Releases', 'Venues', 'Groups', 'Import & Export']],
     ['community', ['Registration & Members', 'Explore Show Tracker', 'Secret Badges']],
     ['system', ['Integrations & Jobs', 'Data Management', 'Audit Log']],
   ])

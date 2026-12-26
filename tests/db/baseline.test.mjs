@@ -36,6 +36,7 @@ import { venueTimeZoneChecks } from './features/venue-time-zones-database.mjs'
 import { venueRegionChecks } from './features/venue-regions-database.mjs'
 import { venueStampChecks, venueStampUpgradeChecks } from './features/venue-stamps-database.mjs'
 import { showDetailsChecks } from './features/show-details-database.mjs'
+import { dataTransferChecks } from './features/data-transfers-database.mjs'
 import { exploreChecks } from './features/explore-database.mjs'
 import { pastShowSearchChecks } from './features/past-show-search-database.mjs'
 import { secretBadgeRevocationChecks, secretBadgeRevocationUpgradeChecks } from './features/secret-badge-revocation-database.mjs'
@@ -3003,6 +3004,13 @@ await showDetails.exec(STUBS)
 for (const file of files) await showDetails.exec(readFileSync(join(dir, file), 'utf8'))
 await showDetailsChecks(showDetails, ok)
 await showDetails.close()
+
+console.log('Directory files saved in one step, and the history of imports and exports (V2.2.5)')
+const dataTransfers = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await dataTransfers.exec(STUBS)
+for (const file of files) await dataTransfers.exec(readFileSync(join(dir, file), 'utf8'))
+await dataTransferChecks(dataTransfers, ok)
+await dataTransfers.close()
 
 console.log(`\n${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)

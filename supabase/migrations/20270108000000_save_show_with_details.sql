@@ -7,7 +7,8 @@
 --   { "slot": 0, "entry_id": "…", "starts_at": "…" | null, "ends_at": "…" | null, "item_id": "…" | null, "was": { "starts_at", "ends_at" } }
 -- "slot" is the artist's place in p_lineup (new artists have no id yet); "entry_id" is used when the lineup itself is not sent. No starts_at
 -- removes the set time. "item_id" and "was" say what the form had loaded: anything else there by now refuses the save, so another
--- member's change is never overwritten. Doors, stages, other entries and sets the form did not change are never touched.
+-- member's change is never overwritten. "stage" is optional: without the key the stage stays, and the show form never sends it. Doors, other
+-- entries and sets that are not listed are never touched.
 --
 -- SECURITY INVOKER: the member's own rights and row level security apply, as in the functions it calls.
 -- Compatibility: additive; the previous application does not call it.
@@ -29,6 +30,7 @@ declare
   v_starts timestamp with time zone;
   v_ends timestamp with time zone;
   v_item public.show_schedule_items;
+  v_stage text;
   v_seen uuid[] := '{}';
 begin
   if not (select private.is_member()) then
@@ -95,13 +97,18 @@ begin
         raise exception using errcode = '22023', message = format('The set of %s must end after it starts.', v_name);
       end if;
 
+      v_stage := case when v_time ? 'stage' then nullif(btrim(coalesce(v_time ->> 'stage', '')), '') else v_item.stage end;
+      if char_length(v_stage) > 80 then
+        raise exception using errcode = '22023', message = format('The stage of %s can be at most 80 characters.', v_name);
+      end if;
+
       if v_item.id is not null and v_item.entry_id = v_entry then
-        update public.show_schedule_items i set starts_at = v_starts, ends_at = v_ends where i.id = v_item.id;
+        update public.show_schedule_items i set starts_at = v_starts, ends_at = v_ends, stage = v_stage where i.id = v_item.id;
       else
         -- A different act: members planned the old one, so its set goes with their plans, as in save_show_schedule. The stage stays.
         delete from public.show_schedule_items i where i.id = v_item.id;
         insert into public.show_schedule_items (show_id, kind, label, entry_id, stage, starts_at, ends_at)
-        values (v_show.id, 'set', btrim(v_name), v_entry, v_item.stage, v_starts, v_ends);
+        values (v_show.id, 'set', btrim(v_name), v_entry, v_stage, v_starts, v_ends);
       end if;
     end loop;
     if (select count(*) from public.show_schedule_items i where i.show_id = v_show.id) > 300 then

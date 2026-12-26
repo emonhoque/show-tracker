@@ -270,6 +270,11 @@ const ROUTINES = {
     'public.begin_mixed_show_import(uuid, jsonb, text[])', 'public.save_show_checked(uuid, jsonb, jsonb, integer, jsonb)',
     // V2.2.5 (DEC-946): the same save with set times and a presale in one transaction, a member-level invoker function.
     'public.save_show_details(uuid, jsonb, jsonb, integer, jsonb, jsonb, jsonb)',
+    // V2.2.5 (DEC-951): directory files and the history of imports and exports. Each refuses anyone but an administrator; the private ones are
+    // reachable only from the public ones, and check_import_expected only compares its arguments.
+    'public.run_data_import(uuid, text, text, text, integer, jsonb)', 'public.record_data_export(uuid, text, text, text, integer)',
+    'public.admin_data_transfers(timestamp with time zone, uuid)', 'private.check_import_expected(text, jsonb, jsonb, jsonb)',
+    'private.apply_directory_change(text, uuid, jsonb, jsonb)', 'private.keep_data_transfer(uuid, text, text, text, text, integer, text, jsonb)',
     'private.append_show_import_lineup(uuid, jsonb, integer)', 'private.lock_checked_show_write()',
     // MAINT-19A (MIG-047): the member's own batch expense save, an invoker function under the existing show_costs policies.
     'public.save_show_costs(uuid, jsonb, jsonb)',

@@ -399,7 +399,7 @@ export const exploreCatalog: ExploreCatalog = {
       purpose: 'Administration sits inside Settings, with the same look. Only administrators see it, and every change is also checked on the server.',
       steps: [
         'Open Settings and choose Administration.',
-        'Content management covers Shows, Artists, Releases, Venues, Groups and Bulk Import.',
+        'Content management covers Shows, Artists, Releases, Venues, Groups, and Import & Export.',
         'Community covers Registration & Members, with invitations and the registration mode, Explore Show Tracker, with each guide’s revision and how many members explored it, and Secret Badges.',
         'System covers Integrations & Jobs, Data Management, which checks the catalog’s health, and the Audit Log of who changed what and when.',
       ],

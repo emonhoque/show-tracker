@@ -6,7 +6,6 @@ import { approvedEnrichment, buildUpdate, describeEnrichment, type EnrichmentCho
 import { EnrichmentEditor } from './EnrichmentEditor'
 import Link from '@/components/PressLink'
 import { ArrowLeft, CheckCircle2, ClipboardPaste, FileUp, RotateCcw } from 'lucide-react'
-import { AdminWorkspaceLayout } from '@/components/AdminWorkspace'
 import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -25,7 +24,6 @@ import {
   assessShow, atVenueClock, buildBatch, canonicalEntity, changeDraft, effectiveVenue, entityKey, initialEntityState, plannedEntities, showDraftsFrom, summarize,
   type EntityKind, type EntityState, type ImportBatch, type PosterState, type Resolution, type ResolveResult, type ReviewContext, type ShowAssessment, type ShowDraft,
 } from '@/lib/show-import/review'
-import { useUnsavedGuard } from '@/lib/hooks/use-unsaved-guard'
 import { showPath } from '@/lib/show-share'
 import { SuggestionQueue } from '@/lib/spotify-suggestions'
 import { EntityResolution } from './EntityResolution'
@@ -53,28 +51,12 @@ type Phase =
   | { name: 'failed'; error: string; prepared: PreparedImport | null }
   | { name: 'unknown'; error: string; checking: boolean; note: string; prepared: PreparedImport }
 
-export default function BulkImportAdmin() {
-  // The review lives in this page only: closing the tab or leaving by a link drops every decision, so both ask first.
-  const [open, setOpen] = useState<false | 'review' | 'import'>(false)
-  const { pending, leave, stay } = useUnsavedGuard(open !== false)
-  return (
-    <AdminWorkspaceLayout section="bulk-import" title="Bulk Import" description="Import many shows at once. Nothing is saved until you approve the summary.">
-      <BulkImport onOpenChange={setOpen} />
-      <ConfirmDialog open={pending} onOpenChange={(next) => { if (!next) stay() }}
-        title={open === 'import' ? 'Leave while the import runs?' : 'Leave this review?'}
-        description={open === 'import'
-          ? 'The import may still finish. The audit log shows what was saved.'
-          : 'The package and every decision you made for it are dropped. Nothing has been imported.'}
-        cancelLabel={open === 'import' ? 'Stay here' : 'Keep reviewing'} confirmLabel="Leave" tone="destructive" onConfirm={leave} />
-    </AdminWorkspaceLayout>
-  )
-}
-
 function newOperationId(): string {
   return crypto.randomUUID()
 }
 
-function BulkImport({ onOpenChange }: { onOpenChange: (open: false | 'review' | 'import') => void }) {
+/** The AI Importer view of Import & Export: a show package from start to result. */
+export function BulkImport({ onOpenChange }: { onOpenChange: (open: false | 'review' | 'import') => void }) {
   const [phase, setPhase] = useState<Phase>({ name: 'start' })
   const [pasteText, setPasteText] = useState('')
   const [pkg, setPkg] = useState<OpenedPackage | null>(null)

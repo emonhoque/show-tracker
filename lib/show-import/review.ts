@@ -2,7 +2,7 @@
 // duplicate rules, the final summary and the approved batch. The server uses the same matching functions in
 // /resolve; the duplicate rules are repeated in SQL inside public.run_show_import (MIG-045), which is authoritative at
 // execution. Nothing here writes anything.
-import { normalizedArtistName } from '@/lib/artist-attendance'
+import { nameKey, similarNames } from '@/lib/entity-names'
 import { looseKey } from '@/lib/loose-key'
 import { cityAttendanceKey } from '@/lib/entities'
 import { BILLING_POSITION, type Billing } from '@/lib/show-import/billing'
@@ -11,38 +11,7 @@ import { isTicketProviderKey } from '@/lib/ticket-providers'
 import { bostonToUTC, showClockOf } from '@/lib/time'
 import { validateCity, validateDate, validateNotes, validateTime, validateTitle, validateUrl, validateVenue } from '@/lib/validation'
 
-// ---- Keys ------------------------------------------------------------------------------------------------------------
-
-/** The exact key: the same rule as private.artist_name_key (NFC, whitespace collapsed and trimmed, ASCII case folded). */
-export { looseKey }
-
-export const nameKey = (value: string | null | undefined) => normalizedArtistName(value ?? '')
-
-function editDistance(a: string, b: string, cap: number): number {
-  if (Math.abs(a.length - b.length) > cap) return cap + 1
-  let previous = Array.from({ length: b.length + 1 }, (_, i) => i)
-  for (let i = 1; i <= a.length; i++) {
-    const current = [i]
-    let best = i
-    for (let j = 1; j <= b.length; j++) {
-      current[j] = Math.min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1))
-      best = Math.min(best, current[j])
-    }
-    if (best > cap) return cap + 1
-    previous = current
-  }
-  return previous[b.length]
-}
-
-/** Similar names: equal loosely, one containing the other (4+ characters), or at most two edits apart (6+ characters). */
-export function similarNames(a: string, b: string): boolean {
-  const x = looseKey(a)
-  const y = looseKey(b)
-  if (!x || !y) return false
-  if (x === y) return true
-  if (Math.min(x.length, y.length) >= 4 && (x.includes(y) || y.includes(x))) return true
-  return Math.min(x.length, y.length) >= 6 && editDistance(x, y, 2) <= 2
-}
+export { looseKey, nameKey, similarNames }
 
 // ---- Existing records (from /resolve) ---------------------------------------------------------------------------------
 

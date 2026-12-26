@@ -11,7 +11,9 @@ import { getTicketProvider } from '@/lib/ticket-providers'
 
 export const AUDIT_RECORDS = [
   ['show', 'Shows'], ['group', 'Groups'], ['artist', 'Artists'], ['venue', 'Venues'], ['secret_badge', 'Secret badges'],
-  ['badge_backfill', 'Badge backfills'], ['show_import', 'Bulk imports'],
+  ['badge_backfill', 'Badge backfills'], ['show_import', 'AI imports'],
+  // V2.2.5: directory files. Counts only; the changed records are listed as their own changes in the same event.
+  ['data_import', 'File imports'], ['data_export', 'Exports'],
   // MAINT-21 (MIG-051): administrators' release link changes and the automatic matching switch.
   ['release', 'Releases'], ['release_matching', 'Apple Music matching'],
   // B-122 (MIG-061): a new signup link issued on an invitation. The address is masked and the link is never recorded.
@@ -28,7 +30,7 @@ export const AUDIT_RECORDS = [
 export const AUDIT_ACTIONS = [['created', 'Created'], ['updated', 'Changed'], ['deleted', 'Deleted'], ['import', 'Imports']] as const
 
 export type AuditEntityType = 'show' | 'lineup' | 'group' | 'artist' | 'venue' | 'secret_badge' | 'badge_backfill' | 'show_import'
-  | 'release' | 'release_matching' | 'invitation' | 'member_history' | 'account_consolidation' | 'discord_configuration' | 'timetable' | 'feature_setting'
+  | 'release' | 'release_matching' | 'invitation' | 'member_history' | 'account_consolidation' | 'discord_configuration' | 'timetable' | 'feature_setting' | 'data_import' | 'data_export'
 export type AuditOperation = 'created' | 'updated' | 'deleted'
 
 export interface AuditLineupEntry {
@@ -72,7 +74,7 @@ export const AUDIT_EXCLUDE_MAX = 20
 
 export const auditQuerySchema = z.object({
   search: z.string().trim().max(100).optional(),
-  record: z.enum(['show', 'group', 'artist', 'venue', 'secret_badge', 'badge_backfill', 'show_import', 'release', 'release_matching', 'invitation', 'member_history', 'account_consolidation', 'discord_configuration', 'feature_setting']).optional(),
+  record: z.enum(['show', 'group', 'artist', 'venue', 'secret_badge', 'badge_backfill', 'show_import', 'release', 'release_matching', 'invitation', 'member_history', 'account_consolidation', 'discord_configuration', 'feature_setting', 'data_import', 'data_export']).optional(),
   action: z.enum(['created', 'updated', 'deleted', 'import']).optional(),
   actor: z.string().uuid().optional(),
   // FT-0242: people whose changes are left out (comma-separated account ids in the address; up to 20). Events with no person
@@ -138,6 +140,8 @@ const FIELD_LABELS: Record<Exclude<AuditEntityType, 'lineup' | 'timetable'>, Rec
   badge_backfill: { members: 'Members evaluated', awards: 'Awards added', failures: 'Members that failed' },
   // Counts only: the created records are listed as their own changes in the same event (MAINT-17).
   show_import: { shows: 'Shows created', venues: 'Venues created', artists: 'Artists created', groups: 'Groups created', posters: 'Posters stored' },
+  data_import: { rows: 'Rows in the file', changed: 'Records changed', created: 'Records added' },
+  data_export: { rows: 'Records exported' },
   // MAINT-21 (MIG-051): manual changes only; automatic links are summarized in the matching runs, not logged one by one.
   release: { apple_music_url: 'Apple Music link', apple_music_search: 'Automatic Apple Music search' },
   release_matching: { enabled: 'Automatic matching' },
@@ -150,7 +154,7 @@ const FIELD_LABELS: Record<Exclude<AuditEntityType, 'lineup' | 'timetable'>, Rec
 }
 const NOUN: Record<AuditEntityType, string> = {
   show: 'show', lineup: 'lineup', group: 'group', artist: 'artist', venue: 'venue', secret_badge: 'secret badge',
-  badge_backfill: 'badge backfill', show_import: 'bulk import', release: 'release', release_matching: 'Apple Music matching',
+  badge_backfill: 'badge backfill', show_import: 'AI import', data_import: 'file import', data_export: 'export', release: 'release', release_matching: 'Apple Music matching',
   invitation: 'invitation', member_history: 'historical identity',
   account_consolidation: 'account consolidation', discord_configuration: 'Discord setting', timetable: 'times', feature_setting: 'feature setting',
 }
@@ -216,6 +220,14 @@ export function auditHeadline(event: AuditEvent): AuditHeadline {
         ...(count('posters') ? [`${plural(count('posters'), 'poster')} stored`] : [])].join(' · '),
       kind: 'created',
     }
+  }
+  const transfer = of('data_import')[0] ?? of('data_export')[0]
+  if (transfer) {
+    const count = (field: string) => Number((transfer.changes[field] as { to?: number } | undefined)?.to ?? 0)
+    const what = transfer.entity_label.toLowerCase()
+    return transfer.entity_type === 'data_export'
+      ? { title: `Exported ${count('rows')} ${what}`, detail: '', kind: 'created' }
+      : { title: `Imported a file of ${what}`, detail: [`${count('changed')} changed`, ...(count('created') ? [`${count('created')} added`] : [])].join(', '), kind: 'updated' }
   }
   const history = of('member_history')
   if (history.length) {

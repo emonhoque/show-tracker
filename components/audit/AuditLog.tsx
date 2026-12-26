@@ -26,19 +26,22 @@ async function readPage(params: URLSearchParams, signal: AbortSignal): Promise<A
   return readResponse<AuditPage>(await fetch(`/api/audit/admin?${params}`, { cache: 'no-store', signal }), 'Could not load the audit log')
 }
 
-export default function AuditLogAdmin() {
+/** `importId`: opened from the history of Import & Export, to show the changes of one import. */
+export default function AuditLogAdmin({ importId }: { importId?: string }) {
   return (
     <AdminWorkspaceLayout section="audit-log" title="Audit Log" description="Who changed what, and when.">
-      <AuditLog />
+      <AuditLog importId={importId} />
     </AdminWorkspaceLayout>
   )
 }
 
-function AuditLog() {
+function AuditLog({ importId }: { importId?: string }) {
   const memory = useReturnMemory('admin:audit')
   const [filters, setFilters] = useRememberedIn<Filters>(memory, 'filters', NO_FILTERS)
   const [search, setSearch] = useState(filters.search.trim())
   const [record, setRecord] = useRememberedIn<AuditRecordRef | null>(memory, 'record', null)
+  // The address names the import only until the list is widened again; it wins over what was remembered.
+  const [opened, setOpened] = useState(importId ?? null)
   const [filtersOpen, setFiltersOpen] = useRememberedIn(memory, 'filtersOpen', false)
   const [actors, setActors] = useState<AuditPerson[]>([])
   /** FT-0242: people whose changes are hidden from the list. Display only; the log itself is unchanged. */
@@ -49,8 +52,8 @@ function AuditLog() {
   const searchField = useRef<HTMLInputElement>(null)
   const recordLine = useRef<HTMLParagraphElement>(null)
   /** One record's changes replace the list, so the button that asked for them is gone: its line takes the focus. */
-  const showRecord = (next: AuditRecordRef) => { setRecord(next); requestAnimationFrame(() => recordLine.current?.focus()) }
-  const showAll = () => { setRecord(null); searchField.current?.focus() }
+  const showRecord = (next: AuditRecordRef) => { setRecord(next); setOpened(null); requestAnimationFrame(() => recordLine.current?.focus()) }
+  const showAll = () => { setRecord(null); setOpened(null); searchField.current?.focus() }
 
   useEffect(() => {
     const timer = setTimeout(() => setSearch(filters.search.trim()), 300)
@@ -58,7 +61,8 @@ function AuditLog() {
   }, [filters.search])
 
   const { record: type, action, actor, from, to } = filters
-  const entity = record?.id
+  const only = opened ? { id: opened, label: 'one import' } : record
+  const entity = only?.id
   const query = useCallback(() => {
     const params = new URLSearchParams()
     for (const [key, value] of Object.entries({ search, record: type, action, actor, from, to, entity })) {
@@ -109,8 +113,8 @@ function AuditLog() {
   const set = (name: keyof Filters) => (event: { target: { value: string } }) =>
     setFilters((current) => ({ ...current, [name]: event.target.value }))
   const narrowed = [type, action, actor, from, to].filter(Boolean).length + (hidden.length > 0 ? 1 : 0)
-  const filtered = narrowed > 0 || Boolean(search) || Boolean(record)
-  const clear = () => { setFilters(NO_FILTERS); setSearch(''); setRecord(null); setHidden([]) }
+  const filtered = narrowed > 0 || Boolean(search) || Boolean(only)
+  const clear = () => { setFilters(NO_FILTERS); setSearch(''); setRecord(null); setOpened(null); setHidden([]) }
   const personName = (id: string) => {
     const person = actors.find((candidate) => candidate.id === id)
     return person ? auditPersonLabel(person.name, person.username) : 'Unknown person'
@@ -179,9 +183,9 @@ function AuditLog() {
         </ChipGroup>
       )}
 
-      {record && (
+      {only && (
         <div className="flex min-w-0 items-center gap-2">
-          <p ref={recordLine} tabIndex={-1} className="audit-record-line min-w-0 text-sm wrap-anywhere">Showing changes to <strong>{record.label}</strong></p>
+          <p ref={recordLine} tabIndex={-1} className="audit-record-line min-w-0 text-sm wrap-anywhere">Showing changes {opened ? 'of' : 'to'} <strong>{only.label}</strong></p>
           <Button variant="ghost" size="sm" onClick={showAll}><X aria-hidden="true" />Show all</Button>
         </div>
       )}

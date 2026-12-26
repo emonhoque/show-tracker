@@ -394,7 +394,7 @@ function AliasDialog({ venue, onClose, onChanged }: { venue: DirectoryVenue; onC
         <DialogHeader>
           <DialogTitle>Other names for {venue.name}</DialogTitle>
           <DialogDescription>
-            Names this venue also goes by in {venue.city}, such as a former or shortened name. Venue search and Bulk Import
+            Names this venue also goes by in {venue.city}, such as a former or shortened name. Venue search and the AI Importer
             suggest the venue for them; nothing is linked automatically. A name another venue in {venue.city} uses is refused.
           </DialogDescription>
         </DialogHeader>

@@ -1,15 +1,15 @@
 import { NextRequest } from 'next/server'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { z } from 'zod'
-import { isMissingTableError, isSpotifyImageUrl } from '@/lib/entities'
+import { isMissingTableError } from '@/lib/entities'
 import { IMPORT_LIMITS } from '@/lib/show-import/contract'
 import {
   artistCandidates, groupCandidates, venueCandidates,
-  type ExistingArtist, type ExistingGroup, type ExistingShow, type ExistingVenue, type ResolveResult, type SpotifyCheck,
+  type ExistingArtist, type ExistingGroup, type ExistingShow, type ExistingVenue, type ResolveResult,
 } from '@/lib/show-import/review'
 import { importAdminSession, reply } from '@/lib/show-import/route.server'
 import { shiftDay, showDay, venueDay } from '@/lib/show-calendar'
-import { getArtist, isSpotifyConfigured } from '@/lib/spotify'
+import { checkSpotifyArtists } from '@/lib/spotify-check.server'
 import { bostonToUTC } from '@/lib/time'
 
 /**
@@ -90,28 +90,6 @@ async function groupStats(supabase: SupabaseClient, ids: string[]): Promise<Map<
   return stats
 }
 
-async function checkSpotify(ids: string[]): Promise<Map<string, SpotifyCheck>> {
-  const checks = new Map<string, SpotifyCheck>()
-  if (!isSpotifyConfigured) {
-    for (const id of ids) checks.set(id, { state: 'unchecked' })
-    return checks
-  }
-  const queue = [...new Set(ids)]
-  await Promise.all(Array.from({ length: Math.min(4, queue.length) }, async () => {
-    for (let id = queue.shift(); id; id = queue.shift()) {
-      try {
-        const artist = await getArtist(id, AbortSignal.timeout(8000))
-        const image = artist.images?.[0]?.url
-        checks.set(id, { state: 'verified', name: artist.name, image_url: isSpotifyImageUrl(image) ? image : null })
-      } catch (error) {
-        const status = (error as { status?: number }).status
-        checks.set(id, status === 404 || status === 400 ? { state: 'missing' } : { state: 'unchecked' })
-      }
-    }
-  }))
-  return checks
-}
-
 /** Every venue with its alternative names (MAINT-22), for name, alias and similarity suggestions. The alternative names
  *  only add suggestions: when they cannot be read (for example before MIG-052 is applied) the review proceeds without
  *  them, as it did before MAINT-22. */
@@ -160,7 +138,7 @@ export async function POST(request: NextRequest) {
       result.artists[artist.ref] = { candidates, spotify: null }
       if (artist.spotify_id && !candidates.some((c) => c.reason === 'spotify')) unmatched.push(artist.spotify_id)
     }
-    const checks = await checkSpotify(unmatched)
+    const checks = await checkSpotifyArtists(unmatched)
     for (const artist of artists) {
       if (artist.spotify_id && checks.has(artist.spotify_id)) result.artists[artist.ref].spotify = checks.get(artist.spotify_id)!
     }

@@ -217,7 +217,7 @@ function Directory() {
     <div className="admin-directory-page">
       <AdminPageActions>
         <Button variant="outline" asChild className="admin-action-secondary">
-          <Link href={settingsHref('bulk-import')} title="Bulk Import"><FileUp aria-hidden="true" /><span className="admin-action-label">Bulk Import</span></Link>
+          <Link href={settingsHref('bulk-import')} title="Import & Export"><FileUp aria-hidden="true" /><span className="admin-action-label">Import &amp; Export</span></Link>
         </Button>
         <Button type="button" onClick={openAddShow}>
           <Plus aria-hidden="true" />Add show
