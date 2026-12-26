@@ -10,6 +10,7 @@ import { trustedAvatarUrl } from '@/lib/avatar-url'
 import { isCalendarTimeZone } from '@/lib/calendar-time-zone'
 import { FESTIVAL_REACH_DAYS, candidateStartRange, type TimedEntry } from '@/lib/show-lifecycle'
 import { SERIES_EMBED } from '@/lib/series'
+import { onThisDay, type Memory } from '@/lib/on-this-day'
 import { showPath } from '@/lib/show-share'
 import { formatNameForDisplay } from '@/lib/validation'
 import { myTicketFrom, TICKET_EMBEDS, type TicketPrivateRow, type TicketStatusRow } from '@/lib/tickets'
@@ -214,6 +215,16 @@ export async function fetchGoing(db: Db, userId: string, showIds: readonly strin
   }
   for (const people of Object.values(going)) people.sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
   return going
+}
+
+/** On this day (FT-0392): the member's shows on today's date in earlier years. The shows are the ones their figures are counted from; only on such a day are the people read. */
+export async function fetchMemories(db: Db, userId: string, now: Date): Promise<Memory[]> {
+  const found = onThisDay(await readGoingShows(db, userId), now)
+  const going = await fetchGoing(db, userId, found.map(({ show }) => show.id))
+  return found.map(({ show, years }) => ({
+    id: show.id, href: showPath(show), title: show.title, venue: show.venue, city: show.city, artworkUrl: show.poster_url, years,
+    people: (going[show.id] ?? []).map((person) => person.name),
+  }))
 }
 
 /** The shows whose people Home names: the lead, and the next two, which are written out when there are no more. */
