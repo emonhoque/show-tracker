@@ -160,7 +160,8 @@ export function ShowCalendar({ month, day, onMonthChange, onDayChange, span = 'm
       <div className="cal">
         <div className="cal-masthead">
           <div className="cal-heading">
-            <h2 className="cal-title" aria-live="polite">{weekView ? weekText : monthText}</h2>
+            {/* A week is announced with how many shows it has (ShowCalendarWeek), so its title is not said again (DR-410). */}
+            <h2 className="cal-title" aria-live={weekView ? undefined : 'polite'}>{weekView ? weekText : monthText}</h2>
             <p className="cal-subtitle">
               {inView === null ? '\u00a0' : inView.length === 0 ? (weekView ? 'Nothing this week' : 'Nothing this month') : (
                 <>

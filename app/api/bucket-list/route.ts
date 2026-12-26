@@ -13,7 +13,7 @@ import { signInNotChecked } from '@/lib/auth/refusal'
 // The artist bucket list (WS-G, FT-0140, D-19): the member's own, private list. Everything runs on the member's session, so row-level
 // security (own rows only, no administrator exception) is the gate; there is no elevated client here.
 
-const addSchema = z.object({ artist_id: uuidParam, alerts: z.boolean().optional() })
+const addSchema = z.object({ artist_id: uuidParam, alerts: z.boolean().optional(), /** Undo: when the artist was listed before. */ listed_at: z.iso.datetime({ offset: true }).optional() })
 
 export const GET = memberGet(async ({ supabase, user }, request: NextRequest) => {
   try {
@@ -62,6 +62,14 @@ export async function POST(request: NextRequest) {
     const { count, error: countError } = await supabase.from('artist_bucket_list').select('artist_id', { count: 'exact', head: true }).eq('user_id', user.id)
     if (countError) { console.error('Error counting the bucket list:', countError); return NextResponse.json({ error: 'Could not add the artist' }, { status: 500 }) }
     if ((count ?? 0) >= BUCKET_LIST_MAX) return full()
+    // Undo of a removal: the entry comes back as it was, with the day it was listed (MIG-129).
+    if (parsed.data.listed_at) {
+      const { error } = await supabase.rpc('restore_bucket_artist', { p_artist_id: parsed.data.artist_id, p_listed_at: parsed.data.listed_at, p_alerts: parsed.data.alerts ?? false })
+      if (!error) return NextResponse.json({ message: 'Added' }, { status: 201 })
+      if (error.code === '23514') return full()
+      console.error('Error putting an artist back on the bucket list:', error)
+      return NextResponse.json({ error: 'Could not add the artist' }, { status: 500 })
+    }
     const { error } = await supabase.from('artist_bucket_list')
       .insert({ artist_id: parsed.data.artist_id, ...(parsed.data.alerts ? { alerts: true } : {}) })
     if (error && error.code !== '23505') {

@@ -1,4 +1,4 @@
--- MIG-129 (V2.2.6): three choices a member keeps with the account (FT-0286, FT-0400).
+-- MIG-129 (V2.2.6): three choices a member keeps with the account (FT-0286, FT-0400), and Undo for the bucket list (DR-472).
 --
 -- music_service and maps_service: which service links open first ('spotify' or 'apple_music'; 'google' or 'apple'). Empty means that
 -- the member never chose, and links keep the order they always had. The other service stays reachable everywhere: this orders links
@@ -8,7 +8,10 @@
 -- "left": [...], "all": false}}. A poster is named by a show the member attended. Display only, and private: the application keeps
 -- only shows that are in the member's own Recap when it reads the choice, so one no longer attended drops out by itself.
 --
--- Compatibility: additive; the previous application does not read the columns. Rollback: drop the two functions, then the columns.
+-- restore_bucket_artist puts an artist a member has just removed back on their list with the day they were listed, which an ordinary
+-- insert cannot set. It concerns the caller's own, private list only.
+--
+-- Compatibility: additive; the previous application does not read the columns. Rollback: drop the three functions, then the columns.
 begin;
 
 alter table public.member_preferences
@@ -97,6 +100,33 @@ comment on function public.set_my_recap_posters(text, jsonb) is
   'Saves the posters the caller chose for one Recap, or forgets them when nothing is given, and returns what is kept. SECURITY INVOKER: grants and RLS apply.';
 revoke all on function public.set_my_recap_posters(text, jsonb) from public, anon, service_role;
 grant execute on function public.set_my_recap_posters(text, jsonb) to authenticated;
+
+create function public.restore_bucket_artist(p_artist_id uuid, p_listed_at timestamp with time zone, p_alerts boolean)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_user uuid := (select auth.uid());
+begin
+  if v_user is null or not (select private.is_member()) then
+    raise exception 'Only members have a bucket list' using errcode = '42501';
+  end if;
+  if p_artist_id is null or p_listed_at is null or p_listed_at > now() then
+    raise exception 'The day the artist was listed is missing or still to come' using errcode = '22023';
+  end if;
+  -- Listed again in the meantime: that entry stays as it is.
+  insert into public.artist_bucket_list (user_id, artist_id, created_at, alerts)
+  values (v_user, p_artist_id, p_listed_at, coalesce(p_alerts, false))
+  on conflict (user_id, artist_id) do nothing;
+  return found;
+end;
+$$;
+comment on function public.restore_bucket_artist(uuid, timestamp with time zone, boolean) is
+  'Undo of a removal from the bucket list (DR-472): the entry comes back with the day it was listed. False when the artist is listed already. Acts only for auth.uid().';
+revoke all on function public.restore_bucket_artist(uuid, timestamp with time zone, boolean) from public, anon, service_role;
+grant execute on function public.restore_bucket_artist(uuid, timestamp with time zone, boolean) to authenticated;
 
 do $guard$
 declare

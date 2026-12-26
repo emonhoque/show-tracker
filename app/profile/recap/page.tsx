@@ -1,5 +1,5 @@
 import { PageAnswers } from '@/lib/page-answers.server'
-import { RECAP_BADGES_URL, recapUrl, spendingUrl } from '@/lib/recap-urls'
+import { periodOf, RECAP_BADGES_URL, recapUrl, spendingUrl } from '@/lib/recap-urls'
 import { appYear } from '@/lib/show-calendar'
 import { GET as readBadges } from '@/app/api/badges/route'
 import { GET as readSpending } from '@/app/api/costs/summary/route'
@@ -12,9 +12,10 @@ import RecapPage from './RecapPage'
 // are used once, and what is shown after that is this tab's copy, read again behind it (lib/page-answers.tsx).
 export const unstable_dynamicStaleTime = 300
 
-// The Recap page (RecapPage.tsx) with this year's Recap, the member's spending and their badges.
-export default function Page() {
-  const year = appYear(new Date())
+// The Recap page (RecapPage.tsx) with the Recap its address names, this year's without one, the member's spending and their badges.
+export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const asked = (await searchParams).year
+  const year = periodOf(typeof asked === 'string' ? asked : null, appYear(new Date()))
   return (
     <PageAnswers reads={[
       { url: '/api/profile', handler: readProfile },

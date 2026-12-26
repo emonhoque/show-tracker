@@ -1,6 +1,6 @@
 'use client'
 
-import { useId, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import { ArrowDownUp, ChevronDown, DoorOpen, Mic, Plus, Trash2, TriangleAlert } from 'lucide-react'
 import { Button, IconButton } from '@/components/ui/button'
 import { DiscardConfirmDialog } from '@/components/ui/confirm-dialog'
@@ -74,6 +74,8 @@ function ScheduleEditor({ open, onOpenChange, showId: openedShowId, showTitle, s
   const [more, setMore] = useState<ReadonlySet<string>>(() => new Set())
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  /** The field that stopped the last save: it is marked, and the keyboard goes there. */
+  const [faulty, setFaulty] = useState<{ key: string; field: 'name' | 'start' | 'end' } | null>(null)
   const wide = useWide()
   // Compared by what would be saved, so opening More or adding an empty row is not a change.
   const written = JSON.stringify(rows.filter((row) => !isEmptyRow(row)).map(({ id, kind, label, entryId, stage, day, start, end }) => [id, kind, label, entryId, stage, day, start, end]))
@@ -120,7 +122,25 @@ function ScheduleEditor({ open, onOpenChange, showId: openedShowId, showTitle, s
     const match = row.kind === 'set' ? lineupMatch(lineup, rows, row.key, label) : null
     update(row.key, { label, ...(match ? { entryId: match.id } : {}) })
   }
-  const update = (key: string, change: Partial<EditorRow>) => setRows((current) => current.map((row) => (row.key === key ? { ...row, ...change } : row)))
+  const update = (key: string, change: Partial<EditorRow>) => {
+    if (faulty?.key === key) { setFaulty(null); setError('') }
+    setRows((current) => current.map((row) => (row.key === key ? { ...row, ...change } : row)))
+  }
+  /** A row goes with its button: the keyboard moves to the next row's Remove, or to the button that adds a set (DR-406). */
+  const afterRemoval = useRef<string | null>(null)
+  const addSet = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (afterRemoval.current === null) return
+    const next = list.current?.querySelector<HTMLElement>(`[data-row="${afterRemoval.current}"] .companion-editor-remove`)
+    afterRemoval.current = null
+    ;(next ?? addSet.current)?.focus()
+  }, [rows])
+  const removeRow = (row: EditorRow) => {
+    const index = visible.indexOf(row)
+    afterRemoval.current = (visible[index + 1] ?? visible[index - 1])?.key ?? ''
+    if (faulty?.key === row.key) { setFaulty(null); setError('') }
+    setRows((current) => current.filter((candidate) => candidate.key !== row.key))
+  }
   /** A start typed or picked: the day follows it unless the member chose a day for this row. */
   const setStart = (row: EditorRow, start: string) => update(row.key, { start, ...(row.dayAuto ? { day: dayForClock(showStart, start, zone) ?? row.day } : {}) })
   const toggleMore = (key: string) => setMore((current) => { const next = new Set(current); if (!next.delete(key)) next.add(key); return next })
@@ -156,16 +176,23 @@ function ScheduleEditor({ open, onOpenChange, showId: openedShowId, showTitle, s
     event.preventDefault()
     event.stopPropagation()
     setError('')
+    setFaulty(null)
+    const stop = (row: EditorRow, field: 'name' | 'start' | 'end', text: string) => {
+      // Its row may stand on a stage that is not shown.
+      if (!visible.includes(row)) setView('all')
+      setFaulty({ key: row.key, field })
+      setError(text)
+    }
     const saved = rows.filter((row) => !isEmptyRow(row))
     if (saved.length > SCHEDULE_MAX_ITEMS) return setError(`A schedule can list at most ${SCHEDULE_MAX_ITEMS} entries.`)
     const payload = []
     for (const row of saved) {
       const label = row.label.trim()
       const who = label || 'An entry'
-      if (!label) return setError(`${who}: give it a name.`)
+      if (!label) return stop(row, 'name', `${who}: give it a name.`)
       const { start, end } = rowInstants(row, zone)
-      if (!start) return setError(`${label}: enter its start time, or remove it.`)
-      if (row.end && !end) return setError(`${label}: the end time is not valid.`)
+      if (!start) return stop(row, 'start', `${label}: enter its start time, or remove it.`)
+      if (row.end && !end) return stop(row, 'end', `${label}: the end time is not valid.`)
       payload.push({
         ...(row.id ? { id: row.id } : {}), kind: row.kind, label, entry_id: row.kind === 'set' && row.entryId ? row.entryId : null,
         stage: row.stage.trim() || null, starts_at: start, ends_at: end,
@@ -186,6 +213,11 @@ function ScheduleEditor({ open, onOpenChange, showId: openedShowId, showTitle, s
       setSaving(false)
     }
   }
+
+  useEffect(() => {
+    if (faulty) list.current?.querySelector<HTMLElement>(`[data-row="${faulty.key}"] [data-field="${faulty.field}"]`)?.focus()
+  }, [faulty])
+  const wrong = (row: EditorRow, field: 'name' | 'start' | 'end') => (faulty?.key === row.key && faulty.field === field ? true : undefined)
 
   const dayLabel = (day: string) => {
     const label = formatInTimeZone(`${day}T12:00:00Z`, 'UTC', 'EEE, MMM d')
@@ -259,14 +291,14 @@ function ScheduleEditor({ open, onOpenChange, showId: openedShowId, showTitle, s
                 )
                 const nameField = (
                   <Field label="Name" hideLabel>
-                    <Input value={row.label} maxLength={SCHEDULE_LABEL_MAX} aria-label={`Name of entry ${index + 1}`} list={row.kind === 'set' ? artistListId : undefined}
+                    <Input value={row.label} data-field="name" aria-invalid={wrong(row, 'name')} maxLength={SCHEDULE_LABEL_MAX} aria-label={`Name of entry ${index + 1}`} list={row.kind === 'set' ? artistListId : undefined}
                       autoFocus={row.key === freshKey} className="companion-editor-name" onChange={(event) => setName(row, event.target.value)}
                       placeholder={row.kind === 'set' ? 'Artist or act' : 'Last entry, curfew…'} />
                   </Field>
                 )
                 const removeButton = (
                   <IconButton type="button" label={`Remove entry ${index + 1}${title ? ` (${title})` : ''}`} className="companion-editor-remove"
-                    onClick={() => setRows((current) => current.filter((candidate) => candidate.key !== row.key))}>
+                    onClick={() => removeRow(row)}>
                     <Trash2 aria-hidden="true" />
                   </IconButton>
                 )
@@ -316,10 +348,10 @@ function ScheduleEditor({ open, onOpenChange, showId: openedShowId, showTitle, s
                         <span className="companion-editor-order" aria-hidden="true">{row.kind === 'set' ? visible.slice(0, index + 1).filter((other) => other.kind === 'set').length : ''}</span>
                         {row.kind === 'doors' ? <p className="companion-editor-title">{title || SCHEDULE_KIND_LABELS[row.kind]}</p> : nameField}
                         <Field label="Starts" hideLabel>
-                          <Input type="time" data-field="start" value={row.start} autoFocus={row.kind === 'doors' && row.key === freshKey} onChange={(event) => setStart(row, event.target.value)} />
+                          <Input type="time" data-field="start" aria-invalid={wrong(row, 'start')} value={row.start} autoFocus={row.kind === 'doors' && row.key === freshKey} onChange={(event) => setStart(row, event.target.value)} />
                         </Field>
                         <Field label="Ends" hideLabel>
-                          <Input type="time" data-field="end" value={row.end} onChange={(event) => update(row.key, { end: event.target.value })} />
+                          <Input type="time" data-field="end" aria-invalid={wrong(row, 'end')} value={row.end} onChange={(event) => update(row.key, { end: event.target.value })} />
                         </Field>
                         <div className="companion-editor-length">
                           {suggestedClock && <button type="button" onClick={takeSuggestion}>Start at {suggestedClock}<span className="sr-only">, when the last one ends</span></button>}
@@ -347,7 +379,7 @@ function ScheduleEditor({ open, onOpenChange, showId: openedShowId, showTitle, s
                 }
 
                 return (
-                  <li key={row.key}>
+                  <li key={row.key} data-row={row.key}>
                     <fieldset className="companion-editor-card" data-empty={isEmptyRow(row) ? '' : undefined}>
                       <legend className="sr-only">Entry {index + 1}{title ? `: ${title}` : ''}</legend>
                       <div className="companion-editor-head">
@@ -359,10 +391,10 @@ function ScheduleEditor({ open, onOpenChange, showId: openedShowId, showTitle, s
                       {lineupNames}
                       <div className="companion-editor-times">
                         <Field label="Starts">
-                          <Input type="time" value={row.start} onChange={(event) => setStart(row, event.target.value)} />
+                          <Input type="time" data-field="start" aria-invalid={wrong(row, 'start')} value={row.start} onChange={(event) => setStart(row, event.target.value)} />
                         </Field>
                         <Field label="Ends">
-                          <Input type="time" value={row.end} onChange={(event) => update(row.key, { end: event.target.value })} />
+                          <Input type="time" data-field="end" aria-invalid={wrong(row, 'end')} value={row.end} onChange={(event) => update(row.key, { end: event.target.value })} />
                         </Field>
                       </div>
                       {(minutes !== null || note || suggestion) && (
@@ -394,7 +426,7 @@ function ScheduleEditor({ open, onOpenChange, showId: openedShowId, showTitle, s
               })}
             </ol>
             <div className="companion-editor-add">
-              <Button type="button" variant="outline" onClick={() => add('set')} disabled={!canAddSet}><Mic aria-hidden="true" />Add set{byStage && activeStage ? ` on ${activeStage}` : ''}</Button>
+              <Button ref={addSet} type="button" variant="outline" onClick={() => add('set')} disabled={!canAddSet}><Mic aria-hidden="true" />Add set{byStage && activeStage ? ` on ${activeStage}` : ''}</Button>
               <Button type="button" variant="outline" onClick={() => add('doors')} disabled={rows.some((row) => row.kind === 'doors')}><DoorOpen aria-hidden="true" />Add doors</Button>
               <Button type="button" variant="ghost" onClick={() => add('other')}><Plus aria-hidden="true" />Add other</Button>
               {wide && (outOfOrder

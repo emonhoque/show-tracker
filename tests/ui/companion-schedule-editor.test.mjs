@@ -200,3 +200,21 @@ test('typed times are not dropped without a question; looking around asks nothin
     assert.equal(puts.length, 0)
   } })
 })
+
+test('removing an entry keeps the keyboard in the list, and a field that stops a save is marked and focused (DR-406)', async (t) => {
+  const puts = []
+  await mountEditor(t, { festival: false, wide: true, puts, run: async ({ view, doc, click }) => {
+    const remove = (label) => [...doc.querySelectorAll('.companion-editor-remove')].find((item) => item.getAttribute('aria-label')?.includes(label))
+    const row = lines(doc).find((line) => line.querySelector('input').value === 'Headliner')
+    await typeInto(view, row.querySelector('[data-field="start"]'), '')
+    await act(async () => doc.querySelector('[role="dialog"] form').dispatchEvent(new view.window.Event('submit', { bubbles: true, cancelable: true })))
+    assert.equal(row.querySelector('[data-field="start"]').getAttribute('aria-invalid'), 'true')
+    assert.equal(doc.activeElement, row.querySelector('[data-field="start"]'))
+    assert.equal(row.querySelector('[data-field="name"]').getAttribute('aria-invalid'), null)
+    assert.deepEqual(puts, [])
+    await click(remove('Opener'))
+    assert.match(doc.activeElement.className, /companion-editor-remove/)
+    while (doc.querySelector('.companion-editor-remove')) await click(doc.querySelector('.companion-editor-remove'))
+    assert.match(doc.activeElement.textContent, /Add set/, 'nothing is left to remove')
+  } })
+})

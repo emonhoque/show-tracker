@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { addDays, format, parseISO, startOfWeek, subWeeks } from 'date-fns'
 import { ChevronDown, ChevronRight, SearchX } from 'lucide-react'
 import { failureText } from '@/lib/failure-text'
+import { useAddressChoices } from '@/lib/hooks/use-address-choices'
+import { useStartAddress } from '@/lib/hooks/use-start-address'
 import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
 import { AddArtistModal } from '@/components/AddArtistModal'
 import { ReleaseCard } from '@/components/ReleaseCard'
@@ -50,6 +52,8 @@ function formatWeekLabel(week: string) {
   return `${format(start, 'MMM d')} – ${format(addDays(start, 6), 'MMM d')}`
 }
 
+const viewOf = (address: URLSearchParams) => (address.get('tab') === 'artists' ? 'artists' as const : 'releases' as const)
+
 /** What the Music page puts back when the member returns to it with Back. */
 interface MusicMemory {
   view: 'releases' | 'artists'
@@ -64,7 +68,9 @@ export function ReleasesFeed({ limit = 50, days = 30, weeks = 0, rangeLabel }: R
   // Back returns to the same tab, search, pages and open weeks (lib/navigation-history.ts).
   const memory = useReturnMemory('music')
   const remembered = (memory.get('music') ?? {}) as Partial<MusicMemory>
-  const [view, setView] = useState<'releases' | 'artists'>(remembered.view ?? 'releases')
+  const address = useStartAddress()
+  const [view, setView] = useState<'releases' | 'artists'>(() => remembered.view ?? viewOf(address()))
+  useAddressChoices({ tab: view === 'artists' ? 'artists' : null }, (now) => setView(viewOf(now)))
   const [addArtistOpen, setAddArtistOpen] = useState(false)
 
   const firstPage = useFirstAnswer<CatalogPage>(catalogPageUrl({ days, weeks }))

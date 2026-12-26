@@ -114,7 +114,7 @@ test('a failed save keeps the counter and says so; the RSVP stays; the checkmark
     await view.click('Yes')
     await view.click('One more guest')
     await view.click('Save 2 guests')
-    assert.match(view.container.querySelector('[role="alert"]').textContent, /Your RSVP is saved, but your guests were not/)
+    assert.match(view.container.querySelector('[aria-live="polite"] .show-ticket-question-error').textContent, /Your RSVP is saved, but your guests were not/)
     assert.ok(question(view), 'the counter is still open')
     assert.equal(question(view).querySelector('.show-guests-count').textContent, '2 guests')
     assert.equal(state.status, 'going')

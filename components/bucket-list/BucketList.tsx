@@ -112,8 +112,14 @@ export function BucketList() {
   const remove = async (entry: PageEntry) => {
     if (await call(`/api/bucket-list/${entry.artist_id}`, { method: 'DELETE' }, 'Could not remove the artist.')) {
       setOpened(null)
-      showToast({ title: 'Removed from your bucket list', description: entry.artist_name, type: 'success', duration: 3500 })
+      showToast({ title: 'Removed from your bucket list', description: entry.artist_name, type: 'success', duration: 8000, action: { label: 'Undo', onPress: () => void putBack(entry) } })
       searchRef.current?.focus({ preventScroll: true })
+    }
+  }
+  /** Undo: the same entry again, with the day it was listed and its alert (DR-472). */
+  const putBack = async (entry: PageEntry) => {
+    if (await call('/api/bucket-list', { method: 'POST', body: JSON.stringify({ artist_id: entry.artist_id, alerts: entry.alerts, listed_at: entry.created_at }) }, 'Could not put the artist back.')) {
+      showToast({ title: `${entry.artist_name} is back on your list`, type: 'success', duration: 3500 })
     }
   }
   const removeNight = async (night: SeenNight) => {

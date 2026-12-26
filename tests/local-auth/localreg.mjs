@@ -255,7 +255,7 @@ const ROUTINES = {
     // V2.2 (MIG-106): the member takes awards they have seen revealed off their own list.
     'public.complete_badge_reveals(text[])',
     // V2.2 (MIG-107): the member lists an artist they have seen again; the earlier listing is kept.
-    'public.relist_bucket_artist(uuid)',
+    'public.relist_bucket_artist(uuid)', 'public.restore_bucket_artist(uuid, timestamp with time zone, boolean)',
     // MAINT-15 (MIG-041, MIG-043): release association reads and slug resolution, under the member's own RLS.
     'public.release_feed(date)', 'public.artist_releases(uuid, date)', 'public.resolve_entity_slug(text, text)',
     // MAINT-16 (MIG-044): the member's own one-time introduction claim.
