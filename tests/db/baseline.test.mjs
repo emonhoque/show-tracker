@@ -37,6 +37,7 @@ import { venueRegionChecks } from './features/venue-regions-database.mjs'
 import { venueStampChecks, venueStampUpgradeChecks } from './features/venue-stamps-database.mjs'
 import { showDetailsChecks } from './features/show-details-database.mjs'
 import { dataTransferChecks } from './features/data-transfers-database.mjs'
+import { venueGuideChecks } from './features/venue-guide-database.mjs'
 import { showPackageChecks } from './features/show-package-database.mjs'
 import { personalExportChecks } from './features/personal-export-database.mjs'
 import { exploreChecks } from './features/explore-database.mjs'
@@ -3045,6 +3046,7 @@ const dataTransfers = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent }
 await dataTransfers.exec(STUBS)
 for (const file of files) await dataTransfers.exec(readFileSync(join(dir, file), 'utf8'))
 await dataTransferChecks(dataTransfers, ok)
+await venueGuideChecks(dataTransfers, ok)
 await dataTransfers.close()
 
 console.log('AI show packages in one transaction (V2.2.5)')

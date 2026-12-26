@@ -140,6 +140,10 @@ export interface DirectoryVenue {
   country?: string | null
   /** Carried by the Missing details view only. */
   time_zone?: string | null
+  latitude?: number | null
+  longitude?: number | null
+  /** Why its coordinates are probably wrong (lib/venue-guide.ts), or null. */
+  coordinate_doubt?: string | null
   show_count: number
   upcoming_count: number
   past_count: number

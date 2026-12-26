@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { adminReply, adminSession } from '@/lib/admin-session.server'
 import { DIRECTORY_PAGE_SIZE, queryObject, venueDirectoryQuery, type DirectoryVenue, type VenueDirectoryPage } from '@/lib/admin-directories'
 import { readAll } from '@/lib/statistics-read'
+import { coordinateDoubt } from '@/lib/venue-guide'
 import { missingPage, venueMissingQuery } from '@/lib/venue-details'
 
 // MAINT-22 (22B): Venue Management reads. Administrators only, checked here and again inside the database functions
@@ -40,8 +41,8 @@ const READ_LIMIT = 100
 const READS_AT_ONCE = 4
 
 /**
- * The rule needs every matching venue: its counts cover all of them, and the function returns no time zone. So the directory is read
- * completely with the same search and order, and the time zones once beside it.
+ * The rule needs every matching venue: its counts cover all of them, and the function returns no time zone and no coordinates. So the
+ * directory is read completely with the same search and order, and those once beside it (a doubtful point is found by comparing them all).
  */
 async function missingDetails(db: SupabaseClient, params: URLSearchParams) {
   const parsed = venueMissingQuery.safeParse(queryObject(params))
@@ -51,8 +52,8 @@ async function missingDetails(db: SupabaseClient, params: URLSearchParams) {
     const { data, error } = await db.rpc('admin_venue_directory', { p: { ...(q ? { q } : {}), ...(sort ? { sort } : {}), offset: from, limit: READ_LIMIT } })
     return { error, page: data as VenueDirectoryPage }
   }
-  const zones = readAll<{ id: string; time_zone: string | null }>((from, to) =>
-    db.from('venues').select('id, time_zone', { count: 'exact' }).order('id').range(from, to), (row) => row.id)
+  const zones = readAll<{ id: string; city: string; country: string | null; time_zone: string | null; latitude: number | null; longitude: number | null }>((from, to) =>
+    db.from('venues').select('id, city, country, time_zone, latitude, longitude', { count: 'exact' }).order('id').range(from, to), (row) => row.id)
   // Awaited below; a refusal of the first read answers before it, and must not leave this one unhandled.
   zones.catch(() => {})
   const first = await read(0)
@@ -62,10 +63,16 @@ async function missingDetails(db: SupabaseClient, params: URLSearchParams) {
   for (let next = 0; next < starts.length; next += READS_AT_ONCE) pages.push(...await Promise.all(starts.slice(next, next + READS_AT_ONCE).map(read)))
   const failed = pages.find((entry) => entry.error)?.error
   if (failed) return failure(failed)
-  const zoneOf = new Map((await zones).map((row) => [row.id, row.time_zone]))
+  const places = await zones
+  const placeOf = new Map(places.map((row) => [row.id, row]))
   // Keyed by ID: a venue added between two reads moves the ones after it, and must not be listed twice.
   const venues = new Map<string, DirectoryVenue>()
-  for (const { page } of pages) for (const venue of page.venues) venues.set(venue.id, { ...venue, time_zone: zoneOf.get(venue.id) })
+  for (const { page } of pages) {
+    for (const venue of page.venues) {
+      const place = placeOf.get(venue.id)
+      venues.set(venue.id, { ...venue, time_zone: place?.time_zone, latitude: place?.latitude, longitude: place?.longitude, coordinate_doubt: place && coordinateDoubt(place, places) })
+    }
+  }
   return adminReply(missingPage([...venues.values()], missing, offset, limit))
 }
 

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import dynamic from 'next/dynamic'
 import Link from '@/components/PressLink'
-import { CalendarDays, CircleCheck, ExternalLink, GitMerge, MapPin, MoreHorizontal, Pencil, Plus, Tags, Trash2, X } from 'lucide-react'
+import { CalendarDays, CircleCheck, ExternalLink, GitMerge, MapPin, MoreHorizontal, Navigation, Pencil, Plus, Tags, Trash2, X } from 'lucide-react'
 import { AdminPageActions, AdminPageViews, AdminRecordsLoading, AdminWorkspaceLayout } from '@/components/AdminWorkspace'
 import { HeldBadges } from '@/components/admin/HeldBadges'
 import { AdminFilters } from '@/components/admin/AdminFilters'
@@ -36,7 +36,7 @@ import { useRememberedIn } from '@/lib/page-memory'
 import { formatBostonDate } from '@/lib/time'
 import { placeLabel } from '@/lib/place-label'
 import {
-  MISSING_FILTERS, MISSING_FILTER_LABELS, firstMissingField, missingDetails, missingLabel, venueStart, type MissingFilter,
+  MISSING_FILTERS, MISSING_FILTER_LABELS, firstMissingField, missingDetails, namedIn, missingLabel, venueStart, type MissingFilter,
   type VenueField, type VenueMissingPage, type VenueView,
 } from '@/lib/venue-details'
 import './admin-directories.css'
@@ -54,17 +54,18 @@ type MergeVenue = Pick<DuplicateVenue, 'id' | 'slug' | 'name' | 'city' | 'addres
 
 /** What each quick filter of Missing details found, for the line above the list. */
 const MISSING_COUNT_TEXT: Record<MissingFilter, string> = {
-  any: 'with details missing', location: 'without a full location', address: 'without a street address', time_zone: 'without a time zone', artwork: 'without artwork',
+  any: 'with details missing', location: 'without a full location', address: 'without a street address', time_zone: 'without a time zone', coordinates: 'without coordinates, or with doubtful ones', artwork: 'without artwork',
 }
 
 const MISSING_EMPTY_TEXT: Record<MissingFilter, string> = {
   any: 'Every venue has a location, a street address and a time zone.', location: 'Every venue has a location.', address: 'Every venue has a street address.',
-  time_zone: 'Every venue has a time zone.', artwork: 'Every venue has artwork.',
+  time_zone: 'Every venue has a time zone.', coordinates: 'Every venue has coordinates, and none look wrong.', artwork: 'Every venue has artwork.',
 }
 
 /** "Possible duplicates" is a view of its own: the pairs, why each is suggested and the merge. As a filter it listed the same venues without their other half. */
 const LIST_FILTERS = VENUE_FILTERS.filter((value) => value !== 'duplicates')
 
+const VenueGuideDialog = dynamic(() => import('@/components/admin/VenueGuideDialog').then((module) => module.VenueGuideDialog), { ssr: false })
 // The drawings and lettering of the stamps are fetched with their view.
 const VenueStamps = dynamic(() => import('@/components/admin/VenueStamps').then((module) => module.VenueStamps), { ssr: false, loading: () => <AdminRecordsLoading label="Loading stamps" /> })
 
@@ -170,6 +171,7 @@ function Directory({ missing, onMissing, onVenueSaved, onAdd, onMerge }: {
   const [load, setLoad] = useState<Load<VenueDirectoryPage & Partial<Pick<VenueMissingPage, 'counts'>> & { missing: MissingFilter | null }>>({ phase: 'loading' })
   const [editing, setEditing] = useState<{ venue: VenueIdentity; startOn?: VenueField } | null>(null)
   const [aliasesOf, setAliasesOf] = useState<DirectoryVenue | null>(null)
+  const [guideOf, setGuideOf] = useState<DirectoryVenue | null>(null)
   const [deleting, setDeleting] = useState<DirectoryVenue | null>(null)
   const [deleteBusy, setDeleteBusy] = useState(false)
   const [deleteError, setDeleteError] = useState('')
@@ -279,6 +281,7 @@ function Directory({ missing, onMissing, onVenueSaved, onAdd, onMerge }: {
             {page.venues.map((venue) => (
               <VenueRow key={venue.id} venue={venue} missing={listed}
                 onEdit={() => setEditing({ venue: { id: venue.id, name: venue.name, city: venue.city, address: venue.address, image_url: venue.image_url, region: venue.region ?? null, country: venue.country ?? null, time_zone: venue.time_zone }, startOn: listed ? firstMissingField(venue, listed) : undefined })}
+                onGuide={() => setGuideOf(venue)}
                 onAliases={() => setAliasesOf(venue)}
                 onMerge={() => onMerge(venue)}
                 onDelete={() => { setDeleteError(''); setDeleting(venue) }} />
@@ -298,6 +301,15 @@ function Directory({ missing, onMissing, onVenueSaved, onAdd, onMerge }: {
             reload()
           }} />
       )}
+      {guideOf && (
+        <VenueGuideDialog venue={guideOf} onClose={() => setGuideOf(null)}
+          onSaved={(saved) => {
+            setGuideOf(null)
+            showToast({ title: 'Guide saved', description: `${saved.name}, ${placeLabel(saved)}`, type: 'success', duration: 4000 })
+            if (missing) savedAt.current = page?.venues.findIndex((venue) => venue.id === saved.id) ?? null
+            reload()
+          }} />
+      )}
       {aliasesOf && <AliasDialog venue={aliasesOf} onClose={() => setAliasesOf(null)} onChanged={reload} />}
       <ConfirmDialog open={deleting !== null} onOpenChange={(open) => { if (!open) setDeleting(null) }}
         title="Delete this venue?" confirmLabel="Delete venue" loadingLabel="Deleting…" loading={deleteBusy} error={deleteError}
@@ -307,17 +319,18 @@ function Directory({ missing, onMissing, onVenueSaved, onAdd, onMerge }: {
   )
 }
 
-function VenueRow({ venue, missing, onEdit, onAliases, onMerge, onDelete }: {
+function VenueRow({ venue, missing, onEdit, onGuide, onAliases, onMerge, onDelete }: {
   venue: DirectoryVenue
   missing: MissingFilter | null
   onEdit: () => void
+  onGuide: () => void
   onAliases: () => void
   onMerge: () => void
   onDelete: () => void
 }) {
   const art = venue.image_url && isTrustedArtworkUrl(venue.image_url) ? venue.image_url : null
-  // All venues says only that the address is missing. Artwork is optional, so it is named where it was asked for.
-  const lacking = missingDetails(venue).filter((detail) => (missing ? detail !== 'artwork' || missing === 'artwork' : detail === 'address'))
+  // All venues says only that the address is missing. Artwork and coordinates are optional, so they are named where they were asked for.
+  const lacking = missingDetails(venue).filter((detail) => (missing ? namedIn(missing, detail, venue) : detail === 'address'))
   const showsHref = `/profile/settings/admin/shows?${new URLSearchParams({ venue: venue.id, venue_name: venue.name })}`
   const counts = venue.show_count === 0
     ? 'No shows'
@@ -340,7 +353,7 @@ function VenueRow({ venue, missing, onEdit, onAliases, onMerge, onDelete }: {
       actions={(
         <>
           {/* Filling in what is missing is what that view is for, so its Edit does not fold into the menu on a phone. */}
-          <Button variant="outline" className={missing ? 'admin-fix' : 'admin-quick'} aria-label={`Edit ${venue.name}`} onClick={onEdit}><Pencil aria-hidden="true" /><span className="admin-fix-label">Edit</span></Button>
+          <Button variant="outline" className={missing ? 'admin-fix' : 'admin-quick'} aria-label={`Edit ${venue.name}`} onClick={missing === 'coordinates' ? onGuide : onEdit}><Pencil aria-hidden="true" /><span className="admin-fix-label">Edit</span></Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <IconButton type="button" label={`More actions for ${venue.name}, ${placeLabel(venue)}`} variant="outline"><MoreHorizontal aria-hidden="true" /></IconButton>
@@ -349,6 +362,7 @@ function VenueRow({ venue, missing, onEdit, onAliases, onMerge, onDelete }: {
               <DropdownMenuItem asChild><Link href={venuePath(venue)}><ExternalLink aria-hidden="true" />Open venue page</Link></DropdownMenuItem>
               {venue.show_count > 0 && <DropdownMenuItem asChild><Link href={showsHref}><CalendarDays aria-hidden="true" />View its shows</Link></DropdownMenuItem>}
               <DropdownMenuItem onSelect={onEdit}><Pencil aria-hidden="true" />Edit venue</DropdownMenuItem>
+              <DropdownMenuItem onSelect={onGuide}><Navigation aria-hidden="true" />Getting there</DropdownMenuItem>
               <DropdownMenuItem onSelect={onAliases}><Tags aria-hidden="true" />Other names</DropdownMenuItem>
               <DropdownMenuItem onSelect={onMerge}><GitMerge aria-hidden="true" />Merge into another venue</DropdownMenuItem>
               <DropdownMenuSeparator />

@@ -95,6 +95,10 @@
 .admin-samples a { color: var(--foreground); text-decoration: underline; text-underline-offset: 2px; }
 .admin-samples span { color: var(--muted-foreground); }
 
+/* The guide of a venue: its parts, each under a small heading. */
+.venue-guide-part { display: grid; gap: 14px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.venue-guide-part legend { padding: 0; margin-bottom: 10px; font-size: 0.9375rem; font-weight: 700; color: var(--foreground); }
+
 /* The start times of a venue's shows, checked with its time zone (FT-0404). */
 .venue-dates-shows { display: grid; gap: 10px; margin-top: 8px; }
 .venue-dates-show { display: grid; gap: 4px; min-width: 0; margin: 0; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-card, 12px); }

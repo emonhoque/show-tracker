@@ -1,0 +1,45 @@
+// Where a venue is and its guide (MIG-128): administrators write it, one by one or with a file; members read it; the audit log has it and a
+// merge keeps it. All data is synthetic.
+import { dbSession } from '../../helpers/database/db-session.mjs'
+import { seedMembers } from '../../helpers/database/synthetic-members.mjs'
+
+const id = (n) => `e9000000-0000-4000-8000-${String(n).padStart(12, '0')}`
+const ADA = id(1), BEN = id(2)
+
+export async function venueGuideChecks(db, ok) {
+  const { q, one, member, failure } = dbSession(db)
+  const same = (title, got, wanted) => ok(title, JSON.stringify(got) === JSON.stringify(wanted), JSON.stringify(got))
+  await seedMembers(db, [{ id: ADA, email: 'vg-ada@example.test', name: 'Ada Guide' }, { id: BEN, email: 'vg-ben@example.test', name: 'Ben Guide' }], [ADA])
+  const venue = async (name) => (await one("insert into public.venues (name, city, country) values ($1, 'Lakeport', 'US') returning id", [name])).id
+  const pier = await venue('Pier Rooms'), old = await venue('Pier Rooms Annex')
+  const save = (key, expected, set, who = ADA) => member(who, () => one('select public.save_venue_guide($1, $2, $3) r', [key, JSON.stringify(expected), JSON.stringify(set)])).then((row) => row.r)
+  const code = async (run) => (await failure(run))?.code ?? 'saved'
+
+  const first = await save(pier, { coordinates: null, coordinates_source: null, stations: null }, { coordinates: '42.3467, -71.097199', coordinates_source: 'OpenStreetMap', stations: ['Kenmore; Green Line; 4', ' ', 'Fenway; Green Line D; 9'] })
+  const today = (await one("select (now() at time zone 'America/New_York')::date::text d")).d
+  same('a point keeps its source and the day it was checked, and the guide its own day', [first.latitude, first.longitude, first.coordinates_source, first.coordinates_checked_on, first.stations, first.guide_checked_on],
+    [42.3467, -71.097199, 'OpenStreetMap', today, ['Kenmore; Green Line; 4', 'Fenway; Green Line D; 9'], today])
+  const moved = await save(pier, { coordinates: '42.3467, -71.097199' }, { coordinates: '42.35, -71.1001' })
+  same('another point loses the old source; the guide stays', [moved.coordinates_source, moved.stations.length], [null, 2])
+  same('an outdated form, a member, a name, a point that is none, a source without a point and a missing venue are refused', [
+    await code(() => save(pier, { coordinates: '42.3467, -71.097199' }, { coordinates: '1, 1' })), await code(() => save(pier, { transit_note: null }, { transit_note: 'x' }, BEN)),
+    await code(() => save(pier, { name: 'Pier Rooms' }, { name: 'Other' })), await code(() => save(pier, { coordinates: '42.35, -71.1001' }, { coordinates: '95, 10' })),
+    await code(() => save(pier, { coordinates: '42.35, -71.1001' }, { coordinates: 'north' })), await code(() => save(old, { coordinates_source: null }, { coordinates_source: 'A map' })),
+    await save(id(99), {}, { transit_note: 'x' }), await code(() => member(BEN, () => q("update public.venues set website_url = 'https://example.test' where id = $1", [pier]))),
+  ], ['PT409', '42501', '22023', '22023', '22023', '22023', null, '42501'])
+  same('members read the guide', (await member(BEN, () => one('select stations[1] s from public.venues where id = $1', [pier]))).s, 'Kenmore; Green Line; 4')
+
+  const file = await member(ADA, () => one("select public.run_data_import(gen_random_uuid(), 'venues', 'csv', 'x.csv', 2, $1) r", [JSON.stringify([
+    { id: old, expected: { website_url: null, entry_note: null }, set: { website_url: 'https://annex.example.test', entry_note: 'Small bags only.' } },
+    { id: null, set: { name: 'File Hall', city: 'Lakeport', coordinates: '42.4001, -71.2', parking_places: ['Lot A; ; 3'] } }])]))
+  const made = await one('select latitude::float8 lat, coordinates_checked_on::text d, parking_places p from public.venues where id = $1', [file.r.ids[1]])
+  same('a file writes the same fields, also for a new venue', [made.lat, made.d, made.p], [42.4001, today, ['Lot A; ; 3']])
+  const log = (await q("select changes from private.audit_changes where entity_type = 'venue' and entity_id = any ($1) order by id", [[pier, old]])).map((row) => row.changes)
+  same('the audit log names the source, and a note only as set', [log.some((change) => change.coordinates_source?.to === 'OpenStreetMap'), log.find((change) => change.entry_note)?.entry_note.to, JSON.stringify(log).includes('Small bags')], [true, 'set', false])
+
+  const merged = (await member(ADA, () => one('select public.merge_venues($1, $2, 0) r', [old, pier]))).r
+  const kept = await one('select latitude::float8 lat, website_url w, entry_note e, cardinality(stations) s from public.venues where id = $1', [pier])
+  same('a merge carries what the destination lacks and keeps its own point', [merged.status, kept.lat, kept.w, kept.e, kept.s], ['merged', 42.35, 'https://annex.example.test', 'Small bags only.', 2])
+  const cleared = await save(pier, { coordinates: '42.35, -71.1001', stations: ['Kenmore; Green Line; 4', 'Fenway; Green Line D; 9'] }, { coordinates: null, stations: null })
+  same('clearing the point clears its day', [cleared.latitude, cleared.coordinates_checked_on, cleared.stations, cleared.guide_checked_on === null], [null, null, null, false])
+}

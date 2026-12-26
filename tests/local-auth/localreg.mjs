@@ -349,7 +349,9 @@ const ROUTINES = {
     // FT-0404 (MIG-126): the zone a show's date is read in, used by the invoker function behind Recap's year list.
     'private.show_zone(text)',
     // FT-0404 (MIG-127): badges that wait for a decision. Both are SECURITY DEFINER and require an administrator inside.
-    'public.admin_badge_holds()', 'public.decide_badge_hold(uuid, boolean)'],
+    'public.admin_badge_holds()', 'public.decide_badge_hold(uuid, boolean)',
+    // FT-0296 (MIG-128): where a venue is and its guide. An invoker function that requires an administrator, over the checked directory change.
+    'public.save_venue_guide(uuid, jsonb, jsonb)'],
   service_role: [
     // FT-0404 (MIG-126, MIG-127): the zone of a show, a venue's zone and start times saved together (the audited actor must be an administrator),
     // the badges held because of it, and the terms of a member's goals to say how many would change.

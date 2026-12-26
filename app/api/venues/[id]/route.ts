@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { uuidParam } from '@/lib/api-schemas'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { memberGet } from '@/lib/supabase/member-get'
-import { VENUE_COLUMNS, entityWriteError } from '@/lib/entities'
+import { VENUE_FULL_COLUMNS, entityWriteError } from '@/lib/entities'
 import { venuePatchSchema } from '@/lib/entity-schemas'
 import { entityShowStats } from '@/lib/entity-stats'
 import { rowRsvps, SHOW_WITH_MEMBER_DATA, shapeShows } from '@/lib/show-read'
@@ -43,7 +43,7 @@ export const GET = memberGet(async ({ supabase, user }, request: NextRequest, { 
       .order('id', { ascending: true })
       .range(from, to), (row) => row.id)
     showsRead?.catch(() => {}) // reported below, once the venue itself is known to exist
-    const { data, error } = await supabase.from('venues').select(VENUE_COLUMNS).eq('id', id).maybeSingle()
+    const { data, error } = await supabase.from('venues').select(VENUE_FULL_COLUMNS).eq('id', id).maybeSingle()
     if (error) {
       console.error('Error reading venue:', error)
       return NextResponse.json({ error: 'Could not load the venue' }, { status: 500 })
@@ -102,7 +102,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     if (!parsed.success) {
       return NextResponse.json({ error: parsed.error.issues[0]?.message ?? 'Invalid request' }, { status: 400 })
     }
-    const { data, error } = await supabase.from('venues').update(parsed.data).eq('id', id).select(VENUE_COLUMNS)
+    const { data, error } = await supabase.from('venues').update(parsed.data).eq('id', id).select(VENUE_FULL_COLUMNS)
     if (error) {
       const mapped = entityWriteError(error)
       if (mapped.status === 500) console.error('Error updating venue:', error)

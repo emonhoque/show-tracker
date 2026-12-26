@@ -7,6 +7,7 @@ import { isSpotifyArtistId, spotifyArtistUrl } from '@/lib/entities'
 import { parseSoundCloudProfileUrl } from '@/lib/soundcloud'
 import { TICKET_PROVIDERS } from '@/lib/ticket-providers'
 import { validateNotes, validateUrl } from '@/lib/validation'
+import { GUIDE_NOTE_MAX, readCoordinates, readGuidePlaces } from '@/lib/venue-guide'
 import { normalizeCountryInput } from '@/lib/venue-region'
 
 export const TRANSFER_KINDS = ['artists', 'venues', 'groups', 'shows', 'releases'] as const
@@ -106,7 +107,18 @@ export const KINDS: Record<TransferKind, KindDefinition> = {
       } },
       { key: 'time_zone', label: 'Time zone', column: 'time_zone', check: (value) => (isCalendarTimeZone(value) ? good(value) : bad('Use a full zone name, for example America/Chicago.')) },
       { key: 'other_names', label: 'Other names', column: 'aliases', list: true, check: readNames },
-      read('shows', 'Shows'), read('picture', 'Picture'),
+      // Where it is and how to get there (MIG-128). The days they were checked are set by saving, so a file only carries them for reading.
+      { key: 'coordinates', label: 'Coordinates', column: 'coordinates', check: readCoordinates },
+      { key: 'coordinates_source', label: 'Source of the coordinates', column: 'coordinates_source', check: oneLine(120) },
+      { key: 'website', label: 'Website', column: 'website_url', check: link },
+      { key: 'directions_page', label: 'Official directions page', column: 'directions_url', check: link },
+      { key: 'stations', label: 'Stations nearby', column: 'stations', list: true, check: readGuidePlaces },
+      { key: 'transit_note', label: 'Transit tips', column: 'transit_note', check: text(GUIDE_NOTE_MAX) },
+      { key: 'parking', label: 'Parking', column: 'parking_places', list: true, check: readGuidePlaces },
+      { key: 'parking_note', label: 'Parking tips', column: 'parking_note', check: text(GUIDE_NOTE_MAX) },
+      { key: 'entry_note', label: 'Bags and entry', column: 'entry_note', check: text(GUIDE_NOTE_MAX) },
+      { key: 'access_note', label: 'Accessibility', column: 'access_note', check: text(GUIDE_NOTE_MAX) },
+      read('coordinates_checked', 'Coordinates checked'), read('guide_checked', 'Guide checked'), read('shows', 'Shows'), read('picture', 'Picture'),
     ],
   },
   groups: {

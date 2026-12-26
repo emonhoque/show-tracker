@@ -70,7 +70,7 @@ test('Missing details: a view of its own, with counted quick filters kept in the
     venue('v3', 'Pier Club', { region: null, country: 'GB' }),
     venue('v4', 'TBA', { address: null, time_zone: null, country: null }),
   ], async (view) => {
-    assert.deepEqual(view.chips(), ['Anything missing2*', 'Location1', 'Street address1', 'Time zone1', 'Artwork3'])
+    assert.deepEqual(view.chips(), ['Anything missing2*', 'Location1', 'Street address1', 'Time zone1', 'Coordinates0', 'Artwork3'])
     assert.deepEqual(view.names(), ['Harbor Hall', 'Lantern Room'])
     assert.deepEqual(view.flags(), [['No address', 'No state'], ['No time zone']], 'artwork is optional, so it is not named here')
     assert.match(view.text(), /2 venues with details missing/)
@@ -124,7 +124,7 @@ test('Missing details: a completed venue leaves the list, the keyboard goes on f
     await view.type('9 Quay Street')
     await view.save()
     assert.deepEqual(view.names(), ['Lantern Room'])
-    assert.deepEqual(view.chips(), ['Anything missing2', 'Location0', 'Street address1*', 'Time zone1', 'Artwork3'])
+    assert.deepEqual(view.chips(), ['Anything missing2', 'Location0', 'Street address1*', 'Time zone1', 'Coordinates0', 'Artwork3'])
     assert.equal(view.doc.activeElement, view.container.querySelector('.admin-directory .admin-fix'), 'the next venue’s Edit')
     assert.equal(moved, 0, 'the page is not moved')
 
