@@ -63,6 +63,7 @@ export function toEditorDraft(ctx: ReviewContext, show: ShowDraft): EditorDraft 
     return {
       ...toEditorArtist({
         artist: name, position: BILLING_POSITION[entry.billing], artist_id: mode === 'unlinked' ? null : id ?? packageId(entity?.ref ?? entry.artist),
+        ...(record && record.artist_name !== name ? { artist_name: record.artist_name } : {}),
         spotify_id: record?.spotify_id ?? chosen?.spotify_id ?? '', spotify_url: '', image_url: record?.image_url ?? chosen?.image_url ?? undefined,
         set_tag: entry.set_label || undefined, b2b_group: entry.b2b ?? undefined,
       }),

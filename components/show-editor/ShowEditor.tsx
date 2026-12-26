@@ -6,7 +6,8 @@ import { useId, useRef, useState, type ChangeEvent, type DragEvent, type FormEve
 import { ImagePlus } from 'lucide-react'
 import { PresaleFields } from '@/components/PresaleFields'
 import { TicketProviderField } from '@/components/TicketProviderField'
-import type { PosterPicker } from '@/components/ShowFormFields'
+import { TitleSuggestion } from '@/components/TitleSuggestion'
+import type { PosterPicker } from '@/components/show-editor/use-poster-picker'
 import { LineupEditor } from '@/components/show-editor/LineupEditor'
 import { EditorSection } from '@/components/show-editor/EditorSection'
 import { VenuePicker } from '@/components/show-editor/VenuePicker'
@@ -23,6 +24,7 @@ import { PRESALE_REMINDER_LEAD_MINUTES } from '@/lib/presales'
 import { presaleDraftEntered } from '@/lib/presale-draft'
 import { showProblems, type CheckOptions, type ProblemField, type ShowDraft } from '@/lib/show-editor/draft'
 import { startTimes } from '@/lib/show-start-times'
+import type { SeriesType } from '@/lib/types'
 import './show-editor.css'
 
 export interface ShowEditorProps {
@@ -43,6 +45,10 @@ export interface ShowEditorProps {
   onClose: () => void
   /** The tour or festival field. */
   group: ReactNode
+  /** What the chosen group is: a festival names its shows in its own way. */
+  groupType?: SeriesType | null
+  /** A title the show has already: no other one is suggested until this one is changed. A title from a package is no such title. */
+  savedTitle?: string
   /** Above the form, for example a possible duplicate in an import. */
   notice?: ReactNode
   /** Under date and venue, about what was entered there. */
@@ -74,8 +80,9 @@ export function ShowEditor(props: ShowEditorProps) {
   )
 }
 
-function EditorForm({ draft, onChange, lookups, check, poster, onSubmit, submitLabel, busyLabel, onClose, group, notice, whenNotice, timeNote, lineupNotice, hasPresales, error }: ShowEditorProps & { draft: ShowDraft }) {
+function EditorForm({ draft, onChange, lookups, check, poster, onSubmit, submitLabel, busyLabel, onClose, group, groupType, savedTitle, notice, whenNotice, timeNote, lineupNotice, hasPresales, error }: ShowEditorProps & { draft: ShowDraft }) {
   const formRef = useRef<HTMLFormElement>(null)
+  const titleRef = useRef<HTMLInputElement>(null)
   const posterId = useId()
   const busy = Boolean(busyLabel)
   /** The fields that were wrong when the button was pressed. A field keeps its message until it is right, and no other one appears while typing. */
@@ -132,13 +139,15 @@ function EditorForm({ draft, onChange, lookups, check, poster, onSubmit, submitL
             </label>
             <div data-field="title">
               <Field label="Show title" required error={problem('title')}>
-                <Input value={draft.title} onChange={(event) => set('title', event.target.value)} placeholder="Artist: Tour name" disabled={busy} autoComplete="off" />
+                <Input ref={titleRef} value={draft.title} onChange={(event) => set('title', event.target.value)} placeholder="Artist: Tour name" disabled={busy} autoComplete="off" />
               </Field>
               {poster.previewUrl && (
                 <Button type="button" variant="link" size="sm" className="show-editor-remove-poster" disabled={busy} onClick={() => { poster.remove(); set('poster_url', '') }}>Remove poster</Button>
               )}
             </div>
           </div>
+          <TitleSuggestion title={draft.title} savedTitle={savedTitle} showArtists={draft.lineup} groupType={groupType} disabled={busy}
+            onUse={(better) => set('title', better)} onDone={() => titleRef.current?.focus()} />
         </DialogSection>
 
         <DialogSection title="When & where">
@@ -176,7 +185,7 @@ function EditorForm({ draft, onChange, lookups, check, poster, onSubmit, submitL
                 <Input type="url" inputMode="url" value={draft.ticket_url} onChange={(event) => set('ticket_url', event.target.value)} placeholder="https://" disabled={busy} />
               </Field>
             </div>
-            <TicketProviderField value={draft.ticket_provider} ticketUrl={draft.ticket_url} onChange={(provider) => set('ticket_provider', provider)} plain />
+            <TicketProviderField value={draft.ticket_provider} ticketUrl={draft.ticket_url} onChange={(provider) => set('ticket_provider', provider)} />
           </DialogSection>
         )}
 

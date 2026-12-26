@@ -1,16 +1,12 @@
 'use client'
 
-// The presale fields, shared by the presale dialog on a show's page (FT-0314) and the optional, collapsed "Presale" section of
-// Add show and Edit show. Whichever form holds them keeps the draft; saving always goes through the same presale route
-// (POST /api/shows/<id>/presales), so a presale added from a show form is checked and scheduled exactly like one added on the page.
-import { useId, useState } from 'react'
-import { ChevronDown } from 'lucide-react'
-import { DialogSection } from '@/components/ui/dialog'
+// The presale fields, shared by the presale dialog on a show's page (FT-0314) and the "Presale" section of the show form.
+// Whichever form holds them keeps the draft. The dialog saves through savePresaleDraft; the show form sends the presale with the show.
 import { CheckboxField, Field } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { MenuSelect, NativeSelect } from '@/components/ui/select'
 import {
-  PRESALE_MIN_LEAD_MINUTES, PRESALE_PROVIDER_MAX, PRESALE_REMINDER_LEAD_MINUTES, PRESALE_TYPES, PRESALE_TYPE_LABELS,
+  PRESALE_MIN_LEAD_MINUTES, PRESALE_PROVIDER_MAX, PRESALE_TYPES, PRESALE_TYPE_LABELS,
   presaleZoneChoices, type PresaleType,
 } from '@/lib/presales'
 import { emptyPresaleDraft, presaleDraftEntered, presaleDraftError, presaleRequest, type PresaleDraft } from '@/lib/presale-draft'
@@ -28,7 +24,7 @@ export async function savePresaleDraft(showId: string, draft: PresaleDraft, pres
   if (!response.ok) throw new Error(body.error || 'Could not save the presale')
 }
 
-/** `required` adds the browser's own required check (the presale dialog); the optional form section checks when the show is saved. */
+/** `required` adds the browser's own required check (the presale dialog); the show form checks when the show is saved. */
 export function PresaleFields({ draft, onChange, required = false }: { draft: PresaleDraft; onChange: (next: PresaleDraft) => void; required?: boolean }) {
   const set = <K extends keyof PresaleDraft>(key: K, value: PresaleDraft[K]) => onChange({ ...draft, [key]: value })
   return (
@@ -61,38 +57,5 @@ export function PresaleFields({ draft, onChange, required = false }: { draft: Pr
           description="Never enter a personal or single-use code." />
       )}
     </>
-  )
-}
-
-/**
- * The "Presale" section of Add show and Edit show, just before the poster. Closed until the member opens it; closing it keeps
- * what was typed and says so, so nothing is added without being visible.
- */
-export function PresaleFormSection({ draft, onChange, existingNote }: {
-  draft: PresaleDraft
-  onChange: (next: PresaleDraft) => void
-  /** Edit only: where the presales already on the show are managed. */
-  existingNote?: boolean
-}) {
-  const [open, setOpen] = useState(false)
-  const panelId = useId()
-  const entered = presaleDraftEntered(draft)
-  return (
-    <DialogSection>
-      <button type="button" className="presale-section-toggle" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen((value) => !value)}>
-        <span className="presale-section-title">Presale <span className="presale-section-optional">(optional)</span></span>
-        {entered && !open && <span className="presale-section-pending">Will be added when you save</span>}
-        <ChevronDown aria-hidden="true" className={`presale-section-chevron${open ? ' presale-section-chevron-open' : ''}`} />
-      </button>
-      {open && (
-        <div id={panelId} className="presale-section-panel">
-          <p className="presale-section-lede">
-            The group is reminded in Discord {PRESALE_REMINDER_LEAD_MINUTES} minutes before it starts.
-            {existingNote ? ' Presales already on this show are changed on the show page.' : ''}
-          </p>
-          <PresaleFields draft={draft} onChange={onChange} />
-        </div>
-      )}
-    </DialogSection>
   )
 }

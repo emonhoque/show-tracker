@@ -7,8 +7,8 @@
 import { useEffect } from 'react'
 import dynamic from 'next/dynamic'
 
-export const AddShowModal = dynamic(() => import('@/components/AddShowModal').then((module) => module.AddShowModal), { ssr: false })
-export const EditShowModal = dynamic(() => import('@/components/EditShowModal').then((module) => module.EditShowModal), { ssr: false })
+export const AddShowDialog = dynamic(() => import('@/components/show-editor/AddShowDialog').then((module) => module.AddShowDialog), { ssr: false })
+export const EditShowDialog = dynamic(() => import('@/components/show-editor/EditShowDialog').then((module) => module.EditShowDialog), { ssr: false })
 
 /** Long enough for the page's own content, pictures and list to have arrived on a slow phone. */
 const SETTLED_MS = 2500
@@ -17,7 +17,7 @@ export function useShowFormsReady() {
   useEffect(() => {
     const timer = setTimeout(() => {
       // Offline, or gone after a new version: the form is asked for again when it is opened.
-      for (const code of [import('@/components/AddShowModal'), import('@/components/EditShowModal')]) code.catch(() => {})
+      for (const code of [import('@/components/show-editor/AddShowDialog'), import('@/components/show-editor/EditShowDialog')]) code.catch(() => {})
     }, SETTLED_MS)
     return () => clearTimeout(timer)
   }, [])

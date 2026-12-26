@@ -10,10 +10,11 @@ import { AppleCandidateList } from '@/components/AppleMusicArtistPicker'
 import { AppleMusicIcon } from '@/components/AppleMusicIcon'
 import { SpotifyCandidateList } from '@/components/SpotifyArtistPicker'
 import { ReleaseCard } from '@/components/ReleaseCard'
-import { ShowArtistsManager } from '@/components/ShowArtistsManager'
 import { ShowLineup } from '@/components/ShowLineup'
 import { UsernameField } from '@/components/UsernameField'
-import { VenueField, type VenueValue } from '@/components/VenueField'
+import { LineupEditor } from '@/components/show-editor/LineupEditor'
+import { VenuePicker } from '@/components/show-editor/VenuePicker'
+import { useAppLookups } from '@/components/show-editor/use-app-lookups'
 import { EntityActions } from '@/components/detail/EntityActions'
 import { ArtistsSeenHere } from '@/components/detail/ArtistsSeenHere'
 import { CommunityFacts } from '@/components/detail/CommunityFacts'
@@ -26,9 +27,11 @@ import { Card, CardContent } from '@/components/ui/card'
 import { IdentityList, IdentityRow, IdentityThumb, SelectedIdentity } from '@/components/ui/identity-row'
 import type { AppleMusicCandidate } from '@/lib/apple-music'
 import { communityFacts, personalHistory } from '@/lib/entity-history'
+import { toEditorArtist, type EditorArtist, type VenueChoice } from '@/lib/show-editor/draft'
 import { venueStampOf } from '@/lib/passport-venues'
 import type { SpotifyCandidate } from '@/lib/spotify-suggestions'
 import type { Release, Show, ShowArtist } from '@/lib/types'
+import '@/components/show-editor/show-editor.css'
 import '@/components/apple-music-picker.css'
 import '@/components/spotify-picker.css'
 import '@/app/shows/shows.css'
@@ -36,7 +39,7 @@ import '@/app/music/music.css'
 
 /*
  * UI Kit specimens for artist, venue and member identities (Phase 6, MAINT-01, Phase 6A; DEC-137). Synthetic data
- * only. These are the real components: the artist selector, the venue field and the username field call their APIs
+ * only. These are the real components: the lineup and venue of the show form and the username field call their APIs
  * only once something is typed, and the tracklist only when it is expanded (a synthetic release answers "not found").
  */
 
@@ -142,8 +145,10 @@ function Specimen({ label, children, className }: { label: string; children: Rea
 }
 
 export function IdentitySpecimens() {
-  const [lineup, setLineup] = useState<ShowArtist[]>(kitLineup)
-  const [venue, setVenue] = useState<VenueValue>({ venue_id: null, venue: 'Sample Arena', city: 'Example City' })
+  // The stored entries keep the row keys the same on the server and in the browser.
+  const [lineup, setLineup] = useState(() => kitLineup.map((entry, index): EditorArtist => toEditorArtist({ ...entry, entry_id: `00000000-0000-4000-8000-00000000e00${index}` })))
+  const { lookups, dialog } = useAppLookups()
+  const [venue, setVenue] = useState<VenueChoice>({ kind: 'text', id: null, name: 'Sample Arena', city: 'Example City' })
   const [username, setUsername] = useState('sample_member')
 
   return (
@@ -160,12 +165,13 @@ export function IdentitySpecimens() {
         <Card><CardContent><ArtistsSeen showId="kit-show" needsReview request={kitAttendance} /></CardContent></Card>
       </Specimen>
 
-      <Specimen label="Artist selector (Add and Edit Show): billing and remove on the row; names, artist profile and order in its menu" className="max-w-2xl">
-        <ShowArtistsManager showArtists={lineup} onArtistsChange={setLineup} />
+      <Specimen label="Lineup of the show form: billing on the row; name, set, artist profile and order in its options" className="max-w-2xl">
+        <LineupEditor lineup={lineup} onChange={setLineup} lookups={lookups} problem={() => undefined} />
+        {dialog}
       </Specimen>
 
-      <Specimen label="Venue field (unlinked: search, use or create)" className="max-w-2xl">
-        <VenueField value={venue} onChange={setVenue} />
+      <Specimen label="Venue of the show form (typed text is no choice yet: pick one or add it)" className="max-w-2xl">
+        <VenuePicker value={venue} onChange={setVenue} lookups={lookups} />
       </Specimen>
 
       <Specimen label="Username field (the current username reads as kept, not taken)" className="max-w-md">

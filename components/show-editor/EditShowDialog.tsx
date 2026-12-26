@@ -195,7 +195,8 @@ export function EditShowDialog({ open, onOpenChange, show, onShowUpdated, isPast
     <>
       <ShowEditor open={open} title="Edit show" draft={show && draft} onChange={change} lookups={lookups} check={check} poster={form.poster} onSubmit={() => void save()}
         submitLabel="Save changes" busyLabel={form.busyLabel} onClose={() => { if (form.changed) setDiscardOpen(true); else onOpenChange(false) }} hasPresales
-        group={<SeriesField plain value={draft?.series_id ?? ''} onChange={(series_id) => change((now) => ({ ...now, series_id }))} onCreated={form.setCreatedSeries} disabled={form.work !== null} current={show?.series ?? null} />}
+        group={<SeriesField value={draft?.series_id ?? ''} onChange={form.setSeries} onCreated={form.setCreatedSeries} disabled={form.work !== null} current={show?.series ?? null} />}
+        groupType={form.groupType(show?.series)} savedTitle={initial?.title}
         whenNotice={notice}
         lineupNotice={timetable.failed ? <Alert tone="warning">The set times could not be loaded. You can still save everything else.</Alert> : undefined}
         error={form.error || conflict ? (

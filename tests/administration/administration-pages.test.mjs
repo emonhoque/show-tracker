@@ -50,7 +50,7 @@ test('SegmentedControl uses flex-auto so w-fit segments keep natural width and p
 
 test('management pages wire primary creation buttons (and Import & Export secondary on Shows) to existing workflows', () => {
   const shows = source('components/admin/ShowManagementDirectory.tsx')
-  assert.match(shows, /<AddShowModal[\s\S]*open=\{adding\}/)
+  assert.match(shows, /<AddShowDialog[\s\S]*open=\{adding\}/)
   assert.match(shows, /<AdminPageActions>[\s\S]*variant="outline" asChild[\s\S]*settingsHref\('bulk-import'\)[\s\S]*Import &amp; Export[\s\S]*<\/AdminPageActions>/)
   assert.match(shows, /<Plus aria-hidden="true" \/>Add show/)
 

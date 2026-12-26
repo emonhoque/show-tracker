@@ -10,7 +10,7 @@ const PRIVATE = { 'Cache-Control': 'private, no-store' }
 
 type SeriesRow = SeriesRef & { shows: { date_time: string }[] | null }
 
-/** Every series, with how many dates it has and its first/last date, for the Part of field. Empty series are included. */
+/** Every series, with how many dates it has and its first/last date, for the Tour or festival field. Empty series are included. */
 export const GET = memberGet(async ({ supabase }) => {
   try {
     const { data, error } = await supabase

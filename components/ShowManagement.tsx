@@ -10,7 +10,7 @@ import { AddMerchModal } from '@/components/AddMerchModal'
 import { FinancialPrivacyProvider } from '@/components/FinancialPrivacy'
 import { DeleteConfirmDialog } from '@/components/DeleteConfirmDialog'
 import { ShowSelfDeleteDialog } from '@/components/ShowSelfDeleteDialog'
-import { EditShowModal, useShowFormsReady } from '@/components/ShowForms'
+import { EditShowDialog, useShowFormsReady } from '@/components/ShowForms'
 import { useToast } from '@/components/ui/toast'
 import { hasShowStarted } from '@/lib/attendance'
 import { useFocusAfterShowRemoval } from '@/lib/hooks/use-focus-after-show-removal'
@@ -125,7 +125,7 @@ export function useShowManagement({ onChanged, onDeleted, isAdmin = false }: {
 
   const dialogs = (
     <>
-      {editMounted && <EditShowModal
+      {editMounted && <EditShowDialog
         key={editSession}
         open={editOpen}
         onOpenChange={(open) => {

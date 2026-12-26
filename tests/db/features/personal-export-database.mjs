@@ -57,7 +57,7 @@ export async function personalExportChecks(db, ok) {
     await q('insert into public.companion_arrivals (user_id, show_id, arrived_at) values ($1, $2, $3)', [user, DAY, `2026-07-04T18:0${n}:00Z`])
     await q(`insert into public.notification_settings (user_id, timezone, quiet_start) values ($1, $2, $3)`, [user, n === 5 ? 'Europe/Berlin' : 'America/Denver', n === 5 ? '21:15' : '23:30'])
     await q(`insert into public.notification_preferences (user_id, category, in_app, push) values ($1, 'show_changes', false, false)`, [user])
-    await q('insert into public.member_preferences (user_id, show_expenses_by_default) values ($1, true) on conflict (user_id) do update set show_expenses_by_default = true', [user])
+    await q('insert into public.member_preferences (user_id, show_expenses_by_default, feature_visibility) values ($1, true, $2) on conflict (user_id) do update set show_expenses_by_default = true, feature_visibility = excluded.feature_visibility', [user, JSON.stringify({ merch: false })])
     await q('insert into public.explore_progress (user_id, guide_key, revision) values ($1, $2, 1)', [user, mark.toLowerCase()])
     await q(`insert into public.user_badges (user_id, badge_key, scope_year) values ($1, 'artist_devotee', $2)`, [user, null])
     await q('update public.profiles set bio = $2, pronouns = $3 where id = $1', [user, `${mark} bio`, `${mark}/they`])
@@ -93,7 +93,7 @@ export async function personalExportChecks(db, ok) {
       json.merch.length === 1 && json.merch[0].quantity === 2 && json.merch[0].pictures[0] === 'https://example.test/BENMARK.jpg',
       json.badges.length === 1, json.passport.map((row) => `${row.venue} ${row.first_visit} ${row.visits}`).sort().join() === 'Lake Park 2026-07-04 1,Sunset Hall 2026-03-01 1',
       json.goals.length === 1 && json.goals[0].target === 14 && json.goals[0].counted === 2, json.bucket_list.length === 2 && json.bucket_list.every((row) => row.artist === 'Low Tide'),
-      json.settings.time_zone === 'America/Denver' && json.settings.spending_shown === true, json.notifications.find((row) => row.about === 'Show changes').push === false, json.guides[0].guide === 'benmark',
+      json.settings.time_zone === 'America/Denver' && json.settings.spending_shown === true, json.features.find((row) => row.feature === 'Merch').shown === false && json.features.find((row) => row.feature === 'Goals').shown === true, json.notifications.find((row) => row.about === 'Show changes').push === false, json.guides[0].guide === 'benmark',
     ]
     return facts.every(Boolean) || { failed: facts.map((fact, index) => (fact ? null : index)).filter((index) => index !== null), json }
   })

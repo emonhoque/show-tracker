@@ -23,7 +23,7 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
 import { useFeature } from '@/components/features/FeatureVisibility'
 import { useToast } from '@/components/ui/toast'
-import { AddShowModal } from '@/components/ShowForms'
+import { AddShowDialog } from '@/components/ShowForms'
 import { PageContent } from '@/components/PageContent'
 import { PWAFeatures } from '@/components/PWAFeatures'
 import { ProfileLoadError } from '@/components/ProfileLoadError'
@@ -465,7 +465,7 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
           seriesId={series.id} seriesName={series.name}
           onAdded={(count) => { reload(); showToast({ title: count === 1 ? '1 show added' : `${count} shows added`, type: 'success', duration: 4000 }) }} />
         {addDate && (
-          <AddShowModal key={addDate.key} open onOpenChange={(open) => { if (!open) setAddDate(null) }}
+          <AddShowDialog key={addDate.key} open onOpenChange={(open) => { if (!open) setAddDate(null) }}
             startFrom={addDate.startFrom} seriesId={series.id} asksBeforeClosing
             onShowAdded={() => {
               showToast({ title: 'Show added', description: 'The new show was added to this group.', type: 'success', duration: 4000 })

@@ -10,19 +10,17 @@ import { getTicketProvider, suggestTicketProvider, TICKET_PROVIDERS } from '@/li
  * independent of the purchase URL: either may be set without the other. A provider is suggested from a
  * recognised URL domain but never assigned silently; the member accepts the suggestion with one tap or ignores it.
  */
-export function TicketProviderField({ value, ticketUrl, onChange, plain }: {
+export function TicketProviderField({ value, ticketUrl, onChange }: {
   value: string
   ticketUrl: string
   onChange: (key: string) => void
-  /** The label alone, without what the field is for. */
-  plain?: boolean
 }) {
   const known = getTicketProvider(value)
   const groups: MenuSelectGroup[] = [{ options: [{ value: '', label: 'Not specified' }, ...TICKET_PROVIDERS.map((provider) => ({ value: provider.key, label: provider.name }))] }]
   const suggestion = !value ? suggestTicketProvider(ticketUrl) : null
   return (
     <div className="grid gap-1.5">
-      <Field label="Ticketing provider" description={plain ? undefined : 'Optional. Members with tickets can access the ticketing provider directly from the show card.'}>
+      <Field label="Ticketing provider">
         <MenuSelect value={known ? value : ''} onValueChange={onChange} groups={groups} />
       </Field>
       {suggestion && (

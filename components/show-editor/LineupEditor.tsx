@@ -163,7 +163,7 @@ export function LineupEditor({ lineup, onChange, saved = [], lookups, problem, d
                           <Button type="button" variant="outline" size="sm" disabled={full} onClick={() => { change((now) => secondSet(now, entry.key)); setSaid(`Second set of ${name} added`) }}><CopyPlus />Second set</Button>
                           <Button type="button" variant="outline" size="sm" onClick={() => setLinking(entry.key)}><Link2 />{entry.artist_id ? 'Change artist' : 'Link artist'}</Button>
                           {entry.artist_id && (
-                            <Button type="button" variant="outline" size="sm" onClick={() => patch(entry.key, { artist_id: null, artist_slug: undefined, spotify_id: '', spotify_url: '', image_url: undefined, same_act: undefined })}><Link2Off />Unlink</Button>
+                            <Button type="button" variant="outline" size="sm" onClick={() => patch(entry.key, { artist_id: null, artist_name: undefined, artist_slug: undefined, spotify_id: '', spotify_url: '', image_url: undefined, same_act: undefined })}><Link2Off />Unlink</Button>
                           )}
                           <Button type="button" variant="outline" size="sm" className="text-danger hover:bg-danger/10" onClick={() => remove(index)}><Trash2 />Remove</Button>
                         </div>
@@ -182,6 +182,8 @@ export function LineupEditor({ lineup, onChange, saved = [], lookups, problem, d
 
 function entryOf(artist: ChosenArtist, billed: string, position: ShowArtist['position']): ShowArtist {
   return {
+    // The artist's own name, where the billing differs: the title suggestion goes by it. It is never saved with the show.
+    artist_name: artist.id && artist.artist_name !== billed ? artist.artist_name : undefined,
     artist: billed, position, artist_id: artist.id, spotify_id: artist.spotify_id ?? '', spotify_url: artist.spotify_url ?? '',
     ...(artist.image_url ? { image_url: artist.image_url } : {}),
   }
@@ -213,7 +215,7 @@ function SetFields({ lineup, index, disabled, wrong, onPatch, onTag, onPartner }
     <>
       <div className="show-editor-pair">
         <Field label="Billed as">
-          <Input value={entry.artist} maxLength={200} disabled={disabled} aria-invalid={wrong && !entry.artist.trim() ? true : undefined} onChange={(event) => onPatch({ artist: event.target.value, same_act: undefined })} onKeyDown={noSubmit} />
+          <Input value={entry.artist} maxLength={200} disabled={disabled} aria-invalid={wrong && !entry.artist.trim() ? true : undefined} onChange={(event) => onPatch({ artist: event.target.value, artist_name: entry.artist_id ? entry.artist_name ?? entry.artist : undefined, same_act: undefined })} onKeyDown={noSubmit} />
         </Field>
         <Field label="Set label">
           <Input value={entry.set_tag ?? ''} maxLength={SET_TAG_MAX} placeholder="Sunrise set" disabled={disabled} onChange={(event) => onTag(event.target.value)} onKeyDown={noSubmit} />

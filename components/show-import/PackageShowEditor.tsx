@@ -3,7 +3,7 @@
 // A package show in the one show form (V2.2.5). Saving here changes the review and nothing else: no request leaves this file but searches.
 import { useMemo, useState } from 'react'
 import { ShowEditor } from '@/components/show-editor/ShowEditor'
-import type { PosterPicker } from '@/components/ShowFormFields'
+import type { PosterPicker } from '@/components/show-editor/use-poster-picker'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { DiscardConfirmDialog } from '@/components/ui/confirm-dialog'
@@ -116,6 +116,7 @@ export function PackageShowEditor({ state, ctx, show, queue, posterFor, onAddPos
             </NativeSelect>
           </Field>
         )}
+        groupType={groups.find(({ ref }) => ref === draft.series_id)?.type}
         whenNotice={draft.venue.kind === 'text' && <p className="show-editor-hint">This venue is not decided yet. Choose it here or under Artists.</p>}
         lineupNotice={(undecided.length > 0 || askEarly) && (
           <>

@@ -25,7 +25,7 @@ interface SeriesOption extends SeriesRef {
 }
 
 /**
- * The optional Part of field on Add Show and Edit Show: None, an existing group, or Create group (a
+ * The optional Tour or festival field on Add Show and Edit Show: None, an existing group, or Create group (a
  * stacked dialog). Series are member-managed and empty ones stay selectable ("no dates yet") so a series created
  * and then abandoned is never lost.
  *
@@ -33,7 +33,7 @@ interface SeriesOption extends SeriesRef {
  * end of the list; the show's own series and the current selection stay listed while it is closed, so editing a
  * historical show never loses or hides its series.
  */
-export function SeriesField({ value, onChange, onCreated, disabled, current, plain }: {
+export function SeriesField({ value, onChange, onCreated, disabled, current }: {
   value: string
   /** The group itself comes with its id where the list holds it. */
   onChange: (seriesId: string, series?: SeriesRef) => void
@@ -42,8 +42,6 @@ export function SeriesField({ value, onChange, onCreated, disabled, current, pla
   disabled?: boolean
   /** The show's present series, kept selectable even if the list could not be loaded. */
   current?: SeriesRef | null
-  /** The label alone, without what a group is for (the show form of V2.2.5). */
-  plain?: boolean
 }) {
   const [options, setOptions] = useState<SeriesOption[]>([])
   const [loadFailed, setLoadFailed] = useState(false)
@@ -97,9 +95,7 @@ export function SeriesField({ value, onChange, onCreated, disabled, current, pla
 
   return (
     <>
-      <Field label={plain ? 'Tour or festival' : 'Part of'} description={loadFailed
-        ? 'Groups could not be loaded. You can still save the show.'
-        : plain ? undefined : 'Optional. Group related tour stops, festival days or other shows.'}>
+      <Field label="Tour or festival" description={loadFailed ? 'Groups could not be loaded. You can still save the show.' : undefined}>
         <MenuSelect value={value} groups={groups} disabled={disabled}
           onValueChange={(next) => (next === CREATE ? setCreating(true) : onChange(next, options.find((series) => series.id === next)))} />
       </Field>

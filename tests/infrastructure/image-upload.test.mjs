@@ -447,10 +447,10 @@ test('a large photo is drawn from an <img>, never from a full-size bitmap; a dam
 
 test('every poster and merchandise dialog uses the shared upload; none keeps its own fetch, size limit or JSON parsing of the upload', () => {
   // The merchandise dialogs reach the upload through the one form they share (MerchFormFields, DR-374).
-  const dialogs = ['AddShowModal', 'EditShowModal', 'EntityDialogs', 'SeriesDialog', 'ShowFormFields', 'MerchFormFields', 'AddMerchModal', 'EditMerchModal']
+  const dialogs = ['show-editor/use-show-form.ts', 'show-editor/use-poster-picker.ts', 'EntityDialogs', 'SeriesDialog', 'MerchFormFields', 'AddMerchModal', 'EditMerchModal']
   const sharedUpload = new Set(['AddMerchModal', 'EditMerchModal'])
   for (const name of dialogs) {
-    const source = readFileSync(new URL(`components/${name}.tsx`, root), 'utf8')
+    const source = readFileSync(new URL(`components/${name.endsWith('.ts') ? name : `${name}.tsx`}`, root), 'utf8')
     if (sharedUpload.has(name)) assert.match(source, /from '@\/components\/MerchFormFields'/, name)
     else assert.match(source, /from '@\/lib\/image-upload-client'/, name)
     assert.doesNotMatch(source, /\/api\/upload-(?:poster|merch-image)/, `${name} must not call the upload routes itself`)

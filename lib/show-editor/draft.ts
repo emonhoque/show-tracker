@@ -87,7 +87,7 @@ export function withStoredSets(lineup: readonly EditorArtist[], items: readonly 
 export function toShowArtists(lineup: readonly EditorArtist[]): ShowArtist[] {
   return lineup.map((artist) => {
     const entry: ShowArtist & Partial<EditorArtist> = { ...artist }
-    for (const own of ['key', 'start', 'end', 'stored', 'timetable'] as const) delete entry[own]
+    for (const own of ['key', 'start', 'end', 'stored', 'timetable', 'artist_name'] as const) delete entry[own]
     return entry
   })
 }
