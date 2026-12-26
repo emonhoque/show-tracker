@@ -30,6 +30,8 @@ export interface ExistingVenue {
   time_zone?: string | null
   region?: string | null
   country?: string | null
+  /** False only when it is known to have none: its time zone may then still be given by a package. */
+  has_shows?: boolean
   /** Alternative names (MAINT-22). A match on one in the same city is a suggestion, never an automatic link. */
   aliases?: string[]
 }
@@ -471,7 +473,7 @@ function venueDetailChanges(ctx: Omit<VenueContext, 'details'>, ref: string): De
   const record = resolution?.mode === 'existing' ? existingVenue(ctx, resolution.id) : undefined
   if (!record || !source) return []
   const known = { address: record.address, region: record.region, country: record.country, time_zone: record.time_zone, other_names: record.aliases }
-  return detailChangesOf('venue', ref, { id: record.id, name: record.name, known }, venueValues(source).values)
+  return detailChangesOf('venue', ref, { id: record.id, name: record.name, known, hasShows: record.has_shows }, venueValues(source).values)
 }
 
 function artistDetailChanges(ctx: Omit<VenueContext, 'details'>, ref: string): DetailChange[] {

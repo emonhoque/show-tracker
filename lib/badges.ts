@@ -33,6 +33,8 @@ import { hasShowStarted } from '@/lib/attendance'
 import { appYear, showDay } from '@/lib/show-calendar'
 import { venueAttendanceKey } from '@/lib/entities'
 import { cityIdentity, countedCountry } from '@/lib/place-identity'
+import { awardsToWrite, datesToCheck, type BadgeHold } from '@/lib/achievements/holds'
+import { readShow, type DateReading } from '@/lib/venue-dates/reading'
 import { ARTIST_DEPENDENT_KEYS, DEFINITIONS, keyStatus, secretDisplay, secretTwinKey } from '@/lib/achievements/catalogue'
 import {
   progressFigures, qualifications, type ProgressFigures, type Qualification, type RuleGroup, type RuleInput, type RuleMerch,
@@ -81,7 +83,7 @@ interface ShowRow {
   lineup: Array<StatisticsLineupRow & { identity: { spotify_id: string | null } | null }> | null
   place: VenuePlace | null
   going: Array<Omit<GoingRow, 'show_id'>> | null
-  group: { id: string; type: string | null; days: Array<{ id: string; date_time: string; place: { time_zone: string | null } | null }> | null } | null
+  group: { id: string; type: string | null; days: Array<{ id: string; date_time: string; venue_id: string | null; place: { time_zone: string | null } | null }> | null } | null
   /** The member's own artist selection there. */
   picks: JoinedPicks
 }
@@ -92,7 +94,7 @@ interface ShowRow {
  */
 async function fetchAttendedShowRows(userId: string, now: Date): Promise<ShowRow[]> {
   const read = (place: string) => readAll<ShowRow>((from, to) => db().from('shows')
-    .select(`id, date_time, time_local, venue, city, venue_id, series_id, own:rsvps!inner(status, name), going:rsvps(id, user_id, name), place:venues(${place}), group:show_series(id, type, days:shows(id, date_time, place:venues(time_zone))), lineup:show_lineup(${LINEUP_COLUMNS}, identity:artists(spotify_id)), ${OWN_PICKS}`, { count: 'exact' })
+    .select(`id, date_time, time_local, venue, city, venue_id, series_id, own:rsvps!inner(status, name), going:rsvps(id, user_id, name), place:venues(${place}), group:show_series(id, type, days:shows(id, date_time, venue_id, place:venues(time_zone))), lineup:show_lineup(${LINEUP_COLUMNS}, identity:artists(spotify_id)), ${OWN_PICKS}`, { count: 'exact' })
     .eq('own.user_id', userId).eq('picks.user_id', userId).eq('own.status', 'going').eq('going.status', 'going').is('group.days.recycled_at', null)
     .lt('date_time', now.toISOString()).is('recycled_at', null)
     .order('date_time').order('id').range(from, to).overrideTypes<ShowRow[], { merge: false }>(), (row) => row.id)
@@ -110,10 +112,10 @@ async function fetchAttendedShowRows(userId: string, now: Date): Promise<ShowRow
 type VenuePlace = { id: string; city: string | null; region?: string | null; country?: string | null; time_zone?: string | null }
 
 /** Every live show of the attended shows' groups (all members), for festival completeness: dates and whether any is still to come. */
-function groupsOf(rows: readonly ShowRow[], now: Date): Map<string, RuleGroup & { type: string | null }> {
+function groupsOf(rows: readonly ShowRow[], now: Date, reading?: DateReading): Map<string, RuleGroup & { type: string | null }> {
   return new Map(rows.flatMap(({ group }) => {
     if (!group) return []
-    const days = group.type === 'festival' ? group.days ?? [] : []
+    const days = (group.type === 'festival' ? group.days ?? [] : []).map((day) => readShow(day, reading))
     return [[group.id, {
       type: group.type,
       dates: [...new Set([...days].sort((a, b) => (a.id < b.id ? -1 : 1)).map((show) => showDay(show.date_time, show.place?.time_zone)))],
@@ -148,10 +150,15 @@ interface Attendance {
   linkedIdentities: ReadonlySet<string>
 }
 
-async function fetchAttendance(userId: string, now: Date): Promise<Attendance> {
-  const [rows, links] = await Promise.all([fetchAttendedShowRows(userId, now), fetchIdentityLinks()])
+type AttendanceRecords = [rows: ShowRow[], links: Awaited<ReturnType<typeof fetchIdentityLinks>>]
+const fetchAttendanceRecords = (userId: string, now: Date): Promise<AttendanceRecords> => Promise.all([fetchAttendedShowRows(userId, now), fetchIdentityLinks()])
+const fetchAttendance = async (userId: string, now: Date) => attendanceOf(await fetchAttendanceRecords(userId, now), userId, now)
+
+/** The records as the rules see them. `reading` counts them with other zones or start times (lib/venue-dates/reading.ts). */
+function attendanceOf([stored, links]: AttendanceRecords, userId: string, now: Date, reading?: DateReading): Attendance {
+  const rows = stored.map((row) => readShow(row, reading))
   const shownIds = new Set(rows.map((show) => show.id))
-  const groups = groupsOf(rows, now)
+  const groups = groupsOf(rows, now, reading)
   const lineups = new Map(rows.map((show) => [show.id, [...(show.lineup ?? [])].sort(bySlot)]))
   const spotifyIds = new Map(rows.flatMap((show) => (show.lineup ?? []).flatMap((entry) => {
     if (entry.artist_id && !entry.identity) throw new Error('Incomplete artist identities')
@@ -327,6 +334,14 @@ export async function enrichEarnedSecretArtwork(supabase: SupabaseClient, rows: 
   }
 }
 
+/** What waits for a decision for this member (MIG-127). Before that migration nothing can be held. */
+async function fetchBadgeHolds(userId: string): Promise<BadgeHold[]> {
+  const { data, error } = await db().rpc('badge_holds_of', { p_user: userId })
+  if (error?.code === 'PGRST202' || error?.code === '42883') return []
+  if (error || !Array.isArray(data)) throw new Error('Could not read held badges', { cause: error })
+  return data as BadgeHold[]
+}
+
 /** Read before any badge inputs. PostgreSQL validates it under the writer lock. */
 export async function readBadgeInputEpoch(): Promise<string> {
   const { data, error } = await db().rpc('read_badge_input_epoch')
@@ -457,11 +472,12 @@ interface Evaluation { granted: string[]; inputs: EvaluatedInputs }
 
 async function evaluateOnce(userId: string, years: number[] | undefined, now: Date, origin: AwardOrigin, options: EvaluateOptions = {}): Promise<Evaluation | null> {
   const epoch = await readBadgeInputEpoch()
-  const [attendance, held, secrets, merch] = await Promise.all([
+  const [attendance, held, secrets, merch, holds] = await Promise.all([
     fetchAttendance(userId, now),
     fetchUnlockedBadges(userId),
     fetchSecretArtistBadges(),
     fetchMerch(userId),
+    fetchBadgeHolds(userId),
   ])
   const awardsMoved = await options.after
   const active = secrets.filter((secret) => !secret.archived_at)
@@ -483,7 +499,7 @@ async function evaluateOnce(userId: string, years: number[] | undefined, now: Da
     datedOnly: qualifications(datedRecordsOnly(input)),
     secrets: new Set(active.flatMap((secret) => [secret.key, secretTwinKey(secret.key)])),
   }
-  const corrections = dateCorrections(all, held, context)
+  const corrections = dateCorrections(all, datesToCheck(held, holds), context)
   let awardEpoch = await correctDates(userId, epoch, corrections)
   if (awardEpoch === null) return null
   if (options.archiveDoubleCounts && attendance.linkedIdentities.size > 0) {
@@ -493,7 +509,7 @@ async function evaluateOnce(userId: string, years: number[] | undefined, now: Da
     awardEpoch = await archiveDoubleCounted(userId, awardEpoch, doubleCountedAwards(held, all, unlinked), [...attendance.linkedIdentities])
     if (awardEpoch === null) return null
   }
-  const awards = newAwards(all, held, years)
+  const awards = awardsToWrite(newAwards(all, held, years), holds, (moved) => qualifications({ ...input, shows: shows.filter((show) => !moved.has(show.id)) }))
   const secretByKey = new Map(active.flatMap((secret) => [[secret.key, secret], [secretTwinKey(secret.key), secret]] as const))
   const artistNames = new Map(shows.flatMap((show) => show.artists.flatMap((a) => (a.spotifyId ? [[a.spotifyId, a.name] as const] : []))))
   const rows = awards.map((q) => {
@@ -504,6 +520,39 @@ async function evaluateOnce(userId: string, years: number[] | undefined, now: Da
   })
   if (!await persist(userId, awardEpoch, rows)) return null
   return { granted: awards.map((q) => (q.scopeYear ? `${q.key}:${q.scopeYear}` : q.key)), inputs: { now, attendance, merch, secrets, held: rows.length === 0 && corrections.length === 0 && !awardsMoved && !options.archiveDoubleCounts ? held : null } }
+}
+
+/** What another reading of the dates does to one member's badges. Nothing is written. */
+export interface BadgeEffect {
+  /** The attended shows whose date is another one. */
+  moved: string[]
+  /** Badges that become possible only by it. */
+  possible: Array<{ key: string; scopeYear: number | null; achievedOn: string | null }>
+  /** Held badges whose stored date the records would change or no longer support. */
+  dates: Array<{ key: string; scopeYear: number | null; from: string | null; to: string | null }>
+}
+
+/** The badge rules over the same records in two readings of their dates (lib/venue-dates/reading.ts). */
+export async function badgeEffect(userId: string, now: Date, before: DateReading | undefined, after: DateReading | undefined): Promise<BadgeEffect> {
+  const [records, held, secrets, merch] = await Promise.all([fetchAttendanceRecords(userId, now), fetchUnlockedBadges(userId), fetchSecretArtistBadges(), fetchMerch(userId)])
+  const active = secrets.filter((secret) => !secret.archived_at)
+  const under = (reading: DateReading | undefined) => {
+    const attendance = attendanceOf(records, userId, now, reading)
+    const input: RuleInput = { userId, shows: attendance.shows(attendance.selections), groups: attendance.groups, merch, secrets: ruleSecrets(active) }
+    const all = qualifications(input)
+    const context = { datedOnly: qualifications(datedRecordsOnly(input)), secrets: new Set(active.flatMap((secret) => [secret.key, secretTwinKey(secret.key)])) }
+    return { days: new Map(input.shows.map((show) => [show.id, show.date])), awards: newAwards(all, held, undefined), dates: dateCorrections(all, held, context) }
+  }
+  const [old, next] = [under(before), under(after)]
+  const known = new Set(old.awards.map((q) => editionOf(q.key, q.scopeYear)))
+  const settled = new Set(old.dates.map((row) => JSON.stringify([row.badge_key, row.scope_year, row.achievedOn])))
+  const stored = new Map(held.map((row) => [`${row.badge_key}|${row.scope_year ?? ''}`, typeof row.metadata?.achievedOn === 'string' ? row.metadata.achievedOn : null]))
+  return {
+    moved: [...next.days].filter(([id, day]) => old.days.get(id) !== day).map(([id]) => id),
+    possible: next.awards.filter((q) => !known.has(editionOf(q.key, q.scopeYear))).map(({ key, scopeYear, achievedOn }) => ({ key, scopeYear, achievedOn })),
+    dates: next.dates.filter((row) => !settled.has(JSON.stringify([row.badge_key, row.scope_year, row.achievedOn])))
+      .map((row) => ({ key: row.badge_key, scopeYear: row.scope_year, from: stored.get(`${row.badge_key}|${row.scope_year ?? ''}`) ?? null, to: row.achievedOn })),
+  }
 }
 
 /** When this instance last finished evaluating each member (lib/achievements/recent-evaluation.ts); read by the Recap request only. */

@@ -123,6 +123,17 @@ test('Venues: other names are only added without asking, and a region goes toget
   assert.deepEqual(kinds(plan(venues, `venue_id,other_names\n${id(21)},Something Else`, {}, 'venues')), ['Harbor Hall/other_names:replace'])
 })
 
+test('Venues: a file never moves the clock of a venue that has shows', () => {
+  const west = `venue_id,time_zone\n${id(21)},America/Los_Angeles`
+  const withShows = (shows, time_zone = null) => [venue(21, 'Canyon Hall', { city: 'Los Angeles', shows, time_zone })]
+  assert.deepEqual(kinds(plan(withShows('0'), west, {}, 'venues')), ['Canyon Hall/time_zone:fill'])
+  const kept = plan(withShows('4'), west, {}, 'venues')
+  assert.deepEqual([kinds(kept), kept.left.length], [[], 1])
+  assert.match(kept.left[0].reason, /has shows/)
+  assert.deepEqual(kinds(plan(withShows('4'), `venue_id,time_zone\n${id(21)},America/New_York`, {}, 'venues')), ['Canyon Hall/time_zone:fill'], 'it is read on that clock already')
+  assert.deepEqual(kinds(plan(withShows('4', 'America/Los_Angeles'), `venue_id,time_zone\n${id(21)},[clear]`, {}, 'venues')), [])
+})
+
 const SHOWS = [{ id: id(31), slug: 'night-signal', name: 'Night Signal', detail: null, past: false, group_id: null, values: { title: 'Night Signal', date: '2027-06-12', notes: null, group: null, ticket_link: null, photo_link: null },
   lineup: { revision: 3, entries: [
     { entry_id: id(41), artist: 'Nova Lane', artist_id: id(1), billing: 'headliner', set_label: null, b2b: null, sets: [{ item_id: id(51), starts: '2027-06-12T22:00', ends: null, stage: 'Main' }] },

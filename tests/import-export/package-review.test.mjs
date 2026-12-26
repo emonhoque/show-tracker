@@ -114,13 +114,18 @@ test('Comparing again keeps the decisions and the records that were found by sea
   assert.equal(again.entities.get('artist:local-opener').resolution.mode, 'unlinked')
 })
 
-test('A venue that exists without a time zone gets the one of the package only when it is ticked', () => {
+test('A package never moves the clock of a venue that has shows; naming the one it is read on is filled in like any other detail', () => {
   const state = flow.pickRecord(start(), 'venue', 'harbor-hall', harbor)
   const changes = review.detailChanges(context(state), { venues: ['harbor-hall'], artists: [] })
-  assert.deepEqual(changes.map(({ field, type }) => [field, type]), [['region', 'fill'], ['time_zone', 'replace']])
-  assert.equal(review.effectiveVenue(context(state), 'harbor-hall').zone, null)
-  const ticked = { ...state, details: new Map([['venue:harbor-hall:time_zone', true]]) }
-  assert.equal(review.effectiveVenue(context(ticked), 'harbor-hall').zone, 'America/New_York')
+  assert.deepEqual(changes.map(({ field, type }) => [field, type]), [['region', 'fill'], ['time_zone', 'fill']])
+  assert.equal(review.effectiveVenue(context(state), 'harbor-hall').zone, 'America/New_York')
+  const unticked = { ...state, details: new Map([['venue:harbor-hall:time_zone', false]]) }
+  assert.equal(review.effectiveVenue(context(unticked), 'harbor-hall').zone, null)
+  // Another clock: refused for a venue with shows (or when that is not known), offered for one without.
+  const west = structuredClone(EXAMPLE_MANIFEST)
+  west.venues.find(({ ref }) => ref === 'harbor-hall').time_zone = 'America/Los_Angeles'
+  const fieldsOf = (record) => review.detailChanges(context(flow.pickRecord(start(west), 'venue', 'harbor-hall', record)), { venues: ['harbor-hall'], artists: [] }).map(({ field }) => field)
+  assert.deepEqual([fieldsOf({ ...harbor, has_shows: true }), fieldsOf(harbor), fieldsOf({ ...harbor, has_shows: false })], [['region'], ['region'], ['region', 'time_zone']])
 })
 
 test('Clocks that do not exist, sets on the wrong day and presales in the past are named', () => {

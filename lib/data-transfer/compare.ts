@@ -10,6 +10,7 @@ import { KINDS, asText, isEmpty, sameValue, type LineupRecordEntry, type Transfe
 import { holderOf, matchRow, type RecordIndex, type RowChoice, type RowMatch } from '@/lib/data-transfer/match'
 import { nameKey } from '@/lib/entity-names'
 import { looseKey } from '@/lib/loose-key'
+import { MOVES_CLOCK, movesClock } from '@/lib/venue-dates/plan'
 
 export type ChangeKind = 'fill' | 'add' | 'replace' | 'clear' | 'conflict'
 export type LineupStep =
@@ -56,12 +57,12 @@ export interface TransferPlan {
   newer: number
 }
 
-export const ZONE_NOTE = 'Every show at this venue is then read in this time zone, also past ones'
-
 type Outcome = { state: 'same' } | { state: 'newer' } | { state: 'left'; reason: string } | { state: 'change'; kind: ChangeKind; to: Value; alone: boolean; note?: string }
 
 /** What Spotify says about a profile a file links. Unchecked: Spotify could not be asked. */
 export type LinkCheck = { state: 'found'; name: string; image: string | null } | { state: 'missing' } | { state: 'unchecked' }
+
+const hasShows = (record: TransferRecord) => asText(record.values.shows ?? null) !== '0'
 
 function compareField(index: RecordIndex, field: TransferField, record: TransferRecord, written: string, print: string | undefined, groups: ReadonlyMap<string, string[]>): Outcome {
   const now = record.values[field.key] ?? null
@@ -69,6 +70,7 @@ function compareField(index: RecordIndex, field: TransferField, record: Transfer
   if (written === CLEAR) {
     if (field.required) return { state: 'left', reason: 'This cannot be empty.' }
     if (isEmpty(now)) return { state: 'same' }
+    if (field.key === 'time_zone' && movesClock(asText(now), null, hasShows(record))) return { state: 'left', reason: MOVES_CLOCK }
     return { state: 'change', kind: 'clear', to: null, alone: true, ...(changedSince ? { note: 'Changed in Show Tracker after the export' } : {}) }
   }
   if (written === asText(now)) return { state: 'same' }
@@ -83,6 +85,7 @@ function compareField(index: RecordIndex, field: TransferField, record: Transfer
     const holder = holderOf(index, field.key, asText(to))
     if (index.kind === 'artists' && holder && holder.id !== record.id) return { state: 'left', reason: `This profile already belongs to ${holder.name}${holder.detail ? ` (${holder.detail})` : ''}.` }
   }
+  if (field.key === 'time_zone' && movesClock(asText(now), asText(to), hasShows(record))) return { state: 'left', reason: MOVES_CLOCK }
   if (field.key === 'group') {
     const found = groups.get(nameKey(asText(to)))
     if (!found) return { state: 'left', reason: `There is no group "${asText(to)}".` }
@@ -92,8 +95,6 @@ function compareField(index: RecordIndex, field: TransferField, record: Transfer
   if (isEmpty(now)) {
     if (print !== undefined && print !== '-') return { state: 'change', kind: 'conflict', to, alone: true, note: 'Emptied in Show Tracker after the export' }
     if (record.absent?.includes(field.key)) return { state: 'change', kind: 'replace', to, alone: true, note: `Marked as not on ${field.label}` }
-    // A time zone changes the clock every show at the venue is read with, the old ones too, so it is never filled in along with the rest.
-    if (field.key === 'time_zone') return { state: 'change', kind: 'replace', to, alone: true, note: ZONE_NOTE }
     return { state: 'change', kind: 'fill', to, alone: false }
   }
   if (print !== undefined && changedSince) return { state: 'change', kind: 'conflict', to, alone: true, note: 'Changed in Show Tracker after the export' }
@@ -101,7 +102,6 @@ function compareField(index: RecordIndex, field: TransferField, record: Transfer
     const written = new Set(to.map((entry) => entry.toLowerCase()))
     if (now.every((entry) => written.has(entry.toLowerCase()))) return { state: 'change', kind: 'fill', to, alone: false }
   }
-  if (field.key === 'time_zone') return { state: 'change', kind: 'replace', to, alone: true, note: ZONE_NOTE }
   return { state: 'change', kind: 'replace', to, alone: Boolean(field.verified) }
 }
 

@@ -11,7 +11,7 @@ registerHooks({ resolve(s, c, next) {
   return stubResolution({
     'server-only': '',
     '@/lib/supabase/server': 'export const getAuthenticatedUser = async () => globalThis.permissionSession; export const readAsMember = async (read) => { const { supabase, user } = await getAuthenticatedUser(); return user ? { supabase, user, value: await read({ supabase, user }) } : { supabase, user: null } }',
-    '@/lib/supabase/admin': 'export const createSupabaseAdminClient = () => ({ from: (...args) => globalThis.permissionAdmin.from(...args), rpc: (...args) => globalThis.permissionAdmin.rpc(...args) })',
+    '@/lib/supabase/admin': 'export const createSupabaseAdminClient = ({ auditActorId } = {}) => (auditActorId && globalThis.permissionAdminFor?.(auditActorId)) || ({ from: (...args) => globalThis.permissionAdmin.from(...args), rpc: (...args) => globalThis.permissionAdmin.rpc(...args) })',
     '@/lib/badges': `
       export * from ${JSON.stringify(new URL('../../../lib/badges.ts',import.meta.url).href)};
       import { evaluateAndUnlockBadges as evaluate } from ${JSON.stringify(new URL('../../../lib/badges.ts',import.meta.url).href)};

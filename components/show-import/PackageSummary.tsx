@@ -5,7 +5,6 @@ import type { ReactNode } from 'react'
 import { Alert } from '@/components/ui/alert'
 import { Disclosure } from '@/components/ui/disclosure'
 import { CheckboxField } from '@/components/ui/form'
-import { ZONE_NOTE } from '@/lib/data-transfer/compare'
 import { asText } from '@/lib/data-transfer/kinds'
 import { placeLabel } from '@/lib/place-label'
 import { PRESALE_REMINDER_LEAD_MINUTES } from '@/lib/presales'
@@ -65,8 +64,7 @@ export function PackageSummary({ ctx, plans, details, onDetail, onPresale }: {
             <li key={change.key} className="transfer-row">
               <CheckboxField checked={detailApproved(change, details)} onChange={(event) => onDetail(change.key, event.target.checked)}
                 label={<>{change.name} <span className="transfer-field">{change.label}</span></>}
-                description={<>{change.type === 'replace' && asText(change.from) && <><s className="wrap-anywhere">{asText(change.from)}</s>{' '}</>}<span className="transfer-new wrap-anywhere">{asText(change.to)}</span>
-                  {change.field === 'time_zone' && <span className="transfer-note">{ZONE_NOTE}</span>}</>} />
+                description={<>{change.type === 'replace' && asText(change.from) && <><s className="wrap-anywhere">{asText(change.from)}</s>{' '}</>}<span className="transfer-new wrap-anywhere">{asText(change.to)}</span></>} />
             </li>
           ))}
         </Block>

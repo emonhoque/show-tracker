@@ -210,6 +210,7 @@ const VENUE_ARTWORK_ID = 'venue-artwork-upload'
 
 // Drawings and lettering of the stamps: fetched only when an administrator edits a venue.
 const StampField = dynamic(() => import('@/components/passport/StampPicker').then((module) => module.StampField), { ssr: false })
+const VenueDatesDialog = dynamic(() => import('@/components/admin/VenueDatesDialog').then((module) => module.VenueDatesDialog), { ssr: false })
 const StampPanel = dynamic(() => import('@/components/passport/StampPicker').then((module) => module.StampPanel), { ssr: false })
 
 interface VenueEditProps extends DialogProps<VenueIdentity> {
@@ -241,6 +242,8 @@ function VenueEditForm({ open, onOpenChange, value, onSaved, canSetTimeZone = fa
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [discardOpen, setDiscardOpen] = useState(false)
+  // A venue with shows gets its time zone together with their start times (FT-0404): everything else is saved, then these are checked.
+  const [dates, setDates] = useState<VenueIdentity | null>(null)
   const nameRef = useRef<HTMLInputElement>(null)
   const cityRef = useRef<HTMLInputElement>(null)
   const creating = value.id === ''
@@ -376,12 +379,6 @@ function VenueEditForm({ open, onOpenChange, value, onSaved, canSetTimeZone = fa
         if (!response.ok || !data.venue) throw new Error(data.error || 'Could not save the venue.')
         venue = data.venue
       }
-      if (zoneChanged) {
-        const zoneResponse = await fetch(`/api/venues/${value.id}/time-zone`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ time_zone: zoneValue }) })
-        const zoneData = await zoneResponse.json().catch(() => ({}))
-        if (!zoneResponse.ok) throw new Error(zoneData.error || 'Could not save the time zone.')
-        venue = { ...venue, time_zone: zoneValue ?? null }
-      }
       if (placeChanged) {
         const placeResponse = await fetch(`/api/venues/${value.id}/region`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ region: regionValue, country: countryValue }) })
         const placeData = await placeResponse.json().catch(() => ({}))
@@ -395,6 +392,13 @@ function VenueEditForm({ open, onOpenChange, value, onSaved, canSetTimeZone = fa
         if (!stampResponse.ok) throw new Error(stampData.error || 'Could not save the stamp.')
         venue = { ...venue, stamp_design: stamp.design }
       }
+      if (zoneChanged) {
+        const zoneResponse = await fetch(`/api/venues/${value.id}/time-zone`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ time_zone: zoneValue }) })
+        const zoneData = await zoneResponse.json().catch(() => ({}))
+        if (zoneResponse.status === 409 && zoneData.code === 'has_shows') { setDates(venue); return }
+        if (!zoneResponse.ok) throw new Error(zoneData.error || 'Could not save the time zone.')
+        venue = { ...venue, time_zone: zoneValue ?? null }
+      }
       onSaved(venue)
       onOpenChange(false)
     } catch (caught) {
@@ -404,6 +408,11 @@ function VenueEditForm({ open, onOpenChange, value, onSaved, canSetTimeZone = fa
     }
   }
 
+  if (dates && open) {
+    return <VenueDatesDialog venue={dates} timeZone={zoneValue ?? null}
+      onClose={() => { if (dates === value) setDates(null); else { onSaved(dates); onOpenChange(false) } }}
+      onSaved={() => { onSaved({ ...dates, time_zone: zoneValue ?? null }); onOpenChange(false) }} />
+  }
   return (
     <>
       <Dialog open={open} onOpenChange={(next) => { if (next) onOpenChange(true); else requestClose() }}>
@@ -442,7 +451,7 @@ function VenueEditForm({ open, onOpenChange, value, onSaved, canSetTimeZone = fa
                 <Input data-field="address" value={address} maxLength={200} onChange={(event) => setAddress(event.target.value)} />
               </Field>
               {canSetTimeZone && (
-                <Field label="Time zone" description="Optional. Calendar files then show the show in this zone, and a show’s time is read in it. Empty means unknown.">
+                <Field label="Time zone" description="Optional. Calendar files then show the show in this zone, and a show’s time is read in it. Empty means unknown. For a venue with shows you check their start times next.">
                   <SuggestInput data-field="time_zone" list="venue-time-zones" value={zone} maxLength={64} placeholder="For example America/Chicago" busy={saving}
                     onChange={(event) => { zoneTouched.current = true; setZone(event.target.value) }}
                     onSuggest={() => { const suggestion = suggestTimeZone(city); zoneTouched.current = true; if (suggestion) setZone(suggestion); else setError('No time zone suggestion for that city. Choose one from the list.') }} />

@@ -6,7 +6,8 @@ import { isCalendarTimeZone } from '@/lib/calendar-time-zone'
 import { signInNotChecked } from '@/lib/auth/refusal'
 
 // Setting a venue's time zone (FT-0321, MIG-090). Administrators only: the database function checks it, this route only
-// validates the request and translates the answer. An empty zone clears it (the venue is then "unknown").
+// validates the request and translates the answer. An empty zone clears it (the venue is then "unknown"). A venue that has shows changes its
+// clock only together with their start times, in ../dates (MIG-127).
 const bodySchema = z.strictObject({
   time_zone: z.union([z.string().max(64).refine(isCalendarTimeZone, 'That is not a time zone name.'), z.null()]),
 })
@@ -22,6 +23,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     const { data, error } = await supabase.rpc('set_venue_time_zone', { p_venue_id: id.data, p_time_zone: body.data.time_zone ?? '' })
     if (error) {
       if (error.code === '42501') return NextResponse.json({ error: 'Only an administrator can set a venue time zone.' }, { status: 403 })
+      if (error.code === 'PT409') return NextResponse.json({ error: error.message, code: 'has_shows' }, { status: 409 })
       console.error('Error setting venue time zone:', error.code)
       return NextResponse.json({ error: 'Could not save the time zone.' }, { status: 500 })
     }

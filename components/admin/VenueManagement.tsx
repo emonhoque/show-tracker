@@ -5,6 +5,7 @@ import dynamic from 'next/dynamic'
 import Link from '@/components/PressLink'
 import { CalendarDays, CircleCheck, ExternalLink, GitMerge, MapPin, MoreHorizontal, Pencil, Plus, Tags, Trash2, X } from 'lucide-react'
 import { AdminPageActions, AdminPageViews, AdminRecordsLoading, AdminWorkspaceLayout } from '@/components/AdminWorkspace'
+import { HeldBadges } from '@/components/admin/HeldBadges'
 import { AdminFilters } from '@/components/admin/AdminFilters'
 import { DirectoryPager, EntitySearchFilter, type EntityOption } from '@/components/admin/EntitySearchFilter'
 import { VenueEditDialog } from '@/components/EntityDialogs'
@@ -92,6 +93,7 @@ function VenueWorkspace() {
   const [adding, setAdding] = useState(false)
   const [merge, setMerge] = useState<{ source: MergeVenue; target: MergeVenue | null; pair: boolean } | null>(null)
   const [version, setVersion] = useState(0)
+  const [saved, setSaved] = useState(0)
   const { showToast } = useToast()
 
   useEffect(() => {
@@ -115,9 +117,10 @@ function VenueWorkspace() {
       <AdminPageActions>
         <Button type="button" onClick={() => setAdding(true)}><Plus aria-hidden="true" />Add venue</Button>
       </AdminPageActions>
+      <HeldBadges key={`h${saved}`} />
       {view === 'stamps' && <VenueStamps key={`s${version}`} />}
       {view === 'directory' || view === 'missing'
-        ? <Directory key={`${view}${version}`} missing={view === 'missing' ? missing : null} onMissing={setMissing}
+        ? <Directory key={`${view}${version}`} missing={view === 'missing' ? missing : null} onMissing={setMissing} onVenueSaved={() => setSaved((value) => value + 1)}
             onAdd={() => setAdding(true)} onMerge={(source) => setMerge({ source, target: null, pair: false })} />
         : view === 'duplicates' && <Duplicates key={`p${version}`} onMerge={(a, b) => setMerge({ source: a, target: b, pair: true })} />}
       {adding && (
@@ -144,9 +147,10 @@ function VenueWorkspace() {
 // ---- Directory -----------------------------------------------------------------------------------------------------
 
 /** All venues, or (with `missing`) the ones whose record lacks a detail: the same search, order, rows and actions, with one row of quick filters. */
-function Directory({ missing, onMissing, onAdd, onMerge }: {
+function Directory({ missing, onMissing, onVenueSaved, onAdd, onMerge }: {
   missing: MissingFilter | null
   onMissing: (filter: MissingFilter) => void
+  onVenueSaved: () => void
   onAdd: () => void
   onMerge: (venue: MergeVenue) => void
 }) {
@@ -289,6 +293,7 @@ function Directory({ missing, onMissing, onAdd, onMerge }: {
         <VenueEditDialog canSetTimeZone open value={editing.venue} startOn={editing.startOn} onOpenChange={(open) => { if (!open) setEditing(null) }}
           onSaved={(saved) => {
             showToast({ title: 'Venue saved', description: `${saved.name}, ${placeLabel(saved)}`, type: 'success', duration: 4000 })
+            onVenueSaved()
             if (missing) savedAt.current = page?.venues.findIndex((venue) => venue.id === saved.id) ?? null
             reload()
           }} />
