@@ -29,7 +29,7 @@ export const LOAD_COLUMNS = {
 }
 
 // Columns a trigger fills in (never loaded by this importer).
-export const TRIGGER_ASSIGNED = { artists: ['slug'], shows: ['slug'], venues: ['slug'] }
+export const TRIGGER_ASSIGNED = { artists: ['slug'], shows: ['slug'], venues: ['slug', 'stamp_design'] }
 
 // Triggers disabled for the load, and why. Everything else on a written table must be in TRIGGER_KEEP or preflight stops.
 export const TRIGGER_DISABLE = [
@@ -58,7 +58,7 @@ export const TRIGGER_KEEP = [
   ['rsvps', 'rsvps_refuse_recycled_show'], ['show_costs', 'show_costs_refuse_recycled_show'], ['show_lineup', 'show_lineup_refuse_recycled_show'], ['merch_items', 'merch_items_refuse_recycled_show'],
   // Records a start, venue or city change of an upcoming show into the notification outbox. After UPDATE only, so the importer's inserts never fire it.
   ['shows', 'shows_record_change'],
-  ['venues', 'audit_delete'], ['venues', 'audit_write'], ['venues', 'badge_input_changed'], ['venues', 'zz_entity_slug'],
+  ['venues', 'audit_delete'], ['venues', 'audit_write'], ['venues', 'badge_input_changed'], ['venues', 'venues_assign_stamp'], ['venues', 'zz_entity_slug'],
   ['user_artists', 'badge_input_changed'], ['user_badges', 'badge_input_changed'], ['user_badges', 'refuse_revoked_secret_award'], ['user_badges', 'stamp_secret_first_award'],
   ['legacy_identities', 'badge_input_changed'],
 ]
