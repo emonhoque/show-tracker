@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import dynamic from 'next/dynamic'
 import Link from '@/components/PressLink'
 import { CalendarDays, CircleCheck, ExternalLink, GitMerge, MapPin, MoreHorizontal, Pencil, Plus, Tags, Trash2, X } from 'lucide-react'
 import { AdminPageActions, AdminPageViews, AdminRecordsLoading, AdminWorkspaceLayout } from '@/components/AdminWorkspace'
@@ -63,6 +64,9 @@ const MISSING_EMPTY_TEXT: Record<MissingFilter, string> = {
 /** "Possible duplicates" is a view of its own: the pairs, why each is suggested and the merge. As a filter it listed the same venues without their other half. */
 const LIST_FILTERS = VENUE_FILTERS.filter((value) => value !== 'duplicates')
 
+// The drawings and lettering of the stamps are fetched with their view.
+const VenueStamps = dynamic(() => import('@/components/admin/VenueStamps').then((module) => module.VenueStamps), { ssr: false, loading: () => <AdminRecordsLoading label="Loading stamps" /> })
+
 const EMPTY_VENUE: VenueIdentity = { id: '', name: '', city: '', address: null, image_url: null }
 
 export default function VenueManagement() {
@@ -103,18 +107,19 @@ function VenueWorkspace() {
     <div className="admin-directory-page">
       <AdminPageViews>
         <SegmentedControl className="shrink-0" label="Venue view" value={view} onValueChange={setView}
-          options={[{ value: 'directory', label: 'All venues' }, { value: 'missing', label: 'Missing details' }, {
+          options={[{ value: 'directory', label: 'All venues' }, { value: 'missing', ariaLabel: 'Missing details', label: <>Missing<span className="max-[22.5rem]:hidden"> details</span></> }, {
             value: 'duplicates', ariaLabel: 'Possible duplicates',
             label: <><span className="max-[26rem]:hidden">Possible duplicates</span><span className="min-[26rem]:hidden">Duplicates</span></>,
-          }]} />
+          }, { value: 'stamps', label: 'Stamps' }]} />
       </AdminPageViews>
       <AdminPageActions>
         <Button type="button" onClick={() => setAdding(true)}><Plus aria-hidden="true" />Add venue</Button>
       </AdminPageActions>
-      {view !== 'duplicates'
+      {view === 'stamps' && <VenueStamps key={`s${version}`} />}
+      {view === 'directory' || view === 'missing'
         ? <Directory key={`${view}${version}`} missing={view === 'missing' ? missing : null} onMissing={setMissing}
             onAdd={() => setAdding(true)} onMerge={(source) => setMerge({ source, target: null, pair: false })} />
-        : <Duplicates key={`p${version}`} onMerge={(a, b) => setMerge({ source: a, target: b, pair: true })} />}
+        : view === 'duplicates' && <Duplicates key={`p${version}`} onMerge={(a, b) => setMerge({ source: a, target: b, pair: true })} />}
       {adding && (
         <VenueEditDialog canSetTimeZone open value={EMPTY_VENUE} onOpenChange={(open) => { if (!open) setAdding(false) }}
           onSaved={(saved) => {

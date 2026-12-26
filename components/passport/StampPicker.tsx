@@ -26,10 +26,10 @@ const wordsOf = ({ name, city, country }: StampSubject) => {
   const town = city.split(',')[0].trim()
   return { name: name.trim() || 'Venue', city: town, code: cityCode(town, country), shows: [{ printed: SAMPLE_DAY }] }
 }
-const titleOf = (design: number) => stampDesign(design)?.title ?? 'Unknown'
+export const titleOf = (design: number) => stampDesign(design)?.title ?? 'Unknown'
 
 /** Draws a design once it is near the window. */
-function StampPreview({ design, subject }: { design: number; subject: StampSubject }) {
+export function StampPreview({ design, subject }: { design: number; subject: StampSubject }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const { name, city, country } = subject
   useEffect(() => {
@@ -90,7 +90,7 @@ export function StampField({ subject, current, choice, failed, disabled, returne
 interface Option { design: number; title: string; holders: StampVenue[]; swap: StampVenue | null; blocked: boolean }
 
 /** The step: every design that holds the venue's name, the free ones first. */
-export function StampPanel({ venueId, subject, current, venues, choice, onChoose, onBack }: {
+export function StampPanel({ venueId, subject, current, venues, choice, onChoose, onBack, saving }: {
   venueId: string
   subject: StampSubject
   current: number
@@ -99,6 +99,8 @@ export function StampPanel({ venueId, subject, current, venues, choice, onChoose
   /** Null for the design the venue already has. */
   onChoose: (choice: StampChoice | null) => void
   onBack: () => void
+  /** Set where the panel is a window of its own and the choice is saved at once; `onChoose` then decides when it closes. */
+  saving?: { busy: boolean; error: string }
 }) {
   const [ready, setReady] = useState(false)
   const [selected, setSelected] = useState(choice?.design ?? current)
@@ -124,7 +126,7 @@ export function StampPanel({ venueId, subject, current, venues, choice, onChoose
     <div className="stamp-grid">
       {list.map(({ design, title, holders, blocked }) => (
         <label key={design} className="stamp-option" data-focus-proxy="">
-          <input type="radio" name="venue-stamp" value={design} checked={selected === design} disabled={blocked} onChange={() => setSelected(design)} />
+          <input type="radio" name="venue-stamp" value={design} checked={selected === design} disabled={blocked || saving?.busy} onChange={() => setSelected(design)} />
           <StampPreview design={design} subject={subject} />
           <span className="stamp-option-name">{title}</span>
           {design === current && <span className="stamp-option-venue">Current</span>}
@@ -142,9 +144,11 @@ export function StampPanel({ venueId, subject, current, venues, choice, onChoose
     <>
       <DialogHeader>
         <div className="flex items-start gap-1 text-left">
-          <Button type="button" variant="ghost" size="icon" className="-ms-2 -mt-2 flex-none" aria-label="Back to the venue" autoFocus onClick={onBack}>
-            <ArrowLeft aria-hidden="true" />
-          </Button>
+          {!saving && (
+            <Button type="button" variant="ghost" size="icon" className="-ms-2 -mt-2 flex-none" aria-label="Back to the venue" autoFocus onClick={onBack}>
+              <ArrowLeft aria-hidden="true" />
+            </Button>
+          )}
           <div className="min-w-0 flex-1">
             <DialogTitle>Passport stamp</DialogTitle>
             <DialogDescription>{subject.name.trim()}</DialogDescription>
@@ -170,9 +174,13 @@ export function StampPanel({ venueId, subject, current, venues, choice, onChoose
         )}
       </DialogBody>
       {picked?.swap && <p className="stamp-swap" role="status">{picked.swap.name} gets {titleOf(current)} instead.</p>}
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onBack}>Back</Button>
-        <Button type="button" disabled={!picked} onClick={() => { if (picked) { onChoose(picked.design === current ? null : { design: picked.design, swap: picked.swap }); onBack() } }}>Use this stamp</Button>
+      <DialogFooter {...(saving && { error: saving.error })}>
+        <Button type="button" variant="outline" disabled={saving?.busy} onClick={onBack}>{saving ? 'Cancel' : 'Back'}</Button>
+        <Button type="button" disabled={!picked || saving?.busy} loading={saving?.busy} onClick={() => {
+          if (!picked) return
+          onChoose(picked.design === current ? null : { design: picked.design, swap: picked.swap })
+          if (!saving) onBack()
+        }}>{saving?.busy ? 'Saving…' : 'Use this stamp'}</Button>
       </DialogFooter>
     </>
   )

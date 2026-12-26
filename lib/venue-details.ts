@@ -75,13 +75,14 @@ export function missingPage(venues: readonly DirectoryVenue[], filter: MissingFi
   return { total: listed.length, offset, limit, venues: listed.slice(offset, offset + limit), counts }
 }
 
-export type VenueView = 'directory' | 'missing' | 'duplicates'
+export type VenueView = 'directory' | 'missing' | 'duplicates' | 'stamps'
 /** What an address asks for. The filters this view replaced (?filter=no_address, ?filter=no_region) and the duplicates filter open their view. */
 export function venueStart(params: URLSearchParams): { view: VenueView; missing: MissingFilter } {
   const view = params.get('view')
   const filter = params.get('filter')
   const missing = MISSING_FILTERS.find((candidate) => candidate === params.get('missing')) ?? 'any'
   if (view === 'missing') return { view, missing }
+  if (view === 'stamps') return { view, missing: 'any' }
   if (view === 'duplicates' || filter === 'duplicates') return { view: 'duplicates', missing: 'any' }
   if (filter === 'no_address') return { view: 'missing', missing: 'address' }
   if (filter === 'no_region') return { view: 'missing', missing: 'location' }
