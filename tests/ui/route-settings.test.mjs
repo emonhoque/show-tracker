@@ -43,7 +43,7 @@ async function go(view, query) {
 
 test('Settings: each category has a canonical path and the base route is the Board', async (t) => {
   await mount(t, settingsPage, settingsRoutes(memberProfile), async (view) => {
-    assert.deepEqual(categoryLinks(view), ['account', 'appearance', 'notifications', 'privacy', 'calendar', 'offline'])
+    assert.deepEqual(categoryLinks(view), ['account', 'appearance', 'notifications', 'privacy', 'calendar', 'offline', 'features'])
     assert.equal(view.container.querySelector('.settings').dataset.view, 'board')
     for (const [id, title] of [['appearance', 'Appearance'], ['privacy', 'Privacy'], ['account', 'Account']]) {
       await open(view, id)
@@ -318,7 +318,7 @@ test('Settings: Administration is one entry that closes the Board for administra
         assert.equal(view.container.querySelector('a.profile-back').getAttribute('href'), '/profile/settings')
         await view.resize(760)
         assert.equal(view.window.location.pathname, '/profile/settings/admin/registration', 'beside the sidebar it opens on its first page')
-        assert.equal(view.container.querySelectorAll('.settings-nav > nav > ul > li').length, 7)
+        assert.equal(view.container.querySelectorAll('.settings-nav > nav > ul > li').length, 8)
         assert.equal(view.container.querySelectorAll('.settings-admin-toggle[aria-expanded="true"]').length, 1)
         assert.equal(view.container.querySelectorAll('#settings-admin-navigation a').length, adminHrefs.length)
       }

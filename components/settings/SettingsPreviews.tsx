@@ -29,7 +29,7 @@ export function PushPreview({ on, details }: { on: boolean; details: boolean }) 
 
 export function SpendingPreview({ shown }: { shown: boolean }) {
   return (
-    <Preview label={shown ? 'an amount on My Shows is shown.' : 'an amount on My Shows is covered.'}>
+    <Preview label={shown ? 'an amount is shown.' : 'an amount is covered.'}>
       <span className="settings-preview-line">
         <b>Concert ticket</b>
         <span className="settings-preview-amount">$ {shown ? '42.00' : <span className="fin-mask fin-mask-sm" />}</span>

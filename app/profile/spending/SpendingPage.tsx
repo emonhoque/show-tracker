@@ -98,15 +98,16 @@ function Spending() {
   const festivals = current?.festivals ?? NONE
   const festivalOf = useMemo(() => new Map(festivals.flatMap((festival) => festival.show_ids.map((id) => [id, festival] as const))), [festivals])
   // The answer also lists what is ahead in other years. A show belongs to its own year here, as in the figures.
-  const { paid, others, latest } = useMemo(() => {
+  const { paid, others } = useMemo(() => {
     const shows = [...[...(current?.upcoming ?? NONE)].reverse(), ...(current?.past ?? NONE)]
     const mine = shows.filter((show) => period === 'all' || showYear(new Date(show.date_time)) === period)
     return {
       paid: mine.filter((show) => show.costs.length > 0),
       others: mine.filter((show) => show.costs.length === 0),
-      latest: Math.max(0, ...shows.filter((show) => show.costs.length > 0).map((show) => showYear(new Date(show.date_time)))),
     }
   }, [current, period])
+  // Every answer lists all that is ahead, so a later year with an expense keeps its chip while another year loads or cannot be read.
+  const latest = useMemo(() => Math.max(0, ...(year?.upcoming ?? NONE).filter((show) => show.costs.length > 0).map((show) => showYear(new Date(show.date_time)))), [year])
 
   const allTime = period === 'all'
   const spentOn = festivals.filter((festival) => festival.costs.length > 0)
