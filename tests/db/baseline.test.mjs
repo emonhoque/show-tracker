@@ -38,6 +38,7 @@ import { venueStampChecks, venueStampUpgradeChecks } from './features/venue-stam
 import { showDetailsChecks } from './features/show-details-database.mjs'
 import { dataTransferChecks } from './features/data-transfers-database.mjs'
 import { showPackageChecks } from './features/show-package-database.mjs'
+import { personalExportChecks } from './features/personal-export-database.mjs'
 import { exploreChecks } from './features/explore-database.mjs'
 import { pastShowSearchChecks } from './features/past-show-search-database.mjs'
 import { secretBadgeRevocationChecks, secretBadgeRevocationUpgradeChecks } from './features/secret-badge-revocation-database.mjs'
@@ -3019,6 +3020,13 @@ await showPackages.exec(STUBS)
 for (const file of files) await showPackages.exec(readFileSync(join(dir, file), 'utf8'))
 await showPackageChecks(showPackages, ok)
 await showPackages.close()
+
+console.log('A member’s export of their own data (V2.2.5)')
+const personalExports = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await personalExports.exec(STUBS)
+for (const file of files) await personalExports.exec(readFileSync(join(dir, file), 'utf8'))
+await personalExportChecks(personalExports, ok)
+await personalExports.close()
 
 console.log(`\n${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)

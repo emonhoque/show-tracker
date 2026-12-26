@@ -75,6 +75,9 @@ export function lastPrimarySignIn(claims: { amr?: unknown } | null | undefined):
   return latest
 }
 
+/** How recently a member must have signed in to change their email address (DEC-755) or to download their data (FT-0250). */
+export const RECENT_SIGN_IN_MS = 30 * 60 * 1000
+
 /** True when the member signed in with a primary credential within `windowMs` before `now` (not in the future beyond a minute of clock skew). */
 export function signedInWithin(claims: { amr?: unknown } | null | undefined, windowMs: number, now: number = Date.now()): boolean {
   const at = lastPrimarySignIn(claims)

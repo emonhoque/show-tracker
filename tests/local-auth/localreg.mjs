@@ -275,6 +275,8 @@ const ROUTINES = {
     'public.run_data_import(uuid, text, text, text, integer, jsonb)', 'public.record_data_export(uuid, text, text, text, integer)',
     'public.admin_data_transfers(timestamp with time zone, uuid)', 'private.check_import_expected(text, jsonb, jsonb, jsonb)',
     'private.apply_directory_change(text, uuid, jsonb, jsonb)', 'private.keep_data_transfer(uuid, text, text, text, text, integer, text, jsonb)',
+    // V2.2.5 (FT-0250): a member's own export, only the signed-in member; it notes a time and answers how long to wait.
+    'public.begin_personal_export()',
     // V2.2.5: one approved AI show package. Administrators only; an invoker function over the checked saves above.
     'public.run_show_package(uuid, text, jsonb)', 'private.add_import_extras(uuid, jsonb, jsonb)',
     'private.append_show_import_lineup(uuid, jsonb, integer)', 'private.lock_checked_show_write()',
