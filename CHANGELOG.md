@@ -17,7 +17,7 @@ The weather for your next show, a look back at this day in earlier years, and ar
 ### Changed
 - **Artist pictures** — An artist's Spotify picture is read again about once a week, so a new one appears by itself. A picture somebody uploaded stays, and so does the name.
 - **People filter** — Two members with the same name are told apart, in the People filter of Shows.
-- **Venue country** — A venue can be in any country or territory. Before, the list had 33.
+- **Venue country** — A venue can be in any country or territory. Before, the list had 43.
 - **Artist pages** — Spotify, Apple Music and SoundCloud are the same plain logos on every artist page.
 
 ### Fixed
