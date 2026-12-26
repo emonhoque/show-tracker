@@ -13,8 +13,9 @@ import './generated-show-art.css'
  * `decorative`: the show's name is always beside it in lists, so the picture is then hidden from assistive technology. By
  * itself (a card's poster slot) it says what it is: "No poster available for <show>."
  */
-const MARK_AT = { x: 8, y: 6 }
-const MARK_SCALE = 0.22
+/** About a fifth larger than until V2.2.5, like the mark on every other picture (FT-0401); its ink starts where it did. */
+const MARK_AT = { x: 7.6, y: 5.4 }
+const MARK_SCALE = 0.26
 const TITLE_BASE = 149
 const TITLE_LEADING = 0.98
 

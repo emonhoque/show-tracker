@@ -1,20 +1,48 @@
-/* The way to a venue: on its page and on the day of a show. */
-.venue-ways { display: grid; gap: 18px; min-width: 0; overflow-wrap: anywhere; }
+/* The way to a venue: on its page and on the day of a show. Laid out by its own width, so both places can hold it. */
+.venue-ways { display: grid; gap: 14px; min-width: 0; overflow-wrap: anywhere; container-type: inline-size; }
+.venue-ways p { margin: 0; max-width: 66ch; font-size: 0.9375rem; white-space: pre-line; }
+.venue-ways p:empty { display: none; }
+.venue-ways-parts { display: grid; gap: 26px; min-width: 0; }
+.venue-ways-way { display: grid; gap: 16px; min-width: 0; }
+.venue-ways-modes { width: 100%; max-width: 420px; }
+.venue-ways-modes > label { flex: 1 1 0; padding-inline: 8px; }
 .venue-ways-go { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .venue-ways-link { display: inline-flex; align-items: center; min-height: var(--control-height); padding-inline: 6px; color: var(--primary); font-size: 0.875rem; font-weight: 600; }
 .venue-ways-link:hover { text-decoration: underline; }
-.venue-ways-part { display: grid; gap: 6px; }
-.venue-ways-part > :is(h3, h4) { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 0.9375rem; font-weight: 700; }
-.venue-ways-part > :is(h3, h4) svg { width: 18px; height: 18px; color: var(--muted-foreground); }
-.venue-ways-part ul { display: grid; margin: 0; padding: 0; list-style: none; }
-.venue-ways-part li { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 8px 0; }
-.venue-ways-part li + li { border-top: 1px solid var(--border); }
-.venue-ways-place { display: grid; min-width: 0; font-size: 0.9375rem; }
-.venue-ways-place b, .venue-ways-place a { font-weight: 600; }
-.venue-ways-place a { color: var(--primary); text-decoration: underline; text-underline-offset: 3px; }
-.venue-ways-place > span:last-child:not(:first-child) { color: var(--muted-foreground); font-size: 0.875rem; }
-.venue-ways-walk { flex: none; color: var(--muted-foreground); font-size: 0.875rem; font-variant-numeric: tabular-nums; }
-.venue-ways-part p { margin: 0; max-width: 68ch; font-size: 0.9375rem; white-space: pre-line; }
-.venue-ways-official { display: flex; flex-wrap: wrap; gap: 0 12px; margin: 0; }
-.venue-ways-foot { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 0; color: var(--muted-foreground); font-size: 0.8125rem; }
+
+/* From the station to the door: one rail down the left, dotted because it is walked. */
+.venue-ways-route { display: grid; margin: 0; padding: 0; list-style: none; }
+.venue-ways-route > li { position: relative; display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 12px; padding-bottom: 14px; }
+.venue-ways-route > li:last-child { padding-bottom: 0; }
+.venue-ways-route > li:not(:last-child)::before { content: ''; position: absolute; top: 26px; bottom: 0; left: 10px; border-left: 4px dotted var(--muted-foreground); }
+.venue-ways-route > li:nth-child(2) { align-items: center; }
+.venue-ways-route > li:nth-child(2)::before { top: 24px; }
+.venue-ways-route > li > svg { width: 18px; height: 18px; margin-left: 3px; color: var(--muted-foreground); }
+.venue-ways-dot { width: 18px; height: 18px; margin: 4px 0 0 3px; border: 4px solid var(--primary); border-radius: 50%; }
+.venue-ways-dot[data-end] { border-radius: 5px; background: var(--primary); }
+.venue-ways-stop { display: grid; min-width: 0; font-size: 0.875rem; color: var(--muted-foreground); }
+.venue-ways-stop b { color: var(--foreground); font-size: 1.0625rem; font-weight: 700; line-height: 1.5; }
+.venue-ways-stop b:focus { outline: none; }
+.venue-ways-walk { color: var(--muted-foreground); font-size: 0.875rem; font-variant-numeric: tabular-nums; }
+
+.venue-ways-others { display: grid; margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--border); }
+.venue-ways-others button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 8px 0; border-bottom: 1px solid var(--border); text-align: left; cursor: pointer; }
+.venue-ways-others .venue-ways-stop { flex: 1; }
+.venue-ways-others b { font-size: 0.9375rem; font-weight: 600; }
+.venue-ways-others .venue-ways-walk { flex: none; }
+.venue-ways-others svg { width: 16px; height: 16px; flex: none; color: var(--muted-foreground); }
+@media (hover: hover) { .venue-ways-others button:hover b { text-decoration: underline; text-underline-offset: 3px; } }
+
+.venue-ways-door { display: grid; gap: 14px; align-content: start; min-width: 0; padding: 18px; border: 1px solid var(--border); border-radius: var(--radius-card, 12px); background: var(--card); }
+.venue-ways-door > :is(h3, h4) { margin: 0; font-size: 1.0625rem; font-weight: 700; }
+.venue-ways-door dl { display: grid; gap: 14px; margin: 0; font-size: 0.9375rem; }
+.venue-ways-door dt { font-weight: 700; }
+.venue-ways-door dd { margin: 2px 0 0; max-width: 60ch; white-space: pre-line; }
+
+.venue-ways-official { display: flex; flex-wrap: wrap; gap: 0 12px; margin-inline-start: -6px !important; }
+.venue-ways-foot { display: flex; flex-wrap: wrap; gap: 2px 14px; max-width: none !important; color: var(--muted-foreground); font-size: 0.8125rem !important; }
 .venue-ways-foot a { text-decoration: underline; text-underline-offset: 3px; }
+
+@container (min-width: 760px) {
+  .venue-ways-parts:has(.venue-ways-way):has(.venue-ways-door) { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 40px; align-items: start; }
+}

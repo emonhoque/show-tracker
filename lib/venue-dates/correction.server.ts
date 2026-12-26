@@ -26,6 +26,8 @@ export interface VenueDatesPreview {
   years: MemberEffects['years']
   /** Goals are private: only how many. */
   goals: MemberEffects['goals']
+  /** The venue is read on this clock already, and nothing at all would change: one confirmation is enough (DEC-969). */
+  unchanged: boolean
   /** What was shown; saving needs the same. */
   print: string
 }
@@ -51,9 +53,8 @@ export async function workOutCorrection(venueId: string, timeZone: string | null
     zones: new Map([[venueId, timeZone]]),
     starts: new Map(plan.filter(isChanged).map((show) => { const { start, time } = outcomeOf(show); return [show.id, { start, time }] })),
   }
-  // A zone on the same clock changes no date by itself, so only the shows that are changed matter.
-  const sameClock = zoneOfShow(venue.time_zone) === zoneOfShow(timeZone)
-  const members = [...new Set(plan.filter((show) => (!sameClock || isChanged(show)) && !stored.get(show.id)!.recycled_at)
+  // Also when the clock stays the same: that nothing changes is worked out, not assumed.
+  const members = [...new Set(plan.filter((show) => !stored.get(show.id)!.recycled_at)
     .flatMap((show) => stored.get(show.id)!.going.flatMap(({ user_id }) => user_id ?? [])))].sort()
   const { holds, badges, years, goals } = await memberEffects(db, members, now, undefined, after, { changed: plan.filter(isChanged).map((show) => show.id) })
   const shown = {
@@ -61,13 +62,15 @@ export async function workOutCorrection(venueId: string, timeZone: string | null
     shows: plan.map((show) => ({ ...show, recycled: stored.get(show.id)!.recycled_at !== null, going: stored.get(show.id)!.going.length })),
     badges, keptDates: holds.filter((hold) => hold.kind === 'date').length,
     years, goals,
+    unchanged: zoneOfShow(venue.time_zone) === zoneOfShow(timeZone) && !plan.some(isChanged) && holds.length === 0 && years.length === 0 && goals.changed === 0,
   }
   return { preview: { ...shown, print: createHash('sha256').update(JSON.stringify([shown, holds])).digest('hex') }, epoch, holds }
 }
 
 /** Saves what the administrator saw, or nothing. */
 export async function saveCorrection(actorId: string, { preview, epoch, holds }: Correction): Promise<{ status: 'saved'; shows: number } | { status: 'changed' | 'not_found' | 'unanswered' }> {
-  if (!isAnswered(preview.shows)) return { status: 'unanswered' }
+  // Where nothing changes, a show whose two times disagree already stays as it is, unanswered.
+  if (!preview.unchanged && !isAnswered(preview.shows)) return { status: 'unanswered' }
   const { data, error } = await createSupabaseAdminClient({ auditActorId: actorId }).rpc('correct_venue_dates', {
     p_venue_id: preview.venue.id, p_from_zone: preview.venue.time_zone, p_to_zone: preview.time_zone, p_badge_epoch: epoch, p_holds: holds,
     p_shows: preview.shows.map((show) => {

@@ -1,7 +1,7 @@
 -- MIG-128 (V2.2.6; FT-0296, FT-0144, FT-0143, FT-0146): where a venue is, and what helps on the way there.
 --
 -- Columns on public.venues, all empty at first and never filled in by the application itself: the point on the map with its source and the day
--- somebody checked it, the official pages, nearby stations and parking (one line each: "Name; lines or address; minutes on foot"), four short
+-- somebody checked it, the official pages, nearby stations and parking (one line each: "Name; lines or address; minutes on foot") with their source, four short
 -- notes, and the day the guide was last checked. Members read them; only administrators change them, one by one or with an import file:
 --   private.apply_directory_change   accepts the new fields in a venue file (the import itself, run_data_import, is unchanged).
 --   public.save_venue_guide          the same change from the venue form, compared with what the form was opened with.
@@ -16,7 +16,7 @@ begin;
 alter table public.venues
   add column latitude numeric(9, 6), add column longitude numeric(9, 6), add column coordinates_source text, add column coordinates_checked_on date,
   add column website_url text, add column directions_url text,
-  add column stations text[], add column transit_note text, add column parking_places text[], add column parking_note text,
+  add column stations text[], add column transit_note text, add column parking_places text[], add column parking_note text, add column places_source text,
   add column entry_note text, add column access_note text, add column guide_checked_on date,
   add constraint venues_coordinates check (num_nonnulls(latitude, longitude, coordinates_checked_on) in (0, 3) and latitude between -90 and 90 and longitude between -180 and 180),
   add constraint venues_coordinates_source check (coordinates_source is null or (latitude is not null and char_length(btrim(coordinates_source)) between 1 and 120)),
@@ -24,12 +24,14 @@ alter table public.venues
   add constraint venues_directions_url check (directions_url is null or (directions_url ~ '^https?://[^[:space:]]+$' and char_length(directions_url) <= 500)),
   add constraint venues_stations check (stations is null or (cardinality(stations) between 1 and 8 and array_position(stations, null) is null and char_length(array_to_string(stations, '')) <= 1600)),
   add constraint venues_parking_places check (parking_places is null or (cardinality(parking_places) between 1 and 8 and array_position(parking_places, null) is null and char_length(array_to_string(parking_places, '')) <= 1600)),
+  add constraint venues_places_source check (places_source is null or char_length(btrim(places_source)) between 1 and 120),
   add constraint venues_transit_note check (transit_note is null or char_length(btrim(transit_note)) between 1 and 600),
   add constraint venues_parking_note check (parking_note is null or char_length(btrim(parking_note)) between 1 and 600),
   add constraint venues_entry_note check (entry_note is null or char_length(btrim(entry_note)) between 1 and 600),
   add constraint venues_access_note check (access_note is null or char_length(btrim(access_note)) between 1 and 600);
 comment on column public.venues.latitude is 'WGS 84, with longitude and the day it was checked (MIG-128). Written only by private.apply_directory_change.';
 comment on column public.venues.stations is 'Nearby stations, nearest first, one line each: "Name; lines; minutes on foot" (MIG-128).';
+comment on column public.venues.places_source is 'Where the stations, parking and minutes on foot are from, when a map service gave them: its licence asks for a line on the page (MIG-128).';
 comment on column public.venues.parking_places is 'Where to park, one line each: "Name; address or remark; minutes on foot" (MIG-128).';
 
 create function private.guide_lines(p_value jsonb)
@@ -74,7 +76,7 @@ begin
   v_allowed := case p_kind
     when 'artists' then array['artist_name', 'disambiguation', 'spotify_id', 'image_url', 'apple_music_url', 'soundcloud_url']
     when 'venues' then array['name', 'city', 'address', 'region', 'country', 'time_zone', 'aliases', 'coordinates', 'coordinates_source', 'website_url', 'directions_url',
-                                'stations', 'transit_note', 'parking_places', 'parking_note', 'entry_note', 'access_note']
+                                'stations', 'transit_note', 'parking_places', 'parking_note', 'places_source', 'entry_note', 'access_note']
     when 'groups' then array['name', 'type', 'description'] end;
   select k into v_key from jsonb_object_keys(p_set) k where v_allowed is null or not (k = any (v_allowed)) limit 1;
   if v_key is not null then
@@ -147,7 +149,7 @@ begin
              region = v_next ->> 'region', country = v_next ->> 'country', time_zone = v_next ->> 'time_zone'
        where v.id = p_id;
     end if;
-    if p_set ?| array['coordinates', 'coordinates_source', 'website_url', 'directions_url', 'stations', 'transit_note', 'parking_places', 'parking_note', 'entry_note', 'access_note'] then
+    if p_set ?| array['coordinates', 'coordinates_source', 'website_url', 'directions_url', 'stations', 'transit_note', 'parking_places', 'parking_note', 'places_source', 'entry_note', 'access_note'] then
       update public.venues v set
              latitude = case when p_set ? 'coordinates' then split_part(p_set ->> 'coordinates', ',', 1)::numeric else v.latitude end,
              longitude = case when p_set ? 'coordinates' then split_part(p_set ->> 'coordinates', ',', 2)::numeric else v.longitude end,
@@ -156,7 +158,7 @@ begin
              coordinates_checked_on = case when p_set ? 'coordinates' then case when p_set ->> 'coordinates' is not null then v_today end else v.coordinates_checked_on end,
              website_url = v_next ->> 'website_url', directions_url = v_next ->> 'directions_url',
              stations = private.guide_lines(v_next -> 'stations'), parking_places = private.guide_lines(v_next -> 'parking_places'),
-             transit_note = v_next ->> 'transit_note', parking_note = v_next ->> 'parking_note', entry_note = v_next ->> 'entry_note', access_note = v_next ->> 'access_note',
+             transit_note = v_next ->> 'transit_note', parking_note = v_next ->> 'parking_note', places_source = v_next ->> 'places_source', entry_note = v_next ->> 'entry_note', access_note = v_next ->> 'access_note',
              guide_checked_on = case when p_set ?| v_guide then case when exists (select 1 from unnest(v_guide) k where coalesce(v_next -> k, 'null') not in ('null', '[]')) then v_today end else v.guide_checked_on end
        where v.id = v_id;
     end if;
@@ -290,6 +292,7 @@ begin
              from public.venues p where p.id = case when v_target.latitude is null then p_source else p_target end),
          website_url = coalesce(v_target.website_url, v_source.website_url), directions_url = coalesce(v_target.directions_url, v_source.directions_url),
          stations = coalesce(v_target.stations, v_source.stations), parking_places = coalesce(v_target.parking_places, v_source.parking_places),
+         places_source = coalesce(v_target.places_source, case when v_target.stations is null or v_target.parking_places is null then v_source.places_source end),
          transit_note = coalesce(v_target.transit_note, v_source.transit_note), parking_note = coalesce(v_target.parking_note, v_source.parking_note),
          entry_note = coalesce(v_target.entry_note, v_source.entry_note), access_note = coalesce(v_target.access_note, v_source.access_note),
          guide_checked_on = coalesce(least(v_target.guide_checked_on, v_source.guide_checked_on), v_target.guide_checked_on, v_source.guide_checked_on)
@@ -376,7 +379,7 @@ AS $function$
     ('venues', 'time_zone', 'value'), ('venues', 'region', 'value'), ('venues', 'country', 'value'),
     ('venues', 'stamp_design', 'value'),
     ('venues', 'latitude', 'value'), ('venues', 'longitude', 'value'), ('venues', 'coordinates_source', 'value'), ('venues', 'coordinates_checked_on', 'excluded'),
-    ('venues', 'website_url', 'link'), ('venues', 'directions_url', 'link'), ('venues', 'stations', 'value'), ('venues', 'parking_places', 'value'),
+    ('venues', 'website_url', 'link'), ('venues', 'directions_url', 'link'), ('venues', 'stations', 'value'), ('venues', 'parking_places', 'value'), ('venues', 'places_source', 'value'),
     ('venues', 'transit_note', 'presence'), ('venues', 'parking_note', 'presence'), ('venues', 'entry_note', 'presence'), ('venues', 'access_note', 'presence'),
     ('venues', 'guide_checked_on', 'excluded'),
     ('show_lineup', 'id', 'value'), ('show_lineup', 'billed_name', 'value'), ('show_lineup', 'billing', 'value'),

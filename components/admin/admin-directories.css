@@ -99,6 +99,14 @@
 .venue-guide-part { display: grid; gap: 14px; min-width: 0; margin: 0; padding: 0; border: 0; }
 .venue-guide-part legend { padding: 0; margin-bottom: 10px; font-size: 0.9375rem; font-weight: 700; color: var(--foreground); }
 
+/* What the map service found near a venue, each to be kept or not. */
+.nearby-ask { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.nearby-ask > p { flex: 1 1 14rem; }
+.nearby-found h4 { font-size: 0.875rem; font-weight: 700; }
+.nearby-found ul { margin: 0; padding: 0; list-style: none; }
+.nearby-source { font-size: 0.75rem; color: var(--muted-foreground); }
+.nearby-source a { text-decoration: underline; text-underline-offset: 2px; }
+
 /* The start times of a venue's shows, checked with its time zone (FT-0404). */
 .venue-dates-shows { display: grid; gap: 10px; margin-top: 8px; }
 .venue-dates-show { display: grid; gap: 4px; min-width: 0; margin: 0; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-card, 12px); }

@@ -118,6 +118,7 @@ export const KINDS: Record<TransferKind, KindDefinition> = {
       { key: 'transit_note', label: 'Transit tips', column: 'transit_note', check: text(GUIDE_NOTE_MAX) },
       { key: 'parking', label: 'Parking', column: 'parking_places', list: true, ordered: true, check: readGuidePlaces },
       { key: 'parking_note', label: 'Parking tips', column: 'parking_note', check: text(GUIDE_NOTE_MAX) },
+      { key: 'places_source', label: 'Source of stations and parking', column: 'places_source', check: oneLine(120) },
       { key: 'entry_note', label: 'Bags and entry', column: 'entry_note', check: text(GUIDE_NOTE_MAX) },
       { key: 'access_note', label: 'Accessibility', column: 'access_note', check: text(GUIDE_NOTE_MAX) },
       read('coordinates_checked', 'Coordinates checked'), read('guide_checked', 'Guide checked'), read('shows', 'Shows'), read('picture', 'Picture'),

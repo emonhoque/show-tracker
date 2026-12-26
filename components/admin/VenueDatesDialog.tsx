@@ -31,6 +31,7 @@ export function VenueDatesDialog({ venue, timeZone, onClose, onSaved }: {
   const [reading, setReading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const [all, setAll] = useState(false)
 
   const send = useCallback(async (given: Record<string, Answer>, print?: string, signal?: AbortSignal) => {
     const response = await fetch(`/api/venues/${venue.id}/dates`, {
@@ -58,8 +59,11 @@ export function VenueDatesDialog({ venue, timeZone, onClose, onSaved }: {
   const agreeing = preview?.shows.filter((show) => show.storedClock === null) ?? []
   const open = asked.filter((show) => !given(show)).length
 
+  // The clock its shows are read on already, and the server found nothing that would change: no question about a show, unless it is asked for.
+  const plain = !!preview?.unchanged && !all
+
   const save = async () => {
-    if (!preview || open > 0) return
+    if (!preview || (open > 0 && !preview.unchanged)) return
     setSaving(true)
     setError('')
     try {
@@ -79,6 +83,27 @@ export function VenueDatesDialog({ venue, timeZone, onClose, onSaved }: {
       {shows.map((show) => <ShowQuestion key={show.id} show={show} from={preview!.venue.time_zone} to={timeZone} value={given(show)} disabled={saving} onAnswer={(value) => answer(show.id, value)} />)}
     </div>
   )
+  if (plain) {
+    return (
+      <Dialog open onOpenChange={(next) => { if (!next && !saving) onClose() }}>
+        <DialogContent size="form" busy={saving}>
+          <DialogHeader>
+            <DialogTitle>{timeZone ? `Set ${timeOf(timeZone)} for ${venue.name}?` : `Remove the time zone of ${venue.name}?`}</DialogTitle>
+            <DialogDescription>Its {countLabel(preview.shows.length, 'show')} {preview.shows.length === 1 ? 'is' : 'are'} read on {timeOf(timeZone)} already. The server has checked: no start time, date, figure, goal or badge changes.</DialogDescription>
+          </DialogHeader>
+          {asked.length > 0 && (
+            <DialogBody>
+              <p className="admin-card-lede">For {countLabel(asked.length, 'show')} the written time and the stored start do not agree already. That stays as it is. <Button variant="ghost" size="sm" onClick={() => setAll(true)}>Check now</Button></p>
+            </DialogBody>
+          )}
+          <DialogFooter error={error}>
+            <Button type="button" variant="outline" onClick={onClose} disabled={saving}>Cancel</Button>
+            <Button type="button" onClick={() => void save()} loading={saving} disabled={reading}>{saving ? 'Saving…' : timeZone ? 'Set time zone' : 'Remove time zone'}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    )
+  }
   return (
     <Dialog open onOpenChange={(next) => { if (!next && !saving) onClose() }}>
       <DialogContent size="complex" busy={saving}>

@@ -3,6 +3,7 @@
 // Where a venue is and what helps on the way there (FT-0296, FT-0146): administrators only. Every text is checked by the server with the
 // rules an import file has, and saved only when nobody changed it since this dialog read it.
 import { useEffect, useRef, useState } from 'react'
+import { NearbyPlacesFinder } from '@/components/admin/NearbyPlacesFinder'
 import { AdminRecordsLoading } from '@/components/AdminWorkspace'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -12,14 +13,14 @@ import { Field } from '@/components/ui/form'
 import { Input, Textarea } from '@/components/ui/input'
 import type { VenueIdentity } from '@/lib/entities'
 import { failureText } from '@/lib/failure-text'
-import { GUIDE_FIELDS, GUIDE_NOTE_MAX, formatCheckedOn, isFromOpenStreetMap, pointOf, pointText, readCoordinates, type GuideField } from '@/lib/venue-guide'
+import { GUIDE_FIELDS, GUIDE_NOTE_MAX, ORS_SOURCE, addPlaces, formatCheckedOn, isFromOpenRouteService, isFromOpenStreetMap, pointOf, pointText, readCoordinates, type GuideField } from '@/lib/venue-guide'
 import './admin-directories.css'
 
 type Draft = Record<GuideField, string>
 type Stored = Record<GuideField, string | string[] | null>
 const stored = (venue: VenueIdentity): Stored => ({
   coordinates: pointText(pointOf(venue)), coordinates_source: venue.coordinates_source ?? null, website_url: venue.website_url ?? null, directions_url: venue.directions_url ?? null,
-  stations: venue.stations ?? null, transit_note: venue.transit_note ?? null, parking_places: venue.parking_places ?? null, parking_note: venue.parking_note ?? null,
+  stations: venue.stations ?? null, transit_note: venue.transit_note ?? null, parking_places: venue.parking_places ?? null, parking_note: venue.parking_note ?? null, places_source: venue.places_source ?? null,
   entry_note: venue.entry_note ?? null, access_note: venue.access_note ?? null,
 })
 const written = (value: string | string[] | null) => (Array.isArray(value) ? value.join('\n') : value ?? '')
@@ -118,6 +119,19 @@ function GuideForm({ venue, onClose, onSaved }: { venue: VenueIdentity; onClose:
                   <Input {...field('coordinates_source')} maxLength={120} />
                 </Field>
               </fieldset>
+              <NearbyPlacesFinder coordinates={point.ok ? point.value : ''} ready={point.ok} listed={{ stations: draft.stations, parking: draft.parking_places }} disabled={saving}
+                onAdd={({ stations, parking }) => {
+                  setError(null)
+                  setDraft((now) => ({
+                    ...now, stations: addPlaces(now.stations, stations), parking_places: addPlaces(now.parking_places, parking),
+                    places_source: isFromOpenRouteService(now.places_source) ? now.places_source : [now.places_source.trim(), ORS_SOURCE].filter(Boolean).join(', '),
+                  }))
+                }}>
+                <Field label="Where stations and parking are from" error={problem('places_source')}
+                  description={isFromOpenRouteService(draft.places_source) ? 'The page names openrouteservice, as its licence asks. Clear this only when nothing from it is left.' : 'Empty when you wrote them yourself.'}>
+                  <Input {...field('places_source')} maxLength={120} />
+                </Field>
+              </NearbyPlacesFinder>
               <fieldset className="venue-guide-part">
                 <legend>Official pages</legend>
                 <Field label="Website" error={problem('website_url')}><Input {...field('website_url')} type="url" inputMode="url" maxLength={500} placeholder="https://" /></Field>

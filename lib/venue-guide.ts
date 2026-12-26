@@ -1,5 +1,5 @@
 // Where a venue is and what helps on the way there (FT-0296, FT-0144, FT-0143, FT-0146; MIG-128). Administrators curate it in the app or with an
-// import file; members only read it. The app asks no map service: a point is typed or imported, with its source. Pure and client-safe.
+// import file; members only read it. A map service is asked only while an administrator edits (lib/nearby). Pure and client-safe.
 import { zoneOffsetMinutes } from '@/lib/calendar-time-zone'
 
 export interface VenueGuide {
@@ -16,14 +16,16 @@ export interface VenueGuide {
   /** One line each: "Name; address or remark; minutes on foot". */
   parking_places: string[] | null
   parking_note: string | null
+  /** Where stations, parking and minutes are from, when a map service gave them. */
+  places_source: string | null
   entry_note: string | null
   access_note: string | null
   guide_checked_on: string | null
 }
-export const VENUE_GUIDE_COLUMNS = 'latitude, longitude, coordinates_source, coordinates_checked_on, website_url, directions_url, stations, transit_note, parking_places, parking_note, entry_note, access_note, guide_checked_on'
+export const VENUE_GUIDE_COLUMNS = 'latitude, longitude, coordinates_source, coordinates_checked_on, website_url, directions_url, stations, transit_note, parking_places, parking_note, places_source, entry_note, access_note, guide_checked_on'
 
 /** The fields an administrator writes, by the name they have in the form, in a file and in the database. */
-export const GUIDE_FIELDS = ['coordinates', 'coordinates_source', 'website_url', 'directions_url', 'stations', 'transit_note', 'parking_places', 'parking_note', 'entry_note', 'access_note'] as const
+export const GUIDE_FIELDS = ['coordinates', 'coordinates_source', 'website_url', 'directions_url', 'stations', 'transit_note', 'parking_places', 'parking_note', 'places_source', 'entry_note', 'access_note'] as const
 export type GuideField = (typeof GUIDE_FIELDS)[number]
 export const GUIDE_LINES_MAX = 8
 export const GUIDE_NOTE_MAX = 600
@@ -83,6 +85,30 @@ export function readGuidePlaces(input: string): { ok: true; value: string[] } | 
   return { ok: true, value: lines }
 }
 
+// ---- What a map service proposes (lib/nearby) --------------------------------------------------------------------------------
+
+export type FoundPlace = GuidePlace
+export interface NearbyPlaces {
+  stations: FoundPlace[]
+  parking: FoundPlace[]
+  /** False: the places were found, their walking times were not. */
+  timed: boolean
+}
+/** A name as one part of a line: without the signs that separate parts and lines. */
+export const cleanPlaceName = (name: string) => name.replace(/[;|\s]+/g, ' ').trim().slice(0, 100).trim()
+const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
+export const isListed = (text: string, name: string) => text.split('\n').some((line) => sameName(readGuidePlace(line).name, name))
+/** The form's lines with the chosen places: a new one is added below, and one that is listed keeps its words and takes the new minutes. */
+export function addPlaces(text: string, chosen: readonly FoundPlace[]): string {
+  const places = text.split('\n').map(readGuidePlace).filter((place) => place.name)
+  for (const place of chosen) {
+    const listed = places.find(({ name }) => sameName(name, place.name))
+    if (!listed) places.push(place)
+    else if (place.minutes !== null) listed.minutes = place.minutes
+  }
+  return places.map(guidePlaceLine).join('\n')
+}
+
 const CHECKED = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
 /** "Dec 26, 2026" for a stored calendar day. */
 export const formatCheckedOn = (day: string) => CHECKED.format(new Date(`${day.slice(0, 10)}T00:00:00Z`))
@@ -94,6 +120,10 @@ export const hasGuide = (venue: Guided): boolean =>
 
 /** OpenStreetMap's licence asks for its name beside data that comes from it. */
 export const isFromOpenStreetMap = (source: string | null | undefined) => /openstreetmap|\bosm\b|nominatim/i.test(source ?? '')
+
+/** openrouteservice's licence asks for its line beside places and walking times that come from it. */
+export const ORS_SOURCE = 'openrouteservice'
+export const isFromOpenRouteService = (source: string | null | undefined) => /open\s?route\s?service|heigit/i.test(source ?? '')
 
 // ---- Diagnostics (FT-0239) --------------------------------------------------------------------------------------------------
 

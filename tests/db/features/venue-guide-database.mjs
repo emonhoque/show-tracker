@@ -30,7 +30,7 @@ export async function venueGuideChecks(db, ok) {
   same('members read the guide', (await member(BEN, () => one('select stations[1] s from public.venues where id = $1', [pier]))).s, 'Kenmore; Green Line; 4')
 
   const file = await member(ADA, () => one("select public.run_data_import(gen_random_uuid(), 'venues', 'csv', 'x.csv', 2, $1) r", [JSON.stringify([
-    { id: old, expected: { website_url: null, entry_note: null }, set: { website_url: 'https://annex.example.test', entry_note: 'Small bags only.' } },
+    { id: old, expected: { website_url: null, entry_note: null, parking_places: null, places_source: null }, set: { website_url: 'https://annex.example.test', entry_note: 'Small bags only.', parking_places: ['Annex Lot; 4'], places_source: 'openrouteservice' } },
     { id: null, set: { name: 'File Hall', city: 'Lakeport', coordinates: '42.4001, -71.2', parking_places: ['Lot A; ; 3'] } }])]))
   const made = await one('select latitude::float8 lat, coordinates_checked_on::text d, parking_places p from public.venues where id = $1', [file.r.ids[1]])
   same('a file writes the same fields, also for a new venue', [made.lat, made.d, made.p], [42.4001, today, ['Lot A; ; 3']])
@@ -38,8 +38,8 @@ export async function venueGuideChecks(db, ok) {
   same('the audit log names the source, and a note only as set', [log.some((change) => change.coordinates_source?.to === 'OpenStreetMap'), log.find((change) => change.entry_note)?.entry_note.to, JSON.stringify(log).includes('Small bags')], [true, 'set', false])
 
   const merged = (await member(ADA, () => one('select public.merge_venues($1, $2, 0) r', [old, pier]))).r
-  const kept = await one('select latitude::float8 lat, website_url w, entry_note e, cardinality(stations) s from public.venues where id = $1', [pier])
-  same('a merge carries what the destination lacks and keeps its own point', [merged.status, kept.lat, kept.w, kept.e, kept.s], ['merged', 42.35, 'https://annex.example.test', 'Small bags only.', 2])
+  const kept = await one('select latitude::float8 lat, website_url w, entry_note e, cardinality(stations) s, parking_places[1] p, places_source o from public.venues where id = $1', [pier])
+  same('a merge carries what the destination lacks and keeps its own point', [merged.status, kept.lat, kept.w, kept.e, kept.s, kept.p, kept.o], ['merged', 42.35, 'https://annex.example.test', 'Small bags only.', 2, 'Annex Lot; 4', 'openrouteservice'])
   const cleared = await save(pier, { coordinates: '42.35, -71.1001', stations: ['Kenmore; Green Line; 4', 'Fenway; Green Line D; 9'] }, { coordinates: null, stations: null })
   same('clearing the point clears its day', [cleared.latitude, cleared.coordinates_checked_on, cleared.stations, cleared.guide_checked_on === null], [null, null, null, false])
 }

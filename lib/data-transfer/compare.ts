@@ -94,6 +94,8 @@ function compareField(index: RecordIndex, field: TransferField, record: Transfer
     if (found.length > 1) return { state: 'left', reason: `${found.length} groups are called "${asText(to)}". Choose it in Edit Show.` }
   }
   if (field.key === 'photo_link' && !record.past) return { state: 'left', reason: 'Only past shows have a photo link.' }
+  // Naming the clock its shows are read on already moves nothing (the database checks it as well), but it is confirmed by itself (DEC-969).
+  if (field.key === 'time_zone' && isEmpty(now) && hasShows(record)) return { state: 'change', kind: 'fill', to, alone: true, note: 'Its shows are read on this clock already: no date or time changes' }
   if (isEmpty(now)) {
     if (print !== undefined && print !== '-') return { state: 'change', kind: 'conflict', to, alone: true, note: 'Emptied in Show Tracker after the export' }
     if (record.absent?.includes(field.key)) return { state: 'change', kind: 'replace', to, alone: true, note: `Marked as not on ${field.label}` }

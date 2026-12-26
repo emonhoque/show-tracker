@@ -9,19 +9,22 @@ All notable changes to Show Tracker will be documented in this file.
 Venue pages that help before the show, and dates that are the venue's own. No member data is removed, and no show or badge changes by itself.
 
 ### Added
-- **Before you go** — A venue page can show stations and parking with the minutes on foot, the entrance, bags, accessibility and the official pages, with the day they were last checked. The same is shown in Concert Day.
-- **Directions your way** — Directions by transit, by car or on foot, in the maps app you choose. In Settings, Features, you choose your maps service and your music service; the other ones stay within reach.
+- **Pick your way** — A venue page asks how you get there: by transit, by car or on foot. It shows the way from the nearest station or car park with its minutes, one button for directions, and the other stations or parking below.
+- **Before you go in** — The entrance, bags, accessibility and the official pages of a venue, with the day they were last checked. Both are shown in Concert Day too.
+- **Your maps and music** — Directions open in the maps app you choose. In Settings, Features, you choose your maps service and your music service; the other ones stay within reach.
 - **Choose your Recap posters** — A gallery with the posters and the names of your shows, instead of the row of small pictures. Your choice is kept with your account for each Recap.
 - **Undo on the Bucket list** — An artist removed by mistake comes back with the day you listed them.
 
 ### Changed
 - **The day at the venue** — My Shows, Recap, Replay, badges and goals count a show on its date at the venue. A venue without a time zone is read as Eastern time, as before. A badge you have stays, with its date. Reminders, calendars and what counts as past still go by the exact moment.
-- **Tally on your pictures** — The Tally mark is slightly larger on show pictures and Recap pictures.
+- **Tally on your pictures** — The Tally mark is slightly larger on show pictures and Recap pictures, and on the pictures made for shows without a poster.
 - **Forms** — In several forms the field at fault is named and gets the focus, and screen readers hear a message once instead of twice.
 
 ### For administrators and maintenance
 - **Venue guide** — Coordinates with their source, stations, parking, entry and official pages can be written for each venue, or filled in with a file in Import & Export. Venues without a point, without a guide or with a doubtful point have lists of their own.
 - **Time zone of a venue with shows** — It changes only together with the start times of its shows, after a preview that says which dates, badges and goals change. A badge that only a corrected date makes possible waits for an administrator's yes.
+- **Find nearby** — In the venue guide, the stations and parking around a venue can be looked up, with the minutes on foot. You choose what to add and save it; nothing is looked up when a member opens the page. The places come from openrouteservice by HeiGIT (free plan, OpenStreetMap data) and are named as such. It needs `OPENROUTESERVICE_API_KEY` on the server; without it, or when the service does not answer, places are written by hand.
+- A venue read as Eastern time can be given Eastern time with a short confirmation, once the server has checked that no date, badge or goal changes.
 - `scripts/venue-dates-dry-run.mjs` lists what the new date rule would change. It only reads.
 - Database changes: four new migrations, `20270109000000_show_dates_at_the_venue.sql`, `20270109000100_venue_dates_corrected_together.sql`, `20270109000200_venue_place_and_guide.sql` and `20270109000300_member_choices.sql`, to be applied after those of 2.2.5 and before the application is deployed.
 

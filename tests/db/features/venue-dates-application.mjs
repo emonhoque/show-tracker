@@ -63,7 +63,16 @@ export async function venueDatesChecks(db, ok) {
     const [status, refusal] = await call('zone', HALL, { time_zone: LA })
     assert.deepEqual([status, refusal.code], [409, 'has_shows'])
     assert.equal((await call('zone', EMPTY, { time_zone: LA }))[0], 200, 'a venue without shows gets its zone at once')
-    assert.equal((await call('zone', EASTERN, { time_zone: 'America/New_York' }))[0], 200, 'naming the clock it is read on already changes nothing')
+    // Naming the clock it is read on already: the server works out that nothing changes, one confirmation saves it, and every show stays as it was.
+    assert.equal((await call('zone', EASTERN, { time_zone: 'America/New_York' }))[0], 409)
+    const eastern = () => q('select id, date_time, time_local from shows where venue_id = $1 order by id', [EASTERN])
+    const [, plain] = await call('dates', EASTERN, { time_zone: 'America/New_York' }), asItWas = await eastern()
+    assert.equal(plain.preview.unchanged, true)
+    assert.deepEqual(await call('dates', EASTERN, { time_zone: 'America/New_York', print: plain.preview.print }), [200, { time_zone: 'America/New_York', shows: 0 }])
+    assert.deepEqual([await eastern(), await badges(), (await one('select time_zone from venues where id = $1', [EASTERN])).time_zone], [asItWas, before, 'America/New_York'])
+    assert.equal((await call('dates', HALL, { time_zone: LA }))[1].preview.unchanged, false)
+    // Toronto keeps the same hours, but it is another clock by name: the full check.
+    assert.equal((await call('dates', EASTERN, { time_zone: 'America/Toronto' }))[1].preview.unchanged, false)
     const imported = await member(ADMIN, () => q("select public.run_data_import(gen_random_uuid(), 'venues', 'csv', 'x.csv', 1, $1)", [JSON.stringify([{ id: HALL, expected: { time_zone: null }, set: { time_zone: LA } }])])).then(() => 'saved', (error) => error.message)
     assert.match(imported, /Canyon Hall has shows/)
     const [mergeStatus, merged] = await call('merge', HALL, { source_id: HALL, target_id: TWIN, expected_shows: 4 })

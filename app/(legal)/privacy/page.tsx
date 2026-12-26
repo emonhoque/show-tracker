@@ -109,6 +109,8 @@ export default function PrivacyPolicy() {
             the show&rsquo;s city only, nothing about you. Its forecasts are made from the data of public weather agencies, mainly the
             European Centre for Medium-Range Weather Forecasts (ECMWF), the German Weather Service (DWD), Environment and Climate
             Change Canada and the US agency NOAA.</li>
+          <li><strong>openrouteservice</strong> (HeiGIT): stations, parking and walking times near a venue, looked up when an
+            administrator writes the venue&rsquo;s guide. We send it the location of the venue only, nothing about you.</li>
         </ul>
         <p>Show pages can link to ticket sellers and music services. We do not share your information with them, and
           what you do on their sites is covered by their own policies.</p>

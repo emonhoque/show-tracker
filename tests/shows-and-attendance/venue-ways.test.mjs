@@ -31,24 +31,47 @@ test('without a choice, or with one this version does not know, the order is the
   assert.deepEqual(preferredFirst(['a', 'b', 'c'], (item) => item === 'c'), ['c', 'a', 'b'])
 })
 
-test('the way there: only what is known is drawn, and the preferred app opens the directions with the other beside it', async (t) => {
+test('pick your way: one way at a time, from the station or the car park to the door, with the preferred app and the other beside it', async (t) => {
   const guide = {
-    ...HALL, latitude: 43.6401, longitude: -79.3775, coordinates_source: 'OpenStreetMap', guide_checked_on: '2026-12-26', website_url: 'https://hall.example.test',
-    stations: ['Union; Line 1; 9', 'Pier Stop'], parking_places: ['Lake Garage; 14 Lake St; 3', 'Lot B; cash only'], entry_note: 'Small bags only.',
+    ...HALL, latitude: 43.6401, longitude: -79.3775, coordinates_source: 'OpenStreetMap', guide_checked_on: '2026-12-26', website_url: 'https://hall.example.test', places_source: 'openrouteservice',
+    stations: ['Union; Line 1; 9', 'Pier Stop'], transit_note: 'Last train at 1 AM.', parking_places: ['Lake Garage; 14 Lake St; 3', 'Lot B; cash only'], entry_note: 'Small bags only.',
   }
   await mount(t, within({ maps_service: 'apple' }, createElement(VenueWays, { venue: guide })), {}, async (view) => {
-    const links = [...view.container.querySelectorAll('a')]
-    assert.deepEqual(links.slice(0, 4).map((link) => new URL(link.href).host), ['maps.apple.com', 'maps.apple.com', 'maps.apple.com', 'www.google.com'])
-    assert.deepEqual([...view.container.querySelectorAll('h3')].map((heading) => heading.textContent), ['By transit', 'Parking', 'At the door'], 'nothing is said about accessibility, so nothing is drawn')
-    assert.match(view.text(), /UnionLine 19 min walk/)
-    assert.match(view.text(), /Checked Dec 26, 2026.*OpenStreetMap contributors/)
-    // A street address can be navigated to; a remark cannot.
-    assert.deepEqual([...view.container.querySelectorAll('.venue-ways-place a')].map((link) => query(link.href).daddr), ['Lake Garage, 14 Lake St, Toronto, Canada'])
-    assert.ok(links.every((link) => link.rel === 'noopener noreferrer' && link.target === '_blank'))
+    const { container } = view
+    const pick = async (value) => { await act(async () => container.querySelector(`input[value="${value}"]`).click()); await view.settle() }
+    const go = () => container.querySelector('.venue-ways-go a')
+    const route = () => container.querySelector('.venue-ways-route')?.textContent ?? null
+    assert.match(route(), /UnionLine 19 minutes on footLake Hall1 Pier Road/)
+    assert.match(view.text(), /Last train at 1 AM/)
+    assert.doesNotMatch(view.text(), /Lake Garage/)
+    assert.deepEqual([go().textContent, query(go().href).dirflg, new URL(container.querySelectorAll('.venue-ways-go a')[1].href).host], ['Transit directions (opens Apple Maps in a new tab)', 'r', 'www.google.com'])
+    await act(async () => container.querySelector('.venue-ways-others button').click())
+    assert.match(route(), /Pier StopThen on foot/)
+    assert.equal(view.window.document.activeElement.textContent, 'Pier Stop', 'the keyboard stays with what was chosen')
+    assert.deepEqual([...container.querySelectorAll('.venue-ways-others b')].map((node) => node.textContent), ['Union'])
+    // A street address can be driven to; a remark cannot, so that drive ends at the venue.
+    await pick('driving')
+    assert.match(go().textContent, /^Drive to Lake Garage/)
+    assert.deepEqual(query(go().href), { daddr: 'Lake Garage, 14 Lake St, Toronto, Canada', dirflg: 'd' })
+    await act(async () => container.querySelector('.venue-ways-others button').click())
+    assert.deepEqual([go().textContent.slice(0, 18), query(go().href).daddr], ['Driving directions', '43.6401,-79.3775'])
+    await pick('walking')
+    assert.deepEqual([route(), query(go().href).dirflg], [null, 'w'])
+    assert.deepEqual([...container.querySelectorAll('dt')].map((term) => term.textContent), ['At the door'], 'nothing is said about accessibility, so nothing is drawn')
+    assert.match(view.text(), /Checked Dec 26, 2026.*© openrouteservice by HeiGIT \| Data from OpenStreetMap, CC BY-SA 4\.0/)
+    assert.ok([...container.querySelectorAll('a')].every((link) => link.rel === 'noopener noreferrer' && link.target === '_blank'))
+  })
+})
+
+test('a venue with parking alone starts with the car; one with only an address has the three directions and nothing to pick', async (t) => {
+  await mount(t, within({}, createElement(VenueWays, { venue: { ...HALL, parking_note: 'Use the harbor lots.' } })), {}, async (view) => {
+    assert.equal(view.container.querySelector('input:checked').value, 'driving')
+    assert.match(view.text(), /Use the harbor lots/)
+    assert.doesNotMatch(view.text(), /No parking is written down/)
   })
   await mount(t, within({}, createElement(VenueWays, { venue: HALL })), {}, async (view) => {
-    assert.equal(view.container.querySelectorAll('h3, .venue-ways-foot').length, 0)
-    assert.equal(new URL(view.container.querySelector('a').href).host, 'www.google.com')
+    assert.equal(view.container.querySelectorAll('h3, input, .venue-ways-foot').length, 0)
+    assert.deepEqual([...view.container.querySelectorAll('a')].map((link) => new URL(link.href).host), ['www.google.com', 'www.google.com', 'www.google.com', 'maps.apple.com'])
   })
 })
 

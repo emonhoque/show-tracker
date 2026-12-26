@@ -150,6 +150,37 @@ test('Missing details: when the last venue of the last page is completed, the pa
   })
 })
 
+test('naming the clock its shows are read on already is one confirmation, after the server found that nothing changes', async (t) => {
+  const { planCorrection } = await import('../../lib/venue-dates/plan.ts')
+  const EASTERN = 'America/New_York', print = 'b'.repeat(64)
+  // The second show's written time and stored start disagree already: that is said, and stays as it is.
+  const shows = [{ id: 's1', title: 'Quiet Night', date_time: '2026-06-13T00:00:00Z', time_local: '20:00' }, { id: 's2', title: 'Late Night', date_time: '2026-06-14T03:00:00Z', time_local: '20:00' }]
+  const row = venue('v1', 'Lake Hall', { time_zone: null }), sent = []
+  await open(t, '?view=missing&missing=time_zone', [row], async (view) => {
+    await view.edit(0)
+    await view.type(EASTERN)
+    await view.save()
+    const dialog = () => view.doc.querySelector('[role="dialog"]')
+    assert.match(dialog().textContent, /Set New York time for Lake Hall\?Its 2 shows are read on New York time already.*no start time, date, figure, goal or badge changes.*For 1 show/)
+    assert.equal(dialog().querySelectorAll('input').length, 0)
+    await act(async () => [...dialog().querySelectorAll('button')].find((node) => node.textContent === 'Set time zone').click())
+    await view.settle()
+    assert.deepEqual(sent.map((body) => body.print), [undefined, print])
+    assert.equal(view.doc.querySelector('[role="dialog"]'), null)
+  }, {
+    '/api/venues/v1/time-zone': () => json({ error: 'has shows', code: 'has_shows' }, 409),
+    '/api/venues/v1/dates': (init) => {
+      const body = JSON.parse(init.body)
+      sent.push(body)
+      if (body.print) { row.time_zone = body.time_zone; return json({ time_zone: body.time_zone, shows: 0 }) }
+      return json({ preview: {
+        venue: { id: 'v1', name: 'Lake Hall', city: 'Lakeport', time_zone: null }, time_zone: EASTERN, print, unchanged: true,
+        shows: planCorrection(shows, null, EASTERN, {}).map((show) => ({ ...show, going: 1, recycled: false })), badges: [], keptDates: 0, years: [], goals: { changed: 0, reached: 0, noLongerReached: 0 },
+      } })
+    },
+  })
+})
+
 test('the time zone of a venue with shows opens the check of their start times, and saves only what was shown', async (t) => {
   const { planCorrection } = await import('../../lib/venue-dates/plan.ts')
   const LA = 'America/Los_Angeles', print = 'a'.repeat(64)

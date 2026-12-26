@@ -131,6 +131,8 @@ test('Venues: a file never moves the clock of a venue that has shows', () => {
   assert.deepEqual([kinds(kept), kept.left.length], [[], 1])
   assert.match(kept.left[0].reason, /has shows/)
   assert.deepEqual(kinds(plan(withShows('4'), `venue_id,time_zone\n${id(21)},America/New_York`, {}, 'venues')), ['Canyon Hall/time_zone:fill'], 'it is read on that clock already')
+  const eastern = plan(withShows('4'), `venue_id,time_zone\n${id(21)},America/New_York`, {}, 'venues')
+  assert.deepEqual([eastern.changes[0].alone, startApprovals(eastern).size, startApprovals(plan(withShows('0'), west, {}, 'venues')).size], [true, 0, 1], 'confirmed by itself where there are shows')
   assert.deepEqual(kinds(plan(withShows('4', 'America/Los_Angeles'), `venue_id,time_zone\n${id(21)},[clear]`, {}, 'venues')), [])
 })
 
