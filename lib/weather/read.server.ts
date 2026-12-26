@@ -6,9 +6,11 @@ import { demoWeather } from '@/lib/demo/weather'
 import { DEFAULT_SHOW_HOURS, showEnd, type TimedEntry } from '@/lib/show-lifecycle'
 import { isDemoMode } from '@/lib/supabase/project-guard'
 import { BOSTON_TZ, showLocalToUTC, zoned } from '@/lib/time'
-import { placeOf, type VenueWhere } from '@/lib/weather/places.server'
+import { fetchForecastAbroad } from '@/lib/weather/abroad.server'
+import type { VenueWhere } from '@/lib/weather/places.server'
 import { fetchForecast, ForecastNotRead } from '@/lib/weather/service.server'
 import { canHaveForecast, hoursBetween, summarize, type ShowWeather } from '@/lib/weather/show-weather'
+import { forecastPlace } from '@/lib/weather/sources.server'
 
 const HOUR = 3_600_000
 
@@ -28,6 +30,11 @@ const forecastAt = unstable_cache(
   async (lat: number, lon: number, hour: number) => { void hour; return fetchForecast({ lat, lon }) },
   ['show-weather'], { revalidate: 3600 },
 )
+/** The same for a city outside the United States, from the other service. Its key is no part of what the answer is kept under. */
+const forecastAbroadAt = unstable_cache(
+  async (lat: number, lon: number, hour: number) => { void hour; return fetchForecastAbroad({ lat, lon }) },
+  ['show-weather-abroad'], { revalidate: 3600 },
+)
 
 /**
  * When the show starts where it is played. A venue without a time zone was read as Eastern when the show was saved (lib/time.ts), so its
@@ -41,11 +48,11 @@ export function startThere(show: Pick<ShowForWeather, 'date_time' | 'time_local'
 
 /** The weather for the hours of a show, or null whenever there is none to show. Never throws: a missing line is the only sign of a failure. */
 export async function readShowWeather(show: ShowForWeather, now: Date = new Date()): Promise<ShowWeather | null> {
-  const city = canHaveForecast(show.date_time, now) ? placeOf(show.place) : null
+  const city = canHaveForecast(show.date_time, now) ? forecastPlace(show.place) : null
   if (!city) return null
   if (isDemoMode()) return demoWeather(show.date_time)
   try {
-    const forecast = await forecastAt(city.lat, city.lon, Math.floor(now.getTime() / HOUR))
+    const forecast = await (city.abroad ? forecastAbroadAt : forecastAt)(city.lat, city.lon, Math.floor(now.getTime() / HOUR))
     if (!forecast) return null
     const start = startThere(show, forecast.timeZone)
     const length = showEnd(show.date_time, show.schedule, DEFAULT_SHOW_HOURS) - new Date(show.date_time).getTime()

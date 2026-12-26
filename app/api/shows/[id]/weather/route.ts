@@ -5,7 +5,7 @@ import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { readShowWeather, type ShowForWeather } from '@/lib/weather/read.server'
 
 /**
- * GET /api/shows/[id]/weather: the forecast for the hours of an upcoming show in the United States (FT-0393), or `{ weather: null }`
+ * GET /api/shows/[id]/weather: the forecast for the hours of an upcoming show (FT-0393), or `{ weather: null }`
  * whenever there is none: too far away, begun, an unknown place, the service down. The show is read through the member's own session, so
  * row-level security decides which ones exist, and the place comes from its venue: a caller names a show, never a place or an address.
  */
