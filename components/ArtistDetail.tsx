@@ -13,7 +13,6 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { useToast } from '@/components/ui/toast'
 import { EntityActions } from '@/components/detail/EntityActions'
 import { EntityArt, EntityHeader } from '@/components/detail/EntityHeader'
-import { AppleMusicIcon } from '@/components/AppleMusicIcon'
 import { AppleMusicLogo } from '@/components/AppleMusicLogo'
 import { SoundCloudIcon } from '@/components/SoundCloudIcon'
 import { CommunityFacts } from '@/components/detail/CommunityFacts'
@@ -126,21 +125,21 @@ export function ArtistDetail({ artistId }: { artistId: string }) {
                   {isSpotifyArtistUrl(artist.spotify_url) && (
                     <ActionButton asChild className="platform-action" data-platform="spotify">
                       <a href={artist.spotify_url} target="_blank" rel="noopener noreferrer" aria-label="Open on Spotify" title="Open this artist on Spotify">
-                        <SpotifyIcon /><span className="platform-action-label">Spotify</span>
+                        <SpotifyIcon />
                       </a>
                     </ActionButton>
                   )}
                   {isAppleMusicArtistUrl(artist.apple_music_url) && (
                     <ActionButton asChild className="platform-action" data-platform="apple-music">
                       <a href={artist.apple_music_url} target="_blank" rel="noopener noreferrer" aria-label="Open on Apple Music" title="Open this artist on Apple Music">
-                        <AppleMusicLogo className="platform-logo" /><AppleMusicIcon /><span className="platform-action-label">Apple Music</span>
+                        <AppleMusicLogo />
                       </a>
                     </ActionButton>
                   )}
                   {isSoundCloudProfileUrl(artist.soundcloud_url) && (
                     <ActionButton asChild className="platform-action" data-platform="soundcloud">
                       <a href={artist.soundcloud_url} target="_blank" rel="noopener noreferrer" aria-label="Open on SoundCloud" title="Open this artist on SoundCloud">
-                        <SoundCloudIcon /><span className="platform-action-label">SoundCloud</span>
+                        <SoundCloudIcon />
                       </a>
                     </ActionButton>
                   )}
