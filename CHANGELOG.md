@@ -4,6 +4,31 @@ All notable changes to Show Tracker will be documented in this file.
 
 ---
 
+## [2.2.2] - 2026-12-25
+
+A few visible corrections, and one shared answer in many places where the code had several. No existing member data is removed.
+
+### Changed
+- **Calendar entries** — A show in your calendar ends when its set times do. Without set times it ends four hours after the start. The subscribed calendar follows the same rule, and you can still choose another length when you add a single show.
+- **Show image** — The image comes in portrait only. Its window has one row of buttons, and the preview fits the picture.
+- **The mark on your images** — Show images and Recap pictures carry the small Tally mark alone. The "Show Tracker" name, and the switch for it that came with 2.2.1, are gone.
+- **Zoom** — Release covers and the posters on expense cards open in the same viewer as other posters, with zoom.
+
+### Fixed
+- Artist lists count shows. An artist with two sets at one show was counted twice.
+- A group counts a city once when it is written in two ways, such as "Boston" and "Boston, MA".
+- Tracking an artist says what went wrong when Spotify does not answer.
+- A page or an upload no longer waits without end when the database, Spotify or the picture store does not answer.
+
+### For administrators and maintenance
+- Integrations & Jobs shows the runs of both scheduled jobs in one list, with what a run did and which step failed.
+- Database change: one new migration, `20270105000000_calendar_feed_timetable.sql`, to be applied before the application is deployed.
+- Bulk Import makes large posters smaller with the same quality as other uploads.
+- When a show starts and ends, how shows and places are counted, and how pictures are checked, made smaller and drawn each have one definition, with tests that compare the pages with each other.
+- The unused notice from the web application to the retired Discord bot is removed.
+
+---
+
 ## [2.2.1] - 2026-12-25
 
 Corrections after 2.2.0, and a few small additions. No existing member data is removed.
