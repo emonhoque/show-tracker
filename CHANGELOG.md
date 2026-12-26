@@ -9,7 +9,7 @@ All notable changes to Show Tracker will be documented in this file.
 The weather for your next show, a look back at this day in earlier years, and artist pictures that keep up with Spotify. No existing member data is removed.
 
 ### Added
-- **Show day weather** — The page of a show in the United States has the forecast for its hours from about six days before: the temperature, the chance of rain or snow, and strong wind. It comes from the National Weather Service.
+- **Show day weather** — The page of a show has the forecast for its hours from about six days before: the temperature, the chance of rain or snow, and strong wind. It comes from the National Weather Service in the United States and from Pirate Weather everywhere else.
 - **On this day** — On the date of a show you went to in an earlier year, Home shows it under your next show: how long ago, where, and who else went. You can hide it for the day. There is no notification, and on other days nothing appears.
 - **Check one artist for new releases** — The page of a tracked artist has a button beside Recent releases that asks Spotify for that artist alone.
 - **Shows without RSVPs** — Show Management finds the shows nobody answered, and those among them from more than a year ago. The filters only find shows; nothing is archived or deleted.
@@ -26,6 +26,7 @@ The weather for your next show, a look back at this day in earlier years, and ar
 ### For administrators and maintenance
 - Database changes: two new migrations, `20270107000000_shows_without_rsvps.sql` and `20270107000100_artist_picture_refresh.sql`, to be applied before the application is deployed. The previous version works with both.
 - A new scheduled job, `/api/cron/artist-pictures`, once a day. It runs only after its schedule has been created on the database; without it, artist pictures stay as they are. Its last run is in Integrations & Jobs.
+- A new optional server-only variable, `PIRATE_WEATHER_API_KEY`, for the forecast of shows outside the United States. Without it, those shows have no forecast and nothing else changes. Never set it in the Demo.
 
 ---
 

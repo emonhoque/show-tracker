@@ -3,6 +3,8 @@
 // ([data-undecided], app/globals.css) until the app's own code draws the choice. Nothing else reads it.
 // The keys are written here, not imported from the code that keeps the choices: the server sees a client module's constants as references.
 
+import { SHOW_TIME_ZONE } from '@/lib/show-calendar'
+
 export const DEVICE_CHOICES_ID = 'device-choices'
 export const SHOW_DENSITY_KEY = 'show-tracker-show-density'
 export const SHOW_GROUPING_KEY = 'show-tracker-show-grouping'
@@ -16,5 +18,5 @@ var el=document.getElementById(${JSON.stringify(DEVICE_CHOICES_ID)}),s=window.lo
 if(s.getItem(${JSON.stringify(SHOW_DENSITY_KEY)})==='compact'||s.getItem(${JSON.stringify(SHOW_GROUPING_KEY)})==='off')el.setAttribute('data-cards','other');
 var m=s.getItem(${JSON.stringify(MERCH_SORT_KEY)});if(m&&m!=='newest')el.setAttribute('data-merch','other');
 if(s.getItem(${JSON.stringify(SWIPE_HINT_KEY)})==='1')el.setAttribute('data-swipe-hint','seen');
-var d=s.getItem(${JSON.stringify(ON_THIS_DAY_KEY)});if(d&&d===new Date().toLocaleDateString('sv-SE',{timeZone:'America/New_York'}))el.setAttribute('data-memories','hidden');
+var d=s.getItem(${JSON.stringify(ON_THIS_DAY_KEY)});if(d&&d===new Date().toLocaleDateString('sv-SE',{timeZone:${JSON.stringify(SHOW_TIME_ZONE)}}))el.setAttribute('data-memories','hidden');
 }catch(e){}})();`

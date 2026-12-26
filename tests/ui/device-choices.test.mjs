@@ -53,5 +53,8 @@ test('the choices are told before anything they decide about, and nothing is sen
   assert.ok(layout.indexOf('<DeviceChoices />') > 0 && layout.indexOf('<DeviceChoices />') < layout.indexOf('<AnswerMemory account'))
   assert.doesNotMatch(DEVICE_CHOICES_SCRIPT, /cookie|fetch/)
   // The layout runs on the server, where a constant of a 'use client' module is a reference, not its text.
-  assert.doesNotMatch(read('lib/device-choices.ts'), /^import |'use client'/m)
+  const source = read('lib/device-choices.ts')
+  assert.doesNotMatch(source, /'use client'/)
+  assert.deepEqual(source.match(/^import .*$/gm), ["import { SHOW_TIME_ZONE } from '@/lib/show-calendar'"])
+  assert.doesNotMatch(read('lib/show-calendar.ts'), /'use client'/)
 })
