@@ -214,7 +214,7 @@ for (const [t, [ins, upd]] of Object.entries({
   // A device's address and keys are never readable by an API role: only these columns, and the member's own rows by policy.
   push_subscriptions: [[], []],
   notification_deliveries: [[], []],
-  member_preferences: [['user_id', 'show_expenses_by_default', 'share_attendance_names', 'account_checklist_dismissed_at', 'export_brand_name', 'passport_stamped', 'feature_visibility'], ['show_expenses_by_default', 'share_attendance_names', 'account_checklist_dismissed_at', 'export_brand_name', 'passport_stamped', 'feature_visibility']],
+  member_preferences: [['user_id', 'show_expenses_by_default', 'share_attendance_names', 'account_checklist_dismissed_at', 'export_brand_name', 'passport_stamped', 'feature_visibility', 'music_service', 'maps_service', 'recap_posters'], ['show_expenses_by_default', 'share_attendance_names', 'account_checklist_dismissed_at', 'export_brand_name', 'passport_stamped', 'feature_visibility', 'music_service', 'maps_service', 'recap_posters']],
   show_series: [SERIES, SERIES],
   show_costs: [['show_id', 'user_id', 'category', 'amount_minor', 'currency', 'note'], ['category', 'amount_minor', 'currency', 'note']],
   // FT-0097 (MIG-089): festival-wide expenses are owner-private exactly like show_costs, keyed by the festival group.
@@ -249,7 +249,7 @@ const ROUTINES = {
   authenticated: ['public.get_registration_mode()', 'public.invitation_preview(text)', 'private.is_member()', 'private.is_admin()', 'public.claim_my_legacy_identities()', 'private.get_registration_settings()', 'private.set_registration_mode(text, integer)',
     'private.list_registration_members(integer)', 'public.get_registration_settings()', 'public.set_registration_mode(text, integer)', 'public.list_registration_members(integer)', 'public.save_my_ticket(uuid, text, text, text)', 'public.set_my_rsvp(uuid, text)',
     'public.set_show_lineup(uuid, jsonb, integer)', 'public.save_show(uuid, jsonb, jsonb, integer)', 'public.delete_unused_artist(uuid)', 'public.set_my_username(text)', 'public.member_badges(uuid)', 'private.is_reserved_username(text)',
-    'public.set_my_expense_visibility(boolean)', 'public.set_my_attendance_name_sharing(boolean)', 'public.set_my_export_brand_name(boolean)', 'public.set_my_feature_visibility(text, boolean)', 'public.add_my_passport_stamps(text[])', 'public.dismiss_my_account_checklist()', 'public.show_attendee_summary(uuid)', 'public.attendance_overrides(uuid[])', 'public.claimed_duplicate_rsvps(uuid[])',
+    'public.set_my_expense_visibility(boolean)', 'public.set_my_attendance_name_sharing(boolean)', 'public.set_my_export_brand_name(boolean)', 'public.set_my_feature_visibility(text, boolean)', 'public.set_my_link_service(text, text)', 'public.set_my_recap_posters(text, jsonb)', 'public.add_my_passport_stamps(text[])', 'public.dismiss_my_account_checklist()', 'public.show_attendee_summary(uuid)', 'public.attendance_overrides(uuid[])', 'public.claimed_duplicate_rsvps(uuid[])',
     'public.attendance_review_shows(uuid[])', 'public.global_search(text)', 'private.search_key(text)', 'private.search_rank(text, text, text)',
     'public.admin_audit_log(jsonb)', 'public.admin_audit_actors()', 'public.claim_badge_notifications()',
     // V2.2 (MIG-106): the member takes awards they have seen revealed off their own list.
@@ -1175,7 +1175,7 @@ rec('LR-68', 'expense preference through the Data API (MIG-032): an existing acc
   prefInitial.status === 200 && prefInitial.json.length === 0 && prefOn.status === 200 && prefOn.json === true &&
   prefAsM.status === 200 && prefAsM.json.every((r) => r.user_id === uM.id) && prefPatchM.status < 300 && prefPatchM.json?.length === 0 &&
   prefForge.status >= 400 && prefMOwn.status === 200 && prefMOwn.json === false && prefAnon.status >= 400 && prefAnonSet.status >= 400 &&
-  prefAfter.status === 200 && JSON.stringify(prefAfter.json) === JSON.stringify([{ user_id: siA.id, show_expenses_by_default: true, badges_acknowledged_through: null, introduction_claimed_at: null, share_attendance_names: true, account_checklist_dismissed_at: null, badges_to_reveal: [], export_brand_name: true, passport_stamped: null, feature_visibility: {} }]) &&
+  prefAfter.status === 200 && JSON.stringify(prefAfter.json) === JSON.stringify([{ user_id: siA.id, show_expenses_by_default: true, badges_acknowledged_through: null, introduction_claimed_at: null, share_attendance_names: true, account_checklist_dismissed_at: null, badges_to_reveal: [], export_brand_name: true, passport_stamped: null, feature_visibility: {}, music_service: null, maps_service: null, recap_posters: {} }]) &&
   prefOff.status === 200 && prefOff.json === false && one(`select show_expenses_by_default v from public.member_preferences where user_id = '${siA.id}'`).v === false,
   `initial ${prefInitial.json?.length}, on ${prefOn.json}, as other ${prefAsM.json?.length}, patch ${prefPatchM.json?.length}, forge ${prefForge.status}, anon ${prefAnon.status}/${prefAnonSet.status}`)
 psql('delete from public.member_preferences')

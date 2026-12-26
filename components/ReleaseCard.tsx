@@ -11,6 +11,8 @@ import { AppleMusicIcon } from '@/components/AppleMusicIcon'
 import { PosterViewer } from '@/components/PosterViewer'
 import { useOnceOpen } from '@/lib/hooks/use-once-open'
 import { SpotifyIcon } from '@/components/SpotifyIcon'
+import { useLinkServices } from '@/components/links/LinkServices'
+import { preferredFirst } from '@/lib/link-services'
 import { appleReleaseLinkMatches } from '@/lib/apple-music-release'
 import { releaseCredits } from '@/lib/release-catalog'
 import { artistPath, spotifyArtistPath } from '@/lib/entities'
@@ -45,6 +47,7 @@ export function ReleaseCard({
 }) {
   const [coverOpen, setCoverOpen] = useState(false)
   const coverMounted = useOnceOpen(coverOpen)
+  const { music } = useLinkServices().services
   // Credits come resolved from the server; without them, the stored credits still open the Spotify artist view.
   const credits = release.credits ?? releaseCredits(release, NO_RECORDS)
   const releaseType = release.release_type === 'ep' ? 'EP' : release.release_type
@@ -104,20 +107,19 @@ export function ReleaseCard({
 
       {(release.spotify_url || apple) && (
         <div className="release-actions">
-          {release.spotify_url && (
-            <ActionButton asChild iconOnly className="music-icon-action music-spotify-action">
+          {preferredFirst(['spotify', 'apple_music'] as const, (id) => id === music).map((id) => (id === 'spotify' ? release.spotify_url && (
+            <ActionButton key={id} asChild iconOnly className="music-icon-action music-spotify-action">
               <a href={release.spotify_url} target="_blank" rel="noopener noreferrer" aria-label={`Open ${release.name} on Spotify`} title="Open on Spotify">
                 <SpotifyIcon />
               </a>
             </ActionButton>
-          )}
-          {apple && (
-            <ActionButton asChild iconOnly className="music-icon-action music-apple-action">
+          ) : apple && (
+            <ActionButton key={id} asChild iconOnly className="music-icon-action music-apple-action">
               <a href={apple} target="_blank" rel="noopener noreferrer" aria-label={`Open ${release.name} on Apple Music`} title="Open on Apple Music">
                 <AppleMusicIcon />
               </a>
             </ActionButton>
-          )}
+          )))}
         </div>
       )}
       {showTracklist && <ReleaseTracklist release={release} />}

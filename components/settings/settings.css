@@ -209,7 +209,9 @@
 .settings-item-label { color: var(--muted-foreground); font-size: 0.8125rem; font-weight: 600; }
 .settings-item-value { color: var(--foreground); font-size: 1rem; font-weight: 500; line-height: 1.35; }
 .settings-item-value[data-empty] { color: var(--muted-foreground); font-weight: 400; }
-.settings-item > :is(button, a, [data-slot='button']) { justify-self: end; }
+.settings-item > :is(button, a, [data-slot='button'], [data-slot='segmented-control']) { justify-self: end; }
+/* FT-0286: two services do not fit beside their row on a phone. */
+@media (max-width: 599px) { .link-service-row > [data-slot='segmented-control'] { grid-column: 1 / -1; width: 100%; margin-top: 6px; } }
 .settings-item > .settings-error,
 .settings-item > .install-steps { grid-column: 1 / -1; }
 /* An editable preference is one actionable row: the whole row opens its editor, so no separate Edit button repeats beside it. */

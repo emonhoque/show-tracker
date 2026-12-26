@@ -5,8 +5,9 @@
 // shows, community facts, the artists they saw here, and past shows.
 
 import { useState } from 'react'
+import dynamic from 'next/dynamic'
 import { useRouter } from 'next/navigation'
-import { ExternalLink, MapPin, Pencil, Share2, Trash2 } from 'lucide-react'
+import { ExternalLink, MapPin, Navigation, Pencil, Share2, Trash2 } from 'lucide-react'
 import { ActionButton } from '@/components/ui/button'
 import { CopyButton } from '@/components/ui/copy-button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
@@ -18,6 +19,8 @@ import { EntityHeader } from '@/components/detail/EntityHeader'
 import { PAST_SHOWS_ID, PersonalHistory } from '@/components/detail/PersonalHistory'
 import { VenueArt } from '@/components/detail/VenueArt'
 import { VenueEditDialog } from '@/components/EntityDialogs'
+import { useLinkServices } from '@/components/links/LinkServices'
+import { VenueWays } from '@/components/venue/VenueWays'
 import {
   EntityError, EntityLoading, EntityMissing, EntityPageFrame, EntityShowSections, I_WENT, useEntityPage,
   type EntityStatsPayload, type LoadedShow,
@@ -28,14 +31,18 @@ import { useMediaQuery } from '@/lib/hooks/browser-state'
 import { useOpensDrawn } from '@/lib/page-answers'
 import { useAdminStatus } from '@/lib/hooks/use-admin-status'
 import { isTrustedArtworkUrl, type VenueIdentity } from '@/lib/entities'
-import { mapsSearchUrl, placeText } from '@/lib/maps'
+import { mapsUrl, placeText } from '@/lib/maps'
 import { placeLabel } from '@/lib/place-label'
+import { hasGuide, pointOf } from '@/lib/venue-guide'
 import { recentOf, useRecordRecentlyViewed } from '@/components/search/RecentlyViewed'
 import { useShareLink } from '@/lib/hooks/use-share-link'
 import { venuePath } from '@/lib/entities'
 import type { ArtistSeenHere } from '@/lib/artists-seen-here'
 import { communityFacts, personalHistory } from '@/lib/entity-history'
 import type { VenueStamp } from '@/lib/passport-venues'
+
+// Only an administrator who edits the guide needs its form.
+const VenueGuideDialog = dynamic(() => import('@/components/admin/VenueGuideDialog').then((module) => module.VenueGuideDialog), { ssr: false })
 
 interface VenuePayload {
   venue: VenueIdentity
@@ -53,9 +60,11 @@ export function VenueDetail({ venueId }: { venueId: string }) {
   const router = useRouter()
   const { showToast } = useToast()
   const share = useShareLink()
+  const { maps } = useLinkServices().services
   const { profile, loadFailed, retry: retryProfile } = useAdminStatus()
   const page = useEntityPage<VenuePayload>(`/api/venues/${venueId}?view=page`)
   const [editing, setEditing] = useState(false)
+  const [guiding, setGuiding] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [deleteBusy, setDeleteBusy] = useState(false)
   const [deleteError, setDeleteError] = useState('')
@@ -107,9 +116,9 @@ export function VenueDetail({ venueId }: { venueId: string }) {
               primary={(
                 <>
                   <ActionButton asChild>
-                    <a href={mapsSearchUrl(venue)} target="_blank" rel="noopener noreferrer">
+                    <a href={mapsUrl(maps, venue)} target="_blank" rel="noopener noreferrer">
                       <ExternalLink aria-hidden="true" />Open in Maps
-                      <span className="sr-only"> (opens Google Maps in a new tab)</span>
+                      <span className="sr-only"> (opens {maps === 'apple' ? 'Apple' : 'Google'} Maps in a new tab)</span>
                     </a>
                   </ActionButton>
                   {!!venue.address && <CopyButton what="Address" text={placeText(venue)} variant="outline">Copy address</CopyButton>}
@@ -118,6 +127,7 @@ export function VenueDetail({ venueId }: { venueId: string }) {
               menu={[
                 { label: 'Share venue', icon: <Share2 aria-hidden="true" />, onSelect: () => void share({ title: venue.name, text: `${venue.name} · ${placeLabel(venue)}`, path: venuePath(venue) }) },
                 { label: 'Edit venue', icon: <Pencil aria-hidden="true" />, onSelect: () => setEditing(true) },
+                profile?.is_admin && { label: 'Edit getting there', icon: <Navigation aria-hidden="true" />, onSelect: () => setGuiding(true) },
                 profile?.is_admin && {
                   label: 'Delete venue',
                   icon: <Trash2 aria-hidden="true" />,
@@ -129,6 +139,13 @@ export function VenueDetail({ venueId }: { venueId: string }) {
           )}
           aside={roomBeside && community}
         />
+
+        {(!!venue.address || pointOf(venue) || hasGuide(venue)) && (
+          <section className="detail-section" aria-labelledby="venue-ways-title">
+            <div className="detail-section-head"><h2 id="venue-ways-title">Getting there</h2></div>
+            <VenueWays venue={venue} />
+          </section>
+        )}
 
         <PersonalHistory kind="venue" id={venue.id} name={venue.name} history={personalHistory('venue', shows)} />
 
@@ -158,6 +175,14 @@ export function VenueDetail({ venueId }: { venueId: string }) {
             if (saved.stamp_design !== undefined) refresh()
             showToast({ title: 'Venue saved', description: `“${saved.name}” was updated.`, type: 'success', duration: 3000 })
           }} />
+        {guiding && (
+          <VenueGuideDialog venue={venue} onClose={() => setGuiding(false)}
+            onSaved={(saved) => {
+              setGuiding(false)
+              page.setData((data) => ({ ...data, venue: saved }))
+              showToast({ title: 'Guide saved', type: 'success', duration: 3000 })
+            }} />
+        )}
         <ConfirmDialog open={deleting} onOpenChange={setDeleting}
           title="Delete this venue?"
           description={`“${venue.name}” can be deleted only when no show uses it.`}

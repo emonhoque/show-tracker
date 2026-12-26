@@ -2,13 +2,17 @@
 // SoundCloud), and the compact logos that open the linked ones (FT-0363). Display only: how a link is found, checked, saved and
 // who may do it stays with each platform's own dialog and route, because the three really differ.
 
+'use client'
+
 import type { ReactNode } from 'react'
 import { AppleMusicIcon } from '@/components/AppleMusicIcon'
 import { SoundCloudIcon } from '@/components/SoundCloudIcon'
 import { SpotifyIcon } from '@/components/SpotifyIcon'
+import { useLinkServices } from '@/components/links/LinkServices'
 import { IconButton } from '@/components/ui/button'
 import { isAppleMusicArtistUrl } from '@/lib/apple-music'
 import { isSpotifyArtistUrl } from '@/lib/entities'
+import { preferredFirst } from '@/lib/link-services'
 import { isSoundCloudProfileUrl } from '@/lib/soundcloud'
 import { cn } from '@/lib/utils'
 import './platform-links.css'
@@ -36,7 +40,9 @@ export const STREAMING_PLATFORMS: ReadonlyArray<{ id: StreamingPlatform; label: 
  * pages) also draws a plain logo for a link whose address is missing or not a valid one, so the row never hides that it is linked.
  */
 export function PlatformLinks({ artist, status = false, only, className }: { artist: StreamingArtist; status?: boolean; only?: StreamingPlatform; className?: string }) {
-  const linked = STREAMING_PLATFORMS
+  const { music } = useLinkServices().services
+  // The preferred service first where the logos are there to be tapped; a management row keeps its one order, so a column can be read down.
+  const linked = (status ? STREAMING_PLATFORMS : preferredFirst(STREAMING_PLATFORMS, ({ id }) => id === (music === 'apple_music' ? 'apple' : 'spotify')))
     .map(({ id, label, icon, linked: isLinked, href }) => ({ id, label, icon, isLinked: isLinked(artist), url: href(artist) }))
     .filter((platform) => (!only || platform.id === only) && (platform.url || (status && platform.isLinked)))
   if (linked.length === 0) return null
