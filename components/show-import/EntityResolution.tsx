@@ -261,7 +261,7 @@ function ExistingSearch({ kind, name, onPick }: { kind: EntityKind; name: string
         if (!response.ok) throw new Error()
         const body = await response.json() as { venues?: ExistingVenue[]; artists?: ExistingArtist[] }
         setResults(kind === 'venue'
-          ? (body.venues ?? []).map((v) => ({ id: v.id, name: v.name, city: v.city, address: v.address ?? null, slug: v.slug ?? null, reason: 'picked' as const }))
+          ? (body.venues ?? []).map((v) => ({ id: v.id, name: v.name, city: v.city, address: v.address ?? null, slug: v.slug ?? null, time_zone: v.time_zone ?? null, reason: 'picked' as const }))
           : (body.artists ?? []).map((a) => ({ id: a.id, artist_name: a.artist_name, disambiguation: a.disambiguation ?? null, spotify_id: a.spotify_id ?? null, slug: a.slug ?? null, image_url: a.image_url ?? null, reason: 'picked' as const })))
       }
     } catch {

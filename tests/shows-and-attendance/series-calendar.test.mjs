@@ -413,7 +413,9 @@ test('Add Show and Edit Show: series_id is validated, optional on edit, cleared 
   const body = { title: 'Tour Night', date_local: '2027-06-01', time_local: '20:00', city: 'Boston', venue: 'Venue Hall', ticket_provider: '', show_artists: [] }
   // Since B-54 the show and its lineup are written by one call, public.save_show; its p_show holds the show fields.
   const writes = []
+  const stored = (url) => /\/rest\/v1\/shows\?select=date_time/.test(String(url)) // an edit first reads the stored start and venue
   handleRequest = (url, init) => {
+    if (stored(url)) return Response.json({ date_time: '2027-06-02T00:00:00Z', time_local: '20:00:00', venue_id: null, place: null })
     assert.match(String(url), /\/rpc\/save_show(_checked)?$/, 'show writes go through save_show (or its checked edit form) only')
     const sent = init.body ? JSON.parse(init.body) : null
     writes.push({ method: init.method, body: sent?.p_show, showId: sent?.p_show_id })
@@ -438,7 +440,7 @@ test('Add Show and Edit Show: series_id is validated, optional on edit, cleared 
   assert.equal((await showsRoute.POST(json('POST', body))).status, 200)
   assert.equal(writes.at(-1).body.series_id, null)
 
-  handleRequest = () => Response.json({ code: '23503', message: 'violates foreign key constraint "shows_series_id_fkey"' }, { status: 409 })
+  handleRequest = (url) => stored(url) ? Response.json({ date_time: '2027-06-02T00:00:00Z', time_local: '20:00:00', venue_id: null, place: null }) : Response.json({ code: '23503', message: 'violates foreign key constraint "shows_series_id_fkey"' }, { status: 409 })
   const missing = await showRoute.PUT(json('PUT', { ...body, series_id: SERIES }), ctx({ id: SHOW }))
   assert.equal(missing.status, 400)
   assert.deepEqual(await missing.json(), { error: 'That group no longer exists' })
@@ -460,8 +462,8 @@ test('B-54: Add, Edit and Duplicate Show send the show and its lineup in one sav
   assert.equal(saves.length, 2)
   assert.deepEqual(saves.map((c) => c.url.endsWith('_checked')), [false, true], 'Add uses save_show; Edit uses the checked form so a stale tab cannot replace ticket or poster details (MAINT-17B)')
   assert.deepEqual(saves[1].sent.p_expected, {}, 'an edit that sends no ticket or poster keys expects nothing')
-  // FT-0321: an edit also reads the show's venue to find the zone its typed time is read in; that read changes nothing.
-  assert.equal(calls.filter((c) => !/shows\?select=venue_id/.test(c.url)).length, 2, 'no separate show insert, update or lineup call')
+  // FT-0321, DR-519: an edit also reads the stored start and its venue's zone, to keep an untouched start; that read changes nothing.
+  assert.equal(calls.filter((c) => !/shows\?select=date_time/.test(c.url)).length, 2, 'no separate show insert, update or lineup call')
   for (const save of saves) {
     assert.deepEqual(save.sent.p_lineup.map((e) => [e.name, e.position, e.artist_id]), [['Billed Act', 'Headliner', SERIES], ['Legacy Shape', 'Support', null]], 'billing, order and identity links travel with the show')
     assert.equal(Object.hasOwn(save.sent.p_show, 'show_artists'), false, 'the lineup never travels as a show field')
@@ -495,7 +497,7 @@ test('B-54: Add, Edit and Duplicate Show send the show and its lineup in one sav
     [{ code: 'XX000', message: 'internal detail that must not leak' }, 500, 'Could not update show'],
   ]
   for (const [error, status, message] of refusals) {
-    handleRequest = () => Response.json(error, { status: 400 })
+    handleRequest = (url) => /shows\?select=date_time/.test(String(url)) ? Response.json({ date_time: '2027-06-02T00:00:00Z', time_local: '20:00:00', venue_id: null, place: null }) : Response.json(error, { status: 400 })
     const response = await showRoute.PUT(json('PUT', body), ctx({ id: SHOW }))
     assert.equal(response.status, status, error.message)
     assert.deepEqual(await response.json(), { error: message })

@@ -102,7 +102,7 @@ export function ExportToCalendar({ show, iconOnly = false }: ExportToCalendarPro
           <Field label="Approximate duration" description="Your calendar shows the time in its own time zone.">
             <NativeSelect value={hours ?? (publishedEnd ? 'timetable' : CALENDAR_DEFAULT_HOURS)}
               onChange={(e) => setHours(e.target.value === 'timetable' ? null : Number(e.target.value))}>
-              {publishedEnd && <option value="timetable">Until {clockOf(publishedEnd)} (set times)</option>}
+              {publishedEnd && <option value="timetable">Until {clockOf(publishedEnd, show.venue_time_zone)} (set times)</option>}
               {[1, 2, 3, 4, 5, 6].map((choice) => (
                 <option key={choice} value={choice}>{choice} hour{choice !== 1 ? 's' : ''}</option>
               ))}

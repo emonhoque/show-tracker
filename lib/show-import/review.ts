@@ -8,6 +8,7 @@ import { cityAttendanceKey } from '@/lib/entities'
 import { BILLING_POSITION, type Billing } from '@/lib/show-import/billing'
 import type { ImportManifest } from '@/lib/show-import/contract'
 import { isTicketProviderKey } from '@/lib/ticket-providers'
+import { bostonToUTC, showClockOf } from '@/lib/time'
 import { validateCity, validateDate, validateNotes, validateTime, validateTitle, validateUrl, validateVenue } from '@/lib/validation'
 
 // ---- Keys ------------------------------------------------------------------------------------------------------------
@@ -51,6 +52,8 @@ export interface ExistingVenue {
   city: string
   address: string | null
   slug: string | null
+  /** The clock its shows are written in; null or absent when none is set (then Eastern). */
+  time_zone?: string | null
   /** Alternative names (MAINT-22). A match on one in the same city is a suggestion, never an automatic link. */
   aliases?: string[]
 }
@@ -67,7 +70,7 @@ export interface ExistingShow {
   id: string
   slug: string | null
   title: string
-  /** Eastern calendar date, YYYY-MM-DD. */
+  /** Its calendar date at the venue, YYYY-MM-DD. */
   date: string
   time_local: string
   venue: string
@@ -311,8 +314,14 @@ export interface LineupDraft { artist: string; billing: Billing; billed_name: st
 export interface ShowDraft {
   import_id: string
   title: string
+  /** The date and clock at the venue. */
   date: string
   time: string
+  /**
+   * The package's own date and time while nobody has changed them. A version 1 package is always written in Eastern time (its documented
+   * meaning), so `date` and `time` follow from these and the chosen venue (atVenueClock); null once one of them is typed here.
+   */
+  package_clock: { date: string; time: string } | null
   venue: string
   group: string | null
   lineup: LineupDraft[]
@@ -335,6 +344,7 @@ export function showDraftsFrom(manifest: ImportManifest): ShowDraft[] {
     title: show.title,
     date: show.date,
     time: show.time ?? '',
+    package_clock: show.time ? { date: show.date, time: show.time } : null,
     venue: show.venue,
     group: show.group ?? null,
     lineup: show.lineup.map((entry) => ({ artist: entry.artist, billing: entry.billing, billed_name: entry.billed_name ?? '' })),
@@ -349,6 +359,20 @@ export function showDraftsFrom(manifest: ImportManifest): ShowDraft[] {
     edited: false,
   }))
 }
+
+/** The show with its package time read on the clock of its venue, as far as the venue is known. Everything the review shows, checks and sends uses this. */
+export function atVenueClock(ctx: Pick<ReviewContext, 'manifest' | 'resolved' | 'entities'>, show: ShowDraft): ShowDraft {
+  const own = show.package_clock
+  if (!own) return show
+  const start = bostonToUTC(own.date, own.time)
+  if (Number.isNaN(start.getTime())) return { ...show, ...own }
+  const { date, time } = showClockOf(start, effectiveVenue(ctx, show.venue).zone)
+  return date === show.date && time === show.time ? show : { ...show, date, time }
+}
+
+/** The same show after a change: a typed date or time is the venue's clock from then on; any other change leaves the package's time in charge. */
+export const changeDraft = (ctx: Pick<ReviewContext, 'manifest' | 'resolved' | 'entities'>, show: ShowDraft, patch: Partial<ShowDraft>): ShowDraft =>
+  atVenueClock(ctx, { ...show, ...patch, ...('date' in patch || 'time' in patch ? { package_clock: null } : {}) })
 
 export interface PosterState {
   key: string
@@ -397,17 +421,17 @@ export interface ReviewContext {
   now?: Date
 }
 
-/** The venue name and city a show will store, and the venue id when it links an existing venue. */
-export function effectiveVenue(ctx: Pick<ReviewContext, 'manifest' | 'resolved' | 'entities'>, ref: string): { id: string | null; name: string; city: string; resolved: boolean } {
+/** The venue name, city and time zone a show will have, and the venue id when it links an existing venue. */
+export function effectiveVenue(ctx: Pick<ReviewContext, 'manifest' | 'resolved' | 'entities'>, ref: string): { id: string | null; name: string; city: string; zone: string | null; resolved: boolean } {
   const entity = canonicalEntity(ctx.entities, 'venue', ref)
   const own = ctx.manifest.venues.find((v) => v.ref === ref)
   if (entity?.resolution?.mode === 'existing') {
     const existingId = entity.resolution.id
     const existing = Object.values(ctx.resolved.venues).flat().find((v) => v.id === existingId)
-    return { id: existingId, name: existing?.name ?? own?.name ?? '', city: existing?.city ?? own?.city ?? '', resolved: true }
+    return { id: existingId, name: existing?.name ?? own?.name ?? '', city: existing?.city ?? own?.city ?? '', zone: existing?.time_zone ?? null, resolved: true }
   }
   const source = entity ? ctx.manifest.venues.find((v) => v.ref === entity.ref) : own
-  return { id: null, name: source?.name ?? '', city: source?.city ?? '', resolved: Boolean(entity) }
+  return { id: null, name: source?.name ?? '', city: source?.city ?? '', zone: null, resolved: Boolean(entity) }
 }
 
 /** The billed name and artist id (when linking an existing identity) of one lineup entry. */
@@ -548,7 +572,7 @@ export function duplicateKeyOf(show: { date: string; title: string; time: string
   }
 }
 
-/** The duplicate rule (the same as private.import_duplicate_kind in MIG-045). Same Eastern date first. */
+/** The duplicate rule (the same as private.import_duplicate_kind in MIG-045). Same date at the venue first. */
 export function compareShows(a: DuplicateKey, b: DuplicateKey): { kind: 'confirmed' | 'possible'; reasons: string[] } | null {
   if (a.date !== b.date) return null
   const sameVenue = (a.venueId !== null && a.venueId === b.venueId) || (a.venue !== '' && a.venue === b.venue && a.city === b.city)
@@ -621,7 +645,7 @@ export function assessShow(ctx: ReviewContext, show: ShowDraft): ShowAssessment 
   return { status, issues, duplicates, unreviewedDuplicates }
 }
 
-/** Duplicates against existing shows on the same Eastern date and against EARLIER shows of this package. */
+/** Duplicates against existing shows on the same date at the venue and against EARLIER shows of this package. */
 export function findDuplicates(ctx: ReviewContext, show: ShowDraft): DuplicateMatch[] {
   const key = draftKey(ctx, show)
   const found: DuplicateMatch[] = []
@@ -768,6 +792,8 @@ export interface BatchShow {
   title: string
   date: string
   time: string
+  /** The venue's zone the reviewed date and time are in; the server refuses the import when the venue has another one by then. */
+  zone: string | null
   venue: string
   group: string | null
   ticket_url: string | null
@@ -803,6 +829,7 @@ export function buildBatch(ctx: ReviewContext, posterHashes: ReadonlyMap<string,
       title: show.title.trim(),
       date: show.date,
       time: show.time.trim(),
+      zone: effectiveVenue(ctx, show.venue).zone,
       venue: canonicalEntity(ctx.entities, 'venue', show.venue)!.ref,
       group: planGroup(ctx, show)?.key ?? null,
       ticket_url: show.ticket_url.trim() || null,

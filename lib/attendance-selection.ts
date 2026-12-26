@@ -67,6 +67,8 @@ export interface AttendancePerformance {
   /** The member planned this set in the Event Companion. A plan only: never read as attendance. */
   planned: boolean
   startsAt: string | null
+  /** The venue's time zone, for reading startsAt; absent when it has none (then Eastern). */
+  zone?: string | null
   stage: string | null
 }
 
@@ -120,7 +122,7 @@ async function readState(supabase: SupabaseClient, userId: string, showId: strin
   const failed = (cause: unknown) => new Error('Could not load attendance', { cause })
   // The versions first: if anything changes while the rest is read, a later save is refused instead of overwriting it.
   const [show, state] = await Promise.all([
-    supabase.from('shows').select('id, date_time, lineup_revision').eq('id', showId).maybeSingle(),
+    supabase.from('shows').select('id, date_time, lineup_revision, place:venues(time_zone)').eq('id', showId).maybeSingle(),
     supabase.from('member_attendance_state').select('version').eq('user_id', userId).maybeSingle(),
   ])
   if (show.error || state.error) throw failed(show.error ?? state.error)
@@ -161,6 +163,7 @@ async function readState(supabase: SupabaseClient, userId: string, showId: strin
     shared.includes(artist) ? (artist.artistId && identities.get(artist.artistId) ? artistIdentityLabel(identities.get(artist.artistId)!) : 'Not linked to an artist') : null,
   ]))
 
+  const zone = (show.data.place as { time_zone?: string | null } | null)?.time_zone ?? null
   const sheet: AttendanceSheet = {
     eligible: isAttended(show.data.date_time, rsvp.data?.status ?? null, now),
     custom,
@@ -183,6 +186,7 @@ async function readState(supabase: SupabaseClient, userId: string, showId: strin
         isNew: custom && !isSelected && rows.every((row) => row.added_revision > selection.data!.reviewed_revision),
         planned: rows.some((row) => planned.has(row.id)),
         startsAt: slot?.starts_at ?? null,
+        zone,
         stage: slot?.stage ?? null,
       }
     }),

@@ -1,4 +1,5 @@
 import { hasShowStarted } from '@/lib/attendance'
+import { showDay } from '@/lib/show-calendar'
 import { isTrustedBlobUrl } from '@/lib/blob-store'
 import { BILLING_POSITION } from '@/lib/show-import/contract'
 import { isTicketProviderKey, suggestTicketProvider } from '@/lib/ticket-providers'
@@ -89,7 +90,7 @@ export function buildUpdate(show: ShowDraft, target: ExistingShow, proposals: En
   const { date_time, series_id, ticket_url, ticket_provider, lineup_revision } = target.enrichment!
   const { id, title, time_local, venue, city, venue_id, poster_url } = target
   const update: BatchUpdate = {
-    import_id: show.import_id, id, date: show.date, match: { title, time_local, venue, city, venue_id, date_time, series_id },
+    import_id: show.import_id, id, date: showDay(date_time), match: { title, time_local, venue, city, venue_id, date_time, series_id },
     revision: lineup_revision, expected: {}, patch: {}, poster: null, lineup: [],
   }
   for (const proposal of proposals) {

@@ -466,6 +466,49 @@ test('review: the summary and the approved batch include only selected ready sho
   assert.deepEqual(withLink.shows.find((s) => s.import_id === 'one').lineup.map((e) => e.artist), ['head', 'support', 'head'])
 })
 
+test('review: a version 1 time is Eastern and is read on the clock of its venue until it is typed (DR-519)', async () => {
+  const ctx = reviewContext()
+  const at = (zone, date, time) => {
+    const own = { ...ctx, resolved: { ...ctx.resolved, shows: [], venues: Object.fromEntries(Object.entries(ctx.resolved.venues).map(([ref, found]) => [ref, found.map((venue) => ({ ...venue, time_zone: zone }))])) } }
+    own.entities = new Map(ctx.entities).set(review.entityKey('venue', 'harbor'), { ...ctx.entities.get(review.entityKey('venue', 'harbor')), resolution: { mode: 'existing', id: VENUE, name: 'Harbor Hall' } })
+    const draft = { ...ctx.shows[0], lineup: [], date, time, package_clock: { date, time } }
+    return { own, draft, shown: review.atVenueClock(own, draft) }
+  }
+  const clock = ({ date, time }) => `${date} ${time}`
+  for (const [zone, date, time, expected] of [
+    [null, '2027-04-10', '20:00', '2027-04-10 20:00'], ['America/New_York', '2027-04-10', '20:00', '2027-04-10 20:00'],
+    ['America/Chicago', '2027-04-10', '21:00', '2027-04-10 20:00'], ['America/Los_Angeles', '2027-04-11', '00:30', '2027-04-10 21:30'],
+    ['Europe/London', '2027-04-10', '15:00', '2027-04-10 20:00'], ['Europe/London', '2027-03-20', '16:00', '2027-03-20 20:00'], // between the two clock changes
+    ['Asia/Tokyo', '2027-04-10', '20:00', '2027-04-11 09:00'],
+  ]) assert.equal(clock(at(zone, date, time).shown), expected, `${zone} ${date} ${time}`)
+
+  const { own, draft, shown } = at('America/Chicago', '2027-04-10', '21:00')
+  assert.equal(review.atVenueClock(own, shown).time, '20:00', 'reading it again never shifts it twice')
+  const moved = review.changeDraft(own, shown, { venue: 'park' })
+  assert.equal(moved.time, '21:00', 'a new venue without a zone reads it as Eastern')
+  assert.equal(review.changeDraft(own, moved, { venue: 'harbor' }).time, '20:00')
+  assert.equal(review.changeDraft(own, shown, { title: 'x' }).time, '20:00')
+  const typed = review.changeDraft(own, shown, { time: '19:30' })
+  assert.equal(typed.package_clock, null)
+  assert.equal(review.atVenueClock(own, typed).time, '19:30', 'a typed time is the venue clock')
+  assert.equal(review.showDraftsFrom(ctx.manifest).find((show) => show.import_id === 'no-time').package_clock, null)
+
+  // What is sent and what is stored: 8 PM in Chicago, whichever way it was entered.
+  for (const show of [review.atVenueClock(own, draft), review.changeDraft(own, shown, { time: '20:00' })]) {
+    const batch = review.buildBatch({ ...own, shows: [{ ...show, selected: true }] }, new Map())
+    assert.deepEqual([batch.shows[0].date, batch.shows[0].time, batch.shows[0].zone], ['2027-04-10', '20:00', 'America/Chicago'])
+    globalThis.importTest.venues = [{ id: VENUE, name: 'Harbor Hall', city: 'Boston', time_zone: 'America/Chicago' }]
+    const supabase = (await (await import('data:text/javascript,' + encodeURIComponent(stubs['@/lib/supabase/server']))).getAuthenticatedUser()).supabase
+    const prepared = await batchServer.prepareBatch(supabase, batch)
+    assert.equal(prepared.ok, true, JSON.stringify(batchServer.batchSchema.safeParse(batch).error?.issues ?? prepared.error))
+    assert.deepEqual([prepared.batch.payload.shows[0].date, prepared.batch.payload.shows[0].show.date_time, prepared.batch.payload.shows[0].show.time_local], ['2027-04-10', '2027-04-11T01:00:00.000Z', '20:00'])
+    globalThis.importTest.venues = [{ id: VENUE, name: 'Harbor Hall', city: 'Boston', time_zone: 'America/Denver' }]
+    const changed = await batchServer.prepareBatch(supabase, batch)
+    assert.deepEqual([changed.ok, changed.status], [false, 409], 'a zone that changed since the review is refused, never guessed')
+    globalThis.importTest.venues = [{ id: VENUE, name: 'Harbor Hall', city: 'Boston' }]
+  }
+})
+
 // ---- Server batch preparation ---------------------------------------------------------------------------------------
 
 function approvedBatch() {

@@ -28,6 +28,16 @@ test('a reason that adds context is shown: a change to a show the member only an
   assert.equal(contextLine({ reason: '  ' }), null)
 })
 
+test('a notification names the time on the clock of the venue, and its zone only when it is not Eastern (DR-519)', () => {
+  const chicago = { ...show, date_time: '2027-07-11T04:30:00Z', venue_time_zone: 'America/Chicago' } // 11:30 PM on the 10th there, half past midnight Eastern
+  const at = new Date('2027-07-10T20:00:00Z')
+  assert.match(showReminderContent(chicago, at).title, /is today at 11:30 PM CDT$/)
+  assert.match(showReminderContent({ ...chicago, venue_time_zone: null }, at).title, /is tomorrow at 12:30 AM$/)
+  const moved = showChangeContent({ date_time: '2027-07-11T03:30:00Z' }, chicago, 'going')
+  assert.match(moved.body, /Starts Sat, Jul 10, 11:30 PM CDT \(was Sat, Jul 10, 10:30 PM CDT\)\./)
+  assert.doesNotMatch(moved.title, /moved to/, 'the same night at the venue')
+})
+
 test('a message is shown unless it is empty or only filler', () => {
   assert.equal(messageLine({ body: null }), null)
   assert.equal(messageLine({ body: '   ' }), null)

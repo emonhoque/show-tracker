@@ -1,5 +1,5 @@
 import { formatInTimeZone } from 'date-fns-tz'
-import { SHOW_TIME_ZONE, showDay } from '@/lib/show-calendar'
+import { venueDay, zoneOfShow } from '@/lib/show-calendar'
 import { companionPhase, type CompanionWindow } from '@/lib/show-lifecycle'
 import { clockOf, nowAndNext, type ScheduleItem } from '@/lib/companion/schedule'
 
@@ -25,19 +25,19 @@ export function untilText(ms: number): string {
 }
 
 /**
- * "Tonight", "Today", "Tomorrow", "Yesterday" or "Fri, Dec 18", in the show time zone. `active` is true while the event is on
+ * "Tonight", "Today", "Tomorrow", "Yesterday" or "Fri, Dec 18", at the venue. `active` is true while the event is on
  * (the companion window is open and the show has started): a concert that runs past midnight is then still "Tonight", never
  * "Yesterday" (V2.1.3). The show's real date is untouched; only the word changes.
  */
-export function dayWord(start: string, now: Date = new Date(), active = false): string {
-  const day = showDay(start)
-  const today = showDay(now)
+export function dayWord(start: string, now: Date = new Date(), active = false, zone: string | null | undefined): string {
+  const day = venueDay(start, zone)
+  const today = venueDay(now, zone)
   const offset = (Date.parse(`${day}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000
-  const evening = Number(formatInTimeZone(start, SHOW_TIME_ZONE, 'H')) >= 17
+  const evening = Number(formatInTimeZone(start, zoneOfShow(zone), 'H')) >= 17
   if (offset === 0 || (active && offset === -1)) return evening ? 'Tonight' : 'Today'
   if (offset === 1) return 'Tomorrow'
   if (offset === -1) return 'Yesterday'
-  return formatInTimeZone(start, SHOW_TIME_ZONE, 'EEE, MMM d')
+  return formatInTimeZone(start, zoneOfShow(zone), 'EEE, MMM d')
 }
 
 export interface CompanionHeadline {
@@ -51,7 +51,7 @@ export interface CompanionHeadline {
  * would only repeat it). On the day it counts down to the doors or the start (whichever comes next); once the show has
  * started it names what is on, or what is next, when a timetable says so.
  */
-export function companionHeadline(start: string, window: CompanionWindow, schedule: readonly ScheduleItem[], now: Date = new Date()): CompanionHeadline | null {
+export function companionHeadline(start: string, window: CompanionWindow, schedule: readonly ScheduleItem[], now: Date = new Date(), zone: string | null | undefined): CompanionHeadline | null {
   const phase = companionPhase(start, window, now)
   const at = now.getTime()
   if (phase === 'ended') return { text: 'This show is over. Thanks for going.', tone: 'ended' }
@@ -66,6 +66,6 @@ export function companionHeadline(start: string, window: CompanionWindow, schedu
   const { current, next } = nowAndNext([...schedule], now)
   const where = (item: ScheduleItem) => (item.stage ? ` (${item.stage})` : '')
   if (current.length) return { text: `On now: ${current.map((item) => `${item.label}${where(item)}`).join(', ')}`, tone: 'live' }
-  if (next.length) return { text: `Next: ${next.map((item) => `${item.label}${where(item)}`).join(', ')} at ${clockOf(next[0].starts_at)}`, tone: 'live' }
+  if (next.length) return { text: `Next: ${next.map((item) => `${item.label}${where(item)}`).join(', ')} at ${clockOf(next[0].starts_at, zone)}`, tone: 'live' }
   return { text: 'The show is on.', tone: 'live' }
 }

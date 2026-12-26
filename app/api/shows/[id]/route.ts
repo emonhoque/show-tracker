@@ -5,7 +5,7 @@ import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { memberGet } from '@/lib/supabase/member-get'
 import { getActiveMember } from '@/lib/active-member.server'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
-import { showLocalToUTC } from '@/lib/time'
+import { savedStart } from '@/lib/time'
 import { showProviderSchema } from '@/lib/ticket-schemas'
 import { readShow } from '@/lib/show-read'
 import { SELF_DELETE_MESSAGES, isSelfDeleteRefusal } from '@/lib/show-self-delete'
@@ -212,12 +212,17 @@ export async function PUT(
     }
 
     // Read the typed date and clock in the zone of the show's venue (the one named by this request, else the one it already has) (FT-0321)
-    let zoneVenueId: string | null = venueLink.present ? venueLink.venueId : null
-    if (!venueLink.present) {
-      const { data: current } = await supabase.from('shows').select('venue_id').eq('id', id).maybeSingle()
-      zoneVenueId = current?.venue_id ?? null
+    const { data: current, error: currentError } = await supabase.from('shows').select('date_time, time_local, venue_id, place:venues(time_zone)').eq('id', id)
+      .maybeSingle().overrideTypes<{ date_time: string; time_local: string; venue_id: string | null; place: { time_zone: string | null } | null }, { merge: false }>()
+    if (currentError) {
+      console.error('Database error:', currentError.code ?? 'unexpected')
+      return NextResponse.json({ error: 'Could not update show' }, { status: 500 })
     }
-    const utcDateTime = showLocalToUTC(dateValidation.sanitizedValue!, timeValidation.sanitizedValue!, await readVenueTimeZone(supabase, zoneVenueId))
+    if (!current) return NextResponse.json({ error: 'Show not found' }, { status: 404 })
+    const storedZone = current.place?.time_zone ?? null
+    const venueId = venueLink.present ? venueLink.venueId : current.venue_id
+    const zone = venueId === current.venue_id ? storedZone : await readVenueTimeZone(supabase, venueId)
+    const utcDateTime = savedStart({ ...current, zone: storedZone }, { date: dateValidation.sanitizedValue!, time: timeValidation.sanitizedValue!, zone })
 
     // The details and (when the request includes it) the lineup are saved in one transaction (public.save_show, B-54):
     // a refused lineup leaves the show exactly as it was. venue_id and series_id change only when the request names them.

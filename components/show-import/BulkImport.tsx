@@ -22,7 +22,7 @@ import {
   type ImportProgress, type ImportResult, type LoadedPoster, type OpenedPackage, type PosterUpload,
 } from '@/lib/show-import/client'
 import {
-  assessShow, buildBatch, canonicalEntity, effectiveVenue, entityKey, initialEntityState, plannedEntities, showDraftsFrom, summarize,
+  assessShow, atVenueClock, buildBatch, canonicalEntity, changeDraft, effectiveVenue, entityKey, initialEntityState, plannedEntities, showDraftsFrom, summarize,
   type EntityKind, type EntityState, type ImportBatch, type PosterState, type Resolution, type ResolveResult, type ReviewContext, type ShowAssessment, type ShowDraft,
 } from '@/lib/show-import/review'
 import { useUnsavedGuard } from '@/lib/hooks/use-unsaved-guard'
@@ -81,7 +81,7 @@ function BulkImport({ onOpenChange }: { onOpenChange: (open: false | 'review' | 
   const [manifest, setManifest] = useState<ImportManifest | null>(null)
   const [resolved, setResolved] = useState<ResolveResult | null>(null)
   const [entities, setEntities] = useState<Map<string, EntityState>>(new Map())
-  const [shows, setShows] = useState<ShowDraft[]>([])
+  const [drafts, setShows] = useState<ShowDraft[]>([])
   const [enrichment, setEnrichment] = useState<Map<string, EnrichmentChoice>>(new Map())
   const [added, setAdded] = useState<Map<string, LoadedPoster>>(new Map())
   const [filter, setFilter] = useState<ShowFilter>('all')
@@ -120,6 +120,8 @@ function BulkImport({ onOpenChange }: { onOpenChange: (open: false | 'review' | 
   const allPosters = useMemo(() => new Map<string, LoadedPoster>([...(pkg?.posters ?? []), ...added]), [pkg, added])
   const posterStates = useMemo(() => posterStatesOf(allPosters), [allPosters])
 
+  // Every show on the clock of its venue: a package time is Eastern, and it is read again whenever a venue is decided.
+  const shows = useMemo(() => manifest && resolved ? drafts.map((show) => atVenueClock({ manifest, resolved, entities }, show)) : drafts, [drafts, manifest, resolved, entities])
   const ctx: ReviewContext | null = useMemo(() => manifest && resolved
     ? { manifest, resolved, entities, posters: posterStates, shows } : null, [manifest, resolved, entities, posterStates, shows])
 
@@ -740,6 +742,8 @@ function BulkImport({ onOpenChange }: { onOpenChange: (open: false | 'review' | 
           show={editingShow}
           manifest={manifest}
           assess={assessDraft}
+          change={(draft, patch) => changeDraft(ctx!, draft, patch)}
+          zoneFor={(ref) => effectiveVenue(ctx!, ref).zone}
           venueLabel={venueLabel}
           artistLabel={artistLabel}
           posterFor={posterFor}

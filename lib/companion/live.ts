@@ -100,15 +100,15 @@ export function liveStateOf(schedule: readonly ScheduleItem[], lineup: readonly 
 }
 
 /** "64 min remaining · Ends 2:00 AM", or "Ends 2:00 AM" when the minutes are not known, or "" without an end. */
-export function remainingText(performance: Pick<LivePerformance, 'minutesRemaining' | 'endsAt'>): string {
-  return remainingParts(performance).join(' · ')
+export function remainingText(performance: Pick<LivePerformance, 'minutesRemaining' | 'endsAt'>, zone: string | null | undefined): string {
+  return remainingParts(performance, zone).join(' · ')
 }
 
 /** The same text as separate pieces ("64 min remaining", "Ends 2:00 AM"), for a line that wraps between them (MetaLine). */
-export function remainingParts(performance: Pick<LivePerformance, 'minutesRemaining' | 'endsAt'>): string[] {
+export function remainingParts(performance: Pick<LivePerformance, 'minutesRemaining' | 'endsAt'>, zone: string | null | undefined): string[] {
   const parts: string[] = []
   if (performance.minutesRemaining !== null) parts.push(`${performance.minutesRemaining} min remaining`)
-  if (performance.endsAt) parts.push(`Ends ${clockOf(performance.endsAt)}`)
+  if (performance.endsAt) parts.push(`Ends ${clockOf(performance.endsAt, zone)}`)
   return parts
 }
 

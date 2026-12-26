@@ -39,7 +39,7 @@ import { liveStateOf, performancesOf } from '@/lib/companion/live'
 import { editedText } from '@/lib/companion/edited'
 import { festivalStaleness } from '@/lib/companion/festival-info-items'
 import type { FestivalCompanion, FestivalDay } from '@/lib/companion/read.server'
-import { clockOf, detailLines, stagesOf, type LineupEntry, type ScheduleItem } from '@/lib/companion/schedule'
+import { clockWithZone, detailLines, stagesOf, type LineupEntry, type ScheduleItem } from '@/lib/companion/schedule'
 import { dayWord } from '@/lib/companion/status'
 import { failureText } from '@/lib/failure-text'
 import { ReturningPage } from '@/components/ReturningPage'
@@ -52,22 +52,22 @@ import { rememberOnlineFestival } from '@/lib/offline/write-through'
 import { PageMemoryContext, useRememberedIn } from '@/lib/page-memory'
 import { seriesPath } from '@/lib/show-share'
 import { showPlace } from '@/lib/place-label'
-import { showDay } from '@/lib/show-calendar'
+import { venueDay, zoneOfShow } from '@/lib/show-calendar'
 import { showUpdates } from '@/lib/show-client'
 import { formatInTimeZone } from 'date-fns-tz'
-import { SHOW_TIME_ZONE } from '@/lib/show-calendar'
 
 
 /** The day to open on: the one whose companion is open, else the next one, else the last. */
 export function defaultDay(days: readonly Pick<FestivalDay, 'show' | 'window'>[], now: Date): number {
   const open = days.findIndex((day) => isWindowOpen(day.window, now))
   if (open >= 0) return open
-  const today = showDay(now)
-  const next = days.findIndex((day) => showDay(day.show.date_time) >= today)
+  const next = days.findIndex(({ show }) => venueDay(show.date_time, show.venue_time_zone) >= venueDay(now, show.venue_time_zone))
   return next >= 0 ? next : Math.max(days.length - 1, 0)
 }
 
-const dayLabel = (start: string) => formatInTimeZone(start, SHOW_TIME_ZONE, 'EEE d')
+type DayShow = Pick<FestivalDay['show'], 'date_time' | 'venue_time_zone'>
+const dayIn = (show: DayShow, pattern: string) => formatInTimeZone(show.date_time, zoneOfShow(show.venue_time_zone), pattern)
+const dayLabel = (show: DayShow) => dayIn(show, 'EEE d')
 
 /*
  * Festival Mode (FT-0174, within the scope DEC-624 authorizes): one festival group, every day a show (MAINT-10), each with its
@@ -235,16 +235,17 @@ function FestivalPage({ seriesId, saved, initialDay = null }: {
     const ended = companionPhase(show.date_time, day.window, now) === 'ended'
     // The whole festival is over: nothing is left to get ready for, as on Concert Day.
     const over = companionPhase(data.days[data.days.length - 1].show.date_time, data.days[data.days.length - 1].window, now) === 'ended'
-    const first = data.days[0].show.date_time
-    const last = data.days[data.days.length - 1].show.date_time
-    const span = showDay(first) === showDay(last)
-      ? formatInTimeZone(first, SHOW_TIME_ZONE, 'EEE, MMM d')
-      : `${formatInTimeZone(first, SHOW_TIME_ZONE, 'EEE, MMM d')} – ${formatInTimeZone(last, SHOW_TIME_ZONE, 'EEE, MMM d')}`
+    const zone = show.venue_time_zone
+    const first = data.days[0].show
+    const last = data.days[data.days.length - 1].show
+    const span = dayIn(first, 'yyyy-MM-dd') === dayIn(last, 'yyyy-MM-dd')
+      ? dayIn(first, 'EEE, MMM d')
+      : `${dayIn(first, 'EEE, MMM d')} – ${dayIn(last, 'EEE, MMM d')}`
     const lines = detailLines(day.details)
     const doors = day.schedule.find((item) => item.kind === 'doors')
     const going = show.myStatus === 'going'
     const live = going && windowOpen && arrival.live
-    const today = dayWord(show.date_time, now, isPast && windowOpen)
+    const today = dayWord(show.date_time, now, isPast && windowOpen, zone)
     const arrivedIds = new Set(day.arrivals ?? [])
     const editTimes = readOnly ? null : (
       <Button type="button" variant="outline" size="sm" loading={openingEditor} onClick={() => void openScheduleEditor(day)}>
@@ -254,7 +255,7 @@ function FestivalPage({ seriesId, saved, initialDay = null }: {
     const noTimes = (
       <p className="flex items-start gap-2 text-sm text-muted-foreground">
         <CalendarClock aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-        <span>{ended ? 'No set times were added for this day.' : `No set times for this day yet. Gates open around ${clockOf(show.date_time)}.`}{readOnly ? '' : ' If you know the set times, add them for everyone.'}</span>
+        <span>{ended ? 'No set times were added for this day.' : `No set times for this day yet. Gates open around ${clockWithZone(show.date_time, zone)}.`}{readOnly ? '' : ' If you know the set times, add them for everyone.'}</span>
       </p>
     )
 
@@ -285,19 +286,19 @@ function FestivalPage({ seriesId, saved, initialDay = null }: {
 
     const people = (
       <section className="show-detail-section companion-area-people" aria-labelledby="festival-going-title">
-        <h2 id="festival-going-title" className="mb-3 text-base font-bold">{isPast ? 'Who went' : 'Who’s going'} · {dayLabel(show.date_time)}</h2>
+        <h2 id="festival-going-title" className="mb-3 text-base font-bold">{isPast ? 'Who went' : 'Who’s going'} · {dayLabel(show)}</h2>
         <ShowAttendance rsvps={show.rsvps} isPast={isPast} variant="detailed" arrivedIds={arrivedIds} />
       </section>
     )
     const schedule = (
       <section className="show-detail-section companion-area-schedule" aria-labelledby="festival-schedule-title">
         <div className="show-detail-section-head">
-          <h2 id="festival-schedule-title" className="text-base font-bold">Schedule · {dayLabel(show.date_time)}{doors ? ` · Gates ${clockOf(doors.starts_at)}` : ''}</h2>
+          <h2 id="festival-schedule-title" className="text-base font-bold">Schedule · {dayLabel(show)}{doors ? ` · Gates ${clockWithZone(doors.starts_at, zone)}` : ''}</h2>
           <div className="flex flex-wrap items-center gap-2">
             {day.schedule.length > 0 && (
               <CopySchedule choices={[
-                { label: 'Copy times', what: 'Set times', text: formatScheduleText({ title: data.festival.name, start: show.date_time, items: day.schedule }) },
-                { label: 'My plan', what: 'Plan', text: formatPlanText({ festival: data.festival.name, days: data.days.map((festivalDay) => ({ start: festivalDay.show.date_time, items: festivalDay.schedule })), picks: mine }) },
+                { label: 'Copy times', what: 'Set times', text: formatScheduleText({ title: data.festival.name, start: show.date_time, zone, items: day.schedule }) },
+                { label: 'My plan', what: 'Plan', text: formatPlanText({ festival: data.festival.name, days: data.days.map((festivalDay) => ({ start: festivalDay.show.date_time, zone: festivalDay.show.venue_time_zone, items: festivalDay.schedule })), picks: mine }) },
               ]} />
             )}
             {!live && editTimes}
@@ -305,7 +306,7 @@ function FestivalPage({ seriesId, saved, initialDay = null }: {
         </div>
         {day.schedule.length > 0 ? (
           <>
-            <FestivalSchedule key={show.id} items={day.schedule} now={now} live={windowOpen} showStart={show.date_time} lineup={show.show_artists} labelledBy="festival-schedule-title"
+            <FestivalSchedule key={show.id} items={day.schedule} now={now} live={windowOpen} showStart={show.date_time} zone={zone} lineup={show.show_artists} labelledBy="festival-schedule-title"
               planning={{ viewerId: data.viewerId, mine, planners: data.planners, busy, readOnly, onToggle: (item, planned) => void togglePlan(item, planned) }} />
             {day.scheduleEdit && <p className="companion-edited">{editedText(day.scheduleEdit, now)}</p>}
             {live && editTimes && <div className="mt-3">{editTimes}</div>}
@@ -360,9 +361,9 @@ function FestivalPage({ seriesId, saved, initialDay = null }: {
           days={data.days.length > 1 ? (
             <SegmentedControl label="Festival day" className={`companion-days${data.days.length >= 5 ? ' companion-days-many' : data.days.length >= 3 ? ' companion-days-three' : ''}`} value={show.id}
               onValueChange={(id) => setChosenDay(id)}
-              options={data.days.map((festivalDay) => ({ value: festivalDay.show.id, label: dayLabel(festivalDay.show.date_time) }))} />
+              options={data.days.map((festivalDay) => ({ value: festivalDay.show.id, label: dayLabel(festivalDay.show) }))} />
           ) : null}
-          board={<CompanionBoard start={show.date_time} window={day.window} schedule={day.schedule} now={now} dayText={today} went={going} what="day" />}
+          board={<CompanionBoard start={show.date_time} zone={zone} window={day.window} schedule={day.schedule} now={now} dayText={today} went={going} what="day" />}
           tickets={(
             <TicketStrip key={show.id} show={show} isPast={isPast} ended={ended} readOnly={readOnly}
               onRsvp={(status) => updates.updateRsvp(show.id, status)} onTicket={(ticket) => updates.updateTicket(show.id, ticket)}
@@ -372,7 +373,7 @@ function FestivalPage({ seriesId, saved, initialDay = null }: {
         {live ? (
           <div ref={dayArea} className="companion-live-stack" data-layout="festival">
             {arrival.note && <p className="companion-arrive-note" role="status">{arrival.note}</p>}
-            <LiveBoard state={board} empty={<>{noTimes}{editTimes}</>} scope={performanceCount > 0 ? scopeControl : null} notice={notice} />
+            <LiveBoard state={board} zone={zone} empty={<>{noTimes}{editTimes}</>} scope={performanceCount > 0 ? scopeControl : null} notice={notice} />
             {news}
             {schedule}
             {people}
@@ -433,7 +434,7 @@ function FestivalPage({ seriesId, saved, initialDay = null }: {
         )}
         {!readOnly && editing?.kind === 'schedule' && (
           <ScheduleEditorDialog open onOpenChange={(open) => { if (!open) setEditing(null) }}
-            showId={editing.day.show.id} showTitle={editing.day.show.title} showStart={editing.day.show.date_time} lineup={editing.lineup} items={editing.day.schedule} festival onSaved={reload} />
+            showId={editing.day.show.id} showTitle={editing.day.show.title} showStart={editing.day.show.date_time} zone={editing.day.show.venue_time_zone} lineup={editing.lineup} items={editing.day.schedule} festival onSaved={reload} />
         )}
         {isAdmin && !readOnly && editing?.kind === 'details' && (
           <DayOfDetailsDialog open onOpenChange={(open) => { if (!open) setEditing(null) }}

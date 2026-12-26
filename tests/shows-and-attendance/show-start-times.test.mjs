@@ -5,7 +5,7 @@ import { formatInTimeZone } from 'date-fns-tz'
 import '../helpers/app/load-app-typescript.mjs'
 
 const { startTimes, withoutSeconds } = await import('../../lib/show-start-times.ts')
-const { showLocalToUTC, formatShowClock } = await import('../../lib/time.ts')
+const { showLocalToUTC, formatShowClock, savedStart, showClockOf, zoneName } = await import('../../lib/time.ts')
 const { validateTime } = await import('../../lib/validation.ts')
 const values = (own) => startTimes(own).map((time) => time.value)
 
@@ -30,6 +30,23 @@ test('a time between the half hours stands in its place with exactly the stored 
   assert.ok(values('9:30').includes('9:30') && !values('9:30').includes('09:30'))
   for (const unusable of ['25:00', 'TBA', '19:3']) assert.equal(startTimes(unusable).length, 48, 'nothing invented for text that is no time')
   assert.deepEqual(['19:30:00', '19:30', 'TBA'].map(withoutSeconds), ['19:30', '19:30', 'TBA'])
+})
+
+test('saving an untouched show keeps its stored start even when its clock disagrees with it; any change computes it (DR-519)', () => {
+  // Imported before V2.2.5 as 9 PM Eastern for an 8 PM show in Chicago: the start is right, the stored clock is not.
+  const stored = { date_time: '2027-06-12T01:00:00+00:00', time_local: '21:00:00', zone: 'America/Chicago' }
+  const typed = { date: '2027-06-11', time: '21:00', zone: 'America/Chicago' }
+  const saved = (change) => savedStart(stored, { ...typed, ...change }).toISOString()
+  assert.equal(saved({}), '2027-06-12T01:00:00.000Z', 'opened and saved: no shift')
+  assert.equal(saved({ time: '20:00' }), '2027-06-12T01:00:00.000Z', 'the corrected clock gives the same start')
+  assert.equal(saved({ time: '19:00' }), '2027-06-12T00:00:00.000Z')
+  assert.equal(saved({ date: '2027-06-12' }), '2027-06-13T02:00:00.000Z')
+  assert.equal(saved({ zone: null }), '2027-06-12T01:00:00.000Z', 'a venue in another zone: the typed clock is read there')
+  assert.equal(saved({ zone: 'America/Denver' }), '2027-06-12T03:00:00.000Z')
+  assert.equal(savedStart({ ...stored, time_local: '9:00', zone: null }, { date: '2027-06-11', time: '09:00', zone: 'America/New_York' }).toISOString(), '2027-06-11T13:00:00.000Z', 'no zone means Eastern')
+  assert.deepEqual(showClockOf('2027-06-12T05:30:00Z', 'America/Chicago'), { date: '2027-06-12', time: '00:30' })
+  assert.deepEqual(showClockOf('2027-06-12T05:30:00Z', 'not/a-zone'), { date: '2027-06-12', time: '01:30' })
+  assert.equal(zoneName('2027-06-12T05:30:00Z', 'America/Chicago'), 'Central Time')
 })
 
 test('opening and saving a show without a change keeps its instant: past midnight, both clock changes and other zones', () => {

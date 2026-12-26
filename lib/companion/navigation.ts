@@ -9,6 +9,8 @@ export interface CompanionNavEvent extends CompanionWindow {
   /** A show's start and venue, so the Concert tab can tell two shows on one day apart. Absent for a festival. */
   startsAt?: string
   venue?: string
+  /** The venue's time zone; absent when it has none and in a copy saved before V2.2.5 (then Eastern). */
+  zone?: string | null
   /**
    * When opening the installed app goes straight here (FT-0331): one window for a show, one for each Going day of a festival.
    * Absent from a copy saved before V2.1.3, which then simply never launches.

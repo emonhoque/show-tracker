@@ -49,13 +49,15 @@ function columnMinWidth(labels: readonly string[], columns: number): number {
   return Math.max(...labels.map(tileNeed), tileNeed('')) * columns
 }
 
-export function FestivalSchedule({ items, now, live, showStart, lineup, planning, labelledBy }: {
+export function FestivalSchedule({ items, now, live, showStart, zone, lineup, planning, labelledBy }: {
   items: readonly ScheduleItem[]
   now: Date
   /** Whether the day's companion is open: On now and Next only mean something on the day. */
   live: boolean
   /** The day's start: the clock line is drawn from then until the day's last set ends, never before (V2.1.3). */
   showStart: string
+  /** The venue's time zone, null when it has none. */
+  zone: string | null | undefined
   /** The day's lineup, for each set's artwork. */
   lineup?: readonly ShowArtist[]
   planning: SchedulePlanning
@@ -136,9 +138,9 @@ export function FestivalSchedule({ items, now, live, showStart, lineup, planning
                   <span className="companion-grid-corner" />
                   <div className="companion-grid-hours" aria-hidden="true">
                     {grid.hours.map((hour) => (
-                      <span key={hour} style={{ left: grid.at(hour) ?? 0 }}>{clockOf(new Date(hour).toISOString()).replace(':00', '')}</span>
+                      <span key={hour} style={{ left: grid.at(hour) ?? 0 }}>{clockOf(new Date(hour).toISOString(), zone).replace(':00', '')}</span>
                     ))}
-                    {nowX !== null && <span className="companion-grid-now-tag" style={{ left: nowX }}>{clockOf(now.toISOString())}</span>}
+                    {nowX !== null && <span className="companion-grid-now-tag" style={{ left: nowX }}>{clockOf(now.toISOString(), zone)}</span>}
                   </div>
                 </div>
                 {grid.lanes.map((lane) => (
@@ -150,7 +152,7 @@ export function FestivalSchedule({ items, now, live, showStart, lineup, planning
                     <ol className="companion-lane-track" style={{ ['--rows' as string]: lane.rows }}>
                       {lane.cells.map((cell) => (
                         <li key={cell.item.id} style={{ left: cell.left, width: cell.width, top: `calc(${cell.row} * var(--row-height) + 6px)` }} className="companion-cell">
-                          <Tile cell={cell} lineup={lineup} isNow={currentIds.has(cell.item.id)} isNext={nextIds.has(cell.item.id)} planning={planning}
+                          <Tile zone={zone} cell={cell} lineup={lineup} isNow={currentIds.has(cell.item.id)} isNext={nextIds.has(cell.item.id)} planning={planning}
                             clash={overlaps.get(cell.item.id)?.map((id) => labelOf.get(id)).filter(Boolean).join(', ') ?? null} />
                         </li>
                       ))}
@@ -173,15 +175,15 @@ export function FestivalSchedule({ items, now, live, showStart, lineup, planning
                 <div className="companion-tall-grid-hours" aria-hidden="true" style={{ height: tall.height }}>
                   {/* An hour label that would sit under the now tag is left out: the tag says the time. */}
                   {tall.hours.filter((hour) => nowY === null || Math.abs((tall.at(hour) ?? 0) - nowY) >= 24).map((hour) => (
-                    <span key={hour} style={{ top: tall.at(hour) ?? 0 }}>{clockOf(new Date(hour).toISOString()).replace(':00', '')}</span>
+                    <span key={hour} style={{ top: tall.at(hour) ?? 0 }}>{clockOf(new Date(hour).toISOString(), zone).replace(':00', '')}</span>
                   ))}
-                  {nowY !== null && <span className="companion-tall-grid-now-tag" style={{ top: nowY }}>{clockOf(now.toISOString()).replace(/ [AP]M$/, '')}</span>}
+                  {nowY !== null && <span className="companion-tall-grid-now-tag" style={{ top: nowY }}>{clockOf(now.toISOString(), zone).replace(/ [AP]M$/, '')}</span>}
                 </div>
                 {tall.lanes.map((lane) => { const tileWidth = columnMinWidth(lane.cells.map((cell) => cell.item.label), 1); return (
                   <ol key={lane.stage ?? NO_STAGE} className="companion-tall-lane-track" aria-label={lane.stage ?? NO_STAGE} style={{ height: tall.height }}>
                     {lane.cells.map((cell) => (
                       <li key={cell.item.id} style={{ top: cell.top, height: cell.height, left: `${(cell.column / lane.columns) * 100}%`, width: `${100 / lane.columns}%` }} className="companion-tall-cell" data-short={cell.short ? '' : undefined}>
-                        <Tile cell={cell} lineup={lineup} isNow={currentIds.has(cell.item.id)} isNext={nextIds.has(cell.item.id)} planning={planning}
+                        <Tile zone={zone} cell={cell} lineup={lineup} isNow={currentIds.has(cell.item.id)} isNext={nextIds.has(cell.item.id)} planning={planning}
                           stage={tall.lanes.length < 2 ? undefined : stageFits(cell.height, nameLines(cell.item.label, tileWidth), !cell.short) ? 'shown' : 'spoken'}
                           clash={overlaps.get(cell.item.id)?.map((id) => labelOf.get(id)).filter(Boolean).join(', ') ?? null} />
                       </li>
@@ -194,7 +196,7 @@ export function FestivalSchedule({ items, now, live, showStart, lineup, planning
           ) : null
         )
       ) : (
-        <MyDay planned={planned} lineup={lineup} overlaps={overlaps} labelOf={labelOf} planning={planning} currentIds={currentIds} nextIds={nextIds} onOpenGrid={() => setView('grid')} labelledBy={labelledBy} />
+        <MyDay planned={planned} zone={zone} lineup={lineup} overlaps={overlaps} labelOf={labelOf} planning={planning} currentIds={currentIds} nextIds={nextIds} onOpenGrid={() => setView('grid')} labelledBy={labelledBy} />
       )}
 
       {view === 'grid' && clashNames.length > 0 && (
@@ -208,8 +210,9 @@ export function FestivalSchedule({ items, now, live, showStart, lineup, planning
   )
 }
 
-function Tile({ cell, lineup, isNow, isNext, planning, clash, stage }: {
+function Tile({ cell, zone, lineup, isNow, isNext, planning, clash, stage }: {
   cell: { item: ScheduleItem }
+  zone: string | null | undefined
   lineup?: readonly ShowArtist[]
   isNow: boolean
   isNext: boolean
@@ -219,8 +222,8 @@ function Tile({ cell, lineup, isNow, isNext, planning, clash, stage }: {
   stage?: 'shown' | 'spoken'
 }) {
   const { item } = cell
-  const from = clockOf(item.starts_at)
-  const until = item.ends_at ? clockOf(item.ends_at) : null
+  const from = clockOf(item.starts_at, zone)
+  const until = item.ends_at ? clockOf(item.ends_at, zone) : null
   // "1:00–1:45 PM" when both share the same AM/PM: short enough to stay on one line in a narrow set.
   const range = until === null ? from : from.slice(-2) === until.slice(-2) ? `${from.slice(0, -3)}–${until}` : `${from}–${until}`
   const planners = planning.planners[item.id] ?? []
@@ -275,8 +278,9 @@ function Tile({ cell, lineup, isNow, isNext, planning, clash, stage }: {
   )
 }
 
-function MyDay({ planned, lineup, overlaps, labelOf, planning, currentIds, nextIds, onOpenGrid, labelledBy }: {
+function MyDay({ planned, zone, lineup, overlaps, labelOf, planning, currentIds, nextIds, onOpenGrid, labelledBy }: {
   planned: ScheduleItem[]
+  zone: string | null | undefined
   lineup?: readonly ShowArtist[]
   overlaps: Map<string, string[]>
   labelOf: Map<string, string>
@@ -331,7 +335,7 @@ function MyDay({ planned, lineup, overlaps, labelOf, planning, currentIds, nextI
               </p>
             )}
             <div className="companion-itinerary-set">
-              <span className="companion-slot-time"><span>{clockOf(item.starts_at)}</span>{item.ends_at && <span className="companion-slot-until">to {clockOf(item.ends_at)}</span>}</span>
+              <span className="companion-slot-time"><span>{clockOf(item.starts_at, zone)}</span>{item.ends_at && <span className="companion-slot-until">to {clockOf(item.ends_at, zone)}</span>}</span>
               <div className="companion-itinerary-body">
                 <ArtistArt artwork={artworkOf(item, lineup)} size={32} />
                 <div className="companion-slot-text">

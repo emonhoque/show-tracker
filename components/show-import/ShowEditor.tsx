@@ -15,15 +15,20 @@ import { BILLINGS, type Billing, type ImportManifest } from '@/lib/show-import/c
 import type { LoadedPoster } from '@/lib/show-import/client'
 import type { ShowAssessment, ShowDraft } from '@/lib/show-import/review'
 import { showPath } from '@/lib/show-share'
+import { bostonToUTC, zoneName } from '@/lib/time'
 import { formatImportDate, formatImportTime } from './ShowList'
 
 const BILLING_LABEL: Record<Billing, string> = { headliner: 'Headliner', support: 'Support', local: 'Local' }
 const LEVEL_TONE = { blocked: 'danger', error: 'danger', review: 'warning', warning: 'info' } as const
 
-export function ShowEditor({ show, manifest, assess, venueLabel, artistLabel, posterFor, onAddPoster, onAddArtist, onSave, onClose, onCloseAutoFocus }: {
+export function ShowEditor({ show, manifest, assess, change, zoneFor, venueLabel, artistLabel, posterFor, onAddPoster, onAddArtist, onSave, onClose, onCloseAutoFocus }: {
   show: ShowDraft
   manifest: ImportManifest
   assess: (draft: ShowDraft) => ShowAssessment
+  /** Applies a change; the package's time is read again when the venue changes. */
+  change: (draft: ShowDraft, patch: Partial<ShowDraft>) => ShowDraft
+  /** The time zone of a venue, null when it has none (then Eastern). */
+  zoneFor: (ref: string) => string | null
   venueLabel: (ref: string) => string
   artistLabel: (ref: string) => string
   posterFor: (key: string | null) => LoadedPoster | null
@@ -44,7 +49,7 @@ export function ShowEditor({ show, manifest, assess, venueLabel, artistLabel, po
 
   const assessment = assess(draft)
   const poster = posterFor(draft.poster)
-  const update = (patch: Partial<ShowDraft>) => setDraft((current) => ({ ...current, ...patch }))
+  const update = (patch: Partial<ShowDraft>) => setDraft((current) => change(current, patch))
   const updateEntry = (index: number, patch: Partial<ShowDraft['lineup'][number]>) =>
     update({ lineup: draft.lineup.map((entry, i) => i === index ? { ...entry, ...patch } : entry) })
   const move = (index: number, by: number) => {
@@ -67,6 +72,10 @@ export function ShowEditor({ show, manifest, assess, venueLabel, artistLabel, po
     const target = lineupList.current?.children[next.row]?.querySelector<HTMLElement>(`[data-tool="${next.tool}"]`)
     ;(target ?? document.getElementById(`${id}-new`))?.focus()
   }, [draft.lineup, id])
+  const zone = zoneFor(draft.venue)
+  const fromPackage = draft.package_clock
+  // The package's own time is named only where it reads differently at the venue.
+  const timeNote = `${zoneName(fromPackage ? bostonToUTC(fromPackage.date, fromPackage.time) : new Date(), zone)}${fromPackage && fromPackage.time !== draft.time ? ` (package: ${formatImportTime(fromPackage.time)} Eastern)` : ''}`
   const edited = JSON.stringify(draft) !== JSON.stringify(show) || newArtist.trim() !== ''
   const requestClose = () => { if (edited) setDiscardOpen(true); else onClose() }
   const inLineup = new Set(draft.lineup.map((entry) => entry.artist))
@@ -101,10 +110,10 @@ export function ShowEditor({ show, manifest, assess, venueLabel, artistLabel, po
               <Field label="Title" required className="import-span">
                 <Input value={draft.title} maxLength={100} onChange={(event) => update({ title: event.target.value })} />
               </Field>
-              <Field label="Date" required description="Eastern calendar date">
+              <Field label="Date" required description="At the venue">
                 <Input type="date" value={draft.date} onChange={(event) => update({ date: event.target.value })} />
               </Field>
-              <Field label="Start time" required description="Eastern time">
+              <Field label="Start time" required description={timeNote}>
                 <Input type="time" value={draft.time} onChange={(event) => update({ time: event.target.value })} />
               </Field>
               <Field label="Venue" required className="import-span" description="Venue decisions are made in the list of venues, artists and groups.">

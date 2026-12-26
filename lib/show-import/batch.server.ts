@@ -6,7 +6,8 @@ import { isSpotifyImageUrl, spotifyArtistUrl } from '@/lib/entities'
 import { GROUP_TYPES, IMPORT_LIMITS } from '@/lib/show-import/contract'
 import { getArtist, isSpotifyConfigured } from '@/lib/spotify'
 import { showProviderSchema } from '@/lib/ticket-schemas'
-import { bostonToUTC } from '@/lib/time'
+import { showDay, zoneOfShow } from '@/lib/show-calendar'
+import { showLocalToUTC } from '@/lib/time'
 import { validateCity, validateDate, validateNotes, validateTime, validateTitle, validateUrl, validateVenue } from '@/lib/validation'
 
 // MAINT-17: the server side of an approved batch (DEC-282). The browser's review is not trusted: every value is
@@ -56,6 +57,8 @@ export const batchSchema = z.strictObject({
     title: z.string().max(300),
     date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
     time: z.string().max(5),
+    /** The zone the administrator saw the time in; absent from a page opened before V2.2.5, which always meant Eastern. */
+    zone: z.string().max(100).nullable().optional(),
     venue: key,
     group: key.nullable(),
     ticket_url: z.string().max(2048).nullable(),
@@ -115,16 +118,16 @@ export async function prepareBatch(supabase: SupabaseClient, input: unknown): Pr
     || !unique(updates.map((s) => s.id))) return fail('The import lists something twice.')
 
   const linked = batch.venues.flatMap((v) => ('id' in v ? [v.id] : []))
-  const venueText = new Map<string, { name: string; city: string }>()
+  const venueText = new Map<string, { name: string; city: string; zone: string | null }>()
   if (linked.length) {
-    const { data, error } = await supabase.from('venues').select('id, name, city').in('id', linked)
+    const { data, error } = await supabase.from('venues').select('id, name, city, time_zone').in('id', linked)
     if (error) return fail('Could not check the venues. Try again.', 500)
-    const found = new Map((data ?? []).map((v) => [v.id as string, v as { name: string; city: string }]))
+    const found = new Map((data ?? []).map((v) => [v.id as string, v as { name: string; city: string; time_zone: string | null }]))
     for (const venue of batch.venues) {
       if (!('id' in venue)) continue
       const row = found.get(venue.id)
       if (!row) return fail('A venue chosen for this import no longer exists. Review the import again.', 409)
-      venueText.set(venue.key, { name: row.name, city: row.city })
+      venueText.set(venue.key, { name: row.name, city: row.city, zone: row.time_zone ?? null })
     }
   }
 
@@ -136,7 +139,7 @@ export async function prepareBatch(supabase: SupabaseClient, input: unknown): Pr
     const address = venue.create.address?.trim() || null
     if (!name || name.length > 200 || !city || city.length > 100 || (address && address.length > 200)) return fail(`The new venue "${name}" is not valid.`)
     venues.push({ key: venue.key, create: { name, city, address } })
-    venueText.set(venue.key, { name, city })
+    venueText.set(venue.key, { name, city, zone: null })
   }
 
   const artists: PreparedBatch['payload']['artists'] = []
@@ -189,6 +192,7 @@ export async function prepareBatch(supabase: SupabaseClient, input: unknown): Pr
     if (!date.isValid) return where(date.error!)
     const time = validateTime(show.time)
     if (!time.isValid) return where(time.error!)
+    if (zoneOfShow(show.zone) !== zoneOfShow(venue.zone)) return fail(`${label}: the time zone of ${venue.name} changed. Check the package again.`, 409)
     const venueName = validateVenue(venue.name)
     if (!venueName.isValid) return where(venueName.error!)
     const city = validateCity(venue.city)
@@ -207,12 +211,14 @@ export async function prepareBatch(supabase: SupabaseClient, input: unknown): Pr
       lineup.push({ artist: entry.artist, name, position: entry.position })
     }
     if (show.poster) posters.add(show.poster)
+    const start = showLocalToUTC(show.date, time.sanitizedValue!, venue.zone).toISOString()
     shows.push({
       import_id: show.import_id,
-      date: show.date,
+      // The database looks for duplicates on this Eastern day, the day of the stored start.
+      date: showDay(start),
       show: {
         title: title.sanitizedValue!,
-        date_time: bostonToUTC(show.date, time.sanitizedValue!).toISOString(),
+        date_time: start,
         time_local: time.sanitizedValue!,
         venue: venueName.sanitizedValue!,
         city: city.sanitizedValue!,

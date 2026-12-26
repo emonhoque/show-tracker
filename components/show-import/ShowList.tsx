@@ -23,7 +23,7 @@ export function matchesFilter(filter: ShowFilter, assessment: ShowAssessment | u
   }
 }
 
-/** "Friday, June 12, 2027" for a YYYY-MM-DD calendar date (no time zone conversion: it is already Eastern). */
+/** "Friday, June 12, 2027" for a YYYY-MM-DD calendar date (no time zone conversion: it is already the venue's date). */
 export function formatImportDate(date: string): string {
   const parsed = new Date(date + 'T12:00:00Z')
   if (Number.isNaN(parsed.getTime())) return date || 'No date'

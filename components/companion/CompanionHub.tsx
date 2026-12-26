@@ -9,7 +9,7 @@ import { EmptyState, ErrorState } from '@/components/ui/state-panel'
 import { useNow } from '@/components/companion/useCompanionNav'
 import { isWindowOpen } from '@/lib/show-lifecycle'
 import type { CompanionNavEvent } from '@/lib/companion/navigation'
-import { clockOf } from '@/lib/companion/schedule'
+import { clockWithZone } from '@/lib/companion/schedule'
 import { untilText } from '@/lib/companion/status'
 import { useOpensDrawn } from '@/lib/page-answers'
 
@@ -93,7 +93,7 @@ function EventList({ title, events, now }: { title: string; events: CompanionNav
                 <span className="grid min-w-0 flex-1">
                   <span className="font-semibold [overflow-wrap:anywhere]">{event.title}</span>
                   <span className="text-sm text-muted-foreground">
-                    {[event.kind === 'festival' ? 'Festival Mode' : 'Concert Day', event.startsAt && `Show ${clockOf(event.startsAt)}`, event.venue].filter(Boolean).join(' · ')}{opens > 0 ? ` · opens ${untilText(opens)}` : ''}
+                    {[event.kind === 'festival' ? 'Festival Mode' : 'Concert Day', event.startsAt && `Show ${clockWithZone(event.startsAt, event.zone)}`, event.venue].filter(Boolean).join(' · ')}{opens > 0 ? ` · opens ${untilText(opens)}` : ''}
                   </span>
                 </span>
                 <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />

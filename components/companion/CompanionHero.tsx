@@ -120,13 +120,13 @@ export function CompanionLoading({ label, days = false }: { label: string; days?
 
 const stageOf = (stage: string | null) => (stage ? ` (${stage})` : '')
 
-function Next({ next }: { next: { label: string; stage: string | null; startsAt: string } | null }) {
+function Next({ next, zone }: { next: { label: string; stage: string | null; startsAt: string } | null; zone: string | null | undefined }) {
   if (!next) return null
   return (
     <p className="companion-next">
       <span className="companion-next-label">Next up</span>
       <b>{next.label}{stageOf(next.stage)}</b>
-      <span>at {clockOf(next.startsAt)}</span>
+      <span>at {clockOf(next.startsAt, zone)}</span>
     </p>
   )
 }
@@ -135,8 +135,10 @@ function Next({ next }: { next: { label: string; stage: string | null; startsAt:
  * What is happening now, in one block: a countdown on the day, the set that is on, or the quiet hand-off in between.
  * `dayText` names the day before the window opens ("Fri, Dec 18").
  */
-export function CompanionBoard({ start, window, schedule, now, dayText, went = false, what = 'show' }: {
+export function CompanionBoard({ start, zone, window, schedule, now, dayText, went = false, what = 'show' }: {
   start: string
+  /** The venue's time zone, null when it has none. */
+  zone: string | null | undefined
   window: CompanionWindow
   schedule: readonly ScheduleItem[]
   now: Date
@@ -171,7 +173,7 @@ export function CompanionBoard({ start, window, schedule, now, dayText, went = f
             {hours > 0 && <><b aria-hidden="true">{hours}</b><small aria-hidden="true">hr</small></>}
             <b aria-hidden="true">{minutes}</b><small aria-hidden="true">min</small>
           </p>
-          <Next next={board.next} />
+          <Next next={board.next} zone={zone} />
         </div>
       </div>
     )
@@ -181,7 +183,7 @@ export function CompanionBoard({ start, window, schedule, now, dayText, went = f
       <div className="companion-board">
         <p className="companion-board-label" aria-live="polite">The show is on.</p>
         {board.next
-          ? <Next next={board.next} />
+          ? <Next next={board.next} zone={zone} />
           : <p className="text-sm text-muted-foreground">That was the last published set.</p>}
       </div>
     )
@@ -199,7 +201,7 @@ export function CompanionBoard({ start, window, schedule, now, dayText, went = f
           {board.current.map((set) => (
             <p key={`${set.label}-${set.stage}`} className="companion-onnow-name">
               {set.label}
-              <small>{set.stage ? `${set.stage} · ` : ''}{set.endsAt ? `until ${clockOf(set.endsAt)}` : 'on now'}</small>
+              <small>{set.stage ? `${set.stage} · ` : ''}{set.endsAt ? `until ${clockOf(set.endsAt, zone)}` : 'on now'}</small>
             </p>
           ))}
         </div>
@@ -212,14 +214,14 @@ export function CompanionBoard({ start, window, schedule, now, dayText, went = f
               <p className="companion-meter-caption">
                 <MetaLine parts={[
                   ...(first.endsAt
-                    ? remainingParts({ minutesRemaining: Math.max(0, Math.ceil((Date.parse(first.endsAt) - now.getTime()) / 60_000)), endsAt: first.endsAt }).map(keepEndTogether)
+                    ? remainingParts({ minutesRemaining: Math.max(0, Math.ceil((Date.parse(first.endsAt) - now.getTime()) / 60_000)), endsAt: first.endsAt }, zone).map(keepEndTogether)
                     : [`${first.elapsed} of ${first.total} min`]),
-                  board.next && `Next: ${board.next.label}${stageOf(board.next.stage)} at ${clockOf(board.next.startsAt)}`,
+                  board.next && `Next: ${board.next.label}${stageOf(board.next.stage)} at ${clockOf(board.next.startsAt, zone)}`,
                 ]} />
               </p>
             </>
           )}
-          {(first.total === null || first.elapsed === null) && board.next && <Next next={board.next} />}
+          {(first.total === null || first.elapsed === null) && board.next && <Next next={board.next} zone={zone} />}
         </>
       )}
     </div>

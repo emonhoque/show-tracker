@@ -8,14 +8,14 @@ import {
   type ExistingArtist, type ExistingGroup, type ExistingShow, type ExistingVenue, type ResolveResult, type SpotifyCheck,
 } from '@/lib/show-import/review'
 import { importAdminSession, reply } from '@/lib/show-import/route.server'
-import { showDay } from '@/lib/show-calendar'
+import { shiftDay, showDay, venueDay } from '@/lib/show-calendar'
 import { getArtist, isSpotifyConfigured } from '@/lib/spotify'
 import { bostonToUTC } from '@/lib/time'
 
 /**
  * POST /api/show-import/admin/resolve (MAINT-17). Read only: for the venues, artists and groups a package names, the
  * existing records that match (exact Spotify ID, same name, similar name) and, for its dates, the shows already on
- * those Eastern dates. Runs on the administrator's own session, so RLS applies. Unmatched Spotify IDs are checked with
+ * those dates (at their venue). Runs on the administrator's own session, so RLS applies. Unmatched Spotify IDs are checked with
  * the existing Spotify client. Nothing is written.
  */
 const ref = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/)
@@ -46,23 +46,23 @@ async function existingShows(supabase: SupabaseClient, dates: string[]): Promise
   const sorted = [...new Set(dates)].sort()
   type Row = { id: string; slug: string | null; title: string; date_time: string; time_local: string; venue: string; city: string; venue_id: string | null
     series_id: string | null; lineup_revision: number; ticket_url: string | null; ticket_provider: string | null
-    poster_url: string | null; show_artists: Array<{ artist?: string; artist_id?: string | null; position?: string }> | null; series: { name: string } | null }
-  // Limit reads to requested Eastern days, including schedules spanning many years.
-  const rows: Row[] = []
+    poster_url: string | null; show_artists: Array<{ artist?: string; artist_id?: string | null; position?: string }> | null; series: { name: string } | null; place: { time_zone: string | null } | null }
+  // Limit reads to the requested days, including schedules spanning many years. A day wider on both sides: a package's Eastern date can be
+  // the day before or after at the venue. The review compares the exact dates.
+  const rows = new Map<string, Row>()
   for (let i = 0; i < sorted.length; i += 15) {
     const ranges = sorted.slice(i, i + 15).map((day) => {
-      const next = new Date(day + 'T00:00:00Z')
-      next.setUTCDate(next.getUTCDate() + 1)
-      const start = bostonToUTC(day, '00:00').toISOString()
-      const end = bostonToUTC(next.toISOString().slice(0, 10), '00:00').toISOString()
+      const start = bostonToUTC(shiftDay(day, -1), '00:00').toISOString()
+      const end = bostonToUTC(shiftDay(day, 2), '00:00').toISOString()
       return `and(date_time.gte.${start},date_time.lt.${end})`
     })
-    rows.push(...await readAll<Row>((from, to) => supabase.from('shows')
-      .select('id, slug, title, date_time, time_local, venue, city, venue_id, poster_url, show_artists, series_id, lineup_revision, ticket_url, ticket_provider, series:show_series(name)')
-      .or(ranges.join(',')).order('date_time').order('id').range(from, to) as unknown as PromiseLike<{ data: Row[] | null; error: unknown }>))
+    const found = await readAll<Row>((from, to) => supabase.from('shows')
+      .select('id, slug, title, date_time, time_local, venue, city, venue_id, poster_url, show_artists, series_id, lineup_revision, ticket_url, ticket_provider, series:show_series(name), place:venues(time_zone)')
+      .or(ranges.join(',')).order('date_time').order('id').range(from, to) as unknown as PromiseLike<{ data: Row[] | null; error: unknown }>)
+    for (const row of found) rows.set(row.id, row)
   }
-  return rows.map((row) => ({
-    id: row.id, slug: row.slug, title: row.title, date: showDay(row.date_time), time_local: row.time_local, venue: row.venue, city: row.city,
+  return [...rows.values()].map((row) => ({
+    id: row.id, slug: row.slug, title: row.title, date: venueDay(row.date_time, row.place?.time_zone), time_local: row.time_local, venue: row.venue, city: row.city,
     venue_id: row.venue_id, poster_url: row.poster_url, group_name: row.series?.name ?? null,
     enrichment: { date_time: row.date_time, series_id: row.series_id, lineup_revision: row.lineup_revision, ticket_url: row.ticket_url, ticket_provider: row.ticket_provider },
     artists: (Array.isArray(row.show_artists) ? row.show_artists : []).filter((a) => typeof a?.artist === 'string')
@@ -117,7 +117,7 @@ async function checkSpotify(ids: string[]): Promise<Map<string, SpotifyCheck>> {
  *  them, as it did before MAINT-22. */
 async function readVenues(supabase: SupabaseClient): Promise<ExistingVenue[]> {
   const [venues, aliases] = await Promise.all([
-    readAll<ExistingVenue>((from, to) => supabase.from('venues').select('id, name, city, address, slug').order('id').range(from, to) as unknown as PromiseLike<{ data: ExistingVenue[] | null; error: unknown }>),
+    readAll<ExistingVenue>((from, to) => supabase.from('venues').select('id, name, city, address, slug, time_zone').order('id').range(from, to) as unknown as PromiseLike<{ data: ExistingVenue[] | null; error: unknown }>),
     readAll<{ id: string; venue_id: string; alias: string }>((from, to) => supabase.from('venue_aliases').select('id, venue_id, alias').order('id').range(from, to) as unknown as PromiseLike<{ data: Array<{ id: string; venue_id: string; alias: string }> | null; error: unknown }>)
       .catch((error: unknown) => {
         if (!isMissingTableError(error, 'venue_aliases')) throw error
