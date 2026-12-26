@@ -107,10 +107,16 @@ html[data-color-theme="prism"] body::before {
 /* ---- 3. Content surfaces: opaque, lit from above, no blur ----------------------------------------------- */
 
 /* A Settings page is drawn on the canvas itself (settings-card-flat): it is no surface to light. */
-html[data-color-theme="prism"] :is([data-slot="card"][data-tone="default"]:not(.settings-card-flat, .settings-card-flat .notification-card), .show-row) {
+html[data-color-theme="prism"] :is([data-slot="card"][data-tone="default"]:not(.settings-card-flat, .settings-card-flat .notification-card), .show-row),
+html[data-color-theme="prism"] .series-card:not([data-expanded]) {
   border-color: var(--glass-edge);
   background-image: var(--glass-sheen-soft);
   box-shadow: inset 0 1px 0 var(--glass-rim), var(--glass-shadow);
+}
+
+/* The shows in an opened tour or festival are lit, and stand on its tray without a shadow of their own. */
+html[data-color-theme="prism"] .series-card .show-row {
+  --glass-shadow: 0 0 #0000;
 }
 
 /* ---- 4. Chrome and overlays: opaque edges always, glass where the browser can blur ---------------------- */

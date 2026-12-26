@@ -30,7 +30,7 @@ test('money, tickets, live schedules, other members, searches, administration an
   for (const url of [
     spendingUrl(2027), yearHistoryUrl('all'), '/api/costs/summary', `/api/shows/${ID}/costs`, `/api/series/${ID}/costs`, '/api/profile/expense-visibility',
     '/api/merch', '/api/merch/stats', `/api/shows/${ID}/ticket`, `/api/shows/${ID}/presales`, `/api/shows/${ID}/companion`, '/api/companion',
-    `/api/series/${ID}/festival`, '/api/companion/checklist', `/api/shows/${ID}/attendance`, `/api/shows/${ID}/export`, `/api/members/${ID}/shows`,
+    `/api/series/${ID}/festival`, '/api/companion/checklist', `/api/shows/${ID}/attendance`, `/api/shows/${ID}/export`, `/api/members/${ID}/shows`, `/api/members/${ID}/badges`,
     '/api/profile', '/api/profile/preferences', '/api/notifications', '/api/notifications/preferences', '/api/search?q=bass', pastListUrl({ search: 'bass' }),
     '/api/calendar/subscription', '/api/calendar/feed', `/api/calendar/export/${ID}`, '/api/offline/snapshot', '/api/admin/data', '/api/invitations/admin',
     '/api/legacy-identities/admin', '/api/audit/admin', '/api/badges/admin', '/api/shows/directory', '/api/shows/recycling', '/api/shows/similar', '/api/artists/directory',

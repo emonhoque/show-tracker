@@ -231,6 +231,7 @@ export function AddShowModal({ open, onOpenChange, onShowAdded, startFrom, serie
             fieldRefs={refs}
             disabled={saving}
             titlePlaceholder="Artist: Tour Name (Recommended)"
+            savedTitle={initial.title}
             onSeriesCreated={setCreatedSeries}
             detailsNotice={
               <SimilarShowsNotice

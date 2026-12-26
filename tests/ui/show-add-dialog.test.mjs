@@ -193,3 +193,84 @@ test('Add Show drops the similar-show notice when the date moves to a day withou
     assert.equal(dialog().querySelector('[data-slot="similar-shows-status"]').textContent, '')
   })
 })
+
+// ---- "Did you mean?" under the title (FT-0371): advice only ----------------------------------------------------------------
+
+const headliner = { artist: 'Aurora Vale', position: 'Headliner', artist_id: '10000000-0000-4000-8000-0000000000aa', spotify_id: '', spotify_url: '' }
+const wait = (ms) => act(async () => { await new Promise((resolve) => setTimeout(resolve, ms)) })
+const suggestion = (dialog) => dialog().querySelector('[data-slot="title-suggestion"]')
+
+test('Add Show suggests a title once typing stops, and saves what was typed whether or not anybody answers', async (t) => {
+  const creates = []
+  await mountAdd(t, { creates }, async ({ submit, type, dialog, field }) => {
+    const status = () => dialog().querySelector('[data-slot="title-suggestion-status"][role="status"]').textContent
+    assert.equal(status(), '', 'the status line exists before there is anything to say')
+    await type('Title', 'Aurora Vale - Prism Tour')
+    assert.equal(suggestion(dialog), null, 'not while typing')
+    await wait(800)
+    assert.match(suggestion(dialog).textContent, /Did you mean\s*Aurora Vale: Prism Tour/)
+    assert.match(status(), /Did you mean Aurora Vale: Prism Tour\?/)
+    assert.ok([...suggestion(dialog).querySelectorAll('button')].every((button) => button.type === 'button'), 'neither answer sends the form')
+    assert.equal(field('Title').value, 'Aurora Vale - Prism Tour', 'showing it changes nothing')
+    await type('Date', soon); await type('Time', '20:00'); await type('Venue', 'The Hall')
+    await submit()
+    assert.equal(creates.length, 1, 'an open suggestion does not hold up saving')
+    assert.equal(creates[0].title, 'Aurora Vale - Prism Tour', 'exactly as typed')
+  })
+})
+
+test('Add Show: only "Use this title" changes the title; "Keep mine" says nothing more about it; both return to the field', async (t) => {
+  const creates = []
+  await mountAdd(t, { creates }, async ({ submit, type, dialog, field, press, button, doc }) => {
+    await type('Title', 'Aurora Vale - Prism Tour'); await wait(800)
+    await press(button('Keep mine'))
+    assert.equal(suggestion(dialog), null)
+    assert.equal(field('Title').value, 'Aurora Vale - Prism Tour')
+    assert.equal(doc.activeElement, field('Title'))
+    await type('Venue', 'The Hall'); await wait(800)
+    assert.equal(suggestion(dialog), null, 'it does not come back for that title')
+    await type('Title', 'Aurora Vale - Prism Tour 2027'); await wait(800)
+    await press(button('Use this title'))
+    assert.equal(field('Title').value, 'Aurora Vale: Prism Tour 2027')
+    assert.equal(doc.activeElement, field('Title'))
+    await wait(800)
+    assert.equal(suggestion(dialog), null, 'a suggested title is correct')
+    await type('Date', soon); await type('Time', '20:00')
+    await submit()
+    assert.equal(creates[0].title, 'Aurora Vale: Prism Tour 2027')
+  })
+})
+
+test('Edit Show says nothing about the title the show has, however it is written; only about a new one, which is saved as typed', async (t) => {
+  const patches = []
+  const id = '10000000-0000-4000-8000-000000000009'
+  const show = {
+    id, slug: 'show', title: 'Aurora Vale - Prism Tour', date_time: `${soon}T16:00:00Z`, time_local: '12:00:00', venue: 'The Hall', city: 'Boston',
+    venue_id: null, show_artists: [headliner], lineup_revision: 1, updated_at: '2026-01-01T00:00:00Z',
+  }
+  await mount(t, async () => {
+    const { EditShowModal } = await import(new URL('components/EditShowModal.tsx', root).href)
+    return { default: () => createElement(EditShowModal, { open: true, onOpenChange() {}, show, onShowUpdated() {} }) }
+  }, {
+    [`/api/shows/${id}`]: (init) => { patches.push(JSON.parse(init.body)); return json({ ...show }) },
+    '/api/series': () => json({ series: [] }),
+    '/api/shows/similar': () => json({ shows: [] }),
+  }, async (view) => {
+    const { window } = view, dialog = () => window.document.querySelector('[role="dialog"]')
+    const title = () => window.document.getElementById([...dialog().querySelectorAll('label')].find((label) => label.textContent.replace('*', '').trim() === 'Title').htmlFor)
+    const type = (value) => act(async () => {
+      Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(title(), value)
+      title().dispatchEvent(new window.Event('input', { bubbles: true }))
+    })
+    await wait(800)
+    assert.equal(title().value, show.title)
+    assert.equal(suggestion(dialog), null)
+    await type('Prism Tour'); await wait(800)
+    assert.match(suggestion(dialog).textContent, /Aurora Vale: Prism Tour/, 'the lineup says whose tour it is')
+    await act(async () => { dialog().querySelector('form').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })) })
+    await view.settle()
+    assert.equal(patches.length, 1)
+    assert.equal(patches[0].title, 'Prism Tour')
+    assert.ok(!('artist_name' in (patches[0].show_artists?.[0] ?? {})))
+  })
+})
