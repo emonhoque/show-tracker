@@ -1,4 +1,5 @@
 import 'server-only'
+import { hasShowStarted } from '@/lib/attendance'
 import { showDay } from '@/lib/show-calendar'
 import { readAll, readChunks } from '@/lib/statistics-read'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
@@ -31,7 +32,7 @@ export async function venueDateDryRun(now: Date): Promise<DryRun> {
   const db = createSupabaseAdminClient()
   const rows = await readAll<Row>((from, to) => db.from('shows').select('id, title, date_time, time_local, series_id, venue, place:venues(name, time_zone, region, country)', { count: 'exact' })
     .is('recycled_at', null).order('id').range(from, to).overrideTypes<Row[], { merge: false }>(), (row) => row.id)
-  const past = (row: Row) => Date.parse(row.date_time) < now.getTime()
+  const past = (row: Row) => hasShowStarted(row.date_time, now)
   const name = (row: Row) => row.place?.name ?? row.venue ?? 'No venue'
   const inOrder = [...rows].sort((a, b) => Date.parse(a.date_time) - Date.parse(b.date_time) || a.id.localeCompare(b.id))
 
