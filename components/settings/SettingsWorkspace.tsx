@@ -16,9 +16,10 @@ import { LegalSettingsLinks } from '@/components/settings/LegalSettingsLinks'
 import { settingsTitleId, useSettingsFocus, useSettingsSection } from '@/components/settings/navigation'
 import { useUnsavedGuard } from '@/lib/hooks/use-unsaved-guard'
 import { isSettingsPath } from '@/lib/settings-sections'
-import { useSettingsSummaries } from '@/components/settings/useSettingsSummaries'
+import { SettingsBoard } from '@/components/settings/SettingsBoard'
+import { useSettingsFacts } from '@/components/settings/useSettingsFacts'
 import { SettingsTitleActions } from '@/components/AdminWorkspace'
-import { SettingsLayout, SettingsPanel, settingsSidebarQuery, settingsTitleBar } from '@/components/settings/SettingsLayout'
+import { SettingsLayout, SettingsPanel, settingsTitleBar } from '@/components/settings/SettingsLayout'
 import { Card } from '@/components/ui/card'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -27,7 +28,10 @@ import { NotificationSettings } from '@/components/notifications/NotificationSet
 import { OfflineSettings } from '@/components/offline/OfflineSettings'
 import { LaunchSettings } from '@/components/companion/LaunchSettings'
 import { AppInfoSettings } from '@/components/settings/AppInfoSettings'
-import { useIsClient, useMediaQuery } from '@/lib/hooks/browser-state'
+import { InstallSettings } from '@/components/install/InstallSettings'
+import { ReplayIntroduction } from '@/components/introduction/ReplayIntroduction'
+import { useIsClient } from '@/lib/hooks/browser-state'
+import { useCalendarSubscription } from '@/lib/hooks/use-calendar-subscription'
 import { useOwnProfile } from '@/lib/hooks/use-own-profile'
 import { useOpensDrawn } from '@/lib/page-answers'
 import { startSettingsDrafts } from '@/lib/settings-drafts-browser'
@@ -44,15 +48,17 @@ export default function SettingsWorkspace({ children }: { children?: ReactNode }
   const mounted = useIsClient()
   const { profile, setProfile, loadFailed, retry } = useOwnProfile<Profile>()
   const ready = mounted ? profile : null
-  // The directory's rows are links and text: a phone's page brings them drawn. The editors wait for the browser.
+  // The Board is drawn with the page. The editors wait for the browser.
   const listed = useOpensDrawn() ? profile : null
   const { section, navigate } = useSettingsSection(ready ? ready.is_admin : null)
   const [communityUnsaved, setCommunityUnsaved] = useState(false)
+  const unsaved: SettingsSection[] = communityUnsaved ? ['account'] : []
   const { pending, leave, stay } = useUnsavedGuard(communityUnsaved, isSettingsPath)
   useSettingsFocus(section)
   const [titleActions, setTitleActions] = useState<HTMLElement | null>(null)
-  const sidebar = useMediaQuery(settingsSidebarQuery)
-  const summaries = useSettingsSummaries({ enabled: ready !== null && section === null && !sidebar, elsewhere: section !== null, username: listed?.username, displayName: listed?.display_name })
+  const facts = useSettingsFacts({ enabled: ready !== null && section === null, elsewhere: section !== null })
+  // One subscription for the Board's switch and the Calendar page, so a link turned on there can be copied here.
+  const calendar = useCalendarSubscription(section === null || section === 'calendar')
   // FT-0263: drafts of another account or past their time are dropped when Settings opens, and a sign-out in another tab empties this tab's.
   const accountId = ready?.id
   useEffect(() => (accountId ? startSettingsDrafts(accountId) : undefined), [accountId])
@@ -88,7 +94,6 @@ export default function SettingsWorkspace({ children }: { children?: ReactNode }
                   onSaved={(change) => setProfile((previous) => previous ? { ...previous, ...change } : previous)} />
               </AccountSettings>
             ), true)}
-            {(ready || loadFailed) && <AppInfoSettings />}
           </SettingsPanel>
         )
       case 'appearance':
@@ -118,15 +123,20 @@ export default function SettingsWorkspace({ children }: { children?: ReactNode }
       case 'calendar':
         return (
           <SettingsPanel section={id} title="Calendar" description="Keep your Going shows in Apple Calendar, Google Calendar or Outlook.">
-            <CalendarSettings />
+            <CalendarSettings subscription={calendar} />
           </SettingsPanel>
         )
       case 'offline':
         // This device only: needs no profile, and works when the profile cannot load.
         return (
-          <SettingsPanel section={id} title="Offline" description="What this device keeps for when there’s no signal, and how the app opens here.">
+          <SettingsPanel section={id} title="This app" description="What this device keeps for when there’s no signal, and how the app opens here.">
             <OfflineSettings />
             <LaunchSettings />
+            <div className="settings-group">
+              <InstallSettings />
+              <ReplayIntroduction />
+            </div>
+            <AppInfoSettings />
           </SettingsPanel>
         )
       case 'administration':
@@ -139,12 +149,13 @@ export default function SettingsWorkspace({ children }: { children?: ReactNode }
   }
 
   return (
-    <ProfileShell {...settingsTitleBar(section)} wideTitle="Settings" titleId={settingsTitleId} kind="settings"
+    <ProfileShell {...settingsTitleBar(section)} titleId={settingsTitleId} kind="settings"
       actions={administration && <div ref={setTitleActions} />} mainClassName="settings-main">
       {/* The administration pages remember their own place, with their search and filters. */}
       {!administration && <ReturnScroll key={section ?? 'menu'} pageKey={`settings:${section ?? 'menu'}`} />}
-      <SettingsLayout section={section} showAdministration={listed?.is_admin === true}
-        unsaved={communityUnsaved ? ['account'] : []} summaries={summaries} onNavigate={navigate}>
+      <SettingsLayout section={section} showAdministration={listed?.is_admin === true} unsaved={unsaved} onNavigate={navigate}
+        board={<SettingsBoard profile={listed} onRetryProfile={loadFailed ? retry : undefined} showAdministration={listed?.is_admin === true}
+          unsaved={unsaved} facts={facts} calendar={calendar} onNavigate={navigate} />}>
         {opened.map((id) => <div key={id} hidden={id !== shown}>{panel(id)}</div>)}
         {/* Keep the route slot rendered so Next can process leaf redirects and errors even for directory routes.
             Each administrative leaf authorizes its server content before this client workspace receives it. */}

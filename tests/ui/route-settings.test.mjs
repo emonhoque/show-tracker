@@ -29,21 +29,30 @@ async function follow(view, selector) {
 
 const category = (id) => `.settings-nav-link[data-section="${id}"]`
 
+/** Back to the Board, as its title bar leads, and into a section from its tile. */
+const board = (view) => go(view, '')
+async function open(view, id) {
+  await board(view)
+  await follow(view, category(id))
+}
+
 async function go(view, query) {
   await act(async () => { view.window.history.pushState(null, '', '/profile/settings' + query) })
   await view.settle()
 }
 
-test('Settings: each category has a canonical path and the base route remains the responsive directory', async (t) => {
+test('Settings: each category has a canonical path and the base route is the Board', async (t) => {
   await mount(t, settingsPage, settingsRoutes(memberProfile), async (view) => {
     assert.deepEqual(categoryLinks(view), ['account', 'appearance', 'notifications', 'privacy', 'calendar', 'offline'])
-    assert.equal(view.container.querySelector('.settings').dataset.view, 'directory')
-    assert.deepEqual(visibleHeadings(view), ['Account'])
+    assert.equal(view.container.querySelector('.settings').dataset.view, 'board')
     for (const [id, title] of [['appearance', 'Appearance'], ['privacy', 'Privacy'], ['account', 'Account']]) {
-      await follow(view, category(id))
+      await open(view, id)
       assert.equal(view.window.location.pathname, '/profile/settings/' + id)
-      assert.equal(view.container.querySelector('.settings').dataset.view, 'category')
+      assert.equal(view.container.querySelector('.settings').dataset.view, 'section')
       assert.deepEqual(visibleHeadings(view), [title])
+      assert.deepEqual(categoryLinks(view), [], 'a section is a page of its own')
+      await board(view)
+      assert.equal(view.window.document.activeElement, view.container.querySelector(category(id)), 'focus is back on its tile')
     }
 
     await go(view, '/privacy')
@@ -287,23 +296,19 @@ test('Registration & Members shares invitation counts, keeps the signup link acr
   })
 })
 
-test('Settings: Administration is one mobile directory row or one desktop disclosure through live breakpoint changes', async (t) => {
+test('Settings: Administration is one entry that closes the Board for administrators, and keeps its directory and sidebar', async (t) => {
   for (const who of [adminProfile, memberProfile]) {
     await mount(t, settingsPage, settingsRoutes(who), async (view) => {
       const shell = view.container.querySelector('.settings')
       const profileReads = view.requests.filter((url) => url === '/api/profile').length
-      for (const width of [320, 390, 759, 760, 1440, 390, 760, 320]) {
+      for (const width of [320, 390, 759, 760, 1440, 390]) {
         await view.resize(width)
-        const mobile = width < 760
-        assert.equal(view.container.querySelectorAll('.settings-admin-toggle').length, who.is_admin && !mobile ? 1 : 0, `${width}px disclosure`)
-        assert.equal(view.container.querySelectorAll(category('administration')).length, who.is_admin && mobile ? 1 : 0, `${width}px directory row`)
-        assert.equal(view.container.querySelectorAll('#settings-admin-navigation').length, who.is_admin && !mobile ? 1 : 0)
-        assert.equal(view.container.querySelectorAll('.settings-nav > nav > ul > li').length, who.is_admin ? 7 : 6)
+        assert.equal(view.container.querySelectorAll(category('administration')).length, who.is_admin ? 1 : 0, `${width}px entry`)
+        if (who.is_admin) assert.ok(view.container.querySelector('.settings-board').lastElementChild.matches(category('administration')), 'after every other tile')
+        else assert.doesNotMatch(view.container.querySelector('.settings-board').textContent, /Administration/)
+        assert.equal(view.container.querySelectorAll('.settings-nav').length, 0, 'the Board has no sidebar')
+        assert.deepEqual(adminLinks(view), [])
         assert.equal(view.container.querySelector('.settings'), shell, 'resize retains the workspace')
-        if (who.is_admin && mobile) {
-          assert.ok(view.has(`${category('administration')} .settings-row-desc`))
-          assert.ok(view.has(`${category('administration')} .settings-row-chevron`))
-        }
       }
       assert.equal(view.requests.filter((url) => url === '/api/profile').length, profileReads)
       if (who.is_admin) {
@@ -311,6 +316,11 @@ test('Settings: Administration is one mobile directory row or one desktop disclo
         assert.equal(view.window.location.pathname, '/profile/settings/admin')
         assert.equal(view.container.querySelectorAll('.settings-rows > li').length, adminHrefs.length)
         assert.equal(view.container.querySelector('a.profile-back').getAttribute('href'), '/profile/settings')
+        await view.resize(760)
+        assert.equal(view.window.location.pathname, '/profile/settings/admin/registration', 'beside the sidebar it opens on its first page')
+        assert.equal(view.container.querySelectorAll('.settings-nav > nav > ul > li').length, 7)
+        assert.equal(view.container.querySelectorAll('.settings-admin-toggle[aria-expanded="true"]').length, 1)
+        assert.equal(view.container.querySelectorAll('#settings-admin-navigation a').length, adminHrefs.length)
       }
     })
   }
@@ -323,12 +333,11 @@ test('Settings: Administration is listed and rendered for administrators only, a
   }
   await mount(t, direct, settingsRoutes(memberProfile), async (view) => {
     assert.ok(!categoryLinks(view).includes('administration'))
-    assert.equal(view.window.location.pathname, '/profile/settings', 'a member is returned to the directory')
+    assert.equal(view.window.location.pathname, '/profile/settings', 'a member is returned to the Board')
     assert.deepEqual(adminLinks(view), [])
     assert.doesNotMatch(view.text(), /Registration settings|Secret [Bb]adges|Integrations & Jobs|Data Management/)
   })
   await mount(t, direct, settingsRoutes(adminProfile), async (view) => {
-    assert.ok(categoryLinks(view).includes('administration'))
     assert.equal(view.window.location.pathname, '/profile/settings/admin')
     assert.ok(adminHrefs.every((href) => adminLinks(view).includes(href)))
   })
@@ -351,13 +360,14 @@ test('Settings: unsaved Account edits survive switching categories and are confi
       await act(async () => { button.dispatchEvent(new view.window.MouseEvent('click', { bubbles: true })) })
       await view.settle()
     }
-    await follow(view, category('account'))
     assert.ok(!marked())
+    await follow(view, category('account'))
     await view.click('Edit bio')
     await type(view, bio(), 'A draft that is not saved.')
+    await board(view)
     assert.ok(marked())
     await follow(view, category('privacy'))
-    await follow(view, category('account'))
+    await open(view, 'account')
     assert.equal(bio().value, 'A draft that is not saved.')
     assert.ok(!leaving(), 'switching categories never asks')
 
@@ -373,6 +383,7 @@ test('Settings: unsaved Account edits survive switching categories and are confi
     assert.deepEqual(globalThis.routeStatesPushed.filter((path) => !path.startsWith('/profile/settings')), ['/member/fixture'])
 
     await type(view, bio(), 'Synthetic bio.')
+    await board(view)
     assert.ok(!marked(), 'typing back the saved value is not a change')
   })
   delete globalThis.routeStatesPushed
@@ -404,10 +415,13 @@ test('Account: drafts are protected before administration and sign-out; bio fail
     await view.click('Save bio')
     assert.match(alertText(view), /Save refused/)
     assert.equal(view.container.querySelector('#settings-bio').value, 'My saved bio.')
+    await board(view)
     assert.match(view.container.querySelector(category('account')).textContent, /Unsaved/)
+    await follow(view, category('account'))
     fail = false
     await view.click('Save bio')
     assert.match(view.text(), /Bio saved/)
+    await board(view)
     assert.doesNotMatch(view.container.querySelector(category('account')).textContent, /Unsaved/)
     assert.deepEqual(writes, [{ bio: 'My saved bio.' }, { bio: 'My saved bio.' }])
   })
@@ -585,8 +599,8 @@ test('Settings workspace: normal and administrative path changes retain the shel
     await view.click('Edit bio')
     await type(view, view.container.querySelector('#settings-bio'), 'Retain through canonical paths')
     const shell = view.container.querySelector('.settings')
-    await view.click('Administration')
-    for (const id of ['privacy', 'registration', 'secret-badges', 'bulk-import', 'artist-management', 'group-management', 'audit-log', 'appearance', 'account']) {
+    await open(view, 'administration')
+    for (const id of ['registration', 'secret-badges', 'bulk-import', 'artist-management', 'group-management', 'audit-log', 'account']) {
       await follow(view, category(id))
       assert.equal(view.container.querySelector('.settings'), shell)
       assert.equal(view.container.querySelector('#settings-bio').value, 'Retain through canonical paths')
@@ -773,10 +787,15 @@ test('Settings: Calendar says so when no gateway is configured, when it cannot l
   })
 })
 
-// A phone's page brings what the directory says of each category, so nothing is asked for and nothing on it changes after it is drawn.
-test('Settings: the phone directory opens with what is saved now and asks again only after a category was open', async (t) => {
+// A phone's page brings what the Board says of each section, so nothing is asked for and nothing on it changes after it is drawn.
+test('Settings: the Board on a phone opens with what is saved now, never an amount, and asks again only after a section was open', async (t) => {
   const { PageAnswersProvider } = await import(new URL('lib/page-answers.tsx', root).href)
-  const facts = { '/api/notifications/preferences': (on) => ({ categories: [{ inApp: on }, { push: true }] }), '/api/calendar/subscription': (on) => ({ available: true, active: on }), '/api/profile/expense-visibility': (on) => ({ show_expenses_by_default: on }) }
+  const facts = {
+    '/api/notifications/preferences': (on) => ({ categories: [{ inApp: on }, { push: true }], settings: { quietEnabled: on, quietStart: '22:00', quietEnd: '08:00' } }),
+    '/api/calendar/subscription': (on) => ({ available: true, active: on }),
+    '/api/profile/expense-visibility': (on) => ({ show_expenses_by_default: on }),
+    '/api/profile/attendance-name-sharing': (on) => ({ share_attendance_names: on }),
+  }
   const now = Object.fromEntries(Object.entries(facts).map(([url, answer]) => [url, json(answer(true))]))
   const answers = { '/api/profile': JSON.stringify(memberProfile), ...Object.fromEntries(Object.entries(facts).map(([url, answer]) => [url, JSON.stringify(answer(false))])) }
   const Phone = async () => {
@@ -785,14 +804,59 @@ test('Settings: the phone directory opens with what is saved now and asks again 
     return { default: () => createElement(PageAnswersProvider, { member: memberProfile.id, at, phone: true, answers }, createElement(Settings)) }
   }
   await mount(t, Phone, { ...settingsRoutes(memberProfile), ...now }, async (view) => {
-    const said = (id) => view.container.querySelector(`${category(id)} .settings-row-desc`).textContent
+    const tile = (id) => view.container.querySelector(category(id)).closest('.settings-tile')
+    const said = () => ['notifications', 'calendar', 'privacy'].map((id) => tile(id).querySelector('.settings-tile-now').textContent)
     const read = () => view.requests.filter((url) => url in facts)
-    assert.deepEqual(['notifications', 'calendar', 'privacy'].map(said), ['1 of 2 on', 'Not subscribed', 'Spending hidden by default'])
+    assert.equal(view.container.querySelector('[role="switch"][aria-label="Calendar subscription"]').getAttribute('aria-checked'), 'false', 'the switch is there at once')
+    assert.deepEqual(said(), ['0 in the app, 1 pushed. No quiet hours', 'Subscription is off', 'Spending starts hidden, your name stays off artwork'])
     assert.deepEqual(read(), [], 'the page brought the answers')
     await follow(view, category('appearance'))
-    await act(async () => { window.history.pushState(null, '', '/profile/settings') })
-    await view.settle()
+    await board(view)
     assert.deepEqual(read().sort(), Object.keys(facts).sort(), 'a choice may have changed meanwhile')
-    assert.deepEqual(['notifications', 'calendar', 'privacy'].map(said), ['All on', 'Subscribed', 'Spending shown'])
+    assert.deepEqual(said(), ['1 in the app, 1 pushed. Quiet 10 PM to 8 AM', 'Going shows are in your calendar', 'Spending always shown to you, your name can be on artwork'])
+    assert.doesNotMatch(tile('privacy').textContent, /\d/, 'no amount, not even an example')
   })
+})
+
+test('Settings: the calendar switch on the Board opens the Calendar page on the new link, and asks before it turns the subscription off', async (t) => {
+  const calls = []
+  let refuse = true
+  const answer = (active, more) => json({ available: true, active, created_at: null, last_fetched_at: null, ...more })
+  const routes = { ...settingsRoutes(memberProfile), '/api/calendar/subscription': (init) => {
+    const method = init?.method ?? 'GET'
+    calls.push(method)
+    if (method === 'POST') return refuse ? json({ error: 'Your calendar subscription could not be updated. Try again.' }, 503) : answer(true, { url: calendarUrl(1) })
+    return answer(false)
+  } }
+  await mount(t, settingsPage, routes, async (view) => {
+    const toggle = () => view.container.querySelector('[role="switch"][aria-label="Calendar subscription"]')
+    const press = async (control) => { await act(async () => control.click()); await view.settle() }
+    await press(toggle())
+    assert.match(toggle().closest('.settings-tile').textContent, /could not be updated/)
+    assert.equal(view.window.location.pathname, '/profile/settings', 'a refused change stays on the Board')
+
+    refuse = false
+    await press(toggle())
+    assert.equal(view.window.location.pathname, '/profile/settings/calendar')
+    assert.equal(view.container.querySelector('#calendar-subscription-link').value, calendarUrl(1), 'the link is shown once, here')
+    assert.equal(calls.filter((method) => method === 'POST').length, 2, 'opening the page issues no other link')
+
+    await board(view)
+    await press(toggle())
+    assert.ok(!calls.includes('DELETE'), 'nothing is turned off before the question is answered')
+    const button = [...view.window.document.querySelectorAll('[role="alertdialog"] button, [role="dialog"] button')].find((entry) => entry.textContent.trim() === 'Turn off')
+    await press(button)
+    assert.equal(calls.filter((method) => method === 'DELETE').length, 1)
+    assert.equal(toggle().getAttribute('aria-checked'), 'false')
+    assert.equal(view.window.location.pathname, '/profile/settings')
+  })
+})
+
+test('Settings: the hours drawn as quiet are the ones push is held back, also past midnight', async () => {
+  const { quietHours, quietText } = await import(new URL('lib/settings-quiet-hours.ts', root).href)
+  const held = (quiet) => quietHours(quiet).flatMap((on, hour) => on ? [hour] : [])
+  assert.deepEqual(held(null), [])
+  assert.deepEqual(held({ start: '22:00', end: '08:00' }), [0, 1, 2, 3, 4, 5, 6, 7, 22, 23])
+  assert.deepEqual(held({ start: '13:00', end: '15:00' }), [13, 14])
+  assert.equal(quietText({ start: '22:00', end: '08:30' }), '10 PM to 8:30 AM')
 })

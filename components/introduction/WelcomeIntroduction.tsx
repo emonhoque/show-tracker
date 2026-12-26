@@ -82,7 +82,7 @@ function IntroductionInstall({ environment }: { environment: InstallEnvironment 
   const action = useInstallAction(environment, (result) => { if (result === 'accepted') setInstalledNow(true) })
   return (
     <section className="intro-install" aria-label={INSTALL_LABEL}>
-      <p className="intro-preference-note">Its own window or icon, like any other app. Optional, and you can do it any time from Settings → Account.</p>
+      <p className="intro-preference-note">Its own window or icon, like any other app. Optional, and you can do it any time from Settings → This app.</p>
       {installedNow
         ? <p role="status">Installing. When it’s ready, open Show Tracker from your Home Screen, dock or app list.</p>
         : <InstallButton action={action} variant="outline" />}

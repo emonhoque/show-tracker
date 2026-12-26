@@ -8,6 +8,7 @@ import { Label, Switch } from '@/components/ui/form'
 import { NativeSelect } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ErrorState } from '@/components/ui/state-panel'
+import { PushPreview } from '@/components/settings/SettingsPreviews'
 import { useToast } from '@/components/ui/toast'
 import { FESTIVAL_LEAD_CHOICES, type ReminderLead } from '@/lib/notifications/categories'
 import { createChoiceSaves, type SaveResult } from '@/lib/notifications/choice-saves'
@@ -156,6 +157,7 @@ export function NotificationSettings() {
 
   return (
     <div className="notification-settings">
+      <PushPreview on={!demo && state.state === 'enabled'} details={own.lockScreenDetails} />
       <section className="notification-section" aria-labelledby="notification-categories-heading">
         <h3 id="notification-categories-heading" className="notification-section-title">What you hear about</h3>
         <p className="notification-section-lead">“In the app” adds it to your Notification Center. “Push” also sends it to your devices.</p>

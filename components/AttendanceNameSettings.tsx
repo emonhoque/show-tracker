@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { UserCheck, UserX } from 'lucide-react'
 import { FieldError } from '@/components/ui/form'
 import { SegmentedControl } from '@/components/ui/segmented-control'
+import { NamePreview } from '@/components/settings/SettingsPreviews'
 import { cn } from '@/lib/utils'
 
 // Settings → Privacy (FT-0305). Whether the member's name may appear outside the application as going to a show, or as
@@ -65,6 +66,8 @@ export function AttendanceNameSettings() {
             : saved === 'private' ? 'Your name stays off show artwork and Discord reminders, even when you are Going.'
             : 'Your first name can appear on shared show artwork and in Discord reminders when you are Going or went. One choice covers both.'}
         </p>
+        {/* Unknown until it is read: a drawing of the wrong choice would be a statement about the member's name. */}
+        <NamePreview included={saved === null ? null : saved === 'shared'} />
         <SegmentedControl
           label="Your name outside Show Tracker"
           // Neither choice is selected until the saved one is known.

@@ -7,7 +7,7 @@ import type { InstallPlatform } from '@/lib/install/platform'
 
 /**
  * Installing Show Tracker (FC-054) for every platform, with made-up environments: the one-time Home card and the
- * Settings → Account row. Nothing is recorded: the card's buttons write to this browser's storage only when pressed,
+ * Settings → This app row. Nothing is recorded: the card's buttons write to this browser's storage only when pressed,
  * and the native-prompt variant falls back to its steps here (no prompt was captured).
  */
 const environment = (platform: InstallPlatform, extra: Partial<InstallEnvironment> = {}): InstallEnvironment =>

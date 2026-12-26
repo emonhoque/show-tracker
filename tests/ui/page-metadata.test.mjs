@@ -143,7 +143,7 @@ const expected = {
   'app/profile/settings/account/page.tsx': 'Account',
   'app/profile/settings/appearance/page.tsx': 'Appearance',
   'app/profile/settings/calendar/page.tsx': 'Calendar',
-  'app/profile/settings/offline/page.tsx': 'Offline',
+  'app/profile/settings/offline/page.tsx': 'This app',
   'app/offline/page.tsx': 'Saved shows',
   'app/profile/settings/notifications/page.tsx': 'Notifications',
   'app/profile/settings/privacy/page.tsx': 'Privacy',
