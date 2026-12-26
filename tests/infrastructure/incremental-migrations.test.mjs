@@ -132,6 +132,10 @@ const PINNED_INCREMENTAL = {
   '20270105000000_calendar_feed_timetable.sql': '3cb0f82a3caaad8b897ab570912874035715f306162791ae48876cc535503c41',
   // MIG-117 (V2.2.3): final and accepted locally 2026-12-25; not yet applied to any hosted database.
   '20270106000000_venue_stamp_design.sql': 'b242bc2029bda3b5aa48356dced09c79e49e77e63351ff528d3eec4bf80731f0',
+  // MIG-118 (V2.2.4, FT-0362): final and accepted locally 2026-12-26; not yet applied to any hosted database.
+  '20270107000000_shows_without_rsvps.sql': '1a03f05b83ece345c414b1e1412b25cd404d07472cca3ae02f0d0e46c6e2df4b',
+  // MIG-119 (V2.2.4, FT-0396): final and accepted locally 2026-12-26; not yet applied to any hosted database.
+  '20270107000100_artist_picture_refresh.sql': '98b2fb7d1224a3cb1f960e3c146ed1b6bb6f3014d9aae76eb7b12575bce3fd3f',
 }
 
 test('incremental migrations: every pinned file is as pinned, and nothing is inserted before an applied one', () => {
