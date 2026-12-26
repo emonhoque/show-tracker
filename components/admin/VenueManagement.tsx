@@ -107,7 +107,7 @@ function VenueWorkspace() {
     <div className="admin-directory-page">
       <AdminPageViews>
         <SegmentedControl className="shrink-0" label="Venue view" value={view} onValueChange={setView}
-          options={[{ value: 'directory', label: 'All venues' }, { value: 'missing', label: 'Missing details' }, {
+          options={[{ value: 'directory', label: 'All venues' }, { value: 'missing', ariaLabel: 'Missing details', label: <>Missing<span className="max-[22.5rem]:hidden"> details</span></> }, {
             value: 'duplicates', ariaLabel: 'Possible duplicates',
             label: <><span className="max-[26rem]:hidden">Possible duplicates</span><span className="min-[26rem]:hidden">Duplicates</span></>,
           }, { value: 'stamps', label: 'Stamps' }]} />
