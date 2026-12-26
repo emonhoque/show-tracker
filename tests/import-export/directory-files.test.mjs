@@ -134,6 +134,44 @@ test('Venues: a file never moves the clock of a venue that has shows', () => {
   assert.deepEqual(kinds(plan(withShows('4', 'America/Los_Angeles'), `venue_id,time_zone\n${id(21)},[clear]`, {}, 'venues')), [])
 })
 
+test('Venues: a new point takes its source from the file and never loses the old one without the review saying so', () => {
+  const placed = venue(21, 'Harbor Hall', { city: 'Boston', coordinates: '42.3501, -71.0602', coordinates_source: 'OpenStreetMap', stations: ['Boylston; 4', 'Park Street; 9'] })
+  const point = (row, columns = 'coordinates,coordinates_source', of = placed) => plan([of], `venue_id,${columns}\n${id(21)},${row}`, {}, 'venues')
+  const saved = (result) => requestChanges(result, new Set(result.changes.map(({ key }) => key)), indexRecords('venues', [placed]))[0]?.values
+  const same = point('"42.3611, -71.0701",OpenStreetMap')
+  assert.deepEqual([kinds(same), same.changes[0].note, saved(same).coordinates_source], [['Harbor Hall/coordinates:replace'], 'Source: OpenStreetMap', { from: 'OpenStreetMap', to: 'OpenStreetMap' }])
+  const other = point('"42.3611, -71.0701",Wikidata')
+  assert.deepEqual([kinds(other), other.changes[0].note, other.changes[0].alone, saved(other).coordinates_source.to], [['Harbor Hall/coordinates:replace'], 'Source: Wikidata, not OpenStreetMap', true, 'Wikidata'])
+  for (const none of [point('"42.3611, -71.0701"', 'coordinates'), point('"42.3611, -71.0701",')]) {
+    assert.deepEqual([none.changes.length, none.changes[0].alone, saved(none).coordinates_source], [1, true, { from: 'OpenStreetMap', to: null }])
+    assert.match(none.changes[0].note, /“OpenStreetMap” is removed/)
+  }
+  const cleared = point('[clear],OpenStreetMap')
+  assert.deepEqual([kinds(cleared), saved(cleared).coordinates_source.to], [['Harbor Hall/coordinates:clear'], null])
+  assert.match(cleared.changes[0].note, /is removed with it/)
+  assert.deepEqual(kinds(point('"42.3501, -71.0602",Wikidata')), ['Harbor Hall/coordinates_source:replace'])
+  const bare = venue(21, 'Harbor Hall', { city: 'Boston' })
+  assert.deepEqual(kinds(point('"42.3611, -71.0701",Wikidata', undefined, bare)), ['Harbor Hall/coordinates:fill'])
+  assert.deepEqual([kinds(point(',Wikidata', undefined, bare)), point(',Wikidata', undefined, bare).left[0].reason], [[], 'A source needs its coordinates.'])
+  const made = plan([placed], 'name,city,country,coordinates_source\nNew Room,Berlin,DE,Wikidata', { create: true }, 'venues')
+  assert.deepEqual([made.creates[0].values.coordinates_source, made.left.length], [undefined, 1])
+})
+
+test('Venues: stations keep their order; another order needs approval, a new station at the end does not', () => {
+  const placed = venue(21, 'Harbor Hall', { city: 'Boston', stations: ['Boylston; 4', 'Park Street; 9'] })
+  const stations = (cell) => kinds(plan([placed], `venue_id,stations\n${id(21)},${cell}`, {}, 'venues'))
+  assert.deepEqual(stations('Boylston; 4 | Park Street; 9'), [])
+  assert.deepEqual(stations('Park Street; 9 | Boylston; 4'), ['Harbor Hall/stations:replace'])
+  assert.deepEqual(stations('Boylston; 4 | Park Street; 9 | Arlington; 12'), ['Harbor Hall/stations:fill'])
+})
+
+test('Venues: an exported file with a guide comes back unchanged', () => {
+  const placed = venue(21, 'Harbor Hall', { city: 'Boston', coordinates: '42.3501, -71.0602', coordinates_source: 'OpenStreetMap', stations: ['Boylston; 4', 'Park Street; 9'], parking: ['Motor Mart; 5'], entry_note: 'Doors on Main St.' })
+  const chosen = new Set(['name', 'city', 'coordinates', 'coordinates_source', 'stations', 'parking', 'entry_note'])
+  const result = plan([placed], writeTransferCsv('venues', [placed], chosen), {}, 'venues')
+  assert.deepEqual([result.changes, result.left, result.unchanged], [[], [], 1])
+})
+
 const SHOWS = [{ id: id(31), slug: 'night-signal', name: 'Night Signal', detail: null, past: false, group_id: null, values: { title: 'Night Signal', date: '2027-06-12', notes: null, group: null, ticket_link: null, photo_link: null },
   lineup: { revision: 3, entries: [
     { entry_id: id(41), artist: 'Nova Lane', artist_id: id(1), billing: 'headliner', set_label: null, b2b: null, sets: [{ item_id: id(51), starts: '2027-06-12T22:00', ends: null, stage: 'Main' }] },

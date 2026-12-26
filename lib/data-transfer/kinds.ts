@@ -30,6 +30,8 @@ export interface TransferField {
   /** A linked profile counts as verified: replacing it is always a decision of its own. */
   verified?: true
   list?: true
+  /** A list whose order says something: stations and parking, the best first. */
+  ordered?: true
   check?: (text: string) => Checked
 }
 
@@ -112,9 +114,9 @@ export const KINDS: Record<TransferKind, KindDefinition> = {
       { key: 'coordinates_source', label: 'Source of the coordinates', column: 'coordinates_source', check: oneLine(120) },
       { key: 'website', label: 'Website', column: 'website_url', check: link },
       { key: 'directions_page', label: 'Official directions page', column: 'directions_url', check: link },
-      { key: 'stations', label: 'Stations nearby', column: 'stations', list: true, check: readGuidePlaces },
+      { key: 'stations', label: 'Stations nearby', column: 'stations', list: true, ordered: true, check: readGuidePlaces },
       { key: 'transit_note', label: 'Transit tips', column: 'transit_note', check: text(GUIDE_NOTE_MAX) },
-      { key: 'parking', label: 'Parking', column: 'parking_places', list: true, check: readGuidePlaces },
+      { key: 'parking', label: 'Parking', column: 'parking_places', list: true, ordered: true, check: readGuidePlaces },
       { key: 'parking_note', label: 'Parking tips', column: 'parking_note', check: text(GUIDE_NOTE_MAX) },
       { key: 'entry_note', label: 'Bags and entry', column: 'entry_note', check: text(GUIDE_NOTE_MAX) },
       { key: 'access_note', label: 'Accessibility', column: 'access_note', check: text(GUIDE_NOTE_MAX) },
@@ -190,10 +192,10 @@ export interface TransferRecords { kind: TransferKind; records: TransferRecord[]
 
 export const asText = (value: Value | undefined): string => (value == null ? '' : typeof value === 'string' ? value : value.join(' | '))
 export const isEmpty = (value: Value | undefined): boolean => value == null || value.length === 0
-/** The same value, whatever the order of a list and the letter case of its names. */
-export function sameValue(a: Value | undefined, b: Value | undefined): boolean {
+/** The same value, whatever the letter case of a list's entries and, unless it is `ordered`, their order. */
+export function sameValue(a: Value | undefined, b: Value | undefined, ordered = false): boolean {
   if (isEmpty(a) || isEmpty(b)) return isEmpty(a) === isEmpty(b)
   if (typeof a === 'string' || typeof b === 'string') return a === b
-  const plain = (list: readonly string[]) => list.map((entry) => entry.toLowerCase()).sort().join('|')
+  const plain = (list: readonly string[]) => { const small = list.map((entry) => entry.toLowerCase()); return (ordered ? small : small.sort()).join('|') }
   return plain(a!) === plain(b!)
 }
