@@ -18,11 +18,11 @@ function cityAndState(text: string): { city: string; state: string | null } {
 }
 
 /**
- * Where a venue's city is, or null: outside the United States, no state, a state that contradicts the city's text, a name the list does
- * not know, or one that means several places in its state. Nothing is guessed, and the venue's street address is not used.
+ * Where a venue's city is, or null: outside the United States, no state, a state that contradicts the city's text, or a name the list
+ * does not know. The venue's street address is not used.
  */
-export function placeOf(venue: VenueWhere): Coordinates | null {
-  if (venue.country !== 'US' || !venue.city) return null
+export function placeOf(venue: VenueWhere | null | undefined): Coordinates | null {
+  if (venue?.country !== 'US' || !venue.city) return null
   const written = cityAndState(venue.city)
   const set = venue.region?.trim() ? normalizeRegion(venue.region, 'US') : null
   if (set && written.state && set !== written.state) return null
