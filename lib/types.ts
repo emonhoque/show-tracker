@@ -68,6 +68,8 @@ export interface Show {
   venue_time_zone?: string | null
   /** The region and country of the venue record, when set (FT-0368); lib/place-label.ts writes the place from it. */
   venue_place?: VenuePlace | null
+  /** The venue is in a US city a forecast can be asked for (FT-0393); only the single show read says so. */
+  forecast_place?: boolean
   /** The series' shared information, embedded by the list and show reads. */
   series?: SeriesRef | null
   created_at: string

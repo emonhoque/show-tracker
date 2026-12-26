@@ -103,6 +103,8 @@ export default function PrivacyPolicy() {
           <li><strong>Spotify</strong> and <strong>Apple Music</strong>: artist, artwork and release information. We send
             them artist names and searches, not your personal information.</li>
           <li><strong>Songstats</strong>: artist popularity figures. We send it artist identifiers only.</li>
+          <li><strong>National Weather Service</strong>: the forecast on the page of an upcoming show in the United States. We
+            send it the location of the show&rsquo;s city only, nothing about you.</li>
         </ul>
         <p>Show pages can link to ticket sellers and music services. We do not share your information with them, and
           what you do on their sites is covered by their own policies.</p>
