@@ -2,6 +2,7 @@ import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { LineupRecordEntry, TransferKind, TransferRecord, TransferRecords } from '@/lib/data-transfer/kinds'
 import { asText } from '@/lib/data-transfer/kinds'
+import { hasShowStarted } from '@/lib/attendance'
 import { spotifyArtistUrl } from '@/lib/entities'
 import { zoneOfShow } from '@/lib/show-calendar'
 import { readAll } from '@/lib/statistics-read'
@@ -111,7 +112,7 @@ async function shows(db: SupabaseClient, now: Date): Promise<TransferRecords> {
         title: row.title, date, time, time_zone: zoneOfShow(zones.get(row.id)), venue: row.venue, city: row.city, group: (row.series_id && names.get(row.series_id)) || null,
         ticket_link: row.ticket_url, ticket_provider: row.ticket_provider, photo_link: row.google_photos_url, notes: row.notes, poster: row.poster_url,
       },
-      past: Date.parse(row.date_time) <= now.getTime(), group_id: row.series_id,
+      past: hasShowStarted(row.date_time, now), group_id: row.series_id,
       lineup: { revision: row.lineup_revision, entries: entries.get(row.id) ?? [] },
     }
   })

@@ -2,9 +2,21 @@
 // or a similar one is only offered. Pure and client-safe.
 import { normalizedArtistName } from '@/lib/artist-attendance'
 import { looseKey } from '@/lib/loose-key'
+import { suggestRegion } from '@/lib/venue-region'
 
 /** The exact key: the same rule as private.artist_name_key (NFC, whitespace collapsed and trimmed, ASCII case folded). */
 export const nameKey = (value: string | null | undefined) => normalizedArtistName(value ?? '')
+
+/**
+ * Whether two city texts mean the same city: "Boston" and "Boston, MA" do. Two texts that both name a state, and different ones, do not.
+ */
+export function sameCity(a: string | null | undefined, b: string | null | undefined): boolean {
+  const [x, y] = [a, b].map((text) => {
+    const [, name, state] = /^(.*?)(?:,\s*|\s+)([A-Z]{2})\.?$/.exec((text ?? '').trim()) ?? []
+    return state && suggestRegion(text!) ? { name: nameKey(name), state } : { name: nameKey(text), state: '' }
+  })
+  return x.name === y.name && (!x.state || !y.state || x.state === y.state)
+}
 
 function editDistance(a: string, b: string, cap: number): number {
   if (Math.abs(a.length - b.length) > cap) return cap + 1

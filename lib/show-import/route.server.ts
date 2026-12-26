@@ -24,6 +24,7 @@ export const OPERATION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f
 
 /** Messages for database refusals of the import functions; the functions' own messages are written for people. */
 export function importDatabaseError(error: { code?: string; message?: string }): { status: number; error: string } {
+  if (error.message === 'presale_too_soon') return { status: 409, error: 'A presale of this import starts too soon by now. Take it out and import again. Nothing was imported.' }
   switch (error.code) {
     case '42501': return { status: 403, error: 'Forbidden' }
     case 'P0002': return { status: 404, error: error.message ?? 'Import not found.' }

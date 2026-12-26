@@ -3,12 +3,21 @@ import type { LinkCheck, RequestChange } from '@/lib/data-transfer/compare'
 import type { TransferKind, TransferRecords } from '@/lib/data-transfer/kinds'
 import { spotifyArtistUrl } from '@/lib/entities'
 import { readResponse } from '@/lib/read-response'
+import { packageFileName } from '@/lib/show-import/package-words'
 import type { SpotifyCheck } from '@/lib/show-import/review'
 
 const BASE = '/api/data-transfer/admin'
 const post = async <T>(path: string, body: unknown, fallback: string) => readResponse<T>(await fetch(`${BASE}/${path}`, {
   method: 'POST', headers: { 'Content-Type': 'application/json' }, cache: 'no-store', body: JSON.stringify(body),
 }), fallback)
+
+/** Shows as a package for the AI Importer, ready to save as a file. */
+export async function loadPackage(shows: readonly string[], day: string): Promise<{ name: string; text: string }> {
+  const manifest = await readResponse<{ shows: Array<{ title: string }> }>(await fetch('/api/show-import/admin/package', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, cache: 'no-store', body: JSON.stringify({ shows }),
+  }), 'The package could not be written. Try again.')
+  return { name: packageFileName(manifest.shows.map(({ title }) => title), day), text: JSON.stringify(manifest, null, 2) }
+}
 
 export const loadRecords = async (kind: TransferKind, signal?: AbortSignal) =>
   readResponse<TransferRecords>(await fetch(`${BASE}/records?kind=${kind}`, { cache: 'no-store', signal }), 'The records could not be read. Try again.')

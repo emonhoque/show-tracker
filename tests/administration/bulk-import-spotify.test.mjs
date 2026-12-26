@@ -207,16 +207,15 @@ test('batch: a chosen Spotify profile creates the artist with that ID; "without 
   assert.deepEqual(summary.newSpotifyArtists.sort(), ['Known Act', 'Sully'])
 
   globalThis.m18.tables = { artists: [] }
-  const prepared = await batchServer.prepareBatch(globalThis.m18Client(), { venues: batch.venues, artists: batch.artists, groups: batch.groups, shows: batch.shows })
+  const prepared = await batchServer.prepareBatch(globalThis.m18Client(), batch)
   assert.equal(prepared.ok, true, prepared.error)
   const sully = prepared.batch.payload.artists.find((a) => a.key === 'sully')
-  assert.equal(sully.create.spotify_id, SP2)
-  assert.equal(sully.create.spotify_url, `https://open.spotify.com/artist/${SP2}`)
-  assert.equal(prepared.batch.payload.artists.find((a) => a.key === 'saka').create.spotify_url, null)
+  assert.equal(sully.set.spotify_id, SP2)
+  assert.equal(prepared.batch.payload.artists.find((a) => a.key === 'saka').set.spotify_id ?? null, null)
   const verified = await batchServer.verifySpotifyArtists(prepared.batch.payload, async (id) => spotifyArtist(id), true)
   assert.equal(verified, null)
-  assert.equal(sully.create.image_url, SPOTIFY_IMG, 'creation matches manual Add Show: Spotify artwork is stored')
-  assert.equal(prepared.batch.payload.artists.find((a) => a.key === 'saka').create.image_url, null)
+  assert.equal(sully.set.image_url, SPOTIFY_IMG, 'creation matches manual Add Show: Spotify artwork is stored')
+  assert.equal(prepared.batch.payload.artists.find((a) => a.key === 'saka').set.image_url ?? null, null)
   const unknown = await batchServer.verifySpotifyArtists(prepared.batch.payload, async () => { throw status(404) }, true)
   assert.match(unknown, /Spotify has no artist/)
 })
@@ -227,7 +226,7 @@ test('server: a repeated or already-held Spotify profile is refused with a clear
   decide(f, 'saka', { mode: 'spotify', spotify_id: SP2, name: 'SAKA', image_url: null })
   decide(f, 'rivas', { mode: 'unlinked' }); decide(f, 'chozen', { mode: 'unlinked' }); decide(f, 'rivas-2', { mode: 'unlinked' })
   const { batch } = approvedBatch(f)
-  const send = (b) => batchServer.prepareBatch(globalThis.m18Client(), { venues: b.venues, artists: b.artists, groups: b.groups, shows: b.shows })
+  const send = (b) => batchServer.prepareBatch(globalThis.m18Client(), b)
   globalThis.m18.tables = { artists: [] }
   let result = await send(batch)
   assert.equal(result.ok, false)
@@ -250,22 +249,25 @@ test('enrichment: an artist created with a chosen Spotify profile is added to an
     enrichment: { date_time: '2027-05-20T23:00:00+00:00', series_id: null, lineup_revision: 1, ticket_url: null, ticket_provider: null } }
   const entities = new Map([[review.entityKey('artist', 'fresh'), { kind: 'artist', ref: 'fresh', resolution: { mode: 'spotify', spotify_id: SP2, name: 'Fresh Face', image_url: null }, suggestion: null, note: null }]])
   const ctx = { manifest, resolved: { venues: {}, artists: {}, groups: {}, shows: [target] }, entities, posters: new Map(), shows: [], now: new Date('2027-01-01T12:00:00Z') }
-  const draft = { import_id: 'u', title: 'Upcoming', date: '2027-05-20', time: '', venue: 'v', group: null, lineup: [{ artist: 'fresh', billing: 'support', billed_name: '' }],
-    ticket_url: '', ticket_provider: '', notes: '', poster: null, review_flags: [], flags_checked: false, separate: [], selected: false, edited: false }
+  const [draft] = review.showDraftsFrom({ ...manifest, shows: [{ import_id: 'u', title: 'Upcoming', date: '2027-05-20', time: null, venue: 'v', lineup: [{ artist: 'fresh', billing: 'support' }] }] })
   const out = enrichment.describeEnrichment(ctx, draft, target)
   assert.deepEqual(out.proposals.map((p) => [p.kind, p.artist, p.review]), [['artist', 'fresh', true]])
   const planned = review.plannedEntities(ctx, [], [draft.lineup[0]])
   assert.equal(planned.artists[0].create.spotify_id, SP2, 'the update path creates the same Spotify-linked artist')
 })
 
-test('wording and controls: release tracking and Spotify are separate words; the bulk action is its own confirmed button, never part of Accept suggestions', () => {
-  const importer = readFileSync(new URL('../../components/show-import/BulkImport.tsx', import.meta.url), 'utf8')
-  const resolution = readFileSync(new URL('../../components/show-import/EntityResolution.tsx', import.meta.url), 'utf8')
-  assert.match(importer, /New artists \(release tracking off\)/)
-  assert.doesNotMatch(importer, /New untracked artists/)
-  assert.match(resolution, /Create the remaining \{remaining\.length\} without Spotify profile/)
-  assert.match(resolution, /ConfirmDialog[\s\S]*onConfirm=\{\(\) => \{ onCreateRemaining\(remaining\)/, 'the bulk action asks first and names the count')
-  assert.match(importer, /const acceptSuggestions = \(\) => \{\s*setEntities\(\(current\) => new Map\(\[\.\.\.current\]\.map\(\(\[key, state\]\) =>\s*\[key, !state\.resolution && state\.suggestion/, 'Accept suggestions takes only recorded suggestions')
-  assert.match(importer, /resolution: \{ mode: 'new', spotify: false \}/, 'the bulk action creates without Spotify and nothing else')
-  assert.doesNotMatch(importer + resolution, /is_active|tracking: true|startTracking/, 'the importer never enables release tracking')
+test('controls: creating without a Spotify profile is an action of its own; accepting suggestions takes only suggestions; nothing starts tracking', async () => {
+  const { acceptSuggestions, createWithoutSpotify, startReview } = await import('../../lib/show-import/review-state.ts')
+  const f = importFixture()
+  const state = startReview(f.manifest, f.resolved)
+  const mode = (from, ref) => from.entities.get(review.entityKey('artist', ref)).resolution?.mode ?? null
+  const accepted = acceptSuggestions(state)
+  assert.deepEqual(['sully', 'saka', 'rivas', 'chozen'].map((ref) => mode(accepted, ref)), [null, null, null, null], 'no artist is created or linked by accepting suggestions')
+  assert.equal(mode(accepted, 'rivas-2'), 'same')
+  const created = createWithoutSpotify(accepted, ['sully', 'saka'])
+  assert.deepEqual(created.entities.get(review.entityKey('artist', 'sully')).resolution, { mode: 'new', spotify: false })
+  assert.equal(mode(created, 'rivas'), null, 'only the named artists')
+  for (const file of ['BulkImport', 'PackageEntities', 'PackageSummary']) {
+    assert.doesNotMatch(readFileSync(new URL(`../../components/show-import/${file}.tsx`, import.meta.url), 'utf8'), /is_active: true|tracking: true|startTracking/, 'the importer never enables release tracking')
+  }
 })

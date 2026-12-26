@@ -10,16 +10,19 @@ import { Input } from '@/components/ui/input'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { NativeSelect } from '@/components/ui/select'
 import { ErrorState } from '@/components/ui/state-panel'
-import { loadRecords, noteExport } from '@/lib/data-transfer/client'
+import { loadPackage, loadRecords, noteExport } from '@/lib/data-transfer/client'
 import { transferFileName, writeTransferCsv, writeTransferJson } from '@/lib/data-transfer/file'
 import { FILTERS, choicesOf, startFields } from '@/lib/data-transfer/filters'
 import { KINDS, TRANSFER_KINDS, type TransferKind } from '@/lib/data-transfer/kinds'
 import { downloadFile } from '@/lib/download'
 import { looseKey } from '@/lib/loose-key'
 import { useLoad } from '@/lib/hooks/use-load'
+import { failureText } from '@/lib/failure-text'
+import { IMPORT_LIMITS } from '@/lib/show-import/limits'
 import { showDay } from '@/lib/show-calendar'
 
-type Format = 'csv' | 'json'
+type Format = 'csv' | 'json' | 'package'
+const PACKAGE_SHOWS = IMPORT_LIMITS.shows
 const counted = (count: number, kind: TransferKind) => `${count} ${count === 1 ? KINDS[kind].one : kind}`
 
 export function ExportView() {
@@ -44,6 +47,7 @@ function ExportChoices({ kind }: { kind: TransferKind }) {
   const [fields, setFields] = useState(() => startFields(kind))
   const [format, setFormat] = useState<Format>(kind === 'shows' ? 'json' : 'csv')
   const [saved, setSaved] = useState('')
+  const [busy, setBusy] = useState(false)
   const { load, reload } = useLoad(useCallback((signal: AbortSignal) => loadRecords(kind, signal), [kind]))
   if (load.phase === 'error') return <ErrorState title="The records could not be read" description="Check your connection and try again." onRetry={reload} />
   if (load.phase === 'loading') return <AdminRecordsLoading label={`Loading ${kind}`} />
@@ -58,13 +62,25 @@ function ExportChoices({ kind }: { kind: TransferKind }) {
   const reading = options.filter((field) => !field.open && used.has(field.key))
   const toggle = (key: string) => setFields((current) => { const next = new Set(current); if (!next.delete(key)) next.add(key); return next })
 
+  const many = format === 'package' && chosen.length > PACKAGE_SHOWS
+  const downloadPackage = async () => {
+    setBusy(true)
+    setSaved('')
+    try {
+      const { name, text } = await loadPackage(chosen.map(({ id }) => id), showDay(new Date()))
+      downloadFile(new Blob([text], { type: 'application/json' }), name)
+      setSaved(`Downloaded ${name}`)
+      void noteExport(kind, 'json', name, chosen.length)
+    } catch (error) { setSaved(failureText(error, 'The package could not be written. Try again.')) } finally { setBusy(false) }
+  }
   const download = () => {
+    if (format === 'package') return void downloadPackage()
     const now = new Date()
     const narrowed = filter === 'all' && (group || venue || wanted) ? 'selected' : filter
     const name = transferFileName(kind, narrowed, format, showDay(now))
     const text = format === 'csv' ? writeTransferCsv(kind, chosen, used) : writeTransferJson(kind, chosen, used, now)
     downloadFile(new Blob([text], { type: format === 'csv' ? 'text/csv;charset=utf-8' : 'application/json' }), name)
-    setSaved(name)
+    setSaved(`Downloaded ${name}`)
     void noteExport(kind, format, name, chosen.length)
   }
 
@@ -82,7 +98,7 @@ function ExportChoices({ kind }: { kind: TransferKind }) {
           <Field label="Title contains"><Input value={title} maxLength={100} onChange={(event) => setTitle(event.target.value)} /></Field>
         </div>
       )}
-      <fieldset className="transfer-group">
+      {format !== 'package' && <fieldset className="transfer-group">
         <legend>Fields</legend>
         <ChipGroup label="Fields">
           {options.map(({ key, label }) => (
@@ -91,14 +107,15 @@ function ExportChoices({ kind }: { kind: TransferKind }) {
         </ChipGroup>
         {kind === 'shows' && format === 'csv' && <p className="transfer-muted">Lineups and set times need JSON.</p>}
         {reading.length > 0 && <p className="transfer-muted">{reading.map(({ label }) => label).join(', ')}: for reading, an import ignores {reading.length === 1 ? 'it' : 'them'}.</p>}
-      </fieldset>
+      </fieldset>}
       <fieldset className="transfer-group">
         <legend>Format</legend>
-        <SegmentedControl label="Format" value={format} onValueChange={setFormat} options={[{ value: 'csv', label: 'CSV' }, { value: 'json', label: 'JSON' }]} />
+        <SegmentedControl label="Format" value={format} onValueChange={setFormat} options={[{ value: 'csv', label: 'CSV' }, { value: 'json', label: 'JSON' }, ...(kind === 'shows' ? [{ value: 'package' as const, label: 'Package' }] : [])]} />
+        {format === 'package' && <p className="transfer-muted">For the AI Importer of another Show Tracker: lineups, set times, venues and groups, without posters and presales.</p>}
       </fieldset>
       <div className="transfer-bar">
-        <p className="transfer-muted" role="status">{saved && `Downloaded ${saved}`}</p>
-        <Button onClick={download} disabled={chosen.length === 0 || used.size === 0}><Download aria-hidden="true" />Download {counted(chosen.length, kind)}</Button>
+        <p className="transfer-muted" role="status">{many ? `A package holds ${PACKAGE_SHOWS} shows. Choose fewer.` : saved}</p>
+        <Button onClick={download} loading={busy} disabled={chosen.length === 0 || many || (format !== 'package' && used.size === 0)}><Download aria-hidden="true" />Download {counted(chosen.length, kind)}</Button>
       </div>
     </>
   )

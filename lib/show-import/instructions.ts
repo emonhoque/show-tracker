@@ -1,72 +1,53 @@
-// MAINT-17: the instructions an administrator copies into any external tool (ChatGPT, Claude, another assistant, or a
-// person). Provider-neutral, no secrets, no member or database information. Built from the contract, so the limits,
-// enumerations and example quoted here cannot drift from the validator or the JSON Schema.
+// What an administrator gives to any AI assistant, or a person, that prepares a package. No secrets and nothing from the database. The limits,
+// words and the example come from the contract, so they cannot differ from what the importer accepts.
 import { BILLINGS, EXAMPLE_MANIFEST, GROUP_TYPES, IMPORT_LIMITS, IMPORT_SCHEMA_VERSION, MANIFEST_FILENAME, POSTER_FOLDER } from '@/lib/show-import/contract'
+import { PRESALE_TYPES } from '@/lib/presales'
 import { TICKET_PROVIDERS } from '@/lib/ticket-providers'
 
-const mib = (bytes: number) => `${bytes / (1024 * 1024)} MiB`
+const megabytes = (bytes: number) => `${bytes / (1024 * 1024)} MB`
 
-export function aiImportInstructions(): string {
-  return `Prepare a Show Tracker import from the announcements, posters, flyers or schedules I provide. One package may contain full new announcements and partial follow-ups. Show Tracker determines existing-show matches during administrator review. Do not guess which shows exist or emit application IDs or actions. Include the required title, dated venue and city to identify a follow-up, then supply only what is confirmed. Use the original announcement for identification if needed. Do not reconstruct an existing lineup. The administrator can create a new show, add artists to an upcoming show, add or replace a poster or ticket information, or leave a show unchanged or skip it. Conflicts and replacements require approval. Missing information never deletes stored information. Bulk Import does not add performers to a past show's lineup.
+export const aiImportInstructions = (): string => `Prepare a Show Tracker package from the posters, announcements, links or schedules I give you. An administrator reviews everything before it is saved, so your task is to write down what the sources say, not to decide what Show Tracker already has.
 
-OUTPUT AND SOURCE OF TRUTH
-- Use the current downloadable Show Tracker JSON Schema for schema_version ${IMPORT_SCHEMA_VERSION}, "show-import.schema.json", as the authority for field names, types, required values, nullability and limits. If it is unavailable, ask me for it before claiming conformance. Use the example to understand the format. The importer also checks references, ZIP contents and each proposed action.
-- Put valid JSON only in ${MANIFEST_FILENAME}. Use double quotes and no comments or trailing commas. When returning text, give me the JSON in its own code block so I can save the contents as ${MANIFEST_FILENAME}.
-- Return a separate human-readable completion summary outside the JSON and outside the ZIP. List the extracted shows with their dates and venues, uncertainties and review flags, any source-based assumptions or conversions, and excluded announcements with reasons. State any validation you could not perform. If no show qualifies, return the summary without an empty manifest.
-- If attaching posters, create a ZIP with ${MANIFEST_FILENAME} at the root and only referenced original images under ${POSTER_FOLDER}/. If you cannot make the ZIP, list the exact filenames and paths I must assemble. For a JSON-only package omit poster paths or set them to null. Keep reports and other files outside the ZIP.
+WHAT TO RETURN
+- ${MANIFEST_FILENAME}: valid JSON in the form of the example below, schema_version ${IMPORT_SCHEMA_VERSION}, no comments. Use only the fields of the example and those named here.
+- With posters: a ZIP with ${MANIFEST_FILENAME} at the top and the original images in ${POSTER_FOLDER}/ (.jpg, .png or .webp), named exactly as in "poster". Without a ZIP, give me the JSON in one code block.
+- Outside the files, a short list: the shows, what is uncertain, and what you left out and why.
 
-FIELDS AND MISSING INFORMATION
-- Include schema_version, venues, artists and a nonempty shows array. Each show needs an import_id, title, date, venue ref and lineup. Keep the lineup array even when empty. When groups are used, each group needs a ref, name and type (${GROUP_TYPES.join(', ')}). Reuse venue and group refs when sources clearly refer to the same entity.
-- Omit optional fields when information is absent. Use JSON null only for fields the schema explicitly permits, such as time, spotify_id or poster. Omit groups or use an array. Omit review_flags or give it an array of strings. Never substitute null, an empty string or invented values for missing required information.
-- Use source-supported show titles and names. If the exact date including year, show title, venue or city cannot be established from the materials, or the event otherwise cannot be represented accurately, exclude the show and explain why in the completion summary. A review flag cannot supply a missing required fact.
-- Use notes for concise public facts and 12-hour times with AM or PM, such as "18+ · Doors at 7:00 PM". Include the source zone when needed. Use review_flags for actionable uncertainties such as conflicting dates, advertised times or age limits, uncertain artist or venue identity, missing required facts, or unresolved material disagreements. A routine billing default, advertised doors time, missing poster or Spotify ID, unspecified local status, no announced support, possible future additions and absent optional fields do not need flags. Put internal verification, source assumptions and exclusions in the completion summary.
-- Prefer established official venue names. If I supply the optional venue directory (a JSON array of objects with name, city and optional address), use it as a separate reference and prefer its exact name when the city and venue identity agree. When a source writes a redundant place label, such as "Royale Boston" or "The Grand (Boston)", write the established name ("Royale", "The Grand") and put the place in city. Keep qualifiers that belong to the name or distinguish one venue or room from another. Never merge venues on similar names alone. The directory is optional, and the importer still checks every venue identity during review.
-- Use ticket_url only for a source-provided http(s) ticket link. Use ticket_provider only when certain. The supported keys are ${TICKET_PROVIDERS.map(({ key, name }) => `${key} (${name})`).join(', ')}.
+THE ONE RULE
+Never guess. Leave out an optional field the sources do not answer. A show without a certain title, date with year, venue and city is left out and named in your list. A doubt about something you did write goes into "review_flags" of that show, as a short sentence the administrator can check.
 
-ARTISTS AND BILLING
-- Use one ref per evidenced identity. Identical names are not proof of identity. Keep separate refs when identities cannot be established and flag the ambiguity. Add a short, source-supported disambiguation, such as a city or collective, when it distinguishes artists with the same name. Do not invent a distinction. Include a 22-character spotify_id only when the source explicitly identifies that artist's Spotify ID. Never guess or look one up, and do not treat a missing ID as a problem: Show Tracker offers Spotify suggestions to the administrator during review and the administrator chooses the profile, so you do not need to supply one. Show Tracker links automatically only on an exact Spotify ID match. Leave other identity decisions to the administrator.
-- Use billed_name for a known alias or alternate spelling only when the source connects it to the same performer. For a B2B set or collaboration billed as a single act, preserve the full billed wording as one lineup entry when the role is clear. Flag that the administrator should review it as a billed name if its identity is unclear. List performers separately when the source advertises separate sets. Keep B2B partners, collaborations or guest relationships in public notes when separate, source-supported lineup entries would lose that context. There are no structured fields for those relationships.
-- Include every performer confirmed at that specific show in both its lineup and the package artist inventory. The billing values are ${BILLINGS.join(', ')}. Use headliner for the primary advertised performer and explicit co-headliners. Use support for special guests, opening acts and other confirmed performers unless the source assigns a different role. Use local only for explicitly identified local support. If a confirmed performer's role is uncertain, use support and flag it only when the distinction materially affects accuracy. Do not omit a confirmed artist because their role is uncertain. Do not assume national tour artwork confirms an artist for every date. List headliners first, then support and local in source order within each role.
+SHOWS
+- One show for each date at a venue. Each day of a festival is a show of its own. Several announcements of the same event make one show; the newer official one wins.
+- "title" is usually "Headliner" or "Headliner: Tour name". 2 to 100 characters.
+- All dates and times are the local clock at the venue. Never convert them. "date" is YYYY-MM-DD, "time" is 24-hour HH:MM.
+- "time" is the advertised start. When only doors are given, use that time. When both are given, add the doors to "schedule". With no time at all, write null.
+- Leave out canceled shows, and postponed ones without a new date.
+- "notes" is for short public facts, such as "18+". At most 500 characters.
+- "ticket_provider" only when certain: ${TICKET_PROVIDERS.map(({ key, name }) => (key === name.toLowerCase() ? key : `${key} (${name})`)).join(', ')}.
+- "photos_url" is a shared album of a past show.
 
-EVENTS, DATES AND TIMES
-- Compare announcements before writing the manifest. When sources establish that they describe the same event, make one entry with one import_id. Keep supporting facts from earlier announcements, prefer a clearly identified official correction for changed facts, and flag disagreements that remain unresolved. Keep genuinely separate performances separate, even on the same date. Exclude an event if the disagreement prevents you from supplying a required fact accurately.
-- Split a festival into one show per confirmed calendar day and group those days under one festival group. A single festival day is not grouped. Assign performers to a day only when a day-specific announcement or schedule supports it. Report unassigned performers separately and flag the incomplete lineup.
-- Preserve an advertised tour name in the show title, for example "Headliner: Tour name". A tour name on a flyer does not by itself justify a group. Propose a tour group only when the sources confirm at least two shows of the same tour and every one of those shows is in the same city, such as consecutive nights, and give those shows the group's ref. Do not group a lone tour stop or unrelated shows that merely share an artist. When a tour's stops in this package are in more than one city, do not group any of them, and do not split the tour into separate groups per city. Use the type "other" only for a relationship the source states, such as a residency, and only for two or more shows. Never invent a group, and never refer to a group or show that is already in Show Tracker. The administrator approves every proposed group during review.
-- Use YYYY-MM-DD and a 24-hour HH:MM event start. Show Tracker interprets both fields in America/New_York (Eastern time). Do not include an offset, time zone field or UTC suffix. Convert clearly sourced times from other zones with daylight saving and any date rollover, and record the original time and zone in the summary. Flag timing that cannot be safely converted. Exclude the show if the correct Eastern date cannot be established.
-- Use the advertised show time if supplied. If both show and doors are advertised, keep the doors time in public notes. If only doors or an advertised opening time is available, use it for structured time and describe doors in notes where applicable. An advertised event or opening time is sufficient for nightclub events, DJ shows and raves. An artist set time is unnecessary. Leave time null or omitted only if no reliable advertised time is available or conflicts prevent a reasonable determination. Never invent a time. An unknown time blocks creation, but an administrator can still match a follow-up to an existing show.
-- Exclude canceled events and postponed events without confirmed replacement details. For a rescheduled event with a confirmed new date and venue, use only the current details and report the change. If the old show is known to be in Show Tracker, put the reschedule in the completion summary for manual editing. The importer will not move it.
+VENUES
+- If I give you the venue list, copy the matching venue from it as it is, including its time zone. Match by name and city, never by a similar name alone.
+- For any other venue write the usual name, the city, and when known the address, "region" (IL), "country" (US) and "time_zone" by its full name (America/Chicago, not CST).
 
-VALIDATE BEFORE DELIVERY
-- Check ${MANIFEST_FILENAME} against the JSON Schema. Confirm refs and import_id values use 1 to 64 letters, digits, dots, hyphens or underscores, starting with a letter or digit. Check that refs are unique within each entity list, show IDs are unique, every venue, group and artist ref resolves, and no artist ref appears twice in one lineup. Use package identifiers only.
-- Check show readiness as well as schema conformance. Dates must be real calendar dates from 2000 through two years ahead. Show titles and venue names must be 2–100 characters, and cities must be 2–50 characters using letters A–Z, spaces, apostrophes, hyphens, commas or periods. Ticket links must fit 500 characters. Report any show that still needs administrator input before import.
-- Match each poster path to one supplied ZIP file with the exact casing. Use ${POSTER_FOLDER}/<filename>.jpg, .jpeg, .png or .webp for still images. Shows may share a file. Do not use URLs, image data in the JSON, unsafe or duplicate paths, nested archives, encrypted entries or symbolic links.
-- Stay within ${IMPORT_LIMITS.shows} shows, ${IMPORT_LIMITS.venues} venues, ${IMPORT_LIMITS.artists} artists, ${IMPORT_LIMITS.groups} groups, ${IMPORT_LIMITS.lineup} lineup entries and ${IMPORT_LIMITS.reviewFlags} review flags per show. Each review flag is 1–300 characters.
-- Stay within ${mib(IMPORT_LIMITS.manifestBytes)} for ${MANIFEST_FILENAME} and ${mib(IMPORT_LIMITS.packageBytes)} for the ZIP. The ZIP may contain at most ${IMPORT_LIMITS.archiveEntries} entries and ${mib(IMPORT_LIMITS.extractedBytes)} extracted data. The importer enforces a ${IMPORT_LIMITS.compressionRatio}:1 compression ratio limit on entries of at least 64 KiB. Use at most ${IMPORT_LIMITS.posterFiles} posters, each at most ${mib(IMPORT_LIMITS.posterBytes)}, ${IMPORT_LIMITS.imageSide} pixels per side and ${IMPORT_LIMITS.imagePixels / 1_000_000} megapixels.
+ARTISTS AND LINEUP
+- List every artist once in "artists", with the name as billed. Two different artists with one name need two entries and a "disambiguation", such as a city.
+- "spotify_id", "apple_music_url" and "soundcloud_url" only when the source itself shows them. Do not look them up.
+- Only artists confirmed for that date. A tour poster does not confirm the openers of every city.
+- "billing": ${BILLINGS.join(', ')}. The main act and named co-headliners are headliner, everybody else support, and local only when the source says so.
+- Set times are full local dates and times in "starts" and "ends". A set after midnight has the next date: 00:30 in the night of June 12 is 2027-06-13T00:30.
+- An artist who plays twice is listed twice. A back-to-back set: every artist of it gets the same "b2b" number, and the time stands on one of them.
+- "set_label" names a special set, "stage" its stage. Doors and other entries without an artist go into "schedule".
 
-EXAMPLE (${MANIFEST_FILENAME})
+GROUPS
+- "groups" is for a festival of two or more days (festival), two or more nights of one tour in the same city (tour), or a series the source names (other). Types: ${GROUP_TYPES.join(', ')}. Tour stops in different cities are no group; the tour name stays in the title.
+
+PRESALES
+- "presales" holds presales that have not started: "type" (${PRESALE_TYPES.join(', ')}), "starts", "provider", and "link" when given. Add "time_zone" when the presale time is not given in the zone of the venue.
+- "code" only when it was published for everybody, never a personal one.
+
+LIMITS
+${IMPORT_LIMITS.shows} shows, ${IMPORT_LIMITS.artists} artists, ${IMPORT_LIMITS.venues} venues, ${IMPORT_LIMITS.lineup} lineup entries for each show, ${IMPORT_LIMITS.posterFiles} posters of at most ${megabytes(IMPORT_LIMITS.posterBytes)}, ${megabytes(IMPORT_LIMITS.packageBytes)} for the ZIP. Every "ref" and "import_id" is yours to choose: letters, digits, dots and hyphens, used once in its list.
+
+EXAMPLE
 ${JSON.stringify(EXAMPLE_MANIFEST, null, 2)}`
-}
-
-/** Field reference rows for the page, from the same contract wording. */
-export const IMPORT_REFERENCE: ReadonlyArray<{ field: string; required: string; meaning: string }> = [
-  { field: 'schema_version', required: 'Required', meaning: `Always ${IMPORT_SCHEMA_VERSION}. Other versions are refused.` },
-  { field: 'source', required: 'Optional', meaning: 'Where the information came from. Shown during review; not stored.' },
-  { field: 'venues[].ref, name, city', required: 'Required', meaning: 'Established venue name and city. The optional venue directory can guide naming. Review confirms identity.' },
-  { field: 'venues[].address', required: 'Optional', meaning: 'Street address, for a new venue.' },
-  { field: 'artists[].ref, name', required: 'Required', meaning: 'A performer. Matched against Show Tracker artists during review; a name match is only a suggestion.' },
-  { field: 'artists[].spotify_id', required: 'Optional', meaning: 'Only when printed in the source; never guessed. An exact match links the existing artist; otherwise it is checked with Spotify. Without one, Show Tracker offers Spotify suggestions during review and you choose.' },
-  { field: 'artists[].disambiguation', required: 'Optional', meaning: 'Tells apart two different artists with the same name.' },
-  { field: 'groups[].ref, name, type', required: 'Required in a group', meaning: `A proposed group (${GROUP_TYPES.join(', ')}): a tour with two or more shows, all in the same city, a festival with two or more days, or a stated relationship of two or more shows. Festival days are separate shows. A lone stop is not grouped; its tour name stays in the title. You approve each group in review.` },
-  { field: 'shows[].import_id', required: 'Required', meaning: 'Unique within the package.' },
-  { field: 'shows[].title', required: 'Required', meaning: '2 to 100 characters after review.' },
-  { field: 'shows[].date', required: 'Required', meaning: 'Local (Eastern) date, YYYY-MM-DD, from 2000 to two years ahead.' },
-  { field: 'shows[].time', required: 'Optional in the package', meaning: 'Eastern start in HH:MM. Use an advertised doors time when no distinct show time is given. Creation requires a time.' },
-  { field: 'shows[].venue', required: 'Required', meaning: 'A venue ref.' },
-  { field: 'shows[].lineup[]', required: 'Required (may be empty)', meaning: `{ artist: ref, billing: ${BILLINGS.join(' | ')}, billed_name? } in billing order.` },
-  { field: 'shows[].group', required: 'Optional', meaning: 'A group ref, only for a show that qualifies for a proposed group. Omit it (or null) for a lone tour stop, a single festival day, or any stop of a tour whose stops are in more than one city.' },
-  { field: 'shows[].ticket_url, ticket_provider', required: 'Optional', meaning: 'An http(s) ticket link; a registered provider key.' },
-  { field: 'shows[].notes', required: 'Optional', meaning: 'Public facts up to 500 characters. Write times with AM or PM. Used when creating a show.' },
-  { field: 'shows[].poster', required: 'Optional', meaning: `${POSTER_FOLDER}/<file>.jpg, .jpeg, .png or .webp inside the ZIP. Shows may share one.` },
-  { field: 'shows[].review_flags', required: 'Optional', meaning: 'Doubts for you to check; a flagged show needs your confirmation.' },
-  { field: 'Generated by Show Tracker', required: '—', meaning: 'Identifiers, readable addresses (slugs), stored poster addresses and audit records. Never in the package.' },
-]

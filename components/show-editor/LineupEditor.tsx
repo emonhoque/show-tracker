@@ -246,7 +246,7 @@ function SetFields({ lineup, index, disabled, wrong, onPatch, onTag, onPartner }
 const noSubmit = (event: KeyboardEvent) => { if (event.key === 'Enter') event.preventDefault() }
 
 /** Finds an artist: this application's own while typing, Spotify only when asked (its searches are limited), or a new one without Spotify. */
-function ArtistSearch({ lookups, start = '', choose = 'Add', linked, onChoose, onDone }: {
+export function ArtistSearch({ lookups, start = '', choose = 'Add', linked, onChoose, onDone }: {
   lookups: ShowEditorLookups
   start?: string
   choose?: 'Add' | 'Use'
@@ -355,7 +355,7 @@ function ArtistResult({ name, image, facts, choose, disabled, onClick }: { name:
   )
 }
 
-function ArtistThumb({ imageUrl }: { imageUrl: string | null }) {
+export function ArtistThumb({ imageUrl }: { imageUrl: string | null }) {
   if (imageUrl && isTrustedArtworkUrl(imageUrl)) return <Image src={imageUrl} alt="" width={32} height={32} className="show-editor-thumb" />
   return <span className="show-editor-thumb" aria-hidden="true"><Music /></span>
 }

@@ -45,6 +45,28 @@ const spotifyId = (link: Value) => (isEmpty(link) ? null : asText(link).slice(-2
 const stored = (kind: TransferKind, column: string, from: Value): Value =>
   column === 'spotify_id' ? spotifyId(from) : column === 'aliases' ? (Array.isArray(from) ? from : []) : isEmpty(from) ? null : from
 
+/** The approved values of one record as columns: read again with the rules of their fields. A record that exists also gets the values that were seen. */
+export function readChanges(kind: TransferKind, values: Readonly<Record<string, { from: Value; to: Value }>>, exists: boolean): { ok: true; expected: Record<string, Value>; set: Record<string, Value> } | { ok: false; error: string } {
+  const result = { ok: true as const, expected: {} as Record<string, Value>, set: {} as Record<string, Value> }
+  for (const [key, { from, to }] of Object.entries(values)) {
+    const field = fieldOf(kind, key)
+    if (!field?.column) return { ok: false, error: `A file cannot change "${key}".` }
+    let next: Value = null
+    if (field.key === 'group' && !isEmpty(to)) {
+      if (!uuid.safeParse(to).success) return { ok: false, error: 'The group of a show is not valid.' }
+      next = to
+    } else if (!isEmpty(to)) {
+      const read = field.check!(asText(to))
+      if (!read.ok) return { ok: false, error: `${field.label}: ${read.error}` }
+      next = read.value
+    }
+    if (field.required && isEmpty(next)) return { ok: false, error: `${field.label} cannot be empty.` }
+    result.set[field.column] = stored(kind, field.column, next)
+    if (exists) result.expected[field.column] = stored(kind, field.column, from)
+  }
+  return result
+}
+
 export async function prepareImport(db: SupabaseClient, request: ImportRequest): Promise<Prepared> {
   const { kind } = request
   const known = request.changes.flatMap(({ id }) => (id ? [id] : []))
@@ -54,23 +76,9 @@ export async function prepareImport(db: SupabaseClient, request: ImportRequest):
   const changes: DatabaseChange[] = []
   for (const change of request.changes) {
     if (!change.id && !KINDS[kind].creates) return no('New shows come only through the AI Importer.')
-    const result: DatabaseChange = { id: change.id, expected: {}, set: {} }
-    for (const [key, { from, to }] of Object.entries(change.values)) {
-      const field = fieldOf(kind, key)
-      if (!field?.column) return no(`A file cannot change "${key}".`)
-      let next: Value = null
-      if (field.key === 'group' && !isEmpty(to)) {
-        if (!uuid.safeParse(to).success) return no('The group of a show is not valid.')
-        next = to
-      } else if (!isEmpty(to)) {
-        const read = field.check!(asText(to))
-        if (!read.ok) return no(`${field.label}: ${read.error}`)
-        next = read.value
-      }
-      if (field.required && isEmpty(next)) return no(`${field.label} cannot be empty.`)
-      result.set[field.column] = stored(kind, field.column, next)
-      if (change.id) result.expected[field.column] = stored(kind, field.column, from)
-    }
+    const read = readChanges(kind, change.values, Boolean(change.id))
+    if (!read.ok) return no(read.error)
+    const result: DatabaseChange = { id: change.id, expected: read.expected, set: read.set }
     if (change.picture !== undefined && result.set.spotify_id) {
       if (!isSpotifyImageUrl(change.picture)) return no('A picture in this import is not allowed.')
       result.set.image_url = change.picture

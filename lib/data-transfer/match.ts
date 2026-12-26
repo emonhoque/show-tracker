@@ -2,7 +2,7 @@
 // record), a linked profile, then the name. A name never decides by itself: it is offered, and an administrator confirms it. Pure.
 import { isRecordId, type FileRow } from '@/lib/data-transfer/file'
 import { KINDS, asText, fieldOf, type TransferKind, type TransferRecord } from '@/lib/data-transfer/kinds'
-import { nameKey, similarNames } from '@/lib/entity-names'
+import { nameKey, sameCity, similarNames } from '@/lib/entity-names'
 
 export type RowMatch =
   /** `how`: found by an identifier (sure), or chosen by the administrator. */
@@ -70,7 +70,7 @@ export function matchRow(index: RecordIndex, row: FileRow): RowMatch {
 
   const name = row.values.name ?? ''
   if (!name) return { state: 'left', reason: 'The row has neither an id nor a name.' }
-  const inCity = (record: TransferRecord) => kind !== 'venues' || !row.values.city || nameKey(asText(record.values.city)) === nameKey(row.values.city)
+  const inCity = (record: TransferRecord) => kind !== 'venues' || !row.values.city || sameCity(asText(record.values.city), row.values.city)
   const same = (index.byName.get(nameKey(name)) ?? []).filter(inCity)
   if (same.length) {
     return { state: 'ask', candidates: same.slice(0, 8), canCreate: definition.creates, reason: same.length === 1 ? 'Same name, no id. Is it this one?' : `No id, and ${same.length} have this name.` }

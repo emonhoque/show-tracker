@@ -22,7 +22,7 @@ export const IMPORT_LIMITS = {
   venues: 100,
   artists: 500,
   groups: 50,
-  lineup: 50,
+  lineup: 200,
   reviewFlags: 10,
   /** Poster pixel bounds (either side, and in total). */
   imageSide: MAX_IMAGE_SIDE,

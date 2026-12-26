@@ -5,6 +5,9 @@ import {
   type DraftFields, type DraftScope, type DraftStorage,
 } from '@/lib/settings-drafts'
 
+// The one thing kept in localStorage besides the sign-out time: an unfinished import review. It goes with the session like the drafts.
+import { dropSavedReview } from '@/lib/show-import/recovery'
+
 const area = (name: 'sessionStorage' | 'localStorage'): DraftStorage | null => {
   try { return typeof window === 'undefined' ? null : window[name] } catch { return null }
 }
@@ -37,6 +40,7 @@ export function discardAllSettingsDrafts(): void {
   const shared = area('localStorage')
   if (session) clearAllDrafts(session)
   if (shared) markSignedOut(shared, Date.now())
+  dropSavedReview(shared)
 }
 
 /** Opening Settings: drop other accounts' drafts and expired ones, and start listening for a sign-out in another tab. Returns the cleanup. */

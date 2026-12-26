@@ -148,8 +148,10 @@ function VenueInput({ inputRef, chosen, ...props }: React.ComponentProps<typeof 
   )
 }
 
-function NewVenueFields({ id, venue, onChange, onAdd, onCancel }: {
+export function NewVenueFields({ id, venue, onChange, onAdd, onCancel, named }: {
   id: string
+  /** The name can be changed here as well; the picker takes it from its own field. */
+  named?: boolean
   venue: NewVenue
   onChange: (venue: NewVenue) => void
   onAdd: () => Promise<void>
@@ -177,6 +179,11 @@ function NewVenueFields({ id, venue, onChange, onAdd, onCancel }: {
   const others = knownTimeZones().filter((zone) => !USUAL_ZONES.includes(zone))
   return (
     <div role="group" aria-label="New venue" className="show-editor-inset" onKeyDown={(event) => { if (event.key === 'Enter' && event.target instanceof HTMLInputElement) { event.preventDefault(); void add() } }}>
+      {named && (
+        <Field label="Name" required>
+          <Input value={venue.name} maxLength={200} onChange={(event) => set({ name: event.target.value })} disabled={busy} />
+        </Field>
+      )}
       <Field label="City" required error={error.city}>
         <Input id={`${id}-city`} value={venue.city} maxLength={100} placeholder="Chicago, IL" onChange={(event) => set({ city: event.target.value })} onBlur={suggest} disabled={busy} />
       </Field>

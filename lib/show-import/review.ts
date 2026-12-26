@@ -1,14 +1,19 @@
 // MAINT-17: the review model (DEC-282). Pure and client-safe: matching suggestions, per-show validation and status,
 // duplicate rules, the final summary and the approved batch. The server uses the same matching functions in
-// /resolve; the duplicate rules are repeated in SQL inside public.run_show_import (MIG-045), which is authoritative at
+// /resolve; the duplicate rules are repeated in SQL inside public.run_show_package, which is authoritative at
 // execution. Nothing here writes anything.
-import { nameKey, similarNames } from '@/lib/entity-names'
+import { hasShowStarted } from '@/lib/attendance'
+import { nameKey, sameCity, similarNames } from '@/lib/entity-names'
 import { looseKey } from '@/lib/loose-key'
 import { cityAttendanceKey } from '@/lib/entities'
 import { BILLING_POSITION, type Billing } from '@/lib/show-import/billing'
 import type { ImportManifest } from '@/lib/show-import/contract'
+import { artistValues, detailApproved, detailChangesOf, newVenueRecord, venueValues, type DetailChange, type NewVenueRecord } from '@/lib/show-import/details'
+import { clockProblem, localInstant, wellBefore, withinShow } from '@/lib/show-import/times'
+import { PRESALE_MIN_LEAD_MINUTES, presaleInstant, type PresaleType } from '@/lib/presales'
+import { zoneOfShow } from '@/lib/show-calendar'
 import { isTicketProviderKey } from '@/lib/ticket-providers'
-import { bostonToUTC, showClockOf } from '@/lib/time'
+import { bostonToUTC, showClockOf, showLocalToUTC } from '@/lib/time'
 import { validateCity, validateDate, validateNotes, validateTime, validateTitle, validateUrl, validateVenue } from '@/lib/validation'
 
 export { looseKey, nameKey, similarNames }
@@ -23,10 +28,19 @@ export interface ExistingVenue {
   slug: string | null
   /** The clock its shows are written in; null or absent when none is set (then Eastern). */
   time_zone?: string | null
+  region?: string | null
+  country?: string | null
   /** Alternative names (MAINT-22). A match on one in the same city is a suggestion, never an automatic link. */
   aliases?: string[]
 }
-export interface ExistingArtist { id: string; artist_name: string; disambiguation: string | null; spotify_id: string | null; slug: string | null; image_url: string | null }
+export interface ExistingArtist {
+  id: string; artist_name: string; disambiguation: string | null; spotify_id: string | null; slug: string | null; image_url: string | null
+  apple_music_url?: string | null
+  soundcloud_url?: string | null
+  /** An administrator noted that the artist has no such profile. */
+  apple_music_absent?: boolean
+  soundcloud_absent?: boolean
+}
 export interface ExistingGroup {
   id: string
   name: string
@@ -45,7 +59,9 @@ export interface ExistingShow {
   venue: string
   city: string
   venue_id: string | null
-  artists: Array<{ name: string; artist_id: string | null; billing?: string | null }>
+  artists: Array<{ name: string; artist_id: string | null; billing?: string | null; entry_id?: string | null }>
+  /** In the recycling bin: only a hint, because it does not stand in the way of a new show. */
+  recycled?: true
   poster_url: string | null
   group_name: string | null
   /** Current values captured with the candidate, checked against the locked show at apply time. */
@@ -55,10 +71,15 @@ export interface ExistingShow {
     lineup_revision: number
     ticket_url: string | null
     ticket_provider: string | null
+    google_photos_url?: string | null
+    /** The venue's zone; null is Eastern. */
+    zone?: string | null
+    schedule?: Array<{ id: string; kind: string; label: string; entry_id: string | null; stage: string | null; starts_at: string; ends_at: string | null }>
+    presales?: Array<{ starts_at: string; provider: string }>
   }
 }
 
-export type MatchReason = 'spotify' | 'exact' | 'alias' | 'similar' | 'picked'
+export type MatchReason = 'spotify' | 'profile' | 'exact' | 'alias' | 'similar' | 'picked'
 export type Candidate<T> = T & { reason: MatchReason }
 export type SpotifyCheck =
   | { state: 'verified'; name: string; image_url: string | null }
@@ -76,21 +97,23 @@ const CANDIDATE_LIMIT = 8
 
 export function venueCandidates(venue: { name: string; city: string }, all: readonly ExistingVenue[]): Candidate<ExistingVenue>[] {
   const name = nameKey(venue.name)
-  const city = nameKey(venue.city)
   const found: Candidate<ExistingVenue>[] = []
   for (const existing of all) {
-    if (nameKey(existing.name) === name && nameKey(existing.city) === city) found.push({ ...existing, reason: 'exact' })
-    else if (nameKey(existing.city) === city && (existing.aliases ?? []).some((alias) => nameKey(alias) === name)) found.push({ ...existing, reason: 'alias' })
+    if (nameKey(existing.name) === name && sameCity(existing.city, venue.city)) found.push({ ...existing, reason: 'exact' })
+    else if (sameCity(existing.city, venue.city) && (existing.aliases ?? []).some((alias) => nameKey(alias) === name)) found.push({ ...existing, reason: 'alias' })
     else if (similarNames(existing.name, venue.name)) found.push({ ...existing, reason: 'similar' })
   }
   return rank(found)
 }
 
-export function artistCandidates(artist: { name: string; spotify_id?: string | null }, all: readonly ExistingArtist[]): Candidate<ExistingArtist>[] {
+export function artistCandidates(artist: { name: string; spotify_id?: string | null; apple_music_url?: string | null; soundcloud_url?: string | null }, all: readonly ExistingArtist[]): Candidate<ExistingArtist>[] {
   const name = nameKey(artist.name)
   const found: Candidate<ExistingArtist>[] = []
   for (const existing of all) {
     if (artist.spotify_id && existing.spotify_id === artist.spotify_id) found.push({ ...existing, reason: 'spotify' })
+    // The same profile elsewhere is as sure as a Spotify ID, unless the Spotify IDs say these are two artists.
+    else if (!(artist.spotify_id && existing.spotify_id) && ((artist.apple_music_url && existing.apple_music_url === artist.apple_music_url)
+      || (artist.soundcloud_url && existing.soundcloud_url === artist.soundcloud_url))) found.push({ ...existing, reason: 'profile' })
     else if (nameKey(existing.artist_name) === name) found.push({ ...existing, reason: 'exact' })
     else if (similarNames(existing.artist_name, artist.name)) found.push({ ...existing, reason: 'similar' })
   }
@@ -103,7 +126,7 @@ export function groupCandidates(group: { name: string }, all: readonly ExistingG
     : similarNames(existing.name, group.name) ? [{ ...existing, reason: 'similar' }] : []))
 }
 
-const REASON_ORDER: Record<MatchReason, number> = { spotify: 0, exact: 1, alias: 2, similar: 3, picked: 4 }
+const REASON_ORDER: Record<MatchReason, number> = { spotify: 0, profile: 1, exact: 2, alias: 3, similar: 4, picked: 5 }
 function rank<T extends { reason: MatchReason }>(list: T[]): T[] {
   return list.sort((a, b) => REASON_ORDER[a.reason] - REASON_ORDER[b.reason]).slice(0, CANDIDATE_LIMIT)
 }
@@ -171,6 +194,8 @@ export function initialEntityState(manifest: ImportManifest, kind: EntityKind, r
     const { candidates = [], spotify = null } = resolved.artists[ref] ?? {}
     const bySpotify = candidates.find((c) => c.reason === 'spotify')
     if (bySpotify) return state({ mode: 'existing', id: bySpotify.id }, null, null)
+    const byProfile = candidates.filter((c) => c.reason === 'profile')
+    if (byProfile.length === 1) return state({ mode: 'existing', id: byProfile[0].id }, null, null)
     const exact = candidates.filter((c) => c.reason === 'exact')
     if (earlierTwin) {
       const earlier = manifest.artists.find((entry) => entry.ref === earlierTwin)
@@ -278,7 +303,14 @@ export function remainingWithoutSpotify(manifest: ImportManifest, entities: Read
 
 // ---- Shows ------------------------------------------------------------------------------------------------------------
 
-export interface LineupDraft { artist: string; billing: Billing; billed_name: string }
+/** One entry of the lineup. An artist who plays twice has two. `starts` and `ends` are full local times at the venue ("2027-06-13T00:30") or ''. */
+export interface LineupDraft { artist: string; billing: Billing; billed_name: string; set_label: string; b2b: number | null; starts: string; ends: string; stage: string }
+export const lineupDraft = (artist: string, billing: Billing, rest: Partial<LineupDraft> = {}): LineupDraft =>
+  ({ artist, billing, billed_name: '', set_label: '', b2b: null, starts: '', ends: '', stage: '', ...rest })
+/** Doors and other timetable entries that are not an artist's set. */
+export interface ScheduleDraft { kind: 'doors' | 'other'; label: string; starts: string; ends: string; stage: string }
+/** A presale of the package. Off until the administrator ticks it, because it is announced in Discord; its code needs a confirmation of its own. */
+export interface PresaleChoice { type: PresaleType; starts: string; time_zone: string | null; provider: string; link: string | null; code: string | null; selected: boolean; shareable: boolean }
 
 export interface ShowDraft {
   import_id: string
@@ -294,6 +326,9 @@ export interface ShowDraft {
   venue: string
   group: string | null
   lineup: LineupDraft[]
+  schedule: ScheduleDraft[]
+  presales: PresaleChoice[]
+  photos_url: string
   ticket_url: string
   ticket_provider: string
   notes: string
@@ -301,10 +336,23 @@ export interface ShowDraft {
   poster: string | null
   review_flags: string[]
   flags_checked: boolean
+  /** The administrator says that a set well before the start is right as written. */
+  times_checked: boolean
   /** Possible duplicates the administrator marked as separate shows: an existing show id or `pkg:<import_id>`. */
   separate: string[]
   selected: boolean
   edited: boolean
+}
+
+/** A back-to-back set has one time: it is kept at the first entry that has it, as the timetable stores it. */
+export function withSharedSets(lineup: LineupDraft[]): LineupDraft[] {
+  const timed = new Set<number>()
+  return lineup.map((entry) => {
+    if (entry.b2b === null || !entry.starts) return entry
+    if (timed.has(entry.b2b)) return { ...entry, starts: '', ends: '', stage: '' }
+    timed.add(entry.b2b)
+    return entry
+  })
 }
 
 export function showDraftsFrom(manifest: ImportManifest): ShowDraft[] {
@@ -313,18 +361,24 @@ export function showDraftsFrom(manifest: ImportManifest): ShowDraft[] {
     title: show.title,
     date: show.date,
     time: show.time ?? '',
-    package_clock: show.time ? { date: show.date, time: show.time } : null,
+    package_clock: manifest.schema_version === 1 && show.time ? { date: show.date, time: show.time } : null,
     venue: show.venue,
     group: show.group ?? null,
-    lineup: show.lineup.map((entry) => ({ artist: entry.artist, billing: entry.billing, billed_name: entry.billed_name ?? '' })),
+    lineup: withSharedSets(show.lineup.map((entry) => lineupDraft(entry.artist, entry.billing, {
+      billed_name: entry.billed_name ?? '', set_label: entry.set_label ?? '', b2b: entry.b2b ?? null, starts: entry.starts ?? '', ends: entry.ends ?? '', stage: entry.stage ?? '',
+    }))),
+    schedule: (show.schedule ?? []).map((entry) => ({ kind: entry.kind, label: entry.label ?? '', starts: entry.starts, ends: entry.ends ?? '', stage: entry.stage ?? '' })),
+    presales: (show.presales ?? []).map((entry) => ({ type: entry.type, starts: entry.starts, time_zone: entry.time_zone ?? null, provider: entry.provider, link: entry.link || null, code: entry.code || null, selected: false, shareable: false })),
+    photos_url: show.photos_url ?? '',
     ticket_url: show.ticket_url ?? '',
     ticket_provider: show.ticket_provider ?? '',
     notes: show.notes ?? '',
     poster: show.poster ?? null,
     review_flags: show.review_flags ?? [],
     flags_checked: false,
+    times_checked: false,
     separate: [],
-    selected: false,
+    selected: true,
     edited: false,
   }))
 }
@@ -338,10 +392,6 @@ export function atVenueClock(ctx: Pick<ReviewContext, 'manifest' | 'resolved' | 
   const { date, time } = showClockOf(start, effectiveVenue(ctx, show.venue).zone)
   return date === show.date && time === show.time ? show : { ...show, date, time }
 }
-
-/** The same show after a change: a typed date or time is the venue's clock from then on; any other change leaves the package's time in charge. */
-export const changeDraft = (ctx: Pick<ReviewContext, 'manifest' | 'resolved' | 'entities'>, show: ShowDraft, patch: Partial<ShowDraft>): ShowDraft =>
-  atVenueClock(ctx, { ...show, ...patch, ...('date' in patch || 'time' in patch ? { package_clock: null } : {}) })
 
 export interface PosterState {
   key: string
@@ -358,6 +408,8 @@ export type IssueLevel = 'blocked' | 'error' | 'review' | 'warning'
 export interface ShowIssue {
   level: IssueLevel
   message: string
+  /** A few words for the list of shows. */
+  short: string
   /** The entry matches a show already in Show Tracker. It cannot be created again, but it may be enriched: informational, not an error. */
   existing?: true
 }
@@ -386,21 +438,60 @@ export interface ReviewContext {
   entities: ReadonlyMap<string, EntityState>
   posters: ReadonlyMap<string, PosterState>
   shows: readonly ShowDraft[]
+  /** The answers about details of venues and artists that exist (lib/show-import/details.ts). */
+  details?: ReadonlyMap<string, boolean>
   /** The current time, for the date range rule. */
   now?: Date
 }
 
 /** The venue name, city and time zone a show will have, and the venue id when it links an existing venue. */
-export function effectiveVenue(ctx: Pick<ReviewContext, 'manifest' | 'resolved' | 'entities'>, ref: string): { id: string | null; name: string; city: string; zone: string | null; resolved: boolean } {
+type VenueContext = Pick<ReviewContext, 'manifest' | 'resolved' | 'entities' | 'details'>
+export interface EffectiveVenue { id: string | null; name: string; city: string; zone: string | null; resolved: boolean; record: ExistingVenue | null; added: NewVenueRecord | null }
+
+export function effectiveVenue(ctx: VenueContext, ref: string): EffectiveVenue {
   const entity = canonicalEntity(ctx.entities, 'venue', ref)
   const own = ctx.manifest.venues.find((v) => v.ref === ref)
   if (entity?.resolution?.mode === 'existing') {
     const existingId = entity.resolution.id
-    const existing = Object.values(ctx.resolved.venues).flat().find((v) => v.id === existingId)
-    return { id: existingId, name: existing?.name ?? own?.name ?? '', city: existing?.city ?? own?.city ?? '', zone: existing?.time_zone ?? null, resolved: true }
+    const existing = existingVenue(ctx, existingId)
+    const zone = venueDetailChanges(ctx, entity.ref).find((change) => change.field === 'time_zone' && detailApproved(change, ctx.details))
+    return { id: existingId, name: existing?.name ?? own?.name ?? '', city: existing?.city ?? own?.city ?? '', zone: (zone?.to as string | undefined) ?? existing?.time_zone ?? null, resolved: true, record: existing ?? null, added: null }
   }
   const source = entity ? ctx.manifest.venues.find((v) => v.ref === entity.ref) : own
-  return { id: null, name: source?.name ?? '', city: source?.city ?? '', zone: null, resolved: Boolean(entity) }
+  const added = source ? newVenueRecord(source) : null
+  return { id: null, name: source?.name ?? '', city: source?.city ?? '', zone: added?.time_zone ?? null, resolved: Boolean(entity), record: null, added }
+}
+
+const existingVenue = (ctx: Pick<ReviewContext, 'resolved'>, id: string) => Object.values(ctx.resolved.venues).flat().find((v) => v.id === id)
+const existingArtist = (ctx: Pick<ReviewContext, 'resolved'>, id: string) => Object.values(ctx.resolved.artists).flatMap((entry) => entry.candidates).find((a) => a.id === id)
+
+function venueDetailChanges(ctx: Omit<VenueContext, 'details'>, ref: string): DetailChange[] {
+  const resolution = ctx.entities.get(entityKey('venue', ref))?.resolution
+  const source = ctx.manifest.venues.find((v) => v.ref === ref)
+  const record = resolution?.mode === 'existing' ? existingVenue(ctx, resolution.id) : undefined
+  if (!record || !source) return []
+  const known = { address: record.address, region: record.region, country: record.country, time_zone: record.time_zone, other_names: record.aliases }
+  return detailChangesOf('venue', ref, { id: record.id, name: record.name, known }, venueValues(source).values)
+}
+
+function artistDetailChanges(ctx: Omit<VenueContext, 'details'>, ref: string): DetailChange[] {
+  const resolution = ctx.entities.get(entityKey('artist', ref))?.resolution
+  const source = ctx.manifest.artists.find((a) => a.ref === ref)
+  const record = resolution?.mode === 'existing' ? existingArtist(ctx, resolution.id) : undefined
+  if (!record || !source) return []
+  const absent = [...(record.apple_music_absent ? ['apple_music'] : []), ...(record.soundcloud_absent ? ['soundcloud'] : [])]
+  return detailChangesOf('artist', ref, { id: record.id, name: record.artist_name, known: { apple_music: record.apple_music_url, soundcloud: record.soundcloud_url }, absent }, artistValues(source).values)
+}
+
+/** What the package would add to or replace in the venues and artists that exist, for the entries `refs` names. One record is offered once. */
+export function detailChanges(ctx: Omit<VenueContext, 'details'>, refs: { venues: readonly string[]; artists: readonly string[] }): DetailChange[] {
+  const seen = new Set<string>()
+  return [...refs.venues.flatMap((ref) => venueDetailChanges(ctx, ref)), ...refs.artists.flatMap((ref) => artistDetailChanges(ctx, ref))].filter((change) => {
+    const field = `${change.id}:${change.field}`
+    if (seen.has(field)) return false
+    seen.add(field)
+    return true
+  })
 }
 
 /** The billed name and artist id (when linking an existing identity) of one lineup entry. */
@@ -536,7 +627,7 @@ export function duplicateKeyOf(show: { date: string; title: string; time: string
     time: show.time.trim(),
     venueId: show.venue_id,
     venue: nameKey(show.venue),
-    city: nameKey(show.city),
+    city: show.city,
     artists: new Set(show.artists.flatMap((a) => [`n:${nameKey(a.name)}`, ...(a.artist_id ? [`a:${a.artist_id}`] : [])])),
   }
 }
@@ -544,7 +635,7 @@ export function duplicateKeyOf(show: { date: string; title: string; time: string
 /** The duplicate rule (the same as private.import_duplicate_kind in MIG-045). Same date at the venue first. */
 export function compareShows(a: DuplicateKey, b: DuplicateKey): { kind: 'confirmed' | 'possible'; reasons: string[] } | null {
   if (a.date !== b.date) return null
-  const sameVenue = (a.venueId !== null && a.venueId === b.venueId) || (a.venue !== '' && a.venue === b.venue && a.city === b.city)
+  const sameVenue = (a.venueId !== null && a.venueId === b.venueId) || (a.venue !== '' && a.venue === b.venue && sameCity(a.city, b.city))
   const sameTitle = a.title !== '' && a.title === b.title
   const sharedArtist = [...a.artists].some((key) => b.artists.has(key))
   if (sameVenue && sameTitle && a.time === b.time) return { kind: 'confirmed', reasons: ['same date, venue, title and time'] }
@@ -560,53 +651,111 @@ function draftKey(ctx: ReviewContext, show: ShowDraft): DuplicateKey {
   })
 }
 
+/** Why a presale of the package cannot be added, or null. `zone` is the venue's. */
+export function presaleProblem(presale: PresaleChoice, zone: string | null, now = new Date()): string | null {
+  const at = presaleInstant(presale.starts, presale.time_zone ?? zoneOfShow(zone))
+  if (!at) return 'Its start or time zone cannot be read.'
+  if (at.getTime() < now.getTime() + PRESALE_MIN_LEAD_MINUTES * 60_000) return at <= now ? 'It has started.' : 'It starts too soon to remind anybody.'
+  if (presale.link && !/^https:\/\/[^/\s@<>]+(\/[^\s<>]*)?$/.test(presale.link)) return 'Its link is not an https address.'
+  if (presale.code && !/^[A-Za-z0-9_-]{2,40}$/.test(presale.code)) return 'Its code has characters a code cannot have.'
+  return null
+}
+
+/** The start of a show as an instant, or null while its date or time cannot be read. */
+export function showStart(ctx: VenueContext, show: Pick<ShowDraft, 'date' | 'time' | 'venue'>): Date | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(show.date) || !validateTime(show.time).isValid || !show.time.trim()) return null
+  const at = showLocalToUTC(show.date, show.time, effectiveVenue(ctx, show.venue).zone)
+  return Number.isNaN(at.getTime()) ? null : at
+}
+
+/** Set times that lie well before the show: probably a set after midnight that was written with the day of the show. */
+export function earlySets(ctx: VenueContext, show: ShowDraft): LineupDraft[] {
+  const start = showStart(ctx, show)
+  if (!start) return []
+  const { zone } = effectiveVenue(ctx, show.venue)
+  return show.lineup.filter((entry) => entry.starts && wellBefore(localInstant(entry.starts, zone), start))
+}
+
+function assessTimes(ctx: ReviewContext, show: ShowDraft, add: (level: IssueLevel, short: string, message: string) => void) {
+  const { zone, resolved } = effectiveVenue(ctx, show.venue)
+  const start = showStart(ctx, show)
+  if (!start) return
+  const clock = clockProblem(`${show.date}T${show.time}`, zone)
+  if (clock === 'missing') add('error', 'Time does not exist', 'Time: the clocks change that night, and this time does not exist. Correct it.')
+  if (clock === 'twice') add('warning', 'Time comes twice', 'Time: the clocks change that night, and this time comes twice. The first one is used.')
+  if (resolved && !zone) add('warning', 'Eastern Time', 'The venue has no time zone, so its times are read as Eastern Time.')
+  const named = [
+    ...show.lineup.filter((entry) => entry.starts).map((entry) => ({ name: `The set of ${effectiveArtist(ctx, entry).name}`, starts: entry.starts, ends: entry.ends })),
+    ...show.schedule.map((entry) => ({ name: entry.kind === 'doors' && !entry.label ? 'Doors' : `“${entry.label}”`, starts: entry.starts, ends: entry.ends })),
+  ]
+  for (const entry of named) {
+    const at = localInstant(entry.starts, zone)
+    const ends = entry.ends ? localInstant(entry.ends, zone) : null
+    if (Number.isNaN(at.getTime()) || (ends && Number.isNaN(ends.getTime()))) add('error', 'Set times', `${entry.name}: the time cannot be read.`)
+    else if (clockProblem(entry.starts, zone) === 'missing' || (entry.ends && clockProblem(entry.ends, zone) === 'missing')) add('error', 'Set times', `${entry.name}: the clocks change that night, and this time does not exist.`)
+    else if (!withinShow(at, start)) add('error', 'Set times', `${entry.name} must be within a day of the show.`)
+    else if (ends && (ends <= at || ends.getTime() - at.getTime() > 86_400_000)) add('error', 'Set times', `${entry.name} must end after it starts.`)
+  }
+  const early = earlySets(ctx, show)
+  if (early.length && !show.times_checked) add('review', 'Set times', `${early.map((entry) => effectiveArtist(ctx, entry).name).join(', ')}: the set is long before the show. It may belong to the night after it.`)
+}
+
 export function assessShow(ctx: ReviewContext, show: ShowDraft): ShowAssessment {
   const issues: ShowIssue[] = []
-  const add = (level: IssueLevel, message: string, existing?: true) => issues.push(existing ? { level, message, existing } : { level, message })
+  const add = (level: IssueLevel, short: string, message: string, existing?: true) => issues.push(existing ? { level, short, message, existing } : { level, short, message })
 
   const title = validateTitle(show.title)
-  if (!title.isValid) add('error', `Title: ${title.error}.`)
+  if (!title.isValid) add('error', 'Title', `Title: ${title.error}.`)
   const date = /^\d{4}-\d{2}-\d{2}$/.test(show.date) && !Number.isNaN(Date.parse(show.date + 'T00:00:00Z'))
     && new Date(show.date + 'T00:00:00Z').toISOString().slice(0, 10) === show.date
     ? validateDate(show.date) : { isValid: false, error: 'Enter a real calendar date' }
-  if (!date.isValid) add('error', `Date: ${date.error}.`)
-  if (!show.time.trim()) add('error', 'Time: the package gives no start time. Enter it to import this show.')
-  else { const time = validateTime(show.time); if (!time.isValid) add('error', `Time: ${time.error}.`) }
+  if (!date.isValid) add('error', 'Date', `Date: ${date.error}.`)
+  if (!show.time.trim()) add('error', 'No start time', 'Time: the package gives no start time. Enter it to import this show.')
+  else { const time = validateTime(show.time); if (!time.isValid) add('error', 'Start time', `Time: ${time.error}.`) }
 
   const venue = effectiveVenue(ctx, show.venue)
-  if (!venue.resolved) add('review', 'Venue: choose an existing venue or confirm a new one.')
+  if (!venue.resolved) add('review', 'Venue to decide', 'Venue: choose an existing venue or confirm a new one.')
   else {
     const venueText = validateVenue(venue.name)
-    if (!venueText.isValid) add('error', `Venue name: ${venueText.error}.`)
+    if (!venueText.isValid) add('error', 'Venue name', `Venue name: ${venueText.error}.`)
     const city = validateCity(venue.city)
-    if (!city.isValid) add('error', `City: ${city.error}.`)
+    if (!city.isValid) add('error', 'City', `City: ${city.error}.`)
   }
-  if (show.group && !canonicalEntity(ctx.entities, 'group', show.group)) add('review', 'Group: choose an existing group or confirm a new one.')
+  if (show.group && !canonicalEntity(ctx.entities, 'group', show.group)) add('review', 'Group to decide', 'Group: choose an existing group or confirm a new one.')
   const unresolved = show.lineup.filter((entry) => !effectiveArtist(ctx, entry).resolved).length
-  if (unresolved) add('review', `Lineup: ${unresolved === 1 ? 'one artist needs' : `${unresolved} artists need`} a decision.`)
-  if (show.lineup.some((entry) => !effectiveArtist(ctx, entry).name)) add('error', 'Lineup: every artist needs a name.')
+  if (unresolved) add('review', unresolved === 1 ? '1 artist to decide' : `${unresolved} artists to decide`, `Lineup: ${unresolved === 1 ? 'one artist needs' : `${unresolved} artists need`} a decision.`)
+  if (show.lineup.some((entry) => !effectiveArtist(ctx, entry).name)) add('error', 'Lineup', 'Lineup: every artist needs a name.')
+  const entries = show.lineup.map((entry) => JSON.stringify({ ...entry, artist: canonicalEntity(ctx.entities, 'artist', entry.artist)?.ref ?? entry.artist }))
+  const twice = show.lineup.find((_entry, index) => entries.indexOf(entries[index]) !== index)
+  if (twice) add('warning', 'Artist listed twice', `Lineup: ${effectiveArtist(ctx, twice).name} is listed twice with the same details.`)
+  assessTimes(ctx, show, add)
 
   const url = validateUrl(show.ticket_url.trim())
-  if (!url.isValid) add('error', `Ticket link: ${url.error}.`)
-  if (show.ticket_provider && !isTicketProviderKey(show.ticket_provider)) add('error', 'Ticket provider: not a known provider.')
+  if (!url.isValid) add('error', 'Ticket link', `Ticket link: ${url.error}.`)
+  if (show.ticket_provider && !isTicketProviderKey(show.ticket_provider)) add('error', 'Ticket provider', 'Ticket provider: not a known provider.')
   const notes = validateNotes(show.notes)
-  if (!notes.isValid) add('error', `Notes: ${notes.error}.`)
+  if (!notes.isValid) add('error', 'Notes', `Notes: ${notes.error}.`)
+  if (show.photos_url) {
+    const photos = validateUrl(show.photos_url.trim())
+    if (!photos.isValid) add('error', 'Photo link', `Photo link: ${photos.error}.`)
+    else if (showStart(ctx, show) && !startedBy(ctx, show)) add('warning', 'Photo link left out', 'The photo link is left out: the show is still to come.')
+  }
 
   if (show.poster) {
     const poster = ctx.posters.get(show.poster)
-    if (!poster) add('warning', `Poster: ${show.poster} is not in the package. The show imports without a poster unless you choose one.`)
-    else if (poster.problem) add('warning', `Poster: ${poster.problem} The show imports without a poster unless you choose another.`)
+    if (!poster) add('warning', 'Poster missing', `Poster: ${show.poster} is not in the package. The show imports without a poster unless you choose one.`)
+    else if (poster.problem) add('warning', 'Poster cannot be used', `Poster: ${poster.problem} The show imports without a poster unless you choose another.`)
   }
-  if (show.review_flags.length && !show.flags_checked) add('review', 'The package asks you to check this show (see the notes from the package).')
+  if (show.review_flags.length && !show.flags_checked) add('review', 'Note from the package', 'The package asks you to check this show (see the notes from the package).')
 
   const duplicates = findDuplicates(ctx, show)
   const confirmed = duplicates.find((d) => d.kind === 'confirmed')
   if (confirmed) {
-    if (confirmed.id.startsWith('pkg:')) add('blocked', `Duplicate of ${confirmed.id.slice(4)} in this package.`)
-    else add('blocked', 'This show is already in Show Tracker, so it is not created again. Use Match existing to add a poster, ticket link or new artists.', true)
+    if (confirmed.id.startsWith('pkg:')) add('blocked', 'Twice in this package', `Duplicate of ${confirmed.id.slice(4)} in this package.`)
+    else add('blocked', 'Already in Show Tracker', 'This show is already in Show Tracker, so it is not added again. What the package adds to it can be saved as an update.', true)
   }
   const unreviewedDuplicates = confirmed ? 0 : duplicates.filter((d) => d.kind === 'possible' && !show.separate.includes(d.id)).length
-  if (unreviewedDuplicates) add('review', unreviewedDuplicates === 1 ? 'Possible duplicate: compare and confirm it is a separate show.' : `${unreviewedDuplicates} possible duplicates: compare and confirm.`)
+  if (unreviewedDuplicates) add('review', 'May already exist', unreviewedDuplicates === 1 ? 'Possible duplicate: compare and confirm it is a separate show.' : `${unreviewedDuplicates} possible duplicates: compare and confirm.`)
 
   const status: ShowStatus = issues.some((i) => i.level === 'blocked') ? 'blocked'
     : issues.some((i) => i.level === 'error') ? 'invalid'
@@ -621,7 +770,7 @@ export function findDuplicates(ctx: ReviewContext, show: ShowDraft): DuplicateMa
   for (const existing of ctx.resolved.shows) {
     if (existing.date !== show.date) continue
     const match = compareShows(key, duplicateKeyOf({ ...existing, time: existing.time_local }))
-    if (match) found.push({ id: existing.id, kind: match.kind, reasons: match.reasons, title: existing.title, date: existing.date, time: existing.time_local, venue: `${existing.venue}, ${existing.city}`, slug: existing.slug })
+    if (match) found.push({ id: existing.id, kind: existing.recycled ? 'possible' : match.kind, reasons: existing.recycled ? [...match.reasons, 'it is in the recycling bin'] : match.reasons, title: existing.title, date: existing.date, time: existing.time_local, venue: `${existing.venue}, ${existing.city}`, slug: existing.slug })
   }
   for (const other of ctx.shows) {
     if (other.import_id === show.import_id) break
@@ -633,38 +782,6 @@ export function findDuplicates(ctx: ReviewContext, show: ShowDraft): DuplicateMa
     }
   }
   return found
-}
-
-// ---- Row status -------------------------------------------------------------------------------------------------------
-
-/** True when the create duplicate rule stopped this entry only because it matches a show already in Show Tracker. */
-export function matchesExistingShow(assessment: ShowAssessment): boolean {
-  return assessment.status === 'blocked' && assessment.issues.some((issue) => issue.existing)
-    && !assessment.duplicates.some((duplicate) => duplicate.kind === 'confirmed' && duplicate.id.startsWith('pkg:'))
-}
-
-/** What the review has done with an entry's match: nothing yet, a suggestion, an approved update, a no-op or a stale choice. */
-export type RowMatchState = 'none' | 'suggested' | 'update' | 'unchanged' | 'recheck'
-export type RowStatusTone = 'success' | 'warning' | 'danger' | 'info' | 'neutral'
-export interface RowStatus { key: 'new' | 'suggested' | 'existing' | 'update' | 'unchanged' | 'recheck' | 'review' | 'invalid' | 'package-duplicate' | 'blocked'; label: string; tone: RowStatusTone }
-
-/**
- * The one status shown beside a package entry. Error styling is reserved for entries that cannot proceed (invalid
- * data, a duplicate inside the package, or an existing show that cannot be matched); a show that already exists and
- * may be enriched is informational.
- */
-export function rowStatus(assessment: ShowAssessment, match: RowMatchState, canMatch: boolean): RowStatus {
-  if (match === 'update') return { key: 'update', label: 'Ready to update', tone: 'success' }
-  if (match === 'unchanged') return { key: 'unchanged', label: 'Unchanged', tone: 'neutral' }
-  if (match === 'recheck') return { key: 'recheck', label: 'Needs review', tone: 'warning' }
-  if (assessment.status === 'blocked') {
-    if (!matchesExistingShow(assessment)) return { key: 'package-duplicate', label: 'Duplicate in package', tone: 'danger' }
-    if (!canMatch) return { key: 'blocked', label: 'Already exists', tone: 'danger' }
-    return match === 'suggested' ? { key: 'suggested', label: 'Suggested match', tone: 'info' } : { key: 'existing', label: 'Matches an existing show', tone: 'info' }
-  }
-  if (assessment.status === 'invalid') return { key: 'invalid', label: 'Invalid', tone: 'danger' }
-  if (assessment.status === 'review') return { key: 'review', label: 'Needs review', tone: 'warning' }
-  return { key: 'new', label: 'New show', tone: 'success' }
 }
 
 // ---- Summary and batch ------------------------------------------------------------------------------------------------
@@ -722,14 +839,20 @@ export function summarize(ctx: ReviewContext, assessments: ReadonlyMap<string, S
   }
 }
 
-export type PlannedVenue = { key: string } & ({ id: string } | { create: { name: string; city: string; address: string | null } })
-export type PlannedArtist = { key: string } & ({ id: string } | { create: { name: string; disambiguation: string | null; spotify_id: string | null } })
+/** Approved changes to a record that exists: for each field the value seen and the new one. */
+export type PlannedChanges = Record<string, { from: DetailChange['from']; to: DetailChange['to'] }>
+export type PlannedVenue = { key: string } & ({ id: string; changes?: PlannedChanges } | { create: NewVenueRecord })
+export type PlannedArtist = { key: string } & ({ id: string; changes?: PlannedChanges } | { create: { name: string; disambiguation: string | null; spotify_id: string | null; apple_music: string | null; soundcloud: string | null } })
 export type PlannedGroup = PlannedGroupRef
 
 /** The venues, artists and groups the given shows need, after following "same as" links; unlinked artists need none. */
-export function plannedEntities(ctx: Pick<ReviewContext, 'manifest' | 'entities'> & Partial<Pick<ReviewContext, 'resolved' | 'shows'>>, shows: readonly ShowDraft[], additions: readonly LineupDraft[] = []) {
+export function plannedEntities(ctx: Pick<ReviewContext, 'manifest' | 'entities'> & Partial<Pick<ReviewContext, 'resolved' | 'shows' | 'details'>>, shows: readonly ShowDraft[], additions: readonly LineupDraft[] = []) {
   // Groups are judged on the selected shows (MAINT-18A); `shows` here is that selection.
   const groupContext = { manifest: ctx.manifest, entities: ctx.entities, resolved: ctx.resolved ?? { venues: {}, artists: {}, groups: {}, shows: [] }, shows: shows.map((show) => ({ ...show, selected: true })) }
+  const changesOf = (kind: 'venue' | 'artist', ref: string) => {
+    const approved = (kind === 'venue' ? venueDetailChanges : artistDetailChanges)(groupContext, ref).filter((change) => detailApproved(change, ctx.details))
+    return approved.length ? { changes: Object.fromEntries(approved.map(({ field, from, to }) => [field, { from, to }])) } : {}
+  }
   const venues = new Map<string, PlannedVenue>()
   const artists = new Map<string, PlannedArtist>()
   const groups = new Map<string, PlannedGroup>()
@@ -737,8 +860,8 @@ export function plannedEntities(ctx: Pick<ReviewContext, 'manifest' | 'entities'
     const venue = canonicalEntity(ctx.entities, 'venue', show.venue)
     if (venue && !venues.has(venue.ref)) {
       const source = ctx.manifest.venues.find((v) => v.ref === venue.ref)!
-      venues.set(venue.ref, venue.resolution!.mode === 'existing' ? { key: venue.ref, id: venue.resolution!.id }
-        : { key: venue.ref, create: { name: source.name.trim(), city: source.city.trim(), address: source.address?.trim() || null } })
+      venues.set(venue.ref, venue.resolution!.mode === 'existing' ? { key: venue.ref, id: venue.resolution!.id, ...changesOf('venue', venue.ref) }
+        : { key: venue.ref, create: newVenueRecord(source) })
     }
     const group = planGroup(groupContext, show)
     if (group && !groups.has(group.key)) groups.set(group.key, group)
@@ -748,14 +871,22 @@ export function plannedEntities(ctx: Pick<ReviewContext, 'manifest' | 'entities'
       if (!artist || artist.resolution!.mode === 'unlinked' || artists.has(artist.ref)) continue
       const source = ctx.manifest.artists.find((a) => a.ref === artist.ref)!
       const resolution = artist.resolution!
-      artists.set(artist.ref, resolution.mode === 'existing' ? { key: artist.ref, id: resolution.id }
+      artists.set(artist.ref, resolution.mode === 'existing' ? { key: artist.ref, id: resolution.id, ...changesOf('artist', artist.ref) }
         : { key: artist.ref, create: { name: source.name.trim(), disambiguation: source.disambiguation?.trim() || null,
           spotify_id: resolution.mode === 'spotify' ? resolution.spotify_id
-            : resolution.mode === 'new' && resolution.spotify && source.spotify_id ? source.spotify_id : null } })
+            : resolution.mode === 'new' && resolution.spotify && source.spotify_id ? source.spotify_id : null,
+          apple_music: (artistValues(source).values.apple_music as string | undefined) ?? null, soundcloud: (artistValues(source).values.soundcloud as string | undefined) ?? null } })
   }
   return { venues: [...venues.values()], artists: [...artists.values()], groups: [...groups.values()] }
 }
 
+/** One entry of an approved lineup; its clocks are the venue's. */
+export interface BatchEntry {
+  artist: string | null; name: string; position: 'Headliner' | 'Support' | 'Local'
+  set_label: string | null; b2b: number | null; starts: string | null; ends: string | null; stage: string | null
+}
+export interface BatchTimetableEntry { kind: 'doors' | 'other'; label: string | null; starts: string; ends: string | null; stage: string | null }
+export interface BatchPresale { type: PresaleType; starts: string; time_zone: string; provider: string; link: string | null; code: string | null; shareable: boolean }
 export interface BatchShow {
   import_id: string
   title: string
@@ -770,7 +901,10 @@ export interface BatchShow {
   notes: string | null
   /** SHA-256 of the poster bytes uploaded for this operation; null for none. */
   poster: string | null
-  lineup: Array<{ artist: string | null; name: string; position: 'Headliner' | 'Support' | 'Local' }>
+  photos_url: string | null
+  lineup: BatchEntry[]
+  schedule: BatchTimetableEntry[]
+  presales: BatchPresale[]
   separate: string[]
 }
 export interface BatchUpdate {
@@ -779,13 +913,42 @@ export interface BatchUpdate {
   date: string
   match: Pick<ExistingShow, 'title' | 'time_local' | 'venue' | 'city' | 'venue_id'>
     & Pick<NonNullable<ExistingShow['enrichment']>, 'date_time' | 'series_id'>
+  /** The venue's zone now, which the clocks below are in. */
+  zone: string | null
   revision: number
-  expected: { ticket_url?: string | null; ticket_provider?: string | null; poster_url?: string | null }
-  patch: { ticket_url?: string; ticket_provider?: string }
+  expected: { ticket_url?: string | null; ticket_provider?: string | null; google_photos_url?: string | null; poster_url?: string | null }
+  patch: { ticket_url?: string; ticket_provider?: string; google_photos_url?: string }
   poster: string | null
-  lineup: Array<BatchShow['lineup'][number] & { distinct?: boolean }>
+  lineup: Array<BatchEntry & { distinct?: boolean }>
+  /** Set times of artists who are on the lineup already. */
+  sets: Array<{ entry_id: string; item_id: string | null; was: { starts_at: string; ends_at: string | null } | null; starts: string; ends: string | null; stage: string | null }>
+  schedule: BatchTimetableEntry[]
+  presales: BatchPresale[]
 }
-export interface ImportBatch { venues: PlannedVenue[]; artists: PlannedArtist[]; groups: PlannedGroup[]; shows: BatchShow[]; updates?: BatchUpdate[] }
+export interface ImportBatch { venues: PlannedVenue[]; artists: PlannedArtist[]; groups: PlannedGroup[]; shows: BatchShow[]; updates: BatchUpdate[] }
+
+export const batchTimetable = (entry: ScheduleDraft): BatchTimetableEntry => ({ kind: entry.kind, label: entry.label.trim() || null, starts: entry.starts, ends: entry.ends || null, stage: entry.stage.trim() || null })
+
+/** The presales that were ticked. A code goes along only when it was confirmed that it may be shared. */
+export function batchPresales(show: ShowDraft, zone: string | null, now?: Date): BatchPresale[] {
+  return show.presales.filter((presale) => presale.selected && !presaleProblem(presale, zone, now)).map(({ type, starts, time_zone, provider, link, code, shareable }) => ({
+    type, starts, time_zone: time_zone ?? zoneOfShow(zone), provider: provider.trim(), link, code: shareable ? code : null, shareable: Boolean(shareable && code),
+  }))
+}
+
+export function batchEntry(ctx: Pick<ReviewContext, 'manifest' | 'entities'>, entry: LineupDraft): BatchEntry {
+  const artist = canonicalEntity(ctx.entities, 'artist', entry.artist)
+  return {
+    artist: !artist || artist.resolution!.mode === 'unlinked' ? null : artist.ref, name: effectiveArtist(ctx, entry).name, position: BILLING_POSITION[entry.billing],
+    set_label: entry.set_label.trim() || null, b2b: entry.b2b, starts: entry.starts || null, ends: (entry.starts && entry.ends) || null, stage: (entry.starts && entry.stage.trim()) || null,
+  }
+}
+
+/** Whether a reviewed show lies in the past; photo links belong to those only. */
+export function startedBy(ctx: ReviewContext, show: ShowDraft): boolean {
+  const start = showStart(ctx, show)
+  return Boolean(start && hasShowStarted(start.toISOString(), ctx.now))
+}
 
 /** The approved batch: the selected shows (all must be ready) with the entities they need. */
 export function buildBatch(ctx: ReviewContext, posterHashes: ReadonlyMap<string, string>): ImportBatch {
@@ -793,6 +956,7 @@ export function buildBatch(ctx: ReviewContext, posterHashes: ReadonlyMap<string,
   const plan = plannedEntities(ctx, selected)
   return {
     ...plan,
+    updates: [],
     shows: selected.map((show) => ({
       import_id: show.import_id,
       title: show.title.trim(),
@@ -805,10 +969,10 @@ export function buildBatch(ctx: ReviewContext, posterHashes: ReadonlyMap<string,
       ticket_provider: show.ticket_provider || null,
       notes: show.notes.trim() || null,
       poster: show.poster ? posterHashes.get(show.poster) ?? null : null,
-      lineup: show.lineup.map((entry) => {
-        const artist = canonicalEntity(ctx.entities, 'artist', entry.artist)!
-        return { artist: artist.resolution!.mode === 'unlinked' ? null : artist.ref, name: effectiveArtist(ctx, entry).name, position: BILLING_POSITION[entry.billing] }
-      }),
+      photos_url: startedBy(ctx, show) ? show.photos_url.trim() || null : null,
+      lineup: show.lineup.map((entry) => batchEntry(ctx, entry)),
+      schedule: show.schedule.map(batchTimetable),
+      presales: batchPresales(show, effectiveVenue(ctx, show.venue).zone, ctx.now),
       separate: show.separate,
     })),
   }

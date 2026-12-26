@@ -56,6 +56,8 @@ export interface TransferPlan {
   newer: number
 }
 
+export const ZONE_NOTE = 'Every show at this venue is then read in this time zone, also past ones'
+
 type Outcome = { state: 'same' } | { state: 'newer' } | { state: 'left'; reason: string } | { state: 'change'; kind: ChangeKind; to: Value; alone: boolean; note?: string }
 
 /** What Spotify says about a profile a file links. Unchecked: Spotify could not be asked. */
@@ -90,6 +92,8 @@ function compareField(index: RecordIndex, field: TransferField, record: Transfer
   if (isEmpty(now)) {
     if (print !== undefined && print !== '-') return { state: 'change', kind: 'conflict', to, alone: true, note: 'Emptied in Show Tracker after the export' }
     if (record.absent?.includes(field.key)) return { state: 'change', kind: 'replace', to, alone: true, note: `Marked as not on ${field.label}` }
+    // A time zone changes the clock every show at the venue is read with, the old ones too, so it is never filled in along with the rest.
+    if (field.key === 'time_zone') return { state: 'change', kind: 'replace', to, alone: true, note: ZONE_NOTE }
     return { state: 'change', kind: 'fill', to, alone: false }
   }
   if (print !== undefined && changedSince) return { state: 'change', kind: 'conflict', to, alone: true, note: 'Changed in Show Tracker after the export' }
@@ -97,6 +101,7 @@ function compareField(index: RecordIndex, field: TransferField, record: Transfer
     const written = new Set(to.map((entry) => entry.toLowerCase()))
     if (now.every((entry) => written.has(entry.toLowerCase()))) return { state: 'change', kind: 'fill', to, alone: false }
   }
+  if (field.key === 'time_zone') return { state: 'change', kind: 'replace', to, alone: true, note: ZONE_NOTE }
   return { state: 'change', kind: 'replace', to, alone: Boolean(field.verified) }
 }
 

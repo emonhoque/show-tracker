@@ -1,13 +1,17 @@
 import { hasShowStarted } from '@/lib/attendance'
-import { showDay } from '@/lib/show-calendar'
 import { isTrustedBlobUrl } from '@/lib/blob-store'
+import { showDay } from '@/lib/show-calendar'
 import { BILLING_POSITION } from '@/lib/show-import/contract'
+import { localInstant, localText, withinShow } from '@/lib/show-import/times'
 import { isTicketProviderKey, suggestTicketProvider } from '@/lib/ticket-providers'
 import { validateUrl } from '@/lib/validation'
 import {
-  canonicalEntity, effectiveArtist, nameKey,
-  type BatchUpdate, type ExistingShow, type LineupDraft, type ReviewContext, type ShowDraft,
+  batchEntry, batchPresales, batchTimetable, canonicalEntity, effectiveArtist, nameKey, presaleProblem,
+  type BatchUpdate, type ExistingShow, type LineupDraft, type PresaleChoice, type ReviewContext, type ScheduleDraft, type ShowDraft,
 } from './review'
+
+// What a package adds to a show that exists. Something that is empty now is proposed as approved; anything that replaces or could be a mistake
+// waits for a tick. A show that has started keeps its lineup and timetable (DEC-951).
 
 export interface EnrichmentChoice {
   targetId: string
@@ -15,15 +19,19 @@ export interface EnrichmentChoice {
   flagsChecked: boolean
 }
 
-type Scalar = 'ticket_url' | 'ticket_provider' | 'poster'
+type Scalar = 'ticket_url' | 'ticket_provider' | 'google_photos_url' | 'poster'
+interface SetClocks { starts: string; ends: string; stage: string }
 export type EnrichmentProposal =
   | { key: string; kind: Scalar; value: string; previous: string | null; review: boolean }
   | { key: string; kind: 'artist'; entry: LineupDraft; name: string; artist: string | null; distinct: boolean; review: boolean }
+  | { key: string; kind: 'set'; name: string; entryId: string; itemId: string | null; was: { starts_at: string; ends_at: string | null } | null; set: SetClocks; previous: SetClocks | null; review: boolean }
+  | { key: string; kind: 'schedule'; entry: ScheduleDraft; review: boolean }
 export type EnrichmentArtistNote = { name: string; message: string }
 
-/** Only the importer-owned full SHA-256 paths can prove a re-import is the same poster without fetching it. */
+/** Only the importer's own paths, which carry the file's SHA-256 or its first half, can prove a re-import is the same poster without fetching it. */
 export function matchesImportedPoster(url: string | null, hash: string): boolean {
-  return isTrustedBlobUrl(url) && Boolean(url?.match(/^https:\/\/[^/]+\/posters\/import-[0-9a-f-]{36}-([0-9a-f]{64})\.(?:jpg|png|webp)$/)?.[1] === hash)
+  const stored = isTrustedBlobUrl(url) ? url!.match(/^https:\/\/[^/]+\/posters\/import-[0-9a-f-]{36}-([0-9a-f]{64}|[0-9a-f]{16})\.(?:jpg|png|webp)$/)?.[1] : undefined
+  return Boolean(stored && hash.startsWith(stored))
 }
 
 export function describeEnrichment(ctx: ReviewContext, show: ShowDraft, target: ExistingShow) {
@@ -48,7 +56,19 @@ export function describeEnrichment(ctx: ReviewContext, show: ShowDraft, target: 
   }
 
   const past = hasShowStarted(saved.date_time, ctx.now)
-  if (past) return { proposals, artistNotes, past }
+  if (past) {
+    const photos = validateUrl(show.photos_url.trim())
+    if (photos.isValid && photos.sanitizedValue && saved.google_photos_url !== undefined && photos.sanitizedValue !== saved.google_photos_url) {
+      proposals.push({ key: 'google_photos_url', kind: 'google_photos_url', value: photos.sanitizedValue, previous: saved.google_photos_url, review: Boolean(saved.google_photos_url) })
+    }
+    return { proposals, artistNotes, past }
+  }
+
+  const start = new Date(saved.date_time)
+  const zone = saved.zone ?? null
+  const timetable = saved.schedule ?? []
+  const fits = (starts: string) => { const at = localInstant(starts, zone); return !Number.isNaN(at.getTime()) && withinShow(at, start) }
+  const at = (local: string) => localInstant(local, zone).getTime()
   const seen = new Set<string>()
   for (const entry of show.lineup) {
     const { id, name, resolved } = effectiveArtist(ctx, entry)
@@ -58,13 +78,32 @@ export function describeEnrichment(ctx: ReviewContext, show: ShowDraft, target: 
     const created = mode === 'new' || mode === 'spotify'
     const linked = entity && (mode === 'existing' || created) ? entity.ref : null
     const key = id ?? (created ? `new:${linked}` : nameKey(name))
-    const existing = target.artists.find((a) => id && a.artist_id === id)
+    const own = target.artists.filter((a) => id && a.artist_id === id)
+    const existing = own[0]
     const sameNames = target.artists.filter((a) => nameKey(a.name) === nameKey(name))
     let message = ''
-    if (!resolved || !name || name.trim().length > 200) message = 'Resolve this artist in Venues, artists and groups first.'
+    if (!resolved || !name || name.trim().length > 200) message = 'Resolve this artist in Artists first.'
     else if (existing) message = existing.billing && existing.billing !== BILLING_POSITION[entry.billing]
       ? `Already billed as ${existing.billing}. Existing billing is kept.` : 'Already on this lineup.'
     else if (sameNames.some((a) => !a.artist_id || !id) || seen.has(key)) message = 'A billed name or identity already matches. Review the identity before adding it.'
+
+    // A set time needs one certain entry: an artist listed twice, here or there, is left to the timetable editor.
+    const place = existing ?? (sameNames.length === 1 && !sameNames[0].artist_id ? sameNames[0] : undefined)
+    const once = show.lineup.filter((other) => canonicalEntity(ctx.entities, 'artist', other.artist)?.ref === entity?.ref).length === 1
+    if (resolved && message && place?.entry_id && once && own.length < 2 && entry.starts && fits(entry.starts)) {
+      const item = timetable.find((row) => row.entry_id === place.entry_id)
+      const same = item && Date.parse(item.starts_at) === at(entry.starts) && (!entry.ends || (item.ends_at && Date.parse(item.ends_at) === at(entry.ends))) && (!entry.stage || nameKey(entry.stage) === nameKey(item.stage ?? ''))
+      if (!same) {
+        proposals.push({
+          key: `set:${place.entry_id}:${entry.starts}:${entry.ends}:${entry.stage}`, kind: 'set', name, entryId: place.entry_id, itemId: item?.id ?? null,
+          was: item ? { starts_at: item.starts_at, ends_at: item.ends_at } : null,
+          // What the package leaves out stays as it is.
+          set: { starts: entry.starts, ends: entry.ends || (item?.ends_at && Date.parse(item.ends_at) > at(entry.starts) ? localText(item.ends_at, zone) : ''), stage: entry.stage || (item?.stage ?? '') },
+          previous: item ? { starts: localText(item.starts_at, zone), ends: item.ends_at ? localText(item.ends_at, zone) : '', stage: item.stage ?? '' } : null,
+          review: timetable.length > 0,
+        })
+      }
+    }
     if (message) {
       artistNotes.push({ name, message })
       continue
@@ -72,41 +111,60 @@ export function describeEnrichment(ctx: ReviewContext, show: ShowDraft, target: 
     seen.add(key)
     const distinct = sameNames.length > 0
     proposals.push({
-      key: `artist:${entry.artist}:${key}:${entry.billing}:${name}`, kind: 'artist', name, entry, artist: linked,
+      key: `artist:${entry.artist}:${key}:${entry.billing}:${name}`, kind: 'artist', name, artist: linked,
+      entry: entry.starts && !fits(entry.starts) ? { ...entry, starts: '', ends: '', stage: '' } : entry,
       distinct, review: distinct || entry.billing === 'headliner' || created,
     })
+  }
+  for (const [index, entry] of show.schedule.entries()) {
+    if (!fits(entry.starts) || timetable.some((row) => row.kind === entry.kind && (entry.kind === 'doors' || (nameKey(row.label) === nameKey(entry.label) && Date.parse(row.starts_at) === at(entry.starts))))) continue
+    if (entry.kind === 'doors' && show.schedule.findIndex((other) => other.kind === 'doors') !== index) continue
+    proposals.push({ key: `schedule:${entry.kind}:${entry.label}:${entry.starts}`, kind: 'schedule', entry, review: timetable.length > 0 })
   }
   return { proposals, artistNotes, past }
 }
 
-export function approvedEnrichment(ctx: ReviewContext, show: ShowDraft, choice: EnrichmentChoice) {
-  const target = ctx.resolved.shows.find((item) => item.id === choice.targetId && item.date === show.date && item.enrichment)
-  if (!target || (show.review_flags.length && !choice.flagsChecked)) return null
-  const { proposals } = describeEnrichment(ctx, show, target)
-  return { target, proposals: proposals.filter(({ key }) => choice.approved.includes(key)) }
+/** The presales of the package this show does not have yet and that can still be added. */
+export function openPresales(show: ShowDraft, target: ExistingShow | null, zone: string | null, now?: Date): PresaleChoice[] {
+  if (target && (!target.enrichment || hasShowStarted(target.enrichment.date_time, now))) return []
+  const saved = target?.enrichment?.presales ?? []
+  return show.presales.filter((presale) => !presaleProblem(presale, zone, now)
+    && !saved.some((other) => nameKey(other.provider) === nameKey(presale.provider) && localText(other.starts_at, presale.time_zone ?? zone) === presale.starts))
 }
 
-export function buildUpdate(show: ShowDraft, target: ExistingShow, proposals: EnrichmentProposal[], hashes: ReadonlyMap<string, string>): BatchUpdate | null {
-  const { date_time, series_id, ticket_url, ticket_provider, lineup_revision } = target.enrichment!
+export function buildUpdate(ctx: ReviewContext, show: ShowDraft, target: ExistingShow, proposals: EnrichmentProposal[], hashes: ReadonlyMap<string, string>): BatchUpdate | null {
+  const saved = target.enrichment!
+  const { date_time, series_id, ticket_url, ticket_provider, lineup_revision } = saved
   const { id, title, time_local, venue, city, venue_id, poster_url } = target
+  const zone = saved.zone ?? null
   const update: BatchUpdate = {
     import_id: show.import_id, id, date: showDay(date_time), match: { title, time_local, venue, city, venue_id, date_time, series_id },
-    revision: lineup_revision, expected: {}, patch: {}, poster: null, lineup: [],
+    zone, revision: lineup_revision, expected: {}, patch: {}, poster: null, lineup: [], sets: [], schedule: [],
+    presales: batchPresales({ ...show, presales: openPresales(show, target, zone, ctx.now) }, zone, ctx.now),
   }
   for (const proposal of proposals) {
     if (proposal.kind === 'artist') {
-      update.lineup.push({ artist: proposal.artist, name: proposal.name, position: BILLING_POSITION[proposal.entry.billing], distinct: proposal.distinct })
+      update.lineup.push({ ...batchEntry(ctx, proposal.entry), artist: proposal.artist, name: proposal.name, distinct: proposal.distinct })
+    } else if (proposal.kind === 'set') {
+      const { starts, ends, stage } = proposal.set
+      update.sets.push({ entry_id: proposal.entryId, item_id: proposal.itemId, was: proposal.was, starts, ends: ends || null, stage: stage || null })
+    } else if (proposal.kind === 'schedule') {
+      update.schedule.push(batchTimetable(proposal.entry))
     } else if (proposal.kind === 'poster') {
       const hash = hashes.get(proposal.value)
       if (hash && !matchesImportedPoster(poster_url, hash)) {
         update.expected.poster_url = poster_url
         update.poster = hash
       }
+    } else if (proposal.kind === 'google_photos_url') {
+      update.expected.google_photos_url = saved.google_photos_url ?? null
+      update.patch.google_photos_url = proposal.value
     } else {
       update.expected.ticket_url = ticket_url
       update.expected.ticket_provider = ticket_provider
       update.patch[proposal.kind] = proposal.value
     }
   }
-  return update.lineup.length || update.poster || Object.keys(update.patch).length ? update : null
+  const additions = update.lineup.length + update.sets.length + update.schedule.length + update.presales.length
+  return additions || update.poster || Object.keys(update.patch).length ? update : null
 }

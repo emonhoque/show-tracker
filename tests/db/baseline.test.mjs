@@ -37,6 +37,7 @@ import { venueRegionChecks } from './features/venue-regions-database.mjs'
 import { venueStampChecks, venueStampUpgradeChecks } from './features/venue-stamps-database.mjs'
 import { showDetailsChecks } from './features/show-details-database.mjs'
 import { dataTransferChecks } from './features/data-transfers-database.mjs'
+import { showPackageChecks } from './features/show-package-database.mjs'
 import { exploreChecks } from './features/explore-database.mjs'
 import { pastShowSearchChecks } from './features/past-show-search-database.mjs'
 import { secretBadgeRevocationChecks, secretBadgeRevocationUpgradeChecks } from './features/secret-badge-revocation-database.mjs'
@@ -3011,6 +3012,13 @@ await dataTransfers.exec(STUBS)
 for (const file of files) await dataTransfers.exec(readFileSync(join(dir, file), 'utf8'))
 await dataTransferChecks(dataTransfers, ok)
 await dataTransfers.close()
+
+console.log('AI show packages in one transaction (V2.2.5)')
+const showPackages = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await showPackages.exec(STUBS)
+for (const file of files) await showPackages.exec(readFileSync(join(dir, file), 'utf8'))
+await showPackageChecks(showPackages, ok)
+await showPackages.close()
 
 console.log(`\n${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)
