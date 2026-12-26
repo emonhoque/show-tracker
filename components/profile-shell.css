@@ -13,11 +13,13 @@
 .profile-title-bar h1:focus { outline: none; }
 
 @media (max-width: 759.98px) { .profile-page .profile-tabs { display: none; } }
-@media (max-width: 759.98px) { .profile-title-wide { display: none; } }
+/* Each of the two ways back and names is shown at its own width. */
+.profile-back-narrow, .profile-back-wide { display: contents; }
+@media (max-width: 759.98px) { .profile-title-wide, .profile-back-wide { display: none; } }
 
 @media (min-width: 760px) {
   .profile-page[data-kind='root'] { padding-top: 0; }
-  .profile-back, .profile-title-narrow { display: none; }
+  .profile-page:not([data-kind='settings']) .profile-back, .profile-title-narrow, .profile-back-narrow { display: none; }
   /* The active tab names a section here; its heading stays for assistive technology. */
   .profile-page[data-kind='section'] .profile-title-bar {
     position: absolute; width: 1px; min-height: 0; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap;

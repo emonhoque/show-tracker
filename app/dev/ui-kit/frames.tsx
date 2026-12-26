@@ -5,9 +5,6 @@ import { ChevronDown, Pencil, Plus, Trash2 } from 'lucide-react'
 import { PrimaryNavigation } from '@/components/AppNavigation'
 import { IntroductionSpecimen } from './IntroductionSpecimen'
 import { GlobalSearchProvider } from '@/components/search/SearchOpener'
-import { PrivacyToggle, FinancialPrivacyProvider, useFinancialPrivacy } from '@/components/FinancialPrivacy'
-import { isPriceSort, type MerchSort } from '@/lib/merch'
-import { MerchFilters } from '@/components/MerchFilters'
 import { MusicToolbar } from '@/components/MusicToolbar'
 import { ProfileSections } from '@/components/profile/ProfileSections'
 import { ProfileTabs } from '@/components/ProfileTabs'
@@ -42,24 +39,25 @@ import { NativeSelect } from '@/components/ui/select'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Tabs } from '@/components/ui/tabs'
 import { ToastProvider, useToast } from '@/components/ui/toast'
-import { MerchCard } from '@/components/MerchCard'
 import { SeriesCard } from '@/components/SeriesCard'
 import { AppearancePicker } from '@/components/AppearancePicker'
 import { AdminLinks } from '@/components/settings/AdminLinks'
 import { LegalSettingsLinks } from '@/components/settings/LegalSettingsLinks'
 import { ResponsiveTitle } from '@/components/ProfileShell'
 import { BackToParent } from '@/components/profile/BackToParent'
+import { SettingsBoard } from '@/components/settings/SettingsBoard'
 import { SettingsLayout, SettingsPanel, settingsTitleBar } from '@/components/settings/SettingsLayout'
-import { administrationSections, isAdministrationSection, settingsSections, type SettingsSection } from '@/lib/settings-sections'
+import type { CalendarSubscription } from '@/lib/hooks/use-calendar-subscription'
+import { administrationSections, settingsSections, type SettingsSection } from '@/lib/settings-sections'
 import { ShowCalendar } from '@/components/ShowCalendar'
 import { showMonthOf } from '@/lib/show-calendar'
-import { matchesSearch } from '@/lib/search'
 import { isCompactCardSurfaceClick } from '@/lib/compact-show-card'
 import { afterRsvp, noTicket, type MyTicket } from '@/lib/tickets'
 import type { RSVPSummary, SeriesRef, Show } from '@/lib/types'
 import { AuditEntry } from '@/components/audit/AuditEntry'
 import { auditDays } from '@/lib/audit'
-import { syntheticAttendanceScenarios, syntheticAttendees, syntheticAuditEvents, syntheticMerch, syntheticRsvps, syntheticShow } from './kit-data'
+import { MerchKit } from './MerchKit'
+import { syntheticAttendanceScenarios, syntheticAttendees, syntheticAuditEvents, syntheticRsvps, syntheticShow } from './kit-data'
 import type { FrameName } from './frame-names'
 import '@/app/shows/shows.css'
 import '@/app/music/music.css'
@@ -201,6 +199,7 @@ function ProfileNavFrame() {
         bucketList: { open: 3, seen: 1, image: null, next: { artist: 'Sample Artist', startsAt: '2027-02-06T01:00:00Z', timeZone: null } },
         recap: { year: 2026, current: true, shows: 10, image: null },
         merch: { items: 0, image: null },
+        spending: { shows: 8, festivals: 1 },
       }} />
       <div className="mt-6"><ProfileSections preview summaries={null} loading /></div>
       <Filler count={4} />
@@ -209,68 +208,7 @@ function ProfileNavFrame() {
 }
 
 function MerchToolbarFrame() {
-  return (
-    <FinancialPrivacyProvider>
-      <MerchToolbarFrameContent />
-    </FinancialPrivacyProvider>
-  )
-}
-
-function MerchToolbarFrameContent() {
-  const { revealed } = useFinancialPrivacy()
-  const [sort, setSort] = useState<MerchSort>('newest')
-  const [search, setSearch] = useState('')
-  const [category, setCategory] = useState('')
-  const [artist, setArtist] = useState('')
-  const [signedOnly, setSignedOnly] = useState(false)
-  const [customOnly, setCustomOnly] = useState(false)
-  const [showLinkedOnly, setShowLinkedOnly] = useState(false)
-  const filtered = syntheticMerch.filter((item) =>
-    matchesSearch([item.name, item.artist_name, item.show?.title, item.notes], search)
-    && (!category || item.category === category)
-    && (!artist || item.artist_name === artist)
-    && (!signedOnly || item.is_signed)
-    && (!customOnly || item.is_custom)
-    && (!showLinkedOnly || item.show))
-  return (
-    <main className="profile-page">
-      <MerchFilters
-        search={search}
-        selectedCategory={category}
-        selectedArtist={artist}
-        signedOnly={signedOnly}
-        customOnly={customOnly}
-        showLinkedOnly={showLinkedOnly}
-        availableCategories={['shirt', 'vinyl']}
-        categoryCounts={{ shirt: 1, vinyl: 1 }}
-        availableArtists={syntheticMerch.map((item) => item.artist_name)}
-        hasSigned
-        hasCustom
-        hasShowLinked
-        filteredCount={filtered.length}
-        totalCount={syntheticMerch.length}
-        sort={isPriceSort(sort) && !revealed ? 'newest' : sort}
-        hasPrices
-        pricesRevealed={revealed}
-        onSortChange={setSort}
-        onSearchChange={setSearch}
-        onCategoryChange={setCategory}
-        onArtistChange={setArtist}
-        onSignedToggle={setSignedOnly}
-        onCustomToggle={setCustomOnly}
-        onShowLinkedToggle={setShowLinkedOnly}
-        onClearAll={() => {
-          setSearch('')
-          setCategory('')
-          setArtist('')
-          setSignedOnly(false)
-          setCustomOnly(false)
-          setShowLinkedOnly(false)
-        }}
-        actions={<><PrivacyToggle subject="merch prices" /><ActionButton variant="default"><Plus />Add Item</ActionButton></>}
-      />
-    </main>
-  )
+  return <main className="profile-page"><MerchKit /></main>
 }
 
 function CardActionsFrame() {
@@ -293,9 +231,6 @@ function CardActionsFrame() {
             onCopyInfo={() => {}} onCopyLink={() => {}} onEdit={() => {}} onDuplicate={() => {}} onDelete={() => {}} />
         </CardContent>
       </Card>
-      <div className="merch-grid">
-        {syntheticMerch.slice(0, 1).map((item) => <MerchCard key={item.id} item={item} onEdit={() => {}} onDelete={() => {}} />)}
-      </div>
     </main>
   )
 }
@@ -657,16 +592,26 @@ function ThemeWorkshopContent() {
   )
 }
 
-/** The Settings layout with local category state. Only Appearance and Administration need no account. */
+const KIT_PROFILE = { display_name: 'Sample Member', avatar_url: null, pronouns: null, is_admin: true, username: 'sample', bio: 'Front left, every time.' }
+const KIT_CALENDAR = {
+  state: { kind: 'ready', status: { available: true, active: false, last_fetched_at: null } }, busy: false, error: '', clearError: () => {}, run: async () => false,
+} satisfies CalendarSubscription
+
+/** The Settings Board and layout with local state. Only Appearance and Administration need no account. */
 function SettingsFrame() {
   const [section, setSection] = useState<SettingsSection | null>(null)
   const shown = section ?? 'account'
-  const { title, parent } = settingsTitleBar(section)
+  const { title, parent, wide } = settingsTitleBar(section)
   return (
     <main className="profile-page" data-kind="settings">
-      <PageTitleBar title={section ? <ResponsiveTitle title={title} wideTitle="Settings" /> : title} className="profile-title-bar"
-        leading={parent && <BackToParent {...parent} onSelect={() => setSection(isAdministrationSection(section) ? 'administration' : null)} />} />
-      <SettingsLayout section={section} showAdministration unsaved={['account']} onNavigate={setSection}>
+      <PageTitleBar title={wide ? <ResponsiveTitle title={title} wideTitle={wide.title} /> : title} className="profile-title-bar"
+        leading={parent && (wide ? <>
+          <span className="profile-back-narrow"><BackToParent {...parent} onSelect={() => setSection('administration')} /></span>
+          <span className="profile-back-wide"><BackToParent {...wide.parent} onSelect={() => setSection(null)} /></span>
+        </> : <BackToParent {...parent} onSelect={() => setSection(null)} />)} />
+      <SettingsLayout section={section} showAdministration onNavigate={setSection}
+        board={<SettingsBoard profile={KIT_PROFILE} showAdministration unsaved={['account']} calendar={KIT_CALENDAR} onNavigate={setSection}
+          facts={{ notifications: { inApp: 6, push: 4, quiet: { start: '22:00', end: '08:00' } }, spendingShown: false, nameShared: true }} />}>
         {shown === 'appearance' ? (
           <Card className="settings-card settings-appearance"><AppearancePicker headingId="appearance-heading" /></Card>
         ) : (

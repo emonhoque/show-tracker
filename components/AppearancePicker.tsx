@@ -28,21 +28,15 @@ const modeMeta: Record<AppearanceMode, { label: string; icon: LucideIcon }> = {
 
 type ThemeChoice = { value: ThemeId; label: string; isDefault: boolean; experimental: boolean }
 
-export function AppearancePicker({ headingId = 'appearance-heading', description, variant = 'default', icon }: {
-  /** Settings passes the category icon so the header matches the other panels. */
-  icon?: ReactNode
-  headingId?: string
-  description?: string
-  variant?: 'default' | 'compact'
-}) {
-  const { theme: resolvedAppearance, preferences, accountStatus, savePreferences } = useTheme()
+/** Saves a choice of theme or mode, for the picker and the Settings Board. */
+export function useAppearanceChoice<T extends HTMLElement>() {
+  const { accountStatus, savePreferences } = useTheme()
   const [saving, setSaving] = useState(false)
   const [saveFailed, setSaveFailed] = useState<'mode' | 'theme' | null>(null)
-  const groupName = useId()
   const disabled = saving || accountStatus === 'loading'
   // The groups are disabled while a choice saves, which drops keyboard focus to the page. It goes back to the control
   // in use, so arrow keys keep moving through the choices.
-  const rootRef = useRef<HTMLDivElement>(null)
+  const rootRef = useRef<T>(null)
   const inUse = useRef<HTMLElement | null>(null)
 
   useEffect(() => {
@@ -59,6 +53,20 @@ export function AppearancePicker({ headingId = 'appearance-heading', description
     if (!(await savePreferences(patch))) setSaveFailed('theme_id' in patch ? 'theme' : 'mode')
     setSaving(false)
   }
+
+  return { rootRef, saving, saveFailed, disabled, changePreferences }
+}
+
+export function AppearancePicker({ headingId = 'appearance-heading', description, variant = 'default', icon }: {
+  /** Settings passes the category icon so the header matches the other panels. */
+  icon?: ReactNode
+  headingId?: string
+  description?: string
+  variant?: 'default' | 'compact'
+}) {
+  const { theme: resolvedAppearance, preferences, accountStatus } = useTheme()
+  const { rootRef, saving, saveFailed, disabled, changePreferences } = useAppearanceChoice<HTMLDivElement>()
+  const groupName = useId()
 
   const choices: ThemeChoice[] = (Object.entries(themeRegistry) as [ThemeId, (typeof themeRegistry)[ThemeId]][]).map(
     ([id, t]): ThemeChoice => ({ value: id, label: t.label, isDefault: id === defaultThemeId, experimental: isExperimentalTheme(id) }),

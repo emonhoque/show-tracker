@@ -4,7 +4,7 @@
 // stored history. The billed name, position, entry order, artist id and every unlinked entry are never changed.
 import { isSpotifyArtistUrl, isTrustedArtworkUrl } from '@/lib/entities'
 
-export interface LineupArtistFields { slug?: string | null; spotify_id: string | null; spotify_url: string | null; image_url: string | null }
+export interface LineupArtistFields { artist_name?: string | null; slug?: string | null; spotify_id: string | null; spotify_url: string | null; image_url: string | null }
 type Entry = Record<string, unknown> & { artist_id?: string | null }
 
 /**
@@ -24,6 +24,7 @@ export function overlayLineup<T extends Entry>(lineup: readonly T[], artists: Re
       spotify_url: isSpotifyArtistUrl(artist.spotify_url) ? artist.spotify_url : '',
       ...(isTrustedArtworkUrl(artist.image_url) ? { image_url: artist.image_url } : {}),
       ...(artist.slug ? { artist_slug: artist.slug } : {}),
+      ...(artist.artist_name && artist.artist_name !== entry.artist ? { artist_name: artist.artist_name } : {}),
     } as unknown as T
   })
 }

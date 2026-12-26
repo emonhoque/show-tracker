@@ -266,6 +266,38 @@ export function resolvePalette(id: ThemeId, appearance: Appearance): Palette {
   }
 }
 
+/** The part of `top` laid over `base`, 0 to 1. Both and the answer are sRGB hex. */
+function mixHex(base: string, top: string, part: number): string {
+  const channel = (hex: string, at: number) => parseInt(hex.slice(at, at + 2), 16)
+  return `#${[1, 3, 5].map((at) => Math.round(channel(base, at) * (1 - part) + channel(top, at) * part).toString(16).padStart(2, '0')).join('')}`
+}
+
+/**
+ * The height of show cards and of tour and festival cards (app/shows/shows.css). Light raises a card with a small soft shadow; dark
+ * raises it with a lighter surface and a fine light upper edge, because a shadow does not show there. An opened group is a quiet tray
+ * and the shows in it stand out by their tone alone, so no shadow lies within a shadow. Crimson's card has the colour of its page
+ * (DEC-169), so its dark steps are larger; Lemonade's red answer is readable up to a lower track only, so its steps are smaller. `inset` is what lies in a card (the answer's track), kept lighter than the card itself.
+ */
+export function showCardTones(id: ThemeId, appearance: Appearance) {
+  const palette = resolvePalette(id, appearance)
+  if (appearance === 'light') {
+    return {
+      rest: palette.surface, open: palette.surface, tray: palette.raised, inset: palette.raised,
+      edge: mixHex(palette.border, palette.background, 0.28), 'open-edge': mixHex(palette.border, palette.background, 0.15),
+      shadow: '0 1px 2px rgb(0 0 0 / .07),0 2px 6px -2px rgb(0 0 0 / .1)',
+      'open-shadow': '0 1px 2px rgb(0 0 0 / .08),0 10px 24px -10px rgb(0 0 0 / .24)',
+    }
+  }
+  const lift = (color: string, part: number) => mixHex(color, palette.foreground, part)
+  const usual = { rest: 0.025, open: 0.055, inset: 0.05, edge: 0.06, openEdge: 0.14 }
+  const own = id === 'crimson' ? { ...usual, rest: 0.045, open: 0.075, edge: 0.09, openEdge: 0.16 } : id === 'lemonade' ? { ...usual, open: 0.042, inset: 0.022 } : usual
+  return {
+    rest: lift(palette.surface, own.rest), open: lift(palette.surface, own.open), tray: mixHex(palette.background, '#000000', 0.22), inset: lift(palette.raised, own.inset),
+    edge: lift(palette.border, own.edge), 'open-edge': lift(palette.border, own.openEdge),
+    shadow: 'inset 0 1px 0 rgb(255 255 255 / .045)', 'open-shadow': 'inset 0 1px 0 rgb(255 255 255 / .06)',
+  }
+}
+
 export function isThemeId(value: unknown): value is ThemeId {
   return typeof value === 'string' && Object.hasOwn(themeRegistry, value)
 }
@@ -305,13 +337,17 @@ export function themeStyleSheet() {
   return (Object.keys(themeRegistry) as ThemeId[]).flatMap((id) => {
     const base = `html[data-color-theme="${id}"]`
     const rule = (selector: string, appearance: Appearance) =>
-      `${selector}{color-scheme:${appearance};${paletteDeclarations(resolvePalette(id, appearance))}}`
+      `${selector}{color-scheme:${appearance};${paletteDeclarations(resolvePalette(id, appearance))};${showCardDeclarations(id, appearance)}}`
     return [
       rule(base, 'light'),
       rule(`${base}[data-appearance="dark"]`, 'dark'),
       `@media (prefers-color-scheme:dark){${rule(`${base}[data-appearance="system"]`, 'dark')}}`,
     ]
   }).join('\n')
+}
+
+function showCardDeclarations(id: ThemeId, appearance: Appearance) {
+  return Object.entries(showCardTones(id, appearance)).map(([name, value]) => `--show-card-${name}:${value}`).join(';')
 }
 
 function paletteDeclarations(palette: Palette) {

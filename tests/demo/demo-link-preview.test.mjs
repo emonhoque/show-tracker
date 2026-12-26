@@ -28,6 +28,7 @@ const stubs = {
   '@/components/account/AccountStatus': 'export const AdminStatusProvider = ({ children }) => children',
   '@/components/explore/ExploreAvailability': 'export const ExploreAvailabilityProvider = ({ children }) => children',
   '@/lib/explore/load': 'export const exploreAvailable = () => false',
+  '@/components/features/FeatureVisibility': 'export const FeatureVisibilityProvider = ({ children }) => children',
   '@/components/ui/toast': 'export const ToastProvider = ({ children }) => children',
   '@/components/achievements/UnlockToast': 'export const UnlockToast = () => null',
   '@/components/notifications/NotificationsProvider': 'export const NotificationsProvider = ({ children }) => children; export const NotificationToasts = () => null',

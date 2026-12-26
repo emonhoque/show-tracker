@@ -200,7 +200,7 @@ test('the privacy panel uses the agreed copy and keeps saving the same preferenc
   for (const text of ['Expense visibility', 'Your amounts stay hidden until you choose Reveal on a page.', 'Other members never see your expenses.']) {
     assert.ok(ui.includes(text), text)
   }
-  assert.match(ui, /saved === 'shown' \? 'Your amounts are always shown on My Shows, Recap, Merch and show pages\.'/, 'the line adapts when Always shown is selected (FC-048, QA-017)')
+  assert.match(ui, /saved === 'shown' \? 'Your amounts are always shown to you, on every page that has them\.'/, 'the line adapts when Always shown is selected (FC-048, QA-017)')
   assert.match(ui, /\/api\/profile\/expense-visibility/)
   assert.match(read('components/settings/settings.css'), /\.settings-form-wide \{ max-width: 44rem; \}/)
 })
@@ -214,7 +214,7 @@ test('UI: the expense list edits in one session with Save changes and Cancel, an
   assert.match(readFileSync(new URL('../../lib/hooks/use-unsaved-guard.ts', import.meta.url), 'utf8'), /beforeunload/)
   assert.match(ui, /method: 'PUT'/)
   assert.match(ui, /PrivateValue/, 'amounts stay behind the privacy preference')
-  for (const file of ['components/CostsComponents.tsx', 'components/ShowExpenses.tsx']) {
+  for (const file of ['components/spending/SpendingShowRow.tsx', 'components/ShowExpenses.tsx']) {
     assert.match(read(file), /<ExpenseList /, file)
     assert.doesNotMatch(read(file), /method: '(POST|PATCH|DELETE)'/, `${file} no longer saves expenses one at a time`)
   }

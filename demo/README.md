@@ -32,7 +32,7 @@ Demo Mode turns on only when the server has exactly this configuration. If anyth
 | `DEMO_SESSION_SECRET` | a random value of at least 32 characters, unique to the demo |
 | `CRON_SECRET` | any value (the build requires one; cron routes are refused in Demo Mode) |
 
-None of the real-service variables may be set (`DEMO_FORBIDDEN_VARIABLES`): a real Supabase key or project reference, `DATABASE_URL`, `POSTGRES_URL`, `BLOB_READ_WRITE_TOKEN`, `RESEND_API_KEY`, `EMAIL_TEST_RECIPIENTS`, `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, `SONGSTATS_API_KEY`, `DISCORD_BOT_API_URL`, `CALENDAR_FEED_BASE_URL` or one of the `VAPID_*` push keys. If any is present, the demo will not start.
+None of the real-service variables may be set (`DEMO_FORBIDDEN_VARIABLES`): a real Supabase key or project reference, `DATABASE_URL`, `POSTGRES_URL`, `BLOB_READ_WRITE_TOKEN`, `RESEND_API_KEY`, `EMAIL_TEST_RECIPIENTS`, `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, `SONGSTATS_API_KEY`, `PIRATE_WEATHER_API_KEY`, `DISCORD_BOT_API_URL`, `CALENDAR_FEED_BASE_URL` or one of the `VAPID_*` push keys. If any is present, the demo will not start.
 
 A normal build never includes the demo engine, PGlite or the demo artwork: `next.config.ts` swaps the engine for a stub, and `demo/prepare.mjs` removes any `public/demo-art/` copy left by a demo build.
 

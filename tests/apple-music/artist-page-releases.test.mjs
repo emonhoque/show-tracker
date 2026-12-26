@@ -12,6 +12,7 @@ import { chainRel } from '../helpers/database/migration-source.mjs'
 
 const root = new URL('../../', import.meta.url)
 const stubs = {
+  '@/components/ui/toast': 'export const useToast = () => ({ showToast() {} })',
   'server-only': '',
   '@/components/PressLink': `import { createElement } from ${JSON.stringify(import.meta.resolve('react'))}
     export default function Link({ href, children, prefetch, ...rest }) { return createElement('a', { href: String(href), ...rest }, children) }`,

@@ -308,6 +308,14 @@ test('overlay: a linked entry shows its artist\'s current Spotify identity and a
   assert.deepEqual(shown.map((entry) => entry.artist), ['Billed As Sully', 'Local DJ', 'Other'], 'billed names and order are preserved')
 })
 
+test('overlay: the linked artist\'s own name comes along only where the billing is written differently (FT-0371)', () => {
+  const entry = { artist: 'Billed As Sully', position: 'Headliner', artist_id: A1 }
+  const named = (artist_name) => lineupOverlay.overlayLineup([entry], new Map([[A1, { artist_name, slug: 'sully', spotify_id: null, spotify_url: null, image_url: null }]]))[0]
+  assert.equal(named('Sully').artist_name, 'Sully')
+  assert.equal(named('Sully').artist, 'Billed As Sully', 'the billing is never replaced')
+  for (const same of ['Billed As Sully', null, undefined]) assert.ok(!('artist_name' in named(same)))
+})
+
 test('overlay: an artist with no artwork or an untrusted value is shown as the artist is, with the stored fields shaped like a saved copy', () => {
   const artists = new Map([[A1, { slug: null, spotify_id: null, spotify_url: 'javascript:alert(1)', image_url: 'https://evil.example/x.png' }]])
   const [shown] = lineupOverlay.overlayLineup([{ artist: 'X', position: 'Support', artist_id: A1, spotify_id: SP1, spotify_url: `https://open.spotify.com/artist/${SP1}`, image_url: SPOTIFY_IMG }], artists)

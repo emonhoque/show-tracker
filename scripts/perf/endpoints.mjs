@@ -15,7 +15,7 @@ export function reads({ show, past, festivalDay, festival, group, venue, artist 
   '/api/shows/past?search=night', `/api/shows/month?month=${day}`, `/api/shows/${show.id}`, `/api/shows/${past.id}`, `/api/shows/${show.id}/costs`, `/api/shows/${show.id}/presales`,
   `/api/shows/${festivalDay.id}/companion`, '/api/companion', `/api/series/${group.id}`, `/api/series/${festival.id}`, `/api/series/${festival.id}/festival`, `/api/series/${group.id}/costs`,
   `/api/artists/${artist.id}`, `/api/artists/${artist.id}/spotify`, `/api/venues/${venue.id}`, `/api/venues/${venue.id}?view=page`, '/api/releases', '/api/notifications', '/api/badges', '/api/goals', '/api/bucket-list', '/api/merch', '/api/merch/stats',
-  '/api/costs/shows', '/api/costs/shows?year=all&include=summary', '/api/costs/summary', '/api/costs/summary?year=all', `/api/recap?year=${year}`, '/api/recap?year=all', '/api/offline/snapshot', '/api/calendar/subscription', '/api/search?q=synthetic', `/api/rsvps/${show.id}`,
+  '/api/my-shows', '/api/my-shows?year=all', '/api/costs/shows', '/api/costs/shows?year=all&include=summary', '/api/costs/summary', '/api/costs/summary?year=all', `/api/recap?year=${year}`, '/api/recap?year=all', '/api/offline/snapshot', '/api/calendar/subscription', '/api/search?q=synthetic', `/api/rsvps/${show.id}`,
 ]
 }
 

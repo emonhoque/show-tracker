@@ -123,6 +123,33 @@ test('Prism material is scoped to its own theme and falls back to opaque surface
   assert.ok(Math.min(...opacity('chrome')) >= 86 && Math.min(...opacity('overlay')) >= 92)
 })
 
+test('show cards stand off the page in every theme: a soft shadow in light, a lighter surface in dark, and never a shadow within a shadow', () => {
+  const css = registry.themeStyleSheet()
+  const light = (hex) => [1, 3, 5].reduce((sum, at) => sum + parseInt(hex.slice(at, at + 2), 16), 0)
+  for (const id of Object.keys(registry.themeRegistry)) {
+    for (const appearance of ['light', 'dark']) {
+      const card = registry.showCardTones(id, appearance), page = registry.resolvePalette(id, appearance).background
+      for (const [name, value] of Object.entries(card)) assert.ok(css.includes(`--show-card-${name}:${value}`), `${id} ${appearance} ${name}`)
+      if (appearance === 'light') {
+        assert.doesNotMatch(card.shadow, /inset/, `${id}: a shadow under the card`)
+        assert.notEqual(card.shadow, card['open-shadow'])
+      } else {
+        assert.ok(light(card.tray) < light(page) || page === '#000000', `${id}: the tray lies below the page`)
+        assert.ok(light(card.rest) > light(page) + 12, `${id}: a card is not the colour of its page`)
+        assert.ok(light(card.open) > light(card.rest), `${id}: an open card is higher`)
+        assert.ok(light(card.inset) > light(card.open) + 9, `${id}: the answer's track is seen on the card, open or not`)
+        for (const shadow of [card.shadow, card['open-shadow']]) assert.match(shadow, /^inset 0 1px 0 rgb\(255 255 255 \/ \.0\d+\)$/, `${id}: only a light edge`)
+      }
+    }
+  }
+  const shows = read('../../app/shows/shows.css').split('V2.2.4: the height of show')[1]
+  assert.match(shows, /\.series-card \.show-row \{ --height-shadow: 0 0 #0000; \}/)
+  assert.match(shows, /\.series-card\[data-expanded\] \{ --height-shadow: 0 0 #0000;/)
+  assert.match(read('../../app/themes/prism.css'), /\.series-card \.show-row \{\s*--glass-shadow: 0 0 #0000;\s*\}/, 'in Prism as well')
+  assert.match(shows, /box-shadow: var\(--tw-ring-offset-shadow, 0 0 #0000\), var\(--tw-ring-shadow, 0 0 #0000\), var\(--height-shadow\);/, 'the ring of a linked card stays')
+  assert.doesNotMatch(shows, /transition|animation|transform|padding|margin|(?<!box-)width|height:|gradient|filter|light-dark\(/, 'tone and shadow only')
+})
+
 test('on-primary content always sits on the primary fill, never on the accent role', async () => {
   const { readdirSync } = await import('node:fs')
   const walk = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {

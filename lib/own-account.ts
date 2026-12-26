@@ -16,10 +16,12 @@ export interface OwnAccount {
     introduction_claimed_at: string | null
     account_checklist_dismissed_at: string | null
     badges_acknowledged_through: string | null
+    /** The optional features the member shows or hides (lib/features.ts reads it). */
+    feature_visibility: unknown
   } | null
 }
 
-const COLUMNS = 'display_name, avatar_url, username, bio, theme_id, appearance_mode, preferences:member_preferences(introduction_claimed_at, account_checklist_dismissed_at, badges_acknowledged_through)'
+const COLUMNS = 'display_name, avatar_url, username, bio, theme_id, appearance_mode, preferences:member_preferences(introduction_claimed_at, account_checklist_dismissed_at, badges_acknowledged_through, feature_visibility)'
 
 /**
  * Both rows in one call, on the member's own session: a member reads no one else's preferences under row-level security, and this

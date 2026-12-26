@@ -1,4 +1,4 @@
-import { yearHistoryUrl } from '@/lib/costs'
+import { myShowsUrl } from '@/lib/my-shows'
 import { profileOverviewUrl } from '@/lib/profile-overview'
 import { catalogPageUrl } from '@/lib/release-catalog'
 import { showYear } from '@/lib/show-calendar'
@@ -25,5 +25,5 @@ export const MUSIC_WEEKS = 13
 export function tabAnswerUrls(page: TabPage, sections: boolean, now = new Date()): string[] {
   if (page === '/shows') return [UPCOMING_LIST_URL, pastListUrl()]
   if (page === '/music') return [catalogPageUrl({ days: 30, weeks: MUSIC_WEEKS })]
-  return ['/api/profile', '/api/profile/expense-visibility', yearHistoryUrl(showYear(now)), profileOverviewUrl(sections)]
+  return ['/api/profile', '/api/profile/expense-visibility', myShowsUrl(showYear(now)), profileOverviewUrl(sections)]
 }

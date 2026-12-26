@@ -174,12 +174,12 @@ Show Tracker is a progressive web app: nothing to download from a store. Open yo
 | Android | Browser menu **⋮**, then **Install** or **Add to Home screen** |
 | Computer | The install button in the address bar of Chrome or Edge; in Safari on a Mac, **File**, then **Add to Dock** |
 
-**Settings → Account** has a button or the steps for your device. The installed app adds pull-to-refresh, the offline
+**Settings → This app** has a button or the steps for your device. The installed app adds pull-to-refresh, the offline
 copy where you need it, and push notifications on an iPhone, which Apple allows only for installed web apps
 (iOS 16.4 or later).
 
 **Without a connection** you can read your saved shows, Concert Day and Festival Mode. Changes need a connection. The
-saved copy is removed when you sign out, and you can switch saving off in **Settings → Offline**. Open the app once
+saved copy is removed when you sign out, and you can switch saving off in **Settings → This app**. Open the app once
 before you leave, so the latest is on your phone.
 
 ## Privacy and security
@@ -332,6 +332,7 @@ Now sign in and choose your name and username. Settings → Administration → R
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | For push | Web Push keys from `npx web-push generate-vapid-keys --json`, and a `mailto:` or https contact; push stays unavailable without them |
 | `CALENDAR_FEED_BASE_URL` | For calendar subscriptions | The https address of your calendar gateway ([gateway/calendar-feed](gateway/calendar-feed/README.md)); unset, Settings → Calendar issues no link |
 | `SONGSTATS_API_KEY` | Optional | Server-only key for the artist popularity import; without it the import is disabled and nothing else changes |
+| `PIRATE_WEATHER_API_KEY` | Optional | Server-only key for the forecast on the page of a show outside the United States; without it those shows have no forecast and nothing else changes |
 | `NEXT_PUBLIC_BADGE_IMAGE_BASE`, `NEXT_PUBLIC_BASE_URL` | Optional | Badge artwork base URL; target of `scripts/backfill-badges.mjs` |
 
 Only the modern Supabase keys are accepted; the legacy `anon` and `service_role` variables are refused.

@@ -121,6 +121,17 @@ export async function bucketListChecks(db, ok) {
   await db.query('delete from public.rsvps where user_id = $1', [BEN])
   const forFuture = async () => (await candidates()).filter((row) => row.show_id === FUTURE && row.user_id === BEN).length
   ok('alerts: an alert not yet sent is a candidate', (await forFuture()) === 1)
+  // MIG-120: hiding the bucket list pauses its alerts; the list and the choice for each artist stay, and showing it again resumes them.
+  const listing = async () => JSON.stringify((await db.query('select * from public.artist_bucket_list order by user_id, artist_id')).rows)
+  const visible = (feature, shown) => as_(BEN, 'select public.set_my_feature_visibility($1, $2)', [feature, shown])
+  const kept = await listing()
+  await visible('goals', false)
+  ok('alerts: hiding another feature changes nothing', (await forFuture()) === 1)
+  await visible('bucket_list', false)
+  ok('alerts: none while the member hides the bucket list', (await forFuture()) === 0)
+  await as_(CAL, "select public.set_my_feature_visibility('bucket_list', false)")
+  await visible('bucket_list', true)
+  ok('alerts: shown again, a show still ahead is a candidate again; another member\'s choice does not matter, and the list never changed', (await forFuture()) === 1 && (await listing()) === kept)
   const alert = () => db.query(`insert into public.notifications (user_id, category, kind, title, reason, dedup_key) values ($1, 'bucket_list', 'bucket_list.artist_announced', 'Announced', 'Your bucket list', $2)`, [BEN, `bucket-list:${BEN}:${ARTIST_A}:${FUTURE}`])
   await alert()
   await db.query('delete from public.notifications where user_id = $1', [BEN])

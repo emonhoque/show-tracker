@@ -191,7 +191,7 @@ const baseProfile = (over = {}) => ({
 const viewData = (profile) => ({
   profile,
   viewer: null, totals: { shows: 0, artists: 0, venues: 0, firstAttended: null }, plans: [], shared: null,
-  badges: { featured: [], more: [] }, wall: { years: [], first: null }, unavailable: [],
+  badges: { featured: [], more: [], total: 0 }, wall: { years: [], first: null }, unavailable: [],
 })
 
 async function metaOf(t, profile, isOwner = false) {

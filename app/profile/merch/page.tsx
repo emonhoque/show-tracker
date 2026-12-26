@@ -1,3 +1,4 @@
+import { FeaturePage } from '@/components/features/FeaturePage'
 import { PageAnswers } from '@/lib/page-answers.server'
 import { GET as readMerch } from '@/app/api/merch/route'
 import { GET as readStats } from '@/app/api/merch/stats/route'
@@ -18,7 +19,7 @@ export default function Page() {
       { url: '/api/merch', handler: readMerch },
       { url: '/api/merch/stats', handler: readStats },
     ]}>
-      <MerchPage />
+      <FeaturePage feature="merch"><MerchPage /></FeaturePage>
     </PageAnswers>
   )
 }

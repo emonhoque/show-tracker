@@ -1,0 +1,199 @@
+/* The Spending page (FT-0385): the figures of a year, then what each show and festival cost. */
+
+.spending-page { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.spending-lists { display: flex; flex-direction: column; gap: 28px; min-width: 0; }
+.spending-side { min-width: 0; }
+
+@media (min-width: 1024px) {
+  .spending-page { display: grid; grid-template-columns: minmax(0, 13fr) minmax(300px, 7fr); column-gap: 28px; align-items: start; }
+  .spending-page > .spending-years { grid-column: 1 / -1; }
+  .spending-page > .spending-side { grid-column: 2; grid-row: 2; }
+  .spending-page > .spending-lists { grid-column: 1; grid-row: 2; }
+}
+
+.spending-list-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.spending-list-head h2 { font-size: 1.125rem; font-weight: 800; letter-spacing: -0.01em; }
+.spending-list-note { margin: -4px 0 8px; color: var(--muted-foreground); font-size: 0.8125rem; }
+
+.spending-rows { overflow: hidden; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: var(--radius-card, 14px); background: var(--card); list-style: none; }
+.spending-rows > li + li { border-top: 1px solid var(--border); }
+.spending-row-head { position: relative; display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 10px 14px; }
+.spending-row-head > div { display: grid; flex: 1 1 auto; justify-items: start; gap: 2px; min-width: 0; }
+.spending-row-head h3 { font-size: 0.9375rem; font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; }
+.spending-row-head h3 a { position: relative; z-index: 1; }
+.spending-row-head p { color: var(--muted-foreground); font-size: 0.8125rem; overflow-wrap: anywhere; }
+.spending-row-total { flex: none; font-size: 0.875rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.spending-row-head > button { flex: none; padding: 6px; border-radius: var(--radius-control, 8px); color: var(--muted-foreground); cursor: pointer; }
+.spending-row-head > button::after { position: absolute; inset: 0; content: ''; }
+.spending-row-head > button svg { width: 16px; height: 16px; transition: transform var(--motion-base) ease; }
+.spending-row-head > button[aria-expanded='true'] svg { transform: rotate(180deg); }
+.spending-row-head > svg { flex: none; width: 16px; height: 16px; margin: 6px; color: var(--muted-foreground); }
+.spending-row-body { display: grid; gap: 14px; padding: 4px 14px 14px; }
+a.spending-row-head { color: inherit; text-decoration: none; }
+@media (hover: hover) {
+  .spending-row-head:hover { background: color-mix(in srgb, var(--muted) 45%, transparent); }
+  .spending-row-head h3 a:hover { text-decoration: underline; text-underline-offset: 4px; }
+}
+@media (prefers-reduced-motion: reduce) { .spending-row-head > button svg { transition: none; } }
+
+.spending-more { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; font-weight: 800; text-align: start; cursor: pointer; }
+.spending-more svg { width: 16px; height: 16px; color: var(--muted-foreground); transition: transform var(--motion-base) ease; }
+.spending-more[aria-expanded='true'] svg { transform: rotate(180deg); }
+
+/* Another year is loading: the panel keeps its size and its figures are covered. */
+.spending-panel-body[data-waiting] { border-radius: var(--radius-control, 8px); background: var(--muted); }
+.spending-panel-body[data-waiting] > * { visibility: hidden; }
+
+/* ---- Spending summary panel: a redesigned hierarchy (hero total, then
+   secondary stats, then highlights, then category breakdown) instead of
+   the old grid of individually-bordered, individually-colored tiles. ---- */
+
+.spending-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card, 14px);
+  background: var(--card);
+}
+
+/* "Only you can see…" with the Reveal / Hide action, first row of the collapsible body (FC-048, QA-003). */
+.spending-panel-privacy {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+}
+
+.spending-panel-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.spending-panel-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  font-size: 0.9375rem;
+  color: var(--foreground);
+}
+
+.spending-hero-value {
+  font-size: 2rem;
+  font-weight: 800;
+  line-height: 1.1;
+  color: var(--foreground);
+}
+
+.spending-hero-label {
+  margin-top: 2px;
+  font-size: 0.8125rem;
+  color: var(--muted-foreground);
+}
+
+.spending-stats-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.spending-stat-label {
+  margin-bottom: 2px;
+  font-size: 0.6875rem;
+  color: var(--muted-foreground);
+}
+
+.spending-stat-value {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--foreground);
+}
+
+.spending-highlights {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.spending-highlight-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 0.8125rem;
+}
+
+.spending-highlight-label {
+  flex: none;
+  color: var(--muted-foreground);
+}
+
+.spending-highlight-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--foreground);
+  font-weight: 600;
+}
+
+.spending-highlight-value {
+  flex: none;
+  margin-left: auto;
+  font-weight: 700;
+  color: var(--foreground);
+}
+
+.spending-categories {
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+/* Category breakdown: icon + full category name + amount on one line, the
+   bar on its own line beneath, so names never truncate in the narrow sidebar. */
+.spending-category-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.spending-category-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 8px;
+  row-gap: 6px;
+}
+
+.spending-category-name {
+  min-width: 0;
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.spending-category-amount {
+  color: var(--foreground);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-align: right;
+}
+
+.spending-category-track {
+  grid-column: 1 / -1;
+  height: 0.5rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--muted);
+}

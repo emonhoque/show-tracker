@@ -158,6 +158,17 @@ export async function showAndVenueManagementChecks(db, ok) {
   ok('completeness: no venue identity', (await shows({ flag: 'no_venue' })).total === 2)
   ok('completeness: no poster', (await shows({ flag: 'no_poster' })).total === 6)
   ok('completeness: irregular time', (await shows({ flag: 'time' })).shows.map((s) => s.id).join() === s3)
+  // Shows nobody answered: every answer counts, also "Not going" and a name from before accounts; "over a year ago" leaves out newer and upcoming ones.
+  const flagged = async (flag) => (await shows({ flag })).shows.map((s) => s.id)
+  const [everyone, yearOld] = [await flagged('no_rsvp'), await flagged('no_rsvp_year')]
+  ok('no RSVPs: every show without an answer, upcoming ones included', everyone.length === 7 && everyone.includes(s2), JSON.stringify(everyone))
+  const overAYear = (await q("select id from shows where date_time < now() - interval '1 year'")).map((row) => row.id)
+  ok('no RSVPs, over a year ago: only shows more than a year past', overAYear.length > 0 && yearOld.length === overAYear.length && overAYear.every((id) => yearOld.includes(id)) && !yearOld.includes(s2), JSON.stringify(yearOld))
+  await q("insert into rsvps(show_id, user_id, status) values ($1, $2, 'not_going')", [s3, MEMBER])
+  await q("insert into rsvps(show_id, name, status) values ($1, 'old name', 'going')", [s5])
+  const [left, leftOld] = [await flagged('no_rsvp'), await flagged('no_rsvp_year')]
+  ok('one answer of any kind takes a show off both lists', left.length === 5 && ![...left, ...leftOld].some((id) => id === s3 || id === s5), JSON.stringify(left))
+  await q('delete from rsvps where show_id = any($1)', [[s3, s5]])
   const first = all.shows.find((s) => s.id === s1)
   ok('a row carries lineup (billing order), group, venue identity and counts', first.lineup.map((e) => e.name).join() === 'Morning Loaf,Stellan,Motive Nine'
     && first.lineup[0].billing === 'Headliner' && first.group?.name === 'Vanishing Point Tour' && first.venue_identity?.id === lantern

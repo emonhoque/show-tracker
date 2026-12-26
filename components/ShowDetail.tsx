@@ -11,6 +11,7 @@ import { useRouter } from 'next/navigation'
 import { CalendarX } from 'lucide-react'
 import { DetailBackLink } from '@/components/DetailBackLink'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
+import { useFeature } from '@/components/features/FeatureVisibility'
 import { useToast } from '@/components/ui/toast'
 import { PageContent } from '@/components/PageContent'
 import { PWAFeatures } from '@/components/PWAFeatures'
@@ -36,6 +37,7 @@ export function ShowDetail({ showId }: { showId: string }) {
   const drawn = useOpensDrawn()
   const router = useRouter()
   const { showToast } = useToast()
+  const spending = useFeature('spending')
   const { profile, loadFailed: profileFailed, retry: retryProfile } = useAdminStatus()
   const { state, reload, retry, setData: patchShow } = usePageLoad<LoadedShow>(`/api/shows/${showId}`, { subject: 'show' })
   const memory = useReturnMemory(`show:${showId}`)
@@ -116,7 +118,7 @@ export function ShowDetail({ showId }: { showId: string }) {
           }}
         >
           {!hasShowStarted(show.date_time) && <ShowPresales showId={show.id} />}
-          <ShowExpenses showId={show.id} festival={show.series?.type === 'festival' ? { id: show.series.id, slug: show.series.slug, name: show.series.name } : null} />
+          {spending && <ShowExpenses showId={show.id} festival={show.series?.type === 'festival' ? { id: show.series.id, slug: show.series.slug, name: show.series.name } : null} />}
         </ShowOverview>
       </>
     )

@@ -27,7 +27,7 @@ export const SHOW_SORT_LABELS: Record<ShowSort, string> = {
  * 'no_headliner' is a filter only: a show without a headliner is valid, so no row is marked for it (FT-0357).
  */
 // FT-0239: 'mirror' and 'placeholder' are the two queues Data Management links to that are not gaps shown on a row.
-export const SHOW_FLAGS = ['no_poster', 'no_lineup', 'no_headliner', 'unlinked', 'no_venue', 'time', 'mirror', 'placeholder'] as const
+export const SHOW_FLAGS = ['no_poster', 'no_lineup', 'no_headliner', 'unlinked', 'no_venue', 'time', 'no_rsvp', 'no_rsvp_year', 'mirror', 'placeholder'] as const
 export type ShowFlag = (typeof SHOW_FLAGS)[number]
 export const SHOW_FLAG_LABELS: Record<ShowFlag, string> = {
   no_poster: 'No artwork',
@@ -36,9 +36,14 @@ export const SHOW_FLAG_LABELS: Record<ShowFlag, string> = {
   unlinked: 'Unlinked artists',
   no_venue: 'No venue record',
   time: 'Unusual time',
+  no_rsvp: 'No RSVPs',
+  no_rsvp_year: 'No RSVPs, over a year ago',
   mirror: 'Lineup copy out of step',
   placeholder: 'Placeholder venue',
 }
+
+/** FT-0362: shows nobody answered at all ("Not going" is an answer too). Shown as their own filter: it is no gap in the show's details. */
+export const RSVP_FLAGS: readonly ShowFlag[] = ['no_rsvp', 'no_rsvp_year']
 
 const uuid = z.string().uuid()
 const intParam = (min: number, max: number) => z.coerce.number().int().min(min).max(max)

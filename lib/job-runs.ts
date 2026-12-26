@@ -1,9 +1,10 @@
 // The shared list of scheduled runs (public.job_runs) as administrators read it. Pure and client-safe: counts and the names
 // of steps, never a member or any content.
 
-export const JOB_NAMES = { notifications: 'Notifications', 'apple-music-releases': 'Apple Music' } as const
+export const JOB_NAMES = { notifications: 'Notifications', 'apple-music-releases': 'Apple Music', 'artist-pictures': 'Artist pictures' } as const
 export type JobName = keyof typeof JOB_NAMES
-/** Both schedules call every five minutes. */
+/** The two jobs called every five minutes; artist pictures are read once a day. */
+export type FrequentJob = Exclude<JobName, 'artist-pictures'>
 export const JOB_CALLS_PER_DAY = 288
 
 export interface LedgerRun {

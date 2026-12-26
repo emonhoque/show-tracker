@@ -16,6 +16,8 @@ export interface ShowArtist {
   same_act?: boolean
   /** The linked identity's readable address (MAINT-15), added by the show reads; absent when not linked. */
   artist_slug?: string | null
+  /** The linked artist's own name where this billing is written differently (FT-0371); absent when it is the same or not linked. Never saved. */
+  artist_name?: string
   /** A specialty or alter-ego set label such as Detox (V2.1 Task 6, FT-0068); absent for a regular set. */
   set_tag?: string | null
   /** Entries of one show sharing this number are one back-to-back performance (FT-0066); absent otherwise. */
@@ -68,6 +70,8 @@ export interface Show {
   venue_time_zone?: string | null
   /** The region and country of the venue record, when set (FT-0368); lib/place-label.ts writes the place from it. */
   venue_place?: VenuePlace | null
+  /** The venue is in a city a forecast can be asked for (FT-0393); only the single show read says so. */
+  forecast_place?: boolean
   /** The series' shared information, embedded by the list and show reads. */
   series?: SeriesRef | null
   created_at: string

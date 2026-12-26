@@ -4,7 +4,8 @@ import { useState, type ReactNode } from 'react'
 import Link from '@/components/PressLink'
 import { ChevronRight } from 'lucide-react'
 import { AchievementMedal } from '@/components/achievements/AchievementMedal'
-import { PROFILE_SECTIONS } from '@/components/ProfileTabs'
+import { useFeatures } from '@/components/features/FeatureVisibility'
+import { shownSections, type PROFILE_SECTIONS } from '@/components/ProfileTabs'
 import { TALLY_DARK_GROUND, TALLY_STROKES, TALLY_STROKE_WIDTH } from '@/lib/brand/tally'
 import { sectionFact, type ProfileSummaries, type SectionKey } from '@/lib/profile-overview'
 import '@/components/ui/identity-row.css'
@@ -23,10 +24,11 @@ export function ProfileSections({ summaries, loading = false, preview }: {
   /** The development UI Kit draws the list without leaving the page. */
   preview?: boolean
 }) {
+  const { choices } = useFeatures()
   return (
     <nav aria-label="Profile sections" className="profile-sections">
       <ul className="identity-rows">
-        {PROFILE_SECTIONS.map((section) => {
+        {shownSections(choices).map((section) => {
           if (!('key' in section)) return null
           const fact = summaries ? sectionFact(section.key, summaries) : null
           return (
@@ -66,6 +68,7 @@ function SectionArt({ section, summaries }: { section: Extract<Section, { key: S
     case 'bucketList': return <Photo src={summaries?.bucketList?.image} round>{icon}</Photo>
     case 'recap': return <Photo src={summaries?.recap?.image}>{icon}</Photo>
     case 'merch': return <Photo src={summaries?.merch?.image}>{icon}</Photo>
+    case 'spending': return icon
   }
 }
 

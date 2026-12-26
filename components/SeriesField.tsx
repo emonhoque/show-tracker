@@ -35,7 +35,8 @@ interface SeriesOption extends SeriesRef {
  */
 export function SeriesField({ value, onChange, onCreated, disabled, current, plain }: {
   value: string
-  onChange: (seriesId: string) => void
+  /** The group itself comes with its id where the list holds it. */
+  onChange: (seriesId: string, series?: SeriesRef) => void
   /** Called with a series this field just created, so the form can say so if its own save fails. */
   onCreated?: (series: SeriesRef) => void
   disabled?: boolean
@@ -100,14 +101,14 @@ export function SeriesField({ value, onChange, onCreated, disabled, current, pla
         ? 'Groups could not be loaded. You can still save the show.'
         : plain ? undefined : 'Optional. Group related tour stops, festival days or other shows.'}>
         <MenuSelect value={value} groups={groups} disabled={disabled}
-          onValueChange={(next) => (next === CREATE ? setCreating(true) : onChange(next))} />
+          onValueChange={(next) => (next === CREATE ? setCreating(true) : onChange(next, options.find((series) => series.id === next)))} />
       </Field>
       <SeriesDialog open={creating} onOpenChange={setCreating}
         onSaved={(series) => {
           setOptions((current) => [...current, { ...series, show_count: 0, first_date: null, last_date: null, archived: false }]
             .sort((a, b) => a.name.localeCompare(b.name)))
           onCreated?.(series)
-          onChange(series.id)
+          onChange(series.id, series)
         }} />
     </>
   )

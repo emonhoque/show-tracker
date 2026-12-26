@@ -443,10 +443,11 @@ html[data-ios-app] { touch-action: manipulation; }
 @media (prefers-reduced-motion: reduce) { .member-identity-link { transition: none; } }
 
 /* What the server drew without knowing this device's own choices (lib/device-choices.ts) stays out of sight until the app draws it as
-   chosen, only where the choice differs from what the server assumed. Its place is kept, except the tip's, which will not be there. */
+   chosen, only where the choice differs from what the server assumed. Its place is kept, except where nothing will be there: a closed tip, and On this day hidden for today. */
 #device-choices[data-cards] ~ * [data-undecided='cards'],
 #device-choices[data-merch] ~ * [data-undecided='merch'] { visibility: hidden; }
-#device-choices[data-swipe-hint] ~ * [data-undecided='tip'] { display: none; }
+#device-choices[data-swipe-hint] ~ * [data-undecided='tip'],
+#device-choices[data-memories] ~ * [data-undecided='memories'] { display: none; }
 
 /* The installed app on an iPhone or iPad (DEC-846). iOS colours its status bar from the colour of a pinned layer at the top of the page, and
    a layer over the whole screen keeps the colour that was there before it. So a full-screen surface with a colour of its own carries this

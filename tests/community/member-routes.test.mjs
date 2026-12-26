@@ -2160,7 +2160,7 @@ test('dialogs opened without a DialogTrigger return focus to the control that op
 })
 
 test('theme accents and body text keep AA contrast on every surface they are drawn on', async () => {
-  const { themeRegistry, resolvePalette } = await import('../../lib/theme-registry.ts')
+  const { themeRegistry, resolvePalette, showCardTones } = await import('../../lib/theme-registry.ts')
   const channel = (hex, i) => parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16)
   const luminance = rgb => {
     const [r, g, b] = rgb.map(v => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4 })
@@ -2211,6 +2211,18 @@ test('theme accents and body text keep AA contrast on every surface they are dra
           const label = mix(rgb(p[status]), rgb(p.foreground), 0.85)
           const shipped = ratio(label, mix(rgb(p[status]), rgb(p[surface]), 0.15))
           if (shipped < 4.5) failures.push(`${id}/${appearance} ${status} badge label on ${surface}: ${shipped.toFixed(2)}`)
+        }
+      }
+      // Show cards and tour and festival cards have tones of their own (showCardTones): the same texts, chips, badges and answers.
+      const card = showCardTones(id, appearance)
+      for (const tone of ['rest', 'open', 'tray', 'inset']) {
+        const ground = rgb(card[tone])
+        const drawn = Object.fromEntries(['foreground', 'muted', 'subtle', 'primary', 'danger'].map((text) => [text, [rgb(p[text]), ground]]))
+        drawn['primary chip'] = [rgb(p.primary), mix(rgb(p.primary), ground, 0.12)]
+        for (const status of ['success', 'warning']) drawn[`${status} badge`] = [mix(rgb(p[status]), rgb(p.foreground), 0.85), mix(rgb(p[status]), ground, 0.15)]
+        if (tone === 'inset') for (const status of ['success', 'warning', 'declined']) drawn[`${status} answer`] = [rgb(p[status]), mix(rgb(p[status]), ground, 0.12)]
+        for (const [what, [text, under]] of Object.entries(drawn)) {
+          if (ratio(text, under) < 4.5) failures.push(`${id}/${appearance} ${what} on a show card (${tone}): ${ratio(text, under).toFixed(2)}`)
         }
       }
       // Icon-only destructive controls may hover onto the selected fill, where graphics need 3:1.

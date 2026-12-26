@@ -118,7 +118,7 @@ export function NotificationsHere() {
 
   if (!state || info?.demo) return null
   const text = state === 'ios_install'
-    ? 'On iPhone and iPad they arrive in the installed app. You can add it to your Home Screen any time from Settings → Account.'
+    ? 'On iPhone and iPad they arrive in the installed app. You can add it to your Home Screen any time from Settings → This app.'
     : state === 'unavailable' || state === 'unsupported' ? 'Not available in this browser. Your Notifications inside Show Tracker work as usual.'
     : state === 'ready' ? 'Reminders before a show, and word when its time or venue changes. Your device asks you to allow them.'
     : state === 'denied' ? PUSH_COPY.denied.detail

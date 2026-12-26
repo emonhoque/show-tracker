@@ -3,7 +3,7 @@ import { adminReply, adminSession } from '@/lib/admin-session.server'
 import type { IntegrationFacts, JobRun } from '@/lib/admin-integrations'
 import { auditHeadline, type AuditPage } from '@/lib/audit'
 import type { MatchingStatus } from '@/lib/release-apple-music'
-import { ledgerRun, mergeRuns, type JobName, type LedgerRun } from '@/lib/job-runs'
+import { ledgerRun, mergeRuns, type FrequentJob, type LedgerRun } from '@/lib/job-runs'
 import { isSpotifyConfigured } from '@/lib/spotify'
 import { calendarFeedBaseUrl } from '@/lib/calendar-feed'
 import { scheduledNotificationsActive } from '@/lib/notifications/availability.server'
@@ -33,22 +33,25 @@ function pickRun(row: unknown): IntegrationFacts['notifications']['scheduler']['
 
 const listed = (rows: unknown): LedgerRun[] => (Array.isArray(rows) ? rows.flatMap((row) => ledgerRun(row) ?? []) : [])
 
-/** Both scheduled jobs from their shared list, and what became of push deliveries. */
+/** The scheduled jobs from their shared list, and what became of push deliveries. */
 async function jobFacts(supabase: Reader): Promise<IntegrationFacts['notifications']['jobs']> {
   const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()
-  const day = (job: JobName) => supabase.from('job_runs').select('id', { count: 'exact', head: true }).eq('job', job).gte('started_at', since)
-  const [summary, notifications, matching, failures] = await Promise.all([
+  const day = (job: FrequentJob) => supabase.from('job_runs').select('id', { count: 'exact', head: true }).eq('job', job).gte('started_at', since)
+  const ledger = 'job, status, started_at, finished_at, error_code, summary'
+  const [summary, notifications, matching, failures, pictures] = await Promise.all([
     supabase.rpc('admin_notification_summary'),
     day('notifications'), day('apple-music-releases'),
-    supabase.from('job_runs').select('job, status, started_at, finished_at, error_code, summary', { count: 'exact' })
+    supabase.from('job_runs').select(ledger, { count: 'exact' })
       .eq('status', 'failed').gte('started_at', since).order('started_at', { ascending: false }).limit(5),
+    // Once a day, so it is never among the newest runs the summary lists.
+    supabase.from('job_runs').select(ledger).eq('job', 'artist-pictures').order('started_at', { ascending: false }).limit(1),
   ])
-  if (summary.error || notifications.error || matching.error || failures.error) return null
+  if (summary.error || notifications.error || matching.error || failures.error || pictures.error) return null
   const { runs, deliveries } = (summary.data ?? {}) as { runs?: unknown; deliveries?: Record<string, unknown> }
   return {
     last_day: { notifications: notifications.count ?? 0, 'apple-music-releases': matching.count ?? 0 },
     failed_last_day: failures.count ?? 0,
-    runs: mergeRuns(listed(runs), listed(failures.data)),
+    runs: mergeRuns(listed(runs), listed(failures.data), listed(pictures.data)),
     push_week: Object.fromEntries(Object.entries(deliveries ?? {}).filter((entry): entry is [string, number] => typeof entry[1] === 'number')),
   }
 }

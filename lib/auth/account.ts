@@ -4,6 +4,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { memberPath } from '@/lib/entities'
 import { introductionStatusOf, readIntroductionStatus, type IntroductionStatus } from '@/lib/introduction'
 import { readOwnAccount, type OwnAccount } from '@/lib/own-account'
+import { featureChoices, type FeatureChoices } from '@/lib/features'
 import { signedInMember } from '@/lib/auth/signed-in-member'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 import { normalizeThemePreferences, type ThemePreferences } from '@/lib/theme-registry'
@@ -37,6 +38,8 @@ export interface AccountShell {
   isAdmin: boolean | null
   /** Whether an administrator has made Explore Show Tracker available (off by default; false when unknown or without a session). */
   exploreEnabled: boolean
+  /** The optional features the member shows or hides (FT-0384). Display only: unknown hides nothing. */
+  features: FeatureChoices
 }
 
 /**
@@ -81,14 +84,14 @@ function identityOf(userId: string, data: Omit<NonNullable<OwnAccount['profile']
 /** A joined read that failed sooner than this was refused, not waited for: its two halves are then asked for one by one, so that one of them can still answer. */
 const REFUSED_MS = 1000
 
-async function readIdentityAndIntroduction(supabase: SupabaseClient, userId: string): Promise<[AccountIdentity | null, IntroductionStatus]> {
+async function readIdentityAndIntroduction(supabase: SupabaseClient, userId: string): Promise<[AccountIdentity | null, IntroductionStatus, FeatureChoices]> {
   const asked = Date.now()
   try {
     const { profile, preferences } = await readOwnAccountOnce(userId)
-    return [identityOf(userId, profile), introductionStatusOf(preferences)]
+    return [identityOf(userId, profile), introductionStatusOf(preferences), featureChoices(preferences?.feature_visibility)]
   } catch {
-    if (Date.now() - asked > REFUSED_MS) return [null, 'unknown']
-    return Promise.all([readAccountIdentity(supabase, userId).catch(() => null), readIntroductionStatus(supabase, userId)])
+    if (Date.now() - asked > REFUSED_MS) return [null, 'unknown', {}]
+    return Promise.all([readAccountIdentity(supabase, userId).catch(() => null), readIntroductionStatus(supabase, userId), {}])
   }
 }
 
@@ -145,16 +148,16 @@ export async function getAccountShell(): Promise<AccountShell> {
   const readAt = Date.now()
   try {
     const session = await signedInMember()
-    if (!session) return { member: null, introduction: null, companion: [], readAt, isAdmin: null, exploreEnabled: false }
-    const [[member, introduction], companion, admin, exploreEnabled] = await Promise.all([
+    if (!session) return { member: null, introduction: null, companion: [], readAt, isAdmin: null, exploreEnabled: false, features: {} }
+    const [[member, introduction, features], companion, admin, exploreEnabled] = await Promise.all([
       readIdentityAndIntroduction(session.supabase, session.userId),
       readSharedCompanionNav(),
       readAdminStatus(session.userId),
       readExploreEnabledOnce(session.userId),
     ])
     // Row-level security answers the profile read only for an active member (SEC-041 (c)): without that row the status is not used.
-    return { member, introduction, companion, readAt, isAdmin: member?.preferences ? admin : null, exploreEnabled }
+    return { member, introduction, companion, readAt, isAdmin: member?.preferences ? admin : null, exploreEnabled, features }
   } catch {
-    return { member: null, introduction: null, companion: [], readAt, isAdmin: null, exploreEnabled: false }
+    return { member: null, introduction: null, companion: [], readAt, isAdmin: null, exploreEnabled: false, features: {} }
   }
 }

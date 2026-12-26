@@ -162,7 +162,7 @@ export async function figuresChecks(db, ok) {
     const goal = (kind, period) => readGoalStart(own(), ALEX, { kind, artist_id: kind === 'artist' ? artist(1) : null, ...period }, NOW)
     const badges = (await getOwnAchievements(own(), ALEX, NOW)).details.figures
     const spending = async (year) => ({ shows: (await get('costs/summary', `?year=${year}`)).total_attended_shows })
-    const myShows = await get('costs/shows', '?year=all')
+    const myShows = await get('my-shows', '?year=all'), paid = await get('costs/shows', '?year=all')
     const past = await get('shows/past', '?rsvp=going&months=1')
 
     agree(ALL_TIME, {
@@ -177,7 +177,8 @@ export async function figuresChecks(db, ok) {
       Goals: { shows: await goal('shows', lifetimePeriod()), artists: await goal('unique_artists', lifetimePeriod()), venues: await goal('new_venues', lifetimePeriod()) },
       'badge progress': { shows: badges.shows, artists: badges.artists, venues: badges.venues },
       spending: await spending('all'),
-      'My Shows, past and Going': { shows: myShows.past.filter((row) => row.my_status === 'going').length },
+      'My Shows': { shows: myShows.past.length },
+      'Spending, past and Going': { shows: paid.past.filter((row) => row.my_status === 'going').length },
       'Past list, Going': { shows: past.pagination.total },
       'Past list, months': { shows: past.months.reduce((sum, month) => sum + month.mine, 0) },
     })
@@ -187,6 +188,7 @@ export async function figuresChecks(db, ok) {
       'poster wall, years': wallYears[2026],
       'poster wall, page': await wallYear(2026),
       Recap: ofRecap(recap[2026]),
+      'My Shows': { shows: (await get('my-shows', '?year=2026')).past.length },
       'Profile, Recap row': { shows: overview.sections.recap.shows },
       Goals: { shows: await goal('shows', yearPeriod(2026)), artists: await goal('unique_artists', yearPeriod(2026)) },
       'badge progress': { shows: badges.year.shows },
@@ -197,13 +199,50 @@ export async function figuresChecks(db, ok) {
       'poster wall, years': wallYears[2025],
       'poster wall, page': await wallYear(2025),
       Recap: ofRecap(recap[2025]),
+      'My Shows': { shows: (await get('my-shows', '?year=2025')).past.length },
       Goals: { shows: await goal('shows', yearPeriod(2025)), artists: await goal('unique_artists', yearPeriod(2025)), venues: await goal('new_venues', yearPeriod(2025)) },
       spending: await spending(2025),
     })
     assert.equal(recap[2026].comparison.shows, 0, 'the year before is cut at the same day: both shows of 2025 came later in the year')
     assert.deepEqual([await goal('new_artists', lifetimePeriod()), await goal('new_artists', yearPeriod(2026)), await goal('new_venues', yearPeriod(2026))],
       [6, 2, 5], 'first encounters: two artists were new in 2026, and every venue of 2026 was')
-    assert.deepEqual([myShows.upcoming.length, myShows.past.length], [1, 11], 'My Shows also lists the Maybe with an expense, never the show in the bin')
+    assert.deepEqual([paid.upcoming.length, paid.past.length], [1, 11], 'Spending also lists the Maybe with an expense, never the show in the bin')
+    // My Shows (FT-0385): the nights and what each was, and every plan whatever the year. No amount, and no Maybe that is over (DEC-943).
+    const noted = (body, n) => [...body.upcoming, ...body.past].find((row) => row.id === show(n))
+    assert.equal(noted(myShows, 11), undefined)
+    assert.deepEqual([1, 2, 3, 4, 13, 14].map((n) => noted(myShows, n).note), [
+      { text: 'First time seeing Aurora Vale, new venue', first: true }, { text: 'First time seeing Glass Pilot, new venue', first: true }, { text: 'Your 2nd time seeing Kit Marlow', first: false },
+      { text: 'Your 3rd time seeing Aurora Vale, new venue', first: false }, null, { text: 'Your 5th time seeing Aurora Vale, new venue', first: false },
+    ])
+    assert.deepEqual([noted(myShows, 4).festival?.name, noted(myShows, 14).festival, noted(myShows, 1).going.map((who) => who.displayName).sort()], ['Figures Fest', null, ['Alex Figures', 'Bea Figures', 'Old Friend']])
+    assert.doesNotMatch(JSON.stringify(myShows), /amount|cents|cost|google_photos/i, 'My Shows carries no amount')
+    await q("update rsvps set status = 'maybe' where show_id = $1 and user_id = $2", [show(10), ALEX])
+    for (const year of ['2025', '2026', 'all']) assert.deepEqual((await get('my-shows', `?year=${year}`)).upcoming.map((row) => [row.id, row.status, row.note.text]), [[show(10), 'maybe', 'Would be your first time seeing Later Act']], year)
+    await q("update rsvps set status = 'going' where show_id = $1 and user_id = $2", [show(10), ALEX])
+    assert.equal((await (await route('my-shows')).GET(new NextRequest('http://localhost/api/x?year=soon'))).status, 400)
+    ok('My Shows lists the nights with what each was, and every plan with a Maybe told apart, without an amount', true)
+
+    // FT-0384: hiding every optional feature changes no other row and no figure; an administrator's rights and other members do not matter to it.
+    await get('badges')
+    const tables = (await q("select tablename from pg_tables where schemaname = 'public' and tablename <> 'member_preferences' order by 1")).map((row) => row.tablename)
+    const everything = async () => { const rows = {}; for (const table of tables) rows[table] = (await q(`select md5(coalesce(string_agg(t::text, '|' order by t::text), '')) d from public."${table}" t`))[0].d; return rows }
+    const own_ = async () => ({ costs: await get('costs/summary', '?year=all'), merch: await get('merch'), goals: await get('goals'), bucket: await get('bucket-list'), badges: await get('badges'), recap: await get('recap', '?year=all'), nights: await get('my-shows', '?year=all') })
+    const { PATCH } = await route('profile/features')
+    const choose = async (feature, visible) => { const response = await PATCH(new Request('http://localhost/api/profile/features', { method: 'PATCH', body: JSON.stringify({ feature, visible }) })); return [response.status, await response.json()] }
+    const before = await everything(), answers = await own_()
+    for (const feature of ['spending', 'merch', 'goals', 'bucket_list']) assert.equal((await choose(feature, false))[0], 200)
+    assert.deepEqual((await choose('goals', false))[1], { features: { spending: false, merch: false, goals: false, bucket_list: false } })
+    assert.deepEqual(await own_(), answers, 'the member\'s own requests are answered as before: hiding decides no access')
+    assert.deepEqual(await everything(), before, 'no row of any other table changed')
+    for (const feature of ['spending', 'merch', 'goals', 'bucket_list']) assert.equal((await choose(feature, true))[0], 200)
+    assert.deepEqual([await everything(), await own_()], [before, answers], 'shown again, everything is as it was')
+    for (const body of [{ feature: 'badges', visible: false }, { feature: 'goals', visible: 'no' }, { feature: 'goals', visible: false, user_id: BEA }]) {
+      assert.equal((await PATCH(new Request('http://localhost/api/profile/features', { method: 'PATCH', body: JSON.stringify(body) }))).status, 400, JSON.stringify(body))
+    }
+    signIn(null)
+    assert.equal((await choose('goals', false))[0], 401)
+    signIn(ALEX)
+    ok('hiding every optional feature and showing it again deletes, changes and refuses nothing', true)
     ok('every place that shows a member\'s shows, artists, venues and sets agrees, for all time and for each year', true)
 
     // -- One artist, one venue, one group -----------------------------------------------------------------------------------------

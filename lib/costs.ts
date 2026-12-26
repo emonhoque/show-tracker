@@ -95,6 +95,7 @@ export interface ShowCardArtist {
   artist: string
   position: string
   image_url?: string
+  spotify_id?: string | null
   artist_id?: string | null
   artist_slug?: string | null
 }
@@ -255,5 +256,5 @@ export interface FestivalWithCosts {
   total_cents: number
 }
 
-/** Where the Profile page reads one year of shows with the member's spending, or every year. */
+/** Where the Spending page reads one year of shows with the member's expenses and the summary, or every year. */
 export const yearHistoryUrl = (year: number | 'all') => `/api/costs/shows?year=${year}&include=summary`

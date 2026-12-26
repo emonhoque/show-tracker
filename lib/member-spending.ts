@@ -64,6 +64,19 @@ export function requestedYear(param: string | null, now: Date): number | null {
 }
 
 /**
+ * The `or` filter for one Eastern year of shows, with everything from `upcomingFrom` on when it is given: one open-ended stretch when the
+ * two meet, and two for a year already over. Empty for every year.
+ */
+export function periodFilter(year: number | 'all', upcomingFrom?: Date): string {
+  if (year === 'all') return ''
+  const { start: from, end: until } = showYearBounds(year)
+  const stretches = !upcomingFrom ? [[from, until]]
+    : until > upcomingFrom ? [[from < upcomingFrom ? from : upcomingFrom]]
+    : [[from, until], [upcomingFrom]]
+  return stretches.map(([start, end]) => (end ? `and(date_time.gte.${start.toISOString()},date_time.lt.${end.toISOString()})` : `date_time.gte.${start.toISOString()}`)).join(',')
+}
+
+/**
  * With `upcomingFrom`, the same history also answers which of the member's shows start from then on, whatever the year (FT-0374: My
  * Shows lists every upcoming show). They are returned apart, in `beyond`, so the year's own figures never count another year's show.
  *
@@ -74,13 +87,8 @@ export function requestedYear(param: string | null, now: Date): number | null {
 export async function fetchMemberYear(db: SupabaseClient, userId: string, year: number | 'all', { upcomingFrom, people = false, lineups = false }: { upcomingFrom?: Date; people?: boolean; lineups?: boolean } = {}): Promise<MemberYear> {
   try {
     const bounds = year === 'all' ? null : showYearBounds(year)
+    const when = periodFilter(year, upcomingFrom)
     const columns = `id, title, date_time, time_local, venue, city, poster_url, show_artists, ${VENUE_PLACE_EMBED}, mine:rsvps(status), going:rsvps(status), costs:show_costs(*)${people ? `, people:rsvps(id, name, status, user_id, updated_at), ${LINEUP_LINKS}` : ''}${lineups ? `, lineup:show_lineup(${LINEUP_COLUMNS}), ${OWN_PICKS}` : ''}`
-    // The year and what is still to come: one open-ended stretch when they meet, and two for a year already over.
-    const stretches = !bounds ? []
-      : !upcomingFrom ? [[bounds.start, bounds.end]]
-      : bounds.end > upcomingFrom ? [[bounds.start < upcomingFrom ? bounds.start : upcomingFrom]]
-      : [[bounds.start, bounds.end], [upcomingFrom]]
-    const when = stretches.map(([start, end]) => (end ? `and(date_time.gte.${start.toISOString()},date_time.lt.${end.toISOString()})` : `date_time.gte.${start.toISOString()}`)).join(',')
     const [festivalCosts, found] = await Promise.all([
       readAll<FestivalCostRow>((from, to) => db.from('festival_costs').select('*, series:show_series(id, slug, name, days:shows(id, date_time, mine:rsvps(status)))', { count: 'exact' }).eq('user_id', userId).eq('series.days.mine.user_id', userId).is('series.days.recycled_at', null).order('id').range(from, to), (row) => row.id),
       readAll<FoundRow>((from, to) => {

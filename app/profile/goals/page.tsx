@@ -1,3 +1,4 @@
+import { FeaturePage } from '@/components/features/FeaturePage'
 import { ProfileShell } from '@/components/ProfileShell'
 import { GoalsSection } from '@/components/goals/GoalsSection'
 import { PageAnswers } from '@/lib/page-answers.server'
@@ -9,8 +10,10 @@ export const unstable_dynamicStaleTime = 300
 
 export default function GoalsPage() {
   return (
-    <ProfileShell title="Goals">
-      <PageAnswers reads={[{ url: '/api/goals', handler: readGoals }]}><GoalsSection /></PageAnswers>
-    </ProfileShell>
+    <FeaturePage feature="goals">
+      <ProfileShell title="Goals">
+        <PageAnswers reads={[{ url: '/api/goals', handler: readGoals }]}><GoalsSection /></PageAnswers>
+      </ProfileShell>
+    </FeaturePage>
   )
 }

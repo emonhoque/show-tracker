@@ -1,6 +1,6 @@
 // FC-054 (DEC-503): installing Show Tracker. Which browsers can install and how, the device-local memory of the automatic
 // invitation (Not now for 90 days, Don't ask again, installed), the native prompt, installed-mode detection, the optional
-// last step of the one-time introduction, the one-time Home card and the permanent Settings → Account row.
+// last step of the one-time introduction, the one-time Home card and the permanent Settings → This app row.
 // Browser behaviour that cannot run here (Chromium's install dialog, iOS Add to Home Screen) is mocked: a synthetic
 // `beforeinstallprompt` event, a stubbed `matchMedia`, user agents and storage that throws. No network and no Supabase.
 import assert from 'node:assert/strict'
@@ -593,12 +593,11 @@ test('Settings: the row is there whatever the record says, wherever installing i
   })
 })
 
-test('Settings → Account renders the App row before Sign out, and its summary names it', async () => {
+test('Settings → This app holds the App row, and Account keeps none', async () => {
   const { readFileSync } = await import('node:fs')
-  const source = readFileSync(new URL('components/settings/AccountSettings.tsx', root), 'utf8')
-  assert.ok(source.indexOf('<InstallSettings />') > 0 && source.indexOf('<InstallSettings />') < source.indexOf('Sign out'))
-  const sections = await import('../../lib/settings-sections.ts')
-  assert.match(JSON.stringify(sections), /installing the app/)
+  const source = (path) => readFileSync(new URL(path, root), 'utf8')
+  assert.match(source('components/settings/SettingsWorkspace.tsx'), /title="This app"[\s\S]*<InstallSettings \/>[\s\S]*case 'administration'/)
+  assert.doesNotMatch(source('components/settings/AccountSettings.tsx'), /InstallSettings/)
 })
 
 // ---- Onboarding: the introduction's optional last step --------------------------------------------------------------------
@@ -620,7 +619,7 @@ test('the welcome: the last step always finishes, with the install block only wh
     assert.match(dialog().textContent, /Step 5 of 5/)
     assert.equal(doc.getElementById(dialog().getAttribute('aria-labelledby')).textContent, 'Make it yours')
     assert.match(dialog().textContent, /Home Screen/)
-    assert.match(dialog().textContent, /any time from Settings → Account/)
+    assert.match(dialog().textContent, /any time from Settings → This app/)
     assert.equal(shown, 1, 'recorded once, even under Strict Mode')
     await click('Install Show Tracker')
     assert.match(dialog().querySelector('ol.install-steps').textContent, /Add to Home Screen/)

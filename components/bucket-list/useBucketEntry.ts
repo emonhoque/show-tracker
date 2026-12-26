@@ -9,8 +9,9 @@ export interface BucketEntryState { alerts: boolean; completed_at: string | null
  * and `ready` is false until the first answer, so the page never offers the wrong action. A failed read leaves the action off.
  * `listed` is true while they are still to see: an artist seen since they were listed can be listed again (MIG-107), and that night
  * stays under Seen, so the page then offers adding, not removing.
+ * `wanted` is false while the member hides the bucket list: nothing is asked for, and `entry` and `ready` say there is nothing to offer.
  */
-export function useBucketEntry(artistId: string) {
+export function useBucketEntry(artistId: string, wanted: boolean) {
   const [entry, setEntry] = useState<BucketEntryState | null>(null)
   const [ready, setReady] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -27,10 +28,11 @@ export function useBucketEntry(artistId: string) {
   }, [artistId])
 
   useEffect(() => {
+    if (!wanted) return
     const controller = new AbortController()
     queueMicrotask(() => void read(controller.signal))
     return () => controller.abort()
-  }, [read])
+  }, [read, wanted])
 
   const listed = entry !== null && !entry.completed_at
 
@@ -46,5 +48,6 @@ export function useBucketEntry(artistId: string) {
       return null
     } catch { return 'Could not change your bucket list.' } finally { setBusy(false) }
   }
+  if (!wanted) return { entry: null, listed: false, ready: false, busy: false, toggle, refresh: read }
   return { entry, listed, ready, busy, toggle, refresh: read }
 }

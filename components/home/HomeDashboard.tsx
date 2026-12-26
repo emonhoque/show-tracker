@@ -9,6 +9,8 @@ import { firstName } from '@/lib/dashboard/format'
 import type { AttendanceStats, BadgeCounts, DashboardBadge, DashboardPlans, GoingByShow, HomeRelease, Loaded, Plan } from '@/lib/dashboard/types'
 import type { HomeExplore as HomeExploreData } from '@/lib/explore/read.server'
 import type { GoalView } from '@/lib/goals'
+import type { Memory } from '@/lib/on-this-day'
+import { showDay } from '@/lib/show-calendar'
 import { AccountChecklist } from './AccountChecklist'
 import { CommunityShows } from './CommunityShows'
 import { HomeExplore } from './HomeExplore'
@@ -18,6 +20,7 @@ import { CommunitySkeleton, PlansSkeleton, ReleasesSkeleton, YearSkeleton } from
 import { HomeYear } from './HomeYear'
 import { NewMemberStart } from './NewMemberStart'
 import { NewMusic } from './NewMusic'
+import { OnThisDay } from './OnThisDay'
 import { ReviewCard } from './ReviewCard'
 import { SectionError } from './SectionError'
 import { SectionHeader } from './SectionHeader'
@@ -43,6 +46,8 @@ export interface HomeDashboardProps {
   checklist: Promise<Loaded<HomeChecklist>>
   /** V2.1 Task 6: shows the member could review now (optional post-show review). A failed read shows nothing. */
   reviews: Promise<Loaded<ReviewPrompt[]>>
+  /** FT-0392: the member's shows on this date in earlier years; most days none. A failed read shows nothing. */
+  memories: Promise<Loaded<Memory[]>>
   /** V2.2 WS-K: Explore Show Tracker; nothing unless a guide is published and not closed. A failed read shows nothing. */
   explore: Promise<Loaded<HomeExploreData | null>>
   /** Everything above has been read already: the page is sent in one piece. */
@@ -102,11 +107,12 @@ async function Review({ reviews, plans }: Pick<HomeDashboardProps, 'reviews' | '
   return result?.ok && result.value.length > 0 ? <ReviewCard prompts={result.value} /> : null
 }
 
-async function Plans({ plans, now, going, ...rest }: HomeDashboardProps) {
-  const result = await plans
+async function Plans({ plans, now, going, memories, ...rest }: HomeDashboardProps) {
+  const [result, past] = await Promise.all([plans, Promise.race([memories, lateAfter(plans)])])
   if (!result.ok) return <SectionError title="Could not load your next show" description="Your plans could not be loaded. Check your connection and try again." />
   return (
     <HomePlans plans={result.value.plans} later={result.value.later} now={now} going={going}
+      memories={past?.ok && past.value.length > 0 ? <OnThisDay memories={past.value} day={showDay(now)} /> : null}
       empty={result.value.plans.length > 0
         ? <NoPlans title="Nothing planned" />
         : <Suspense fallback={<CommunitySkeleton />}><NothingPlanned {...rest} now={now} going={going} /></Suspense>} />
@@ -125,7 +131,7 @@ function NoPlans({ title, children, text }: { title: string; text?: string; chil
 }
 
 /** Without plans: a welcome for a member who has not been to a show yet, and the community's next three for everyone. */
-async function NothingPlanned({ community, attendance, displayName, now, going }: Omit<HomeDashboardProps, 'plans'>) {
+async function NothingPlanned({ community, attendance, displayName, now, going }: Omit<HomeDashboardProps, 'plans' | 'memories'>) {
   const [next, history, fullName] = await Promise.all([community, attendance, displayName])
   const isNew = history.ok && history.value.allTime.pastShows === 0
   const name = firstName(fullName)

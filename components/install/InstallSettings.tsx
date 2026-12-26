@@ -8,7 +8,7 @@ import { InstallButton, InstallSteps, useInstallAction } from './InstallAction'
 import './install.css'
 
 /**
- * Settings → Account: the permanent way to install (FC-054, DEC-503). Shown wherever this browser offers a way to install,
+ * Settings → This app: the permanent way to install (FC-054, DEC-503). Shown wherever this browser offers a way to install,
  * whatever the automatic invitation's record says; absent where it offers none, so no control promises what the browser
  * cannot do. In the installed app it says so instead.
  */

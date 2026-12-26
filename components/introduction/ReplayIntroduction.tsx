@@ -11,9 +11,9 @@ import { isIntroductionFinished } from '@/lib/introduction-client'
 const WelcomeIntroduction = dynamic(() => import('@/components/introduction/WelcomeIntroduction').then((module) => module.WelcomeIntroduction), { ssr: false })
 
 /**
- * Settings → Account: watch the welcome walkthrough again (FT-0308, DEC-569). A replay is only a viewing. It never calls
+ * Settings → This app: watch the welcome walkthrough again (FT-0308, DEC-569). A replay is only a viewing. It never calls
  * the claim route (the one-time claim stays consumed, MIG-044), keeps nothing in the browser (MAINT-16) and changes nothing
- * stored: the same five steps, without the install offer, which Settings → Account already has on this page. The settings in it
+ * stored: the same five steps, without the install offer, which Settings → This app already has on this page. The settings in it
  * are the member's own and save only when changed. Skip, Done and Escape simply close it and return focus to this button.
  * Offered only to a member who has been through the introduction; one who has not meets it first, on their own.
  */

@@ -16,6 +16,7 @@ import { PresaleFormSection, type PresaleDraft } from '@/components/PresaleField
 import { UPLOAD_HINT } from '@/lib/image-limits'
 import { checkPickedImage } from '@/lib/image-upload-client'
 import { startTimes } from '@/lib/show-start-times'
+import { TitleSuggestion } from '@/components/TitleSuggestion'
 import type { SeriesRef, ShowArtist } from '@/lib/types'
 
 export interface ShowFormValues {
@@ -111,6 +112,8 @@ interface ShowFormFieldsProps {
   /** Locks the venue and group pickers while saving. */
   disabled: boolean
   titlePlaceholder: string
+  /** A title this form opened with. It is not commented on until the member writes another (FT-0371). */
+  savedTitle?: string
   /** The show's own group, kept listed in the group picker while editing. */
   currentSeries?: SeriesRef | null
   onSeriesCreated: (series: SeriesRef) => void
@@ -137,10 +140,12 @@ const stopped = (event: DragEvent) => {
 }
 
 export function ShowFormFields({
-  form, onChange, onVenueChange, fieldRefs, disabled, titlePlaceholder, currentSeries, onSeriesCreated, detailsNotice,
+  form, onChange, onVenueChange, fieldRefs, disabled, titlePlaceholder, savedTitle, currentSeries, onSeriesCreated, detailsNotice,
   showArtists, onArtistsChange, savedArtists, hideTickets, poster, posterId, onRemovePoster, googlePhotos, presale,
 }: ShowFormFieldsProps) {
   const { title: titleRef, date: dateRef, time: timeRef, venue: venueRef, city: cityRef, ticketUrl: ticketUrlRef, notes: notesRef } = fieldRefs
+  const [chosenSeries, setChosenSeries] = useState<SeriesRef | null>(null)
+  const series = [chosenSeries, currentSeries].find((known) => known && known.id === form.series_id)
   const onSelect = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]
     if (file) poster.take(file)
@@ -162,6 +167,8 @@ export function ShowFormFields({
             required
           />
         </Field>
+        <TitleSuggestion title={form.title} savedTitle={savedTitle} showArtists={showArtists} groupType={series?.type}
+          disabled={disabled} onUse={(title) => onChange('title', title)} onDone={() => titleRef.current?.focus()} />
 
         <div className="dialog-grid-2">
           <Field label="Date" required className="min-w-0">
@@ -190,7 +197,7 @@ export function ShowFormFields({
           disabled={disabled}
         />
 
-        <SeriesField value={form.series_id} onChange={(next) => onChange('series_id', next)}
+        <SeriesField value={form.series_id} onChange={(next, chosen) => { setChosenSeries(chosen ?? null); onChange('series_id', next) }}
           onCreated={onSeriesCreated} disabled={disabled} current={currentSeries} />
 
         {detailsNotice}

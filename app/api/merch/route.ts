@@ -78,6 +78,12 @@ export const GET = memberGet(async ({ supabase, user }, request: NextRequest) =>
       artistIds.length > 0 ? supabase.from('artists').select('id, artist_name, image_url').in('id', artistIds) : null,
     ])
 
+    // Never "no pictures" for pictures that could not be read: saving such an item would remove them (DR-520).
+    if (imageResult?.error) {
+      console.error('Image read error:', imageResult.error)
+      return NextResponse.json({ error: 'Could not load merch' }, { status: 500 })
+    }
+
     let images: Record<string, Array<{ id: string; image_url: string; display_order: number }>> = {}
     if (imageResult?.data) {
       images = imageResult.data.reduce((acc, img) => {

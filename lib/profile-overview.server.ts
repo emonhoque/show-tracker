@@ -8,7 +8,7 @@ import { readAttendedFacts, readGoalRows, readGoals } from '@/lib/goals.server'
 import { buildPassport } from '@/lib/passport'
 import { showYear } from '@/lib/show-calendar'
 import { bucketSummary, goalsSummary, lifetimeFigures, recapYear, type ProfileOverview, type ProfileSummaries } from '@/lib/profile-overview'
-import { logStatisticsError } from '@/lib/statistics-read'
+import { logStatisticsError, readAll } from '@/lib/statistics-read'
 
 /**
  * The member's own Profile page (FT-0374), read on their own session: row-level security keeps goals, the bucket list and merch
@@ -20,15 +20,16 @@ export async function readProfileOverview(db: SupabaseClient, userId: string, no
   const facts = readAttendedFacts(db, userId, now)
   const figures = settled('figures', facts.then(lifetimeFigures))
   if (!withSections) return { figures: await figures, sections: null }
-  const [passport, badges, goals, bucketList, recap, merch] = await Promise.all([
+  const [passport, badges, goals, bucketList, recap, merch, spending] = await Promise.all([
     settled('passport', facts.then((own) => { const { venues, cities } = buildPassport(own).totals; return { venues, cities } })),
     settled('badges', readBadges(db, userId)),
     settled('goals', readGoalRows(db, userId).then((rows) => readGoals(db, userId, now, rows, facts)).then(goalsSummary)),
     settled('bucket list', readBucketList(db, userId).then(bucketSummary)),
     settled('recap', facts.then((own) => readRecap(db, recapYear(own, now), now))),
     settled('merch', readMerch(db, userId)),
+    settled('spending', readSpending(db, userId)),
   ])
-  return { figures: await figures, sections: { passport, badges, goals, bucketList, recap, merch } }
+  return { figures: await figures, sections: { passport, badges, goals, bucketList, recap, merch, spending } }
 }
 
 async function settled<T>(section: string, work: Promise<T>): Promise<T | null> {
@@ -66,4 +67,13 @@ async function readMerch(db: SupabaseClient, userId: string): Promise<ProfileSum
   if (error || count === null) throw new Error('Could not count the merchandise', { cause: error })
   const photos = (data as unknown as Array<{ merch_item_images: Array<{ image_url: string; display_order: number }> }>)[0]?.merch_item_images ?? []
   return { items: count, image: [...photos].sort((a, b) => a.display_order - b.display_order)[0]?.image_url ?? null }
+}
+
+/** For how many shows and festivals something is recorded; no amount is read. A show in the recycling bin is not counted, as on the Spending page. */
+async function readSpending(db: SupabaseClient, userId: string): Promise<ProfileSummaries['spending']> {
+  const [shows, festivals] = await Promise.all([
+    readAll<{ id: string; show_id: string }>((from, to) => db.from('show_costs').select('id, show_id, show:shows!inner(id)', { count: 'exact' }).eq('user_id', userId).order('id').range(from, to), (row) => row.id),
+    readAll<{ id: string; series_id: string }>((from, to) => db.from('festival_costs').select('id, series_id', { count: 'exact' }).eq('user_id', userId).order('id').range(from, to), (row) => row.id),
+  ])
+  return { shows: new Set(shows.map((row) => row.show_id)).size, festivals: new Set(festivals.map((row) => row.series_id)).size }
 }

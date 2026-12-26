@@ -97,7 +97,12 @@ const handler = async (url, init) => {
     if (input.p_status === 'not_going') store.show_ticket_status = store.show_ticket_status.filter((r) => !(r.show_id === input.p_show_id && r.user_id === viewer))
     return Response.json(row)
   }
-  if (table === 'rpc/member_badges') return respond([], 200, '', 0)
+  if (table === 'rpc/member_badges') {
+    if (failedTable === 'member_badges') return Response.json({ code: 'XX000', message: 'synthetic read failure' }, { status: 500 })
+    // The function of the database decides what may be shown (tests/db); here it holds what one member earned.
+    const held = (store.member_badges ?? []).filter((row) => row.member === JSON.parse(init.body ?? 'null')?.p_member)
+    return respond(held, 200, '', held.length)
+  }
   // MIG-035 functions, in the shape the database returns them. The database suite tests the real ones.
   if (table === 'rpc/claimed_duplicate_rsvps' || table === 'rpc/attendance_review_shows' || table === 'rpc/artist_releases') return respond([], 200, '', 0)
   if (table === 'rpc/read_badge_input_epoch') return Response.json('0')
@@ -215,7 +220,6 @@ const stubs = {
   '@/components/ui/toast': 'export const useToast = () => ({ showToast() {} })',
   'server-only': '',
   'next/navigation': 'export const useRouter = () => ({ push() {}, replace() {}, refresh() {} }); export const usePathname = () => "/shows"',
-  // My Shows titles link to the show page (UX correction B), so the card imports next/link.
   '@/components/PressLink': `import { createElement } from ${JSON.stringify(import.meta.resolve('react'))}
     export default function Link({ href, children, prefetch, ...rest }) { return createElement('a', { href: String(href), ...rest }, children) }`,
   'next/image': `import imageModule from ${JSON.stringify(new URL('node_modules/next/image.js', root).href)};
@@ -254,7 +258,7 @@ const { GET: getRecap } = await import('../../app/api/recap/route.ts')
 const { GET: getVenuePage } = await import('../../app/api/venues/[id]/route.ts')
 const { NextRequest } = await import('next/server')
 const { PrivateValue, PrivacyToggle, FinancialPrivacyProvider, NothingToConceal } = await import('../../components/FinancialPrivacy.tsx')
-const { ShowCostsCard, showStatusLabel } = await import('../../components/CostsComponents.tsx')
+const { SpendingShowRow, showStatusLabel } = await import('../../components/spending/SpendingShowRow.tsx')
 
 // ---- Helpers --------------------------------------------------------------------------------------------------
 
@@ -719,7 +723,7 @@ test('B-43: removing attendance keeps every expense visible, listed and counted 
     assert.equal(s.average_per_show, 40)
     const list = await myShows()
     const listed = list.past.find((show) => show.id === a)
-    assert.ok(listed, 'the show is still listed on My Shows')
+    assert.ok(listed, 'the show is still listed on Spending')
     assert.equal(listed.my_status, null)
     assert.equal(listed.costs.length, 1)
     assert.equal(listed.total_cents, 6000)
@@ -731,7 +735,7 @@ test('B-43: removing attendance keeps every expense visible, listed and counted 
   })
 })
 
-test('B-43: My Shows lists a show by a Going RSVP or any expense only, and labels what each one is', async () => {
+test('B-43: Spending lists a show by a Going RSVP or any expense only, and labels what each one is', async () => {
   resetStore()
   const { a, b, c, d } = seedFixture()
   // Not listed without an expense: past and upcoming Maybe, Not Going, and no RSVP.
@@ -763,12 +767,12 @@ test('B-43: My Shows lists a show by a Going RSVP or any expense only, and label
     assert.equal(labelled(list.past, c), null)
     assert.deepEqual(
       [[true, 'going'], [true, 'maybe'], [true, null], [false, 'going'], [false, 'maybe'], [false, 'not_going'], [false, null]].map(([past, st]) => showStatusLabel(past, st)),
-      [null, 'Didn’t go', 'Didn’t go', null, 'Maybe', 'Not going', 'No RSVP'],
+      [null, 'Didn’t go', 'Didn’t go', 'Coming up', 'Maybe', 'Not going', 'No RSVP'],
     )
   })
 })
 
-test('B-43: removing the last expense of a show that is not Going removes it from My Shows, in both sections', async () => {
+test('B-43: removing the last expense of a show that is not Going removes it from Spending, in both sections', async () => {
   for (const status of [null, 'maybe', 'not_going']) {
     resetStore()
     const past = addShow(1, '2026-05-10T00:00:00Z'); const upcoming = addShow(2, '2026-09-10T00:00:00Z')
@@ -887,10 +891,10 @@ test('B-44: annual spending is attributed by the show\'s Eastern calendar year, 
 
 // ---- Financial concealment (presentation) --------------------------------------------------------------------
 
-test('financial privacy: amounts are concealed by default, including on a show card whose RSVP is gone', () => {
+test('financial privacy: amounts are concealed by default, including on a Spending row whose RSVP is gone', () => {
   const concealed = renderToStaticMarkup(createElement(FinancialPrivacyProvider, null,
     createElement(PrivateValue, null, '$100.00'),
-    createElement(ShowCostsCard, {
+    createElement(SpendingShowRow, {
       isPast: true,
       onCostsChanged() {},
       show: {
@@ -901,47 +905,10 @@ test('financial privacy: amounts are concealed by default, including on a show c
     })))
   assert.ok(!concealed.includes('100.00') && !concealed.includes('60.00'), 'no amount is rendered while concealed')
   assert.match(concealed, /Hidden amount/)
-  assert.match(concealed, /Didn’t go/, 'the card says what the show is for the member')
+  assert.match(concealed, /Didn’t go/, 'the row says what the show is for the member')
   assert.match(concealed, /Missed Show/)
   // Without any provider the default is also concealed (fail closed).
   assert.ok(!renderToStaticMarkup(createElement(PrivateValue, null, '$100.00')).includes('100.00'))
-})
-
-test('ShowCostsCard accessibility: disclosure has aria-expanded/aria-controls and poster is a sibling button', async () => {
-  const { window, restore } = installDom()
-  const { act } = await import('react')
-  const { createRoot } = await import('react-dom/client')
-  try {
-    const root = createRoot(window.document.getElementById('root'))
-    await act(() => root.render(createElement(FinancialPrivacyProvider, null,
-      createElement(ShowCostsCard, {
-        isPast: true,
-        onCostsChanged() {},
-        show: {
-          id: sid(2), title: 'Poster Night', date_time: '2026-03-10T00:00:00Z', venue: 'V', city: 'C',
-          poster_url: '/poster.png',
-          show_artists: [],
-          costs: [],
-          total_cents: 0, my_status: 'going', rsvps: { going: [], maybe: [], not_going: [] },
-        },
-      }))))
-    const buttons = [...window.document.querySelectorAll('button')]
-    const posterBtn = buttons.find((b) => b.getAttribute('aria-label') === 'View poster for Poster Night')
-    const toggleBtn = buttons.find((b) => b.hasAttribute('aria-expanded'))
-    assert.ok(posterBtn, 'poster button has accessible name')
-    assert.ok(toggleBtn, 'disclosure button exposes aria-expanded')
-    assert.equal(toggleBtn.getAttribute('aria-expanded'), 'false')
-    assert.ok(!toggleBtn.contains(posterBtn) && !posterBtn.contains(toggleBtn), 'poster button is a sibling, never nested inside disclosure')
-    const panelId = toggleBtn.getAttribute('aria-controls')
-    assert.ok(panelId, 'disclosure button has aria-controls')
-    assert.equal(window.document.getElementById(panelId), null, 'details panel is absent until expanded')
-    await act(() => toggleBtn.click())
-    assert.equal(toggleBtn.getAttribute('aria-expanded'), 'true')
-    assert.ok(window.document.getElementById(panelId), 'expanded details match aria-controls')
-    await act(() => root.unmount())
-  } finally {
-    restore()
-  }
 })
 
 test('financial privacy: Reveal shows amounts, Hide conceals them again, on every visit starts concealed', async () => {
@@ -1026,15 +993,13 @@ test('financial privacy (FC-048, QA-017): "Always shown" reveals with no Reveal/
   }
 })
 
-test('financial privacy placement (FC-048, QA-003/QA-017): My Shows puts Reveal inside the collapsible summary; empty surfaces offer none', () => {
-  const myShows = readFileSync(new URL('app/profile/ProfilePage.tsx', root), 'utf8')
-  const header = myShows.slice(myShows.indexOf('<div className="spending-panel-header">'), myShows.indexOf('id="spending-panel-body"'))
-  assert.ok(header.length > 0 && !header.includes('<PrivacyToggle'), 'not in the collapsed header row')
-  const body = myShows.slice(myShows.indexOf('id="spending-panel-body"'))
-  assert.match(body, /spending-panel-privacy[\s\S]{0,200}<PrivacyToggle subject="spending amounts" \/>/)
-  assert.match(myShows, /<SpendingPrivacyScope empty=\{!hasRecordedSpending\(summary\)\}>/)
+test('financial privacy placement (FC-048, QA-003/QA-017): the Spending panel has Reveal beside its figures; empty surfaces offer none', () => {
+  const panel = readFileSync(new URL('components/spending/SpendingSummary.tsx', root), 'utf8')
+  assert.match(panel, /spending-panel-privacy[\s\S]{0,200}<PrivacyToggle subject="spending amounts" \/>/)
+  assert.match(panel, /hasRecordedSpending\(summary\) \? panel : <NothingToConceal>/)
+  assert.doesNotMatch(readFileSync(new URL('app/profile/ProfilePage.tsx', root), 'utf8'), /PrivateValue|PrivacyToggle|formatMinorUnits/, 'My Shows itself knows no amount')
   assert.match(readFileSync(new URL('components/ShowExpenses.tsx', root), 'utf8'), /costs && costs\.length > 0 && <PrivacyToggle subject="expenses" \/>/)
-  assert.match(readFileSync(new URL('app/profile/merch/MerchPage.tsx', root), 'utf8'), /hasPrices && <PrivacyToggle subject="merch prices" \/>/)
+  assert.match(readFileSync(new URL('app/profile/merch/MerchPage.tsx', root), 'utf8'), /hasPrices && \([\s\S]{0,300}<PrivacyToggle subject="merch prices" iconOnly \/>/)
   assert.match(readFileSync(new URL('components/recap/RecapRecords.tsx', root), 'utf8'), /\{spent && <PrivacyToggle subject="spending" \/>\}/)
 })
 
@@ -1061,6 +1026,7 @@ test('source: no application code reads a badge year, month or weekday in UTC, a
 const { artistsAtShow, artistAttendanceTotals, normalizedArtistName } = await import('../../lib/artist-attendance.ts')
 const { memberAttendanceStats } = await import('../../lib/entity-stats.ts')
 const { readMemberProfile, readWallPage } = await import('../../lib/member-profile-read.ts')
+const { GET: getMemberBadges } = await import('../../app/api/members/[id]/badges/route.ts')
 const { GET: getMemberShows } = await import('../../app/api/members/[id]/shows/route.ts')
 const { readAll, readLineups } = await import('../../lib/statistics-read.ts')
 const { GET: getArtistPage } = await import('../../app/api/artists/[id]/route.ts')
@@ -1652,6 +1618,33 @@ test('community profile: the wall reads one Eastern year or the shared shows a p
   })
 })
 
+test('community profile: the full badge list is the profile\'s own entries, for signed-in members only, and nothing beyond what was earned', async () => {
+  resetStore()
+  signInAs(A)
+  store.profiles.push({ id: B, display_name: 'Member B', username: null, avatar_url: null, bio: null })
+  const keys = ['first_show', 'marathon', 'night_owl', 'home_turf', 'shows_5', 'shows_10', 'diverse_taste_5', 'venue_master', 'artist_devotee', 'yearly_warrior', 'weekend_warrior', 'explorer', 'early_bird', 'festival_first', 'road_trip']
+  store.member_badges = [...keys, 'secret_not_known_to_the_catalog'].map((badge_key, i) => ({ member: B, badge_key, scope_year: null, unlocked_at: `2026-01-${String(i + 1).padStart(2, '0')}T00:00:00Z`, metadata: null }))
+  const { data } = await readMemberProfile(client, B, new Date(NOW), A)
+  const route = (id = B) => getMemberBadges(req(`/api/members/${id}/badges`), { params: Promise.resolve({ id }) })
+  const response = await route()
+  assert.equal(response.status, 200); assert.equal(response.headers.get('cache-control'), 'private, no-store')
+  const body = await response.json()
+  assert.deepEqual(Object.keys(body), ['badges'])
+  assert.equal(body.badges.length, data.badges.total, 'as many as the profile says')
+  const ids = body.badges.map((badge) => badge.id)
+  for (const badge of [...data.badges.featured, ...data.badges.more]) assert.ok(ids.includes(badge.id), badge.id)
+  assert.ok(body.badges.every((badge, i) => !i || Date.parse(body.badges[i - 1].recordedAt) >= Date.parse(badge.recordedAt)), 'newest first')
+  assert.ok(!JSON.stringify([body, data.badges]).includes('secret_not_known'), 'a secret without a definition is not named')
+  assert.equal((await route('not-an-id')).status, 400)
+  const log = mock.method(console, 'error', () => {})
+  failedTable = 'member_badges'
+  assert.equal((await route()).status, 500)
+  log.mock.restore()
+  failedTable = null
+  globalThis.routeTestSession = { supabase: client, user: null }
+  assert.equal((await route()).status, 401)
+  signInAs(A)
+})
 
 // ---- Festival-wide expenses: counted once, at festival level ------------------------------------------------------------------
 

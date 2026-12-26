@@ -15,7 +15,7 @@ import { isExpired, isOfflineSnapshot, type OfflineRecord } from '@/lib/offline/
  *            starts and saves only if it is unchanged, in the same transaction, so a refresh that was already under way when
  *            the member signed out can never bring the copy back.
  *   'sync'   when the last refresh was tried and when it last succeeded (shared by every tab)
- *   'paused' true when the member turned off saving on this device (Settings → Offline); a save checks it in the same
+ *   'paused' true when the member turned off saving on this device (Settings → This app); a save checks it in the same
  *            transaction, so nothing is written after it is turned off. It belongs to the device and survives a clear.
  *
  * The posters of the saved shows are kept in Cache Storage (OFFLINE_ART_CACHE), written here and read by public/sw.js.

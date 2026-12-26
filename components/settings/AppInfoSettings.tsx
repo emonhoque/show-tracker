@@ -12,7 +12,7 @@ import { savedAtText } from '@/lib/offline/snapshot'
 import { readOfflineCopy, readOfflinePaused, readSyncState } from '@/lib/offline/store'
 import { version } from '../../package.json'
 
-// Settings → Account → About this app (FT-0338): the version, how the app is running, when this device last saved its shows for
+// Settings → This app → About this app (FT-0338): the version, how the app is running, when this device last saved its shows for
 // offline use, a manual update check and the diagnostics to copy. All of it is about this device; nothing is read from or sent to
 // the server.
 

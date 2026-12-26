@@ -19,6 +19,7 @@ interface EditMerchModalProps {
   onOpenChange: (open: boolean) => void
   item: MerchItem | null
   onItemUpdated: () => void
+  onCloseAutoFocus?: (event: Event) => void
 }
 
 function formFromItem(item: MerchItem): MerchFormValues {
@@ -39,7 +40,7 @@ function formFromItem(item: MerchItem): MerchFormValues {
   }
 }
 
-export function EditMerchModal({ open, onOpenChange, item, onItemUpdated }: EditMerchModalProps) {
+export function EditMerchModal({ open, onOpenChange, item, onItemUpdated, onCloseAutoFocus }: EditMerchModalProps) {
   const [formData, setFormData] = useState<MerchFormValues>(emptyMerchForm())
   const [initialForm, setInitialForm] = useState<MerchFormValues | null>(null)
   const [initialImageUrls, setInitialImageUrls] = useState<string[]>([])
@@ -184,6 +185,7 @@ export function EditMerchModal({ open, onOpenChange, item, onItemUpdated }: Edit
         <DialogContent
           size="complex"
           busy={busy}
+          onCloseAutoFocus={onCloseAutoFocus}
           onEscapeKeyDown={(event) => {
             if (showDropdownOpen) {
               event.preventDefault()

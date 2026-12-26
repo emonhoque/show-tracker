@@ -19,6 +19,7 @@ import { isLifetime, type AnyRecap, type RecapPeriod } from '@/lib/recap-stats'
 import { accomplishment, artworkKeyOf, secretArtworkOf, yearAwards, type Award } from '@/lib/achievements/present'
 import { ProfileLoadError } from '@/components/ProfileLoadError'
 import { ProfileShell } from '@/components/ProfileShell'
+import { useFeature } from '@/components/features/FeatureVisibility'
 import { FinancialPrivacyProvider } from '@/components/FinancialPrivacy'
 import { RecapStoryPlayer, generateCopySummary, toStoryRecap } from '@/components/recap/stories'
 import type { StoryBadge } from '@/components/recap/stories/types'
@@ -109,6 +110,8 @@ function Recap() {
   const [recapLoad, setRecapLoad] = useState<PeriodLoad<AnyRecap>>(firstRecap ? { state: 'ready', period: selectedPeriod, data: firstRecap.data } : { state: 'loading', period: selectedPeriod })
   const [spendingLoad, setSpendingLoad] = useState<PeriodLoad<CostsSummary>>(firstSpending ? { state: 'ready', period: selectedPeriod, data: firstSpending.data } : { state: 'loading', period: selectedPeriod })
   const [badges, setBadges] = useState<Load<OwnBadges>>(firstBadges ? { state: 'ready', data: firstBadges.data } : { state: 'loading' })
+  // Spending and merch counts stand in "Your records"; with both hidden they are not read either (FT-0384).
+  const spendingShown = useFeature('spending'), merchShown = useFeature('merch'), hasRecords = spendingShown || merchShown
   const copy = useCopy()
   const [showStoryPlayer, setShowStoryPlayer] = useState(false)
   const [showArtwork, setShowArtwork] = useState(false)
@@ -170,7 +173,7 @@ function Recap() {
   }, [])
 
   const recapGiven = firstRecap?.current === true
-  const spendingGiven = firstSpending?.current === true
+  const spendingGiven = firstSpending?.current === true || !hasRecords
   // Loaded alongside the profile, not after it: the routes verify the session themselves (P9-27).
   useEffect(() => {
     periodRef.current = selectedPeriod
@@ -348,8 +351,8 @@ function Recap() {
                 <li>Artist and venue lists go by count, and equal counts stand together. Within a count, artists are listed by headlining, then support, then most recent, then name; venues by most recent visit, then name.</li>
                 <li>The leaderboard gives equal totals the same rank (marked =).</li>
                 <li>Imported history not yet claimed by an account appears under its original name, without a profile link.</li>
-                <li>Spending is yours alone and comes from the expenses you recorded; it is never part of the community figures, your story or the copied summary.</li>
-                <li>Per artist attendance divides attended spending by the artists recorded at each attended show, estimating one artist for a show with no lineup. That estimate affects spending only.</li>
+                {spendingShown && <><li>Spending is yours alone and comes from the expenses you recorded; it is never part of the community figures, your story or the copied summary.</li>
+                <li>Per artist attendance divides attended spending by the artists recorded at each attended show, estimating one artist for a show with no lineup. That estimate affects spending only.</li></>}
               </ul>
             </details>}
           </div>

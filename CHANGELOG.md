@@ -4,6 +4,42 @@ All notable changes to Show Tracker will be documented in this file.
 
 ---
 
+## [2.2.4] - 2026-12-26
+
+A new My Shows, Merch and Settings, features you can hide, the weather for your next show, a look back at this day in earlier years, and artist pictures that keep up with Spotify. No existing member data is removed.
+
+### Added
+- **Hide what you don't use** — In Settings, Features, you can hide Spending, Merch, Goals and the Bucket list. A hidden feature disappears everywhere in the app, and nothing is deleted: turn it on again and everything is back. Badges you earned stay. While the Bucket list is hidden, its alerts are paused. Everything is shown until you hide it.
+- **Spending** — What your shows cost has a page of its own in your Profile, by year and all time, including shows you paid for and did not go to.
+- **Show day weather** — The page of a show has the forecast for its hours from about six days before: the temperature, the chance of rain or snow, and strong wind. It comes from the National Weather Service in the United States and from Pirate Weather everywhere else.
+- **On this day** — On the date of a show you went to in an earlier year, Home shows it under your next show: how long ago, where, and who else went. You can hide it for the day. There is no notification, and on other days nothing appears.
+- **Title suggestions** — When you add a show or change its title, Show Tracker can suggest the usual way of writing it, such as "Artist: Tour Name (Night 1)". Your title stays as you wrote it unless you choose "Use this title". Shows that already exist are not changed.
+- **Check one artist for new releases** — The page of a tracked artist has a button beside Recent releases that asks Spotify for that artist alone.
+- **Shows without RSVPs** — Show Management finds the shows nobody answered, and those among them from more than a year ago. The filters only find shows; nothing is archived or deleted.
+
+### Changed
+- **My Shows** — My Shows is now the story of your nights: every show you are going to or thinking about, then the nights you went to, year by year, each with a note from your own history, such as "Would be your first time seeing Hollow Coast". Coming up can be folded away. Amounts are on the Spending page and with each show.
+- **Merch by artist** — Your collection stands on shelves, one for each artist you have several things from, with everyone else together at the end. Tap an artist's picture at the top to see only their merch. An item opens to look at, with its pictures, show and notes, and Edit is there when you need it.
+- **Settings at a glance** — Settings opens on a board that shows what is set now. Change your theme, light or dark, offline saving and your calendar right there; everything else is one tap away. Installing the app, the welcome tour and the version are in This app, together with offline saving.
+- **Administration** — Administration is a place of its own: its heading and its menu show administration only, and Back leads to Settings from any of its pages.
+- **Show cards** — Cards for shows, tours and festivals stand out from the page, with a soft shadow in light mode and a lighter surface in dark mode. Opened cards and the shows inside a tour are easier to tell apart. Sizes and layout are the same.
+- **Member pages** — A member's page shows their featured badges, the six they earned last and how many they have in all. "Show all" opens the rest.
+- **Artist pictures** — An artist's Spotify picture is read again about once a week, so a new one appears by itself. A picture somebody uploaded stays, and so does the name.
+- **People filter** — Two members with the same name are told apart, in the People filter of Shows.
+- **Venue country** — A venue can be in any country or territory. Before, the list had 43.
+- **Artist pages** — Spotify, Apple Music and SoundCloud are the same plain logos on every artist page.
+
+### Fixed
+- The Spotify, Apple Music and SoundCloud logos are the real ones, everywhere they appear.
+- **Editing merch** — An item can no longer lose its pictures when a save is interrupted, and a change that is refused is refused as a whole. If your pictures cannot be loaded, the app says so.
+
+### For administrators and maintenance
+- Database changes: three new migrations, `20270107000000_shows_without_rsvps.sql`, `20270107000100_artist_picture_refresh.sql` and `20270107000200_feature_visibility.sql`, to be applied before the application is deployed. The application does not work properly without the last one; the previous version works with all three.
+- A new scheduled job, `/api/cron/artist-pictures`, once a day. It runs only after its schedule has been created on the database; without it, artist pictures stay as they are. Its last run is in Integrations & Jobs.
+- A new optional server-only variable, `PIRATE_WEATHER_API_KEY`, for the forecast of shows outside the United States. Without it, those shows have no forecast and nothing else changes. Never set it in the Demo.
+
+---
+
 ## [2.2.3] - 2026-12-25
 
 New Passport stamps, one for each venue, and three counts that now agree on every page. No existing member data is removed.

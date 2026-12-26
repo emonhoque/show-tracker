@@ -33,8 +33,8 @@ test('navigation: three administration groups in order, short labels, unchanged 
   const layout = source('components/settings/SettingsLayout.tsx')
   assert.match(layout, /role="group"/, 'each category is a labelled group')
   assert.match(layout, /settings-admin-group-label/)
-  // Category headings are labels, not controls: only Administration itself collapses.
-  assert.doesNotMatch(layout, /<button[^>]*settings-admin-group-label/)
+  // Category headings are labels, not controls, and nothing in the sidebar collapses.
+  assert.doesNotMatch(layout, /<button|<Button|aria-expanded/i)
   for (const [id, path] of [['show-management', 'shows'], ['venue-management', 'venues'], ['integrations', 'integrations'], ['data-management', 'data']]) {
     assert.match(source(`app/profile/settings/admin/${path}/page.tsx`), new RegExp(`requireSettingsAdmin\\('${id}'\\)`), `${path} page checks on the server`)
   }

@@ -5,6 +5,7 @@ import Link from '@/components/PressLink'
 import { Bell, Check, MoreHorizontal, Plus } from 'lucide-react'
 import { ArtistFinder } from '@/components/artists/ArtistFinder'
 import { ArtistPicture } from '@/components/artists/ArtistPicture'
+import { useFeature } from '@/components/features/FeatureVisibility'
 import { GoalDialog, type GoalSeed } from '@/components/goals/GoalDialog'
 import { ProfilePoster } from '@/components/member/ProfilePoster'
 import { Button, IconButton } from '@/components/ui/button'
@@ -50,6 +51,7 @@ export function BucketList() {
   const [busy, setBusy] = useState(false)
   const [opened, setOpened] = useState<{ entry: string } | { night: string } | null>(null)
   const [removing, setRemoving] = useState<SeenNight | null>(null)
+  const withGoals = useFeature('goals')
   const [goalFor, setGoalFor] = useState<GoalSeed | null>(null)
   const memory = useReturnMemory('bucket-list')
   const [allDated, setAllDated] = useRememberedIn(memory, 'dated', false)
@@ -124,7 +126,8 @@ export function BucketList() {
   if (state.phase === 'loading') return <section className="bucket-list" aria-label="Your bucket list"><Skeleton className="h-11 w-full" /><Skeleton className="h-64 w-full" /><Skeleton className="h-40 w-full" /></section>
   if (state.phase === 'error') return <section className="bucket-list" aria-label="Your bucket list"><ErrorState title="Could not load your bucket list" description="Check your connection and try again." onRetry={() => { setState({ phase: 'loading' }); void load() }} /></section>
 
-  const { entries, earlier, goals, max, now } = state
+  const { entries, earlier, max, now } = state
+  const goals = withGoals ? state.goals : []
   const page = arrangeBucket(entries, earlier, now)
   const { open, dated, waiting, seen, fresh } = page
   const [lead, ...others] = dated
@@ -249,10 +252,10 @@ export function BucketList() {
         goal={goals.find((goal) => goal.kind === 'artist' && goal.artist_id === currentId) ?? null}
         onClose={() => setOpened(null)} onAlerts={(entry, alerts) => void setAlerts(entry, alerts)}
         onAgain={(night) => void add({ id: night.artist_id, artist_name: night.artist_name }, true)}
-        onGoal={(entry) => { setOpened(null); 
+        onGoal={withGoals ? (entry) => { setOpened(null); 
           const show = nextShow(entry) // the year they play next, or the one there is still time in
           setGoalFor({ artist: { id: entry.artist_id, spotify_id: null, artist_name: entry.artist_name, disambiguation: null, image_url: entry.image_url }, year: show ? showYear(show.date_time) : againYear(now) })
-        }}
+        } : undefined}
         onRemove={(item) => { if (item.entry) void remove(item.entry); else { asked.current = item.night.key; setOpened(null); setRemoving(item.night) } }} />
       <GoalDialog open={goalFor !== null} onOpenChange={(next) => { if (!next) setGoalFor(null) }} year={showYear(now)} seed={goalFor}
         onCreated={() => { showToast({ title: 'Goal added', description: goalFor?.artist?.artist_name, type: 'success', duration: 3500 }); void load(true) }} />

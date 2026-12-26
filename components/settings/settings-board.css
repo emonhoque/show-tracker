@@ -1,0 +1,190 @@
+/* The Settings Board (FT-0387) and the drawings above a section's choices. Semantic tokens only. */
+
+.settings-board {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.settings-board > :is(.settings-pass-place, [data-wide], .settings-board-signout, .settings-board-admin) { grid-column: 1 / -1; }
+
+/* ---- Tiles ---- */
+
+.settings-tile {
+  position: relative;
+  min-width: 0;
+  padding: 0 14px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--card);
+  color: var(--foreground);
+}
+
+.settings-tile-open {
+  --focus-ring-offset: 0px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  font-size: 1rem;
+  font-weight: 750;
+}
+.settings-tile-open > span { margin-inline-end: auto; }
+.settings-tile-open > small { color: var(--muted-foreground); font-size: 0.875rem; font-weight: 500; }
+/* The whole tile opens its section; its controls stand above that. */
+.settings-tile-open::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
+.settings-look, .settings-tile-switch { z-index: 1; }
+
+.settings-tile-chevron { width: 16px; height: 16px; flex: none; margin-inline-end: -4px; color: var(--muted-foreground); }
+
+.settings-tile-sight { display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 46px; }
+.settings-tile-sight > svg { width: 32px; height: 32px; stroke-width: 1.6; }
+.settings-tile-now { margin-block-start: 8px; color: var(--muted-foreground); font-size: 0.8125rem; line-height: 1.35; overflow-wrap: anywhere; }
+/* 44px to press, whatever the switch measures. */
+.settings-tile-switch::after { content: ''; position: absolute; inset: -11px -4px; }
+
+@media (hover: hover) {
+  .settings-tile:has(.settings-tile-open:hover), a.settings-tile:hover { border-color: color-mix(in srgb, var(--foreground) 45%, var(--border)); }
+}
+
+/* ---- Account: the member's pass ---- */
+
+.settings-pass-place { min-height: 190px; }
+.settings-pass {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  gap: 12px;
+  padding: 30px 16px 0;
+  overflow: hidden;
+  isolation: isolate;
+}
+.settings-pass-slot {
+  position: absolute;
+  inset-block-start: 11px;
+  inset-inline-start: calc(50% - 26px);
+  width: 52px;
+  height: 9px;
+  border-radius: 5px;
+  background: var(--background);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.settings-pass-mark { position: absolute; z-index: -1; inset-block-start: -14px; inset-inline-end: -14px; width: 150px; opacity: 0.14; }
+.settings-pass-member { display: flex; align-items: center; gap: 14px; min-width: 0; color: var(--muted-foreground); font-size: 0.875rem; }
+.settings-pass-member > :last-child { display: grid; min-width: 0; overflow-wrap: anywhere; }
+.settings-pass-member b { color: var(--foreground); font-size: 1.5rem; font-weight: 800; line-height: 1.12; letter-spacing: var(--tracking-headline); }
+.settings-pass-bio { grid-row: 2; font-size: 0.9375rem; line-height: 1.4; overflow-wrap: anywhere; }
+.settings-pass-role {
+  grid-row: 3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 40px;
+  margin-inline: -16px;
+  padding-inline: 16px;
+  background: var(--primary-fill);
+  color: var(--primary-foreground);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+/* ---- Appearance ---- */
+
+.settings-look { position: relative; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; width: fit-content; min-width: 100%; max-width: 100%; }
+.settings-look fieldset { display: flex; min-width: 0; margin: 0; padding: 0; border: 0; }
+.settings-look fieldset:first-child { margin-inline-start: -6px; }
+.settings-swatch { position: relative; display: grid; place-items: center; width: 40px; height: 44px; border-radius: var(--radius-control); cursor: pointer; }
+.settings-swatch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; }
+.settings-swatch i { width: 28px; height: 28px; border-radius: 50%; box-shadow: 0 0 0 1px var(--muted-foreground); }
+.settings-swatch:has(input:checked) i { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--foreground); }
+
+/* ---- Notifications, Privacy and Calendar ---- */
+
+.settings-hours { align-items: flex-end; gap: 2px; padding-block: 8px; }
+.settings-hours i { flex: 1; height: 100%; border-radius: 2px; background: var(--primary-fill); }
+.settings-hours i[data-quiet] { height: 24%; background: var(--muted-foreground); opacity: 0.6; }
+.settings-hours[data-unknown] i { background: var(--muted); }
+
+.settings-spending { justify-content: flex-start; gap: 6px; font-size: 1.625rem; font-weight: 800; }
+.settings-spending .fin-mask { width: 84px; height: 24px; vertical-align: middle; }
+
+.settings-day {
+  display: block;
+  flex: none;
+  width: 42px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 1.125rem;
+  font-weight: 800;
+  line-height: 1.4;
+  text-align: center;
+}
+.settings-day i { display: block; background: var(--primary-fill); color: var(--primary-foreground); font-size: 0.75rem; font-style: normal; font-weight: 700; line-height: 16px; }
+
+/* ---- Sign out and Administration ---- */
+
+.settings-board-signout {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 54px;
+  padding-inline: 14px;
+  border-radius: var(--radius-card);
+  text-align: start;
+}
+.settings-board-signout svg { width: 18px; height: 18px; color: var(--muted-foreground); }
+.settings-board-signout b { margin-inline-end: auto; font-weight: 700; }
+.settings-board-signout span { color: var(--muted-foreground); font-size: 0.875rem; }
+@media (hover: hover) { .settings-board-signout:hover { background: var(--muted); } }
+
+.settings-board-admin { display: flex; align-items: center; gap: 12px; min-height: 60px; padding-block: 10px; }
+.settings-board-admin > :first-child { width: 20px; height: 20px; flex: none; color: var(--muted-foreground); }
+.settings-board-admin > span { display: grid; flex: 1; min-width: 0; color: var(--muted-foreground); font-size: 0.8125rem; line-height: 1.35; }
+.settings-board-admin b { color: var(--foreground); font-size: 1rem; font-weight: 750; }
+
+@media (min-width: 760px) {
+  .settings-board { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  .settings-board > .settings-pass-place { grid-column: 1; grid-row: span 2; }
+  .settings-board > [data-wide] { grid-column: span 2; }
+  /* Features ends the row the two tiles before it began; from 1100px they fill theirs, and it takes the next. */
+  .settings-board > :has(> .feature-icons) { grid-column: auto; }
+  .settings-board > .settings-board-signout { grid-column: auto; }
+  .settings-pass { align-content: stretch; }
+  .settings-pass-mark { inset-block: auto 10px; width: 190px; }
+  .settings-pass-member b { font-size: 1.625rem; }
+}
+@media (min-width: 1100px) {
+  .settings-board { grid-template-columns: 340px repeat(3, minmax(0, 1fr)); }
+  .settings-board > :has(> .feature-icons) { grid-column: 1 / -1; }
+  .settings-pass-bio { font-size: 1.0625rem; }
+  .settings-board > .settings-board-signout { grid-column: 1; }
+}
+
+/* ---- What a choice does, drawn ---- */
+
+.settings-preview {
+  display: grid;
+  align-content: center;
+  gap: 8px;
+  min-height: 104px;
+  padding: 16px;
+  border-radius: var(--radius-card);
+  background: var(--palette-raised);
+  color: color-mix(in srgb, var(--muted-foreground) 65%, var(--foreground));
+  font-size: 0.875rem;
+  line-height: 1.35;
+}
+.settings-preview b { display: block; color: var(--foreground); font-size: 0.9375rem; font-weight: 700; }
+.settings-preview u { color: var(--foreground); font-weight: 700; text-underline-offset: 3px; }
+.settings-preview-line { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.settings-preview-line > :last-child { min-width: 0; }
+.settings-preview-amount { display: flex; align-items: center; gap: 4px; margin-inline-start: auto; color: var(--foreground); font-size: 1rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.settings-preview-clock { color: var(--foreground); font-size: 2rem; font-weight: 800; line-height: 1; letter-spacing: -0.02em; text-align: center; }
+.settings-preview-push { display: flex; align-items: center; gap: 12px; justify-self: center; width: min(100%, 24rem); padding: 10px 12px; border-radius: 14px; background: var(--background); }
+.settings-preview-push .brand-mark { width: 30px; height: 30px; }
+.settings-preview-none { padding: 8px; text-align: center; }
+.settings-preview-event { flex: 1; padding: 8px 12px; border-radius: 8px; background: color-mix(in srgb, var(--primary) 20%, var(--background)); }
+.settings-preview-signal { color: var(--foreground); font-size: 0.8125rem; font-weight: 700; }
+.settings-preview-poster { flex: none; width: 44px; height: 58px; border-radius: 6px; background: linear-gradient(160deg, var(--primary) 0 55%, color-mix(in srgb, var(--primary) 45%, var(--background)) 55%); }

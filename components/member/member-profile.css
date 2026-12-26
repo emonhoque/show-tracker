@@ -90,6 +90,9 @@
 .member-badges b { display: block; font-weight: 700; overflow-wrap: anywhere; }
 .member-badges span > span { display: block; margin-top: 2px; color: var(--muted-foreground); font-size: 0.8125rem; line-height: 1.35; }
 .member-badges[data-open] { grid-template-columns: minmax(0, 1fr); }
+.member-badges-note { margin: -4px 0 12px; }
+.member-badges-more { display: grid; justify-items: start; gap: 8px; margin-top: 16px; }
+@media (max-width: 639.98px) { .member-badges-more { justify-items: stretch; } }
 
 /* ---- 5. The poster wall ---- */
 .member-years { margin-bottom: 14px; }
@@ -160,6 +163,8 @@
   .member-gallery > li { width: 172px; }
   .member-plan-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 40px; }
   .member-badges { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 18px 16px; }
+  /* The latest six: two full lines. */
+  .member-badges[data-recent] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .member-badges[data-open] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .member-wall { grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 16px 12px; }
 }

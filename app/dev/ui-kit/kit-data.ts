@@ -1,6 +1,6 @@
 import { memberIdentityKey } from '@/lib/rsvp-attendance'
 import type { TicketStatus } from '@/lib/tickets'
-import type { MemberIdentity, MerchItem, MerchStats, RSVPSummary, Show } from '@/lib/types'
+import type { MemberIdentity, MerchItem, RSVPSummary, Show } from '@/lib/types'
 import type { AuditChange, AuditEvent } from '@/lib/audit'
 
 /* Synthetic data for the dev-only UI Kit. Nothing here is real or private. */
@@ -17,12 +17,17 @@ export const syntheticMerch: MerchItem[] = [
     category: 'vinyl', quantity: 2, condition: 'sealed', currency: 'USD', purchase_price_minor: 4200,
     is_signed: false, is_limited_edition: true, is_custom: true, created_at: '', updated_at: '',
   },
+  {
+    id: 'kit-3', user_id: 'kit', artist_name: 'Example Artist', name: 'Festival Poster', category: 'poster',
+    quantity: 1, condition: 'new', currency: 'USD', purchase_price_minor: 2500, purchase_source: 'online', purchase_date: '2026-02-03',
+    is_signed: false, is_limited_edition: false, is_custom: false, notes: 'Needs a frame.', created_at: '', updated_at: '',
+  },
+  {
+    id: 'kit-4', user_id: 'kit', artist_name: 'Third Act', name: 'Enamel Pin', category: 'pin',
+    quantity: 1, condition: 'new', currency: 'USD', purchase_source: 'gift',
+    is_signed: false, is_limited_edition: false, is_custom: false, created_at: '', updated_at: '',
+  },
 ]
-
-export const syntheticStats: MerchStats = {
-  totalItems: 12, totalQuantity: 15, totalSpent: 41250, categoryBreakdown: {},
-  topArtist: { name: 'Example Artist', count: 4 }, signedCount: 3, limitedEditionCount: 2, customCount: 1,
-}
 
 export const syntheticShow: Show = {
   id: 'kit-show',

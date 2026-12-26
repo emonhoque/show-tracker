@@ -2,7 +2,7 @@
 
 import { Button } from '@/components/ui/button'
 import { ChipGroup, FilterChip } from '@/components/ui/chip'
-import { memberIdentityKey } from '@/lib/rsvp-attendance'
+import { memberIdentityKey, sameNameDetails } from '@/lib/rsvp-attendance'
 import type { MemberIdentity } from '@/lib/types'
 import { useId } from 'react'
 
@@ -28,6 +28,7 @@ export function RSVPFilter({
   onClearAllFilters,
 }: RSVPFilterProps) {
   const headingId = useId()
+  const details = sameNameDetails(availableAttendees)
   const active = !selectedStatusFilters.has('all') || selectedPeopleFilters.size > 0
   return (
     <section aria-labelledby={headingId} className="space-y-3 rounded-card border bg-card p-3">
@@ -52,7 +53,7 @@ export function RSVPFilter({
             const key = memberIdentityKey(attendee)
             return (
               <FilterChip key={key} selected={selectedPeopleFilters.has(key)} onClick={() => onPeopleFilterToggle(key)}>
-                {attendee.displayName}
+                {attendee.displayName}{details.has(key) && <span className="font-normal opacity-80">{details.get(key)}</span>}
               </FilterChip>
             )
           })}
