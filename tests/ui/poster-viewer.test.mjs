@@ -59,6 +59,6 @@ test('the viewer is a labelled dialog with keyboard, close and download controls
   assert.match(viewer, /passive: false/)
   assert.match(viewer, /safe-area-inset/)
   assert.match(source('components/ShowPoster.tsx'), /<PosterViewer /)
-  assert.match(source('components/CostsComponents.tsx'), /<PosterViewer /)
+  assert.match(source('components/my-shows/Night.tsx'), /<PosterViewer /)
   assert.match(source('components/ReleaseCard.tsx'), /<PosterViewer [^>]*kind="cover"/)
 })

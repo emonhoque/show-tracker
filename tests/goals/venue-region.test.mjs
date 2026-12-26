@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import '../helpers/app/load-app-typescript.mjs'
 
-const { normalizeCountryInput, suggestRegion, countryName } = await import('../../lib/venue-region.ts')
+const { COUNTRIES, normalizeCountryInput, countryInputProblem, suggestRegion, countryName } = await import('../../lib/venue-region.ts')
 
 test('country input: empty clears, names and codes resolve, unknown is rejected', () => {
   assert.equal(normalizeCountryInput('  '), null)
@@ -26,4 +26,24 @@ test('a country is named from its code, and an unknown or missing code has no na
   assert.equal(countryName('GB'), 'United Kingdom')
   assert.equal(countryName('XX'), null)
   assert.equal(countryName(null), null)
+})
+
+test('every ISO country and territory is there once, and each name finds its own code', () => {
+  assert.equal(COUNTRIES.length, 249)
+  assert.equal(new Set(COUNTRIES.map(({ code }) => code)).size, 249)
+  for (const { code, name } of COUNTRIES) {
+    assert.match(code, /^[A-Z]{2}$/)
+    assert.equal(normalizeCountryInput(name), code, name)
+    assert.equal(normalizeCountryInput(name.normalize('NFD').replace(/[\u0300-\u036f.]/g, '')), code, name)
+    assert.equal(countryName(code), name)
+  }
+  for (const [typed, code] of [['Czech Republic', 'CZ'], ['Türkiye', 'TR'], ['U.S.A.', 'US'], ['curacao', 'CW'], ['Georgia', 'GE'], ['Macau', 'MO']]) assert.equal(normalizeCountryInput(typed), code, typed)
+})
+
+test('a code that is also a state or a province is asked for by name; everything else is taken as before', () => {
+  for (const code of ['GA', 'ma', 'PA', 'CA', 'DE', 'NL']) assert.match(countryInputProblem(code), /also a state or province/, code)
+  assert.match(countryInputProblem('GA'), /for example Gabon\.$/)
+  assert.doesNotMatch(countryInputProblem('TX'), /for example/)
+  for (const fine of ['', 'US', 'GB', 'fr', 'Gabon', 'Canada']) assert.equal(countryInputProblem(fine), null, fine)
+  assert.match(countryInputProblem('Atlantis'), /Choose a country from the list/)
 })

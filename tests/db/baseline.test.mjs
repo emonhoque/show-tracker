@@ -52,6 +52,7 @@ import { historicalAssociationChecks } from './features/historical-association-d
 import { accountConsolidationChecks } from './features/account-consolidation-database.mjs'
 import { consolidationV22Checks } from './features/consolidation-v22-data-database.mjs'
 import { artistPopularityChecks } from './features/artist-popularity-database.mjs'
+import { artistPictureChecks } from './features/artist-pictures-database.mjs'
 import { identityInvitationTokenChecks, identityInvitationTokenUpgradeChecks } from './features/identity-invitation-token-database.mjs'
 import { showPresaleChecks } from './features/show-presales-database.mjs'
 import { botContractChecks, botMigrationChecks } from './features/bot-contract-database.mjs'
@@ -2076,13 +2077,35 @@ await as('anon', null, async () => {
   await expectError('anonymous callers cannot save a preference', 'select public.set_my_expense_visibility(true)', /permission denied/)
 })
 ok('service_role is granted nothing on the preferences', (await q(`select count(*)::int c from information_schema.role_table_grants where table_name = 'member_preferences' and grantee = 'service_role'`))[0].c === 0)
-ok('authenticated holds exactly SELECT on the table, INSERT on (user_id and the five preferences the member sets) and UPDATE on (those five preferences)',
+ok('authenticated holds exactly SELECT on the table, INSERT on (user_id and the six preferences the member sets) and UPDATE on (those six preferences)',
   JSON.stringify(await q(`select privilege_type p from information_schema.role_table_grants where table_name = 'member_preferences' and grantee = 'authenticated' order by 1`)) === '[{"p":"SELECT"}]' &&
   JSON.stringify(await q(`select column_name c, privilege_type p from information_schema.column_privileges where table_name = 'member_preferences' and grantee = 'authenticated' and privilege_type <> 'SELECT' order by 1, 2`)) ===
-    '[{"c":"account_checklist_dismissed_at","p":"INSERT"},{"c":"account_checklist_dismissed_at","p":"UPDATE"},{"c":"export_brand_name","p":"INSERT"},{"c":"export_brand_name","p":"UPDATE"},{"c":"passport_stamped","p":"INSERT"},{"c":"passport_stamped","p":"UPDATE"},{"c":"share_attendance_names","p":"INSERT"},{"c":"share_attendance_names","p":"UPDATE"},{"c":"show_expenses_by_default","p":"INSERT"},{"c":"show_expenses_by_default","p":"UPDATE"},{"c":"user_id","p":"INSERT"}]')
+    '[{"c":"account_checklist_dismissed_at","p":"INSERT"},{"c":"account_checklist_dismissed_at","p":"UPDATE"},{"c":"export_brand_name","p":"INSERT"},{"c":"export_brand_name","p":"UPDATE"},{"c":"feature_visibility","p":"INSERT"},{"c":"feature_visibility","p":"UPDATE"},{"c":"passport_stamped","p":"INSERT"},{"c":"passport_stamped","p":"UPDATE"},{"c":"share_attendance_names","p":"INSERT"},{"c":"share_attendance_names","p":"UPDATE"},{"c":"show_expenses_by_default","p":"INSERT"},{"c":"show_expenses_by_default","p":"UPDATE"},{"c":"user_id","p":"INSERT"}]')
 ok('set_my_expense_visibility is SECURITY INVOKER with an empty search_path, executable by authenticated only',
   JSON.stringify(await q(`select p.prosecdef d, p.proconfig c, has_function_privilege('authenticated', p.oid, 'execute') a, has_function_privilege('anon', p.oid, 'execute') n,
     has_function_privilege('service_role', p.oid, 'execute') s from pg_proc p where p.oid = 'public.set_my_expense_visibility(boolean)'::regprocedure`)) === '[{"d":false,"c":["search_path=\\"\\""],"a":true,"n":false,"s":false}]')
+// MIG-120 (FT-0384): which optional features a member shows. Their own row only, one feature at a time, explicit choices only.
+await as('authenticated', ALEX, async () => {
+  ok('nothing is hidden for anybody by the migration', (await q('select feature_visibility v from public.member_preferences')).every(({ v }) => JSON.stringify(v) === '{}'))
+  await q("select public.set_my_feature_visibility('spending', false)")
+  ok('hiding one feature and then another keeps both choices and every other preference', JSON.stringify((await q("select public.set_my_feature_visibility('goals', false) v"))[0].v) === '{"goals":false,"spending":false}' &&
+    JSON.stringify(await prefs()) === JSON.stringify([{ user_id: ALEX, show_expenses_by_default: true }]))
+  ok('showing a feature again changes that one', JSON.stringify((await q("select public.set_my_feature_visibility('spending', true) v"))[0].v) === '{"goals":false,"spending":true}')
+  for (const args of ["null, true", "'goals', null", "'', true", "'Goals; drop', true", "repeat('a', 41), true"]) await expectError(`a choice that names no feature or says nothing is refused: ${args}`, `select public.set_my_feature_visibility(${args})`, /Choose a feature/)
+  await expectError('the stored value is always an object', "update public.member_preferences set feature_visibility = '[]'", /member_preferences_feature_visibility_shape/)
+})
+await as('authenticated', BOB, async () => {
+  ok('another member\'s choices are not readable and cannot be changed', (await q('select feature_visibility v from public.member_preferences')).every(({ v }) => JSON.stringify(v) === '{}') &&
+    (await q(`update public.member_preferences set feature_visibility = '{}' where user_id = '${ALEX}' returning 1`)).length === 0)
+})
+await as('authenticated', MAL, async () => { await expectError('a profile-less account cannot hide a feature', "select public.set_my_feature_visibility('goals', false)", /Only members/) })
+await as('anon', null, async () => { await expectError('anonymous callers cannot hide a feature', "select public.set_my_feature_visibility('goals', false)", /permission denied/) })
+ok('hiding is never part of access: no policy reads the choices, and of all functions only the setter and the bucket list alerts do',
+  (await q("select count(*)::int c from pg_policies where coalesce(qual, '') || coalesce(with_check, '') like '%feature_visibility%'"))[0].c === 0 &&
+  JSON.stringify((await q("select proname from pg_proc where prosrc like '%feature_visibility%' order by 1")).map((r) => r.proname)) === '["notification_bucket_list_candidates","set_my_feature_visibility"]')
+ok('set_my_feature_visibility is SECURITY INVOKER with an empty search_path, executable by authenticated only',
+  JSON.stringify(await q(`select p.prosecdef d, p.proconfig c, has_function_privilege('authenticated', p.oid, 'execute') a, has_function_privilege('anon', p.oid, 'execute') n,
+    has_function_privilege('service_role', p.oid, 'execute') s from pg_proc p where p.oid = 'public.set_my_feature_visibility(text, boolean)'::regprocedure`)) === '[{"d":false,"c":["search_path=\\"\\""],"a":true,"n":false,"s":false}]')
 ok('the preference follows the account: deleting the profile removes it (cascade)', (await q(`select confdeltype t from pg_constraint where conrelid = 'public.member_preferences'::regclass and contype = 'f'`))[0].t === 'c')
 ok('no expense row, grant or policy references the preference', (await q(`select count(*)::int c from pg_policies where tablename = 'show_costs' and (qual like '%member_preferences%' or with_check like '%member_preferences%')`))[0].c === 0)
 
@@ -2821,6 +2844,13 @@ await popularity.exec(STUBS)
 for (const file of files) await popularity.exec(readFileSync(join(dir, file), 'utf8'))
 await artistPopularityChecks(popularity, ok)
 await popularity.close()
+
+console.log('Artist pictures (MIG-119)')
+const pictures = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await pictures.exec(STUBS)
+for (const file of files) await pictures.exec(readFileSync(join(dir, file), 'utf8'))
+await artistPictureChecks(pictures, ok)
+await pictures.close()
 
 console.log('No invitation token in Auth identity records (MIG-066)')
 const IDENTITY_TOKEN = '20261217150000_identity_invitation_token_scrub.sql'

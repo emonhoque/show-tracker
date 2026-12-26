@@ -221,12 +221,12 @@ function JobRunsCard({ facts }: { facts: IntegrationFacts }) {
     <Card title="Scheduled job runs" icon={<ListChecks aria-hidden="true" />}
       summary={jobs ? `Last 24 hours: ${jobs.last_day.notifications} notification runs, ${jobs.last_day['apple-music-releases']} Apple Music runs${jobs.failed_last_day ? ` · ${jobs.failed_last_day} failed` : ''}` : 'No list of runs to show'}
       lede={jobs
-        ? `Every five minutes the scheduler calls both jobs, which makes ${JOB_CALLS_PER_DAY} runs of each in a full day. A lower number means that calls did not arrive or that a run was cut off.`
+        ? `Every five minutes the scheduler calls the notification and Apple Music jobs, which makes ${JOB_CALLS_PER_DAY} runs of each in a full day. A lower number means that calls did not arrive or that a run was cut off. Artist pictures are read from Spotify again once a day, each about once a week.`
         : 'The list of runs could not be read, or this copy has no scheduled jobs.'}>
       {jobs && (jobs.runs.length === 0 ? <p className="admin-card-lede">No run has been recorded.</p> : (
         <div className="admin-runs-wrap">
           <table className="admin-runs admin-runs-stack" role="table">
-            <caption className="sr-only">Newest runs of both jobs, and the newest failures of the last 24 hours</caption>
+            <caption className="sr-only">Newest runs of the scheduled jobs, and the newest failures of the last 24 hours</caption>
             <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Started</th><th scope="col" role="columnheader">Job</th><th scope="col" role="columnheader">Result</th></tr></thead>
             <tbody role="rowgroup">
               {jobs.runs.map((run) => (

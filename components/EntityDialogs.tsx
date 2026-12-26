@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ComponentProps } from 'react'
 import dynamic from 'next/dynamic'
 import { failureText } from '@/lib/failure-text'
 import { knownTimeZones, normalizeTimeZoneInput, suggestTimeZone } from '@/lib/venue-time-zone'
-import { COUNTRIES, countryName, normalizeCountryInput, suggestRegion } from '@/lib/venue-region'
+import { COUNTRIES, countryInputProblem, countryName, normalizeCountryInput, suggestRegion } from '@/lib/venue-region'
 import { Button } from '@/components/ui/button'
 import { DiscardConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Input } from '@/components/ui/input'
@@ -327,8 +327,9 @@ function VenueEditForm({ open, onOpenChange, value, onSaved, canSetTimeZone = fa
       setError('Choose a time zone from the list, or leave it empty.')
       return
     }
-    if (canSetTimeZone && countryValue === undefined) {
-      setError('Choose a country from the list, or leave it empty.')
+    const countryProblem = canSetTimeZone ? countryInputProblem(country) : null
+    if (countryProblem) {
+      setError(countryProblem)
       return
     }
     if (canSetTimeZone && regionValue && !countryValue) {

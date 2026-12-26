@@ -299,6 +299,9 @@ test('queues: the artist and venue pages start from the address; the unused and 
   assert.deepEqual([...directories.SHOW_FLAGS].slice(-2), ['mirror', 'placeholder'])
   assert.deepEqual(Object.keys(directories.SHOW_FLAG_LABELS), [...directories.SHOW_FLAGS])
   assert.ok(!directories.showDirectoryQuery.safeParse({ flag: 'mirror' }).error)
+  // FT-0362: shows nobody answered are a filter of their own, not a gap in a show's details.
+  assert.deepEqual([...directories.RSVP_FLAGS], ['no_rsvp', 'no_rsvp_year'])
+  assert.ok(directories.RSVP_FLAGS.every((flag) => directories.SHOW_FLAGS.includes(flag) && !directories.showDirectoryQuery.safeParse({ flag }).error))
   const gaps = directories.showGaps({ poster_url: 'x', lineup_count: 1, headliner_count: 1, unlinked_count: 0, venue_id: 'v', time_irregular: false })
   assert.deepEqual(gaps, [], 'the two queue-only flags are never shown as gaps on a row')
 })

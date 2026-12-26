@@ -4,7 +4,7 @@ import { fetchReviewPrompts } from '@/lib/attendance-review/read'
 import { HomeFragmentRedirect } from '@/components/home/HomeFragmentRedirect'
 import { PWAFeatures } from '@/components/PWAFeatures'
 import {
-  countBadges, dashboardAwards, fetchAttendance, fetchBadgeWatermark, fetchCommunityPlans, fetchEarnedBadges, fetchGoing, fetchHomeReleases,
+  countBadges, dashboardAwards, fetchAttendance, fetchBadgeWatermark, fetchCommunityPlans, fetchEarnedBadges, fetchGoing, fetchHomeReleases, fetchMemories,
   fetchPlans, fetchProfile, fetchSecretBadgeRows, hasAnyGoing, peopleShows, recentBadgesFrom, settle,
 } from '@/lib/dashboard/queries'
 import { readAccountChecklist } from '@/lib/account-checklist'
@@ -45,8 +45,8 @@ export default async function HomePage() {
 }
 
 async function HomeWhole({ reads, now }: { reads: ReturnType<typeof startReads>; now: Date }) {
-  const { community, going, earnedBadges, releases, plans, attendance, goals, checklist, reviews } = reads
-  const whole = await fromTap() && await within(Promise.all([plans, community, going, attendance, earnedBadges, goals, releases, checklist, reviews]), TAP_PATIENCE_MS) !== null
+  const { community, going, earnedBadges, releases, plans, attendance, goals, checklist, reviews, memories } = reads
+  const whole = await fromTap() && await within(Promise.all([plans, community, going, attendance, earnedBadges, goals, releases, checklist, reviews, memories]), TAP_PATIENCE_MS) !== null
   return <HomeDashboard {...reads} now={now.toISOString()} whole={whole} />
 }
 
@@ -81,7 +81,8 @@ function startReads({ supabase, user }: MemberSession, now: Date) {
   const checklist = settle('checklist', readAccountChecklist(own, hasAnyGoing(supabase, user.id), startFacts))
   const reviews = settle('reviews', fetchReviewPrompts(supabase, user.id, now))
   const goals = settle('goals', readHomeGoals(supabase, user.id, now))
+  const memories = settle('on this day', fetchMemories(supabase, user.id, now))
   const explore = settle('explore', readHomeExplore(supabase, user.id))
   const displayName = profile.then((read) => (read.ok ? read.value.displayName : null))
-  return { displayName, plans, going, community, attendance, earnedBadges, releases, checklist, reviews, goals, explore }
+  return { displayName, plans, going, community, attendance, earnedBadges, releases, checklist, reviews, memories, goals, explore }
 }

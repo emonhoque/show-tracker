@@ -1,6 +1,7 @@
 'use client'
 
 import { ChevronRight } from 'lucide-react'
+import { useFeature } from '@/components/features/FeatureVisibility'
 import { ProfilePoster } from '@/components/member/ProfilePoster'
 import { Button } from '@/components/ui/button'
 import type { TemplateStart } from '@/lib/goal-page'
@@ -12,6 +13,7 @@ import { Face, type GoalPictures } from './GoalProof'
  * latest things it would count. Choosing one opens the form filled in; nothing is created until it is saved.
  */
 export function GoalStarts({ starts, pictures, onStart }: { starts: TemplateStart[]; pictures: GoalPictures; onStart: (template: string | null) => void }) {
+  const listing = useFeature('bucket_list')
   const faces = starts.find((start) => start.latest.some((piece) => piece.artist))?.latest ?? []
   return (
     <div className="goal-first">
@@ -19,6 +21,7 @@ export function GoalStarts({ starts, pictures, onStart }: { starts: TemplateStar
       <p className="goal-note">Pick one and change anything about it. Only you see your goals.</p>
       <ul className="goal-starts">
         {GOAL_TEMPLATES.map((template, index) => {
+          if (template.kind === 'bucket_list' && !listing) return null
           const { count, latest } = starts[index] ?? { count: 0, latest: [] }
           const pieces = template.kind === 'artist' ? faces : latest
           return (

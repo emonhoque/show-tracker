@@ -19,6 +19,7 @@ import { ShowGuests } from '@/components/ShowGuests'
 import { ShowLineup } from '@/components/ShowLineup'
 import { ShowPoster } from '@/components/ShowPoster'
 import { ShowRsvp } from '@/components/ShowRsvp'
+import { ShowWeatherLine } from '@/components/ShowWeatherLine'
 import { ArtistsSeen, ArtistsSeenPrompt, useSeenArtists } from '@/components/ArtistsSeen'
 import { DuplicateShowDialog } from '@/components/DuplicateShowDialog'
 import { TicketEditorDialog } from '@/components/TicketEditorDialog'
@@ -34,6 +35,7 @@ import { useShowInteractions } from '@/lib/hooks/use-show-interactions'
 import { showPlace } from '@/lib/place-label'
 import { seriesPath, showPath } from '@/lib/show-share'
 import { formatDaysUntilShow, formatFestivalDay, formatOpening, formatShowClock, formatUserTime } from '@/lib/time'
+import { canHaveForecast } from '@/lib/weather/show-weather'
 
 /** This many people first, on every screen; the rest on request. */
 const NAMES_FIRST = 12
@@ -132,6 +134,9 @@ export function ShowOverview({
                 : show.venue} · {showPlace(show)}
             </p>
           </div>
+          {!isPast && show.forecast_place && canHaveForecast(show.date_time, now) && (
+            <ShowWeatherLine key={`${show.date_time} ${show.venue_id}`} showId={show.id} now={now} />
+          )}
 
           <section className="show-hero-you show-plan" aria-labelledby={planId} ref={communityRef}>
             <h2 id={planId} className="sr-only">{isPast ? 'Your night' : 'Your plan'}</h2>

@@ -210,7 +210,7 @@ for (const [t, [ins, upd]] of Object.entries({
   // A device's address and keys are never readable by an API role: only these columns, and the member's own rows by policy.
   push_subscriptions: [[], []],
   notification_deliveries: [[], []],
-  member_preferences: [['user_id', 'show_expenses_by_default', 'share_attendance_names', 'account_checklist_dismissed_at', 'export_brand_name', 'passport_stamped'], ['show_expenses_by_default', 'share_attendance_names', 'account_checklist_dismissed_at', 'export_brand_name', 'passport_stamped']],
+  member_preferences: [['user_id', 'show_expenses_by_default', 'share_attendance_names', 'account_checklist_dismissed_at', 'export_brand_name', 'passport_stamped', 'feature_visibility'], ['show_expenses_by_default', 'share_attendance_names', 'account_checklist_dismissed_at', 'export_brand_name', 'passport_stamped', 'feature_visibility']],
   show_series: [SERIES, SERIES],
   show_costs: [['show_id', 'user_id', 'category', 'amount_minor', 'currency', 'note'], ['category', 'amount_minor', 'currency', 'note']],
   // FT-0097 (MIG-089): festival-wide expenses are owner-private exactly like show_costs, keyed by the festival group.
@@ -245,7 +245,7 @@ const ROUTINES = {
   authenticated: ['public.get_registration_mode()', 'public.invitation_preview(text)', 'private.is_member()', 'private.is_admin()', 'public.claim_my_legacy_identities()', 'private.get_registration_settings()', 'private.set_registration_mode(text, integer)',
     'private.list_registration_members(integer)', 'public.get_registration_settings()', 'public.set_registration_mode(text, integer)', 'public.list_registration_members(integer)', 'public.save_my_ticket(uuid, text, text, text)', 'public.set_my_rsvp(uuid, text)',
     'public.set_show_lineup(uuid, jsonb, integer)', 'public.save_show(uuid, jsonb, jsonb, integer)', 'public.delete_unused_artist(uuid)', 'public.set_my_username(text)', 'public.member_badges(uuid)', 'private.is_reserved_username(text)',
-    'public.set_my_expense_visibility(boolean)', 'public.set_my_attendance_name_sharing(boolean)', 'public.set_my_export_brand_name(boolean)', 'public.add_my_passport_stamps(text[])', 'public.dismiss_my_account_checklist()', 'public.show_attendee_summary(uuid)', 'public.attendance_overrides(uuid[])', 'public.claimed_duplicate_rsvps(uuid[])',
+    'public.set_my_expense_visibility(boolean)', 'public.set_my_attendance_name_sharing(boolean)', 'public.set_my_export_brand_name(boolean)', 'public.set_my_feature_visibility(text, boolean)', 'public.add_my_passport_stamps(text[])', 'public.dismiss_my_account_checklist()', 'public.show_attendee_summary(uuid)', 'public.attendance_overrides(uuid[])', 'public.claimed_duplicate_rsvps(uuid[])',
     'public.attendance_review_shows(uuid[])', 'public.global_search(text)', 'private.search_key(text)', 'private.search_rank(text, text, text)',
     'public.admin_audit_log(jsonb)', 'public.admin_audit_actors()', 'public.claim_badge_notifications()',
     // V2.2 (MIG-106): the member takes awards they have seen revealed off their own list.
@@ -334,6 +334,8 @@ const ROUTINES = {
   service_role: [
     // FT-0053: the calendar feed route's one function: a stored credential digest in, that member's Going shows (restricted fields) out, null for any other digest.
     'public.calendar_feed_events(text)',
+    // FT-0396 (MIG-119): the daily artist picture job: which artists are due, and what Spotify answered for one of them.
+    'public.artist_pictures_due()', 'public.record_artist_picture(uuid, text, text, text)',
     'public.show_announcement_payload(uuid)', 'public.recover_stale_announcement_claims()',
     // Bot service contract 4: the only writes the Discord bot service has. Each is SECURITY DEFINER and refuses another Discord server.
     'public.claim_presale_deliveries(integer)', 'public.finish_presale_delivery(uuid, text, text, text)', 'public.bot_list_presales(text, integer)',
@@ -513,7 +515,7 @@ rec('LR-50b', 'ACL guard keeps the intentional exceptions: anon runs only the pr
   JSON.stringify(aclFactsBase.filter((f) => f.g === 'supabase_auth_admin').map((f) => f.text)) === JSON.stringify(['fn public.hook_before_user_created(jsonb) supabase_auth_admin X']) &&
   !aclFactsBase.some((f) => f.k === 'rel' && f.o.startsWith('private.')) &&
   JSON.stringify(aclBase.rels.map((r) => r.name).filter((name) => name.startsWith('private.')).sort()) ===
-    JSON.stringify(['private.account_consolidations', 'private.apple_music_release_matching', 'private.apple_music_release_runs', 'private.apple_music_release_runs_id_seq', 'private.apple_music_requests', 'private.apple_music_requests_id_seq', 'private.audit_changes', 'private.audit_changes_id_seq', 'private.audit_events', 'private.audit_events_id_seq', 'private.badge_archive', 'private.badge_input_epoch', 'private.bucket_list_alerts', 'private.calendar_feed_credentials', 'private.consolidation_archive', 'private.consolidation_archive_id_seq', 'private.deployment_identity', 'private.discord_activity', 'private.discord_destinations', 'private.discord_server', 'private.feature_settings', 'private.history_releases', 'private.invitation_email_sends', 'private.invitation_email_sends_id_seq', 'private.invitation_proofs', 'private.legacy_reconciliations', 'private.member_removals', 'private.notification_events', 'private.notification_events_id_seq', 'private.popularity_refresh', 'private.provider_quota', 'private.registration_policy', 'private.registration_policy_audit', 'private.release_apple_music', 'private.show_creators', 'private.show_imports']))
+    JSON.stringify(['private.account_consolidations', 'private.apple_music_release_matching', 'private.apple_music_release_runs', 'private.apple_music_release_runs_id_seq', 'private.apple_music_requests', 'private.apple_music_requests_id_seq', 'private.artist_picture_checks', 'private.audit_changes', 'private.audit_changes_id_seq', 'private.audit_events', 'private.audit_events_id_seq', 'private.badge_archive', 'private.badge_input_epoch', 'private.bucket_list_alerts', 'private.calendar_feed_credentials', 'private.consolidation_archive', 'private.consolidation_archive_id_seq', 'private.deployment_identity', 'private.discord_activity', 'private.discord_destinations', 'private.discord_server', 'private.feature_settings', 'private.history_releases', 'private.invitation_email_sends', 'private.invitation_email_sends_id_seq', 'private.invitation_proofs', 'private.legacy_reconciliations', 'private.member_removals', 'private.notification_events', 'private.notification_events_id_seq', 'private.popularity_refresh', 'private.provider_quota', 'private.registration_policy', 'private.registration_policy_audit', 'private.release_apple_music', 'private.show_creators', 'private.show_imports']))
 
 // The negative tests are only worst-case probes while this stack keeps the broad local defaults; say so, and adapt if it ever stops.
 const broadDefaults = psql(`select exists (select 1 from pg_default_acl d, aclexplode(d.defaclacl) e where d.defaclrole = 'postgres'::regrole and d.defaclnamespace = 'public'::regnamespace and d.defaclobjtype = 'r' and e.grantee = 'anon'::regrole and e.privilege_type = 'SELECT')`) === 't'
@@ -1059,7 +1061,8 @@ psql(`delete from public.shows where id = '${ssId}'`)
 // other side runs through the Data API. Whichever commits first, a deletion restriction or a username claim holds.
 // The claims PostgREST sets for a member who signed in with a password: private.is_member() requires a primary credential in amr (MIG-056).
 const memberClaims = (uid) => JSON.stringify({ sub: uid, role: 'authenticated', aal: 'aal1', amr: [{ method: 'password', timestamp: 1796900000 }] })
-const asMemberSql = (uid, body) => `begin; set local role authenticated; select set_config('request.jwt.claims', '${memberClaims(uid)}', true), set_config('request.jwt.claim.sub', '${uid}', true); ${body} select pg_sleep(2.5); commit;`
+const asMemberSql = (uid, body) => `begin; set local role authenticated; select set_config('request.jwt.claims', '${memberClaims(uid)}', true), set_config('request.jwt.claim.sub', '${uid}', true); ${body} select pg_sleep(5); commit;`
+// Five seconds: on a busy computer it takes seconds to see that the lock is held, and the other side must still find it (checked: over 700 ms).
 const holdWhile = async (uid, body, apiCall) => {
   const hold = psqlAsync(asMemberSql(uid, body))
   // Until the held statement is done and its transaction sleeps: on a busy computer that takes longer than any fixed pause.
@@ -1147,7 +1150,7 @@ rec('LR-68', 'expense preference through the Data API (MIG-032): an existing acc
   prefInitial.status === 200 && prefInitial.json.length === 0 && prefOn.status === 200 && prefOn.json === true &&
   prefAsM.status === 200 && prefAsM.json.every((r) => r.user_id === uM.id) && prefPatchM.status < 300 && prefPatchM.json?.length === 0 &&
   prefForge.status >= 400 && prefMOwn.status === 200 && prefMOwn.json === false && prefAnon.status >= 400 && prefAnonSet.status >= 400 &&
-  prefAfter.status === 200 && JSON.stringify(prefAfter.json) === JSON.stringify([{ user_id: siA.id, show_expenses_by_default: true, badges_acknowledged_through: null, introduction_claimed_at: null, share_attendance_names: true, account_checklist_dismissed_at: null, badges_to_reveal: [], export_brand_name: true, passport_stamped: null }]) &&
+  prefAfter.status === 200 && JSON.stringify(prefAfter.json) === JSON.stringify([{ user_id: siA.id, show_expenses_by_default: true, badges_acknowledged_through: null, introduction_claimed_at: null, share_attendance_names: true, account_checklist_dismissed_at: null, badges_to_reveal: [], export_brand_name: true, passport_stamped: null, feature_visibility: {} }]) &&
   prefOff.status === 200 && prefOff.json === false && one(`select show_expenses_by_default v from public.member_preferences where user_id = '${siA.id}'`).v === false,
   `initial ${prefInitial.json?.length}, on ${prefOn.json}, as other ${prefAsM.json?.length}, patch ${prefPatchM.json?.length}, forge ${prefForge.status}, anon ${prefAnon.status}/${prefAnonSet.status}`)
 psql('delete from public.member_preferences')

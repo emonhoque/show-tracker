@@ -3,23 +3,31 @@
 import { useEffect, useRef } from 'react'
 import Link from '@/components/PressLink'
 import { usePathname } from 'next/navigation'
-import { Ticket, BarChart3, ListChecks, Trophy, ShoppingBag, Stamp, Target } from 'lucide-react'
+import { Ticket, BarChart3, DollarSign, ListChecks, Trophy, ShoppingBag, Stamp, Target } from 'lucide-react'
+import { useFeatures } from '@/components/features/FeatureVisibility'
+import { featureVisible, type FeatureChoices, type FeatureId } from '@/lib/features'
 import { revealTabbed } from '@/lib/reveal-tabbed'
 
 /**
  * The member's own sections, in one order for both layouts (FT-0374): the tabs from 760px, and below that the list on the Profile
  * page (components/profile/ProfileSections), where a section's `key` finds its fact. My Shows is the Profile page itself there.
+ * An optional feature's section carries its id and leaves both layouts while the member hides it (FT-0384).
  * Settings is not a section: it opens from the account menu on every page and from the gear beside the member's name.
  */
 export const PROFILE_SECTIONS = [
   { href: '/profile', label: 'My Shows', icon: Ticket },
   { href: '/profile/passport', label: 'Passport', icon: Stamp, key: 'passport' },
   { href: '/profile/badges', label: 'Badges', icon: Trophy, key: 'badges' },
-  { href: '/profile/goals', label: 'Goals', icon: Target, key: 'goals' },
-  { href: '/profile/goals/bucket-list', label: 'Bucket list', icon: ListChecks, key: 'bucketList' },
+  { href: '/profile/goals', label: 'Goals', icon: Target, key: 'goals', feature: 'goals' },
+  { href: '/profile/goals/bucket-list', label: 'Bucket list', icon: ListChecks, key: 'bucketList', feature: 'bucket_list' },
   { href: '/profile/recap', label: 'Recap', icon: BarChart3, key: 'recap' },
-  { href: '/profile/merch', label: 'Merch', icon: ShoppingBag, key: 'merch' },
+  { href: '/profile/merch', label: 'Merch', icon: ShoppingBag, key: 'merch', feature: 'merch' },
+  { href: '/profile/spending', label: 'Spending', icon: DollarSign, key: 'spending', feature: 'spending' },
 ] as const
+
+export const shownSections = (choices: FeatureChoices) => PROFILE_SECTIONS.filter((section) => !('feature' in section) || featureVisible(choices, section.feature satisfies FeatureId))
+
+export const featureIcon = (id: FeatureId) => PROFILE_SECTIONS.find((section) => 'feature' in section && section.feature === id)!.icon
 
 /** The section a path belongs to: the longest address it starts with, so the bucket list is not also Goals. */
 function sectionOf(pathname: string): string | null {
@@ -33,6 +41,7 @@ export function ProfileTabs({ preview }: { preview?: { activePath: string; onSel
   const currentPath = usePathname()
   const pathname = preview?.activePath ?? currentPath
   const active = sectionOf(pathname)
+  const { choices } = useFeatures()
   const activeRef = useRef<HTMLAnchorElement>(null)
 
   // With large text the strip can still be wider than its space: keep the active tab in view.
@@ -42,7 +51,7 @@ export function ProfileTabs({ preview }: { preview?: { activePath: string; onSel
 
   return (
     <nav aria-label="Profile" className="profile-tabs app-page-header" onKeyUp={revealTabbed}>
-      {PROFILE_SECTIONS.map(({ href, label, icon: Icon }) => {
+      {shownSections(choices).map(({ href, label, icon: Icon }) => {
         const isActive = href === active
 
         return (

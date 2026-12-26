@@ -7,9 +7,10 @@ import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { FieldError } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
+import { CalendarPreview } from '@/components/settings/SettingsPreviews'
 import { useCopy } from '@/lib/hooks/use-copy'
 import { calendarAppLinks } from '@/lib/calendar-subscription'
-import { useCalendarSubscription } from '@/lib/hooks/use-calendar-subscription'
+import type { CalendarSubscription } from '@/lib/hooks/use-calendar-subscription'
 
 // Settings → Calendar (FT-0053). A member's personal calendar subscription: the Going shows in Apple, Google or Outlook
 // Calendar, kept up to date by the calendar application itself. The link is a credential: it is made when the member turns
@@ -19,9 +20,10 @@ import { useCalendarSubscription } from '@/lib/hooks/use-calendar-subscription'
 
 const when = (iso: string) => new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso))
 
-export function CalendarSettings() {
+/** `subscription` is held by the Settings workspace, which also shows it on the Board: a link turned on there is copied here. */
+export function CalendarSettings({ subscription }: { subscription: CalendarSubscription }) {
   const copyLink = useCopy()
-  const { state, busy, error, run: runRequest } = useCalendarSubscription()
+  const { state, busy, error, run: runRequest } = subscription
   const [confirm, setConfirm] = useState<'replace' | 'turn-off' | null>(null)
   const linkField = useRef<HTMLInputElement>(null)
   const turnOn = useRef<HTMLButtonElement>(null)
@@ -81,6 +83,7 @@ export function CalendarSettings() {
 
   return (
     <div className="settings-form settings-form-wide">
+      <CalendarPreview on={status.active} />
       <div className="settings-section">
         <div className="settings-section-head">
           <h3 className="settings-section-title">Going shows in your calendar</h3>

@@ -33,18 +33,21 @@ export function useSettingsSection(isAdmin: boolean | null) {
   return { section, navigate }
 }
 
-/** The title bar's heading. Below 760px it names the open page. */
+/** The title bar's heading. It names the open page; from 760px, in Administration, it names Administration. */
 export const settingsTitleId = 'settings-title'
 
-/** The heading that names the open category at this width: its own beside the sidebar, the title bar's on phones. */
+/** Whether the page stands beside the sidebar of Administration, whose own heading then names it. */
+const besideSidebar = (section: SettingsSection | null) =>
+  (section === 'administration' || isAdministrationSection(section)) && window.matchMedia(settingsSidebarQuery).matches
+
+/** The heading that names the open section at this width. */
 export function settingsHeading(section: SettingsSection) {
-  return document.getElementById(window.matchMedia(settingsSidebarQuery).matches ? `${section}-heading` : settingsTitleId)
+  return document.getElementById(besideSidebar(section) ? `${section}-heading` : settingsTitleId)
 }
 
 /**
- * Focus follows the category. On phones the control that was used disappears, so focus moves to the opened
- * category's name, or back to its directory row. Beside the sidebar it stays where it is unless it was lost.
- * The first render keeps the browser's own focus.
+ * Focus follows the section. The control that opened it is gone with the Board, so focus moves to the section's name, or back to its
+ * tile. Beside the sidebar of Administration it stays where it is unless it was lost. The first render keeps the browser's own focus.
  */
 export function useSettingsFocus(section: SettingsSection | null) {
   const previous = useRef<SettingsSection | null | undefined>(undefined)
@@ -52,13 +55,12 @@ export function useSettingsFocus(section: SettingsSection | null) {
     const from = previous.current
     previous.current = section
     if (from === undefined || from === section) return
-    const phone = !window.matchMedia(settingsSidebarQuery).matches
     const active = document.activeElement
     const lost = !active || active === document.body || active.closest('[hidden]') !== null
-    if (!phone && !lost) return
+    if (besideSidebar(section) && !lost) return
     const target = section
       ? settingsHeading(section)
-      : document.querySelector<HTMLElement>(`.settings-nav-link[data-section="${from}"]`)
+      : document.querySelector<HTMLElement>(`.settings-nav-link[data-section="${isAdministrationSection(from) ? 'administration' : from}"]`)
     target?.focus({ preventScroll: true })
   }, [section])
 }

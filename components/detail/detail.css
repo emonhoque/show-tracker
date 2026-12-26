@@ -174,62 +174,36 @@
 }
 /* The More menu keeps its place at the end of the first row; only the actions beside it wrap (AV-15). */
 .detail-action-row:has(> .detail-action-main) { flex-wrap: nowrap; align-items: flex-start; }
-.detail-action-main { display: var(--action-group, flex); min-width: 0; }
-.detail-action-main + * { flex: var(--action-slot, none); border-color: var(--bare-paint, revert-layer); }
-@media (hover: hover) { .detail-action-main + :not(:hover) { background-color: var(--bare-paint, revert-layer); } }
-@media (hover: none) { .detail-action-main + * { background-color: var(--bare-paint, revert-layer); } }
-.detail-action-main + :active { background-color: var(--bare-press, revert-layer); }
+.detail-action-main { min-width: 0; }
 
-/* MAINT-20 acceptance correction: compact, subtly branded platform links (Spotify, Apple Music) on the artist page. The
-   tint is the theme's own success (Spotify) or danger (Apple Music) text colour mixed into the surface, so the label keeps
-   its contrast in every theme; the overflow menu stays neutral. Where the labels do not fit on one row they all hide and the
-   icons remain (each link keeps its full accessible name and its title): see the end of the artist and venue header below. */
-.platform-action {
-  --platform-tone: var(--foreground);
-  flex: var(--action-slot, none);
-  gap: 6px;
-  padding-inline: var(--platform-pad, 12px);
-  color: var(--bare-logo, var(--platform-tone));
-  background: var(--bare-paint, color-mix(in srgb, var(--platform-tone) 10%, var(--background)));
-  border-color: var(--bare-paint, color-mix(in srgb, var(--platform-tone) 38%, var(--background)));
-}
-.platform-action:focus-visible {
-  color: var(--bare-logo, var(--platform-tone));
-  background: var(--bare-paint, color-mix(in srgb, var(--platform-tone) 18%, var(--background)));
-  border-color: var(--bare-paint, color-mix(in srgb, var(--platform-tone) 55%, var(--background)));
-}
-@media (hover: hover) {
-  .platform-action:hover {
-    color: var(--bare-logo, var(--platform-tone));
-    background: var(--bare-paint, color-mix(in srgb, var(--platform-tone) 18%, var(--background)));
-    border-color: var(--bare-paint, color-mix(in srgb, var(--platform-tone) 55%, var(--background)));
-  }
-}
-@media (hover: hover) { .platform-action:hover { background: var(--bare-hover, color-mix(in srgb, var(--platform-tone) 18%, var(--background))); } }
-.platform-action:active { background: var(--bare-press, color-mix(in srgb, var(--platform-tone) 18%, var(--background))); }
-
-/* Without their labels the platforms are their own logos in their own colors, with no box around them; the menu beside them is a bare
-   icon too. The row sets the empty switch --compact (the width rules below); where it is not set, each of these is invalid and the
-   labelled look above, or the theme's, applies. */
-.detail-action-row { --action-group: var(--compact) contents; --action-slot: var(--compact) 1 1 0; --platform-label: var(--compact) none; --platform-pad: var(--compact) 0; }
+/* The platforms of an artist are their own logos in their own colors, on every artist page and at every width, with no label and no box
+   (each link keeps its full accessible name and its title); the menu beside them is a bare icon too. All of them are slots of one
+   size, so a logo has the same place on each page, and they give way together where the bucket list button needs the room. --bare-*
+   is what Prism's glass follows (app/themes/prism.css). */
+.detail-action-main:has(> .platform-action) { display: contents; }
 .platform-action,
-.detail-action-main + * {
-  --bare-paint: var(--compact) transparent;
-  --bare-image: var(--compact) none;
-  --bare-hover: var(--compact) var(--accent);
-  --bare-press: var(--compact) color-mix(in srgb, var(--foreground) 16%, transparent);
-  --bare-logo: var(--compact) var(--platform-logo);
+.detail-action-main:has(> .platform-action) + * {
+  --bare-paint: transparent;
+  --bare-image: none;
+  flex: 1 1 0;
+  max-width: 3.75rem;
+  padding-inline: 0;
+  border-color: transparent;
+  background-color: transparent;
 }
-.platform-action > svg { width: var(--platform-size, var(--action-icon-size)); height: var(--platform-size, var(--action-icon-size)); }
-.platform-action { --platform-size: var(--compact) 1.625rem; }
-.platform-action > .platform-logo { display: var(--platform-shown, none); }
-.platform-action > .platform-logo + svg { display: var(--platform-label, block); }
-.platform-action[data-platform="apple-music"] { --platform-shown: var(--compact) block; }
-.platform-action[data-platform="spotify"] { --platform-tone: var(--palette-success); --platform-logo: var(--spotify-green); }
-.platform-action[data-platform="apple-music"] { --platform-tone: var(--palette-danger); }
-.platform-action[data-platform="soundcloud"] { --platform-tone: var(--palette-warning); --platform-logo: #ff5500; }
+.platform-action { color: var(--platform-logo); }
+@media (hover: hover) {
+  .platform-action:hover,
+  .detail-action-main:has(> .platform-action) + :hover { background-color: var(--accent); }
+  .platform-action:hover { color: var(--platform-logo); }
+}
+.platform-action:active,
+.detail-action-main:has(> .platform-action) + :active { background-color: color-mix(in srgb, var(--foreground) 16%, transparent); }
+.platform-action > svg { width: 1.625rem; height: 1.625rem; }
+.platform-action[data-platform="spotify"] { --platform-logo: var(--spotify-green); }
+.platform-action[data-platform="soundcloud"] { --platform-logo: #ff5500; }
 /* The cloud is wide and low: larger, so that it weighs as much as the two beside it. */
-.platform-action[data-platform="soundcloud"] { --platform-size: var(--compact) 2.125rem; }
+.platform-action[data-platform="soundcloud"] > svg { width: 2.125rem; height: 2.125rem; }
 /* Spotify's two greens: the bright one is for dark surfaces. */
 .detail-action-row { --spotify-green: #1db954; }
 html[data-appearance='dark'] .detail-action-row { --spotify-green: #1ed760; }
@@ -337,6 +311,11 @@ html[data-appearance='dark'] .detail-action-row { --spotify-green: #1ed760; }
 .detail-section-head.detail-filter-row {
   align-items: center;
 }
+
+/* A quiet control at the end of a section's heading, with a full target that adds no height to the row. */
+.detail-section-head:has(> .artist-releases-check) { flex-wrap: nowrap; align-items: center; justify-content: flex-start; }
+.detail-section-head:has(> .artist-releases-check) h2 { margin-inline-end: auto; }
+.artist-releases-check { flex: none; margin-block: -10px; margin-inline-end: -10px; color: var(--muted-foreground); }
 
 .detail-count {
   color: var(--muted-foreground);
@@ -503,31 +482,18 @@ html[data-appearance='dark'] .detail-action-row { --spotify-green: #1ed760; }
 }
 
 /* The actions fit the room they have, not the screen's: beside the picture and the community facts it is narrow on a wide screen too.
-   Each width is what that many labels, the bucket list button (the action after the platforms) and the menu need on one row, in rem so
-   that it grows with the text. Platform labels go together, never one by one, and the icons and the menu then share the whole width in
-   equal slots; the bucket list button keeps its own width, or takes a full second row. A venue's two buttons close up instead. */
+   Each width is what that many logos, the bucket list button (the action after the platforms) and the menu need on one row, in rem so
+   that it grows with the text; below it the button takes a full second row. A venue's two buttons close up instead. */
 .detail-header:is([data-variant='artist'], [data-variant='venue']) .detail-actions:has(.detail-action-main) { container: actions / inline-size; }
-.platform-action-label { display: var(--platform-label, block); }
-@container actions (width < 36rem) {
-  .detail-action-row:has(.platform-action ~ .platform-action ~ .platform-action + :not(.platform-action)) { --compact: ; }
-}
-@container actions (width < 30rem) {
-  .detail-action-row:has(.platform-action ~ .platform-action + :not(.platform-action)) { --compact: ; }
-}
 @container actions (width < 25rem) {
-  .detail-action-row:has(.platform-action ~ .platform-action ~ .platform-action) { --compact: ; }
-  /* Three icons, the bucket list button and the menu, on a 390px phone. */
+  /* Three logos, the bucket list button and the menu, on a 390px phone. */
   .platform-action ~ .platform-action ~ .platform-action + :not(.platform-action) { padding-inline: 10px; }
 }
 @container actions (width < 22.35rem) {
   .detail-action-row:has(.platform-action ~ .platform-action ~ .platform-action + :not(.platform-action)) { flex-wrap: wrap; }
   .platform-action ~ .platform-action ~ .platform-action + :not(.platform-action) { order: 1; flex: 1 0 100%; }
 }
-@container actions (width < 21.5rem) {
-  .detail-action-row:has(.platform-action + :not(.platform-action)) { --compact: ; }
-}
 @container actions (width < 20.5rem) {
-  .detail-action-row:has(.platform-action ~ .platform-action) { --compact: ; }
   [data-variant='venue'] .detail-action-main > * { padding-inline: 8px; }
   [data-variant='venue'] .detail-action-main > a > svg { display: none; }
 }

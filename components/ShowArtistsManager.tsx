@@ -64,6 +64,7 @@ function entryFromIdentity(identity: ArtistIdentity, billedName: string, positio
     artist: billedName,
     position,
     artist_id: identity.id,
+    ...(identity.artist_name !== billedName ? { artist_name: identity.artist_name } : {}),
     spotify_id: identity.spotify_id ?? '',
     spotify_url: identity.spotify_url ?? '',
     ...(identity.image_url ? { image_url: identity.image_url } : {}),
@@ -315,7 +316,12 @@ export function ShowArtistsManager({ showArtists, onArtistsChange: onChange, sav
     onArtistsChange(showArtists.map((entry, i) => (i === index ? { ...entry, position } : entry)))
 
   const setBilledName = (index: number, name: string) =>
-    onArtistsChange(showArtists.map((entry, i) => (i === index ? { ...entry, artist: name, same_act: undefined } : entry)))
+    onArtistsChange(showArtists.map((entry, i) => {
+      if (i !== index) return entry
+      const { artist_name = entry.artist, ...rest } = entry
+      // The linked artist's own name stays known while the billing is typed; the same name again leaves the entry as it was.
+      return { ...rest, artist: name, ...(entry.artist_id && artist_name !== name ? { artist_name } : {}), same_act: undefined }
+    }))
 
   const setTag = (index: number, tag: string) => onArtistsChange(withSetTag(showArtists, index, tag))
   const setPartner = (index: number, partner: number | null) => onArtistsChange(withBackToBack(showArtists, index, partner))

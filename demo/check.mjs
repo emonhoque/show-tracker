@@ -24,7 +24,7 @@ const root = join(fileURLToPath(new URL('.', import.meta.url)), '..')
 const full = process.argv.includes('--full')
 const outAt = process.argv.indexOf('--out')
 if (outAt !== -1 && !process.argv[outAt + 1]) throw new Error('--out needs a folder')
-const forbidden = ['SUPABASE_PRODUCTION_PROJECT_REF_SHA256', 'BLOB_READ_WRITE_TOKEN', 'RESEND_API_KEY', 'SPOTIFY_CLIENT_SECRET', 'SONGSTATS_API_KEY', 'DATABASE_URL', 'POSTGRES_URL', 'SUPABASE_SERVICE_ROLE_KEY']
+const forbidden = ['SUPABASE_PRODUCTION_PROJECT_REF_SHA256', 'BLOB_READ_WRITE_TOKEN', 'RESEND_API_KEY', 'SPOTIFY_CLIENT_SECRET', 'SONGSTATS_API_KEY', 'PIRATE_WEATHER_API_KEY', 'DATABASE_URL', 'POSTGRES_URL', 'SUPABASE_SERVICE_ROLE_KEY']
 const present = forbidden.filter((name) => process.env[name])
 if (present.length) throw new Error(`demo:check refuses to run with real service variables set: ${present.join(', ')}`)
 

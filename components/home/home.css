@@ -117,6 +117,19 @@
 @media (hover: hover) { .home-months > a:hover { background: var(--muted); } }
 .home-months small { color: var(--muted-foreground); font-size: inherit; font-weight: 500; }
 
+/* ---- On this day: a quiet line for each show, under the next one ---- */
+
+.home-memories { min-width: 0; }
+.home-memories .home-section-header { flex-wrap: nowrap; }
+.home-memories .home-section-header > button { margin-inline-end: -10px; color: var(--muted-foreground); }
+.home-memories li + li { border-top: 1px solid var(--border); }
+.home-memory { display: flex; align-items: center; gap: 14px; min-height: 64px; padding-block: 8px; }
+.home-memory-poster { display: grid; flex: none; place-items: center; width: 48px; }
+.home-memory-poster .home-art { --art-max-w: 48px; --art-max-h: 64px; }
+.home-memory-text { display: grid; gap: 1px; min-width: 0; color: var(--muted-foreground); font-size: 0.8125rem; line-height: 1.35; overflow-wrap: anywhere; }
+.home-memory-title { color: var(--foreground); font-size: 0.9375rem; font-weight: 750; line-height: 1.25; }
+@media (hover: hover) { .home-memory:hover .home-memory-title { text-decoration: underline; text-underline-offset: 3px; } }
+
 /* ---- Nothing planned ---- */
 
 .home-open { display: grid; gap: 10px; min-width: 0; }
@@ -235,6 +248,9 @@
   .home-timing { font-size: 2.75rem; }
   .home-top { grid-template-columns: minmax(0, 1.42fr) minmax(0, 1fr); gap: 28px; }
   .home-top[data-plans='0'] { grid-template-columns: minmax(0, 1fr); }
+  /* Under the lead, and the list beside both. */
+  .home-top:has(> .home-memories) { grid-template-rows: 1fr auto; }
+  .home-top:has(> .home-memories) > .home-side { grid-column: 2; grid-row: 1 / span 2; }
   .home-lead { padding: 22px; }
   .home-lead-poster .home-art { --art-max-w: 230px; --art-max-h: 400px; }
   .home-lead-title { margin-top: 14px; }

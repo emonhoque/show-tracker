@@ -24,9 +24,6 @@ import {
   PrivateBarFill,
   PrivateValue,
 } from '@/components/FinancialPrivacy'
-import { MerchCard } from '@/components/MerchCard'
-import { MerchFilters } from '@/components/MerchFilters'
-import { MerchStatsBar } from '@/components/MerchStatsBar'
 import { ProfileAvatar, ProfileAvatarPreview } from '@/components/ProfileAvatar'
 import { ExpenseList } from '@/components/ExpenseEditor'
 import '@/components/settings/admin-directory.css'
@@ -85,7 +82,8 @@ import { IntroductionSpecimen } from './IntroductionSpecimen'
 import { InstallCardSpecimens, InstallSettingsSpecimens } from './InstallSpecimens'
 import { ResponsiveFrame } from './ResponsiveFrame'
 import { ThemeWorkshop } from './ThemeWorkshop'
-import { searchSample, syntheticMerch, syntheticStats } from './kit-data'
+import { MerchKit } from './MerchKit'
+import { searchSample } from './kit-data'
 import { appearanceModes, isExperimentalTheme, themeRegistry, type AppearanceMode, type ThemeId } from '@/lib/theme-registry'
 
 /*
@@ -169,8 +167,6 @@ export function UiKit() {
   const confirmTrigger = useRef<HTMLButtonElement>(null)
   const [neutralConfirmOpen, setNeutralConfirmOpen] = useState(false)
   const [loadingDemo, setLoadingDemo] = useState(false)
-  const [merchSearch, setMerchSearch] = useState('')
-  const [merchCategory, setMerchCategory] = useState('')
   const [dropImage, setDropImage] = useState<string | null>(null)
   const [avatarPreview, setAvatarPreview] = useState<string | null>(null)
 
@@ -737,41 +733,8 @@ export function UiKit() {
           <div className="flex flex-wrap gap-3 text-sm">{PURCHASE_SOURCES.map((c) => <span key={c.value} className="inline-flex items-center gap-1.5"><PurchaseSourceIcon source={c.value} className="size-4 text-muted-foreground" />{c.label}</span>)}</div>
         </Specimen>
 
-        <Specimen label="Merchandise toolbar, summary and cards" className="grid gap-4">
-          <FinancialPrivacyProvider>
-            <MerchStatsBar stats={syntheticStats} loading={false} />
-            <MerchFilters
-              search={merchSearch}
-              selectedCategory={merchCategory}
-              selectedArtist=""
-              signedOnly={false}
-              customOnly={false}
-              showLinkedOnly={false}
-              availableCategories={['shirt', 'vinyl']}
-              categoryCounts={{ shirt: 7, vinyl: 5 }}
-              availableArtists={['Example Artist']}
-              hasSigned
-              hasCustom
-              hasShowLinked
-              filteredCount={2}
-              totalCount={12}
-              sort="newest"
-              hasPrices
-              pricesRevealed={false}
-              onSortChange={() => {}}
-              onSearchChange={setMerchSearch}
-              onCategoryChange={setMerchCategory}
-              onArtistChange={() => {}}
-              onSignedToggle={() => {}}
-              onCustomToggle={() => {}}
-              onShowLinkedToggle={() => {}}
-              onClearAll={() => { setMerchSearch(''); setMerchCategory('') }}
-              actions={<><PrivacyToggle subject="merch prices" /><ActionButton variant="default"><Plus />Add Item</ActionButton></>}
-            />
-            <div className="merch-grid">
-              {syntheticMerch.map((item) => <MerchCard key={item.id} item={item} onEdit={() => {}} onDelete={() => {}} />)}
-            </div>
-          </FinancialPrivacyProvider>
+        <Specimen label="Merchandise: toolbar, artist selector, shelves, filters and one item (FT-0386)" className="grid gap-4">
+          <MerchKit />
         </Specimen>
 
         <Specimen label="Image dropzone (no upload happens here)" className="max-w-md">
@@ -815,7 +778,7 @@ export function UiKit() {
           <InstallCardSpecimens />
         </Specimen>
 
-        <Specimen label="Install Show Tracker: Settings → Account row, per platform (FC-054)">
+        <Specimen label="Install Show Tracker: Settings → This app row, per platform (FC-054)">
           <InstallSettingsSpecimens />
         </Specimen>
 
@@ -867,15 +830,15 @@ export function UiKit() {
         />
         <ResponsiveFrame
           name="settings"
-          title="Settings categories"
-            description="A mobile directory and 224px desktop sidebar with expandable Administration. Categories share one bordered content card; Account uses read-only rows with explicit editing (MAINT-08.3)."
+          title="Settings"
+            description="The Board: one tile for each section with what is saved now, two columns under 760px, three from there and the pass at 340px from 1100px (FT-0387). A section is a page of its own; Administration keeps its 224px sidebar from 760px."
           height={720}
         />
         <ResponsiveFrame
           name="merch-toolbar"
-          title="Merchandise search and filters"
-          description="Search, category and flag chips, artist select, result count and trailing actions."
-          height={420}
+          title="Merchandise collection"
+          description="Toolbar, artist selector and shelves. Shelves are rows to swipe under 760px and share rows from 1024px."
+          height={720}
           defaultViewport="820"
         />
         <ResponsiveFrame

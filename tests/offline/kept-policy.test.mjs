@@ -11,13 +11,14 @@ const { recapUrl, spendingUrl, RECAP_BADGES_URL } = await import('../../lib/reca
 const { profileOverviewUrl } = await import('../../lib/profile-overview.ts')
 const { monthListUrl } = await import('../../lib/show-calendar.ts')
 const { yearHistoryUrl } = await import('../../lib/costs.ts')
+const { myShowsUrl } = await import('../../lib/my-shows.ts')
 const ID = '27500000-0000-4000-8000-0000000000a1'
 const DAY = 86_400_000
 
 test('the pages a member returns to are kept, each for its own time since it was last used', () => {
   for (const [url, group, days] of [
     [UPCOMING_LIST_URL, 'lists', 30], [pastListUrl(), 'lists', 30], [pastListUrl({ page: 2, limit: 40, sort: 'soonest', rsvp: 'not_going' }), 'lists', 30],
-    [monthListUrl('2027-06'), 'lists', 30], [`/api/shows/${ID}`, 'show', 7], ['/api/shows/bass-night-2027', 'show', 7],
+    [monthListUrl('2027-06'), 'lists', 30], [myShowsUrl(2027), 'lists', 30], [myShowsUrl('all'), 'lists', 30], [`/api/shows/${ID}`, 'show', 7], ['/api/shows/bass-night-2027', 'show', 7],
     [`/api/series/${ID}`, 'series', 30], [`/api/artists/${ID}`, 'artist', 30], [`/api/venues/${ID}?view=page`, 'venue', 30],
     [catalogPageUrl({ days: 90, weeks: 0 }), 'music', 7], [catalogPageUrl({ days: 0, weeks: 4 }, 2), 'music', 7],
     ['/api/badges', 'badges', 30], [RECAP_BADGES_URL, 'badges', 30], ['/api/goals', 'goals', 30], ['/api/bucket-list', 'bucket-list', 30],
@@ -30,7 +31,7 @@ test('money, tickets, live schedules, other members, searches, administration an
   for (const url of [
     spendingUrl(2027), yearHistoryUrl('all'), '/api/costs/summary', `/api/shows/${ID}/costs`, `/api/series/${ID}/costs`, '/api/profile/expense-visibility',
     '/api/merch', '/api/merch/stats', `/api/shows/${ID}/ticket`, `/api/shows/${ID}/presales`, `/api/shows/${ID}/companion`, '/api/companion',
-    `/api/series/${ID}/festival`, '/api/companion/checklist', `/api/shows/${ID}/attendance`, `/api/shows/${ID}/export`, `/api/members/${ID}/shows`,
+    `/api/series/${ID}/festival`, '/api/companion/checklist', `/api/shows/${ID}/attendance`, `/api/shows/${ID}/export`, `/api/members/${ID}/shows`, `/api/members/${ID}/badges`,
     '/api/profile', '/api/profile/preferences', '/api/notifications', '/api/notifications/preferences', '/api/search?q=bass', pastListUrl({ search: 'bass' }),
     '/api/calendar/subscription', '/api/calendar/feed', `/api/calendar/export/${ID}`, '/api/offline/snapshot', '/api/admin/data', '/api/invitations/admin',
     '/api/legacy-identities/admin', '/api/audit/admin', '/api/badges/admin', '/api/shows/directory', '/api/shows/recycling', '/api/shows/similar', '/api/artists/directory',
@@ -52,10 +53,10 @@ test('no route of one name under shows, artists, venues or groups is taken for a
   }
 })
 
-test('a private album link, waiting reveals and the merchandise line are left out of what is stored', () => {
+test('a private album link, waiting reveals, the merchandise line and the spending line are left out of what is stored', () => {
   const answer = { shows: [{ title: 'A "google_photos_url":"x" night', google_photos_url: 'https://photos.example/a"b\\c', venue: 'The Hall' }, { google_photos_url: null }], newIds: ['a', 'b'],
-    sections: { merch: { items: 2, image: 'https://x.example/shirt.png' }, badges: { total: 3 } } }
-  assert.deepEqual(JSON.parse(keptText(JSON.stringify(answer))), { shows: [{ ...answer.shows[0], google_photos_url: null }, answer.shows[1]], newIds: [], sections: { merch: null, badges: { total: 3 } } })
+    sections: { merch: { items: 2, image: 'https://x.example/shirt.png' }, spending: { shows: 4, festivals: 1 }, badges: { total: 3 } } }
+  assert.deepEqual(JSON.parse(keptText(JSON.stringify(answer))), { shows: [{ ...answer.shows[0], google_photos_url: null }, answer.shows[1]], newIds: [], sections: { merch: null, spending: null, badges: { total: 3 } } })
   const plain = JSON.stringify([{ id: 's1', title: 'Bass Night' }])
   assert.equal(keptText(plain), plain)
 })

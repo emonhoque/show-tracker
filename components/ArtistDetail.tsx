@@ -10,10 +10,10 @@ import { ListChecks, ListPlus, Music, Pencil, Share2, Trash2 } from 'lucide-reac
 import { ActionButton } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
+import { useFeature } from '@/components/features/FeatureVisibility'
 import { useToast } from '@/components/ui/toast'
 import { EntityActions } from '@/components/detail/EntityActions'
 import { EntityArt, EntityHeader } from '@/components/detail/EntityHeader'
-import { AppleMusicIcon } from '@/components/AppleMusicIcon'
 import { AppleMusicLogo } from '@/components/AppleMusicLogo'
 import { SoundCloudIcon } from '@/components/SoundCloudIcon'
 import { CommunityFacts } from '@/components/detail/CommunityFacts'
@@ -58,7 +58,9 @@ export function ArtistDetail({ artistId }: { artistId: string }) {
   const share = useShareLink()
   const { profile, loadFailed, retry: retryProfile } = useAdminStatus()
   const page = useEntityPage<ArtistPayload>(`/api/artists/${artistId}`)
-  const bucket = useBucketEntry(artistId)
+  const listing = useFeature('bucket_list')
+  const withGoals = useFeature('goals')
+  const bucket = useBucketEntry(artistId, listing)
   const [editing, setEditing] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [deleteBusy, setDeleteBusy] = useState(false)
@@ -121,31 +123,31 @@ export function ArtistDetail({ artistId }: { artistId: string }) {
             <EntityActions
               label="Artist actions"
               promote={false}
-              primary={(onPlatform || unseen) && (
+              primary={(onPlatform || (unseen && listing)) && (
                 <>
                   {isSpotifyArtistUrl(artist.spotify_url) && (
                     <ActionButton asChild className="platform-action" data-platform="spotify">
                       <a href={artist.spotify_url} target="_blank" rel="noopener noreferrer" aria-label="Open on Spotify" title="Open this artist on Spotify">
-                        <SpotifyIcon /><span className="platform-action-label">Spotify</span>
+                        <SpotifyIcon />
                       </a>
                     </ActionButton>
                   )}
                   {isAppleMusicArtistUrl(artist.apple_music_url) && (
                     <ActionButton asChild className="platform-action" data-platform="apple-music">
                       <a href={artist.apple_music_url} target="_blank" rel="noopener noreferrer" aria-label="Open on Apple Music" title="Open this artist on Apple Music">
-                        <AppleMusicLogo className="platform-logo" /><AppleMusicIcon /><span className="platform-action-label">Apple Music</span>
+                        <AppleMusicLogo />
                       </a>
                     </ActionButton>
                   )}
                   {isSoundCloudProfileUrl(artist.soundcloud_url) && (
                     <ActionButton asChild className="platform-action" data-platform="soundcloud">
                       <a href={artist.soundcloud_url} target="_blank" rel="noopener noreferrer" aria-label="Open on SoundCloud" title="Open this artist on SoundCloud">
-                        <SoundCloudIcon /><span className="platform-action-label">SoundCloud</span>
+                        <SoundCloudIcon />
                       </a>
                     </ActionButton>
                   )}
                   {/* Its room is there before the answer, so the page does not move when it comes. */}
-                  {unseen && !bucket.ready && <ActionButton type="button" disabled className="invisible"><ListPlus aria-hidden="true" />Add to bucket list</ActionButton>}
+                  {listing && unseen && !bucket.ready && <ActionButton type="button" disabled className="invisible"><ListPlus aria-hidden="true" />Add to bucket list</ActionButton>}
                   {unseen && bucket.ready && (
                     <ActionButton type="button" loading={bucket.busy} onClick={toggleBucket}>
                       {!bucket.busy && (bucket.entry ? <ListChecks aria-hidden="true" /> : <ListPlus aria-hidden="true" />)}
@@ -174,7 +176,7 @@ export function ArtistDetail({ artistId }: { artistId: string }) {
           aside={roomBeside && community}
         />
 
-        <PersonalHistory kind="artist" id={artist.id} name={artist.artist_name} history={history} goals={goals} sets={stats.personal.sets} />
+        <PersonalHistory kind="artist" id={artist.id} name={artist.artist_name} history={history} goals={withGoals ? goals : []} sets={stats.personal.sets} />
 
         <EntityShowSections
           shows={shows}
@@ -190,7 +192,8 @@ export function ArtistDetail({ artistId }: { artistId: string }) {
           between={(
             <>
               {!roomBeside && community}
-              <ArtistReleases releases={releases} unavailable={releasesUnavailable} artistId={artist.id} hideEmpty={!artist.is_active} />
+              <ArtistReleases releases={releases} unavailable={releasesUnavailable} artistId={artist.id} hideEmpty={!artist.is_active}
+                onChecked={artist.is_active && artist.spotify_id ? page.refresh : undefined} />
             </>
           )}
         />

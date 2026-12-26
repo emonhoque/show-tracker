@@ -54,7 +54,7 @@
 
 .install-steps[hidden] { display: none; }
 
-/* Settings → Account: the steps take the row's full width under the text and button, with room between the three. */
+/* Settings → This app: the steps take the row's full width under the text and button, with room between the three. */
 .settings-item.install-settings { row-gap: 12px; }
 .install-settings .install-steps { flex-basis: 100%; }
 

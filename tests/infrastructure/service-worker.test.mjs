@@ -262,9 +262,9 @@ test('when the browser reports no network the offline page answers at once; with
   const box = boot({ onLine: false })
   await box.install()
   box.world.fetch = () => new Promise(() => {})
-  const started = Date.now()
+  const asked = box.log.delays.length
   const result = await box.request(navigate('/shows'))
-  assert.ok(Date.now() - started < 30)
+  assert.equal(box.log.delays.length, asked, 'no wait at all, the answer is at once')
   assert.equal(await result.response.text(), SHELL_HTML)
 
   const bare = boot()

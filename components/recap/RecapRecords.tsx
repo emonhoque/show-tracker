@@ -11,6 +11,7 @@ import { formatMinorUnits, hasRecordedSpending, type CostsSummary } from '@/lib/
 import type { MerchFigures } from '@/lib/merch-figures'
 import type { RecapPeriod } from '@/lib/recap-stats'
 import { CostCategoryIcon } from '@/components/CategoryIcon'
+import { useFeature } from '@/components/features/FeatureVisibility'
 import { PrivacyToggle, PrivateValue, useFinancialPrivacy } from '@/components/FinancialPrivacy'
 import { Skeleton } from '@/components/ui/skeleton'
 import { InlineError, listNames, plural, type Load } from './RecapParts'
@@ -96,10 +97,13 @@ export function RecapRecords({ year, load, onRetry, quiet = false }: {
   /** A period without shows says nothing about records when there are none. */
   quiet?: boolean
 }) {
+  // What the member hides is not a record to miss either (FT-0384): with both hidden there is no section.
+  const withSpending = useFeature('spending'), withMerch = useFeature('merch')
   const summary = load.state === 'ready' ? load.data : null
-  const spent = !!summary && hasRecordedSpending(summary)
-  const merch = summary?.merch ?? null
+  const spent = withSpending && !!summary && hasRecordedSpending(summary)
+  const merch = withMerch ? summary?.merch ?? null : null
   const nothing = !!summary && !spent && !merch
+  if (!withSpending && !withMerch) return null
   if (quiet && (nothing || load.state === 'loading')) return null
   return (
     <section className="recap-records" aria-labelledby="recap-spending">
@@ -108,7 +112,7 @@ export function RecapRecords({ year, load, onRetry, quiet = false }: {
           <h3 id="recap-spending" className="recap-head-title"><Lock aria-hidden="true" />Your records</h3>
           <p className="recap-head-note">
             {nothing
-              ? <>{year === 'all' ? 'No expenses or merch recorded yet.' : `No expenses or merch recorded for ${year}.`} <Link href="/profile" className="recap-link">Add expenses in My Shows</Link></>
+              ? <>{`No ${[withSpending && 'expenses', withMerch && 'merch'].filter(Boolean).join(' or ')} recorded ${year === 'all' ? 'yet' : `for ${year}`}.`} {withSpending ? <Link href="/profile/spending" className="recap-link">Add expenses in Spending</Link> : <Link href="/profile/merch" className="recap-link">Add merch</Link>}</>
               : 'Only you can see this. It never reaches the community, your story, your artwork or the copied summary.'}
           </p>
         </div>

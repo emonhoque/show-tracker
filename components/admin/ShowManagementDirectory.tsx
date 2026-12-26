@@ -24,7 +24,7 @@ import { NativeSelect } from '@/components/ui/select'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
 import { useToast } from '@/components/ui/toast'
 import {
-  DIRECTORY_PAGE_SIZE, SHOW_FLAGS, SHOW_FLAG_LABELS, SHOW_SORTS, SHOW_SORT_LABELS, SHOW_WHEN, SHOW_WHEN_LABELS,
+  DIRECTORY_PAGE_SIZE, RSVP_FLAGS, SHOW_FLAGS, SHOW_FLAG_LABELS, SHOW_SORTS, SHOW_SORT_LABELS, SHOW_WHEN, SHOW_WHEN_LABELS,
   countLabel, showGaps, type DirectoryShow, type ShowDirectoryPage, type ShowFlag, type ShowSort, type ShowWhen,
 } from '@/lib/admin-directories'
 import { artistPath, isTrustedArtworkUrl, venuePath } from '@/lib/entities'
@@ -257,11 +257,13 @@ function Directory() {
           </Field>
         </div>
       )}
-      <ChipGroup label="Completeness">
-        {SHOW_FLAGS.map((flag) => (
-          <FilterChip key={flag} selected={filters.flag === flag} onClick={() => change({ flag: filters.flag === flag ? null : flag })}>{SHOW_FLAG_LABELS[flag]}</FilterChip>
-        ))}
-      </ChipGroup>
+      {([['Completeness', SHOW_FLAGS.filter((flag) => !RSVP_FLAGS.includes(flag))], ['RSVPs', RSVP_FLAGS]] as const).map(([label, flags]) => (
+        <ChipGroup key={label} label={label}>
+          {flags.map((flag) => (
+            <FilterChip key={flag} selected={filters.flag === flag} onClick={() => change({ flag: filters.flag === flag ? null : flag })}>{SHOW_FLAG_LABELS[flag]}</FilterChip>
+          ))}
+        </ChipGroup>
+      ))}
       {(filters.venue || filters.artist || filters.group) && (
         <ChipGroup label="Active filters">
           {(['venue', 'artist', 'group'] as const).map((key) => filters[key] && (

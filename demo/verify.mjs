@@ -225,7 +225,7 @@ check(JSON.stringify(bMaybe?.maybe ?? []).includes('jordan'), 'visitor B\'s own 
 
 // --- Screens --------------------------------------------------------------------------------------------------------
 if (shots) {
-  for (const [path, name] of [['/shows', 'shows'], ['/profile', 'my-shows'], ['/profile/recap', 'recap'], ['/profile/badges', 'badges'], ['/profile/merch', 'merch']]) {
+  for (const [path, name] of [['/shows', 'shows'], ['/profile', 'my-shows'], ['/profile/recap', 'recap'], ['/profile/badges', 'badges'], ['/profile/merch', 'merch'], ['/profile/spending', 'spending']]) {
     await a.page.goto(base + path); await a.page.waitForTimeout(2000); await shot(a.page, `member-${name}`)
   }
 }

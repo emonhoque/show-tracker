@@ -21,92 +21,135 @@ const summary = (over) => ({
 const overview = (figures) => json({ figures: { shows: 9, artists: 3, venues: 2, since: thisYear - 5, ...figures }, sections: null })
 const years = (view) => [...view.container.querySelectorAll('[aria-label="Year"] button')].map((chip) => chip.textContent.trim())
 
-test('My Shows: an earlier answer never stands under the year chosen after it, and its figures are covered while the next loads', async (t) => {
-  const gates = {}
-  await mount(t, page('app/profile/ProfilePage.tsx'), {
-    '/api/profile/overview': overview(),
-    '/api/costs/shows': async (init, url) => {
-      const year = url.searchParams.get('year')
-      if (year !== String(thisYear)) await new Promise((resolve) => { gates[year] = resolve })
-      return json({ upcoming: [], past: [costShow(year, `Night of ${year}`, `${year}-03-20T01:00:00Z`)], festivals: [], summary: summary({ total_attended_shows: Number(year) - 2000 }) })
-    },
-  }, async (view) => {
-    assert.match(view.text(), new RegExp(`Night of ${thisYear}`))
-    await view.click(String(thisYear - 1))
-    const body = view.container.querySelector('#spending-panel-body')
-    assert.equal(body.hasAttribute('data-waiting'), true, 'the figures of the other year are covered')
-    await view.click(String(thisYear - 2))
-    await act(async () => { gates[thisYear - 2]() })
-    await act(async () => { gates[thisYear - 1]() })
-    await view.settle()
-    assert.match(view.text(), new RegExp(`Night of ${thisYear - 2}`))
-    assert.doesNotMatch(view.text(), new RegExp(`Night of ${thisYear - 1}`))
-    assert.equal(view.container.querySelector('#spending-panel-body').hasAttribute('data-waiting'), false)
-  })
+const night = (n, title, date_time, extra = {}) => ({
+  id: id(n), slug: null, title, date_time, time_local: '20:00', venue: 'Fixture Hall', city: 'Boston', venue_place: null, poster_url: null, show_artists: [],
+  status: 'going', ticket: null, going: [], festival: null, note: null, ...extra,
+})
+const SPENDING = 'app/profile/spending/SpendingPage.tsx'
+
+test('My Shows and Spending: an earlier answer never stands under the year chosen after it', async (t) => {
+  for (const [path, api] of [['app/profile/ProfilePage.tsx', '/api/my-shows'], [SPENDING, '/api/costs/shows']]) {
+    const gates = {}
+    await mount(t, page(path), {
+      '/api/profile/overview': overview(),
+      [api]: async (init, url) => {
+        const year = url.searchParams.get('year')
+        if (year !== String(thisYear)) await new Promise((resolve) => { gates[year] = resolve })
+        const one = path === SPENDING ? { ...costShow(year, `Night of ${year}`, `${year}-03-20T01:00:00Z`, 100), costs: [{ id: id(700), category: 'ticket', amount_minor: 100, currency: 'USD', note: null }] } : night(year, `Night of ${year}`, `${year}-03-20T01:00:00Z`)
+        return json({ upcoming: [], past: [one], festivals: [], summary: summary({ total_attended_shows: Number(year) - 2000 }) })
+      },
+    }, async (view) => {
+      assert.match(view.text(), new RegExp(`Night of ${thisYear}`))
+      await view.click(String(thisYear - 1))
+      assert.doesNotMatch(view.text(), new RegExp(`Night of ${thisYear}`), 'the other year\'s rows are gone at once')
+      if (path === SPENDING) assert.equal(view.container.querySelector('.spending-panel-body').hasAttribute('data-waiting'), true, 'the figures of the other year are covered')
+      await view.click(String(thisYear - 2))
+      await act(async () => { gates[thisYear - 2]() })
+      await act(async () => { gates[thisYear - 1]() })
+      await view.settle()
+      assert.match(view.text(), new RegExp(`Night of ${thisYear - 2}`))
+      assert.doesNotMatch(view.text(), new RegExp(`Night of ${thisYear - 1}`))
+      if (path === SPENDING) assert.equal(view.container.querySelector('.spending-panel-body').hasAttribute('data-waiting'), false)
+    })
+  }
 })
 
-test('My Shows: a year that cannot be read shows no figures, and an empty earlier year is not "No shows yet"', async (t) => {
+test('My Shows: a year that cannot be read leaves the plans, and an empty earlier year is not "No shows yet"', async (t) => {
   await mount(t, page('app/profile/ProfilePage.tsx'), {
     '/api/profile/overview': overview(),
-    '/api/costs/shows': (_init, url) => {
+    '/api/my-shows': (_init, url) => {
       const year = Number(url.searchParams.get('year'))
       if (year === thisYear - 1) return failure()
-      return json({ upcoming: [], past: year === thisYear ? [costShow(1, 'Night', `${year}-01-02T01:00:00Z`)] : [], festivals: [], summary: summary({ total_attended_shows: year === thisYear ? 1 : 0 }) })
+      return json({ upcoming: [night(9, 'Next night', '2099-04-10T01:00:00Z')], past: year === thisYear ? [night(1, 'Night', `${year}-01-02T01:00:00Z`)] : [] })
     },
   }, async (view) => {
     await view.click(String(thisYear - 1))
-    assert.match(view.text(), /could not be loaded/)
-    assert.equal(view.has('.spending-panel'), false)
+    assert.match(view.text(), /Next night.*could not be loaded/)
     await view.click(String(thisYear - 2))
-    assert.match(view.text(), new RegExp(`No shows in ${thisYear - 2}\\.`))
+    assert.match(view.text(), new RegExp(`No nights in ${thisYear - 2}\\.`))
     assert.doesNotMatch(view.text(), /No shows yet/)
   })
 })
 
-test('My Shows: the years go back to the first show, and hidden amounts without the spending panel can be revealed', async (t) => {
-  await mount(t, page('app/profile/ProfilePage.tsx'), {
+test('Spending: a year that cannot be read shows no figures; the years reach the first show and the last expense', async (t) => {
+  const later = { ...costShow(2, 'Soon', `${thisYear + 1}-04-10T01:00:00Z`, 4500), costs: [{ id: id(701), category: 'ticket', amount_minor: 4500, currency: 'USD', note: null }] }
+  await mount(t, page(SPENDING), {
     '/api/profile/overview': overview(),
-    '/api/costs/shows': json({ upcoming: [costShow(2, 'Soon', '2099-04-10T01:00:00Z', 4500)], past: [], festivals: [], summary: summary() }),
+    '/api/costs/shows': (_init, url) => (url.searchParams.get('year') === String(thisYear - 1) ? failure() : json({ upcoming: [later], past: [], festivals: [], summary: summary({ total_spend: 0 }) })),
   }, async (view) => {
-    assert.deepEqual(years(view), ['All time', ...Array.from({ length: 6 }, (_, i) => String(thisYear - i))])
-    assert.equal(view.container.querySelector('#my-shows-upcoming').parentElement.querySelectorAll('.my-shows-reveal button').length, 1)
-  })
-  await mount(t, page('app/profile/ProfilePage.tsx'), {
-    '/api/profile/overview': overview({ shows: 0, since: null }), '/api/costs/shows': json({ upcoming: [], past: [], festivals: [], summary: summary() }),
-  }, async (view) => {
-    assert.deepEqual(years(view), ['All time', String(thisYear)])
-    assert.match(view.text(), /No shows yet/)
+    assert.deepEqual(years(view), ['All time', ...Array.from({ length: 7 }, (_, i) => String(thisYear + 1 - i))])
+    assert.doesNotMatch(view.text(), /Soon/, 'an expense of next year is not among this year\'s rows')
+    await view.click(String(thisYear - 1))
+    assert.match(view.text(), /could not be loaded/)
+    assert.equal(view.has('.spending-panel'), false)
+    await view.click(String(thisYear + 1))
+    assert.match(view.text(), /Soon.*Coming up/)
   })
 })
 
-test('My Shows: whole-festival expenses are inside the opened row of a festival day, never an entry of their own', async (t) => {
+test('My Shows: the years go back to the first show, and a new member is told how it starts', async (t) => {
+  await mount(t, page('app/profile/ProfilePage.tsx'), {
+    '/api/profile/overview': overview(), '/api/my-shows': json({ upcoming: [night(2, 'Soon', '2099-04-10T01:00:00Z')], past: [] }),
+  }, async (view) => assert.deepEqual(years(view), ['All time', ...Array.from({ length: 6 }, (_, i) => String(thisYear - i))]))
+  await mount(t, page('app/profile/ProfilePage.tsx'), {
+    '/api/profile/overview': overview({ shows: 0, since: null }), '/api/my-shows': json({ upcoming: [], past: [] }),
+  }, async (view) => assert.match(view.text(), /No shows yet/))
+})
+
+test('My Shows: every plan is listed, Going and Maybe told apart, and folding them brings the nights up', async (t) => {
+  const plans = Array.from({ length: 7 }, (_, n) => night(n + 1, `Plan ${n}.`, `2099-04-1${n}T01:00:00Z`, { status: n === 1 ? 'maybe' : 'going', ticket: n === 0 ? 'secured' : 'not_yet' }))
+  await mount(t, page('app/profile/ProfilePage.tsx'), {
+    '/api/profile/overview': overview(), '/api/my-shows': json({ upcoming: plans, past: [night(50, 'Last night', `${thisYear}-01-02T01:00:00Z`)] }),
+  }, async (view) => {
+    for (const plan of plans) assert.ok(view.text().includes(plan.title), plan.title)
+    const tags = (n) => [...view.container.querySelectorAll('.night')][n].querySelector('.night-tags').textContent
+    assert.match(tags(0), /Ticket secured/)
+    assert.match(tags(1), /^Maybe/)
+    assert.doesNotMatch(tags(1), /No ticket yet/, 'who is undecided is not asked for a ticket')
+    assert.match(tags(2), /No ticket yet/)
+    const fold = view.container.querySelector('.my-shows-fold button')
+    assert.equal(fold.getAttribute('aria-expanded'), 'true')
+    await act(async () => { fold.click() })
+    await view.settle()
+    assert.equal(fold.getAttribute('aria-expanded'), 'false')
+    assert.equal(view.container.querySelectorAll('.night').length, 1)
+    assert.match(view.text(), /Coming up7.*Last night/)
+  })
+})
+
+test('Spending: each festival is counted once in a list of its own, and its expenses are inside the row of its day', async (t) => {
+  const paid = (n, title, when) => ({ ...costShow(n, title, when, 500), costs: [{ id: id(n + 700), category: 'ticket', amount_minor: 500, currency: 'USD', note: null }] })
   const festival = { series_id: id(900), slug: 'fixture-fest', name: 'Fixture Fest', first_day: `${thisYear}-01-02T01:00:00Z`, day_count: 1, show_ids: [id(1)], total_cents: 40000,
     costs: [{ id: id(901), series_id: id(900), category: 'travel', amount_minor: 40000, currency: 'USD', note: 'Train' }] }
-  await mount(t, page('app/profile/ProfilePage.tsx'), {
+  await mount(t, page(SPENDING), {
     '/api/profile/overview': overview(),
-    '/api/costs/shows': json({ upcoming: [], past: [costShow(1, 'Fest day', `${thisYear}-01-02T01:00:00Z`), costShow(2, 'Club night', `${thisYear}-01-01T01:00:00Z`)], festivals: [festival], summary: summary({ total_attended_shows: 2, total_spend: 400, festival_spend: 400 }) }),
+    '/api/costs/shows': json({ upcoming: [], past: [paid(1, 'Fest day', `${thisYear}-01-02T01:00:00Z`), paid(2, 'Club night', `${thisYear}-01-01T20:00:00Z`), costShow(3, 'Free night', `${thisYear}-01-01T20:00:00Z`)], festivals: [festival], summary: summary({ total_attended_shows: 3, total_spend: 410, festival_spend: 400 }) }),
   }, async (view) => {
-    assert.doesNotMatch(view.text(), /Festival-wide expenses|Whole festival|Train/)
-    await view.click('Details and expenses for Club night')
-    assert.doesNotMatch(view.text(), /Whole festival/, 'a show outside the festival says nothing')
-    await view.click('Details and expenses for Fest day')
-    assert.match(view.text(), /Whole festival[\s\S]*Fixture Fest[\s\S]*Train/)
-    assert.doesNotMatch(view.text(), /\$400/, 'amounts stay hidden until revealed')
-    assert.ok(view.container.querySelector('a[href="/series/fixture-fest/festival"], a[href="/series/fixture-fest"]'), 'the way to edit them is the festival page')
+    assert.match(view.text(), /Whole festivals1.*Fixture Fest/)
+    assert.doesNotMatch(view.text(), /Train|Free night/)
+    await view.click('Expenses for Club night')
+    assert.doesNotMatch(view.text(), /Train/, 'a show outside the festival says nothing')
+    await view.click('Expenses for Fest day')
+    assert.match(view.text(), /Train/)
+    assert.doesNotMatch(view.text(), /\$4\d\d/, 'amounts stay hidden until revealed')
+    assert.ok(view.container.querySelector('a[href="/series/fixture-fest"]'), 'the way to edit them is the festival page')
+    const more = view.container.querySelector('.spending-more')
+    await act(async () => { more.click() })
+    assert.match(view.text(), /Nothing recorded1.*Free night/, 'an expense can be added to a show without one')
+    await view.click('Reveal spending amounts')
+    assert.match(view.text(), /\$410\.00/)
   })
 })
 
-test('My Shows: reading again after a save keeps the list and the opened row', async (t) => {
+test('Spending: reading again after a save keeps the list and the opened row', async (t) => {
   let asked = 0
   let open
-  let changed
-  await mount(t, page('app/profile/ProfilePage.tsx'), {
+  await mount(t, page(SPENDING), {
     '/api/profile/overview': overview(),
-    '/api/costs/shows': async () => { asked += 1; if (asked > 1) await new Promise((resolve) => { open = resolve }); return json({ upcoming: [], past: [costShow(3, 'Night', `${thisYear}-01-02T01:00:00Z`)], festivals: [], summary: summary({ total_attended_shows: asked }) }) },
-    [`/api/shows/${id(3)}/costs`]: async () => { changed = true; return json({ costs: [] }) },
+    '/api/costs/shows': async () => { asked += 1; if (asked > 1) await new Promise((resolve) => { open = resolve }); return json({ upcoming: [], past: [{ ...costShow(3, 'Night', `${thisYear}-01-02T01:00:00Z`, 500), costs: [{ id: id(703), category: 'ticket', amount_minor: 500, currency: 'USD', note: null }] }], festivals: [], summary: summary({ total_attended_shows: asked }) }) },
   }, async (view) => {
-    await view.click('Details and expenses for Night')
-    const row = view.container.querySelector('.cost-show-card')
+    await view.click('Expenses for Night')
+    const row = view.container.querySelector('.spending-row')
     assert.equal(row.querySelector('[aria-expanded]').getAttribute('aria-expanded'), 'true')
     const key = Object.keys(row).find((name) => name.startsWith('__reactFiber$'))
     let fiber = row[key]
@@ -114,24 +157,23 @@ test('My Shows: reading again after a save keeps the list and the opened row', a
     await act(async () => { fiber.memoizedProps.onCostsChanged() })
     await view.settle()
     assert.equal(asked, 2)
-    assert.equal(view.container.querySelector('.cost-show-card'), row, 'no skeleton takes the place of the list')
+    assert.equal(view.container.querySelector('.spending-row'), row, 'no skeleton takes the place of the list')
     await act(async () => { open() })
     await view.settle()
-    assert.equal(view.container.querySelector('.cost-show-card'), row)
+    assert.equal(view.container.querySelector('.spending-row'), row)
     assert.equal(row.querySelector('[aria-expanded]').getAttribute('aria-expanded'), 'true')
-    assert.equal(changed, undefined)
   })
 })
 
 test('My Shows: a long year draws its first rows with the page and every other row right after, none missing', async (t) => {
-  const past = Array.from({ length: 60 }, (_, n) => costShow(n, `Night ${n}.`, new Date(Date.UTC(thisYear, 5, 28) - n * 86_400_000).toISOString()))
+  const past = Array.from({ length: 60 }, (_, n) => night(n, `Night ${n}.`, new Date(Date.UTC(thisYear, 5, 28) - n * 86_400_000).toISOString()))
   await mount(t, page('app/profile/ProfilePage.tsx'), {
     '/api/profile/overview': overview(),
-    '/api/costs/shows': json({ upcoming: [costShow(100, 'Next night', `${thisYear + 1}-01-02T01:00:00Z`)], past, festivals: [], summary: summary({ total_attended_shows: 60 }) }),
+    '/api/my-shows': json({ upcoming: [night(100, 'Next night', `${thisYear + 1}-01-02T01:00:00Z`)], past }),
   }, async (view) => {
-    const rows = () => view.container.querySelectorAll('.cost-show-card').length
+    const rows = () => view.container.querySelectorAll('.night').length
     assert.equal(rows(), 10, 'more than a screen, and not the whole year')
-    assert.match(view.text(), /Past in \d+60/, 'the count is the year\'s, not what is drawn so far')
+    assert.match(view.text(), /Went in \d{4}60/, 'the count is the year\'s, not what is drawn so far')
     const started = Date.now()
     while (rows() < 61 && Date.now() - started < 5000) await act(async () => { await new Promise((resolve) => setTimeout(resolve, 40)) })
     assert.equal(rows(), 61)
@@ -146,7 +188,9 @@ test('Merch: an item changed or deleted keeps the other cards on the page; an em
     '/api/merch': () => json({ items }), '/api/merch/stats': json({ totalItems: 2, totalQuantity: 2, totalSpent: 0 }),
   }, async (view) => {
     assert.equal(view.container.querySelectorAll('[data-merch-item]').length, 2)
-    assert.ok(view.container.querySelector('input[type="search"], [role="searchbox"], input'), 'a collection can be searched')
+    assert.equal(view.container.querySelector('input'), null, 'the search field waits until it is asked for')
+    await view.click('Search')
+    assert.ok(view.container.querySelector('input[type="search"]'), 'a collection can be searched')
   })
   items = []
   await mount(t, page('app/profile/merch/MerchPage.tsx'), { '/api/merch': () => json({ items }), '/api/merch/stats': json({ totalItems: 0 }) }, async (view) => {

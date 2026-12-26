@@ -12,13 +12,13 @@ const PROFILE: ParentPage = { href: '/profile', label: 'Profile' }
  *   root      the Profile page. Below 760px it opens on the member's masthead and the section list, with no bar above them.
  *   section   a section. Below 760px a bar with the way back to the Profile page and the section's name; from 760px the
  *             tabs, whose active tab names the page, so the h1 is then only for assistive technology.
- *   settings  Settings and Administration: a title bar at every width and no tabs. Below 760px it names the open page and leads back
- *             to its `parent`; from 760px it says `wideTitle`, because the sidebar and the page's own heading name the page.
+ *   settings  Settings and Administration: a title bar at every width and no tabs. It names the open page and leads back to its
+ *             `parent`. Where another heading names the page from 760px, `wide` gives the bar its name and its way back there.
  */
-export function ProfileShell({ title, wideTitle, titleId, kind = 'section', parent = PROFILE, actions, mainClassName, children }: {
+export function ProfileShell({ title, wide, titleId, kind = 'section', parent = PROFILE, actions, mainClassName, children }: {
   title: string
-  /** The title from 760px, where it is not `title`. */
-  wideTitle?: string
+  /** The title and the way back from 760px, where they are not `title` and `parent`. */
+  wide?: { title: string; parent: ParentPage }
   /** Makes the heading a target for focus. */
   titleId?: string
   kind?: 'root' | 'section' | 'settings'
@@ -31,8 +31,8 @@ export function ProfileShell({ title, wideTitle, titleId, kind = 'section', pare
   return (
     <main id="main-content" tabIndex={-1} className="profile-page" data-kind={kind}>
       {kind === 'root' ? <h1 className="sr-only">{title}</h1>
-        : <PageTitleBar title={wideTitle && wideTitle !== title ? <ResponsiveTitle title={title} wideTitle={wideTitle} /> : title} titleId={titleId}
-            leading={<BackToParent {...parent} />} actions={actions} className="profile-title-bar" />}
+        : <PageTitleBar title={wide ? <ResponsiveTitle title={title} wideTitle={wide.title} /> : title} titleId={titleId}
+            leading={wide ? <ResponsiveBack parent={parent} wideParent={wide.parent} /> : <BackToParent {...parent} />} actions={actions} className="profile-title-bar" />}
       {kind !== 'settings' && <ProfileTabs />}
       <div className={mainClassName ?? 'profile-main'}>
         {children}
@@ -44,4 +44,9 @@ export function ProfileShell({ title, wideTitle, titleId, kind = 'section', pare
 /** Both names are in the document and CSS shows one, so the server's page is right at every width before any script runs. */
 export function ResponsiveTitle({ title, wideTitle }: { title: string; wideTitle: string }) {
   return <><span className="profile-title-narrow">{title}</span><span className="profile-title-wide">{wideTitle}</span></>
+}
+
+/** The same for the way back, where it leads to another page at each width. */
+export function ResponsiveBack({ parent, wideParent }: { parent: ParentPage; wideParent: ParentPage }) {
+  return <><span className="profile-back-narrow"><BackToParent {...parent} /></span><span className="profile-back-wide"><BackToParent {...wideParent} /></span></>
 }

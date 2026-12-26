@@ -11,6 +11,7 @@ import { isAttended } from '@/lib/attendance'
 import { overlayLineup, type LineupArtistFields } from '@/lib/lineup-overlay'
 import { myTicketFrom, ticketStatusByMember, TICKET_EMBEDS, type TicketPrivateRow, type TicketStatusRow } from '@/lib/tickets'
 import type { VenuePlace } from '@/lib/place-label'
+import { forecastPlace } from '@/lib/weather/sources.server'
 import type { RSVPSummary, Show } from '@/lib/types'
 
 // The one place a show is read together with the signed-in member's own data: RSVPs, the community ticket
@@ -22,8 +23,8 @@ import type { RSVPSummary, Show } from '@/lib/types'
  * bring, the venue's address and zone, and the linked artists' current identity. The database joins them, each table under its own
  * row-level security, instead of the application asking for each after it knows the ids.
  */
-const VENUE_LINK = 'venue_link:venues(slug, time_zone, region, country)'
-export const LINEUP_LINKS = 'lineup_links:show_lineup(artists(id, slug, spotify_id, spotify_url, image_url))'
+const VENUE_LINK = 'venue_link:venues(slug, time_zone, city, region, country)'
+export const LINEUP_LINKS = 'lineup_links:show_lineup(artists(id, artist_name, slug, spotify_id, spotify_url, image_url))'
 /** A `shows` select without the ticket records (the Past list never shows them). */
 export const SHOW_WITH_PEOPLE = `*, ${SERIES_EMBED}, rsvps(id, user_id, name, status, rsvp_guests(guests)), ${VENUE_LINK}, ${LINEUP_LINKS}`
 /** A `shows` select that carries everything the card needs. */
@@ -37,7 +38,7 @@ type Row = Record<string, unknown> & {
   date_time: string
   created_at?: string
   rsvps?: EmbeddedRsvp[] | null
-  venue_link?: ({ slug: string; time_zone: string | null } & VenuePlace) | null
+  venue_link?: ({ slug: string; time_zone: string | null; city: string } & VenuePlace) | null
   lineup_links?: LineupLink[] | null
   show_ticket_status?: TicketStatusRow[] | null
   show_ticket_private?: TicketPrivateRow[] | null
@@ -143,8 +144,9 @@ export async function readShow(supabase: SupabaseClient, viewerId: string, id: s
   }
   if (!data) return { status: 'missing' }
   try {
-    const [show] = await shapeShows(supabase, [data as unknown as Row], viewerId)
-    return { status: 'ok', show }
+    const row = data as unknown as Row
+    const [show] = await shapeShows(supabase, [row], viewerId)
+    return { status: 'ok', show: forecastPlace(row.venue_link) ? { ...show, forecast_place: true } : show }
   } catch {
     return { status: 'error' }
   }
