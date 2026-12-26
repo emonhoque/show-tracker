@@ -134,7 +134,7 @@ export interface StoryRecap {
   leaderboard: Array<{ key: string; displayName: string; totalShows: number; rank: number; isCurrentUser: boolean }>
   badges: StoryBadge[]
   /** Lifetime fields (present when `year === 'all'`). */
-  firstShow?: { title: string; venue: string; dateTime: string; poster: string | null } | null
+  firstShow?: { title: string; venue: string; dateTime: string; zone?: string; poster: string | null } | null
   milestones?: Milestone[]
   years?: YearCount[]
   activeYears?: number

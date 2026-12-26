@@ -21,7 +21,7 @@ import { useMediaQuery } from '@/lib/hooks/browser-state'
 import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
 import { answerKeeper, useFirstAnswer } from '@/lib/page-answers'
 import { useRememberedIn } from '@/lib/page-memory'
-import { showYear } from '@/lib/show-calendar'
+import { showYear, appYear } from '@/lib/show-calendar'
 import { showPath } from '@/lib/show-share'
 import { formatDaysUntilShow } from '@/lib/time'
 import { BucketSheet, ShowLine, type OpenedArtist, type RelatedGoal } from './BucketSheet'
@@ -254,10 +254,10 @@ export function BucketList() {
         onAgain={(night) => void add({ id: night.artist_id, artist_name: night.artist_name }, true)}
         onGoal={withGoals ? (entry) => { setOpened(null); 
           const show = nextShow(entry) // the year they play next, or the one there is still time in
-          setGoalFor({ artist: { id: entry.artist_id, spotify_id: null, artist_name: entry.artist_name, disambiguation: null, image_url: entry.image_url }, year: show ? showYear(show.date_time) : againYear(now) })
+          setGoalFor({ artist: { id: entry.artist_id, spotify_id: null, artist_name: entry.artist_name, disambiguation: null, image_url: entry.image_url }, year: show ? showYear(show.date_time, show.venue_time_zone) : againYear(now) })
         } : undefined}
         onRemove={(item) => { if (item.entry) void remove(item.entry); else { asked.current = item.night.key; setOpened(null); setRemoving(item.night) } }} />
-      <GoalDialog open={goalFor !== null} onOpenChange={(next) => { if (!next) setGoalFor(null) }} year={showYear(now)} seed={goalFor}
+      <GoalDialog open={goalFor !== null} onOpenChange={(next) => { if (!next) setGoalFor(null) }} year={appYear(now)} seed={goalFor}
         onCreated={() => { showToast({ title: 'Goal added', description: goalFor?.artist?.artist_name, type: 'success', duration: 3500 }); void load(true) }} />
       <ConfirmDialog open={removing !== null} onOpenChange={(next) => { if (!next) setRemoving(null) }} title="Remove this night from Seen?"
         description={removing ? <><strong>{removing.artist_name}</strong>, {shortDay(removing.show)}, leaves your list. A goal about your bucket list that counted it can go down. Your attendance is not affected.</> : ''}

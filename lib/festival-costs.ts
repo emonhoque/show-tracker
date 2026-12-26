@@ -9,27 +9,28 @@ import { showYear } from '@/lib/show-calendar'
  * or copied into the festival's days, so a day's own total never contains it and no summary can count it twice. The
  * shared aggregation is `spendingTotals` (lib/costs.ts); this module only decides which period a festival belongs to.
  *
- * Period: a festival belongs to the Eastern calendar year of its first day (its earliest show that is not in the recycling
+ * Period: a festival belongs to the calendar year of its first day at its venue (its earliest show that is not in the recycling
  * bin). It is therefore in exactly one year's figures and in All time, whatever year its later days fall in. A festival with no
  * day left (all removed from the group or recycled) has no year: it is counted in All time only, and shows again in its
  * year when a day returns.
  */
+export interface FestivalDay { id: string; date_time: string; venue_time_zone?: string | null }
 export interface FestivalGroup {
   series: { id: string; slug: string | null; name: string }
   /** Every live day of the festival, whoever attended: the member's own attendance is read against these. */
-  days: Array<{ id: string; date_time: string }>
+  days: FestivalDay[]
   costs: FestivalCost[]
 }
 
-/** The Eastern year the festival belongs to, or null when it has no day. */
-export function festivalYear(days: ReadonlyArray<{ date_time: string }>): number | null {
+/** The year the festival belongs to, or null when it has no day. */
+export function festivalYear(days: ReadonlyArray<Omit<FestivalDay, 'id'>>): number | null {
   if (days.length === 0) return null
-  const first = days.reduce((earliest, day) => (Date.parse(day.date_time) < Date.parse(earliest) ? day.date_time : earliest), days[0].date_time)
-  return showYear(first)
+  const first = days.reduce((earliest, day) => (Date.parse(day.date_time) < Date.parse(earliest.date_time) ? day : earliest))
+  return showYear(first.date_time, first.venue_time_zone)
 }
 
 /** The festivals that count in a period: the ones whose year it is, or every one for All time. Each festival appears once. */
-export function festivalsInPeriod<T extends { days: ReadonlyArray<{ date_time: string }> }>(festivals: readonly T[], year: number | 'all'): T[] {
+export function festivalsInPeriod<T extends { days: ReadonlyArray<Omit<FestivalDay, 'id'>> }>(festivals: readonly T[], year: number | 'all'): T[] {
   return year === 'all' ? [...festivals] : festivals.filter((festival) => festivalYear(festival.days) === year)
 }
 
@@ -37,7 +38,7 @@ export function festivalsInPeriod<T extends { days: ReadonlyArray<{ date_time: s
 export function groupFestivalCosts(
   costs: readonly FestivalCost[],
   series: ReadonlyMap<string, { id: string; slug: string | null; name: string }>,
-  days: ReadonlyMap<string, Array<{ id: string; date_time: string }>>,
+  days: ReadonlyMap<string, FestivalDay[]>,
 ): FestivalGroup[] {
   const bySeries = new Map<string, FestivalCost[]>()
   for (const cost of costs) {

@@ -9,16 +9,17 @@ import type { TimedEntry } from '@/lib/show-lifecycle'
  * row to what they may see. One request, because Home waits for it before it draws the next show under the card.
  */
 
-interface Day { id: string; title: string | null; date_time: string; schedule: TimedEntry[] | null }
+interface Day { id: string; title: string | null; date_time: string; zone: { time_zone: string | null } | null; schedule: TimedEntry[] | null }
 interface Row extends Day {
   series: { id: string; type: string | null; days: Day[] | null } | null
   reviews: Array<{ show_id: string }> | null
 }
 
 const DAY = 86_400_000
+const ZONE = 'zone:venues(time_zone)'
 
 const toShow = (day: Day, festivalId: string | null): ReviewShow =>
-  ({ id: day.id, title: day.title, date_time: day.date_time, festivalId, schedule: day.schedule ?? [] })
+  ({ id: day.id, title: day.title, date_time: day.date_time, ...(day.zone?.time_zone ? { venue_time_zone: day.zone.time_zone } : {}), festivalId, schedule: day.schedule ?? [] })
 
 export async function fetchReviewPrompts(db: SupabaseClient, userId: string, now: Date): Promise<ReviewPrompt[]> {
   // A companion closes at most 62 hours after the start, and the card stays REVIEW_CARD_DAYS after that.
@@ -27,7 +28,7 @@ export async function fetchReviewPrompts(db: SupabaseClient, userId: string, now
   // not, since a festival edition is over only when its last day is.
   const timetable = 'schedule:show_schedule_items(kind, starts_at, ends_at)'
   const { data, error } = await db.from('shows')
-    .select(`id, title, date_time, ${timetable}, series:show_series(id, type, days:shows(id, title, date_time, ${timetable})), reviews:attendance_reviews(show_id), rsvps!inner(status)`)
+    .select(`id, title, date_time, ${ZONE}, ${timetable}, series:show_series(id, type, days:shows(id, title, date_time, ${ZONE}, ${timetable})), reviews:attendance_reviews(show_id), rsvps!inner(status)`)
     .eq('rsvps.user_id', userId).eq('rsvps.status', 'going').eq('reviews.user_id', userId)
     .gte('date_time', since).lt('date_time', now.toISOString())
     .gte('series.days.date_time', new Date(now.getTime() - (REVIEW_CARD_DAYS + 12) * DAY).toISOString())

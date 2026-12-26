@@ -343,7 +343,9 @@ const ROUTINES = {
     'public.feature_enabled(text)', 'public.set_feature_enabled(text, boolean)', 'public.claim_popularity_request()', 'public.begin_popularity_batch()', 'public.end_popularity_batch()', 'public.next_popularity_artists(integer, integer, boolean)',
     'public.start_popularity_refresh(integer)', 'public.record_artist_popularity(uuid, integer, text, jsonb)', 'public.popularity_status(integer)',
     // FT-0382 (MIG-117): an administrator chooses a venue's Passport stamp (checked inside the function).
-    'public.set_venue_stamp(uuid, integer, uuid)'],
+    'public.set_venue_stamp(uuid, integer, uuid)',
+    // FT-0404 (MIG-126): the zone a show's date is read in, used by the invoker function behind Recap's year list.
+    'private.show_zone(text)'],
   service_role: [
     // FT-0053: the calendar feed route's one function: a stored credential digest in, that member's Going shows (restricted fields) out, null for any other digest.
     'public.calendar_feed_events(text)',

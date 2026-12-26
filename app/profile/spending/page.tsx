@@ -2,7 +2,7 @@ import { FeaturePage } from '@/components/features/FeaturePage'
 import { PageAnswers } from '@/lib/page-answers.server'
 import { yearHistoryUrl } from '@/lib/costs'
 import { profileOverviewUrl } from '@/lib/profile-overview'
-import { showYear } from '@/lib/show-calendar'
+import { appYear } from '@/lib/show-calendar'
 import { GET as readYear } from '@/app/api/costs/shows/route'
 import { GET as readExpenseVisibility } from '@/app/api/profile/expense-visibility/route'
 import { GET as readOverview } from '@/app/api/profile/overview/route'
@@ -17,7 +17,7 @@ export default function Page() {
   return (
     <PageAnswers reads={[
       { url: '/api/profile/expense-visibility', handler: readExpenseVisibility },
-      { url: yearHistoryUrl(showYear(new Date())), handler: readYear },
+      { url: yearHistoryUrl(appYear(new Date())), handler: readYear },
       { url: profileOverviewUrl(false), handler: readOverview },
     ]}>
       <FeaturePage feature="spending"><SpendingPage /></FeaturePage>

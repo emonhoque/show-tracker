@@ -4,7 +4,7 @@ import { formatInTimeZone } from 'date-fns-tz'
 import { isCalendarTimeZone } from '@/lib/calendar-time-zone'
 import type { GoalPageGoal, PageShow } from '@/lib/goal-page'
 import { periodLabel, type GoalKind, type GoalPeriod } from '@/lib/goals'
-import { SHOW_TIME_ZONE, showDay, showYear } from '@/lib/show-calendar'
+import { SHOW_TIME_ZONE, appYear, appDay } from '@/lib/show-calendar'
 
 type Dated = { date_time: string; time_zone: string | null }
 const zoneOf = (show: Dated) => (isCalendarTimeZone(show.time_zone) ? show.time_zone : SHOW_TIME_ZONE)
@@ -24,7 +24,7 @@ export const shortTitle = (title: string) => title.split(': ')[0].trim() || titl
 
 /** The period and, where it matters, how much of it is left: "This year, 9 days left", "2027, starts in 10 days". */
 export function periodNote(period: GoalPeriod, now: Date): string {
-  const label = periodLabel(period, showYear(now)), today = showDay(now)
+  const label = periodLabel(period, appYear(now)), today = appDay(now)
   if (period.period_start && today < period.period_start) {
     const days = daysBetween(today, period.period_start)
     return `${label}, starts ${days === 1 ? 'tomorrow' : days < 60 ? `in ${days} days` : `in ${Math.round(days / 30.4)} months`}`
@@ -70,6 +70,6 @@ export function startNote(current: number, target: number): string {
 
 /** The year an ended goal can be set for again: from November on, the next one. */
 export function againYear(now: Date): number {
-  const [year, month] = showDay(now).split('-').map(Number)
+  const [year, month] = appDay(now).split('-').map(Number)
   return month > 10 ? year + 1 : year
 }

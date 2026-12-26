@@ -21,12 +21,14 @@ export interface MerchRow {
   purchase_date: string | null
   /** The linked show's date, or null when the item is not linked to a show. */
   show_date_time: string | null
+  /** The zone of that show's venue. */
+  show_time_zone?: string | null
 }
 
-/** The Eastern year an item belongs to: its linked show's date, else its purchase date; null when it has neither. */
-export function merchYear(row: Pick<MerchRow, 'purchase_date' | 'show_date_time'>): number | null {
+/** The year an item belongs to: its linked show's date, else its purchase date; null when it has neither. */
+export function merchYear(row: Pick<MerchRow, 'purchase_date' | 'show_date_time' | 'show_time_zone'>): number | null {
   if (row.show_date_time) {
-    const year = showYear(row.show_date_time)
+    const year = showYear(row.show_date_time, row.show_time_zone)
     if (Number.isFinite(year)) return year
   }
   if (row.purchase_date && /^\d{4}-\d{2}-\d{2}$/.test(row.purchase_date)) return Number(row.purchase_date.slice(0, 4))

@@ -5,7 +5,7 @@
 import { writeCsv } from '@/lib/data-transfer/csv'
 import { formatMinorToDecimal, minorToDollars } from '@/lib/costs'
 import { isCalendarDay } from '@/lib/goals'
-import { showDay } from '@/lib/show-calendar'
+import { appDay } from '@/lib/show-calendar'
 import { createStoredZip } from '@/lib/show-import/zip'
 
 export const PERSONAL_FORMATS = ['page', 'spreadsheets', 'json'] as const
@@ -37,7 +37,7 @@ const words = (column: Column, value: Value): string => {
   if (value === null || value === undefined) return ''
   if (typeof value === 'boolean') return value ? 'Yes' : 'No'
   if (column.kind === 'money') return formatMinorToDecimal(value as number)
-  if (column.kind === 'moment') return showDay(value as string)
+  if (column.kind === 'moment') return appDay(value as string)
   return Array.isArray(value) ? value.join(', ') : String(value)
 }
 
@@ -116,7 +116,7 @@ function writePage({ member, at, sections }: PersonalExport): string {
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
 <title>Show Tracker, ${escape(member)}</title><style>${STYLE}</style></head><body>
-<header><h1>${escape(member)}</h1><p>Your Show Tracker data on ${dayWords(showDay(at))}</p><nav>${sections.map((section, index) => `<a href="#part-${index + 1}">${escape(section.title)}</a>`).join('')}</nav></header>
+<header><h1>${escape(member)}</h1><p>Your Show Tracker data on ${dayWords(appDay(at))}</p><nav>${sections.map((section, index) => `<a href="#part-${index + 1}">${escape(section.title)}</a>`).join('')}</nav></header>
 <main>${sections.map((section, index) => `<section id="part-${index + 1}"><h2>${escape(section.title)}</h2>${section.tables.map(writeTable).join('')}</section>`).join('\n')}</main>
 </body></html>
 `
@@ -124,7 +124,7 @@ function writePage({ member, at, sections }: PersonalExport): string {
 
 /** The finished file: its name, its type and its contents. */
 export function writePersonalExport(data: PersonalExport, format: PersonalFormat): { name: string; type: string; body: string | Uint8Array } {
-  const name = `show-tracker-my-data-${showDay(data.at)}`
+  const name = `show-tracker-my-data-${appDay(data.at)}`
   if (format === 'json') return { name: `${name}.json`, type: 'application/json; charset=utf-8', body: writeJson(data) }
   if (format === 'spreadsheets') return { name: `${name}.zip`, type: 'application/zip', body: writeSpreadsheets(data) }
   return { name: `${name}.html`, type: 'text/html; charset=utf-8', body: writePage(data) }

@@ -8,7 +8,7 @@ import {
   type ExistingArtist, type ExistingGroup, type ExistingShow, type ExistingVenue, type ResolveResult,
 } from '@/lib/show-import/review'
 import { importAdminSession, reply } from '@/lib/show-import/route.server'
-import { shiftDay, showDay, venueDay } from '@/lib/show-calendar'
+import { shiftDay, showDay } from '@/lib/show-calendar'
 import { checkSpotifyArtists } from '@/lib/spotify-check.server'
 import { hasShowStarted } from '@/lib/attendance'
 import { bostonToUTC, showClockOf } from '@/lib/time'
@@ -104,9 +104,9 @@ async function existingShows(supabase: SupabaseClient, dates: string[], presaleD
       .or(ranges.join(',')).order('date_time').order('id').range(from, to) as unknown as PromiseLike<{ data: Row[] | null; error: unknown }>)
     for (const row of found) rows.set(row.id, row)
   }
-  const presales = await savedPresales(supabase, [...rows.values()].map((row) => ({ id: row.id, date_time: row.date_time, day: venueDay(row.date_time, row.place?.time_zone) })), presaleDates)
+  const presales = await savedPresales(supabase, [...rows.values()].map((row) => ({ id: row.id, date_time: row.date_time, day: showDay(row.date_time, row.place?.time_zone) })), presaleDates)
   return [...rows.values()].map((row) => ({
-    id: row.id, slug: row.slug, title: row.title, date: venueDay(row.date_time, row.place?.time_zone), time_local: row.time_local, venue: row.venue, city: row.city,
+    id: row.id, slug: row.slug, title: row.title, date: showDay(row.date_time, row.place?.time_zone), time_local: row.time_local, venue: row.venue, city: row.city,
     venue_id: row.venue_id, poster_url: row.poster_url, group_name: row.series?.name ?? null,
     enrichment: { date_time: row.date_time, series_id: row.series_id, lineup_revision: row.lineup_revision, ticket_url: row.ticket_url, ticket_provider: row.ticket_provider,
       google_photos_url: row.google_photos_url, zone: row.place?.time_zone ?? null, schedule: row.schedule ?? [], presales: presales.get(row.id) ?? [] },
@@ -119,11 +119,11 @@ async function existingShows(supabase: SupabaseClient, dates: string[], presaleD
 async function groupStats(supabase: SupabaseClient, ids: string[]): Promise<Map<string, NonNullable<ExistingGroup['stats']>>> {
   const stats = new Map<string, NonNullable<ExistingGroup['stats']>>()
   for (let i = 0; i < ids.length; i += 50) {
-    const rows = await readAll<{ id: string; series_id: string; city: string; date_time: string }>((from, to) => supabase.from('shows')
-      .select('id, series_id, city, date_time').in('series_id', ids.slice(i, i + 50)).order('id').range(from, to) as unknown as PromiseLike<{ data: Array<{ id: string; series_id: string; city: string; date_time: string }> | null; error: unknown }>)
+    const rows = await readAll<{ id: string; series_id: string; city: string; date_time: string; place: { time_zone: string | null } | null }>((from, to) => supabase.from('shows')
+      .select('id, series_id, city, date_time, place:venues(time_zone)').in('series_id', ids.slice(i, i + 50)).order('id').range(from, to) as unknown as PromiseLike<{ data: Array<{ id: string; series_id: string; city: string; date_time: string; place: { time_zone: string | null } | null }> | null; error: unknown }>)
     for (const row of rows) {
       const current = stats.get(row.series_id) ?? { count: 0, cities: [], first: null, last: null }
-      const day = showDay(row.date_time)
+      const day = showDay(row.date_time, row.place?.time_zone)
       current.count += 1
       if (row.city && !current.cities.includes(row.city)) current.cities.push(row.city)
       if (!current.first || day < current.first) current.first = day

@@ -1,6 +1,6 @@
 import { hasShowStarted } from '@/lib/attendance'
 import { isTrustedBlobUrl } from '@/lib/blob-store'
-import { showDay } from '@/lib/show-calendar'
+import { appDay } from '@/lib/show-calendar'
 import { BILLING_POSITION } from '@/lib/show-import/contract'
 import { localInstant, localText, withinShow } from '@/lib/show-import/times'
 import { isTicketProviderKey, suggestTicketProvider } from '@/lib/ticket-providers'
@@ -138,7 +138,7 @@ export function buildUpdate(ctx: ReviewContext, show: ShowDraft, target: Existin
   const { id, title, time_local, venue, city, venue_id, poster_url } = target
   const zone = saved.zone ?? null
   const update: BatchUpdate = {
-    import_id: show.import_id, id, date: showDay(date_time), match: { title, time_local, venue, city, venue_id, date_time, series_id },
+    import_id: show.import_id, id, date: appDay(date_time), match: { title, time_local, venue, city, venue_id, date_time, series_id },
     zone, revision: lineup_revision, expected: {}, patch: {}, poster: null, lineup: [], sets: [], schedule: [],
     presales: batchPresales({ ...show, presales: openPresales(show, target, zone, ctx.now) }, zone, ctx.now),
   }

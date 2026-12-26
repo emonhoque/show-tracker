@@ -24,7 +24,7 @@ export interface StampChoice { design: number; swap: StampVenue | null }
 const SAMPLE_DAY = '2026-06-20'
 const wordsOf = ({ name, city, country }: StampSubject) => {
   const town = city.split(',')[0].trim()
-  return { name: name.trim() || 'Venue', city: town, code: cityCode(town, country), shows: [{ printed: SAMPLE_DAY }] }
+  return { name: name.trim() || 'Venue', city: town, code: cityCode(town, country), shows: [{ day: SAMPLE_DAY }] }
 }
 export const titleOf = (design: number) => stampDesign(design)?.title ?? 'Unknown'
 

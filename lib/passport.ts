@@ -5,16 +5,13 @@
 // different regions or countries are different stamps.
 
 import type { AttendedFact } from '@/lib/goals'
-import { venueDay } from '@/lib/show-calendar'
 
 /** One attended show behind a stamp. */
 export interface StampShow {
   id: string
   slug: string | null
-  /** The day it counts by and is ordered by, in the one show zone. Never shown: a stamp's place, look and number follow from it. */
+  /** Its day at the venue: what it is ordered by, and what the stamp prints. */
   day: string
-  /** The day as printed: the venue's own. A 10 PM show in Los Angeles is stamped with its own evening. */
-  printed: string
   title: string
 }
 export interface VenueStamp { key: string; name: string; /** The number of its stamp design, as stored with the venue. */ design: number | null; first: string; visits: number; /** Every visit, oldest first. */ shows: StampShow[] }
@@ -38,7 +35,7 @@ export function buildPassport(facts: readonly AttendedFact[]): Passport {
   const venues = new Map<string, Venue>()
   for (const fact of [...facts].sort((a, b) => a.day.localeCompare(b.day) || a.id.localeCompare(b.id))) {
     if (!fact.venue) continue
-    const show: StampShow = { id: fact.id, slug: fact.show?.slug ?? null, day: fact.day, printed: venueDay(fact.startsAt, fact.show?.time_zone), title: fact.show?.title || 'Untitled show' }
+    const show: StampShow = { id: fact.id, slug: fact.show?.slug ?? null, day: fact.day, title: fact.show?.title || 'Untitled show' }
     const existing = venues.get(fact.venue)
     if (existing) { existing.visits += 1; existing.shows.push(show); continue }
     const place = fact.place

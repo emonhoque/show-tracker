@@ -340,23 +340,23 @@ test('B-42: month boundaries follow the Eastern calendar', async () => {
   })
 })
 
-test('B-42: daylight-saving transitions keep the Eastern day, weekday and year bounds exact', async () => {
+test('B-42: daylight-saving transitions keep the Eastern day, weekday and year span exact', async () => {
   await withTimeZones(SERVER_ZONES, () => {
     // Spring forward 2026-03-08 02:00 EST -> 03:00 EDT: both sides are Sunday March 8.
     for (const instant of ['2026-03-08T06:59:00Z', '2026-03-08T07:00:00Z']) {
-      assert.equal(calendar.showDay(instant), '2026-03-08')
-      assert.equal(calendar.showWeekday(instant), 0)
+      assert.equal(calendar.showDay(instant, null), '2026-03-08')
+      assert.equal(calendar.showWeekday(instant, null), 0)
     }
     // Fall back 2026-11-01 02:00 EDT -> 01:00 EST: the repeated 1:30 AM is the same Sunday, both times.
     for (const instant of ['2026-11-01T05:30:00Z', '2026-11-01T06:30:00Z']) {
-      assert.equal(calendar.showDay(instant), '2026-11-01')
-      assert.equal(calendar.showWeekday(instant), 0)
+      assert.equal(calendar.showDay(instant, null), '2026-11-01')
+      assert.equal(calendar.showWeekday(instant, null), 0)
     }
     // Saturday 11 PM EDT the night before the fall-back is still Saturday October 31.
-    assert.equal(calendar.showWeekday('2026-11-01T03:00:00Z'), 6)
-    const { start, end } = calendar.showYearBounds(2026)
-    assert.equal(start.toISOString(), '2026-01-01T05:00:00.000Z')
-    assert.equal(end.toISOString(), '2027-01-01T05:00:00.000Z')
+    assert.equal(calendar.showWeekday('2026-11-01T03:00:00Z', null), 6)
+    const { start, end } = calendar.showYearSpan(2026)
+    assert.equal(start.toISOString(), '2025-12-31T05:00:00.000Z', 'a day before the Eastern year, for venues ahead of it')
+    assert.equal(end.toISOString(), '2027-01-02T05:00:00.000Z', 'and a day after it, for venues behind it')
   })
 })
 
@@ -560,9 +560,9 @@ test('B-44: Recap excludes upcoming Going shows and anything that is not Going',
     assert.equal(data.personal.totalShows, 2)
     assert.equal(data.community.showsHeld, 5, 'the group count is shows that have happened: the upcoming show is not one of the six')
     assert.equal(data.community.attendances, 2, 'only Going RSVPs on started shows are attendance (Maybe, Not Going and none are not)')
-    const request = calls.find((c) => c.table === 'shows' && c.params.getAll('date_time')[0] === 'gte.2026-01-01T05:00:00.000Z') // the year-over-year read of the earlier year is separate
+    const request = calls.find((c) => c.table === 'shows' && c.params.getAll('date_time')[0] === 'gte.2025-12-31T05:00:00.000Z') // the year-over-year read of the earlier year is separate
     const bounds = request.params.getAll('date_time')
-    assert.deepEqual(bounds, ['gte.2026-01-01T05:00:00.000Z', `lt.${new Date(NOW).toISOString()}`], 'Eastern year start, ended at now')
+    assert.deepEqual(bounds, ['gte.2025-12-31T05:00:00.000Z', `lt.${new Date(NOW).toISOString()}`], 'a day before the Eastern year, ended at now')
     assert.ok(s.upcoming)
     assert.equal((await recap(2026)).community.leaderboard.find((l) => l.totalShows).totalShows, 2)
   })
@@ -576,7 +576,7 @@ test('B-44: Recap for a past year spans exactly that Eastern year (a Dec 31 9 PM
     assert.equal((await recap(2025)).personal.totalShows, 1)
     assert.equal((await recap(2026)).personal.totalShows, 1)
     const years = calls.filter((c) => c.table === 'shows').map((c) => c.params.getAll('date_time')[1])
-    assert.ok(years.includes('lt.2026-01-01T05:00:00.000Z'), 'a past year ends at the next Eastern midnight (the earlier year is read separately)')
+    assert.ok(years.includes('lt.2026-01-02T05:00:00.000Z'), 'a past year is read to a day after the next Eastern midnight, and the show of the new year is then left out')
   })
 })
 
@@ -1608,7 +1608,7 @@ test('community profile: the wall reads one Eastern year or the shared shows a p
     assert.deepEqual(data.wall.years, [{ year: 2026, shows: 1 }, { year: 2025, shows: 61 }])
     assert.deepEqual([data.wall.first.year, data.wall.first.shows.length], [2026, 1])
     assert.deepEqual([data.shared.count, data.shared.recent.length, data.shared.first.title], [20, 4, store.shows.find((show) => show.id === sid(3)).title])
-    assert.deepEqual(data.totals, { shows: 62, artists: 0, venues: data.totals.venues, firstAttended: store.shows.find((show) => show.id === sid(1)).date_time })
+    assert.deepEqual(data.totals, { shows: 62, artists: 0, venues: data.totals.venues, firstAttended: store.shows.find((show) => show.id === sid(1)).date_time, firstZone: null })
     const sent = JSON.stringify(data)
     for (const withheld of [sid(63), sid(64), declined, 'not_going', 'example.invalid', '5000', 'ticket', 'notes']) assert.ok(!sent.includes(withheld), `${withheld} is not sent`)
     failedTable = 'shows'

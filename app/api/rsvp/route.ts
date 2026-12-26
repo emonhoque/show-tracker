@@ -38,9 +38,9 @@ export async function POST(request: NextRequest) {
     // Check if the show is in the past
     const { data: show, error: showError } = await supabase
       .from('shows')
-      .select('date_time')
+      .select('date_time, place:venues(time_zone)')
       .eq('id', show_id)
-      .single()
+      .single<{ date_time: string; place: { time_zone: string | null } | null }>()
 
     if (showError || !show) {
       return NextResponse.json(
@@ -85,8 +85,8 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    // The badges are evaluated once the answer is sent. The qualification year is the show's Eastern calendar year (B-42), not its UTC year.
-    afterAnswer('Badge evaluation (rsvp)', () => evaluateAndUnlockBadges(user.id, [showYear(show.date_time)], new Date(), 'rsvp'))
+    // The badges are evaluated once the answer is sent. The qualification year is the show's calendar year at its venue.
+    afterAnswer('Badge evaluation (rsvp)', () => evaluateAndUnlockBadges(user.id, [showYear(show.date_time, show.place?.time_zone)], new Date(), 'rsvp'))
 
     return NextResponse.json(saved)
   } catch (error) {

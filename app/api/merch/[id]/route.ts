@@ -53,7 +53,7 @@ export const GET = memberGet(async ({ supabase }, request: NextRequest,
     if (item.show_id) {
       const { data: showData } = await supabase
         .from('shows')
-        .select('id, title, date_time, venue')
+        .select('id, title, date_time, venue, zone:venues(time_zone)')
         .eq('id', item.show_id)
         .single()
       show = showData

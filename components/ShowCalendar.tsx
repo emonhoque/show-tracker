@@ -26,9 +26,7 @@ import { dayText } from '@/lib/day-text'
 import { hasShowStarted } from '@/lib/attendance'
 import { ShowCalendarWeek, weekLabel } from '@/components/ShowCalendarWeek'
 import { SegmentedControl } from '@/components/ui/segmented-control'
-import {
-  groupShowsByDay, isCalendarDay, monthGrid, monthListUrl, monthsOfDays, shiftDay, shiftMonth, showDay, showMonthOf, weekAnchor, weekDays,
-} from '@/lib/show-calendar'
+import { groupShowsByDay, isCalendarDay, monthGrid, monthListUrl, monthsOfDays, shiftDay, shiftMonth, showDay, weekAnchor, weekDays, appDay, appMonthOf } from '@/lib/show-calendar'
 import { answerKeeper, keptAnswer, useFirstAnswers } from '@/lib/page-answers'
 import { showPlace } from '@/lib/place-label'
 import { showPath } from '@/lib/show-share'
@@ -70,7 +68,7 @@ interface Props {
 }
 
 export function ShowCalendar({ month, day, onMonthChange, onDayChange, span = 'month', onSpanChange, onWeekChange }: Props) {
-  const today = showDay(new Date())
+  const today = appDay(new Date())
   const weekView = span === 'week' && Boolean(onWeekChange)
   const anchor = weekAnchor(month, day, today)
   const days = weekDays(anchor)
@@ -121,7 +119,7 @@ export function ShowCalendar({ month, day, onMonthChange, onDayChange, span = 'm
   const failed = failedKey === key && shows === null
   const byDay = useMemo(() => groupShowsByDay(shows ?? []), [shows])
   const weeks = useMemo(() => monthGrid(month), [month])
-  const currentMonth = showMonthOf(new Date())
+  const currentMonth = appMonthOf(new Date())
   const monthText = monthLabel(month)
   const orderedShows = useMemo(
     () => (shows ? [...shows].sort((a, b) => Date.parse(a.date_time) - Date.parse(b.date_time) || a.id.localeCompare(b.id)) : []),
@@ -132,7 +130,7 @@ export function ShowCalendar({ month, day, onMonthChange, onDayChange, span = 'm
   const shownWeek = weekDays(today).includes(anchor)
   const weekText = weekLabel(days)
   // What the header says about the days on screen: how many shows, and how many the member is going to.
-  const inView = shows ? (weekView ? shows.filter(show => days.includes(showDay(show.date_time))) : shows) : null
+  const inView = shows ? (weekView ? shows.filter(show => days.includes(showDay(show.date_time, show.venue_time_zone))) : shows) : null
   const goingInView = inView ? inView.filter(show => show.myStatus === 'going').length : 0
   const nextUpId = day ? null : orderedShows.find(show => !hasShowStarted(show.date_time))?.id ?? null
   // A week is offered only while all seven of its days are days the calendar can show.
@@ -353,7 +351,7 @@ export function ShowCalendar({ month, day, onMonthChange, onDayChange, span = 'm
             ) : (
               <ul role="list" className="cal-agenda">
                 {listed.map(show => {
-                  const d = showDay(show.date_time)
+                  const d = showDay(show.date_time, show.venue_time_zone)
                   const isPast = hasShowStarted(show.date_time)
                   const clock = formatShowClock(show.date_time, show.time_local)
                   const going = show.myStatus === 'going'

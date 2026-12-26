@@ -11,10 +11,10 @@ import { showDay } from '@/lib/show-calendar'
 import type { Show, ShowArtist, SpotifyArtist } from '@/lib/types'
 import { useArtistIdentityChoice } from '@/components/ArtistIdentityChoice'
 
-export type MerchShowOption = Pick<Show, 'id' | 'title' | 'date_time' | 'venue' | 'show_artists'>
+export type MerchShowOption = Pick<Show, 'id' | 'title' | 'date_time' | 'venue' | 'show_artists' | 'venue_time_zone'>
 
 const showDate = dayText({ month: 'short', day: 'numeric', year: 'numeric' })
-const formatShowDate = (dateTime: string) => (Number.isNaN(Date.parse(dateTime)) ? '' : showDate(showDay(dateTime)))
+const formatShowDate = (show: Pick<Show, 'date_time' | 'venue_time_zone'>) => (Number.isNaN(Date.parse(show.date_time)) ? '' : showDate(showDay(show.date_time, show.venue_time_zone)))
 
 export function MerchArtistPicker({
   inputRef,
@@ -256,7 +256,7 @@ export function MerchShowPicker({
   if (selectedShowId) {
     const selected = shows.find((s) => s.id === selectedShowId)
     const title = selected?.title || fallbackTitle || 'Selected show'
-    const dateText = selected?.date_time ? formatShowDate(selected.date_time) : ''
+    const dateText = selected?.date_time ? formatShowDate(selected) : ''
     const meta = [selected?.venue, dateText].filter(Boolean).join(' · ')
     return (
       <SelectedIdentity
@@ -335,7 +335,7 @@ export function MerchShowPicker({
                   const artists = ((s.show_artists as ShowArtist[] | undefined) || [])
                     .map((a) => a.artist)
                     .join(', ')
-                  const dateText = s.date_time ? formatShowDate(s.date_time) : ''
+                  const dateText = s.date_time ? formatShowDate(s) : ''
                   return (
                     <li key={s.id} role="presentation">
                       <button

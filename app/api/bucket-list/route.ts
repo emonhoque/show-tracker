@@ -7,7 +7,7 @@ import { BUCKET_LIST_MAX } from '@/lib/bucket-list'
 import { readBucketList } from '@/lib/bucket-list.server'
 import { periodState } from '@/lib/goals'
 import { readGoalRows, readGoals } from '@/lib/goals.server'
-import { showDay } from '@/lib/show-calendar'
+import { appDay } from '@/lib/show-calendar'
 import { signInNotChecked } from '@/lib/auth/refusal'
 
 // The artist bucket list (WS-G, FT-0140, D-19): the member's own, private list. Everything runs on the member's session, so row-level
@@ -32,7 +32,7 @@ export const GET = memberGet(async ({ supabase, user }, request: NextRequest) =>
 async function relatedGoals(supabase: Awaited<ReturnType<typeof getAuthenticatedUser>>['supabase'], userId: string) {
   try {
     const now = new Date()
-    const rows = (await readGoalRows(supabase, userId)).filter((goal) => (goal.kind === 'bucket_list' || goal.kind === 'artist') && periodState(goal, showDay(now)) === 'active')
+    const rows = (await readGoalRows(supabase, userId)).filter((goal) => (goal.kind === 'bucket_list' || goal.kind === 'artist') && periodState(goal, appDay(now)) === 'active')
     return (await readGoals(supabase, userId, now, rows)).filter((goal) => !goal.reached)
       .map(({ id, kind, artist_id, target, current }) => ({ id, kind, artist_id, target, current }))
   } catch (error) {

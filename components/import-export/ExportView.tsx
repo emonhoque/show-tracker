@@ -19,7 +19,7 @@ import { looseKey } from '@/lib/loose-key'
 import { useLoad } from '@/lib/hooks/use-load'
 import { failureText } from '@/lib/failure-text'
 import { IMPORT_LIMITS } from '@/lib/show-import/limits'
-import { showDay } from '@/lib/show-calendar'
+import { appDay } from '@/lib/show-calendar'
 
 type Format = 'csv' | 'json' | 'package'
 const PACKAGE_SHOWS = IMPORT_LIMITS.shows
@@ -67,7 +67,7 @@ function ExportChoices({ kind }: { kind: TransferKind }) {
     setBusy(true)
     setSaved('')
     try {
-      const { name, text } = await loadPackage(chosen.map(({ id }) => id), showDay(new Date()))
+      const { name, text } = await loadPackage(chosen.map(({ id }) => id), appDay(new Date()))
       downloadFile(new Blob([text], { type: 'application/json' }), name)
       setSaved(`Downloaded ${name}`)
       void noteExport(kind, 'json', name, chosen.length)
@@ -77,7 +77,7 @@ function ExportChoices({ kind }: { kind: TransferKind }) {
     if (format === 'package') return void downloadPackage()
     const now = new Date()
     const narrowed = filter === 'all' && (group || venue || wanted) ? 'selected' : filter
-    const name = transferFileName(kind, narrowed, format, showDay(now))
+    const name = transferFileName(kind, narrowed, format, appDay(now))
     const text = format === 'csv' ? writeTransferCsv(kind, chosen, used) : writeTransferJson(kind, chosen, used, now)
     downloadFile(new Blob([text], { type: format === 'csv' ? 'text/csv;charset=utf-8' : 'application/json' }), name)
     setSaved(`Downloaded ${name}`)

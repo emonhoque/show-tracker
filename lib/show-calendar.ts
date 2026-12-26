@@ -3,11 +3,14 @@ import { isCalendarTimeZone } from '@/lib/calendar-time-zone'
 import { remembered } from '@/lib/remembered'
 
 /**
- * The one calendar for show statistics: America/New_York (DEC-117 follow-up, B-42 and B-44).
+ * Two clocks, kept apart (FT-0404, DEC-956):
  *
- * Years, months and weekdays of a show are read from its stored instant in this zone, with explicit
- * `Intl`-based conversion, so a result never depends on the server's configured time zone (`TZ`) or
- * on UTC. Stored timestamps are never changed; this module only reads them.
+ *   the date of a concert is its date at the venue, wherever it is printed or counted: `showDay`, `showYear`, `showMonth`, `showWeekday`.
+ *   They ask for the venue's zone, so a caller cannot forget it; without a valid one the day is New York's.
+ *   the application's own time ("today", "this year so far", when a goal has ended) is New York's: `appDay`, `appYear`, `appMonth`.
+ *
+ * Conversion is explicit and `Intl`-based, so a result never depends on the server's configured time zone (`TZ`) or on UTC. Stored
+ * timestamps are never changed; this module only reads them.
  */
 export const SHOW_TIME_ZONE = 'America/New_York'
 
@@ -15,51 +18,55 @@ export const SHOW_TIME_ZONE = 'America/New_York'
 const INSTANT = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,6})?(?:Z|[+-]\d\d:\d\d)$/
 const DAY_FORMAT = new Intl.DateTimeFormat('en-US', { timeZone: SHOW_TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' })
 
+const dayAtVenue = remembered((key) => { const [zone, value] = key.split(' '); return formatInTimeZone(value, zone, 'yyyy-MM-dd') })
+const dayAt = (zone: string, value: string) => dayAtVenue(`${zone} ${value}`)
+
 const dayOf = remembered((value) => {
   if (!INSTANT.test(value)) return formatInTimeZone(value, SHOW_TIME_ZONE, 'yyyy-MM-dd')
   const [month, day, year] = DAY_FORMAT.format(new Date(value)).split('/')
   return `${year}-${month}-${day}`
 })
 
-/** Calendar date of an instant in the show time zone, `yyyy-MM-dd`. */
-export const showDay = (value: Date | string) => dayOf(typeof value === 'string' ? value : value.toISOString())
+/** The application's calendar date at an instant, `yyyy-MM-dd` (New York). For "today" and for when something was recorded, never for a concert. */
+export const appDay = (value: Date | string) => dayOf(typeof value === 'string' ? value : value.toISOString())
 
 /** The zone a show's clock is read in: its venue's, or Eastern when the venue has none (one rule for the show, its timetable, imports and exports). */
 export const zoneOfShow = (venueZone?: string | null): string => (isCalendarTimeZone(venueZone) ? venueZone : SHOW_TIME_ZONE)
 
+type Zone = string | null | undefined
+
+/** The date of a concert, `yyyy-MM-dd`: the day at its venue, or New York's when the venue has no valid zone or the show has no venue record. */
+export const showDay = (value: Date | string, venueZone: Zone) =>
+  (isCalendarTimeZone(venueZone) && venueZone !== SHOW_TIME_ZONE ? dayAt(venueZone, typeof value === 'string' ? value : value.toISOString()) : appDay(value))
+
+const yearOf = (day: string) => Number(day.slice(0, 4))
+const monthOf = (day: string) => Number(day.slice(5, 7)) - 1
+
+/** The year, and the month from 0 (January) to 11 (December), a concert counts in. */
+export const showYear = (value: Date | string, venueZone: Zone) => yearOf(showDay(value, venueZone))
+export const showMonth = (value: Date | string, venueZone: Zone) => monthOf(showDay(value, venueZone))
+
+/** The application's year and month at an instant. */
+export const appYear = (value: Date | string) => yearOf(appDay(value))
+export const appMonth = (value: Date | string) => monthOf(appDay(value))
+
+/** Weekday of a concert, 0 (Sunday) to 6 (Saturday). */
+export const showWeekday = (value: Date | string, venueZone: Zone) => new Date(`${showDay(value, venueZone)}T00:00:00Z`).getUTCDay()
+
+const DAY_MS = 86_400_000
 /**
- * The day to print for a show: the venue's own day when the venue has a zone, `yyyy-MM-dd`. Only for reading. Everything that
- * counts (years, badges, goals, the order of stamps) uses `showDay`.
+ * The instants between which a concert dated in these calendar days can start, wherever its venue is: New York's midnights, one day further
+ * at each end. A read asks the database for this span and then keeps the shows whose own date is inside.
  */
-export const venueDay = (value: Date | string, venueZone?: string | null) =>
-  (isCalendarTimeZone(venueZone) && venueZone !== SHOW_TIME_ZONE ? formatInTimeZone(value, venueZone, 'yyyy-MM-dd') : showDay(value))
-
-/** Calendar year of an instant in the show time zone. */
-export const showYear = (value: Date | string) => Number(showDay(value).slice(0, 4))
-
-/** Calendar month of an instant in the show time zone, 0 (January) to 11 (December). */
-export const showMonth = (value: Date | string) => Number(showDay(value).slice(5, 7)) - 1
-
-/** Weekday of an instant in the show time zone, 0 (Sunday) to 6 (Saturday). */
-export function showWeekday(value: Date | string): number {
-  const [year, month, day] = showDay(value).split('-').map(Number)
-  return new Date(Date.UTC(year, month - 1, day)).getUTCDay()
-}
-
-/**
- * The instants that bound a show-time-zone calendar year: `start` is midnight January 1 and `end`
- * is midnight January 1 of the next year (exclusive). Daylight saving makes both offsets differ
- * from the summer one; the conversion handles it.
- */
-export function showYearBounds(year: number): { start: Date; end: Date } {
-  return {
-    start: fromZonedTime(`${year}-01-01T00:00:00`, SHOW_TIME_ZONE),
-    end: fromZonedTime(`${year + 1}-01-01T00:00:00`, SHOW_TIME_ZONE),
-  }
-}
+const spanAround = (firstDay: string, dayAfterLast: string) => ({
+  start: new Date(fromZonedTime(`${firstDay}T00:00:00`, SHOW_TIME_ZONE).getTime() - DAY_MS),
+  end: new Date(fromZonedTime(`${dayAfterLast}T00:00:00`, SHOW_TIME_ZONE).getTime() + DAY_MS),
+})
+/** The span to read for the concerts of one year. */
+export const showYearSpan = (year: number) => spanAround(`${year}-01-01`, `${year + 1}-01-01`)
 
 // ---- Month view (Phase 5B, DEC-130) ---------------------------------------------------------------------
-// Everything below works on show-time-zone calendar dates written `yyyy-MM-dd` (and months `yyyy-MM`). Date
+// Everything below works on calendar dates written `yyyy-MM-dd` (and months `yyyy-MM`). Date
 // arithmetic on those strings uses UTC only to count days, so it never depends on the server or browser zone.
 
 /** `yyyy-MM`, years 2000 to 2100: the range the month view and its API accept. */
@@ -78,8 +85,8 @@ export function isCalendarDay(value: string | null | undefined): value is string
   return date.toISOString().slice(0, 10) === value
 }
 
-/** The show-time-zone month an instant falls in, `yyyy-MM`. */
-export const showMonthOf = (value: Date | string) => showDay(value).slice(0, 7)
+/** The application's month at an instant, `yyyy-MM`. */
+export const appMonthOf = (value: Date | string) => appDay(value).slice(0, 7)
 
 /** The month `delta` months from `month`. */
 export function shiftMonth(month: string, delta: number): string {
@@ -89,14 +96,10 @@ export function shiftMonth(month: string, delta: number): string {
   return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, '0')}`
 }
 
-/** Midnight at the start of `month` and of the next month (exclusive), as instants, in the show time zone. */
-export function monthBounds(month: string): { start: Date; end: Date } {
-  const parsed = parseMonth(month)
-  if (!parsed) throw new RangeError('Invalid month')
-  return {
-    start: fromZonedTime(`${month}-01T00:00:00`, SHOW_TIME_ZONE),
-    end: fromZonedTime(`${shiftMonth(month, 1)}-01T00:00:00`, SHOW_TIME_ZONE),
-  }
+/** The span to read for the concerts of one month (see `showYearSpan`). */
+export function showMonthSpan(month: string): { start: Date; end: Date } {
+  if (!parseMonth(month)) throw new RangeError('Invalid month')
+  return spanAround(`${month}-01`, `${shiftMonth(month, 1)}-01`)
 }
 
 /** The days of `month` as Sunday-first weeks; `null` pads the days of neighbouring months. */
@@ -113,11 +116,11 @@ export function monthGrid(month: string): Array<Array<string | null>> {
   return Array.from({ length: cells.length / 7 }, (_, week) => cells.slice(week * 7, week * 7 + 7))
 }
 
-/** Shows by show-time-zone day, each day in start order (then id). Each performance appears on its own day. */
-export function groupShowsByDay<T extends { id: string; date_time: string }>(shows: readonly T[]): Map<string, T[]> {
+/** Shows by the day at their venue, each day in start order (then id). Each performance appears on its own day. */
+export function groupShowsByDay<T extends { id: string; date_time: string; venue_time_zone?: string | null }>(shows: readonly T[]): Map<string, T[]> {
   const byDay = new Map<string, T[]>()
   for (const show of shows) {
-    const day = showDay(show.date_time)
+    const day = showDay(show.date_time, show.venue_time_zone)
     byDay.set(day, [...(byDay.get(day) ?? []), show])
   }
   for (const list of byDay.values()) {
@@ -127,7 +130,7 @@ export function groupShowsByDay<T extends { id: string; date_time: string }>(sho
 }
 
 // ---- Week view (FT-0054) ---------------------------------------------------------------------------------
-// The same Sunday-first weeks and show-time-zone dates as the month grid.
+// The same Sunday-first weeks and dates as the month grid.
 
 /** The day `delta` days from `day` (both `yyyy-MM-dd`). */
 export function shiftDay(day: string, delta: number): string {

@@ -17,7 +17,7 @@ import { useProfileOverview, yearsToOffer } from '@/lib/hooks/use-profile-overvi
 import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
 import { answerKeeper, keptAnswer, useFirstAnswer, useOpensDrawn } from '@/lib/page-answers'
 import { PageMemoryContext, useRememberedIn } from '@/lib/page-memory'
-import { showYear } from '@/lib/show-calendar'
+import { showYear, appYear } from '@/lib/show-calendar'
 import { seriesPath } from '@/lib/show-share'
 import '@/components/detail/detail.css'
 
@@ -42,7 +42,7 @@ function Spending() {
   const drawn = useOpensDrawn()
   const router = useRouter()
   const memory = useReturnMemory('spending')
-  const [period, setPeriod] = useRememberedIn<Period>(memory, 'year', () => showYear(new Date()))
+  const [period, setPeriod] = useRememberedIn<Period>(memory, 'year', () => appYear(new Date()))
   const [othersOpen, setOthersOpen] = useRememberedIn(memory, 'others', false)
   const first = useFirstAnswer<YearAnswer>(yearHistoryUrl(period))
   const [year, setYear] = useState<Year | null>(() => first && yearOf(period, first.data))
@@ -100,14 +100,14 @@ function Spending() {
   // The answer also lists what is ahead in other years. A show belongs to its own year here, as in the figures.
   const { paid, others } = useMemo(() => {
     const shows = [...[...(current?.upcoming ?? NONE)].reverse(), ...(current?.past ?? NONE)]
-    const mine = shows.filter((show) => period === 'all' || showYear(new Date(show.date_time)) === period)
+    const mine = shows.filter((show) => period === 'all' || showYear(show.date_time, show.venue_time_zone) === period)
     return {
       paid: mine.filter((show) => show.costs.length > 0),
       others: mine.filter((show) => show.costs.length === 0),
     }
   }, [current, period])
   // Every answer lists all that is ahead, so a later year with an expense keeps its chip while another year loads or cannot be read.
-  const latest = useMemo(() => Math.max(0, ...(year?.upcoming ?? NONE).filter((show) => show.costs.length > 0).map((show) => showYear(new Date(show.date_time)))), [year])
+  const latest = useMemo(() => Math.max(0, ...(year?.upcoming ?? NONE).filter((show) => show.costs.length > 0).map((show) => showYear(show.date_time, show.venue_time_zone))), [year])
 
   const allTime = period === 'all'
   const spentOn = festivals.filter((festival) => festival.costs.length > 0)

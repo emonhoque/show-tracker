@@ -22,7 +22,7 @@ function passportStamps(rows) {
   const ordered = [...rows].sort((a, b) => a.date_time.localeCompare(b.date_time) || a.id.localeCompare(b.id))
   const facts = ordered.filter((row) => Date.parse(row.date_time) <= NOW.getTime()).map((row) => {
     const where = placeOfShow(row, new Map(row.place ? [[row.place.id, row.place]] : []))
-    return { id: row.id, day: showDay(row.date_time), startsAt: row.date_time, venue: where.venue, city: where.city, festival: null, artists: [], artistIds: [], place: where.place, show: { title: row.title, slug: null, time_zone: row.place?.time_zone ?? null } }
+    return { id: row.id, day: showDay(row.date_time, row.place?.time_zone), startsAt: row.date_time, venue: where.venue, city: where.city, festival: null, artists: [], artistIds: [], place: where.place, show: { title: row.title, slug: null, time_zone: row.place?.time_zone ?? null } }
   })
   return buildBook(buildPassport(facts), plannedVenuesOf(ordered.filter((row) => Date.parse(row.date_time) > NOW.getTime()))).stamps
 }
@@ -68,22 +68,22 @@ test('the design is the one stored with the venue, whoever looks and however the
   assert.equal(venueStampOf([going('2026-09-01', { ...hall, name: 'New Name' })], HALL, NOW).spec.design, 112, 'a renamed venue, and an outline')
 })
 
-test('a stamp prints the venue\'s own day, and nothing else about it changes', () => {
-  // 10 PM on January 3 in Los Angeles is January 4 in the show zone that counts.
+test('a stamp is dated by the venue\'s own day, and nothing else about it changes', () => {
+  // 10 PM on January 3 in Los Angeles is already January 4 in New York.
   const late = (zone) => { const venue = place('late', 'Los Angeles', { country: 'US', region: 'CA', time_zone: zone }); return [going('x', venue, { id: 'late', date_time: '2026-01-04T06:00:00Z' })] }
   const stampOf = (zone) => venueStampOf(late(zone), uuid('late'), NOW)
   assert.deepEqual([stampOf('America/Los_Angeles').day, stampOf(null).day, stampOf('Not/AZone').day], ['2026-01-03', '2026-01-04', '2026-01-04'])
   const { day: _own, ...withZone } = stampOf('America/Los_Angeles'); const { day: _count, ...without } = stampOf(null)
   assert.deepEqual(withZone, without, 'the same key, code, design and turn')
   assert.equal(venueStampOf([{ ...late('America/Los_Angeles')[0], date_time: '2026-07-04T06:00:00Z' }], uuid('late'), NOW).day, '2026-07-03', 'a plan too')
-  // A New Year's Eve in another zone: printed as December 31, still counted and ordered where it always was.
+  // A New Year's Eve in another zone: printed and counted as December 31; the stamp's page, number and look follow the order of the visits.
   const book = (zone) => passportStamps([
     going('2025-12-30', place('one', 'Los Angeles', { country: 'US', region: 'CA', time_zone: zone })),
     going('x', place('two', 'Los Angeles', { country: 'US', region: 'CA', time_zone: zone }), { date_time: '2026-01-01T06:30:00Z' }),
   ])
   const [zoned, plain] = [book('America/Los_Angeles'), book(null)]
-  assert.deepEqual(zoned.map((stamp) => [stamp.key, stamp.page, stamp.spec, stamp.shows[0].day]), plain.map((stamp) => [stamp.key, stamp.page, stamp.spec, stamp.shows[0].day]))
-  assert.deepEqual(zoned.map((stamp) => stamp.shows[0].printed), ['2025-12-30', '2025-12-31'])
+  assert.deepEqual(zoned.map((stamp) => [stamp.key, stamp.page, stamp.spec]), plain.map((stamp) => [stamp.key, stamp.page, stamp.spec]))
+  assert.deepEqual(zoned.map((stamp) => stamp.shows[0].day), ['2025-12-30', '2025-12-31'])
 })
 
 test('the city filter keeps every spelling of a city', () => {

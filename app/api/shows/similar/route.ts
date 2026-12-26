@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { memberGet } from '@/lib/supabase/member-get'
-import { isCalendarDay, shiftDay, venueDay } from '@/lib/show-calendar'
+import { isCalendarDay, shiftDay, showDay } from '@/lib/show-calendar'
 
 /**
  * The shows that start on one calendar day at their venue, for the duplicate notice in Add Show (FT-0056). Shows are
@@ -31,7 +31,7 @@ export const GET = memberGet(async ({ supabase }, request: NextRequest) => {
     }
 
     // Only what the notice names of each lineup entry: who is billed, and the identity when one is linked.
-    const onDay = (data ?? []).filter((show) => venueDay(show.date_time, (show.venue_place as { time_zone?: string | null } | null)?.time_zone) === date)
+    const onDay = (data ?? []).filter((show) => showDay(show.date_time, (show.venue_place as { time_zone?: string | null } | null)?.time_zone) === date)
     const shows = onDay.map(({ venue_place, ...show }) => ({
       ...show,
       time_zone: (venue_place as { time_zone?: string | null } | null)?.time_zone ?? null,

@@ -74,7 +74,7 @@ export const GET = memberGet(async ({ supabase, user }, request: NextRequest) =>
         ? supabase.from('merch_item_images').select('id, merch_item_id, image_url, display_order')
           .in('merch_item_id', itemIds).order('display_order', { ascending: true })
         : null,
-      showIds.length > 0 ? supabase.from('shows').select('id, title, date_time, venue').in('id', showIds) : null,
+      showIds.length > 0 ? supabase.from('shows').select('id, title, date_time, venue, zone:venues(time_zone)').in('id', showIds) : null,
       artistIds.length > 0 ? supabase.from('artists').select('id, artist_name, image_url').in('id', artistIds) : null,
     ])
 
@@ -93,9 +93,9 @@ export const GET = memberGet(async ({ supabase, user }, request: NextRequest) =>
       }, {} as typeof images)
     }
 
-    let shows: Record<string, { id: string; title: string; date_time: string; venue: string }> = {}
+    let shows: Record<string, { id: string; title: string; date_time: string; venue: string; zone: { time_zone: string | null } | null }> = {}
     if (showResult?.data) {
-      shows = showResult.data.reduce((acc, s) => {
+      shows = (showResult.data as unknown as Array<(typeof shows)[string]>).reduce((acc, s) => {
         acc[s.id] = s
         return acc
       }, {} as typeof shows)

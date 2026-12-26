@@ -229,7 +229,7 @@ export function AddMerchModal({
             onSelectShow={(s) => {
               updateDraft(draft => ({ ...draft, showId: s.id, form: {
                 ...draft.form,
-                purchase_date: s.date_time ? showDay(s.date_time) : draft.form.purchase_date,
+                purchase_date: s.date_time ? showDay(s.date_time, s.venue_time_zone) : draft.form.purchase_date,
               } }))
             }}
             onClearShow={() => updateDraft(draft => ({ ...draft, showId: '' }))}

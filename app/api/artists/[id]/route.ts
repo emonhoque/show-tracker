@@ -10,7 +10,7 @@ import { rowRsvps, SHOW_WITH_MEMBER_DATA, shapeShows, type ShowRow } from '@/lib
 import { isAttended } from '@/lib/attendance'
 import { GOAL_COLUMNS } from '@/lib/goals.server'
 import { goalProgress, periodState, type AttendedFact, type GoalRow } from '@/lib/goals'
-import { showDay } from '@/lib/show-calendar'
+import { showDay, appDay } from '@/lib/show-calendar'
 import { artistSetCounts, sawArtistAtShow, type PerformanceEntry } from '@/lib/performances'
 import { withReleaseCredits } from '@/lib/release-credits'
 import { ARTIST_RELEASES_MAX, ARTIST_RELEASES_SINCE } from '@/lib/artist-releases'
@@ -114,9 +114,9 @@ export const GET = memberGet(async ({ supabase, user }, _request: NextRequest, {
     const attendedByMe = new Set(mineAttended.map((show) => show.id))
     const shows = shapedShows.map((show) => (attendedByMe.has(show.id) ? { ...show, seenByMe: saw(show.id, user.id) } : show))
     // Progress of the running goals, counted by the Goals rules over exactly those shows (lib/goals.ts).
-    const today = showDay(now)
+    const today = appDay(now)
     const facts: AttendedFact[] = shows.flatMap((show) => ('seenByMe' in show && show.seenByMe
-      ? [{ id: show.id, day: showDay(show.date_time), startsAt: show.date_time, venue: null, city: null, festival: null, artists: [`artist:${id}`], artistIds: [id] }] : []))
+      ? [{ id: show.id, day: showDay(show.date_time, show.venue_time_zone), startsAt: show.date_time, venue: null, city: null, festival: null, artists: [`artist:${id}`], artistIds: [id] }] : []))
     const goals = goalRows.filter((goal) => periodState(goal, today) === 'active').map((goal) => {
       const { current, reached } = goalProgress(goal, { facts, bucketList: new Map() })
       return { id: goal.id, target: goal.target, period_kind: goal.period_kind, period_start: goal.period_start, period_end: goal.period_end, current, reached }

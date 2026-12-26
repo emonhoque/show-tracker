@@ -1,6 +1,6 @@
 import { PageAnswers } from '@/lib/page-answers.server'
 import { RECAP_BADGES_URL, recapUrl, spendingUrl } from '@/lib/recap-urls'
-import { showYear } from '@/lib/show-calendar'
+import { appYear } from '@/lib/show-calendar'
 import { GET as readBadges } from '@/app/api/badges/route'
 import { GET as readSpending } from '@/app/api/costs/summary/route'
 import { GET as readExpenseVisibility } from '@/app/api/profile/expense-visibility/route'
@@ -14,7 +14,7 @@ export const unstable_dynamicStaleTime = 300
 
 // The Recap page (RecapPage.tsx) with this year's Recap, the member's spending and their badges.
 export default function Page() {
-  const year = showYear(new Date())
+  const year = appYear(new Date())
   return (
     <PageAnswers reads={[
       { url: '/api/profile', handler: readProfile },

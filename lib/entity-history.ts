@@ -10,7 +10,7 @@ import { formatInTimeZone } from 'date-fns-tz'
 import { hasShowStarted, isAttended } from '@/lib/attendance'
 import { isCalendarTimeZone } from '@/lib/calendar-time-zone'
 import { periodLabel, type GoalPeriod } from '@/lib/goals'
-import { SHOW_TIME_ZONE, showDay } from '@/lib/show-calendar'
+import { SHOW_TIME_ZONE, appDay } from '@/lib/show-calendar'
 import type { CommunityStats, PersonalStats } from '@/lib/entity-stats'
 import type { Show } from '@/lib/types'
 
@@ -117,7 +117,7 @@ export interface ArtistGoal extends GoalPeriod { id: string; target: number; cur
 export function goalLine(goal: ArtistGoal, now: Date = new Date()): string {
   const which = goal.period_kind === 'year' ? `Your ${goal.period_start?.slice(0, 4)} goal`
     : goal.period_kind === 'lifetime' ? 'Your all-time goal'
-      : `Your goal for ${periodLabel(goal, Number(showDay(now).slice(0, 4)))}`
+      : `Your goal for ${periodLabel(goal, Number(appDay(now).slice(0, 4)))}`
   return `${which}: see them ${times(goal.target)}. ${goal.reached ? `Reached, with ${goal.current} so far.` : `${goal.current} so far.`}`
 }
 

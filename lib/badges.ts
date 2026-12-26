@@ -3,7 +3,7 @@
 // lib/achievements/rules.ts and presentation in lib/achievements/present.ts; this module reads a member's data, asks
 // the rules what they qualify for and records the editions they do not hold yet.
 //
-// Calendar rules (B-42): every date, month, year and weekday is read in America/New_York (lib/show-calendar.ts).
+// Calendar rules: every date, month, year and weekday of a show is the one at its venue (lib/show-calendar.ts, FT-0404).
 // Attendance is a past show with a Going RSVP (lib/attendance.ts).
 //
 // Permanence (B-47, DEC-118): evaluation only inserts. The one exception (MAINT-09) is the member's own artist
@@ -30,7 +30,7 @@ import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 import { artistKey, artistsAtShow, entriesSeen, type Selections } from '@/lib/artist-attendance'
 import { bySlot, idChunks, joinedSelections, LINEUP_COLUMNS, OWN_PICKS, readAll, logStatisticsError, type JoinedPicks, type StatisticsLineupRow } from '@/lib/statistics-read'
 import { hasShowStarted } from '@/lib/attendance'
-import { showDay, showYear } from '@/lib/show-calendar'
+import { appYear, showDay } from '@/lib/show-calendar'
 import { venueAttendanceKey } from '@/lib/entities'
 import { cityIdentity, countedCountry } from '@/lib/place-identity'
 import { ARTIST_DEPENDENT_KEYS, DEFINITIONS, keyStatus, secretDisplay, secretTwinKey } from '@/lib/achievements/catalogue'
@@ -81,7 +81,7 @@ interface ShowRow {
   lineup: Array<StatisticsLineupRow & { identity: { spotify_id: string | null } | null }> | null
   place: VenuePlace | null
   going: Array<Omit<GoingRow, 'show_id'>> | null
-  group: { id: string; type: string | null; days: Array<{ id: string; date_time: string }> | null } | null
+  group: { id: string; type: string | null; days: Array<{ id: string; date_time: string; place: { time_zone: string | null } | null }> | null } | null
   /** The member's own artist selection there. */
   picks: JoinedPicks
 }
@@ -92,12 +92,12 @@ interface ShowRow {
  */
 async function fetchAttendedShowRows(userId: string, now: Date): Promise<ShowRow[]> {
   const read = (place: string) => readAll<ShowRow>((from, to) => db().from('shows')
-    .select(`id, date_time, time_local, venue, city, venue_id, series_id, own:rsvps!inner(status, name), going:rsvps(id, user_id, name), place:venues(${place}), group:show_series(id, type, days:shows(id, date_time)), lineup:show_lineup(${LINEUP_COLUMNS}, identity:artists(spotify_id)), ${OWN_PICKS}`, { count: 'exact' })
+    .select(`id, date_time, time_local, venue, city, venue_id, series_id, own:rsvps!inner(status, name), going:rsvps(id, user_id, name), place:venues(${place}), group:show_series(id, type, days:shows(id, date_time, place:venues(time_zone))), lineup:show_lineup(${LINEUP_COLUMNS}, identity:artists(spotify_id)), ${OWN_PICKS}`, { count: 'exact' })
     .eq('own.user_id', userId).eq('picks.user_id', userId).eq('own.status', 'going').eq('going.status', 'going').is('group.days.recycled_at', null)
     .lt('date_time', now.toISOString()).is('recycled_at', null)
     .order('date_time').order('id').range(from, to).overrideTypes<ShowRow[], { merge: false }>(), (row) => row.id)
   try {
-    return await read('id, city, region, country')
+    return await read('id, city, region, country, time_zone')
   } catch (error) {
     // The administrator-set region and country are MIG-094's. Badge evaluation is on the critical path of every account, so a
     // database that has not been migrated yet is read without them (a bare city text then), never failed.
@@ -107,7 +107,7 @@ async function fetchAttendedShowRows(userId: string, now: Date): Promise<ShowRow
   }
 }
 
-type VenuePlace = { id: string; city: string | null; region?: string | null; country?: string | null }
+type VenuePlace = { id: string; city: string | null; region?: string | null; country?: string | null; time_zone?: string | null }
 
 /** Every live show of the attended shows' groups (all members), for festival completeness: dates and whether any is still to come. */
 function groupsOf(rows: readonly ShowRow[], now: Date): Map<string, RuleGroup & { type: string | null }> {
@@ -116,7 +116,7 @@ function groupsOf(rows: readonly ShowRow[], now: Date): Map<string, RuleGroup & 
     const days = group.type === 'festival' ? group.days ?? [] : []
     return [[group.id, {
       type: group.type,
-      dates: [...new Set([...days].sort((a, b) => (a.id < b.id ? -1 : 1)).map((show) => showDay(show.date_time)))],
+      dates: [...new Set([...days].sort((a, b) => (a.id < b.id ? -1 : 1)).map((show) => showDay(show.date_time, show.place?.time_zone)))],
       hasFuture: days.some((show) => !hasShowStarted(show.date_time, now)),
     }] as const]
   }))
@@ -184,7 +184,7 @@ async function fetchAttendance(userId: string, now: Date): Promise<Attendance> {
       return {
         id: show.id,
         startsAt: show.date_time,
-        date: showDay(show.date_time),
+        date: showDay(show.date_time, show.place?.time_zone),
         time: show.time_local,
         venueKey,
         venueId: show.venue_id,
@@ -680,7 +680,7 @@ export async function getOwnAchievements(
   const [attendance, merch] = inputs
   const input: RuleInput = { userId, shows: attendance.shows(attendance.selections), groups: attendance.groups, merch,
     secrets: ruleSecrets(earnedDefinitions) }
-  const details = { figures: progressFigures(input, showYear(detailTime)), current: currentQualifyingRecords(input, awards) }
+  const details = { figures: progressFigures(input, appYear(detailTime)), current: currentQualifyingRecords(input, awards) }
   return { awards, secretsHidden: hidden, details }
 }
 

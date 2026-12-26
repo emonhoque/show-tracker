@@ -5,7 +5,7 @@
 // highlight dims every poster it is not about. Choosing a month lists its shows; choosing a year opens it.
 import { useState, type CSSProperties, type ReactNode } from 'react'
 import { formatInTimeZone } from 'date-fns-tz'
-import { SHOW_TIME_ZONE, showDay, showMonth, showYear } from '@/lib/show-calendar'
+import { showDay, showMonth, showYear, zoneOfShow } from '@/lib/show-calendar'
 import { MONTH_NAMES, type AttendedShow, type LifetimeRecap, type RecapData } from '@/lib/recap-stats'
 import { describeEqualMonthRun } from '@/components/recap/stories'
 import { Button } from '@/components/ui/button'
@@ -38,13 +38,13 @@ const WIDEST = [720, 1024, 1400] as const
 const THUMB_MAX = 80
 
 /** "Jul 9": hundreds of these stand on the chart. */
-const shortDay = (iso: string) => { const [, month, day] = showDay(iso).split('-'); return `${MONTH_NAMES[Number(month) - 1].slice(0, 3)} ${Number(day)}` }
+const shortDay = (show: AttendedShow) => { const [, month, day] = showDay(show.dateTime, show.zone).split('-'); return `${MONTH_NAMES[Number(month) - 1].slice(0, 3)} ${Number(day)}` }
 
 /** The shows under each key, in their order: one pass, however many stacks there are. */
-function stacked(shows: readonly AttendedShow[], keyOf: (iso: string) => number): Map<number, AttendedShow[]> {
+function stacked(shows: readonly AttendedShow[], keyOf: (iso: string, zone: string | undefined) => number): Map<number, AttendedShow[]> {
   const stacks = new Map<number, AttendedShow[]>()
   for (const show of shows) {
-    const key = keyOf(show.dateTime)
+    const key = keyOf(show.dateTime, show.zone)
     const stack = stacks.get(key)
     if (stack) stack.push(show)
     else stacks.set(key, [show])
@@ -100,7 +100,7 @@ function PosterStacks({ kind, stacks, lit, open, controls, onPick, label }: {
             <span className="recap-stack-posters">
               {stack.shows.map((show) => (
                 <span key={show.id} className="recap-stack-poster" data-dim={lit && !lit.has(show.id) ? '' : undefined}
-                  title={`${show.title}, ${shortDay(show.dateTime)}`}>
+                  title={`${show.title}, ${shortDay(show)}`}>
                   <RecapPoster show={show} {...frame} />
                 </span>
               ))}
@@ -168,7 +168,7 @@ function MonthShows({ id, name, shows }: { id: string; name: string; shows: read
             <span className="recap-thumb" aria-hidden="true"><RecapPoster show={show} size={48} /></span>
             <span className="recap-month-show">
               <ShowLink show={show} />
-              <span>{formatInTimeZone(show.dateTime, SHOW_TIME_ZONE, 'EEE, MMM d')}{show.venue && ` · ${show.venue}`}</span>
+              <span>{formatInTimeZone(show.dateTime, zoneOfShow(show.zone), 'EEE, MMM d')}{show.venue && ` · ${show.venue}`}</span>
               {alsoSeen(show) && <span>{alsoSeen(show)}</span>}
             </span>
           </li>

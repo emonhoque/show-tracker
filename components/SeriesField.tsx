@@ -20,6 +20,9 @@ interface SeriesOption extends SeriesRef {
   show_count: number
   first_date: string | null
   last_date: string | null
+  /** The zones of those two dates' venues. */
+  first_zone?: string | null
+  last_zone?: string | null
   /** Every date has started (`isSeriesArchived`), evaluated when the list loads. */
   archived: boolean
 }
@@ -66,7 +69,7 @@ export function SeriesField({ value, onChange, onCreated, disabled, current }: {
 
   const label = (series: SeriesOption) => series.show_count === 0
     ? `${series.name} (no shows yet)`
-    : `${series.name} (${formatDateSpan(series.first_date!, series.last_date!)})`
+    : `${series.name} (${formatDateSpan({ date_time: series.first_date!, venue_time_zone: series.first_zone }, { date_time: series.last_date!, venue_time_zone: series.last_zone })})`
   const pinned = (series: SeriesOption) => series.id === value || series.id === current?.id
   const active = options.filter((series) => !series.archived)
   const archived = options.filter((series) => series.archived)

@@ -7,7 +7,7 @@ import { attendedFacts, type GoalShowRow, type GoalVenueRow } from '@/lib/goal-f
 import { buildGoalPage, type GoalChance, type GoalPage } from '@/lib/goal-page'
 import { goalProgress, periodState, type AttendedFact, type BucketWindow, type GoalContext, type GoalPeriod, type GoalRow, type GoalView } from '@/lib/goals'
 import { hasShowStarted } from '@/lib/attendance'
-import { showDay } from '@/lib/show-calendar'
+import { appDay } from '@/lib/show-calendar'
 import { readAll, readChunks, readGoingShows, readOwnOverrides } from '@/lib/statistics-read'
 
 export const GOAL_COLUMNS = 'id, kind, target, artist_id, period_kind, period_start, period_end, created_at, celebrated_at'
@@ -75,7 +75,7 @@ export async function readGoals(db: SupabaseClient, userId: string, now: Date, r
       : Promise.resolve(new Map<string, string>()),
   ])
   const context: GoalContext = { facts, bucketList }
-  const today = showDay(now)
+  const today = appDay(now)
   return goals.map((goal) => ({
     ...goal,
     artist_name: goal.artist_id ? names.get(goal.artist_id) ?? null : null,
@@ -89,7 +89,7 @@ export async function readGoals(db: SupabaseClient, userId: string, now: Date, r
  * member's own, read on their session. Without a goal it says instead where each template would start.
  */
 export async function readGoalPage(db: SupabaseClient, userId: string, now: Date): Promise<GoalPage> {
-  const today = showDay(now)
+  const today = appDay(now)
   const goals = readGoalRows(db, userId)
   const [rows, { past, ahead }, bucketList, chances] = await Promise.all([
     goals, readGoingFacts(db, userId, now, true), readBucketWindows(db, userId),
@@ -136,7 +136,7 @@ export async function readGoalStart(db: SupabaseClient, userId: string, goal: Pi
 export async function readHomeGoals(db: SupabaseClient, userId: string, now: Date): Promise<GoalView[]> {
   const rows = await readGoalRows(db, userId)
   if (rows.length === 0) return []
-  const today = showDay(now)
+  const today = appDay(now)
   const running = rows.filter((goal) => periodState(goal, today) === 'active')
   if (running.length === 0) return []
   return (await readGoals(db, userId, now, running))

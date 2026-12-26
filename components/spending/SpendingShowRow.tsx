@@ -9,7 +9,8 @@ import Link from '@/components/PressLink'
 import { Badge } from '@/components/ui/badge'
 import { formatMinorUnits, type FestivalWithCosts, type MyShowStatus, type ShowCost, type ShowWithCosts } from '@/lib/costs'
 import { useRemembered } from '@/lib/page-memory'
-import { SHOW_TIME_ZONE } from '@/lib/show-calendar'
+import { remembered } from '@/lib/remembered'
+import { zoneOfShow } from '@/lib/show-calendar'
 import { showPath } from '@/lib/show-share'
 
 /**
@@ -24,14 +25,14 @@ export function showStatusLabel(isPast: boolean, status: MyShowStatus): string |
   return 'No RSVP'
 }
 
-/** "Fri, Jul 10, 2026". Made once: a formatter costs far more than the date it writes. */
-const ROW_DATE = new Intl.DateTimeFormat('en-US', { timeZone: SHOW_TIME_ZONE, weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })
+/** "Fri, Jul 10, 2026", at the venue. One formatter per zone: it costs far more than the date it writes. */
+const rowFormat = remembered((zone) => new Intl.DateTimeFormat('en-US', { timeZone: zone, weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }))
 
 /**
  * One show on the Spending page: its date, its total, and inside it the expense editor. A row draws again only when its own show changed.
  */
 export const SpendingShowRow = memo(function SpendingShowRow({ show, festival, isPast, onCostsChanged }: {
-  show: Pick<ShowWithCosts, 'id' | 'title' | 'date_time' | 'venue' | 'costs' | 'my_status'>
+  show: Pick<ShowWithCosts, 'id' | 'title' | 'date_time' | 'venue_time_zone' | 'venue' | 'costs' | 'my_status'>
   /** The festival this show is a day of, when the member recorded expenses for the whole festival. */
   festival?: FestivalWithCosts
   isPast: boolean
@@ -57,7 +58,7 @@ export const SpendingShowRow = memo(function SpendingShowRow({ show, festival, i
       <div className="spending-row-head">
         <div>
           <h3><Link href={showPath(show.id)} prefetch={false}>{show.title}</Link></h3>
-          <p>{ROW_DATE.format(new Date(show.date_time))} · {show.venue}</p>
+          <p>{rowFormat(zoneOfShow(show.venue_time_zone)).format(new Date(show.date_time))} · {show.venue}</p>
           {status && <Badge variant={status === 'Coming up' ? 'info' : 'outline'}>{status}</Badge>}
         </div>
         {total > 0 && <span className="spending-row-total"><PrivateValue size="sm">{formatMinorUnits(total)}</PrivateValue></span>}

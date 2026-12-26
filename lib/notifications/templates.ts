@@ -1,5 +1,5 @@
 import { formatInTimeZone } from 'date-fns-tz'
-import { venueDay, zoneOfShow } from '@/lib/show-calendar'
+import { showDay, zoneOfShow } from '@/lib/show-calendar'
 import { showZoneLabel } from '@/lib/time'
 import { clip, LIMITS } from '@/lib/notifications/text'
 import type { NotificationCategory } from '@/lib/notifications/categories'
@@ -31,7 +31,7 @@ const place = (show: Pick<ShowSnapshot, 'venue' | 'city'>) => [show.venue, show.
 export function showChangeContent(before: Partial<ShowSnapshot>, after: ShowSnapshot, answer: 'going' | 'maybe') {
   const timeChanged = before.date_time !== undefined && new Date(before.date_time).getTime() !== new Date(after.date_time).getTime()
   const zone = after.venue_time_zone
-  const dayChanged = timeChanged && venueDay(before.date_time!, zone) !== venueDay(after.date_time, zone)
+  const dayChanged = timeChanged && showDay(before.date_time!, zone) !== showDay(after.date_time, zone)
   const placeChanged = (before.venue !== undefined && before.venue !== after.venue) || (before.city !== undefined && before.city !== after.city)
   const name = clip(after.title, 80)
 
@@ -56,8 +56,8 @@ export function showChangeContent(before: Partial<ShowSnapshot>, after: ShowSnap
 
 /** "today", "tomorrow" or the date, as seen from `at`, for the show's calendar day at the venue. */
 function dayWord(showStart: string, at: Date, zone: Zone) {
-  const day = venueDay(showStart, zone)
-  const today = venueDay(at, zone)
+  const day = showDay(showStart, zone)
+  const today = showDay(at, zone)
   if (day === today) return 'today'
   const next = new Date(`${today}T12:00:00Z`)
   next.setUTCDate(next.getUTCDate() + 1)

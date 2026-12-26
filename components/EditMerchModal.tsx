@@ -237,7 +237,7 @@ export function EditMerchModal({ open, onOpenChange, item, onItemUpdated, onClos
               onSelectShow={(s) => {
                 setSelectedShowId(s.id)
                 if (s.date_time && !formData.purchase_date) {
-                  updateField('purchase_date', showDay(s.date_time))
+                  updateField('purchase_date', showDay(s.date_time, s.venue_time_zone))
                 }
               }}
               onClearShow={() => setSelectedShowId('')}

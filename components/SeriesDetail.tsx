@@ -48,7 +48,7 @@ import {
   currentFestivalYear, distinctArtistCount, festivalLineup, festivalYears, formatDateSpan, groupSentence, seriesArtwork, seriesCountLabel, seriesTypeLabel, summarizeSeries,
   whosGoingDates, whoWent,
 } from '@/lib/series'
-import { showDay } from '@/lib/show-calendar'
+import { showDay, appDay } from '@/lib/show-calendar'
 import { showUpdates } from '@/lib/show-client'
 import { seriesPath, showPath } from '@/lib/show-share'
 import { useShareLink } from '@/lib/hooks/use-share-link'
@@ -74,7 +74,7 @@ const shortFestivalDay = (day: string) => `${shortWeekday(day)} ${Number(day.sli
  */
 function FestivalLineup({ shows }: { shows: LoadedShow[] }) {
   const entries = festivalLineup(shows)
-  const days = new Set(shows.map(show => showDay(show.date_time))).size
+  const days = new Set(shows.map(show => showDay(show.date_time, show.venue_time_zone))).size
   if (days < 2 || entries.length === 0) return null
   // The lineup hands back the entries given to it, so each still carries its days.
   const note = (artist: ShowArtist) => {
@@ -114,19 +114,19 @@ function FestivalDays({ shows, currentYear, renderShow }: {
   currentYear: string
   renderShow: (show: LoadedShow) => ReactNode
 }) {
-  const days = [...new Set(shows.map(show => showDay(show.date_time)))]
+  const days = [...new Set(shows.map(show => showDay(show.date_time, show.venue_time_zone)))]
   const undecided = useIsClient() ? undefined : 'cards'
   return days.map(day => (
     <section key={day} aria-labelledby={`series-day-${day}`} className="detail-section">
       <div className="detail-section-head">
         <h2 id={`series-day-${day}`}>{formatFestivalDay(day, currentYear)}</h2>
       </div>
-      <div className="show-list" data-undecided={undecided}>{shows.filter(show => showDay(show.date_time) === day).map(renderShow)}</div>
+      <div className="show-list" data-undecided={undecided}>{shows.filter(show => showDay(show.date_time, show.venue_time_zone) === day).map(renderShow)}</div>
     </section>
   ))
 }
 
-const spanOf = (shows: readonly LoadedShow[]) => formatDateSpan(shows[0].date_time, shows[shows.length - 1].date_time)
+const spanOf = (shows: readonly LoadedShow[]) => formatDateSpan(shows[0], shows[shows.length - 1])
 
 /** An earlier year of a festival, closed: its dates and who went. Opened, it lists that year's shows. */
 function EarlierYear({ held, viewerId, renderShow }: { held: FestivalYear<LoadedShow>; viewerId: string | null; renderShow: (show: LoadedShow) => ReactNode }) {
@@ -314,7 +314,7 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
       summary.span, summary.places,
     ].filter(Boolean).join(' · ')
     const sentence = groupSentence(series.type, orderedShows)
-    const currentYear = showDay(new Date()).slice(0, 4)
+    const currentYear = appDay(new Date()).slice(0, 4)
     const dates = whosGoingDates(series.type, about)
     const going = dates.length > 0 && <WhosGoing dates={dates} festival={festival} viewerId={viewerId} />
     // Without room beside the name, the next show comes before the table and the rest after it.

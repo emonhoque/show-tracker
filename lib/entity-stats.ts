@@ -1,7 +1,7 @@
 // Statistics for artist, venue and member pages (Phase 6 and 6A). Pure functions over rows the member's own session
 // already reads, so every figure follows the established definitions:
 //   * attended = the show's stored start is before now AND the member's own RSVP is Going (lib/attendance.ts);
-//   * years are Eastern calendar years of the show date (lib/show-calendar.ts);
+//   * years are calendar years of the show's date at its venue (lib/show-calendar.ts);
 //   * shows are counted individually (a series never counts), each show once however often an artist is billed on it;
 //   * artists use shared canonical-or-normalized-name identities; unresolved artists count normally;
 //   * venues use canonical identities or valid historical name + city, just as Recap does.
@@ -97,6 +97,8 @@ export function billingBreakdown(entries: ReadonlyArray<{ show_id: string; billi
 export interface AttendedShowRow {
   id: string
   date_time: string
+  /** The zone of its venue: the show counts on its date there. */
+  venue_time_zone?: string | null
   venue_id: string | null
   venue?: string | null
   city?: string | null
@@ -137,7 +139,7 @@ function periodStats(shows: readonly AttendedShowRow[]): MemberPeriodStats {
   }
   // Shows are the caller's attended shows; artists and sets come from the one counting engine (lib/performances.ts).
   const counts = attendanceCounts(shows.map((show) => ({
-    id: show.id, festivalDay: show.festival ? showDay(show.date_time) : null, lineup: show.allEntries ?? show.lineup, selected: show.allEntries ? show.selected : undefined,
+    id: show.id, festivalDay: show.festival ? showDay(show.date_time, show.venue_time_zone) : null, lineup: show.allEntries ?? show.lineup, selected: show.allEntries ? show.selected : undefined,
   })))
   return {
     shows: shows.length, uniqueArtists: counts.uniqueArtists, uniqueVenues: venues.size, showsWithoutVenue,
@@ -153,7 +155,7 @@ export function memberAttendanceStats(attended: readonly AttendedShowRow[]) {
   const unique = [...new Map(attended.map((show) => [show.id, show])).values()]
   const byYear = new Map<number, AttendedShowRow[]>()
   for (const show of unique) {
-    const year = showYear(show.date_time)
+    const year = showYear(show.date_time, show.venue_time_zone)
     byYear.set(year, [...(byYear.get(year) ?? []), show])
   }
   const years = [...byYear.keys()].sort((a, b) => b - a)

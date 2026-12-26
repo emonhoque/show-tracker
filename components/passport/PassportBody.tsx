@@ -3,7 +3,7 @@ import { PassportFailure } from '@/components/passport/PassportFailure'
 import { PassportLoading } from '@/components/passport/PassportLoading'
 import { PassportViews } from '@/components/passport/PassportViews'
 import { readPassportPage, type PassportPageData } from '@/lib/passport.server'
-import { showDay } from '@/lib/show-calendar'
+import { appDay } from '@/lib/show-calendar'
 import { readAsMember } from '@/lib/supabase/server'
 
 /** The member's own Passport, read on the server with their own session. Nothing is requested by the browser. */
@@ -14,7 +14,7 @@ export async function PassportBody() {
   if (!answer.user) return null
   const { user, value: data } = answer
   if (!data) return <PassportFailure />
-  const holder = { ...data.holder, since: user.created_at ? showDay(user.created_at) : null }
+  const holder = { ...data.holder, since: user.created_at ? appDay(user.created_at) : null }
   return (
     <KeptPage page="passport" drawnAt={now.toISOString()} waiting={<PassportLoading />}>
       <PassportViews accountId={user.id} {...data} holder={holder} />

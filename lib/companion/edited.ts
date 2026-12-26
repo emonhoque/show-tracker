@@ -1,5 +1,5 @@
 import { formatInTimeZone } from 'date-fns-tz'
-import { SHOW_TIME_ZONE, showDay } from '@/lib/show-calendar'
+import { SHOW_TIME_ZONE, appDay } from '@/lib/show-calendar'
 
 /*
  * "Times last edited by Ava Chen · yesterday": who last saved a show's timetable and when, for the line under every
@@ -21,7 +21,7 @@ export function editedWhen(at: string, now: Date = new Date()): string {
   const ago = now.getTime() - Date.parse(at)
   if (ago < MINUTE) return 'just now'
   if (ago < 60 * MINUTE) return `${Math.floor(ago / MINUTE)} min ago`
-  const days = (Date.parse(`${showDay(now)}T00:00:00Z`) - Date.parse(`${showDay(at)}T00:00:00Z`)) / 86_400_000
+  const days = (Date.parse(`${appDay(now)}T00:00:00Z`) - Date.parse(`${appDay(at)}T00:00:00Z`)) / 86_400_000
   if (days <= 0) return 'today'
   if (days === 1) return 'yesterday'
   return formatInTimeZone(at, SHOW_TIME_ZONE, 'MMM d')

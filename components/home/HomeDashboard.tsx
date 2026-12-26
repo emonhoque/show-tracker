@@ -10,7 +10,7 @@ import type { AttendanceStats, BadgeCounts, DashboardBadge, DashboardPlans, Goin
 import type { HomeExplore as HomeExploreData } from '@/lib/explore/read.server'
 import type { GoalView } from '@/lib/goals'
 import type { Memory } from '@/lib/on-this-day'
-import { showDay } from '@/lib/show-calendar'
+import { appDay } from '@/lib/show-calendar'
 import { AccountChecklist } from './AccountChecklist'
 import { CommunityShows } from './CommunityShows'
 import { HomeExplore } from './HomeExplore'
@@ -112,7 +112,7 @@ async function Plans({ plans, now, going, memories, ...rest }: HomeDashboardProp
   if (!result.ok) return <SectionError title="Could not load your next show" description="Your plans could not be loaded. Check your connection and try again." />
   return (
     <HomePlans plans={result.value.plans} later={result.value.later} now={now} going={going}
-      memories={past?.ok && past.value.length > 0 ? <OnThisDay memories={past.value} day={showDay(now)} /> : null}
+      memories={past?.ok && past.value.length > 0 ? <OnThisDay memories={past.value} day={appDay(now)} /> : null}
       empty={result.value.plans.length > 0
         ? <NoPlans title="Nothing planned" />
         : <Suspense fallback={<CommunitySkeleton />}><NothingPlanned {...rest} now={now} going={going} /></Suspense>} />

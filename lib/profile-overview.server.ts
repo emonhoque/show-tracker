@@ -6,7 +6,7 @@ import { readExploreEnabled } from '@/lib/explore/enabled.server'
 import { exploreAvailable } from '@/lib/explore/load'
 import { readAttendedFacts, readGoalRows, readGoals } from '@/lib/goals.server'
 import { buildPassport } from '@/lib/passport'
-import { showYear } from '@/lib/show-calendar'
+import { appYear } from '@/lib/show-calendar'
 import { bucketSummary, goalsSummary, lifetimeFigures, recapYear, type ProfileOverview, type ProfileSummaries } from '@/lib/profile-overview'
 import { logStatisticsError, readAll } from '@/lib/statistics-read'
 
@@ -52,7 +52,7 @@ async function readBadges(db: SupabaseClient, userId: string): Promise<ProfileSu
 }
 
 async function readRecap(db: SupabaseClient, own: ReturnType<typeof recapYear>, now: Date): Promise<ProfileSummaries['recap']> {
-  if (!own) return { year: showYear(now), current: true, shows: 0, image: null }
+  if (!own) return { year: appYear(now), current: true, shows: 0, image: null }
   const { topArtistId, ...figures } = own
   if (!topArtistId) return { ...figures, image: null }
   // The picture is decoration: without it the row keeps its figure.

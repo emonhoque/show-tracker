@@ -13,7 +13,7 @@ import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
 import { answerKeeper, keptAnswer, useFirstAnswer, useOpensDrawn } from '@/lib/page-answers'
 import { useRememberedIn } from '@/lib/page-memory'
 import { RECAP_BADGES_URL, recapUrl, spendingUrl } from '@/lib/recap-urls'
-import { showYear } from '@/lib/show-calendar'
+import { appYear } from '@/lib/show-calendar'
 import type { CostsSummary } from '@/lib/costs'
 import { isLifetime, type AnyRecap, type RecapPeriod } from '@/lib/recap-stats'
 import { accomplishment, artworkKeyOf, secretArtworkOf, yearAwards, type Award } from '@/lib/achievements/present'
@@ -99,7 +99,7 @@ function Recap() {
   const drawn = useOpensDrawn()
   const router = useRouter()
   const { profile, loadFailed: profileFailed, retry: retryProfile } = useOwnProfile<Profile>()
-  const [currentYear] = useState(() => showYear(new Date()))
+  const [currentYear] = useState(() => appYear(new Date()))
   // Coming back with Back finds the period, the tab and the place as they were.
   const memory = useReturnMemory('recap')
   const [selectedPeriod, setSelectedPeriod] = useRememberedIn<RecapPeriod>(memory, 'period', currentYear)
@@ -352,7 +352,7 @@ function Recap() {
                 <li>The leaderboard gives equal totals the same rank (marked =).</li>
                 <li>Imported history not yet claimed by an account appears under its original name, without a profile link.</li>
                 {spendingShown && <><li>Spending is yours alone and comes from the expenses you recorded; it is never part of the community figures, your story or the copied summary.</li>
-                <li>Per artist attendance divides attended spending by the artists recorded at each attended show, estimating one artist for a show with no lineup. That estimate affects spending only.</li></>}
+                <li>Per artist attendance divides attended spending by the artists you saw at each attended show, estimating one artist for a show with no lineup. That estimate affects spending only.</li></>}
               </ul>
             </details>}
           </div>

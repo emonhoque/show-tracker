@@ -7,7 +7,7 @@ import { isTrustedBlobUrl } from '@/lib/blob-store'
 import { artistPath, isSpotifyImageUrl, isTrustedArtworkUrl, memberPath, venuePath } from '@/lib/entities'
 import { SEARCH_MAX, SEARCH_MIN } from '@/lib/global-search-limits'
 import { placeLabel, type VenuePlace } from '@/lib/place-label'
-import { SHOW_TIME_ZONE } from '@/lib/show-calendar'
+import { zoneOfShow } from '@/lib/show-calendar'
 import { seriesPath, showPath } from '@/lib/show-share'
 
 export { SEARCH_MAX, SEARCH_MIN }
@@ -47,11 +47,11 @@ export interface SearchRows {
 }
 
 const shows = (count: number) => (count === 0 ? 'No shows yet' : count === 1 ? '1 show' : `${count} shows`)
-const when = (value: string) => formatInTimeZone(value, SHOW_TIME_ZONE, 'EEE MMM d, yyyy')
+const when = (value: string, zone?: string | null) => formatInTimeZone(value, zoneOfShow(zone), 'EEE MMM d, yyyy')
 const line = (...parts: Array<string | null | undefined>) => parts.filter(Boolean).join(' · ')
 
-/** Display fields only: a name, one line of context, a trusted image and where it leads. `places` is the venue place by show or venue id. */
-export function searchGroups(rows: SearchRows, places: ReadonlyMap<string, VenuePlace> = new Map()): SearchGroup[] {
+/** Display fields only: a name, one line of context, a trusted image and where it leads. `places` is the venue's place, and a show's venue zone, by show or venue id. */
+export function searchGroups(rows: SearchRows, places: ReadonlyMap<string, VenuePlace & { time_zone?: string | null }> = new Map()): SearchGroup[] {
   const place = (row: { id: string; city: string }) => placeLabel({ city: row.city, ...places.get(row.id) })
   // Two artists listed under one name need telling apart even without a note.
   const names = new Map<string, number>()
@@ -61,7 +61,7 @@ export function searchGroups(rows: SearchRows, places: ReadonlyMap<string, Venue
     shows: () => rows.shows.map((show) => ({
       id: show.id,
       name: show.title,
-      context: line(when(show.date_time), [show.venue, place(show)].filter(Boolean).join(', ')),
+      context: line(when(show.date_time, places.get(show.id)?.time_zone), [show.venue, place(show)].filter(Boolean).join(', ')),
       imageUrl: isTrustedArtworkUrl(show.poster_url) && !isSpotifyImageUrl(show.poster_url) ? show.poster_url : null,
       href: showPath(show),
     })),

@@ -32,7 +32,7 @@ import { PageMemoryContext, useRememberedIn } from '@/lib/page-memory'
 import { TABS_QUERY } from '@/lib/profile-overview'
 import { remembered } from '@/lib/remembered'
 import { settingsPath } from '@/lib/settings-sections'
-import { SHOW_TIME_ZONE, showYear } from '@/lib/show-calendar'
+import { SHOW_TIME_ZONE, appYear } from '@/lib/show-calendar'
 import '@/components/detail/detail.css'
 import './my-shows.css'
 
@@ -94,7 +94,7 @@ function MyShowsContent() {
   const [returnTo] = useState(() => memory.get('scrollY') as number | undefined)
   const restoreScrollY = useRef(returnTo ?? null)
   // The latest year opens first; All time is one chip away.
-  const [selectedYear, setSelectedYear] = useRememberedIn<number | 'all'>(memory, 'year', () => showYear(new Date()))
+  const [selectedYear, setSelectedYear] = useRememberedIn<number | 'all'>(memory, 'year', () => appYear(new Date()))
   const [openedYear] = useState(selectedYear)
   const [folded, setFolded] = useRememberedIn(memory, 'folded', false)
   const [chosenId, setChosenId] = useRememberedIn<string | null>(memory, 'chosen', null)
@@ -175,7 +175,7 @@ function MyShowsContent() {
   }, [selectedYear, fetchData, given])
 
   const allTime = selectedYear === 'all'
-  const thisYear = showYear(new Date())
+  const thisYear = appYear(new Date())
   const years = yearsToOffer(selectedYear, figures, figuresLoading)
   // Beside the list: the show that was chosen, or the next one, or the latest night.
   const chosen = useMemo(() => [...upcoming, ...past].find(({ id }) => id === chosenId) ?? upcoming[0] ?? past[0] ?? null, [upcoming, past, chosenId])

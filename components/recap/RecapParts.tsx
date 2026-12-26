@@ -7,7 +7,7 @@ import Image from 'next/image'
 import Link from '@/components/PressLink'
 import { formatInTimeZone } from 'date-fns-tz'
 import { History, RefreshCw } from 'lucide-react'
-import { SHOW_TIME_ZONE } from '@/lib/show-calendar'
+import { SHOW_TIME_ZONE, zoneOfShow } from '@/lib/show-calendar'
 import { artistPath, memberPath, venuePath } from '@/lib/entities'
 import { showPath } from '@/lib/show-share'
 import { Button } from '@/components/ui/button'
@@ -16,10 +16,12 @@ import { MONTH_NAMES, type ArtistStat, type MemberRef, type MonthRef, type ShowR
 export type Load<T> = { state: 'loading' } | { state: 'error' } | { state: 'ready'; data: T }
 
 export const plural = (n: number, word: string, many = `${word}s`) => `${n} ${n === 1 ? word : many}`
-export const day = (iso: string, withYear = false) => formatInTimeZone(iso, SHOW_TIME_ZONE, withYear ? 'MMM d, yyyy' : 'MMM d')
-export const calendarDay = (yyyyMmDd: string) => day(`${yyyyMmDd}T12:00:00Z`)
+const written = (iso: string, zone: string, withYear: boolean) => formatInTimeZone(iso, zone, withYear ? 'MMM d, yyyy' : 'MMM d')
+/** The date of a show, at its venue. */
+export const showDate = (show: Pick<ShowRef, 'dateTime' | 'zone'>, withYear = false) => written(show.dateTime, zoneOfShow(show.zone), withYear)
+export const calendarDay = (yyyyMmDd: string) => written(`${yyyyMmDd}T12:00:00Z`, SHOW_TIME_ZONE, false)
 /** A calendar day with its year: dates across the whole history are ambiguous without one. */
-export const datedDay = (yyyyMmDd: string) => day(`${yyyyMmDd}T12:00:00Z`, true)
+export const datedDay = (yyyyMmDd: string) => written(`${yyyyMmDd}T12:00:00Z`, SHOW_TIME_ZONE, true)
 export const monthName = ({ year, monthIndex }: MonthRef, short = false) =>
   `${short ? MONTH_NAMES[monthIndex].slice(0, 3) : MONTH_NAMES[monthIndex]} ${year}`
 

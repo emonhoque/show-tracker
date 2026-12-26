@@ -23,10 +23,10 @@ const FEST = id(4, 1)
 const TOUR = id(4, 2)
 const NOW = new Date('2026-06-15T16:00:00Z')
 
-/** What Alex attended, counted by hand from SHOWS: 1 and 3 in 2025; 2, 4, 5, 6, 8, 12, 13 and 14 in 2026. */
+/** What Alex attended, counted by hand from SHOWS: 1, 2 and 3 in 2025; 4, 5, 6, 8, 12, 13 and 14 in 2026. */
 const ALL_TIME = { shows: 10, artists: 6, venues: 6, sets: 16, b2bSets: 1, specialtySets: 1, repeatSets: 1, festivalDays: 2 }
-const IN_2026 = { shows: 8, artists: 6, venues: 5, sets: 11, b2bSets: 0, specialtySets: 0, repeatSets: 0, festivalDays: 2 }
-const IN_2025 = { shows: 2, artists: 4, venues: 1, sets: 5, b2bSets: 1, specialtySets: 1, repeatSets: 1, festivalDays: 0 }
+const IN_2026 = { shows: 7, artists: 5, venues: 4, sets: 10, b2bSets: 0, specialtySets: 0, repeatSets: 0, festivalDays: 2 }
+const IN_2025 = { shows: 3, artists: 5, venues: 2, sets: 6, b2bSets: 1, specialtySets: 1, repeatSets: 1, festivalDays: 0 }
 
 const ARTISTS = { 1: 'Aurora Vale', 2: 'Kit Marlow', 3: 'Nova Pair', 4: 'Glass Pilot', 5: 'Echo Lane', 6: 'Skipped Act', 7: 'Binned Act', 8: 'Maybe Act', 9: 'Later Act' }
 // [name, city, region, country, time zone]
@@ -46,7 +46,7 @@ const text = (name) => ({ name, position: 'Local', artist_id: null })
 /**
  * [show, start, venue number or [name, city] as written text, group, lineup, Alex's answer, Bea's answer].
  *  1 an artist twice on one bill, a back-to-back set and an act without an artist record
- *  2 and 3 New Year's Eve: 10 PM in Los Angeles is already the next year in New York, 11:30 PM in Boston is not; 3 is at a venue merged later
+ *  2 and 3 New Year's Eve: 10 PM in Los Angeles is already the next year in New York and still counts in the old one; 3 is at a venue merged later
  *  4 to 7 a festival over three days with two shows on the first; Alex said Maybe to the last
  *  8 a set Alex did not see, at a venue renamed later      9 a show moved to the recycling bin      10 has not started
  *  11 Alex said Maybe      12 a venue written as text      13 a placeholder instead of a venue, no lineup      14 "Boston, MA", not "Boston"
@@ -203,9 +203,9 @@ export async function figuresChecks(db, ok) {
       Goals: { shows: await goal('shows', yearPeriod(2025)), artists: await goal('unique_artists', yearPeriod(2025)), venues: await goal('new_venues', yearPeriod(2025)) },
       spending: await spending(2025),
     })
-    assert.equal(recap[2026].comparison.shows, 0, 'the year before is cut at the same day: both shows of 2025 came later in the year')
+    assert.equal(recap[2026].comparison.shows, 0, 'the year before is cut at the same day: every show of 2025 came later in the year')
     assert.deepEqual([await goal('new_artists', lifetimePeriod()), await goal('new_artists', yearPeriod(2026)), await goal('new_venues', yearPeriod(2026))],
-      [6, 2, 5], 'first encounters: two artists were new in 2026, and every venue of 2026 was')
+      [6, 1, 4], 'first encounters: one artist was new in 2026, and every venue of 2026 was')
     assert.deepEqual([paid.upcoming.length, paid.past.length], [1, 11], 'Spending also lists the Maybe with an expense, never the show in the bin')
     // My Shows (FT-0385): the nights and what each was, and every plan whatever the year. No amount, and no Maybe that is over (DEC-943).
     const noted = (body, n) => [...body.upcoming, ...body.past].find((row) => row.id === show(n))
@@ -319,16 +319,14 @@ export async function figuresChecks(db, ok) {
     assert.deepEqual(groups.find((row) => row.name === 'Figures Tour').places, ['Boston, MA'])
     ok('a group knows one city written in two ways as one', true)
 
-    // -- Where two places differ today -------------------------------------------------------------------------------------------------
-    // 1. The Past list puts a show in the month its card shows, the venue's own (DEC-741); every year is New York's. 10 PM on New Year's
-    //    Eve in Los Angeles stands under December 2025 in the list and in 2026 everywhere else.
-    assert.deepEqual([past.months.find((row) => row.month === '2025-12').mine, recap[2025].personal.monthlyCounts[11]], [2, 1])
-    // 2. A festival's lineup counts every act without an artist record by itself, as it lists them; everywhere else one written name is one artist.
-    assert.equal(distinctArtistCount(festivalLineup(fest.shows)), 7)
-    assert.equal(new Set(fest.shows.flatMap((row) => row.show_artists.map((entry) => entry.artist_id ?? entry.artist.toLowerCase()))).size, 6)
-    // 3. Spending for each artist divides by artists seen at each show, and by one for a show without a lineup: 16 + 1, where the others say 6 different artists.
+    // -- What used to differ, and what still does -------------------------------------------------------------------------------------------------
+    // 10 PM on New Year's Eve in Los Angeles is December 2025 in the list and in the year (FT-0404); an act written on two days of a festival is one artist (DR-522).
+    assert.deepEqual([past.months.find((row) => row.month === '2025-12').mine, recap[2025].personal.monthlyCounts[11]], [2, 2])
+    assert.equal(recap[2025].personal.years?.length ?? recap.all.personal.years.find((row) => row.year === 2025).count, 3)
+    assert.equal(distinctArtistCount(festivalLineup(fest.shows)), 6)
+    // Spending for each artist divides by artists seen at each show, and by one for a show without a lineup: 16 + 1, where the others say 6 different artists.
     assert.equal((await (async () => { signIn(ALEX); return get('costs/summary', '?year=all') })()).cost_per_artist, 2.94)
-    ok('the known differences between places are exactly the ones written down here', true)
+    ok('the one known difference between places is the one written down here', true)
 
     assert.deepEqual(logs, [], 'nothing was logged as an error')
   } finally {

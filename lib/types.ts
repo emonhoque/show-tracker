@@ -248,7 +248,7 @@ export interface MerchItem {
   updated_at: string
   // Joined data
   images?: MerchItemImage[]
-  show?: Pick<Show, 'id' | 'title' | 'date_time' | 'venue'> | null
+  show?: Pick<Show, 'id' | 'title' | 'date_time' | 'venue'> & { zone?: { time_zone: string | null } | null } | null
   artist?: Pick<Artist, 'id' | 'artist_name' | 'image_url'> | null
 }
 

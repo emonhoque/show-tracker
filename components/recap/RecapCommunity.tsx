@@ -14,7 +14,7 @@ import { EmptyState } from '@/components/ui/state-panel'
 import { leaders } from './highlights'
 import { RecapPoster } from './RecapPoster'
 import { ArtistRanking, VenueRanking } from './RecapRanking'
-import { ArtistName, day, MemberName, monthName, plural, SectionHead, ShowLink, Thumb, VenueName } from './RecapParts'
+import { ArtistName, MemberName, monthName, plural, SectionHead, showDate, ShowLink, Thumb, VenueName } from './RecapParts'
 
 const PODIUM_RANKS = 3
 
@@ -155,7 +155,7 @@ function GroupHighlights({ data }: { data: AnyRecap }) {
       <div className="recap-moments">
         {turnout && (
           <GroupLead label="Biggest turnout" art={<RecapPoster show={turnout.show} size={54} />}
-            note={`${plural(turnout.count, 'member')} going${tied(turnout.tiedWith, 'other show')}, ${day(turnout.show.dateTime, lifetime)}`}>
+            note={`${plural(turnout.count, 'member')} going${tied(turnout.tiedWith, 'other show')}, ${showDate(turnout.show, lifetime)}`}>
             <ShowLink show={turnout.show} />
           </GroupLead>
         )}

@@ -18,7 +18,7 @@ import { againYear, aheadSentence, nearDay, nightLine, periodNote, shortTitle } 
 import { goalTitle, periodLabel, yearPeriod } from '@/lib/goals'
 import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
 import { answerKeeper, useFirstAnswer, useOpensDrawn } from '@/lib/page-answers'
-import { showYear } from '@/lib/show-calendar'
+import { appYear } from '@/lib/show-calendar'
 import { showPath } from '@/lib/show-share'
 import { GoalDialog, type GoalSeed } from './GoalDialog'
 import { GoalProof, type GoalPictures } from './GoalProof'
@@ -128,7 +128,7 @@ export function GoalsSection() {
 
   const { page: { goals, starts, shows, artists }, max, now } = state
   const pictures: GoalPictures = { shows, artists, now }
-  const year = showYear(now)
+  const year = appYear(now)
   const full = goals.length >= max
   const just = goals.filter((goal) => goal.reached && won.has(goal.id))
   const running = goals.filter((goal) => !goal.reached && goal.state === 'active').sort(nearest)

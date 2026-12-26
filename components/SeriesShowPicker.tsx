@@ -17,6 +17,7 @@ interface Candidate {
   venue: string
   city: string
   venue_place?: VenuePlace | null
+  zone?: { time_zone: string | null } | null
 }
 
 export function useSeriesShowPicker({ active, seriesId, onAdded }: { active: boolean; seriesId: string; onAdded: (count: number) => void }) {
@@ -95,7 +96,7 @@ export function SeriesShowList({ picker, limit = Number.POSITIVE_INFINITY }: { p
         <li key={show.id}>
           <CheckboxField checked={selected.has(show.id)} onChange={() => toggle(show.id)}
             label={show.title}
-            description={`${formatUserTime(show.date_time, '')} · ${show.venue}, ${showPlace(show)}`} />
+            description={`${formatUserTime(show.date_time, '', show.zone?.time_zone)} · ${show.venue}, ${showPlace(show)}`} />
         </li>
       ))}
     </ul>

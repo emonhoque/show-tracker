@@ -12,7 +12,7 @@ import { GROUP_TYPES, IMPORT_LIMITS } from '@/lib/show-import/contract'
 import { clockProblem, localInstant, withinShow } from '@/lib/show-import/times'
 import { getArtist, isSpotifyConfigured } from '@/lib/spotify'
 import { showProviderSchema } from '@/lib/ticket-schemas'
-import { showDay, zoneOfShow } from '@/lib/show-calendar'
+import { appDay, zoneOfShow } from '@/lib/show-calendar'
 import { showLocalToUTC } from '@/lib/time'
 import { validateCity, validateDate, validateNotes, validateTime, validateTitle, validateUrl, validateVenue } from '@/lib/validation'
 
@@ -295,7 +295,7 @@ export async function prepareBatch(supabase: SupabaseClient, input: unknown): Pr
       shows.push({
         import_id: show.import_id,
         // The database looks for duplicates on this Eastern day, the day of the stored start.
-        date: showDay(start.toISOString()),
+        date: appDay(start.toISOString()),
         zone: venue.zone,
         show: {
           title: title.sanitizedValue!,

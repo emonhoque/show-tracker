@@ -5,7 +5,7 @@ import { evaluateAndUnlockBadges, recentEvaluations } from '@/lib/badges'
 import { memberDirectory, readAll, readAttendanceMembers, readChunks, readOverrides, rsvpsByShow, logStatisticsError, type StatisticsRsvp } from '@/lib/statistics-read'
 import { RECAP_SHOW_COLUMNS, splitRecapShows, type JoinedRecapShow } from '@/lib/recap-read'
 import { rowRsvps } from '@/lib/show-read'
-import { showYear, showYearBounds } from '@/lib/show-calendar'
+import { appYear, showYear, showYearSpan } from '@/lib/show-calendar'
 import { readRecapComparison } from '@/lib/recap-comparison.server'
 import { popularityByArtist, type PopularityRow } from '@/lib/popularity/order'
 import {
@@ -22,7 +22,7 @@ export type { RecapData } from '@/lib/recap-stats'
 
 type MemberClient = Awaited<ReturnType<typeof getActiveMember>>['supabase']
 
-/** The Eastern years with a show that started before `now`, as the member's session sees the shows (MIG-086). */
+/** The years with a show that started before `now`, by the show's date at its venue, as the member's session sees the shows (MIG-086). */
 async function readStartedYears(supabase: MemberClient, now: Date): Promise<number[]> {
   const { data, error } = await supabase.rpc('started_show_years', { p_before: now.toISOString() })
   if (error || !Array.isArray(data)) throw new Error('Could not read the Recap years', { cause: error ?? undefined })
@@ -30,7 +30,7 @@ async function readStartedYears(supabase: MemberClient, now: Date): Promise<numb
 }
 
 /** The period list: the started years and the current one, newest first (as availableYears). */
-const withCurrentYear = (years: readonly number[], now: Date) => [...new Set([showYear(now), ...years])].sort((a, b) => b - a)
+const withCurrentYear = (years: readonly number[], now: Date) => [...new Set([appYear(now), ...years])].sort((a, b) => b - a)
 
 /**
  * WS-H: the stored Spotify listeners of the artists the member's ranking can hold, for the Festival Lineup artwork only. A stored snapshot is read,
@@ -50,7 +50,7 @@ async function readPopularity(supabase: MemberClient, artistIds: readonly string
 }
 
 /**
- * GET /api/recap?year=YYYY|all — the signed-in member's Recap for one Eastern calendar year (Phase 8), or for every
+ * GET /api/recap?year=YYYY|all — the signed-in member's Recap for one calendar year (Phase 8), each show on its date at the venue, or for every
  * show recorded (MAINT-14).
  *
  * Reads only through the member's session (RLS applies): the period's started shows with their RSVPs, normalized lineup
@@ -68,7 +68,7 @@ export async function GET(request: NextRequest) {
     }
 
     const now = new Date()
-    const currentYear = showYear(now)
+    const currentYear = appYear(now)
     const param = new URL(request.url).searchParams.get('year') || currentYear.toString()
     const year = param === 'all' ? param : Number(param)
     // The bounds only reject malformed input; no recorded year is excluded.
@@ -76,9 +76,9 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Invalid year' }, { status: 400 })
     }
 
-    // The Eastern calendar year as explicit instants, ended at `now`: an upcoming Going show is not attended (B-44).
+    // The instants a show dated in this year can start at, ended at `now`: an upcoming Going show is not attended (B-44).
     // All time has no lower bound.
-    const bounds = year === 'all' ? null : showYearBounds(year)
+    const bounds = year === 'all' ? null : showYearSpan(year)
     const windowEnd = bounds && bounds.end < now ? bounds.end : now
 
     // FT-0197: the earlier year's own figures for the comparison line, read beside the Recap (annual only). A failed
@@ -98,13 +98,13 @@ export async function GET(request: NextRequest) {
     // The years of every started show, for the period list, as one small read (MIG-086). All time has the shows already.
     const years = bounds ? readStartedYears(supabase, now) : null
     years?.catch(() => {}) // awaited below
-    const joined = await reading
+    const joined = (await reading).filter((show) => year === 'all' || showYear(show.date_time, show.place?.time_zone) === year)
     const byShow = rsvpsByShow(await rowRsvps(supabase, joined))
     for (const show of joined) show.rsvps = byShow.get(show.id) ?? []
     const attended = joined.filter((show) => showAttendees(show, now).length > 0)
     const mine = attended.filter((show) => show.rsvps?.some((rsvp) => rsvp.user_id === user.id && rsvp.status === 'going'))
     const { lineup, artists, venues } = splitRecapShows(attended)
-    const shows = joined.map(({ lineup: _lineup, place: _place, series, ...show }): RecapShowRow => { void _lineup; void _place; return { ...show, festival: series?.type === 'festival' } })
+    const shows = joined.map(({ lineup: _lineup, place, series, ...show }): RecapShowRow => { void _lineup; return { ...show, venue_time_zone: place?.time_zone ?? null, festival: series?.type === 'festival' } })
     const [startedYears, overrides, members, popularity] = await Promise.all([
       years,
       readOverrides(supabase, attended.map((show) => show.id)),

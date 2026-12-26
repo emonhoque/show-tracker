@@ -2,7 +2,7 @@
 // Pure. The counting is lib/goals.ts and nothing else: a goal's number is the length of what is listed here. A plan is a show the member
 // already said Going to; it is never counted, and nothing here is a prediction.
 import { GOAL_TEMPLATES, goalPieces, inListing, periodState, yearPeriod, type AttendedFact, type GoalContext, type GoalPiece, type GoalRow, type GoalView } from '@/lib/goals'
-import { showDay, showYear } from '@/lib/show-calendar'
+import { showDay, appYear, appDay } from '@/lib/show-calendar'
 
 /** At most this many of the latest counted things travel to the page; the number beside them is always the full one. */
 export const PIECES_SENT = 60
@@ -40,7 +40,7 @@ export function buildGoalPage({ goals, context, ahead, chances, now }: {
   chances: ReadonlyMap<string, readonly GoalChance[]>
   now: Date
 }): GoalPage {
-  const today = showDay(now)
+  const today = appDay(now)
   const shows: Record<string, PageShow> = {}
   const artists: Record<string, PageArtist> = {}
   const send = (goal: Pick<GoalRow, 'kind'>, { fact, key }: GoalPiece): PagePiece => {
@@ -71,19 +71,19 @@ export function buildGoalPage({ goals, context, ahead, chances, now }: {
       ahead: plans.map((piece) => send(goal, piece)),
       finish: reached ? send(goal, pieces[goal.target - 1]) : null,
       chance: goal.kind === 'artist' && !reached && state !== 'ended' && plans.length === 0
-        ? chances.get(goal.artist_id!)?.find((show) => inGoalPeriod(goal, show.date_time)) ?? null : null,
+        ? chances.get(goal.artist_id!)?.find((show) => inGoalPeriod(goal, show.date_time, show.time_zone)) ?? null : null,
       listed: Boolean(windows?.length) && !context.facts.some((fact) => fact.artistIds.includes(goal.artist_id!) && inListing(windows, fact.startsAt)),
     }
   })
   const starts = goals.length > 0 ? null : GOAL_TEMPLATES.map((template): TemplateStart => {
     if (template.kind === 'artist') return { count: 0, latest: [] }
-    const pieces = goalPieces({ ...template, artist_id: null, ...yearPeriod(showYear(now)) }, context)
+    const pieces = goalPieces({ ...template, artist_id: null, ...yearPeriod(appYear(now)) }, context)
     return { count: pieces.length, latest: pieces.slice(-3).map((piece) => send(template, piece)) }
   })
   return { goals: views, starts, shows, artists }
 }
 
-const inGoalPeriod = (goal: GoalRow, startsAt: string) => {
-  const day = showDay(startsAt)
+const inGoalPeriod = (goal: GoalRow, startsAt: string, zone: string | null | undefined) => {
+  const day = showDay(startsAt, zone)
   return (goal.period_start === null || day >= goal.period_start) && (goal.period_end === null || day <= goal.period_end)
 }

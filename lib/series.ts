@@ -1,9 +1,10 @@
 import { hasShowStarted } from '@/lib/attendance'
+import { artistKey } from '@/lib/artist-attendance'
 import { selectAttendeeNames } from '@/lib/attendee-names'
 import { currentEdition, festivalEditions } from '@/lib/show-lifecycle'
 import { dayText } from '@/lib/day-text'
 import { displayPerformances, tagLabel } from '@/lib/lineup-display'
-import { showDay } from '@/lib/show-calendar'
+import { showDay, appDay } from '@/lib/show-calendar'
 import { cityIdentity } from '@/lib/place-identity'
 import { showPlace } from '@/lib/place-label'
 import { memberIdentityKey } from '@/lib/rsvp-attendance'
@@ -29,8 +30,8 @@ export function seriesTypeLabel(type: SeriesRef['type']): string {
   return type && type !== 'other' ? SERIES_TYPE_LABELS[type] : 'Group'
 }
 
-export function seriesCountLabel(type: SeriesRef['type'], shows: readonly Pick<Show, 'date_time'>[], filtered = false): string {
-  const count = type === 'festival' ? new Set(shows.map((show) => showDay(show.date_time))).size : shows.length
+export function seriesCountLabel(type: SeriesRef['type'], shows: readonly Pick<Show, 'date_time' | 'venue_time_zone'>[], filtered = false): string {
+  const count = type === 'festival' ? new Set(shows.map((show) => showDay(show.date_time, show.venue_time_zone))).size : shows.length
   const unit = type === 'festival' ? 'day' : type === 'tour' ? 'stop' : 'show'
   return `${count} ${unit}${count === 1 ? '' : 's'}${filtered ? ' shown' : ''}`
 }
@@ -77,8 +78,11 @@ export function seriesArtwork(series: Pick<SeriesRef, 'artwork_url'>, shows: rea
 }
 
 const monthDayText = dayText({ month: 'short', day: 'numeric' })
-const monthDay = (value: string) => monthDayText(showDay(value))
-const year = (value: string) => showDay(value).slice(0, 4)
+/** One date of a group: its instant and its venue's zone, which decide its calendar day (lib/show-calendar.ts). */
+export interface GroupDate { date_time: string; venue_time_zone?: string | null }
+const dateOf = (show: GroupDate) => showDay(show.date_time, show.venue_time_zone)
+const monthDay = (show: GroupDate) => monthDayText(dateOf(show))
+const year = (show: GroupDate) => dateOf(show).slice(0, 4)
 
 /**
  * A series is archived once every one of its shows has started: it has at least one show and its latest one is past,
@@ -91,10 +95,10 @@ export function isSeriesArchived(series: { show_count: number; last_date: string
 }
 
 /** "Dec 14", "Dec 14 – Dec 18", or with years when the dates span or leave the current year. */
-export function formatDateSpan(first: string, last: string, now: Date = new Date()): string {
-  const withYear = year(first) !== year(last) || year(first) !== showDay(now).slice(0, 4)
-  const label = (value: string) => `${monthDay(value)}${withYear ? `, ${year(value)}` : ''}`
-  return showDay(first) === showDay(last) ? label(first) : `${label(first)} – ${label(last)}`
+export function formatDateSpan(first: GroupDate, last: GroupDate, now: Date = new Date()): string {
+  const withYear = year(first) !== year(last) || year(first) !== appDay(now).slice(0, 4)
+  const label = (value: GroupDate) => `${monthDay(value)}${withYear ? `, ${year(value)}` : ''}`
+  return dateOf(first) === dateOf(last) ? label(first) : `${label(first)} – ${label(last)}`
 }
 
 export interface SeriesSummary {
@@ -118,11 +122,11 @@ export interface SeriesSummary {
 /** The city of a show as Goals, badges and the Passport tell cities apart: "Boston" and "Boston, MA" are one when the venue says so. */
 const cityOf = (show: Show) => cityIdentity({ city: show.city, region: show.venue_place?.region, country: show.venue_place?.country })?.key
 
-const dayCount = (shows: readonly Show[]) => new Set(shows.map((show) => showDay(show.date_time))).size
+const dayCount = (shows: readonly Show[]) => new Set(shows.map((show) => showDay(show.date_time, show.venue_time_zone))).size
 
 export function summarizeSeries(shows: readonly Show[], now: Date = new Date()): SeriesSummary {
   const upcomingShows = shows.filter((show) => !hasShowStarted(show.date_time, now))
-  const times = shows.map((show) => Date.parse(show.date_time))
+  const inOrder = [...shows].sort((a, b) => Date.parse(a.date_time) - Date.parse(b.date_time))
   const placed = shows.filter(cityOf)
   const cities = new Set(placed.map(cityOf))
   const going = upcomingShows.filter((show) => show.myStatus === 'going')
@@ -131,7 +135,7 @@ export function summarizeSeries(shows: readonly Show[], now: Date = new Date()):
     count: shows.length,
     upcoming: upcomingShows.length,
     past: shows.length - upcomingShows.length,
-    span: shows.length ? formatDateSpan(new Date(Math.min(...times)).toISOString(), new Date(Math.max(...times)).toISOString(), now) : '',
+    span: shows.length ? formatDateSpan(inOrder[0], inOrder[inOrder.length - 1], now) : '',
     places: cities.size > 1 ? `${cities.size} cities` : shows[0] ? showPlace(placed[0] ?? shows[0]) : '',
     goingUpcoming: going.length,
     attended: attended.length,
@@ -205,11 +209,11 @@ export function groupSentence(type: SeriesRef['type'], shows: readonly Show[], n
   if (going === 0) return lead
 
   // A day with two Going shows is covered only when both are.
-  const open = new Map(goingShows.filter((show) => show.myTicket?.status !== 'secured').map((show) => [festival ? showDay(show.date_time) : show.id, show]))
+  const open = new Map(goingShows.filter((show) => show.myTicket?.status !== 'secured').map((show) => [festival ? showDay(show.date_time, show.venue_time_zone) : show.id, show]))
   if (open.size === 0) return `${lead} ${going === 1 ? 'Ticket secured.' : festival ? `Ticket secured for ${everyDay(going)}.` : 'Tickets secured.'}`
   const dates = [...open.values()].sort((a, b) => Date.parse(a.date_time) - Date.parse(b.date_time))
   if (dates.length > NAMED_DATES) return `${lead} ${dates.length === going ? 'No tickets marked yet.' : `No ticket marked yet for ${dates.length} of them.`}`
-  return `${lead} No ticket marked yet for ${joined(dates.map((show) => monthDay(show.date_time)))}.`
+  return `${lead} No ticket marked yet for ${joined(dates.map(monthDay))}.`
 }
 
 export interface FestivalYear<T> { year: number; shows: T[] }
@@ -219,10 +223,10 @@ export interface FestivalYear<T> { year: number; shows: T[] }
  * lib/show-lifecycle.ts) are never split, so a festival over New Year's Eve belongs to the year it began; two
  * weekends of one year are one year.
  */
-export function festivalYears<T extends { date_time: string }>(shows: readonly T[]): FestivalYear<T>[] {
+export function festivalYears<T extends GroupDate>(shows: readonly T[]): FestivalYear<T>[] {
   const years: FestivalYear<T>[] = []
   for (const edition of festivalEditions(shows)) {
-    const held = Number(year(edition[0].date_time))
+    const held = Number(year(edition[0]))
     const last = years.at(-1)
     if (last?.year === held) last.shows.push(...edition)
     else years.push({ year: held, shows: [...edition] })
@@ -309,11 +313,11 @@ const BILLING_RANK = { Headliner: 0, Support: 1, Local: 2 } as const
  * keeps sets from different days from merging into each other. Entries come out in first-appearance order, which the
  * lineup component then groups by billing. The shows' own lineups are not changed.
  */
-export function festivalLineup(shows: readonly Pick<Show, 'id' | 'date_time' | 'show_artists'>[]): FestivalLineupEntry[] {
+export function festivalLineup(shows: readonly Pick<Show, 'id' | 'date_time' | 'venue_time_zone' | 'show_artists'>[]): FestivalLineupEntry[] {
   const sets = new Map<string, { entries: ShowArtist[]; days: string[] }>()
   const ordered = [...shows].sort((a, b) => Date.parse(a.date_time) - Date.parse(b.date_time) || a.id.localeCompare(b.id))
   for (const show of ordered) {
-    const day = showDay(show.date_time)
+    const day = showDay(show.date_time, show.venue_time_zone)
     displayPerformances(show.show_artists ?? []).forEach((performance, index) => {
       const linked = performance.entries.every((entry) => entry.artist_id)
       const key = linked
@@ -341,13 +345,6 @@ export function festivalLineup(shows: readonly Pick<Show, 'id' | 'date_time' | '
   })
 }
 
-/** How many different artists a lineup names: an artist with several sets counts once; an unlinked entry counts on its own. */
-export function distinctArtistCount(artists: readonly Pick<ShowArtist, 'artist_id'>[]): number {
-  let unlinked = 0
-  const linked = new Set<string>()
-  for (const artist of artists) {
-    if (artist.artist_id) linked.add(artist.artist_id)
-    else unlinked++
-  }
-  return linked.size + unlinked
-}
+/** How many different artists a lineup names, by the identity every statistic uses (`artistKey`): one with several sets, or an act without an artist page that plays on several days, counts once (DR-522). */
+export const distinctArtistCount = (artists: readonly Pick<ShowArtist, 'artist' | 'artist_id'>[]): number =>
+  new Set(artists.flatMap((entry) => artistKey({ artist_id: entry.artist_id ?? null, billed_name: entry.artist }) ?? [])).size
