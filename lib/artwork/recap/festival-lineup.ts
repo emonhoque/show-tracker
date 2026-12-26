@@ -2,7 +2,7 @@
 // Three bands that never overlap in size: headliners, support, local support, each artist in the highest billing they had in the
 // period. Inside a band the number of times seen makes the steps. Popularity only orders names inside a step; it never sizes one.
 import type { LineupPosition } from '@/lib/entities'
-import { drawBlock, setType, wrap, write, type Pen } from '../text'
+import { drawBlock, packRows, setType, wrap, write, type Pen } from '../text'
 import type { ArtworkFormat } from '../formats'
 import type { LineupColors } from './colors'
 import type { BilledArtist, RecapArtworkInput } from './input'
@@ -127,35 +127,23 @@ const markRoom = (bill: Bill, count: string, size: number) =>
 const rowOf = (names: Name[], size: number): Row =>
   ({ names, used: names.reduce((sum, name) => sum + name.width, 0) + separation(size) * (names.length - 1) })
 
-/** Names in order, as many to a row as fit, or one to a row. A name wider than the page takes rows of its own and is never cut. */
+/** Names in order, as many to a row as fit, or one to a row, each with the room of its count. */
 function rowsOf(bill: Bill, names: readonly Label[], weight: number, size: number, single: boolean): Row[] {
-  const rows: Row[] = []
-  let current: Name[] = []
-  let used = 0
-  const close = () => {
-    if (current.length) rows.push(rowOf(current, size))
-    current = []
-    used = 0
-  }
-  for (const { text, count, rest } of names) {
-    const mark = markRoom(bill, count, size)
-    const width = across(bill, text, weight, size) + mark
-    if (width > bill.width) {
-      close()
+  return packRows<Label, Name, Row>(names, bill.width, {
+    single,
+    place: (label) => ({ ...label, width: across(bill, label.text, weight, size) + markRoom(bill, label.count, size) }),
+    gap: () => separation(size),
+    row: (placed) => rowOf(placed, size),
+    split: ({ text, count }) => {
+      const mark = markRoom(bill, count, size)
       setType(bill.pen, weight, size, trackingAt(size))
       const { lines } = wrap(bill.pen, text, bill.width - mark)
-      lines.forEach((line, i) => {
+      return lines.map((line, i) => {
         const last = i === lines.length - 1
-        rows.push({ ...rowOf([{ text: line, count: last ? count : '', width: across(bill, line, weight, size) + (last ? mark : 0) }], size), fixed: true })
+        return { ...rowOf([{ text: line, count: last ? count : '', width: across(bill, line, weight, size) + (last ? mark : 0) }], size), fixed: true }
       })
-      continue
-    }
-    if (current.length && (single || used + separation(size) + width > bill.width)) close()
-    used += (current.length ? separation(size) : 0) + width
-    current.push({ text, count, rest, width })
-  }
-  close()
-  return rows
+    },
+  })
 }
 
 /** The same names in the same number of rows, with the row lengths evened out as on a printed bill. */

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState, useSyncExternalStore, type CSSProperties } from 'react'
 import { colorwayFor } from '@/lib/artwork/billing'
+import { pixelsOf } from '@/lib/artwork/canvas'
 import { accentFrom, accentVariables, huesFromPixels, parseColor, type PosterHues, type RGB } from '@/lib/companion/accent'
 
 /*
@@ -42,13 +43,7 @@ function readHues(url: string): Promise<PosterHues | null> {
       try {
         const width = SAMPLE_WIDTH
         const height = Math.max(8, Math.round((width * image.naturalHeight) / Math.max(1, image.naturalWidth)))
-        const canvas = document.createElement('canvas')
-        canvas.width = width
-        canvas.height = height
-        const context = canvas.getContext('2d', { willReadFrequently: true })
-        if (!context) { resolve(null); return }
-        context.drawImage(image, 0, 0, width, height)
-        resolve(huesFromPixels(context.getImageData(0, 0, width, height).data))
+        resolve(huesFromPixels(pixelsOf(image, width, height)))
       } catch {
         resolve(null)
       }

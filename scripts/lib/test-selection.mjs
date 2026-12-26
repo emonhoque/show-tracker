@@ -25,7 +25,7 @@ export const RULES = [
   ['high', /^lib\/(admin|cron-auth|username-gate)\.ts$/, 'authorization'],
   // Found by tests/infrastructure/test-selection.test.mjs, which fails when another file starts using the service role.
   ['high', /^lib\/(badges|attendance-selection|achievements\/reconcile)\.ts$/, 'uses the service role'],
-  ['high', /^lib\/(api-schemas|blob-paths|blob-store|entity-schemas|image-upload|request-input|series-schemas|ticket-schemas|validation)\.ts$/, 'input validation and upload controls'],
+  ['high', /^lib\/(api-schemas|blob-paths|blob-store|entity-schemas|image-file|image-upload|request-input|series-schemas|ticket-schemas|validation)\.ts$/, 'input validation and upload controls'],
   ['high', /^public\/sw\.js$/, 'the service worker decides what a browser keeps'],
   ['high', /^tests\/(auth|db|helpers|infrastructure|local-auth)\//, 'security checks, safety nets, shared test code and the tests of this selection'],
   // V2.1 housekeeping (DEC-633): the only scripts classified below high. Each reads and writes local files only (no credential, database,

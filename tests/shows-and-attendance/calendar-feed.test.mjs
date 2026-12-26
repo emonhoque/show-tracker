@@ -36,7 +36,8 @@ registerHooks({
     return stubResolution({
       'server-only': '',
       '@/lib/supabase/admin': 'export const createSupabaseAdminClient = () => globalThis.calendarFeedTest.admin()',
-      '@/lib/supabase/server': 'export const getAuthenticatedUser = async () => globalThis.calendarFeedTest.session()',
+      '@/lib/supabase/server': `export const getAuthenticatedUser = async () => globalThis.calendarFeedTest.session()
+        export const readAsMember = async (read) => { const session = globalThis.calendarFeedTest.session(); return { user: session.user, value: await read(session) } }`,
     }, specifier) ?? next(specifier === 'next/server' ? 'next/server.js' : specifier, context)
   },
 })
@@ -48,6 +49,7 @@ const credential = await import('../../lib/calendar-credential.ts')
 const calendar = await import('../../lib/calendar.ts')
 const feedLib = await import('../../lib/calendar-feed.ts')
 const subscriptionLib = await import('../../lib/calendar-subscription.ts')
+const exportRoute = await import('../../app/api/calendar/export/[id]/route.ts')
 const worker = await import('../../gateway/calendar-feed/worker.mjs')
 
 const asMember = (userId) => { session = { user: { id: userId }, supabase: api.client('authenticated', userId) } }
@@ -168,7 +170,7 @@ test('serializer: a subscription feed carries its calendar name, read-only metho
   assert.ok(!/METHOD|X-WR-CALNAME|REFRESH-INTERVAL/.test(single), 'the individual export is unchanged')
 })
 
-test('feed events: stable identifiers, UTC instants that survive daylight saving, and the individual export\'s duration rule', () => {
+test('feed events: stable identifiers, UTC instants that survive daylight saving, and an end four hours later without a timetable', () => {
   const base = { id: show(9), title: 'Zone', venue: 'Hall', city: 'Boston' }
   const origin = 'https://app.example.test'
   const winter = feedLib.feedShowToEvent({ ...base, date_time: '2027-01-01T04:30:00.000+00:00', time_local: '23:30' }, origin)
@@ -178,8 +180,7 @@ test('feed events: stable identifiers, UTC instants that survive daylight saving
   assert.equal(winter.uid, calendar.showToCalendarEvent({ ...base, date_time: '2027-01-01T04:30:00Z', time_local: '23:30' }).uid, 'the same identifier as the individual export, so an event is replaced, not duplicated')
   const { events } = parseIcs(calendar.serializeCalendar([winter, summer, early], new Date('2026-12-17T00:00:00Z')))
   assert.deepEqual(events.map((e) => e.DTSTART), ['20270101T043000Z', '20260704T000000Z', '20261220T200000Z'], 'the instant is the stored instant, whatever the viewer\'s zone or the season')
-  assert.equal((early.end - early.start) / 3600000, 2, 'a show that starts before 18:00 local is two hours')
-  assert.equal((summer.end - summer.start) / 3600000, 3)
+  for (const event of [winter, summer, early]) assert.equal((event.end - event.start) / 3600000, 4)
   assert.equal(events[0].URL, `${origin}/shows/${show(9)}`)
   assert.equal(feedLib.feedShowToEvent({ ...base, date_time: 'not a date', time_local: '20:00' }, origin), null, 'an unreadable time is left out, not a crash')
 })
@@ -554,6 +555,52 @@ test('gateway: it never writes anything, so no log can hold the URL or the token
     await worker.handle(gatewayRequest(`/feed/${token}.ics`), env, recordUpstream(calendarResponse()).fetch)
   } finally { for (const [name, fn] of originals) console[name] = fn }
   assert.deepEqual(written, [])
+})
+
+// -- When an entry ends (DEC-908) ---------------------------------------------------------------------------------------
+test('the end of an entry: the timetable\'s, else four hours after the start, and the same in the feed and the single file', async () => {
+  const start = '2099-06-13T00:00:00.000Z'
+  const cases = [
+    ['no timetable', [], '20990613T040000Z', false],
+    ['doors alone', [['doors', '2099-06-12T23:00:00Z', null]], '20990613T040000Z', false],
+    ['set times', [['doors', '2099-06-12T23:00:00Z', null], ['set', '2099-06-13T00:00:00Z', '2099-06-13T00:45:00Z'], ['set', '2099-06-13T01:15:00Z', '2099-06-13T02:45:00Z']], '20990613T024500Z', true],
+    ['a last set without an end counts one hour', [['set', '2099-06-13T01:00:00Z', null]], '20990613T020000Z', true],
+    ['past midnight', [['set', '2099-06-13T03:30:00Z', '2099-06-13T06:00:00Z']], '20990613T060000Z', true],
+    ['a real end in another entry', [['set', '2099-06-13T01:00:00Z', null], ['other', '2099-06-13T03:00:00Z', '2099-06-13T03:15:00Z']], '20990613T031500Z', true],
+  ]
+  const id = (n) => show(50 + n)
+  // The single file reads the show and its timetable as the member; PostgREST's embedding is the only part played here.
+  const reading = { from: (table) => ({ select: (columns) => {
+    assert.equal(table, 'shows')
+    assert.match(columns, /schedule:show_schedule_items\(kind, starts_at, ends_at\)/)
+    return { eq: (_, wanted) => ({ single: async () => ({ error: null, data: (await q(`select s.*, coalesce((select jsonb_agg(jsonb_build_object('kind', i.kind, 'starts_at', i.starts_at, 'ends_at', i.ends_at)) from public.show_schedule_items i where i.show_id = s.id), '[]'::jsonb) as schedule from public.shows s where s.id = $1`, [wanted])).map((row) => ({ ...row, date_time: row.date_time.toISOString() }))[0] }) }) }
+  } }) }
+  const single = (n, query = '') => { session = { user: { id: ADA }, supabase: reading }; return exportRoute.GET(new Request(`${APP}/api/calendar/export/${id(n)}${query}`), { params: Promise.resolve({ id: id(n) }) }) }
+  const endOf = async (response) => { assert.equal(response.status, 200); return parseIcs(await response.text()).events[0].DTEND }
+  try {
+    for (const [n, [name, entries]] of cases.entries()) {
+      await db.query(`insert into public.shows (id, title, date_time, venue, city, time_local) values ($1, $2, $3, 'V', 'Boston', '20:00')`, [id(n), name, start])
+      await db.query(`insert into public.rsvps (show_id, user_id, status) values ($1, $2, 'going')`, [id(n), ADA])
+      for (const [kind, from, to] of entries) await db.query(`insert into public.show_schedule_items (show_id, kind, label, starts_at, ends_at) values ($1, $2, 'SECRET-LABEL', $3, $4)`, [id(n), kind, from, to])
+    }
+    const token = await issue(ADA)
+    const body = await (await feedRoute.GET(feedRequest(bearer(token)))).text()
+    assert.ok(!body.includes('SECRET-LABEL'), 'the feed says when a show ends and nothing else of the timetable')
+    const { events } = parseIcs(body)
+    for (const [n, [name, , end, published]] of cases.entries()) {
+      assert.equal(events.find((e) => e.UID === `show-${id(n)}`).DTEND, end, `feed: ${name}`)
+      assert.equal(await endOf(await single(n)), end, `single file: ${name}`)
+      const answer = await (await single(n, '?format=end')).json()
+      assert.deepEqual([answer.ends_at.replace(/[-:]|\.\d{3}/g, ''), answer.published], [end, published], `the window: ${name}`)
+      assert.equal(await endOf(await single(n, '?duration=1.5')), '20990613T013000Z', 'a length sent with the request wins, as in older links')
+    }
+    for (const bad of ['0', '-1', '25', 'long']) assert.equal((await single(0, `?duration=${bad}`)).status, 400, bad)
+  } finally { await db.query('delete from public.shows where id = any($1)', [cases.map((_, n) => id(n))]) }
+})
+
+test('feed: a database that does not send the timetable yet still ends every entry after four hours', () => {
+  const event = feedLib.feedShowToEvent({ id: show(9), title: 'T', venue: 'V', city: 'B', date_time: '2027-06-13T00:00:00Z', time_local: '20:00' }, APP)
+  assert.equal(event.end.toISOString(), '2027-06-13T04:00:00.000Z')
 })
 
 test('gateway to application to database: a subscription URL issued in Settings serves the member\'s calendar, and stops when revoked', async () => {

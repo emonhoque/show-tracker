@@ -2,7 +2,8 @@ import 'server-only'
 import { createHash, randomUUID } from 'node:crypto'
 import { del, put } from '@vercel/blob'
 import sharp from 'sharp'
-import { BlobTargetError, getBlobWriteTarget, isManagedBlobUrl, uploadLandedInTarget } from '@/lib/blob-store.server'
+import { BlobTargetError, getBlobWriteTarget, isManagedBlobUrl, uploadLandedInTarget, withinStoreLimit } from '@/lib/blob-store.server'
+import { matchesImageSignature } from '@/lib/image-file'
 import { maxAvatarBytes, type AvatarMimeType } from '@/lib/profile-avatar'
 
 const maxInputPixels = 20_000_000
@@ -31,17 +32,6 @@ export async function readLimitedBody(request: Request, maxBytes = maxAvatarByte
   }
 }
 
-function matchesImageType(bytes: Buffer, format: 'jpeg' | 'png' | 'webp') {
-  switch (format) {
-    case 'jpeg':
-      return bytes.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]))
-    case 'png':
-      return bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
-    case 'webp':
-      return bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP'
-  }
-}
-
 function avatarPrefix(userId: string) {
   return 'avatars/' + createHash('sha256').update(userId).digest('hex') + '/'
 }
@@ -66,7 +56,8 @@ export async function deleteOwnedBlob(url: string | null, userId: string): Promi
   try {
     // The guard refuses a token for any other store. Passing the full URL lets
     // Vercel enforce the store boundary as well.
-    await del(url, { token: getBlobWriteTarget().token })
+    const { token } = getBlobWriteTarget()
+    await withinStoreLimit((abortSignal) => del(url, { token, abortSignal }))
     return true
   } catch {
     console.error('Could not clean up a profile avatar blob')
@@ -87,7 +78,7 @@ export async function uploadProfilePhoto(bytes: Buffer, type: AvatarMimeType, us
   let image: Buffer
   try {
     const format = formats[type]
-    if (!matchesImageType(bytes, format)) throw new Error('Invalid image signature')
+    if (!matchesImageSignature(bytes, type)) throw new Error('Invalid image signature')
     const input = sharp(bytes, { limitInputPixels: maxInputPixels, failOn: 'warning' })
     const metadata = await input.metadata()
     if (metadata.format !== format || (metadata.pages ?? 1) > 1) throw new Error('Invalid avatar format')
@@ -108,12 +99,13 @@ export async function uploadProfilePhoto(bytes: Buffer, type: AvatarMimeType, us
   }
 
   try {
-    const blob = await put(avatarPrefix(userId) + randomUUID() + '.webp', image, {
+    const blob = await withinStoreLimit((abortSignal) => put(avatarPrefix(userId) + randomUUID() + '.webp', image, {
       access: 'public',
       contentType: 'image/webp',
       allowOverwrite: false, // the name is a fresh UUID, and an existing object is never replaced
       token: target.token,
-    })
+      abortSignal,
+    }))
     if (!uploadLandedInTarget(blob.url, target.host)) {
       console.error('Profile photo upload returned an unexpected store host')
       throw new Error('Unexpected store')

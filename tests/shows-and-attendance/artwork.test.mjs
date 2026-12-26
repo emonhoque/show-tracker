@@ -26,8 +26,9 @@ registerHooks({
 
 const load = (path) => import(new URL(path, root).href)
 const { artworkInput, artworkFileName } = await load('lib/artwork/input.ts')
-const { ARTWORK_FORMATS, DEFAULT_ARTWORK_FORMAT } = await load('lib/artwork/formats.ts')
+const { ARTWORK_FORMATS, DEFAULT_ARTWORK_FORMAT, SHOW_IMAGE_FORMAT: format } = await load('lib/artwork/formats.ts')
 const { renderArtwork } = await load('lib/artwork/render.ts')
+const { packRows } = await load('lib/artwork/text.ts')
 const { NEUTRAL_PALETTE, paletteFromPixels } = await load('lib/artwork/palette.ts')
 const { COLORWAYS, colorwayFor, showColorway } = await load('lib/artwork/billing.ts')
 const { ART_GRADIENTS, generatedShowArt } = await load('lib/artwork/generated-show-art.ts')
@@ -40,9 +41,9 @@ const flyerFor = (show) => {
 // The optional names line (FT-0305): five first names and a count, as the server returns them.
 const WITH_NAMES = { names: ['Avery', 'Bea', 'Cal M.', 'Cal R.', 'Dominique'], more: 3 }
 
-function draw(show, formatId, flyer = flyerFor(show), attendees = null) {
+function draw(show, flyer = flyerFor(show), attendees = null) {
   const surface = recorder()
-  const layout = renderArtwork(surface.pen, artworkInput(show, attendees), formatId, flyer)
+  const layout = renderArtwork(surface.pen, artworkInput(show, attendees), flyer)
   return { ...surface, band: surface.band, layout, words: surface.texts.map((item) => item.text) }
 }
 
@@ -50,6 +51,19 @@ const byId = (id) => SHOWS.find((show) => show.id === id)
 const squash = (text) => text.toUpperCase().replace(/[\s·]+/g, '')
 const MARK_CLEARANCE = 32
 const overlaps = (a, b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5
+
+test('names are packed into rows in order; one wider than the row takes rows of its own and is never cut', () => {
+  const pack = (widths, single = false) => packRows(widths, 100, {
+    single, place: (width) => ({ width }), gap: (previous) => (previous.width === 1 ? 1 : 10),
+    split: ({ width }) => [`split ${width}`], row: (items, used) => `${items.map((item) => item.width).join('+')} = ${used}`,
+  })
+  assert.deepEqual(pack([45, 45, 20]), ['45+45 = 100', '20 = 20'], 'a row may be exactly full')
+  assert.deepEqual(pack([45, 46]), ['45 = 45', '46 = 46'])
+  assert.deepEqual(pack([1, 98, 30]), ['1+98 = 100', '30 = 30'], 'a label is followed by a smaller space')
+  assert.deepEqual(pack([20, 101, 20]), ['20 = 20', 'split 101', '20 = 20'])
+  assert.deepEqual(pack([20, 20], true), ['20 = 20', '20 = 20'])
+  assert.deepEqual(pack([]), [])
+})
 
 test('the renderer input is an allow-list: no attendance, ticket, note or member data can reach a layout', () => {
   const secret = 'PRIVATE-SENTINEL'
@@ -78,73 +92,72 @@ test('the input tidies optional and repeated data', () => {
   assert.deepEqual([input.headliners, input.support, input.local], [['Twice'], [], []], 'billed once, at the highest position')
 })
 
-test('three formats, portrait first and by default', () => {
+test('three formats for Recap, portrait first and by default; a show image is always Portrait', () => {
   assert.deepEqual(ARTWORK_FORMATS.map((f) => [f.id, f.width, f.height]), [['portrait', 1080, 1350], ['square', 1080, 1080], ['story', 1080, 1920]])
   assert.equal(DEFAULT_ARTWORK_FORMAT, 'portrait')
+  assert.equal(format, ARTWORK_FORMATS[0])
 })
 
-test('every fixture, format and layout: no overlapping text, safe bounds, whole flyer, every headliner, counted omissions', () => {
+test('every fixture and layout: no overlapping text, safe bounds, whole flyer, every headliner, counted omissions', () => {
   let renders = 0
   for (const show of SHOWS) {
-    for (const format of ARTWORK_FORMATS) {
-      for (const flyer of new Set([flyerFor(show), null])) for (const attendees of [null, WITH_NAMES]) {
-        const result = draw(show, format.id, flyer, attendees)
-        const input = artworkInput(show, attendees)
-        const at = `${show.id}/${format.id}/${result.layout}${attendees ? '/names' : ''}`
-        renders++
-        assert.equal(result.layout, flyer ? 'print' : 'billing', at)
-        assert.equal(result.images.length, flyer ? 1 : 0, `${at}: no placeholder image without a flyer`)
+    for (const flyer of new Set([flyerFor(show), null])) for (const attendees of [null, WITH_NAMES]) {
+      const result = draw(show, flyer, attendees)
+      const input = artworkInput(show, attendees)
+      const at = `${show.id}/${result.layout}${attendees ? '/names' : ''}`
+      renders++
+      assert.equal(result.layout, flyer ? 'print' : 'billing', at)
+      assert.equal(result.images.length, flyer ? 1 : 0, `${at}: no placeholder image without a flyer`)
 
-        const safe = { left: 0, right: format.width, top: format.safeTop - 1, bottom: format.height - format.safeBottom + 1 }
-        const inside = (box) => box.left >= safe.left && box.right <= safe.right && box.top >= safe.top && box.bottom <= safe.bottom
-        result.texts.forEach((a, i) => {
-          assert.ok(inside(a), `${at}: "${a.text}" leaves the safe area (${Math.round(a.top)}-${Math.round(a.bottom)})`)
-          for (const b of result.texts.slice(i + 1)) assert.ok(!overlaps(a, b), `${at}: "${a.text}" overlaps "${b.text}"`)
-          for (const image of result.images) assert.ok(!overlaps(a, image), `${at}: "${a.text}" covers the flyer`)
-          if (result.band !== null) assert.ok(a.bottom <= result.band || a.top >= result.band, `${at}: "${a.text}" straddles the band`)
-          assert.doesNotMatch(a.text.trim(), /^[/,•]|[/•]$|\s,$/, `${at}: stray separator in "${a.text}"`)
-          assert.doesNotMatch(a.text, /undefined|null|Invalid|NaN|Upcoming|Past Event/, at)
-        })
-        assert.equal(result.marks.length, 1, `${at}: one Tally mark`)
-        for (const mark of result.marks) {
-          assert.ok(inside(mark), `${at}: the mark leaves the safe area`)
-          for (const text of result.texts) assert.ok(!overlaps(mark, text), `${at}: the mark overlaps "${text.text}"`)
-          // The mark takes room the name used to leave free: text beside it keeps a clear gap, not just no overlap.
-          const clear = { ...mark, left: mark.left - MARK_CLEARANCE }
-          for (const text of result.texts) assert.ok(!overlaps(clear, text), `${at}: "${text.text}" crowds the mark`)
-          for (const image of result.images) assert.ok(!overlaps(mark, image), `${at}: the mark covers the flyer`)
-          if (result.band !== null) assert.ok(mark.top >= result.band, `${at}: the mark sits on the band`)
-        }
-        for (const image of result.images) {
-          assert.ok(inside(image), `${at}: the flyer leaves the safe area`)
-          assert.ok(Math.abs(image.w / image.h / (flyer.width / flyer.height) - 1) < 0.01, `${at}: the flyer keeps its ratio`)
-          assert.ok(image.w <= flyer.width * 2.4, `${at}: a small flyer is not blown up further`)
-        }
-
-        const drawn = squash(result.words.join(''))
-        for (const name of input.headliners) assert.ok(drawn.includes(squash(name)), `${at}: headliner ${name} is missing`)
-        const left = [...input.support, ...input.local].filter((name) => !drawn.includes(squash(name))).length
-        const claimed = result.words.reduce((sum, text) => sum + Number(/^\+(\d+) /.exec(text)?.[1] ?? 0), 0)
-        assert.equal(claimed - (attendees?.more ?? 0), left, `${at}: ${left} left out but ${claimed - (attendees?.more ?? 0)} announced`)
-        if (attendees) for (const name of attendees.names) assert.ok(result.words.includes(name), `${at}: the name ${name} is drawn`)
-        if (attendees) assert.ok(result.words.includes('+3 more') && result.words.some((text) => /^(Going|Went)$/.test(text)), `${at}: label and count`)
-        assert.ok(result.words.some((text) => text.includes(input.date.year)), `${at}: the year is printed`)
-        assert.deepEqual(result.words.filter((text) => text.endsWith('…')), [], `${at}: nothing is ellipsized`)
+      const safe = { left: 0, right: format.width, top: format.safeTop - 1, bottom: format.height - format.safeBottom + 1 }
+      const inside = (box) => box.left >= safe.left && box.right <= safe.right && box.top >= safe.top && box.bottom <= safe.bottom
+      result.texts.forEach((a, i) => {
+        assert.ok(inside(a), `${at}: "${a.text}" leaves the safe area (${Math.round(a.top)}-${Math.round(a.bottom)})`)
+        for (const b of result.texts.slice(i + 1)) assert.ok(!overlaps(a, b), `${at}: "${a.text}" overlaps "${b.text}"`)
+        for (const image of result.images) assert.ok(!overlaps(a, image), `${at}: "${a.text}" covers the flyer`)
+        if (result.band !== null) assert.ok(a.bottom <= result.band || a.top >= result.band, `${at}: "${a.text}" straddles the band`)
+        assert.doesNotMatch(a.text.trim(), /^[/,•]|[/•]$|\s,$/, `${at}: stray separator in "${a.text}"`)
+        assert.doesNotMatch(a.text, /undefined|null|Invalid|NaN|Upcoming|Past Event/, at)
+      })
+      assert.equal(result.marks.length, 1, `${at}: one Tally mark`)
+      for (const mark of result.marks) {
+        assert.ok(inside(mark), `${at}: the mark leaves the safe area`)
+        for (const text of result.texts) assert.ok(!overlaps(mark, text), `${at}: the mark overlaps "${text.text}"`)
+        // The mark takes room the name used to leave free: text beside it keeps a clear gap, not just no overlap.
+        const clear = { ...mark, left: mark.left - MARK_CLEARANCE }
+        for (const text of result.texts) assert.ok(!overlaps(clear, text), `${at}: "${text.text}" crowds the mark`)
+        for (const image of result.images) assert.ok(!overlaps(mark, image), `${at}: the mark covers the flyer`)
+        if (result.band !== null) assert.ok(mark.top >= result.band, `${at}: the mark sits on the band`)
       }
+      for (const image of result.images) {
+        assert.ok(inside(image), `${at}: the flyer leaves the safe area`)
+        assert.ok(Math.abs(image.w / image.h / (flyer.width / flyer.height) - 1) < 0.01, `${at}: the flyer keeps its ratio`)
+        assert.ok(image.w <= flyer.width * 2.4, `${at}: a small flyer is not blown up further`)
+      }
+
+      const drawn = squash(result.words.join(''))
+      for (const name of input.headliners) assert.ok(drawn.includes(squash(name)), `${at}: headliner ${name} is missing`)
+      const left = [...input.support, ...input.local].filter((name) => !drawn.includes(squash(name))).length
+      const claimed = result.words.reduce((sum, text) => sum + Number(/^\+(\d+) /.exec(text)?.[1] ?? 0), 0)
+      assert.equal(claimed - (attendees?.more ?? 0), left, `${at}: ${left} left out but ${claimed - (attendees?.more ?? 0)} announced`)
+      if (attendees) for (const name of attendees.names) assert.ok(result.words.includes(name), `${at}: the name ${name} is drawn`)
+      if (attendees) assert.ok(result.words.includes('+3 more') && result.words.some((text) => /^(Going|Went)$/.test(text)), `${at}: label and count`)
+      assert.ok(result.words.some((text) => text.includes(input.date.year)), `${at}: the year is printed`)
+      assert.deepEqual(result.words.filter((text) => text.endsWith('…')), [], `${at}: nothing is ellipsized`)
     }
   }
-  assert.ok(renders > 120, 'the sweep ran')
+  assert.ok(renders > 40, 'the sweep ran')
 })
 
 test('headliner, support and local support stay distinct', () => {
   // Billing: sized by rank.
-  const billing = draw(byId('triple'), 'portrait', null).texts
+  const billing = draw(byId('triple'), null).texts
   const sized = (text) => billing.find((entry) => entry.text === text)
   assert.ok(sized('VELA').size > sized('Brass Weather').size, 'Billing: headliners are set larger than support')
   assert.ok(sized('Brass Weather').size >= sized('DJ Halcyon').size)
   assert.ok(sized('Local support'), 'Billing: local acts are labelled')
   // Print (MAINT-22, 22F): one inline lineup, headliners bold and support regular, local support on its own labelled line.
-  const print = draw(byId('triple'), 'portrait')
+  const print = draw(byId('triple'))
   const weightOf = (text) => Number(/^(\d+) /.exec(print.log.find((entry) => entry[0] === 'text' && entry[1] === text)[4])[1])
   const set = (text) => print.texts.find((entry) => entry.text === text)
   for (const name of ['VELA', 'Kaito Ruin', 'Ottoline']) assert.equal(weightOf(name), 900, `Print: headliner ${name} is bold`)
@@ -158,20 +171,20 @@ test('headliner, support and local support stay distinct', () => {
 
 test('titles and artist names: Billing does not repeat them; Print always lists every headliner', () => {
   const count = (result, needle) => result.words.filter((text) => squash(text).includes(squash(needle))).length
-  assert.equal(count(draw(byId('short'), 'portrait', null), 'KOI'), 1, 'Billing: the headliner is the title')
-  const billing = draw(byId('typical'), 'portrait', null)
+  assert.equal(count(draw(byId('short'), null), 'KOI'), 1, 'Billing: the headliner is the title')
+  const billing = draw(byId('typical'), null)
   assert.ok(billing.words.includes('Afterbloom Tour') && billing.words.includes('NIGHT'), 'Billing: only the tour name sits above the headliner')
   assert.equal(count(billing, 'Night'), 1)
   // Print: the lineup comes from the billing, so a headliner named in the title is still listed, once, in the lineup.
-  const print = draw(byId('typical'), 'portrait')
+  const print = draw(byId('typical'))
   assert.equal(count(print, 'Night Orchard'), 2, 'Print: title and lineup')
   assert.ok(print.words.includes('Night Orchard'), 'Print: the headliner is listed as billed')
-  assert.equal(count(draw(byId('short'), 'portrait'), 'KOI'), 2, 'Print: a title that is only the headliner still has a lineup')
+  assert.equal(count(draw(byId('short')), 'KOI'), 2, 'Print: a title that is only the headliner still has a lineup')
   // A name inside a longer word is not a mention.
   const koinonia = { ...byId('short'), title: 'Koinonia Social' }
-  assert.ok(draw(koinonia, 'portrait').words.includes('KOI'), 'Print still lists the headliner')
+  assert.ok(draw(koinonia).words.includes('KOI'), 'Print still lists the headliner')
   // No act appears twice in the lineup, and billing order is kept: headliners, then support.
-  const triple = draw(byId('triple'), 'portrait').words
+  const triple = draw(byId('triple')).words
   const order = ['VELA', 'Kaito Ruin', 'Ottoline', 'Brass Weather'].map((name) => triple.indexOf(name))
   assert.deepEqual([...order].sort((x, y) => x - y), order, 'Print: billing order')
   for (const name of ['VELA', 'Kaito Ruin', 'Ottoline', 'Brass Weather', 'DJ Halcyon']) assert.equal(triple.filter((text) => text === name).length, 1, name)
@@ -180,7 +193,7 @@ test('titles and artist names: Billing does not repeat them; Print always lists 
 test('a very long title is the one thing that may be shortened, and says so', () => {
   const show = { ...byId('short'), title: 'Endless '.repeat(90), show_artists: [{ artist: 'KOI', position: 'Headliner' }] }
   for (const flyer of [undefined, null]) {
-    const { words, texts } = draw(show, 'square', flyer)
+    const { words, texts } = draw(show, flyer)
     assert.ok(words.some((text) => squash(text).includes('KOI')))
     assert.ok(texts.every((item, i) => texts.slice(i + 1).every((other) => !overlaps(item, other))))
   }
@@ -188,19 +201,17 @@ test('a very long title is the one thing that may be shortened, and says so', ()
 
 test('show image names (FT-0305): members who keep their name out are counted, never named; with nobody to count there is no line', () => {
   for (const flyer of [undefined, null]) {
-    const all = draw(byId('typical'), 'portrait', flyer, { names: [], more: 4 })
+    const all = draw(byId('typical'), flyer, { names: [], more: 4 })
     assert.ok(all.words.includes('4 members') && all.words.some((text) => /^(Going|Went)$/.test(text)), all.words.join('|'))
     assert.ok(!all.words.some((text) => /^\+\d+ more$/.test(text)))
-    assert.ok(draw(byId('typical'), 'portrait', flyer, { names: [], more: 1 }).words.includes('1 member'))
-    assert.deepEqual(draw(byId('typical'), 'portrait', flyer, { names: [], more: 0 }).log, draw(byId('typical'), 'portrait', flyer).log, 'nobody Going: the plain picture')
+    assert.ok(draw(byId('typical'), flyer, { names: [], more: 1 }).words.includes('1 member'))
+    assert.deepEqual(draw(byId('typical'), flyer, { names: [], more: 0 }).log, draw(byId('typical'), flyer).log, 'nobody Going: the plain picture')
   }
 })
 
 test('the same show always renders the same way', () => {
-  for (const format of ARTWORK_FORMATS) {
-    for (const flyer of [undefined, null]) {
-      assert.deepEqual(draw(byId('festival'), format.id, flyer).log, draw(byId('festival'), format.id, flyer).log)
-    }
+  for (const flyer of [undefined, null]) {
+    assert.deepEqual(draw(byId('festival'), flyer).log, draw(byId('festival'), flyer).log)
   }
   assert.equal(colorwayFor('show-123'), colorwayFor('show-123'))
   assert.equal(new Set(Array.from({ length: 200 }, (_, i) => colorwayFor(`show-${i}`))).size, COLORWAYS.length)
@@ -252,7 +263,7 @@ test('the image of a show without a flyer has the colours of its placeholder, an
     }
   }
   assert.equal(seen.size, ART_GRADIENTS.length)
-  const { log } = draw(byId('festival'), 'square', null)
+  const { log } = draw(byId('festival'), null)
   const way = showColorway(byId('festival').id, byId('festival').title)
   assert.deepEqual(log.find(([kind]) => kind === 'rect').at(-1).stops, [[0, way.ground], [1, way.end]])
 })
@@ -292,57 +303,34 @@ test('colour extraction: the accent is the vivid colour, not the largest, with f
   }
 })
 
-test('Print: one palette for all three formats, the venue band to the foot, and the flyer leads', () => {
+test('Print: one palette, the venue band to the foot, and the flyer leads', () => {
   const palette = paletteFromPixels(sample([[40, 10, 70], 2000], [[255, 60, 140], 304]))
   const flyer = { image: {}, width: 1200, height: 1800, palette }
-  for (const format of ARTWORK_FORMATS) {
-    const { log, texts, images, band } = draw(byId('typical'), format.id, flyer)
-    const rects = log.filter(([kind]) => kind === 'rect')
-    assert.ok(rects.some(([, x, y, w, h, fill]) => x === 0 && y === 0 && w === format.width && h === format.height && fill === palette.ground))
-    const foot = rects.find(([, x, y, , , fill]) => x === 0 && y > 0 && fill === palette.accent)
-    assert.equal(foot[2] + foot[4], format.height, `${format.id}: the band runs to the edge, on a Story too`)
-    assert.ok(texts.every((item) => item.bottom <= band || item.top >= band), `${format.id}: no text straddles the band`)
-    assert.ok(texts.some((item) => item.text === 'SHOW TRACKER' && item.top > band))
-    assert.ok(texts.some((item) => item.color === palette.accent), `${format.id}: the date takes the accent`)
-    const usable = format.height - format.safeTop - format.safeBottom
-    assert.ok(images[0].h / usable >= 0.5, `${format.id}: the flyer has ${Math.round((images[0].h / usable) * 100)}% of the usable height`)
-  }
+  const { log, texts, images, band } = draw(byId('typical'), flyer)
+  const rects = log.filter(([kind]) => kind === 'rect')
+  assert.ok(rects.some(([, x, y, w, h, fill]) => x === 0 && y === 0 && w === format.width && h === format.height && fill === palette.ground))
+  const foot = rects.find(([, x, y, , , fill]) => x === 0 && y > 0 && fill === palette.accent)
+  assert.equal(foot[2] + foot[4], format.height, 'the band runs to the edge')
+  assert.ok(texts.every((item) => item.bottom <= band || item.top >= band), 'no text straddles the band')
+  assert.ok(texts.some((item) => item.color === palette.accent), 'the date takes the accent')
+  const usable = format.height - format.safeTop - format.safeBottom
+  assert.ok(images[0].h / usable >= 0.5, `the flyer has ${Math.round((images[0].h / usable) * 100)}% of the usable height`)
   // A wide flyer is limited by width alone, so it runs edge to edge.
-  assert.equal(draw(byId('typical'), 'portrait', { image: {}, width: 1920, height: 1080, palette }).images[0].w, 1080)
+  assert.equal(draw(byId('typical'), { image: {}, width: 1920, height: 1080, palette }).images[0].w, 1080)
 })
 
-test('the product name carries the Tally mark before it, in its colour, without moving its edge (DEC-500 D-7)', () => {
-  for (const format of ARTWORK_FORMATS) {
-    for (const [show, flyer] of [[byId('typical'), undefined], [byId('typical'), null]]) {
-      const result = draw(show, format.id, flyer)
-      const name = result.texts.find((item) => /^show tracker$/i.test(item.text))
-      const [mark] = result.marks
-      const at = `${format.id}/${result.layout}`
-      assert.ok(name && mark, `${at}: the name and the mark`)
-      assert.equal(mark.strokes.length, 5, `${at}: four beams and the strike`)
-      assert.ok(mark.strokes.every((s) => s.cap === 'round' && s.color === name.color && s.points.length === 2), `${at}: one colour, round caps`)
-      const cap = name.size * 0.74
-      assert.ok(Math.abs(mark.bottom - mark.top - cap * 1.45) < 0.01, `${at}: the mark's ink is 1.45 cap heights`)
-      assert.ok(Math.abs(name.left - mark.right - cap * 0.55) < 0.01, `${at}: a 0.55 cap-height gap before the name`)
-      assert.ok(Math.abs((mark.top + mark.bottom) / 2 - (name.top + cap / 2)) < 0.01, `${at}: centred on the capitals`)
-      if (result.layout === 'print') assert.ok(Math.abs(name.right - (format.width - 56)) < 0.01, `${at}: the name keeps its right edge`)
-      else assert.ok(Math.abs((mark.left + name.right) / 2 - format.width / 2) < 0.01, `${at}: mark and name are centred together`)
-    }
-  }
-})
-
-test('a member who leaves the name off gets the mark alone, where the group was (FT-0388)', () => {
-  for (const format of ARTWORK_FORMATS) {
-    for (const flyer of [undefined, null]) {
-      const surface = recorder()
-      const layout = renderArtwork({ ...surface.pen, noBrandName: true }, artworkInput(byId('typical'), null), format.id, flyer === null ? null : flyerFor(byId('typical')))
-      const at = `${format.id}/${layout}`
-      assert.ok(!surface.texts.some((item) => /show tracker/i.test(item.text)), `${at}: no name`)
-      assert.equal(surface.marks.length, 1, `${at}: the mark stays`)
-      const [mark] = surface.marks
-      if (layout === 'print') assert.ok(Math.abs(mark.right - (format.width - 56)) < 0.01, `${at}: at the right edge`)
-      else assert.ok(Math.abs((mark.left + mark.right) / 2 - format.width / 2) < 0.01, `${at}: centred`)
-    }
+test('the Tally mark is the only branding: the name is never written (DEC-913)', () => {
+  for (const flyer of [undefined, null]) {
+    const { texts, marks, layout, band } = draw(byId('typical'), flyer)
+    assert.ok(!texts.some((item) => /show tracker/i.test(item.text)), `${layout}: no name`)
+    assert.equal(marks.length, 1, `${layout}: one mark`)
+    const [mark] = marks
+    assert.equal(mark.strokes.length, 5, `${layout}: four beams and the strike`)
+    assert.ok(mark.strokes.every((s) => s.cap === 'round' && s.color === mark.strokes[0].color && s.points.length === 2), `${layout}: one colour, round caps`)
+    if (layout === 'print') {
+      assert.ok(mark.top > band, 'print: in the venue band')
+      assert.ok(Math.abs(mark.right - (format.width - 56)) < 0.01, 'print: at the right edge')
+    } else assert.ok(Math.abs((mark.left + mark.right) / 2 - format.width / 2) < 0.01, `${layout}: centred`)
   }
 })
 
@@ -391,10 +379,10 @@ test('a flyer that is missing, corrupt, slow or tiny is not used', async (t) => 
   t.mock.timers.reset()
 
   behaviour = { fail: true }
-  const failed = await createArtwork(artworkInput(byId('typical')), 'story')
-  assert.deepEqual([failed.layout, failed.flyerFailed, encoded], ['billing', true, [1080, 1920]])
+  const failed = await createArtwork(artworkInput(byId('typical')))
+  assert.deepEqual([failed.layout, failed.flyerFailed, encoded], ['billing', true, [1080, 1350]])
   assert.equal(canvases.at(-1).width, 0, 'the canvas is released')
-  const none = await createArtwork(artworkInput(byId('noart')), 'portrait')
+  const none = await createArtwork(artworkInput(byId('noart')))
   assert.deepEqual([none.layout, none.flyerFailed, encoded], ['billing', false, [1080, 1350]])
 })
 
@@ -411,9 +399,9 @@ test('Show image (FC-048, QA-002/QA-010): a preview of the exact PNG, then Downl
   Object.defineProperty(globalThis, 'HTMLInputElement', { value: window.HTMLInputElement, configurable: true })
   const calls = []
   const blobs = []
-  const state = { toasts: [], create: async (input, format) => {
-    calls.push([input, format])
-    const blob = new Blob([`png:${format}`])
+  const state = { toasts: [], create: async (input) => {
+    calls.push([input])
+    const blob = new Blob([`png:${calls.length}`])
     blobs.push(blob)
     return { blob, layout: 'billing', flyerFailed: false }
   } }
@@ -443,35 +431,27 @@ test('Show image (FC-048, QA-002/QA-010): a preview of the exact PNG, then Downl
     ?? [...document.querySelectorAll('button')].find((node) => node.getAttribute('aria-label') === name)
   const click = async (node) => { await act(async () => { node.dispatchEvent(new window.MouseEvent('click', { bubbles: true })) }); await settle() }
   const preview = () => document.querySelector('.show-artwork-stage img')
-  const radio = (label) => [...document.querySelectorAll('input[type="radio"]')].find((input) => input.closest('label')?.textContent.includes(label))
 
   // Desktop: the trigger opens a preview; nothing is saved until Download.
   await mount()
   await click(button('Download show image'))
   assert.match(document.body.textContent, /Download show image/)
-  assert.equal(calls.at(-1)[1], 'portrait', 'the default size is drawn for the preview')
+  assert.equal(calls.length, 1, 'one picture is drawn for the preview')
   assert.equal(preview().getAttribute('src'), 'blob:preview-1')
-  assert.match(preview().getAttribute('alt'), /Portrait, 1080 by 1350/)
+  assert.match(preview().getAttribute('alt'), /^Preview: Night Orchard/)
+  assert.equal(document.querySelector('[role="dialog"] input[type="radio"]'), null, 'no size to choose')
+  assert.doesNotMatch(document.body.textContent, /Portrait|Square|Story|1080/)
   assert.doesNotMatch(document.body.textContent, /Print|Billing/, 'the layout is not the member\'s choice')
   assert.equal(saved.length, 0)
-  // Choosing another size previews that size; going back reuses the PNG already made.
-  await act(async () => { radio('Square').click() })
-  await settle()
-  assert.equal(calls.at(-1)[1], 'square')
-  assert.match(document.body.textContent, /1080 × 1080/)
-  await act(async () => { radio('Portrait').click() })
-  await settle()
-  assert.equal(calls.length, 2, 'Portrait is not drawn twice')
-  // Cancel saves nothing and releases the previews.
-  await click(button('Cancel'))
+  // Closing saves nothing and releases the preview; the window's own close button is the one way to say so.
+  assert.equal(button('Cancel'), undefined)
+  await click(button('Close'))
   assert.equal(saved.length, 0)
-  assert.equal(revoke.mock.callCount(), 2, 'both previews are released on close')
-  // Download saves the previewed size.
+  assert.equal(revoke.mock.callCount(), 1, 'the preview is released on close')
+  // Download saves the previewed picture.
   await click(button('Download show image'))
-  await act(async () => { radio('Story').click() })
-  await settle()
   await click(button('Download'))
-  assert.deepEqual(saved, ['Night-Orchard-Afterbloom-Tour-story.png'])
+  assert.deepEqual(saved, ['Night-Orchard-Afterbloom-Tour-portrait.png'])
   assert.equal(state.toasts.at(-1).title, 'Image downloaded')
   assert.equal(document.querySelector('.show-artwork-stage'), null, 'the dialog closes after saving')
 
@@ -551,10 +531,10 @@ test('the saved image, Copy info and Copy lineup give the day and clock at the v
     assert.equal(when.replace(/[,]/g, ''), [day, clock].filter(Boolean).join(' '), `${name}: the show page says the same`)
     assert.equal(formatShowAsText(show, 'https://tracker.example.test').split('\n')[2], when, name)
     assert.ok(formatLineupAsText(show).split('\n')[1].startsWith(`${when} · `), name)
-    for (const format of ARTWORK_FORMATS) for (const flyer of [undefined, null]) {
-      const printed = squash(draw(show, format.id, flyer).words.join(' '))
-      assert.ok(printed.includes(squash(`${date.weekday} ${date.month} ${date.day}`)), `${name} ${format.id}`)
-      if (clock) assert.ok(printed.includes(squash(clock)), `${name} ${format.id}: ${printed.slice(0, 80)}`)
+    for (const flyer of [undefined, null]) {
+      const printed = squash(draw(show, flyer).words.join(' '))
+      assert.ok(printed.includes(squash(`${date.weekday} ${date.month} ${date.day}`)), `${name} ${flyer === null ? 'billing' : 'print'}`)
+      if (clock) assert.ok(printed.includes(squash(clock)), `${name}: ${printed.slice(0, 80)}`)
     }
   }
 })
@@ -571,7 +551,7 @@ test('Show image names (FT-0305) and Copy info (FT-0207) in the share window', a
   Object.defineProperty(globalThis, 'NodeFilter', { value: window.NodeFilter, configurable: true })
   Object.defineProperty(globalThis, 'HTMLInputElement', { value: window.HTMLInputElement, configurable: true })
   const calls = []
-  const state = { toasts: [], create: async (input, format) => { calls.push([input, format]); return { blob: new Blob([`png:${format}:${input.attendees ? 'names' : 'plain'}`]), layout: 'billing', flyerFailed: false } } }
+  const state = { toasts: [], create: async (input) => { calls.push([input]); return { blob: new Blob([`png:${input.attendees ? 'names' : 'plain'}`]), layout: 'billing', flyerFailed: false } } }
   globalThis.artworkTest = state
   let objectUrls = 0
   t.mock.method(URL, 'createObjectURL', () => `blob:preview-${++objectUrls}`)
@@ -579,8 +559,6 @@ test('Show image names (FT-0305) and Copy info (FT-0207) in the share window', a
   const fetched = []
   let reply = { ok: true, body: { names: ['Avery', 'Cal M.', 'Cal R.'], more: 2 } }
   Object.defineProperty(globalThis, 'fetch', { configurable: true, writable: true, value: async (url) => {
-    // The window reads the export name preference each time it opens (FT-0388); it says nothing about the show.
-    if (String(url) === '/api/profile/export-brand-name') return { ok: true, json: async () => ({ export_brand_name: true }) }
     fetched.push(String(url))
     return { ok: reply.ok, json: async () => reply.body }
   } })
@@ -626,7 +604,7 @@ test('Show image names (FT-0305) and Copy info (FT-0207) in the share window', a
   await click(toggle())
   assert.equal(fetched.length, 1, 'the names are not requested twice')
   assert.equal(calls.length, drawn, 'the picture with names is still there')
-  await click(button('Cancel'))
+  await click(button('Close'))
 
   // Past: the same switch says who went, and the picture says "Went".
   await mount(past)
@@ -634,7 +612,7 @@ test('Show image names (FT-0305) and Copy info (FT-0207) in the share window', a
   assert.match(document.querySelector(`[role="dialog"] label[for="${toggle().id}"]`).textContent, /Show who went/)
   await click(toggle())
   assert.equal(calls.at(-1)[0].attendees.label, 'Went')
-  await click(button('Cancel'))
+  await click(button('Close'))
 
   // A failed request leaves the names off and says so.
   reply = { ok: false, body: { error: 'x' } }
@@ -644,7 +622,7 @@ test('Show image names (FT-0305) and Copy info (FT-0207) in the share window', a
   assert.equal(toggle().getAttribute('aria-checked'), 'false')
   assert.match(note(), /The names could not be loaded/)
   assert.equal(calls.at(-1)[0].attendees, null)
-  await click(button('Cancel'))
+  await click(button('Close'))
 
   // Everyone Going keeps their name out: the picture counts them and names nobody, and the note says so.
   reply = { ok: true, body: { names: [], more: 3 } }
@@ -653,7 +631,7 @@ test('Show image names (FT-0305) and Copy info (FT-0207) in the share window', a
   await click(toggle())
   assert.deepEqual(calls.at(-1)[0].attendees, { label: 'Going', names: [], more: 3 })
   assert.match(note(), /Nobody marked Going shares their name, so the image shows the count only/)
-  await click(button('Cancel'))
+  await click(button('Close'))
 
   // Nobody is Going: the switch stays on, the picture stays plain, and the note says why.
   reply = { ok: true, body: { names: [], more: 0 } }

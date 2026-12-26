@@ -54,9 +54,11 @@ test('the downloaded file is named for the show and keeps the image type', () =>
 test('the viewer is a labelled dialog with keyboard, close and download controls, and the show poster opens it', () => {
   const source = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8')
   const viewer = source('components/PosterViewer.tsx')
-  for (const label of ['Close poster', 'Zoom in', 'Zoom out', 'Fit to screen', 'Download poster']) assert.match(viewer, new RegExp(label))
+  for (const label of ['Zoom in', 'Zoom out', 'Fit to screen', 'Download poster']) assert.match(viewer, new RegExp(label))
   assert.match(viewer, /touch-none/)
   assert.match(viewer, /passive: false/)
   assert.match(viewer, /safe-area-inset/)
   assert.match(source('components/ShowPoster.tsx'), /<PosterViewer /)
+  assert.match(source('components/CostsComponents.tsx'), /<PosterViewer /)
+  assert.match(source('components/ReleaseCard.tsx'), /<PosterViewer [^>]*kind="cover"/)
 })

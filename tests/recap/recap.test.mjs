@@ -42,10 +42,12 @@ registerHooks({
   },
 })
 
-const { buildRecap, buildLifetimeRecap, availableYears, showAttendees, competitionRanks, rankArtists } = await import('../../lib/recap-stats.ts')
+const { buildRecap, buildLifetimeRecap, availableYears, rankArtists } = await import('../../lib/recap-stats.ts')
+const { showAttendees, competitionRanks } = await import('../../lib/statistics/rules.ts')
 const { memberPath } = await import('../../lib/entities.ts')
 const { toStoryRecap, buildRecapSlides, formatRecapSummary } = await import('../../components/recap/stories/buildRecapSlides.ts')
-const { generateCopySummary, getMonthlyChartCopy, ordinal } = await import('../../components/recap/stories/recapCopy.ts')
+const { generateCopySummary, getMonthlyChartCopy } = await import('../../components/recap/stories/recapCopy.ts')
+const { ordinal } = await import('../../lib/ordinal.ts')
 
 // ---- Fixtures ----------------------------------------------------------------------------------------------------
 

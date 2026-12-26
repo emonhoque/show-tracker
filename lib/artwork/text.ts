@@ -8,8 +8,6 @@ export interface Pen {
   ctx: CanvasRenderingContext2D
   /** CSS font-family list. */
   family: string
-  /** The member leaves the product name off what they export (FT-0388): the mark alone is drawn where the group would be. */
-  noBrandName?: boolean
 }
 
 export type Align = 'left' | 'center'
@@ -27,31 +25,21 @@ export function write({ ctx }: Pen, text: string, x: number, baseline: number, c
   ctx.fillText(text, x, baseline)
 }
 
-/**
- * How much wider `writeBrand` sets `text` than `write` would, in the type already set: the mark and the gap after it.
- * A layout that keeps a fixed width for the name beside other text adds this, so the mark does not eat into the gap.
- */
-export function brandMarkRoom(pen: Pen, text: string): number {
-  const mark = brandMarkSize(pen.ctx.measureText(text).actualBoundingBoxAscent)
+/** How much wider than its fixed room for the brand a layout keeps the space beside its text: the mark and a gap, in the type already set. */
+export function brandMarkRoom(pen: Pen, letters: string): number {
+  const mark = brandMarkSize(pen.ctx.measureText(letters).actualBoundingBoxAscent)
   return mark.width + mark.gap
 }
 
 /**
- * The product name with the Tally mark before it, both in `color` (DEC-500 D-7), in the type already set. `x` is the left
- * edge, centre or right edge of the whole group, so a right-aligned name ends where it did without the mark.
+ * The Tally mark, the only branding of a picture: the product's name is never written (DEC-913). It is as large as it would stand
+ * before `letters` in the type already set, on their baseline. `x` is its left edge, centre or right edge.
  */
-export function writeBrand(pen: Pen, text: string, x: number, baseline: number, color: string, align: Align | 'right' = 'left') {
-  const metrics = pen.ctx.measureText(text)
-  const mark = brandMarkSize(metrics.actualBoundingBoxAscent)
-  if (pen.noBrandName) {
-    const at = align === 'left' ? x : align === 'center' ? x - mark.width / 2 : x - mark.width
-    drawTallyMark(pen.ctx, at, baseline - metrics.actualBoundingBoxAscent / 2, mark.scale, color)
-    return
-  }
-  const width = mark.width + mark.gap + metrics.width
-  const left = align === 'left' ? x : align === 'center' ? x - width / 2 : x - width
-  drawTallyMark(pen.ctx, left, baseline - metrics.actualBoundingBoxAscent / 2, mark.scale, color)
-  write(pen, text, left + mark.width + mark.gap, baseline, color)
+export function drawBrand(pen: Pen, letters: string, x: number, baseline: number, color: string, align: Align | 'right' = 'left') {
+  const height = pen.ctx.measureText(letters).actualBoundingBoxAscent
+  const mark = brandMarkSize(height)
+  const left = align === 'left' ? x : align === 'center' ? x - mark.width / 2 : x - mark.width
+  drawTallyMark(pen.ctx, left, baseline - height / 2, mark.scale, color)
 }
 
 const segmenter = new Intl.Segmenter()
@@ -214,34 +202,56 @@ export interface FlowOptions {
 const flowGap = (size: number) => size * 0.9
 const leadGap = (size: number) => size * 0.4
 
-function arrange(pen: Pen, items: Omit<FlowItem, 'width'>[], width: number, size: number, weight: number, strongWeight = weight): Flow['rows'] {
-  const rows: Flow['rows'] = []
-  let row: FlowItem[] = []
+/**
+ * Names into rows, in order and as many to a row as fit: the one packing of every picture. A name wider than the row
+ * is given to `split`, which sets it on rows of its own; it is never cut. `gap` is the space after a name when another follows.
+ */
+export function packRows<Item, Placed extends { width: number }, Row>(items: readonly Item[], width: number, { place, gap, split, row, single = false }: {
+  place: (item: Item) => Placed
+  gap: (previous: Placed) => number
+  split: (item: Placed) => Row[]
+  row: (items: Placed[], used: number) => Row
+  /** One name to a row. */
+  single?: boolean
+}): Row[] {
+  const rows: Row[] = []
+  let current: Placed[] = []
   let used = 0
   const close = () => {
-    if (row.length) rows.push({ items: row, width: used })
-    row = []
+    if (current.length) rows.push(row(current, used))
+    current = []
     used = 0
   }
   for (const item of items) {
-    setType(pen, item.strong ? strongWeight : weight, size)
-    const own = widthOf(pen, item.text)
-    if (own > width) {
-      // A name wider than the column wraps onto rows of its own; it is never cut.
+    const placed = place(item)
+    if (placed.width > width) {
       close()
-      for (const line of wrap(pen, item.text, width).lines) {
-        const lineWidth = widthOf(pen, line)
-        rows.push({ items: [{ ...item, text: line, width: lineWidth }], width: lineWidth })
-      }
+      rows.push(...split(placed))
       continue
     }
-    const gap = () => (row.length ? (row[row.length - 1].lead ? leadGap(size) : flowGap(size)) : 0)
-    if (row.length && used + gap() + own > width) close()
-    used += gap() + own
-    row.push({ ...item, width: own })
+    const space = () => (current.length ? gap(current[current.length - 1]) : 0)
+    if (current.length && (single || used + space() + placed.width > width)) close()
+    used += space() + placed.width
+    current.push(placed)
   }
   close()
   return rows
+}
+
+function arrange(pen: Pen, items: Omit<FlowItem, 'width'>[], width: number, size: number, weight: number, strongWeight = weight): Flow['rows'] {
+  const measured = (item: Omit<FlowItem, 'width'>): FlowItem => {
+    setType(pen, item.strong ? strongWeight : weight, size)
+    return { ...item, width: widthOf(pen, item.text) }
+  }
+  return packRows(items, width, {
+    place: measured,
+    gap: (previous) => (previous.lead ? leadGap(size) : flowGap(size)),
+    split: (item) => wrap(pen, item.text, width).lines.map((text) => {
+      const line = measured({ ...item, text })
+      return { items: [line], width: line.width }
+    }),
+    row: (placed, used) => ({ items: placed, width: used }),
+  })
 }
 
 /** Names flowing in rows. Names that cannot fit are counted in a visible "+N more", never dropped silently. */

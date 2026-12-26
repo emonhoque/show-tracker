@@ -137,7 +137,7 @@ step in `job.ts`, not a second subsystem. What it does:
   Festival group) is one prompt, keyed on its first day; the day rows come from `notification_review_shows` and
   `notification_series_days`. None of the three functions can be called by members or anon, and none exposes private planned sets.
 * **When.** `lib/attendance-review/trigger.ts` (`reviewPrompts`, `isReviewDue`): the show is over at its end (or start plus 6
-  hours when no end is set, the same window as `lib/companion/lifecycle.ts`); the review is due at the next 10:00 New York time
+  hours when no end is set, the same window as `lib/show-lifecycle.ts`); the review is due at the next 10:00 New York time
   after that, stays open for 7 days, and then stops. FT-0293 (the show lifecycle) is not needed.
 * **What.** Category `attendance_review`, kind `attendance.review`, `url` `/` (the Home review card), `topic` `show:<first show id>`,
   `dedupKey` `attendance-review:<show id, or the festival's first day>`, `visibleAt` the due time, not urgent. Eligibility is

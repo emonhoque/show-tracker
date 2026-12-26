@@ -2,7 +2,7 @@ import { fromZonedTime } from 'date-fns-tz'
 import { SHOW_TIME_ZONE, showDay } from '@/lib/show-calendar'
 
 /*
- * The event companion lifecycle (FT-0171, DEC-624): when Concert Day Mode or Festival Mode opens and closes for a show.
+ * The lifecycle of a show (FT-0171, FT-0293, DEC-624): when it is over, and when Concert Day Mode or Festival Mode opens and closes.
  * It is computed from what is stored (the show's start instant and its published timetable), never stored itself, and it
  * changes nothing else: a show is still "past" the moment its start instant passes (DEC-117, lib/attendance.ts), and
  * attendance is still the member's RSVP. Every rule reads the show time zone (America/New_York, lib/show-calendar.ts).
@@ -49,16 +49,23 @@ export function scheduledEnd(entries: readonly TimedEntry[]): number | null {
   return end
 }
 
+/**
+ * When a show is over, as an instant in milliseconds: the end its timetable gives, else `defaultHours` after the start.
+ * A timetable that ends before the start (a data slip) never ends the show before it begins, and one left behind when the
+ * show was moved to a later or earlier date never keeps it going for days: the database accepts entries up to 36 hours
+ * after the start, each up to 24 hours long.
+ */
+export function showEnd(start: string, entries: readonly TimedEntry[], defaultHours: number): number {
+  const startAt = time(start)
+  return Math.min(Math.max(scheduledEnd(entries) ?? startAt + defaultHours * HOUR, startAt + HOUR), startAt + LATEST_END_HOURS * HOUR)
+}
+
 /** The companion window of one show. */
 export function showWindow(start: string, entries: readonly TimedEntry[] = []): CompanionWindow {
   const startAt = time(start)
   const dayOpening = fromZonedTime(`${showDay(start)}T${String(COMPANION_OPENING_HOUR).padStart(2, '0')}:00:00`, SHOW_TIME_ZONE).getTime()
   const opens = dayOpening <= startAt - EARLY_START_HOURS * HOUR ? dayOpening : startAt - COMPANION_MIN_LEAD_HOURS * HOUR
-  const published = scheduledEnd(entries)
-  // A timetable that ends before the start (a data slip) never closes the companion before the show begins, and one left
-  // behind when the show was moved to a later or earlier date never keeps it open for days: the database accepts entries
-  // up to 36 hours after the start, each up to 24 hours long.
-  const end = Math.min(Math.max(published ?? startAt + DEFAULT_SHOW_HOURS * HOUR, startAt + HOUR), startAt + LATEST_END_HOURS * HOUR)
+  const end = showEnd(start, entries, DEFAULT_SHOW_HOURS)
   return { opensAt: new Date(opens).toISOString(), closesAt: new Date(end + COMPANION_GRACE_HOURS * HOUR).toISOString() }
 }
 

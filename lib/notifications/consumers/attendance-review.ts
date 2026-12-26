@@ -3,7 +3,7 @@ import { produce } from '@/lib/notifications/engine'
 import type { NotificationStore } from '@/lib/notifications/store'
 import { attendanceReviewContent } from '@/lib/notifications/templates'
 import { isReviewDue, reviewPrompts, type ReviewShow } from '@/lib/attendance-review/trigger'
-import type { TimedEntry } from '@/lib/companion/lifecycle'
+import type { TimedEntry } from '@/lib/show-lifecycle'
 
 /*
  * Consumer: the optional post-show attendance review (FT-0074, DR-416). It is the one producer of the `attendance_review`

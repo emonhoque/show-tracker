@@ -10,7 +10,6 @@ import { showProviderSchema } from '@/lib/ticket-schemas'
 import { readShow } from '@/lib/show-read'
 import { SELF_DELETE_MESSAGES, isSelfDeleteRefusal } from '@/lib/show-self-delete'
 import { showSeriesIdSchema } from '@/lib/series-schemas'
-import { discordService, type ShowData } from '@/lib/discord'
 import { parseLineupRevision, parseShowLineup, readVenueTimeZone, resolveShowVenue, saveShow } from '@/lib/show-entities'
 import {
   validateTitle,
@@ -243,21 +242,7 @@ export async function PUT(
         { status: saved.status }
       )
     }
-    const data = saved.show
-
-    // Send Discord notification asynchronously (don't block the response)
-    const showData: ShowData = {
-      id: data.id,
-      title: data.title,
-      date_time: data.date_time,
-      venue: data.venue,
-      city: data.city
-    }
-    
-    // Send notification asynchronously - don't await to avoid blocking the response
-    discordService.sendNotificationAsync('updated-show', showData)
-
-    return NextResponse.json(data)
+    return NextResponse.json(saved.show)
   } catch (error) {
     console.error('API error:', error)
     return NextResponse.json(

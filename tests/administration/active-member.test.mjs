@@ -116,10 +116,11 @@ test('the administrator gate also refuses an inactive account before it looks at
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const files = (dir) => readdirSync(join(root, dir), { withFileTypes: true }).flatMap((entry) =>
   entry.isDirectory() ? files(join(dir, entry.name)) : entry.name === 'route.ts' ? [join(dir, entry.name)] : [])
-const ELEVATED_LIBRARY = /\b(evaluateAndUnlockBadges|evaluateAllForOwnAchievements|saveSelection|previewSelection|reconcileHistoricalAchievements|getOwnAchievements)\(/
+const ELEVATED_LIBRARY = /\b(evaluateAndUnlockBadges|evaluateAllForOwnAchievements|saveSelection|previewSelection|reconcileHistoricalAchievements|getOwnAchievements|markGuide)\(/
 // The calendar feed is the one handler with no sign-in: a bearer credential (digest-checked in the database) and the gateway kill switch gate it.
 const CREDENTIAL_GATED = new Set(['app\\api\\calendar\\feed\\route.ts', 'app/api/calendar/feed/route.ts'])
-const GATES = /\b(getActiveMember|requireAdmin|adminSession|isAuthorizedCronRequest)\(/
+// cronRoute (lib/cron-route.server.ts) checks the operator secret before it starts the run handed to it.
+const GATES = /\b(getActiveMember|requireAdmin|adminSession|isAuthorizedCronRequest|cronRoute)\(/
 
 test('every route handler that uses the secret key checks an active member, an administrator or the operator secret', () => {
   const offenders = []
@@ -132,6 +133,9 @@ test('every route handler that uses the secret key checks an active member, an a
       elevated += 1
       if (CREDENTIAL_GATED.has(file)) continue
       if (!GATES.test(part) || /\bgetAuthenticatedUser\(/.test(part)) offenders.push(`${file} ${name}`)
+      // Inside the run, never beside the wrapper: only there has the secret been checked.
+      const wrapped = part.indexOf('cronRoute(')
+      if (wrapped >= 0 && part.indexOf('createSupabaseAdminClient(') < part.indexOf('=>', wrapped)) offenders.push(`${file} ${name} (client before the check)`)
     }
   }
   assert.ok(elevated >= 12, `expected to find the elevated handlers, found ${elevated}`)

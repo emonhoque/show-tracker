@@ -5,6 +5,7 @@ import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 import { getArtist, mapSpotifyArtistToArtist, isSpotifyConfigured } from '@/lib/spotify'
 import { spotifyIdParam } from '@/lib/api-schemas'
 import { isSpotifyArtistId } from '@/lib/entities'
+import { spotifyReadFailure } from '@/lib/artist-spotify'
 import {
   choiceRequiredBody, choiceRequiredStatus, createSpotifyIdentity, identityDecisionSchema, isAdministrator, startTracking,
 } from '@/lib/artist-identity-guard'
@@ -91,11 +92,11 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(tracked)
     }
 
-    // Fetch artist data from Spotify
-    const spotifyArtist = await getArtist(spotifyId)
-
-    if (!spotifyArtist) {
-      return NextResponse.json({ error: 'Artist not found' }, { status: 404 })
+    // Fetch artist data from Spotify. "No such artist" is not "Spotify cannot be reached".
+    let spotifyArtist
+    try { spotifyArtist = await getArtist(spotifyId) } catch (error) {
+      const failure = spotifyReadFailure(error)
+      return NextResponse.json({ error: failure.error }, { status: failure.status })
     }
 
     // The choice the person made in the dialog, if any. A malformed decision is a bad request, never ignored.

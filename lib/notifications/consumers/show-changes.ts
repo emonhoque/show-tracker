@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { dedupKey, type NotificationRequest } from '@/lib/notifications/request'
 import { produce } from '@/lib/notifications/engine'
 import type { DueEvent, NotificationStore } from '@/lib/notifications/store'
+import { hasShowStarted } from '@/lib/attendance'
 import { showChangeContent, type ShowSnapshot } from '@/lib/notifications/templates'
 
 /*
@@ -52,7 +53,7 @@ export async function processShowChanges(store: NotificationStore, now: Date = n
   for (const [showId, group] of bySubject) {
     summary.shows += 1
     const current = shows.get(showId)
-    if (!current || new Date(current.date_time) <= now) { summary.quiet += 1; continue }
+    if (!current || hasShowStarted(current.date_time, now)) { summary.quiet += 1; continue }
     const first = group[0].payload as Partial<ShowSnapshot>
     const before: Partial<ShowSnapshot> = {}
     if (typeof first.date_time === 'string' && !same(first.date_time, current.date_time)) before.date_time = first.date_time

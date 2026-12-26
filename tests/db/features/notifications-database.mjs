@@ -251,6 +251,15 @@ export async function notificationChecks(db, ok) {
     const expired = await one('select status, error_code from public.job_runs where id = $1', [third])
     return (first && second === null && other && finished === true && third && fourth && expired.status === 'failed' && expired.error_code === 'lease_expired') || JSON.stringify([first, second, finished, third, fourth, expired])
   })
+  await step('a job with its own lease lists its runs already finished, beside a live run, and an administrator reads them', async () => {
+    const live = await server(() => one(`select public.start_job_run('apple-music-releases', 60) id`)).then((r) => r.id)
+    await server(() => q(`insert into public.job_runs (job, status, started_at, lease_until, finished_at, summary, error_code)
+      values ('apple-music-releases', 'succeeded', now(), now(), now(), '{"linked": 2}', null), ('apple-music-releases', 'skipped', now(), now(), now(), '{}', 'switched_off')`))
+    const listed = await member(ADA, () => q(`select status, summary from public.job_runs where job = 'apple-music-releases' order by status`))
+    const refused = await failure(() => member(ADA, () => q(`insert into public.job_runs (job, lease_until) values ('apple-music-releases', now())`)))
+    await db.query('delete from public.job_runs where id = $1', [live])
+    return (listed.map((r) => r.status).join() === 'running,skipped,succeeded' && listed[2].summary.linked === 2 && code(refused) === '42501') || JSON.stringify([listed, code(refused)])
+  })
   await step('job names, leases and summaries are validated', async () => {
     const run = await server(() => one(`select public.start_job_run('validated-job') id`)).then((r) => r.id)
     const results = [await failure(() => server(() => q(`select public.start_job_run('Bad Name')`))), await failure(() => server(() => q(`select public.start_job_run('ok', 5)`))),

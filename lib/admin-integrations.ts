@@ -2,6 +2,7 @@
 // facts that already exist (configuration as booleans only, existing run records, the audit log, record counts); this
 // module turns them into one honest state per integration or job. Nothing here runs anything, and no secret, token,
 // header or provider error is ever part of these types.
+import type { JobName, LedgerRun } from '@/lib/job-runs'
 import { matchingAttention, matchingScheduler, type MatchingRun, type MatchingStatus } from '@/lib/release-apple-music'
 
 export const INTEGRATION_STATES = ['not_configured', 'disabled', 'never_run', 'running', 'successful', 'failed', 'unknown', 'on_demand', 'configured', 'delivered', 'verified', 'attention', 'unmonitored'] as const
@@ -79,6 +80,16 @@ export interface NotificationFacts {
   scheduler: { told_active: boolean; readable: boolean; last_run: SchedulerRun | null; last_success_at: string | null }
   push: { configured: boolean; readable: boolean; last_sent_at: string | null }
   calendar: { configured: boolean }
+  /** The shared list of scheduled runs. Null when it could not be read, or where there is no scheduler (the demo). */
+  jobs: {
+    /** Runs listed in the last 24 hours, and how many of them failed. */
+    last_day: Record<JobName, number>
+    failed_last_day: number
+    /** The newest runs of both jobs, with the newest failures of the last 24 hours. */
+    runs: LedgerRun[]
+    /** Push deliveries of the last 7 days by outcome. */
+    push_week: Record<string, number>
+  } | null
 }
 
 /** The notification job is meant to run every five minutes; three missed runs is no longer "working". */

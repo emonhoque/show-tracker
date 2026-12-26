@@ -5,7 +5,7 @@ import { AlignLeft, ChevronLeft, ChevronRight } from 'lucide-react'
 import { Booklet, type BookletPlace } from '@/components/passport/engine'
 import { readSeen, type SeenRecord } from '@/lib/passport-seen'
 import { passportMono, signatureHand } from '@/components/passport/fonts'
-import { stampSans, stampSlab } from '@/components/passport/stamp-fonts'
+import { STAMP_FONTS, stampLettering, stampSans, stampSlab } from '@/components/passport/stamp-fonts'
 import { PassportCover } from '@/components/passport/PassportCover'
 import { BookletShape } from '@/components/passport/PassportLoading'
 import { PassportSheet, type SheetContent } from '@/components/passport/PassportSheet'
@@ -14,18 +14,8 @@ import { cn } from '@/lib/utils'
 import type { Passport } from '@/lib/passport'
 import { buildBook, type PassportHolder, type PlannedVenue } from '@/lib/passport-book'
 
-const FONTS = { sans: stampSans.style.fontFamily, slab: stampSlab.style.fontFamily }
-/** The stamps are drawn with the fonts there are after this long; those not here yet are then the system's. */
-const FONT_WAIT = 1500
-
 /** Where the booklet was open when a show was opened from it, so that Back returns to that page. In memory only. */
 let left: { accountId: string; page: number } | null = null
-
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
-const lettering = () => Promise.race([
-  Promise.allSettled([FONTS.sans, FONTS.slab].map((family) => document.fonts.load(`700 20px ${family}`, 'AŁ')).concat([passportMono, signatureHand].map(({ style }) => document.fonts.load(`400 20px ${style.fontFamily}`)))),
-  sleep(FONT_WAIT),
-])
 
 const CLOSED: BookletPlace = { closed: true, pages: [], atStart: true, atEnd: false }
 
@@ -52,11 +42,11 @@ export function PassportBooklet({ accountId, passport, planned, holder, openAt }
     let engine: Booklet | null = null
     const back = left?.accountId === accountId ? left.page : null
     const forget = setTimeout(() => { left = null }, 0)
-    const letters = lettering(), startPage = openAt.current ?? back
+    const letters = stampLettering([passportMono, signatureHand]), startPage = openAt.current ?? back
     const open = (record: SeenRecord) => {
       if (gone || !stage.current) return
       engine = booklet.current = new Booklet({
-        stage: stage.current, accountId, record, book, passport, holder, fonts: FONTS, lettering: letters, startPage,
+        stage: stage.current, accountId, record, book, passport, holder, fonts: STAMP_FONTS, lettering: letters, startPage,
         onPlace: (next) => { openAt.current = next.pages[0] ?? null; setPlace(next) },
         onSay: setSaid,
         onStamp: (stamp) => setSheet({ open: true, content: { kind: 'venue', stamp, picture: engine?.picture(stamp) ?? null, outline: stamp.planned && engine ? engine.outline(stamp) : null } }),

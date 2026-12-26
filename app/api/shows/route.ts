@@ -3,7 +3,6 @@ import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { showLocalToUTC } from '@/lib/time'
 import { showProviderSchema } from '@/lib/ticket-schemas'
 import { showSeriesIdSchema } from '@/lib/series-schemas'
-import { discordService, ShowData } from '@/lib/discord'
 import { parseShowLineup, readVenueTimeZone, resolveShowVenue, saveShow } from '@/lib/show-entities'
 import { readJsonObject } from '@/lib/request-input'
 import {
@@ -120,23 +119,7 @@ export async function POST(request: NextRequest) {
         { status: saved.status }
       )
     }
-    const data = saved.show
-
-    // Send Discord notification asynchronously (don't block the response)
-    if (data) {
-      const showData: ShowData = {
-        id: data.id,
-        title: data.title,
-        date_time: data.date_time,
-        venue: data.venue,
-        city: data.city
-      }
-      
-      // Send notification asynchronously - don't await to avoid blocking the response
-      discordService.sendNotificationAsync('new-show', showData)
-    }
-
-    return NextResponse.json(data)
+    return NextResponse.json(saved.show)
   } catch (error) {
     console.error('API error:', error)
     return NextResponse.json(

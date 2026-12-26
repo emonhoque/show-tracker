@@ -71,6 +71,7 @@ globalThis.m22Client = () => ({
         state.filters.push((row) => String(row[column] ?? '').toLowerCase().includes(needle)); return builder
       },
       not(column, op, value) { assert.equal(op, 'is'); assert.equal(value, null); state.filters.push((row) => row[column] !== null && row[column] !== undefined); return builder },
+      gte(column, value) { state.filters.push((row) => String(row[column] ?? '') >= value); return builder },
       order(column, options) { state.order ??= { column, ascending: options?.ascending !== false }; return builder },
       range(from, to) { state.range = [from, to]; return builder },
       limit(n) { state.limit = n; return builder },

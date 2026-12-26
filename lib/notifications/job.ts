@@ -21,7 +21,7 @@ import type { NotificationStore } from '@/lib/notifications/store'
  *
  * Every step is idempotent (dedup keys, a unique delivery per device, leases), so a run that dies halfway or two overlapping
  * calls cannot send anything twice. The run ledger (public.job_runs) keeps one live run per job; an overlapping call
- * answers "busy". A step that fails is counted and does not stop the others. The summary holds counts only.
+ * answers "busy". A step that fails is counted and named and does not stop the others. The summary holds counts and step names only.
  */
 
 export const JOB_NAME = 'notifications'
@@ -60,6 +60,6 @@ export async function runNotificationJob(store: NotificationStore, sender: PushS
   if (now.getUTCMinutes() < 5 && now.getUTCHours() % 6 === 3) await step('maintenance', () => store.maintenance())
 
   const status = failedSteps.length ? 'failed' : 'succeeded'
-  await store.finishRun(runId, status, { ...counts, failed_steps: failedSteps.length }, failedSteps.length ? 'step_failed' : undefined)
+  await store.finishRun(runId, status, { ...counts, failed_steps: failedSteps.length, ...(failedSteps.length ? { failed_step_names: failedSteps } : {}) }, failedSteps.length ? 'step_failed' : undefined)
   return { status, counts, failedSteps }
 }

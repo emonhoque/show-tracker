@@ -1,5 +1,6 @@
 // Browser side of the show artwork: load Satoshi and the flyer, draw, and encode a PNG.
-import { ARTWORK_FORMATS, type ArtworkFormatId } from './formats'
+import { drawToFile, pixelsOf } from './canvas'
+import { SHOW_IMAGE_FORMAT } from './formats'
 import type { ArtworkInput } from './input'
 import { NEUTRAL_PALETTE, paletteFromPixels, type Palette } from './palette'
 import type { Flyer } from './print'
@@ -34,11 +35,7 @@ export async function loadFontFamily(): Promise<string> {
 
 function samplePalette(image: HTMLImageElement): Palette {
   try {
-    const canvas = document.createElement('canvas')
-    canvas.width = canvas.height = SAMPLE
-    const context = canvas.getContext('2d', { willReadFrequently: true })!
-    context.drawImage(image, 0, 0, SAMPLE, SAMPLE)
-    return paletteFromPixels(context.getImageData(0, 0, SAMPLE, SAMPLE).data)
+    return paletteFromPixels(pixelsOf(image, SAMPLE))
   } catch {
     return NEUTRAL_PALETTE
   }
@@ -67,22 +64,9 @@ export interface Artwork {
   flyerFailed: boolean
 }
 
-export async function createArtwork(input: ArtworkInput, formatId: ArtworkFormatId, brandName = true): Promise<Artwork> {
-  const format = ARTWORK_FORMATS.find((candidate) => candidate.id === formatId)!
+export async function createArtwork(input: ArtworkInput): Promise<Artwork> {
   const [family, flyer] = await Promise.all([loadFontFamily(), input.flyerUrl ? loadFlyer(input.flyerUrl) : null])
-  const canvas = document.createElement('canvas')
-  canvas.width = format.width
-  canvas.height = format.height
-  try {
-    // A software canvas rasterizes the same way every time; a GPU one varies the anti-aliasing of large type.
-    const context = canvas.getContext('2d', { willReadFrequently: true })
-    if (!context) throw new Error('Canvas is unavailable')
-    const layout = renderArtwork({ ctx: context, family, noBrandName: !brandName }, input, formatId, flyer)
-    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'))
-    if (!blob) throw new Error('Could not encode the image')
-    return { blob, layout, flyerFailed: Boolean(input.flyerUrl) && !flyer }
-  } finally {
-    // Release the backing store now rather than at the next collection.
-    canvas.width = canvas.height = 0
-  }
+  let layout!: ArtworkLayout
+  const blob = await drawToFile(SHOW_IMAGE_FORMAT, (ctx) => { layout = renderArtwork({ ctx, family }, input, flyer) })
+  return { blob, layout, flyerFailed: Boolean(input.flyerUrl) && !flyer }
 }

@@ -4,10 +4,11 @@
 // (lib/profile-photo.server.ts); nothing here relaxes that. Pure geometry is separate from the browser calls so it can
 // be tested without a canvas.
 
+import { canvasFile } from '@/lib/artwork/canvas'
 import { decodeImage, type DecodedImage } from '@/lib/image-decode'
+import { readImageInfo } from '@/lib/image-file'
 import { MAX_IMAGE_PIXELS, MAX_IMAGE_SIDE } from '@/lib/image-limits'
 import { avatarMimeTypes, maxAvatarBytes } from '@/lib/profile-avatar'
-import { readImageInfo } from '@/lib/show-import/images'
 
 /** The largest original a member may pick: a full-resolution phone photo. It never leaves the browser. */
 export const MAX_AVATAR_ORIGINAL_BYTES = 20 * 1024 * 1024
@@ -117,12 +118,6 @@ export async function decodeAvatarSource(file: File): Promise<HTMLCanvasElement>
   }
 }
 
-function toBlob(canvas: HTMLCanvasElement, type: string, quality: number): Promise<Blob | null> {
-  return new Promise((resolve) => {
-    try { canvas.toBlob(resolve, type, quality) } catch { resolve(null) }
-  })
-}
-
 /**
  * The square image to upload: WebP where the browser writes it (transparency kept), otherwise JPEG on white. Always a
  * type the server accepts and far below its byte limit.
@@ -134,7 +129,7 @@ export async function renderAvatar(source: HTMLCanvasElement, state: CropState, 
   if (!context) throw new AvatarImageError('Your browser could not prepare that image. Try a different browser.')
   drawCrop(context, source, state, side)
   try {
-    const webp = await toBlob(canvas, 'image/webp', 0.9)
+    const webp = await canvasFile(canvas, 'image/webp', 0.9)
     if (webp && webp.type === 'image/webp' && webp.size <= maxAvatarBytes) return new File([webp], 'profile-photo.webp', { type: 'image/webp' })
     const flat = document.createElement('canvas')
     flat.width = flat.height = side
@@ -142,7 +137,7 @@ export async function renderAvatar(source: HTMLCanvasElement, state: CropState, 
     flatContext.fillStyle = '#ffffff'
     flatContext.fillRect(0, 0, side, side)
     flatContext.drawImage(canvas, 0, 0)
-    const jpeg = await toBlob(flat, 'image/jpeg', 0.9)
+    const jpeg = await canvasFile(flat, 'image/jpeg', 0.9)
     flat.width = flat.height = 0
     if (jpeg && jpeg.size <= maxAvatarBytes) return new File([jpeg], 'profile-photo.jpg', { type: 'image/jpeg' })
     throw new AvatarImageError('Your browser could not prepare that image. Try a different browser.')

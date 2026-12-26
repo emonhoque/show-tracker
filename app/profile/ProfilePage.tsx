@@ -20,7 +20,7 @@ import { ShowCostsCard } from '@/components/CostsComponents'
 import { memberPath } from '@/lib/entities'
 import { profileOverviewUrl, TABS_QUERY, type ProfileOverview } from '@/lib/profile-overview'
 import { settingsPath } from '@/lib/settings-sections'
-import { showYear } from '@/lib/show-calendar'
+import { SHOW_TIME_ZONE, showYear } from '@/lib/show-calendar'
 import {
   FinancialPrivacyProvider,
   NothingToConceal,
@@ -57,8 +57,8 @@ const fmtUSD = (value: number) =>
   '$' + value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
 // Made once: a formatter costs far more than the date it writes, and a long history has hundreds of rows.
-const MONTH = new Intl.DateTimeFormat('en-US', { month: 'long', timeZone: 'America/New_York' })
-const MONTH_AND_YEAR = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric', timeZone: 'America/New_York' })
+const MONTH = new Intl.DateTimeFormat('en-US', { month: 'long', timeZone: SHOW_TIME_ZONE })
+const MONTH_AND_YEAR = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric', timeZone: SHOW_TIME_ZONE })
 
 const monthOf = remembered((iso) => MONTH.format(new Date(iso)))
 const monthAndYearOf = remembered((iso) => MONTH_AND_YEAR.format(new Date(iso)))

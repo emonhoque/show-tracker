@@ -2,7 +2,7 @@ import { formatInTimeZone, fromZonedTime } from 'date-fns-tz'
 import { festivalTicketLine } from '@/lib/companion/festival-ticket-line'
 import {
   combinedWindow, companionPhase, festivalEditions, isWindowOpen, launchWindow, showWindow, type TimedEntry,
-} from '@/lib/companion/lifecycle'
+} from '@/lib/show-lifecycle'
 import { festivalCompanionPath, openCompanions, showCompanionPath, type CompanionNavEvent } from '@/lib/companion/navigation'
 import { displayPerformances, performanceText } from '@/lib/lineup-display'
 import { SHOW_TIME_ZONE, shiftDay } from '@/lib/show-calendar'
@@ -19,7 +19,7 @@ import type { DashboardShow, LaterPlan, Plan, PlanDay } from './types'
  * draws the page with them, and the page applies them again when a show opens, starts or ends while it is on screen (HomePlans).
  *
  * When a plan is over. A show stays until its Concert Day window closes, and a festival until Festival Mode closes for the member's
- * own days (lib/companion/lifecycle.ts): the published timetable when there is one, else the default length, always with the grace.
+ * own days (lib/show-lifecycle.ts): the published timetable when there is one, else the default length, always with the grace.
  * It no longer disappears at its start. Nothing here changes what counts as attended (lib/attendance.ts).
  */
 

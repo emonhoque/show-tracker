@@ -1,7 +1,6 @@
 import { uuidParam } from '@/lib/api-schemas'
 import { NextRequest, NextResponse } from 'next/server'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
-import { discordService, type ShowData } from '@/lib/discord'
 import { lineupEntryFromShowArtist } from '@/lib/entities'
 import { saveShow } from '@/lib/show-entities'
 import type { ShowArtist } from '@/lib/types'
@@ -91,23 +90,7 @@ export async function POST(
         { status: saved.status }
       )
     }
-    const duplicate = saved.show
-
-    // Send Discord notification asynchronously (don't block the response)
-    if (duplicate) {
-      const showData: ShowData = {
-        id: duplicate.id,
-        title: duplicate.title,
-        date_time: duplicate.date_time,
-        venue: duplicate.venue,
-        city: duplicate.city
-      }
-      
-      // Send notification asynchronously - don't await to avoid blocking the response
-      discordService.sendNotificationAsync('new-show', showData)
-    }
-
-    return NextResponse.json(duplicate)
+    return NextResponse.json(saved.show)
   } catch (error) {
     console.error('API error:', error)
     return NextResponse.json(

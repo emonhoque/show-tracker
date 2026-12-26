@@ -1,9 +1,10 @@
 import { hasShowStarted } from '@/lib/attendance'
 import { selectAttendeeNames } from '@/lib/attendee-names'
-import { currentEdition, festivalEditions } from '@/lib/companion/lifecycle'
+import { currentEdition, festivalEditions } from '@/lib/show-lifecycle'
 import { dayText } from '@/lib/day-text'
 import { displayPerformances, tagLabel } from '@/lib/lineup-display'
 import { showDay } from '@/lib/show-calendar'
+import { cityIdentity } from '@/lib/place-identity'
 import { showPlace } from '@/lib/place-label'
 import { memberIdentityKey } from '@/lib/rsvp-attendance'
 import { type MemberIdentity, type RSVPSummary, type SeriesRef, type SeriesType, type Show, type ShowArtist } from '@/lib/types'
@@ -114,12 +115,16 @@ export interface SeriesSummary {
   attendedDays: number
 }
 
+/** The city of a show as Goals, badges and the Passport tell cities apart: "Boston" and "Boston, MA" are one when the venue says so. */
+const cityOf = (show: Show) => cityIdentity({ city: show.city, region: show.venue_place?.region, country: show.venue_place?.country })?.key
+
 const dayCount = (shows: readonly Show[]) => new Set(shows.map((show) => showDay(show.date_time))).size
 
 export function summarizeSeries(shows: readonly Show[], now: Date = new Date()): SeriesSummary {
   const upcomingShows = shows.filter((show) => !hasShowStarted(show.date_time, now))
   const times = shows.map((show) => Date.parse(show.date_time))
-  const cities = new Set(shows.map((show) => show.city.trim().toLowerCase()))
+  const placed = shows.filter(cityOf)
+  const cities = new Set(placed.map(cityOf))
   const going = upcomingShows.filter((show) => show.myStatus === 'going')
   const attended = shows.filter((show) => hasShowStarted(show.date_time, now) && show.myStatus === 'going')
   return {
@@ -127,7 +132,7 @@ export function summarizeSeries(shows: readonly Show[], now: Date = new Date()):
     upcoming: upcomingShows.length,
     past: shows.length - upcomingShows.length,
     span: shows.length ? formatDateSpan(new Date(Math.min(...times)).toISOString(), new Date(Math.max(...times)).toISOString(), now) : '',
-    places: cities.size > 1 ? `${cities.size} cities` : shows[0] ? showPlace(shows[0]) : '',
+    places: cities.size > 1 ? `${cities.size} cities` : shows[0] ? showPlace(placed[0] ?? shows[0]) : '',
     goingUpcoming: going.length,
     attended: attended.length,
     days: dayCount(shows),
@@ -211,7 +216,7 @@ export interface FestivalYear<T> { year: number; shows: T[] }
 
 /**
  * A festival's shows by the year it was held, oldest first, each in time order. Days that belong together (an edition,
- * lib/companion/lifecycle.ts) are never split, so a festival over New Year's Eve belongs to the year it began; two
+ * lib/show-lifecycle.ts) are never split, so a festival over New Year's Eve belongs to the year it began; two
  * weekends of one year are one year.
  */
 export function festivalYears<T extends { date_time: string }>(shows: readonly T[]): FestivalYear<T>[] {

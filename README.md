@@ -64,7 +64,7 @@ Home leads with your next show: how soon it is, who else is going, your ticket a
 - **Guests,** if you are bringing up to five people.
 - **Presales** with times, links and a reminder to the group in Discord.
 - **Tours and festivals** as pages of their own, saying who is going to which date.
-- **A show as an image** in portrait, square or story format, or as text. Names appear only when you choose it, and never
+- **A show as an image**, or as text. Names appear only when you choose it, and never
   for a member who opted out.
 
 <p align="center">
@@ -328,7 +328,6 @@ Now sign in and choose your name and username. Settings → Administration → R
 | `RESEND_API_KEY` | For invitation emails | A [Resend](https://resend.com) sending key; without it invitations are created and their links copied by hand ([Email](#email)) |
 | `EMAIL_TEST_RECIPIENTS` | Outside production | Comma-separated addresses that a Preview or local deployment may email; every other invitation email is held back. Ignored in production |
 | `INVITATION_EMAIL_DAILY_LIMIT` | Optional | Invitation emails per rolling 24 hours, 40 by default, at most 100 |
-| `DISCORD_BOT_API_URL` | Optional | Address of the companion Discord bot ([Discord bots](#discord-bots)); used only by a production deployment |
 | `NOTIFICATIONS_SCHEDULER_ACTIVE` | Optional | Set to `1` only once a scheduler is calling `/api/cron/notifications`; until then the app says that scheduled notifications aren't switched on ([Notifications](#notifications-and-push)) |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | For push | Web Push keys from `npx web-push generate-vapid-keys --json`, and a `mailto:` or https contact; push stays unavailable without them |
 | `CALENDAR_FEED_BASE_URL` | For calendar subscriptions | The https address of your calendar gateway ([gateway/calendar-feed](gateway/calendar-feed/README.md)); unset, Settings → Calendar issues no link |

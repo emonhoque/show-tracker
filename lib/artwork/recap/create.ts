@@ -1,5 +1,6 @@
 // Browser side of the Recap artwork (MAINT-08.4, MAINT-14): load Satoshi and a bounded set of flyers, draw, and
 // encode. Flyers come through the same-origin image proxy by the show artwork's loader. Nothing is uploaded or stored.
+import { drawToFile, pixelsOf, withCanvas } from '../canvas'
 import { loadFlyer, loadFontFamily } from '../create'
 import { ARTWORK_FORMATS, type ArtworkFormatId } from '../formats'
 import type { Flyer } from '../print'
@@ -32,11 +33,7 @@ function reduce({ image, width, height }: Flyer, side: number) {
   tile.width = Math.round(width * scale)
   tile.height = Math.round(height * scale)
   tile.getContext('2d')!.drawImage(image, 0, 0, tile.width, tile.height)
-  const sample = document.createElement('canvas')
-  sample.width = sample.height = SAMPLE
-  const context = sample.getContext('2d', { willReadFrequently: true })!
-  context.drawImage(tile, 0, 0, SAMPLE, SAMPLE)
-  const pixels = context.getImageData(0, 0, SAMPLE, SAMPLE).data
+  const pixels = pixelsOf(tile, SAMPLE)
   let hash = 0
   for (let i = 0; i < pixels.length; i++) hash = (hash * 31 + pixels[i]) >>> 0
   if ('src' in image) (image as HTMLImageElement).src = ''
@@ -59,60 +56,27 @@ export async function loadRecapAssets(
   return { flyers, failed, stopped }
 }
 
-/** Draws one style at full size. The caller releases the canvas by setting its size to zero. */
-async function paint(
-  style: RecapStyleId,
-  input: RecapArtworkInput,
-  formatId: ArtworkFormatId,
-  assets: RecapAssets,
-  colors?: RecapColors,
-  brandName = true,
-) {
+/** What a picture of a style needs to be drawn, whatever becomes of it. */
+type Drawing = [style: RecapStyleId, input: RecapArtworkInput, formatId: ArtworkFormatId, assets: RecapAssets, colors?: RecapColors]
+
+const formatOf = (id: ArtworkFormatId) => ARTWORK_FORMATS.find((candidate) => candidate.id === id)!
+
+/** The drawing of one style at full size, once the lettering is there. */
+async function painter(...[style, input, formatId, assets, colors]: Drawing) {
   const family = await loadFontFamily()
-  const format = ARTWORK_FORMATS.find((candidate) => candidate.id === formatId)!
-  const canvas = document.createElement('canvas')
-  canvas.width = format.width
-  canvas.height = format.height
-  // A software canvas rasterizes the same way every time (as for the show artwork).
-  const context = canvas.getContext('2d', { willReadFrequently: true })
-  if (!context) throw new Error('Canvas is unavailable')
-  renderRecap({ ctx: context, family, noBrandName: !brandName }, style, input, formatId, assets, colors)
-  return canvas
+  return (ctx: CanvasRenderingContext2D) => { renderRecap({ ctx, family }, style, input, formatId, assets, colors) }
 }
 
-export async function createRecapImage(
-  style: RecapStyleId,
-  input: RecapArtworkInput,
-  formatId: ArtworkFormatId,
-  assets: RecapAssets,
-  colors?: RecapColors,
-  brandName = true,
-): Promise<Blob> {
-  const canvas = await paint(style, input, formatId, assets, colors, brandName)
-  try {
-    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'))
-    if (!blob) throw new Error('Could not encode the image')
-    return blob
-  } finally {
-    canvas.width = canvas.height = 0
-  }
+export async function createRecapImage(...drawing: Drawing): Promise<Blob> {
+  return drawToFile(formatOf(drawing[2]), await painter(...drawing))
 }
 
 /** A small picture of a style for the chooser, drawn into `target` at its own width. */
-export async function drawRecapThumbnail(
-  target: HTMLCanvasElement,
-  style: RecapStyleId,
-  input: RecapArtworkInput,
-  formatId: ArtworkFormatId,
-  assets: RecapAssets,
-  colors?: RecapColors,
-  brandName = true,
-): Promise<void> {
-  const canvas = await paint(style, input, formatId, assets, colors, brandName)
-  try {
+export async function drawRecapThumbnail(target: HTMLCanvasElement, ...drawing: Drawing): Promise<void> {
+  const paint = await painter(...drawing)
+  await withCanvas(formatOf(drawing[2]), (ctx, canvas) => {
+    paint(ctx)
     target.height = Math.round((target.width * canvas.height) / canvas.width)
     target.getContext('2d')?.drawImage(canvas, 0, 0, target.width, target.height)
-  } finally {
-    canvas.width = canvas.height = 0
-  }
+  })
 }

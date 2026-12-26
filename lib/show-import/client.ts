@@ -1,8 +1,11 @@
 // MAINT-17, browser side: open a package (bounded ZIP or JSON), prepare posters for upload (scaled down in the browser
 // only when a poster exceeds the request limit or the stored size), and run an approved import through the
 // administrator routes. Nothing here is a security boundary; the server re-checks everything.
+import { canvasFile } from '@/lib/artwork/canvas'
+import { readImageInfo } from '@/lib/image-file'
+import { ImageUploadError, shrinkImage, type ShrinkLimits } from '@/lib/image-upload-client'
 import { EXAMPLE_MANIFEST, IMPORT_LIMITS, parseManifest, type ContractIssue, type ImportManifest } from '@/lib/show-import/contract'
-import { needsDownscale, posterProblem, readImageInfo, sha256Hex } from '@/lib/show-import/images'
+import { needsDownscale, posterProblem, sha256Hex } from '@/lib/show-import/images'
 import type { ImportBatch } from '@/lib/show-import/review'
 import { PackageError, createStoredZip, extractEntry, readZipDirectory } from '@/lib/show-import/zip'
 
@@ -103,32 +106,24 @@ function decode(bytes: Uint8Array): string | null {
 
 export interface PosterUpload { key: string; bytes: Uint8Array; type: string; sha256: string; resized: boolean }
 
+const POSTER_LIMITS: ShrinkLimits = {
+  maxBytes: IMPORT_LIMITS.uploadBytes,
+  steps: [[IMPORT_LIMITS.storedEdge, 0.9], [3200, 0.85], [2560, 0.82], [2048, 0.8]],
+  transparency: 'white',
+}
+
 /** The bytes to upload for one poster: the original, or a JPEG scaled to fit the request limit and the stored size. */
 export async function preparePosterUpload(poster: LoadedPoster): Promise<PosterUpload> {
   if (!needsDownscale(poster.bytes.length, poster)) {
     return { key: poster.key, bytes: poster.bytes, type: poster.type, sha256: await sha256Hex(poster.bytes), resized: false }
   }
-  const bitmap = await createImageBitmap(new Blob([poster.bytes as BlobPart], { type: poster.type }))
   try {
-    for (const [edge, quality] of [[IMPORT_LIMITS.storedEdge, 0.9], [3200, 0.85], [2560, 0.82], [2048, 0.8]] as const) {
-      const scale = Math.min(1, edge / Math.max(bitmap.width, bitmap.height))
-      const canvas = document.createElement('canvas')
-      canvas.width = Math.round(bitmap.width * scale)
-      canvas.height = Math.round(bitmap.height * scale)
-      const context = canvas.getContext('2d')!
-      context.fillStyle = '#fff'
-      context.fillRect(0, 0, canvas.width, canvas.height)
-      context.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
-      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality))
-      if (blob && blob.size <= IMPORT_LIMITS.uploadBytes) {
-        const bytes = new Uint8Array(await blob.arrayBuffer())
-        return { key: poster.key, bytes, type: 'image/jpeg', sha256: await sha256Hex(bytes), resized: true }
-      }
-    }
-  } finally {
-    bitmap.close()
+    const { bytes, type } = await shrinkImage(poster.bytes, POSTER_LIMITS)
+    return { key: poster.key, bytes, type, sha256: await sha256Hex(bytes), resized: true }
+  } catch (error) {
+    const unreadable = error instanceof ImageUploadError && error.code !== 'cannot-reduce'
+    throw new Error(unreadable ? `${poster.name} could not be read by this browser.` : `${poster.name} could not be made small enough to upload.`)
   }
-  throw new Error(`${poster.name} could not be made small enough to upload.`)
 }
 
 // ---- Running an import -------------------------------------------------------------------------------------------------
@@ -210,18 +205,7 @@ export async function readImportStatus(operationId: string): Promise<{ status: '
   }
 }
 
-// ---- Downloads -------------------------------------------------------------------------------------------------------
-
-export function downloadFile(name: string, data: BlobPart, type: string) {
-  const url = URL.createObjectURL(new Blob([data], { type }))
-  const link = document.createElement('a')
-  link.href = url
-  link.download = name
-  document.body.append(link)
-  link.click()
-  link.remove()
-  setTimeout(() => URL.revokeObjectURL(url), 1000)
-}
+// ---- The example package -----------------------------------------------------------------------------------------------
 
 async function examplePoster(title: string, subtitle: string, hue: number): Promise<Uint8Array> {
   const canvas = document.createElement('canvas')
@@ -238,7 +222,7 @@ async function examplePoster(title: string, subtitle: string, hue: number): Prom
   context.fillText(subtitle, 300, 440)
   context.font = '18px sans-serif'
   context.fillText('Example poster (synthetic)', 300, 800)
-  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'))
+  const blob = await canvasFile(canvas)
   return new Uint8Array(await blob!.arrayBuffer())
 }
 

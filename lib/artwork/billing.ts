@@ -1,10 +1,10 @@
 // "Billing": a festival-style lineup poster for shows without a usable flyer. The names are the artwork,
 // sized by billing, on the gradient the show's placeholder has in the application.
-import type { ArtworkFormat } from './formats'
+import { SHOW_IMAGE_FORMAT as format } from './formats'
 import { artGradient } from './generated-show-art'
 import type { ArtworkInput } from './input'
 import {
-  drawBlock, drawFlow, fitAttendees, fitBlock, fitFlow, setType, titleAddsNothing, titleRemainder, writeBrand, type Block, type Flow, type Pen,
+  drawBlock, drawBrand, drawFlow, fitAttendees, fitBlock, fitFlow, setType, titleAddsNothing, titleRemainder, type Block, type Flow, type Pen,
 } from './text'
 
 /** Four fixed colorways for an artist without a picture and for the companion's accent. Every text pair is 4.5:1 or better. */
@@ -41,7 +41,7 @@ const STACK_GAP = 14
 const stackHeight = (blocks: Block[]) => blocks.reduce((sum, block) => sum + block.height + STACK_GAP, -STACK_GAP)
 
 /** The venue band across the foot. Its text ends at the safe line; its color runs to the edge. */
-function footerBand(pen: Pen, input: ArtworkInput, format: ArtworkFormat, way: Colorway) {
+function footerBand(pen: Pen, input: ArtworkInput, way: Colorway) {
   const width = format.width - PAD * 2
   const centre = format.width / 2
   const headline = input.venue || input.city
@@ -59,37 +59,36 @@ function footerBand(pen: Pen, input: ArtworkInput, format: ArtworkFormat, way: C
   if (venue) y = drawBlock(pen, venue, centre, y, way.on, 'center')
   if (city) drawBlock(pen, city, centre, y + 10, way.on, 'center')
   setType(pen, 700, 26)
-  writeBrand(pen, 'Show Tracker', centre, format.height - format.safeBottom - 4, way.on, 'center')
+  drawBrand(pen, 'Show Tracker', centre, format.height - format.safeBottom - 4, way.on, 'center')
   return top
 }
 
-export function drawBilling(pen: Pen, input: ArtworkInput, format: ArtworkFormat) {
+export function drawBilling(pen: Pen, input: ArtworkInput) {
   const { ctx } = pen
   const way = showColorway(input.seed, input.title)
   const width = format.width - PAD * 2
   const centre = format.width / 2
-  const square = format.id === 'square'
   // The same direction as the placeholder's gradient.
   const ground = ctx.createLinearGradient(format.width * 0.2, 0, format.width * 0.8, format.height)
   ground.addColorStop(0, way.ground)
   ground.addColorStop(1, way.end)
   ctx.fillStyle = ground
   ctx.fillRect(0, 0, format.width, format.height)
-  const bandTop = footerBand(pen, input, format, way)
+  const bandTop = footerBand(pen, input, way)
 
   // The date heads the poster, always with its year.
   let y: number = format.safeTop
   if (input.date) {
     const { weekday, month, day, year } = input.date
     const date = fitBlock(pen, `${weekday} ${month} ${day}`.toUpperCase(), {
-      width, weight: 900, max: square ? 110 : 146, min: 70, maxLines: 1, leading: 1, tracking: -0.02,
+      width, weight: 900, max: 146, min: 70, maxLines: 1, leading: 1, tracking: -0.02,
     })
     y = drawBlock(pen, date, centre, y, way.hi, 'center')
     const meta = fitBlock(pen, [year, input.time].filter(Boolean).join('  /  '), { width, weight: 700, max: 38, min: 30, maxLines: 1 })
-    y = drawBlock(pen, meta, centre, y + 4, way.lo, 'center') + (square ? 14 : 26)
+    y = drawBlock(pen, meta, centre, y + 4, way.lo, 'center') + 26
     ctx.fillStyle = way.hi
     ctx.fillRect(PAD, y, width, 6)
-    y += 6 + (square ? 18 : 30)
+    y += 36
   }
 
   // The show's own name, unless the billing already says it. Without headliners the title is the billing.
@@ -97,15 +96,15 @@ export function drawBilling(pen: Pen, input: ArtworkInput, format: ArtworkFormat
   if (headliners.length && !titleAddsNothing(input.title, headliners)) {
     const text = headliners.length === 1 ? titleRemainder(input.title, headliners[0]) : input.title
     const title = fitBlock(pen, text, {
-      width, weight: 700, max: square ? 34 : 42, min: 30, floor: 22, maxLines: 3, leading: 1.14,
+      width, weight: 700, max: 42, min: 30, floor: 22, maxLines: 3, leading: 1.14,
     })
-    y = drawBlock(pen, title, centre, y, way.lo, 'center') + (square ? 14 : 24)
+    y = drawBlock(pen, title, centre, y, way.lo, 'center') + 24
   }
 
   // The optional line of who is going or went sits last, under the local support, in space set aside before the rest is fitted.
   const goingFlow = fitAttendees(pen, input.attendees, width, 28)
   const goingHeight = goingFlow.rows.length ? goingFlow.height + 18 : 0
-  const room = bandTop - y - (square ? 18 : 32) - goingHeight
+  const room = bandTop - y - 32 - goingHeight
   const others = support.length + local.length
   const row = 28 * 1.32
   // A short undercard is kept whole: the headliners give up size for it. A long one is counted off instead.
@@ -130,7 +129,7 @@ export function drawBilling(pen: Pen, input: ArtworkInput, format: ArtworkFormat
       width, weight: 900, max, min: Math.min(52, max), floor: 24, truncate: false, leading: 0.94, tracking: -0.025, balance: false,
       maxLines: name.length > 36 ? 4 : headliners.length <= 2 || name.length > 14 ? 2 : 1,
     }))
-    let max = square ? 220 : 300
+    let max = 300
     blocks = stack(max)
     while (stackHeight(blocks) > headRoom && max > headMin) blocks = stack(max = Math.max(headMin, max - 8))
     if (stackHeight(blocks) > room - reserve) {

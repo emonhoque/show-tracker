@@ -20,6 +20,31 @@ export function getBlobWriteTarget(): { token: string; storeId: string; host: st
   return { token: token as string, storeId: target.storeId, host: target.host }
 }
 
+/** The longest a page waits for the file store, all attempts of its client together. An upload is at most 4,000,000 bytes. */
+export const STORE_LIMIT_MS = 30_000
+
+/**
+ * One request to the file store, given up after the limit. The store's client repeats a request that fails, ten times with
+ * growing pauses, and takes an ordinary timeout for such a failure; only an AbortError ends it. A stopped upload may still
+ * have been stored: nothing refers to it, and Bulk Import finds its own by name when it tries again.
+ */
+export async function withinStoreLimit<T>(request: (abortSignal: AbortSignal) => Promise<T>, limitMs = STORE_LIMIT_MS): Promise<T> {
+  const controller = new AbortController()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const limit = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      const reason = new DOMException('The file store did not answer in time.', 'AbortError')
+      controller.abort(reason)
+      reject(reason)
+    }, limitMs)
+  })
+  try {
+    return await Promise.race([request(controller.signal), limit])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 /** True only for an https URL inside the trusted store. */
 export function isManagedBlobUrl(value: string | null | undefined): value is string {
   const url = value ? URL.parse(value) : null

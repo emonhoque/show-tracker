@@ -257,6 +257,33 @@ test('repeated failures end the run after five artists', async () => {
   assert.deepEqual(await stamps(), before)
 })
 
+test('a refresh that runs out of time gives back every artist it did not reach, and calls none of them failed', async (t) => {
+  const before = await stamps()
+  const count = Object.keys(before).length
+  // The limit of the whole refresh is the longest one; the others keep their own time.
+  const stop = new AbortController()
+  const realTimeout = AbortSignal.timeout.bind(AbortSignal)
+  const limits = []
+  t.mock.method(AbortSignal, 'timeout', (ms) => { limits.push(ms); return ms > 60_000 ? stop.signal : realTimeout(ms) })
+  const answering = globalThis.fetch
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    if (asked.length === 2) { stop.abort(); throw init.signal.reason }
+    return answering(url)
+  })
+
+  const response = await post()
+  assert.equal(response.status, 200)
+  const body = await response.json()
+  assert.equal(body.stoppedEarly, true)
+  assert.equal(body.totalArtists, 2)
+  assert.equal(body.skippedArtists, count - 2)
+  assert.deepEqual(body.results.filter((result) => result.status === 'error'), [])
+  assert.ok(Math.max(...limits) < 300_000, 'it ends before the platform would end the request')
+
+  const after = await stamps()
+  assert.equal(Object.keys(before).filter((id) => after[id] !== before[id]).length, 2, 'only the two that were read count as checked')
+})
+
 test('nobody signed out can claim an artist', async () => {
   globalThis.refreshGuardSession = { user: null }
   const before = await stamps()

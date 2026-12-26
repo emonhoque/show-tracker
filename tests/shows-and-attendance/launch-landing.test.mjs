@@ -6,7 +6,7 @@ import '../helpers/app/load-app-typescript.mjs'
 
 const root = new URL('../../', import.meta.url)
 const load = (path) => import(new URL(path, root).href)
-const lifecycle = await load('lib/companion/lifecycle.ts')
+const lifecycle = await load('lib/show-lifecycle.ts')
 const launch = await load('lib/companion/launch.ts')
 
 // A show that starts at 8:00 PM New York time (00:00Z), doors at 7:00 PM, last set ends 1:00 AM.

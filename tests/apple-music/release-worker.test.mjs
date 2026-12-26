@@ -120,6 +120,7 @@ test('cron route: exactly the CRON_SECRET bearer; without it nothing is read, wr
     assert.equal(response.status, 401)
     assert.equal(t().serviceClients, 0, 'no database client before the secret is verified')
     assert.deepEqual(t().fetches, [])
+    assert.deepEqual(t().jobRuns, [])
   }
   reset()
   t().rpc = (name) => (name === 'apple_music_release_worker_begin' ? { data: { status: 'disabled' }, error: null } : assert.fail(name))
@@ -128,4 +129,32 @@ test('cron route: exactly the CRON_SECRET bearer; without it nothing is read, wr
   assert.deepEqual(await response.json(), { status: 'disabled' })
   assert.equal(t().serviceClients, 1)
   assert.equal(cronRoute.maxDuration, 60)
+})
+
+test('cron route: each call leaves one line in the shared list of runs, which never decides anything', async () => {
+  const call = () => cronRoute.POST(req('/api/cron/apple-music-releases', 'POST', undefined, { authorization: `Bearer ${process.env.CRON_SECRET}` }))
+  const line = async (begin, listError = null) => {
+    reset()
+    t().apple = () => ok()
+    t().jobRunsError = listError
+    t().rpc = (name) => {
+      if (name === 'apple_music_release_worker_begin') return begin
+      if (name === 'claim_apple_music_worker_request') return { data: 0, error: null }
+      return { data: name.endsWith('_record') ? 'recorded' : {}, error: null }
+    }
+    const response = await call()
+    assert.equal(t().jobRuns.length, 1)
+    const { job, status, error_code, summary, started_at, finished_at } = t().jobRuns[0]
+    assert.equal(job, 'apple-music-releases')
+    assert.ok(Date.parse(started_at) <= Date.parse(finished_at))
+    return { http: response.status, answer: (await response.json()).status, status, error_code, summary }
+  }
+  assert.deepEqual(await line({ data: { status: 'started', run: 21, items: [item(R1, CLAIM1)] }, error: null }),
+    { http: 200, answer: 'finished', status: 'succeeded', error_code: null, summary: { linked: 0, unmatched: 1, ambiguous: 0, failed: 0, given_back: 0, requests: 1 } })
+  assert.deepEqual(await line({ data: { status: 'busy' }, error: null }), { http: 200, answer: 'busy', status: 'skipped', error_code: 'busy', summary: {} })
+  assert.deepEqual(await line({ data: { status: 'disabled' }, error: null }), { http: 200, answer: 'disabled', status: 'skipped', error_code: 'switched_off', summary: {} })
+  const failed = await line({ data: null, error: { code: 'XX000' } })
+  assert.deepEqual([failed.http, failed.answer, failed.status, failed.error_code], [500, 'error', 'failed', 'not_started'])
+  // A list that cannot be written changes neither the run nor the answer.
+  assert.equal((await line({ data: { status: 'started', run: 22, items: [] }, error: null }, { code: '42501' })).answer, 'finished')
 })

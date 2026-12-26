@@ -64,8 +64,10 @@ import { memberDirectoryChecks } from './features/member-directory-database.mjs'
 import { accountChecklistChecks } from './features/account-checklist-database.mjs'
 import { showGuestChecks } from './features/show-guests-database.mjs'
 import { calendarFeedChecks, calendarFeedPrototypeCleanupChecks } from './features/calendar-feed-database.mjs'
+import { showLifecycleChecks } from './features/show-lifecycle-database.mjs'
 import { performanceChecks } from './features/performances-database.mjs'
 import { performanceApplicationChecks } from './features/performances-application.mjs'
+import { figuresChecks } from './features/figures-application.mjs'
 import { showRecyclingChecks } from './features/show-recycling-database.mjs'
 import { artistMergeChecks } from './features/artist-merge-database.mjs'
 import { auditExclusionChecks } from './features/audit-exclusion-database.mjs'
@@ -2918,6 +2920,13 @@ for (const file of files) await showGuests.exec(readFileSync(join(dir, file), 'u
 await showGuestChecks(showGuests, ok)
 await showGuests.close()
 
+console.log('A show\'s day and its start: the same cases as in the application')
+const showLifecycle = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await showLifecycle.exec(STUBS)
+for (const file of files) await showLifecycle.exec(readFileSync(join(dir, file), 'utf8'))
+await showLifecycleChecks(showLifecycle, ok)
+await showLifecycle.close()
+
 console.log('Personal Going calendar feed: credential, owner controls and the feed function (FT-0053)')
 const calendarFeed = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
 await calendarFeed.exec(STUBS)
@@ -2939,6 +2948,13 @@ for (const file of files) await performances.exec(readFileSync(join(dir, file), 
 await performanceChecks(performances, ok)
 await withRecapYears(performances, () => performanceApplicationChecks(performances, ok))
 await performances.close()
+
+console.log('Figures: one history through every place that counts shows, artists, venues and sets')
+const figures = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await figures.exec(STUBS)
+for (const file of files) await figures.exec(readFileSync(join(dir, file), 'utf8'))
+await figuresChecks(figures, ok)
+await figures.close()
 console.log('Show recycling bin and bulk removal (FT-0304, FT-0310)')
 const showRecycling = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
 await showRecycling.exec(STUBS)

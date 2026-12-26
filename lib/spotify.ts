@@ -1,3 +1,4 @@
+import { requestProvider, type ProviderFailure } from '@/lib/integrations/request.server'
 import type { SpotifyArtist, SpotifyRelease } from './types'
 
 const SPOTIFY_CLIENT_ID = process.env.SPOTIFY_CLIENT_ID
@@ -6,97 +7,111 @@ const SPOTIFY_CLIENT_SECRET = process.env.SPOTIFY_CLIENT_SECRET
 // Check if Spotify API credentials are available
 export const isSpotifyConfigured = !!(SPOTIFY_CLIENT_ID && SPOTIFY_CLIENT_SECRET)
 
+/** Time limits. Each covers one request; a caller's own signal can end the work earlier, the wait for a token included. */
+const TOKEN_TIMEOUT_MS = 5000
+const REQUEST_TIMEOUT_MS = 8000
+/** One page of a catalog. Generous: a refresh reads up to ARTIST_ALBUMS_MAX_PAGES of them and has its own total limit. */
+const PAGE_TIMEOUT_MS = 10_000
+
+/**
+ * A failed request to Spotify. `kind` says what happened. `status` is Spotify's answer about the thing asked for, and
+ * `retryAfter` its pause in whole seconds. A failure to get an access token has no `status`: a refused token says nothing
+ * about the artist or album, so it must not read as "no such artist".
+ */
+export class SpotifyError extends Error {
+  readonly kind: ProviderFailure['kind']
+  readonly status?: number
+  readonly retryAfter?: number
+  constructor(failure: ProviderFailure, asked: 'token' | 'catalog') {
+    super(asked === 'token' ? 'Spotify gave no access token'
+      : failure.status ? `Spotify API error: ${failure.status}`
+      : failure.kind === 'timeout' ? 'Spotify did not answer in time' : 'Spotify could not be reached')
+    this.name = 'SpotifyError'
+    this.kind = failure.kind
+    if (asked === 'catalog') {
+      this.status = failure.status
+      this.retryAfter = failure.retryAfter
+    }
+  }
+}
+
 let accessToken: string | null = null
 let tokenExpiry: number = 0
+let tokenRequest: Promise<string> | null = null
 
-async function getAccessToken(): Promise<string> {
-  if (!isSpotifyConfigured) {
-    throw new Error('Spotify API credentials not configured')
-  }
-
-  // Check if we have a valid token
-  if (accessToken && Date.now() < tokenExpiry) {
-    return accessToken
-  }
-
-  const response = await fetch('https://accounts.spotify.com/api/token', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/x-www-form-urlencoded',
-      'Authorization': `Basic ${Buffer.from(`${SPOTIFY_CLIENT_ID}:${SPOTIFY_CLIENT_SECRET}`).toString('base64')}`
+async function requestToken(): Promise<string> {
+  const result = await requestProvider({
+    provider: 'Spotify token',
+    url: 'https://accounts.spotify.com/api/token',
+    init: {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        'Authorization': `Basic ${Buffer.from(`${SPOTIFY_CLIENT_ID}:${SPOTIFY_CLIENT_SECRET}`).toString('base64')}`
+      },
+      body: 'grant_type=client_credentials'
     },
-    body: 'grant_type=client_credentials'
+    timeoutMs: TOKEN_TIMEOUT_MS,
+    parse: (body) => {
+      const { access_token: token, expires_in: seconds } = body as { access_token?: unknown; expires_in?: unknown }
+      if (typeof token !== 'string' || !token) throw new Error('no token')
+      return { token, seconds: Number(seconds) || 0 }
+    },
   })
-
-  if (!response.ok) {
-    throw new Error(`Failed to get Spotify access token: ${response.statusText}`)
-  }
-
-  const data = await response.json()
-  accessToken = data.access_token
-  tokenExpiry = Date.now() + (data.expires_in * 1000) - 60000 // Refresh 1 minute early
-
-  if (!accessToken) {
-    throw new Error('Failed to get access token from Spotify response')
-  }
-
+  if (!result.ok) throw new SpotifyError(result.failure, 'token')
+  accessToken = result.value.token
+  tokenExpiry = Date.now() + (result.value.seconds * 1000) - 60000 // Refresh 1 minute early
   return accessToken
 }
 
-/**
- * Throws on an upstream error, carrying Spotify's HTTP `status` and, for a 429, `retryAfter` in whole seconds when
- * Spotify gives it (MAINT-18, so callers can pause instead of retrying). `signal` bounds the request.
- */
-export async function searchArtists(query: string, limit: number = 10, signal?: AbortSignal): Promise<SpotifyArtist[]> {
-  const token = await getAccessToken()
-  // Feb 2026: Search limit max reduced from 50 to 10
-  const clampedLimit = Math.min(limit, 10)
-
-  const response = await fetch(
-    `https://api.spotify.com/v1/search?q=${encodeURIComponent(query)}&type=artist&limit=${clampedLimit}`,
-    {
-      headers: {
-        'Authorization': `Bearer ${token}`
-      },
-      signal
-    }
-  )
-
-  if (!response.ok) {
-    const errorBody = await response.text().catch(() => 'no body')
-    console.error(`Spotify search error: ${response.status} ${response.statusText}`, errorBody)
-    const retryAfter = Number(response.headers.get('retry-after'))
-    throw Object.assign(new Error(`Spotify API error: ${response.status} ${response.statusText}`), {
-      status: response.status,
-      ...(response.status === 429 && Number.isFinite(retryAfter) && retryAfter > 0 ? { retryAfter: Math.ceil(retryAfter) } : {}),
-    })
+/** The access token. Requests at the same moment share one request for it, so no caller's signal may end that request. */
+async function getAccessToken(signal?: AbortSignal): Promise<string> {
+  if (!isSpotifyConfigured) {
+    throw new Error('Spotify API credentials not configured')
   }
-
-  const data = await response.json()
-  return data.artists.items
+  if (accessToken && Date.now() < tokenExpiry) {
+    return accessToken
+  }
+  const token = tokenRequest ??= requestToken().finally(() => { tokenRequest = null })
+  if (!signal) return token
+  let stop = () => {}
+  const ended = new Promise<never>((_, reject) => {
+    stop = () => reject(new SpotifyError({ kind: 'timeout' }, 'token'))
+    if (signal.aborted) stop()
+    else signal.addEventListener('abort', stop, { once: true })
+  })
+  try {
+    return await Promise.race([token, ended])
+  } finally {
+    signal.removeEventListener('abort', stop)
+  }
 }
 
-/** Throws on an upstream error, carrying Spotify's HTTP `status`; `signal` bounds the artist request. */
-export async function getArtist(artistId: string, signal?: AbortSignal): Promise<SpotifyArtist> {
-  const token = await getAccessToken()
-  
-  const response = await fetch(
-    `https://api.spotify.com/v1/artists/${artistId}`,
-    {
-      headers: {
-        'Authorization': `Bearer ${token}`
-      },
-      signal
-    }
+async function readSpotify<T>(url: string, timeoutMs: number, signal: AbortSignal | undefined, parse: (body: unknown) => T): Promise<T> {
+  const token = await getAccessToken(signal)
+  const result = await requestProvider({
+    provider: 'Spotify', url, init: { headers: { 'Authorization': `Bearer ${token}` }, signal }, timeoutMs, parse,
+  })
+  if (!result.ok) throw new SpotifyError(result.failure, 'catalog')
+  return result.value
+}
+
+/** Throws a `SpotifyError`, which carries `retryAfter` on a rate limit so callers can pause instead of retrying (MAINT-18). */
+export async function searchArtists(query: string, limit: number = 10, signal?: AbortSignal): Promise<SpotifyArtist[]> {
+  // Feb 2026: Search limit max reduced from 50 to 10
+  const clampedLimit = Math.min(limit, 10)
+  return readSpotify(
+    `https://api.spotify.com/v1/search?q=${encodeURIComponent(query)}&type=artist&limit=${clampedLimit}`,
+    REQUEST_TIMEOUT_MS, signal, (body) => (body as { artists: { items: SpotifyArtist[] } }).artists.items,
   )
+}
 
-  if (!response.ok) {
-    const errorBody = await response.text().catch(() => 'no body')
-    console.error(`Spotify getArtist error for ${artistId}: ${response.status} ${response.statusText}`, errorBody)
-    throw Object.assign(new Error(`Spotify API error: ${response.status} ${response.statusText}`), { status: response.status })
-  }
-
-  return response.json()
+/** Throws a `SpotifyError`; its `status` is 400 or 404 when Spotify has no artist with that ID. */
+export async function getArtist(artistId: string, signal?: AbortSignal): Promise<SpotifyArtist> {
+  return readSpotify(`https://api.spotify.com/v1/artists/${artistId}`, REQUEST_TIMEOUT_MS, signal, (body) => {
+    if (!body || typeof body !== 'object') throw new Error('no artist')
+    return body as SpotifyArtist
+  })
 }
 
 /** Spotify's documented maximum page size for Get Artist's Albums (B-53: 10, not 50). */
@@ -111,11 +126,10 @@ export const ARTIST_ALBUMS_MAX_PAGES = 20
  * An artist's albums and singles (GET /v1/artists/{id}/albums), read page by page at the documented page size (B-53).
  * Pages are requested by offset (never by following a returned URL) until Spotify reports no further page, a page comes
  * back empty, the reported total is reached, or ARTIST_ALBUMS_MAX_PAGES is hit. Entries are de-duplicated by Spotify ID,
- * so a catalog that shifts between pages cannot produce duplicates. Throws on any upstream error (including 429), as
- * before, so a refresh records the failure instead of storing a partial catalog.
+ * so a catalog that shifts between pages cannot produce duplicates. Throws on any upstream error (including 429), so a
+ * refresh records the failure instead of storing a partial catalog. `signal` ends the reading of all pages.
  */
-export async function getArtistAlbums(artistId: string): Promise<SpotifyRelease[]> {
-  const token = await getAccessToken()
+export async function getArtistAlbums(artistId: string, signal?: AbortSignal): Promise<SpotifyRelease[]> {
   const byId = new Map<string, SpotifyRelease>()
   let offset = 0
   let more = true
@@ -124,24 +138,11 @@ export async function getArtistAlbums(artistId: string): Promise<SpotifyRelease[
   // Feb 2026: album_group field removed; include_groups parameter may no longer work.
   // Fetch all albums and filter client-side by album_type instead.
   while (more && pages < ARTIST_ALBUMS_MAX_PAGES) {
-    const response = await fetch(
+    const data = await readSpotify(
       `https://api.spotify.com/v1/artists/${artistId}/albums?limit=${ARTIST_ALBUMS_PAGE}&offset=${offset}&market=US`,
-      {
-        headers: {
-          'Authorization': `Bearer ${token}`
-        }
-      }
+      PAGE_TIMEOUT_MS, signal, (body) => body as { items?: SpotifyRelease[]; next?: string | null; total?: number },
     )
     pages++
-
-    if (!response.ok) {
-      const errorBody = await response.text().catch(() => 'no body')
-      console.error(`Spotify getArtistAlbums error for ${artistId}: ${response.status} ${response.statusText}`, errorBody)
-      // The status lets a full refresh stop on a rate limit instead of asking for the next artist.
-      throw Object.assign(new Error(`Spotify API error: ${response.status} ${response.statusText}`), { status: response.status })
-    }
-
-    const data: { items?: SpotifyRelease[]; next?: string | null; total?: number } = await response.json()
     const items = Array.isArray(data.items) ? data.items : []
     for (const item of items) {
       if (item && typeof item.id === 'string' && !byId.has(item.id)) byId.set(item.id, item)
@@ -207,16 +208,10 @@ const ALBUM_TRACKS_MAX_PAGES = 4
  * upstream error; returns `truncated` when the album has more tracks than the bounded pages allow.
  */
 export async function getAlbumTracks(albumId: string): Promise<{ tracks: SpotifyTrack[]; truncated: boolean }> {
-  const token = await getAccessToken()
   const tracks: SpotifyTrack[] = []
   let url: string | null = `https://api.spotify.com/v1/albums/${albumId}/tracks?limit=${ALBUM_TRACKS_PAGE}&market=US`
   for (let page = 0; url && page < ALBUM_TRACKS_MAX_PAGES; page++) {
-    const response: Response = await fetch(url, { headers: { Authorization: `Bearer ${token}` } })
-    if (!response.ok) {
-      console.error(`Spotify getAlbumTracks error for ${albumId}: ${response.status} ${response.statusText}`)
-      throw new Error(`Spotify API error: ${response.status}`)
-    }
-    const data: { items?: SpotifyTrack[]; next?: string | null } = await response.json()
+    const data: { items?: SpotifyTrack[]; next?: string | null } = await readSpotify(url, REQUEST_TIMEOUT_MS, undefined, (body) => body as { items?: SpotifyTrack[]; next?: string | null })
     tracks.push(...(data.items ?? []))
     // Follow only Spotify's own pagination links.
     url = typeof data.next === 'string' && data.next.startsWith('https://api.spotify.com/v1/albums/') ? data.next : null

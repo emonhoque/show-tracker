@@ -8,6 +8,7 @@ import { readAttendedFacts } from '@/lib/goals.server'
 import { holderNumber, type PassportHolder, type PlannedVenue } from '@/lib/passport-book'
 import { buildPassport, type Passport } from '@/lib/passport'
 import { cityWord, plannedVenuesOf, venueStampOf, type GoingShowRow, type VenueStamp } from '@/lib/passport-venues'
+import { hasShowStarted } from '@/lib/attendance'
 import { showDay } from '@/lib/show-calendar'
 import { readAll, readGoingShows } from '@/lib/statistics-read'
 
@@ -23,7 +24,7 @@ export interface PassportPageData { passport: Passport; planned: PlannedVenue[];
 export async function readPlannedVenues(db: SupabaseClient, userId: string, now: Date): Promise<PlannedVenue[]> {
   // The Passport's stamps are counted from the same shows (readAttendedFacts), read once for both.
   const going = await readGoingShows(db, userId)
-  return plannedVenuesOf(going.filter((show) => Date.parse(show.date_time) >= now.getTime()).slice(0, PLANNED_SHOWS))
+  return plannedVenuesOf(going.filter((show) => !hasShowStarted(show.date_time, now)).slice(0, PLANNED_SHOWS))
 }
 
 /**

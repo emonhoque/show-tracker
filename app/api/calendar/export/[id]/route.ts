@@ -1,9 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { memberGet } from '@/lib/supabase/member-get'
-import { showToCalendarEvent, serializeCalendar, validateShowForCalendar, getDefaultDuration } from '@/lib/calendar'
+import { calendarEnd, endAfterHours, showToCalendarEvent, serializeCalendar, validateShowForCalendar } from '@/lib/calendar'
 import { ianaTimezoneParam, uuidParam } from '@/lib/api-schemas'
+import { SHOW_TIME_ZONE } from '@/lib/show-calendar'
 import type { VenuePlace } from '@/lib/place-label'
+import { scheduledEnd, type TimedEntry } from '@/lib/show-lifecycle'
 
+/**
+ * One show as a calendar file. Without `duration` (hours, as older links send it) the entry ends when the timetable does, else
+ * four hours after the start (DEC-908). `format=end` answers with that end alone, for the window that offers it.
+ */
 export const GET = memberGet(async ({ supabase }, request: NextRequest,
   { params }: { params: Promise<{ id: string }> }) => {
   try {
@@ -14,7 +20,7 @@ export const GET = memberGet(async ({ supabase }, request: NextRequest,
     // Get the show from database
     const { data: show, error } = await supabase
       .from('shows')
-      .select('*')
+      .select('*, schedule:show_schedule_items(kind, starts_at, ends_at)')
       .eq('id', id)
       .single()
 
@@ -36,11 +42,17 @@ export const GET = memberGet(async ({ supabase }, request: NextRequest,
 
     // Get query parameters
     const { searchParams } = new URL(request.url)
-    const duration = parseFloat(searchParams.get('duration') || getDefaultDuration(show).toString())
-    const timezoneRaw = searchParams.get('timezone') || 'America/New_York'
+    const timetable: TimedEntry[] = show.schedule ?? []
+    const ruleEnd = calendarEnd(show.date_time, timetable)
+    if (searchParams.get('format') === 'end') {
+      return NextResponse.json({ ends_at: ruleEnd.toISOString(), published: scheduledEnd(timetable) !== null }, { headers: { 'Cache-Control': 'no-store' } })
+    }
+    const requested = searchParams.get('duration')
+    const duration = requested ? parseFloat(requested) : null
+    const timezoneRaw = searchParams.get('timezone') || SHOW_TIME_ZONE
 
     // Validate duration
-    if (isNaN(duration) || duration <= 0 || duration > 24) {
+    if (duration !== null && !(duration > 0 && duration <= 24)) {
       return NextResponse.json(
         { error: 'Invalid duration. Must be between 0 and 24 hours.' },
         { status: 400 }
@@ -64,7 +76,7 @@ export const GET = memberGet(async ({ supabase }, request: NextRequest,
       venueZone = venue?.time_zone ?? null
       if (venue) venuePlace = { region: venue.region, country: venue.country }
     }
-    const icsContent = serializeCalendar([showToCalendarEvent({ ...show, venue_place: venuePlace }, duration, venueZone)])
+    const icsContent = serializeCalendar([showToCalendarEvent({ ...show, venue_place: venuePlace }, duration === null ? ruleEnd : endAfterHours(show.date_time, duration), venueZone)])
 
     // Create filename
     const dateStr = show.date_time.split('T')[0]

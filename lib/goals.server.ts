@@ -6,6 +6,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { attendedFacts, type GoalShowRow, type GoalVenueRow } from '@/lib/goal-facts'
 import { buildGoalPage, type GoalChance, type GoalPage } from '@/lib/goal-page'
 import { goalProgress, periodState, type AttendedFact, type BucketWindow, type GoalContext, type GoalPeriod, type GoalRow, type GoalView } from '@/lib/goals'
+import { hasShowStarted } from '@/lib/attendance'
 import { showDay } from '@/lib/show-calendar'
 import { readAll, readChunks, readGoingShows, readOwnOverrides } from '@/lib/statistics-read'
 
@@ -23,7 +24,7 @@ export async function readAttendedFacts(db: SupabaseClient, userId: string, now:
 async function readGoingFacts(db: SupabaseClient, userId: string, now: Date, withAhead: boolean): Promise<{ past: AttendedFact[]; ahead: AttendedFact[] }> {
   const reading = readGoingShows(db, userId)
   const [going, own] = await Promise.all([reading, readOwnOverrides(db, userId, reading, now)])
-  const shows: GoalShowRow[] = going.filter((show) => withAhead || Date.parse(show.date_time) < now.getTime()).map(({ lineup: _lineup, place: _place, ...show }) => {
+  const shows: GoalShowRow[] = going.filter((show) => withAhead || hasShowStarted(show.date_time, now)).map(({ lineup: _lineup, place: _place, ...show }) => {
     void _lineup; void _place
     return { ...show, festival: show.series?.type === 'festival', rsvps: [{ user_id: userId, name: null, status: 'going' }] }
   })

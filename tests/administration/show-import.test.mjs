@@ -75,6 +75,7 @@ registerHooks({
 const contract = await import('../../lib/show-import/contract.ts')
 const zip = await import('../../lib/show-import/zip.ts')
 const images = await import('../../lib/show-import/images.ts')
+const { readImageInfo } = await import('../../lib/image-file.ts')
 const review = await import('../../lib/show-import/review.ts')
 const instructions = await import('../../lib/show-import/instructions.ts')
 const batchServer = await import('../../lib/show-import/batch.server.ts')
@@ -257,7 +258,7 @@ test('zip: bombs are refused before inflation, and an entry that lies about its 
 
 test('images: type, size and animation come from the bytes, not the name', async () => {
   for (const [make, type] of [[png, 'image/png'], [jpeg, 'image/jpeg'], [webp, 'image/webp']]) {
-    const info = images.readImageInfo(new Uint8Array(await make(321, 456)))
+    const info = readImageInfo(new Uint8Array(await make(321, 456)))
     assert.deepEqual({ type: info.type, width: info.width, height: info.height, animated: info.animated }, { type, width: 321, height: 456, animated: false })
   }
   assert.equal(images.posterProblem(new Uint8Array(await png()), 'posters/a.png'), null)

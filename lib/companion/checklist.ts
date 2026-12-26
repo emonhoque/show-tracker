@@ -4,7 +4,7 @@ import { CHECKLIST_BUILTINS, CHECKLIST_LABEL_MAX } from '@/lib/companion/checkli
 // What the checklist's requests may say. The checklist itself: checklist-lines.ts.
 export * from '@/lib/companion/checklist-lines'
 
-// A show, or for a festival the first day of the edition (lib/companion/lifecycle.ts currentEdition).
+// A show, or for a festival the first day of the edition (lib/show-lifecycle.ts currentEdition).
 const target = z.strictObject({ show_id: z.uuid() })
 
 /** POST: tick or untick a built-in item, or add a reminder of the member's own. */

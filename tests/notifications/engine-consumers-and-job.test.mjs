@@ -327,6 +327,7 @@ test('without push keys the job still creates and plans, and says so; a failing 
   } finally { console.error = original }
   assert.equal(logged.some((line) => line.includes('secret member detail')), false)
   assert.equal(broken.state.runs[0].errorCode, 'step_failed')
+  assert.deepEqual(broken.state.runs[0].summary.failed_step_names, ['reminders'], 'the step is named, never its error')
 })
 
 test('retention runs once in the quiet small hours (four times a day) and not on every run', async () => {

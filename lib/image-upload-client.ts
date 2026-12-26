@@ -3,16 +3,18 @@
 //   checkPickedImage   at selection: supported type and the 20 MB original limit
 //   prepareImageForUpload  an image already within the 4,000,000-byte budget is sent UNCHANGED; a larger one is decoded
 //                      (orientation applied), scaled down keeping its proportions and re-encoded until it fits
+//   shrinkImage        that decoding, scaling and re-encoding alone; Bulk Import calls it with its own limits
 //   uploadImage        prepare, POST, and turn every failure into a short message that is safe to show
 //
 // Budget and byte definitions: lib/image-limits.ts. The server checks everything again; this is for the member's benefit.
+import { canvasFile } from '@/lib/artwork/canvas'
 import { isTrustedBlobUrl } from '@/lib/blob-store'
 import {
   MAX_IMAGE_PIXELS, MAX_IMAGE_SIDE, MAX_ORIGINAL_IMAGE_BYTES, MAX_UPLOAD_IMAGE_BYTES,
   ORIGINAL_LIMIT_LABEL, UPLOAD_LIMIT_LABEL, UPLOAD_SERVER_MESSAGES,
 } from '@/lib/image-limits'
 import { decodeImage, type DecodedImage } from '@/lib/image-decode'
-import { readImageInfo } from '@/lib/show-import/images'
+import { readImageInfo } from '@/lib/image-file'
 import type { UploadKind } from '@/lib/blob-paths'
 
 export type UploadErrorCode =
@@ -63,8 +65,20 @@ export function checkPickedImage(file: Pick<File, 'type' | 'size'>): string | nu
 
 // ---- Preparing the image ----------------------------------------------------------------------------------------------
 
-/** Longest edge and quality, tried in turn until the encoded image fits the budget. */
-const LADDER = [[4096, 0.9], [3200, 0.85], [2560, 0.82], [2048, 0.8], [1600, 0.75], [1280, 0.7]] as const
+export interface ShrinkLimits {
+  /** The encoded image must fit in this. */
+  maxBytes: number
+  /** Longest edge and quality, tried in turn until it does. */
+  steps: ReadonlyArray<readonly [edge: number, quality: number]>
+  /** 'keep' writes a picture with transparent pixels as WebP or PNG; 'white' always writes a JPEG on white. */
+  transparency: 'keep' | 'white'
+}
+
+const UPLOAD_LIMITS: ShrinkLimits = {
+  maxBytes: MAX_UPLOAD_IMAGE_BYTES,
+  steps: [[4096, 0.9], [3200, 0.85], [2560, 0.82], [2048, 0.8], [1600, 0.75], [1280, 0.7]],
+  transparency: 'keep',
+}
 const STRIP_ROWS = 256
 
 /** Whether the file's own header allows transparency (PNG colour type 4 or 6, or a tRNS chunk; WebP alpha flag). */
@@ -98,10 +112,60 @@ function hasTransparentPixel(context: CanvasRenderingContext2D, width: number, h
   return false
 }
 
-function encode(canvas: HTMLCanvasElement, type: string, quality?: number): Promise<Blob | null> {
-  return new Promise((resolve) => {
-    try { canvas.toBlob(resolve, type, quality) } catch { resolve(null) }
-  })
+/**
+ * The picture decoded with its orientation applied and written again as a smaller still image of an honest type. The caller
+ * has checked the original against its own limits (size, pixels, animation). Throws only ImageUploadError: `unreadable`,
+ * `processing-failed`, or `cannot-reduce` when no step fits.
+ */
+export async function shrinkImage(bytes: Uint8Array, limits: ShrinkLimits): Promise<{ bytes: Uint8Array; type: string }> {
+  const info = readImageInfo(bytes)
+  if (!info) throw new ImageUploadError('unreadable')
+  const alphaCapable = limits.transparency === 'keep' && mayHaveAlpha(bytes, info.type)
+
+  let image: DecodedImage
+  try {
+    image = await decodeImage(bytes, info.type)
+  } catch {
+    throw new ImageUploadError('unreadable')
+  }
+  const canvas = document.createElement('canvas')
+  try {
+    const context = canvas.getContext('2d', { willReadFrequently: alphaCapable })
+    if (!context) throw new ImageUploadError('processing-failed')
+    let transparent: boolean | null = alphaCapable ? null : false
+    for (const [edge, quality] of limits.steps) {
+      const scale = Math.min(1, edge / Math.max(image.width, image.height))
+      canvas.width = Math.max(1, Math.round(image.width * scale))
+      canvas.height = Math.max(1, Math.round(image.height * scale))
+      context.clearRect(0, 0, canvas.width, canvas.height)
+      if (transparent === false) {
+        // Known opaque: JPEG has no alpha, so anything left transparent would turn black. Lay white underneath.
+        context.fillStyle = '#fff'
+        context.fillRect(0, 0, canvas.width, canvas.height)
+      }
+      context.imageSmoothingQuality = 'high'
+      context.drawImage(image.source, 0, 0, canvas.width, canvas.height)
+      if (transparent === null) transparent = hasTransparentPixel(context, canvas.width, canvas.height)
+      let blob: Blob | null
+      if (transparent) {
+        // Keep the alpha channel. A browser that cannot write WebP answers with PNG, which the type check below reports honestly.
+        blob = await canvasFile(canvas, 'image/webp', quality)
+        if (blob && blob.type !== 'image/webp') blob = await canvasFile(canvas)
+      } else {
+        blob = await canvasFile(canvas, 'image/jpeg', quality)
+      }
+      if (blob && blob.size > 0 && blob.size <= limits.maxBytes && ['image/jpeg', 'image/png', 'image/webp'].includes(blob.type)) {
+        return { bytes: new Uint8Array(await blob.arrayBuffer()), type: blob.type }
+      }
+    }
+  } catch (error) {
+    if (error instanceof ImageUploadError) throw error
+    throw new ImageUploadError('processing-failed')
+  } finally {
+    canvas.width = canvas.height = 0
+    image.release()
+  }
+  throw new ImageUploadError('cannot-reduce')
 }
 
 export interface PreparedImage { file: File; processed: boolean }
@@ -125,53 +189,9 @@ export async function prepareImageForUpload(file: File): Promise<PreparedImage> 
   if (info.width > MAX_IMAGE_SIDE || info.height > MAX_IMAGE_SIDE || info.width * info.height > MAX_IMAGE_PIXELS) {
     throw new ImageUploadError('too-many-pixels')
   }
-  const alphaCapable = mayHaveAlpha(bytes, info.type)
-
-  let image: DecodedImage
-  try {
-    image = await decodeImage(bytes, info.type)
-  } catch {
-    throw new ImageUploadError('unreadable')
-  }
-  const canvas = document.createElement('canvas')
-  try {
-    const context = canvas.getContext('2d', { willReadFrequently: alphaCapable })
-    if (!context) throw new ImageUploadError('processing-failed')
-    let transparent: boolean | null = alphaCapable ? null : false
-    for (const [edge, quality] of LADDER) {
-      const scale = Math.min(1, edge / Math.max(image.width, image.height))
-      canvas.width = Math.max(1, Math.round(image.width * scale))
-      canvas.height = Math.max(1, Math.round(image.height * scale))
-      context.clearRect(0, 0, canvas.width, canvas.height)
-      if (transparent === false) {
-        // Known opaque: JPEG has no alpha, so anything left transparent would turn black. Lay white underneath.
-        context.fillStyle = '#fff'
-        context.fillRect(0, 0, canvas.width, canvas.height)
-      }
-      context.imageSmoothingQuality = 'high'
-      context.drawImage(image.source, 0, 0, canvas.width, canvas.height)
-      if (transparent === null) transparent = hasTransparentPixel(context, canvas.width, canvas.height)
-      let blob: Blob | null
-      if (transparent) {
-        // Keep the alpha channel. A browser that cannot write WebP answers with PNG, which the type check below reports honestly.
-        blob = await encode(canvas, 'image/webp', quality)
-        if (blob && blob.type !== 'image/webp') blob = await encode(canvas, 'image/png')
-      } else {
-        blob = await encode(canvas, 'image/jpeg', quality)
-      }
-      if (blob && blob.size > 0 && blob.size <= MAX_UPLOAD_IMAGE_BYTES && ['image/jpeg', 'image/png', 'image/webp'].includes(blob.type)) {
-        const extension = blob.type === 'image/jpeg' ? 'jpg' : blob.type.slice(6)
-        return { file: new File([blob], `image.${extension}`, { type: blob.type }), processed: true }
-      }
-    }
-  } catch (error) {
-    if (error instanceof ImageUploadError) throw error
-    throw new ImageUploadError('processing-failed')
-  } finally {
-    canvas.width = canvas.height = 0
-    image.release()
-  }
-  throw new ImageUploadError('cannot-reduce')
+  const { bytes: smaller, type } = await shrinkImage(bytes, UPLOAD_LIMITS)
+  const extension = type === 'image/jpeg' ? 'jpg' : type.slice(6)
+  return { file: new File([smaller as BlobPart], `image.${extension}`, { type }), processed: true }
 }
 
 // ---- Sending it -------------------------------------------------------------------------------------------------------

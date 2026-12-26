@@ -1,14 +1,16 @@
-/* Show image preview (FC-048, QA-002): the whole picture, at its own proportions, never cropped. */
+/* Show image preview (FC-048, QA-002): the whole picture, never cropped, in a frame of its own proportions (1080 x 1350), so nothing shows
+   beside it. The line around it is a shadow, because a border would take its pixel off the inside and leave a sliver. */
 .show-artwork-stage {
   display: grid;
   /* One cell exactly the size of the stage: with an automatic row the image's 100% height resolves to nothing, the
      picture takes its own height and the stage cuts it off. */
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
-  width: 100%;
-  height: min(52dvh, 30rem);
+  width: min(100%, min(52dvh, 30rem) * 0.8);
+  aspect-ratio: 4 / 5;
+  margin-inline: auto;
   overflow: hidden;
-  border: 1px solid var(--border);
+  box-shadow: 0 0 0 1px var(--border);
   border-radius: var(--radius-control, 8px);
   background: var(--muted);
 }
@@ -37,6 +39,22 @@
 
 .show-artwork-hint:empty {
   display: none;
+}
+
+/* On a phone the two buttons share one row, the picture's own the wider one. The window has its close button, so there is no Cancel. */
+@media (max-width: 639px) {
+  .show-artwork-dialog[data-slot="dialog-content"][data-size="form"] [data-slot="dialog-footer"]:not([data-can-fail]) {
+    flex-direction: row;
+  }
+
+  .show-artwork-dialog[data-slot="dialog-content"][data-size="form"] [data-slot="dialog-footer"]:not([data-can-fail]) > * {
+    flex: 1 1 auto;
+    width: auto;
+  }
+
+  .show-artwork-dialog[data-slot="dialog-content"][data-size="form"] [data-slot="dialog-footer"]:not([data-can-fail]) > :last-child {
+    flex-grow: 4;
+  }
 }
 
 /* The optional names line: the label and its switch on one row. */

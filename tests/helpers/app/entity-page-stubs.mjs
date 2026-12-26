@@ -18,7 +18,7 @@ const stubs = {
     export default function Link({ href, children, prefetch, ...rest }) { return createElement('a', { href: String(href), ...rest }, children) }`,
   'next/image': `import { createElement } from ${reactUrl}
     export default function Image({ src, alt }) { return createElement('img', { src: String(src), alt }) }`,
-  '@/components/ImageModal': 'export const ImageModal = ({ trigger }) => trigger',
+  '@/components/PosterViewer': 'export const PosterViewer = () => null',
   '@/components/ui/button': `import { createElement } from ${reactUrl}
     export const ActionButton = ({ children }) => children
     export const Button = ({ children }) => children`,

@@ -1,5 +1,5 @@
-// Clicking or tapping outside an enlarged picture closes it (FT-0367), in both viewers: PosterViewer (show posters) and ImageModal
-// (release artwork, merchandise photos, the poster on a costs card). "Outside" is off the picture as it is drawn: the empty sides of
+// Clicking or tapping outside an enlarged picture closes it (FT-0367), in both viewers: PosterViewer (show posters, release covers) and ImageModal
+// (merchandise photos). "Outside" is off the picture as it is drawn: the empty sides of
 // the box it is fitted into are backdrop. Rendered with the shared jsdom harness; the picture's box and natural size are given here.
 import assert from 'node:assert/strict'
 import test from 'node:test'
@@ -52,7 +52,7 @@ async function mountViewer(t, name, props, run) {
   })
 }
 
-for (const [name, props] of [['PosterViewer', { title: 'Test Night' }], ['ImageModal', { alt: 'Test Night poster' }]]) {
+for (const [name, props] of [['PosterViewer', { title: 'Test Night' }], ['ImageModal', { alt: 'Test Shirt' }]]) {
   test(`${name}: a click outside the picture closes it, also in the empty sides of its box, and focus returns`, async (t) => {
     await mountViewer(t, name, props, async ({ press, isOpen, open, doc }) => {
       await press(BESIDE)
@@ -91,5 +91,15 @@ test('PosterViewer: a zoomed poster closes on a click outside it too, and a stil
     assert.equal(isOpen(), true)
     await press(BESIDE)
     assert.equal(isOpen(), false)
+  })
+})
+
+test('PosterViewer: a release cover zooms like a poster, is called a cover and offers no download', async (t) => {
+  await mountViewer(t, 'PosterViewer', { title: 'Night Bloom', kind: 'cover' }, async ({ doc }) => {
+    const dialog = doc.querySelector('[role="dialog"]')
+    const labels = [...dialog.querySelectorAll('button')].map((button) => button.getAttribute('aria-label'))
+    assert.deepEqual(labels, ['Close cover', 'Zoom out', 'Fit to screen', 'Zoom in'])
+    assert.equal(dialog.querySelector('img').getAttribute('alt'), 'Night Bloom cover')
+    assert.doesNotMatch(dialog.textContent, /poster/i)
   })
 })

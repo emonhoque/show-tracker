@@ -3,6 +3,7 @@ import { adminReply, adminSession } from '@/lib/admin-session.server'
 import type { IntegrationFacts, JobRun } from '@/lib/admin-integrations'
 import { auditHeadline, type AuditPage } from '@/lib/audit'
 import type { MatchingStatus } from '@/lib/release-apple-music'
+import { ledgerRun, mergeRuns, type JobName, type LedgerRun } from '@/lib/job-runs'
 import { isSpotifyConfigured } from '@/lib/spotify'
 import { calendarFeedBaseUrl } from '@/lib/calendar-feed'
 import { scheduledNotificationsActive } from '@/lib/notifications/availability.server'
@@ -30,13 +31,36 @@ function pickRun(row: unknown): IntegrationFacts['notifications']['scheduler']['
   return { status, started_at, finished_at: typeof finished_at === 'string' ? finished_at : null, error_code: typeof error_code === 'string' ? error_code : null }
 }
 
+const listed = (rows: unknown): LedgerRun[] => (Array.isArray(rows) ? rows.flatMap((row) => ledgerRun(row) ?? []) : [])
+
+/** Both scheduled jobs from their shared list, and what became of push deliveries. */
+async function jobFacts(supabase: Reader): Promise<IntegrationFacts['notifications']['jobs']> {
+  const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()
+  const day = (job: JobName) => supabase.from('job_runs').select('id', { count: 'exact', head: true }).eq('job', job).gte('started_at', since)
+  const [summary, notifications, matching, failures] = await Promise.all([
+    supabase.rpc('admin_notification_summary'),
+    day('notifications'), day('apple-music-releases'),
+    supabase.from('job_runs').select('job, status, started_at, finished_at, error_code, summary', { count: 'exact' })
+      .eq('status', 'failed').gte('started_at', since).order('started_at', { ascending: false }).limit(5),
+  ])
+  if (summary.error || notifications.error || matching.error || failures.error) return null
+  const { runs, deliveries } = (summary.data ?? {}) as { runs?: unknown; deliveries?: Record<string, unknown> }
+  return {
+    last_day: { notifications: notifications.count ?? 0, 'apple-music-releases': matching.count ?? 0 },
+    failed_last_day: failures.count ?? 0,
+    runs: mergeRuns(listed(runs), listed(failures.data)),
+    push_week: Object.fromEntries(Object.entries(deliveries ?? {}).filter((entry): entry is [string, number] => typeof entry[1] === 'number')),
+  }
+}
+
 async function notificationFacts(supabase: Reader, request: { host: string }): Promise<IntegrationFacts['notifications']> {
   const calendar = { configured: calendarFeedBaseUrl(request.host) !== null }
   const pushConfigured = readVapidConfig() !== null
   const toldActive = scheduledNotificationsActive()
   // Demo Mode has no scheduler, keys or gateway, and its translator is not asked a query nobody else asks.
-  if (isDemoMode()) return { scheduler: { told_active: false, readable: true, last_run: null, last_success_at: null }, push: { configured: false, readable: true, last_sent_at: null }, calendar }
-  const [last, success, sent] = await Promise.all([
+  if (isDemoMode()) return { scheduler: { told_active: false, readable: true, last_run: null, last_success_at: null }, push: { configured: false, readable: true, last_sent_at: null }, calendar, jobs: null }
+  const [jobs, last, success, sent] = await Promise.all([
+    jobFacts(supabase),
     supabase.from('job_runs').select('status, started_at, finished_at, error_code').eq('job', 'notifications').order('started_at', { ascending: false }).limit(1).maybeSingle(),
     supabase.from('job_runs').select('finished_at').eq('job', 'notifications').eq('status', 'succeeded').order('finished_at', { ascending: false }).limit(1).maybeSingle(),
     pushConfigured
@@ -52,6 +76,7 @@ async function notificationFacts(supabase: Reader, request: { host: string }): P
     },
     push: { configured: pushConfigured, readable: !sent.error, last_sent_at: (sent.data as { sent_at: string | null } | null)?.sent_at ?? null },
     calendar,
+    jobs,
   }
 }
 

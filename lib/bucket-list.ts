@@ -1,4 +1,4 @@
-import { isAttended } from '@/lib/attendance'
+import { hasShowStarted, isAttended } from '@/lib/attendance'
 import { sawArtistAtShow, type PerformanceEntry } from '@/lib/performances'
 
 /*
@@ -94,7 +94,7 @@ export function deriveBucketList({ entries, history = [], lineup, grouped, shows
       const status = myStatus.get(showId) ?? null
       if (isAttended(show.date_time, status, now)) {
         if (sawArtistAtShow(rows, groupedByShow.get(showId) ?? [], selections.get(showId))) seenShows.push(show)
-      } else if (Date.parse(show.date_time) > now.getTime()) {
+      } else if (!hasShowStarted(show.date_time, now)) {
         upcoming.push({ ...night(show), going: status === 'going', maybe: status === 'maybe' })
       }
     }

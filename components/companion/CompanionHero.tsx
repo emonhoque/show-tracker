@@ -9,7 +9,7 @@ import { boardOf, clockParts, type Board } from '@/lib/companion/board'
 import { keepEndTogether, remainingParts } from '@/lib/companion/live'
 import { MetaLine } from '@/components/companion/MetaLine'
 import { clockOf } from '@/lib/companion/schedule'
-import type { CompanionWindow } from '@/lib/companion/lifecycle'
+import type { CompanionWindow } from '@/lib/show-lifecycle'
 import type { ScheduleItem } from '@/lib/companion/schedule'
 
 /*

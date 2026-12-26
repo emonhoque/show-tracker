@@ -12,6 +12,7 @@ const sections = await import('../../lib/settings-sections.ts')
 const integrations = await import('../../lib/admin-integrations.ts')
 const time = await import('../../lib/admin-time.ts')
 const diagnostics = await import('../../lib/data-diagnostics.ts')
+const runs = await import('../../lib/job-runs.ts')
 const integrationsRoute = await import('../../app/api/admin/integrations/route.ts')
 const dataRoute = await import('../../app/api/admin/data/route.ts')
 
@@ -152,6 +153,7 @@ test('route: read only, built from existing records, configuration as booleans, 
     if (name === 'admin_apple_music_release_status') return { data: { enabled: false, changed_at: null, changed_by: null, running: false, counts: { all: 0 }, runs: [], budget: { total: 1, background: 0, paused: false } }, error: null }
     if (name === 'admin_audit_log' && args.p_filter.record === 'badge_backfill') return { data: { events: [event(1, 'badge_backfill', { members: { to: 3 }, awards: { to: 2 }, failures: { to: 0 } })], more: false }, error: null }
     if (name === 'admin_audit_log' && args.p_filter.record === 'show_import') return { data: { events: [event(2, 'show_import', { shows: { to: 5 } })], more: false }, error: null }
+    if (name === 'admin_notification_summary') return { data: { deliveries: {}, errors: {}, members_reached: 0, runs: [] }, error: null }
     return assert.fail(`unexpected ${name}`)
   }
   const response = await integrationsRoute.GET()
@@ -172,7 +174,7 @@ test('route: read only, built from existing records, configuration as booleans, 
   assert.equal(facts.notifications.calendar.configured, false, 'no gateway address in the test environment')
   assert.equal(facts.badge_backfill.last.summary, 'Ran the badge backfill: 3 members, 2 awards added')
   assert.equal(facts.bulk_import.recent[0].summary, 'Bulk imported 5 shows: No new venues, artists or groups')
-  assert.deepEqual(t().rpcCalls.map(([name]) => name).sort(), ['admin_apple_music_release_status', 'admin_audit_log', 'admin_audit_log'])
+  assert.deepEqual(t().rpcCalls.map(([name]) => name).sort(), ['admin_apple_music_release_status', 'admin_audit_log', 'admin_audit_log', 'admin_notification_summary'])
   for (const secret of [process.env.CRON_SECRET, process.env.DISCORD_BOT_API_URL, 'hook-value', 'maint22-test']) assert.ok(!raw.includes(secret), `the answer never contains ${secret}`)
   // The route reads configuration only as booleans and never names a credential variable it would print.
   const code = source('app/api/admin/integrations/route.ts')
@@ -184,6 +186,30 @@ test('route: read only, built from existing records, configuration as booleans, 
   const matching = source('components/admin/ReleaseMatchingCard.tsx') + source('lib/hooks/use-release-matching.ts')
   assert.match(matching, /'\/api\/releases\/apple-music\/matching'/)
   assert.doesNotMatch(matching, /\/api\/cron\/|\/api\/badges\/backfill|cron\.schedule/)
+})
+
+test('both scheduled jobs come from one list: how many ran in a day, what they did and which step failed', async () => {
+  reset()
+  const at = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString()
+  const row = (job, status, minutes, summary = {}, error_code = null) => ({ id: `${job}${minutes}`, job, status, started_at: at(minutes), finished_at: at(minutes), error_code, summary })
+  t().tables.artists = []
+  t().tables.job_runs = [
+    row('notifications', 'succeeded', 5, { reminders_created: 3, changes_events: 0, note: 'never shown' }), row('apple-music-releases', 'skipped', 6, {}, 'switched_off'),
+    row('notifications', 'failed', 400, { failed_steps: 1, failed_step_names: ['plan', 'Not A Step'], send_sent: 2 }, 'step_failed'), row('notifications', 'succeeded', 3000),
+  ]
+  let summaryError = null
+  t().rpc = (name) => (name === 'admin_notification_summary'
+    ? { data: summaryError ? null : { deliveries: { sent: 4, failed: 1 }, runs: t().tables.job_runs.slice(0, 2) }, error: summaryError }
+    : { data: name === 'admin_audit_log' ? { events: [] } : null, error: null })
+  const jobs = async () => (await (await integrationsRoute.GET()).json()).notifications.jobs
+  const facts = await jobs()
+  assert.deepEqual(facts.last_day, { notifications: 2, 'apple-music-releases': 1 })
+  assert.equal(facts.failed_last_day, 1)
+  assert.deepEqual(facts.push_week, { sent: 4, failed: 1 })
+  assert.deepEqual(facts.runs.map(runs.runWords), ['reminders created 3', 'Skipped: switched off', 'Failed: plan · send sent 2'], 'newest first, an older failure included, nothing but known counts and steps')
+  assert.doesNotMatch(JSON.stringify(facts), /never shown|Not A Step/)
+  summaryError = { code: 'XX000' }
+  assert.equal(await jobs(), null, 'a list that cannot be read is not an empty one')
 })
 
 // ---- Data management ---------------------------------------------------------------------------------------------------

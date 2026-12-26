@@ -1,5 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server'
-import { isAuthorizedCronRequest } from '@/lib/cron-auth'
+import { cronRoute } from '@/lib/cron-route.server'
 import { runNotificationJob } from '@/lib/notifications/job'
 import { notificationRuntime } from '@/lib/notifications/runtime.server'
 
@@ -13,20 +12,11 @@ import { notificationRuntime } from '@/lib/notifications/runtime.server'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
-const reply = (body: unknown, status = 200) => NextResponse.json(body, { status, headers: { 'Cache-Control': 'no-store' } })
-
-async function handle(request: NextRequest) {
-  if (!isAuthorizedCronRequest(request)) return reply({ error: 'Unauthorized' }, 401)
-  try {
-    // Retained elevation: a scheduled job has no member session. Created only after the cron secret is verified.
-    const { store, sender } = notificationRuntime()
-    const summary = await runNotificationJob(store, sender)
-    return reply(summary, summary.status === 'failed' ? 500 : 200)
-  } catch (error) {
-    console.error('Error in the notification job:', error instanceof Error ? error.name : 'unexpected')
-    return reply({ status: 'error' }, 500)
-  }
-}
+// Retained elevation: a scheduled job has no member session.
+const handle = cronRoute('the notification job', 'failed', () => {
+  const { store, sender } = notificationRuntime()
+  return runNotificationJob(store, sender)
+})
 
 export const GET = handle
 export const POST = handle

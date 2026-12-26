@@ -8,7 +8,7 @@ import { ChevronDown, Music } from 'lucide-react'
 import { ActionButton } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { AppleMusicIcon } from '@/components/AppleMusicIcon'
-import { ImageModal } from '@/components/ImageModal'
+import { PosterViewer } from '@/components/PosterViewer'
 import { useOnceOpen } from '@/lib/hooks/use-once-open'
 import { SpotifyIcon } from '@/components/SpotifyIcon'
 import { appleReleaseLinkMatches } from '@/lib/apple-music-release'
@@ -43,8 +43,8 @@ export function ReleaseCard({
   /** A line of the page's own under the release's details (Home: the member's show that this artist plays). */
   note?: ReactNode
 }) {
-  const [imageModalOpen, setImageModalOpen] = useState(false)
-  const imageModalMounted = useOnceOpen(imageModalOpen)
+  const [coverOpen, setCoverOpen] = useState(false)
+  const coverMounted = useOnceOpen(coverOpen)
   // Credits come resolved from the server; without them, the stored credits still open the Spotify artist view.
   const credits = release.credits ?? releaseCredits(release, NO_RECORDS)
   const releaseType = release.release_type === 'ep' ? 'EP' : release.release_type
@@ -59,7 +59,7 @@ export function ReleaseCard({
       <div className="release-art">
         {release.image_url ? (
           <>
-            <button type="button" aria-label={`View ${release.name} artwork`} aria-haspopup="dialog" aria-expanded={imageModalOpen} onClick={() => setImageModalOpen(true)}>
+            <button type="button" aria-label={`View ${release.name} artwork`} aria-haspopup="dialog" aria-expanded={coverOpen} onClick={() => setCoverOpen(true)}>
               <Image
                 src={release.image_url}
                 alt=""
@@ -68,7 +68,7 @@ export function ReleaseCard({
                 className="rounded-control object-cover"
               />
             </button>
-            {imageModalMounted && <ImageModal open={imageModalOpen} onOpenChange={setImageModalOpen} src={release.image_url} alt={`${release.name} album art`} />}
+            {coverMounted && <PosterViewer open={coverOpen} onOpenChange={setCoverOpen} src={release.image_url} title={release.name} kind="cover" />}
           </>
         ) : (
           <div className="release-art-missing" role="img" aria-label="Artwork unavailable">

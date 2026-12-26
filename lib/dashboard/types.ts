@@ -1,5 +1,5 @@
 import type { MyTicket } from '@/lib/tickets'
-import type { CompanionWindow, LaunchWindow } from '@/lib/companion/lifecycle'
+import type { CompanionWindow, LaunchWindow } from '@/lib/show-lifecycle'
 import type { Release, SeriesRef, ShowArtist } from '@/lib/types'
 import type { SecretArtwork } from '@/lib/achievements/image'
 
@@ -41,7 +41,7 @@ export interface DashboardShow {
 
 /** One date of a plan, as the page needs it. */
 export interface PlanDay extends Omit<DashboardShow, 'series' | 'artists'> {
-  /** When Concert Day opens and closes for this date (lib/companion/lifecycle.ts). */
+  /** When Concert Day opens and closes for this date (lib/show-lifecycle.ts). */
   window: CompanionWindow
   launch: LaunchWindow
   /** The published times, when there are a few (doors and sets). Never a guess. */

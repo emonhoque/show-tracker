@@ -1,6 +1,8 @@
 import type { Show } from './types'
 import { showPlace } from './place-label'
 import { isCalendarTimeZone, localCalendarStamp, vtimezoneLines } from './calendar-time-zone'
+import { downloadFile } from './download'
+import { showEnd, type TimedEntry } from './show-lifecycle'
 
 export interface CalendarEvent {
   uid: string
@@ -17,8 +19,17 @@ export interface CalendarEvent {
 /** The identifier of a show in every calendar file, so an event is replaced, not duplicated, when it is imported or refreshed again. */
 export const showEventUid = (showId: string) => 'show-' + showId
 
-/** The individual export keeps its existing links and duration. */
-export function showToCalendarEvent(show: Show, duration = getDefaultDuration(show), timeZone?: string | null): CalendarEvent & { end: Date } {
+/** How long a calendar entry lasts when the show has no timetable (DEC-908). */
+export const CALENDAR_DEFAULT_HOURS = 4
+
+/** The end of a show's calendar entry, single or subscribed: the end its timetable gives, else four hours after the start (DEC-908). */
+export const calendarEnd = (start: string, timetable: readonly TimedEntry[] = []): Date => new Date(showEnd(start, timetable, CALENDAR_DEFAULT_HOURS))
+
+/** The end of an entry whose length a member chose. */
+export const endAfterHours = (start: string, hours: number): Date => new Date(new Date(start).getTime() + hours * 60 * 60 * 1000)
+
+/** The individual export keeps its existing links. */
+export function showToCalendarEvent(show: Show, end = calendarEnd(show.date_time), timeZone?: string | null): CalendarEvent & { end: Date } {
   const start = new Date(show.date_time)
   const links = [
     show.ticket_url && 'Tickets: ' + show.ticket_url,
@@ -32,7 +43,7 @@ export function showToCalendarEvent(show: Show, duration = getDefaultDuration(sh
     uid: showEventUid(show.id),
     title: show.title,
     start,
-    end: new Date(start.getTime() + duration * 60 * 60 * 1000),
+    end,
     location: [show.venue, showPlace(show)].filter(Boolean).join(', '),
     description,
     url: show.ticket_url || undefined,
@@ -137,21 +148,8 @@ export function serializeCalendar(events: CalendarEvent[], now = new Date(), fee
   return lines.concat('END:VCALENDAR', '').map(foldLine).join('\r\n')
 }
 
-export function downloadICSFile(content: string, filename = 'show.ics'): void {
-  const blob = new Blob([content], { type: 'text/calendar;charset=utf-8' })
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = filename
-  document.body.appendChild(link)
-  link.click()
-  document.body.removeChild(link)
-  URL.revokeObjectURL(url)
-}
-
-export function isMobileDevice(): boolean {
-  return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent)
-}
+export const downloadICSFile = (content: string, filename: string): void =>
+  downloadFile(new Blob([content], { type: 'text/calendar;charset=utf-8' }), filename)
 
 export function validateShowForCalendar(show: Show): { isValid: boolean; errors: string[] } {
   const errors: string[] = []
@@ -160,8 +158,4 @@ export function validateShowForCalendar(show: Show): { isValid: boolean; errors:
   if (!show.venue?.trim()) errors.push('Venue is required')
   if (!show.city?.trim()) errors.push('City is required')
   return { isValid: errors.length === 0, errors }
-}
-
-export function getDefaultDuration(show: Pick<Show, 'time_local'>): number {
-  return show.time_local && Number.parseInt(show.time_local, 10) >= 18 ? 3 : 2
 }

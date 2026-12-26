@@ -2,7 +2,7 @@ import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { z } from 'zod'
 import {
-  blockingCandidates, classifyCandidates, type IdentityCandidate, type IdentityCandidateSource,
+  blockingCandidates, classifyCandidates, showsBilledOn, type IdentityCandidate, type IdentityCandidateSource,
 } from '@/lib/artist-identity-match'
 import { decideArtwork } from '@/lib/artist-spotify'
 import { isSpotifyImageUrl } from '@/lib/entities'
@@ -80,11 +80,10 @@ export async function findIdentityCandidates(reader: SupabaseClient, name: strin
   if (!complete) throw new Error('identity candidates unavailable (too many unlinked identities to check)')
   const candidates = classifyCandidates(unlinked, name).slice(0, 20)
   if (candidates.length === 0) return candidates
-  const { data, error } = await reader.from('show_lineup').select('artist_id').in('artist_id', candidates.map((c) => c.id))
+  const { data, error } = await reader.from('show_lineup').select('artist_id, show_id').in('artist_id', candidates.map((c) => c.id))
   if (error) throw new Error(`identity candidates unavailable (${error.code ?? 'unexpected'})`)
-  const counts = new Map<string, number>()
-  for (const row of (data ?? []) as Array<{ artist_id: string }>) counts.set(row.artist_id, (counts.get(row.artist_id) ?? 0) + 1)
-  return candidates.map((c) => ({ ...c, lineup_count: counts.get(c.id) ?? 0 }))
+  const entries = (data ?? []) as Array<{ artist_id: string; show_id: string }>
+  return candidates.map((c) => ({ ...c, lineup_count: showsBilledOn(entries.filter((entry) => entry.artist_id === c.id)) }))
 }
 
 /** Administrator status, read with the retained secret-key client (app_admins has no member grant). */

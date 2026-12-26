@@ -211,7 +211,7 @@ test('the installed iPhone app: every top surface gives the status bar a colour 
   for (const [component, styles] of [
     ['achievements/AchievementReveal.tsx', '../../components/achievements/cabinet.css'],
     ['recap/stories/RecapStoryPlayer.tsx', '../../components/recap/stories/story.css'],
-    ['PosterViewer.tsx', '../../app/shows/shows.css'],
+    ['PosterViewer.tsx', '../../components/poster-viewer.css'],
   ]) {
     assert.match(read(`../../components/${component}`), /<span className="status-bar-edge" aria-hidden="true" \/>/, component)
     assert.match(read(styles), /--status-bar-edge: /, styles)

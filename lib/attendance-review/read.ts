@@ -1,7 +1,7 @@
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { isReviewOpen, REVIEW_CARD_DAYS, reviewPrompts, type ReviewPrompt, type ReviewShow } from '@/lib/attendance-review/trigger'
-import type { TimedEntry } from '@/lib/companion/lifecycle'
+import type { TimedEntry } from '@/lib/show-lifecycle'
 
 /*
  * The shows the signed-in member could review now (V2.1 Task 6, FT-0074): past Going shows whose Event Companion window has

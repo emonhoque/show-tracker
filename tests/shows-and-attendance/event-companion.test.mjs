@@ -45,7 +45,7 @@ registerHooks({
   },
 })
 
-const lifecycle = await import('../../lib/companion/lifecycle.ts')
+const lifecycle = await import('../../lib/show-lifecycle.ts')
 const schedule = await import('../../lib/companion/schedule.ts')
 const scheduleInputs = await import('../../lib/companion/schedule-schemas.ts')
 const status = await import('../../lib/companion/status.ts')

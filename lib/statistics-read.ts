@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { hasShowStarted } from '@/lib/attendance'
 import { artistKey, type ArtistEntry, type Overrides, type Selections } from '@/lib/artist-attendance'
 import type { AwardRow } from '@/lib/achievements/present'
 
@@ -203,7 +204,7 @@ export async function readOwnOverrides(db: SupabaseClient, userId: string, shows
   const result = new Map<string, ReadonlySet<string>>()
   for (const show of own) {
     const selected = selections.get(show.id)
-    if (!selected || Date.parse(show.date_time) >= now.getTime()) continue
+    if (!selected || !hasShowStarted(show.date_time, now)) continue
     const billed = show.lineup.filter((entry) => artistKey(entry) !== null)
     const picked = billed.filter((entry) => selected.has(entry.id))
     if (picked.length < billed.length) result.set(show.id, new Set(picked.map((entry) => entry.id)))

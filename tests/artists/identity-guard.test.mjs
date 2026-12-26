@@ -241,7 +241,8 @@ test('no same-name artist: a tracked identity is created by the secret-key clien
 
 test('a same-name artist without a Spotify profile: the server creates nothing and answers 409 choice_required', async () => {
   resetState('member', [manual(MANUAL, 'Spotify Name', { disambiguation: 'Boston' })])
-  state().lineup = [{ artist_id: MANUAL }, { artist_id: MANUAL }]
+  // Two sets at one show, and one at another: two shows.
+  state().lineup = [{ artist_id: MANUAL, show_id: 's1' }, { artist_id: MANUAL, show_id: 's1' }, { artist_id: MANUAL, show_id: 's2' }]
   const response = await artistsRoute.POST(post('/api/artists', { spotifyId: SP }))
   assert.equal(response.status, 409)
   const body = await response.json()
@@ -370,6 +371,17 @@ test('"no such artist" is said only when Spotify says so; busy or down says that
     resetState('member')
     state().spotifyStatus = spotifyStatus
     const response = await identitiesRoute.POST(post('/api/artists/identities', { artist_name: 'Brand New', spotify_id: SP }))
+    assert.equal(response.status, status)
+    assert.match((await response.json()).error, words)
+    assert.equal(state().inserted.length, 0)
+  }
+})
+
+test('tracking an artist tells an unknown ID from a Spotify that is busy or down', async () => {
+  for (const [spotifyStatus, status, words] of [[404, 400, /no artist with that ID/], [429, 429, /busy/], [503, 502, /could not be reached/], [401, 502, /could not be reached/]]) {
+    resetState('member')
+    state().spotifyStatus = spotifyStatus
+    const response = await artistsRoute.POST(post('/api/artists', { spotifyId: SP }))
     assert.equal(response.status, status)
     assert.match((await response.json()).error, words)
     assert.equal(state().inserted.length, 0)
