@@ -53,7 +53,7 @@ async function withService(t, answers, run, state = {}) {
   const asked = []
   const logged = []
   globalThis.weatherTest = { kept: new Map(), demo: false, user: { id: 'u1' }, supabase: null, ...state }
-  t.mock.method(console, 'error', (...parts) => logged.push(parts.join(' ')))
+  t.mock.method(console, 'error', (...parts) => logged.push(parts.map((part) => (typeof part === 'string' ? part : JSON.stringify(part))).join(' ')))
   t.mock.method(globalThis, 'fetch', async (input, init) => {
     asked.push({ url: String(input), init })
     const answer = answers[asked.length - 1]
@@ -279,13 +279,16 @@ test('every failure of the service ends in no forecast, and the log names neithe
     assert.equal(result, null, way)
     assert.ok(asked.every(({ url }) => url.startsWith('https://api.weather.gov/')), way)
     assert.equal(logged.length, 1, way)
+    assert.match(logged[0], /^National Weather Service request failed: /, way)
     assert.doesNotMatch(logged[0], /Boston|42\.34|3930/, way)
   }
-  // Not failures: a place the service does not cover, and hours it does not reach yet.
-  for (const answers of [[new Response(null, { status: 404 })], [place(), hourly(periods(NOW.getTime(), 20))]]) {
-    const { result, logged } = await withService(t, answers, () => readShowWeather(show(), NOW))
-    assert.deepEqual([result, logged], [null, []])
-  }
+})
+
+test('a place the service does not cover is remembered for the hour, and hours it does not reach yet are no failure', async (t) => {
+  const uncovered = await withService(t, [new Response(null, { status: 404 })], async () => [await readShowWeather(show(), NOW), await readShowWeather(show(), NOW)])
+  assert.deepEqual([uncovered.result, uncovered.asked.length], [[null, null], 1])
+  const short = await withService(t, [place(), hourly(periods(NOW.getTime(), 20))], () => readShowWeather(show(), NOW))
+  assert.deepEqual([short.result, short.logged], [null, []])
 })
 
 test('nothing is asked for a show that cannot have a forecast', async (t) => {
@@ -295,13 +298,15 @@ test('nothing is asked for a show that cannot have a forecast', async (t) => {
   assert.equal(asked.length, 0)
 })
 
-test('both requests share one time limit, and temperatures in Celsius are turned into Fahrenheit', async (t) => {
-  const signals = new Set()
+test('both requests share one time limit on top of their own, and temperatures in Celsius are turned into Fahrenheit', async (t) => {
+  const limits = []
+  const timeout = AbortSignal.timeout
+  t.mock.method(AbortSignal, 'timeout', (ms) => { limits.push(ms); return timeout.call(AbortSignal, ms) })
   const { result } = await withService(t, [
-    (init) => { signals.add(init.signal); return place() },
-    (init) => { signals.add(init.signal); return hourly(periods(START, 1, () => ({ temperature: 20, temperatureUnit: 'C', probabilityOfPrecipitation: null, windSpeed: null, shortForecast: null }))) },
+    place(),
+    hourly(periods(START, 1, () => ({ temperature: 20, temperatureUnit: 'C', probabilityOfPrecipitation: null, windSpeed: null, shortForecast: null }))),
   ], () => fetchForecast({ lat: 42.34, lon: -71.02 }))
-  assert.equal(signals.size, 1)
+  assert.deepEqual(limits, [5000, 5000, 5000], 'one for both, and one in each guarded request')
   assert.deepEqual(result.hours, [{ at: START, temperature: 68, chance: null, wind: null, words: '' }])
 })
 

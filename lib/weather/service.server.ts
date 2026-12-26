@@ -1,5 +1,6 @@
 import 'server-only'
 import { z } from 'zod'
+import { requestProvider } from '@/lib/integrations/request.server'
 import type { Coordinates } from '@/lib/weather/places.server'
 import type { ForecastHour } from '@/lib/weather/show-weather'
 
@@ -31,19 +32,23 @@ export function userAgent(env: Record<string, string | undefined> = process.env)
   return host && /^[a-z0-9.-]+\.[a-z]{2,}$/.test(host) ? `Show Tracker (https://${host})` : 'Show Tracker'
 }
 
-/** The forecast, null for a place the service does not cover. Anything else that goes wrong is thrown, so that it is not kept. */
-export async function fetchForecast({ lat, lon }: Coordinates, fetchImpl: typeof fetch = fetch): Promise<Forecast | null> {
+/** The service gave no usable answer; the request has already logged why (lib/integrations/request.server.ts). */
+export class ForecastNotRead extends Error {}
+
+/** The forecast, null for a place the service does not cover. A failure is thrown, so that it is not kept in its place. */
+export async function fetchForecast({ lat, lon }: Coordinates): Promise<Forecast | null> {
   const signal = AbortSignal.timeout(PATIENCE_MS)
-  const ask = (url: string) => fetchImpl(url, {
-    headers: { 'User-Agent': userAgent(), Accept: 'application/geo+json' }, cache: 'no-store', redirect: 'error', signal,
+  const ask = <T>(url: string, answer: z.ZodType<T>) => requestProvider({
+    provider: 'National Weather Service', url, timeoutMs: PATIENCE_MS, parse: (body) => answer.parse(body),
+    init: { headers: { 'User-Agent': userAgent(), Accept: 'application/geo+json' }, cache: 'no-store', redirect: 'error', signal },
   })
-  const point = await ask(`${HOST}/points/${lat},${lon}`)
-  if (point.status === 404) return null
-  if (!point.ok) throw new Error(`place answered ${point.status}`)
-  const place = pointAnswer.parse(await point.json()).properties
-  const hourly = await ask(place.forecastHourly)
-  if (!hourly.ok) throw new Error(`forecast answered ${hourly.status}`)
-  const { periods } = hourlyAnswer.parse(await hourly.json()).properties
+  const point = await ask(`${HOST}/points/${lat},${lon}`, pointAnswer)
+  if (!point.ok && point.failure.kind === 'not_found') return null
+  if (!point.ok) throw new ForecastNotRead(point.failure.kind)
+  const place = point.value.properties
+  const hourly = await ask(place.forecastHourly, hourlyAnswer)
+  if (!hourly.ok) throw new ForecastNotRead(hourly.failure.kind)
+  const { periods } = hourly.value.properties
   return {
     timeZone: place.timeZone,
     hours: periods.map((period) => ({

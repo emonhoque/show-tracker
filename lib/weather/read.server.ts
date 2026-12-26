@@ -7,7 +7,7 @@ import { DEFAULT_SHOW_HOURS, showEnd, type TimedEntry } from '@/lib/show-lifecyc
 import { isDemoMode } from '@/lib/supabase/project-guard'
 import { BOSTON_TZ, showLocalToUTC, zoned } from '@/lib/time'
 import { placeOf, type VenueWhere } from '@/lib/weather/places.server'
-import { fetchForecast } from '@/lib/weather/service.server'
+import { fetchForecast, ForecastNotRead } from '@/lib/weather/service.server'
 import { canHaveForecast, hoursBetween, summarize, type ShowWeather } from '@/lib/weather/show-weather'
 
 const HOUR = 3_600_000
@@ -53,8 +53,7 @@ export async function readShowWeather(show: ShowForWeather, now: Date = new Date
     const hours = hoursBetween(forecast.hours, start, start + length)
     return hours && summarize(hours)
   } catch (error) {
-    // The service's status or the kind of failure; never the show or the place.
-    console.error('Show weather not read:', error instanceof Error ? (error.name === 'ZodError' ? 'unexpected answer' : error.message) : 'unknown')
+    if (!(error instanceof ForecastNotRead)) console.error('Show weather failed:', error instanceof Error ? error.message : 'unknown')
     return null
   }
 }
