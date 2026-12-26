@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState, type ComponentProps } from 'react'
+import dynamic from 'next/dynamic'
 import { failureText } from '@/lib/failure-text'
 import { knownTimeZones, normalizeTimeZoneInput, suggestTimeZone } from '@/lib/venue-time-zone'
 import { COUNTRIES, countryName, normalizeCountryInput, suggestRegion } from '@/lib/venue-region'
@@ -12,7 +13,9 @@ import { Field } from '@/components/ui/form'
 import { ImageDropzone } from '@/components/ui/image-dropzone'
 import { StreamingProfiles, StreamingServicePanel } from '@/components/artists/StreamingProfiles'
 import type { StreamingPlatform } from '@/components/artists/PlatformLinks'
-import { type ArtistIdentity, type VenueIdentity } from '@/lib/entities'
+import { isPlaceholderVenueText, type ArtistIdentity, type VenueIdentity } from '@/lib/entities'
+import type { StampVenue } from '@/lib/passport-stamps'
+import type { StampChoice } from '@/components/passport/StampPicker'
 import type { VenueField } from '@/lib/venue-details'
 import { UPLOAD_HINT } from '@/lib/image-limits'
 import { checkPickedImage, uploadImage } from '@/lib/image-upload-client'
@@ -205,6 +208,10 @@ function ArtistEditForm({ open, onOpenChange, value, onSaved, isAdmin = false }:
 
 const VENUE_ARTWORK_ID = 'venue-artwork-upload'
 
+// Drawings and lettering of the stamps: fetched only when an administrator edits a venue.
+const StampField = dynamic(() => import('@/components/passport/StampPicker').then((module) => module.StampField), { ssr: false })
+const StampPanel = dynamic(() => import('@/components/passport/StampPicker').then((module) => module.StampPanel), { ssr: false })
+
 interface VenueEditProps extends DialogProps<VenueIdentity> {
   canSetTimeZone?: boolean
   /** The field to start on, when the form was opened to fill it in. */
@@ -272,7 +279,27 @@ function VenueEditForm({ open, onOpenChange, value, onSaved, canSetTimeZone = fa
   const regionValue = region.trim() || null
   const placeChanged = canSetTimeZone && savedPlace !== undefined && countryValue !== undefined && (regionValue !== savedPlace.region || countryValue !== savedPlace.country)
 
+  // The venue's Passport stamp (FT-0382): administrators only, read with who has which one. A placeholder ("TBA") gets no stamp.
+  const hasStamp = canSetTimeZone && !creating && !isPlaceholderVenueText(value.name)
+  const [stamps, setStamps] = useState<StampVenue[] | 'failed' | null>(null)
+  const [stamp, setStamp] = useState<StampChoice | null>(null)
+  const [stampStep, setStampStep] = useState<'form' | 'open' | 'returned'>('form')
+  const [stampRead, setStampRead] = useState(0)
+  const readStampsAgain = () => { setStamps(null); setStampRead((count) => count + 1) }
+  useEffect(() => {
+    if (!hasStamp || !open) return
+    const request = new AbortController()
+    fetch('/api/venues/stamps', { signal: request.signal })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data: { venues?: StampVenue[] } | null) => { if (!request.signal.aborted) setStamps(data?.venues ?? 'failed') })
+      .catch(() => { if (!request.signal.aborted) setStamps('failed') })
+    return () => request.abort()
+  }, [hasStamp, open, stampRead])
+  const stampNow = Array.isArray(stamps) ? stamps.find((venue) => venue.id === value.id)?.stamp_design ?? null : null
+  const stampSubject = { name, city, country: countryValue ?? null }
+
   const isDirty =
+    stamp !== null ||
     name.trim() !== value.name ||
     city.trim() !== value.city ||
     (address.trim() || null) !== value.address ||
@@ -338,7 +365,7 @@ function VenueEditForm({ open, onOpenChange, value, onSaved, canSetTimeZone = fa
       if (city.trim() !== value.city) body.city = city.trim()
       if ((address.trim() || null) !== value.address) body.address = address.trim() || null
       if (image !== undefined) body.image_url = image
-      if (Object.keys(body).length === 0 && !zoneChanged && !placeChanged) { onOpenChange(false); return }
+      if (Object.keys(body).length === 0 && !zoneChanged && !placeChanged && !stamp) { onOpenChange(false); return }
       let venue: VenueIdentity = value
       if (Object.keys(body).length > 0) {
         const response = await fetch(`/api/venues/${value.id}`, {
@@ -360,6 +387,13 @@ function VenueEditForm({ open, onOpenChange, value, onSaved, canSetTimeZone = fa
         if (!placeResponse.ok) throw new Error(placeData.error || 'Could not save the region.')
         venue = { ...venue, region: regionValue, country: countryValue }
       }
+      if (stamp) {
+        const stampResponse = await fetch(`/api/venues/${value.id}/stamp`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ design: stamp.design, swap_with: stamp.swap?.id ?? null }) })
+        const stampData = await stampResponse.json().catch(() => ({}))
+        if (stampResponse.status === 409) { setStamp(null); readStampsAgain() }
+        if (!stampResponse.ok) throw new Error(stampData.error || 'Could not save the stamp.')
+        venue = { ...venue, stamp_design: stamp.design }
+      }
       onSaved(venue)
       onOpenChange(false)
     } catch (caught) {
@@ -373,7 +407,7 @@ function VenueEditForm({ open, onOpenChange, value, onSaved, canSetTimeZone = fa
     <>
       <Dialog open={open} onOpenChange={(next) => { if (next) onOpenChange(true); else requestClose() }}>
         <DialogContent
-          size="form"
+          size={stampStep === 'open' ? 'complex' : 'form'}
           busy={saving}
           onOpenAutoFocus={(event) => {
             const field = startOn && (event.currentTarget as HTMLElement).querySelector<HTMLElement>(startOn === 'artwork' ? `#${VENUE_ARTWORK_ID}` : `[data-field="${startOn}"]`)
@@ -384,15 +418,18 @@ function VenueEditForm({ open, onOpenChange, value, onSaved, canSetTimeZone = fa
           onEscapeKeyDown={(event) => { if (isDirty) { event.preventDefault(); setDiscardOpen(true) } }}
           onInteractOutside={(event) => { if (isDirty) { event.preventDefault(); setDiscardOpen(true) } }}
         >
-          <DialogHeader>
+          {stampStep === 'open' && Array.isArray(stamps) && stampNow !== null && (
+            <StampPanel venueId={value.id} subject={stampSubject} current={stampNow} venues={stamps} choice={stamp} onChoose={setStamp} onBack={() => setStampStep('returned')} />
+          )}
+          {stampStep !== 'open' && <DialogHeader>
             <DialogTitle>{creating ? 'Add venue' : 'Edit venue'}</DialogTitle>
             <DialogDescription>
               {creating
                 ? 'Shows link to the venue when they are added or edited. Check that it is not already listed under another name.'
                 : 'The venue and city saved on each show stay as they were until that show is edited.'}
             </DialogDescription>
-          </DialogHeader>
-          <form onSubmit={submit}>
+          </DialogHeader>}
+          <form onSubmit={submit} hidden={stampStep === 'open'}>
             <DialogBody>
               <Field label="Name" required>
                 <Input ref={nameRef} value={name} maxLength={200} onChange={(event) => setName(event.target.value)} required />
@@ -424,6 +461,10 @@ function VenueEditForm({ open, onOpenChange, value, onSaved, canSetTimeZone = fa
                   <datalist id="venue-time-zones">{knownTimeZones().map((name) => <option key={name} value={name} />)}</datalist>
                   <datalist id="venue-countries">{COUNTRIES.map((entry) => <option key={entry.code} value={entry.name} />)}</datalist>
                 </>
+              )}
+              {hasStamp && (
+                <StampField subject={stampSubject} current={stampNow} choice={stamp} failed={stamps === 'failed'} disabled={saving} returned={stampStep === 'returned'}
+                  onOpen={() => setStampStep('open')} onRetry={readStampsAgain} />
               )}
               {artwork.dropzone(VENUE_ARTWORK_ID, 'Artwork', `Optional. ${UPLOAD_HINT}.`)}
             </DialogBody>

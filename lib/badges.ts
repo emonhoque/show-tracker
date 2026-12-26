@@ -178,13 +178,15 @@ async function fetchAttendance(userId: string, now: Date): Promise<Attendance> {
       const venue = show.place ?? undefined
       const city = venue?.city
       // The one city identity of Goals and the Passport (WS-J, DEC-747): the venue's own region and country, or a state in the text.
-      const place = cityIdentity({ city: city?.trim() ? city : show.city, region: venue?.region, country: venue?.country })
+      // A placeholder instead of a venue has no city, as in the Passport (DEC-920).
+      const venueKey = venueAttendanceKey(show)
+      const place = venueKey ? cityIdentity({ city: city?.trim() ? city : show.city, region: venue?.region, country: venue?.country }) : null
       return {
         id: show.id,
         startsAt: show.date_time,
         date: showDay(show.date_time),
         time: show.time_local,
-        venueKey: venueAttendanceKey(show),
+        venueKey,
         venueId: show.venue_id,
         venueName: show.venue,
         cityKey: place?.key ?? null,

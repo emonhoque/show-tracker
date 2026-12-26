@@ -203,7 +203,7 @@ test('a venue page says what is mine there: my visits and the artists I saw; not
 
   await open({}, async (view) => {
     assert.match(view.text(), /You haven’t been here yet/)
-    assert.doesNotMatch(view.text(), /Artists you’ve seen here|Members who visited|Total visits/)
+    assert.doesNotMatch(view.text(), /Artists you’ve seen here|People who visited|Total visits/)
     assert.equal(view.container.querySelector('a[href="/profile/passport"]'), null, 'opening the page gives no stamp')
   })
   await open({ shows: [past], seenHere: [{ key: 'a', id: 'a', slug: 'aurora', name: 'Aurora Lane', image: null, shows: 1 }, { key: 'n', id: null, slug: null, name: 'The Larks', image: null, shows: 1 }] }, async (view) => {

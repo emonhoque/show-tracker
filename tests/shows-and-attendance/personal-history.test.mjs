@@ -86,7 +86,7 @@ test('community figures keep their own meaning and are never a row of zeros', ()
   assert.deepEqual(communityFacts('artist', community, { Headliner: 20, Support: 6, Local: 0, Unspecified: 1 }), [
     { label: 'Past shows', value: '26' }, { label: 'People who saw them', value: '9' }, { label: 'Total attendances', value: '1,204' }, { label: 'Billed as', value: 'headliner 20, support 6' },
   ])
-  assert.deepEqual(communityFacts('venue', { ...community, upcomingShows: 2 }).map(({ label }) => label), ['Past shows', 'Upcoming', 'Members who visited', 'Total visits'])
+  assert.deepEqual(communityFacts('venue', { ...community, upcomingShows: 2 }).map(({ label }) => label), ['Past shows', 'Upcoming', 'People who visited', 'Total visits'])
   assert.deepEqual(communityFacts('venue', { pastShows: 0, upcomingShows: 0, membersAttended: 0, attendances: 0 }), [])
 })
 

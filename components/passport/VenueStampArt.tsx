@@ -6,6 +6,7 @@
 import { useEffect, useRef } from 'react'
 import { Pictures } from '@/components/passport/pictures'
 import { plannedOutline, STAMP_BOX } from '@/components/passport/stamp-art'
+import { loadStampArt } from '@/components/passport/stamp-designs'
 import { STAMP_FONTS, stampLettering } from '@/components/passport/stamp-fonts'
 import type { BookStamp } from '@/lib/passport-book'
 import type { VenueStamp } from '@/lib/passport-venues'
@@ -21,8 +22,8 @@ export function VenueStampArt({ stamp, onFailed }: { stamp: VenueStamp; onFailed
     const node = host.current
     if (!node) return
     const { day, ...rest } = JSON.parse(drawn) as VenueStamp
-    const art: BookStamp = { ...rest, city: '', place: '', page: 0, shows: [{ id: '', slug: null, day, printed: day, title: '' }] }
-    const letters = stampLettering()
+    const art: BookStamp = { ...rest, place: '', page: 0, shows: [{ id: '', slug: null, day, printed: day, title: '' }] }
+    const letters = Promise.all([stampLettering(), loadStampArt([art.spec.design])])
     const pictures = new Pictures(STAMP_FONTS, letters, () => {})
     let gone = false
     void letters.then(async () => {

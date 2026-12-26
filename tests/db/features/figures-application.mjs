@@ -24,8 +24,8 @@ const TOUR = id(4, 2)
 const NOW = new Date('2026-06-15T16:00:00Z')
 
 /** What Alex attended, counted by hand from SHOWS: 1 and 3 in 2025; 2, 4, 5, 6, 8, 12, 13 and 14 in 2026. */
-const ALL_TIME = { shows: 10, artists: 6, venues: 6, sets: 16, b2bSets: 1, specialtySets: 1, repeatSets: 1, festivalDays: 3 }
-const IN_2026 = { shows: 8, artists: 6, venues: 5, sets: 11, b2bSets: 0, specialtySets: 0, repeatSets: 0, festivalDays: 3 }
+const ALL_TIME = { shows: 10, artists: 6, venues: 6, sets: 16, b2bSets: 1, specialtySets: 1, repeatSets: 1, festivalDays: 2 }
+const IN_2026 = { shows: 8, artists: 6, venues: 5, sets: 11, b2bSets: 0, specialtySets: 0, repeatSets: 0, festivalDays: 2 }
 const IN_2025 = { shows: 2, artists: 4, venues: 1, sets: 5, b2bSets: 1, specialtySets: 1, repeatSets: 1, festivalDays: 0 }
 
 const ARTISTS = { 1: 'Aurora Vale', 2: 'Kit Marlow', 3: 'Nova Pair', 4: 'Glass Pilot', 5: 'Echo Lane', 6: 'Skipped Act', 7: 'Binned Act', 8: 'Maybe Act', 9: 'Later Act' }
@@ -225,11 +225,13 @@ export async function figuresChecks(db, ok) {
       .flatMap((region) => region.cities).flatMap((city) => city.venues).find((row) => row.key === `venue:${venue(1)}`)
     assert.deepEqual([venuePage.stats.personal.attended, passportVenue.visits, recap.all.personal.venues.ranking.find((row) => row.venueId === venue(1)).count],
       [2, 2, 2], 'a merged venue has the visits of both')
+    assert.deepEqual([await goal('cities', lifetimePeriod()), badges.cities, passport.totals.cities, overview.sections.passport.cities], [5, 5, 5, 5],
+      'a show at a placeholder is in no city')
     assert.deepEqual(venuePage.seenHere.map((row) => [row.name, row.shows]), [['Kit Marlow', 2], ['Aurora Vale', 1], ['Nova Pair', 1], ['The Larks', 1]])
 
     const groupPage = async (id) => { const { shows } = await get('series/[id]', '', id); return { shows, summary: summarizeSeries(shows, NOW) } }
     const fest = await groupPage(FEST)
-    assert.deepEqual([fest.summary.count, fest.summary.attended, fest.summary.days], [4, 3, 3])
+    assert.deepEqual([fest.summary.count, fest.summary.attended, fest.summary.days, fest.summary.attendedDays], [4, 3, 3, ALL_TIME.festivalDays])
     assert.equal(await goal('festivals', lifetimePeriod()), 1, 'a festival is one, however many days')
     ok('one artist, one venue and one group have the same figures on their page, in Recap, Goals, Passport, badges and the bucket list', true)
 
@@ -242,7 +244,9 @@ export async function figuresChecks(db, ok) {
     assert.deepEqual([shared.count, together.total, shared.artists.total], [2, 2, 4], 'shows 1 and 6, and the four artists of show 1')
     assert.deepEqual([artistPage.stats.community.pastShows, artistPage.stats.community.membersAttended, artistPage.stats.community.attendances,
       community.artists.ranking.find((row) => row.artistId === artist(1)).count], [5, 3, 8, 8])
-    ok('shows together, and the community figures of Recap and the artist page, agree', true)
+    assert.deepEqual([venuePage.stats.community.membersAttended, venuePage.stats.community.attendances,
+      community.venues.ranking.find((row) => row.venueId === venue(1)).count], [3, 4, 4], 'imported names nobody has claimed count at a venue too')
+    ok('shows together, and the community figures of Recap, the artist page and the venue page, agree', true)
 
     // -- Search and administration ---------------------------------------------------------------------------------------------------
     signIn(ADA)
@@ -280,18 +284,10 @@ export async function figuresChecks(db, ok) {
     // 1. The Past list puts a show in the month its card shows, the venue's own (DEC-741); every year is New York's. 10 PM on New Year's
     //    Eve in Los Angeles stands under December 2025 in the list and in 2026 everywhere else.
     assert.deepEqual([past.months.find((row) => row.month === '2025-12').mine, recap[2025].personal.monthlyCounts[11]], [2, 1])
-    // 2. Goals and badges count the city of a show whose venue is only a placeholder; the Passport has a city only through a venue.
-    //    "Boston" without a state is also not known to be "Boston, MA" (DEC-747), so show 13 is a sixth city.
-    assert.deepEqual([await goal('cities', lifetimePeriod()), badges.cities, passport.totals.cities, overview.sections.passport.cities], [6, 6, 5, 5])
-    // 3. "Festival days" on Home and in Recap are attended shows of a festival; a group's page counts calendar days. Two shows on one day are 2 and 1.
-    assert.deepEqual([home.allTime.festivalDays, fest.summary.attendedDays], [3, 2])
-    // 4. A festival's lineup counts every act without an artist record by itself, as it lists them; everywhere else one written name is one artist.
+    // 2. A festival's lineup counts every act without an artist record by itself, as it lists them; everywhere else one written name is one artist.
     assert.equal(distinctArtistCount(festivalLineup(fest.shows)), 7)
     assert.equal(new Set(fest.shows.flatMap((row) => row.show_artists.map((entry) => entry.artist_id ?? entry.artist.toLowerCase()))).size, 6)
-    // 5. A venue page counts members only ("Members who visited"); the artist page and Recap also count imported names nobody has claimed.
-    assert.deepEqual([venuePage.stats.community.membersAttended, venuePage.stats.community.attendances,
-      community.venues.ranking.find((row) => row.venueId === venue(1)).count], [2, 3, 4])
-    // 6. Spending for each artist divides by artists seen at each show, and by one for a show without a lineup: 16 + 1, where the others say 6 different artists.
+    // 3. Spending for each artist divides by artists seen at each show, and by one for a show without a lineup: 16 + 1, where the others say 6 different artists.
     assert.equal((await (async () => { signIn(ALEX); return get('costs/summary', '?year=all') })()).cost_per_artist, 2.94)
     ok('the known differences between places are exactly the ones written down here', true)
 

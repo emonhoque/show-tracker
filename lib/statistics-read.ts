@@ -169,7 +169,7 @@ export interface GoingShow {
   series: { type: string | null } | null
   lineup: StatisticsLineupRow[]
   /** The show's venue record, when it has one. */
-  place: { id: string; name: string; city: string; image_url: string | null; region: string | null; country: string | null; time_zone: string | null } | null
+  place: { id: string; name: string; city: string; image_url: string | null; region: string | null; country: string | null; time_zone: string | null; stamp_design: number } | null
   /** The member's own artist selection there, when they made one. */
   picks: JoinedPicks
 }
@@ -183,7 +183,7 @@ export interface GoingShow {
 export function readGoingShows(db: SupabaseClient, userId: string): Promise<GoingShow[]> {
   return shared(db, `going:${userId}`, async () => {
     const shows = await readAll<GoingShow>((from, to) => db.from('shows')
-      .select(`id, slug, title, date_time, venue, city, venue_id, poster_url, series_id, series:show_series(type), mine:rsvps!inner(status), lineup:show_lineup(${LINEUP_COLUMNS}), place:venues(id, name, city, image_url, region, country, time_zone), ${OWN_PICKS}`, { count: 'exact' })
+      .select(`id, slug, title, date_time, venue, city, venue_id, poster_url, series_id, series:show_series(type), mine:rsvps!inner(status), lineup:show_lineup(${LINEUP_COLUMNS}), place:venues(id, name, city, image_url, region, country, time_zone, stamp_design), ${OWN_PICKS}`, { count: 'exact' })
       .eq('mine.user_id', userId).eq('mine.status', 'going').eq('picks.user_id', userId)
       .order('date_time').order('id').range(from, to).overrideTypes<GoingShow[], { merge: false }>(), (row) => row.id)
     return shows.map((show) => ({ ...show, lineup: [...(show.lineup ?? [])].sort(bySlot) }))

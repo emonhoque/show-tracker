@@ -155,6 +155,7 @@ export function VenueDetail({ venueId }: { venueId: string }) {
             // The shows below write their place from the same record, so they follow a changed region or country at once.
             const venue_place = { region: saved.region ?? null, country: saved.country ?? null }
             page.setData((data) => ({ ...data, venue: saved, shows: data.shows.map((show) => ({ ...show, venue_place })) }))
+            if (saved.stamp_design !== undefined) refresh()
             showToast({ title: 'Venue saved', description: `“${saved.name}” was updated.`, type: 'success', duration: 3000 })
           }} />
         <ConfirmDialog open={deleting} onOpenChange={setDeleting}

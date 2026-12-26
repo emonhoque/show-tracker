@@ -63,6 +63,8 @@ const stubs = {
   'next/image': `import { createElement } from ${reactUrl}
     export default function Image({ src, alt, onError }) { return createElement('img', { src: String(src), alt, onError }) }`,
   'next/dynamic': dynamicStub(reactUrl),
+  // The bundler turns these into font files; here the name is enough.
+  'next/font/google': 'const font = (family) => () => ({ className: "", variable: "", style: { fontFamily: family } }); export const Barlow_Condensed = font("Barlow Condensed"), Zilla_Slab = font("Zilla Slab")',
   '@/components/ui/toast': 'const showToast = (toast) => { (globalThis.routeStatesToasts ??= []).push(toast) }; export const useToast = () => ({ showToast })',
   '@/components/PWAFeatures': 'export const PWAFeatures = () => null',
   '@/app/auth/actions': 'export const signOut = async () => globalThis.routeSignOut?.()',

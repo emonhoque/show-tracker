@@ -89,7 +89,7 @@ export interface AttendedFact {
   /** When the show starts (an instant), for the bucket list rule: only a show after the artist was listed counts. */
   startsAt: string
   /** Where the show was, as shown on the Passport (WS-J, FT-0202). Goals never read it. */
-  place?: { venueName: string | null; city: string | null; region: string | null; country: string | null }
+  place?: { venueName: string | null; city: string | null; region: string | null; country: string | null; stampDesign?: number | null }
   /** The show itself, as a Passport stamp and the Goals page show it. Goals never count by it. */
   show?: { title: string; slug: string | null; venue?: string | null; city?: string | null; poster_url?: string | null; time_zone?: string | null }
   /** The names of `artists`, for the Goals page. Goals never count by them. */

@@ -7,12 +7,13 @@ const { buildPassport } = await import('../../lib/passport.ts')
 const { buildBook } = await import('../../lib/passport-book.ts')
 const { placeOfShow } = await import('../../lib/goal-facts.ts')
 const { showDay } = await import('../../lib/show-calendar.ts')
+const { STAMP_DESIGNS, stableHash } = await import('../../lib/passport-stamps.ts')
 const { cityWord, plannedVenuesOf, venueStampOf } = await import('../../lib/passport-venues.ts')
 
 const NOW = new Date('2026-06-15T16:00:00Z')
 const uuid = (name) => `30000000-0000-4000-8000-${Buffer.from(name).toString('hex').padStart(12, '0')}`
 const HALL = uuid('hall')
-const place = (name, city = 'Boston', extra = {}) => ({ id: uuid(name), name: `Hall ${name}`, city, image_url: null, region: null, country: null, ...extra })
+const place = (name, city = 'Boston', extra = {}) => ({ id: uuid(name), name: `Hall ${name}`, city, image_url: null, region: null, country: null, stamp_design: STAMP_DESIGNS[stableHash(name) % STAMP_DESIGNS.length].id, ...extra })
 let next = 0
 const going = (day, venue, extra = {}) => ({ id: `s${String(next++).padStart(3, '0')}`, slug: null, title: 'Night', date_time: `${day}T23:00:00Z`, venue: venue?.name ?? null, city: venue?.city ?? null, venue_id: venue?.id ?? null, place: venue, ...extra })
 
@@ -58,7 +59,13 @@ test('only a confirmed visit earns the stamp: a plan is an outline and nothing e
   const tonight = [going('2026-06-15', hall)]
   assert.equal(venueStampOf(tonight, HALL, new Date('2026-06-15T22:59:59Z')).planned, true)
   assert.equal(venueStampOf(tonight, HALL, new Date('2026-06-15T23:00:01Z')).planned, false)
-  assert.deepEqual(Object.keys(earned).sort(), ['code', 'day', 'key', 'name', 'planned', 'spec'], 'no shows and nothing else of the Passport')
+  assert.deepEqual(Object.keys(earned).sort(), ['city', 'code', 'day', 'key', 'name', 'planned', 'spec'], 'no shows and nothing else of the Passport')
+})
+
+test('the design is the one stored with the venue, whoever looks and however the venue is called', () => {
+  const hall = place('hall', 'Boston', { stamp_design: 112 })
+  assert.equal(venueStampOf([going('2025-03-01', hall)], HALL, NOW).spec.design, 112)
+  assert.equal(venueStampOf([going('2026-09-01', { ...hall, name: 'New Name' })], HALL, NOW).spec.design, 112, 'a renamed venue, and an outline')
 })
 
 test('a stamp prints the venue\'s own day, and nothing else about it changes', () => {
@@ -67,7 +74,7 @@ test('a stamp prints the venue\'s own day, and nothing else about it changes', (
   const stampOf = (zone) => venueStampOf(late(zone), uuid('late'), NOW)
   assert.deepEqual([stampOf('America/Los_Angeles').day, stampOf(null).day, stampOf('Not/AZone').day], ['2026-01-03', '2026-01-04', '2026-01-04'])
   const { day: _own, ...withZone } = stampOf('America/Los_Angeles'); const { day: _count, ...without } = stampOf(null)
-  assert.deepEqual(withZone, without, 'the same key, code, shape, ink and turn')
+  assert.deepEqual(withZone, without, 'the same key, code, design and turn')
   assert.equal(venueStampOf([{ ...late('America/Los_Angeles')[0], date_time: '2026-07-04T06:00:00Z' }], uuid('late'), NOW).day, '2026-07-03', 'a plan too')
   // A New Year's Eve in another zone: printed as December 31, still counted and ordered where it always was.
   const book = (zone) => passportStamps([

@@ -10,7 +10,7 @@ import { cityIdentity, countedCountry } from '@/lib/place-identity'
 import type { AttendedFact } from '@/lib/goals'
 
 /** A venue as read for the Passport: the Recap's row plus the optional region and country an administrator set. */
-export interface GoalVenueRow extends RecapVenueRow { region?: string | null; country?: string | null; time_zone?: string | null }
+export interface GoalVenueRow extends RecapVenueRow { region?: string | null; country?: string | null; time_zone?: string | null; stamp_design?: number | null }
 
 export interface GoalShowRow extends RecapShowRow {
   /** The Festival or other group the show belongs to; a festival is the group, not each day. */
@@ -29,14 +29,14 @@ export interface GoalFactsInput {
   venues: ReadonlyMap<string, GoalVenueRow>
 }
 
-/** Where a show was: the venue and city identities the Passport and Goals count by, and the names to write. Null without a real venue. */
+/** Where a show was: the venue and city identities the Passport and Goals count by, and the names to write. A show without a real venue has neither (DEC-920). */
 export function placeOfShow(show: GoalShowRow, venues: ReadonlyMap<string, GoalVenueRow>) {
   const venue = showVenueOf(show, venues)
   const identity = venue?.venueId ? venues.get(venue.venueId) : undefined
   const country = countedCountry(identity)
   const region = country ? identity?.region?.trim() || null : null
-  const city = cityIdentity({ city: identity?.city?.trim() ? identity.city : show.city, region, country })
-  return { venue: venue?.key ?? null, city: city?.key ?? null, place: { venueName: venue?.name || null, city: city?.name ?? null, region, country } }
+  const city = venue && cityIdentity({ city: identity?.city?.trim() ? identity.city : show.city, region, country })
+  return { venue: venue?.key ?? null, city: city?.key ?? null, place: { venueName: venue?.name || null, city: city?.name ?? null, region, country, stampDesign: identity?.stamp_design ?? null } }
 }
 
 export function attendedFacts(input: GoalFactsInput): AttendedFact[] {

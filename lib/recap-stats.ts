@@ -686,7 +686,7 @@ function figures(input: Omit<RecapInput, 'year'>) {
     artists: myArtists,
     venues: venueSummary(myTally.venueCounts, venues, myTally.showsWithoutVenue),
     sets: (({ sets, b2bSets, specialtySets, repeatSets, festivalDays }) => ({ sets, b2bSets, specialtySets, repeatSets, festivalDays }))(
-      attendanceCounts(mine.map((show) => ({ id: show.id, festival: show.festival, lineup: lineupByShow.get(show.id) ?? [], selected: input.overrides?.get(show.id)?.get(viewerId) })))),
+      attendanceCounts(mine.map((show) => ({ id: show.id, festivalDay: show.festival ? showDay(show.date_time) : null, lineup: lineupByShow.get(show.id) ?? [], selected: input.overrides?.get(show.id)?.get(viewerId) })))),
   }
   const community: CommunityFigures = {
     showsHeld: shows.length,

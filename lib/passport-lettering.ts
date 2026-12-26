@@ -100,3 +100,28 @@ export function layoutArc(text: string, measure: Measure, length: number, max: n
   while (keep > 1 && measure(letters.slice(0, keep).join('').trimEnd() + '…') * smallest > length) keep -= 1
   return { size: smallest, text: letters.slice(0, keep).join('').trimEnd() + '…' }
 }
+
+/** The place of a name in a stamp's design: its room, how many lines it may take, and the height of a capital letter at size 1. */
+export interface NameSlot extends NameRoom { lines: number; cap: number }
+
+/**
+ * A name in its place: of all ways to break it between words, the largest letters with fairly even lines, and a line more only when that is
+ * clearly larger. A name that would be too small to read is laid out by `layoutName` instead, which can break words and shorten it.
+ */
+export function layoutSlot(text: string, measure: Measure, slot: NameSlot): NameLayout {
+  const words = text.split(' ')
+  let best = { size: 0, lines: [text], score: 0 }
+  const attempt = (lines: string[]) => {
+    const n = lines.length, wide = lines.map((line) => Math.max(measure(line), 0.001)), even = 0.8 + 0.2 * Math.min(...wide) / Math.max(...wide)
+    let size = Math.min(n === 1 ? slot.maxOne : slot.max, slot.height / ((n - 1) * 0.98 + slot.cap))
+    wide.forEach((width, i) => { size = Math.min(size, (n === 1 ? (slot.first + slot.last) / 2 : slot.first + (slot.last - slot.first) * i / (n - 1)) / width) })
+    const score = size * even
+    if (score > best.score * (n > best.lines.length ? 1.08 : 1)) best = { size, lines, score }
+  }
+  const split = (from: number, left: number, lines: string[]) => {
+    if (left === 1) { attempt([...lines, words.slice(from).join(' ')]); return }
+    for (let i = from + 1; i <= words.length - left + 1; i++) split(i, left - 1, [...lines, words.slice(from, i).join(' ')])
+  }
+  if (words.length <= 40) for (let n = 1; n <= Math.min(slot.lines, words.length); n++) split(0, n, [])
+  return best.size >= SMALLEST_NAME ? { size: best.size, lines: best.lines } : layoutName(text, measure, slot)
+}

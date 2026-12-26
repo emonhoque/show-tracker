@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { registerHooks } from 'node:module'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
@@ -45,6 +45,8 @@ registerHooks({
     if (sourceRoots.some(root => url.startsWith(root))) {
       // Node-rendered tests exercise component behavior. Next bundles the styles.
       if (url.endsWith('.css')) return { shortCircuit: true, format: 'module', source: '' }
+      // The bundler needs no import attribute for JSON, Node does.
+      if (url.endsWith('.json')) return { shortCircuit: true, format: 'module', source: `export default ${readFileSync(fileURLToPath(url), 'utf8')}` }
       if (!context.format && url.endsWith('.ts')) {
         return nextLoad(url, { ...context, format: 'module-typescript' })
       }

@@ -92,7 +92,7 @@ export interface ShowStats {
   b2bSets: number
   specialtySets: number
   repeatSets: number
-  /** Attended shows that belong to a Festival group; each date counts once. */
+  /** Calendar days with an attended show of a Festival group. */
   festivalDays: number
 }
 

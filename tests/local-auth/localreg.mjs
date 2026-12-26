@@ -328,7 +328,9 @@ const ROUTINES = {
     // the artist popularity import (MIG-100): seven functions, each requiring an administrator inside; the snapshot table is member-readable (MIG-100).
     'public.set_venue_region(uuid, text, text)', 'public.admin_explore_counts()', 'public.search_past_show_ids(text, text, text, timestamp with time zone, integer, integer)', 'private.past_search_fold(text)',
     'public.feature_enabled(text)', 'public.set_feature_enabled(text, boolean)', 'public.claim_popularity_request()', 'public.begin_popularity_batch()', 'public.end_popularity_batch()', 'public.next_popularity_artists(integer, integer, boolean)',
-    'public.start_popularity_refresh(integer)', 'public.record_artist_popularity(uuid, integer, text, jsonb)', 'public.popularity_status(integer)'],
+    'public.start_popularity_refresh(integer)', 'public.record_artist_popularity(uuid, integer, text, jsonb)', 'public.popularity_status(integer)',
+    // FT-0382 (MIG-117): an administrator chooses a venue's Passport stamp (checked inside the function).
+    'public.set_venue_stamp(uuid, integer, uuid)'],
   service_role: [
     // FT-0053: the calendar feed route's one function: a stored credential digest in, that member's Going shows (restricted fields) out, null for any other digest.
     'public.calendar_feed_events(text)',
@@ -1057,10 +1059,11 @@ psql(`delete from public.shows where id = '${ssId}'`)
 // other side runs through the Data API. Whichever commits first, a deletion restriction or a username claim holds.
 // The claims PostgREST sets for a member who signed in with a password: private.is_member() requires a primary credential in amr (MIG-056).
 const memberClaims = (uid) => JSON.stringify({ sub: uid, role: 'authenticated', aal: 'aal1', amr: [{ method: 'password', timestamp: 1796900000 }] })
-const asMemberSql = (uid, body) => `begin; set local role authenticated; select set_config('request.jwt.claims', '${memberClaims(uid)}', true), set_config('request.jwt.claim.sub', '${uid}', true); ${body} select pg_sleep(1.5); commit;`
+const asMemberSql = (uid, body) => `begin; set local role authenticated; select set_config('request.jwt.claims', '${memberClaims(uid)}', true), set_config('request.jwt.claim.sub', '${uid}', true); ${body} select pg_sleep(2.5); commit;`
 const holdWhile = async (uid, body, apiCall) => {
   const hold = psqlAsync(asMemberSql(uid, body))
-  await pause(500)
+  // Until the held statement is done and its transaction sleeps: on a busy computer that takes longer than any fixed pause.
+  for (let i = 0; i < 100 && psql(`select count(*) from pg_stat_activity where wait_event = 'PgSleep'`) === '0'; i++) await pause(50)
   const started = Date.now()
   const res = await apiCall()
   const waited = Date.now() - started

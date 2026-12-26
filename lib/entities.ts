@@ -89,6 +89,8 @@ export interface VenueIdentity {
   /** State or province and ISO country code (MIG-094, WS-J); null or absent when not set. Set only by an administrator. */
   region?: string | null
   country?: string | null
+  /** The Passport stamp design (FT-0382); present only on a venue whose stamp was just changed. */
+  stamp_design?: number
 }
 export const VENUE_COLUMNS = 'id, name, city, address, image_url, time_zone, region, country'
 

@@ -4,6 +4,28 @@ All notable changes to Show Tracker will be documented in this file.
 
 ---
 
+## [2.2.3] - 2026-12-25
+
+New Passport stamps, one for each venue, and three counts that now agree on every page. No existing member data is removed.
+
+### Added
+- **New Passport stamps** — 102 new designs, from cassettes and festival tents to boarding passes. Every venue has a design of its own and keeps it, and everyone who has been there has the same stamp. The stamps you have now change once with this release.
+- **A stamp for each venue** — Administrators can choose the stamp of a venue in its edit window, from previews with the venue's name. A design another venue has is swapped with that venue.
+
+### Changed
+- **Upcoming venues** — A venue you have not been to yet shows a dotted outline in the shape of its own stamp.
+- **Venue pages** — "People who visited" now counts names from the earlier version of Show Tracker that nobody has claimed yet, as artist pages do.
+
+### Fixed
+- Festival days are days: two shows at a festival on the same day count as one, on Home and in Recap as on the group page.
+- Goals and badges count the same cities as the Passport. A show whose venue is not known yet counts for no city. Badges you have earned stay.
+
+### For administrators and maintenance
+- Database change: one new migration, `20270106000000_venue_stamp_design.sql`, to be applied before the application is deployed. The application does not work without it.
+- The concurrency checks of the real sign-in suite wait for the database instead of a fixed time.
+
+---
+
 ## [2.2.2] - 2026-12-25
 
 A few visible corrections, and one shared answer in many places where the code had several. No existing member data is removed.
