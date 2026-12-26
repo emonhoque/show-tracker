@@ -10,7 +10,7 @@
  * - `installed`: the browser confirmed installation from here (`appinstalled`). No automatic invitation again. Pressing
  *   Install, accepting the dialog or reading the steps does not count.
  *
- * Settings → Account always offers installation, whatever is recorded here.
+ * Settings → This app always offers installation, whatever is recorded here.
  *
  * Storage that cannot be read means no automatic invitation (it could otherwise repeat on every visit); storage that cannot
  * be written means the invitation is not shown, for the same reason.

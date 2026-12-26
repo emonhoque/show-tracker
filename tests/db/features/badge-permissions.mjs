@@ -89,7 +89,7 @@ async function runBadgePermissionChecks(db, migration, ok) {
   const { GET: recap } = await import('../../../app/api/recap/route.ts')
   const { GET: summary } = await import('../../../app/api/costs/summary/route.ts')
   const { fetchAttendance } = await import('../../../lib/dashboard/queries.ts')
-  const { readMemberProfile } = await import('../../../lib/member-profile-read.ts')
+  const { readMemberProfile, readMemberBadges } = await import('../../../lib/member-profile-read.ts')
   const { NextRequest } = await import('next/server.js')
   const logs = [], originalLog = console.error, originalSecret = process.env.CRON_SECRET
   console.error = (...args) => logs.push(args)
@@ -237,6 +237,11 @@ async function runBadgePermissionChecks(db, migration, ok) {
     assert.equal(shownBadges.find((badge) => badge.id === key)?.secretArtwork?.photoUrl, photo)
     assert.equal(shownBadges.find((badge) => badge.id === twin)?.secretArtwork?.kind, 'merch')
     assert.ok(!JSON.stringify(profileWithPhoto.data.badges).includes('secret_presentation_hidden'))
+    // The full list a visitor asks for comes from the same projection: as many as the profile counts, and no secret that was not earned.
+    const everyBadge = await readMemberBadges(viewer, A)
+    assert.equal(everyBadge.length, profileWithPhoto.data.badges.total)
+    assert.ok(shownBadges.every((badge) => everyBadge.some((entry) => entry.id === badge.id)))
+    assert.ok(everyBadge.some((badge) => badge.id === key) && !JSON.stringify(everyBadge).includes('secret_presentation_hidden'))
 
     await db.query('update secret_badge_definitions set image_url=$1 where key=$2', [custom, key])
     const display = await getOwnAchievements(owner, A, new Date())

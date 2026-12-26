@@ -3,12 +3,13 @@
 export const settingsPath = '/profile/settings'
 
 export const settingsSections = [
-  { id: 'account', label: 'Account', summary: 'Your profile, installing the app and sign out' },
+  { id: 'account', label: 'Account', summary: 'Your profile, email and sign out' },
   { id: 'appearance', label: 'Appearance', summary: 'Theme and light or dark' },
   { id: 'notifications', label: 'Notifications', summary: 'What you hear about, and when' },
   { id: 'privacy', label: 'Privacy', summary: 'Your spending, your name and legal' },
   { id: 'calendar', label: 'Calendar', summary: 'Your Going shows in your calendar' },
-  { id: 'offline', label: 'Offline', summary: 'Your shows without a connection' },
+  /** The id and address stay from when it was only about offline use. */
+  { id: 'offline', label: 'This app', summary: 'Offline use, installing and updates' },
   { id: 'features', label: 'Features', summary: 'What you use, and what you hide' },
   /** Listed for administrators only. Visibility is not authorization: every destination checks on the server. */
   { id: 'administration', label: 'Administration', summary: 'Shows, members, integrations and more', adminOnly: true },

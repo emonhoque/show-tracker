@@ -1,197 +1,153 @@
 'use client'
 
-import { useId, useState, type ReactNode } from 'react'
-import { Palette, SlidersHorizontal, Star, Ticket } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
+import { Globe, Palette, Search, SlidersHorizontal, Sparkles, Star, Ticket, X } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
+import { Button, IconButton } from '@/components/ui/button'
 import { ChipGroup, FilterChip } from '@/components/ui/chip'
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Field } from '@/components/ui/form'
 import { SearchField } from '@/components/ui/search-field'
 import { NativeSelect } from '@/components/ui/select'
 import { isPriceSort, MERCH_CATEGORIES, MERCH_SORTS, type MerchSort } from '@/lib/merch'
+import type { MerchItem } from '@/lib/types'
 import './merch.css'
 
-interface MerchFiltersProps {
-  search: string
-  selectedCategory: string
-  selectedArtist: string
-  signedOnly: boolean
-  customOnly: boolean
-  showLinkedOnly: boolean
-  availableCategories: string[]
-  categoryCounts: Record<string, number>
-  availableArtists: string[]
-  hasSigned: boolean
-  hasCustom: boolean
-  hasShowLinked: boolean
-  filteredCount: number
-  totalCount: number
-  sort: MerchSort
-  /** Whether any item has a price, so a price sort means something. */
-  hasPrices: boolean
-  /** Whether prices are revealed; price sorts are offered only then (DEC-012). */
-  pricesRevealed: boolean
-  onSortChange: (sort: MerchSort) => void
-  onSearchChange: (value: string) => void
-  onCategoryChange: (category: string) => void
-  onArtistChange: (artist: string) => void
-  onSignedToggle: (signed: boolean) => void
-  onCustomToggle: (custom: boolean) => void
-  onShowLinkedToggle: (linked: boolean) => void
-  onClearAll: () => void
-  /** Toolbar actions (Add Item, Reveal/Hide), rendered at the toolbar's trailing edge. */
-  actions?: ReactNode
+/** The yes or no filters, in the order of the dialog. Each is offered only when some item answers yes. */
+export const MERCH_FLAGS = [
+  { id: 'signed', label: 'Signed', Icon: Star, has: (item: MerchItem) => item.is_signed },
+  { id: 'limited', label: 'Limited', Icon: Sparkles, has: (item: MerchItem) => item.is_limited_edition },
+  { id: 'custom', label: 'Custom', Icon: Palette, has: (item: MerchItem) => item.is_custom },
+  { id: 'linked', label: 'Linked to a show', Icon: Ticket, has: (item: MerchItem) => Boolean(item.show_id) },
+  { id: 'online', label: 'Bought online', Icon: Globe, has: (item: MerchItem) => item.purchase_source === 'online' },
+] as const
+export type MerchFlag = (typeof MERCH_FLAGS)[number]['id']
+
+export interface MerchFilterState {
+  category: string
+  flags: readonly MerchFlag[]
 }
 
+export const merchFilterCount = ({ category, flags }: MerchFilterState) => (category ? 1 : 0) + flags.length
+export const passesMerchFilters = (item: MerchItem, { category, flags }: MerchFilterState) =>
+  (!category || item.category === category) && MERCH_FLAGS.every(({ id, has }) => !flags.includes(id) || has(item))
+
 /**
- * One compact toolbar built from the shared controls: the canonical
- * SearchField, category and flag FilterChips, a NativeSelect for artists, the
- * live result count with a sort control, and the page's actions. Search matches instantly against
- * the already-loaded collection (the page owns the filtering). Under 760px
- * the secondary filters collapse behind one Filters button.
+ * The page's one toolbar: what the collection holds and what it cost at the start, then search, filters and Add. Search and filters are
+ * closed until asked for, so the photographs begin on the first screen.
  */
-export function MerchFilters({
-  search,
-  selectedCategory,
-  selectedArtist,
-  signedOnly,
-  customOnly,
-  showLinkedOnly,
-  availableCategories,
-  categoryCounts,
-  availableArtists,
-  hasSigned,
-  hasCustom,
-  hasShowLinked,
-  filteredCount,
-  totalCount,
-  sort,
-  hasPrices,
-  pricesRevealed,
-  onSortChange,
-  onSearchChange,
-  onCategoryChange,
-  onArtistChange,
-  onSignedToggle,
-  onCustomToggle,
-  onShowLinkedToggle,
-  onClearAll,
-  actions,
-}: MerchFiltersProps) {
-  const [fieldsOpen, setFieldsOpen] = useState(false)
-  const fieldsId = useId()
-
-  const hasActiveFilters =
-    search.trim() !== '' || selectedCategory !== '' || selectedArtist !== '' || signedOnly || customOnly || showLinkedOnly
-  // Count only what's inside the collapsible group, since the categories are always visible.
-  const hiddenFilterCount = [selectedArtist !== '', signedOnly, customOnly, showLinkedOnly].filter(Boolean).length
-  const hasSecondaryFilters = availableArtists.length > 0 || hasSigned || hasCustom || hasShowLinked
-
+export function MerchToolbar({ summary, search, onSearchChange, filterCount, onOpenFilters, empty = false, actions }: {
+  summary: ReactNode
+  search: string
+  onSearchChange: (value: string) => void
+  filterCount: number
+  onOpenFilters: () => void
+  /** Nothing to search or filter. */
+  empty?: boolean
+  actions?: ReactNode
+}) {
+  // 'asked' takes the focus into the field; a search that came back with the page ('kept') leaves it where it was.
+  const [field, setField] = useState<'closed' | 'asked' | 'kept'>(search ? 'kept' : 'closed')
+  const searching = field !== 'closed' || search !== ''
+  const type = (value: string) => {
+    if (field === 'closed') setField('kept')
+    onSearchChange(value)
+  }
+  const toggle = () => {
+    setField(searching ? 'closed' : 'asked')
+    if (searching) onSearchChange('')
+  }
   return (
-    <section className="merch-toolbar" aria-label="Merch filters">
-      <SearchField
-        value={search}
-        onValueChange={onSearchChange}
-        label="Search merchandise"
-        placeholder="Search name, artist, show or notes"
-        wrapperClassName="merch-search"
-      />
-
-      <div className="merch-actions">
-        {hasSecondaryFilters && (
-          <Button
-            type="button"
-            variant="outline"
-            className="merch-filters-toggle"
-            aria-expanded={fieldsOpen}
-            aria-controls={fieldsId}
-            onClick={() => setFieldsOpen((o) => !o)}
-          >
+    <section className="merch-toolbar" aria-label="Your collection">
+      <div className="merch-summary">{summary}</div>
+      {!empty && (
+        <div className="merch-tools">
+          <IconButton type="button" label={searching ? 'Close search' : 'Search'} aria-expanded={searching} aria-controls="merch-search"
+            onClick={toggle}>
+            {searching ? <X aria-hidden="true" /> : <Search aria-hidden="true" />}
+          </IconButton>
+          <IconButton type="button" label={filterCount ? `Filter and sort, ${filterCount} on` : 'Filter and sort'} aria-haspopup="dialog" className="relative" onClick={onOpenFilters}>
             <SlidersHorizontal aria-hidden="true" />
-            Filters
-            {hiddenFilterCount > 0 && (
-              <Badge variant="primary" className="rounded-full" aria-label={`${hiddenFilterCount} active`}>
-                {hiddenFilterCount}
-              </Badge>
-            )}
-          </Button>
-        )}
-        {actions}
-      </div>
-
-      <ChipGroup label="Category" scroll className="merch-categories">
-        <FilterChip selected={selectedCategory === ''} count={totalCount} onClick={() => onCategoryChange('')}>
-          All
-        </FilterChip>
-        {MERCH_CATEGORIES.filter((cat) => availableCategories.includes(cat.value)).map((cat) => (
-          <FilterChip
-            key={cat.value}
-            selected={selectedCategory === cat.value}
-            count={categoryCounts[cat.value] ?? 0}
-            onClick={() => onCategoryChange(cat.value)}
-          >
-            {cat.label}
-          </FilterChip>
-        ))}
-      </ChipGroup>
-
-      <div id={fieldsId} className="merch-fields" data-open={fieldsOpen}>
-        {availableArtists.length > 0 && (
-          <NativeSelect
-            aria-label="Artist"
-            value={selectedArtist}
-            onChange={(e) => onArtistChange(e.target.value)}
-            wrapperClassName="merch-select"
-          >
-            <option value="">All artists</option>
-            {availableArtists.map((artist) => (
-              <option key={artist} value={artist}>
-                {artist}
-              </option>
-            ))}
-          </NativeSelect>
-        )}
-        {hasSigned && (
-          <FilterChip selected={signedOnly} icon={<Star aria-hidden="true" />} onClick={() => onSignedToggle(!signedOnly)}>
-            Signed
-          </FilterChip>
-        )}
-        {hasCustom && (
-          <FilterChip selected={customOnly} icon={<Palette aria-hidden="true" />} onClick={() => onCustomToggle(!customOnly)}>
-            Custom
-          </FilterChip>
-        )}
-        {hasShowLinked && (
-          <FilterChip selected={showLinkedOnly} icon={<Ticket aria-hidden="true" />} onClick={() => onShowLinkedToggle(!showLinkedOnly)}>
-            Linked to show
-          </FilterChip>
-        )}
-      </div>
-
-      <div className="merch-count" aria-live="polite">
-        <span>
-          {hasActiveFilters
-            ? `${filteredCount} of ${totalCount} item${totalCount !== 1 ? 's' : ''}`
-            : `${totalCount} item${totalCount !== 1 ? 's' : ''}`}
-        </span>
-        {hasActiveFilters && (
-          <Button type="button" variant="ghost" size="sm" className="text-primary" onClick={onClearAll}>
-            Clear filters
-          </Button>
-        )}
-        <NativeSelect
-          aria-label="Sort by"
-          value={sort}
-          onChange={(e) => onSortChange(e.target.value as MerchSort)}
-          wrapperClassName="merch-sort"
-        >
-          {MERCH_SORTS.filter((option) => hasPrices || !isPriceSort(option.value)).map((option) => (
-            // A price order would show how concealed amounts compare, so it waits for Reveal (DEC-012).
-            <option key={option.value} value={option.value} disabled={isPriceSort(option.value) && !pricesRevealed}>
-              {option.label}{isPriceSort(option.value) && !pricesRevealed ? ' (reveal prices)' : ''}
-            </option>
-          ))}
-        </NativeSelect>
-      </div>
+            {filterCount > 0 && <Badge variant="primary" aria-hidden="true" className="merch-tool-count">{filterCount}</Badge>}
+          </IconButton>
+          {actions}
+        </div>
+      )}
+      {searching && (
+        <SearchField id="merch-search" value={search} onValueChange={type} label="Search merchandise" autoFocus={field === 'asked'}
+          placeholder="Search name, artist, show or notes" wrapperClassName="merch-search" />
+      )}
     </section>
+  )
+}
+
+/** Categories, the yes or no filters and the order, over the whole collection. Every choice applies at once behind the dialog. */
+export function MerchFilterDialog({ open, onOpenChange, items, matching, filters, onChange, sort, onSortChange, pricesRevealed }: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  /** The whole collection: what the choices count. */
+  items: readonly MerchItem[]
+  /** How many items are left with these choices. */
+  matching: number
+  filters: MerchFilterState
+  onChange: (filters: MerchFilterState) => void
+  sort: MerchSort
+  onSortChange: (sort: MerchSort) => void
+  /** Price orders are offered only while prices are revealed (DEC-012). */
+  pricesRevealed: boolean
+}) {
+  const count = (test: (item: MerchItem) => boolean) => items.filter(test).length
+  const categories = MERCH_CATEGORIES.map((category) => ({ ...category, count: count((item) => item.category === category.value) })).filter((category) => category.count)
+  const flags = MERCH_FLAGS.map((flag) => ({ ...flag, count: count(flag.has) })).filter((flag) => flag.count || filters.flags.includes(flag.id))
+  // Whether any item has a price, so a price order means something.
+  const priced = items.some((item) => (item.purchase_price_minor ?? 0) > 0)
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent size="form">
+        <DialogHeader>
+          <DialogTitle>Filter and sort</DialogTitle>
+          <DialogDescription className="sr-only">Choose which items are shown, and their order.</DialogDescription>
+        </DialogHeader>
+        <DialogBody>
+          <div className="merch-filter-group">
+            <h3>Category</h3>
+            <ChipGroup label="Category">
+              <FilterChip selected={filters.category === ''} count={items.length} onClick={() => onChange({ ...filters, category: '' })}>All</FilterChip>
+              {categories.map(({ value, label, count: number }) => (
+                <FilterChip key={value} selected={filters.category === value} count={number} onClick={() => onChange({ ...filters, category: value })}>{label}</FilterChip>
+              ))}
+            </ChipGroup>
+          </div>
+          {flags.length > 0 && (
+            <div className="merch-filter-group">
+              <h3>Only show</h3>
+              <ChipGroup label="Only show">
+                {flags.map(({ id, label, Icon, count: number }) => {
+                  const on = filters.flags.includes(id)
+                  return (
+                    <FilterChip key={id} selected={on} count={number} icon={<Icon aria-hidden="true" />}
+                      onClick={() => onChange({ ...filters, flags: on ? filters.flags.filter((flag) => flag !== id) : [...filters.flags, id] })}>{label}</FilterChip>
+                  )
+                })}
+              </ChipGroup>
+            </div>
+          )}
+          <Field label="Sort by">
+            <NativeSelect value={sort} onChange={(event) => onSortChange(event.target.value as MerchSort)}>
+              {MERCH_SORTS.filter((option) => priced || !isPriceSort(option.value)).map((option) => (
+                // A price order would show how concealed amounts compare, so it waits for Reveal (DEC-012).
+                <option key={option.value} value={option.value} disabled={isPriceSort(option.value) && !pricesRevealed}>
+                  {option.label}{isPriceSort(option.value) && !pricesRevealed ? ' (reveal prices)' : ''}
+                </option>
+              ))}
+            </NativeSelect>
+          </Field>
+        </DialogBody>
+        <DialogFooter>
+          <Button type="button" variant="outline" disabled={merchFilterCount(filters) === 0} onClick={() => onChange({ category: '', flags: [] })}>Clear filters</Button>
+          <Button type="button" onClick={() => onOpenChange(false)}>Show {matching} {matching === 1 ? 'item' : 'items'}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }

@@ -24,7 +24,7 @@ import type { RSVPSummary, Show } from '@/lib/types'
  * row-level security, instead of the application asking for each after it knows the ids.
  */
 const VENUE_LINK = 'venue_link:venues(slug, time_zone, city, region, country)'
-export const LINEUP_LINKS = 'lineup_links:show_lineup(artists(id, slug, spotify_id, spotify_url, image_url))'
+export const LINEUP_LINKS = 'lineup_links:show_lineup(artists(id, artist_name, slug, spotify_id, spotify_url, image_url))'
 /** A `shows` select without the ticket records (the Past list never shows them). */
 export const SHOW_WITH_PEOPLE = `*, ${SERIES_EMBED}, rsvps(id, user_id, name, status, rsvp_guests(guests)), ${VENUE_LINK}, ${LINEUP_LINKS}`
 /** A `shows` select that carries everything the card needs. */

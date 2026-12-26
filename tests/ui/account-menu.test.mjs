@@ -41,7 +41,7 @@ test('the account menu is non-modal so opening it keeps the document scrollbar a
   // Scoped to this instance: the shared wrapper and the other menus keep Radix's default behaviour, and no
   // scrollbar-compensation CSS is involved.
   assert.doesNotMatch(read('../../components/ui/dropdown-menu.tsx'), /modal/)
-  for (const file of ['../../components/ShowActions.tsx', '../../components/MerchCard.tsx']) {
+  for (const file of ['../../components/ShowActions.tsx', '../../components/MerchItemDialog.tsx']) {
     assert.doesNotMatch(read(file), /modal=\{false\}/, file)
   }
   assert.doesNotMatch(read('../../app/globals.css'), /scrollbar-gutter|data-scroll-locked/)

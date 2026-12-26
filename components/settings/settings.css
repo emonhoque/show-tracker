@@ -1,5 +1,5 @@
-/* Settings (MAINT-08.3). One category list, two layouts: below 760px a directory that opens one category view at a
-   time; from 760px a sidebar that stays beside the open category. Tokens only; surfaces are the shared Card. */
+/* Settings. The first page is the Board (settings-board.css); each section is a page of its own at every width. Administration keeps the
+   frame of MAINT-08.3: from 760px a sidebar beside the open page. Tokens only; surfaces are the shared Card. */
 
 .settings {
   display: grid;
@@ -19,28 +19,19 @@
   .settings-admin-columns { grid-template-columns: minmax(17rem, 0.42fr) minmax(0, 1fr); }
 }
 
-.settings[data-view='directory'] .settings-content,
-.settings[data-view='category'] .settings-nav {
+.settings[data-view='board'] .settings-content,
+.settings[data-view='administration'] .settings-nav {
   display: none;
 }
 
-/* ---- Category list: directory rows ---- */
+/* A section is read and changed in one column, at the start of the page as its title is. */
+.settings[data-view='section'] .settings-content { max-width: 46rem; }
+
+/* ---- Category list: the sidebar of Administration ---- */
 
 .settings-nav {
   gap: 0;
   padding: 0;
-}
-
-.settings-nav li + li {
-  border-top: 1px solid var(--border);
-}
-
-.settings-nav li:first-child .settings-row {
-  border-radius: var(--radius-card, 14px) var(--radius-card, 14px) 0 0;
-}
-
-.settings-nav li:last-child .settings-row {
-  border-radius: 0 0 var(--radius-card, 14px) var(--radius-card, 14px);
 }
 
 /* ---- One category ---- */
@@ -96,6 +87,8 @@
   .settings-header:has(> .admin-page-actions-place) { min-height: 0; }
   .settings-header:has(> .admin-page-actions-place) > .settings-header-text { min-height: 0; }
 }
+/* A section's title bar names it at every width. */
+.settings[data-view='section'] .settings-header :is(.settings-heading, .appearance-heading) { display: none; }
 .settings-header-icon {
   display: grid;
   flex: none;
@@ -450,7 +443,7 @@
 /* ---- Sidebar layout ---- */
 
 @media (min-width: 760px) {
-  .settings {
+  .settings[data-view='administration'] {
     grid-template-columns: 14rem minmax(0, 1fr);
     gap: 24px;
   }
@@ -460,10 +453,6 @@
     top: calc(var(--app-nav-top, 0px) + var(--app-sticky-header-offset, 0px) + 16px);
     display: flex;
     padding: 6px;
-  }
-
-  .settings[data-view] .settings-content {
-    display: block;
   }
 
   .settings-nav .settings-admin-toggle { display: flex; width: 100%; justify-content: flex-start; }
@@ -515,10 +504,7 @@
   .settings-legal { margin: 24px -24px -24px; }
   .settings-legal .settings-section-title { padding-inline: 24px; }
 
-  .settings-nav li + li {
-    margin-top: 1px;
-    border-top: 0;
-  }
+  .settings-nav li + li { margin-top: 1px; }
 
   .settings-nav .settings-nav-link {
     gap: 8px;
@@ -634,18 +620,6 @@
 .settings-admin-content .admin-pair { border-radius: var(--radius-card, 14px); }
 .settings-admin-content > * + * { margin-top: 16px; }
 
-/* V2.1.6: the phone directory is a plain list: the category on the left and what is saved on the right. No icon tiles and
-   no sentence under the name. Beside the sidebar the rows are unchanged (the media query above keeps its own rules). */
-@media (max-width: 759.98px) {
-  .settings-nav .settings-row { min-height: 56px; }
-  .settings-nav .settings-row-icon { display: none; }
-  .settings-nav .settings-row-text { flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; }
-  .settings-nav .settings-row-label { flex: none; font-size: 1rem; font-weight: 700; }
-  .settings-nav .settings-row-desc { min-width: 0; text-align: end; text-wrap: balance; overflow-wrap: anywhere; font-size: 0.9375rem; line-height: 1.3; }
-  /* A value that could not be read keeps nothing: the row is just its name. */
-  .settings-nav .settings-row-fallback { display: none; }
-}
-
 /* V2.1.6, Account and the other member panes: hairline rows on the page itself. No icon tiles, no band behind the identity,
    no card around each group. A row that holds a button stacks the button under its text on a phone and sits beside it
    from 520px. */
@@ -714,10 +688,12 @@
 @media (max-width: 559.98px) { .settings-card-flat .settings-identity-actions > * { flex: 0 1 auto; } }
 
 /* A group that follows another shares its hairline: the last row's bottom rule is the only line between them. */
-.settings-card-flat :is(.settings-group, .settings-account-group) + .settings-group { border-top: 0; margin-top: 0; }
+.settings-card-flat :is(.settings-group, .settings-account-group, .settings-form) + .settings-group { border-top: 0; margin-top: 0; }
 
 /* ---- Features (FT-0384) ---- */
 
+.settings-card-flat .feature-row { grid-template-columns: auto minmax(0, 1fr) auto; }
+.settings-card-flat .feature-row .settings-item-icon { display: grid; }
 .feature-preview { display: grid; gap: 8px; padding: 14px 16px; border-radius: var(--radius-card, 14px); background: color-mix(in srgb, var(--primary) 6%, var(--muted)); }
 .feature-preview ul, .feature-icons { display: flex; flex-wrap: wrap; gap: 6px; }
 .feature-preview li {
@@ -734,7 +710,7 @@
 }
 .feature-preview svg, .feature-icons svg { width: 14px; height: 14px; color: var(--primary); }
 .feature-row[data-hidden] .settings-item-icon { background: var(--muted); color: var(--muted-foreground); }
-.feature-icons { gap: 6px 14px; color: var(--foreground); font-size: 0.8125rem; font-weight: 600; }
+.feature-icons { gap: 6px 16px; padding-block: 2px 4px; color: var(--foreground); font-size: 0.8125rem; font-weight: 600; }
 .feature-icons li { display: inline-flex; align-items: center; gap: 6px; }
 .feature-icons li[data-hidden] { color: var(--muted-foreground); font-weight: 500; }
 .feature-icons li[data-hidden] svg { color: inherit; }

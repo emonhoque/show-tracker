@@ -7,7 +7,7 @@ import { createElement } from 'react'
 import { root, json, mount } from '../helpers/ui/route-harness.mjs'
 
 const load = (path) => import(new URL(path, root).href)
-const { featuredEntries } = await load('lib/achievements/featured.ts')
+const { RECENT, SHOWN_WHOLE, featuredEntries, profileBadges } = await load('lib/achievements/featured.ts')
 const { artistsInCommon } = await load('lib/member-shared.ts')
 const { WALL_PAGE, WALL_WHOLE, wallPageSize } = await load('lib/member-wall.ts')
 const { MemberProfileView } = await load('components/MemberProfileView.tsx')
@@ -42,6 +42,61 @@ test('featured achievements: fewer than three, only secrets, and none', () => {
   assert.deepEqual([keys(secrets.featured), keys(secrets.more)], [['d', 'c', 'b'], ['a']])
 })
 
+test('badges: up to eleven are all there; from twelve, the three and the latest six others, with the full count', () => {
+  const many = (count) => Array.from({ length: count }, (_, i) => badge(`one_${i}`, { recordedAt: new Date(Date.UTC(2026, 5, 30 - i)).toISOString() }))
+  assert.deepEqual([RECENT, SHOWN_WHOLE], [6, 11])
+  for (const count of [0, 1, 3, 4, 9, 11]) {
+    const { featured, more, total } = profileBadges(many(count))
+    assert.deepEqual([featured.length + more.length, total], [count, count], `${count}: nothing is held back`)
+  }
+  const entries = many(12), { featured, more, total } = profileBadges(entries)
+  assert.deepEqual([featured.length, more.length, total], [3, 6, 12])
+  assert.deepEqual(keys(featured), keys(featuredEntries(entries).featured), 'the choice of the three is unchanged')
+  assert.deepEqual(keys(more), keys(entries.filter((entry) => !featured.includes(entry))).slice(0, 6), 'the latest of the others, in order')
+})
+
+test('the page: many badges open with the latest six; the rest is read once, when asked for, and every badge of the count is then there', async (t) => {
+  const { act } = await import('react')
+  const all = Array.from({ length: 14 }, (_, i) => badge(`one_${i}`, { name: `Badge ${i}`, recordedAt: new Date(Date.UTC(2026, 5, 30 - i)).toISOString() }))
+  const badges = profileBadges(all)
+  let asked = 0, answer = () => json({}, 500)
+  await render(t, { shared, badges }, async (view) => {
+    const items = () => view.container.querySelectorAll('.member-badges > li').length
+    const more = () => view.container.querySelector('.member-badges-more button')
+    assert.ok(headings(view).includes('14 badges'))
+    assert.match(view.text(), /Earned most recently/)
+    assert.deepEqual([items(), asked, more().textContent, more().getAttribute('aria-expanded')], [6, 0, 'Show all 14 badges', 'false'])
+    more().focus()
+    await act(async () => { more().click() }); await view.settle()
+    assert.match(view.container.querySelector('.member-badges-more [role="alert"]').textContent, /could not be loaded/)
+    assert.deepEqual([items(), more().textContent], [6, 'Try again'], 'what was there stays')
+    answer = () => json({ badges: [] })
+    await act(async () => { more().click() }); await view.settle()
+    assert.equal(more().textContent, 'Try again', 'an empty answer for badges that exist is a failure')
+    answer = () => json({ badges: all })
+    await act(async () => { more().click() }); await view.settle()
+    assert.deepEqual([items(), more().textContent, more().getAttribute('aria-expanded'), asked], [14, 'Show fewer', 'true', 3])
+    assert.equal(view.window.document.activeElement, more(), 'the keyboard stays on the button')
+    assert.ok(!view.container.querySelector('.member-badges-more [role="alert"]'))
+    await view.click('What are they for?')
+    assert.match(view.text(), /About one_13/)
+    await act(async () => { more().click() })
+    assert.equal(items(), 6)
+    await act(async () => { more().click() }); await view.settle()
+    assert.deepEqual([items(), asked], [14, 3], 'opening it again asks for nothing')
+  }, { routes: { '/api/members/u1/badges': () => { asked += 1; return answer() } } })
+})
+
+test('the page: few badges have no button and ask for nothing; none beyond the three have no section', async (t) => {
+  const all = Array.from({ length: 11 }, (_, i) => badge(`one_${i}`))
+  await render(t, { shared, badges: profileBadges(all) }, async (view) => {
+    assert.ok(headings(view).includes('11 badges'))
+    assert.match(view.text(), /The other 8, newest first/)
+    assert.deepEqual([view.container.querySelectorAll('.member-badges > li').length, view.has('.member-badges-more')], [8, false])
+  })
+  await render(t, { shared, badges: profileBadges(all.slice(0, 3)) }, async (view) => assert.ok(!view.has('.member-badges')))
+})
+
 test('artists in common: seen by both, whoever saw them where, ordered by what matters to both, without either count', () => {
   const show = (...lineup) => ({ lineup })
   const entry = (name, id = null, slot = 0) => ({ show_id: 's', slot, billed_name: name, artist_id: id, billing: 'Support', id: `${name}-${slot}` })
@@ -67,7 +122,7 @@ const base = {
   viewer: { displayName: 'Mina', avatarUrl: null },
   totals: { shows: 14, artists: 9, venues: 1, firstAttended: '2017-02-10T01:00:00Z' },
   plans: [], shared: { count: 0, first: null, recent: [], artists: { named: [], total: 0 } },
-  badges: { featured: [], more: [] }, wall: { years: [], first: null }, unavailable: [],
+  badges: { featured: [], more: [], total: 0 }, wall: { years: [], first: null }, unavailable: [],
 }
 const shared = { count: 7, first: { title: 'The Old One', date_time: '2018-03-10T01:00:00Z' }, recent: [show(1), show(2)], artists: { named: [{ name: 'Aurora', artistId: 'a1' }, { name: 'Echo', artistId: null }], total: 9 } }
 const render = (t, over, check, { isOwner = false, routes = {} } = {}) =>
@@ -77,10 +132,10 @@ const headings = (view) => [...view.container.querySelectorAll('h1, h2, h3')].ma
 test('the page: identity, shared experiences, plans, the other badges, and the wall last', async (t) => {
   await render(t, {
     shared, plans: [plan(1, 'going', 'going'), plan(2, 'maybe', 'going'), plan(3, 'going', 'maybe'), plan(4, 'going', 'not_going')],
-    badges: { featured: [badge('first_show', { name: 'Debut' })], more: [badge('home_turf', { name: 'Home Turf', years: [2026, 2025] }), badge('year_warrior', { name: 'Year Warrior', years: [2026] })] },
+    badges: { featured: [badge('first_show', { name: 'Debut' })], more: [badge('home_turf', { name: 'Home Turf', years: [2026, 2025] }), badge('year_warrior', { name: 'Year Warrior', years: [2026] })], total: 3 },
     wall: { years: [{ year: 2026, shows: 2 }, { year: 2025, shows: 12 }], first: { year: 2026, shows: [wallShow(3, true), wallShow(4)], total: 2, next: null } },
   }, async (view) => {
-    assert.deepEqual(headings(view), ['Rowan Vale', '7 shows together', 'Next together', 'Last together', 'You’ve both seen', 'Coming up', '2 more badges', 'Past shows'])
+    assert.deepEqual(headings(view), ['Rowan Vale', '7 shows together', 'Next together', 'Last together', 'You’ve both seen', 'Coming up', '3 badges', 'Past shows'])
     assert.match(view.text(), /14 shows, 9 artists, 1 venue since February 2017/)
     assert.match(view.text(), /From The Old One in March 2018 to Show 1 in February 2026\./)
     assert.match(view.text(), /Aurora, Echo and 7 more/)

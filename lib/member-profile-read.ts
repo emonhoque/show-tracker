@@ -1,7 +1,7 @@
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { hasShowStarted, isAttended } from '@/lib/attendance'
-import { featuredEntries } from '@/lib/achievements/featured'
+import { profileBadges } from '@/lib/achievements/featured'
 import { profileEntries, toAwards, type ProfileEntry } from '@/lib/achievements/present'
 import { enrichEarnedSecretArtwork } from '@/lib/badges'
 import { memberAttendanceStats, type AttendedShowRow } from '@/lib/entity-stats'
@@ -93,7 +93,8 @@ export interface MemberProfileData {
   plans: ProfilePlan[]
   /** Null on the viewer's own profile, and when the shows could not be read (the page then says nothing rather than a wrong zero). */
   shared: SharedExperiences | null
-  badges: { featured: MemberProfileBadge[]; more: MemberProfileBadge[] }
+  /** `more`: the latest others, or all of them when there are few. `total` counts every entry; the rest is read on request (readMemberBadges). */
+  badges: { featured: MemberProfileBadge[]; more: MemberProfileBadge[]; total: number }
   wall: {
     /** Every year with an attended show, newest first. */
     years: Array<{ year: number; shows: number }>
@@ -227,16 +228,19 @@ async function readShows(supabase: SupabaseClient, memberId: string, viewerId: s
   }
 }
 
+/** Every earned achievement a member's profile may show, newest first: the same projection and grouping for the page and for the full list. */
+export const readMemberBadges = async (supabase: SupabaseClient, memberId: string): Promise<MemberProfileBadge[]> =>
+  profileEntries(toAwards(await enrichEarnedSecretArtwork(supabase, await readProjectedBadges(supabase, memberId))))
+
 export async function readMemberProfile(supabase: SupabaseClient, memberId: string, now: Date = new Date(), viewer?: string): Promise<MemberProfileResult> {
   const viewerId = viewer && viewer !== memberId ? viewer : null
   const readPeople = () => supabase.from('profiles').select(MEMBER_PROFILE_COLUMNS).in('id', viewerId ? [memberId, viewerId] : [memberId])
-  const readBadges = async () => profileEntries(toAwards(await enrichEarnedSecretArtwork(supabase, await readProjectedBadges(supabase, memberId))))
 
   // The three are independent, so they are read together; shows and badges each fail on their own.
   const [people, shows, badges] = await Promise.all([
     readPeople(),
     readShows(supabase, memberId, viewerId, now).catch((error) => { logStatisticsError('member attendance', error); return null }),
-    readBadges().catch((error) => { logStatisticsError('member badges', error); return null }),
+    readMemberBadges(supabase, memberId).catch((error) => { logStatisticsError('member badges', error); return null }),
   ])
   if (people.error) { logStatisticsError('member profile', people.error); return { status: 'error' } }
   const profile = people.data?.find((row) => row.id === memberId)
@@ -254,7 +258,7 @@ export async function readMemberProfile(supabase: SupabaseClient, memberId: stri
       },
       viewer: me ? { displayName: me.display_name, avatarUrl: trustedAvatarUrl(me.avatar_url) } : null,
       ...sections,
-      badges: featuredEntries(badges ?? []),
+      badges: profileBadges(badges ?? []),
       unavailable: [...(shows ? [] : ['shows' as const]), ...(badges ? [] : ['badges' as const])],
     },
   }

@@ -310,6 +310,7 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
               fieldRefs={refs}
               disabled={saving}
               titlePlaceholder="SABAI & Hoang: Second Chance Tour"
+              savedTitle={initialForm?.title}
               currentSeries={show?.series ?? null}
               onSeriesCreated={setCreatedSeries}
               showArtists={showArtists}
