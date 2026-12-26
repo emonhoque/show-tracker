@@ -25,9 +25,13 @@ export function write({ ctx }: Pen, text: string, x: number, baseline: number, c
   ctx.fillText(text, x, baseline)
 }
 
-/** How much wider than its fixed room for the brand a layout keeps the space beside its text: the mark and a gap, in the type already set. */
+/**
+ * How much wider than its fixed room for the brand a layout keeps the space beside its text: the mark and a gap, in the type already set.
+ * It is measured with the mark's earlier height on purpose: the fixed room was made for the written name (DEC-913), so a larger mark
+ * (FT-0401) has space enough, and no line of any picture becomes smaller or wraps because of it.
+ */
 export function brandMarkRoom(pen: Pen, letters: string): number {
-  const mark = brandMarkSize(pen.ctx.measureText(letters).actualBoundingBoxAscent)
+  const mark = brandMarkSize(pen.ctx.measureText(letters).actualBoundingBoxAscent, 1.45)
   return mark.width + mark.gap
 }
 

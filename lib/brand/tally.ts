@@ -100,12 +100,15 @@ export interface MarkContext {
   stroke(): void
 }
 
+/** How tall the mark's ink is on a picture, in cap heights of the type it stands for (FT-0401; 1.45 until V2.2.5). */
+const MARK_HEIGHT = 1.75
+
 /**
- * The mark beside a line of brand text in artwork (DEC-500 D-7): one colour, its ink 1.45 times the text's cap height
- * and centred on the caps, then a gap of 0.55 cap heights before the text (the accepted review previews).
+ * The mark on a picture (DEC-500 D-7): one colour, its ink in proportion to the text's cap height and centred on the caps, then a gap
+ * of 0.55 cap heights.
  */
-export function brandMarkSize(capHeight: number) {
-  const k = (capHeight * 1.45) / (TALLY_INK.bottom - TALLY_INK.top)
+export function brandMarkSize(capHeight: number, height = MARK_HEIGHT) {
+  const k = (capHeight * height) / (TALLY_INK.bottom - TALLY_INK.top)
   return { scale: k, width: (TALLY_INK.right - TALLY_INK.left) * k, gap: capHeight * 0.55 }
 }
 

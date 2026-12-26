@@ -2,29 +2,30 @@
 
 // The Recap artwork export (MAINT-08.4, MAINT-14, B-119): choose a style and a size, see the finished picture, save
 // it. An annual Recap is drawn in its year's own colours, All time in the member's selected theme palette; light and
-// dark never change either. Nothing is remembered: every choice starts
-// again when the dialog closes (the poster choice of Poster Wall and the optional own rank included). The PNG is made for the preview, so Download and Share act on a file that already
+// dark never change either. Only the posters a member chose are remembered,
+// with the account and for this Recap (FT-0400); every other choice starts again when the dialog closes. The PNG is made for the preview, so Download and Share act on a file that already
 // exists, directly from the member's tap, and only on the choice now shown.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Image from 'next/image'
-import { Download, RefreshCw, Share2 } from 'lucide-react'
+import { Download, Images, RefreshCw, Share2 } from 'lucide-react'
 import { useTheme } from '@/components/ThemeProvider'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Switch } from '@/components/ui/form'
 import { SegmentedControl } from '@/components/ui/segmented-control'
-import { PosterPicker } from '@/components/recap/PosterPicker'
+import { PosterGallery, type PosterDetail } from '@/components/recap/PosterGallery'
 import { defaultThemeId } from '@/lib/theme-registry'
 import { ARTWORK_FORMATS, DEFAULT_ARTWORK_FORMAT, type ArtworkFormatId } from '@/lib/artwork/formats'
 import type { loadFlyer } from '@/lib/artwork/create'
 import { recapColorsFor, recapPaletteKey } from '@/lib/artwork/recap/colors'
-import { chosenPool, type PosterSelection } from '@/lib/artwork/recap/selection'
+import { chosenPool, keepPosters, readKeptPosters, wallPositions, type PosterSelection } from '@/lib/artwork/recap/selection'
 import { createRecapImage, drawRecapThumbnail, EMPTY_ASSETS, loadRecapAssets, type LoadedAssets } from '@/lib/artwork/recap/create'
 import { firstName, ownRank, recapArtworkInput } from '@/lib/artwork/recap/input'
 import { periodLine, rankLine } from '@/lib/artwork/recap/kit'
 import { recapFileName, recapStyles, unavailable, type RecapStyleId } from '@/lib/artwork/recap/render'
 import { canShareImageFile, isPhone, shareOrDownload } from '@/lib/artwork/share'
 import { downloadFile } from '@/lib/download'
+import { readRecapPosters, saveRecapPosters } from '@/lib/recap-posters'
 import type { AnyRecap } from '@/lib/recap-stats'
 
 interface Props {
@@ -67,6 +68,22 @@ function ArtworkExport({ recap, displayName, load }: Props) {
   const [loaded, setLoaded] = useState<LoadedAssets | null>(sources.length ? null : EMPTY_ASSETS)
   // FT-0210: null is the automatic wall; otherwise the member's priority list over the loaded flyers.
   const [selection, setSelection] = useState<PosterSelection | null>(null)
+  const [choosing, setChoosing] = useState(false)
+  const chooseButton = useRef<HTMLButtonElement>(null)
+  // Back from the gallery, focus is on the button that opened it.
+  const wasChoosing = useRef(false)
+  useEffect(() => {
+    if (wasChoosing.current && !choosing) chooseButton.current?.focus()
+    wasChoosing.current = choosing
+  }, [choosing])
+  const [unsaved, setUnsaved] = useState(false)
+  // Which shows a flyer belongs to, oldest first: its name in the gallery, and what the choice is kept by. Never part of the picture.
+  const [shows] = useState(() => {
+    const own = new Map<string, PosterDetail[]>()
+    for (const show of recap.personal.shows) if (show.poster) own.set(show.poster, [...(own.get(show.poster) ?? []), show])
+    return own
+  })
+  const details = useMemo(() => (loaded?.flyers ?? []).map((flyer) => shows.get(flyer.url ?? '') ?? []), [loaded, shows])
   const assets = useMemo<LoadedAssets | null>(
     () => (loaded && selection ? { ...loaded, flyers: chosenPool(loaded.flyers, selection), chosen: selection.all ? 'all' : true } : loaded),
     [loaded, selection],
@@ -75,17 +92,34 @@ function ArtworkExport({ recap, displayName, load }: Props) {
   useEffect(() => {
     if (!sources.length) return
     let live = true
-    loadRecapAssets(sources, { cancelled: () => !live, load })
-      .catch(() => ({ ...EMPTY_ASSETS, failed: sources.length }))
-      .then((next) => { if (live) setLoaded(next) })
+    const idsOf = (url: string | undefined) => (shows.get(url ?? '') ?? []).map((show) => show.id)
+    const open = async () => {
+      // The chosen flyers are loaded before the others, so the choice is asked for first. Without an answer the wall is the automatic one.
+      const kept = await readRecapPosters(String(input.year))
+      if (!live) return
+      const wanted = kept ? kept.order.flatMap((id) => { const index = sources.findIndex((source) => idsOf(source.url).includes(id)); return index < 0 ? [] : [index] }) : []
+      const next = await loadRecapAssets(sources, { cancelled: () => !live, load, wanted }).catch(() => ({ ...EMPTY_ASSETS, failed: sources.length }))
+      if (!live) return
+      setSelection(readKeptPosters(kept, next.flyers.map((flyer) => idsOf(flyer.url))))
+      setLoaded(next)
+    }
+    void open()
     return () => { live = false }
-  }, [sources, load])
+    // The period of an open dialog never changes: another one mounts afresh.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sources, load, shows])
+
+  const choosePosters = (next: PosterSelection | null) => {
+    setSelection(next)
+    setUnsaved(false)
+    void saveRecapPosters(String(input.year), next && keepPosters(next, details.map((own) => own.map((show) => show.id)))).then((saved) => setUnsaved(!saved))
+  }
 
   // Until the flyers have arrived, Poster Wall is assumed possible.
   const reason = (style: RecapStyleId) => unavailable(style, input, assets ? assets.flyers.length : sources.length)
   const style = reason(picked) ? 'numbers' : picked
   const waiting = style === 'wall' && !assets
-  const key = `${style}|${format}|${includeName}|${includeRank}|${recapPaletteKey(input.year, themeId)}${style === 'wall' && selection ? `|${selection.order.join('.')}-${selection.left.join('.')}` : ''}`
+  const key = `${style}|${format}|${includeName}|${includeRank}|${recapPaletteKey(input.year, themeId)}${style === 'wall' && selection ? `|${selection.order.join('.')}-${selection.left.join('.')}${selection.all ? '-all' : ''}` : ''}`
   const size = ARTWORK_FORMATS.find((candidate) => candidate.id === format)!
   const label = styles.find((candidate) => candidate.id === style)!.label
   const fileName = recapFileName(input.year, style, format)
@@ -198,6 +232,10 @@ function ArtworkExport({ recap, displayName, load }: Props) {
           )}
         </div>
         <div className="recap-export-side">
+          {choosing && style === 'wall' && loaded ? (
+            <PosterGallery pool={loaded.flyers} details={details} selection={selection} format={format} sizeLabel={size.label} allTime={allTime} unsaved={unsaved}
+              onChange={choosePosters} onDone={() => setChoosing(false)} />
+          ) : (
           <div className="recap-export-options">
             <fieldset>
               <legend>Style</legend>
@@ -225,8 +263,14 @@ function ArtworkExport({ recap, displayName, load }: Props) {
                 {size.width} × {size.height}{format === 'story' ? ' · text stays clear of the story controls' : ''}
               </p>
             </fieldset>
-            {style === 'wall' && loaded && (
-              <PosterPicker pool={loaded.flyers} selection={selection} format={format} allTime={allTime} onChange={setSelection} />
+            {style === 'wall' && loaded && loaded.flyers.length > 1 && (
+              <fieldset>
+                <legend>Posters</legend>
+                <p className="recap-export-hint recap-poster-summary">
+                  {wallPositions(loaded.flyers, selection, format, allTime).length} of {loaded.flyers.length} flyers on this size, {selection ? 'your choice' : 'chosen for you'}.
+                </p>
+                <Button type="button" variant="outline" size="sm" ref={chooseButton} onClick={() => setChoosing(true)}><Images aria-hidden="true" />Choose posters</Button>
+              </fieldset>
             )}
             {/* A label, so the whole row works the switch. */}
             <label className="recap-export-switch">
@@ -255,6 +299,7 @@ function ArtworkExport({ recap, displayName, load }: Props) {
               Attendance, artists and venues only{includeRank ? ', and your own community rank' : ''}. Never spending, tickets, badges{includeRank ? '' : ', rank'} or other members.
             </p>
           </div>
+          )}
           <div className="recap-export-foot">
             <p role="status" className="recap-export-status" data-warning={warning && note?.key !== key ? '' : undefined}>{status}</p>
             <div className="recap-export-actions">
