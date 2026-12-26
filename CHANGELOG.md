@@ -6,15 +6,20 @@ All notable changes to Show Tracker will be documented in this file.
 
 ## [2.2.4] - 2026-12-26
 
-The weather for your next show, a look back at this day in earlier years, and artist pictures that keep up with Spotify. No existing member data is removed.
+A new Merch page and a new Settings page, the weather for your next show, a look back at this day in earlier years, and artist pictures that keep up with Spotify. No existing member data is removed.
 
 ### Added
 - **Show day weather** — The page of a show has the forecast for its hours from about six days before: the temperature, the chance of rain or snow, and strong wind. It comes from the National Weather Service in the United States and from Pirate Weather everywhere else.
 - **On this day** — On the date of a show you went to in an earlier year, Home shows it under your next show: how long ago, where, and who else went. You can hide it for the day. There is no notification, and on other days nothing appears.
+- **Title suggestions** — When you add a show or change its title, Show Tracker can suggest the usual way of writing it, such as "Artist: Tour Name (Night 1)". Your title stays as you wrote it unless you choose "Use this title". Shows that already exist are not changed.
 - **Check one artist for new releases** — The page of a tracked artist has a button beside Recent releases that asks Spotify for that artist alone.
 - **Shows without RSVPs** — Show Management finds the shows nobody answered, and those among them from more than a year ago. The filters only find shows; nothing is archived or deleted.
 
 ### Changed
+- **Merch by artist** — Your collection stands on shelves, one for each artist you have several things from, with everyone else together at the end. Tap an artist's picture at the top to see only their merch. An item opens to look at, with its pictures, show and notes, and Edit is there when you need it.
+- **Settings at a glance** — Settings opens on a board that shows what is set now. Change your theme, light or dark, offline saving and your calendar right there; everything else is one tap away. Installing the app, the welcome tour and the version are in This app, together with offline saving.
+- **Show cards** — Cards for shows, tours and festivals stand out from the page, with a soft shadow in light mode and a lighter surface in dark mode. Opened cards and the shows inside a tour are easier to tell apart. Sizes and layout are the same.
+- **Member pages** — A member's page shows their featured badges, the six they earned last and how many they have in all. "Show all" opens the rest.
 - **Artist pictures** — An artist's Spotify picture is read again about once a week, so a new one appears by itself. A picture somebody uploaded stays, and so does the name.
 - **People filter** — Two members with the same name are told apart, in the People filter of Shows.
 - **Venue country** — A venue can be in any country or territory. Before, the list had 43.
