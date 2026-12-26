@@ -53,8 +53,8 @@ const AFTER_EVERYTHING = new Date('9999-01-01T00:00:00Z')
  * How another reading of the dates changes a member's own figures (FT-0404): shows by year, and how many goals count differently. Goals are
  * private, so only numbers leave this function. For the preview of a correction, on the service client, after an administrator check.
  */
-export async function figureEffect(db: SupabaseClient, userId: string, now: Date, before: DateReading | undefined, after: DateReading | undefined) {
-  const [records, { data, error }] = await Promise.all([readGoingRecords(db, userId, now), db.rpc('goal_terms_of', { p_user: userId })])
+export async function figureEffect(db: SupabaseClient, userId: string, now: Date, before: DateReading | undefined, after: DateReading | undefined, withGoals = true) {
+  const [records, { data, error }] = await Promise.all([readGoingRecords(db, userId, now), withGoals ? db.rpc('goal_terms_of', { p_user: userId }) : { data: { goals: [], listed: [] }, error: null }])
   if (error || !data) throw new Error('Could not read the goals', { cause: error })
   const { goals, listed } = data as { goals: GoalRow[]; listed: Array<{ artist_id: string } & BucketWindow> }
   const bucketList = new Map<string, BucketWindow[]>()

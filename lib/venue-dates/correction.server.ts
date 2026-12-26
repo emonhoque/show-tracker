@@ -1,12 +1,10 @@
 import 'server-only'
 import { createHash } from 'node:crypto'
-import { DEFINITIONS } from '@/lib/achievements/catalogue'
-import type { BadgeHold } from '@/lib/achievements/holds'
-import { badgeEffect, readBadgeInputEpoch } from '@/lib/badges'
-import { figureEffect } from '@/lib/goals.server'
+import { readBadgeInputEpoch } from '@/lib/badges'
 import { zoneOfShow } from '@/lib/show-calendar'
-import { readAll, readChunks } from '@/lib/statistics-read'
+import { readAll } from '@/lib/statistics-read'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
+import { memberEffects, type MemberEffects } from '@/lib/venue-dates/effects.server'
 import { isAnswered, isChanged, outcomeOf, planCorrection, type Answer, type ShowCorrection, type VenueShow } from '@/lib/venue-dates/plan'
 import type { DateReading } from '@/lib/venue-dates/reading'
 
@@ -21,18 +19,18 @@ export interface VenueDatesPreview {
   time_zone: string | null
   shows: Array<ShowCorrection & { recycled: boolean; going: number }>
   /** Badges that only the new dates make possible: they are held until somebody decides (names of secret badges are not told). */
-  badges: Array<{ member: string; badge: string; year: number | null }>
+  badges: MemberEffects['badges']
   /** Stored badge dates that stay although the records would now say another one. */
   keptDates: number
   /** Shows by year, for how many members the number changes. */
-  years: Array<{ year: number; members: number }>
+  years: MemberEffects['years']
   /** Goals are private: only how many. */
-  goals: { changed: number; reached: number; noLongerReached: number }
+  goals: MemberEffects['goals']
   /** What was shown; saving needs the same. */
   print: string
 }
 
-type Correction = { preview: VenueDatesPreview; epoch: string; holds: Array<BadgeHold & { user_id: string }> }
+type Correction = { preview: VenueDatesPreview; epoch: string; holds: MemberEffects['holds'] }
 
 export async function workOutCorrection(venueId: string, timeZone: string | null, answers: Record<string, Answer>, now: Date): Promise<Correction | null> {
   const db = createSupabaseAdminClient()
@@ -57,31 +55,12 @@ export async function workOutCorrection(venueId: string, timeZone: string | null
   const sameClock = zoneOfShow(venue.time_zone) === zoneOfShow(timeZone)
   const members = [...new Set(plan.filter((show) => (!sameClock || isChanged(show)) && !stored.get(show.id)!.recycled_at)
     .flatMap((show) => stored.get(show.id)!.going.flatMap(({ user_id }) => user_id ?? [])))].sort()
-  const names = new Map((await readChunks(members, async (ids) => {
-    const { data, error } = await db.from('profiles').select('id, display_name').in('id', ids).overrideTypes<Array<{ id: string; display_name: string | null }>, { merge: false }>()
-    if (error || !data) throw new Error('Could not read the members', { cause: error })
-    return data
-  })).flat().map((row) => [row.id, row.display_name]))
-  const holds: Correction['holds'] = []
-  const badges: VenueDatesPreview['badges'] = [], years = new Map<number, number>(), goals = { changed: 0, reached: 0, noLongerReached: 0 }
-  const changed = plan.filter(isChanged).map((show) => show.id)
-  for (const userId of members) {
-    const member = names.get(userId) || 'A member'
-    const [effect, figures] = await Promise.all([badgeEffect(userId, now, undefined, after), figureEffect(db, userId, now, undefined, after)])
-    const shows = [...new Set([...effect.moved, ...changed])].sort()
-    for (const { key, scopeYear } of effect.possible) {
-      holds.push({ user_id: userId, badge_key: key, scope_year: scopeYear, kind: 'award', shows })
-      badges.push({ member, badge: DEFINITIONS[key]?.name ?? 'A secret badge', year: scopeYear })
-    }
-    for (const { key, scopeYear } of effect.dates) holds.push({ user_id: userId, badge_key: key, scope_year: scopeYear, kind: 'date', shows })
-    for (const { year } of figures.years) years.set(year, (years.get(year) ?? 0) + 1)
-    goals.changed += figures.goals; goals.reached += figures.reached; goals.noLongerReached += figures.noLongerReached
-  }
+  const { holds, badges, years, goals } = await memberEffects(db, members, now, undefined, after, { changed: plan.filter(isChanged).map((show) => show.id) })
   const shown = {
     venue, time_zone: timeZone,
     shows: plan.map((show) => ({ ...show, recycled: stored.get(show.id)!.recycled_at !== null, going: stored.get(show.id)!.going.length })),
     badges, keptDates: holds.filter((hold) => hold.kind === 'date').length,
-    years: [...years].sort(([a], [b]) => a - b).map(([year, count]) => ({ year, members: count })), goals,
+    years, goals,
   }
   return { preview: { ...shown, print: createHash('sha256').update(JSON.stringify([shown, holds])).digest('hex') }, epoch, holds }
 }

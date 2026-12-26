@@ -46,3 +46,17 @@ test('a held badge is written only when it is earned without the moved shows; a 
   assert.equal(asked.length, 1, 'the same shows are left out once')
   assert.deepEqual(datesToCheck([{ badge_key: 'a', scope_year: null }, { badge_key: 'b', scope_year: 2024 }], [hold('b', 'date', [], 2024), hold('a', 'award', [])]).map((row) => row.badge_key), ['a'])
 })
+
+test('the dry run’s requests can only read', async () => {
+  const { readOnlyFetch } = await import('../../scripts/lib/read-only-fetch.mjs')
+  const sent = []
+  const only = readOnlyFetch(async (input, init) => { sent.push([init?.method ?? 'GET', new URL(String(input)).pathname]); return Response.json([]) }, ['goal_terms_of'])
+  await only('https://project.example/rest/v1/shows?select=id')
+  await only('https://project.example/rest/v1/shows', { method: 'HEAD' })
+  await only('https://project.example/rest/v1/rpc/goal_terms_of', { method: 'POST' })
+  for (const [path, method] of [['shows', 'POST'], ['shows', 'PATCH'], ['shows', 'DELETE'], ['rpc/record_badge_holds', 'POST'], ['rpc/award_badges', 'POST']]) {
+    await assert.rejects(only(`https://project.example/rest/v1/${path}`, { method }), /only reads/)
+  }
+  await assert.rejects(only(new Request('https://project.example/rest/v1/shows', { method: 'POST' })), /only reads/)
+  assert.equal(sent.length, 3)
+})
