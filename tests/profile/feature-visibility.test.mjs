@@ -8,6 +8,7 @@ import { act, createElement } from 'react'
 import { root, json, failure, mount, page } from '../helpers/ui/route-harness.mjs'
 
 const { FEATURES, FEATURE_IDS, featureChoices, featureVisible, hiddenFeatures, shownCategories } = await import('../../lib/features.ts')
+const { themeRegistry, resolvePalette } = await import('../../lib/theme-registry.ts')
 const { keptWhileHidden } = await import('../../lib/feature-words.ts')
 const { FeatureVisibilityProvider } = await import(new URL('components/features/FeatureVisibility.tsx', root).href)
 const { FeaturePage } = await import(new URL('components/features/FeaturePage.tsx', root).href)
@@ -149,5 +150,20 @@ test('one place decides: the stored choices are read with the account only, and 
   assert.deepEqual(uses.sort(), ['app/api/profile/features/route.ts', 'lib/auth/account.ts', 'lib/own-account.ts'])
   for (const name of readdirSync(new URL('app/api/', root), { recursive: true }).map(String).filter((file) => file.endsWith('route.ts') && !/profile[\\/]features/.test(file))) {
     assert.doesNotMatch(readFileSync(new URL(`app/api/${name.replaceAll('\\', '/')}`, root), 'utf8'), /lib\/features|featureVisible/, name)
+  }
+})
+
+test('the preview\'s label keeps 4.5:1 on its tint in every theme', () => {
+  const css = readFileSync(new URL('../../components/settings/settings.css', import.meta.url), 'utf8')
+  const share = Number(css.match(/\.feature-preview \{[^}]*color-mix\(in srgb, var\(--primary\) (\d+)%, var\(--muted\)\)/)[1]) / 100
+  assert.match(css, /\.feature-preview \.settings-item-label \{ color: var\(--foreground\); \}/)
+  const channels = (hex) => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16))
+  const light = (rgb) => rgb.map((c) => c / 255).map((c) => c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
+    .reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i], 0)
+  for (const id of Object.keys(themeRegistry)) for (const mode of ['light', 'dark']) {
+    const { primary, raised, foreground } = resolvePalette(id, mode)
+    const [text, tint] = [light(channels(foreground)), light(channels(raised).map((c, i) => channels(primary)[i] * share + c * (1 - share)))]
+    const ratio = (Math.max(text, tint) + 0.05) / (Math.min(text, tint) + 0.05)
+    assert.ok(ratio >= 4.5, `${id} ${mode}: ${ratio.toFixed(2)}`)
   }
 })

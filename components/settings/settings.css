@@ -695,6 +695,8 @@
 .settings-card-flat .feature-row { grid-template-columns: auto minmax(0, 1fr) auto; }
 .settings-card-flat .feature-row .settings-item-icon { display: grid; }
 .feature-preview { display: grid; gap: 8px; padding: 14px 16px; border-radius: var(--radius-card, 14px); background: color-mix(in srgb, var(--primary) 6%, var(--muted)); }
+/* The tint behind it takes the muted colour below 4.5:1 in Crimson. */
+.feature-preview .settings-item-label { color: var(--foreground); }
 .feature-preview ul, .feature-icons { display: flex; flex-wrap: wrap; gap: 6px; }
 .feature-preview li {
   display: inline-flex;
