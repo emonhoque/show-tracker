@@ -188,7 +188,7 @@ test('route: read only, built from existing records, configuration as booleans, 
   assert.doesNotMatch(matching, /\/api\/cron\/|\/api\/badges\/backfill|cron\.schedule/)
 })
 
-test('both scheduled jobs come from one list: how many ran in a day, what they did and which step failed', async () => {
+test('the scheduled jobs come from one list: how many ran in a day, what they did and which step failed', async () => {
   reset()
   const at = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString()
   const row = (job, status, minutes, summary = {}, error_code = null) => ({ id: `${job}${minutes}`, job, status, started_at: at(minutes), finished_at: at(minutes), error_code, summary })
@@ -197,6 +197,8 @@ test('both scheduled jobs come from one list: how many ran in a day, what they d
     row('notifications', 'succeeded', 5, { reminders_created: 3, changes_events: 0, note: 'never shown' }), row('apple-music-releases', 'skipped', 6, {}, 'switched_off'),
     row('notifications', 'failed', 400, { failed_steps: 1, failed_step_names: ['plan', 'Not A Step'], send_sent: 2 }, 'step_failed'), row('notifications', 'succeeded', 3000),
   ]
+  // The daily job is never among the newest runs of the summary, so its last run is read on its own.
+  t().tables.job_runs.push(row('artist-pictures', 'succeeded', 1200, { checked: 40, changed: 2, gone: 0 }), row('artist-pictures', 'succeeded', 2700, { checked: 39 }))
   let summaryError = null
   t().rpc = (name) => (name === 'admin_notification_summary'
     ? { data: summaryError ? null : { deliveries: { sent: 4, failed: 1 }, runs: t().tables.job_runs.slice(0, 2) }, error: summaryError }
@@ -206,7 +208,7 @@ test('both scheduled jobs come from one list: how many ran in a day, what they d
   assert.deepEqual(facts.last_day, { notifications: 2, 'apple-music-releases': 1 })
   assert.equal(facts.failed_last_day, 1)
   assert.deepEqual(facts.push_week, { sent: 4, failed: 1 })
-  assert.deepEqual(facts.runs.map(runs.runWords), ['reminders created 3', 'Skipped: switched off', 'Failed: plan · send sent 2'], 'newest first, an older failure included, nothing but known counts and steps')
+  assert.deepEqual(facts.runs.map(runs.runWords), ['reminders created 3', 'Skipped: switched off', 'Failed: plan · send sent 2', 'checked 40, changed 2'], 'newest first, an older failure and the last daily run included, nothing but known counts and steps')
   assert.doesNotMatch(JSON.stringify(facts), /never shown|Not A Step/)
   summaryError = { code: 'XX000' }
   assert.equal(await jobs(), null, 'a list that cannot be read is not an empty one')

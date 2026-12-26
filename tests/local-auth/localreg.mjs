@@ -334,6 +334,8 @@ const ROUTINES = {
   service_role: [
     // FT-0053: the calendar feed route's one function: a stored credential digest in, that member's Going shows (restricted fields) out, null for any other digest.
     'public.calendar_feed_events(text)',
+    // FT-0396 (MIG-119): the daily artist picture job: which artists are due, and what Spotify answered for one of them.
+    'public.artist_pictures_due()', 'public.record_artist_picture(uuid, text, text, text)',
     'public.show_announcement_payload(uuid)', 'public.recover_stale_announcement_claims()',
     // Bot service contract 4: the only writes the Discord bot service has. Each is SECURITY DEFINER and refuses another Discord server.
     'public.claim_presale_deliveries(integer)', 'public.finish_presale_delivery(uuid, text, text, text)', 'public.bot_list_presales(text, integer)',

@@ -52,6 +52,7 @@ import { historicalAssociationChecks } from './features/historical-association-d
 import { accountConsolidationChecks } from './features/account-consolidation-database.mjs'
 import { consolidationV22Checks } from './features/consolidation-v22-data-database.mjs'
 import { artistPopularityChecks } from './features/artist-popularity-database.mjs'
+import { artistPictureChecks } from './features/artist-pictures-database.mjs'
 import { identityInvitationTokenChecks, identityInvitationTokenUpgradeChecks } from './features/identity-invitation-token-database.mjs'
 import { showPresaleChecks } from './features/show-presales-database.mjs'
 import { botContractChecks, botMigrationChecks } from './features/bot-contract-database.mjs'
@@ -2821,6 +2822,13 @@ await popularity.exec(STUBS)
 for (const file of files) await popularity.exec(readFileSync(join(dir, file), 'utf8'))
 await artistPopularityChecks(popularity, ok)
 await popularity.close()
+
+console.log('Artist pictures (MIG-119)')
+const pictures = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await pictures.exec(STUBS)
+for (const file of files) await pictures.exec(readFileSync(join(dir, file), 'utf8'))
+await artistPictureChecks(pictures, ok)
+await pictures.close()
 
 console.log('No invitation token in Auth identity records (MIG-066)')
 const IDENTITY_TOKEN = '20261217150000_identity_invitation_token_scrub.sql'
