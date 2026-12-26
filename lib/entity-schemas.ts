@@ -2,6 +2,7 @@
 // links and labels, so those do not download zod.
 import { z } from 'zod'
 import { isTrustedBlobUrl } from '@/lib/blob-store'
+import { isCalendarTimeZone } from '@/lib/calendar-time-zone'
 import { LINEUP_MAX, LINEUP_POSITIONS, SPOTIFY_ID } from '@/lib/entities'
 
 const optionalText = (max: number) => z.union([z.string().trim().max(max), z.null()]).optional()
@@ -25,6 +26,16 @@ export const venueFieldsSchema = z.strictObject({
   image_url: z.union([z.string().refine(isTrustedBlobUrl, 'Upload the artwork again.'), z.literal(''), z.null()]).optional()
     .transform((value) => (value ? value : null)),
 })
+/**
+ * A new venue may also say where it is and what its clock is (V2.2.5, DEC-946). Only the parts given are sent on, and only while adding it:
+ * changing them later stays with administrators (the region and time-zone routes).
+ */
+export const venueCreateSchema = venueFieldsSchema.extend({
+  region: optionalText(60),
+  country: z.union([z.string().regex(/^[A-Z]{2}$/, 'Choose a country from the list.'), z.literal(''), z.null()]).optional().transform((value) => value || null),
+  time_zone: z.union([z.string().max(64).refine(isCalendarTimeZone, 'Choose a time zone from the list.'), z.literal(''), z.null()]).optional().transform((value) => value || null),
+}).refine((venue) => !venue.region || venue.country, { message: 'Choose a country as well as a region.', path: ['country'] })
+  .transform(({ region, country, time_zone, ...venue }) => ({ ...venue, ...(region ? { region } : {}), ...(country ? { country } : {}), ...(time_zone ? { time_zone } : {}) }))
 export const venuePatchSchema = venueFieldsSchema.partial().refine((value) => Object.keys(value).length > 0, 'Nothing to change.')
 
 /** One lineup entry as the editor sends it. Spotify fields and artwork matter only for an unresolved entry. */

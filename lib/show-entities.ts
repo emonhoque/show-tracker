@@ -68,6 +68,12 @@ export async function resolveShowVenue(supabase: SupabaseClient, body: Record<st
 export type ShowFields = Partial<Record<'title' | 'date_time' | 'time_local' | 'venue' | 'city' | 'ticket_url' | 'ticket_provider'
   | 'google_photos_url' | 'poster_url' | 'notes' | 'series_id' | 'venue_id', string | null>>
 
+/** What `public.save_show_details` saves with the show: changed set times and one new presale (V2.2.5, DEC-946). */
+export interface SaveDetails {
+  setTimes: Array<{ slot: number; entry_id: string | null; item_id: string | null; was: { starts_at: string; ends_at: string | null } | null; starts_at: string | null; ends_at: string | null }>
+  presale: { type: string; starts_at: string; time_zone: string; provider: string; link: string | null; code: string | null } | null
+}
+
 const lineupRevisionSchema = z.number().int().min(0).max(2147483647).nullish()
 
 /** The lineup revision a show request started from; null when it sends none, undefined when it is not a revision. */
@@ -85,6 +91,7 @@ export function showSaveError(error: { code?: string; message?: string }): { sta
     return { status: 400, message: 'That group no longer exists' }
   }
   if (error.code === 'P0002') return { status: 404, message: 'Show not found' }
+  if (error.message === 'presale_too_soon') return { status: 422, message: 'The presale starts too soon: there must be time to remind the group. Nothing was saved.' }
   if (error.code === '23502') return { status: 400, message: 'A required show detail is missing.' }
   return entityWriteError(error)
 }
@@ -93,20 +100,22 @@ export function showSaveError(error: { code?: string; message?: string }): { sta
  * Creates (showId null) or updates a show together with its lineup in ONE database call, `public.save_show` (B-54,
  * DEC-141): the row and the lineup are saved or refused together. `lineup` null leaves the lineup unchanged (a new show
  * starts with none). Changing an existing lineup needs the revision it was read at (MIG-034); otherwise the call is a
- * conflict and nothing is saved. Runs on the member's session; the shows grants and RLS apply as for a direct write.
+ * conflict and nothing is saved. `details` adds set times and a presale to the same transaction. Runs on the member's session; the shows grants and RLS apply as for a direct write.
  */
 export async function saveShow(supabase: SupabaseClient, showId: string | null, show: ShowFields, lineup: LineupEntry[] | null, lineupRevision: number | null = null,
-  expected?: Partial<Pick<ShowFields, 'ticket_url' | 'ticket_provider' | 'poster_url'>>) {
+  expected?: Partial<Pick<ShowFields, 'ticket_url' | 'ticket_provider' | 'poster_url'>>, details: SaveDetails | null = null) {
   // A new show has no stored entries, so ids copied from another show's lineup are dropped.
   const entries = showId === null && lineup ? lineup.map((entry) => ({ ...entry, entry_id: undefined, same_act: undefined })) : lineup
   const args = { p_show_id: showId, p_show: show, p_lineup: entries, p_lineup_revision: lineupRevision }
-  const { data, error } = expected === undefined
+  const { data, error } = details
+    ? await supabase.rpc('save_show_details', { ...args, p_expected: expected ?? null, p_set_times: details.setTimes, p_presale: details.presale })
+    : expected === undefined
     ? await supabase.rpc('save_show', args)
     : await supabase.rpc('save_show_checked', { ...args, p_expected: expected })
   if (error || !data) {
     const mapped = error ? showSaveError(error) : { status: 500, message: 'Something went wrong. Try again.' }
     if (mapped.status === 500) console.error('Error saving show:', error)
-    const reason = error?.code === 'PT409' ? (error.details === 'show_details_changed' ? 'details' : 'lineup') : undefined
+    const reason = error?.code === 'PT409' ? (error.details === 'show_details_changed' ? 'details' : error.details === 'show_set_times_changed' ? 'set_times' : 'lineup') : undefined
     return { ok: false as const, status: mapped.status, error: mapped.message, reason }
   }
   return { ok: true as const, show: data as Record<string, unknown> & { id: string; title: string; date_time: string; venue: string; city: string } }

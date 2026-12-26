@@ -3,7 +3,7 @@ import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { memberGet } from '@/lib/supabase/member-get'
 import { searchQueryParam } from '@/lib/api-schemas'
 import { VENUE_COLUMNS, entityWriteError, isMissingTableError } from '@/lib/entities'
-import { venueFieldsSchema } from '@/lib/entity-schemas'
+import { venueCreateSchema } from '@/lib/entity-schemas'
 import { signInNotChecked } from '@/lib/auth/refusal'
 
 // Venue identities for the show editor's selector (DEC-137). Runs on the member's session: members read and create
@@ -70,7 +70,7 @@ export async function POST(request: NextRequest) {
   try {
     const { supabase, user } = await getAuthenticatedUser()
     if (!user) return signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    const parsed = venueFieldsSchema.safeParse(await request.json().catch(() => null))
+    const parsed = venueCreateSchema.safeParse(await request.json().catch(() => null))
     if (!parsed.success) {
       return NextResponse.json({ error: parsed.error.issues[0]?.message ?? 'Invalid request' }, { status: 400 })
     }

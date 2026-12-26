@@ -2,7 +2,7 @@
 // Bulk Import's duplicate rule (lib/show-import/review.ts `compareShows`, the same as run_show_import in SQL): same
 // Eastern calendar date, and the same venue, the same title or a shared lineup artist. Here it only informs: nothing
 // that matches ever blocks a save, so a second show on the same day stays possible.
-import { showDay } from '@/lib/show-calendar'
+import { venueDay } from '@/lib/show-calendar'
 import { compareShows, duplicateKeyOf } from '@/lib/show-import/review'
 import { showPlace, type VenuePlace } from '@/lib/place-label'
 import { showPath } from '@/lib/show-share'
@@ -17,11 +17,13 @@ export interface SimilarShowRow {
   venue: string
   city: string
   venue_place?: VenuePlace | null
+  /** The venue's time zone; null or absent is Eastern. */
+  time_zone?: string | null
   venue_id: string | null
   show_artists: Array<{ artist: string; artist_id?: string | null }>
 }
 
-/** What the member has entered so far. `date` is the Eastern calendar day, `yyyy-MM-dd`. */
+/** What the member has entered so far. `date` is the calendar day at the venue, `yyyy-MM-dd`. */
 export interface SimilarShowDraft {
   date: string
   title: string
@@ -37,6 +39,8 @@ export interface SimilarShow {
   path: string
   title: string
   date_time: string
+  time_local: string
+  time_zone: string | null
   venue: string
   /** The place as it is written everywhere (lib/place-label.ts); the comparison uses the stored city. */
   city: string
@@ -53,7 +57,7 @@ export function findSimilarShows(draft: SimilarShowDraft, rows: readonly Similar
   const key = duplicateKeyOf({ ...draft, artists: named(draft.artists) })
   const found: SimilarShow[] = []
   for (const row of rows) {
-    const date = showDay(row.date_time)
+    const date = venueDay(row.date_time, row.time_zone)
     if (date !== draft.date) continue
     const match = compareShows(key, duplicateKeyOf({
       date, title: row.title, time: row.time_local, venue_id: row.venue_id, venue: row.venue, city: row.city,
@@ -65,6 +69,8 @@ export function findSimilarShows(draft: SimilarShowDraft, rows: readonly Similar
       path: showPath(row),
       title: row.title,
       date_time: row.date_time,
+      time_local: row.time_local,
+      time_zone: row.time_zone ?? null,
       venue: row.venue,
       city: showPlace(row),
       lineup: row.show_artists.map((entry) => entry.artist).filter(Boolean),

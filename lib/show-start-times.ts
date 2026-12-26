@@ -15,6 +15,11 @@ const minuteOf = (value: string) => {
   const [, hour, minute] = CLOCK.exec(value) ?? []
   return hour !== undefined && Number(hour) < 24 ? Number(hour) * 60 + Number(minute) : null
 }
+/** A clock as it is read: "20:15" is "8:15 PM". Other text stays as it is. */
+export const clockLabel = (value: string): string => {
+  const minute = minuteOf(value)
+  return minute === null ? value : label(minute)
+}
 /** How far down the evening a time stands. */
 const place = (minute: number) => (minute - FIRST_MINUTE + DAY) % DAY
 

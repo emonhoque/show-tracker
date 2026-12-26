@@ -33,7 +33,7 @@ interface SeriesOption extends SeriesRef {
  * end of the list; the show's own series and the current selection stay listed while it is closed, so editing a
  * historical show never loses or hides its series.
  */
-export function SeriesField({ value, onChange, onCreated, disabled, current }: {
+export function SeriesField({ value, onChange, onCreated, disabled, current, plain }: {
   value: string
   onChange: (seriesId: string) => void
   /** Called with a series this field just created, so the form can say so if its own save fails. */
@@ -41,6 +41,8 @@ export function SeriesField({ value, onChange, onCreated, disabled, current }: {
   disabled?: boolean
   /** The show's present series, kept selectable even if the list could not be loaded. */
   current?: SeriesRef | null
+  /** The label alone, without what a group is for (the show form of V2.2.5). */
+  plain?: boolean
 }) {
   const [options, setOptions] = useState<SeriesOption[]>([])
   const [loadFailed, setLoadFailed] = useState(false)
@@ -94,9 +96,9 @@ export function SeriesField({ value, onChange, onCreated, disabled, current }: {
 
   return (
     <>
-      <Field label="Part of" description={loadFailed
+      <Field label={plain ? 'Tour or festival' : 'Part of'} description={loadFailed
         ? 'Groups could not be loaded. You can still save the show.'
-        : 'Optional. Group related tour stops, festival days or other shows.'}>
+        : plain ? undefined : 'Optional. Group related tour stops, festival days or other shows.'}>
         <MenuSelect value={value} groups={groups} disabled={disabled}
           onValueChange={(next) => (next === CREATE ? setCreating(true) : onChange(next))} />
       </Field>

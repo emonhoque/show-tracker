@@ -1,0 +1,144 @@
+/* The one show form (V2.2.5): a full screen with one wide button on a phone, a sized dialog from 640px. Builds on components/ui/dialog.css. */
+
+[data-slot="dialog-content"][data-size="complex"].show-editor { max-width: 40rem; }
+[data-slot="dialog-content"][data-size].show-editor [data-slot="dialog-body"] { gap: 0; padding: 0; }
+
+.show-editor .dialog-section { gap: 14px; padding: 18px 20px; }
+.show-editor .dialog-section + .dialog-section { padding-top: 18px; }
+.show-editor .dialog-section > :empty { display: none; }
+/* A notice above the sections, such as a possible duplicate in an import. */
+.show-editor [data-slot="dialog-body"] > [data-slot="alert"] { margin: 16px 20px 0; }
+
+.show-editor-cancel { display: none; }
+
+.show-editor-top { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 14px; align-items: start; }
+.show-editor-poster {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 4px;
+  width: 72px;
+  height: 92px;
+  overflow: hidden;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-control);
+  background: var(--card);
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+.show-editor-poster[data-filled] { border-style: solid; }
+.show-editor-poster img { width: 72px; height: 92px; object-fit: cover; }
+.show-editor .show-editor-remove-poster { margin-top: 4px; padding-inline: 0; font-size: 0.75rem; }
+
+.show-editor-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.show-editor-stack, .show-editor-lineup, .show-editor-find { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; min-width: 0; }
+.show-editor-find { gap: 10px; }
+.show-editor-hint { margin: 0; font-size: 0.8125rem; line-height: 1.45; color: var(--muted-foreground); overflow-wrap: anywhere; }
+.show-editor-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.show-editor-inset { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-control); }
+
+.show-editor-venue { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.show-editor-search { position: relative; display: block; }
+.show-editor-search > svg { position: absolute; inset-inline-start: 12px; top: 50%; width: 1rem; height: 1rem; translate: 0 -50%; color: var(--muted-foreground); pointer-events: none; }
+.show-editor-search > input { padding-inline-start: 36px; }
+
+/* What a search found: venues as options of the field, artists as buttons. */
+.show-editor-results { margin: 0; padding: 0; list-style: none; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--card); overflow: hidden auto; max-height: 19rem; }
+.show-editor-results[hidden] { display: none; }
+.show-editor-results > li, .show-editor-results > button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  padding: 8px 12px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 0.875rem;
+  text-align: start;
+  cursor: pointer;
+  --focus-ring-offset: -2px;
+}
+.show-editor-results > * + li, .show-editor-results > button + button { border-top: 1px solid var(--border); }
+.show-editor-results > li[aria-selected="true"], .show-editor-results > button:active { background: var(--accent); }
+@media (hover: hover) { .show-editor-results > li:hover, .show-editor-results > button:hover { background: var(--accent); } }
+.show-editor-results > button:disabled { opacity: 0.5; cursor: not-allowed; }
+.show-editor-results svg { flex: none; width: 1rem; height: 1rem; color: var(--muted-foreground); }
+.show-editor-results > :is(li, button) > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+.show-editor-results strong { font-weight: 600; }
+.show-editor-results small { display: block; font-size: 0.75rem; color: var(--muted-foreground); }
+.show-editor-results h4, .show-editor-results > p { padding: 10px 12px 4px; font-size: 0.75rem; font-weight: 600; color: var(--muted-foreground); }
+
+.show-editor-toggle { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 0 20px; border: 0; background: none; color: inherit; font: inherit; font-size: 0.9375rem; font-weight: 800; text-align: start; cursor: pointer; --focus-ring-offset: -2px; }
+.show-editor-toggle > svg { margin-inline-start: auto; flex: none; width: 1rem; height: 1rem; color: var(--muted-foreground); transition: rotate var(--motion-base) ease; }
+.show-editor-toggle > svg[data-open] { rotate: 180deg; }
+.show-editor-status { font-size: 0.75rem; font-weight: 600; color: var(--muted-foreground); }
+.show-editor .dialog-section.show-editor-optional, .show-editor .dialog-section + .dialog-section.show-editor-optional { gap: 0; padding: 0; }
+.show-editor-optional > div:not([hidden]) { padding: 2px 20px 18px; }
+
+.show-editor-lineup-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-block: -6px; }
+.show-editor-lineup-head h3 { font-size: 0.9375rem; font-weight: 800; }
+.show-editor-lineup-head h3 span { font-size: 0.75rem; font-weight: 600; color: var(--muted-foreground); }
+.show-editor-lineup-head > button { margin-inline-end: -10px; }
+.show-editor-find-head { display: flex; align-items: center; gap: 6px; }
+
+.show-editor-acts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; margin: 0; padding: 0; list-style: none; }
+.show-editor-act { position: relative; min-width: 0; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--card); }
+.show-editor-act[data-invalid] { border-color: var(--destructive); }
+.show-editor-act[data-dragged] { opacity: 0.5; }
+.show-editor-act[data-drop]::before { content: ""; position: absolute; inset-inline: 0; top: -5px; height: 2px; border-radius: 2px; background: var(--primary); }
+.show-editor-act[data-drop="below"]::before { top: auto; bottom: -5px; }
+.show-editor-act-row { display: grid; grid-template-columns: 24px 32px minmax(0, 1fr) auto 44px; align-items: center; min-height: 54px; padding-inline: 4px 2px; }
+.show-editor-grip { display: grid; place-items: center; height: 44px; color: var(--muted-foreground); cursor: grab; touch-action: none; user-select: none; }
+.show-editor-grip:active { cursor: grabbing; }
+.show-editor-grip[data-off] { visibility: hidden; }
+.show-editor-grip svg { width: 1rem; height: 1rem; }
+.show-editor-thumb { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 50%; object-fit: cover; background: var(--muted); }
+.show-editor-thumb svg { width: 1rem; height: 1rem; color: var(--muted-foreground); }
+.show-editor-act-name { min-width: 0; padding: 8px; overflow-wrap: anywhere; }
+.show-editor-act-name strong { display: block; font-size: 0.9375rem; font-weight: 600; line-height: 1.25; }
+.show-editor-act-name small { display: block; margin-top: 1px; font-size: 0.75rem; line-height: 1.35; color: var(--muted-foreground); }
+.show-editor-billing {
+  min-height: 44px;
+  padding: 0 20px 0 6px;
+  border: 0;
+  border-radius: var(--radius-control);
+  color: var(--muted-foreground);
+  background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 3px center / 14px;
+  font: inherit;
+  font-size: 0.8125rem;
+  appearance: none;
+  cursor: pointer;
+}
+.show-editor-billing option { background: var(--popover); color: var(--popover-foreground); }
+.show-editor-act-ask, .show-editor-act-more { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 12px; border-top: 1px solid var(--border); }
+.show-editor-act-ask { gap: 8px; justify-items: start; font-size: 0.875rem; }
+.show-editor-act-problem { padding: 0 12px 10px; font-size: 0.75rem; font-weight: 500; color: var(--color-danger); }
+
+@media (max-width: 639px) {
+  [data-slot="dialog-content"][data-size="complex"].show-editor { max-width: none; }
+  .show-editor .dialog-section { padding-inline: 16px; }
+  .show-editor [data-slot="dialog-body"] > [data-slot="alert"] { margin-inline: 16px; }
+  .show-editor .dialog-section.show-editor-optional { padding-inline: 0; }
+  .show-editor-toggle { padding-inline: 16px; }
+  .show-editor-optional > div:not([hidden]) { padding-inline: 16px; }
+
+  /* Leaving stands in the title bar, so the one button below is the one that saves. */
+  [data-slot="dialog-content"][data-size="complex"].show-editor:not([data-nested]) [data-slot="dialog-header"] {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    min-height: calc(56px + env(safe-area-inset-top, 0px));
+    padding: env(safe-area-inset-top, 0px) 6px 0;
+    text-align: center;
+  }
+  .show-editor-cancel { display: inline-flex; justify-self: start; }
+  .show-editor > [data-slot="dialog-close"], .show-editor-cancel-wide { display: none; }
+  [data-slot="dialog-content"][data-size].show-editor [data-slot="dialog-footer"] { padding-inline: 16px; }
+  .show-editor [data-slot="dialog-footer-actions"] > button { min-height: 48px; font-size: 0.9375rem; }
+  .show-editor .show-editor-actions > button { min-height: 44px; }
+}
+
+@media (prefers-reduced-motion: reduce) { .show-editor-toggle > svg { transition: none; } }

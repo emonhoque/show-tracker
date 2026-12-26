@@ -157,6 +157,8 @@ allow('rel', 'public.show_announcement_jobs', 'service_role', 'r')
 allow('rel', 'public.discord_release_posts', 'service_role', 'r')
 // MAINT-12 (MIG-040): the evaluator reads venue city and group type, nothing else of either table.
 for (const c of ['id', 'city']) allow('col', `public.venues.${c}`, 'service_role', 'r')
+// V2.2.5: notifications name the time on the venue's clock.
+allow('col', 'public.venues.time_zone', 'service_role', 'r')
 // V2.2 (MIG-097): badge evaluation also reads a venue's region and country (the Explore Expert award and the region and country figures).
 for (const c of ['region', 'country']) allow('col', `public.venues.${c}`, 'service_role', 'r')
 for (const c of ['id', 'type']) allow('col', `public.show_series.${c}`, 'service_role', 'r')
@@ -201,7 +203,7 @@ for (const [t, [ins, upd]] of Object.entries({
   profiles: [[], ['display_name', 'avatar_url', 'theme_id', 'appearance_mode', 'username', 'bio', 'pronouns']],
   shows: [[...SHOW, 'series_id', 'venue_id'], [...SHOW, 'series_id', 'venue_id']],
   artists: [['artist_name', 'disambiguation', 'spotify_id', 'spotify_url', 'image_url', 'is_active'], ['artist_name', 'disambiguation', 'spotify_id', 'spotify_url', 'image_url']],
-  venues: [['name', 'city', 'address', 'image_url'], ['name', 'city', 'address', 'image_url']],
+  venues: [['name', 'city', 'address', 'image_url', 'region', 'country', 'time_zone'], ['name', 'city', 'address', 'image_url']],
   member_usernames: [['username', 'user_id', 'claim_number'], []],
   // FT-0226, FT-0227: a member may insert only their own achievement unlock (the policy fixes category and kind) and mark read or dismissed.
   notifications: [['user_id', 'category', 'kind', 'title', 'body', 'url', 'reason', 'topic', 'dedup_key', 'in_app'], ['read_at', 'dismissed_at']],
@@ -266,6 +268,8 @@ const ROUTINES = {
     // but an administrator; save_show_checked is a member-level invoker wrapper around save_show; the lock helper only takes the
     // existing badge write fence and refuses non-members.
     'public.begin_mixed_show_import(uuid, jsonb, text[])', 'public.save_show_checked(uuid, jsonb, jsonb, integer, jsonb)',
+    // V2.2.5 (DEC-946): the same save with set times and a presale in one transaction, a member-level invoker function.
+    'public.save_show_details(uuid, jsonb, jsonb, integer, jsonb, jsonb, jsonb)',
     'private.append_show_import_lineup(uuid, jsonb, integer)', 'private.lock_checked_show_write()',
     // MAINT-19A (MIG-047): the member's own batch expense save, an invoker function under the existing show_costs policies.
     'public.save_show_costs(uuid, jsonb, jsonb)',

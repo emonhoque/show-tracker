@@ -504,6 +504,38 @@ test('B-54: Add, Edit and Duplicate Show send the show and its lineup in one sav
   }
 })
 
+test('V2.2.5: set times and a presale travel with the show in one save_show_details call, read on the venue\'s clock; without them nothing changes', async () => {
+  const VENUE = '40000000-0000-4000-8000-000000000009'
+  const body = { title: 'Night', date_local: '2027-03-13', time_local: '21:00', venue_id: VENUE, ticket_provider: '', show_artists: [{ name: 'Act', position: 'Headliner', artist_id: SERIES }] }
+  const set = { slot: 0, entry_id: null, item_id: null, was: null, start: '23:30', end: '00:45' }
+  const calls = []
+  handleRequest = (url, init) => {
+    if (String(url).includes('/rest/v1/venues')) return Response.json({ id: VENUE, name: 'Lakeside', city: 'Chicago', time_zone: 'America/Chicago' })
+    if (String(url).includes('/rest/v1/shows')) return Response.json({ date_time: '2027-03-14T04:00:00Z', time_local: '21:00:00', venue_id: VENUE, place: { time_zone: 'America/Chicago' } })
+    calls.push({ name: String(url).split('/rpc/')[1], sent: JSON.parse(init.body) })
+    return Response.json({ id: SHOW, title: 'T', date_time: '2030-01-01T01:00:00Z', venue: 'V', city: 'Chicago' })
+  }
+  assert.equal((await showsRoute.POST(json('POST', { ...body, set_times: [set] }))).status, 200)
+  assert.equal(calls[0].name, 'save_show_details')
+  assert.equal(calls[0].sent.p_show.date_time, '2027-03-14T03:00:00.000Z')
+  assert.deepEqual(calls[0].sent.p_set_times, [{ slot: 0, entry_id: null, item_id: null, was: null, starts_at: '2027-03-14T05:30:00.000Z', ends_at: '2027-03-14T06:45:00.000Z' }])
+  assert.equal(calls[0].sent.p_presale, null)
+
+  const presale = { type: 'fan_club', startsLocal: '2099-02-01T10:00', timeZone: 'America/Chicago', provider: 'AXS', link: null, code: null }
+  assert.equal((await showRoute.PUT(json('PUT', { ...body, presale }), ctx({ id: SHOW }))).status, 200)
+  assert.deepEqual([calls[1].name, calls[1].sent.p_presale.starts_at, calls[1].sent.p_set_times], ['save_show_details', '2099-02-01T16:00:00.000Z', []])
+  // The stored start is an hour late: kept while untouched, computed anew once the member says the clock is right.
+  assert.equal(calls[1].sent.p_show.date_time, '2027-03-14T04:00:00.000Z')
+  assert.equal((await showRoute.PUT(json('PUT', { ...body, correct_start: true }), ctx({ id: SHOW }))).status, 200)
+  assert.deepEqual([calls[2].name, calls[2].sent.p_show.date_time], ['save_show_checked', '2027-03-14T03:00:00.000Z'])
+
+  calls.length = 0
+  for (const [wrong, status] of [[{ set_times: [{ ...set, start: '25:00' }] }, 400], [{ set_times: [{ ...set, start: '' }] }, 400], [{ set_times: [{ ...set, stage: 'x' }] }, 400], [{ presale: { ...presale, startsLocal: '2020-01-01T10:00' } }, 422], [{ presale: { ...presale, provider: '' } }, 400]]) {
+    assert.equal((await showsRoute.POST(json('POST', { ...body, ...wrong }))).status, status, JSON.stringify(wrong))
+  }
+  assert.equal(calls.length, 0, 'nothing wrong reaches the database')
+})
+
 test('duplicating a show never copies its series', () => {
   const source = readFileSync(new URL('../../app/api/shows/[id]/duplicate/route.ts', import.meta.url), 'utf8')
   assert.doesNotMatch(source, /series/i)

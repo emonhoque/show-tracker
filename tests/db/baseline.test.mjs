@@ -35,6 +35,7 @@ import { invitationPreviewChecks } from './features/invitation-preview-database.
 import { venueTimeZoneChecks } from './features/venue-time-zones-database.mjs'
 import { venueRegionChecks } from './features/venue-regions-database.mjs'
 import { venueStampChecks, venueStampUpgradeChecks } from './features/venue-stamps-database.mjs'
+import { showDetailsChecks } from './features/show-details-database.mjs'
 import { exploreChecks } from './features/explore-database.mjs'
 import { pastShowSearchChecks } from './features/past-show-search-database.mjs'
 import { secretBadgeRevocationChecks, secretBadgeRevocationUpgradeChecks } from './features/secret-badge-revocation-database.mjs'
@@ -2995,6 +2996,13 @@ await venueStampsBefore.exec(STUBS)
 for (const file of files.filter((name) => name < '20270106000000')) await venueStampsBefore.exec(readFileSync(join(dir, file), 'utf8'))
 await venueStampUpgradeChecks(venueStampsBefore, ok)
 await venueStampsBefore.close()
+
+console.log('A show saved with its set times and presale, and a new venue with its place (V2.2.5)')
+const showDetails = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await showDetails.exec(STUBS)
+for (const file of files) await showDetails.exec(readFileSync(join(dir, file), 'utf8'))
+await showDetailsChecks(showDetails, ok)
+await showDetails.close()
 
 console.log(`\n${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)

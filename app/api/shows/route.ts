@@ -4,6 +4,7 @@ import { showLocalToUTC } from '@/lib/time'
 import { showProviderSchema } from '@/lib/ticket-schemas'
 import { showSeriesIdSchema } from '@/lib/series-schemas'
 import { parseShowLineup, readVenueTimeZone, resolveShowVenue, saveShow } from '@/lib/show-entities'
+import { parseSaveDetails } from '@/lib/show-editor/details.server'
 import { readJsonObject } from '@/lib/request-input'
 import {
   validateTitle,
@@ -26,6 +27,9 @@ export async function POST(request: NextRequest) {
     const body = await readJsonObject(request)
     if (!body) return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 })
     const { title, date_local, time_local, ticket_url, ticket_provider, google_photos_url, poster_url, notes } = body
+
+    const extra = parseSaveDetails(body)
+    if (!extra.ok) return NextResponse.json({ error: extra.error }, { status: extra.status })
 
     // Lineup and venue identities (Phase 6, DEC-137). A linked venue supplies the venue and city text.
     const lineup = parseShowLineup(body)
@@ -111,11 +115,11 @@ export async function POST(request: NextRequest) {
       notes: notesValidation.sanitizedValue || null,
       series_id: seriesValidation.data || null,
       ...(venueLink.present ? { venue_id: venueLink.venueId } : {})
-    }, lineup.lineup)
+    }, lineup.lineup, null, undefined, extra.details(utcDateTime.toISOString(), venueZone))
 
     if (!saved.ok) {
       return NextResponse.json(
-        { error: saved.status === 500 ? 'Could not create show' : saved.error },
+        { error: saved.status === 500 ? 'Could not create show' : saved.error, ...(saved.reason ? { reason: saved.reason } : {}) },
         { status: saved.status }
       )
     }

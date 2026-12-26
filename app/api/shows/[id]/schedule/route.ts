@@ -1,16 +1,30 @@
 import { NextRequest } from 'next/server'
 import { uuidParam } from '@/lib/api-schemas'
 import { companionFailure, companionSession, jsonBody, reply } from '@/lib/companion/api.server'
+import { memberGet } from '@/lib/supabase/member-get'
 import { scheduleSaveInput } from '@/lib/companion/schedule-schemas'
 
 /*
  * A show's published timetable (FT-0171).
  *
+ * GET  the entries as stored, for the set times in the show form (V2.2.5). Row level security decides what the member may read.
  * PUT  { items: [{ id?, kind, label, entry_id?, stage?, starts_at, ends_at? }], known_ids }  any member replaces the
  *      timetable (MIG-082). save_show_schedule checks the member inside, keeps the ids of edited items (so members' plans
  *      survive) and deletes only loaded items that were removed; RLS decides every write. Every change is audited and
  *      stamped with who made it by the database (row triggers on show_schedule_items).
  */
+export const GET = memberGet(async ({ supabase }, _request: NextRequest, { params }: { params: Promise<{ id: string }> }) => {
+  const showId = uuidParam.safeParse((await params).id)
+  if (!showId.success) return reply({ error: 'Invalid show ID' }, 400)
+  const { data, error } = await supabase.from('show_schedule_items').select('id, kind, label, entry_id, stage, starts_at, ends_at')
+    .eq('show_id', showId.data).order('starts_at').order('id')
+  if (error) {
+    console.error('Schedule read failed:', error.code ?? 'unknown')
+    return reply({ error: 'Could not load the set times' }, 500)
+  }
+  return reply({ items: data })
+})
+
 export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const session = await companionSession()

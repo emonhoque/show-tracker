@@ -8,7 +8,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Alert } from '@/components/ui/alert'
 import { isCalendarDay } from '@/lib/show-calendar'
 import { findSimilarShows, type SimilarShowRow } from '@/lib/show-similar'
-import { formatBostonTime } from '@/lib/time'
+import { formatShowClock, formatUserTime } from '@/lib/time'
 import type { ShowArtist } from '@/lib/types'
 
 const LINEUP_SHOWN = 4
@@ -75,7 +75,7 @@ export function SimilarShowsNotice({ date, title, time, venue, city, venueId, sh
                 <Link href={match.path} target="_blank" rel="noopener" className="flex min-h-11 items-center font-medium text-primary underline-offset-2 hover:underline">
                   {match.title}<span className="sr-only"> (opens in a new tab)</span>
                 </Link>
-                <p>{formatBostonTime(match.date_time)} · {match.venue}, {match.city}</p>
+                <p>{formatUserTime(match.date_time, '', match.time_zone)}, {formatShowClock(match.date_time, match.time_local, match.time_zone)} · {match.venue}, {match.city}</p>
                 {match.lineup.length > 0 && (
                   <p className="text-muted-foreground">
                     {match.lineup.slice(0, LINEUP_SHOWN).join(', ')}

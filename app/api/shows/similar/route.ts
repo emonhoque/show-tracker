@@ -34,6 +34,7 @@ export const GET = memberGet(async ({ supabase }, request: NextRequest) => {
     const onDay = (data ?? []).filter((show) => venueDay(show.date_time, (show.venue_place as { time_zone?: string | null } | null)?.time_zone) === date)
     const shows = onDay.map(({ venue_place, ...show }) => ({
       ...show,
+      time_zone: (venue_place as { time_zone?: string | null } | null)?.time_zone ?? null,
       venue_place: venue_place && { region: (venue_place as { region?: string | null }).region ?? null, country: (venue_place as { country?: string | null }).country ?? null },
       show_artists: (Array.isArray(show.show_artists) ? show.show_artists : []).map((entry: { artist?: unknown; artist_id?: unknown }) => ({
         artist: typeof entry.artist === 'string' ? entry.artist : '',
