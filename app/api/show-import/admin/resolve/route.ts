@@ -140,7 +140,7 @@ async function groupStats(supabase: SupabaseClient, ids: string[]): Promise<Map<
  *  them, as it did before MAINT-22. */
 async function readVenues(supabase: SupabaseClient): Promise<ExistingVenue[]> {
   const [venues, aliases] = await Promise.all([
-    readAll<ExistingVenue & { used?: unknown[] }>((from, to) => supabase.from('venues').select('id, name, city, address, slug, region, country, time_zone, used:shows(id)').limit(1, { referencedTable: 'used' }).order('id').range(from, to) as unknown as PromiseLike<{ data: ExistingVenue[] | null; error: unknown }>),
+    readAll<ExistingVenue>((from, to) => supabase.from('venues').select('id, name, city, address, slug, region, country, time_zone').order('id').range(from, to) as unknown as PromiseLike<{ data: ExistingVenue[] | null; error: unknown }>),
     readAll<{ id: string; venue_id: string; alias: string }>((from, to) => supabase.from('venue_aliases').select('id, venue_id, alias').order('id').range(from, to) as unknown as PromiseLike<{ data: Array<{ id: string; venue_id: string; alias: string }> | null; error: unknown }>)
       .catch((error: unknown) => {
         if (!isMissingTableError(error, 'venue_aliases')) throw error
@@ -150,7 +150,7 @@ async function readVenues(supabase: SupabaseClient): Promise<ExistingVenue[]> {
   ])
   const byVenue = new Map<string, string[]>()
   for (const row of aliases) byVenue.set(row.venue_id, [...(byVenue.get(row.venue_id) ?? []), row.alias])
-  return venues.map(({ used, ...venue }) => ({ ...venue, has_shows: (used ?? []).length > 0, ...(byVenue.has(venue.id) ? { aliases: byVenue.get(venue.id) } : {}) }))
+  return venues.map((venue) => (byVenue.has(venue.id) ? { ...venue, aliases: byVenue.get(venue.id) } : venue))
 }
 
 export async function POST(request: NextRequest) {

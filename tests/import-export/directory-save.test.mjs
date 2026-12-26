@@ -73,6 +73,13 @@ test('Lineup steps keep every other artist as stored, and set times are read on 
   }
 })
 
+test('The time zone of a venue goes to the database, which refuses it when shows would move; a new venue brings its own', async () => {
+  const filled = await run('venues', [{ id: id(21), values: { time_zone: { from: null, to: 'America/New_York' } } }])
+  assert.deepEqual([filled.status, filled.sent[0].set, filled.sent[0].expected], [200, { time_zone: 'America/New_York' }, { time_zone: null }])
+  const created = await run('venues', [{ id: null, values: { name: { from: null, to: 'Hall' }, city: { from: null, to: 'Chicago' }, time_zone: { from: null, to: 'America/Chicago' } } }])
+  assert.deepEqual([created.status, created.sent[0].set.time_zone], [200, 'America/Chicago'])
+})
+
 test('A refusal of the database is shown in its own words, and nobody but an administrator gets an answer', async () => {
   const saved = globalThis.transferTest.answer
   globalThis.transferTest.answer = { data: null, error: { code: 'PT409', message: 'Low Tide changed since the review.' } }

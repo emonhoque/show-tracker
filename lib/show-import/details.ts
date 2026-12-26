@@ -1,6 +1,5 @@
 // What a package says about a venue or an artist besides its name (V2.2.5). For a new one the values are taken over; for one that exists an empty
 // field is filled, and a value that differs is offered as a replacement nobody has approved yet. Read with the rules of the directory files. Pure.
-import { movesClock } from '@/lib/venue-dates/plan'
 import { KINDS, asText, isEmpty, sameValue, type Value } from '@/lib/data-transfer/kinds'
 import { nameKey } from '@/lib/entity-names'
 import type { ImportArtist, ImportVenue } from '@/lib/show-import/contract'
@@ -69,7 +68,7 @@ export interface DetailChange {
 }
 
 /** `known`: the record's present values; a field that is not in it was never read, so nothing is offered for it. */
-export function detailChangesOf(kind: DetailKind, ref: string, record: { id: string; name: string; known: Record<string, Value | undefined>; absent?: readonly string[]; hasShows?: boolean }, values: Record<string, Value>): DetailChange[] {
+export function detailChangesOf(kind: DetailKind, ref: string, record: { id: string; name: string; known: Record<string, Value | undefined>; absent?: readonly string[] }, values: Record<string, Value>): DetailChange[] {
   return Object.entries(values).flatMap(([field, given]): DetailChange[] => {
     const from = record.known[field]
     if (from === undefined) return []
@@ -81,9 +80,8 @@ export function detailChangesOf(kind: DetailKind, ref: string, record: { id: str
       if (!added.length) return []
       to = [...names, ...added].slice(0, 20)
     }
-    if (sameValue(from, to)) return []
-    // The clock of a venue that has shows is changed on the venue, together with their start times.
-    if (field === 'time_zone' && movesClock(asText(from), asText(to), record.hasShows !== false)) return []
+    // The time zone of a venue that exists stays as it is, with a package: it is changed on the venue, together with the start times of its shows (FT-0404). The summary says so where the package names another one.
+    if (field === 'time_zone' || sameValue(from, to)) return []
     // Another name is only added. A field marked as "there is none" is a decision somebody made: it is not filled in silently.
     const type = field === 'other_names' || (isEmpty(from) && !record.absent?.includes(field)) ? 'fill' : 'replace'
     return [{ key: `${kind}:${ref}:${field}`, kind, ref, id: record.id, name: record.name, field, label: definition(kind, field).label, from, to, type }]
