@@ -14,6 +14,12 @@ function Picture({ weather: { chance, falling, wind } }: { weather: ShowWeather 
   return wind === null ? <Thermometer aria-hidden="true" /> : <Wind aria-hidden="true" />
 }
 
+/** "70% chance of rain" as a whole, with the words a narrow line can leave out marked (shows.css). */
+function Part({ text }: { text: string }) {
+  const [before, after] = text.split('chance of ')
+  return <span className="show-hero-weather-part">{before}{after && <span className="show-hero-weather-aside">chance of </span>}{after}</span>
+}
+
 export function ShowWeatherLine({ showId, now }: { showId: string; now: Date }) {
   const [weather, setWeather] = useState<ShowWeather | null>(null)
   const hour = Math.floor(now.getTime() / 3_600_000)
@@ -32,9 +38,9 @@ export function ShowWeatherLine({ showId, now }: { showId: string; now: Date }) 
       {weather && (
         <>
           <Picture weather={weather} />
-          <span>
+          <span className="show-hero-weather-text" data-long={weather.wind === null && weather.falling !== 'rain or snow' ? undefined : ''}>
             <span className="sr-only">Forecast: </span>
-            {weatherWords(weather).map((part, index) => <Fragment key={part}>{index > 0 && ' · '}<span>{part}</span></Fragment>)}
+            {weatherWords(weather).map((part, index) => <Fragment key={part}>{index > 0 && ' · '}<Part text={part} /></Fragment>)}
           </span>
         </>
       )}

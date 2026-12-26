@@ -573,7 +573,7 @@
 
 /* ---- What ---- */
 .show-hero-main { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px 14px; padding: 14px; align-items: start; }
-.show-hero-main > :is(.show-hero-you, .show-actions, .show-hero-door, .show-hero-bill) { grid-column: 1 / -1; }
+.show-hero-main > :is(.show-hero-weather, .show-hero-you, .show-actions, .show-hero-door, .show-hero-bill) { grid-column: 1 / -1; }
 .show-hero-poster { --show-poster-width: 104px; --show-poster-height: 156px; }
 .show-hero-poster .show-poster {
   border: 1px solid color-mix(in srgb, var(--foreground) 14%, transparent);
@@ -592,10 +592,18 @@
 .show-hero-fact { font-size: 0.9375rem; font-weight: 700; line-height: 1.4; overflow-wrap: anywhere; }
 .show-hero-fact[data-place] { font-weight: 500; }
 .show-hero-fact [data-slot="badge"] { margin-inline-start: 2px; vertical-align: 0.06em; }
-/* The forecast comes after the page and may not come at all, so its room is kept: nothing moves when it arrives. */
-.show-hero-weather { display: flex; gap: 6px; min-height: 1.4em; font-size: 0.875rem; line-height: 1.4; color: color-mix(in srgb, var(--muted-foreground) 65%, var(--foreground)); }
+/* The forecast: the last of the facts, on a phone across the whole width under the poster so that it stays one line. It comes after the
+   page and may not come at all, so its room is kept and nothing moves when it arrives. */
+.show-hero-weather {
+  container: show-hero-weather / inline-size; display: flex; gap: 8px; min-height: 1.4em;
+  font-size: 0.875rem; line-height: 1.4; color: color-mix(in srgb, var(--muted-foreground) 65%, var(--foreground));
+}
 .show-hero-weather > svg { flex: none; width: 16px; height: 16px; margin-block-start: 0.12em; }
-.show-hero-weather > span > span { white-space: nowrap; }
+.show-hero-weather-part { white-space: nowrap; }
+/* With strong wind, or with rain or snow, there is more to say than a narrow line holds: "70% rain". A screen reader still hears the whole of it. */
+@container show-hero-weather (width < 23.5rem) {
+  .show-hero-weather-text[data-long] .show-hero-weather-aside { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
 
 /* ---- You ---- */
 .show-plan { min-width: 0; }
@@ -696,7 +704,11 @@
   .show-hero-strip > .show-hero-series { min-width: 9rem; }
   .show-hero-main { grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto auto 1fr; gap: 14px 28px; padding: 22px; }
   .show-hero-poster { --show-poster-width: 180px; --show-poster-height: 270px; grid-row: 1 / 5; }
-  .show-hero-main > :is(.show-hero-info, .show-hero-you, .show-actions, .show-hero-bill) { grid-column: 2; }
+  .show-hero-main > :is(.show-hero-info, .show-hero-weather, .show-hero-you, .show-actions, .show-hero-bill) { grid-column: 2; }
+  /* One row more, as close to the facts above it as they are to each other. */
+  .show-hero-main:has(> .show-hero-weather) { grid-template-rows: auto auto auto auto 1fr; }
+  .show-hero-main:has(> .show-hero-weather) > .show-hero-poster { grid-row: 1 / 6; }
+  .show-hero-weather { margin-block-start: -7px; }
   .show-hero-info { gap: 7px; }
   .show-hero-title { font-size: clamp(1.75rem, 4.6vw, 2.5rem); }
   .show-hero-fact { font-size: 1rem; }
@@ -714,6 +726,8 @@
   .show-hero-main { grid-template-columns: auto minmax(0, 1fr) 21.5rem; grid-template-rows: auto auto 1fr; gap: 14px 32px; padding: 24px 28px; }
   .show-hero-poster { --show-poster-width: 208px; --show-poster-height: 312px; grid-row: 1 / 4; }
   .show-hero-main > .show-hero-you { grid-column: 3; grid-row: 1 / 4; align-self: stretch; max-width: none; padding-inline-start: 28px; border-inline-start: 1px solid var(--show-line); }
+  .show-hero-main:has(> .show-hero-weather) { grid-template-rows: auto auto auto 1fr; }
+  .show-hero-main:has(> .show-hero-weather) > :is(.show-hero-poster, .show-hero-you) { grid-row: 1 / 5; }
   .show-hero-you .show-rsvp { gap: 8px; }
   .show-hero-people { padding: 13px 28px; }
   .show-hero .companion-entry[data-flush] { padding-inline: 28px; }

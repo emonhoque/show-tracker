@@ -53,11 +53,11 @@ export function summarize(hours: readonly ForecastHour[]): ShowWeather {
   }
 }
 
-/** "59 to 68°F · 40% chance of rain · wind up to 25 mph", in its parts. */
+/** "59 to 68°F · 40% chance of rain · wind 25 mph", in its parts. */
 export function weatherWords({ low, high, chance, falling: what, wind }: ShowWeather): string[] {
   return [
     low === high ? `${low}°F` : `${low} to ${high}°F`,
     ...(chance === null ? [] : [`${chance}% chance of ${what}`]),
-    ...(wind === null ? [] : [`wind up to ${wind} mph`]),
+    ...(wind === null ? [] : [`wind ${wind} mph`]),
   ]
 }

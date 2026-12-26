@@ -133,10 +133,10 @@ export function ShowOverview({
                 ? <Link href={venuePath({ id: show.venue_id, slug: show.venue_slug })} className="show-venue-link">{show.venue}</Link>
                 : show.venue} · {showPlace(show)}
             </p>
-            {!isPast && canHaveForecast({ dateTime: show.date_time, country: show.venue_place?.country }, now) && (
-              <ShowWeatherLine key={`${show.date_time} ${show.venue_id}`} showId={show.id} now={now} />
-            )}
           </div>
+          {!isPast && canHaveForecast({ dateTime: show.date_time, country: show.venue_place?.country }, now) && (
+            <ShowWeatherLine key={`${show.date_time} ${show.venue_id}`} showId={show.id} now={now} />
+          )}
 
           <section className="show-hero-you show-plan" aria-labelledby={planId} ref={communityRef}>
             <h2 id={planId} className="sr-only">{isPast ? 'Your night' : 'Your plan'}</h2>
