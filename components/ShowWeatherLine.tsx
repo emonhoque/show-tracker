@@ -1,0 +1,43 @@
+'use client'
+
+// The forecast for the hours of an upcoming show, one line among its facts (FT-0393). It is asked for once the page is there, so the page
+// never waits for it, and again every hour the page stays open. Without an answer (no connection, no forecast, a failure) there are no
+// words, only the room they would have taken: nothing moves. It is not among the answers a device keeps (lib/kept/policy.ts) and not in
+// the offline copy, so an old forecast is never shown as today's.
+
+import { Fragment, useEffect, useState } from 'react'
+import { CloudRain, CloudSnow, Thermometer, Wind } from 'lucide-react'
+import { WET_CHANCE, weatherWords, type ShowWeather } from '@/lib/weather/show-weather'
+
+function Picture({ weather: { chance, falling, wind } }: { weather: ShowWeather }) {
+  if (chance !== null && chance >= WET_CHANCE) return falling === 'snow' ? <CloudSnow aria-hidden="true" /> : <CloudRain aria-hidden="true" />
+  return wind === null ? <Thermometer aria-hidden="true" /> : <Wind aria-hidden="true" />
+}
+
+export function ShowWeatherLine({ showId, now }: { showId: string; now: Date }) {
+  const [weather, setWeather] = useState<ShowWeather | null>(null)
+  const hour = Math.floor(now.getTime() / 3_600_000)
+
+  useEffect(() => {
+    const request = new AbortController()
+    fetch(`/api/shows/${showId}/weather`, { signal: request.signal })
+      .then(async (response) => (response.ok ? (await response.json() as { weather: ShowWeather | null }).weather : null))
+      .catch(() => null)
+      .then((read) => { if (!request.signal.aborted) setWeather(read) })
+    return () => request.abort()
+  }, [showId, hour])
+
+  return (
+    <p className="show-hero-weather">
+      {weather && (
+        <>
+          <Picture weather={weather} />
+          <span>
+            <span className="sr-only">Forecast: </span>
+            {weatherWords(weather).map((part, index) => <Fragment key={part}>{index > 0 && ' · '}<span>{part}</span></Fragment>)}
+          </span>
+        </>
+      )}
+    </p>
+  )
+}

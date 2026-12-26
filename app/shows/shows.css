@@ -592,6 +592,10 @@
 .show-hero-fact { font-size: 0.9375rem; font-weight: 700; line-height: 1.4; overflow-wrap: anywhere; }
 .show-hero-fact[data-place] { font-weight: 500; }
 .show-hero-fact [data-slot="badge"] { margin-inline-start: 2px; vertical-align: 0.06em; }
+/* The forecast comes after the page and may not come at all, so its room is kept: nothing moves when it arrives. */
+.show-hero-weather { display: flex; gap: 6px; min-height: 1.4em; font-size: 0.875rem; line-height: 1.4; color: color-mix(in srgb, var(--muted-foreground) 65%, var(--foreground)); }
+.show-hero-weather > svg { flex: none; width: 16px; height: 16px; margin-block-start: 0.12em; }
+.show-hero-weather > span > span { white-space: nowrap; }
 
 /* ---- You ---- */
 .show-plan { min-width: 0; }
