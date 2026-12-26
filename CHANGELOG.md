@@ -4,6 +4,31 @@ All notable changes to Show Tracker will be documented in this file.
 
 ---
 
+## [2.2.4] - 2026-12-26
+
+The weather for your next show, a look back at this day in earlier years, and artist pictures that keep up with Spotify. No existing member data is removed.
+
+### Added
+- **Show day weather** — The page of a show in the United States has the forecast for its hours from about six days before: the temperature, the chance of rain or snow, and strong wind. It comes from the National Weather Service.
+- **On this day** — On the date of a show you went to in an earlier year, Home shows it under your next show: how long ago, where, and who else went. You can hide it for the day. There is no notification, and on other days nothing appears.
+- **Check one artist for new releases** — The page of a tracked artist has a button beside Recent releases that asks Spotify for that artist alone.
+- **Shows without RSVPs** — Show Management finds the shows nobody answered, and those among them from more than a year ago. The filters only find shows; nothing is archived or deleted.
+
+### Changed
+- **Artist pictures** — An artist's Spotify picture is read again about once a week, so a new one appears by itself. A picture somebody uploaded stays, and so does the name.
+- **People filter** — Two members with the same name are told apart, in the People filter of Shows.
+- **Venue country** — A venue can be in any country or territory. Before, the list had 33.
+- **Artist pages** — Spotify, Apple Music and SoundCloud are the same plain logos on every artist page.
+
+### Fixed
+- The Spotify, Apple Music and SoundCloud logos are the real ones, everywhere they appear.
+
+### For administrators and maintenance
+- Database changes: two new migrations, `20270107000000_shows_without_rsvps.sql` and `20270107000100_artist_picture_refresh.sql`, to be applied before the application is deployed. The previous version works with both.
+- A new scheduled job, `/api/cron/artist-pictures`, once a day. It runs only after its schedule has been created on the database; without it, artist pictures stay as they are. Its last run is in Integrations & Jobs.
+
+---
+
 ## [2.2.3] - 2026-12-25
 
 New Passport stamps, one for each venue, and three counts that now agree on every page. No existing member data is removed.
