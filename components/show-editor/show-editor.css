@@ -11,36 +11,6 @@
 
 .show-editor-cancel { display: none; }
 
-/* The depth of a field (V2.2.5, on trial here before the shared fields take it over): light, the page colour with a defined edge on the dialog's
-   surface; dark, a step lighter than that surface. Only the two colours change, so focus, a marked mistake and a disabled field look as everywhere. */
-.show-editor {
-  --field-surface: var(--background);
-  --field-edge: color-mix(in srgb, var(--foreground) 26%, var(--card));
-  --field-shadow: 0 1px 2px color-mix(in srgb, var(--foreground) 7%, transparent);
-}
-html[data-appearance="dark"] .show-editor {
-  --field-surface: color-mix(in srgb, var(--foreground) 8%, var(--card));
-  --field-edge: color-mix(in srgb, var(--foreground) 24%, var(--card));
-  --field-shadow: none;
-}
-@media (prefers-color-scheme: dark) {
-  html[data-appearance="system"] .show-editor {
-    --field-surface: color-mix(in srgb, var(--foreground) 8%, var(--card));
-    --field-edge: color-mix(in srgb, var(--foreground) 24%, var(--card));
-    --field-shadow: none;
-  }
-}
-.show-editor :is([data-slot="input"], [data-slot="textarea"], [data-slot="select-control"]) {
-  --card: var(--field-surface);
-  --input: var(--field-edge);
-  box-shadow: var(--field-shadow);
-}
-
-/* iOS draws its own date and time fields: as wide as it likes, padding on top, and not as high as the others. Without that look they keep to
-   their column like every field; the picker is the same. */
-.show-editor input:is([type="date"], [type="time"], [type="datetime-local"]) { appearance: none; max-width: 100%; text-align: start; }
-.show-editor input::-webkit-date-and-time-value { margin: 0; text-align: start; }
-
 .show-editor-top { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 14px; align-items: start; }
 .show-editor-poster {
   display: grid;
@@ -50,9 +20,9 @@ html[data-appearance="dark"] .show-editor {
   width: 72px;
   height: 92px;
   overflow: hidden;
-  border: 1px dashed var(--field-edge, var(--border));
+  border: 1px dashed var(--field-edge);
   border-radius: var(--radius-control);
-  background: var(--field-surface, var(--card));
+  background: var(--field-surface);
   color: var(--muted-foreground);
   font-size: 0.75rem;
   cursor: pointer;

@@ -150,6 +150,21 @@ test('show cards stand off the page in every theme: a soft shadow in light, a li
   assert.doesNotMatch(shows, /transition|animation|transform|padding|margin|(?<!box-)width|height:|gradient|filter|light-dark\(/, 'tone and shadow only')
 })
 
+test('fields stand apart from the page, a card and a dialog in every theme, and one rule gives them their look', () => {
+  const css = registry.themeStyleSheet()
+  const light = (hex) => [1, 3, 5].reduce((sum, at) => sum + parseInt(hex.slice(at, at + 2), 16), 0)
+  for (const id of Object.keys(registry.themeRegistry)) for (const appearance of ['light', 'dark']) {
+    const field = registry.fieldTones(id, appearance), palette = registry.resolvePalette(id, appearance)
+    for (const [name, value] of Object.entries(field)) assert.ok(css.includes(`--field-${name}:${value}`), `${id} ${appearance} ${name}`)
+    for (const under of ['background', 'surface']) {
+      assert.ok(Math.abs(light(field.edge) - light(palette[under])) > 100, `${id} ${appearance}: the edge shows on ${under}`)
+      if (appearance === 'dark') assert.ok(light(field.surface) > light(palette[under]) + 30, `${id}: lighter than ${under}`)
+    }
+  }
+  assert.match(read('../../components/ui/input.tsx'), /border-input bg-field .*shadow-\[var\(--field-shadow\)\]/)
+  assert.doesNotMatch(read('../../components/show-editor/show-editor.css'), /--field-(surface|edge|shadow):/, 'no form has tones of its own')
+})
+
 test('on-primary content always sits on the primary fill, never on the accent role', async () => {
   const { readdirSync } = await import('node:fs')
   const walk = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {

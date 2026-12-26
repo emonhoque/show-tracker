@@ -464,8 +464,8 @@
 .companion-editor-head > :first-child { flex: 1 1 auto; min-width: 0; }
 .companion-editor-title { margin: 0; font-weight: 700; font-size: 1.0625rem; overflow-wrap: anywhere; }
 .companion-editor-card .companion-editor-remove { position: static; flex: none; }
-.companion-editor-card .companion-editor-times { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.companion-editor-card input[type="time"] { min-height: 48px; font-size: 1.0625rem; font-variant-numeric: tabular-nums; }
+.companion-editor-card .companion-editor-times { display: grid; --control-height: 48px; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.companion-editor-card input[type="time"] { font-size: 1.0625rem; font-variant-numeric: tabular-nums; }
 .companion-editor-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 0; font-size: 0.875rem; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--muted-foreground); }
 .companion-editor-suggest { min-height: 44px; padding: 0 12px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--card); color: var(--foreground); font: inherit; font-weight: 600; text-align: left; }
 .companion-editor-warning { display: flex; align-items: flex-start; gap: 6px; margin: 0; font-size: 0.875rem; color: var(--foreground); }
