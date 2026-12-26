@@ -236,6 +236,9 @@ export function planTransfer(index: RecordIndex, file: TransferFile, { choices =
           ...(field.key === 'group' ? { group: { from: record.group_id ?? null, to: outcome.to === null ? null : groupNames.get(nameKey(asText(outcome.to)))![0] } } : {}) })
       }
     }
+    // Only what somebody edited is named, not a value that changed in Show Tracker since the export.
+    const tried = KINDS[index.kind].fields.filter(({ key, fixed }) => fixed && row.fixed[key] && row.fixed[key] !== asText(record.values[key]) && row.check?.get(key) !== fingerprint(row.fixed[key]))
+    if (tried.length) { touched = true; leave(tried.map((field) => field.label).join(', '), 'A file does not change this. Use Edit Show.') }
     if (row.lineup && record.lineup) compareLineup(record, row.lineup, row.check?.get('lineup'), (change) => add({ ...change, alone: change.kind === 'conflict' }), (label, reason) => { touched = true; leave(label, reason) })
     if (index.kind === 'venues') {
       const region = plan.changes.find((change) => change.key === `${record.id}:region`), country = plan.changes.find((change) => change.key === `${record.id}:country`)

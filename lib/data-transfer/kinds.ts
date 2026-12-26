@@ -22,6 +22,8 @@ export interface TransferField {
   label: string
   /** The column in the database; absent for a field that is only exported for reading. */
   column?: string
+  /** Exported for reading, and a file never changes it, but somebody may try: then the review says where it is changed. Figures are only ignored. */
+  fixed?: true
   /** A record cannot be without it. */
   required?: true
   /** A linked profile counts as verified: replacing it is always a decision of its own. */
@@ -119,7 +121,7 @@ export const KINDS: Record<TransferKind, KindDefinition> = {
   shows: {
     label: 'Shows', one: 'show', id: 'show_id', creates: false,
     fields: [
-      read('title', 'Title'), read('date', 'Date'), read('time', 'Time'), read('time_zone', 'Time zone'), read('venue', 'Venue'), read('city', 'City'),
+      ...[read('title', 'Title'), read('date', 'Date'), read('time', 'Time'), read('venue', 'Venue'), read('city', 'City')].map((field) => ({ ...field, fixed: true as const })), read('time_zone', 'Time zone'),
       { key: 'group', label: 'Group', column: 'series_id', check: oneLine(120) },
       { key: 'ticket_link', label: 'Ticket link', column: 'ticket_url', check: link },
       { key: 'ticket_provider', label: 'Ticket provider', column: 'ticket_provider', check: (value) => {

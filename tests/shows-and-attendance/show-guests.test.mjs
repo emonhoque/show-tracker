@@ -183,6 +183,8 @@ test('only the attendee lists and the member\'s own control touch the guest tabl
     migrationRel('20261231160000_consolidation_v22_member_data.sql'),
     // MIG-107 (FT-0140) replaces it once more, adding only the bucket list's history.
     migrationRel('20270101000000_bucket_list_history.sql'),
+    // FT-0250: a member's export of their own data reads their own count, always with their own id.
+    'lib/personal-export/sections/shows.server.ts', 'tests/db/features/personal-export-database.mjs',
     // The files of the later baseline revisions hold the final state of all of the above.
     ...baselinesOf(loadLineages()).slice(1).flatMap(([, l]) => l.files).map(migrationRel),
   ])

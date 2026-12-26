@@ -73,6 +73,17 @@ export async function dataTransferChecks(db, ok) {
   })
 
   let hall
+  await step('other names count as the same in any order, and 1000 changes are saved in one go', async () => {
+    const venue = (await one(`insert into public.venues (name, city) values ('Order Hall', 'Boston') returning id`)).id
+    for (const name of ['Alpha Room', 'Beta Room']) await q(`insert into public.venue_aliases (venue_id, alias, alias_key) values ($1, $2, private.venue_key($2))`, [venue, name])
+    const answer = await run('venues', [{ id: venue, expected: { aliases: ['Beta Room', 'Alpha Room'] }, set: { aliases: ['Gamma Room', 'Beta Room', 'Alpha Room'] } }])
+    const names = (await one('select count(*)::int c from public.venue_aliases where venue_id = $1', [venue])).c
+    const rows = await q(`insert into public.artists (artist_name, is_active) select 'Many ' || n, false from generate_series(1, 1000) n returning id`)
+    const many = await run('artists', rows.map(({ id: key }) => ({ id: key, expected: { disambiguation: null }, set: { disambiguation: 'Note' } })))
+    const saved = (await one(`select count(*)::int c from public.artists where artist_name like 'Many %' and disambiguation = 'Note'`)).c
+    await q(`delete from public.artists where artist_name like 'Many %'`)
+    return (answer.changed === 1 && names === 3 && many.changed === 1000 && saved === 1000) || [answer, names, many.changed, saved]
+  })
   await step('a venue file sets place, zone and other names; a second venue of that name is refused; old shows keep their text', async () => {
     hall = (await one(`insert into public.venues (name, city) values ('Lakeside', 'Chicago') returning id`)).id
     await q(`insert into public.venue_aliases (venue_id, alias, alias_key) values ($1, 'Old Lakeside', private.venue_key('Old Lakeside'))`, [hall])

@@ -19,7 +19,7 @@ export const lineupPrint = (entries: readonly LineupRecordEntry[]) => fingerprin
   [entry_id, artist, artist_id, billing, set_label, b2b, sets.map((set) => [set.item_id, set.starts, set.ends, set.stage])])) : '')
 
 const checkText = (record: TransferRecord, fields: readonly TransferField[], lineup: boolean) => [
-  ...fields.filter((field) => field.column).map((field) => `${field.key}:${fingerprint(asText(record.values[field.key]))}`),
+  ...fields.filter((field) => field.column || field.fixed).map((field) => `${field.key}:${fingerprint(asText(record.values[field.key]))}`),
   ...(lineup && record.lineup ? [`lineup:${lineupPrint(record.lineup.entries)}`] : []),
 ].join(' ')
 
@@ -60,6 +60,8 @@ export interface FileRow {
   check: ReadonlyMap<string, string> | null
   /** Only what the file says: an empty cell is left out. */
   values: Record<string, string | typeof CLEAR>
+  /** What the file says in fields that no file changes (TransferField.fixed). */
+  fixed: Record<string, string>
   lineup?: FileEntry[]
 }
 export interface TransferFile { kind: TransferKind; format: 'csv' | 'json'; rows: FileRow[]; ignored: string[] }
@@ -91,12 +93,23 @@ const plain = (value: unknown): string => (value === null || value === undefined
   : typeof value === 'object' ? '' : String(value)).replace(/\r\n?/g, '\n').trim()
 const nullable = (value: unknown) => plain(value) || null
 
+/** A spreadsheet may have written a day or a clock in its own way: 6/12/2027 is 2027-06-12, 9:30:00 PM is 21:30. */
+function clockWords(value: string): string {
+  const day = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(value)
+  if (day) return `${day[3]}-${day[1].padStart(2, '0')}-${day[2].padStart(2, '0')}`
+  const clock = /^(\d{1,2}):(\d\d)(?::\d\d)?(?:\s*([ap])m)?$/i.exec(value)
+  if (!clock) return value
+  const hour = clock[3] ? Number(clock[1]) % 12 + (clock[3].toLowerCase() === 'p' ? 12 : 0) : Number(clock[1])
+  return `${String(hour).padStart(2, '0')}:${clock[2]}`
+}
+
 function toRow(kind: TransferKind, line: number, source: Record<string, unknown>): FileRow {
   const id = plain(source[KINDS[kind].id])
-  const values: FileRow['values'] = {}
+  const values: FileRow['values'] = {}, fixed: FileRow['fixed'] = {}
   for (const field of KINDS[kind].fields) {
     const value = plain(source[field.key])
     if (field.column && value) values[field.key] = value.toLowerCase() === CLEAR ? CLEAR : value
+    if (field.fixed && value) fixed[field.key] = field.key === 'date' || field.key === 'time' ? clockWords(value) : value
   }
   const lineup = kind === 'shows' && Array.isArray(source.lineup) ? source.lineup.flatMap((raw): FileEntry[] => {
     if (!raw || typeof raw !== 'object') return []
@@ -108,7 +121,7 @@ function toRow(kind: TransferKind, line: number, source: Record<string, unknown>
     }]
   }) : undefined
   // A damaged id is kept as text, so that the row is reported instead of being taken for a new record.
-  return { line, id: id || null, slug: nullable(source.slug), check: readCheck(plain(source.check)), values, ...(lineup ? { lineup } : {}) }
+  return { line, id: id || null, slug: nullable(source.slug), check: readCheck(plain(source.check)), values, fixed, ...(lineup ? { lineup } : {}) }
 }
 
 function finish(kind: TransferKind, format: 'csv' | 'json', rows: FileRow[], columns: readonly string[]): ReadResult {

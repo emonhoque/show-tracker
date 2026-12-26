@@ -128,7 +128,7 @@ const SHOWS = [{ id: id(31), slug: 'night-signal', name: 'Night Signal', detail:
     { entry_id: id(41), artist: 'Nova Lane', artist_id: id(1), billing: 'headliner', set_label: null, b2b: null, sets: [{ item_id: id(51), starts: '2027-06-12T22:00', ends: null, stage: 'Main' }] },
     { entry_id: id(42), artist: 'Mira Sol', artist_id: null, billing: 'support', set_label: null, b2b: null, sets: [] }] } }]
 const showFile = (edit) => { const raw = JSON.parse(writeTransferJson('shows', SHOWS, new Set(['title', 'date', 'notes', 'group', 'photo_link', 'lineup']), new Date())); edit(raw.shows[0]); return JSON.stringify(raw) }
-test('Shows: title, date and venue are never read; an artist the file leaves out stays; lineup and set changes need approval', () => {
+test('Shows: a changed title, date or venue is named and never taken; an artist the file leaves out stays; lineup and set changes need approval', () => {
   assert.equal(plan(SHOWS, showFile(() => {}), {}, 'shows').unchanged, 1)
   const result = plan(SHOWS, showFile((show) => {
     show.title = 'Changed'; show.date = '2027-06-13'; show.photo_link = 'https://photos.example/a'; show.group = 'night signal tour'
@@ -136,7 +136,11 @@ test('Shows: title, date and venue are never read; an artist the file leaves out
   }), { groups: [{ id: id(61), name: 'Night Signal Tour' }] }, 'shows')
   assert.deepEqual(result.changes.map((change) => [change.label, change.kind]), [['Group', 'fill'], ['Billing of Nova Lane', 'replace'], ['Set time of Nova Lane', 'replace'], ['Lineup', 'add']])
   assert.deepEqual([...startApprovals(result)], [`${id(31)}:group`])
-  assert.equal(result.left[0].reason, 'Only past shows have a photo link.')
+  assert.deepEqual(result.left.map((entry) => [entry.label, entry.reason]), [['Photo link', 'Only past shows have a photo link.'], ['Title, Date', 'A file does not change this. Use Edit Show.']])
+  // A value that is only old, and a day a spreadsheet wrote in its own way, are not an attempt to change it.
+  const csv = writeTransferCsv('shows', SHOWS, new Set(['title', 'date', 'notes']))
+  const moved = [{ ...SHOWS[0], values: { ...SHOWS[0].values, title: 'Night Signal Live', date: '2027-06-14' } }]
+  assert.deepEqual([plan(moved, csv, {}, 'shows').left, plan(SHOWS, csv.replace('2027-06-12', '6/12/2027'), {}, 'shows').left], [[], []])
   const [request] = requestChanges(result, new Set(result.changes.map((change) => change.key)), indexRecords('shows', SHOWS))
   assert.deepEqual([request.values.group, request.lineup.revision, request.lineup.steps.map((step) => step.do)], [{ from: null, to: id(61) }, 3, ['billing', 'set', 'add']])
 })

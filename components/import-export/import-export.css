@@ -44,6 +44,8 @@
 .transfer-bar[data-sticky] { position: sticky; bottom: calc(env(safe-area-inset-bottom, 0px) + 64px); z-index: 1; padding-block: 12px; background: var(--background); box-shadow: 0 12px 0 var(--background); }
 @media (min-width: 1024px) { .transfer-bar[data-sticky] { bottom: 0; box-shadow: none; } }
 @container settings-admin (max-width: 33.9375rem) { .transfer-bar > button { width: 100%; } .transfer-bar > p { flex: 1 1 100%; text-align: center; } }
+/* A control reached by keyboard stops above that button, not behind it. */
+.settings-admin-content:has(.transfer-bar[data-sticky]) :is(input, button, select, a, summary) { scroll-margin-bottom: calc(var(--app-nav-bottom, 0px) + 8.5rem); }
 @media (max-width: 1279px) { body:has(.transfer-bar[data-sticky]) [data-slot='back-to-top'] { bottom: calc(6.5rem + var(--app-nav-bottom, 0px)); } }
 
 .transfer-history { gap: 0; }
