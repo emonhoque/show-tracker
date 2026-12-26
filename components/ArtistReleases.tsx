@@ -6,7 +6,7 @@
 
 import { useId, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
-import { ActionButton } from '@/components/ui/button'
+import { ActionButton, IconButton } from '@/components/ui/button'
 import { ReleaseCard } from '@/components/ReleaseCard'
 import { useToast } from '@/components/ui/toast'
 import { checkArtistReleases } from '@/lib/artist-release-check'
@@ -48,9 +48,9 @@ export function ArtistReleases({ releases, unavailable, artistId, spotifyId, hid
         <h2 id="artist-releases">Recent releases</h2>
         {!unavailable && releases.length > 0 && <span className="detail-count">{releases.length} {releases.length === 1 ? 'release' : 'releases'} tracked</span>}
         {artistId && onChecked && (
-          <ActionButton type="button" className="artist-releases-check" loading={checking} onClick={() => void check()}>
-            {!checking && <RefreshCw aria-hidden="true" />}Check for new<span className="sr-only"> releases</span>
-          </ActionButton>
+          <IconButton type="button" label="Check for new releases" className="artist-releases-check" loading={checking} onClick={() => void check()}>
+            {!checking && <RefreshCw aria-hidden="true" />}
+          </IconButton>
         )}
       </div>
       {unavailable

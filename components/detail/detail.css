@@ -313,7 +313,9 @@ html[data-appearance='dark'] .detail-action-row { --spotify-green: #1ed760; }
 }
 
 /* A quiet control at the end of a section's heading, with a full target that adds no height to the row. */
-.artist-releases-check { min-height: 44px; margin-block: -10px; margin-inline-start: auto; }
+.detail-section-head:has(> .artist-releases-check) { flex-wrap: nowrap; align-items: center; justify-content: flex-start; }
+.detail-section-head:has(> .artist-releases-check) h2 { margin-inline-end: auto; }
+.artist-releases-check { flex: none; margin-block: -10px; margin-inline-end: -10px; color: var(--muted-foreground); }
 
 .detail-count {
   color: var(--muted-foreground);
