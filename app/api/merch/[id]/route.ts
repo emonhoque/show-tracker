@@ -37,11 +37,16 @@ export const GET = memberGet(async ({ supabase }, request: NextRequest,
     }
 
     // Fetch images
-    const { data: images } = await supabase
+    const { data: images, error: imagesError } = await supabase
       .from('merch_item_images')
       .select('*')
       .eq('merch_item_id', id)
       .order('display_order', { ascending: true })
+    // Never "no pictures" for pictures that could not be read: saving such an item would remove them (DR-520).
+    if (imagesError) {
+      console.error('Image read error:', imagesError)
+      return NextResponse.json({ error: 'Could not load merch item' }, { status: 500 })
+    }
 
     // Fetch linked show
     let show = null
@@ -166,6 +171,36 @@ export async function PUT(
       priceMinor = parsePriceToMinor(String(purchase_price))
     }
 
+    // Everything about the pictures that can be refused is refused before the first write (DR-520). A picture the item already has
+    // was accepted when it was added; only new addresses are checked.
+    const pictures = Array.isArray(image_urls) ? image_urls as string[] : null
+    let picturesBefore: Array<{ id: string; image_url: string }> = []
+    if (pictures) {
+      if (pictures.length > 5) {
+        return NextResponse.json({ error: 'Maximum 5 images allowed per item' }, { status: 400 })
+      }
+      const { data: stored, error: readError } = await supabase
+        .from('merch_item_images')
+        .select('id, image_url')
+        .eq('merch_item_id', id)
+        .order('display_order', { ascending: true })
+      if (readError) {
+        console.error('Image read error:', readError)
+        return NextResponse.json({ error: 'Could not update merch item' }, { status: 500 })
+      }
+      picturesBefore = stored ?? []
+      const kept = new Set(picturesBefore.map((picture) => picture.image_url))
+      for (const url of pictures) {
+        if (kept.has(url)) continue
+        const urlValidation = typeof url === 'string' && url ? validateUrl(url) : { isValid: false, error: 'Enter a valid URL' }
+        if (!urlValidation.isValid) {
+          return NextResponse.json({ error: `Invalid image URL: ${urlValidation.error}` }, { status: 400 })
+        }
+      }
+    }
+    const picturesChange = pictures !== null
+      && (pictures.length !== picturesBefore.length || pictures.some((url, index) => url !== picturesBefore[index].image_url))
+
     // Update the item — RLS (merch_items_update_own) restricts this to rows
     // the signed-in member owns.
     const { data, error } = await supabase
@@ -200,36 +235,27 @@ export async function PUT(
       return NextResponse.json({ error: 'Item not found' }, { status: 404 })
     }
 
-    // Update images: replace all
-    if (image_urls && Array.isArray(image_urls)) {
-      if (image_urls.length > 5) {
-        return NextResponse.json({ error: 'Maximum 5 images allowed per item' }, { status: 400 })
-      }
-      // Validate all URLs
-      for (const url of image_urls) {
-        const urlValidation = validateUrl(url)
-        if (!urlValidation.isValid) {
-          return NextResponse.json({ error: `Invalid image URL: ${urlValidation.error}` }, { status: 400 })
+    // The new pictures are written before the old ones go, so a failed write never leaves the item without pictures (DR-520).
+    // Saving again after either answer puts everything right.
+    if (picturesChange && pictures) {
+      if (pictures.length > 0) {
+        const { error: writeError } = await supabase
+          .from('merch_item_images')
+          .insert(pictures.map((url, index) => ({ merch_item_id: id, image_url: url, display_order: index })))
+        if (writeError) {
+          console.error('Image insert error:', writeError)
+          return NextResponse.json({ error: 'The details were saved, but not the change to your pictures. Try saving again.' }, { status: 500 })
         }
       }
-
-      // Delete existing images
-      await supabase
-        .from('merch_item_images')
-        .delete()
-        .eq('merch_item_id', id)
-
-      // Insert new ones
-      if (image_urls.length > 0) {
-        const imageRows = image_urls.map((url: string, index: number) => ({
-          merch_item_id: id,
-          image_url: url,
-          display_order: index,
-        }))
-
-        await supabase
+      if (picturesBefore.length > 0) {
+        const { error: removeError } = await supabase
           .from('merch_item_images')
-          .insert(imageRows)
+          .delete()
+          .in('id', picturesBefore.map((picture) => picture.id))
+        if (removeError) {
+          console.error('Image delete error:', removeError)
+          return NextResponse.json({ error: 'The details were saved, but the old pictures could not be removed. Try saving again.' }, { status: 500 })
+        }
       }
     }
 

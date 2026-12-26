@@ -30,6 +30,7 @@ A new My Shows, Merch and Settings, features you can hide, the weather for your 
 
 ### Fixed
 - The Spotify, Apple Music and SoundCloud logos are the real ones, everywhere they appear.
+- **Editing merch** — An item can no longer lose its pictures when a save is interrupted, and a change that is refused is refused as a whole. If your pictures cannot be loaded, the app says so.
 
 ### For administrators and maintenance
 - Database changes: three new migrations, `20270107000000_shows_without_rsvps.sql`, `20270107000100_artist_picture_refresh.sql` and `20270107000200_feature_visibility.sql`, to be applied before the application is deployed. The application does not work properly without the last one; the previous version works with all three.
