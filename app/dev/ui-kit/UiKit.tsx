@@ -24,9 +24,6 @@ import {
   PrivateBarFill,
   PrivateValue,
 } from '@/components/FinancialPrivacy'
-import { MerchCard } from '@/components/MerchCard'
-import { MerchFilters } from '@/components/MerchFilters'
-import { MerchStatsBar } from '@/components/MerchStatsBar'
 import { ProfileAvatar, ProfileAvatarPreview } from '@/components/ProfileAvatar'
 import { ExpenseList } from '@/components/ExpenseEditor'
 import '@/components/settings/admin-directory.css'
@@ -85,7 +82,8 @@ import { IntroductionSpecimen } from './IntroductionSpecimen'
 import { InstallCardSpecimens, InstallSettingsSpecimens } from './InstallSpecimens'
 import { ResponsiveFrame } from './ResponsiveFrame'
 import { ThemeWorkshop } from './ThemeWorkshop'
-import { searchSample, syntheticMerch, syntheticStats } from './kit-data'
+import { MerchKit } from './MerchKit'
+import { searchSample } from './kit-data'
 import { appearanceModes, isExperimentalTheme, themeRegistry, type AppearanceMode, type ThemeId } from '@/lib/theme-registry'
 
 /*
@@ -169,8 +167,6 @@ export function UiKit() {
   const confirmTrigger = useRef<HTMLButtonElement>(null)
   const [neutralConfirmOpen, setNeutralConfirmOpen] = useState(false)
   const [loadingDemo, setLoadingDemo] = useState(false)
-  const [merchSearch, setMerchSearch] = useState('')
-  const [merchCategory, setMerchCategory] = useState('')
   const [dropImage, setDropImage] = useState<string | null>(null)
   const [avatarPreview, setAvatarPreview] = useState<string | null>(null)
 
@@ -737,41 +733,8 @@ export function UiKit() {
           <div className="flex flex-wrap gap-3 text-sm">{PURCHASE_SOURCES.map((c) => <span key={c.value} className="inline-flex items-center gap-1.5"><PurchaseSourceIcon source={c.value} className="size-4 text-muted-foreground" />{c.label}</span>)}</div>
         </Specimen>
 
-        <Specimen label="Merchandise toolbar, summary and cards" className="grid gap-4">
-          <FinancialPrivacyProvider>
-            <MerchStatsBar stats={syntheticStats} loading={false} />
-            <MerchFilters
-              search={merchSearch}
-              selectedCategory={merchCategory}
-              selectedArtist=""
-              signedOnly={false}
-              customOnly={false}
-              showLinkedOnly={false}
-              availableCategories={['shirt', 'vinyl']}
-              categoryCounts={{ shirt: 7, vinyl: 5 }}
-              availableArtists={['Example Artist']}
-              hasSigned
-              hasCustom
-              hasShowLinked
-              filteredCount={2}
-              totalCount={12}
-              sort="newest"
-              hasPrices
-              pricesRevealed={false}
-              onSortChange={() => {}}
-              onSearchChange={setMerchSearch}
-              onCategoryChange={setMerchCategory}
-              onArtistChange={() => {}}
-              onSignedToggle={() => {}}
-              onCustomToggle={() => {}}
-              onShowLinkedToggle={() => {}}
-              onClearAll={() => { setMerchSearch(''); setMerchCategory('') }}
-              actions={<><PrivacyToggle subject="merch prices" /><ActionButton variant="default"><Plus />Add Item</ActionButton></>}
-            />
-            <div className="merch-grid">
-              {syntheticMerch.map((item) => <MerchCard key={item.id} item={item} onEdit={() => {}} onDelete={() => {}} />)}
-            </div>
-          </FinancialPrivacyProvider>
+        <Specimen label="Merchandise: toolbar, artist selector, shelves, filters and one item (FT-0386)" className="grid gap-4">
+          <MerchKit />
         </Specimen>
 
         <Specimen label="Image dropzone (no upload happens here)" className="max-w-md">
@@ -873,9 +836,9 @@ export function UiKit() {
         />
         <ResponsiveFrame
           name="merch-toolbar"
-          title="Merchandise search and filters"
-          description="Search, category and flag chips, artist select, result count and trailing actions."
-          height={420}
+          title="Merchandise collection"
+          description="Toolbar, artist selector and shelves. Shelves are rows to swipe under 760px and share rows from 1024px."
+          height={720}
           defaultViewport="820"
         />
         <ResponsiveFrame
