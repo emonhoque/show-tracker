@@ -8,8 +8,6 @@ import { SignOutDialog } from '@/components/SignOutDialog'
 import { EmailSettings } from '@/components/settings/EmailSettings'
 import { signOutThisDevice } from '@/lib/sign-out-client'
 import { EditProfileDialog, type EditableProfile } from '@/components/EditProfileDialog'
-import { InstallSettings } from '@/components/install/InstallSettings'
-import { ReplayIntroduction } from '@/components/introduction/ReplayIntroduction'
 import { ProfileAvatarPreview } from '@/components/ProfileAvatar'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -19,7 +17,7 @@ import { memberPath } from '@/lib/entities'
 import { discardAllSettingsDrafts } from '@/lib/settings-drafts-browser'
 
 /**
- * Account: identity, role, replaying the welcome tour (FT-0308), installing the app on this device (FC-054) and the sign-out action. Sign-out sits below a divider so it reads as an account action,
+ * Account: identity, role, email and the sign-out action. What concerns this device (installing, the tour, updates) is on This app. Sign-out sits below a divider so it reads as an account action,
  * not as one of the preferences.
  */
 export function AccountSettings({ profile, onSaved, children, unsaved = false, onKeepEditing }: {
@@ -67,10 +65,6 @@ export function AccountSettings({ profile, onSaved, children, unsaved = false, o
       <p role="status" className={status ? 'settings-note' : 'sr-only'}>{status}</p>
 
       {children}
-      <div className="settings-group">
-        <InstallSettings />
-        <ReplayIntroduction />
-      </div>
       <div className="settings-group">
         <EmailSettings />
       </div>

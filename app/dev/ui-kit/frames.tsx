@@ -49,7 +49,9 @@ import { AdminLinks } from '@/components/settings/AdminLinks'
 import { LegalSettingsLinks } from '@/components/settings/LegalSettingsLinks'
 import { ResponsiveTitle } from '@/components/ProfileShell'
 import { BackToParent } from '@/components/profile/BackToParent'
+import { SettingsBoard } from '@/components/settings/SettingsBoard'
 import { SettingsLayout, SettingsPanel, settingsTitleBar } from '@/components/settings/SettingsLayout'
+import type { CalendarSubscription } from '@/lib/hooks/use-calendar-subscription'
 import { administrationSections, isAdministrationSection, settingsSections, type SettingsSection } from '@/lib/settings-sections'
 import { ShowCalendar } from '@/components/ShowCalendar'
 import { showMonthOf } from '@/lib/show-calendar'
@@ -657,16 +659,23 @@ function ThemeWorkshopContent() {
   )
 }
 
-/** The Settings layout with local category state. Only Appearance and Administration need no account. */
+const KIT_PROFILE = { display_name: 'Sample Member', avatar_url: null, pronouns: null, is_admin: true, username: 'sample', bio: 'Front left, every time.' }
+const KIT_CALENDAR = {
+  state: { kind: 'ready', status: { available: true, active: false, last_fetched_at: null } }, busy: false, error: '', clearError: () => {}, run: async () => false,
+} satisfies CalendarSubscription
+
+/** The Settings Board and layout with local state. Only Appearance and Administration need no account. */
 function SettingsFrame() {
   const [section, setSection] = useState<SettingsSection | null>(null)
   const shown = section ?? 'account'
-  const { title, parent } = settingsTitleBar(section)
+  const { title, wideTitle, parent } = settingsTitleBar(section)
   return (
-    <main className="profile-page" data-kind="settings">
-      <PageTitleBar title={section ? <ResponsiveTitle title={title} wideTitle="Settings" /> : title} className="profile-title-bar"
+    <main className="profile-page" data-kind="settings" data-back={wideTitle ? undefined : 'wide'}>
+      <PageTitleBar title={wideTitle ? <ResponsiveTitle title={title} wideTitle={wideTitle} /> : title} className="profile-title-bar"
         leading={parent && <BackToParent {...parent} onSelect={() => setSection(isAdministrationSection(section) ? 'administration' : null)} />} />
-      <SettingsLayout section={section} showAdministration unsaved={['account']} onNavigate={setSection}>
+      <SettingsLayout section={section} showAdministration unsaved={['account']} onNavigate={setSection}
+        board={<SettingsBoard profile={KIT_PROFILE} showAdministration unsaved={['account']} calendar={KIT_CALENDAR} onNavigate={setSection}
+          facts={{ notifications: { inApp: 6, push: 4, quiet: { start: '22:00', end: '08:00' } }, spendingShown: false, nameShared: true }} />}>
         {shown === 'appearance' ? (
           <Card className="settings-card settings-appearance"><AppearancePicker headingId="appearance-heading" /></Card>
         ) : (

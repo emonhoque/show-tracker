@@ -815,7 +815,7 @@ export function UiKit() {
           <InstallCardSpecimens />
         </Specimen>
 
-        <Specimen label="Install Show Tracker: Settings → Account row, per platform (FC-054)">
+        <Specimen label="Install Show Tracker: Settings → This app row, per platform (FC-054)">
           <InstallSettingsSpecimens />
         </Specimen>
 
@@ -867,8 +867,8 @@ export function UiKit() {
         />
         <ResponsiveFrame
           name="settings"
-          title="Settings categories"
-            description="A mobile directory and 224px desktop sidebar with expandable Administration. Categories share one bordered content card; Account uses read-only rows with explicit editing (MAINT-08.3)."
+          title="Settings"
+            description="The Board: one tile for each section with what is saved now, two columns under 760px, three from there and the pass at 340px from 1100px (FT-0387). A section is a page of its own; Administration keeps its 224px sidebar from 760px."
           height={720}
         />
         <ResponsiveFrame

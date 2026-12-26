@@ -6,6 +6,7 @@ import { FieldError } from '@/components/ui/form'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { cn } from '@/lib/utils'
 import { fetchExpenseVisibilityPreference } from '@/components/FinancialPrivacy'
+import { SpendingPreview } from '@/components/settings/SettingsPreviews'
 
 // Settings → Privacy (MAINT-07.3). The member's own expense visibility, saved to their account (MIG-032) so it follows
 // them across devices. "Always shown" shows their own amounts on My Shows, Recap, Merch and show pages with no Reveal /
@@ -62,6 +63,7 @@ export function ExpenseVisibilitySettings() {
             : saved === 'shown' ? 'Your amounts are always shown on My Shows, Recap, Merch and show pages.'
             : 'Your amounts stay hidden until you choose Reveal on a page.'}
         </p>
+        <SpendingPreview shown={saved === 'shown'} />
         <SegmentedControl
           label="Expense amounts"
           // Neither choice is selected until the saved one is known.

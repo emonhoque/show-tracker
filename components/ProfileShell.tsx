@@ -12,8 +12,9 @@ const PROFILE: ParentPage = { href: '/profile', label: 'Profile' }
  *   root      the Profile page. Below 760px it opens on the member's masthead and the section list, with no bar above them.
  *   section   a section. Below 760px a bar with the way back to the Profile page and the section's name; from 760px the
  *             tabs, whose active tab names the page, so the h1 is then only for assistive technology.
- *   settings  Settings and Administration: a title bar at every width and no tabs. Below 760px it names the open page and leads back
- *             to its `parent`; from 760px it says `wideTitle`, because the sidebar and the page's own heading name the page.
+ *   settings  Settings and Administration: a title bar at every width and no tabs. It names the open page and leads back to its
+ *             `parent`. In Administration only below 760px: above, it says `wideTitle`, because the sidebar and the page's own heading
+ *             name the page.
  */
 export function ProfileShell({ title, wideTitle, titleId, kind = 'section', parent = PROFILE, actions, mainClassName, children }: {
   title: string
@@ -29,7 +30,7 @@ export function ProfileShell({ title, wideTitle, titleId, kind = 'section', pare
   children: ReactNode
 }) {
   return (
-    <main id="main-content" tabIndex={-1} className="profile-page" data-kind={kind}>
+    <main id="main-content" tabIndex={-1} className="profile-page" data-kind={kind} data-back={kind === 'settings' && !wideTitle ? 'wide' : undefined}>
       {kind === 'root' ? <h1 className="sr-only">{title}</h1>
         : <PageTitleBar title={wideTitle && wideTitle !== title ? <ResponsiveTitle title={title} wideTitle={wideTitle} /> : title} titleId={titleId}
             leading={<BackToParent {...parent} />} actions={actions} className="profile-title-bar" />}

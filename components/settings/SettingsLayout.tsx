@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from 'react'
 import Link from '@/components/PressLink'
-import { Bell, CalendarDays, ChevronDown, ChevronRight, CircleUserRound, CloudDownload, Lock, Palette, ShieldCheck, type LucideIcon } from 'lucide-react'
+import { Bell, CalendarDays, ChevronDown, ChevronRight, CircleUserRound, Lock, Palette, ShieldCheck, Smartphone, type LucideIcon } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -12,7 +12,7 @@ import type { ParentPage } from '@/components/profile/BackToParent'
 import { administrationByGroup, administrationSections, defaultSettingsSection, isAdministrationSection, settingsHref, settingsSections, type SettingsSection } from '@/lib/settings-sections'
 import './settings.css'
 
-/** From this width the directory is a sidebar beside the open category (matches settings.css). */
+/** From this width Administration has its sidebar (matches settings.css). */
 export const settingsSidebarQuery = '(min-width: 760px)'
 
 const icons: Record<(typeof settingsSections)[number]['id'], LucideIcon> = {
@@ -21,28 +21,26 @@ const icons: Record<(typeof settingsSections)[number]['id'], LucideIcon> = {
   notifications: Bell,
   privacy: Lock,
   calendar: CalendarDays,
-  offline: CloudDownload,
+  offline: Smartphone,
   administration: ShieldCheck,
 }
 
 /**
- * The Settings frame (MAINT-08.3). One category list serves both layouts: a sidebar beside the open category from
- * 760px, and below that a directory whose rows open one category view; the page's title bar then names it and leads back. Only the Administration
- * control changes with the media query; the workspace and unsaved editors stay mounted through a resize.
+ * The Settings frame. It opens on the Board (FT-0387), whose tiles each open one section as a page of its own, at every width.
+ * Administration keeps the frame of MAINT-08.3: from 760px a sidebar beside the open page, below that a directory page. The workspace
+ * and unsaved editors stay mounted through all of it, and through a resize.
  */
-export function SettingsLayout({ section, showAdministration, unsaved, summaries, onNavigate, children }: {
-  /** The category in the URL, or null for the directory (the first category beside the sidebar). */
+export function SettingsLayout({ section, board, showAdministration, unsaved, onNavigate, children }: {
+  /** The section in the URL, or null for the Board. */
   section: SettingsSection | null
+  board: ReactNode
   showAdministration: boolean
   /** Categories holding input that has not been saved. */
   unsaved?: readonly SettingsSection[]
-  /** What is saved now, per category; a category without one keeps its fixed description. */
-  summaries?: Partial<Record<SettingsSection, string>>
   onNavigate: (section: SettingsSection | null) => void
   children: ReactNode
 }) {
   const sidebar = useMediaQuery(settingsSidebarQuery)
-  const current = section ?? (sidebar ? defaultSettingsSection : null)
   const adminSelected = isAdministrationSection(section)
   const [expanded, setExpanded] = useState(adminSelected)
   const [previousSection, setPreviousSection] = useState(section)
@@ -51,9 +49,12 @@ export function SettingsLayout({ section, showAdministration, unsaved, summaries
     if (adminSelected) setExpanded(true)
   }
 
+  const administration = section === 'administration' || adminSelected
+
   return (
-    <div className="settings" data-view={section ? 'category' : 'directory'}>
-      <Card className="settings-nav">
+    <div className="settings" data-view={!section ? 'board' : administration ? 'administration' : 'section'}>
+      {!section && board}
+      {administration && <Card className="settings-nav">
         <nav aria-label="Settings categories">
           <ul>
             {settingsSections.filter((entry) => showAdministration || !('adminOnly' in entry)).map(({ id, label, summary }) => {
@@ -69,12 +70,12 @@ export function SettingsLayout({ section, showAdministration, unsaved, summaries
                     </Button>
                   ) : (
                     <Link href={settingsHref(id)} prefetch={false} className="settings-row settings-nav-link" data-section={id}
-                      aria-current={current === id ? 'page' : undefined}
+                      aria-current={section === id ? 'page' : undefined}
                       onNavigate={(event) => { event.preventDefault(); onNavigate(id) }}>
                       <span className="settings-row-icon" aria-hidden="true"><Icon /></span>
                       <span className="settings-row-text">
                         <span className="settings-row-label">{label}</span>
-                        <span className="settings-row-desc">{summaries?.[id] ?? <span className="settings-row-fallback">{summary}</span>}</span>
+                        <span className="settings-row-desc">{summary}</span>
                       </span>
                       {unsaved?.includes(id) && <Badge variant="warning">Unsaved</Badge>}
                       <ChevronRight aria-hidden="true" className="settings-row-chevron" />
@@ -93,7 +94,7 @@ export function SettingsLayout({ section, showAdministration, unsaved, summaries
                               return (
                                 <li key={entry.id}>
                                   <Link href={entry.href} prefetch={false} className="settings-row settings-nav-link" data-section={entry.id}
-                                    aria-current={current === entry.id ? 'page' : undefined}
+                                    aria-current={section === entry.id ? 'page' : undefined}
                                     onNavigate={(event) => { event.preventDefault(); onNavigate(entry.id) }}>
                                     <span className="settings-row-icon" aria-hidden="true"><EntryIcon /></span>
                                     <span className="settings-row-label">{entry.label}</span>
@@ -111,7 +112,7 @@ export function SettingsLayout({ section, showAdministration, unsaved, summaries
             })}
           </ul>
         </nav>
-      </Card>
+      </Card>}
 
       <div className="settings-content" data-section={section ?? defaultSettingsSection}>
         {children}
@@ -120,12 +121,16 @@ export function SettingsLayout({ section, showAdministration, unsaved, summaries
   )
 }
 
-/** The title bar of a Settings page below 760px: its name in the directory, and the page it was listed on. */
-export function settingsTitleBar(section: SettingsSection | null): { title: string; parent?: ParentPage } {
+/**
+ * The title bar of a Settings page: its name, and the page it was opened from. Administration keeps "Settings" from 760px, where the sidebar
+ * and the page's own heading name the page.
+ */
+export function settingsTitleBar(section: SettingsSection | null): { title: string; wideTitle?: string; parent?: ParentPage } {
   if (!section) return { title: 'Settings' }
   const { label } = [...settingsSections, ...administrationSections].find(({ id }) => id === section)!
   return {
     title: label,
+    wideTitle: section === 'administration' || isAdministrationSection(section) ? 'Settings' : undefined,
     parent: isAdministrationSection(section)
       // The tabs and member pages of Registration & Members are history entries of their own.
       ? { href: settingsHref('administration'), label: 'Administration', prefetch: false, ownHistory: section === 'registration' }
@@ -133,7 +138,7 @@ export function settingsTitleBar(section: SettingsSection | null): { title: stri
   }
 }
 
-/** One category: a single surface with a heading (from 760px; below that the title bar has it), a short description and the category's own controls. */
+/** One category: a single surface with a heading (in Administration from 760px; elsewhere the title bar has it), a short description and the category's own controls. */
 export function SettingsPanel({ section, title, description, action, children }: {
   section: SettingsSection
   title: string

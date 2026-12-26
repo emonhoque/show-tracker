@@ -190,9 +190,11 @@ test('after a reload the unsaved username and bio come back with a notice, witho
     assert.ok(view.container.querySelector('[data-slot="alert"][role="status"]'), 'announced politely, not as an alert')
     assert.notEqual(view.window.document.activeElement, view.container.querySelector('.settings-editor input'))
     assert.notEqual(view.window.document.activeElement, view.container.querySelector('#settings-bio'))
-    assert.match(view.container.querySelector('.settings-nav-link[data-section="account"]').textContent, /Unsaved/)
     assert.ok(view.window.document.querySelector('button[aria-label="Discard restored username changes"]'))
     assert.ok(view.window.document.querySelector('button[aria-label="Discard restored bio changes"]'))
+    await act(async () => { view.window.history.pushState(null, '', '/profile/settings') })
+    await view.settle()
+    assert.match(view.container.querySelector('.settings-nav-link[data-section="account"]').textContent, /Unsaved/)
   })
 })
 
