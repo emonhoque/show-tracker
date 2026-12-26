@@ -133,7 +133,7 @@
 .goal-form { display: grid; gap: 14px; }
 .goal-preview { display: grid; gap: 3px; margin: 0; min-height: 66px; align-content: center; padding: 12px 14px; border-radius: 10px; background: var(--muted); font-size: 0.875rem; line-height: 1.35; color: var(--muted-foreground); }
 .goal-preview b { font-size: 1.125rem; font-weight: 800; line-height: 1.2; letter-spacing: -0.015em; color: var(--foreground); overflow-wrap: anywhere; }
-.goal-dates { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.goal-dates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .goal-artist { display: grid; gap: 6px; }
 
 /* The one-line goal with a bar: the Explore demo's example goal (components/explore/demos/GoalsDemo.tsx). */

@@ -53,7 +53,7 @@ function Field({ label, required, description, error, hideLabel, className, chil
     .join(" ") || undefined
 
   return (
-    <div data-slot="field" className={cn("grid gap-1.5", className)}>
+    <div data-slot="field" className={cn("grid grid-cols-1 gap-1.5", className)}>
       <Label htmlFor={controlId} className={hideLabel ? "sr-only" : undefined}>
         {label}
         {required && <span aria-hidden="true" className="ms-0.5 text-danger">*</span>}

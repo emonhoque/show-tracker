@@ -16,6 +16,7 @@ One new form for adding and editing shows, a copy of your own data to keep, and 
 ### Changed
 - **Add show and Edit show** — One new form, full screen on a phone, with everything on one page: poster and title, date and venue, lineup, tickets, presale, notes. What is wrong is said beside the field. The venue is one field, with its city and time zone below it.
 - **All or nothing** — A show, its lineup, set times and presale are saved together. If one part cannot be saved, nothing is, and what you typed stays.
+- **Fields stand out** — Text fields, lists and date and time fields are set apart from the page behind them, in every theme, light and dark, everywhere in the app. Date and time fields keep their size on an iPhone.
 - **Venue time everywhere** — Dates and times of a show are always the venue's own. Where an older import left two different start times, Edit show asks which one is right. Nothing is corrected by itself.
 
 ### For administrators and maintenance

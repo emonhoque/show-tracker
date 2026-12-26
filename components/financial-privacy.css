@@ -63,6 +63,7 @@
   padding: 0 4px 0 12px;
   border: 1px solid var(--input);
   border-radius: var(--radius-control, 8px);
-  background: var(--card);
+  background: var(--field-surface);
+  box-shadow: var(--field-shadow);
   font-size: 0.875rem;
 }

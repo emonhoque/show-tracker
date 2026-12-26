@@ -298,6 +298,18 @@ export function showCardTones(id: ThemeId, appearance: Appearance) {
   }
 }
 
+/**
+ * The surface, edge and shadow of every form field (components/ui/input.tsx), so that a field stands apart from what it lies on (V2.2.5).
+ * Light: the colour of the page with a defined edge and a trace of shadow. Dark: a step lighter than a card or dialog, because a shadow does
+ * not show there. Focus, a marked mistake and a disabled field keep their own signs.
+ */
+export function fieldTones(id: ThemeId, appearance: Appearance) {
+  const { background, surface: under, foreground } = resolvePalette(id, appearance)
+  return appearance === 'light'
+    ? { surface: background, edge: mixHex(under, foreground, 0.26), shadow: '0 1px 2px rgb(0 0 0 / .07)' }
+    : { surface: mixHex(under, foreground, 0.08), edge: mixHex(under, foreground, 0.24), shadow: '0 0 #0000' }
+}
+
 export function isThemeId(value: unknown): value is ThemeId {
   return typeof value === 'string' && Object.hasOwn(themeRegistry, value)
 }
@@ -337,7 +349,7 @@ export function themeStyleSheet() {
   return (Object.keys(themeRegistry) as ThemeId[]).flatMap((id) => {
     const base = `html[data-color-theme="${id}"]`
     const rule = (selector: string, appearance: Appearance) =>
-      `${selector}{color-scheme:${appearance};${paletteDeclarations(resolvePalette(id, appearance))};${showCardDeclarations(id, appearance)}}`
+      `${selector}{color-scheme:${appearance};${paletteDeclarations(resolvePalette(id, appearance))};${toneDeclarations('show-card', showCardTones(id, appearance))};${toneDeclarations('field', fieldTones(id, appearance))}}`
     return [
       rule(base, 'light'),
       rule(`${base}[data-appearance="dark"]`, 'dark'),
@@ -346,8 +358,8 @@ export function themeStyleSheet() {
   }).join('\n')
 }
 
-function showCardDeclarations(id: ThemeId, appearance: Appearance) {
-  return Object.entries(showCardTones(id, appearance)).map(([name, value]) => `--show-card-${name}:${value}`).join(';')
+function toneDeclarations(prefix: string, tones: Record<string, string>) {
+  return Object.entries(tones).map(([name, value]) => `--${prefix}-${name}:${value}`).join(';')
 }
 
 function paletteDeclarations(palette: Palette) {

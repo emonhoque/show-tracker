@@ -2160,7 +2160,7 @@ test('dialogs opened without a DialogTrigger return focus to the control that op
 })
 
 test('theme accents and body text keep AA contrast on every surface they are drawn on', async () => {
-  const { themeRegistry, resolvePalette, showCardTones } = await import('../../lib/theme-registry.ts')
+  const { themeRegistry, resolvePalette, showCardTones, fieldTones } = await import('../../lib/theme-registry.ts')
   const channel = (hex, i) => parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16)
   const luminance = rgb => {
     const [r, g, b] = rgb.map(v => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4 })
@@ -2212,6 +2212,11 @@ test('theme accents and body text keep AA contrast on every surface they are dra
           const shipped = ratio(label, mix(rgb(p[status]), rgb(p[surface]), 0.15))
           if (shipped < 4.5) failures.push(`${id}/${appearance} ${status} badge label on ${surface}: ${shipped.toFixed(2)}`)
         }
+      }
+      // A field has a surface of its own (fieldTones): what is typed, the placeholder and an accent.
+      for (const text of ['foreground', 'muted', 'subtle', 'primary']) {
+        const value = ratio(rgb(p[text]), rgb(fieldTones(id, appearance).surface))
+        if (value < 4.5) failures.push(`${id}/${appearance} ${text} in a field: ${value.toFixed(2)}`)
       }
       // Show cards and tour and festival cards have tones of their own (showCardTones): the same texts, chips, badges and answers.
       const card = showCardTones(id, appearance)
