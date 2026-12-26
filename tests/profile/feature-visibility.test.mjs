@@ -147,7 +147,8 @@ test('one place decides: the stored choices are read with the account only, and 
     const files = dir.endsWith('.ts') ? [dir] : readdirSync(new URL(`${dir}/`, root), { recursive: true }).map((name) => `${dir}/${String(name).replaceAll('\\', '/')}`).filter((name) => /\.tsx?$/.test(name))
     for (const file of files) if (/feature_visibility/.test(readFileSync(new URL(file, root), 'utf8').replace(/^\s*(\*|\/\/).*$/gm, ''))) uses.push(file)
   }
-  assert.deepEqual(uses.sort(), ['app/api/profile/features/route.ts', 'lib/auth/account.ts', 'lib/own-account.ts'])
+  // The personal export lists the member's own choices; it leaves nothing out because of them.
+  assert.deepEqual(uses.sort(), ['app/api/profile/features/route.ts', 'lib/auth/account.ts', 'lib/own-account.ts', 'lib/personal-export/sections/settings.server.ts'])
   for (const name of readdirSync(new URL('app/api/', root), { recursive: true }).map(String).filter((file) => file.endsWith('route.ts') && !/profile[\\/]features/.test(file))) {
     assert.doesNotMatch(readFileSync(new URL(`app/api/${name.replaceAll('\\', '/')}`, root), 'utf8'), /lib\/features|featureVisible/, name)
   }
