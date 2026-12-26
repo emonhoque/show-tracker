@@ -134,7 +134,7 @@ export function ShowOverview({
                 : show.venue} · {showPlace(show)}
             </p>
           </div>
-          {!isPast && canHaveForecast({ dateTime: show.date_time, country: show.venue_place?.country }, now) && (
+          {!isPast && show.forecast_place && canHaveForecast(show.date_time, now) && (
             <ShowWeatherLine key={`${show.date_time} ${show.venue_id}`} showId={show.id} now={now} />
           )}
 

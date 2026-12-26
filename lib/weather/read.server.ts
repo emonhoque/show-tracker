@@ -41,8 +41,7 @@ export function startThere(show: Pick<ShowForWeather, 'date_time' | 'time_local'
 
 /** The weather for the hours of a show, or null whenever there is none to show. Never throws: a missing line is the only sign of a failure. */
 export async function readShowWeather(show: ShowForWeather, now: Date = new Date()): Promise<ShowWeather | null> {
-  if (!canHaveForecast({ dateTime: show.date_time, country: show.place?.country }, now)) return null
-  const city = placeOf(show.place!)
+  const city = canHaveForecast(show.date_time, now) ? placeOf(show.place) : null
   if (!city) return null
   if (isDemoMode()) return demoWeather(show.date_time)
   try {

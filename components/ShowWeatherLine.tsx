@@ -1,9 +1,10 @@
 'use client'
 
 // The forecast for the hours of an upcoming show, one line among its facts (FT-0393). It is asked for once the page is there, so the page
-// never waits for it, and again every hour the page stays open. Without an answer (no connection, no forecast, a failure) there are no
-// words, only the room they would have taken: nothing moves. It is not among the answers a device keeps (lib/kept/policy.ts) and not in
-// the offline copy, so an old forecast is never shown as today's.
+// never waits for it, and again every hour the page stays open. The page puts it only where a forecast is expected, so its room is kept
+// while it is on its way and nothing moves when it arrives. Without one after all (no connection, a failure) the row goes, at once and
+// without a movement of its own. It is not among the answers a device keeps (lib/kept/policy.ts) and not in the offline copy, so an old
+// forecast is never shown as today's.
 
 import { Fragment, useEffect, useState } from 'react'
 import { CloudRain, CloudSnow, Thermometer, Wind } from 'lucide-react'
@@ -21,7 +22,8 @@ function Part({ text }: { text: string }) {
 }
 
 export function ShowWeatherLine({ showId, now }: { showId: string; now: Date }) {
-  const [weather, setWeather] = useState<ShowWeather | null>(null)
+  /** Undefined while the first answer is on its way, null when there is no forecast. */
+  const [weather, setWeather] = useState<ShowWeather | null>()
   const hour = Math.floor(now.getTime() / 3_600_000)
 
   useEffect(() => {
@@ -33,6 +35,7 @@ export function ShowWeatherLine({ showId, now }: { showId: string; now: Date }) 
     return () => request.abort()
   }, [showId, hour])
 
+  if (weather === null) return null
   return (
     <p className="show-hero-weather">
       {weather && (

@@ -2,10 +2,11 @@
 // client-safe; the service is read in lib/weather/service.server.ts.
 
 import { hasShowStarted } from '@/lib/attendance'
+import { DEFAULT_SHOW_HOURS } from '@/lib/show-lifecycle'
 
 const HOUR = 3_600_000
-/** The service forecasts seven days by the hour. */
-const FORECAST_MS = 7 * 24 * HOUR
+/** The service names 156 hours, six and a half days, and the first of them can be a few hours old when it is asked. */
+const FORECAST_HOURS = 153
 /** From here the wind is worth a word (miles per hour): the service calls it windy, and tents and flags notice. */
 export const STRONG_WIND_MPH = 20
 /** From this chance the line's picture is rain or snow. */
@@ -16,9 +17,9 @@ export type Falling = 'rain' | 'snow' | 'rain or snow'
 export interface ForecastHour { at: number; temperature: number; chance: number | null; wind: number | null; words: string }
 export interface ShowWeather { low: number; high: number; chance: number | null; falling: Falling; /** Only when it is strong. */ wind: number | null }
 
-/** Whether a forecast can exist at all: in the United States, not begun, inside the forecast's days. */
-export function canHaveForecast(show: { dateTime: string; country: string | null | undefined }, now: Date): boolean {
-  return show.country === 'US' && !hasShowStarted(show.dateTime, now) && new Date(show.dateTime).getTime() - now.getTime() < FORECAST_MS
+/** Whether the service's hours reach a show: it has not begun, and a show of the usual length ends inside them. */
+export function canHaveForecast(dateTime: string, now: Date): boolean {
+  return !hasShowStarted(dateTime, now) && new Date(dateTime).getTime() - now.getTime() <= (FORECAST_HOURS - DEFAULT_SHOW_HOURS) * HOUR
 }
 
 /** The hours from `from` to `to`, or null unless the forecast covers every one of them. */

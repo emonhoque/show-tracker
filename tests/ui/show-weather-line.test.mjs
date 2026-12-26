@@ -1,5 +1,5 @@
-// The forecast line on the show page (FT-0393): asked for after the page is there, only where a forecast can exist, silent about every
-// failure, and never an old forecast shown as today's. The real page with the shared jsdom harness and a stubbed fetch.
+// The forecast line on the show page (FT-0393): asked for after the page is there, only where a forecast is expected, gone without a word
+// or a gap after every failure, and never an old forecast shown as today's. The real page with the shared jsdom harness and a stubbed fetch.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
@@ -10,7 +10,7 @@ const ID = '39300000-0000-4000-8000-0000000000a1'
 const ROUTE = `/api/shows/${ID}/weather`
 const DRY = { low: 59, high: 68, chance: 10, falling: 'rain', wind: null }
 const soon = (more = {}) => listShow(ID, 'Midnight Session', '15', {
-  date_time: new Date(Date.now() + 26 * 3_600_000).toISOString(), venue_place: { region: 'MA', country: 'US' }, ...more,
+  date_time: new Date(Date.now() + 26 * 3_600_000).toISOString(), venue_place: { region: 'MA', country: 'US' }, forecast_place: true, ...more,
 })
 const visit = (t, show, weather, run) => mount(t, () => import(new URL('components/ShowDetail.tsx', root).href)
   .then((module) => ({ default: () => createElement(module.ShowDetail, { showId: ID }) })), {
@@ -51,10 +51,10 @@ test('the page does not wait for the forecast, and its room is there before it',
   assert.match(readFileSync(new URL('app/shows/shows.css', root), 'utf8'), /\.show-hero-weather \{[^}]*min-height: /)
 })
 
-test('no forecast and every failure: no words, no message, and the page is as it was', async (t) => {
+test('no forecast after all and every failure: the row goes, without a message, and the page is as if there were no such line', async (t) => {
   for (const answer of [json({ weather: null }), json({ error: 'Internal server error' }, 500), json({ error: 'Unauthorized' }, 401), () => { throw new TypeError('offline') }, () => new Response('<html>')]) {
     await visit(t, soon(), answer, async (view) => {
-      assert.equal(line(view).textContent, '')
+      assert.equal(line(view), null)
       assert.ok(view.has('.show-hero-title') && !view.has('[role="alert"]'))
     })
   }
@@ -62,10 +62,9 @@ test('no forecast and every failure: no words, no message, and the page is as it
 
 test('a show that cannot have a forecast has no line, no room for one and no request', async (t) => {
   const none = {
-    'far away': soon({ date_time: new Date(Date.now() + 8 * 86_400_000).toISOString() }),
+    'beyond the hours of the service': soon({ date_time: new Date(Date.now() + 6.5 * 86_400_000).toISOString() }),
     'begun': soon({ date_time: new Date(Date.now() - 3_600_000).toISOString() }),
-    'in another country': soon({ venue_place: { region: 'ON', country: 'CA' } }),
-    'a venue without a country': soon({ venue_place: undefined }),
+    'a place without forecasts': soon({ forecast_place: undefined }),
   }
   for (const [why, show] of Object.entries(none)) await visit(t, show, json({ weather: DRY }), async (view) => {
     assert.equal(line(view), null, why)

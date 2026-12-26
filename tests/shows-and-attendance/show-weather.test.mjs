@@ -105,10 +105,18 @@ test('the state may stand in the city text; when venue and text disagree there i
   assert.equal(us('Boston, NY', 'MA'), null)
 })
 
-test('nothing is guessed: unknown and unclear names, no state, no country, other countries', () => {
+test('a name that several places in one state share is the one where most people live', () => {
+  near(us('Mountain View', 'CA'), 37.4, -122.08) // the city, not two smaller places of the name
+  near(us('Burbank', 'CA'), 34.19, -118.33)
+  near(us('Mesquite', 'TX'), 32.76, -96.58)
+  near(us('Hamilton', 'NJ'), 40.21, -74.68)
+  // Between a city and a township: a township of about the same size does not take the name, a much larger one does.
+  near(us('Washington', 'PA'), 40.17, -80.25)
+  near(us('Voorhees', 'NJ'), 39.85, -74.95)
+})
+
+test('nothing is guessed: unknown names, no state, no country, other countries', () => {
   assert.equal(us('Allston', 'MA'), null, 'a neighborhood')
-  assert.equal(us('Mountain View', 'CA'), null, 'two places of that name far apart in one state')
-  assert.equal(us('Franklin', 'PA'), null)
   assert.equal(us('Boston'), null)
   assert.equal(us('Boston', 'XX'), null)
   assert.equal(us('Boston', 'constructor'), null)
@@ -119,6 +127,7 @@ test('nothing is guessed: unknown and unclear names, no state, no country, other
   assert.equal(placeOf({ city: 'Toronto', region: 'ON', country: 'CA' }), null)
   assert.equal(placeOf({ city: 'London', region: null, country: 'GB' }), null)
   assert.equal(placeOf({ city: null, region: 'MA', country: 'US' }), null)
+  assert.equal(placeOf(null), null)
 })
 
 test('the list of places covers every state, holds plausible coordinates, and only the server can import it', async () => {
@@ -149,14 +158,18 @@ test('the hours of a show are the ones it touches, across midnight, and only whe
   assert.equal(hoursBetween([], START, START + HOUR), null)
 })
 
-test('a forecast can exist only in the United States, before the start, within seven days', () => {
-  const can = (dateTime, country = 'US') => canHaveForecast({ dateTime, country }, NOW)
+test('a forecast is expected before the start and as far as the hours of the service reach a whole show: 153 hours less six', () => {
+  const can = (dateTime) => canHaveForecast(dateTime, NOW)
   assert.equal(can('2027-06-12T00:00:00Z'), true)
-  assert.equal(can('2027-06-17T12:19:00Z'), true)
-  assert.equal(can('2027-06-17T12:21:00Z'), false, 'more than seven days away')
+  assert.equal(can('2027-06-16T15:20:00Z'), true)
+  assert.equal(can('2027-06-16T15:21:00Z'), false, 'the evening would end after the last hour')
   assert.equal(can('2027-06-10T12:19:00Z'), false, 'it has begun')
-  assert.equal(can('2027-06-12T00:00:00Z', 'CA'), false)
-  assert.equal(can('2027-06-12T00:00:00Z', null), false)
+})
+
+test('where a line is expected, the service has the hours: the farthest show still gets its forecast from an answer three hours old', async (t) => {
+  const from = Date.parse('2027-06-10T09:00:00Z')
+  const { result } = await withService(t, [place(), hourly(periods(from, 156))], () => readShowWeather(show({ date_time: '2027-06-16T15:00:00Z', time_local: '11:00' }), NOW))
+  assert.ok(result)
 })
 
 test('a venue without a time zone: the clock on the page is read in the zone of the place, summer and winter', () => {
@@ -347,4 +360,23 @@ test('the route: signed out, a wrong id, a show that is not visible, a failed re
   }
   const { result } = await answer([new Response(null, { status: 500 })], { supabase: client(soon()) })
   assert.deepEqual(result, [200, { weather: null }])
+})
+
+test('the show itself says whether its venue is in a place with forecasts, and nothing more of where that is', async () => {
+  const { readShow } = await import('../../lib/show-read.ts')
+  const read = async (venue_link) => {
+    const row = { id: SHOW, title: 'Midnight Session', date_time: '2027-06-12T00:00:00Z', city: 'Elsewhere', venue_link }
+    const query = new Proxy({}, { get: (_, name) => (name === 'then' ? undefined : name === 'maybeSingle' ? async () => ({ data: row, error: null }) : () => query) })
+    const empty = Object.assign(Promise.resolve({ data: [], error: null }), { select: () => empty, in: () => empty, eq: () => empty, order: () => empty })
+    const { status, show: found } = await readShow({ from: (table) => (table === 'shows' ? query : empty), rpc: () => empty }, 'u1', SHOW)
+    assert.equal(status, 'ok')
+    return found
+  }
+  const boston = { slug: 'hall', time_zone: null, city: 'Boston', region: 'MA', country: 'US' }
+  const found = await read(boston)
+  assert.equal(found.forecast_place, true)
+  assert.doesNotMatch(JSON.stringify(found), /42\.34/)
+  for (const venue of [{ ...boston, city: 'Allston' }, { ...boston, city: 'Toronto', region: 'ON', country: 'CA' }, { ...boston, region: null, country: null }, null]) {
+    assert.ok(!('forecast_place' in await read(venue)), JSON.stringify(venue))
+  }
 })

@@ -593,7 +593,7 @@
 .show-hero-fact[data-place] { font-weight: 500; }
 .show-hero-fact [data-slot="badge"] { margin-inline-start: 2px; vertical-align: 0.06em; }
 /* The forecast: the last of the facts, on a phone across the whole width under the poster so that it stays one line. It comes after the
-   page and may not come at all, so its room is kept and nothing moves when it arrives. */
+   page, so its room is kept meanwhile and nothing moves when it arrives; where there is none, there is no row. */
 .show-hero-weather {
   container: show-hero-weather / inline-size; display: flex; gap: 8px; min-height: 1.4em;
   font-size: 0.875rem; line-height: 1.4; color: color-mix(in srgb, var(--muted-foreground) 65%, var(--foreground));
