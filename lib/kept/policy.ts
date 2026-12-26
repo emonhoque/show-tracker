@@ -42,7 +42,7 @@ const RULES: readonly Rule[] = [
   [new RegExp(`^/api/shows/(?!(?:directory|recycling|similar)$)${ID}$`), 'show', WEEK],
   [new RegExp(`^/api/series/(?!directory$)${ID}$`), 'series', MONTH],
   [new RegExp(`^/api/artists/(?!(?:apple-music|directory|identities|identity-decisions|merge|search|spotify)$)${ID}$`), 'artist', MONTH],
-  [new RegExp(`^/api/venues/(?!(?:directory|merge)$)${ID}$`), 'venue', MONTH, { view: /^page$/ }],
+  [new RegExp(`^/api/venues/(?!(?:directory|merge|stamps)$)${ID}$`), 'venue', MONTH, { view: /^page$/ }],
   [/^\/api\/releases$/, 'music', WEEK, { limit: NUMBER, page: NUMBER, days: NUMBER, weeks: NUMBER }],
   [/^\/api\/badges$/, 'badges', MONTH, { acknowledge: /^false$/ }],
   [/^\/api\/goals$/, 'goals', MONTH],
