@@ -8,6 +8,7 @@ import { looseKey } from '@/lib/loose-key'
 import { cityAttendanceKey } from '@/lib/entities'
 import { BILLING_POSITION, type Billing } from '@/lib/show-import/billing'
 import type { ImportManifest } from '@/lib/show-import/contract'
+import { asText } from '@/lib/data-transfer/kinds'
 import { artistValues, detailApproved, detailChangesOf, newVenueRecord, venueValues, type DetailChange, type NewVenueRecord } from '@/lib/show-import/details'
 import { clockProblem, localInstant, wellBefore, withinShow } from '@/lib/show-import/times'
 import { PRESALE_MIN_LEAD_MINUTES, presaleInstant, type PresaleType } from '@/lib/presales'
@@ -445,7 +446,7 @@ export interface ReviewContext {
 }
 
 /** The venue name, city and time zone a show will have, and the venue id when it links an existing venue. */
-type VenueContext = Pick<ReviewContext, 'manifest' | 'resolved' | 'entities' | 'details'>
+type VenueContext = Pick<ReviewContext, 'manifest' | 'resolved' | 'entities'>
 export interface EffectiveVenue { id: string | null; name: string; city: string; zone: string | null; resolved: boolean; record: ExistingVenue | null; added: NewVenueRecord | null }
 
 export function effectiveVenue(ctx: VenueContext, ref: string): EffectiveVenue {
@@ -454,8 +455,7 @@ export function effectiveVenue(ctx: VenueContext, ref: string): EffectiveVenue {
   if (entity?.resolution?.mode === 'existing') {
     const existingId = entity.resolution.id
     const existing = existingVenue(ctx, existingId)
-    const zone = venueDetailChanges(ctx, entity.ref).find((change) => change.field === 'time_zone' && detailApproved(change, ctx.details))
-    return { id: existingId, name: existing?.name ?? own?.name ?? '', city: existing?.city ?? own?.city ?? '', zone: (zone?.to as string | undefined) ?? existing?.time_zone ?? null, resolved: true, record: existing ?? null, added: null }
+    return { id: existingId, name: existing?.name ?? own?.name ?? '', city: existing?.city ?? own?.city ?? '', zone: existing?.time_zone ?? null, resolved: true, record: existing ?? null, added: null }
   }
   const source = entity ? ctx.manifest.venues.find((v) => v.ref === entity.ref) : own
   const added = source ? newVenueRecord(source) : null
@@ -465,7 +465,7 @@ export function effectiveVenue(ctx: VenueContext, ref: string): EffectiveVenue {
 const existingVenue = (ctx: Pick<ReviewContext, 'resolved'>, id: string) => Object.values(ctx.resolved.venues).flat().find((v) => v.id === id)
 const existingArtist = (ctx: Pick<ReviewContext, 'resolved'>, id: string) => Object.values(ctx.resolved.artists).flatMap((entry) => entry.candidates).find((a) => a.id === id)
 
-function venueDetailChanges(ctx: Omit<VenueContext, 'details'>, ref: string): DetailChange[] {
+function venueDetailChanges(ctx: VenueContext, ref: string): DetailChange[] {
   const resolution = ctx.entities.get(entityKey('venue', ref))?.resolution
   const source = ctx.manifest.venues.find((v) => v.ref === ref)
   const record = resolution?.mode === 'existing' ? existingVenue(ctx, resolution.id) : undefined
@@ -474,7 +474,7 @@ function venueDetailChanges(ctx: Omit<VenueContext, 'details'>, ref: string): De
   return detailChangesOf('venue', ref, { id: record.id, name: record.name, known }, venueValues(source).values)
 }
 
-function artistDetailChanges(ctx: Omit<VenueContext, 'details'>, ref: string): DetailChange[] {
+function artistDetailChanges(ctx: VenueContext, ref: string): DetailChange[] {
   const resolution = ctx.entities.get(entityKey('artist', ref))?.resolution
   const source = ctx.manifest.artists.find((a) => a.ref === ref)
   const record = resolution?.mode === 'existing' ? existingArtist(ctx, resolution.id) : undefined
@@ -484,13 +484,23 @@ function artistDetailChanges(ctx: Omit<VenueContext, 'details'>, ref: string): D
 }
 
 /** What the package would add to or replace in the venues and artists that exist, for the entries `refs` names. One record is offered once. */
-export function detailChanges(ctx: Omit<VenueContext, 'details'>, refs: { venues: readonly string[]; artists: readonly string[] }): DetailChange[] {
+export function detailChanges(ctx: VenueContext, refs: { venues: readonly string[]; artists: readonly string[] }): DetailChange[] {
   const seen = new Set<string>()
   return [...refs.venues.flatMap((ref) => venueDetailChanges(ctx, ref)), ...refs.artists.flatMap((ref) => artistDetailChanges(ctx, ref))].filter((change) => {
     const field = `${change.id}:${change.field}`
     if (seen.has(field)) return false
     seen.add(field)
     return true
+  })
+}
+
+/** The venues that exist whose clock is not the one the package names. Theirs stays (ZONE_KEPT), so the times are read in `kept`. */
+export function keptZones(ctx: VenueContext, refs: readonly string[]): Array<{ name: string; asked: string; kept: string }> {
+  return refs.flatMap((ref) => {
+    const { record, name, zone } = effectiveVenue(ctx, ref)
+    const source = record && ctx.manifest.venues.find((venue) => venue.ref === ref)
+    const asked = source ? asText(venueValues(source).values.time_zone ?? null) : ''
+    return asked && asked !== zoneOfShow(zone) ? [{ name, asked, kept: zoneOfShow(zone) }] : []
   })
 }
 

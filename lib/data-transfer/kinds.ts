@@ -81,6 +81,10 @@ const link = (input: string): Checked => {
 
 const read = (key: string, label: string): TransferField => ({ key, label })
 
+/** No import sets, changes or clears the time zone of a venue that exists: every show there is read with that clock, past ones too. A new venue takes
+    its own. This holds until the zone and the start times of a venue change together (FT-0404). */
+export const ZONE_KEPT = 'An import does not change the time zone of a venue you already have.'
+
 export const KINDS: Record<TransferKind, KindDefinition> = {
   artists: {
     label: 'Artists', one: 'artist', id: 'artist_id', creates: true,

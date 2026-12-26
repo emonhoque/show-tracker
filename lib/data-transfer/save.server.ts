@@ -2,7 +2,7 @@ import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { z } from 'zod'
 import { TRANSFER_LIMITS } from '@/lib/data-transfer/file'
-import { KINDS, TRANSFER_KINDS, asText, fieldOf, isEmpty, type TransferKind, type Value } from '@/lib/data-transfer/kinds'
+import { KINDS, TRANSFER_KINDS, ZONE_KEPT, asText, fieldOf, isEmpty, type TransferKind, type Value } from '@/lib/data-transfer/kinds'
 import { isSpotifyImageUrl } from '@/lib/entities'
 import { showLocalToUTC } from '@/lib/time'
 
@@ -51,6 +51,7 @@ export function readChanges(kind: TransferKind, values: Readonly<Record<string, 
   for (const [key, { from, to }] of Object.entries(values)) {
     const field = fieldOf(kind, key)
     if (!field?.column) return { ok: false, error: `A file cannot change "${key}".` }
+    if (exists && field.key === 'time_zone') return { ok: false, error: ZONE_KEPT }
     let next: Value = null
     if (field.key === 'group' && !isEmpty(to)) {
       if (!uuid.safeParse(to).success) return { ok: false, error: 'The group of a show is not valid.' }

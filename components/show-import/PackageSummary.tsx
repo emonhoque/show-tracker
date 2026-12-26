@@ -5,12 +5,11 @@ import type { ReactNode } from 'react'
 import { Alert } from '@/components/ui/alert'
 import { Disclosure } from '@/components/ui/disclosure'
 import { CheckboxField } from '@/components/ui/form'
-import { ZONE_NOTE } from '@/lib/data-transfer/compare'
-import { asText } from '@/lib/data-transfer/kinds'
+import { ZONE_KEPT, asText } from '@/lib/data-transfer/kinds'
 import { placeLabel } from '@/lib/place-label'
 import { PRESALE_REMINDER_LEAD_MINUTES } from '@/lib/presales'
 import { artistValues, detailApproved, venueValues } from '@/lib/show-import/details'
-import { detailChanges, effectiveVenue, plannedEntities, presaleProblem, summarize, type ReviewContext, type ShowDraft } from '@/lib/show-import/review'
+import { detailChanges, effectiveVenue, keptZones, plannedEntities, presaleProblem, summarize, type ReviewContext, type ShowDraft } from '@/lib/show-import/review'
 import { chosen, createContext, type Plan } from '@/lib/show-import/review-state'
 import { zoneOfShow } from '@/lib/show-calendar'
 import { showLocalToUTC, zoneName } from '@/lib/time'
@@ -38,6 +37,7 @@ export function PackageSummary({ ctx, plans, details, onDetail, onPresale }: {
   const taking = plans.filter((plan) => plan.show.selected && plan.ready)
   const withPresales = taking.filter((plan) => plan.presales.length > 0)
   const leftOut = [
+    ...keptZones(ctx, refs.venues).map(({ name, asked, kept }) => `${name}: the time zone ${asked} is left out. ${ZONE_KEPT} Its times are read as ${kept}.`),
     ...ctx.manifest.venues.filter(({ ref }) => refs.venues.includes(ref)).flatMap((venue) => venueValues(venue).refused.map((text) => `${venue.name}: ${text}`)),
     ...ctx.manifest.artists.filter(({ ref }) => refs.artists.includes(ref)).flatMap((artist) => artistValues(artist).refused.map((text) => `${artist.name}: ${text}`)),
     ...taking.flatMap(({ show }) => show.presales.flatMap((presale) => { const why = presaleProblem(presale, effectiveVenue(ctx, show.venue).zone, ctx.now); return why ? [`${show.title}: the presale of ${presale.provider} is left out. ${why}`] : [] })),
@@ -65,8 +65,7 @@ export function PackageSummary({ ctx, plans, details, onDetail, onPresale }: {
             <li key={change.key} className="transfer-row">
               <CheckboxField checked={detailApproved(change, details)} onChange={(event) => onDetail(change.key, event.target.checked)}
                 label={<>{change.name} <span className="transfer-field">{change.label}</span></>}
-                description={<>{change.type === 'replace' && asText(change.from) && <><s className="wrap-anywhere">{asText(change.from)}</s>{' '}</>}<span className="transfer-new wrap-anywhere">{asText(change.to)}</span>
-                  {change.field === 'time_zone' && <span className="transfer-note">{ZONE_NOTE}</span>}</>} />
+                description={<>{change.type === 'replace' && asText(change.from) && <><s className="wrap-anywhere">{asText(change.from)}</s>{' '}</>}<span className="transfer-new wrap-anywhere">{asText(change.to)}</span></>} />
             </li>
           ))}
         </Block>

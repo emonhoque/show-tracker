@@ -114,13 +114,17 @@ test('Comparing again keeps the decisions and the records that were found by sea
   assert.equal(again.entities.get('artist:local-opener').resolution.mode, 'unlinked')
 })
 
-test('A venue that exists without a time zone gets the one of the package only when it is ticked', () => {
+test('A venue that exists keeps its time zone, whatever the package or an old answer says, and the summary can name it', () => {
   const state = flow.pickRecord(start(), 'venue', 'harbor-hall', harbor)
   const changes = review.detailChanges(context(state), { venues: ['harbor-hall'], artists: [] })
-  assert.deepEqual(changes.map(({ field, type }) => [field, type]), [['region', 'fill'], ['time_zone', 'replace']])
+  assert.deepEqual(changes.map(({ field, type }) => [field, type]), [['region', 'fill']])
   assert.equal(review.effectiveVenue(context(state), 'harbor-hall').zone, null)
   const ticked = { ...state, details: new Map([['venue:harbor-hall:time_zone', true]]) }
-  assert.equal(review.effectiveVenue(context(ticked), 'harbor-hall').zone, 'America/New_York')
+  assert.equal(review.effectiveVenue(context(ticked), 'harbor-hall').zone, null, 'an answer kept by an earlier version')
+  assert.deepEqual(review.keptZones(context(state), ['harbor-hall']), [], 'no zone is read as Eastern, which the package names too')
+  const elsewhere = flow.pickRecord(start(), 'venue', 'harbor-hall', { ...harbor, time_zone: 'America/Chicago' })
+  assert.deepEqual(review.keptZones(context(elsewhere), ['harbor-hall']), [{ name: 'Harbor Hall', asked: 'America/New_York', kept: 'America/Chicago' }])
+  assert.equal(review.effectiveVenue(context(start()), 'lakeside').zone, 'America/Chicago', 'a new venue takes its own')
 })
 
 test('Clocks that do not exist, sets on the wrong day and presales in the past are named', () => {

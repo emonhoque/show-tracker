@@ -123,6 +123,13 @@ test('Venues: other names are only added without asking, and a region goes toget
   assert.deepEqual(kinds(plan(venues, `venue_id,other_names\n${id(21)},Something Else`, {}, 'venues')), ['Harbor Hall/other_names:replace'])
 })
 
+test('Venues: a file never fills, changes or clears the time zone of a venue that exists; a new venue takes its own', () => {
+  const venues = [venue(21, 'Harbor Hall', { city: 'Boston' }), venue(22, 'Glass Room', { city: 'Chicago', time_zone: 'America/Chicago' }), venue(23, 'Low Room', { city: 'Chicago', time_zone: 'America/Chicago' })]
+  const result = plan(venues, `venue_id,time_zone\n${id(21)},America/New_York\n${id(22)},America/Denver\n${id(23)},[clear]`, {}, 'venues')
+  assert.deepEqual([result.changes, result.left.map(({ label, reason }) => [label, reason])], [[], Array(3).fill(['Time zone', 'An import does not change the time zone of a venue you already have.'])])
+  assert.equal(plan(venues, `venue_id,time_zone\n${id(21)},\n${id(22)},America/Chicago`, {}, 'venues').left.length, 0, 'the same value and an empty cell say nothing')
+})
+
 const SHOWS = [{ id: id(31), slug: 'night-signal', name: 'Night Signal', detail: null, past: false, group_id: null, values: { title: 'Night Signal', date: '2027-06-12', notes: null, group: null, ticket_link: null, photo_link: null },
   lineup: { revision: 3, entries: [
     { entry_id: id(41), artist: 'Nova Lane', artist_id: id(1), billing: 'headliner', set_label: null, b2b: null, sets: [{ item_id: id(51), starts: '2027-06-12T22:00', ends: null, stage: 'Main' }] },
