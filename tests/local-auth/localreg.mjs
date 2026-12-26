@@ -210,7 +210,7 @@ for (const [t, [ins, upd]] of Object.entries({
   // A device's address and keys are never readable by an API role: only these columns, and the member's own rows by policy.
   push_subscriptions: [[], []],
   notification_deliveries: [[], []],
-  member_preferences: [['user_id', 'show_expenses_by_default', 'share_attendance_names', 'account_checklist_dismissed_at', 'export_brand_name', 'passport_stamped'], ['show_expenses_by_default', 'share_attendance_names', 'account_checklist_dismissed_at', 'export_brand_name', 'passport_stamped']],
+  member_preferences: [['user_id', 'show_expenses_by_default', 'share_attendance_names', 'account_checklist_dismissed_at', 'export_brand_name', 'passport_stamped', 'feature_visibility'], ['show_expenses_by_default', 'share_attendance_names', 'account_checklist_dismissed_at', 'export_brand_name', 'passport_stamped', 'feature_visibility']],
   show_series: [SERIES, SERIES],
   show_costs: [['show_id', 'user_id', 'category', 'amount_minor', 'currency', 'note'], ['category', 'amount_minor', 'currency', 'note']],
   // FT-0097 (MIG-089): festival-wide expenses are owner-private exactly like show_costs, keyed by the festival group.
@@ -245,7 +245,7 @@ const ROUTINES = {
   authenticated: ['public.get_registration_mode()', 'public.invitation_preview(text)', 'private.is_member()', 'private.is_admin()', 'public.claim_my_legacy_identities()', 'private.get_registration_settings()', 'private.set_registration_mode(text, integer)',
     'private.list_registration_members(integer)', 'public.get_registration_settings()', 'public.set_registration_mode(text, integer)', 'public.list_registration_members(integer)', 'public.save_my_ticket(uuid, text, text, text)', 'public.set_my_rsvp(uuid, text)',
     'public.set_show_lineup(uuid, jsonb, integer)', 'public.save_show(uuid, jsonb, jsonb, integer)', 'public.delete_unused_artist(uuid)', 'public.set_my_username(text)', 'public.member_badges(uuid)', 'private.is_reserved_username(text)',
-    'public.set_my_expense_visibility(boolean)', 'public.set_my_attendance_name_sharing(boolean)', 'public.set_my_export_brand_name(boolean)', 'public.add_my_passport_stamps(text[])', 'public.dismiss_my_account_checklist()', 'public.show_attendee_summary(uuid)', 'public.attendance_overrides(uuid[])', 'public.claimed_duplicate_rsvps(uuid[])',
+    'public.set_my_expense_visibility(boolean)', 'public.set_my_attendance_name_sharing(boolean)', 'public.set_my_export_brand_name(boolean)', 'public.set_my_feature_visibility(text, boolean)', 'public.add_my_passport_stamps(text[])', 'public.dismiss_my_account_checklist()', 'public.show_attendee_summary(uuid)', 'public.attendance_overrides(uuid[])', 'public.claimed_duplicate_rsvps(uuid[])',
     'public.attendance_review_shows(uuid[])', 'public.global_search(text)', 'private.search_key(text)', 'private.search_rank(text, text, text)',
     'public.admin_audit_log(jsonb)', 'public.admin_audit_actors()', 'public.claim_badge_notifications()',
     // V2.2 (MIG-106): the member takes awards they have seen revealed off their own list.
