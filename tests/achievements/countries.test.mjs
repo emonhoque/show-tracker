@@ -82,6 +82,7 @@ function fakeDb({ venues, shows }, held = []) {
     },
     async rpc(name, args) {
       if (name === 'read_badge_input_epoch') return { data: 'e1', error: null }
+      if (name === 'badge_holds_of') return { data: [], error: null }
       if (name === 'correct_badge_dates') { corrections.push(...args.p_corrections); return { data: 'e2', error: null } }
       if (name === 'award_badges') {
         for (const award of args.p_awards) held.push({ ...award, unlocked_at: NOW.toISOString() })

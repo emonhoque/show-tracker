@@ -23,10 +23,6 @@ export async function venueTimeZoneChecks(db, ok) {
   await db.query('insert into public.app_admins (user_id) values ($1)', [ADA])
   await member(BEN, () => one('select public.set_my_username($1)', ['ben_vz']))
   await db.query(`insert into public.venues (id, name, city, slug) values ($1, 'Synthetic Hall', 'Austin', 'synthetic-hall'), ($2, 'Other Hall', 'Boston', 'other-hall')`, [VENUE, OTHER_VENUE])
-  await db.query(`insert into public.shows (id, title, date_time, time_local, venue, city, venue_id) values ($1, 'Zone Show', now() + interval '10 days', '20:00', 'Synthetic Hall', 'Austin', $2)`, [SHOW, VENUE])
-  await db.query('insert into private.calendar_feed_credentials (user_id, token_hash) values ($1, $2)', [BEN, TOKEN])
-  await db.query(`insert into public.rsvps (show_id, user_id, status) values ($1, $2, 'going')`, [SHOW, BEN])
-
   ok('venue time zones: an existing venue has no zone (unknown) and nothing is backfilled',
     (await q('select count(*)::int c from public.venues where time_zone is not null'))[0].c === 0)
 
@@ -45,14 +41,21 @@ export async function venueTimeZoneChecks(db, ok) {
   const missing = await member(ADA, () => one('select public.set_venue_time_zone($1, $2) r', [id(0x999), 'Europe/London']))
   ok('venue time zones: an unknown venue answers not_found', missing.r.status === 'not_found')
 
+  // From here the venue has a show, so its clock changes only together with the start times (MIG-127, tests/db/features/venue-dates-application.mjs).
+  await db.query(`insert into public.shows (id, title, date_time, time_local, venue, city, venue_id) values ($1, 'Zone Show', now() + interval '10 days', '20:00', 'Synthetic Hall', 'Austin', $2)`, [SHOW, VENUE])
+  await db.query('insert into private.calendar_feed_credentials (user_id, token_hash) values ($1, $2)', [BEN, TOKEN])
+  await db.query(`insert into public.rsvps (show_id, user_id, status) values ($1, $2, 'going')`, [SHOW, BEN])
+
   const feed = await q('select public.calendar_feed_events($1) r', [TOKEN])
   const row = feed[0].r[0]
   ok('venue time zones: the calendar feed returns the venue zone with its show, and only the documented fields',
     row.time_zone === 'America/Chicago' && Object.keys(row).sort().join() === 'city,date_time,id,schedule,time_local,time_zone,title,venue', JSON.stringify(row))
 
-  await member(ADA, () => one('select public.set_venue_time_zone($1, $2)', [VENUE, '']))
+  const refused = await failure(() => member(ADA, () => one('select public.set_venue_time_zone($1, $2)', [VENUE, ''])))
+  ok('venue time zones: clearing the zone of a venue with shows is refused', refused?.code === 'PT409' && /has shows/.test(refused.message), JSON.stringify(refused))
+  await db.exec(`begin; select set_config('show_tracker.venue_dates', '${VENUE}', true); update public.venues set time_zone = null where id = '${VENUE}'; commit`)
   const cleared = (await q('select public.calendar_feed_events($1) r', [TOKEN]))[0].r[0]
-  ok('venue time zones: clearing the zone returns null in the feed again', cleared.time_zone === null)
+  ok('venue time zones: a venue without a zone is null in the feed', cleared.time_zone === null)
 
   const audit = await q(`select count(*)::int c from private.audit_changes where entity_type = 'venue' and entity_id = $1 and changes ? 'time_zone'`, [VENUE])
   ok('venue time zones: changes of the zone are written to the audit log', audit[0].c >= 1)

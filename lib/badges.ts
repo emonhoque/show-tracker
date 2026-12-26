@@ -93,19 +93,19 @@ interface ShowRow {
  * client bypasses row-level security, so the filter is explicit. Earned awards are never revoked by it (DR-203).
  */
 async function fetchAttendedShowRows(userId: string, now: Date): Promise<ShowRow[]> {
-  const read = (place: string) => readAll<ShowRow>((from, to) => db().from('shows')
-    .select(`id, date_time, time_local, venue, city, venue_id, series_id, own:rsvps!inner(status, name), going:rsvps(id, user_id, name), place:venues(${place}), group:show_series(id, type, days:shows(id, date_time, venue_id, place:venues(time_zone))), lineup:show_lineup(${LINEUP_COLUMNS}, identity:artists(spotify_id)), ${OWN_PICKS}`, { count: 'exact' })
+  const read = (place: string, day: string) => readAll<ShowRow>((from, to) => db().from('shows')
+    .select(`id, date_time, time_local, venue, city, venue_id, series_id, own:rsvps!inner(status, name), going:rsvps(id, user_id, name), place:venues(${place}), group:show_series(id, type, days:shows(id, date_time, venue_id${day})), lineup:show_lineup(${LINEUP_COLUMNS}, identity:artists(spotify_id)), ${OWN_PICKS}`, { count: 'exact' })
     .eq('own.user_id', userId).eq('picks.user_id', userId).eq('own.status', 'going').eq('going.status', 'going').is('group.days.recycled_at', null)
     .lt('date_time', now.toISOString()).is('recycled_at', null)
     .order('date_time').order('id').range(from, to).overrideTypes<ShowRow[], { merge: false }>(), (row) => row.id)
   try {
-    return await read('id, city, region, country, time_zone')
+    return await read('id, city, region, country, time_zone', ', place:venues(time_zone)')
   } catch (error) {
     // The administrator-set region and country are MIG-094's. Badge evaluation is on the critical path of every account, so a
     // database that has not been migrated yet is read without them (a bare city text then), never failed.
     const code = (error as { cause?: { code?: string } })?.cause?.code ?? (error as { code?: string })?.code
     if (code !== '42703' && code !== 'PGRST204' && code !== '42501') throw error
-    return read('id, city')
+    return read('id, city', '')
   }
 }
 

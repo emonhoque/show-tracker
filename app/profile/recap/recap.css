@@ -1433,7 +1433,7 @@ button.recap-fact[aria-pressed='true'] { background: color-mix(in srgb, var(--pr
   height: 26px;
   padding-inline: 6px;
   border-radius: 999px;
-  background: var(--primary);
+  background: var(--primary-fill);
   color: var(--primary-foreground);
   font-size: 0.8125rem;
   font-weight: 700;

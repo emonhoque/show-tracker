@@ -36,6 +36,7 @@ export function pgliteApi(db, { cap = 2 } = {}) {
             const args = JSON.parse(init.body)
             const [fn] = (await tx.query(`select p.proretset, t.typtype, p.proargnames, p.proargtypes::oid[]::regtype[]::text[] as argtypes
               from pg_proc p join pg_type t on t.oid = p.prorettype where p.pronamespace = 'public'::regnamespace and p.proname = $1`, [table])).rows
+            if (!fn) return Response.json({ code: 'PGRST202', message: `Could not find the function public.${table}`, details: null, hint: null }, { status: 404 })
             const typeOf = (name) => fn?.argtypes[fn.proargnames.indexOf(name)]
             const call = `public.${ident(table)}(${Object.entries(args).map(([k, v]) => `${ident(k)} => ${bind(v !== null && typeOf(k) === 'jsonb' ? JSON.stringify(v) : v)}`).join(',')})`
             // 'p' pseudo type (record) is a "returns table" function; 'c' a composite row; anything else a scalar.

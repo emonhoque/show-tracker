@@ -65,6 +65,19 @@ export const VENUES = {
   attic: ['The Attic', 'Worcester', null, null, null, null],
 }
 
+// How to get to four of them (V2.2.6). The stations, garages and house rules are as invented as the venues.
+const GUIDES = {
+  harbor: {
+    stations: ['Wharf Row; Harbor Line; 3', 'Customs Square; Blue and Green Lines; 9'], transit_note: 'The last Harbor Line train leaves Wharf Row at 12:40 AM, on Sundays at 11:55 PM.',
+    parking_places: ['Pier Garage; 30 Wharf Row; 2', 'Customs Lot; 210 Fictional Street, closes at 1 AM; 8'], parking_note: 'No parking on Wharf Row on show nights.',
+    entry_note: 'Bags up to 12 by 12 inches. Two lines: tickets on the left, guest list on the right. Coat check $5, cards only.',
+    access_note: 'Step-free entrance on the harbor side. Ask the staff for the elevator to the balcony.', website_url: 'https://example.com/harborline',
+  },
+  oldnorth: { stations: ['Salem Court; Green Line; 5'], parking_places: ['Court Street Garage; 12 Salem Court; 4'], entry_note: 'Seated. Late arrivals wait for the first break.' },
+  queen: { stations: ['Fictional West; Streetcar 501; 1', 'Spadina North; Line 1; 11'], transit_note: 'The night streetcar runs until 5 AM.', website_url: 'https://example.com/queenline' },
+  kessel: { stations: ['Fiktive Straße; U2, Tram M1; 4', 'Nordkreuz Ost; S1, S25; 12'], transit_note: 'U-Bahn all night on Fridays and Saturdays.', entry_note: 'Cash only at the bar. Phone cameras are taped over at the door.' },
+}
+
 export const ARTISTS = {
   aurora: ['Aurora Vale', '{synthpop,indie}'], static: ['Static Bloom', '{shoegaze,indie}'], glass: ['Glass Pilots', '{indie rock}'],
   mira: ['Mira Solenne', '{art pop}'], night: ['Night Bureau', '{house,techno}'], hollow: ['Hollow Coast', '{folk,americana}'],
@@ -387,6 +400,10 @@ export function seedSql() {
   sql.push(`insert into public.app_admins (user_id, note) values (${q(U.avery)}, 'Demo administrator (fictional)');`)
 
   for (const place of Object.values(VENUES)) sql.push(`insert into public.venues (name, city, address, region, country, time_zone) values (${place.map(q).join(', ')});`)
+  for (const [key, guide] of Object.entries(GUIDES)) {
+    const set = Object.entries(guide).map(([column, value]) => `${column} = ${Array.isArray(value) ? `array[${value.map(q).join(', ')}]` : q(value)}`)
+    sql.push(`update public.venues set ${set.join(', ')}, guide_checked_on = ${q(referenceDate(-9))} where name = ${q(VENUES[key][0])};`)
+  }
   for (const [k, [name, genres]] of Object.entries(ARTISTS)) {
     if (!genres) sql.push(`insert into public.artists (artist_name, is_active, created_by, image_url) values (${q(name)}, false, 'demo', ${q(art.artist(k))});`)
     else sql.push(`insert into public.artists (artist_name, spotify_id, created_by, genres, image_url) values (${q(name)}, ${q(sid(k))}, 'demo', ${q(genres)}, ${q(art.artist(k))});`)
