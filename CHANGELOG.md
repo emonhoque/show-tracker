@@ -11,6 +11,7 @@ New Passport stamps, one for each venue, and three counts that now agree on ever
 ### Added
 - **New Passport stamps** — 102 new designs, from cassettes and festival tents to boarding passes. Every venue has a design of its own and keeps it, and everyone who has been there has the same stamp. The stamps you have now change once with this release.
 - **A stamp for each venue** — Administrators can choose the stamp of a venue in its edit window, from previews with the venue's name. A design another venue has is swapped with that venue.
+- **All stamps on one page** — Venue Management has a Stamps view: every venue with its stamp, a search by venue, city or stamp, and a change or swap without opening each venue.
 
 ### Changed
 - **Upcoming venues** — A venue you have not been to yet shows a dotted outline in the shape of its own stamp.

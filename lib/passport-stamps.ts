@@ -183,4 +183,4 @@ export function stampSpecs(venues: readonly { key: string; design?: number | nul
 }
 
 /** A venue with its stored design, for choosing one. */
-export interface StampVenue { id: string; name: string; city: string; stamp_design: number }
+export interface StampVenue { id: string; name: string; city: string; country?: string | null; stamp_design: number }

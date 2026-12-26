@@ -11,7 +11,7 @@ export async function GET() {
     const session = await adminSession()
     if (!session.ok) return session.response
     const venues = await readAll<StampVenue>((from, to) =>
-      session.supabase.from('venues').select('id, name, city, stamp_design', { count: 'exact' }).order('name').order('id').range(from, to), (row) => row.id)
+      session.supabase.from('venues').select('id, name, city, country, stamp_design', { count: 'exact' }).order('name').order('id').range(from, to), (row) => row.id)
     return adminReply({ venues })
   } catch (error) {
     console.error('Error in GET /api/venues/stamps:', (error as { code?: string })?.code ?? 'unexpected')
