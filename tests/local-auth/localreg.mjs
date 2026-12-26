@@ -1059,10 +1059,11 @@ psql(`delete from public.shows where id = '${ssId}'`)
 // other side runs through the Data API. Whichever commits first, a deletion restriction or a username claim holds.
 // The claims PostgREST sets for a member who signed in with a password: private.is_member() requires a primary credential in amr (MIG-056).
 const memberClaims = (uid) => JSON.stringify({ sub: uid, role: 'authenticated', aal: 'aal1', amr: [{ method: 'password', timestamp: 1796900000 }] })
-const asMemberSql = (uid, body) => `begin; set local role authenticated; select set_config('request.jwt.claims', '${memberClaims(uid)}', true), set_config('request.jwt.claim.sub', '${uid}', true); ${body} select pg_sleep(1.5); commit;`
+const asMemberSql = (uid, body) => `begin; set local role authenticated; select set_config('request.jwt.claims', '${memberClaims(uid)}', true), set_config('request.jwt.claim.sub', '${uid}', true); ${body} select pg_sleep(2.5); commit;`
 const holdWhile = async (uid, body, apiCall) => {
   const hold = psqlAsync(asMemberSql(uid, body))
-  await pause(500)
+  // Until the held statement is done and its transaction sleeps: on a busy computer that takes longer than any fixed pause.
+  for (let i = 0; i < 100 && psql(`select count(*) from pg_stat_activity where wait_event = 'PgSleep'`) === '0'; i++) await pause(50)
   const started = Date.now()
   const res = await apiCall()
   const waited = Date.now() - started
