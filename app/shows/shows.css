@@ -928,3 +928,20 @@
   .show-toolbar .show-history-link { order: 1; height: var(--action-control-size); }
   .show-mobile-actions:has(~ .show-result-row > .show-history-link) .show-filter-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
+
+/* ==== V2.2.4: the height of show, tour and festival cards. The values belong to the theme (lib/theme-registry.ts showCardTones); nothing here
+   changes a size, and nothing animates. From low to high: an opened group (a tray), a card, a Compact card that is open. ==== */
+.show-row, .series-card {
+  --height-shadow: var(--show-card-shadow);
+  background-color: var(--show-card-rest);
+  border-color: var(--show-card-edge);
+  /* Tailwind's ring marks the card a link led to; it is a shadow as well, so both are named. */
+  box-shadow: var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--height-shadow);
+}
+.show-row { --muted: var(--show-card-inset); }
+.show-row[data-compact]:not([data-collapsed]) { --height-shadow: var(--show-card-open-shadow); background-color: var(--show-card-open); border-color: var(--show-card-open-edge); }
+.series-card[data-expanded] { --height-shadow: 0 0 #0000; background-color: var(--show-card-tray); }
+.series-card .show-row { --height-shadow: 0 0 #0000; }
+@media (hover: hover) {
+  .show-row[data-compact]:not([data-collapsed]):hover { border-color: color-mix(in srgb, var(--show-card-open-edge), var(--foreground) 14%); }
+}
