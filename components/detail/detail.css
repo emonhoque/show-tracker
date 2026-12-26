@@ -312,6 +312,9 @@ html[data-appearance='dark'] .detail-action-row { --spotify-green: #1ed760; }
   align-items: center;
 }
 
+/* A quiet control at the end of a section's heading, with a full target that adds no height to the row. */
+.artist-releases-check { min-height: 44px; margin-block: -10px; margin-inline-start: auto; }
+
 .detail-count {
   color: var(--muted-foreground);
   font-size: 0.8125rem;

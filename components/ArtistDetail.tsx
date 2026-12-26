@@ -189,7 +189,8 @@ export function ArtistDetail({ artistId }: { artistId: string }) {
           between={(
             <>
               {!roomBeside && community}
-              <ArtistReleases releases={releases} unavailable={releasesUnavailable} artistId={artist.id} hideEmpty={!artist.is_active} />
+              <ArtistReleases releases={releases} unavailable={releasesUnavailable} artistId={artist.id} hideEmpty={!artist.is_active}
+                onChecked={artist.is_active && artist.spotify_id ? page.refresh : undefined} />
             </>
           )}
         />
