@@ -4,6 +4,7 @@ import { useState } from 'react'
 import Link from '@/components/PressLink'
 import { ArrowRight } from 'lucide-react'
 import { AchievementMedal } from '@/components/achievements/AchievementMedal'
+import { useFeature } from '@/components/features/FeatureVisibility'
 import { ProgressBar } from '@/components/ui/progress'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { figureGoals, type FigureKey, type Period } from '@/lib/dashboard/figures'
@@ -27,7 +28,7 @@ export type PeriodFigures = ShowStats & { badges: number | null }
  * exactly what a figure counts, over the same time, is written on that figure; every other goal keeps its own line. Without badges
  * the figures take the whole width. Badges that could not be read leave their figure out rather than showing a zero.
  */
-export function HomeYear({ year, thisYear, allTime, goals, badges }: {
+export function HomeYear({ year, thisYear, allTime, goals: running, badges }: {
   year: number
   thisYear: PeriodFigures
   allTime: PeriodFigures
@@ -35,6 +36,8 @@ export function HomeYear({ year, thisYear, allTime, goals, badges }: {
   /** Null when they could not be read. */
   badges: readonly DashboardBadge[] | null
 }) {
+  // Hidden goals go on counting; Home then says nothing of them (FT-0384).
+  const goals = useFeature('goals') ? running : []
   const [period, setPeriod] = useState<Period>('year')
   const values = period === 'year' ? thisYear : allTime
   const { joined, others } = figureGoals(goals, values, period, year)

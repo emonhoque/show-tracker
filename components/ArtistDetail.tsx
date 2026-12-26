@@ -10,6 +10,7 @@ import { ListChecks, ListPlus, Music, Pencil, Share2, Trash2 } from 'lucide-reac
 import { ActionButton } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
+import { useFeature } from '@/components/features/FeatureVisibility'
 import { useToast } from '@/components/ui/toast'
 import { EntityActions } from '@/components/detail/EntityActions'
 import { EntityArt, EntityHeader } from '@/components/detail/EntityHeader'
@@ -57,7 +58,9 @@ export function ArtistDetail({ artistId }: { artistId: string }) {
   const share = useShareLink()
   const { profile, loadFailed, retry: retryProfile } = useAdminStatus()
   const page = useEntityPage<ArtistPayload>(`/api/artists/${artistId}`)
-  const bucket = useBucketEntry(artistId)
+  const listing = useFeature('bucket_list')
+  const withGoals = useFeature('goals')
+  const bucket = useBucketEntry(artistId, listing)
   const [editing, setEditing] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [deleteBusy, setDeleteBusy] = useState(false)
@@ -120,7 +123,7 @@ export function ArtistDetail({ artistId }: { artistId: string }) {
             <EntityActions
               label="Artist actions"
               promote={false}
-              primary={(onPlatform || unseen) && (
+              primary={(onPlatform || (unseen && listing)) && (
                 <>
                   {isSpotifyArtistUrl(artist.spotify_url) && (
                     <ActionButton asChild className="platform-action" data-platform="spotify">
@@ -144,7 +147,7 @@ export function ArtistDetail({ artistId }: { artistId: string }) {
                     </ActionButton>
                   )}
                   {/* Its room is there before the answer, so the page does not move when it comes. */}
-                  {unseen && !bucket.ready && <ActionButton type="button" disabled className="invisible"><ListPlus aria-hidden="true" />Add to bucket list</ActionButton>}
+                  {listing && unseen && !bucket.ready && <ActionButton type="button" disabled className="invisible"><ListPlus aria-hidden="true" />Add to bucket list</ActionButton>}
                   {unseen && bucket.ready && (
                     <ActionButton type="button" loading={bucket.busy} onClick={toggleBucket}>
                       {!bucket.busy && (bucket.entry ? <ListChecks aria-hidden="true" /> : <ListPlus aria-hidden="true" />)}
@@ -173,7 +176,7 @@ export function ArtistDetail({ artistId }: { artistId: string }) {
           aside={roomBeside && community}
         />
 
-        <PersonalHistory kind="artist" id={artist.id} name={artist.artist_name} history={history} goals={goals} sets={stats.personal.sets} />
+        <PersonalHistory kind="artist" id={artist.id} name={artist.artist_name} history={history} goals={withGoals ? goals : []} sets={stats.personal.sets} />
 
         <EntityShowSections
           shows={shows}

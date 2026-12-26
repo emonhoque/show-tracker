@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { FeaturePage } from '@/components/features/FeaturePage'
 import { ProfileShell } from '@/components/ProfileShell'
 import { BucketList } from '@/components/bucket-list/BucketList'
 import { PageAnswers } from '@/lib/page-answers.server'
@@ -12,8 +13,10 @@ export const unstable_dynamicStaleTime = 300
 
 export default function BucketListPage() {
   return (
-    <ProfileShell title="Bucket list">
-      <PageAnswers reads={[{ url: '/api/bucket-list', handler: readBucketList }]}><BucketList /></PageAnswers>
-    </ProfileShell>
+    <FeaturePage feature="bucket_list">
+      <ProfileShell title="Bucket list">
+        <PageAnswers reads={[{ url: '/api/bucket-list', handler: readBucketList }]}><BucketList /></PageAnswers>
+      </ProfileShell>
+    </FeaturePage>
   )
 }

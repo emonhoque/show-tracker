@@ -22,6 +22,7 @@ import { DeviceChoices } from "@/components/DeviceChoices";
 import { AnswerMemory } from "@/lib/page-answers";
 import { AdminStatusProvider } from "@/components/account/AccountStatus";
 import { exploreAvailable } from "@/lib/explore/load";
+import { FeatureVisibilityProvider } from "@/components/features/FeatureVisibility";
 import { ExploreAvailabilityProvider } from "@/components/explore/ExploreAvailability";
 import { BRAND_ICONS, STARTUP_IMAGES } from "@/lib/brand/assets";
 import { TALLY_TILE } from "@/lib/brand/tally";
@@ -130,7 +131,7 @@ export default async function RootLayout({
 }>) {
   // The proxy keeps this cookie consistent with the session (lib/supabase/proxy.ts), so the document is
   // rendered with the signed-in member's appearance: no script, no hidden body, no theme change after paint.
-  const [cookieStore, { member, introduction, companion, readAt, isAdmin, exploreEnabled }, unread] = await Promise.all([cookies(), getAccountShell(), readUnreadCount()])
+  const [cookieStore, { member, introduction, companion, readAt, isAdmin, exploreEnabled, features }, unread] = await Promise.all([cookies(), getAccountShell(), readUnreadCount()])
   // Explore is offered only when an administrator turned it on and a guide exists for this member; off, the guide catalog is not even consulted.
   const exploreOffered = Boolean(member) && exploreEnabled && exploreAvailable(isAdmin === true)
   const account = parseAppearanceCookie(cookieStore.get(appearanceCookieName)?.value)
@@ -154,6 +155,8 @@ export default async function RootLayout({
         <ThemeProvider initialPreferences={account?.preferences ?? null} accountConfirmed={accountConfirmed}>
           <ExploreAvailabilityProvider available={exploreOffered}>
           <AdminStatusProvider isAdmin={isAdmin}>
+          {/* FT-0384: the optional features this member hides, known before anything of theirs is drawn. */}
+          <FeatureVisibilityProvider initial={features}>
           {/* FT-0227: the unread count for the account menu. Off for a signed-out visitor and in Demo Mode (no notifications there). */}
           <NotificationsProvider enabled={Boolean(member) && !demo} unread={unread} readAt={readAt}>
           <AppNavigation member={member} companion={companion} renderedAt={readAt} copyrightYear={new Date().getFullYear()} exploreAvailable={exploreOffered}>
@@ -168,6 +171,7 @@ export default async function RootLayout({
             </ToastProvider>
           </AppNavigation>
           </NotificationsProvider>
+          </FeatureVisibilityProvider>
           </AdminStatusProvider>
           </ExploreAvailabilityProvider>
         </ThemeProvider>

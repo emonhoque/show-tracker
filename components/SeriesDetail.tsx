@@ -21,6 +21,7 @@ import { EntityLoading, I_WENT, NAMES_IN_HISTORY } from '@/components/EntityPage
 import { ActionButton } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
+import { useFeature } from '@/components/features/FeatureVisibility'
 import { useToast } from '@/components/ui/toast'
 import { AddShowModal } from '@/components/ShowForms'
 import { PageContent } from '@/components/PageContent'
@@ -203,6 +204,7 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
   const roomBeside = useMediaQuery('(min-width: 1000px)')
   const router = useRouter()
   const { showToast } = useToast()
+  const spending = useFeature('spending')
   const share = useShareLink()
   const { profile, loadFailed: profileFailed, retry: retryProfile } = useAdminStatus()
   const [isCompact] = useShowDensity()
@@ -417,7 +419,7 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
                 return started ? card(show, true, headingLevel, true) : planned(show, headingLevel)
               }} />
             {/* Whole-festival expenses (FT-0097): the member's own, counted once, apart from each day's. */}
-            <FestivalExpenses series={series} />
+            {spending && <FestivalExpenses series={series} />}
           </>
         ) : (
           <>

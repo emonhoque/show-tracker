@@ -199,6 +199,7 @@ function ProfileNavFrame() {
         bucketList: { open: 3, seen: 1, image: null, next: { artist: 'Sample Artist', startsAt: '2027-02-06T01:00:00Z', timeZone: null } },
         recap: { year: 2026, current: true, shows: 10, image: null },
         merch: { items: 0, image: null },
+        spending: { shows: 8, festivals: 1 },
       }} />
       <div className="mt-6"><ProfileSections preview summaries={null} loading /></div>
       <Filler count={4} />

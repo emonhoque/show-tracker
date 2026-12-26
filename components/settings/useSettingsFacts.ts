@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { EXPENSE_VISIBILITY_URL } from '@/components/FinancialPrivacy'
+import { useFeatures } from '@/components/features/FeatureVisibility'
+import { shownCategories, type FeatureChoices } from '@/lib/features'
 import { useFirstAnswers } from '@/lib/page-answers'
 
 /**
@@ -21,14 +23,15 @@ type Answer = Record<string, unknown> | null
 /** What the facts are read from, in the order `factsOf` takes them. */
 const SOURCES = ['/api/notifications/preferences', EXPENSE_VISIBILITY_URL, '/api/profile/attendance-name-sharing'] as const
 
-function factsOf([notifications, expenses, name]: readonly Answer[]): SettingsFacts {
+function factsOf([notifications, expenses, name]: readonly Answer[], choices: FeatureChoices): SettingsFacts {
   const facts: SettingsFacts = {}
-  const categories = notifications?.categories, settings = notifications?.settings as Record<string, unknown> | undefined
-  if (Array.isArray(categories)) {
+  // A hidden feature's category is not in Notifications either (FT-0384), so it is not counted.
+  const categories = Array.isArray(notifications?.categories) ? shownCategories(notifications.categories as { id: string; inApp?: boolean; push?: boolean }[], choices) : null, settings = notifications?.settings as Record<string, unknown> | undefined
+  if (categories) {
     const { quietEnabled, quietStart, quietEnd } = settings ?? {}
     facts.notifications = {
-      inApp: categories.filter((category: { inApp?: boolean }) => category.inApp).length,
-      push: categories.filter((category: { push?: boolean }) => category.push).length,
+      inApp: categories.filter((category) => category.inApp).length,
+      push: categories.filter((category) => category.push).length,
       quiet: quietEnabled === true && typeof quietStart === 'string' && typeof quietEnd === 'string' ? { start: quietStart, end: quietEnd } : null,
     }
   }
@@ -46,8 +49,9 @@ async function json(url: string, signal: AbortSignal): Promise<Answer> {
 
 export function useSettingsFacts({ enabled, elsewhere }: { enabled: boolean; /** A section is open. */ elsewhere: boolean }): SettingsFacts {
   // The page brings them on a phone. Ones kept from an earlier visit are not shown: a choice changed since would say its old value first.
+  const { choices } = useFeatures()
   const first = useFirstAnswers<Answer>(SOURCES)
-  const [given] = useState(() => (first?.current ? factsOf(first.data) : null))
+  const [given] = useState(() => (first?.current ? factsOf(first.data, choices) : null))
   const [facts, setFacts] = useState<SettingsFacts>(given ?? {})
   // The page's answers are for its opening. Once a section has been open they may be of the past, and all are read again.
   const opening = useRef(given !== null)
@@ -57,10 +61,10 @@ export function useSettingsFacts({ enabled, elsewhere }: { enabled: boolean; /**
     if (!enabled || opening.current) return
     const controller = new AbortController()
     void Promise.all(SOURCES.map((url) => json(url, controller.signal))).then((answers) => {
-      if (!controller.signal.aborted) setFacts((previous) => ({ ...previous, ...factsOf(answers) }))
+      if (!controller.signal.aborted) setFacts((previous) => ({ ...previous, ...factsOf(answers, choices) }))
     })
     return () => controller.abort()
-  }, [enabled, elsewhere])
+  }, [enabled, elsewhere, choices])
 
   return facts
 }

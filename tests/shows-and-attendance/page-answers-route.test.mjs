@@ -13,7 +13,7 @@ const stubs = {
   'next/headers': 'export const headers = async () => new Headers()',
   '@/lib/page-answers': 'export function PageAnswersProvider() {}',
   '@/lib/supabase/server': 'export const claimedMemberId = async () => globalThis.member; export const sharingSession = (run) => run(); export const memberCheckFailed = async () => Boolean(globalThis.authDown); export const getAuthenticatedUser = async () => ({ user: null })',
-  ...Object.fromEntries(['costs/shows', 'profile', 'profile/expense-visibility', 'profile/overview', 'releases', 'shows/past', 'shows/upcoming'].map((name) => [`@/app/api/${name}/route`, route(name)])),
+  ...Object.fromEntries(['my-shows', 'profile', 'profile/expense-visibility', 'profile/overview', 'releases', 'shows/past', 'shows/upcoming'].map((name) => [`@/app/api/${name}/route`, route(name)])),
 }
 registerHooks({
   resolve: (specifier, context, next) => stubResolution(stubs, specifier) ?? (specifier === '@/lib/page-answers.server'
@@ -34,7 +34,7 @@ test('each answer of the page has its line, with the address the page asks for; 
   assert.deepEqual(await lines(response), [['/api/shows/upcoming', '{"from":"shows/upcoming","asked":"/api/shows/upcoming"}']])
   const profile = await lines(await ask('page=%2Fprofile&sections=1'))
   assert.deepEqual(profile.map(([url, text]) => [url === JSON.parse(text).asked, JSON.parse(text).from]).sort(),
-    ['costs/shows', 'profile', 'profile/expense-visibility', 'profile/overview'].map((name) => [true, name]))
+    ['my-shows', 'profile', 'profile/expense-visibility', 'profile/overview'].map((name) => [true, name]))
   assert.ok(profile.some(([url]) => url === '/api/profile/overview?sections=1'))
 })
 

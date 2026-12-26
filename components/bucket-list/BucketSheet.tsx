@@ -40,7 +40,8 @@ export function BucketSheet({ opened, goal, listed, busy, now, onClose, onAlerts
   onClose: () => void
   onAlerts: (entry: PageEntry, alerts: boolean) => void
   onAgain: (night: SeenNight) => void
-  onGoal: (entry: PageEntry) => void
+  /** Left out while the member hides Goals. */
+  onGoal?: (entry: PageEntry) => void
   onRemove: (opened: OpenedArtist) => void
 }) {
   const artist = opened?.entry ?? opened?.night
@@ -75,7 +76,7 @@ export function BucketSheet({ opened, goal, listed, busy, now, onClose, onAlerts
             )}
             <div className="bucket-actions">
               {opened.night && !listed && <Action icon={<RotateCcw />} busy={busy} onClick={() => onAgain(opened.night)}>I want to see them again</Action>}
-              {opened.entry && !goal && <Action icon={<Target />} onClick={() => onGoal(opened.entry)}>Set a goal to see them</Action>}
+              {opened.entry && !goal && onGoal && <Action icon={<Target />} onClick={() => onGoal(opened.entry)}>Set a goal to see them</Action>}
               <Link href={`/artists/${artist.artist_id}`}><User aria-hidden="true" />Open artist page</Link>
               <Action icon={<Trash2 />} busy={busy} onClick={() => onRemove(opened)}>{opened.entry ? 'Remove from bucket list' : 'Remove from Seen'}</Action>
             </div>

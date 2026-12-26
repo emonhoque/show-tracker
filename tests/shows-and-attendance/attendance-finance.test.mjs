@@ -220,7 +220,6 @@ const stubs = {
   '@/components/ui/toast': 'export const useToast = () => ({ showToast() {} })',
   'server-only': '',
   'next/navigation': 'export const useRouter = () => ({ push() {}, replace() {}, refresh() {} }); export const usePathname = () => "/shows"',
-  // My Shows titles link to the show page (UX correction B), so the card imports next/link.
   '@/components/PressLink': `import { createElement } from ${JSON.stringify(import.meta.resolve('react'))}
     export default function Link({ href, children, prefetch, ...rest }) { return createElement('a', { href: String(href), ...rest }, children) }`,
   'next/image': `import imageModule from ${JSON.stringify(new URL('node_modules/next/image.js', root).href)};
@@ -259,7 +258,7 @@ const { GET: getRecap } = await import('../../app/api/recap/route.ts')
 const { GET: getVenuePage } = await import('../../app/api/venues/[id]/route.ts')
 const { NextRequest } = await import('next/server')
 const { PrivateValue, PrivacyToggle, FinancialPrivacyProvider, NothingToConceal } = await import('../../components/FinancialPrivacy.tsx')
-const { ShowCostsCard, showStatusLabel } = await import('../../components/CostsComponents.tsx')
+const { SpendingShowRow, showStatusLabel } = await import('../../components/spending/SpendingShowRow.tsx')
 
 // ---- Helpers --------------------------------------------------------------------------------------------------
 
@@ -724,7 +723,7 @@ test('B-43: removing attendance keeps every expense visible, listed and counted 
     assert.equal(s.average_per_show, 40)
     const list = await myShows()
     const listed = list.past.find((show) => show.id === a)
-    assert.ok(listed, 'the show is still listed on My Shows')
+    assert.ok(listed, 'the show is still listed on Spending')
     assert.equal(listed.my_status, null)
     assert.equal(listed.costs.length, 1)
     assert.equal(listed.total_cents, 6000)
@@ -736,7 +735,7 @@ test('B-43: removing attendance keeps every expense visible, listed and counted 
   })
 })
 
-test('B-43: My Shows lists a show by a Going RSVP or any expense only, and labels what each one is', async () => {
+test('B-43: Spending lists a show by a Going RSVP or any expense only, and labels what each one is', async () => {
   resetStore()
   const { a, b, c, d } = seedFixture()
   // Not listed without an expense: past and upcoming Maybe, Not Going, and no RSVP.
@@ -768,12 +767,12 @@ test('B-43: My Shows lists a show by a Going RSVP or any expense only, and label
     assert.equal(labelled(list.past, c), null)
     assert.deepEqual(
       [[true, 'going'], [true, 'maybe'], [true, null], [false, 'going'], [false, 'maybe'], [false, 'not_going'], [false, null]].map(([past, st]) => showStatusLabel(past, st)),
-      [null, 'Didn’t go', 'Didn’t go', null, 'Maybe', 'Not going', 'No RSVP'],
+      [null, 'Didn’t go', 'Didn’t go', 'Coming up', 'Maybe', 'Not going', 'No RSVP'],
     )
   })
 })
 
-test('B-43: removing the last expense of a show that is not Going removes it from My Shows, in both sections', async () => {
+test('B-43: removing the last expense of a show that is not Going removes it from Spending, in both sections', async () => {
   for (const status of [null, 'maybe', 'not_going']) {
     resetStore()
     const past = addShow(1, '2026-05-10T00:00:00Z'); const upcoming = addShow(2, '2026-09-10T00:00:00Z')
@@ -892,10 +891,10 @@ test('B-44: annual spending is attributed by the show\'s Eastern calendar year, 
 
 // ---- Financial concealment (presentation) --------------------------------------------------------------------
 
-test('financial privacy: amounts are concealed by default, including on a show card whose RSVP is gone', () => {
+test('financial privacy: amounts are concealed by default, including on a Spending row whose RSVP is gone', () => {
   const concealed = renderToStaticMarkup(createElement(FinancialPrivacyProvider, null,
     createElement(PrivateValue, null, '$100.00'),
-    createElement(ShowCostsCard, {
+    createElement(SpendingShowRow, {
       isPast: true,
       onCostsChanged() {},
       show: {
@@ -906,47 +905,10 @@ test('financial privacy: amounts are concealed by default, including on a show c
     })))
   assert.ok(!concealed.includes('100.00') && !concealed.includes('60.00'), 'no amount is rendered while concealed')
   assert.match(concealed, /Hidden amount/)
-  assert.match(concealed, /Didn’t go/, 'the card says what the show is for the member')
+  assert.match(concealed, /Didn’t go/, 'the row says what the show is for the member')
   assert.match(concealed, /Missed Show/)
   // Without any provider the default is also concealed (fail closed).
   assert.ok(!renderToStaticMarkup(createElement(PrivateValue, null, '$100.00')).includes('100.00'))
-})
-
-test('ShowCostsCard accessibility: disclosure has aria-expanded/aria-controls and poster is a sibling button', async () => {
-  const { window, restore } = installDom()
-  const { act } = await import('react')
-  const { createRoot } = await import('react-dom/client')
-  try {
-    const root = createRoot(window.document.getElementById('root'))
-    await act(() => root.render(createElement(FinancialPrivacyProvider, null,
-      createElement(ShowCostsCard, {
-        isPast: true,
-        onCostsChanged() {},
-        show: {
-          id: sid(2), title: 'Poster Night', date_time: '2026-03-10T00:00:00Z', venue: 'V', city: 'C',
-          poster_url: '/poster.png',
-          show_artists: [],
-          costs: [],
-          total_cents: 0, my_status: 'going', rsvps: { going: [], maybe: [], not_going: [] },
-        },
-      }))))
-    const buttons = [...window.document.querySelectorAll('button')]
-    const posterBtn = buttons.find((b) => b.getAttribute('aria-label') === 'View poster for Poster Night')
-    const toggleBtn = buttons.find((b) => b.hasAttribute('aria-expanded'))
-    assert.ok(posterBtn, 'poster button has accessible name')
-    assert.ok(toggleBtn, 'disclosure button exposes aria-expanded')
-    assert.equal(toggleBtn.getAttribute('aria-expanded'), 'false')
-    assert.ok(!toggleBtn.contains(posterBtn) && !posterBtn.contains(toggleBtn), 'poster button is a sibling, never nested inside disclosure')
-    const panelId = toggleBtn.getAttribute('aria-controls')
-    assert.ok(panelId, 'disclosure button has aria-controls')
-    assert.equal(window.document.getElementById(panelId), null, 'details panel is absent until expanded')
-    await act(() => toggleBtn.click())
-    assert.equal(toggleBtn.getAttribute('aria-expanded'), 'true')
-    assert.ok(window.document.getElementById(panelId), 'expanded details match aria-controls')
-    await act(() => root.unmount())
-  } finally {
-    restore()
-  }
 })
 
 test('financial privacy: Reveal shows amounts, Hide conceals them again, on every visit starts concealed', async () => {
@@ -1031,13 +993,11 @@ test('financial privacy (FC-048, QA-017): "Always shown" reveals with no Reveal/
   }
 })
 
-test('financial privacy placement (FC-048, QA-003/QA-017): My Shows puts Reveal inside the collapsible summary; empty surfaces offer none', () => {
-  const myShows = readFileSync(new URL('app/profile/ProfilePage.tsx', root), 'utf8')
-  const header = myShows.slice(myShows.indexOf('<div className="spending-panel-header">'), myShows.indexOf('id="spending-panel-body"'))
-  assert.ok(header.length > 0 && !header.includes('<PrivacyToggle'), 'not in the collapsed header row')
-  const body = myShows.slice(myShows.indexOf('id="spending-panel-body"'))
-  assert.match(body, /spending-panel-privacy[\s\S]{0,200}<PrivacyToggle subject="spending amounts" \/>/)
-  assert.match(myShows, /<SpendingPrivacyScope empty=\{!hasRecordedSpending\(summary\)\}>/)
+test('financial privacy placement (FC-048, QA-003/QA-017): the Spending panel has Reveal beside its figures; empty surfaces offer none', () => {
+  const panel = readFileSync(new URL('components/spending/SpendingSummary.tsx', root), 'utf8')
+  assert.match(panel, /spending-panel-privacy[\s\S]{0,200}<PrivacyToggle subject="spending amounts" \/>/)
+  assert.match(panel, /hasRecordedSpending\(summary\) \? panel : <NothingToConceal>/)
+  assert.doesNotMatch(readFileSync(new URL('app/profile/ProfilePage.tsx', root), 'utf8'), /PrivateValue|PrivacyToggle|formatMinorUnits/, 'My Shows itself knows no amount')
   assert.match(readFileSync(new URL('components/ShowExpenses.tsx', root), 'utf8'), /costs && costs\.length > 0 && <PrivacyToggle subject="expenses" \/>/)
   assert.match(readFileSync(new URL('app/profile/merch/MerchPage.tsx', root), 'utf8'), /hasPrices && \([\s\S]{0,300}<PrivacyToggle subject="merch prices" iconOnly \/>/)
   assert.match(readFileSync(new URL('components/recap/RecapRecords.tsx', root), 'utf8'), /\{spent && <PrivacyToggle subject="spending" \/>\}/)

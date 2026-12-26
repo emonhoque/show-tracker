@@ -1,14 +1,16 @@
 'use client'
 
 import { useId, useRef, useState, useTransition, type ReactNode } from 'react'
-import { ChevronRight, CloudDownload, CloudOff, Eye, LogOut, Monitor, Moon, ShieldCheck, Sun } from 'lucide-react'
+import { ChevronRight, CloudDownload, CloudOff, Eye, IdCard, LogOut, Monitor, Moon, ShieldCheck, Sun } from 'lucide-react'
 import { useAppearanceChoice } from '@/components/AppearancePicker'
 import { BrandMark } from '@/components/BrandMark'
 import type { EditableProfile } from '@/components/EditProfileDialog'
+import { useFeature, useFeatures } from '@/components/features/FeatureVisibility'
 import { useOfflineSaving } from '@/components/offline/useOfflineSaving'
 import Link from '@/components/PressLink'
 import { SignOutDialog } from '@/components/SignOutDialog'
 import { CalendarDay } from '@/components/settings/SettingsPreviews'
+import { FeatureIcons, featuresNow } from '@/components/settings/FeatureIcons'
 import type { SettingsFacts } from '@/components/settings/useSettingsFacts'
 import { useTheme } from '@/components/ThemeProvider'
 import { Avatar } from '@/components/ui/avatar'
@@ -179,15 +181,17 @@ function NotificationsTile({ facts: { notifications }, onNavigate }: BoardProps)
 }
 
 function PrivacyTile({ facts: { spendingShown, nameShared }, onNavigate }: BoardProps) {
+  // Hidden amounts are about spending and merch prices: with both features hidden the tile is about the member's name alone (FT-0384).
+  const spending = useFeature('spending'), merch = useFeature('merch'), amounts = spending || merch
   const now = [
-    spendingShown === undefined ? null : spendingShown ? 'Spending always shown to you' : 'Spending starts hidden',
+    !amounts || spendingShown === undefined ? null : spendingShown ? 'Spending always shown to you' : 'Spending starts hidden',
     nameShared === undefined ? null : nameShared ? 'your name can be on artwork' : 'your name stays off artwork',
   ].filter(Boolean).join(', ')
   return (
     <Tile id="privacy" now={now ? `${now[0].toUpperCase()}${now.slice(1)}` : undefined} onNavigate={onNavigate}>
       {/* Never an amount, not even a made-up one: here it could be read as the member's own. */}
       <div className="settings-tile-sight settings-spending" aria-hidden="true">
-        $ {spendingShown ? <Eye /> : <span className="fin-mask fin-mask-lg" />}
+        {!amounts ? <IdCard /> : <>$ {spendingShown ? <Eye /> : <span className="fin-mask fin-mask-lg" />}</>}
       </div>
     </Tile>
   )
@@ -237,6 +241,12 @@ function AppTile({ onNavigate }: BoardProps) {
   )
 }
 
+/** The optional features (FT-0384): each with its picture, the hidden ones struck out. */
+function FeaturesTile({ onNavigate }: BoardProps) {
+  const { choices } = useFeatures()
+  return <Tile id="features" wide now={null} detail={featuresNow(choices)} onNavigate={onNavigate}><FeatureIcons /></Tile>
+}
+
 const TILES: Record<MemberSection, (props: BoardProps) => ReactNode> = {
   account: PassTile,
   appearance: AppearanceTile,
@@ -244,6 +254,7 @@ const TILES: Record<MemberSection, (props: BoardProps) => ReactNode> = {
   privacy: PrivacyTile,
   calendar: CalendarTile,
   offline: AppTile,
+  features: FeaturesTile,
 }
 
 function SignOutTile({ unsaved }: { unsaved: boolean }) {

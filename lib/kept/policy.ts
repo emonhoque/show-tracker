@@ -37,6 +37,8 @@ const RULES: readonly Rule[] = [
   [/^\/api\/shows\/upcoming$/, 'lists', MONTH],
   // `rsvp` is the answer filter; `search` is not named, so a searched list is never kept.
   [/^\/api\/shows\/past$/, 'lists', MONTH, { page: NUMBER, limit: NUMBER, sort: /^(?:latest|soonest)$/, group: /^1$/, months: /^1$/, rsvp: /^[a-z_]{1,20}$/ }],
+  // The member's own shows on their Profile: no expense is in it.
+  [/^\/api\/my-shows$/, 'lists', MONTH, { year: /^(?:\d{4}|all)$/ }],
   [/^\/api\/shows\/month$/, 'lists', MONTH, { month: /^\d{4}-\d{2}$/ }],
   // The other addresses directly under /api/shows are for forms and lists of their own, not a show.
   [new RegExp(`^/api/shows/(?!(?:directory|recycling|similar)$)${ID}$`), 'show', WEEK],
@@ -67,13 +69,14 @@ export function keptPolicy(url: string): KeptPolicy | null {
  * Left out of what is stored, so the page shows nothing in their place until the network has answered:
  * - a show's private album link, which the offline copy leaves out as well;
  * - which badges are waiting to be revealed: shown from the device, a reveal the member has already seen would play again;
- * - the merchandise line of the Profile list.
+ * - the merchandise and spending lines of the Profile list.
  * Exact for compact JSON: a quote inside a text is escaped there, so the name and its value can only be a real field.
  */
 const LEFT_OUT: ReadonlyArray<[RegExp, string]> = [
   [/"google_photos_url":"(?:[^"\\]|\\.)*"/g, '"google_photos_url":null'],
   [/"newIds":\[[^\]]+\]/g, '"newIds":[]'],
   [/"merch":\{[^{}]*\}/g, '"merch":null'],
+  [/"spending":\{[^{}]*\}/g, '"spending":null'],
 ]
 /** A second line behind the address: an answer that carries any of these is not stored at all, whatever its address. */
 const NEVER = /"(?:amount(?:_minor)?|total_cents|total_spent|costs|currency|price|email|token|secret_key|password|barcode|order_number|confirmation_code)":/i

@@ -29,28 +29,29 @@ test('Shows: skeletons while loading, the empty message, and an error with a wor
   })
 })
 
-test('My Shows: skeletons while loading, the empty state, and an error with a working retry (D-07)', async (t) => {
-  const summary = { total_attended_shows: 0 }
-  const shows = { upcoming: [], past: [], summary }
-  await mount(t, page('app/profile/ProfilePage.tsx'), { '/api/costs/shows': pending }, async (view) => {
-    assert.ok(view.has('[data-slot="skeleton"]'))
-  })
-  await mount(t, page('app/profile/ProfilePage.tsx'), { '/api/costs/shows': json(shows) }, async (view) => {
-    assert.match(view.text(), /No shows yet/)
-    assert.ok(!view.has('[role="alert"]'))
-  })
-  // The request failing, or answering without the spending summary it was asked for, is an error, never an empty history.
-  for (const failing of ['/api/costs/shows', 'no-summary']) {
-    let working = false
-    const answer = () => (working ? json(shows) : failing === 'no-summary' ? json({ upcoming: [], past: [] }) : failure())
-    await mount(t, page('app/profile/ProfilePage.tsx'), { '/api/costs/shows': answer }, async (view) => {
-      assert.match(alertText(view), /Your shows could not be loaded/)
-      assert.doesNotMatch(view.text(), /No shows yet/, 'a failed load is not shown as an empty history')
-      working = true
-      await view.click('Try again')
-      assert.match(view.text(), /No shows yet/)
+test('My Shows and Spending: skeletons while loading, the empty state, and an error with a working retry (D-07)', async (t) => {
+  const summary = { total_spend: 0, total_attended_shows: 0, attended_shows_with_costs: 0, attended_spend: 0, average_per_show: 0, spend_by_category: [], most_expensive_show: null, cheapest_show: null, cost_per_artist: null }
+  // Answering without the spending summary it was asked for is an error too, never an empty history.
+  for (const [path, api, answer, broken, error, empty] of [
+    ['app/profile/ProfilePage.tsx', '/api/my-shows', { upcoming: [], past: [] }, null, /Your shows could not be loaded/, /No shows yet/],
+    ['app/profile/spending/SpendingPage.tsx', '/api/costs/shows', { upcoming: [], past: [], festivals: [], summary }, { upcoming: [], past: [] }, /Your spending could not be loaded/, /Nothing in \d{4}/],
+  ]) {
+    await mount(t, page(path), { [api]: pending }, async (view) => assert.ok(view.has('[data-slot="skeleton"]'), path))
+    await mount(t, page(path), { [api]: json(answer) }, async (view) => {
+      assert.match(view.text(), empty)
       assert.ok(!view.has('[role="alert"]'))
     })
+    for (const failing of [failure, ...(broken ? [() => json(broken)] : [])]) {
+      let working = false
+      await mount(t, page(path), { [api]: () => (working ? json(answer) : failing()) }, async (view) => {
+        assert.match(alertText(view), error)
+        assert.doesNotMatch(view.text(), empty, 'a failed load is not shown as an empty history')
+        working = true
+        await view.click('Try again')
+        assert.match(view.text(), empty)
+        assert.ok(!view.has('[role="alert"]'))
+      })
+    }
   }
 })
 
@@ -183,7 +184,7 @@ test('a failed profile request is an error with a retry on every page that needs
     })
     // A 401 is a sign-in redirect, not an error panel. A signed-out session answers 401 everywhere: the pages request their
     // data alongside the profile (P9-27), so every route they read says so too.
-    const signedOut = Object.fromEntries(['/api/profile', '/api/badges', '/api/recap', '/api/costs/summary', '/api/costs/shows',
+    const signedOut = Object.fromEntries(['/api/profile', '/api/badges', '/api/recap', '/api/costs/summary', '/api/my-shows',
       '/api/merch', '/api/merch/stats', '/api/shows/upcoming', '/api/shows/past'].map((route) => [route, () => json({ error: 'Unauthorized' }, 401)]))
     await mount(t, page(path), signedOut, async (view) => {
       assert.doesNotMatch(alertText(view), /Your profile could not be loaded/, path + ' (401)')

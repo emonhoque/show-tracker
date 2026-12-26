@@ -148,6 +148,8 @@
   .settings-board { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
   .settings-board > .settings-pass-place { grid-column: 1; grid-row: span 2; }
   .settings-board > [data-wide] { grid-column: span 2; }
+  /* Features ends the row the two tiles before it began; from 1100px they fill theirs, and it takes the next. */
+  .settings-board > :has(> .feature-icons) { grid-column: auto; }
   .settings-board > .settings-board-signout { grid-column: auto; }
   .settings-pass { align-content: stretch; }
   .settings-pass-mark { inset-block: auto 10px; width: 190px; }
@@ -155,6 +157,7 @@
 }
 @media (min-width: 1100px) {
   .settings-board { grid-template-columns: 340px repeat(3, minmax(0, 1fr)); }
+  .settings-board > :has(> .feature-icons) { grid-column: 1 / -1; }
   .settings-pass-bio { font-size: 1.0625rem; }
   .settings-board > .settings-board-signout { grid-column: 1; }
 }

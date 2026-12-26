@@ -689,3 +689,28 @@
 
 /* A group that follows another shares its hairline: the last row's bottom rule is the only line between them. */
 .settings-card-flat :is(.settings-group, .settings-account-group, .settings-form) + .settings-group { border-top: 0; margin-top: 0; }
+
+/* ---- Features (FT-0384) ---- */
+
+.settings-card-flat .feature-row { grid-template-columns: auto minmax(0, 1fr) auto; }
+.settings-card-flat .feature-row .settings-item-icon { display: grid; }
+.feature-preview { display: grid; gap: 8px; padding: 14px 16px; border-radius: var(--radius-card, 14px); background: color-mix(in srgb, var(--primary) 6%, var(--muted)); }
+.feature-preview ul, .feature-icons { display: flex; flex-wrap: wrap; gap: 6px; }
+.feature-preview li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-chip, 8px);
+  background: var(--card);
+  color: var(--foreground);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+.feature-preview svg, .feature-icons svg { width: 14px; height: 14px; color: var(--primary); }
+.feature-row[data-hidden] .settings-item-icon { background: var(--muted); color: var(--muted-foreground); }
+.feature-icons { gap: 6px 16px; padding-block: 2px 4px; color: var(--foreground); font-size: 0.8125rem; font-weight: 600; }
+.feature-icons li { display: inline-flex; align-items: center; gap: 6px; }
+.feature-icons li[data-hidden] { color: var(--muted-foreground); font-weight: 500; }
+.feature-icons li[data-hidden] svg { color: inherit; }

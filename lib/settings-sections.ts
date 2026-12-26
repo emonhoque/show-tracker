@@ -10,6 +10,7 @@ export const settingsSections = [
   { id: 'calendar', label: 'Calendar', summary: 'Your Going shows in your calendar' },
   /** The id and address stay from when it was only about offline use. */
   { id: 'offline', label: 'This app', summary: 'Offline use, installing and updates' },
+  { id: 'features', label: 'Features', summary: 'What you use, and what you hide' },
   /** Listed for administrators only. Visibility is not authorization: every destination checks on the server. */
   { id: 'administration', label: 'Administration', summary: 'Shows, members, integrations and more', adminOnly: true },
 ] as const
