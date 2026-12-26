@@ -45,15 +45,16 @@ test('one show with several performances is still one show; artists are distinct
   assert.equal(counts.festivalDays, 0)
 })
 
-test('festival days count attended festival shows once each, however many sets they hold', () => {
+test('festival days are calendar days with a festival show, however many shows and sets they hold', () => {
   const counts = attendanceCounts([
-    { id: 'day1', festival: true, lineup: lineup() },
-    { id: 'day1', festival: true, lineup: lineup() },
-    { id: 'day2', festival: true, lineup: [] },
+    { id: 'day1', festivalDay: '2026-05-29', lineup: lineup() },
+    { id: 'day1', festivalDay: '2026-05-29', lineup: lineup() },
+    { id: 'late', festivalDay: '2026-05-29', lineup: [] },
+    { id: 'day2', festivalDay: '2026-05-30', lineup: [] },
     { id: 'club', lineup: lineup() },
   ])
-  assert.equal(counts.showsAttended, 3, 'a show listed twice is one show')
-  assert.equal(counts.festivalDays, 2)
+  assert.equal(counts.showsAttended, 4, 'a show listed twice is one show')
+  assert.equal(counts.festivalDays, 2, 'two shows on one day are one day')
   assert.equal(counts.sets, 8, 'a festival day without a lineup adds no sets')
   assert.equal(counts.repeatSets, 2, 'repeats are within a show, not across shows')
   assert.equal(counts.uniqueArtists, 4, 'the same four identities at both shows')

@@ -125,14 +125,14 @@ export interface CommunityFact { label: string; value: string }
 export interface Billing { Headliner: number; Support: number; Local: number; Unspecified: number }
 
 /**
- * Everyone's figures, quietly, with nothing for a zero. An artist page counts the people who saw the artist: it includes names from
- * before accounts existed, so they are "people", not "members". A venue page counts members only.
+ * Everyone's figures, quietly, with nothing for a zero. They include names from before accounts existed, so they are "people", not
+ * "members" (DEC-920).
  */
 export function communityFacts(kind: EntityKind, community: CommunityStats, billing?: Billing): CommunityFact[] {
   const facts: Array<[string, number]> = [
     ['Past shows', community.pastShows],
     ['Upcoming', community.upcomingShows],
-    [kind === 'artist' ? 'People who saw them' : 'Members who visited', community.membersAttended],
+    [kind === 'artist' ? 'People who saw them' : 'People who visited', community.membersAttended],
     [kind === 'artist' ? 'Total attendances' : 'Total visits', community.attendances],
   ]
   const billed = billing ? [[billing.Headliner, 'headliner'], [billing.Support, 'support'], [billing.Local, 'local support']] as const : []

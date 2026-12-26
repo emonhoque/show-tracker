@@ -10,8 +10,9 @@ import { artistKey, artistsAtShow, BILLING_RANK, entriesSeen, type ArtistEntry, 
  * The figures, one definition for every surface (Home, My Shows, profiles, artist pages, Recap, exports):
  *
  *   shows attended     the show has started and the member's RSVP is Going (lib/attendance.ts). Unchanged. A show with
- *                      several performances is still ONE show; a festival day is one show.
- *   festival days      attended shows that belong to a Festival group. Each date counts once, however many sets it has.
+ *                      several performances is still ONE show, and so is each show of a festival.
+ *   festival days      the calendar days (America/New_York) with an attended show of a Festival group. Each day counts once,
+ *                      however many shows or sets it has, as on the group's own page (DEC-920).
  *   distinct artists   canonical identities (or conservatively normalized unresolved names) the member saw. Unchanged: both
  *                      artists of a B2B set count, a second set by the same artist does not add a second artist.
  *   sets seen          performances the member saw. A B2B set is ONE set. Two sets by one artist at a show are two.
@@ -100,8 +101,8 @@ export function setCounts(performances: readonly Performance[]): SetCounts {
 
 export interface CountableShow {
   id: string
-  /** The show belongs to a Festival group (show_series.type = 'festival'). */
-  festival?: boolean
+  /** The calendar day (`showDay`) of a show that belongs to a Festival group (show_series.type = 'festival'); absent for any other. */
+  festivalDay?: string | null
   lineup: readonly PerformanceEntry[]
   /** The entry ids the member saw; absent is the default, every entry. Never a planned set. */
   selected?: ReadonlySet<string> | null
@@ -117,7 +118,7 @@ export interface AttendanceCounts extends SetCounts {
 
 /**
  * The shared counting rules over a member's ATTENDED shows (eligibility, Going and started, is the caller's: lib/attendance.ts).
- * A show listed twice counts once. Shows without a lineup count as shows and festival days but add no sets or artists.
+ * A show listed twice counts once. Shows without a lineup count as shows and for their festival day but add no sets or artists.
  */
 export function attendanceCounts(shows: readonly CountableShow[]): AttendanceCounts {
   const unique = [...new Map(shows.map((show) => [show.id, show])).values()]
@@ -138,7 +139,7 @@ export function attendanceCounts(shows: readonly CountableShow[]): AttendanceCou
   const counts = setCounts(flat)
   return {
     showsAttended: unique.length,
-    festivalDays: unique.filter((show) => show.festival).length,
+    festivalDays: new Set(unique.flatMap((show) => show.festivalDay ?? [])).size,
     uniqueArtists: identities.size,
     artistCredits: credits,
     sets: counts.sets,

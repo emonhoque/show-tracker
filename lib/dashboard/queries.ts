@@ -233,7 +233,7 @@ export async function fetchAttendance(db: Db, userId: string, now: Date): Promis
   const tally = (shows: GoingShow[]) => {
     const counts = attendanceCounts(shows.map((show) => ({
       id: show.id,
-      festival: show.series?.type === 'festival',
+      festivalDay: show.series?.type === 'festival' ? showDay(show.date_time) : null,
       lineup: show.lineup,
       selected: selected.get(show.id),
     })))

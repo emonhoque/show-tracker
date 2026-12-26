@@ -6,7 +6,7 @@
 //   * artists use shared canonical-or-normalized-name identities; unresolved artists count normally;
 //   * venues use canonical identities or valid historical name + city, just as Recap does.
 import { hasShowStarted, isAttended } from '@/lib/attendance'
-import { showYear } from '@/lib/show-calendar'
+import { showDay, showYear } from '@/lib/show-calendar'
 import { venueAttendanceKey } from '@/lib/entities'
 import { attendeeKey, BILLING_RANK, type ArtistEntry } from '@/lib/artist-attendance'
 import { attendanceCounts, type ArtistSetCounts, type PerformanceEntry } from '@/lib/performances'
@@ -108,7 +108,7 @@ export interface AttendedShowRow {
   lineup: readonly ArtistEntry[]
   allEntries?: readonly PerformanceEntry[]
   selected?: ReadonlySet<string> | null
-  /** The show belongs to a Festival group (a festival day). */
+  /** The show belongs to a Festival group. */
   festival?: boolean
 }
 
@@ -123,7 +123,7 @@ export interface MemberPeriodStats {
   b2bSets: number
   specialtySets: number
   repeatSets: number
-  /** Attended shows that belong to a Festival group. */
+  /** Calendar days with an attended show of a Festival group. */
   festivalDays: number
 }
 
@@ -137,7 +137,7 @@ function periodStats(shows: readonly AttendedShowRow[]): MemberPeriodStats {
   }
   // Shows are the caller's attended shows; artists and sets come from the one counting engine (lib/performances.ts).
   const counts = attendanceCounts(shows.map((show) => ({
-    id: show.id, festival: show.festival, lineup: show.allEntries ?? show.lineup, selected: show.allEntries ? show.selected : undefined,
+    id: show.id, festivalDay: show.festival ? showDay(show.date_time) : null, lineup: show.allEntries ?? show.lineup, selected: show.allEntries ? show.selected : undefined,
   })))
   return {
     shows: shows.length, uniqueArtists: counts.uniqueArtists, uniqueVenues: venues.size, showsWithoutVenue,
