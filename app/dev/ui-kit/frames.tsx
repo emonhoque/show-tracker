@@ -48,7 +48,7 @@ import { BackToParent } from '@/components/profile/BackToParent'
 import { SettingsBoard } from '@/components/settings/SettingsBoard'
 import { SettingsLayout, SettingsPanel, settingsTitleBar } from '@/components/settings/SettingsLayout'
 import type { CalendarSubscription } from '@/lib/hooks/use-calendar-subscription'
-import { administrationSections, isAdministrationSection, settingsSections, type SettingsSection } from '@/lib/settings-sections'
+import { administrationSections, settingsSections, type SettingsSection } from '@/lib/settings-sections'
 import { ShowCalendar } from '@/components/ShowCalendar'
 import { showMonthOf } from '@/lib/show-calendar'
 import { isCompactCardSurfaceClick } from '@/lib/compact-show-card'
@@ -601,12 +601,15 @@ const KIT_CALENDAR = {
 function SettingsFrame() {
   const [section, setSection] = useState<SettingsSection | null>(null)
   const shown = section ?? 'account'
-  const { title, wideTitle, parent } = settingsTitleBar(section)
+  const { title, parent, wide } = settingsTitleBar(section)
   return (
-    <main className="profile-page" data-kind="settings" data-back={wideTitle ? undefined : 'wide'}>
-      <PageTitleBar title={wideTitle ? <ResponsiveTitle title={title} wideTitle={wideTitle} /> : title} className="profile-title-bar"
-        leading={parent && <BackToParent {...parent} onSelect={() => setSection(isAdministrationSection(section) ? 'administration' : null)} />} />
-      <SettingsLayout section={section} showAdministration unsaved={['account']} onNavigate={setSection}
+    <main className="profile-page" data-kind="settings">
+      <PageTitleBar title={wide ? <ResponsiveTitle title={title} wideTitle={wide.title} /> : title} className="profile-title-bar"
+        leading={parent && (wide ? <>
+          <span className="profile-back-narrow"><BackToParent {...parent} onSelect={() => setSection('administration')} /></span>
+          <span className="profile-back-wide"><BackToParent {...wide.parent} onSelect={() => setSection(null)} /></span>
+        </> : <BackToParent {...parent} onSelect={() => setSection(null)} />)} />
+      <SettingsLayout section={section} showAdministration onNavigate={setSection}
         board={<SettingsBoard profile={KIT_PROFILE} showAdministration unsaved={['account']} calendar={KIT_CALENDAR} onNavigate={setSection}
           facts={{ notifications: { inApp: 6, push: 4, quiet: { start: '22:00', end: '08:00' } }, spendingShown: false, nameShared: true }} />}>
         {shown === 'appearance' ? (

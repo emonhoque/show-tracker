@@ -33,7 +33,7 @@ export function useSettingsSection(isAdmin: boolean | null) {
   return { section, navigate }
 }
 
-/** The title bar's heading. It names the open page, except in Administration from 760px. */
+/** The title bar's heading. It names the open page; from 760px, in Administration, it names Administration. */
 export const settingsTitleId = 'settings-title'
 
 /** Whether the page stands beside the sidebar of Administration, whose own heading then names it. */

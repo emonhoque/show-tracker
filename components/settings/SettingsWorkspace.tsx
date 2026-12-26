@@ -163,7 +163,7 @@ export default function SettingsWorkspace({ children }: { children?: ReactNode }
       actions={administration && <div ref={setTitleActions} />} mainClassName="settings-main">
       {/* The administration pages remember their own place, with their search and filters. */}
       {!administration && <ReturnScroll key={section ?? 'menu'} pageKey={`settings:${section ?? 'menu'}`} />}
-      <SettingsLayout section={section} showAdministration={listed?.is_admin === true} unsaved={unsaved} onNavigate={navigate}
+      <SettingsLayout section={section} showAdministration={listed?.is_admin === true} onNavigate={navigate}
         board={<SettingsBoard profile={listed} onRetryProfile={loadFailed ? retry : undefined} showAdministration={listed?.is_admin === true}
           unsaved={unsaved} facts={facts} calendar={calendar} onNavigate={navigate} />}>
         {opened.map((id) => <div key={id} hidden={id !== shown}>{panel(id)}</div>)}

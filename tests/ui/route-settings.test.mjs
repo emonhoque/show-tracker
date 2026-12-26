@@ -93,7 +93,7 @@ test('Settings: Privacy keeps the member\'s name out of shared shows when they c
 
 const titleBar = (view) => ({
   title: view.container.querySelector('h1 .profile-title-narrow')?.textContent ?? view.container.querySelector('h1').textContent,
-  back: [...view.container.querySelectorAll('a.profile-back')].map((link) => [link.getAttribute('aria-label'), link.getAttribute('href')]),
+  back: [...view.container.querySelectorAll('a.profile-back')].filter((link) => !link.closest('.profile-back-wide')).map((link) => [link.getAttribute('aria-label'), link.getAttribute('href')]),
 })
 
 test('Settings: on a phone one title bar names each page and leads to the page it belongs to', async (t) => {
@@ -212,7 +212,7 @@ test('Integrated administration pages authorize on the server before returning m
   delete globalThis.routeStatesAccess
 })
 
-test('Integrated administration keeps the shared Settings navigation without the Profile tabs, highlights its destination and expands on direct entry', async (t) => {
+test('Administration has its own heading, a sidebar with nothing of the member\'s Settings, and a way back to the Board, also on direct entry', async (t) => {
   for (const [file, id, label, api, data] of [
     [registrationTabsPath, 'registration', 'Registration & Members', '/api/invitations/admin', { invitations: [] }],
     ['app/profile/badges/admin/BadgesAdmin.tsx', 'secret-badges', 'Secret Badges', '/api/badges/admin', { definitions: [] }],
@@ -220,19 +220,16 @@ test('Integrated administration keeps the shared Settings navigation without the
     await mount(t, adminPage(file), { '/api/profile': json(adminProfile), [api]: json(data) }, async (view) => {
       assert.equal(view.container.querySelectorAll('main#main-content').length, 1)
       assert.ok(!view.has('nav[aria-label="Profile"]'), 'Settings is not one of the Profile sections (FT-0374)')
-      assert.equal(view.container.querySelector('h1 .profile-title-wide').textContent, 'Settings')
+      assert.equal(view.container.querySelector('h1 .profile-title-wide').textContent, 'Administration')
       assert.equal(view.container.querySelector('h1 .profile-title-narrow').textContent, label, 'the phone title bar names the page')
       assert.equal(view.container.querySelector(`${category(id)}[aria-current="page"]`)?.textContent, label)
       assert.ok(!view.has(category('invitations')))
-      const toggle = view.container.querySelector('.settings-admin-toggle')
-      assert.equal(toggle.getAttribute('aria-expanded'), 'true')
-      assert.ok(!view.container.querySelector('#settings-admin-navigation').hidden)
-      await act(async () => toggle.click())
-      assert.equal(toggle.getAttribute('aria-expanded'), 'false')
-      assert.ok(view.container.querySelector('#settings-admin-navigation').hidden)
-      await act(async () => toggle.click())
-      assert.equal(toggle.getAttribute('aria-expanded'), 'true')
-      assert.equal(view.container.querySelector('a[aria-label="Back to Administration"]').getAttribute('href'), '/profile/settings/admin')
+      const sidebar = view.container.querySelector('.settings-nav nav[aria-label="Administration"]')
+      assert.deepEqual([...sidebar.querySelectorAll('.settings-admin-group-label')].map((group) => group.textContent), ['Content management', 'Community', 'System'])
+      assert.deepEqual([...sidebar.querySelectorAll('a')].map((link) => link.getAttribute('href')), adminHrefs)
+      assert.equal(sidebar.querySelectorAll('button').length, 0, 'nothing to unfold')
+      assert.equal(view.container.querySelector('.profile-back-wide a[aria-label="Back to Settings"]').getAttribute('href'), '/profile/settings')
+      assert.equal(view.container.querySelector('.profile-back-narrow a[aria-label="Back to Administration"]').getAttribute('href'), '/profile/settings/admin')
     }, {}, 1440)
     // Member/signed-out denial is exercised against the actual server leaves above. Mounting their raw
     // client content bypasses that boundary and would not represent an application entry point.
@@ -296,7 +293,7 @@ test('Registration & Members shares invitation counts, keeps the signup link acr
   })
 })
 
-test('Settings: Administration is one entry that closes the Board for administrators, and keeps its directory and sidebar', async (t) => {
+test('Settings: Administration is one entry that closes the Board for administrators, with its directory on a phone and its sidebar beside a page', async (t) => {
   for (const who of [adminProfile, memberProfile]) {
     await mount(t, settingsPage, settingsRoutes(who), async (view) => {
       const shell = view.container.querySelector('.settings')
@@ -316,11 +313,13 @@ test('Settings: Administration is one entry that closes the Board for administra
         assert.equal(view.window.location.pathname, '/profile/settings/admin')
         assert.equal(view.container.querySelectorAll('.settings-rows > li').length, adminHrefs.length)
         assert.equal(view.container.querySelector('a.profile-back').getAttribute('href'), '/profile/settings')
+        assert.equal(view.container.querySelectorAll('.settings-nav').length, 0, 'the directory is the navigation here')
         await view.resize(760)
         assert.equal(view.window.location.pathname, '/profile/settings/admin/registration', 'beside the sidebar it opens on its first page')
-        assert.equal(view.container.querySelectorAll('.settings-nav > nav > ul > li').length, 8)
-        assert.equal(view.container.querySelectorAll('.settings-admin-toggle[aria-expanded="true"]').length, 1)
-        assert.equal(view.container.querySelectorAll('#settings-admin-navigation a').length, adminHrefs.length)
+        assert.deepEqual([...view.container.querySelectorAll('.settings-nav a')].map((link) => link.getAttribute('href')), adminHrefs, 'administration only')
+        await follow(view, category('show-management'))
+        assert.equal(view.window.location.pathname, '/profile/settings/admin/shows')
+        assert.equal(view.container.querySelector(`${category('show-management')}`).getAttribute('aria-current'), 'page')
       }
     })
   }
@@ -601,6 +600,7 @@ test('Settings workspace: normal and administrative path changes retain the shel
     const shell = view.container.querySelector('.settings')
     await open(view, 'administration')
     for (const id of ['registration', 'secret-badges', 'bulk-import', 'artist-management', 'group-management', 'audit-log', 'account']) {
+      if (id === 'account') await board(view)
       await follow(view, category(id))
       assert.equal(view.container.querySelector('.settings'), shell)
       assert.equal(view.container.querySelector('#settings-bio').value, 'Retain through canonical paths')

@@ -1,5 +1,5 @@
-/* Settings. The first page is the Board (settings-board.css); each section is a page of its own at every width. Administration keeps the
-   frame of MAINT-08.3: from 760px a sidebar beside the open page. Tokens only; surfaces are the shared Card. */
+/* Settings. The first page is the Board (settings-board.css); each section is a page of its own at every width. The pages of
+   Administration have a sidebar of their own from 760px. Tokens only; surfaces are the shared Card. */
 
 .settings {
   display: grid;
@@ -27,7 +27,7 @@
 /* A section is read and changed in one column, at the start of the page as its title is. */
 .settings[data-view='section'] .settings-content { max-width: 46rem; }
 
-/* ---- Category list: the sidebar of Administration ---- */
+/* ---- The sidebar of Administration ---- */
 
 .settings-nav {
   gap: 0;
@@ -455,25 +455,16 @@
     padding: 6px;
   }
 
-  .settings-nav .settings-admin-toggle { display: flex; width: 100%; justify-content: flex-start; }
-  .settings-nav .settings-admin-toggle .settings-row-chevron { display: block; margin-left: auto; }
-  .settings-admin-children:not([hidden]) { display: grid; gap: 4px; padding: 2px 0 0 4px; }
+  /* The page keeps its column while the sidebar is not there yet. */
+  .settings[data-view='administration'] .settings-content { grid-column: 2; }
+  .settings-nav nav { display: grid; gap: 4px; }
 
-  /* MAINT-22 (22E): the sidebar holds personal and eleven administrative destinations. Compact vertical rhythm keeps
-     the expanded tree inside standard desktop viewports (768px/900px/1080px) without an internal scrollbar; only
-     genuinely short viewports scroll internally so every destination stays reachable. */
+  /* Only genuinely short viewports scroll inside the sidebar, so every destination stays reachable. */
   .settings[data-view] .settings-nav {
     max-height: calc(100dvh - var(--app-nav-top, 0px) - var(--app-sticky-header-offset, 0px) - 32px);
     overflow-y: auto;
     overscroll-behavior: contain;
     scrollbar-width: thin;
-  }
-
-  /* Personal settings and Administration are separated by a hairline. */
-  .settings-nav li:has(> .settings-admin-toggle) {
-    margin-top: 4px;
-    padding-top: 4px;
-    border-top: 1px solid var(--border);
   }
 
   .settings-admin-group ul { display: grid; gap: 1px; }
@@ -545,11 +536,6 @@
 
   .settings-nav .settings-admin-group .settings-row-label {
     line-height: 1.25;
-  }
-
-  .settings-nav .settings-row-desc,
-  .settings-nav .settings-row-chevron {
-    display: none;
   }
 }
 

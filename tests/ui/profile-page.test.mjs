@@ -83,11 +83,15 @@ test('a section has one heading and a way back to Profile; Settings has them wit
     assert.ok(view.has('nav[aria-label="Profile"]'))
   })
   await mount(t, shell({ kind: 'settings' }), {}, async (view) => assert.ok(!view.has('nav[aria-label="Profile"]') && view.has('a[aria-label="Back to Profile"]')))
-  await mount(t, shell({ kind: 'settings', wideTitle: 'Settings', parent: { href: '/profile/settings', label: 'Settings' } }), {}, async (view) => {
+  await mount(t, shell({ kind: 'settings', parent: { href: '/one', label: 'One' }, wide: { title: 'Wide', parent: { href: '/two', label: 'Two' } } }), {}, async (view) => {
     assert.equal(view.container.querySelectorAll('h1').length, 1)
-    assert.equal(view.container.querySelector('a[aria-label="Back to Settings"]').getAttribute('href'), '/profile/settings')
+    assert.equal(view.container.querySelector('.profile-back-narrow a[aria-label="Back to One"]').getAttribute('href'), '/one')
+    assert.equal(view.container.querySelector('.profile-back-wide a[aria-label="Back to Two"]').getAttribute('href'), '/two')
   })
   const css = read('components/profile-shell.css')
+  // One name and one way back at each width.
+  assert.match(css, /@media \(max-width: 759\.98px\) \{ \.profile-title-wide, \.profile-back-wide \{ display: none; \} \}/)
+  assert.match(css, /@media \(min-width: 760px\) \{[^@]*\.profile-title-narrow, \.profile-back-narrow \{ display: none; \}/)
   assert.match(css, /@media \(max-width: 759\.98px\) \{ \.profile-page \.profile-tabs \{ display: none; \} \}/)
   assert.match(read('components/profile/profile-sections.css'), /@media \(min-width: 760px\) \{ \.profile-sections \{ display: none; \} \}/)
 })

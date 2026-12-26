@@ -162,7 +162,7 @@ test('Server-authorized administrator content: loading, empty and error states w
     // server-authorized route slot (including its redirects/errors) or prevent management from loading.
     await mount(t, adminPage(entry.path), { '/api/profile': failure, [entry.api]: json(entry.ok) }, async (view) => {
       assert.match(view.text(), entry.empty)
-      assert.equal(view.container.querySelector('.settings-admin-toggle'), null)
+      assert.equal(view.container.querySelector('.settings-nav'), null)
     })
   }
 })
