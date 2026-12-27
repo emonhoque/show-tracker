@@ -255,25 +255,29 @@ export function BulkImport({ onOpenChange }: { onOpenChange: (open: false | 'rev
             <div className="transfer-actions import-alert-actions"><Button size="sm" onClick={goOn}>Continue</Button><Button variant="ghost" size="sm" onClick={startOver}>Discard</Button></div>
           </Alert>
         )}
-        <section className="transfer-start">
-          <h2 ref={heading} tabIndex={-1} className="transfer-title">Import a show package</h2>
-          <p className="transfer-muted">ZIP or JSON, up to {IMPORT_LIMITS.shows} shows</p>
-          <div className="transfer-actions">
-            <Button onClick={() => fileInput.current?.click()}><FileUp aria-hidden="true" />Choose file</Button>
-            <Button variant="outline" onClick={() => void paste()}><ClipboardPaste aria-hidden="true" />Paste JSON</Button>
+        <div className="transfer-pair">
+          <div className="transfer-form">
+            <section className="transfer-start">
+              <h2 ref={heading} tabIndex={-1} className="transfer-title">Import a show package</h2>
+              <p className="transfer-muted">ZIP or JSON, up to {IMPORT_LIMITS.shows} shows</p>
+              <div className="transfer-actions">
+                <Button onClick={() => fileInput.current?.click()}><FileUp aria-hidden="true" />Choose file</Button>
+                <Button variant="outline" onClick={() => void paste()}><ClipboardPaste aria-hidden="true" />Paste JSON</Button>
+              </div>
+            </section>
+            {phase.paste !== undefined ? (
+              <form className="import-paste" onSubmit={(event) => { event.preventDefault(); readPasted(phase.paste!) }}>
+                <Field label="Package as JSON" description={phase.notice}>
+                  <Textarea ref={pasteField} value={phase.paste} rows={6} autoCapitalize="off" autoComplete="off" autoCorrect="off" spellCheck={false} aria-invalid={phase.issues ? true : undefined}
+                    onChange={(event) => setPhase({ ...phase, paste: event.target.value })} />
+                </Field>
+                {phase.issues && <PackageIssues title="This cannot be imported yet." issues={phase.issues} />}
+                <div className="transfer-actions"><Button type="submit" disabled={!phase.paste.trim()}>Review</Button><Button type="button" variant="ghost" onClick={() => setPhase({ name: 'start' })}>Cancel</Button></div>
+              </form>
+            ) : phase.issues && <PackageIssues title={`${phase.file} cannot be imported.`} issues={phase.issues} />}
           </div>
-        </section>
-        {phase.paste !== undefined ? (
-          <form className="import-paste" onSubmit={(event) => { event.preventDefault(); readPasted(phase.paste!) }}>
-            <Field label="Package as JSON" description={phase.notice}>
-              <Textarea ref={pasteField} value={phase.paste} rows={6} autoCapitalize="off" autoComplete="off" autoCorrect="off" spellCheck={false} aria-invalid={phase.issues ? true : undefined}
-                onChange={(event) => setPhase({ ...phase, paste: event.target.value })} />
-            </Field>
-            {phase.issues && <PackageIssues title="This cannot be imported yet." issues={phase.issues} />}
-            <div className="transfer-actions"><Button type="submit" disabled={!phase.paste.trim()}>Review</Button><Button type="button" variant="ghost" onClick={() => setPhase({ name: 'start' })}>Cancel</Button></div>
-          </form>
-        ) : phase.issues && <PackageIssues title={`${phase.file} cannot be imported.`} issues={phase.issues} />}
-        <PreparePackage />
+          <PreparePackage />
+        </div>
       </div>
     )
   }

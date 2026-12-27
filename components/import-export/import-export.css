@@ -1,9 +1,10 @@
 /* Import & Export (V2.2.5). Theme tokens only; narrow layouts follow the width of the settings panel (container settings-admin). */
-.transfer-views { width: 100%; max-width: 32rem; }
+.transfer-views { width: 100%; }
 .transfer-views label { padding-inline: 8px; }
+@media (min-width: 1024px) { .transfer-views { width: auto; } .transfer-views label { padding-inline: 16px; } }
 
 .transfer-form, .transfer-review, .transfer-sections, .transfer-history { display: grid; gap: 20px; min-width: 0; }
-.transfer-form { max-width: 36rem; }
+.transfer-pair { display: grid; gap: 20px; min-width: 0; grid-template-columns: minmax(0, 1fr); }
 .transfer-narrow { display: grid; gap: 12px; }
 .transfer-group { display: grid; gap: 8px; min-width: 0; }
 .transfer-group legend { margin-bottom: 8px; font-size: 0.875rem; font-weight: 500; }
@@ -31,7 +32,8 @@
 
 /* One of a few answers; the whole box is the target. */
 .transfer-options { display: grid; gap: 6px; margin-top: 8px; }
-@container settings-admin (min-width: 34rem) { .transfer-options[data-pair] { grid-template-columns: repeat(2, minmax(0, 1fr)); } .transfer-narrow { grid-template-columns: repeat(2, minmax(0, 1fr)); } .transfer-narrow > :last-child { grid-column: 1 / -1; } }
+@container settings-admin (min-width: 34rem) { .transfer-options[data-pair] { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container settings-admin (min-width: 34rem) and (max-width: 49.9375rem) { .transfer-narrow { grid-template-columns: repeat(2, minmax(0, 1fr)); } .transfer-narrow > :last-child { grid-column: 1 / -1; } }
 .transfer-option { display: flex; align-items: center; gap: 10px; min-height: var(--control-height); padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--card); font-size: 0.8125rem; cursor: pointer; }
 .transfer-option:hover { background: var(--muted); }
 .transfer-option[data-checked] { border-color: var(--primary); background: var(--accent); color: var(--selected-foreground); }
@@ -48,6 +50,20 @@
 .settings-admin-content:has(.transfer-bar[data-sticky]) :is(input, button, select, a, summary) { scroll-margin-bottom: calc(var(--app-nav-bottom, 0px) + 8.5rem); }
 @media (max-width: 1279px) { body:has(.transfer-bar[data-sticky]) [data-slot='back-to-top'] { bottom: calc(6.5rem + var(--app-nav-bottom, 0px)); } }
 
-.transfer-history { gap: 0; }
-.transfer-history > button { margin-top: 16px; }
+.transfer-history { gap: 16px; }
+
+/* On a wide panel the views use its whole width, and lists stand in one bordered card as everywhere in Administration. */
+@container settings-admin (min-width: 40rem) {
+  .transfer-rows, .transfer-entries { padding-inline: 14px; border: 1px solid var(--border); border-radius: var(--radius-card, 14px); }
+  .transfer-section-head { border-bottom: 0; }
+  .transfer-entries > .disclosure:first-child { border-top: 0; }
+  .transfer-options:not([data-pair]) { grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); }
+}
+@container settings-admin (min-width: 50rem) {
+  .transfer-pair { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .transfer-pair .transfer-start { align-content: center; }
+  .transfer-export { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .transfer-export > :nth-child(n + 3) { grid-column: 1 / -1; }
+  .transfer-narrow { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 .transfer-entry { display: grid; justify-items: start; gap: 6px; font-size: 0.8125rem; color: var(--muted-foreground); }

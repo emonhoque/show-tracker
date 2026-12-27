@@ -78,6 +78,7 @@ const zip = await import('../../lib/show-import/zip.ts')
 const images = await import('../../lib/show-import/images.ts')
 const { readImageInfo } = await import('../../lib/image-file.ts')
 const review = await import('../../lib/show-import/review.ts')
+const client = await import('../../lib/show-import/client.ts')
 const instructions = await import('../../lib/show-import/instructions.ts')
 const batchServer = await import('../../lib/show-import/batch.server.ts')
 const posters = await import('../../lib/show-import/posters.server.ts')
@@ -148,11 +149,32 @@ test('contract: the example manifest is valid; the JSON Schema and the instructi
   for (const needle of ['schema_version', 'shows.json', 'posters/', String(contract.IMPORT_LIMITS.shows), 'headliner', 'import_id', '"schema_version": 2']) {
     assert.ok(text.includes(needle), `instructions mention ${needle}`)
   }
-  assert.deepEqual(JSON.parse(text.split('EXAMPLE\n')[1]), contract.EXAMPLE_MANIFEST)
+  assert.deepEqual(JSON.parse(text.split('```json\n')[1].split('\n```')[0]), contract.EXAMPLE_MANIFEST)
   assert.ok(!/api[_ -]?key|token|password|supabase|vercel/i.test(text), 'the instructions contain no secrets or infrastructure names')
   for (const shape of [contract.showSchema, contract.lineupEntrySchema, contract.venueSchema, contract.artistSchema, contract.presaleSchema]) {
     for (const key of Object.keys(shape.shape)) assert.ok(text.includes(`"${key}"`) || key === 'billed_name' || key === 'group', `the instructions name ${key}`)
   }
+})
+
+test('preparation kit: one ZIP with the prompt, the schema, the venues as they are and an example package; it is never taken for a package itself', async () => {
+  const venues = [{ name: 'Harbor Hall', city: 'Boston', time_zone: 'America/New_York', other_names: ['The Hall'] }]
+  const png = new Uint8Array([137, 80, 78, 71])
+  const kit = client.kitZip(venues, { 'show-001.png': png, 'lakeside-fest.png': png })
+  assert.throws(() => zip.readZipDirectory(kit), /This is the preparation kit, not a package/)
+  const names = [...Buffer.from(kit).toString('latin1').matchAll(/PK\x01\x02[\s\S]{42}([\w./-]+?)(?=PK)/g)].map((found) => found[1])
+  assert.deepEqual(names, ['PROMPT.md', 'show-import.schema.json', 'venues.json', 'example-package/shows.json', 'example-package/posters/show-001.png', 'example-package/posters/lakeside-fest.png'])
+  const text = Buffer.from(kit).toString('utf8')
+  for (const part of [instructions.aiImportInstructions(), JSON.stringify(contract.importJsonSchema(), null, 2), JSON.stringify(venues, null, 2), JSON.stringify(contract.EXAMPLE_MANIFEST, null, 2)]) assert.ok(text.includes(part))
+  for (const name of names.filter((path) => !path.includes('/'))) assert.ok(instructions.aiImportInstructions().includes(name), `the prompt explains ${name}`)
+  for (const { poster } of contract.EXAMPLE_MANIFEST.shows) assert.ok(!poster || names.includes(`example-package/${poster}`), poster)
+  // Zipped again as a folder it is still the kit; the example alone is a package.
+  const again = (prefix, paths) => zip.createStoredZip(paths.map((path) => ({ path: prefix + path, bytes: png })))
+  assert.throws(() => zip.readZipDirectory(again('kit/', names)), /preparation kit/)
+  assert.equal(zip.readZipDirectory(again('', names.filter((path) => path.startsWith('example-package/')))).posters.length, 2)
+  // Without the venues there is no kit, rather than one that looks complete.
+  const real = globalThis.fetch
+  globalThis.fetch = async () => Response.json({ error: 'x' }, { status: 503 })
+  try { await assert.rejects(client.preparationKit(), /venues could not be read/) } finally { globalThis.fetch = real }
 })
 
 test('contract: versions, unknown fields, types, references and limits are refused with JSON paths', () => {

@@ -28,7 +28,7 @@ const counted = (count: number, kind: TransferKind) => `${count} ${count === 1 ?
 export function ExportView() {
   const [kind, setKind] = useState<TransferKind>('artists')
   return (
-    <div className="transfer-form">
+    <div className="transfer-form transfer-export">
       <Field label="What">
         <NativeSelect value={kind} onChange={(event) => setKind(event.target.value as TransferKind)}>
           {TRANSFER_KINDS.map((key) => <option key={key} value={key}>{KINDS[key].label}</option>)}

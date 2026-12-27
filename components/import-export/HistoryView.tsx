@@ -33,7 +33,7 @@ export function HistoryView() {
   }
   return (
     <div className="transfer-history">
-      {transfers.map((transfer) => <Entry key={transfer.id} transfer={transfer} />)}
+      <div className="transfer-entries">{transfers.map((transfer) => <Entry key={transfer.id} transfer={transfer} />)}</div>
       {older === 'failed' && <Alert tone="danger">Older entries could not be loaded.</Alert>}
       {more && <Button variant="outline" className="justify-self-center" loading={older === 'loading'} onClick={loadOlder}>Load older entries</Button>}
     </div>

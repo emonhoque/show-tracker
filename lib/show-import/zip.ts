@@ -4,6 +4,7 @@
 // soon as an entry produces more than it declared. Unsupported on purpose: ZIP64, encryption, multi-disk archives,
 // compression other than store and deflate, symbolic links.
 import { IMPORT_LIMITS, MANIFEST_FILENAME, POSTER_FOLDER } from '@/lib/show-import/contract'
+import { KIT_FILES } from '@/lib/show-import/instructions'
 
 export class PackageError extends Error {
   constructor(message: string) {
@@ -143,6 +144,12 @@ export function readZipDirectory(bytes: Uint8Array): ZipDirectory {
   const wrapped = !raw.some((entry) => entry.path === MANIFEST_FILENAME) && top && names.every((n) => n.startsWith(top + '/'))
     && raw.some((entry) => entry.path === `${top}/${MANIFEST_FILENAME}`)
   const entries = wrapped ? raw.map((entry) => ({ ...entry, path: entry.path.slice(top!.length + 1) })) : raw
+
+  // The kit holds an example of a package in a folder; its own top level has the instructions and no manifest.
+  const paths = raw.map((entry) => entry.path)
+  if (paths.some((path) => path === KIT_FILES.prompt || path.endsWith(`/${KIT_FILES.prompt}`)) && !entries.some((entry) => entry.path === MANIFEST_FILENAME)) {
+    throw new PackageError('This is the preparation kit, not a package. Give it to your AI assistant with your sources, and import the ZIP it returns.')
+  }
 
   let manifest: ZipEntry | undefined
   const posters: ZipEntry[] = []
