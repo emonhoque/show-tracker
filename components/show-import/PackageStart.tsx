@@ -3,35 +3,36 @@
 import { useState } from 'react'
 import { ClipboardCopy, Download } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Disclosure } from '@/components/ui/disclosure'
 import { downloadFile } from '@/lib/download'
+import { failureText } from '@/lib/failure-text'
 import { useCopy } from '@/lib/hooks/use-copy'
-import { exampleZip } from '@/lib/show-import/client'
-import { importJsonSchema, type ContractIssue } from '@/lib/show-import/contract'
-import { aiImportInstructions } from '@/lib/show-import/instructions'
+import { showDay } from '@/lib/show-calendar'
+import { KIT_INSTRUCTION, preparationKit } from '@/lib/show-import/client'
+import type { ContractIssue } from '@/lib/show-import/contract'
 
-/** What an AI assistant needs to write a package. All of it is made from the one contract. */
+/** What an AI assistant needs to write a package: one kit to attach and one sentence to send with it. */
 export function PreparePackage() {
   const copy = useCopy()
   const [building, setBuilding] = useState(false)
-  const example = async () => {
+  const [error, setError] = useState('')
+  const download = async () => {
     setBuilding(true)
-    try { downloadFile(new Blob([(await exampleZip()) as BlobPart], { type: 'application/zip' }), 'show-import-example.zip') } finally { setBuilding(false) }
+    setError('')
+    try { downloadFile(new Blob([(await preparationKit()) as BlobPart], { type: 'application/zip' }), `show-tracker-ai-kit-${showDay(new Date())}.zip`) }
+    catch (caught) { setError(failureText(caught, 'The kit could not be made. Try again.')) }
+    finally { setBuilding(false) }
   }
   return (
-    <Disclosure title="Prepare a package">
-      <div className="import-prepare">
-        <p className="transfer-muted">Give the instructions, the venue list and your posters or event links to an AI assistant.</p>
-        <div className="transfer-actions">
-          <Button variant="outline" onClick={() => void copy(aiImportInstructions(), 'Instructions')}><ClipboardCopy aria-hidden="true" />Copy instructions</Button>
-          <Button variant="outline" asChild><a href="/api/show-import/admin/venues" download="show-tracker-venues.json"><Download aria-hidden="true" />Venue list</a></Button>
-        </div>
-        <div className="transfer-actions">
-          <Button variant="ghost" size="sm" loading={building} onClick={() => void example()}>Example package</Button>
-          <Button variant="ghost" size="sm" onClick={() => downloadFile(new Blob([JSON.stringify(importJsonSchema(), null, 2) + '\n'], { type: 'application/schema+json' }), 'show-import.schema.json')}>JSON schema</Button>
-        </div>
+    <section className="import-prepare" aria-labelledby="import-prepare-title">
+      <h2 id="import-prepare-title" className="transfer-title">Prepare a package with AI</h2>
+      <p className="transfer-muted">Attach the kit and your posters or event links, and send this:</p>
+      <blockquote className="import-instruction">{KIT_INSTRUCTION}</blockquote>
+      <div className="transfer-actions">
+        <Button variant="outline" loading={building} onClick={() => void download()}><Download aria-hidden="true" />Download kit</Button>
+        <Button variant="outline" onClick={() => void copy(KIT_INSTRUCTION, 'Instruction')}><ClipboardCopy aria-hidden="true" />Copy instruction</Button>
       </div>
-    </Disclosure>
+      {error ? <p role="alert" className="import-invalid">{error}</p> : <p className="transfer-muted">The kit has the instructions, today’s venues, the format and an example. Import what the assistant returns, not the kit.</p>}
+    </section>
   )
 }
 

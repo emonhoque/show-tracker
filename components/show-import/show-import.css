@@ -3,7 +3,9 @@
 .import-strong { font-weight: 600; }
 .import-link { font-weight: 500; color: var(--primary); text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; }
 .import-paste, .import-prepare, .import-step { display: grid; gap: 14px; min-width: 0; grid-template-columns: minmax(0, 1fr); }
-.import-prepare { gap: 10px; padding-bottom: 12px; }
+.import-prepare { gap: 10px; padding-top: 16px; border-top: 1px solid var(--border); }
+.import-instruction { padding: 10px 12px; border-radius: var(--radius-control); background: var(--muted); font-size: 0.875rem; }
+@container settings-admin (min-width: 50rem) { .import-prepare { align-content: center; padding: 20px; border: 1px solid var(--border); border-radius: var(--radius-card); } }
 .import-alert-actions { margin-top: 8px; }
 .import-invalid { display: grid; gap: 6px; font-size: 0.8125rem; overflow-wrap: anywhere; color: var(--color-danger); }
 .import-invalid ul { display: grid; gap: 4px; max-height: 20rem; padding-inline-start: 18px; overflow-y: auto; list-style: disc; color: var(--foreground); }
@@ -34,6 +36,14 @@
 .import-poster { display: grid; place-items: center; width: 38px; height: 52px; border-radius: 6px; overflow: hidden; background: var(--muted); color: var(--muted-foreground); }
 .import-poster img { width: 100%; height: 100%; object-fit: cover; }
 .import-poster svg { width: 1rem; height: 1rem; }
+
+/* On a wide panel a list is one bordered card, and a show takes two lines: what and when, then where and how it stands. */
+@container settings-admin (min-width: 40rem) {
+  .import-rows { padding-inline: 14px; border: 1px solid var(--border); border-radius: var(--radius-card, 14px); }
+  .import-row[data-show] { align-items: center; padding-block: 8px; }
+  .import-row[data-show] .import-row-check { margin-top: 0; }
+  .import-row[data-show] .import-row-text { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); grid-template-rows: auto auto; grid-auto-flow: column; align-items: baseline; gap: 1px 20px; }
+}
 
 /* What a row can be, below it. */
 .import-choices { display: grid; gap: 8px; padding: 2px 0 14px; grid-template-columns: minmax(0, 1fr); }
