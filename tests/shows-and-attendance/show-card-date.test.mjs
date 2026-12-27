@@ -8,6 +8,7 @@ import test from 'node:test'
 import { createElement } from 'react'
 import { JSDOM } from 'jsdom'
 import { stubResolution, transpileTsx } from '../helpers/app/tsx-loader.mjs'
+import { dynamicStub } from '../helpers/ui/dynamic-stub.mjs'
 import '../helpers/app/load-app-typescript.mjs'
 
 const root = new URL('../../', import.meta.url)
@@ -18,6 +19,7 @@ registerHooks({
       '@/components/ui/toast': 'export const useToast = () => ({ showToast: () => {} })',
       '@/components/PressLink': `import { createElement } from ${JSON.stringify(react)}
         export default function Link({ href, children, prefetch, ...rest }) { return createElement('a', { href: String(href), ...rest }, children) }`,
+      'next/dynamic': dynamicStub(JSON.stringify(react)),
       'next/image': `import image from ${JSON.stringify(new URL('node_modules/next/image.js', root).href)}; export default image.default`,
       'server-only': '',
     }, specifier)
