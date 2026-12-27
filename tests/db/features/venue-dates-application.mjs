@@ -135,7 +135,10 @@ export async function venueDatesChecks(db, ok) {
     await q('update shows set recycled_at = now(), recycled_by = $2 where id = $1', [show(3), ADMIN])
     const without = await venueDateDryRun(NOW)
     await q('update shows set recycled_at = null, recycled_by = null where id = $1', [show(3)])
-    assert.ok(!without.moved.some((row) => row.title === 'Dates 3') && without.effects.years.length === 0, JSON.stringify(without.effects.years))
+    assert.ok(!without.moved.some((row) => row.title === 'Dates 3'))
+    // Other checks on this database may have members of their own in these years: Casey alone makes the difference.
+    const changing = (list, year) => list.effects.years.find((row) => row.year === year)?.members ?? 0
+    for (const year of [2025, 2026]) assert.equal(changing(run, year) - changing(without, year), 1, `${year}: ${JSON.stringify([run.effects.years, without.effects.years])}`)
     await q(holdsSql(run))
     assert.deepEqual((await holdRows()).filter((row) => row.badge_key === 'new_years_eve'), waiting.filter((row) => row.badge_key === 'new_years_eve'), 'storing the list twice holds a badge once')
     ok('FT-0404: the dry run lists each moved show, badge, year and goal and writes nothing; its list of holds can be stored', true)
