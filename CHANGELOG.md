@@ -9,7 +9,7 @@ All notable changes to Show Tracker will be documented in this file.
 New shows announce themselves, a show is in your calendar from its card, and controls are easier to read in every theme. No member data is removed or changed.
 
 ### Added
-- **New shows** — The Notification Center tells you when somebody adds a show. Shows added together, such as an import, are one notification. You hear nothing about a show you added or already answered. Push is off for it until you turn it on, and the whole kind can be switched off in Settings, Notifications.
+- **New shows** — The Notification Center tells you within minutes when somebody adds a show. An import is one notification, and shows added one after another are gathered. You hear nothing about a show you added or already answered. Push is off for it until you turn it on, and the whole kind can be switched off in Settings, Notifications.
 - **Add to calendar from the card** — The menu of a show card adds that one show to your calendar, as the show page does. Beneath it stands the subscription, which keeps every show you answer up to date.
 - **What your ticket cost** — After you have said how a show was, one question asks for the price of your ticket. It is optional and private, can be put away, and does not come when a ticket is already in your expenses.
 - **Title suggestions for tours in parts** — The suggested title recognizes numbered tours, parts and editions. It stays a suggestion; no title changes by itself.

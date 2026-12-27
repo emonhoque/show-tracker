@@ -5,9 +5,9 @@ import { newShowsContent } from '@/lib/notifications/templates'
 
 /*
  * Consumer: somebody added an upcoming show (FT-0403). Every member who did not add or answer it is told once, in the Notification Center;
- * push is the member's own choice. The database decides what is due and for whom (public.notification_new_shows): a show settles for 15
- * minutes and waits while others are being added, and everything due together is one announcement. So an import of 40 shows is one
- * notification. The dedup key holds the announcement, not the shows: a run that repeats it creates nothing twice, even when the member
+ * push is the member's own choice. The database decides what is due and for whom (public.notification_new_shows): one show is due
+ * after 2 minutes, what is added in the half hour after an announcement is gathered into the next one, and everything due together is one
+ * announcement. So an import of 40 shows is one notification. The dedup key holds the announcement, not the shows: a run that repeats it creates nothing twice, even when the member
  * answered one of its shows in between.
  */
 

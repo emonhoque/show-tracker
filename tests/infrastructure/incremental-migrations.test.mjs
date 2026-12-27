@@ -164,6 +164,8 @@ const PINNED_INCREMENTAL = {
   '20270110000100_release_link_updates.sql': '63d800c1b34bc53dd09a11eb2bef03d2080914ea32b9811d7ea1a4f4db435147',
   // MIG-133 (V2.2.7, FT-0368): final and tested locally 2026-12-27.
   '20270110000200_calendar_feed_place.sql': '780f3838472005ca2eb70e197e57a02ff15b1d32fe45930cfcff04f688ff569c',
+  // MIG-134 (V2.2.7, FT-0403): final and tested locally 2026-12-27.
+  '20270110000300_new_show_timing.sql': 'adf981b6a99f2b5bca59ff6bd693738e45114e3cc599aa98155589a18b680f72',
 }
 
 test('incremental migrations: every pinned file is as pinned, and nothing is inserted before an applied one', () => {

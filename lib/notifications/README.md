@@ -91,9 +91,9 @@ show from the lock screen (`lock_screen_details`): the push then says only "Show
 * **Show reminders** (`consumers/show-reminders.ts`). For members who are Going to a show within 72 hours, creates the reminder
   once the due time (morning of 9 AM / two hours before, the default; or evening before 6 PM; in the member's zone, or none) is within
   36 hours; it is invisible until due. A member who said Going after the due time is not reminded of what they just decided.
-* **New shows** (`consumers/new-shows.ts`, FT-0403). `public.notification_new_shows` decides what is due and for whom: a show is 15 minutes old
-  and nobody added another in that time (or two hours have passed), it is upcoming, and it was added after the feature. Everything due
-  together is one notification. Left out: who added it, who answered it, and who was just told by their bucket list. The database returns an
+* **New shows** (`consumers/new-shows.ts`, FT-0403). `public.notification_new_shows` decides what is due and for whom: an upcoming show, added
+  after the feature, is due when it is 2 minutes old. A show added up to 30 minutes after an announcement follows it: those are due together
+  when nobody added another one for 15 minutes, or after two hours. Everything due together is one notification, so an import is one. Left out: who added it, who answered it, and who was just told by their bucket list. The database returns an
   announcement for 15 minutes, so a run that stopped is repaired; the key keeps it single.
 * **Achievements** (`consumers/achievements.ts`). Keeps a record in the Notification Center when the unlock toast fires
   (`claim_badge_notifications` still delivers the toast once; unchanged).
