@@ -1,0 +1,16 @@
+/* What the "Add to calendar" dialog says about the subscription (FT-0398), beneath the two ways to add one show. */
+
+.cal-export-offer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+.cal-export-offer > div { flex: 1 1 220px; }
+.cal-export-offer h3 { font-size: 0.9375rem; font-weight: 700; }
+.cal-export-offer p { margin-top: 2px; color: var(--muted-foreground); font-size: 0.8125rem; }
+.cal-export-synced { display: flex; align-items: center; gap: 8px; color: var(--muted-foreground); font-size: 0.8125rem; }
+.cal-export-synced svg { width: 16px; height: 16px; flex: none; }

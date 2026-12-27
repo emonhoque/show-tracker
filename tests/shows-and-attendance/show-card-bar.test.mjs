@@ -6,6 +6,7 @@ import { registerHooks } from 'node:module'
 import test from 'node:test'
 import { createElement } from 'react'
 import { JSDOM } from 'jsdom'
+import { dynamicStub } from '../helpers/ui/dynamic-stub.mjs'
 import { stubResolution, transpileTsx } from '../helpers/app/tsx-loader.mjs'
 import '../helpers/app/load-app-typescript.mjs'
 
@@ -19,6 +20,7 @@ registerHooks({
         export default function Link({ href, children, prefetch, ...rest }) { return createElement('a', { href: String(href), ...rest }, children) }`,
       'next/image': `import image from ${JSON.stringify(new URL('node_modules/next/image.js', root).href)}; export default image.default`,
       'server-only': '',
+      'next/dynamic': dynamicStub(JSON.stringify(react)),
     }, specifier)
     if (stubbed) return stubbed
     if (specifier.startsWith('@/') && existsSync(new URL(specifier.slice(2) + '.tsx', root))) return { shortCircuit: true, url: new URL(specifier.slice(2) + '.tsx', root).href }
@@ -40,15 +42,15 @@ function card(show = {}, props = {}) {
 }
 const names = (el) => [...el.querySelectorAll('.show-rsvp-main button, .show-rsvp-main a')].map((node) => node.getAttribute('aria-label') ?? node.textContent.trim())
 
-test('an upcoming card: the three answers, then ticket, calendar, image and the menu, all on the one line', () => {
+test('an upcoming card: the three answers, then ticket, image and the menu, all on the one line', () => {
   const upcoming = card({ ticket_url: 'https://tickets.example/1' })
-  assert.deepEqual(names(upcoming), ['Going', 'Maybe', 'Not going', 'Tickets', 'Calendar', 'Download show image', 'More options for Fixture'])
+  assert.deepEqual(names(upcoming), ['Going', 'Maybe', 'Not going', 'Tickets', 'Download show image', 'More options for Fixture'])
   assert.equal(upcoming.querySelectorAll('.show-actions').length, 1, 'one set of actions')
   const link = upcoming.querySelector('.show-actions a')
   assert.equal(link.getAttribute('href'), 'https://tickets.example/1')
   assert.equal(link.getAttribute('target'), '_blank')
   for (const control of upcoming.querySelectorAll('.show-actions > a, .show-actions > button:not([aria-haspopup="menu"])')) assert.ok(control.title, `an icon says what it is: ${control.outerHTML.slice(0, 90)}`)
-  assert.deepEqual(names(card()), ['Going', 'Maybe', 'Not going', 'Calendar', 'Download show image', 'More options for Fixture'], 'no ticket address, no ticket button')
+  assert.deepEqual(names(card()), ['Going', 'Maybe', 'Not going', 'Download show image', 'More options for Fixture'], 'no ticket address, no ticket button')
 })
 
 test('a past card: Went, the image and Artists Seen; Photos and Apple Music keep their conditions', () => {
@@ -59,7 +61,7 @@ test('a past card: Went, the image and Artists Seen; Photos and Apple Music keep
 })
 
 test('a collapsed Compact row has the same bar with its expander and without the overflow menu', () => {
-  assert.deepEqual(names(card({ ticket_url: 'https://tickets.example/1' }, { compact: true })), ['Going', 'Maybe', 'Not going', 'Tickets', 'Calendar', 'Download show image', 'Expand Fixture'])
+  assert.deepEqual(names(card({ ticket_url: 'https://tickets.example/1' }, { compact: true })), ['Going', 'Maybe', 'Not going', 'Tickets', 'Download show image', 'Expand Fixture'])
   assert.deepEqual(names(card({ myStatus: 'going' }, { compact: true, isPast: true })), ['I went', 'Download show image', 'Artists Seen', 'Expand Fixture'])
 })
 

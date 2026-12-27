@@ -2,13 +2,13 @@
 
 import { Fragment, useState } from 'react'
 import Link from '@/components/PressLink'
-import { ArrowRight, Copy, CopyPlus, Edit, Ellipsis, ExternalLink, Images, Link2, ListMusic, ShoppingBag, Ticket, Trash2, Unlink } from 'lucide-react'
+import { ArrowRight, CalendarPlus, Copy, CopyPlus, Edit, Ellipsis, ExternalLink, Images, Link2, ListMusic, ShoppingBag, Ticket, Trash2, Unlink } from 'lucide-react'
 import { ActionButton } from '@/components/ui/button'
 import * as DropdownMenu from '@/components/ui/dropdown-menu'
 import { AppleMusicIcon } from '@/components/AppleMusicIcon'
 import { ArtistsSeen } from '@/components/ArtistsSeen'
 import { useFeature } from '@/components/features/FeatureVisibility'
-import { ExportToCalendar } from '@/components/ExportToCalendar'
+import { AddToCalendarDialog, ExportToCalendar } from '@/components/ExportToCalendar'
 import { ShareShowImage } from '@/components/ShareShowImage'
 import { ticketAction } from '@/lib/tickets'
 import { offersSelfDelete } from '@/lib/show-self-delete'
@@ -69,6 +69,8 @@ export function ShowActionsMenu({
 }: ShowMenuProps) {
   const { DropdownMenuItem: Item } = DropdownMenu
   const [open, setOpen] = useState(false)
+  const [calendar, setCalendar] = useState(false)
+  const calendarMounted = useOnceOpen(calendar)
   const merch = useFeature('merch')
   // The items are made for an open menu only: a list has a menu on every card. Closing keeps them until the exit has played.
   const mounted = useOnceOpen(open)
@@ -79,6 +81,8 @@ export function ShowActionsMenu({
       onAddMerch && merch && isPast && <Item key="merch" onSelect={() => onAddMerch(show)}><ShoppingBag />Add merch</Item>,
     ] },
     { name: 'Share', items: [
+      // On a card only: the show page has its own Calendar button (FT-0398).
+      detailHref && !isPast && <Item key="calendar" onSelect={() => setCalendar(true)}><CalendarPlus />Add to calendar</Item>,
       <Item key="info" onSelect={onCopyInfo}><Copy />Copy info</Item>,
       <Item key="link" onSelect={onCopyLink}><Link2 />Copy link</Item>,
       onCopyLineup && <Item key="lineup" onSelect={onCopyLineup}><ListMusic />Copy lineup</Item>,
@@ -97,6 +101,7 @@ export function ShowActionsMenu({
     ] },
   ].filter((group) => group.items.some(Boolean))
   return (
+    <>
     <DropdownMenu.DropdownMenu open={open} onOpenChange={setOpen}>
       <DropdownMenu.DropdownMenuTrigger asChild>
         <ActionButton type="button" iconOnly variant={placement === 'top' ? 'ghost' : 'outline'}
@@ -113,13 +118,15 @@ export function ShowActionsMenu({
         ))}
       </DropdownMenu.DropdownMenuContent>}
     </DropdownMenu.DropdownMenu>
+    {calendarMounted && <AddToCalendarDialog show={show} open={calendar} onOpenChange={setCalendar} />}
+    </>
   )
 }
 
 /**
  * The standard card action row (`.show-actions`): outbound links and the
- * calendar/share actions as 44px secondary ActionButtons, then the overflow
- * menu (ShowActionsMenu). On a phone-width show card the menu sits beside the
+ * share actions as 44px secondary ActionButtons, then the overflow menu
+ * (ShowActionsMenu); the calendar is a button on the show page and an item of the menu on a card. On a phone-width show card the menu sits beside the
  * title instead (ShowCard renders it there and CSS hides this one). Used by
  * ShowCard (as its `bar`), the show page and the dev-only UI Kit.
  */
@@ -142,7 +149,7 @@ export function ShowActions({ hasLineup, canRecordArtists = false, onArtistsSeen
           </a>
         </ActionButton>
       )}
-      {!isPast && <ExportToCalendar show={show} iconOnly={bar} />}
+      {!isPast && !bar && <ExportToCalendar show={show} />}
       <ShareShowImage show={show} iconOnly={bar} />
       {isPast && canRecordArtists && <ArtistsSeen showId={show.id} lineupRevision={show.lineup_revision} needsReview={show.artistsSeenReview} onSaved={onArtistsSeenSaved} />}
       {photos && (

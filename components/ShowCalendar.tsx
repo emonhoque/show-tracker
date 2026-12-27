@@ -19,7 +19,6 @@ import { Badge } from '@/components/ui/badge'
 import { GeneratedShowArt } from '@/components/artwork/GeneratedShowArt'
 import { Spinner } from '@/components/ui/spinner'
 import { ErrorState } from '@/components/ui/state-panel'
-import { ExportToCalendar } from '@/components/ExportToCalendar'
 import { CalendarSubscribeButton, CalendarSubscribeDialog, CalendarSyncCard } from '@/components/CalendarSubscribe'
 import { useCalendarSubscription } from '@/lib/hooks/use-calendar-subscription'
 import { dayText } from '@/lib/day-text'
@@ -383,11 +382,6 @@ export function ShowCalendar({ month, day, onMonthChange, onDayChange, span = 'm
                             {going ? <Check aria-hidden="true" /> : <span aria-hidden="true">?</span>}
                             {going ? (isPast ? 'You went' : 'You’re going') : 'Maybe'}
                           </p>
-                        )}
-                        {day && !isPast && (
-                          <div className="cal-row-action">
-                            <ExportToCalendar show={show} />
-                          </div>
                         )}
                       </div>
                       <span className="cal-thumb" aria-hidden="true">
