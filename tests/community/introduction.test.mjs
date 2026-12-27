@@ -569,6 +569,38 @@ const introductionSources = ['lib/introduction.ts', 'lib/introduction-client.ts'
   'components/introduction/IntroductionGate.tsx', 'components/introduction/WelcomeIntroduction.tsx',
   'components/introduction/ReplayIntroduction.tsx', 'components/introduction/WelcomeSamples.tsx', 'lib/welcome/sample.ts']
 
+test('the last step: which optional features are shown, all of them until the member says otherwise, saved by the route Settings uses', async () => {
+  const sent = [], original = globalThis.fetch
+  globalThis.fetch = async (url, init) => {
+    if (init?.method === 'PATCH') { sent.push([url, JSON.parse(init.body)]); return Response.json({ features: { [JSON.parse(init.body).feature]: JSON.parse(init.body).visible } }) }
+    return Response.json({})
+  }
+  try {
+    await withDom(async ({ doc, render, click, dialog }) => {
+      const { WelcomeIntroduction } = await import('../../components/introduction/WelcomeIntroduction.tsx')
+      const { FeatureVisibilityProvider } = await import('../../components/features/FeatureVisibility.tsx')
+      await render(createElement(FeatureVisibilityProvider, { initial: {} }, createElement(WelcomeIntroduction, { open: true, onClose() {} })))
+      assert.match(dialog().textContent, /Shows you mark Going can appear in your own calendar/, 'the calendar is mentioned in the first step, and only there')
+      for (let i = 0; i < 4; i++) await click('Continue')
+      assert.doesNotMatch(dialog().textContent, /your own calendar/)
+      const switches = () => [...doc.querySelectorAll('.intro-features [role="switch"]')]
+      assert.deepEqual(switches().map((node) => [doc.querySelector(`label[for="${node.id}"]`).textContent, node.getAttribute('aria-checked')]),
+        [['Spending', 'true'], ['Merch', 'true'], ['Goals', 'true'], ['Bucket list', 'true']])
+      assert.match(dialog().textContent, /nothing is deleted.*Settings → Features/)
+      assert.deepEqual(sent, [], 'passing by changes nothing')
+      const press = async (index) => { await act(async () => switches()[index].click()); await act(() => new Promise((resolve) => setTimeout(resolve, 20))) }
+      assert.match(dialog().textContent, /ILLENIUM hoodie/)
+      await press(1)
+      assert.doesNotMatch(dialog().textContent, /ILLENIUM hoodie/, 'the example leaves out what is hidden')
+      await press(0)
+      assert.doesNotMatch(dialog().textContent, /Amount hidden|Reveal/)
+      await press(0)
+      assert.match(dialog().textContent, /Amount hidden/, 'and back again')
+      assert.deepEqual(sent.map(([url, body]) => [url, body.feature, body.visible]), [['/api/profile/features', 'merch', false], ['/api/profile/features', 'spending', false], ['/api/profile/features', 'spending', true]])
+    })
+  } finally { globalThis.fetch = original }
+})
+
 test('no client-side storage, cookie or analytics: the account-level claim is the only state', () => {
   for (const path of introductionSources) {
     const text = source(path)
@@ -578,7 +610,7 @@ test('no client-side storage, cookie or analytics: the account-level claim is th
   assert.doesNotMatch(source('components/introduction/WelcomeIntroduction.tsx'), /introduction-client|claimIntroduction|fetch\(/)
   // DEC-827: nothing tried in the welcome can reach the server. The samples import drawings, controls and their own sample data only.
   const imported = [...source('components/introduction/WelcomeSamples.tsx').matchAll(/from '([^']+)'/g)].map(([, path]) => path)
-  assert.deepEqual(imported.filter((path) => !/^(?:react|lucide-react|@\/components\/ui\/|@\/components\/artwork\/|@\/lib\/artwork\/generated-show-art$|@\/lib\/welcome\/sample$|next\/dynamic$|@\/components\/achievements\/(?:AchievementMedal|MedalPlace)$|@\/lib\/achievements\/(?:cabinet|medal-svg)$|@\/lib\/passport-stamps$)/.test(path)), [])
+  assert.deepEqual(imported.filter((path) => !/^(?:react|lucide-react|@\/components\/ui\/|@\/components\/features\/FeatureVisibility$|@\/components\/artwork\/|@\/lib\/artwork\/generated-show-art$|@\/lib\/welcome\/sample$|next\/dynamic$|@\/components\/achievements\/(?:AchievementMedal|MedalPlace)$|@\/lib\/achievements\/(?:cabinet|medal-svg)$|@\/lib\/passport-stamps$)/.test(path)), [])
   assert.doesNotMatch(source('components/introduction/WelcomeSamples.tsx') + source('lib/welcome/sample.ts'), /fetch\(|\/api\/|use server/)
   assert.doesNotMatch(source('components/introduction/ReplayIntroduction.tsx'), /claimIntroduction|finishIntroduction|fetch\(|\/api\/|useRouter/)
   assert.match(source('app/layout.tsx'), /introduction === 'pending' && <IntroductionGate \/>/, 'only a never-offered account mounts the gate')

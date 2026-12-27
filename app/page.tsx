@@ -9,6 +9,7 @@ import {
 } from '@/lib/dashboard/queries'
 import { readAccountChecklist } from '@/lib/account-checklist'
 import { readOwnAccountOnce } from '@/lib/auth/account'
+import { readCalendarSubscribed } from '@/lib/calendar-status.server'
 import { DEMO_UI } from '@/lib/demo/presentation'
 import { readHomeGoals } from '@/lib/goals.server'
 import { readHomeExplore } from '@/lib/explore/read.server'
@@ -78,7 +79,7 @@ function startReads({ supabase, user }: MemberSession, now: Date) {
     going: mine.ok ? mine.value.plans.some((plan) => plan.days.some((day) => day.status === 'going')) : null,
     history: history.ok ? history.value.allTime.pastShows > 0 : null,
   }))
-  const checklist = settle('checklist', readAccountChecklist(own, hasAnyGoing(supabase, user.id), startFacts))
+  const checklist = settle('checklist', readAccountChecklist(own, hasAnyGoing(supabase, user.id), startFacts, () => readCalendarSubscribed(supabase)))
   const reviews = settle('reviews', fetchReviewPrompts(supabase, user.id, now))
   const goals = settle('goals', readHomeGoals(supabase, user.id, now))
   const memories = settle('on this day', fetchMemories(supabase, user.id, now))

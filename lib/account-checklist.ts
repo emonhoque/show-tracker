@@ -14,6 +14,9 @@ export interface ChecklistItem { id: ChecklistItemId; label: string; href: strin
 /** Both optional items are edited in Settings → Account. */
 const ACCOUNT_SETTINGS = '/profile/settings'
 
+/** Where the subscription is made and explained. */
+const CALENDAR_SETTINGS = '/profile/settings/calendar'
+
 /** The optional history page (V2.2, DEC-733): offered only to a member with no answer of Going yet. Never a prerequisite for anything. */
 const HISTORY_PAGE = '/shows/history'
 
@@ -28,16 +31,18 @@ export function checklistItems(profile: { avatar_url?: string | null; bio?: stri
 
 /**
  * Getting started (FT-0380): a new member's list at the top of Home, in place of the line at its foot and closed by the same choice. A
- * finished item stays, ticked, until all of them are. `Turn on notifications` is added by the browser, which alone knows the device.
+ * finished item stays, ticked, until all of them are. `Turn on notifications` is added by the browser, which alone knows the device. The
+ * calendar subscription (FT-0399) is an offer among them: it never keeps the list on Home by itself (`optional`).
  */
-export interface StartItem { id: 'going' | 'history' | 'photo'; label: string; href: string; done: boolean }
+export interface StartItem { id: 'going' | 'calendar' | 'history' | 'photo'; label: string; href: string; done: boolean; optional?: true }
 
 /** Null: Home could not read it, so its item is left out rather than shown as unfinished. */
-export interface StartFacts { going: boolean | null; history: boolean | null }
+export interface StartFacts { going: boolean | null; history: boolean | null; /** A calendar subscription exists; null too where none can be made. */ calendar?: boolean | null }
 
 export function startItems(profile: { avatar_url?: string | null } | null, facts: StartFacts): StartItem[] {
   return [
     ...(facts.going === null ? [] : [{ id: 'going' as const, label: 'Say Going to a show', href: '/shows', done: facts.going }]),
+    ...(typeof facts.calendar !== 'boolean' ? [] : [{ id: 'calendar' as const, label: 'Put your shows in your calendar', href: CALENDAR_SETTINGS, done: facts.calendar, optional: true as const }]),
     ...(facts.history === null ? [] : [{ id: 'history' as const, label: 'Add the shows you’ve already been to', href: HISTORY_PAGE, done: facts.history }]),
     ...(profile ? [{ id: 'photo' as const, label: 'Add a photo', href: ACCOUNT_SETTINGS, done: Boolean(profile.avatar_url) }] : []),
   ]
@@ -50,16 +55,19 @@ export interface HomeChecklist { items: ChecklistItem[]; start: StartItem[] | nu
  * What Home shows: the unfinished items, or none when the member closed the checklist or has nothing left. Throws on a read
  * failure so the caller can treat it as "show nothing" (a checklist is never worth an error panel). It asks for nothing itself:
  * `own` is the member's own account, `anyGoing` whether they ever answered Going, and `facts`, awaited for a new member only, what Home
- * reads anyway.
+ * reads anyway. `calendar` is the one read made for the list itself, so it starts only for a new member who still has it.
  */
-export async function readAccountChecklist(own: Promise<OwnAccount>, anyGoing: Promise<boolean>, facts?: Promise<StartFacts>): Promise<HomeChecklist> {
+export async function readAccountChecklist(own: Promise<OwnAccount>, anyGoing: Promise<boolean>, facts?: Promise<StartFacts>, calendar?: () => Promise<boolean | null>): Promise<HomeChecklist> {
   anyGoing.catch(() => {}) // awaited below, and only when it matters
   const { profile, preferences } = await own
   // Not claimed yet: the welcome is about to open over this Home, which is what the member sees when it closes.
   const claimed = preferences?.introduction_claimed_at
   const isNew = facts !== undefined && (!claimed || isNewMember(claimed))
   if (preferences?.account_checklist_dismissed_at) return { items: [], start: isNew ? [] : null }
-  if (isNew) return { items: [], start: startItems(profile, await facts) }
+  if (isNew) {
+    const [known, subscribed] = await Promise.all([facts, calendar?.().catch(() => null)])
+    return { items: [], start: startItems(profile, { ...known, calendar: subscribed }) }
+  }
   // A failed history read is treated as "has some": the offer is optional and never worth an error.
   return { items: checklistItems(profile, await anyGoing.catch(() => true)), start: null }
 }

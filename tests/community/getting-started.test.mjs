@@ -82,6 +82,30 @@ test('items tick off from what Home already knows; what could not be read is lef
   assert.deepEqual(startItems(null, { going: null, history: null }), [])
 })
 
+test('the calendar is an offer among the items: where one can be had, read only for a list that is still there, and never what keeps it', async () => {
+  const facts = { going: true, history: true }
+  assert.deepEqual(startItems({ avatar_url: null }, { ...facts, calendar: false }).map((item) => [item.id, item.done]), [['going', true], ['calendar', false], ['history', true], ['photo', false]])
+  assert.equal(startItems(null, { ...facts, calendar: false })[1].href, '/profile/settings/calendar')
+  for (const none of [undefined, null]) assert.ok(!startItems(null, { ...facts, calendar: none }).some((item) => item.id === 'calendar'))
+
+  let reads = 0
+  const read = (answer) => async () => { reads += 1; return answer() }
+  const list = (own, answer) => readAccountChecklist(account(own), NEVER, Promise.resolve(NOTHING), read(answer))
+  assert.equal((await list({ claimed: GETTING_STARTED_SINCE }, () => true)).start[1].done, true)
+  assert.equal((await list({ claimed: GETTING_STARTED_SINCE }, () => { throw new Error('down') })).start.length, 3, 'a failed read leaves its item out')
+  assert.equal(reads, 2)
+  await list({ claimed: GETTING_STARTED_SINCE, dismissed: GETTING_STARTED_SINCE }, () => true)
+  await list({ claimed: '2026-08-01T00:00:00Z' }, () => true)
+  assert.equal(reads, 2, 'not read for a list that was closed, or for an established member')
+
+  await withHome({}, async ({ doc, visit, labels }) => {
+    await visit(startItems({ avatar_url: null }, { ...facts, calendar: false }))
+    assert.ok(labels().includes('Put your shows in your calendar'))
+    await visit(startItems({ avatar_url: 'x' }, { ...facts, calendar: false }))
+    assert.equal(doc.querySelector('.home-start'), null, 'everything else is done')
+  })
+})
+
 test('established members load none of it', () => {
   assert.match(source('components/home/NewMemberStart.tsx'), /dynamic\(\(\) => import\('\.\/GettingStarted'\)/)
   const home = source('components/home/HomeDashboard.tsx')

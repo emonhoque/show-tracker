@@ -180,5 +180,5 @@ test('the dismissal is stored on the account, never in the browser, and Home nev
   }
   const home = source('components/home/HomeDashboard.tsx')
   assert.match(home, /if \(list\.ok && list\.value\.items\.length > 0\) return <AccountChecklist items=\{list\.value\.items\} \/>/, 'a failed read renders nothing, not an error panel')
-  assert.match(source('app/page.tsx'), /settle\('checklist', readAccountChecklist\(own, hasAnyGoing\(supabase, user\.id\), startFacts\)\)/)
+  assert.match(source('app/page.tsx'), /settle\('checklist', readAccountChecklist\(own, hasAnyGoing\(supabase, user\.id\), startFacts, \(\) => readCalendarSubscribed\(supabase\)\)\)/)
 })
