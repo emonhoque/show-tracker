@@ -67,6 +67,8 @@ import { discordConfigurationAuditChecks, eventBotOffChecks } from './features/d
 import { eventCompanionChecks } from './features/event-companion-database.mjs'
 import { memberTimetableChecks } from './features/member-timetable-database.mjs'
 import { notificationChecks } from './features/notifications-database.mjs'
+import { earlierShowChecks, newShowChecks } from './features/new-shows-database.mjs'
+import { releaseLinkChecks } from './features/release-links-database.mjs'
 import { artistSoundcloudChecks } from './features/artist-soundcloud-database.mjs'
 import { memberDirectoryChecks } from './features/member-directory-database.mjs'
 import { accountChecklistChecks } from './features/account-checklist-database.mjs'
@@ -3064,6 +3066,17 @@ await personalExports.exec(STUBS)
 for (const file of files) await personalExports.exec(readFileSync(join(dir, file), 'utf8'))
 await personalExportChecks(personalExports, ok)
 await personalExports.close()
+
+console.log('New shows announced once, and Apple Music links added to release messages (V2.2.7)')
+const newShows = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await newShows.exec(STUBS)
+for (const file of files.filter((name) => name < '20270110000000')) await newShows.exec(readFileSync(join(dir, file), 'utf8'))
+await newShows.exec("insert into public.shows (title, date_time, time_local, venue, city) values ('Here already', now() + interval '9 days', '20:00', 'Hall', 'Boston'), ('Here too', now() + interval '10 days', '20:00', 'Hall', 'Boston')")
+for (const file of files.filter((name) => name >= '20270110000000')) await newShows.exec(readFileSync(join(dir, file), 'utf8'))
+await earlierShowChecks(newShows, ok)
+await newShowChecks(newShows, ok)
+await releaseLinkChecks(newShows, ok)
+await newShows.close()
 
 console.log(`\n${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)

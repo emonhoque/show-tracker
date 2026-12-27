@@ -52,6 +52,15 @@ export async function calendarFeedChecks(db, ok) {
   const revoke = (user) => member(user, () => one('select public.revoke_my_calendar_feed() as v')).then((r) => r.v)
 
   // -- Owner controls ---------------------------------------------------------------------------------------------------
+  await step('a show at a venue with a region and country carries them; one without a venue record carries none (MIG-133)', async () => {
+    const venue = (await one(`insert into public.venues (name, city, region, country) values ('Feed Hall Toronto', 'Toronto', 'ON', 'CA') returning id`)).id
+    await q('update public.shows set venue_id = $2, city = \'Toronto\' where id = $1', [show(2), venue])
+    await q('update public.shows set venue_id = null where id = $1', [show(1)])
+    await rotate(CAL, H_C1); await rsvp(CAL, 2, 'going'); await rsvp(CAL, 1, 'going')
+    const rows = Object.fromEntries((await feed(H_C1)).map((e) => [e.id, [e.city, e.region, e.country]]))
+    await revoke(CAL); await rsvp(CAL, 2, 'not_going'); await rsvp(CAL, 1, 'not_going')
+    return JSON.stringify([rows[show(2)], rows[show(1)]]) === JSON.stringify([['Toronto', 'ON', 'CA'], ['Boston', null, null]]) || JSON.stringify(rows)
+  })
   await step('a member with no credential has an inactive status and a feed digest answers null', async () => {
     const s = await status(ADA)
     return (s.active === false && (await feed(H_A1)) === null) || JSON.stringify(s)
@@ -98,7 +107,7 @@ export async function calendarFeedChecks(db, ok) {
     const events = await feed(H_A1)
     const keys = events.map((e) => Object.keys(e).sort().join(','))
     const text = JSON.stringify(events)
-    return (keys.every((k) => k === 'city,date_time,id,schedule,time_local,time_zone,title,venue') && !/private note|tickets\.example|Legacy Name|Ben Feed|Cal Feed/.test(text)) || JSON.stringify(keys)
+    return (keys.every((k) => k === 'city,country,date_time,id,region,schedule,time_local,time_zone,title,venue') && !/private note|tickets\.example|Legacy Name|Ben Feed|Cal Feed/.test(text)) || JSON.stringify(keys)
   })
   await step('the timetable of a show is its kinds, starts and ends in time order, without labels or stages; a show without one has an empty list', async () => {
     await db.query(`insert into public.show_schedule_items (show_id, kind, label, stage, starts_at, ends_at)
