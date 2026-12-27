@@ -57,6 +57,9 @@ export function isSettingsSection(value: unknown): value is SettingsSection {
   return settingsSections.some((section) => section.id === value) || isAdministrationSection(value)
 }
 
+/** Where Administration opens beside its sidebar. */
+export const firstAdministrationSection = 'registration' satisfies AdministrationSection
+
 export function settingsHref(section: SettingsSection | null) {
   const admin = administrationSections.find(({ id }) => id === section)
   if (admin) return admin.href
