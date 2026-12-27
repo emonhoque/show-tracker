@@ -88,19 +88,24 @@ export async function dataTransferChecks(db, ok) {
     hall = (await one(`insert into public.venues (name, city) values ('Lakeside', 'Chicago') returning id`)).id
     await q(`insert into public.venue_aliases (venue_id, alias, alias_key) values ($1, 'Old Lakeside', private.venue_key('Old Lakeside'))`, [hall])
     const show = (await one(`insert into public.shows (title, date_time, time_local, venue, city, venue_id) values ('Old Night', now() - interval '90 days', '20:00', 'Lakeside', 'Chicago', $1) returning *`, [hall]))
-    await run('venues', [{ id: hall, expected: { name: 'Lakeside', region: null, country: null, time_zone: null, aliases: ['Old Lakeside'] },
-      set: { name: 'Lakeside Ballroom', region: 'IL', country: 'US', time_zone: 'America/Chicago', aliases: ['Old Lakeside', 'The Lake'] } }])
+    // The clock of a venue with shows moves only with their start times (MIG-127); a venue without shows takes a zone from a file.
+    const zoneOf = (key) => run('venues', [{ id: key, expected: { time_zone: null }, set: { time_zone: 'America/Chicago' } }])
+    const refused = (await failure(() => zoneOf(hall)))?.code
+    const empty = (await one(`insert into public.venues (name, city) values ('Empty Hall', 'Chicago') returning id`)).id
+    await zoneOf(empty)
+    await run('venues', [{ id: hall, expected: { name: 'Lakeside', region: null, country: null, aliases: ['Old Lakeside'] },
+      set: { name: 'Lakeside Ballroom', region: 'IL', country: 'US', aliases: ['Old Lakeside', 'The Lake'] } }])
     const saved = await row('venues', hall)
     const names = (await q('select alias from public.venue_aliases where venue_id = $1 order by alias', [hall])).map((r) => r.alias).join()
     const after = await row('shows', show.id)
     const code = await codes([
       () => run('venues', [{ id: null, set: { name: 'lakeside  ballroom', city: 'chicago' } }]),
       () => run('venues', [{ id: hall, expected: { country: 'US' }, set: { country: null } }]),
-      () => run('venues', [{ id: hall, expected: { time_zone: 'America/Chicago' }, set: { time_zone: 'Mars/Olympus' } }]),
+      () => run('venues', [{ id: empty, expected: { time_zone: 'America/Chicago' }, set: { time_zone: 'Mars/Olympus' } }]),
       () => run('venues', [{ id: null, set: { name: 'The Lake', city: 'Chicago', aliases: ['Old Lakeside'] } }]),
       () => run('venues', [{ id: hall, expected: { aliases: ['Old Lakeside'] }, set: { aliases: [] } }])])
-    return (saved.name === 'Lakeside Ballroom' && saved.region === 'IL' && saved.time_zone === 'America/Chicago' && names === 'Old Lakeside,The Lake'
-      && after.venue === 'Lakeside' && String(after.date_time) === String(show.date_time) && code === 'PT409,22023,22023,PT409,PT409') || [saved, names, after, code]
+    return (saved.name === 'Lakeside Ballroom' && saved.region === 'IL' && saved.time_zone === null && refused === 'PT409' && (await row('venues', empty)).time_zone === 'America/Chicago' && names === 'Old Lakeside,The Lake'
+      && after.venue === 'Lakeside' && String(after.date_time) === String(show.date_time) && code === 'PT409,22023,22023,PT409,PT409') || [saved, names, after, code, refused]
   })
   await step('groups and release links are changed the same way, and a release is never created', async () => {
     const tour = (await one(`insert into public.show_series (name, type) values ('Signal Tour', 'tour') returning id`)).id

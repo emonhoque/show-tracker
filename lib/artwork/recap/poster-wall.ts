@@ -10,7 +10,8 @@ import {
   bottomOf, brand, brandMarkWidth, fit, number, owner, periodLine, rankLine, rect, soFar, upper, widthOf, type Report,
 } from './kit'
 
-export interface WallFlyer { image: CanvasImageSource; width: number; height: number; shows: number; year?: number }
+/** `url` is where the flyer came from; it is never drawn. */
+export interface WallFlyer { image: CanvasImageSource; width: number; height: number; shows: number; year?: number; url?: string }
 
 const WHITE = '#ffffff'
 const SOFT = 'rgba(255,255,255,0.86)'

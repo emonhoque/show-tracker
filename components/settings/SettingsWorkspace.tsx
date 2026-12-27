@@ -29,6 +29,7 @@ import { ErrorState } from '@/components/ui/state-panel'
 import { NotificationSettings } from '@/components/notifications/NotificationSettings'
 import { OfflineSettings } from '@/components/offline/OfflineSettings'
 import { LaunchSettings } from '@/components/companion/LaunchSettings'
+import { LinkSettings } from '@/components/settings/LinkSettings'
 import { AppInfoSettings } from '@/components/settings/AppInfoSettings'
 import { InstallSettings } from '@/components/install/InstallSettings'
 import { ReplayIntroduction } from '@/components/introduction/ReplayIntroduction'
@@ -147,6 +148,7 @@ export default function SettingsWorkspace({ children }: { children?: ReactNode }
         return (
           <SettingsPanel section={id} title="Features" description="Hide what you don’t use. Nothing is deleted, and it all comes back when you turn it on again.">
             <FeatureSettings />
+            <LinkSettings />
           </SettingsPanel>
         )
       case 'administration':

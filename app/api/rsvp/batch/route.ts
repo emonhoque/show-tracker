@@ -35,7 +35,7 @@ export async function POST(request: NextRequest) {
 
     type Result = { show_id: string; ok: boolean; error?: 'not_found' | 'not_past' | 'failed'; year?: number }
     const mark = async (showId: string): Promise<Result> => {
-      const { data: show, error: showError } = await supabase.from('shows').select('date_time').eq('id', showId).maybeSingle()
+      const { data: show, error: showError } = await supabase.from('shows').select('date_time, place:venues(time_zone)').eq('id', showId).maybeSingle<{ date_time: string; place: { time_zone: string | null } | null }>()
       if (showError) return { show_id: showId, ok: false, error: 'failed' }
       if (!show) return { show_id: showId, ok: false, error: 'not_found' }
       if (!isShowPast(show.date_time)) return { show_id: showId, ok: false, error: 'not_past' }
@@ -43,7 +43,7 @@ export async function POST(request: NextRequest) {
       if (error?.code === 'P0002') return { show_id: showId, ok: false, error: 'not_found' }
       if (error?.code === '55000') return { show_id: showId, ok: false, error: 'not_past' }
       if (error || !saved) { console.error('Database error:', error); return { show_id: showId, ok: false, error: 'failed' } }
-      return { show_id: showId, ok: true, year: showYear(show.date_time) }
+      return { show_id: showId, ok: true, year: showYear(show.date_time, show.place?.time_zone) }
     }
 
     // A few at a time: polite to the database, quick enough for a stretch of history.

@@ -1,5 +1,5 @@
 import { formatInTimeZone } from 'date-fns-tz'
-import { venueDay, zoneOfShow } from '@/lib/show-calendar'
+import { showDay, zoneOfShow } from '@/lib/show-calendar'
 import { companionPhase, type CompanionWindow } from '@/lib/show-lifecycle'
 import { clockOf, nowAndNext, type ScheduleItem } from '@/lib/companion/schedule'
 
@@ -30,8 +30,8 @@ export function untilText(ms: number): string {
  * "Yesterday" (V2.1.3). The show's real date is untouched; only the word changes.
  */
 export function dayWord(start: string, now: Date = new Date(), active = false, zone: string | null | undefined): string {
-  const day = venueDay(start, zone)
-  const today = venueDay(now, zone)
+  const day = showDay(start, zone)
+  const today = showDay(now, zone)
   const offset = (Date.parse(`${day}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000
   const evening = Number(formatInTimeZone(start, zoneOfShow(zone), 'H')) >= 17
   if (offset === 0 || (active && offset === -1)) return evening ? 'Tonight' : 'Today'

@@ -42,14 +42,14 @@ function widthOf(text: string, face: Face, spacing: number): number {
 }
 
 /** What the words of a design are filled with. */
-type StampWords = Pick<BookStamp, 'name' | 'city' | 'code'> & { shows: readonly { printed: string }[] }
+type StampWords = Pick<BookStamp, 'name' | 'city' | 'code'> & { shows: readonly { day: string }[] }
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 function wordsOf(stamp: StampWords): Record<string, string> {
-  const { printed } = stamp.shows[0], { monthDay, year } = stampDate(printed), day = monthDay.toUpperCase()
+  const { day: visited } = stamp.shows[0], { monthDay, year } = stampDate(visited), day = monthDay.toUpperCase()
   const name = plainName(stamp.name).toLocaleUpperCase('en-US')
   return {
     name, code: stamp.code, city: stamp.city.trim() ? plainName(stamp.city).toLocaleUpperCase('en-US') : stamp.code,
-    date: `${day} ${year}`, day, dom: day.split(' ')[1] ?? '', mon: day.split(' ')[0], month: (MONTHS[Number(printed.slice(5, 7)) - 1] ?? '').toUpperCase(), year, yy: year.slice(2),
+    date: `${day} ${year}`, day, dom: day.split(' ')[1] ?? '', mon: day.split(' ')[0], month: (MONTHS[Number(visited.slice(5, 7)) - 1] ?? '').toUpperCase(), year, yy: year.slice(2),
   }
 }
 const fill = (text: string, words: Record<string, string>) => text.replace(/\{(\w+)\}/g, (_, word: string) => words[word] ?? '')

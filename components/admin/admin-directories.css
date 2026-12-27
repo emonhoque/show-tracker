@@ -94,3 +94,32 @@
 .admin-samples { display: grid; gap: 4px; margin: 0; padding-left: 1.1rem; list-style: disc; font-size: 0.875rem; }
 .admin-samples a { color: var(--foreground); text-decoration: underline; text-underline-offset: 2px; }
 .admin-samples span { color: var(--muted-foreground); }
+
+/* The guide of a venue: its parts, each under a small heading. */
+.venue-guide-part { display: grid; gap: 14px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.venue-guide-part legend { padding: 0; margin-bottom: 10px; font-size: 0.9375rem; font-weight: 700; color: var(--foreground); }
+
+/* What the map service found near a venue, each to be kept or not. */
+.nearby-ask { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.nearby-ask > p { flex: 1 1 14rem; }
+.nearby-found h4 { font-size: 0.875rem; font-weight: 700; }
+.nearby-found ul { margin: 0; padding: 0; list-style: none; }
+.nearby-source { font-size: 0.75rem; color: var(--muted-foreground); }
+.nearby-source a { text-decoration: underline; text-underline-offset: 2px; }
+
+/* The start times of a venue's shows, checked with its time zone (FT-0404). */
+.venue-dates-shows { display: grid; gap: 10px; margin-top: 8px; }
+.venue-dates-show { display: grid; gap: 4px; min-width: 0; margin: 0; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-card, 12px); }
+.venue-dates-show legend { float: left; width: 100%; padding: 0; font-weight: 700; overflow-wrap: anywhere; }
+.venue-dates-show legend + * { clear: both; }
+.venue-dates-answer { display: flex; align-items: center; gap: 12px; min-height: var(--control-height); border-radius: var(--radius-control, 8px); cursor: pointer; }
+.venue-dates-answer input { width: 1.25rem; height: 1.25rem; flex: none; accent-color: var(--primary); cursor: inherit; outline: none; }
+.venue-dates-answer span { display: grid; min-width: 0; font-size: 0.875rem; }
+.venue-dates-answer strong { font-weight: 600; font-variant-numeric: tabular-nums; }
+.venue-dates-answer small { font-size: 0.75rem; color: var(--muted-foreground); }
+.venue-dates-effect { display: grid; gap: 6px; }
+
+/* Venue Management, Guides: how many venues have each part of a guide. */
+.venue-guides-counts { display: grid; max-width: 26rem; margin: 0; font-size: 0.9375rem; }
+.venue-guides-counts > div { display: flex; justify-content: space-between; gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.venue-guides-counts dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }

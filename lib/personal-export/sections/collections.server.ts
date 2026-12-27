@@ -4,7 +4,7 @@ import { readGoals } from '@/lib/goals.server'
 import { goalTitle, periodLabel } from '@/lib/goals'
 import { buildPassport } from '@/lib/passport'
 import { readOwn, type ReadSection } from '@/lib/personal-export/own.server'
-import { showYear } from '@/lib/show-calendar'
+import { appYear } from '@/lib/show-calendar'
 
 type Listed = { artist_id: string; artist: { artist_name: string } | null }
 
@@ -28,11 +28,11 @@ export const readCollectionsSection: ReadSection = async (own) => {
       {
         key: 'passport', title: 'Passport stamps', columns: [{ key: 'venue', label: 'Venue' }, { key: 'city', label: 'City' }, { key: 'region', label: 'Region' }, { key: 'country', label: 'Country' }, { key: 'first_visit', label: 'First visit' }, { key: 'visits', label: 'Visits' }],
         rows: passport.groups.flatMap(({ country, regions }) => regions.flatMap(({ region, cities }) => cities.flatMap((city) => city.venues.map((venue) => ({
-          venue: venue.name, city: city.name, region, country, first_visit: venue.shows[0]?.printed ?? venue.first, visits: venue.visits }))))),
+          venue: venue.name, city: city.name, region, country, first_visit: venue.shows[0]?.day ?? venue.first, visits: venue.visits }))))),
       },
       {
         key: 'goals', title: 'Goals', columns: [{ key: 'goal', label: 'Goal' }, { key: 'period', label: 'Period' }, { key: 'target', label: 'Target' }, { key: 'counted', label: 'So far' }, { key: 'reached', label: 'Reached' }, { key: 'created_at', label: 'Added', kind: 'moment' }],
-        rows: goals.map((goal) => ({ goal: goalTitle(goal, goal.artist_name), period: goal.period_kind === 'year' ? goal.period_start!.slice(0, 4) : periodLabel(goal, showYear(now)), target: goal.target, counted: goal.current, reached: goal.reached, created_at: goal.created_at })),
+        rows: goals.map((goal) => ({ goal: goalTitle(goal, goal.artist_name), period: goal.period_kind === 'year' ? goal.period_start!.slice(0, 4) : periodLabel(goal, appYear(now)), target: goal.target, counted: goal.current, reached: goal.reached, created_at: goal.created_at })),
       },
       {
         key: 'bucket_list', title: 'Bucket list', columns: [{ key: 'artist_id', label: 'Artist id', id: true }, { key: 'artist', label: 'Artist' }, { key: 'added_at', label: 'Added', kind: 'moment' }, { key: 'ended_at', label: 'Until', kind: 'moment' }, { key: 'alerts', label: 'Alerts' }],

@@ -73,7 +73,7 @@ export function ReviewCard({ prompts, request = overNetwork }: { prompts: Review
   const names = festivalDayNames(days.map((show) => show.title))
   const title = prompt.festival ? `How was ${names?.festival ?? 'the festival'}?` : `How was ${first.title || 'the show'}?`
   const reviewButton = (show: ReviewPrompt['shows'][number]) => (
-    <Button type="button" variant="outline" size="sm" disabled={busy} aria-label={`Review ${show.title || 'your show'}, ${formatFullDate(showDay(show.date_time))}`} onClick={() => setReviewing(show.id)}>Review</Button>
+    <Button type="button" variant="outline" size="sm" disabled={busy} aria-label={`Review ${show.title || 'your show'}, ${formatFullDate(showDay(show.date_time, show.venue_time_zone))}`} onClick={() => setReviewing(show.id)}>Review</Button>
   )
   return (
     <div className="review-card" data-days={several ? '' : undefined} role="region" aria-labelledby="review-card-title" data-testid="review-card">
@@ -91,7 +91,7 @@ export function ReviewCard({ prompts, request = overNetwork }: { prompts: Review
       {several && <ul className="review-card-items">
         {prompt.shows.map((show) => {
           const name = names ? names.days[days.findIndex((day) => day.id === show.id)] : show.title || 'Your show'
-          const date = formatWeekday(showDay(show.date_time))
+          const date = formatWeekday(showDay(show.date_time, show.venue_time_zone))
           return (
             <li key={show.id} className="review-card-item">
               <span className="review-card-show">

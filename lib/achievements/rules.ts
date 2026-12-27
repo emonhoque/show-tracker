@@ -2,12 +2,12 @@
 // Achievement eligibility (MAINT-12 implementation design §3 and §5). Pure functions: no database access, no clock.
 // The evaluator (lib/badges.ts) reads the member's data, builds a RuleInput and persists what these rules return.
 //
-// Every rule returns the edition it qualifies for, the Eastern date of the earliest qualifying accomplishment
+// Every rule returns the edition it qualifies for, the date, at its venue, of the earliest qualifying accomplishment
 // (`achievedOn`, null when no reliable date exists) and representative evidence: the shows, artist, venue, group or
 // merchandise that demonstrate it. Evidence is bounded (at most ten ids) and names no member.
 //
-// Calendar: every date, month, year and weekday is the America/New_York calendar of the show's stored start
-// (lib/show-calendar.ts, B-42). "Consecutive dates" are calendar dates, never elapsed hours.
+// Calendar: every date, month, year and weekday is that of the show's start at its venue, New York's without a venue zone
+// (lib/show-calendar.ts, FT-0404). "Consecutive dates" are calendar dates, never elapsed hours.
 // ---------------------------------------------------------------------------
 
 import { ACTIVE_DEFINITIONS, secretTwinKey } from '@/lib/achievements/catalogue'

@@ -56,5 +56,5 @@ test('the badge and Recap-style city counts use the same identity as Goals and t
   const source = readFileSync(new URL('../../lib/badges.ts', import.meta.url), 'utf8')
   assert.match(source, /cityIdentity\(\{ city: city\?\.trim\(\) \? city : show\.city, region: venue\?\.region, country: venue\?\.country \}\)/)
   assert.doesNotMatch(source, /cityAttendanceKey/)
-  assert.match(source, /'id, city, region, country'/)
+  assert.match(source, /'id, city, region, country, time_zone'/)
 })

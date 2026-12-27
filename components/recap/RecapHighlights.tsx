@@ -6,7 +6,7 @@ import type { ReactNode } from 'react'
 import { Mic, Music } from 'lucide-react'
 import { isLifetime, type AnyRecap, type ArtistStat, type AttendedShow, type VenueStat } from '@/lib/recap-stats'
 import { leaders, numberWord, recapAbsences, type Fact, type FactKey } from './highlights'
-import { ArtistName, day, NameList, plural, SectionHead, ShowLink, Thumb, VenueName } from './RecapParts'
+import { ArtistName, NameList, plural, SectionHead, showDate, ShowLink, Thumb, VenueName } from './RecapParts'
 import { RecapPoster } from './RecapPoster'
 
 const FACES = 3
@@ -81,7 +81,7 @@ function Moment({ label, show, withYear }: { label: string; show: AttendedShow; 
       <div>
         <p className="recap-label">{label}</p>
         <p className="recap-moment-value"><ShowLink show={show} /></p>
-        <p className="recap-quiet">{day(show.dateTime, withYear)}</p>
+        <p className="recap-quiet">{showDate(show, withYear)}</p>
       </div>
     </div>
   )

@@ -56,7 +56,7 @@ const { renderRecap, unavailable, recapFileName, recapStyles } = await load('lib
 const { balanceByYear, gatherFlyers, spread, WALL_CAP, WALL_POOL } = await load('lib/artwork/recap/flyers.ts')
 const { markedFrom, stepsOf } = await load('lib/artwork/recap/festival-lineup.ts')
 const { wallCaption } = await load('lib/artwork/recap/poster-wall.ts')
-const { automaticWall, chosenPool, included, movePoster, showAllPosters, startSelection, togglePoster, wallPositions } = await load('lib/artwork/recap/selection.ts')
+const { automaticWall, chosenPool, hangPoster, included, keepPosters, keptPosters, movePoster, readKeptPosters, showAllPosters, startSelection, togglePoster, wallPositions } = await load('lib/artwork/recap/selection.ts')
 
 // ---- Synthetic years -----------------------------------------------------------------------------------------------
 
@@ -528,6 +528,13 @@ test('dialog: choices, the preview guard, failures, the phone actions and the he
     create: (style, input, format, assets) => new Promise((resolve, reject) => pending.push({ style, format, name: input.name, rank: input.rank, flyers: assets.flyers.length, chosen: assets.chosen, resolve: () => resolve(new Blob([`${style} ${format}`])), reject })),
   }
   globalThis.recapArtworkTest = state
+  // What the account keeps of the posters (FT-0400).
+  const kept = { choice: null, puts: [], fail: false, wanted: null }
+  t.mock.method(globalThis, 'fetch', async (address, init) => {
+    if (init?.method !== 'PUT') return Response.json({ choice: kept.choice })
+    kept.puts.push([address, JSON.parse(init.body)])
+    return new Response(null, { status: kept.fail ? 503 : 200 })
+  })
   const saved = []
   t.mock.method(window.HTMLAnchorElement.prototype, 'click', function () { saved.push(this.download) })
   t.mock.method(URL, 'createObjectURL', () => `blob:${Math.random()}`)
@@ -619,8 +626,11 @@ test('dialog: choices, the preview guard, failures, the phone actions and the he
   await finish()
   assert.match(status(), /3 flyers could not be loaded and were left out\./)
 
-  // FT-0313 and FT-0210 in the dialog: the rank is off until asked for; the poster list is the member's own, ephemeral choice.
-  state.assets = async (list) => ({ flyers: list.map((_, i) => ({ width: 1000, height: 1500, shows: 1, year: undefined, index: i })), failed: 0, stopped: false })
+  // FT-0313 and FT-0210 in the dialog: the rank is off until asked for; the posters are the member's own choice.
+  state.assets = async (list, options) => {
+    kept.wanted = options.wanted
+    return { flyers: list.map(({ url }, i) => ({ url, width: 1000, height: 1500, shows: 1, year: undefined, index: i })), failed: 0, stopped: false }
+  }
   await open(YEARS.typical)
   await finish()
   const rankSwitch = () => document.querySelector('[aria-labelledby="recap-export-rank-label"]')
@@ -635,32 +645,55 @@ test('dialog: choices, the preview guard, failures, the phone actions and the he
   assert.equal(pending.at(-1).rank, undefined)
   await finish()
 
-  assert.equal(document.querySelectorAll('.recap-poster-row').length, 0, 'the list is closed until asked for')
+  assert.equal(document.querySelectorAll('.recap-gallery-item').length, 0, 'the gallery is closed until asked for')
   assert.match(document.body.textContent, /16 of 24 flyers on this size, chosen for you\./)
   assert.equal(pending.at(-1).chosen, undefined)
+  // FT-0400: a gallery beside the wall, every poster with its show's name.
   await click(button('Choose posters'))
-  const rows = () => [...document.querySelectorAll('.recap-poster-row')]
+  const rows = () => [...document.querySelectorAll('.recap-gallery-item')]
+  const states = () => ['hung', 'waiting', 'left'].map((state) => rows().filter((row) => row.dataset.state === state).length)
+  const tap = (row) => click(row.querySelector('[data-poster$=":tap"]'))
   assert.equal(rows().length, 24)
-  assert.equal(rows().filter((row) => row.dataset.state === 'hung').length, 16)
+  assert.deepEqual(states(), [16, 8, 0])
+  assert.match(rows()[0].textContent, /PRIVATE-TITLE \d+.*(Jan|Feb) \d+/, 'the show is named to its own member')
   assert.equal(button('Reset'), undefined, 'nothing to reset until something changes')
-  // Leaving one out hands its place to the next flyer in the list and the picture is made again from the member's list.
-  const first = rows()[0]
-  await click(first.querySelector('[data-poster$=":toggle"]'))
+  assert.deepEqual(kept.puts, [], 'looking saves nothing')
+  // Taking one off hands its place to the next poster, the picture is made again and the choice is kept with the account, by show.
+  await tap(rows()[0])
   assert.deepEqual([pending.at(-1).chosen, pending.at(-1).flyers], [true, 23])
-  assert.match(document.body.textContent, /16 of 24 flyers on this size, your choice\./)
-  assert.equal(rows().filter((row) => row.dataset.state === 'hung').length, 16)
-  assert.equal(rows().filter((row) => row.dataset.state === 'left').length, 1)
-  // Moving a flyer keeps keyboard focus on the same control, and reset returns to the automatic wall.
+  assert.match(document.body.textContent, /16 of 24 on the portrait wall, 7 waiting, 1 left out\. Kept for this Recap\./)
+  assert.deepEqual([kept.puts.length, kept.puts[0][0], kept.puts[0][1].choice.left.length, kept.puts[0][1].choice.order.length], [1, '/api/profile/recap-posters?recap=2025', 1, 24])
+  // One that waits is hung in the last place.
+  const waiting = rows().find((row) => row.dataset.state === 'waiting' && row !== rows().find((other) => other.dataset.state === 'waiting'))
+  const wanted = waiting.querySelector('.recap-gallery-name').textContent
+  await tap(waiting)
+  const place = (name) => rows().find((row) => row.querySelector('.recap-gallery-name').textContent === name)?.querySelector('.recap-gallery-mark')?.textContent
+  assert.equal(place(wanted), '16')
+  // Moving a poster keeps keyboard focus on the same control, and reset returns to the automatic wall.
   const sample = rows()[2].querySelector('[data-poster$=":down"]')
   const marker = sample.dataset.poster
   await click(sample)
   assert.equal(document.activeElement?.dataset.poster, marker)
   await finish()
+  // The same Recap opened again has the same wall; the posters chosen are asked for before the others.
+  kept.choice = kept.puts.at(-1)[1].choice
+  await open(YEARS.typical)
+  await click(button('Choose posters'))
+  assert.deepEqual([states(), place(wanted)], [[16, 7, 1], '16'])
+  assert.equal(kept.wanted.length, 24)
+  // A failed save says so and the picture still follows.
+  kept.fail = true
   await click(button('Reset'))
-  assert.deepEqual([pending.at(-1).chosen, pending.at(-1).flyers], [undefined, 24])
-  assert.equal(rows().filter((row) => row.dataset.state === 'left').length, 0)
+  assert.match(document.body.textContent, /could not be saved and holds for this picture only/)
+  kept.fail = false
+  await tap(rows()[1])
+  await click(button('Reset'))
+  assert.deepEqual([pending.at(-1).chosen, pending.at(-1).flyers, kept.puts.at(-1)[1]], [undefined, 24, { choice: null }])
+  assert.deepEqual(states(), [16, 8, 0])
   await finish()
-  // A narrower wall takes fewer of the same list; the last flyer on the list cannot be left out.
+  await click(button('Done'))
+  assert.equal(document.activeElement?.textContent, 'Choose posters', 'focus is back on the button')
+  // A narrower wall takes fewer of the same list.
   await click(radio('square'))
   assert.match(document.body.textContent, /9 of 24 flyers on this size/)
   state.assets = async () => ({ flyers: [{}], failed: 3, stopped: false })
@@ -895,6 +928,37 @@ test('posters: moving, leaving out and bringing back; the first that fit hang, a
   for (const index of selection.order) single = togglePoster(single, index)
   assert.equal(included(single).length, 1)
   assert.deepEqual(togglePoster(single, included(single)[0]), single)
+})
+
+test('posters: a waiting one takes the last place, one left out is passed over, and a kept choice follows the shows', () => {
+  const pool = Array.from({ length: 12 }, (_, i) => ({ i }))
+  const shows = pool.map((_, i) => [`show-${i}`, `again-${i}`])
+  const start = startSelection(pool, 9, false)
+  const [last, next, later] = [start.order[8], start.order[9], start.order[11]]
+  const hung = wallPositions(pool, hangPoster(start, later, 9), 'square', false)
+  assert.deepEqual([hung[8], hung.includes(last), hangPoster(start, start.order[2], 9)], [later, false, start])
+  assert.equal(included(hangPoster(start, later, 9))[9], last, 'the one that gave its place is the next to wait')
+  const moved = movePoster(togglePoster(start, start.order[1]), start.order[0], 1)
+  assert.deepEqual(included(moved).slice(0, 2), [start.order[2], start.order[0]])
+
+  const chosen = togglePoster(hangPoster(start, later, 9), next)
+  const kept = keepPosters(chosen, shows)
+  assert.deepEqual(readKeptPosters(keptPosters(JSON.parse(JSON.stringify(kept))), shows), { ...chosen, all: false })
+  // A show no longer attended drops out; a new one waits at the end; a flyer is known by any of its shows.
+  const today = [['new'], ...shows.slice(1).map(([first, second]) => [second, first])]
+  const read = readKeptPosters(kept, today)
+  assert.equal(read.order.at(-1), 0)
+  assert.deepEqual([...read.order].sort((a, b) => a - b), today.map((_, i) => i))
+  assert.deepEqual(read.left, [next])
+  assert.equal(readKeptPosters(kept, [['other']]), null, 'nothing of it is left: the automatic wall')
+  for (const odd of [null, 3, 'x', {}, { order: [1], left: [] }, { order: ['a'] }]) assert.equal(keptPosters(odd), null)
+})
+
+test('flyers: the ones a member chose are loaded before the others', async () => {
+  const sources = Array.from({ length: 60 }, (_, i) => ({ url: `u${i}`, shows: 1 }))
+  const { flyers } = await gatherFlyers(sources, async (url) => ({ signature: url }), { wanted: [57, 3] })
+  assert.equal(flyers.length, WALL_POOL)
+  assert.ok(['u57', 'u3'].every((url) => flyers.some((flyer) => flyer.url === url)))
 })
 
 test('posters: show all hangs every flyer the member kept, however many, and turning it off returns to what fits', () => {

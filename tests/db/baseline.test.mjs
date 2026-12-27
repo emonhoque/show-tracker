@@ -37,6 +37,8 @@ import { venueRegionChecks } from './features/venue-regions-database.mjs'
 import { venueStampChecks, venueStampUpgradeChecks } from './features/venue-stamps-database.mjs'
 import { showDetailsChecks } from './features/show-details-database.mjs'
 import { dataTransferChecks } from './features/data-transfers-database.mjs'
+import { venueGuideChecks } from './features/venue-guide-database.mjs'
+import { memberChoicesChecks } from './features/member-choices-database.mjs'
 import { showPackageChecks } from './features/show-package-database.mjs'
 import { personalExportChecks } from './features/personal-export-database.mjs'
 import { exploreChecks } from './features/explore-database.mjs'
@@ -74,6 +76,7 @@ import { showLifecycleChecks } from './features/show-lifecycle-database.mjs'
 import { performanceChecks } from './features/performances-database.mjs'
 import { performanceApplicationChecks } from './features/performances-application.mjs'
 import { figuresChecks } from './features/figures-application.mjs'
+import { venueDatesChecks } from './features/venue-dates-application.mjs'
 import { showRecyclingChecks } from './features/show-recycling-database.mjs'
 import { artistMergeChecks } from './features/artist-merge-database.mjs'
 import { auditExclusionChecks } from './features/audit-exclusion-database.mjs'
@@ -2082,10 +2085,10 @@ await as('anon', null, async () => {
   await expectError('anonymous callers cannot save a preference', 'select public.set_my_expense_visibility(true)', /permission denied/)
 })
 ok('service_role is granted nothing on the preferences', (await q(`select count(*)::int c from information_schema.role_table_grants where table_name = 'member_preferences' and grantee = 'service_role'`))[0].c === 0)
-ok('authenticated holds exactly SELECT on the table, INSERT on (user_id and the six preferences the member sets) and UPDATE on (those six preferences)',
+ok('authenticated holds exactly SELECT on the table, INSERT on (user_id and the nine preferences the member sets) and UPDATE on (those nine preferences)',
   JSON.stringify(await q(`select privilege_type p from information_schema.role_table_grants where table_name = 'member_preferences' and grantee = 'authenticated' order by 1`)) === '[{"p":"SELECT"}]' &&
   JSON.stringify(await q(`select column_name c, privilege_type p from information_schema.column_privileges where table_name = 'member_preferences' and grantee = 'authenticated' and privilege_type <> 'SELECT' order by 1, 2`)) ===
-    '[{"c":"account_checklist_dismissed_at","p":"INSERT"},{"c":"account_checklist_dismissed_at","p":"UPDATE"},{"c":"export_brand_name","p":"INSERT"},{"c":"export_brand_name","p":"UPDATE"},{"c":"feature_visibility","p":"INSERT"},{"c":"feature_visibility","p":"UPDATE"},{"c":"passport_stamped","p":"INSERT"},{"c":"passport_stamped","p":"UPDATE"},{"c":"share_attendance_names","p":"INSERT"},{"c":"share_attendance_names","p":"UPDATE"},{"c":"show_expenses_by_default","p":"INSERT"},{"c":"show_expenses_by_default","p":"UPDATE"},{"c":"user_id","p":"INSERT"}]')
+    '[{"c":"account_checklist_dismissed_at","p":"INSERT"},{"c":"account_checklist_dismissed_at","p":"UPDATE"},{"c":"export_brand_name","p":"INSERT"},{"c":"export_brand_name","p":"UPDATE"},{"c":"feature_visibility","p":"INSERT"},{"c":"feature_visibility","p":"UPDATE"},{"c":"maps_service","p":"INSERT"},{"c":"maps_service","p":"UPDATE"},{"c":"music_service","p":"INSERT"},{"c":"music_service","p":"UPDATE"},{"c":"passport_stamped","p":"INSERT"},{"c":"passport_stamped","p":"UPDATE"},{"c":"recap_posters","p":"INSERT"},{"c":"recap_posters","p":"UPDATE"},{"c":"share_attendance_names","p":"INSERT"},{"c":"share_attendance_names","p":"UPDATE"},{"c":"show_expenses_by_default","p":"INSERT"},{"c":"show_expenses_by_default","p":"UPDATE"},{"c":"user_id","p":"INSERT"}]')
 ok('set_my_expense_visibility is SECURITY INVOKER with an empty search_path, executable by authenticated only',
   JSON.stringify(await q(`select p.prosecdef d, p.proconfig c, has_function_privilege('authenticated', p.oid, 'execute') a, has_function_privilege('anon', p.oid, 'execute') n,
     has_function_privilege('service_role', p.oid, 'execute') s from pg_proc p where p.oid = 'public.set_my_expense_visibility(boolean)'::regprocedure`)) === '[{"d":false,"c":["search_path=\\"\\""],"a":true,"n":false,"s":false}]')
@@ -2990,6 +2993,7 @@ const figures = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
 await figures.exec(STUBS)
 for (const file of files) await figures.exec(readFileSync(join(dir, file), 'utf8'))
 await figuresChecks(figures, ok)
+await venueDatesChecks(figures, ok)
 await figures.close()
 console.log('Show recycling bin and bulk removal (FT-0304, FT-0310)')
 const showRecycling = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
@@ -3043,6 +3047,8 @@ const dataTransfers = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent }
 await dataTransfers.exec(STUBS)
 for (const file of files) await dataTransfers.exec(readFileSync(join(dir, file), 'utf8'))
 await dataTransferChecks(dataTransfers, ok)
+await venueGuideChecks(dataTransfers, ok)
+await memberChoicesChecks(dataTransfers, ok)
 await dataTransfers.close()
 
 console.log('AI show packages in one transaction (V2.2.5)')

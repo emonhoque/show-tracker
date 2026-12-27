@@ -70,7 +70,7 @@ export function ComingUp({ plans, viewer, all, onAll, onAnswer }: Props) {
             <li key={plan.id}>
               <ProfilePoster show={plan} sizes="48px" />
               <div className="member-show-text">
-                <time dateTime={plan.date_time}>{formatUserTime(plan.date_time, '')}</time>
+                <time dateTime={plan.date_time}>{formatUserTime(plan.date_time, '', plan.venue_time_zone)}</time>
                 <Link href={showPath(plan)} prefetch={false} className="member-title">{plan.title}</Link>
                 <PlanPlace plan={plan} />
               </div>
@@ -85,7 +85,7 @@ export function ComingUp({ plans, viewer, all, onAll, onAnswer }: Props) {
               <Link href={showPath(plan)} prefetch={false}>
                 <ProfilePoster show={plan} sizes="190px" eager={index < 3} />
                 <span className="member-show-text">
-                  <time dateTime={plan.date_time}>{formatUserTime(plan.date_time, '')}</time>
+                  <time dateTime={plan.date_time}>{formatUserTime(plan.date_time, '', plan.venue_time_zone)}</time>
                   <span className="member-title">{plan.title}</span>
                 </span>
               </Link>

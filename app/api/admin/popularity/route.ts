@@ -1,5 +1,5 @@
 import { adminReply, adminSession } from '@/lib/admin-session.server'
-import { showYear } from '@/lib/show-calendar'
+import { appYear } from '@/lib/show-calendar'
 import { fetchSongstatsPopularity } from '@/lib/popularity/songstats'
 import { runPopularityBatch } from '@/lib/popularity/batch'
 import { parsePopularityRequest } from '@/lib/popularity/request'
@@ -22,7 +22,7 @@ export async function GET(request: Request) {
   try {
     const session = await adminSession()
     if (!session.ok) return session.response
-    const current = showYear(new Date())
+    const current = appYear(new Date())
     const asked = Number(new URL(request.url).searchParams.get('year'))
     const status = async (year: number) => {
       const { data, error } = await session.supabase.rpc('popularity_status', { p_year: year })
@@ -48,7 +48,7 @@ export async function POST(request: Request) {
   try {
     const key = process.env.SONGSTATS_API_KEY
     if (!key) return adminReply({ error: 'The popularity provider is not configured' }, 409)
-    const parsed = parsePopularityRequest(await request.json().catch(() => null), showYear(new Date()))
+    const parsed = parsePopularityRequest(await request.json().catch(() => null), appYear(new Date()))
     if (!parsed) return adminReply({ error: 'Choose the year and whether to resume or refresh' }, 400)
     const { year, mode, begin } = parsed
     const lease = await supabase.rpc('begin_popularity_batch')

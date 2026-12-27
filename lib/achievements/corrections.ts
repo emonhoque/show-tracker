@@ -26,7 +26,7 @@
 
 import { DEFINITIONS, keyStatus } from '@/lib/achievements/catalogue'
 import type { Evidence, Qualification, RuleInput } from '@/lib/achievements/rules'
-import { showDay } from '@/lib/show-calendar'
+import { appDay } from '@/lib/show-calendar'
 
 export interface HeldAward {
   badge_key: string
@@ -157,7 +157,7 @@ export function datingReport(all: readonly Qualification[], held: readonly HeldA
     if (decided.kind === 'withdraw') line.withdrawn++
     if (!achieved) { line.undated++; continue }
     line.dated++
-    const recorded = showDay(row.unlocked_at)
+    const recorded = appDay(row.unlocked_at)
     if (achieved > recorded) line.laterThanRecorded.push([row.scope_year, achieved, recorded])
   }
   return [...lines.values()].sort((a, b) => a.key.localeCompare(b.key))

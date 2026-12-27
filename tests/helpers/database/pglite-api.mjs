@@ -14,7 +14,7 @@ export function pgliteApi(db, { cap = 2 } = {}) {
     if (!/^[a-z_][a-z0-9_]*$/.test(s)) throw new Error(`Unsupported test identifier: ${s}`)
     return `"${s}"`
   }
-  const client = (role, userId) => createClient('http://localhost:54321', 'synthetic', { global: { fetch: (input, init = {}) => {
+  const client = (role, userId, headers = {}) => createClient('http://localhost:54321', 'synthetic', { global: { headers, fetch: (input, init = {}) => {
     const task = pending.then(async () => {
       const url = new URL(input)
       const table = url.pathname.split('/').at(-1)
@@ -29,13 +29,14 @@ export function pgliteApi(db, { cap = 2 } = {}) {
         translator ??= new Translator((await db.query(INTROSPECT_SQL)).rows[0].schema)
         return await db.transaction(async (tx) => {
           await tx.exec(`set local role ${ident(role)}`)
-          await tx.query("select set_config('request.jwt.claim.sub', $1, true)", [userId ?? ''])
+          await tx.query("select set_config('request.jwt.claim.sub', $1, true), set_config('request.headers', $2, true)", [userId ?? '', JSON.stringify(headers)])
           let rows, count
           if (url.pathname.includes('/rpc/')) {
             // PostgREST's shapes: a set of rows, one composite object, or a bare scalar. jsonb arguments are serialized.
             const args = JSON.parse(init.body)
             const [fn] = (await tx.query(`select p.proretset, t.typtype, p.proargnames, p.proargtypes::oid[]::regtype[]::text[] as argtypes
               from pg_proc p join pg_type t on t.oid = p.prorettype where p.pronamespace = 'public'::regnamespace and p.proname = $1`, [table])).rows
+            if (!fn) return Response.json({ code: 'PGRST202', message: `Could not find the function public.${table}`, details: null, hint: null }, { status: 404 })
             const typeOf = (name) => fn?.argtypes[fn.proargnames.indexOf(name)]
             const call = `public.${ident(table)}(${Object.entries(args).map(([k, v]) => `${ident(k)} => ${bind(v !== null && typeOf(k) === 'jsonb' ? JSON.stringify(v) : v)}`).join(',')})`
             // 'p' pseudo type (record) is a "returns table" function; 'c' a composite row; anything else a scalar.

@@ -14,7 +14,7 @@ import { dbSession } from '../../helpers/database/db-session.mjs'
 registerHooks({ resolve(s, c, next) {
   return stubResolution({
     'server-only': '',
-    '@/lib/supabase/admin': 'export const createSupabaseAdminClient = () => ({ from: (...args) => globalThis.permissionAdmin.from(...args), rpc: (...args) => globalThis.permissionAdmin.rpc(...args) })',
+    '@/lib/supabase/admin': 'export const createSupabaseAdminClient = ({ auditActorId } = {}) => (auditActorId && globalThis.permissionAdminFor?.(auditActorId)) || ({ from: (...args) => globalThis.permissionAdmin.from(...args), rpc: (...args) => globalThis.permissionAdmin.rpc(...args) })',
   }, s) ?? next(s === 'next/server' ? 'next/server.js' : s, c)
 } })
 

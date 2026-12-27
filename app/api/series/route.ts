@@ -8,14 +8,14 @@ import { signInNotChecked } from '@/lib/auth/refusal'
 
 const PRIVATE = { 'Cache-Control': 'private, no-store' }
 
-type SeriesRow = SeriesRef & { shows: { date_time: string }[] | null }
+type SeriesRow = SeriesRef & { shows: { date_time: string; zone: { time_zone: string | null } | null }[] | null }
 
 /** Every series, with how many dates it has and its first/last date, for the Tour or festival field. Empty series are included. */
 export const GET = memberGet(async ({ supabase }) => {
   try {
     const { data, error } = await supabase
       .from('show_series')
-      .select(`${SERIES_COLUMNS}, shows(date_time)`)
+      .select(`${SERIES_COLUMNS}, shows(date_time, zone:venues(time_zone))`)
       .order('name', { ascending: true })
       .order('id', { ascending: true })
     if (error) {
@@ -24,8 +24,12 @@ export const GET = memberGet(async ({ supabase }) => {
     }
 
     const series = ((data ?? []) as unknown as SeriesRow[]).map(({ shows, ...row }) => {
-      const times = (shows ?? []).map((show) => show.date_time).sort()
-      return { ...row, show_count: times.length, first_date: times[0] ?? null, last_date: times.at(-1) ?? null }
+      const dates = (shows ?? []).sort((a, b) => Date.parse(a.date_time) - Date.parse(b.date_time))
+      const [first, last] = [dates[0], dates.at(-1)]
+      return {
+        ...row, show_count: dates.length, first_date: first?.date_time ?? null, last_date: last?.date_time ?? null,
+        first_zone: first?.zone?.time_zone ?? null, last_zone: last?.zone?.time_zone ?? null,
+      }
     })
     return NextResponse.json({ series }, { headers: PRIVATE })
   } catch (error) {

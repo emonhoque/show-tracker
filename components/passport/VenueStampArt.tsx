@@ -22,7 +22,7 @@ export function VenueStampArt({ stamp, onFailed }: { stamp: VenueStamp; onFailed
     const node = host.current
     if (!node) return
     const { day, ...rest } = JSON.parse(drawn) as VenueStamp
-    const art: BookStamp = { ...rest, place: '', page: 0, shows: [{ id: '', slug: null, day, printed: day, title: '' }] }
+    const art: BookStamp = { ...rest, place: '', page: 0, shows: [{ id: '', slug: null, day, title: '' }] }
     const letters = Promise.all([stampLettering(), loadStampArt([art.spec.design])])
     const pictures = new Pictures(STAMP_FONTS, letters, () => {})
     let gone = false

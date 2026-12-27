@@ -80,7 +80,7 @@ export function detailChangesOf(kind: DetailKind, ref: string, record: { id: str
       if (!added.length) return []
       to = [...names, ...added].slice(0, 20)
     }
-    // The time zone of a venue that exists stays as it is (ZONE_KEPT); the summary says so where the package names another one.
+    // The time zone of a venue that exists stays as it is, with a package: it is changed on the venue, together with the start times of its shows (FT-0404). The summary says so where the package names another one.
     if (field === 'time_zone' || sameValue(from, to)) return []
     // Another name is only added. A field marked as "there is none" is a decision somebody made: it is not filled in silently.
     const type = field === 'other_names' || (isEmpty(from) && !record.absent?.includes(field)) ? 'fill' : 'replace'

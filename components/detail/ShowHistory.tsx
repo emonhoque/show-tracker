@@ -25,12 +25,12 @@ export interface YearShowGroup<T> {
   shows: T[]
 }
 
-/** Past shows newest first, in groups by Eastern year. */
-function yearsOf<T extends { date_time: string }>(shows: readonly T[]): Array<{ year: number; shows: T[] }> {
+/** Past shows newest first, in groups by year. */
+function yearsOf<T extends { date_time: string; venue_time_zone?: string | null }>(shows: readonly T[]): Array<{ year: number; shows: T[] }> {
   const at = new Map(shows.map((show) => [show, Date.parse(show.date_time)]))
   const years: Array<{ year: number; shows: T[] }> = []
   for (const show of [...shows].sort((a, b) => at.get(b)! - at.get(a)!)) {
-    const year = showYear(show.date_time)
+    const year = showYear(show.date_time, show.venue_time_zone)
     const group = years.at(-1)
     if (group?.year === year) group.shows.push(show)
     else years.push({ year, shows: [show] })

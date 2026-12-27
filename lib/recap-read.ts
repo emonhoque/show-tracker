@@ -4,7 +4,7 @@ import { bySlot, LINEUP_COLUMNS, type StatisticsLineupRow } from '@/lib/statisti
 // The Recap's shows with everything a Recap is counted from, joined by the database in the one read that finds them: the group, the
 // lineup with its artists' identities, and the venue. The year and the earlier year it is compared with read the same shape.
 
-export const RECAP_SHOW_COLUMNS = `id, title, date_time, venue, city, venue_id, show_artists, poster_url, series:show_series(type), place:venues(id, name, city, image_url, region, country), lineup:show_lineup(${LINEUP_COLUMNS}, identity:artists(id, artist_name, disambiguation, image_url))`
+export const RECAP_SHOW_COLUMNS = `id, title, date_time, venue, city, venue_id, show_artists, poster_url, series:show_series(type), place:venues(id, name, city, image_url, region, country, time_zone), lineup:show_lineup(${LINEUP_COLUMNS}, identity:artists(id, artist_name, disambiguation, image_url))`
 
 export type JoinedRecapShow = Omit<RecapShowRow, 'series'> & {
   series: { type: string | null } | null
@@ -26,7 +26,7 @@ export function splitRecapShows(rows: readonly JoinedRecapShow[]) {
       lineup.push(entry)
     }
     // A Festival group makes a show a festival day (V2.1 Task 6); the group itself is not returned.
-    return { ...show, festival: series?.type === 'festival' }
+    return { ...show, venue_time_zone: place?.time_zone ?? null, festival: series?.type === 'festival' }
   })
   return { shows, lineup, artists, venues }
 }

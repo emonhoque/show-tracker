@@ -3,7 +3,7 @@
 import React, { createContext, useContext, useEffect, useRef, useState, useCallback } from 'react'
 import { AlertCircle, CheckCircle2, Info, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { IconButton } from '@/components/ui/button'
+import { Button, IconButton } from '@/components/ui/button'
 import { useIsClient } from '@/lib/hooks/browser-state'
 
 interface Toast {
@@ -12,6 +12,8 @@ interface Toast {
   description?: string
   type?: 'success' | 'error' | 'info'
   duration?: number
+  /** One thing to do about it, for example Undo. Pressing it closes the toast; the page has another way to the same thing. */
+  action?: { label: string; onPress: () => void }
 }
 
 interface ToastContextType {
@@ -62,6 +64,9 @@ function ToastItem({ toast, onRemove }: { toast: Toast; onRemove: () => void }) 
         <p className="text-sm font-semibold leading-snug">{toast.title}</p>
         {toast.description && <p className="mt-0.5 text-sm text-muted-foreground">{toast.description}</p>}
       </div>
+      {toast.action && (
+        <Button type="button" variant="outline" size="sm" className="-my-1 shrink-0" onClick={() => { toast.action?.onPress(); onRemove() }}>{toast.action.label}</Button>
+      )}
       <IconButton label="Dismiss notification" size="icon-sm" onClick={onRemove} className="-my-1 -me-1">
         <X />
       </IconButton>

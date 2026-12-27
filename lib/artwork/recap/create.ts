@@ -43,7 +43,7 @@ function reduce({ image, width, height }: Flyer, side: number) {
 
 export async function loadRecapAssets(
   sources: readonly ArtworkFlyer[],
-  { cancelled = () => false, load = loadFlyer }: { cancelled?: () => boolean; load?: typeof loadFlyer } = {},
+  { cancelled = () => false, load = loadFlyer, wanted }: { cancelled?: () => boolean; load?: typeof loadFlyer; wanted?: readonly number[] } = {},
 ): Promise<LoadedAssets> {
   if (!sources.length) return EMPTY_ASSETS
   const side = tileSide(sources.length)
@@ -51,7 +51,7 @@ export async function loadRecapAssets(
   const { flyers, failed, stopped } = await gatherFlyers(sources, async (url) => {
     const flyer = await load(url)
     return flyer ? reduce(flyer, side) : null
-  }, { proceed: () => !cancelled() && Date.now() < until })
+  }, { wanted, proceed: () => !cancelled() && Date.now() < until })
   if (!flyers.length) return { ...EMPTY_ASSETS, failed, stopped }
   return { flyers, failed, stopped }
 }

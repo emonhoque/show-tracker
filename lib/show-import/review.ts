@@ -494,7 +494,7 @@ export function detailChanges(ctx: VenueContext, refs: { venues: readonly string
   })
 }
 
-/** The venues that exist whose clock is not the one the package names. Theirs stays (ZONE_KEPT), so the times are read in `kept`. */
+/** The venues that exist whose clock is not the one the package names. Theirs stays, so the times are read in `kept`. */
 export function keptZones(ctx: VenueContext, refs: readonly string[]): Array<{ name: string; asked: string; kept: string }> {
   return refs.flatMap((ref) => {
     const { record, name, zone } = effectiveVenue(ctx, ref)

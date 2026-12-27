@@ -11,7 +11,7 @@ const venue = (id, name, extra = {}) => ({
 })
 
 /** Opens the page at an address, answering the directory and the edit routes from `venues`. */
-async function open(t, query, venues, run) {
+async function open(t, query, venues, run, answers = {}) {
   const { missingPage } = await import('../../lib/venue-details.ts')
   const asked = []
   const change = (id) => (init) => { Object.assign(venues.find((row) => row.id === id), JSON.parse(init.body)); return json({ venue: { ...venues.find((row) => row.id === id) } }) }
@@ -25,6 +25,7 @@ async function open(t, query, venues, run) {
         : { total: venues.length, offset: 0, limit: 25, venues: venues.map((row) => ({ ...row, time_zone: undefined })) })
     },
     ...Object.fromEntries(venues.flatMap(({ id }) => [[`/api/venues/${id}`, change(id)], [`/api/venues/${id}/time-zone`, change(id)], [`/api/venues/${id}/region`, change(id)]])),
+    ...answers,
   }
   const load = async () => {
     const loaded = await adminPage('components/admin/VenueManagement.tsx')()
@@ -69,7 +70,7 @@ test('Missing details: a view of its own, with counted quick filters kept in the
     venue('v3', 'Pier Club', { region: null, country: 'GB' }),
     venue('v4', 'TBA', { address: null, time_zone: null, country: null }),
   ], async (view) => {
-    assert.deepEqual(view.chips(), ['Anything missing2*', 'Location1', 'Street address1', 'Time zone1', 'Artwork3'])
+    assert.deepEqual(view.chips(), ['Anything missing2*', 'Location1', 'Street address1', 'Time zone1', 'Coordinates0', 'Artwork3'])
     assert.deepEqual(view.names(), ['Harbor Hall', 'Lantern Room'])
     assert.deepEqual(view.flags(), [['No address', 'No state'], ['No time zone']], 'artwork is optional, so it is not named here')
     assert.match(view.text(), /2 venues with details missing/)
@@ -123,7 +124,7 @@ test('Missing details: a completed venue leaves the list, the keyboard goes on f
     await view.type('9 Quay Street')
     await view.save()
     assert.deepEqual(view.names(), ['Lantern Room'])
-    assert.deepEqual(view.chips(), ['Anything missing2', 'Location0', 'Street address1*', 'Time zone1', 'Artwork3'])
+    assert.deepEqual(view.chips(), ['Anything missing2', 'Location0', 'Street address1*', 'Time zone1', 'Coordinates0', 'Artwork3'])
     assert.equal(view.doc.activeElement, view.container.querySelector('.admin-directory .admin-fix'), 'the next venue’s Edit')
     assert.equal(moved, 0, 'the page is not moved')
 
@@ -146,5 +147,73 @@ test('Missing details: when the last venue of the last page is completed, the pa
     assert.equal(view.names().length, 25)
     assert.equal(view.names()[0], 'Room 0')
     assert.match(view.asked.at(-1), /offset=0&/)
+  })
+})
+
+test('naming the clock its shows are read on already is one confirmation, after the server found that nothing changes', async (t) => {
+  const { planCorrection } = await import('../../lib/venue-dates/plan.ts')
+  const EASTERN = 'America/New_York', print = 'b'.repeat(64)
+  // The second show's written time and stored start disagree already: that is said, and stays as it is.
+  const shows = [{ id: 's1', title: 'Quiet Night', date_time: '2026-06-13T00:00:00Z', time_local: '20:00' }, { id: 's2', title: 'Late Night', date_time: '2026-06-14T03:00:00Z', time_local: '20:00' }]
+  const row = venue('v1', 'Lake Hall', { time_zone: null }), sent = []
+  await open(t, '?view=missing&missing=time_zone', [row], async (view) => {
+    await view.edit(0)
+    await view.type(EASTERN)
+    await view.save()
+    const dialog = () => view.doc.querySelector('[role="dialog"]')
+    assert.match(dialog().textContent, /Set New York time for Lake Hall\?Its 2 shows are read on New York time already.*no start time, date, figure, goal or badge changes.*For 1 show/)
+    assert.equal(dialog().querySelectorAll('input').length, 0)
+    await act(async () => [...dialog().querySelectorAll('button')].find((node) => node.textContent === 'Set time zone').click())
+    await view.settle()
+    assert.deepEqual(sent.map((body) => body.print), [undefined, print])
+    assert.equal(view.doc.querySelector('[role="dialog"]'), null)
+  }, {
+    '/api/venues/v1/time-zone': () => json({ error: 'has shows', code: 'has_shows' }, 409),
+    '/api/venues/v1/dates': (init) => {
+      const body = JSON.parse(init.body)
+      sent.push(body)
+      if (body.print) { row.time_zone = body.time_zone; return json({ time_zone: body.time_zone, shows: 0 }) }
+      return json({ preview: {
+        venue: { id: 'v1', name: 'Lake Hall', city: 'Lakeport', time_zone: null }, time_zone: EASTERN, print, unchanged: true,
+        shows: planCorrection(shows, null, EASTERN, {}).map((show) => ({ ...show, going: 1, recycled: false })), badges: [], keptDates: 0, years: [], goals: { changed: 0, reached: 0, noLongerReached: 0 },
+      } })
+    },
+  })
+})
+
+test('the time zone of a venue with shows opens the check of their start times, and saves only what was shown', async (t) => {
+  const { planCorrection } = await import('../../lib/venue-dates/plan.ts')
+  const LA = 'America/Los_Angeles', print = 'a'.repeat(64)
+  const shows = [{ id: 's1', title: 'Quiet Night', date_time: '2026-06-13T00:00:00Z', time_local: '20:00' }, { id: 's2', title: 'Late Night', date_time: '2026-06-14T03:00:00Z', time_local: '20:00' }]
+  const row = venue('v1', 'Canyon Hall', { time_zone: null }), sent = []
+  await open(t, '?view=missing&missing=time_zone', [row], async (view) => {
+    const button = (label) => [...view.doc.querySelectorAll('[role="dialog"] button')].find((node) => node.textContent.trim().startsWith(label))
+    await view.edit(0)
+    await view.type(LA)
+    await view.save()
+    const dialog = () => view.doc.querySelector('[role="dialog"]')
+    assert.match(dialog().textContent, /Check the start times at Canyon Hall/)
+    assert.match(dialog().textContent, /New York time, because it has no time zone.*Los Angeles time/)
+    assert.match(dialog().textContent, /1 show to answer.*Late Night/)
+    assert.equal(button('1 still to answer').disabled, true)
+    await act(async () => { view.doc.querySelector('input[name="venue-dates-s2"][value="start"]').click() })
+    await view.settle()
+    assert.match(dialog().textContent, /Shows in 2026 change for 2 members.*1 badge would become possible/)
+    await act(async () => { button('Save time zone and times').click() })
+    await view.settle()
+    assert.deepEqual(sent.map(({ answers, print: seen }) => [answers, seen]), [[{}, undefined], [{ s2: 'start' }, undefined], [{ s2: 'start' }, print]])
+    assert.equal(view.doc.querySelector('[role="dialog"]'), null)
+  }, {
+    '/api/venues/v1/time-zone': () => json({ error: 'has shows', code: 'has_shows' }, 409),
+    '/api/venues/v1/dates': (init) => {
+      const body = JSON.parse(init.body)
+      sent.push(body)
+      if (body.print) { row.time_zone = body.time_zone; return json({ time_zone: body.time_zone, shows: 1 }) }
+      return json({ preview: {
+        venue: { id: 'v1', name: 'Canyon Hall', city: 'Lakeport', time_zone: null }, time_zone: LA, print,
+        shows: planCorrection(shows, null, LA, body.answers).map((show) => ({ ...show, going: 1, recycled: false })),
+        badges: [{ member: 'Ada', badge: 'Regular', year: 2026 }], keptDates: 0, years: [{ year: 2026, members: 2 }], goals: { changed: 0, reached: 0, noLongerReached: 0 },
+      } })
+    },
   })
 })

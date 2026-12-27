@@ -59,7 +59,7 @@ function footerBand(pen: Pen, input: ArtworkInput, way: Colorway) {
   if (venue) y = drawBlock(pen, venue, centre, y, way.on, 'center')
   if (city) drawBlock(pen, city, centre, y + 10, way.on, 'center')
   setType(pen, 700, 26)
-  drawBrand(pen, 'Show Tracker', centre, format.height - format.safeBottom - 4, way.on, 'center')
+  drawBrand(pen, 'Show Tracker', centre, format.height - format.safeBottom - 7, way.on, 'center')
   return top
 }
 

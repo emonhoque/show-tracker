@@ -105,7 +105,7 @@ registerHooks({
     if (specifier.startsWith('.') && context.parentURL && inRepo(context.parentURL) && !/[.](?:[mc]?[jt]sx?)$/.test(specifier)) {
       return next(withExtension(new URL(specifier, context.parentURL).href), context)
     }
-    return next(specifier === 'next/server' ? 'next/server.js' : specifier, context)
+    return next(/^next\/(server|headers)$/.test(specifier) ? `${specifier}.js` : specifier, context)
   },
   load(url, context, next) {
     // A component may read a repository JSON file (the version in package.json); the bundler handles it, so the harness does too.

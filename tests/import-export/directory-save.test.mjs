@@ -73,11 +73,9 @@ test('Lineup steps keep every other artist as stored, and set times are read on 
   }
 })
 
-test('The server refuses the time zone of a venue that exists, filled, changed or cleared, and takes the one of a new venue', async () => {
-  for (const [from, to] of [[null, 'America/Chicago'], ['America/Chicago', 'America/Denver'], ['America/Chicago', null]]) {
-    const { status, body, sent } = await run('venues', [{ id: id(21), values: { time_zone: { from, to } } }])
-    assert.deepEqual([status, body.error, sent], [400, 'An import does not change the time zone of a venue you already have.', undefined])
-  }
+test('The time zone of a venue goes to the database, which refuses it when shows would move; a new venue brings its own', async () => {
+  const filled = await run('venues', [{ id: id(21), values: { time_zone: { from: null, to: 'America/New_York' } } }])
+  assert.deepEqual([filled.status, filled.sent[0].set, filled.sent[0].expected], [200, { time_zone: 'America/New_York' }, { time_zone: null }])
   const created = await run('venues', [{ id: null, values: { name: { from: null, to: 'Hall' }, city: { from: null, to: 'Chicago' }, time_zone: { from: null, to: 'America/Chicago' } } }])
   assert.deepEqual([created.status, created.sent[0].set.time_zone], [200, 'America/Chicago'])
 })

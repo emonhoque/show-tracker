@@ -7,6 +7,7 @@ import { spotifyArtistUrl } from '@/lib/entities'
 import { zoneOfShow } from '@/lib/show-calendar'
 import { readAll } from '@/lib/statistics-read'
 import { showClockOf } from '@/lib/time'
+import { VENUE_GUIDE_COLUMNS, pointOf, pointText, type VenueGuide } from '@/lib/venue-guide'
 
 // The present records of one kind, complete, as an export writes them and an import compares with (V2.2.5). Read on the administrator's own
 // session, so row level security applies; shows in the recycling bin are not among them. No member data is read.
@@ -49,8 +50,8 @@ const counted = <T extends Row>(rows: readonly T[], key: keyof T) => {
 
 async function venues(db: SupabaseClient): Promise<TransferRecord[]> {
   const [rows, aliases, shows] = await Promise.all([
-    all<{ id: string; slug: string | null; name: string; city: string; address: string | null; region: string | null; country: string | null; time_zone: string | null; image_url: string | null }>(db, 'venues',
-      'id, slug, name, city, address, region, country, time_zone, image_url'),
+    all<{ id: string; slug: string | null; name: string; city: string; address: string | null; region: string | null; country: string | null; time_zone: string | null; image_url: string | null } & { [K in keyof VenueGuide]: VenueGuide[K] }>(db, 'venues',
+      `id, slug, name, city, address, region, country, time_zone, image_url, ${VENUE_GUIDE_COLUMNS}`),
     all<{ id: string; venue_id: string; alias: string }>(db, 'venue_aliases', 'id, venue_id, alias'),
     all<{ id: string; venue_id: string | null }>(db, 'shows', 'id, venue_id'),
   ])
@@ -61,7 +62,10 @@ async function venues(db: SupabaseClient): Promise<TransferRecord[]> {
     id: row.id, slug: row.slug, name: row.name, detail: row.city,
     values: {
       name: row.name, city: row.city, address: row.address, region: row.region, country: row.country, time_zone: row.time_zone,
-      other_names: [...(names.get(row.id) ?? [])].sort((a, b) => a.localeCompare(b)), shows: String(count.get(row.id) ?? 0), picture: row.image_url,
+      other_names: [...(names.get(row.id) ?? [])].sort((a, b) => a.localeCompare(b)),
+      coordinates: pointText(pointOf(row)), coordinates_source: row.coordinates_source, website: row.website_url, directions_page: row.directions_url,
+      stations: row.stations ?? [], transit_note: row.transit_note, parking: row.parking_places ?? [], parking_note: row.parking_note, places_source: row.places_source, entry_note: row.entry_note, access_note: row.access_note,
+      coordinates_checked: row.coordinates_checked_on, guide_checked: row.guide_checked_on, shows: String(count.get(row.id) ?? 0), picture: row.image_url,
     },
   }))
 }

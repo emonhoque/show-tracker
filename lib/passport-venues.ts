@@ -8,7 +8,7 @@ import { placeOfShow, type GoalShowRow, type GoalVenueRow } from '@/lib/goal-fac
 import type { AttendedFact } from '@/lib/goals'
 import { buildPassport, passportCityKey, UNKNOWN_CITY } from '@/lib/passport'
 import { buildBook, type BookStamp, type PlannedVenue } from '@/lib/passport-book'
-import { showDay, venueDay } from '@/lib/show-calendar'
+import { showDay } from '@/lib/show-calendar'
 
 /** A show the member answered Going to, with its venue record. */
 export type GoingShowRow = GoalShowRow & { place: GoalVenueRow | GoalVenueRow[] | null }
@@ -24,7 +24,8 @@ export function plannedVenuesOf(rows: readonly GoingShowRow[]): PlannedVenue[] {
   for (const row of rows) {
     const where = placeOf(row)
     if (!where.venue) continue
-    const show = { id: row.id, slug: row.slug ?? null, day: showDay(row.date_time), printed: venueDay(row.date_time, where.zone), title: row.title || 'Untitled show' }
+    const day = showDay(row.date_time, where.zone)
+    const show = { id: row.id, slug: row.slug ?? null, day, title: row.title || 'Untitled show' }
     const known = venues.get(where.venue)
     if (known) { known.shows.push(show); continue }
     const { venueName, city, region, country, stampDesign } = where.place
@@ -49,10 +50,10 @@ export function venueStampOf(rows: readonly GoingShowRow[], venueId: string, now
   for (const row of [...rows].sort((a, b) => Date.parse(a.date_time) - Date.parse(b.date_time) || a.id.localeCompare(b.id))) {
     if (!hasShowStarted(row.date_time, now)) { planned.push(row); continue }
     const { venue, city, place, zone } = placeOf(row)
-    facts.push({ id: row.id, day: showDay(row.date_time), startsAt: row.date_time, venue, city, festival: null, artists: [], artistIds: [], place, show: { title: row.title, slug: row.slug ?? null, time_zone: zone } })
+    facts.push({ id: row.id, day: showDay(row.date_time, zone), startsAt: row.date_time, venue, city, festival: null, artists: [], artistIds: [], place, show: { title: row.title, slug: row.slug ?? null, time_zone: zone } })
   }
   const stamp = buildBook(buildPassport(facts), plannedVenuesOf(planned)).stamps.find((found) => found.key === `venue:${venueId}`)
-  return stamp ? { key: stamp.key, name: stamp.name, city: stamp.city, code: stamp.code, spec: stamp.spec, planned: stamp.planned, day: stamp.shows[0].printed } : null
+  return stamp ? { key: stamp.key, name: stamp.name, city: stamp.city, code: stamp.code, spec: stamp.spec, planned: stamp.planned, day: stamp.shows[0].day } : null
 }
 
 /**

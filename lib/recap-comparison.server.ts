@@ -8,7 +8,7 @@ import { formatInTimeZone, fromZonedTime } from 'date-fns-tz'
 import { buildRecap } from '@/lib/recap-stats'
 import { RECAP_SHOW_COLUMNS, splitRecapShows, type JoinedRecapShow } from '@/lib/recap-read'
 import type { RecapComparison } from '@/lib/recap-comparison'
-import { SHOW_TIME_ZONE, showYear, showYearBounds } from '@/lib/show-calendar'
+import { SHOW_TIME_ZONE, appYear, showYear, showYearSpan } from '@/lib/show-calendar'
 import { OWN_PICKS, readAll, readOwnOverrides, type JoinedPicks } from '@/lib/statistics-read'
 
 /** The same Eastern calendar moment in another year (29 February becomes 28 February). */
@@ -19,11 +19,11 @@ export function sameMomentInYear(now: Date, year: number): Date {
 }
 
 export async function readRecapComparison(db: SupabaseClient, userId: string, year: number, now: Date): Promise<RecapComparison | null> {
-  const currentYear = showYear(now)
+  const currentYear = appYear(now)
   const previous = year - 1
   if (previous < 1900 || year > currentYear) return null
   const partial = year === currentYear
-  const bounds = showYearBounds(previous)
+  const bounds = showYearSpan(previous)
   const asOf = partial ? sameMomentInYear(now, previous) : now
   const end = bounds.end < asOf ? bounds.end : asOf
 
@@ -31,7 +31,7 @@ export async function readRecapComparison(db: SupabaseClient, userId: string, ye
   const reading = readAll<Row>((from, to) => db.from('shows')
     .select(`${RECAP_SHOW_COLUMNS}, mine:rsvps!inner(status), ${OWN_PICKS}`, { count: 'exact' }).eq('mine.user_id', userId).eq('mine.status', 'going').eq('picks.user_id', userId)
     .gte('date_time', bounds.start.toISOString()).lt('date_time', end.toISOString()).order('date_time').order('id').range(from, to)
-    .overrideTypes<Row[], { merge: false }>(), (row) => row.id)
+    .overrideTypes<Row[], { merge: false }>(), (row) => row.id).then((rows) => rows.filter((show) => showYear(show.date_time, show.place?.time_zone) === previous))
   // No show of the earlier year in the catalog, or none the member attended, is zero recorded attendance (a member may also have
   // imported earlier history later): it is told apart from "unavailable", which stays null (a year that cannot be compared, a failed read).
   const [found, own] = await Promise.all([reading, readOwnOverrides(db, userId, reading.then((rows) => rows.map((show) => ({ ...show, lineup: show.lineup ?? [] }))), now)])

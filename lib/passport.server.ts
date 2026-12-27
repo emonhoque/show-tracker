@@ -9,7 +9,7 @@ import { holderNumber, type PassportHolder, type PlannedVenue } from '@/lib/pass
 import { buildPassport, type Passport } from '@/lib/passport'
 import { cityWord, plannedVenuesOf, venueStampOf, type GoingShowRow, type VenueStamp } from '@/lib/passport-venues'
 import { hasShowStarted } from '@/lib/attendance'
-import { showDay } from '@/lib/show-calendar'
+import { appDay } from '@/lib/show-calendar'
 import { readAll, readGoingShows } from '@/lib/statistics-read'
 
 /** Dotted outlines are a glance ahead, not a calendar: the nearest shows only. */
@@ -59,7 +59,7 @@ export async function readPassportPage(db: SupabaseClient, user: Pick<User, 'id'
     holder: {
       name: own?.display_name?.trim() || 'Member',
       photo: trustedAvatarUrl(own?.avatar_url),
-      since: user.created_at ? showDay(user.created_at) : null,
+      since: user.created_at ? appDay(user.created_at) : null,
       number: holderNumber(user.id),
     },
   }

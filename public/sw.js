@@ -16,6 +16,10 @@ const SHELL_READY = '/__offline-shell-ready';
 const NAVIGATION_TIMEOUT_MS = 4000;
 const NAVIGATION_TIMEOUT_AFTER_FAILURE_MS = 1500;
 const FAILURE_MEMORY_MS = 60000;
+// A page that is late although this site answers is waited for longer: the connection works, and a server that was idle needs a
+// moment to start. The site is asked for one small file while the page is still on its way.
+const ASK_SITE_AFTER_MS = 2500;
+const SLOW_SERVER_TIMEOUT_MS = 6000;
 const ICONS = [
   '/assets/brand/v1/favicon.svg',
   '/assets/brand/v1/favicon-16x16.png',
@@ -145,7 +149,8 @@ function fixedOfflinePage() {
 
 /**
  * Network first, never stored. If the network fails, or nothing arrives within the timeout, the stored offline page answers
- * at the address that was asked for; it then draws that address from the member's saved copy. Sign-in and callback pages
+ * at the address that was asked for; it then draws that address from the member's saved copy. A page that is late while the
+ * site itself answers gets more time: that is a slow server, not a missing connection. Sign-in and callback pages
  * always need the network.
  */
 async function navigation(event) {
@@ -164,13 +169,27 @@ async function navigation(event) {
   }
   const offline = self.navigator && self.navigator.onLine === false;
   const recent = Date.now() - lastFailure < FAILURE_MEMORY_MS;
-  const answer = offline ? null : await within(network, recent ? NAVIGATION_TIMEOUT_AFTER_FAILURE_MS : NAVIGATION_TIMEOUT_MS);
+  const site = offline || recent ? null : askSite(network);
+  let answer = offline ? null : await within(network, recent ? NAVIGATION_TIMEOUT_AFTER_FAILURE_MS : NAVIGATION_TIMEOUT_MS);
+  if (!answer && site && site.answers) answer = await within(network, SLOW_SERVER_TIMEOUT_MS);
   if (answer) return answer;
   if (offline) lastFailure = Date.now();
   const shell = await storedShell();
   if (shell) return shell;
   // No offline page stored yet: wait for the network after all, then the fixed page.
   return network.catch(fixedOfflinePage);
+}
+
+/** Whether this site answers while a page is late: its own script from the CDN, never stored; a sign-in page of a network does not count. */
+function askSite(network) {
+  const site = { answers: false };
+  const timer = setTimeout(() => {
+    fetch(new Request('/sw.js', { method: 'HEAD', cache: 'no-store', credentials: 'same-origin', redirect: 'error' }))
+      .then((response) => { site.answers = response.ok; }, () => {});
+  }, ASK_SITE_AFTER_MS);
+  const arrived = () => clearTimeout(timer);
+  network.then(arrived, arrived);
+  return site;
 }
 
 /** The response if it arrives in time, or null after the timeout or a failure. */

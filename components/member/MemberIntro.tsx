@@ -9,7 +9,7 @@ import { Avatar } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import type { MemberProfileBadge, MemberProfileData } from '@/lib/member-profile-read'
 import { settingsHref } from '@/lib/settings-sections'
-import { SHOW_TIME_ZONE } from '@/lib/show-calendar'
+import { zoneOfShow } from '@/lib/show-calendar'
 
 export function ProfileMedal({ badge, size }: { badge: MemberProfileBadge; size: 56 | 72 }) {
   return badge.secret
@@ -55,7 +55,7 @@ export function MemberIntro({ data, isOwner, note }: { data: MemberProfileData; 
             <>
               <Count value={totals.shows} one="show" many="shows" />, <Count value={totals.artists} one="artist" many="artists" />,{' '}
               <Count value={totals.venues} one="venue" many="venues" />
-              {totals.firstAttended && <> since {formatInTimeZone(totals.firstAttended, SHOW_TIME_ZONE, 'MMMM yyyy')}</>}
+              {totals.firstAttended && <> since {formatInTimeZone(totals.firstAttended, zoneOfShow(totals.firstZone), 'MMMM yyyy')}</>}
             </>
           )}
         </p>

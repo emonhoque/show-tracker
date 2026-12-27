@@ -1,6 +1,6 @@
 import { formatInTimeZone } from 'date-fns-tz'
-import { isLifetime, type AnyRecap } from '@/lib/recap-stats'
-import { SHOW_TIME_ZONE } from '@/lib/show-calendar'
+import { isLifetime, type AnyRecap, type ShowRef } from '@/lib/recap-stats'
+import { zoneOfShow } from '@/lib/show-calendar'
 import { FINANCIAL_KEYS } from '@/lib/achievements/visibility'
 import { DEFINITIONS } from '@/lib/achievements/catalogue'
 import { collectionTotals, profileEntries, type Award } from '@/lib/achievements/present'
@@ -207,14 +207,14 @@ export function toStoryRecap(
   }
 }
 
-const fullDate = (iso: string) => formatInTimeZone(iso, SHOW_TIME_ZONE, 'MMMM d, yyyy')
-const monthYear = (iso: string) => formatInTimeZone(iso, SHOW_TIME_ZONE, 'MMMM yyyy')
+const fullDate = (show: Pick<ShowRef, 'dateTime' | 'zone'>) => formatInTimeZone(show.dateTime, zoneOfShow(show.zone), 'MMMM d, yyyy')
+const monthYear = (show: Pick<ShowRef, 'dateTime' | 'zone'>) => formatInTimeZone(show.dateTime, zoneOfShow(show.zone), 'MMMM yyyy')
 
 function buildLifetimeSlides(recap: StoryRecap): StorySlide[] {
   const slides: StorySlide[] = []
   const tone = (): StoryTone => ((slides.length % 5) + 1) as StoryTone
   const countWord = (n: number, word: string) => `${n.toLocaleString('en-US')} ${word}${n === 1 ? '' : 's'}`
-  const since = recap.firstShow ? monthYear(recap.firstShow.dateTime) : ''
+  const since = recap.firstShow ? monthYear(recap.firstShow) : ''
   const years = recap.years ?? []
   const activeYears = recap.activeYears ?? years.filter((y) => y.count > 0).length
 
@@ -240,8 +240,8 @@ function buildLifetimeSlides(recap: StoryRecap): StorySlide[] {
       id: 'first-show', kind: 'spotlight', tone: tone(), icon: 'sparkles', round: false, frame: 'flyer',
       imageUrl: recap.firstShow.poster,
       title: recap.totalShows === 1 ? 'Your recorded show' : 'Your first recorded show',
-      name: recap.firstShow.title, detail: recap.firstShow.venue || undefined, value: fullDate(recap.firstShow.dateTime),
-      srText: `Your first recorded show was ${recap.firstShow.title} on ${fullDate(recap.firstShow.dateTime)}.`,
+      name: recap.firstShow.title, detail: recap.firstShow.venue || undefined, value: fullDate(recap.firstShow),
+      srText: `Your first recorded show was ${recap.firstShow.title} on ${fullDate(recap.firstShow)}.`,
     })
   }
 
@@ -250,7 +250,7 @@ function buildLifetimeSlides(recap: StoryRecap): StorySlide[] {
     slides.push({
       id: 'milestones', kind: 'list', tone: tone(), icon: 'flame', durationMs: 8000,
       title: 'Milestone shows', subtext: 'In the order you attended them',
-      items: later.map((m) => ({ key: String(m.n), label: m.show.title, detail: fullDate(m.show.dateTime), value: ordinal(m.n), imageUrl: m.poster, icon: 'ticket' as const })),
+      items: later.map((m) => ({ key: String(m.n), label: m.show.title, detail: fullDate(m.show), value: ordinal(m.n), imageUrl: m.poster, icon: 'ticket' as const })),
       srText: `Milestone shows: ${later.map((m) => `${ordinal(m.n)}, ${m.show.title}`).join('; ')}.`,
     })
   }

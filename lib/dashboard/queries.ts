@@ -3,7 +3,7 @@ import {
   accomplishment, artworkKeyOf, collectionTotals, recentAwards, secretArtworkOf, toAwards, yearAwards, type Award, type AwardRow,
 } from '@/lib/achievements/present'
 import { hasShowStarted } from '@/lib/attendance'
-import { SHOW_TIME_ZONE, showDay, showYear } from '@/lib/show-calendar'
+import { SHOW_TIME_ZONE, showDay, showYear, appYear, appDay } from '@/lib/show-calendar'
 import { showPlace, type VenuePlace } from '@/lib/place-label'
 import { formatInTimeZone } from 'date-fns-tz'
 import { trustedAvatarUrl } from '@/lib/avatar-url'
@@ -239,12 +239,12 @@ export async function fetchAttendance(db: Db, userId: string, now: Date): Promis
   const [shows, selected] = await Promise.all([going, readOwnOverrides(db, userId, going, now)])
   const rows = shows.filter((show) => hasShowStarted(show.date_time, now))
 
-  const year = showYear(now)
+  const year = appYear(now)
   // The one counting engine (lib/performances.ts): shows are shows, artists are distinct identities, sets are performances.
   const tally = (shows: GoingShow[]) => {
     const counts = attendanceCounts(shows.map((show) => ({
       id: show.id,
-      festivalDay: show.series?.type === 'festival' ? showDay(show.date_time) : null,
+      festivalDay: show.series?.type === 'festival' ? showDay(show.date_time, show.place?.time_zone) : null,
       lineup: show.lineup,
       selected: selected.get(show.id),
     })))
@@ -255,7 +255,7 @@ export async function fetchAttendance(db: Db, userId: string, now: Date): Promis
   }
   return {
     year,
-    thisYear: tally(rows.filter((row) => showYear(row.date_time) === year)),
+    thisYear: tally(rows.filter((row) => showYear(row.date_time, row.place?.time_zone) === year)),
     allTime: tally(rows),
   }
 }
@@ -310,7 +310,7 @@ export function dashboardAwards(rows: readonly EarnedBadgeRow[], secrets: readon
  * and orphaned rows never count; two versions of one edition count once.
  */
 export function countBadges(awards: readonly Award[], now: Date): BadgeCounts {
-  return { allTime: collectionTotals(awards).awards, thisYear: yearAwards(awards, showYear(now)).length }
+  return { allTime: collectionTotals(awards).awards, thisYear: yearAwards(awards, appYear(now)).length }
 }
 
 /**
@@ -324,7 +324,7 @@ export function recentBadgesFrom(awards: readonly Award[], watermark: { through:
     name: award.scopeYear !== null ? `${award.name} (${award.scopeYear})` : award.name,
     accomplishment: accomplishment(award),
     unlockedAt: award.recordedAt,
-    earnedAt: showDay(award.recordedAt),
+    earnedAt: appDay(award.recordedAt),
     achievedOn: award.achievedOn,
     artworkKey: artworkKeyOf(award),
     secretArtwork: secretArtworkOf(award),

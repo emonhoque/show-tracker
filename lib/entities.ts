@@ -2,6 +2,7 @@
 // nothing server-only. Members have a readable canonical URL keyed by username and a stable UUID route that redirects
 // to it (DEC-137). Artists, venues, shows and groups have readable slugs (MAINT-15, MIG-043): links use the slug when
 // the data carries it and the UUID otherwise; the page redirects a UUID or an earlier slug to the current slug.
+import { VENUE_GUIDE_COLUMNS, type VenueGuide } from '@/lib/venue-guide'
 import type { LineupEntry } from '@/lib/entity-schemas'
 import { isTrustedBlobUrl } from '@/lib/blob-store'
 import { isDemoArtworkPath } from '@/lib/demo/presentation'
@@ -78,7 +79,7 @@ export interface ArtistIdentity {
 }
 export const ARTIST_IDENTITY_COLUMNS = 'id, artist_name, disambiguation, spotify_id, spotify_url, apple_music_artist_id, apple_music_url, soundcloud_url, apple_music_absent, soundcloud_absent, image_url, is_active'
 
-export interface VenueIdentity {
+export interface VenueIdentity extends Partial<VenueGuide> {
   id: string
   name: string
   city: string
@@ -93,6 +94,8 @@ export interface VenueIdentity {
   stamp_design?: number
 }
 export const VENUE_COLUMNS = 'id, name, city, address, image_url, time_zone, region, country'
+/** One venue with its place on the map and its guide (MIG-128), as its page and its form need it. */
+export const VENUE_FULL_COLUMNS = `${VENUE_COLUMNS}, ${VENUE_GUIDE_COLUMNS}` as const
 
 /** Venue text that names no venue: the placeholder list MIG-030 never turns into an identity (case and spacing ignored). */
 const PLACEHOLDER_VENUES = new Set(['tba', 'tbd', 'tbc', 'unknown', 'secret location', 'secret', 'various', 'various venues', 'n/a', 'na', 'none', '-', '?'])

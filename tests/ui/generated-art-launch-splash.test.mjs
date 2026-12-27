@@ -33,14 +33,14 @@ test('the small placeholder is the drawing’s own compact layout: the same grad
   const { TALLY_DARK_GROUND, tallyMarkLines } = await import('../../lib/brand/tally.ts')
   const css = readFileSync(new URL('../../components/artwork/generated-show-art.css', import.meta.url), 'utf8')
   // What the large drawing does with the mark in a small box, and where it places it.
-  assert.match(css, /\.generated-art-mark \{ transform: translate\(60px, 80px\) scale\(2\.6\) translate\(-19px, -17px\); \}/)
+  assert.match(css, /\.generated-art-mark \{ transform: translate\(60px, 80px\) scale\(2\.6\) translate\(-20\.6px, -18\.4px\); \}/)
   for (const gradient of art.ART_GRADIENTS) {
     const key = art.artGradientKey(gradient)
     const picture = new RegExp(`\\[data-small='${key}'\\] \\{ background-image: url\\("data:image/svg\\+xml,([^"]+)"\\)`).exec(css)?.[1]
     assert.ok(picture, `${key} has a picture`)
     assert.equal(decodeURIComponent(picture).replaceAll("'", '"'), '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 160">'
       + `<linearGradient id="g" gradientTransform="rotate(60 .5 .5)"><stop stop-color="${gradient.from}"/><stop offset="1" stop-color="${gradient.to}"/></linearGradient>`
-      + '<rect width="120" height="160" fill="url(#g)"/><g transform="translate(60 80)scale(2.6)translate(-19 -17)translate(8 6)scale(.22)">'
+      + '<rect width="120" height="160" fill="url(#g)"/><g transform="translate(60 80)scale(2.6)translate(-20.6 -18.4)translate(7.6 5.4)scale(.26)">'
       + `${tallyMarkLines(TALLY_DARK_GROUND)}</g></svg>`)
   }
 })

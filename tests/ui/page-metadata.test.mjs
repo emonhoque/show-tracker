@@ -43,6 +43,7 @@ const stubs = {
   '@/components/explore/ExploreAvailability': 'export const ExploreAvailabilityProvider = ({ children }) => children',
   '@/lib/explore/load': 'export const exploreAvailable = () => false',
   '@/components/features/FeatureVisibility': 'export const FeatureVisibilityProvider = ({ children }) => children',
+  '@/components/links/LinkServices': 'export const LinkServicesProvider = ({ children }) => children',
   '@/components/ui/toast': 'export const ToastProvider = ({ children }) => children',
   '@/components/achievements/UnlockToast': 'export const UnlockToast = () => null',
   '@/components/notifications/NotificationsProvider': 'export const NotificationsProvider = ({ children }) => children; export const NotificationToasts = () => null',

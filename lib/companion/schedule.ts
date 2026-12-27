@@ -1,5 +1,5 @@
 import { formatInTimeZone, fromZonedTime } from 'date-fns-tz'
-import { venueDay, zoneOfShow } from '@/lib/show-calendar'
+import { showDay, zoneOfShow } from '@/lib/show-calendar'
 import { showZoneLabel } from '@/lib/time'
 
 /*
@@ -139,7 +139,7 @@ export function clockWithZone(value: string, zone: string | null | undefined): s
 
 /** The calendar days an entry may be on, as the editor offers them: the day before the show, its day and the next day. */
 export function editorDays(showStart: string, zone: string | null | undefined): string[] {
-  const day = venueDay(showStart, zone)
+  const day = showDay(showStart, zone)
   const [year, month, date] = day.split('-').map(Number)
   return [-1, 0, 1].map((offset) => new Date(Date.UTC(year, month - 1, date + offset)).toISOString().slice(0, 10))
 }

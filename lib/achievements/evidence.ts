@@ -49,8 +49,8 @@ export async function resolveEvidence(supabase: SupabaseClient, awards: readonly
     }
   }
   await Promise.all([
-    read<{ id: string; slug: string; title: string | null; date_time: string }>('shows', 'id, slug, title, date_time', 'shows',
-      (row) => ({ label: row.title?.trim() || 'Untitled show', detail: showDay(row.date_time), href: showPath(row) })),
+    read<{ id: string; slug: string; title: string | null; date_time: string; place: { time_zone: string | null } | null }>('shows', 'id, slug, title, date_time, place:venues(time_zone)', 'shows',
+      (row) => ({ label: row.title?.trim() || 'Untitled show', detail: showDay(row.date_time, row.place?.time_zone), href: showPath(row) })),
     read<{ id: string; slug: string; artist_name: string }>('artists', 'id, slug, artist_name', 'artist',
       (row) => ({ label: row.artist_name, href: artistPath(row) })),
     read<{ id: string; slug: string; name: string }>('venues', 'id, slug, name', 'venue', (row) => ({ label: row.name, href: venuePath(row) })),

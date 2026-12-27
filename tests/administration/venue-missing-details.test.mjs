@@ -43,7 +43,7 @@ test('missing details: the label names the part of the location, and the form st
   const label = (region, country) => missingLabel({ region, country }, 'location')
   assert.deepEqual([label(null, 'US'), label(null, 'CA'), label(null, null), label('MA', null)], ['No state', 'No province', 'No location', 'No country'])
   const bare = venue('a', { address: null, time_zone: null, region: null, country: null, image_url: null })
-  assert.deepEqual(MISSING_FILTERS.map((filter) => firstMissingField(bare, filter)), ['address', 'region', 'address', 'time_zone', 'artwork'])
+  assert.deepEqual(MISSING_FILTERS.map((filter) => firstMissingField(bare, filter)), ['address', 'region', 'address', 'time_zone', 'address', 'artwork'])
   assert.equal(firstMissingField(venue('a', { country: null }), 'any'), 'country')
   assert.equal(firstMissingField(venue('a'), 'any'), undefined)
 })
@@ -52,7 +52,7 @@ test('missing details: one page and the count of every filter over all the venue
   const all = [venue('a', { address: null }), venue('b', { time_zone: null, image_url: null }), venue('c', { image_url: null }), venue('d', { region: null, address: null })]
   const page = missingPage(all, 'any', 1, 1)
   assert.deepEqual([page.total, page.offset, page.limit, page.venues.map((v) => v.id)], [3, 1, 1, ['b']])
-  assert.deepEqual(page.counts, { any: 3, location: 1, address: 2, time_zone: 1, artwork: 2 })
+  assert.deepEqual(page.counts, { any: 3, location: 1, address: 2, time_zone: 1, coordinates: 0, artwork: 2 })
   assert.deepEqual(missingPage(all, 'artwork', 0, 25).venues.map((v) => v.id), ['b', 'c'])
 })
 
@@ -71,15 +71,15 @@ test('missing details: the view and its filter come from the address, and the fi
 
 test('GET ?view=missing: reads the whole directory in the order asked for, adds the time zones, and answers one page with counts', async () => {
   reset()
-  // 130 venues: more than one read of the directory. Every tenth lacks a time zone, which only the venues table knows.
+  // 130 venues: more than one read of the directory. Every tenth lacks a time zone, which only the venues table knows, one has no coordinates and one is on another continent.
   const all = Array.from({ length: 130 }, (_, index) => venue(`v${String(index).padStart(3, '0')}`, { time_zone: index % 10 === 0 ? null : 'Europe/Paris', ...(index === 129 ? { address: null } : {}) }))
-  t().tables.venues = all.map(({ id, time_zone }) => ({ id, time_zone }))
+  t().tables.venues = all.map(({ id, time_zone }, index) => ({ id, time_zone, city: 'Paris', country: 'FR', latitude: index === 5 ? null : 48.8584, longitude: index === 5 ? null : index === 7 ? -122.4194 : 2.2945 }))
   t().rpc = (name, { p }) => ({ data: { total: all.length, offset: p.offset, limit: p.limit, venues: all.slice(p.offset, p.offset + p.limit).map((row) => ({ ...row, time_zone: undefined })) }, error: null })
   const response = await get('view=missing&missing=any&q=lantern&sort=shows&offset=10&limit=10')
   assert.equal(response.status, 200)
   assert.equal(response.headers.get('cache-control'), 'private, no-store')
   const body = await response.json()
-  assert.deepEqual(body.counts, { any: 14, location: 0, address: 1, time_zone: 13, artwork: 0 })
+  assert.deepEqual(body.counts, { any: 14, location: 0, address: 1, time_zone: 13, coordinates: 2, artwork: 0 })
   assert.deepEqual([body.total, body.offset, body.limit], [14, 10, 10])
   assert.deepEqual(body.venues.map((v) => [v.id, v.time_zone]), [['v100', null], ['v110', null], ['v120', null], ['v129', 'Europe/Paris']])
   assert.deepEqual(t().rpcCalls, [0, 100].map((offset) => ['admin_venue_directory', { p: { q: 'lantern', sort: 'shows', offset, limit: 100 } }]))

@@ -19,6 +19,7 @@ interface Row {
   venue_place: VenuePlace | null; poster_url: string | null
   show_artists: ShowCardArtist[] | null
   lineup_links?: Parameters<typeof withCurrentLineupArtists>[0][number]['lineup_links']
+  zone: { time_zone: string | null } | null
   mine: Array<{ status: 'going' | 'maybe' }>
   going: Array<{ id: string; name: string | null; status: string; user_id: string | null; updated_at: string }> | null
   lineup: StatisticsLineupRow[] | null
@@ -38,21 +39,21 @@ export async function readMyShows(db: SupabaseClient, userId: string, year: numb
     readAttendedFacts(db, userId, now),
     readAll<Row>((from, to) => {
       let query = db.from('shows')
-        .select(`id, slug, title, date_time, time_local, venue, city, poster_url, show_artists, ${VENUE_PLACE_EMBED}, mine:rsvps!inner(status), going:rsvps(id, name, status, user_id, updated_at), ticket:show_ticket_status(status), series:show_series(id, slug, name, type), lineup:show_lineup(${LINEUP_COLUMNS}), ${LINEUP_LINKS}`, { count: 'exact' })
+        .select(`id, slug, title, date_time, time_local, venue, city, poster_url, show_artists, ${VENUE_PLACE_EMBED}, zone:venues(time_zone), mine:rsvps!inner(status), going:rsvps(id, name, status, user_id, updated_at), ticket:show_ticket_status(status), series:show_series(id, slug, name, type), lineup:show_lineup(${LINEUP_COLUMNS}), ${LINEUP_LINKS}`, { count: 'exact' })
         .eq('mine.user_id', userId).in('mine.status', ['going', 'maybe']).eq('going.status', 'going').eq('ticket.user_id', userId)
       if (when) query = query.or(when)
       return query.order('date_time').order('id').range(from, to) as unknown as PromiseLike<{ data: Row[] | null; error: { message: string } | null; count: number | null }>
     }, (row) => row.id),
   ])
   const ahead = rows.filter((row) => !hasShowStarted(row.date_time, now))
-  const went = rows.filter((row) => row.mine[0]?.status === 'going' && hasShowStarted(row.date_time, now) && (year === 'all' || showYear(new Date(row.date_time)) === year))
+  const went = rows.filter((row) => row.mine[0]?.status === 'going' && hasShowStarted(row.date_time, now) && (year === 'all' || showYear(row.date_time, row.zone?.time_zone) === year))
   const people = await readAttendanceMembers(db, [...ahead, ...went].flatMap((row) => row.going ?? []))
   const names = new Map(Array.from(people, ([id, member]) => [id, member.display_name]))
   const notes = nightNotes(facts, ahead.map((row) => ({ id: row.id, startsAt: row.date_time, lead: artistsAtShow([...(row.lineup ?? [])].sort(bySlot))[0] ?? null, going: row.mine[0].status === 'going' })))
 
   const present = (list: Row[], isAhead: boolean): MyShow[] => withCurrentLineupArtists(list).map((row) => ({
     id: row.id, slug: row.slug, title: row.title, date_time: row.date_time, time_local: row.time_local, venue: row.venue, city: row.city,
-    venue_place: row.venue_place, poster_url: row.poster_url, show_artists: row.show_artists ?? [],
+    venue_place: row.venue_place, ...(row.zone?.time_zone ? { venue_time_zone: row.zone.time_zone } : {}), poster_url: row.poster_url, show_artists: row.show_artists ?? [],
     status: row.mine[0].status,
     ticket: isAhead ? row.ticket?.[0]?.status ?? null : null,
     // In the order they answered; the id only breaks a tie. The timestamps are one format, so text order is time order.

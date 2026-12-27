@@ -55,6 +55,7 @@ export const TRIGGER_KEEP = [
   ['shows', 'shows_record_creator'],
   // Venue time zone (MIG-090): validates a zone name when one is set; the importer never writes one.
   ['venues', 'venues_time_zone_valid'],
+  ['venues', 'venues_time_zone_guarded'],
   ['rsvps', 'rsvps_refuse_recycled_show'], ['show_costs', 'show_costs_refuse_recycled_show'], ['show_lineup', 'show_lineup_refuse_recycled_show'], ['merch_items', 'merch_items_refuse_recycled_show'],
   // Records a start, venue or city change of an upcoming show into the notification outbox. After UPDATE only, so the importer's inserts never fire it.
   ['shows', 'shows_record_change'],

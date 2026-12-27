@@ -11,7 +11,7 @@ import { entriesSeen } from '@/lib/artist-attendance'
 import { artistsInCommon, type ArtistInCommon } from '@/lib/member-shared'
 import { WALL_WHOLE, wallPageSize } from '@/lib/member-wall'
 import { VENUE_PLACE_EMBED, showPlace, type VenuePlace } from '@/lib/place-label'
-import { showYear, showYearBounds } from '@/lib/show-calendar'
+import { showYear, showYearSpan } from '@/lib/show-calendar'
 
 // The community member profile (Phase 6A, DEC-137; redesigned in V2.2), read through the viewer's own session. Every read names its
 // columns explicitly. What another member may see is the approved field list (DEC-140 and its V2.2 extension):
@@ -28,7 +28,7 @@ import { showYear, showYearBounds } from '@/lib/show-calendar'
 // and a page, at a time (readWallPage).
 
 export const MEMBER_PROFILE_COLUMNS = 'id, display_name, avatar_url, username, bio, pronouns'
-const CARD_COLUMNS = `id, slug, title, date_time, venue, city, venue_id, poster_url, ${VENUE_PLACE_EMBED}`
+const CARD_COLUMNS = `id, slug, title, date_time, venue, city, venue_id, poster_url, ${VENUE_PLACE_EMBED}, zone:venues(time_zone)`
 
 /** Recent shared shows drawn as posters, and artists in common named; the rest are counts. */
 const RECENT_TOGETHER = 4
@@ -42,6 +42,8 @@ export interface ProfileShow {
   slug: string | null
   title: string
   date_time: string
+  /** The venue's own zone, when it has one: a show is dated there (FT-0404). */
+  venue_time_zone?: string
   venue: string
   /** The place as it is written everywhere (lib/place-label.ts). */
   city: string
@@ -78,7 +80,7 @@ export type MemberProfileBadge = ProfileEntry
 export interface SharedExperiences {
   /** Shows both attended (FT-0034). */
   count: number
-  first: Pick<ProfileShow, 'title' | 'date_time'> | null
+  first: Pick<ProfileShow, 'title' | 'date_time' | 'venue_time_zone'> | null
   /** The latest shared shows, newest first. */
   recent: ProfileShow[]
   artists: { named: ArtistInCommon[]; total: number }
@@ -88,7 +90,7 @@ export interface MemberProfileData {
   profile: { id: string; displayName: string; avatarUrl: string | null; username: string | null; bio: string | null; pronouns: string | null }
   /** The viewer, drawn beside the member on shared shows. Null on the viewer's own profile. */
   viewer: { displayName: string; avatarUrl: string | null } | null
-  totals: { shows: number; artists: number; venues: number; firstAttended: string | null }
+  totals: { shows: number; artists: number; venues: number; firstAttended: string | null; /** The zone of that show's venue. */ firstZone?: string | null }
   /** Going and Maybe plans, soonest first. */
   plans: ProfilePlan[]
   /** Null on the viewer's own profile, and when the shows could not be read (the page then says nothing rather than a wrong zero). */
@@ -110,13 +112,14 @@ export type MemberProfileResult =
   | { status: 'missing' }
   | { status: 'error' }
 
-type CardRow = Omit<ProfileShow, 'slug'> & { slug?: string | null; venue_place?: VenuePlace | null }
+type CardRow = Omit<ProfileShow, 'slug' | 'venue_time_zone'> & { slug?: string | null; venue_place?: VenuePlace | null; zone: { time_zone: string | null } | null }
 type Answered = Array<{ status: Answer }> | null
 type AnsweredRow = CardRow & { theirs: Answered; ours?: Answered; lineup: StatisticsLineupRow[] | null }
 type Page<T> = PromiseLike<{ data: T[] | null; error: { message: string; code?: string } | null; count: number | null }>
 
 const toCard = (row: CardRow): ProfileShow => ({
   id: row.id, slug: row.slug ?? null, title: row.title, date_time: row.date_time, venue: row.venue, city: showPlace(row),
+  ...(row.zone?.time_zone ? { venue_time_zone: row.zone.time_zone } : {}),
   venue_id: row.venue_id ?? null, poster_url: row.poster_url ?? null,
 })
 const newestFirst = (a: { id: string; date_time: string }, b: { id: string; date_time: string }) =>
@@ -131,6 +134,19 @@ const readAnswered = (supabase: SupabaseClient, memberId: string, viewerId: stri
   if (viewerId) query = query.eq('ours.user_id', viewerId)
   return query.or(viewerId ? 'theirs.not.is.null,ours.not.is.null' : 'theirs.not.is.null').order('id').range(from, to) as unknown as Page<AnsweredRow>
 }, (row) => row.id)
+
+const yearOf = (row: Pick<CardRow, 'date_time' | 'zone'>) => showYear(row.date_time, row.zone?.time_zone)
+
+/** The member's shows around New Year that the span of `year` holds but that are dated in another year at their venue: the wall is counted and read in pages, so the database leaves them out by id. */
+async function neighboursOf(supabase: SupabaseClient, memberId: string, year: number): Promise<string[]> {
+  const { start, end } = showYearSpan(year)
+  const edge = (from: Date, days: number) => { const to = new Date(from.getTime() + days * 86_400_000); const [a, b] = from < to ? [from, to] : [to, from]; return `and(date_time.gte.${a.toISOString()},date_time.lt.${b.toISOString()})` }
+  const { data, error } = await supabase.from('shows').select('id, date_time, zone:venues(time_zone), rsvps!inner(status)')
+    .eq('rsvps.user_id', memberId).eq('rsvps.status', 'going').or(`${edge(start, 2)},${edge(end, -2)}`)
+    .overrideTypes<Array<Pick<CardRow, 'id' | 'date_time' | 'zone'>>, { merge: false }>()
+  if (error || !data) throw new Error('Could not load attended shows', { cause: error })
+  return data.filter((row) => yearOf(row) !== year).map((row) => row.id)
+}
 
 /**
  * One page of the poster wall, newest first (then by id, so two shows at the same instant keep their order between pages).
@@ -149,8 +165,10 @@ export async function readWallPage(
     .eq(`${theirs}.user_id`, memberId).eq(`${theirs}.status`, 'going')
   if (both) query = query.eq('ours.user_id', viewerId!).eq('ours.status', 'going').lt('date_time', now.toISOString())
   else {
-    const { start, end } = showYearBounds(view.year)
+    const { start, end } = showYearSpan(view.year)
     query = query.gte('date_time', start.toISOString()).lt('date_time', (end < now ? end : now).toISOString())
+    const strangers = await neighboursOf(supabase, memberId, view.year)
+    if (strangers.length > 0) query = query.not('id', 'in', `(${strangers.join(',')})`)
   }
   const { data, error, count } = await (query.order('date_time', { ascending: false }).order('id').range(offset, offset + WALL_WHOLE - 1) as unknown as Page<CardRow>)
   // A page that starts past the end (a list that has since become shorter) is empty, not a failure.
@@ -187,11 +205,11 @@ async function readShows(supabase: SupabaseClient, memberId: string, viewerId: s
   const oldest = together.at(-1)
 
   const years = new Map<number, number>()
-  for (const row of attended) years.set(showYear(row.date_time), (years.get(showYear(row.date_time)) ?? 0) + 1)
-  const newestYear = attended[0] ? showYear(attended[0].date_time) : null
+  for (const row of attended) years.set(yearOf(row), (years.get(yearOf(row)) ?? 0) + 1)
+  const newestYear = attended[0] ? yearOf(attended[0]) : null
 
   // The wall's first page is its newest year, from the same rows (as readWallPage answers it).
-  const newest = newestYear === null ? [] : attended.filter((row) => showYear(row.date_time) === newestYear)
+  const newest = newestYear === null ? [] : attended.filter((row) => yearOf(row) === newestYear)
   const first = newest.slice(0, wallPageSize(newest.length))
 
   const seenShows = [...new Map([...attended, ...myAttended].map((row) => [row.id, row])).values()]
@@ -203,18 +221,18 @@ async function readShows(supabase: SupabaseClient, memberId: string, viewerId: s
   }))
   const seen = seenBy(memberId, attended)
   const stats = memberAttendanceStats(attended.map((row, index): AttendedShowRow => ({
-    id: row.id, date_time: row.date_time, venue_id: row.venue_id ?? null, venue: row.venue, city: row.city,
+    id: row.id, date_time: row.date_time, venue_time_zone: row.zone?.time_zone ?? null, venue_id: row.venue_id ?? null, venue: row.venue, city: row.city,
     lineup: seen[index].lineup, allEntries: lineups.get(row.id) ?? [], selected: overrides.get(row.id)?.get(memberId),
   })))
   const common = viewerId ? artistsInCommon(seen, seenBy(viewerId, myAttended)) : []
 
   return {
     stats,
-    totals: { shows: stats.allTime.shows, artists: stats.allTime.uniqueArtists, venues: stats.allTime.uniqueVenues, firstAttended: attended.at(-1)?.date_time ?? null },
+    totals: { shows: stats.allTime.shows, artists: stats.allTime.uniqueArtists, venues: stats.allTime.uniqueVenues, firstAttended: attended.at(-1)?.date_time ?? null, firstZone: attended.at(-1)?.zone?.time_zone ?? null },
     plans: upcoming.map((row): ProfilePlan => ({ ...toCard(row), status: theirAnswer(row) as 'going' | 'maybe', mine: myAnswer(row) })),
     shared: viewerId ? {
       count: together.length,
-      first: oldest ? { title: oldest.title, date_time: oldest.date_time } : null,
+      first: oldest ? { title: oldest.title, date_time: oldest.date_time, ...(oldest.zone?.time_zone ? { venue_time_zone: oldest.zone.time_zone } : {}) } : null,
       recent: recent.map(toCard),
       artists: { named: common.slice(0, ARTISTS_NAMED), total: common.length },
     } : null,

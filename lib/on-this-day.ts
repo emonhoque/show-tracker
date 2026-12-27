@@ -1,5 +1,5 @@
 // On this day (FT-0392): the shows a member went to on today's date in earlier years, for Home. Pure and client-safe.
-import { showDay, venueDay } from '@/lib/show-calendar'
+import { showDay, appDay } from '@/lib/show-calendar'
 
 export interface Memory {
   id: string
@@ -16,9 +16,9 @@ export interface Memory {
 
 /** The shows of today's date in earlier years, the latest year first, each with how many years ago it was. A show's date is the one its page shows. */
 export function onThisDay<T extends { id: string; date_time: string; place?: { time_zone: string | null } | null }>(shows: readonly T[], now: Date): Array<{ show: T; years: number }> {
-  const today = showDay(now)
+  const today = appDay(now)
   return shows
-    .map((show) => ({ show, day: venueDay(show.date_time, show.place?.time_zone) }))
+    .map((show) => ({ show, day: showDay(show.date_time, show.place?.time_zone) }))
     .filter(({ day }) => day.slice(5) === today.slice(5) && day < today)
     .sort((a, b) => b.day.localeCompare(a.day) || a.show.date_time.localeCompare(b.show.date_time) || a.show.id.localeCompare(b.show.id))
     .map(({ show, day }) => ({ show, years: Number(today.slice(0, 4)) - Number(day.slice(0, 4)) }))

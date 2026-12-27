@@ -7,6 +7,7 @@ import { isSpotifyArtistId, spotifyArtistUrl } from '@/lib/entities'
 import { parseSoundCloudProfileUrl } from '@/lib/soundcloud'
 import { TICKET_PROVIDERS } from '@/lib/ticket-providers'
 import { validateNotes, validateUrl } from '@/lib/validation'
+import { GUIDE_NOTE_MAX, readCoordinates, readGuidePlaces } from '@/lib/venue-guide'
 import { normalizeCountryInput } from '@/lib/venue-region'
 
 export const TRANSFER_KINDS = ['artists', 'venues', 'groups', 'shows', 'releases'] as const
@@ -29,6 +30,8 @@ export interface TransferField {
   /** A linked profile counts as verified: replacing it is always a decision of its own. */
   verified?: true
   list?: true
+  /** A list whose order says something: stations and parking, the best first. */
+  ordered?: true
   check?: (text: string) => Checked
 }
 
@@ -81,10 +84,6 @@ const link = (input: string): Checked => {
 
 const read = (key: string, label: string): TransferField => ({ key, label })
 
-/** No import sets, changes or clears the time zone of a venue that exists: every show there is read with that clock, past ones too. A new venue takes
-    its own. This holds until the zone and the start times of a venue change together (FT-0404). */
-export const ZONE_KEPT = 'An import does not change the time zone of a venue you already have.'
-
 export const KINDS: Record<TransferKind, KindDefinition> = {
   artists: {
     label: 'Artists', one: 'artist', id: 'artist_id', creates: true,
@@ -110,7 +109,19 @@ export const KINDS: Record<TransferKind, KindDefinition> = {
       } },
       { key: 'time_zone', label: 'Time zone', column: 'time_zone', check: (value) => (isCalendarTimeZone(value) ? good(value) : bad('Use a full zone name, for example America/Chicago.')) },
       { key: 'other_names', label: 'Other names', column: 'aliases', list: true, check: readNames },
-      read('shows', 'Shows'), read('picture', 'Picture'),
+      // Where it is and how to get there (MIG-128). The days they were checked are set by saving, so a file only carries them for reading.
+      { key: 'coordinates', label: 'Coordinates', column: 'coordinates', check: readCoordinates },
+      { key: 'coordinates_source', label: 'Source of the coordinates', column: 'coordinates_source', check: oneLine(120) },
+      { key: 'website', label: 'Website', column: 'website_url', check: link },
+      { key: 'directions_page', label: 'Official directions page', column: 'directions_url', check: link },
+      { key: 'stations', label: 'Stations nearby', column: 'stations', list: true, ordered: true, check: readGuidePlaces },
+      { key: 'transit_note', label: 'Transit tips', column: 'transit_note', check: text(GUIDE_NOTE_MAX) },
+      { key: 'parking', label: 'Parking', column: 'parking_places', list: true, ordered: true, check: readGuidePlaces },
+      { key: 'parking_note', label: 'Parking tips', column: 'parking_note', check: text(GUIDE_NOTE_MAX) },
+      { key: 'places_source', label: 'Source of stations and parking', column: 'places_source', check: oneLine(120) },
+      { key: 'entry_note', label: 'Bags and entry', column: 'entry_note', check: text(GUIDE_NOTE_MAX) },
+      { key: 'access_note', label: 'Accessibility', column: 'access_note', check: text(GUIDE_NOTE_MAX) },
+      read('coordinates_checked', 'Coordinates checked'), read('guide_checked', 'Guide checked'), read('shows', 'Shows'), read('picture', 'Picture'),
     ],
   },
   groups: {
@@ -182,10 +193,10 @@ export interface TransferRecords { kind: TransferKind; records: TransferRecord[]
 
 export const asText = (value: Value | undefined): string => (value == null ? '' : typeof value === 'string' ? value : value.join(' | '))
 export const isEmpty = (value: Value | undefined): boolean => value == null || value.length === 0
-/** The same value, whatever the order of a list and the letter case of its names. */
-export function sameValue(a: Value | undefined, b: Value | undefined): boolean {
+/** The same value, whatever the letter case of a list's entries and, unless it is `ordered`, their order. */
+export function sameValue(a: Value | undefined, b: Value | undefined, ordered = false): boolean {
   if (isEmpty(a) || isEmpty(b)) return isEmpty(a) === isEmpty(b)
   if (typeof a === 'string' || typeof b === 'string') return a === b
-  const plain = (list: readonly string[]) => list.map((entry) => entry.toLowerCase()).sort().join('|')
+  const plain = (list: readonly string[]) => { const small = list.map((entry) => entry.toLowerCase()); return (ordered ? small : small.sort()).join('|') }
   return plain(a!) === plain(b!)
 }

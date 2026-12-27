@@ -24,7 +24,7 @@ import Link from '@/components/PressLink'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { ShowCalendar } from '@/components/ShowCalendar'
 import { ReturnScroll } from '@/components/ReturnScroll'
-import { isCalendarDay, parseMonth, showDay, showMonthOf, weekAnchor } from '@/lib/show-calendar'
+import { isCalendarDay, parseMonth, weekAnchor, appDay, appMonthOf } from '@/lib/show-calendar'
 import { PageMemoryContext } from '@/lib/page-memory'
 import { useToast } from '@/components/ui/toast'
 import { useAdminStatus } from '@/lib/hooks/use-admin-status'
@@ -128,7 +128,7 @@ function ShowsLists() {
   })
 
   // Calendar view (Phase 5B): the view, the month and the chosen day live in the URL so Back from a show page returns to them.
-  const calendarMonth = parseMonth(searchParams.get('month')) ? searchParams.get('month')! : showMonthOf(new Date())
+  const calendarMonth = parseMonth(searchParams.get('month')) ? searchParams.get('month')! : appMonthOf(new Date())
   const dayParam = searchParams.get('day')
   // The week view (FT-0054) is `span=week` with the day it is anchored on; the month and day of the month view are unchanged.
   const calendarSpan = searchParams.get('span') === 'week' ? 'week' : 'month'
@@ -137,7 +137,7 @@ function ShowsLists() {
   const showAddress = (address: string) => window.history.replaceState(null, '', address)
   const openCalendar = (month: string, day: string | null) =>
     showAddress(`/shows?view=calendar&month=${month}${day ? `&day=${day}` : ''}`)
-  const calendarShownMonth = calendarSpan === 'week' ? weekAnchor(calendarMonth, calendarDay, showDay(new Date())).slice(0, 7) : calendarMonth
+  const calendarShownMonth = calendarSpan === 'week' ? weekAnchor(calendarMonth, calendarDay, appDay(new Date())).slice(0, 7) : calendarMonth
   const openWeek = (day: string) => showAddress(`/shows?view=calendar&span=week&day=${day}`)
   const changeView = (value: string) => {
     if (value === 'calendar') {

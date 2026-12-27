@@ -15,14 +15,14 @@ import type { MyShow } from '@/lib/my-shows'
 import { useRemembered } from '@/lib/page-memory'
 import { showPlace } from '@/lib/place-label'
 import { remembered } from '@/lib/remembered'
-import { SHOW_TIME_ZONE } from '@/lib/show-calendar'
+import { zoneOfShow } from '@/lib/show-calendar'
 import { showPath } from '@/lib/show-share'
 import { formatDaysUntilShow, formatShowClock } from '@/lib/time'
 
-// Made once: a formatter costs far more than the date it writes, and a long history has hundreds of rows.
+// The day at the venue. One formatter per zone: it costs far more than the date it writes, and a long history has hundreds of rows.
 const written = (options: Intl.DateTimeFormatOptions) => {
-  const format = new Intl.DateTimeFormat('en-US', { timeZone: SHOW_TIME_ZONE, ...options })
-  return remembered((iso) => format.format(new Date(iso)))
+  const formatIn = remembered((zone: string) => new Intl.DateTimeFormat('en-US', { timeZone: zone, ...options }))
+  return (show: Pick<MyShow, 'date_time' | 'venue_time_zone'>) => formatIn(zoneOfShow(show.venue_time_zone)).format(new Date(show.date_time))
 }
 const weekday = written({ weekday: 'short' }), month = written({ month: 'short' }), day = written({ day: 'numeric' })
 const fullDay = written({ weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })
@@ -70,10 +70,10 @@ export const Night = memo(function Night({ show, isPast, memberId, chosen, onCho
     <li className="night focus-inset-stack" data-chosen={beside && chosen ? '' : undefined}>
       <div className="night-row">
         <time className="night-day" dateTime={show.date_time}>
-          <span className="sr-only">{fullDay(show.date_time)}</span>
-          <span aria-hidden="true">{isPast ? weekday(show.date_time) : month(show.date_time)}</span>
-          <b aria-hidden="true">{day(show.date_time)}</b>
-          {!isPast && <span aria-hidden="true">{weekday(show.date_time)}</span>}
+          <span className="sr-only">{fullDay(show)}</span>
+          <span aria-hidden="true">{isPast ? weekday(show) : month(show)}</span>
+          <b aria-hidden="true">{day(show)}</b>
+          {!isPast && <span aria-hidden="true">{weekday(show)}</span>}
         </time>
         <span className="night-poster"><ProfilePoster show={{ ...show, city: showPlace(show) }} sizes="56px" /></span>
         <div className="night-text">
@@ -106,7 +106,7 @@ export function ChosenNight({ show, isPast, onAddMerch }: { show: MyShow; isPast
         <span className="night-poster" data-large=""><ProfilePoster show={{ ...show, city: showPlace(show) }} sizes="120px" /></span>
         <div className="night-text">
           <h2>{show.title}</h2>
-          <p>{fullDay(show.date_time)}{clock && ` · ${clock}`}</p>
+          <p>{fullDay(show)}{clock && ` · ${clock}`}</p>
           <p>{show.venue}, {showPlace(show)}</p>
           <NoteLine show={show} />
           {!isPast && <PlanTags show={show} />}
@@ -129,7 +129,7 @@ function NightDetails({ show, isPast, beside = false, onAddMerch }: { show: MySh
   const lineup = [...show.show_artists.filter((artist) => artist.position === 'Headliner'), ...show.show_artists.filter((artist) => artist.position !== 'Headliner')]
   return (
     <>
-      {!beside && <p className="night-when">{fullDay(show.date_time)}{clock && ` · ${clock}`}</p>}
+      {!beside && <p className="night-when">{fullDay(show)}{clock && ` · ${clock}`}</p>}
       {lineup.length > 0 && <Part title="Lineup"><div className="night-chips">{lineup.map((artist) => <ArtistChip key={artist.artist} artist={artist} headliner={artist.position === 'Headliner'} />)}</div></Part>}
       {show.going.length > 0 && <Part title={isPast ? 'Who went' : 'Who’s going'}><div className="night-chips">{show.going.map((member, index) => <AttendeeChip key={(member.userId ?? member.displayName) + index} member={member} />)}</div></Part>}
       {spending && <ExpensesSection showId={show.id} festival={show.festival} headingLevel="h4" />}

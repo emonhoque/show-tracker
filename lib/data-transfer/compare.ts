@@ -6,10 +6,11 @@
 //   [clear]                            clear, needs an approval of its own
 // A record or a value the file leaves out is never touched. Pure: the page shows the plan, and the database compares again while saving.
 import { CLEAR, fingerprint, lineupPrint, type FileEntry, type FileRow, type TransferFile } from '@/lib/data-transfer/file'
-import { KINDS, ZONE_KEPT, asText, isEmpty, sameValue, type LineupRecordEntry, type TransferField, type TransferRecord, type Value } from '@/lib/data-transfer/kinds'
+import { KINDS, asText, fieldOf, isEmpty, sameValue, type LineupRecordEntry, type TransferField, type TransferRecord, type Value } from '@/lib/data-transfer/kinds'
 import { holderOf, matchRow, type RecordIndex, type RowChoice, type RowMatch } from '@/lib/data-transfer/match'
 import { nameKey } from '@/lib/entity-names'
 import { looseKey } from '@/lib/loose-key'
+import { MOVES_CLOCK, movesClock } from '@/lib/venue-dates/plan'
 
 export type ChangeKind = 'fill' | 'add' | 'replace' | 'clear' | 'conflict'
 export type LineupStep =
@@ -34,6 +35,8 @@ export interface Change {
   /** Works only together with this change (a region needs its country). */
   needs?: string
   step?: LineupStep
+  /** Saved in the same step and named in the note: the source of a point that changes. */
+  also?: Record<string, { from: Value; to: Value }>
   /** The group of a show, by id. */
   group?: { from: string | null; to: string | null }
 }
@@ -61,13 +64,15 @@ type Outcome = { state: 'same' } | { state: 'newer' } | { state: 'left'; reason:
 /** What Spotify says about a profile a file links. Unchecked: Spotify could not be asked. */
 export type LinkCheck = { state: 'found'; name: string; image: string | null } | { state: 'missing' } | { state: 'unchecked' }
 
+const hasShows = (record: TransferRecord) => asText(record.values.shows ?? null) !== '0'
+
 function compareField(index: RecordIndex, field: TransferField, record: TransferRecord, written: string, print: string | undefined, groups: ReadonlyMap<string, string[]>): Outcome {
   const now = record.values[field.key] ?? null
   const changedSince = print !== undefined && print !== fingerprint(asText(now))
   if (written === CLEAR) {
     if (field.required) return { state: 'left', reason: 'This cannot be empty.' }
     if (isEmpty(now)) return { state: 'same' }
-    if (field.key === 'time_zone') return { state: 'left', reason: ZONE_KEPT }
+    if (field.key === 'time_zone' && movesClock(asText(now), null, hasShows(record))) return { state: 'left', reason: MOVES_CLOCK }
     return { state: 'change', kind: 'clear', to: null, alone: true, ...(changedSince ? { note: 'Changed in Show Tracker after the export' } : {}) }
   }
   if (written === asText(now)) return { state: 'same' }
@@ -76,19 +81,21 @@ function compareField(index: RecordIndex, field: TransferField, record: Transfer
   const unedited = print !== undefined && (print === fingerprint(written) || (read.ok && print === fingerprint(asText(read.value))))
   if (!read.ok) return unedited ? { state: 'newer' } : { state: 'left', reason: read.error }
   const to = read.value
-  if (sameValue(to, now)) return { state: 'same' }
+  if (sameValue(to, now, field.ordered)) return { state: 'same' }
   if (unedited) return { state: 'newer' }
-  if (field.key === 'time_zone') return { state: 'left', reason: ZONE_KEPT }
   if (field.verified) {
     const holder = holderOf(index, field.key, asText(to))
     if (index.kind === 'artists' && holder && holder.id !== record.id) return { state: 'left', reason: `This profile already belongs to ${holder.name}${holder.detail ? ` (${holder.detail})` : ''}.` }
   }
+  if (field.key === 'time_zone' && movesClock(asText(now), asText(to), hasShows(record))) return { state: 'left', reason: MOVES_CLOCK }
   if (field.key === 'group') {
     const found = groups.get(nameKey(asText(to)))
     if (!found) return { state: 'left', reason: `There is no group "${asText(to)}".` }
     if (found.length > 1) return { state: 'left', reason: `${found.length} groups are called "${asText(to)}". Choose it in Edit Show.` }
   }
   if (field.key === 'photo_link' && !record.past) return { state: 'left', reason: 'Only past shows have a photo link.' }
+  // Naming the clock its shows are read on already moves nothing (the database checks it as well), but it is confirmed by itself (DEC-969).
+  if (field.key === 'time_zone' && isEmpty(now) && hasShows(record)) return { state: 'change', kind: 'fill', to, alone: true, note: 'Its shows are read on this clock already: no date or time changes' }
   if (isEmpty(now)) {
     if (print !== undefined && print !== '-') return { state: 'change', kind: 'conflict', to, alone: true, note: 'Emptied in Show Tracker after the export' }
     if (record.absent?.includes(field.key)) return { state: 'change', kind: 'replace', to, alone: true, note: `Marked as not on ${field.label}` }
@@ -96,8 +103,9 @@ function compareField(index: RecordIndex, field: TransferField, record: Transfer
   }
   if (print !== undefined && changedSince) return { state: 'change', kind: 'conflict', to, alone: true, note: 'Changed in Show Tracker after the export' }
   if (field.list && Array.isArray(now) && Array.isArray(to)) {
-    const written = new Set(to.map((entry) => entry.toLowerCase()))
-    if (now.every((entry) => written.has(entry.toLowerCase()))) return { state: 'change', kind: 'fill', to, alone: false }
+    const written = new Set(to.map((entry) => entry.toLowerCase())), before = new Set(now.map((entry) => entry.toLowerCase()))
+    const kept = field.ordered ? sameValue(to.filter((entry) => before.has(entry.toLowerCase())), now, true) : now.every((entry) => written.has(entry.toLowerCase()))
+    if (kept) return { state: 'change', kind: 'fill', to, alone: false }
   }
   return { state: 'change', kind: 'replace', to, alone: Boolean(field.verified) }
 }
@@ -179,6 +187,7 @@ function newRecord(index: RecordIndex, row: FileRow, left: (label: string | null
   const missing = KINDS[index.kind].fields.find((field) => field.required && isEmpty(values[field.key]))
   if (missing) { left(missing.label, `A new ${KINDS[index.kind].one} needs this.`); return null }
   if (values.region && !values.country) { delete values.region; left('Region', 'A region needs its country.') }
+  if (values.coordinates_source && !values.coordinates) { delete values.coordinates_source; left('Source of the coordinates', 'A source needs its coordinates.') }
   if (index.kind === 'artists' && !values.spotify) notes.push('without Spotify')
   return { key: `new:${row.line}`, line: row.line, name: asText(values.name), values, notes }
 }
@@ -247,12 +256,32 @@ export function planTransfer(index: RecordIndex, file: TransferFile, { choices =
         if (region && !region.to) country.needs = region.key
         else { plan.changes.splice(plan.changes.indexOf(country), 1); leave('Country', 'Clear the region as well.') }
       }
+      joinSource(plan, record, row.values.coordinates_source, leave)
     }
     if (!touched) plan.unchanged++
   }
   dropSharedLinks(plan, fields)
   if (index.kind === 'artists') checkSpotifyLinks(plan, links)
   return plan
+}
+
+/** A point and its source are one decision: a new point never keeps, or loses, the old source without the review saying so. */
+function joinSource(plan: TransferPlan, record: TransferRecord, written: string | undefined, leave: (label: string, reason: string) => void) {
+  const now = record.values.coordinates_source ?? null
+  const point = plan.changes.find((change) => change.key === `${record.id}:coordinates`), source = plan.changes.find((change) => change.key === `${record.id}:coordinates_source`)
+  if (!point) {
+    if (source?.to && isEmpty(record.values.coordinates)) { plan.changes.splice(plan.changes.indexOf(source), 1); leave(source.label, 'A source needs its coordinates.') }
+    return
+  }
+  if (source) plan.changes.splice(plan.changes.indexOf(source), 1)
+  // The source in the file stands for the new point, also when it is the present one.
+  const read = written && written !== CLEAR ? fieldOf('venues', 'coordinates_source')!.check!(written) : null
+  const to = !isEmpty(point.to) && read?.ok ? read.value : null
+  if (isEmpty(to) && isEmpty(now)) return
+  point.also = { coordinates_source: { from: now, to } }
+  if (!isEmpty(now) && !sameValue(to, now)) point.alone = true
+  const said = to ? `Source: ${asText(to)}${isEmpty(now) || sameValue(to, now) ? '' : `, not ${asText(now)}`}` : `The source “${asText(now)}” is removed with ${point.to ? 'the old point; the file gives none for the new one' : 'it'}`
+  point.note = [point.note, said].filter(Boolean).join('. ')
 }
 
 /** A profile Spotify does not have is left out. One with another name, or that could not be checked, is never approved from the start. */
@@ -334,6 +363,7 @@ export function requestChanges(plan: TransferPlan, approved: ReadonlySet<string>
       request.lineup.steps.push(change.step)
     } else {
       request.values[change.field] = change.group ?? { from: change.from, to: change.to }
+      Object.assign(request.values, change.also)
       if (change.field === 'spotify') Object.assign(request, picture(change.to))
     }
   }

@@ -6,7 +6,7 @@
 // here is specific to one layout. Identity always comes from the session on the server; this hook only calls the
 // existing routes.
 
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useToast } from '@/components/ui/toast'
 import { useCopy } from '@/lib/hooks/use-copy'
 import { announceCompanionChange } from '@/lib/companion/navigation'
@@ -47,12 +47,20 @@ export function useShowInteractions({ show, isPast, onRSVPUpdate, onTicketUpdate
   /** Set at once on the first press, so a second press before the screen updates cannot add a second copy. */
   const duplicateInFlight = useRef(false)
   const ticketOpener = useRef<'line' | 'menu'>('menu')
+  /** A question was just answered, so its pressed button is about to go. */
+  const refocus = useRef(false)
   // The element that holds the RSVP controls: focus returns to its Going button after an answer.
   const communityRef = useRef<HTMLDivElement>(null)
   const { showToast } = useToast()
   const copy = useCopy()
 
   const userStatus = show.myStatus ?? null
+  // A question belongs to the Going it followed: once that answer is gone, by whatever way, neither comes back with a later one.
+  const [lastStatus, setLastStatus] = useState(userStatus)
+  if (lastStatus !== userStatus) {
+    setLastStatus(userStatus)
+    if (lastStatus === 'going') { setQuestionOpen(false); setGuestAsk(false) }
+  }
   const ticket = show.myTicket ?? noTicket
   const showQuestion = questionOpen && !ticket.questionResolved && userStatus === 'going' && !isPast
   // The member's own guest count and its control: while Going, until 24 hours after the start (the database rule).
@@ -157,31 +165,34 @@ export function useShowInteractions({ show, isPast, onRSVPUpdate, onTicketUpdate
     if (!response.ok) throw new Error('ticket answer failed')
     const data = await response.json() as { ticket: MyTicket }
     await onTicketUpdate?.(data.ticket)
+    refocus.current = true
     setQuestionOpen(false)
-    // The pressed button is gone: focus goes to the guest question when it opens next, otherwise back to the Going control.
-    requestAnimationFrame(() => focusAfterQuestion(true))
-  }
-
-  const focusAfterQuestion = (toGuestQuestion = false) => {
-    const scope = communityRef.current
-    const next = toGuestQuestion ? scope?.querySelector<HTMLElement>('[data-slot="guest-question"] button') : null
-    ;(next ?? scope?.querySelector<HTMLElement>('[data-status="going"]'))?.focus()
   }
 
   // No or Dismiss: the question is settled for this show in this browser; nothing about guests is saved.
   const answerGuestQuestion = () => {
     settleGuestQuestion(browserStorage(), show.id)
+    refocus.current = true
     setGuestAsk(false)
-    requestAnimationFrame(() => focusAfterQuestion())
   }
 
   // Yes, then the checkmark: saves the count. Throws on failure so the counter stays open and offers a retry; the RSVP is unaffected.
   const saveGuestQuestion = async (count: number) => {
     await guests?.onChange(count)
     settleGuestQuestion(browserStorage(), show.id)
+    refocus.current = true
     setGuestAsk(false)
-    requestAnimationFrame(() => focusAfterQuestion())
   }
+
+  // The pressed button is gone with its question. Once the screen without it is drawn, focus goes to the guest question when that opened
+  // next, otherwise back to the Going control.
+  useEffect(() => {
+    if (!refocus.current || showQuestion) return
+    refocus.current = false
+    const scope = communityRef.current
+    const next = showGuestQuestion ? scope?.querySelector<HTMLElement>('[data-slot="guest-question"] button') : null
+    ;(next ?? scope?.querySelector<HTMLElement>('[data-status="going"]'))?.focus()
+  }, [showQuestion, showGuestQuestion])
 
   const openTicketEditor = (opener: 'line' | 'menu') => {
     ticketOpener.current = opener

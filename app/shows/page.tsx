@@ -1,5 +1,5 @@
 import { PageAnswers } from '@/lib/page-answers.server'
-import { calendarMonths, isCalendarDay, monthListUrl, parseMonth, showDay } from '@/lib/show-calendar'
+import { calendarMonths, isCalendarDay, monthListUrl, parseMonth, appDay } from '@/lib/show-calendar'
 import { tabReads } from '@/lib/tab-reads.server'
 import { GET as readMonth } from '@/app/api/shows/month/route'
 import ShowsPage from './ShowsPage'
@@ -13,7 +13,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   const search = await searchParams
   const text = (value: string | string[] | undefined) => (typeof value === 'string' ? value : null)
   const day = text(search.day)
-  const today = showDay(new Date())
+  const today = appDay(new Date())
   const month = parseMonth(text(search.month)) ? text(search.month)! : today.slice(0, 7)
   const reads = search.view === 'calendar'
     ? calendarMonths(month, isCalendarDay(day) ? day : null, search.span === 'week', today).map((part) => ({ url: monthListUrl(part), handler: readMonth }))

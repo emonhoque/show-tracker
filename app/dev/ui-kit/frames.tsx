@@ -50,7 +50,7 @@ import { SettingsLayout, SettingsPanel, settingsTitleBar } from '@/components/se
 import type { CalendarSubscription } from '@/lib/hooks/use-calendar-subscription'
 import { administrationSections, settingsSections, type SettingsSection } from '@/lib/settings-sections'
 import { ShowCalendar } from '@/components/ShowCalendar'
-import { showMonthOf } from '@/lib/show-calendar'
+import { appMonthOf } from '@/lib/show-calendar'
 import { isCompactCardSurfaceClick } from '@/lib/compact-show-card'
 import { afterRsvp, noTicket, type MyTicket } from '@/lib/tickets'
 import type { RSVPSummary, SeriesRef, Show } from '@/lib/types'
@@ -377,7 +377,7 @@ function SeriesCardFrame() {
 
 /** The Calendar tab: the real ShowCalendar with a synthetic month, served to it by a stand-in for /api/shows/month. */
 function ShowCalendarFrame() {
-  const [month, setMonth] = useState(() => showMonthOf(new Date()))
+  const [month, setMonth] = useState(() => appMonthOf(new Date()))
   const [day, setDay] = useState<string | null>(null)
   const [ready, setReady] = useState(false)
   useEffect(() => {

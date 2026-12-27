@@ -24,6 +24,7 @@ const stubs = {
     export const Button = ({ children }) => children`,
   '@/components/ui/badge': `import { createElement } from ${reactUrl}
     export const Badge = ({ children }) => createElement('span', null, children)`,
+  '@/components/links/LinkServices': "export const useLinkServices = () => ({ services: { music: 'spotify', maps: 'google' } })",
   '@/components/SpotifyIcon': 'export const SpotifyIcon = () => null',
   '@/components/AppleMusicIcon': 'export const AppleMusicIcon = () => null',
   '@/components/SpotifyArtistDetail': 'export const SpotifyArtistDetail = () => null',

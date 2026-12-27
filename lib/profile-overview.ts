@@ -3,7 +3,7 @@
 
 import type { SecretArtwork } from '@/lib/achievements/image'
 import type { AttendedFact, GoalKind, GoalView, PeriodKind } from '@/lib/goals'
-import { showYear } from '@/lib/show-calendar'
+import { appYear } from '@/lib/show-calendar'
 
 export interface LifetimeFigures {
   shows: number
@@ -67,7 +67,7 @@ export function recapYear(facts: readonly AttendedFact[], now: Date): { year: nu
   // Most seen; on a tie the one seen first that year, as the facts are in date order.
   let topArtistId: string | null = null
   for (const [id, count] of seen) if (topArtistId === null || count > seen.get(topArtistId)!) topArtistId = id
-  return { year, current: year === showYear(now), shows: shows.length, topArtistId }
+  return { year, current: year === appYear(now), shows: shows.length, topArtistId }
 }
 
 export function goalsSummary(goals: readonly GoalView[]): NonNullable<ProfileSummaries['goals']> {

@@ -52,7 +52,7 @@ import { rememberOnlineFestival } from '@/lib/offline/write-through'
 import { PageMemoryContext, useRememberedIn } from '@/lib/page-memory'
 import { seriesPath } from '@/lib/show-share'
 import { showPlace } from '@/lib/place-label'
-import { venueDay, zoneOfShow } from '@/lib/show-calendar'
+import { showDay, zoneOfShow } from '@/lib/show-calendar'
 import { showUpdates } from '@/lib/show-client'
 import { formatInTimeZone } from 'date-fns-tz'
 
@@ -61,7 +61,7 @@ import { formatInTimeZone } from 'date-fns-tz'
 export function defaultDay(days: readonly Pick<FestivalDay, 'show' | 'window'>[], now: Date): number {
   const open = days.findIndex((day) => isWindowOpen(day.window, now))
   if (open >= 0) return open
-  const next = days.findIndex(({ show }) => venueDay(show.date_time, show.venue_time_zone) >= venueDay(now, show.venue_time_zone))
+  const next = days.findIndex(({ show }) => showDay(show.date_time, show.venue_time_zone) >= showDay(now, show.venue_time_zone))
   return next >= 0 ? next : Math.max(days.length - 1, 0)
 }
 

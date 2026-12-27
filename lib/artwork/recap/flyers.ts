@@ -2,7 +2,7 @@
 
 /** A flyer address, how many attended shows use it, and (for All time) its show's year. */
 export interface ArtworkFlyer { url: string; shows: number; year?: number }
-export interface GatherOptions { pool?: number; concurrency?: number; attempts?: number; proceed?: () => boolean }
+export interface GatherOptions { wanted?: readonly number[]; pool?: number; concurrency?: number; attempts?: number; proceed?: () => boolean }
 export interface Gathered<T> { flyers: Array<T & { shows: number; year?: number; url: string }>; failed: number; requested: number; stopped: boolean }
 
 /** The most flyers a wall shows in each format, and the most one export ever loads. */
@@ -44,16 +44,18 @@ export function balanceByYear<T extends { year: number }>(items: readonly T[], c
  * Loads at most `WALL_POOL` usable flyers: an even spread (or year-balanced spread for All time) first, then, for
  * every one that fails, the next unused flyer. The same picture under two addresses is kept once and stands for both
  * addresses' shows. `attempts` bounds the requests, so a member with hundreds of broken flyers cannot cause hundreds of
- * downloads, and `proceed` stops further requests once the export has run out of time or been closed.
+ * downloads, and `proceed` stops further requests once the export has run out of time or been closed. `wanted` are the
+ * sources a member chose for this wall (FT-0400): they are loaded before any other.
  */
 export async function gatherFlyers<T extends { signature: string }>(
   sources: readonly ArtworkFlyer[],
   load: (url: string) => Promise<T | null>,
-  { pool = WALL_POOL, concurrency = 4, attempts = Math.ceil(WALL_POOL * 1.5), proceed = () => true }: GatherOptions = {},
+  { wanted = [], pool = WALL_POOL, concurrency = 4, attempts = Math.ceil(WALL_POOL * 1.5), proceed = () => true }: GatherOptions = {},
 ): Promise<Gathered<T>> {
-  const first = sources.length > 0 && sources.every((source) => source.year !== undefined)
+  const even = sources.length > 0 && sources.every((source) => source.year !== undefined)
     ? balanceByYear(sources.map((source, index) => ({ index, year: source.year! })), pool).map((entry) => entry.index)
     : spread(sources.map((_, i) => i), pool)
+  const first = [...new Set([...wanted, ...even])]
   const chosen = new Set(first)
   const queue = [...first, ...sources.map((_, i) => i).filter((i) => !chosen.has(i))].slice(0, attempts)
   const loaded: Array<{ index: number; flyer: T & { shows: number; year?: number; url: string } }> = []

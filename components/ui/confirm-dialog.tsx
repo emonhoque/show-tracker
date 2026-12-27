@@ -107,6 +107,7 @@ export type DiscardSubject =
   | "schedule"
   | "entry"
   | "information"
+  | "guide"
 
 /**
  * Shared confirmation shown when closing a modified Edit dialog.

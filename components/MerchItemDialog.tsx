@@ -12,7 +12,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, focusDialogTitle } from '@/components/ui/dialog'
 import { artistPath } from '@/lib/entities'
 import { formatPriceMinor, getCategoryLabel, merchConditionLabel, PURCHASE_SOURCES } from '@/lib/merch'
-import { venueDay } from '@/lib/show-calendar'
+import { showDay } from '@/lib/show-calendar'
 import { showPath } from '@/lib/show-share'
 import type { MerchItem } from '@/lib/types'
 import './merch.css'
@@ -98,7 +98,7 @@ function ItemFacts({ item }: { item: MerchItem }) {
         <ul className="merch-item-links">
           {show && (
             <li><Link href={showPath({ id: show.id })}>
-              <span><span className="merch-item-link-title">{show.title}</span>{day(venueDay(show.date_time))} · {show.venue}</span><ChevronRight aria-hidden="true" />
+              <span><span className="merch-item-link-title">{show.title}</span>{day(showDay(show.date_time, show.zone?.time_zone))} · {show.venue}</span><ChevronRight aria-hidden="true" />
             </Link></li>
           )}
           {artistId && (

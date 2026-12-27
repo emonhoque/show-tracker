@@ -86,7 +86,7 @@ export function SpendingSummary({ summary, title, waiting = false }: { summary: 
         )}
 
         {summary.cost_per_artist !== null && (
-          <p className="mt-2 text-xs text-muted-foreground">Counts the artists at each attended show, estimating one for a show with no lineup.</p>
+          <p className="mt-2 text-xs text-muted-foreground">Counts the artists you saw at each attended show, estimating one for a show with no lineup.</p>
         )}
 
         {summary.spend_by_category.length > 0 && (

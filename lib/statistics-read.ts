@@ -190,6 +190,19 @@ export function readGoingShows(db: SupabaseClient, userId: string): Promise<Goin
   })
 }
 
+/**
+ * The same for server code that works for a member without their session (the preview of a venue's correction and the dry run, FT-0404). The
+ * service client sees shows in the recycling bin too, so they are left out here, and of a venue it asks for the place only: before MIG-127 it
+ * may not read a venue's name and pictures, and the dry run has to work there.
+ */
+export async function readGoingShowsOf(service: SupabaseClient, userId: string): Promise<GoingShow[]> {
+  const shows = await readAll<GoingShow>((from, to) => service.from('shows')
+    .select(`id, slug, title, date_time, venue, city, venue_id, poster_url, series_id, series:show_series(type), mine:rsvps!inner(status), lineup:show_lineup(${LINEUP_COLUMNS}), place:venues(id, city, region, country, time_zone), ${OWN_PICKS}`, { count: 'exact' })
+    .eq('mine.user_id', userId).eq('mine.status', 'going').eq('picks.user_id', userId).is('recycled_at', null)
+    .order('date_time').order('id').range(from, to).overrideTypes<GoingShow[], { merge: false }>(), (row) => row.id)
+  return shows.map((show) => ({ ...show, lineup: [...(show.lineup ?? [])].sort(bySlot), place: show.place && { ...show.place, name: show.venue ?? '', image_url: null, stamp_design: 0 } }))
+}
+
 /** The member's own stored selections, read once per request on their session (row-level security shows them no one else's). */
 export const ownSelections = (db: SupabaseClient, userId: string) => shared(db, `selections:${userId}`, () => readSelections(db, userId))
 

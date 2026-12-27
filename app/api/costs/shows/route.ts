@@ -95,6 +95,7 @@ export const GET = memberGet(async ({ supabase, user }, request: NextRequest) =>
         id: show.id,
         title: show.title,
         date_time: show.date_time,
+        venue_time_zone: show.venue_time_zone,
         time_local: show.time_local,
         venue: show.venue,
         city: show.city,

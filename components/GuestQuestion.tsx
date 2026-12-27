@@ -72,7 +72,8 @@ export function GuestQuestion({ onAnswer, onSave }: {
           <ActionButton type="button" variant="ghost" onClick={() => onAnswer('dismiss')}>Dismiss</ActionButton>
         </div>
       )}
-      {failed && <p role="alert" className="show-ticket-question-error">Your RSVP is saved, but your guests were not. Try again.</p>}
+      {/* Every place that asks this is a polite live region, which reads the line once; a role of its own would say it twice (DR-410). */}
+      {failed && <p className="show-ticket-question-error">Your RSVP is saved, but your guests were not. Try again.</p>}
     </div>
   )
 }

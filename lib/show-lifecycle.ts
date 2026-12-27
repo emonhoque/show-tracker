@@ -1,5 +1,5 @@
 import { fromZonedTime } from 'date-fns-tz'
-import { SHOW_TIME_ZONE, showDay } from '@/lib/show-calendar'
+import { SHOW_TIME_ZONE, appDay } from '@/lib/show-calendar'
 
 /*
  * The lifecycle of a show (FT-0171, FT-0293, DEC-624): when it is over, and when Concert Day Mode or Festival Mode opens and closes.
@@ -63,7 +63,7 @@ export function showEnd(start: string, entries: readonly TimedEntry[], defaultHo
 /** The companion window of one show. */
 export function showWindow(start: string, entries: readonly TimedEntry[] = []): CompanionWindow {
   const startAt = time(start)
-  const dayOpening = fromZonedTime(`${showDay(start)}T${String(COMPANION_OPENING_HOUR).padStart(2, '0')}:00:00`, SHOW_TIME_ZONE).getTime()
+  const dayOpening = fromZonedTime(`${appDay(start)}T${String(COMPANION_OPENING_HOUR).padStart(2, '0')}:00:00`, SHOW_TIME_ZONE).getTime()
   const opens = dayOpening <= startAt - EARLY_START_HOURS * HOUR ? dayOpening : startAt - COMPANION_MIN_LEAD_HOURS * HOUR
   const end = showEnd(start, entries, DEFAULT_SHOW_HOURS)
   return { opensAt: new Date(opens).toISOString(), closesAt: new Date(end + COMPANION_GRACE_HOURS * HOUR).toISOString() }
@@ -154,7 +154,7 @@ export const EDITION_GAP_DAYS = 3
  */
 export const FESTIVAL_REACH_DAYS = 14
 
-const dayNumber = (instant: string) => Date.parse(`${showDay(instant)}T00:00:00Z`) / 86_400_000
+const dayNumber = (instant: string) => Date.parse(`${appDay(instant)}T00:00:00Z`) / 86_400_000
 
 /** The editions of a festival, each in time order, the editions in time order. */
 export function festivalEditions<T extends { date_time: string }>(days: readonly T[]): T[][] {

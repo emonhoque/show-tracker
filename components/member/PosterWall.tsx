@@ -135,7 +135,7 @@ const Both = ({ member, viewer, size = 20 }: { member: Props['member']; viewer: 
 )
 
 function Tile({ show, member, viewer }: { show: WallShow; member: Props['member']; viewer: Props['viewer'] }) {
-  const date = formatUserTime(show.date_time, '')
+  const date = formatUserTime(show.date_time, '', show.venue_time_zone)
   const both = show.together && viewer
   return (
     <li data-together={both ? '' : undefined}>

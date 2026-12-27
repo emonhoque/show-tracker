@@ -104,6 +104,7 @@ export interface ShowWithCosts {
   id: string
   title: string
   date_time: string
+  venue_time_zone?: string | null
   /** The start time as entered for the venue ("20:00"). */
   time_local: string
   venue: string

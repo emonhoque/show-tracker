@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { downloadFile } from '@/lib/download'
 import { failureText } from '@/lib/failure-text'
 import { useCopy } from '@/lib/hooks/use-copy'
-import { showDay } from '@/lib/show-calendar'
+import { appDay } from '@/lib/show-calendar'
 import { KIT_INSTRUCTION, preparationKit } from '@/lib/show-import/client'
 import type { ContractIssue } from '@/lib/show-import/contract'
 
@@ -18,7 +18,7 @@ export function PreparePackage() {
   const download = async () => {
     setBuilding(true)
     setError('')
-    try { downloadFile(new Blob([(await preparationKit()) as BlobPart], { type: 'application/zip' }), `show-tracker-ai-kit-${showDay(new Date())}.zip`) }
+    try { downloadFile(new Blob([(await preparationKit()) as BlobPart], { type: 'application/zip' }), `show-tracker-ai-kit-${appDay(new Date())}.zip`) }
     catch (caught) { setError(failureText(caught, 'The kit could not be made. Try again.')) }
     finally { setBuilding(false) }
   }

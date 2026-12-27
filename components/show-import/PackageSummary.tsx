@@ -5,7 +5,7 @@ import type { ReactNode } from 'react'
 import { Alert } from '@/components/ui/alert'
 import { Disclosure } from '@/components/ui/disclosure'
 import { CheckboxField } from '@/components/ui/form'
-import { ZONE_KEPT, asText } from '@/lib/data-transfer/kinds'
+import { asText } from '@/lib/data-transfer/kinds'
 import { placeLabel } from '@/lib/place-label'
 import { PRESALE_REMINDER_LEAD_MINUTES } from '@/lib/presales'
 import { artistValues, detailApproved, venueValues } from '@/lib/show-import/details'
@@ -37,7 +37,7 @@ export function PackageSummary({ ctx, plans, details, onDetail, onPresale }: {
   const taking = plans.filter((plan) => plan.show.selected && plan.ready)
   const withPresales = taking.filter((plan) => plan.presales.length > 0)
   const leftOut = [
-    ...keptZones(ctx, refs.venues).map(({ name, asked, kept }) => `${name}: the time zone ${asked} is left out. ${ZONE_KEPT} Its times are read as ${kept}.`),
+    ...keptZones(ctx, refs.venues).map(({ name, asked, kept }) => `${name}: the time zone ${asked} is left out. A show package does not change the time zone of a venue you already have. Its times are read as ${kept}.`),
     ...ctx.manifest.venues.filter(({ ref }) => refs.venues.includes(ref)).flatMap((venue) => venueValues(venue).refused.map((text) => `${venue.name}: ${text}`)),
     ...ctx.manifest.artists.filter(({ ref }) => refs.artists.includes(ref)).flatMap((artist) => artistValues(artist).refused.map((text) => `${artist.name}: ${text}`)),
     ...taking.flatMap(({ show }) => show.presales.flatMap((presale) => { const why = presaleProblem(presale, effectiveVenue(ctx, show.venue).zone, ctx.now); return why ? [`${show.title}: the presale of ${presale.provider} is left out. ${why}`] : [] })),

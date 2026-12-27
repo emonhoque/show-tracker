@@ -18,6 +18,8 @@ export interface MyShow {
   venue: string
   city: string
   venue_place: VenuePlace | null
+  /** The venue's own zone, when it has one: the show is dated there (FT-0404). */
+  venue_time_zone?: string
   poster_url: string | null
   show_artists: ShowCardArtist[]
   /** A Maybe is listed only while the show is still ahead (DEC-943). */

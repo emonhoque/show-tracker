@@ -5,7 +5,7 @@
 // Shared rules, the same as Home, My Shows, member pages and entity pages:
 //   * attended = the show's stored start is before `now` AND the RSVP is Going (lib/attendance.ts, DEC-117). Maybe,
 //     Not Going, a removed RSVP and an upcoming Going never count;
-//   * a year is an Eastern calendar year of the show's start (lib/show-calendar.ts, B-44);
+//   * a show's year, month and day are those of its start at its venue (lib/show-calendar.ts, FT-0404); "now" is Eastern;
 //   * every show counts on its own: series membership plays no part;
 //   * an attendee is a member account (user_id) or, for imported history not yet claimed, the stored legacy name.
 //     Legacy names are never linked to a member page;
@@ -25,12 +25,12 @@
 //   * per month divides by the months the year covers: 12 for a finished year, January through the current Eastern
 //     month (counted whole) for the current year;
 //   * All time (MAINT-14) is the same calculation over every show, never a sum of annual results. Only its time buckets
-//     differ: Eastern years (zero years from the first attended one), specific months of specific years, and streaks and
+//     differ: years (zero years from the first attended one), specific months of specific years, and streaks and
 //     breaks that carry across New Year. It has no per-month figure.
 // No expense, ticket, badge or authentication data is read or returned here: spending stays in the owner-only costs
 // summary and badges in the owner-only badges endpoint.
 import { hasShowStarted } from '@/lib/attendance'
-import { showDay, showMonth, showWeekday, showYear } from '@/lib/show-calendar'
+import { showDay, showMonth, showWeekday, showYear, appYear, appMonth } from '@/lib/show-calendar'
 import { isTrustedArtworkUrl, type LineupPosition } from '@/lib/entities'
 import { attendeeKey, type Overrides } from '@/lib/artist-attendance'
 import { attendanceCounts, type SetFigures } from '@/lib/performances'
@@ -41,7 +41,7 @@ import {
 } from '@/lib/statistics/rules'
 export { attendeeKey } from '@/lib/artist-attendance'
 
-/** A Recap covers one Eastern calendar year, or the whole recorded history. */
+/** A Recap covers one calendar year, or the whole recorded history. */
 export type RecapPeriod = number | 'all'
 
 export const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'] as const
@@ -61,6 +61,8 @@ export interface RecapShowRow {
   show_artists?: unknown
   /** The show's flyer. Trusted addresses only: the member's own attended shows and the community's biggest turnout. */
   poster_url?: string | null
+  /** The zone of the show's venue: the show counts on its date there (lib/show-calendar.ts). */
+  venue_time_zone?: string | null
   /** The show belongs to a Festival group, so it is a festival day (V2.1 Task 6). */
   festival?: boolean
   /** The group's type as read; the route turns it into `festival` and never returns it. */
@@ -74,14 +76,14 @@ export interface RecapLineupRow {
   b2b_group?: number | null
 }
 export interface RecapArtistRow { id: string; artist_name: string; disambiguation: string | null; image_url: string | null }
-export interface RecapVenueRow { id: string; name: string; city: string; image_url: string | null; region?: string | null; country?: string | null }
+export interface RecapVenueRow { id: string; name: string; city: string; image_url: string | null; region?: string | null; country?: string | null; time_zone?: string | null }
 export interface RecapMemberRow { display_name: string; username?: string | null; avatar_url?: string | null }
 
 export interface RecapInput {
   year: number
   viewerId: string
   now: Date
-  /** The year's shows, already limited to [Eastern Jan 1, min(now, next Jan 1)). */
+  /** The year's shows, already limited to the ones dated in the year (at their venue) that have started. */
   shows: readonly RecapShowRow[]
   lineup: readonly RecapLineupRow[]
   /** Artist selections of members who did not see every artist (MAINT-09). Everyone else saw the whole lineup. */
@@ -94,7 +96,8 @@ export interface RecapInput {
 
 // ---- Output ----------------------------------------------------------------------------------------------------
 
-export interface ShowRef { id: string; title: string; dateTime: string }
+/** `zone` is there only when the venue has one: a show is dated by its day at the venue. */
+export interface ShowRef { id: string; title: string; dateTime: string; zone?: string }
 
 /** What a show's poster needs: its trusted address, or the words its generated artwork is drawn from. */
 export interface PosterShow extends ShowRef { venue: string; city: string | null; poster: string | null }
@@ -291,10 +294,10 @@ export interface LifetimeRecap {
 export type AnyRecap = RecapData | LifetimeRecap
 export const isLifetime = (recap: AnyRecap): recap is LifetimeRecap => recap.year === 'all'
 
-/** Every Eastern year with a show that has started, plus the current year; newest first. */
-export function availableYears(shows: ReadonlyArray<{ date_time: string }>, now: Date): number[] {
-  const years = new Set([showYear(now)])
-  for (const show of shows) if (hasShowStarted(show.date_time, now)) years.add(showYear(show.date_time))
+/** Every year with a show that has started, plus the current year; newest first. */
+export function availableYears(shows: ReadonlyArray<{ date_time: string; venue_time_zone?: string | null }>, now: Date): number[] {
+  const years = new Set([appYear(now)])
+  for (const show of shows) if (hasShowStarted(show.date_time, now)) years.add(showYear(show.date_time, show.venue_time_zone))
   return [...years].sort((a, b) => b - a)
 }
 
@@ -303,7 +306,7 @@ export function availableYears(shows: ReadonlyArray<{ date_time: string }>, now:
 const CHART_MEMBERS = 8
 const DAY_MS = 86_400_000
 
-const showRef = (show: RecapShowRow): ShowRef => ({ id: show.id, title: show.title, dateTime: show.date_time })
+const showRef = (show: RecapShowRow): ShowRef => ({ id: show.id, title: show.title, dateTime: show.date_time, ...(show.venue_time_zone ? { zone: show.venue_time_zone } : {}) })
 const posterShow = (show: RecapShowRow, venues: ReadonlyMap<string, RecapVenueRow>): PosterShow & { venueKey: string | null } => {
   const venue = showVenueOf(show, venues)
   return {
@@ -465,7 +468,8 @@ function tally(
 }
 
 /** One calendar month of one year, as a number that counts on across New Year. */
-const monthNumber = (iso: string) => showYear(iso) * 12 + showMonth(iso)
+const monthNumber = (show: Pick<RecapShowRow, 'date_time' | 'venue_time_zone'>) => showYear(show.date_time, show.venue_time_zone) * 12 + showMonth(show.date_time, show.venue_time_zone)
+const dayOf = (show: Pick<RecapShowRow, 'date_time' | 'venue_time_zone'>) => showDay(show.date_time, show.venue_time_zone)
 
 function countBy<T>(items: readonly T[], key: (item: T) => number): Map<number, number> {
   const counts = new Map<number, number>()
@@ -540,7 +544,7 @@ export function equalMonthRun(counts: ReadonlyMap<number, number>, lastCountedMo
 }
 
 /** The last month whose count is final: the month before the Eastern month `now` falls in. */
-const lastFinishedMonth = (now: Date) => showYear(now) * 12 + showMonth(now) - 1
+const lastFinishedMonth = (now: Date) => appYear(now) * 12 + appMonth(now) - 1
 
 // ---- The recap -------------------------------------------------------------------------------------------------
 
@@ -588,7 +592,7 @@ function figures(input: Omit<RecapInput, 'year'>) {
 
   // ---- Leaderboard ----
   // The second key is the attendee's best single month (within one year, the same as its best month of the year).
-  const monthsByAttendee = new Map([...showsByAttendee].map(([key, list]) => [key, list.map((show) => monthNumber(show.date_time))]))
+  const monthsByAttendee = new Map([...showsByAttendee].map(([key, list]) => [key, list.map(monthNumber)]))
   const board = [...showsByAttendee.entries()].map(([key, list]) => ({
     ...memberRef(key), totalShows: list.length, mostActiveMonthCount: Math.max(...countBy(monthsByAttendee.get(key)!, (month) => month).values()),
   })).sort((a, b) => b.totalShows - a.totalShows || b.mostActiveMonthCount - a.mostActiveMonthCount
@@ -600,10 +604,10 @@ function figures(input: Omit<RecapInput, 'year'>) {
 
   // ---- Personal ----
   const mine = showsByAttendee.get(viewerId) ?? []
-  const myDays = [...new Set(mine.map((show) => showDay(show.date_time)))].sort()
+  const myDays = [...new Set(mine.map(dayOf))].sort()
   let longestGap: RecapData['personal']['longestGap'] = null
   for (let i = 0; i + 1 < mine.length; i++) {
-    const days = dayNumber(showDay(mine[i + 1].date_time)) - dayNumber(showDay(mine[i].date_time))
+    const days = dayNumber(dayOf(mine[i + 1])) - dayNumber(dayOf(mine[i]))
     if (days > 0 && (!longestGap || days > longestGap.days)) longestGap = { days, from: showRef(mine[i]), to: showRef(mine[i + 1]) }
   }
   const runs: string[][] = []
@@ -616,14 +620,14 @@ function figures(input: Omit<RecapInput, 'year'>) {
     else runs.push([myDays[i], myDays[i + 1]])
   }
   const myWeekdays = new Array<number>(7).fill(0)
-  for (const show of mine) myWeekdays[showWeekday(show.date_time)]++
+  for (const show of mine) myWeekdays[showWeekday(show.date_time, show.venue_time_zone)]++
   const myTally = tally(mine.map((show) => ({ show, attendees: [viewerId] })), lineupByShow, venues, input.overrides)
   const myArtists = artistSummary(myTally.artistCounts, artists, myTally.unresolvedEntries)
   const myEntry = leaderboard.find((entry) => entry.key === viewerId)
   // ---- Community ----
   const attended = shows.filter((show) => (attendeesByShow.get(show.id) ?? []).length > 0)
   const groupWeekdays = new Array<number>(7).fill(0)
-  for (const show of attended) groupWeekdays[showWeekday(show.date_time)] += attendeesByShow.get(show.id)!.length
+  for (const show of attended) groupWeekdays[showWeekday(show.date_time, show.venue_time_zone)] += attendeesByShow.get(show.id)!.length
   const groupTally = tally(
     attended.map((show) => ({ show, attendees: attendeesByShow.get(show.id)! })),
     lineupByShow,
@@ -666,8 +670,9 @@ function figures(input: Omit<RecapInput, 'year'>) {
     }
   }
   const turnout = (show: RecapShowRow): PosterShow => {
-    const { id, title, dateTime, venue, city, poster } = posterShow(show, venues)
-    return { id, title, dateTime, venue, city, poster }
+    const { venueKey: _venueKey, ...shown } = posterShow(show, venues)
+    void _venueKey
+    return shown
   }
 
   const personal: PersonalFigures = {
@@ -686,7 +691,7 @@ function figures(input: Omit<RecapInput, 'year'>) {
     artists: myArtists,
     venues: venueSummary(myTally.venueCounts, venues, myTally.showsWithoutVenue),
     sets: (({ sets, b2bSets, specialtySets, repeatSets, festivalDays }) => ({ sets, b2bSets, specialtySets, repeatSets, festivalDays }))(
-      attendanceCounts(mine.map((show) => ({ id: show.id, festivalDay: show.festival ? showDay(show.date_time) : null, lineup: lineupByShow.get(show.id) ?? [], selected: input.overrides?.get(show.id)?.get(viewerId) })))),
+      attendanceCounts(mine.map((show) => ({ id: show.id, festivalDay: show.festival ? dayOf(show) : null, lineup: lineupByShow.get(show.id) ?? [], selected: input.overrides?.get(show.id)?.get(viewerId) })))),
   }
   const community: CommunityFigures = {
     showsHeld: shows.length,
@@ -720,13 +725,13 @@ export function buildRecap(input: RecapInput): RecapData {
   const { personal, community, mine, attendanceShows, trend } = figures(input)
   const monthlyOf = (list: readonly RecapShowRow[]) => {
     const counts = new Array<number>(12).fill(0)
-    for (const show of list) counts[showMonth(show.date_time)]++
+    for (const show of list) counts[showMonth(show.date_time, show.venue_time_zone)]++
     return counts
   }
   const myMonthly = monthlyOf(mine)
-  const currentYear = showYear(now)
+  const currentYear = appYear(now)
   const complete = year < currentYear
-  const monthsCovered = complete ? 12 : year === currentYear ? showMonth(now) + 1 : 0
+  const monthsCovered = complete ? 12 : year === currentYear ? appMonth(now) + 1 : 0
   return {
     year,
     complete,
@@ -753,9 +758,9 @@ const MILESTONES = TRACKS.find((track) => track.id === 'show_attendance')!.keys.
 /** All time: every show recorded, counted as one period. `shows` is every started show. */
 export function buildLifetimeRecap(input: Omit<RecapInput, 'year'>): LifetimeRecap {
   const { personal, community, mine, attendanceShows, trend } = figures(input)
-  const currentYear = showYear(input.now)
-  const years = (list: readonly RecapShowRow[]) => countBy(list, (show) => showYear(show.date_time))
-  const months = (list: readonly RecapShowRow[]) => countBy(list, (show) => monthNumber(show.date_time))
+  const currentYear = appYear(input.now)
+  const years = (list: readonly RecapShowRow[]) => countBy(list, (show) => showYear(show.date_time, show.venue_time_zone))
+  const months = (list: readonly RecapShowRow[]) => countBy(list, monthNumber)
   const myYears = years(mine)
   const groupYears = years(attendanceShows)
   const span = yearSpan(groupYears, currentYear)
@@ -768,7 +773,7 @@ export function buildLifetimeRecap(input: Omit<RecapInput, 'year'>): LifetimeRec
       activeYears: myYears.size,
       busiestYear: topYear(myYears),
       busiestMonth: topMonth(months(mine)),
-      streak: monthStreak(mine.map((show) => monthNumber(show.date_time))),
+      streak: monthStreak(mine.map(monthNumber)),
       equalMonthRun: equalMonthRun(months(mine), lastFinishedMonth(input.now)),
       milestones: MILESTONES.filter((n) => n <= mine.length).map((n) => {
         const show = mine[n - 1]
@@ -779,7 +784,7 @@ export function buildLifetimeRecap(input: Omit<RecapInput, 'year'>): LifetimeRec
           poster: isTrustedArtworkUrl(show.poster_url) ? show.poster_url : null,
         }
       }),
-      flyers: mine.flatMap((show) => (isTrustedArtworkUrl(show.poster_url) ? [{ url: show.poster_url, year: showYear(show.date_time) }] : [])),
+      flyers: mine.flatMap((show) => (isTrustedArtworkUrl(show.poster_url) ? [{ url: show.poster_url, year: showYear(show.date_time, show.venue_time_zone) }] : [])),
     },
     community: {
       ...community,

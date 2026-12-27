@@ -127,7 +127,12 @@ const FIELD_LABELS: Record<Exclude<AuditEntityType, 'lineup' | 'timetable'>, Rec
   },
   // MAINT-22 (MIG-052): alternative names, and the summary a merge records on the venue that stays.
   // MIG-117: the Passport stamp design, by its title.
-  venue: { name: 'Name', city: 'City', address: 'Address', image_url: 'Image', stamp_design: 'Passport stamp', aliases: 'Other names', merged_venue: 'Merged venue', shows_moved: 'Shows moved' },
+  venue: { name: 'Name', city: 'City', address: 'Address', image_url: 'Image', stamp_design: 'Passport stamp',
+    time_zone: 'Time zone', region: 'Region', country: 'Country',
+    // MIG-128: its place on the map and its guide. Notes are recorded as changed, without their text.
+    latitude: 'Latitude', longitude: 'Longitude', coordinates_source: 'Source of the coordinates', website_url: 'Website', directions_url: 'Directions page',
+    stations: 'Stations nearby', transit_note: 'Transit tips', parking_places: 'Parking', parking_note: 'Parking tips', places_source: 'Source of stations and parking', entry_note: 'Bags and entry', access_note: 'Accessibility',
+    aliases: 'Other names', merged_venue: 'Merged venue', shows_moved: 'Shows moved' },
   secret_badge: {
     name: 'Name', description: 'Description', spotify_id: 'Spotify artist ID', scope: 'Unlock type', image_url: 'Artwork',
     archived_at: 'Archived',

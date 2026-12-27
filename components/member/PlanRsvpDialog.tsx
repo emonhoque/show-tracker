@@ -40,7 +40,7 @@ export function PlanRsvpDialog({ plan, onClose, onAnswer }: { plan: ProfilePlan;
       <DialogContent size="confirm">
         <DialogHeader>
           <DialogTitle>{plan.title}</DialogTitle>
-          <DialogDescription>{formatUserTime(plan.date_time, '')} · {plan.venue}, {plan.city}</DialogDescription>
+          <DialogDescription>{formatUserTime(plan.date_time, '', plan.venue_time_zone)} · {plan.venue}, {plan.city}</DialogDescription>
         </DialogHeader>
         <DialogBody>
           {failed ? (

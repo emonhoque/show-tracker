@@ -7,8 +7,9 @@ import { attendedFacts, type GoalShowRow, type GoalVenueRow } from '@/lib/goal-f
 import { buildGoalPage, type GoalChance, type GoalPage } from '@/lib/goal-page'
 import { goalProgress, periodState, type AttendedFact, type BucketWindow, type GoalContext, type GoalPeriod, type GoalRow, type GoalView } from '@/lib/goals'
 import { hasShowStarted } from '@/lib/attendance'
-import { showDay } from '@/lib/show-calendar'
-import { readAll, readChunks, readGoingShows, readOwnOverrides } from '@/lib/statistics-read'
+import { appDay } from '@/lib/show-calendar'
+import { readShow, type DateReading } from '@/lib/venue-dates/reading'
+import { readAll, readChunks, readGoingShows, readGoingShowsOf, readOwnOverrides } from '@/lib/statistics-read'
 
 export const GOAL_COLUMNS = 'id, kind, target, artist_id, period_kind, period_start, period_end, created_at, celebrated_at'
 
@@ -22,8 +23,16 @@ export async function readAttendedFacts(db: SupabaseClient, userId: string, now:
  * by the same rules as if they had happened. A plan is only ever drawn beside a goal; it never counts.
  */
 async function readGoingFacts(db: SupabaseClient, userId: string, now: Date, withAhead: boolean): Promise<{ past: AttendedFact[]; ahead: AttendedFact[] }> {
-  const reading = readGoingShows(db, userId)
-  const [going, own] = await Promise.all([reading, readOwnOverrides(db, userId, reading, now)])
+  return factsOf(await readGoingRecords(db, userId, now), userId, now, withAhead)
+}
+
+async function readGoingRecords(db: SupabaseClient, userId: string, now: Date, read = readGoingShows) {
+  const reading = read(db, userId)
+  return Promise.all([reading, readOwnOverrides(db, userId, reading, now)])
+}
+
+function factsOf([stored, own]: Awaited<ReturnType<typeof readGoingRecords>>, userId: string, now: Date, withAhead: boolean, reading?: DateReading): { past: AttendedFact[]; ahead: AttendedFact[] } {
+  const going = stored.map((show) => readShow(show, reading))
   const shows: GoalShowRow[] = going.filter((show) => withAhead || hasShowStarted(show.date_time, now)).map(({ lineup: _lineup, place: _place, ...show }) => {
     void _lineup; void _place
     return { ...show, festival: show.series?.type === 'festival', rsvps: [{ user_id: userId, name: null, status: 'going' }] }
@@ -39,6 +48,31 @@ async function readGoingFacts(db: SupabaseClient, userId: string, now: Date, wit
 }
 /** An instant after any show, so a planned one is built as if it had happened. */
 const AFTER_EVERYTHING = new Date('9999-01-01T00:00:00Z')
+
+/**
+ * How another reading of the dates changes a member's own figures (FT-0404): shows by year, and how many goals count differently. Goals are
+ * private, so only numbers leave this function. For the preview of a correction, on the service client, after an administrator check.
+ */
+export async function figureEffect(db: SupabaseClient, userId: string, now: Date, before: DateReading | undefined, after: DateReading | undefined, withGoals = true) {
+  const [records, { data, error }] = await Promise.all([readGoingRecords(db, userId, now, readGoingShowsOf), withGoals ? db.rpc('goal_terms_of', { p_user: userId }) : { data: { goals: [], listed: [] }, error: null }])
+  if (error || !data) throw new Error('Could not read the goals', { cause: error })
+  const { goals, listed } = data as { goals: GoalRow[]; listed: Array<{ artist_id: string } & BucketWindow> }
+  const bucketList = new Map<string, BucketWindow[]>()
+  for (const { artist_id, from, until } of listed) bucketList.set(artist_id, [...(bucketList.get(artist_id) ?? []), { from, until }])
+  const [old, next] = [before, after].map((reading) => {
+    const facts = factsOf(records, userId, now, false, reading).past
+    const years = new Map<number, number>()
+    for (const fact of facts) years.set(Number(fact.day.slice(0, 4)), (years.get(Number(fact.day.slice(0, 4))) ?? 0) + 1)
+    return { years, goals: goals.map((goal) => goalProgress(goal, { facts, bucketList })) }
+  })
+  return {
+    years: [...new Set([...old.years.keys(), ...next.years.keys()])].filter((year) => old.years.get(year) !== next.years.get(year)).sort()
+      .map((year) => ({ year, from: old.years.get(year) ?? 0, to: next.years.get(year) ?? 0 })),
+    goals: next.goals.filter((goal, i) => goal.current !== old.goals[i].current).length,
+    reached: next.goals.filter((goal, i) => goal.reached && !old.goals[i].reached).length,
+    noLongerReached: next.goals.filter((goal, i) => !goal.reached && old.goals[i].reached).length,
+  }
+}
 
 /** Every listing of the member's bucket list: the open ones and those closed by listing the artist again (MIG-107). */
 async function readBucketWindows(db: SupabaseClient, userId: string): Promise<Map<string, BucketWindow[]>> {
@@ -75,7 +109,7 @@ export async function readGoals(db: SupabaseClient, userId: string, now: Date, r
       : Promise.resolve(new Map<string, string>()),
   ])
   const context: GoalContext = { facts, bucketList }
-  const today = showDay(now)
+  const today = appDay(now)
   return goals.map((goal) => ({
     ...goal,
     artist_name: goal.artist_id ? names.get(goal.artist_id) ?? null : null,
@@ -89,7 +123,7 @@ export async function readGoals(db: SupabaseClient, userId: string, now: Date, r
  * member's own, read on their session. Without a goal it says instead where each template would start.
  */
 export async function readGoalPage(db: SupabaseClient, userId: string, now: Date): Promise<GoalPage> {
-  const today = showDay(now)
+  const today = appDay(now)
   const goals = readGoalRows(db, userId)
   const [rows, { past, ahead }, bucketList, chances] = await Promise.all([
     goals, readGoingFacts(db, userId, now, true), readBucketWindows(db, userId),
@@ -136,7 +170,7 @@ export async function readGoalStart(db: SupabaseClient, userId: string, goal: Pi
 export async function readHomeGoals(db: SupabaseClient, userId: string, now: Date): Promise<GoalView[]> {
   const rows = await readGoalRows(db, userId)
   if (rows.length === 0) return []
-  const today = showDay(now)
+  const today = appDay(now)
   const running = rows.filter((goal) => periodState(goal, today) === 'active')
   if (running.length === 0) return []
   return (await readGoals(db, userId, now, running))

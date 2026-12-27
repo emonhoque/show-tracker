@@ -1,6 +1,6 @@
 import { fromZonedTime } from 'date-fns-tz'
 import { combinedWindow, festivalEditions, showWindow, type CompanionWindow, type TimedEntry } from '@/lib/show-lifecycle'
-import { SHOW_TIME_ZONE, shiftDay, showDay } from '@/lib/show-calendar'
+import { SHOW_TIME_ZONE, shiftDay, appDay } from '@/lib/show-calendar'
 
 /*
  * The post-show attendance review trigger contract (V2.1 Task 6, FT-0074). Pure: it decides WHEN a review is due and WHAT one
@@ -27,6 +27,8 @@ const DAY = 86_400_000
 export interface ReviewShow {
   id: string
   date_time: string
+  /** The venue's own zone, when it has one. */
+  venue_time_zone?: string
   title?: string | null
   /** The Festival group the show belongs to, when it has one; each festival is reviewed per edition. */
   festivalId?: string | null
@@ -56,9 +58,9 @@ export interface ReviewPrompt {
 /** The next REVIEW_HOUR:00 in the show time zone at or after the instant. */
 export function reviewDueAt(closesAt: string): string {
   const closes = new Date(closesAt)
-  const sameDay = fromZonedTime(`${showDay(closes)}T${String(REVIEW_HOUR).padStart(2, '0')}:00:00`, SHOW_TIME_ZONE)
+  const sameDay = fromZonedTime(`${appDay(closes)}T${String(REVIEW_HOUR).padStart(2, '0')}:00:00`, SHOW_TIME_ZONE)
   if (sameDay.getTime() >= closes.getTime()) return sameDay.toISOString()
-  return fromZonedTime(`${shiftDay(showDay(closes), 1)}T${String(REVIEW_HOUR).padStart(2, '0')}:00:00`, SHOW_TIME_ZONE).toISOString()
+  return fromZonedTime(`${shiftDay(appDay(closes), 1)}T${String(REVIEW_HOUR).padStart(2, '0')}:00:00`, SHOW_TIME_ZONE).toISOString()
 }
 
 function promptOf(shows: ReviewShow[], windows: CompanionWindow[], festival: boolean): ReviewPrompt {

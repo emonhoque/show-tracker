@@ -12,8 +12,10 @@ import { ReturningPage } from '@/components/ReturningPage'
 import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
 import { answerKeeper, keptAnswer, useFirstAnswer, useOpensDrawn } from '@/lib/page-answers'
 import { useRememberedIn } from '@/lib/page-memory'
-import { RECAP_BADGES_URL, recapUrl, spendingUrl } from '@/lib/recap-urls'
-import { showYear } from '@/lib/show-calendar'
+import { useAddressChoices } from '@/lib/hooks/use-address-choices'
+import { useStartAddress } from '@/lib/hooks/use-start-address'
+import { periodOf, RECAP_BADGES_URL, recapUrl, spendingUrl } from '@/lib/recap-urls'
+import { appYear } from '@/lib/show-calendar'
 import type { CostsSummary } from '@/lib/costs'
 import { isLifetime, type AnyRecap, type RecapPeriod } from '@/lib/recap-stats'
 import { accomplishment, artworkKeyOf, secretArtworkOf, yearAwards, type Award } from '@/lib/achievements/present'
@@ -59,6 +61,7 @@ function storyBadge(award: Award): StoryBadge {
 }
 
 type RecapTab = 'personal' | 'community'
+const tabOf = (value: string | null): RecapTab => (value === 'community' ? 'community' : 'personal')
 
 type PeriodLoad<T> =
   | { state: 'loading'; period: RecapPeriod }
@@ -99,10 +102,11 @@ function Recap() {
   const drawn = useOpensDrawn()
   const router = useRouter()
   const { profile, loadFailed: profileFailed, retry: retryProfile } = useOwnProfile<Profile>()
-  const [currentYear] = useState(() => showYear(new Date()))
-  // Coming back with Back finds the period, the tab and the place as they were.
+  const [currentYear] = useState(() => appYear(new Date()))
+  const address = useStartAddress()
+  // Coming back with Back finds the period, the tab and the place as they were; a reload or a link finds them in the address.
   const memory = useReturnMemory('recap')
-  const [selectedPeriod, setSelectedPeriod] = useRememberedIn<RecapPeriod>(memory, 'period', currentYear)
+  const [selectedPeriod, setSelectedPeriod] = useRememberedIn<RecapPeriod>(memory, 'period', () => periodOf(address().get('year'), currentYear))
   const firstRecap = useFirstAnswer<AnyRecap>(recapUrl(selectedPeriod))
   const firstSpending = useFirstAnswer<CostsSummary>(spendingUrl(selectedPeriod))
   const firstBadges = useFirstAnswer<OwnBadges>(RECAP_BADGES_URL)
@@ -117,7 +121,7 @@ function Recap() {
   const [showArtwork, setShowArtwork] = useState(false)
   const artworkMounted = useOnceOpen(showArtwork)
   // The tab survives a period change: switching periods keeps the member on the view they were reading.
-  const [tab, setTab] = useRememberedIn<RecapTab>(memory, 'tab', 'personal')
+  const [tab, setTab] = useRememberedIn<RecapTab>(memory, 'tab', () => tabOf(address().get('tab')))
 
   const periodRef = useRef<RecapPeriod>(selectedPeriod)
   const communityTab = useRef<HTMLButtonElement>(null)
@@ -203,6 +207,12 @@ function Recap() {
     setShowArtwork(false)
     setSelectedPeriod(next)
   }, [setSelectedPeriod])
+
+  useAddressChoices({ year: selectedPeriod === currentYear ? null : String(selectedPeriod), tab: tab === 'personal' ? null : tab }, (now) => {
+    const period = periodOf(now.get('year'), currentYear)
+    if (period !== selectedPeriod) changePeriod(period)
+    setTab(tabOf(now.get('tab')))
+  })
 
   const awardsList: Load<Award[]> = useMemo(() => {
     if (badges.state !== 'ready') return badges
@@ -352,7 +362,7 @@ function Recap() {
                 <li>The leaderboard gives equal totals the same rank (marked =).</li>
                 <li>Imported history not yet claimed by an account appears under its original name, without a profile link.</li>
                 {spendingShown && <><li>Spending is yours alone and comes from the expenses you recorded; it is never part of the community figures, your story or the copied summary.</li>
-                <li>Per artist attendance divides attended spending by the artists recorded at each attended show, estimating one artist for a show with no lineup. That estimate affects spending only.</li></>}
+                <li>Per artist attendance divides attended spending by the artists you saw at each attended show, estimating one artist for a show with no lineup. That estimate affects spending only.</li></>}
               </ul>
             </details>}
           </div>

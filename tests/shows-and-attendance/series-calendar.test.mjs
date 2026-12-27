@@ -59,30 +59,31 @@ const signedOut = async (fn) => {
 const read = (url) => url.searchParams
 
 // ---- Calendar helpers -----------------------------------------------------------------------------------------
-test('calendar: months are validated and Eastern month bounds follow daylight saving', () => {
+test('calendar: months are validated and the span read for one follows daylight saving', () => {
   assert.deepEqual(calendar.parseMonth('2026-12'), { year: 2026, month: 12 })
   for (const bad of ['2026-13', '2026-00', '26-12', '2026-1', '1999-12', '2101-01', '', null, undefined, '2026-12-01']) assert.equal(calendar.parseMonth(bad), null, String(bad))
-  assert.equal(calendar.monthBounds('2026-12').start.toISOString(), '2026-12-01T05:00:00.000Z', 'EST: midnight is 05:00 UTC')
-  assert.equal(calendar.monthBounds('2026-12').end.toISOString(), '2027-01-01T05:00:00.000Z')
-  assert.equal(calendar.monthBounds('2026-07').start.toISOString(), '2026-07-01T04:00:00.000Z', 'EDT: midnight is 04:00 UTC')
-  assert.equal(calendar.monthBounds('2026-03').end.toISOString(), '2026-04-01T04:00:00.000Z', 'March ends in EDT')
-  assert.equal(calendar.monthBounds('2026-11').end.toISOString(), '2026-12-01T05:00:00.000Z', 'November ends in EST')
+  const span = (month) => Object.values(calendar.showMonthSpan(month)).map((instant) => instant.toISOString())
+  assert.deepEqual(span('2026-12'), ['2026-11-30T05:00:00.000Z', '2027-01-02T05:00:00.000Z'], 'EST: midnight is 05:00 UTC, a day further at each end')
+  assert.deepEqual(span('2026-03'), ['2026-02-28T05:00:00.000Z', '2026-04-02T04:00:00.000Z'], 'March ends in EDT')
+  assert.deepEqual(span('2026-11'), ['2026-10-31T04:00:00.000Z', '2026-12-02T05:00:00.000Z'], 'November ends in EST')
   assert.equal(calendar.shiftMonth('2026-12', 1), '2027-01')
   assert.equal(calendar.shiftMonth('2026-01', -1), '2025-12')
 })
 
-test('calendar: a show belongs to its Eastern day, never the UTC or browser day', () => {
+test('calendar: a show belongs to its day at the venue, Eastern without a zone, never the UTC or browser day', () => {
   const lateNewYearsEve = '2027-01-01T04:30:00.000Z' // 11:30 PM Dec 31 Eastern
-  assert.equal(calendar.showDay(lateNewYearsEve), '2026-12-31')
-  assert.equal(calendar.showMonthOf(lateNewYearsEve), '2026-12')
-  assert.equal(calendar.showDay('2026-12-01T05:00:00.000Z'), '2026-12-01')
-  assert.equal(calendar.showDay('2026-12-01T04:59:59.000Z'), '2026-11-30')
+  assert.equal(calendar.showDay(lateNewYearsEve, null), '2026-12-31')
+  assert.equal(calendar.showDay('2027-01-01T06:30:00.000Z', 'America/Los_Angeles'), '2026-12-31', '10:30 PM on the west coast')
+  assert.equal(calendar.showDay('2026-12-31T12:00:00.000Z', 'Asia/Kuala_Lumpur'), '2026-12-31', '8 PM in Malaysia')
+  assert.equal(calendar.showDay('2026-12-01T05:00:00.000Z', null), '2026-12-01')
+  assert.equal(calendar.showDay('2026-12-01T04:59:59.000Z', null), '2026-11-30')
   const days = calendar.groupShowsByDay([
     { id: 'b', date_time: '2026-12-05T01:00:00.000Z' }, { id: 'a', date_time: '2026-12-05T01:00:00.000Z' },
     { id: 'c', date_time: '2026-12-05T23:00:00.000Z' }, { id: 'd', date_time: lateNewYearsEve },
+    { id: 'e', date_time: '2026-12-06T06:00:00.000Z', venue_time_zone: 'America/Los_Angeles' },
   ])
   assert.deepEqual(days.get('2026-12-04')?.map((s) => s.id), ['a', 'b'], '8 PM Dec 4 Eastern; same time sorts by id; each performance stays independent')
-  assert.deepEqual(days.get('2026-12-05')?.map((s) => s.id), ['c'])
+  assert.deepEqual(days.get('2026-12-05')?.map((s) => s.id), ['c', 'e'], '10 PM on the west coast is the same evening')
   assert.deepEqual(days.get('2026-12-31')?.map((s) => s.id), ['d'])
 })
 
@@ -363,16 +364,23 @@ test('show page route: signed-out, malformed and missing ids, and the member dat
   assert.match(select, /show_ticket_private/)
 })
 
-test('calendar month route: validates the month and reads exactly the Eastern month', async () => {
+test('calendar month route: validates the month and answers exactly the shows dated in it at their venue', async () => {
   handleRequest = () => assert.fail('an invalid month must not reach the database')
   for (const month of ['', '2026-13', 'x', null]) {
     assert.equal((await monthRoute.GET(new Request('http://x/api/shows/month' + (month === null ? '' : `?month=${month}`)))).status, 400, String(month))
   }
   const urls = []
-  handleRequest = (url) => { urls.push(url); return Response.json([{ id: SHOW, date_time: '2026-12-31T04:30:00Z' }]) }
+  handleRequest = (url) => { urls.push(url); return Response.json([
+    { id: SHOW, date_time: '2026-12-31T04:30:00Z' },
+    { id: 'west', date_time: '2027-01-01T06:30:00Z', zone: { time_zone: 'America/Los_Angeles' } }, // December 31, 10:30 PM there
+    { id: 'east', date_time: '2027-01-01T06:30:00Z', zone: { time_zone: 'America/New_York' } }, // already January
+    { id: 'plain', date_time: '2026-12-01T04:30:00Z', zone: null }, // still November
+    { id: 'far', date_time: '2026-11-30T20:00:00Z', zone: { time_zone: 'Asia/Kuala_Lumpur' } }, // December 1, 4 AM there
+  ]) }
   const response = await monthRoute.GET(new Request('http://x/api/shows/month?month=2026-12'))
   assert.equal(response.status, 200)
-  assert.deepEqual(read(urls[0]).getAll('date_time').sort(), ['gte.2026-12-01T05:00:00.000Z', 'lt.2027-01-01T05:00:00.000Z'])
+  assert.deepEqual(read(urls[0]).getAll('date_time').sort(), ['gte.2026-11-30T05:00:00.000Z', 'lt.2027-01-02T05:00:00.000Z'], 'a day further at each end')
+  assert.deepEqual((await response.json()).shows.map((show) => show.id), [SHOW, 'west', 'far'])
   assert.equal(response.headers.get('cache-control'), 'private, no-store')
   assert.equal((await signedOut(() => monthRoute.GET(new Request('http://x/api/shows/month?month=2026-12')))).status, 401)
 })

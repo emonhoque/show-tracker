@@ -34,6 +34,9 @@ export async function POST(request: NextRequest) {
       const label = (place?: { region: string | null; country: string | null }) => [place?.region, place?.country].filter(Boolean).join(', ') || 'not set'
       return adminReply({ error: `The two venues have different regions (${label(result.source)} and ${label(result.target)}). Edit the venue you are keeping so its region is right, then merge again. Nothing was changed.` }, 409)
     }
+    if (result.status === 'zone_conflict') {
+      return adminReply({ error: 'The two venues are on different clocks, so the merge would move the times of these shows. First give the venue you are removing the time zone of the one you keep, then merge again. Nothing was changed.' }, 409)
+    }
     if (result.status !== 'merged') return adminReply({ error: 'Choose two different venues.' }, 400)
     return adminReply(result)
   } catch (error) {

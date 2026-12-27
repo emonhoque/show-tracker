@@ -148,6 +148,16 @@ const PINNED_INCREMENTAL = {
   '20270108000300_run_show_package.sql': 'b079235a37330ac83761b061d5b9a3c59d0632f5fcf8acd310836bbed10c6515',
   // MIG-125 (V2.2.5, FT-0250): final and accepted locally 2026-12-26; not yet applied to any hosted database.
   '20270108000400_personal_export_limit.sql': '7c340e6fbb6b55f7b0a37d47c4875d897fff3f36894ce17ce4de8023194911dd',
+  // MIG-126 (V2.2.6, FT-0404): final and tested locally 2026-12-26; applied to hosted development 2026-12-27.
+  '20270109000000_show_dates_at_the_venue.sql': 'c1b8a7e9054753493a3bb03c5e9a8ee51e4285cc365a897f503c6136c3c652bb',
+  // MIG-127 (V2.2.6, FT-0404): final and tested locally 2026-12-26; applied to hosted development 2026-12-27.
+  '20270109000100_venue_dates_corrected_together.sql': 'df0b9cd90a2b11c3b4394fcdef70f6fadd433e94a2ac8a16a2d21973718e7bcc',
+  // MIG-128 (V2.2.6, FT-0296, FT-0143, FT-0146): final and tested locally 2026-12-26; applied to hosted development 2026-12-27.
+  '20270109000200_venue_place_and_guide.sql': '321f19cc4ae7d4d17ddebe50421a6da5e0f96c541b3f4874c374f867526c0f75',
+  // MIG-129 (V2.2.6, FT-0400, FT-0286): final and tested locally 2026-12-26; applied to hosted development 2026-12-27.
+  '20270109000300_member_choices.sql': 'de20c1b8cec4fd09fbbca4466a6ede3f9f8a21c1e342869d6d9ac753b8641b0a',
+  // MIG-130 (V2.2.6, FT-0146): final; on hosted development since 2026-12-27 (DEC-973).
+  '20270109000400_venue_guides_switch.sql': 'd1a1919bb2cb80909259319c1a731865443540464b21c57602e713e31c6af4b8',
 }
 
 test('incremental migrations: every pinned file is as pinned, and nothing is inserted before an applied one', () => {

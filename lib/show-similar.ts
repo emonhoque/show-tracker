@@ -2,7 +2,7 @@
 // Bulk Import's duplicate rule (lib/show-import/review.ts `compareShows`, the same as run_show_import in SQL): same
 // Eastern calendar date, and the same venue, the same title or a shared lineup artist. Here it only informs: nothing
 // that matches ever blocks a save, so a second show on the same day stays possible.
-import { venueDay } from '@/lib/show-calendar'
+import { showDay } from '@/lib/show-calendar'
 import { compareShows, duplicateKeyOf } from '@/lib/show-import/review'
 import { showPlace, type VenuePlace } from '@/lib/place-label'
 import { showPath } from '@/lib/show-share'
@@ -57,7 +57,7 @@ export function findSimilarShows(draft: SimilarShowDraft, rows: readonly Similar
   const key = duplicateKeyOf({ ...draft, artists: named(draft.artists) })
   const found: SimilarShow[] = []
   for (const row of rows) {
-    const date = venueDay(row.date_time, row.time_zone)
+    const date = showDay(row.date_time, row.time_zone)
     if (date !== draft.date) continue
     const match = compareShows(key, duplicateKeyOf({
       date, title: row.title, time: row.time_local, venue_id: row.venue_id, venue: row.venue, city: row.city,

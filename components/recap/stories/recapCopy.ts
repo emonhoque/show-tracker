@@ -7,7 +7,7 @@
  */
 
 import { formatInTimeZone } from 'date-fns-tz'
-import { SHOW_TIME_ZONE } from '@/lib/show-calendar'
+import { zoneOfShow } from '@/lib/show-calendar'
 import { ordinal } from '@/lib/ordinal'
 import { MONTH_NAMES, type EqualMonthRun } from '@/lib/recap-stats'
 import type { StoryRecap } from './types'
@@ -308,7 +308,7 @@ export function getOutroCopy(year: number, totalShows: number): { title: string;
 export function generateCopySummary(recap: StoryRecap): string {
   const times = (count: number, one: string, tied: boolean) => ` (${count} ${one}${count === 1 ? '' : 's'}${tied ? ', tied' : ''})`
   if (recap.year === 'all') {
-    const since = recap.firstShow ? formatInTimeZone(recap.firstShow.dateTime, SHOW_TIME_ZONE, 'MMMM yyyy') : ''
+    const since = recap.firstShow ? formatInTimeZone(recap.firstShow.dateTime, zoneOfShow(recap.firstShow.zone), 'MMMM yyyy') : ''
     const lines = [`My all-time concert recap, so far${since ? ` (since ${since})` : ''}:`, '']
     lines.push(`I went to ${recap.totalShows} show${recap.totalShows !== 1 ? 's' : ''}`)
     if (recap.uniqueArtists > 0) lines.push(`Artists seen: ${recap.uniqueArtists}`)

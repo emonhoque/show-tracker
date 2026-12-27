@@ -11,6 +11,8 @@ import { ActionButton } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { useFeature } from '@/components/features/FeatureVisibility'
+import { useLinkServices } from '@/components/links/LinkServices'
+import { preferredFirst } from '@/lib/link-services'
 import { useToast } from '@/components/ui/toast'
 import { EntityActions } from '@/components/detail/EntityActions'
 import { EntityArt, EntityHeader } from '@/components/detail/EntityHeader'
@@ -60,6 +62,7 @@ export function ArtistDetail({ artistId }: { artistId: string }) {
   const page = useEntityPage<ArtistPayload>(`/api/artists/${artistId}`)
   const listing = useFeature('bucket_list')
   const withGoals = useFeature('goals')
+  const { music } = useLinkServices().services
   const bucket = useBucketEntry(artistId, listing)
   const [editing, setEditing] = useState(false)
   const [deleting, setDeleting] = useState(false)
@@ -125,20 +128,19 @@ export function ArtistDetail({ artistId }: { artistId: string }) {
               promote={false}
               primary={(onPlatform || (unseen && listing)) && (
                 <>
-                  {isSpotifyArtistUrl(artist.spotify_url) && (
-                    <ActionButton asChild className="platform-action" data-platform="spotify">
+                  {preferredFirst(['spotify', 'apple_music'] as const, (id) => id === music).map((id) => (id === 'spotify' ? isSpotifyArtistUrl(artist.spotify_url) && (
+                    <ActionButton key={id} asChild className="platform-action" data-platform="spotify">
                       <a href={artist.spotify_url} target="_blank" rel="noopener noreferrer" aria-label="Open on Spotify" title="Open this artist on Spotify">
                         <SpotifyIcon />
                       </a>
                     </ActionButton>
-                  )}
-                  {isAppleMusicArtistUrl(artist.apple_music_url) && (
-                    <ActionButton asChild className="platform-action" data-platform="apple-music">
+                  ) : isAppleMusicArtistUrl(artist.apple_music_url) && (
+                    <ActionButton key={id} asChild className="platform-action" data-platform="apple-music">
                       <a href={artist.apple_music_url} target="_blank" rel="noopener noreferrer" aria-label="Open on Apple Music" title="Open this artist on Apple Music">
                         <AppleMusicLogo />
                       </a>
                     </ActionButton>
-                  )}
+                  )))}
                   {isSoundCloudProfileUrl(artist.soundcloud_url) && (
                     <ActionButton asChild className="platform-action" data-platform="soundcloud">
                       <a href={artist.soundcloud_url} target="_blank" rel="noopener noreferrer" aria-label="Open on SoundCloud" title="Open this artist on SoundCloud">

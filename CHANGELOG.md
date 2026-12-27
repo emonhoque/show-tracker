@@ -4,6 +4,32 @@ All notable changes to Show Tracker will be documented in this file.
 
 ---
 
+## [2.2.6] - 2026-12-27
+
+Your own maps and music apps, Recap posters to choose from, and dates that are the venue's own. Guides for venues are ready and stay hidden until an administrator turns them on. No member data is removed, and no show or badge changes by itself.
+
+### Added
+- **Your maps and music** — Directions open in the maps app you choose. In Settings, Features, you choose your maps service and your music service; the other ones stay within reach.
+- **Choose your Recap posters** — A gallery with the posters and the names of your shows, instead of the row of small pictures. Your choice is kept with your account for each Recap.
+- **Undo on the Bucket list** — An artist removed by mistake comes back with the day you listed them.
+
+### Changed
+- **Opening the app** — A slow start of the server no longer leaves you on Saved shows although you are online. The full app opens by itself as soon as it can be reached, unless you are already using the saved page. Without a connection, your saved shows open as before.
+- **The day at the venue** — My Shows, Recap, Replay, badges and goals count a show on its date at the venue. A venue without a time zone is read as Eastern time, as before. A badge you have stays, with its date. Reminders, calendars and what counts as past still go by the exact moment.
+- **Tally on your pictures** — The Tally mark is slightly larger on show pictures and Recap pictures, and on the pictures made for shows without a poster.
+- **Forms** — In several forms the field at fault is named and gets the focus, and screen readers hear a message once instead of twice.
+
+### For administrators and maintenance
+- **Administration on a computer** opens on Shows, the first page of its menu.
+- **Venue guides, off until you turn them on** — In Administration, Venues, Guides, one switch shows the detailed guides to every member: on the venue page, in Concert Day and in Festival Mode. It starts off, and members then see the address and directions as before, with no trace of a guide. "Preview for me" shows them to you alone, and the page says how complete they are. Everything can be written, looked up, imported and exported while they are off, and nothing is lost by switching.
+- **What a guide shows** — How to get there by transit, by car or on foot, one way at a time, from the nearest station or car park with its minutes. Then the entrance, bags, accessibility and official pages, with the day they were last checked.
+- **Venue guide** — Coordinates with their source, stations, parking, entry and official pages can be written for each venue, or filled in with a file in Import & Export. Venues without a point, without a guide or with a doubtful point have lists of their own.
+- **Time zone of a venue with shows** — It changes only together with the start times of its shows, after a preview that says which dates, badges and goals change. A badge that only a corrected date makes possible waits for an administrator's yes.
+- **Find nearby** — In the venue guide, the stations and parking around a venue can be looked up, with the minutes on foot. You choose what to add and save it; nothing is looked up when a member opens the page. The places come from openrouteservice by HeiGIT (free plan, OpenStreetMap data) and are named as such. It needs `OPENROUTESERVICE_API_KEY` on the server; without it, or when the service does not answer, places are written by hand.
+- A venue read as Eastern time can be given Eastern time with a short confirmation, once the server has checked that no date, badge or goal changes.
+- `scripts/venue-dates-dry-run.mjs` lists what the new date rule would change. It only reads; with `--store-holds`, on the day of the release, it also stores the list of badges that wait and of badge dates that stay.
+- Database changes: five new migrations, `20270109000000_show_dates_at_the_venue.sql`, `20270109000100_venue_dates_corrected_together.sql`, `20270109000200_venue_place_and_guide.sql`, `20270109000300_member_choices.sql` and `20270109000400_venue_guides_switch.sql`, to be applied after those of 2.2.5 and before the application is deployed.
+
 ## [2.2.5] - 2026-12-27
 
 One new form for adding and editing shows, a copy of your own data to keep, and Import & Export for administrators. No existing member data is removed.

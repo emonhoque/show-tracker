@@ -7,7 +7,7 @@ import type { ReactNode } from 'react'
 import { Download, History, Play } from 'lucide-react'
 import { formatInTimeZone } from 'date-fns-tz'
 import { SHOW_TIME_ZONE } from '@/lib/show-calendar'
-import type { LifetimeRecap } from '@/lib/recap-stats'
+import type { LifetimeRecap, ShowRef } from '@/lib/recap-stats'
 import { ordinal } from '@/lib/ordinal'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/state-panel'
@@ -17,9 +17,9 @@ import { RecapMoreActions } from './RecapMoreActions'
 import { RecapPoster } from './RecapPoster'
 import { RecapYearPosters } from './RecapPosterChart'
 import { ArtistRanking, VenueRanking } from './RecapRanking'
-import { day, plural, ShowLink } from './RecapParts'
+import { plural, showDate, ShowLink } from './RecapParts'
 
-const fullDay = (iso: string) => day(iso, true)
+const fullDay = (show: ShowRef) => showDate(show, true)
 
 /** A year chart needs at least this many shows over at least two years to say anything. */
 export const YEAR_CHART_SHOWS = 3
@@ -63,7 +63,7 @@ function Hero({ data, onPlay, onCopy, onDownload }: {
           </div>
         </dl>
         <p className="recap-hero-span">
-          First recorded show {fullDay(me.firstShow!.dateTime)} · through {formatInTimeZone(new Date(), SHOW_TIME_ZONE, 'MMMM d, yyyy')}
+          First recorded show {fullDay(me.firstShow!)} · through {formatInTimeZone(new Date(), SHOW_TIME_ZONE, 'MMMM d, yyyy')}
         </p>
         <div className="recap-actions">
           <Button onClick={onPlay}><Play aria-hidden="true" />Play your story</Button>
@@ -94,7 +94,7 @@ function Milestones({ data }: { data: LifetimeRecap }) {
             </span>
             <span className="recap-milestone-n">{ordinal(milestone.n)}</span>
             <ShowLink show={milestone.show} />
-            <span className="recap-milestone-note">{fullDay(milestone.show.dateTime)}</span>
+            <span className="recap-milestone-note">{fullDay(milestone.show)}</span>
           </li>
         ))}
       </ol>
