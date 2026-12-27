@@ -584,7 +584,7 @@
 /* ---- Administration: the same grouped look as the member panels. Shared surfaces get one radius, section titles one
    scale, lists sit in one bordered group, and figures become tiles. ---- */
 .settings-admin-content .identity-rows,
-.settings-admin-content .admin-directory { border: 1px solid var(--border); border-radius: var(--radius-card, 14px); padding-inline: 14px; }
+.settings-admin-content .admin-directory { border: 1px solid var(--border); border-radius: var(--radius-card, 14px); background: var(--card); padding-inline: 14px; }
 .settings-admin-content .identity-rows:empty { display: none; }
 .settings-admin-content .admin-directory .identity-row { padding-block: 10px; }
 .settings-admin-content .admin-card-title { font-weight: 800; letter-spacing: var(--tracking-headline); }

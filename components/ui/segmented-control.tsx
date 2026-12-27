@@ -3,19 +3,19 @@
 import * as React from "react"
 
 import { cn } from "@/lib/utils"
+import { SegmentMark } from "@/components/ui/segment-mark"
 
 /** Shared look of a segmented group; also used by the Tabs primitive. */
 export const segmentedListClasses =
-  "focus-inset inline-flex h-[var(--control-height)] w-fit items-stretch rounded-control border border-border bg-transparent"
+  "[--focus-ring-offset:-4px] isolate inline-flex h-[var(--control-height)] w-fit items-stretch rounded-control border border-input bg-transparent"
 
 /**
  * Shared look of one segment (works for buttons, tab triggers and radio labels). Each reaches over the group's top and
- * bottom border, so its target is the full 44px; the background stops inside that edge and the border shows.
+ * bottom border, so its target is the full 44px; the background stops inside that edge and the border shows. The selected one
+ * (`data-state="active"`) holds the SegmentMark, which replaces the lines on its two sides; the focus ring lies inside its edge.
  */
 export const segmentClasses =
-  "-my-px border-y border-y-transparent bg-clip-padding inline-flex min-w-0 flex-auto cursor-pointer items-center justify-center gap-1.5 px-4 text-[0.8125rem] font-semibold whitespace-nowrap text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0 not-first:border-s not-first:border-border first:rounded-s-[calc(var(--radius-control)-1px)] last:rounded-e-[calc(var(--radius-control)-1px)]"
-
-export const segmentActiveClasses = "bg-accent text-selected-foreground hover:text-selected-foreground"
+  "relative -my-px border-y border-y-transparent bg-clip-padding inline-flex min-w-0 flex-auto cursor-pointer items-center justify-center gap-1.5 px-4 text-[0.8125rem] font-semibold whitespace-nowrap text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0 not-first:border-s not-first:border-s-border data-[state=active]:border-s-transparent [[data-state=active]+&]:border-s-transparent data-[state=active]:text-selected-foreground data-[state=active]:hover:bg-transparent data-[state=active]:hover:text-selected-foreground first:rounded-s-[calc(var(--radius-control)-1px)] last:rounded-e-[calc(var(--radius-control)-1px)] data-[state=active]:rounded-control"
 
 interface SegmentedOption<T extends string> {
   value: T
@@ -57,8 +57,10 @@ function SegmentedControl<T extends string>({
         <label
           key={option.value}
           data-focus-proxy=""
-          className={cn(segmentClasses, "relative", value === option.value && segmentActiveClasses)}
+          data-state={value === option.value ? "active" : "inactive"}
+          className={segmentClasses}
         >
+          {value === option.value && <SegmentMark />}
           <input
             type="radio"
             name={name}

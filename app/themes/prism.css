@@ -225,7 +225,7 @@ html[data-color-theme="prism"] :is([data-slot="button"], [data-slot="action-butt
 html[data-color-theme="prism"] :is([data-slot="button"], [data-slot="action-button"], [data-slot="icon-button"])[data-variant="outline"]:not([data-status][aria-pressed="true"]) {
   /* --bare-*: set where buttons lie flat and take no glass: the platform logos of an artist page (detail.css) and the
      answers to a show in their shared track (shows.css). */
-  border-color: var(--bare-paint, var(--glass-edge));
+  border-color: var(--bare-paint, var(--field-edge));
   background-color: var(--bare-paint, color-mix(in srgb, var(--palette-surface) var(--glass-control-opacity), transparent));
   background-image: var(--bare-image, linear-gradient(var(--glass-tint), var(--glass-tint)));
   box-shadow: var(--bare-image, inset 0 1px 0 var(--glass-rim-soft));

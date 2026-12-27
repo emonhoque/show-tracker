@@ -170,7 +170,7 @@ export const themeRegistry = {
       surface: '#ffffff', // card
       raised: '#f5f5f5', // muted, secondary oklch(0.9702 0 0)
       selected: '#f5f5f5', // accent oklch(0.9702 0 0)
-      border: '#e5e5e5', // border oklch(0.9219 0 0)
+      border: '#d4d4d4', // supplied: oklch(0.9219 0 0), #e5e5e5; stronger since V2.2.7, because cards have the colour of the page
       foreground: '#19191a', // foreground oklch(0.2138 0.0019 286.2347)
       muted: '#707070', // muted-foreground oklch(0.5555 0 0) -> 0.5455: 4.35:1 on muted
       subtle: '#707070',
@@ -189,7 +189,7 @@ export const themeRegistry = {
       surface: '#19191a', // card
       raised: '#262626', // muted, popover oklch(0.2686 0 0)
       selected: '#404040', // accent oklch(0.3715 0 0)
-      border: '#282828', // border oklch(0.2768 0 0)
+      border: '#404041', // supplied: oklch(0.2768 0 0), #282828; stronger since V2.2.7, for the same reason
       foreground: '#fafafa', // foreground oklch(0.9851 0 0)
       muted: '#acacac', // muted-foreground oklch(0.709 0 0) -> 0.744: 4.01:1 on accent
       subtle: '#acacac',
@@ -290,7 +290,7 @@ export function showCardTones(id: ThemeId, appearance: Appearance) {
   }
   const lift = (color: string, part: number) => mixHex(color, palette.foreground, part)
   const usual = { rest: 0.025, open: 0.055, inset: 0.05, edge: 0.06, openEdge: 0.14 }
-  const own = id === 'crimson' ? { ...usual, rest: 0.045, open: 0.075, edge: 0.09, openEdge: 0.16 } : id === 'lemonade' ? { ...usual, open: 0.042, inset: 0.022 } : usual
+  const own = id === 'crimson' ? { ...usual, rest: 0.045, open: 0.075, edge: 0, openEdge: 0.055 } : id === 'lemonade' ? { ...usual, open: 0.042, inset: 0.022 } : usual
   return {
     rest: lift(palette.surface, own.rest), open: lift(palette.surface, own.open), tray: mixHex(palette.background, '#000000', 0.22), inset: lift(palette.raised, own.inset),
     edge: lift(palette.border, own.edge), 'open-edge': lift(palette.border, own.openEdge),

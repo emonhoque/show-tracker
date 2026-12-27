@@ -31,7 +31,7 @@ const buttonVariants = cva(
         /** Destructive: irreversible actions (delete, revoke). */
         destructive: "bg-danger-fill text-on-danger hover:bg-danger-fill/90 focus-visible:outline-danger",
         /** Secondary: the standard bordered control for toolbars, rows and dialog cancel. */
-        outline: "border border-border bg-background text-foreground hover:bg-accent aria-pressed:border-primary aria-pressed:bg-accent aria-pressed:text-selected-foreground",
+        outline: "border border-input bg-field text-foreground hover:bg-accent aria-pressed:border-primary aria-pressed:bg-accent aria-pressed:text-selected-foreground",
         /** Tonal: a filled, borderless secondary for low-emphasis grouped actions. */
         secondary: "bg-secondary text-secondary-foreground hover:bg-accent aria-pressed:bg-accent aria-pressed:text-selected-foreground",
         /** Ghost: chrome-free, for icon actions and tertiary text actions. */
