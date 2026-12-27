@@ -259,6 +259,108 @@ test('the sets sheet and the post-show review', async (t) => {
       await view.unmount()
     })
 
+    await t.test('after a finished review, one optional question what the ticket cost: asked once, private, and never when a ticket is recorded', async () => {
+      const club = [{ shows: [{ id: 'c', title: 'Club night', date_time: '2026-12-10T02:00:00Z' }], festival: false, dedupeKey: 'k' }]
+      const food = { id: 'f', category: 'food_drink', updated_at: 'then' }
+      /** Reviews the one show left and answers with what the member's expenses are. */
+      const review = async (prompts, costs, { answer = 'Confirm', put = () => ({ status: 200, body: [] }) } = {}) => {
+        const { request: routes } = router()
+        const asked = []
+        const request = async (url, init = {}) => {
+          if (!url.endsWith('/costs')) return routes(url, init)
+          asked.push([init.method ?? 'GET', url, init.body && JSON.parse(init.body)])
+          const { status = 200, body } = init.method === 'PUT' ? put() : { body: costs(url) }
+          return { ok: status < 400 && body !== null, status, json: async () => body }
+        }
+        const view = await mount(createElement(ReviewCard, { prompts, request }))
+        await click(button('Review'))
+        await settle()
+        await click(button(answer))
+        await settle()
+        return { view, asked, saves: () => asked.filter(([method]) => method === 'PUT') }
+      }
+      const type = async (value) => {
+        const field = document.querySelector('[role="dialog"] input')
+        await act(async () => {
+          Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(field, value)
+          field.dispatchEvent(new window.Event('input', { bubbles: true }))
+        })
+      }
+      const QUESTION = /What did you pay for the ticket\?/
+
+      const first = await review(club, () => [food])
+      assert.match(text(), QUESTION)
+      assert.match(text(), /Club night\. Optional, and only you can see it\./)
+      await type('nothing')
+      await click(button('Save'))
+      assert.match(text(), /greater than zero/)
+      assert.equal(first.saves().length, 0)
+      await type('45.50')
+      await click(button('Save'))
+      await settle()
+      assert.deepEqual(first.saves(), [['PUT', '/api/shows/c/costs', { expected: [{ id: 'f', updated_at: 'then' }], inserts: [{ category: 'ticket', amount_minor: 4550, note: null }] }]])
+      assert.doesNotMatch(text(), QUESTION)
+      assert.match(toasts.at(-1).title, /added to your spending/)
+      await first.view.unmount()
+
+      const skipped = await review(club, () => [])
+      await click(button('Skip'))
+      assert.doesNotMatch(text(), QUESTION)
+      assert.equal(skipped.saves().length, 0, 'skipping records nothing')
+      await skipped.view.unmount()
+
+      for (const [why, costs, answer] of [
+        ['a ticket is recorded', () => [food, { id: 't', category: 'ticket', updated_at: 'then' }], 'Confirm'],
+        ['the expenses could not be read', () => null, 'Confirm'],
+        ['the review was put off', () => [], 'Not now'],
+      ]) {
+        const { view } = await review(club, costs, { answer })
+        assert.doesNotMatch(text(), QUESTION, why)
+        await view.unmount()
+      }
+
+      // A festival: one pass, kept with the edition, whichever level it was recorded on.
+      const edition = [{ shows: [{ id: 'd2', title: 'Fest Day 2', date_time: '2026-12-05T19:00:00Z', festivalId: 'edition' }], festival: true, dedupeKey: 'e' }]
+      const pass = await review(edition, () => [])
+      assert.match(text(), /What did you pay for your pass\?/)
+      await type('300')
+      await click(button('Save'))
+      await settle()
+      assert.equal(pass.saves()[0][1], '/api/series/edition/costs')
+      await pass.view.unmount()
+      const onDay = await review(edition, (url) => (url.includes('/shows/d2/') ? [{ id: 't', category: 'ticket', updated_at: 'then' }] : []))
+      assert.doesNotMatch(text(), /for your pass/)
+      await onDay.view.unmount()
+
+      // Entered on another device while the question was open: that is the answer.
+      let elsewhere = false
+      const late = await review(club, () => (elsewhere ? [{ id: 't', category: 'ticket', updated_at: 'now' }] : []), { put: () => ({ status: 409, body: { stale: true } }) })
+      elsewhere = true
+      await type('45')
+      await click(button('Save'))
+      await settle()
+      assert.doesNotMatch(text(), QUESTION)
+      assert.match(toasts.at(-1).title, /already recorded/)
+      await late.view.unmount()
+    })
+
+    await t.test('a member who hides Spending is not asked, and their expenses are not read', async () => {
+      const { FeatureVisibilityProvider } = await import('../../components/features/FeatureVisibility.tsx')
+      const { request, sent } = router()
+      const seen = []
+      const prompts = [{ shows: [{ id: 'c', title: 'Club night', date_time: '2026-12-10T02:00:00Z' }], festival: false, dedupeKey: 'k' }]
+      const view = await mount(createElement(FeatureVisibilityProvider, { initial: { spending: false } },
+        createElement(ReviewCard, { prompts, request: (url, init) => { seen.push(url); return request(url, init) } })))
+      await click(button('Review'))
+      await settle()
+      await click(button('Confirm'))
+      await settle()
+      assert.ok(sent.length > 0)
+      assert.ok(!seen.some((url) => url.endsWith('/costs')))
+      assert.doesNotMatch(text(), /What did you pay/)
+      await view.unmount()
+    })
+
     await t.test('the Home card shows an error and stays when a dismiss fails', async () => {
       const { request } = router({ review: () => ({ status: 500 }) })
       const view = await mount(createElement(ReviewCard, { prompts: [{ shows: [{ id: 'c', title: 'Club night', date_time: '2026-12-10T02:00:00Z' }], festival: false, dedupeKey: 'k' }], request }))
