@@ -8,16 +8,18 @@ import { root, json, mount } from '../helpers/ui/route-harness.mjs'
 /** A date a month ahead: the form refuses dates more than two years away. */
 const soon = new Date(Date.now() + 30 * 24 * 3600 * 1000).toISOString().slice(0, 10)
 
+const HALL = { id: '40000000-0000-4000-8000-000000000009', name: 'The Hall', city: 'Boston', address: null, image_url: null, region: 'Massachusetts', country: 'US', time_zone: 'America/New_York', show_count: 2 }
+
 async function mountAdd(t, { creates, failSave = false, extraRoutes = {} }, run) {
   // Imported inside the mount: Radix reads the document when it loads, so the jsdom globals must exist first.
   const load = async () => {
-    const { AddShowModal } = await import(new URL('components/AddShowModal.tsx', root).href)
+    const { AddShowDialog } = await import(new URL('components/show-editor/AddShowDialog.tsx', root).href)
     const { useState } = await import('react')
     const Host = () => {
       const [open, setOpen] = useState(false)
       return createElement('div', null,
         createElement('button', { type: 'button', onClick: () => setOpen(true) }, 'Open add show'),
-        createElement(AddShowModal, { open, onOpenChange: setOpen, onShowAdded() {} }))
+        createElement(AddShowDialog, { open, onOpenChange: setOpen, onShowAdded() {} }))
     }
     return { default: Host }
   }
@@ -29,6 +31,7 @@ async function mountAdd(t, { creates, failSave = false, extraRoutes = {} }, run)
     },
     '/api/series': () => json({ series: [] }),
     '/api/shows/similar': () => json({ shows: [] }),
+    '/api/venues': () => json({ venues: [HALL] }),
     ...extraRoutes,
   }, async (view) => {
     const { window } = view
@@ -38,9 +41,10 @@ async function mountAdd(t, { creates, failSave = false, extraRoutes = {} }, run)
     const dialog = () => doc.querySelector('[role="dialog"]')
     const button = (text) => [...doc.querySelectorAll('button')].find((candidate) => candidate.textContent.trim() === text || candidate.getAttribute('aria-label') === text)
     const field = (label) => {
+      const named = [...dialog().querySelectorAll('input[aria-label]')].find((candidate) => candidate.getAttribute('aria-label') === label)
       const node = [...dialog().querySelectorAll('label')].find((candidate) => candidate.textContent.replace('*', '').trim() === label)
-      assert.ok(node, `no "${label}" field`)
-      return doc.getElementById(node.htmlFor)
+      assert.ok(named ?? node, `no "${label}" field`)
+      return named ?? doc.getElementById(node.htmlFor)
     }
     const type = async (label, value) => {
       const input = field(label)
@@ -50,71 +54,62 @@ async function mountAdd(t, { creates, failSave = false, extraRoutes = {} }, run)
         input.dispatchEvent(new window.Event(input.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }))
       })
     }
+    /** Typed text alone is no venue: it is picked from the list. */
+    const chooseHall = async () => {
+      await act(async () => { field('Venue').focus() })
+      await type('Venue', 'The Hall')
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 320)) })
+      await press(dialog().querySelector('[role="option"]'))
+    }
     const submit = () => send(dialog().querySelector('form'), new window.Event('submit', { bubbles: true, cancelable: true }))
     const alertText = () => dialog().querySelector('[data-slot="dialog-footer"] [role="alert"]')?.textContent ?? ''
     await press(button('Open add show'))
-    await run({ view, send, press, dialog, button, field, type, submit, alertText, doc })
+    await run({ view, send, press, dialog, button, field, type, chooseHall, submit, alertText, doc })
     // Close what the test left open so Radix's focus-return timer is spent before the jsdom globals go.
     if (dialog()) await press(button('Cancel'))
     await view.settle()
   })
 }
 
-test('Add Show opens empty with Boston as the city, and Cancel closes it', async (t) => {
+test('Add Show opens empty, and Cancel closes it', async (t) => {
   await mountAdd(t, { creates: [] }, async ({ dialog, press, button, field }) => {
-    assert.equal(field('Title').value, '')
-    assert.equal(field('City').value, 'Boston')
-    assert.equal(field('Date').value, '')
-    assert.equal(field('Time').value, '')
+    for (const label of ['Show title', 'Date', 'Time', 'Venue', 'Ticket link']) assert.equal(field(label).value, '', label)
     assert.ok(button('Add show'))
     await press(button('Cancel'))
     assert.ok(!dialog())
   })
 })
 
-test('Add Show names the first missing field, focuses it and sends nothing', async (t) => {
-  const creates = []
-  await mountAdd(t, { creates }, async ({ submit, alertText, type, field, doc }) => {
-    await submit()
-    assert.ok(alertText(), 'the missing title is explained')
-    assert.equal(doc.activeElement, field('Title'))
-    await type('Title', 'Artist: Tour')
-    await submit()
-    assert.equal(doc.activeElement, field('Venue'), 'the next missing field takes focus')
-    assert.equal(creates.length, 0)
-  })
-})
-
 test('Add Show creates the show from the typed fields, and keeps the form with its error when the save fails', async (t) => {
   const creates = []
-  await mountAdd(t, { creates, failSave: true }, async ({ submit, alertText, type, field, dialog }) => {
-    await type('Title', 'Artist: Tour')
+  await mountAdd(t, { creates, failSave: true }, async ({ submit, alertText, type, chooseHall, field, dialog }) => {
+    await type('Show title', 'Artist: Tour')
     await type('Date', soon)
     await type('Time', '20:00')
-    await type('Venue', 'The Hall')
+    await chooseHall()
     await submit()
     assert.equal(creates.length, 1)
     assert.deepEqual(
       { ...creates[0], show_artists: undefined },
       {
-        title: 'Artist: Tour', date_local: soon, time_local: '20:00', city: 'Boston', venue: 'The Hall', venue_id: null,
+        title: 'Artist: Tour', date_local: soon, time_local: '20:00', city: 'Boston', venue: 'The Hall', venue_id: HALL.id,
         ticket_url: '', ticket_provider: '', poster_url: '', notes: '', series_id: '', show_artists: undefined,
       },
     )
     assert.deepEqual(creates[0].show_artists, [])
     assert.match(alertText(), /Could not create show/)
     assert.ok(dialog(), 'a failed save keeps the dialog open')
-    assert.equal(field('Title').value, 'Artist: Tour', 'and keeps what was typed')
+    assert.equal(field('Show title').value, 'Artist: Tour', 'and keeps what was typed')
   })
 })
 
 test('Add Show closes after a saved show', async (t) => {
   const creates = []
-  await mountAdd(t, { creates }, async ({ submit, type, dialog }) => {
-    await type('Title', 'Artist: Tour')
+  await mountAdd(t, { creates }, async ({ submit, type, chooseHall, dialog }) => {
+    await type('Show title', 'Artist: Tour')
     await type('Date', soon)
     await type('Time', '20:00')
-    await type('Venue', 'The Hall')
+    await chooseHall()
     await submit()
     assert.equal(creates.length, 1)
     assert.ok(!dialog())
@@ -129,14 +124,14 @@ test('Add Show warns about a similar show, announces it, links it, and still sav
     time_local: '12:00', venue: 'The Hall', city: 'Boston', venue_id: null, show_artists: [{ artist: 'Headliner', artist_id: null }],
   }
   const extraRoutes = { '/api/shows/similar': (_init, url) => { days.push(url.searchParams.get('date')); return json({ shows: [existing] }) } }
-  await mountAdd(t, { creates, extraRoutes }, async ({ view, submit, type, dialog }) => {
+  await mountAdd(t, { creates, extraRoutes }, async ({ view, submit, type, chooseHall, dialog }) => {
     const status = () => dialog().querySelector('[data-slot="similar-shows-status"][role="status"]').textContent
     assert.equal(status(), '', 'the status line exists before there is anything to say')
     await type('Date', soon)
     await view.settle()
     assert.deepEqual(days, [soon])
     assert.equal(status(), '', 'the date alone is not a match')
-    await type('Venue', 'the hall')
+    await chooseHall()
     await view.settle()
     assert.match(status(), /A similar show is already in Show Tracker\. You can still add yours\./)
     const notice = dialog().querySelector('[data-slot="alert"]')
@@ -147,7 +142,7 @@ test('Add Show warns about a similar show, announces it, links it, and still sav
     assert.equal(link.getAttribute('href'), '/shows/artist-tour')
     assert.equal(link.getAttribute('target'), '_blank', 'opening it keeps the form')
 
-    await type('Title', 'Artist: Tour')
+    await type('Show title', 'Artist: Tour')
     await type('Time', '20:00')
     await submit()
     assert.equal(creates.length, 1, 'the notice never blocks the save')
@@ -157,11 +152,11 @@ test('Add Show warns about a similar show, announces it, links it, and still sav
 
 test('Add Show shows no similar-show notice when that read fails, and saves as usual', async (t) => {
   const creates = []
-  await mountAdd(t, { creates, extraRoutes: { '/api/shows/similar': () => json({ error: 'Could not load shows' }, 500) } }, async ({ view, submit, type, dialog }) => {
-    await type('Title', 'Artist: Tour')
+  await mountAdd(t, { creates, extraRoutes: { '/api/shows/similar': () => json({ error: 'Could not load shows' }, 500) } }, async ({ view, submit, type, chooseHall, dialog }) => {
+    await type('Show title', 'Artist: Tour')
     await type('Date', soon)
     await type('Time', '20:00')
-    await type('Venue', 'The Hall')
+    await chooseHall()
     await view.settle()
     assert.ok(!dialog().querySelector('[data-slot="alert"]'))
     await submit()
@@ -179,11 +174,11 @@ test('Add Show drops the similar-show notice when the date moves to a day withou
   }
   const extraRoutes = { '/api/shows/similar': (_init, url) => { const day = url.searchParams.get('date'); days.push(day); return json({ shows: day === soon ? [existing] : [] }) } }
   await mountAdd(t, { creates, extraRoutes }, async ({ view, type, dialog }) => {
-    await type('Title', 'Same Night')
+    await type('Show title', 'Same Night')
     await type('Date', soon)
     await view.settle()
     assert.ok(dialog().querySelector('[data-slot="alert"]'))
-    await type('Title', 'Same Night too')
+    await type('Show title', 'Same Night too')
     await view.settle()
     assert.deepEqual(days, [soon], 'typing in another field does not read again')
     await type('Date', other)
@@ -202,17 +197,17 @@ const suggestion = (dialog) => dialog().querySelector('[data-slot="title-suggest
 
 test('Add Show suggests a title once typing stops, and saves what was typed whether or not anybody answers', async (t) => {
   const creates = []
-  await mountAdd(t, { creates }, async ({ submit, type, dialog, field }) => {
+  await mountAdd(t, { creates }, async ({ submit, type, chooseHall, dialog, field }) => {
     const status = () => dialog().querySelector('[data-slot="title-suggestion-status"][role="status"]').textContent
     assert.equal(status(), '', 'the status line exists before there is anything to say')
-    await type('Title', 'Aurora Vale - Prism Tour')
+    await type('Show title', 'Aurora Vale - Prism Tour')
     assert.equal(suggestion(dialog), null, 'not while typing')
     await wait(800)
     assert.match(suggestion(dialog).textContent, /Did you mean\s*Aurora Vale: Prism Tour/)
     assert.match(status(), /Did you mean Aurora Vale: Prism Tour\?/)
     assert.ok([...suggestion(dialog).querySelectorAll('button')].every((button) => button.type === 'button'), 'neither answer sends the form')
-    assert.equal(field('Title').value, 'Aurora Vale - Prism Tour', 'showing it changes nothing')
-    await type('Date', soon); await type('Time', '20:00'); await type('Venue', 'The Hall')
+    assert.equal(field('Show title').value, 'Aurora Vale - Prism Tour', 'showing it changes nothing')
+    await type('Date', soon); await type('Time', '20:00'); await chooseHall()
     await submit()
     assert.equal(creates.length, 1, 'an open suggestion does not hold up saving')
     assert.equal(creates[0].title, 'Aurora Vale - Prism Tour', 'exactly as typed')
@@ -221,18 +216,18 @@ test('Add Show suggests a title once typing stops, and saves what was typed whet
 
 test('Add Show: only "Use this title" changes the title; "Keep mine" says nothing more about it; both return to the field', async (t) => {
   const creates = []
-  await mountAdd(t, { creates }, async ({ submit, type, dialog, field, press, button, doc }) => {
-    await type('Title', 'Aurora Vale - Prism Tour'); await wait(800)
+  await mountAdd(t, { creates }, async ({ submit, type, chooseHall, dialog, field, press, button, doc }) => {
+    await type('Show title', 'Aurora Vale - Prism Tour'); await wait(800)
     await press(button('Keep mine'))
     assert.equal(suggestion(dialog), null)
-    assert.equal(field('Title').value, 'Aurora Vale - Prism Tour')
-    assert.equal(doc.activeElement, field('Title'))
-    await type('Venue', 'The Hall'); await wait(800)
+    assert.equal(field('Show title').value, 'Aurora Vale - Prism Tour')
+    assert.equal(doc.activeElement, field('Show title'))
+    await chooseHall(); await wait(800)
     assert.equal(suggestion(dialog), null, 'it does not come back for that title')
-    await type('Title', 'Aurora Vale - Prism Tour 2027'); await wait(800)
+    await type('Show title', 'Aurora Vale - Prism Tour 2027'); await wait(800)
     await press(button('Use this title'))
-    assert.equal(field('Title').value, 'Aurora Vale: Prism Tour 2027')
-    assert.equal(doc.activeElement, field('Title'))
+    assert.equal(field('Show title').value, 'Aurora Vale: Prism Tour 2027')
+    assert.equal(doc.activeElement, field('Show title'))
     await wait(800)
     assert.equal(suggestion(dialog), null, 'a suggested title is correct')
     await type('Date', soon); await type('Time', '20:00')
@@ -249,15 +244,15 @@ test('Edit Show says nothing about the title the show has, however it is written
     venue_id: null, show_artists: [headliner], lineup_revision: 1, updated_at: '2026-01-01T00:00:00Z',
   }
   await mount(t, async () => {
-    const { EditShowModal } = await import(new URL('components/EditShowModal.tsx', root).href)
-    return { default: () => createElement(EditShowModal, { open: true, onOpenChange() {}, show, onShowUpdated() {} }) }
+    const { EditShowDialog } = await import(new URL('components/show-editor/EditShowDialog.tsx', root).href)
+    return { default: () => createElement(EditShowDialog, { open: true, onOpenChange() {}, show, onShowUpdated() {} }) }
   }, {
     [`/api/shows/${id}`]: (init) => { patches.push(JSON.parse(init.body)); return json({ ...show }) },
     '/api/series': () => json({ series: [] }),
     '/api/shows/similar': () => json({ shows: [] }),
   }, async (view) => {
     const { window } = view, dialog = () => window.document.querySelector('[role="dialog"]')
-    const title = () => window.document.getElementById([...dialog().querySelectorAll('label')].find((label) => label.textContent.replace('*', '').trim() === 'Title').htmlFor)
+    const title = () => window.document.getElementById([...dialog().querySelectorAll('label')].find((label) => label.textContent.replace('*', '').trim() === 'Show title').htmlFor)
     const type = (value) => act(async () => {
       Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(title(), value)
       title().dispatchEvent(new window.Event('input', { bubbles: true }))

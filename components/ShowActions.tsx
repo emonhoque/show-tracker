@@ -2,7 +2,7 @@
 
 import { Fragment, useState } from 'react'
 import Link from '@/components/PressLink'
-import { ArrowRight, Copy, CopyPlus, Edit, Ellipsis, ExternalLink, FileJson, Images, Link2, ListMusic, ShoppingBag, Ticket, Trash2, Unlink } from 'lucide-react'
+import { ArrowRight, Copy, CopyPlus, Edit, Ellipsis, ExternalLink, Images, Link2, ListMusic, ShoppingBag, Ticket, Trash2, Unlink } from 'lucide-react'
 import { ActionButton } from '@/components/ui/button'
 import * as DropdownMenu from '@/components/ui/dropdown-menu'
 import { AppleMusicIcon } from '@/components/AppleMusicIcon'
@@ -87,7 +87,6 @@ export function ShowActionsMenu({
       onEdit && <Item key="edit" onSelect={() => onEdit(show)}><Edit />Edit show</Item>,
       onDuplicate && !isPast && <Item key="duplicate" onSelect={onDuplicate} disabled={loading}><CopyPlus />Duplicate</Item>,
       onRemoveFromSeries && <Item key="group" onSelect={() => onRemoveFromSeries(show)}><Unlink />Remove from group</Item>,
-      isAdmin && <Item key="export" asChild><a href={`/api/shows/${show.id}/export`} download><FileJson />Export JSON</a></Item>,
     ] },
     // Administrators always; the member who added the show only while the 60-minute window the server reported is open
     // (FT-0058). Each reads what its own confirmation says: only an administrator can take a show back out of the bin.

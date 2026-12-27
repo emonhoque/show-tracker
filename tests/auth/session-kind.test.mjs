@@ -6,7 +6,7 @@ import test from 'node:test'
 import '../helpers/app/load-app-typescript.mjs'
 import { chainFile } from '../helpers/database/migration-source.mjs'
 
-const { PRIMARY_AUTH_METHODS, authMethods, hasPrimaryCredential, isLinkOnlySession, lastPrimarySignIn, signedInWithin } = await import('../../lib/auth/session-kind.ts')
+const { PRIMARY_AUTH_METHODS, authMethods, hasPrimaryCredential, isLinkOnlySession, lastPrimarySignIn, RECENT_SIGN_IN_MS, signedInWithin } = await import('../../lib/auth/session-kind.ts')
 
 // The claims a real local Auth server issued for each session kind (recorded by the real-Auth suite, LR-90 to LR-95).
 const real = {
@@ -98,7 +98,8 @@ test('Q-01: the email change checks it on the server before reading the address,
   assert.ok(at('signedInWithin(') > 0 && at('signedInWithin(') < at('emailField.safeParse'), 'the check comes before the address is read')
   assert.ok(at('emailField.safeParse') < at('supabase.auth.updateUser({ email'), 'and before the change is requested')
   assert.match(action, /signInAgain: true/)
-  assert.match(action, /const RECENT_SIGN_IN_MS = 30 \* 60 \* 1000/)
+  assert.match(action, /import \{ RECENT_SIGN_IN_MS, signedInWithin \} from '@\/lib\/auth\/session-kind'/)
+  assert.equal(RECENT_SIGN_IN_MS, 30 * 60 * 1000)
   const dialog = readFileSync(new URL('../../components/settings/EmailSettings.tsx', import.meta.url), 'utf8')
   assert.match(dialog, /signOutThisDevice/, 'signing out and in again uses the one existing way, and no new mechanism')
   assert.match(dialog, /We send a link to your current address and one to the new address/, 'the dual confirmation is unchanged')

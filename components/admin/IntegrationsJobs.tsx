@@ -298,10 +298,10 @@ function BackfillCard({ facts }: { facts: IntegrationFacts }) {
 
 function ImportCard({ runs, now }: { runs: JobRun[]; now: string }) {
   return (
-    <Card title="Bulk Import" icon={<FileUp aria-hidden="true" />}
+    <Card title="Import & Export" icon={<FileUp aria-hidden="true" />}
       summary={runs[0] ? `Last import ${adminAgo(runs[0].at, now)}` : 'No import recorded'}
       lede="Runs only when an administrator approves a package. Recent imports:"
-      actions={<Button variant="outline" asChild><Link href="/profile/settings/admin/bulk-importer">Open Bulk Import</Link></Button>}>
+      actions={<Button variant="outline" asChild><Link href="/profile/settings/admin/bulk-importer">Open Import &amp; Export</Link></Button>}>
       {runs.length === 0
         ? <p className="admin-card-lede">No import has been recorded.</p>
         : (

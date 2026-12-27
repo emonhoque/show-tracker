@@ -116,7 +116,7 @@ test('tabs: four tabs, Overview first, the address names the tab, and a bad addr
     await open(view, 'System')
     assert.equal(window.location.search, '?tab=system')
     assert.match(panel(view), /Badge backfill/)
-    assert.match(panel(view), /Bulk Import/)
+    assert.match(panel(view), /Import & Export/)
     await open(view, 'Overview')
     assert.equal(window.location.search, '', 'Overview is the default and has no parameter')
   })

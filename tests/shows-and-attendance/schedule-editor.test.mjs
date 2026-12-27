@@ -36,6 +36,24 @@ test('a festival afternoon stays on its own day; an early-morning start keeps th
   assert.equal(editor.dayForClock(early, '01:00'), SHOW_DAY)
 })
 
+test('set times are the clock of the venue: read, written and placed on the right night in every zone (DR-519)', () => {
+  const chicago = 'America/Chicago' // 8:00 PM there on 2027-06-12 is 01:00Z on the 13th
+  const start = '2027-06-13T01:00:00.000Z'
+  assert.equal(schedule.fromEditorTime(SHOW_DAY, '20:00', chicago), start)
+  assert.deepEqual(schedule.toEditorTime(start, chicago), { day: SHOW_DAY, time: '20:00' })
+  assert.deepEqual(schedule.toEditorTime(start, null), { day: SHOW_DAY, time: '21:00' }, 'no zone: Eastern, as before')
+  assert.equal(schedule.clockOf(start, chicago), '8:00 PM')
+  assert.equal(schedule.clockWithZone(start, chicago), '8:00 PM CDT')
+  assert.equal(schedule.clockWithZone(start, null), '9:00 PM')
+  assert.deepEqual(schedule.editorDays('2027-06-13T04:30:00Z', chicago).includes(SHOW_DAY), true)
+  assert.equal(editor.dayForClock(start, '00:30', chicago), NEXT_DAY)
+  assert.equal(schedule.fromEditorTime(NEXT_DAY, '00:30', chicago), '2027-06-13T05:30:00.000Z')
+  // The night the clocks go back in London: 23:30 to 02:00 is three and a half hours.
+  const late = schedule.fromEditorTime('2027-10-30', '23:30', 'Europe/London')
+  assert.equal(late, '2027-10-30T22:30:00.000Z')
+  assert.equal(schedule.endAfter(late, '2027-10-30', '02:00', 'Europe/London'), '2027-10-31T02:00:00.000Z')
+})
+
 test('lengths are exact to the minute: 1:45 to 2:31 is 46 minutes, 9:00 to 10:15 is 75, and nothing is rounded', () => {
   assert.equal(editor.rowMinutes(row('a', '01:45', '02:31')), 46)
   assert.equal(editor.rowMinutes(row('b', '21:00', '22:15')), 75)

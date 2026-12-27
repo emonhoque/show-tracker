@@ -1,6 +1,7 @@
 // Settings and Account: category routes, the administration directory, drafts and confirmations, registration tabs and account editing.
 // Rendered with the shared jsdom harness (tests/helpers/ui/route-harness.mjs): real pages, stubbed fetch, no network.
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import { act, createElement } from 'react'
 import { root, json, mount, failure, page, alertText, adminPage, memberProfile, adminProfile, type } from '../helpers/ui/route-harness.mjs'
@@ -323,6 +324,44 @@ test('Settings: Administration is one entry that closes the Board for administra
       }
     })
   }
+})
+
+test('Administration on a computer opens on its first page: the phone\'s directory is never on the way there', async (t) => {
+  await mount(t, settingsPage, settingsRoutes(adminProfile), async (view) => {
+    const visited = []
+    for (const method of ['pushState', 'replaceState']) {
+      const original = view.window.history[method].bind(view.window.history)
+      view.window.history[method] = (state, title, url) => { if (url) visited.push(new URL(url, view.window.location.href).pathname); return original(state, title, url) }
+    }
+    await follow(view, category('administration'))
+    assert.equal(view.window.location.pathname, '/profile/settings/admin/registration')
+    assert.ok(!visited.includes('/profile/settings/admin'), visited.join(', '))
+  }, {}, 1440)
+  const css = await readFile(new URL('components/settings/settings.css', root), 'utf8')
+  const wide = css.slice(css.indexOf('/* ---- Sidebar layout ---- */'))
+  assert.match(wide, /^[^@]*@media \(min-width: 760px\) \{[\s\S]*?\.settings-content\[data-section='administration'\] \{ visibility: hidden; \}/, 'its own address does not show it either')
+})
+
+test('Administration: the server sends the sidebar with the page, and names nothing of it before the role is known', async (t) => {
+  await mount(t, settingsPage, settingsRoutes(adminProfile), async (view) => {
+    const { renderToString } = await import('react-dom/server')
+    const { PageAnswersProvider } = await import(new URL('lib/page-answers.tsx', root).href)
+    const Workspace = (await page('components/settings/SettingsWorkspace.tsx')()).default
+    const drawn = (path, who) => {
+      view.window.history.replaceState(null, '', path)
+      const holder = view.window.document.createElement('div')
+      holder.innerHTML = renderToString(createElement(PageAnswersProvider, { member: 'ann', at: Date.now(), phone: false, answers: who ? { '/api/profile': JSON.stringify(who) } : {} }, createElement(Workspace)))
+      return { links: [...holder.querySelectorAll('.settings-nav a')].map((link) => link.getAttribute('href')), place: holder.querySelectorAll('.settings-nav').length, text: holder.textContent }
+    }
+    for (const path of ['/profile/settings/admin', '/profile/settings/admin/venues']) {
+      assert.deepEqual(drawn(path, adminProfile).links, adminHrefs, path)
+      assert.deepEqual([drawn(path, memberProfile).links, drawn(path, memberProfile).place], [[], 0], path)
+      const unknown = drawn(path, null)
+      assert.deepEqual([unknown.links, unknown.place], [[], 1], 'its place is held')
+      assert.doesNotMatch(unknown.text, /Audit Log|Data Management/)
+    }
+    assert.equal(drawn('/profile/settings', adminProfile).place, 0)
+  }, {}, 1440)
 })
 
 test('Settings: Administration is listed and rendered for administrators only, also by direct URL', async (t) => {

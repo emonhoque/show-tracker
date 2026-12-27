@@ -4,7 +4,8 @@
 import { canvasFile } from '@/lib/artwork/canvas'
 import { readImageInfo } from '@/lib/image-file'
 import { ImageUploadError, shrinkImage, type ShrinkLimits } from '@/lib/image-upload-client'
-import { EXAMPLE_MANIFEST, IMPORT_LIMITS, parseManifest, type ContractIssue, type ImportManifest } from '@/lib/show-import/contract'
+import { EXAMPLE_MANIFEST, IMPORT_LIMITS, MANIFEST_FILENAME, POSTER_FOLDER, importJsonSchema, parseManifest, type ContractIssue, type ImportManifest } from '@/lib/show-import/contract'
+import { KIT_FILES, aiImportInstructions } from '@/lib/show-import/instructions'
 import { needsDownscale, posterProblem, sha256Hex } from '@/lib/show-import/images'
 import type { ImportBatch } from '@/lib/show-import/review'
 import { PackageError, createStoredZip, extractEntry, readZipDirectory } from '@/lib/show-import/zip'
@@ -133,7 +134,7 @@ export interface ImportResult {
   operation: string
   replayed?: boolean
   shows: Array<{ import_id: string; id: string; slug: string | null; title: string; date_time: string; poster: boolean; updated?: boolean }>
-  counts: { shows: number; venues: number; artists: number; groups: number; posters: number; updated?: number }
+  counts: { shows: number; venues: number; artists: number; groups: number; posters: number; updated?: number; details?: number; presales?: number }
 }
 
 export type ImportOutcome =
@@ -177,7 +178,7 @@ export async function runImport(
 
     onProgress({ stage: 'creating', done: pending.length, total: pending.length, label: 'Saving approved changes' })
     const run = await fetch(`${base}/${operationId}/run`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(batch.updates?.length ? { mixed: true } : { batch }) })
+      body: JSON.stringify({ batch }) })
     const body = await json(run)
     if (run.ok && body.outcome === 'completed') {
       const result = body.result as ImportResult
@@ -205,7 +206,8 @@ export async function readImportStatus(operationId: string): Promise<{ status: '
   }
 }
 
-// ---- The example package -----------------------------------------------------------------------------------------------
+// ---- The AI preparation kit --------------------------------------------------------------------------------------------
+
 
 async function examplePoster(title: string, subtitle: string, hue: number): Promise<Uint8Array> {
   const canvas = document.createElement('canvas')
@@ -226,12 +228,31 @@ async function examplePoster(title: string, subtitle: string, hue: number): Prom
   return new Uint8Array(await blob!.arrayBuffer())
 }
 
-/** The example package: the example manifest with two generated posters (one shared by both festival days). */
-export async function exampleZip(): Promise<Uint8Array> {
+/** What the administrator writes to the assistant beside the kit and the sources. */
+export const KIT_INSTRUCTION = 'Read the attached preparation kit and create a Show Tracker import package from the supplied sources.'
+
+/**
+ * The one file an AI assistant needs: instructions, schema, today's venues and an example with two generated posters (one shared by both
+ * festival days). Made anew at every download, from the contract the importer checks with. Without the venues there is no kit: it throws.
+ */
+export async function preparationKit(): Promise<Uint8Array> {
+  const response = await fetch('/api/show-import/admin/venues', { cache: 'no-store' })
+  const venues: unknown = response.ok ? await response.json() : null
+  if (!Array.isArray(venues)) throw new Error('The venues could not be read, so the kit was not made. Try again.')
+  return kitZip(venues, {
+    'show-001.png': await examplePoster('The Example Headliners', 'Spring Tour · Harbor Hall', 220),
+    'lakeside-fest.png': await examplePoster(EXAMPLE_MANIFEST.groups?.[1]?.name ?? 'Lakeside Fest', 'Example festival', 150),
+  })
+}
+
+export function kitZip(venues: readonly unknown[], posters: Record<string, Uint8Array>): Uint8Array {
   const encoder = new TextEncoder()
+  const written = (value: unknown) => encoder.encode(JSON.stringify(value, null, 2) + '\n')
   return createStoredZip([
-    { path: 'shows.json', bytes: encoder.encode(JSON.stringify(EXAMPLE_MANIFEST, null, 2) + '\n') },
-    { path: 'posters/show-001.png', bytes: await examplePoster('The Example Headliners', 'Spring Tour · Harbor Hall', 220) },
-    { path: 'posters/riverside-fest.png', bytes: await examplePoster('Riverside Fest 2027', 'June 12–13 · Riverside Park', 150) },
+    { path: KIT_FILES.prompt, bytes: encoder.encode(aiImportInstructions()) },
+    { path: KIT_FILES.schema, bytes: written(importJsonSchema()) },
+    { path: KIT_FILES.venues, bytes: written(venues) },
+    { path: `${KIT_FILES.example}/${MANIFEST_FILENAME}`, bytes: written(EXAMPLE_MANIFEST) },
+    ...Object.entries(posters).map(([name, bytes]) => ({ path: `${KIT_FILES.example}/${POSTER_FOLDER}/${name}`, bytes })),
   ])
 }

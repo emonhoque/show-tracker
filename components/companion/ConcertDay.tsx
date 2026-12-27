@@ -33,7 +33,7 @@ import type { ShowCompanion } from '@/lib/companion/read.server'
 import { companionPhase, isWindowOpen } from '@/lib/show-lifecycle'
 import { liveStateOf } from '@/lib/companion/live'
 import { dayWord } from '@/lib/companion/status'
-import { clockOf, detailLines } from '@/lib/companion/schedule'
+import { clockOf, clockWithZone, detailLines } from '@/lib/companion/schedule'
 import { useOpensDrawn } from '@/lib/page-answers'
 import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
 import { useOfflineMode } from '@/lib/offline/mode'
@@ -127,13 +127,14 @@ export function ConcertDay({ showId, saved }: {
     const { show } = data
     const doors = data.schedule.find((item) => item.kind === 'doors')
     const isPast = hasShowStarted(show.date_time, now)
+    const zone = show.venue_time_zone
     const windowOpen = isWindowOpen(data.window, now)
     const ended = companionPhase(show.date_time, data.window, now) === 'ended'
     const lines = detailLines(data.details)
     const going = show.myStatus === 'going'
     // Live Mode is the member's own choice ("I'm Here"), never the clock's, and only for a show that is on now.
     const live = going && windowOpen && arrival.live
-    const today = dayWord(show.date_time, now, isPast && windowOpen)
+    const today = dayWord(show.date_time, now, isPast && windowOpen, zone)
     const arrivedIds = new Set(data.arrivals ?? [])
     const editTimes = readOnly ? null : (
       <Button type="button" variant="outline" size="sm" onClick={() => setEditing('schedule')}>
@@ -143,7 +144,7 @@ export function ConcertDay({ showId, saved }: {
     const noTimes = (
       <p className="flex items-start gap-2 text-sm text-muted-foreground">
         <CalendarClock aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-        <span>{ended ? 'No set times were added.' : `No times yet. The show ${isPast ? 'started' : 'starts'} at ${clockOf(show.date_time)}.`}{readOnly ? '' : ' If you know the set times, add them for everyone.'}</span>
+        <span>{ended ? 'No set times were added.' : `No times yet. The show ${isPast ? 'started' : 'starts'} at ${clockWithZone(show.date_time, zone)}.`}{readOnly ? '' : ' If you know the set times, add them for everyone.'}</span>
       </p>
     )
 
@@ -159,14 +160,14 @@ export function ConcertDay({ showId, saved }: {
           <h2 id="companion-schedule-title" className="text-base font-bold">Schedule</h2>
           <div className="flex flex-wrap items-center gap-2">
             {data.schedule.length > 0 && (
-              <CopySchedule choices={[{ label: 'Copy times', what: 'Set times', text: formatScheduleText({ title: show.title, start: show.date_time, items: data.schedule }) }]} />
+              <CopySchedule choices={[{ label: 'Copy times', what: 'Set times', text: formatScheduleText({ title: show.title, start: show.date_time, zone, items: data.schedule }) }]} />
             )}
             {!live && editTimes}
           </div>
         </div>
         {data.schedule.length > 0 ? (
           <>
-            <ScheduleRail items={data.schedule} now={now} live={windowOpen} showStart={show.date_time} lineup={show.show_artists} labelledBy="companion-schedule-title" />
+            <ScheduleRail items={data.schedule} now={now} live={windowOpen} showStart={show.date_time} zone={zone} lineup={show.show_artists} labelledBy="companion-schedule-title" />
             {data.scheduleEdit && <p className="companion-edited">{editedText(data.scheduleEdit, now)}</p>}
             {live && editTimes && <div className="mt-3">{editTimes}</div>}
           </>
@@ -194,7 +195,7 @@ export function ConcertDay({ showId, saved }: {
         <AlsoOn />
         <CompanionHero
           poster={show.poster_url} art={{ id: show.id, title: show.title, venue: show.venue, city: showPlace(show) }} title={show.title} venue={`${show.venue}${show.city ? ` · ${showPlace(show)}` : ''}`}
-          when={[today, ...(doors ? [`Doors ${clockOf(doors.starts_at)}`] : []), `Show ${clockOf(show.date_time)}`]}
+          when={[today, ...(doors ? [`Doors ${clockOf(doors.starts_at, zone)}`] : []), `Show ${clockWithZone(show.date_time, zone)}`]}
           compact={live}
           arrive={going && windowOpen && !live ? <ArrivalCall onCheckIn={arrival.checkIn} busy={arrival.busy} /> : undefined}
           arrived={live ? <ArrivalToggle onUndo={arrival.undo} busy={arrival.busy} /> : undefined}
@@ -214,7 +215,7 @@ export function ConcertDay({ showId, saved }: {
               )}
             </>
           )}
-          board={<CompanionBoard start={show.date_time} window={data.window} schedule={data.schedule} now={now} dayText={today} went={going} />}
+          board={<CompanionBoard start={show.date_time} zone={zone} window={data.window} schedule={data.schedule} now={now} dayText={today} went={going} />}
           tickets={(
             <TicketStrip show={show} isPast={isPast} ended={ended} readOnly={readOnly}
               onRsvp={(status) => updates.updateRsvp(show.id, status)} onTicket={(ticket) => updates.updateTicket(show.id, ticket)}
@@ -224,7 +225,7 @@ export function ConcertDay({ showId, saved }: {
         {live ? (
           <div className="companion-live-stack" data-layout="concert">
             {arrival.note && <p className="companion-arrive-note" role="status">{arrival.note}</p>}
-            <LiveBoard state={liveStateOf(data.schedule, show.show_artists, now)} empty={<>{noTimes}{editTimes}</>} />
+            <LiveBoard state={liveStateOf(data.schedule, show.show_artists, now)} zone={zone} empty={<>{noTimes}{editTimes}</>} />
             {schedule}
             {people}
             <div className="companion-secondary">
@@ -258,7 +259,7 @@ export function ConcertDay({ showId, saved }: {
         )}
 
         {!readOnly && <ScheduleEditorDialog open={editing === 'schedule'} onOpenChange={(open) => setEditing(open ? 'schedule' : null)}
-          showId={show.id} showTitle={show.title} showStart={show.date_time} lineup={data.lineup} items={data.schedule} onSaved={reload} />}
+          showId={show.id} showTitle={show.title} showStart={show.date_time} zone={zone} lineup={data.lineup} items={data.schedule} onSaved={reload} />}
         {isAdmin && !readOnly && (
           <DayOfDetailsDialog open={editing === 'details'} onOpenChange={(open) => setEditing(open ? 'details' : null)}
             showId={show.id} showTitle={show.title} details={data.details} autoTab={data.autoTab} onSaved={reload} />

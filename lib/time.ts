@@ -1,8 +1,8 @@
 import { format } from 'date-fns'
-import { toZonedTime, fromZonedTime } from 'date-fns-tz'
+import { formatInTimeZone, toZonedTime, fromZonedTime } from 'date-fns-tz'
 import { hasShowStarted } from '@/lib/attendance'
 import { isCalendarTimeZone } from '@/lib/calendar-time-zone'
-import { SHOW_TIME_ZONE } from '@/lib/show-calendar'
+import { SHOW_TIME_ZONE, zoneOfShow } from '@/lib/show-calendar'
 import { remembered } from '@/lib/remembered'
 
 export const BOSTON_TZ = SHOW_TIME_ZONE
@@ -140,6 +140,12 @@ export function getBostonNow(): Date {
   return new Date()
 }
 
+/** "Central Time": the full name of the zone a show's times are in, for a sentence that says so. Eastern when the venue has none. */
+export function zoneName(instant: string | Date, venueZone?: string | null): string {
+  const part = new Intl.DateTimeFormat('en-US', { timeZone: zoneOfShow(venueZone), timeZoneName: 'longGeneric' }).formatToParts(new Date(instant))
+  return part.find(({ type }) => type === 'timeZoneName')!.value
+}
+
 /**
  * Convert Boston local date and time strings to UTC timestamp
  */
@@ -150,6 +156,23 @@ export function getBostonNow(): Date {
 export function showLocalToUTC(dateLocal: string, timeLocal: string, venueZone?: string | null): Date {
   if (!isCalendarTimeZone(venueZone)) return bostonToUTC(dateLocal, timeLocal)
   return fromZonedTime(`${dateLocal}T${timeLocal}`, venueZone)
+}
+
+/** An instant as the venue's calendar day and 24-hour clock: what a form or a file shows, and what showLocalToUTC reads back. */
+export function showClockOf(instant: string | Date, venueZone?: string | null): { date: string; time: string } {
+  const zone = zoneOfShow(venueZone)
+  return { date: formatInTimeZone(instant, zone, 'yyyy-MM-dd'), time: formatInTimeZone(instant, zone, 'HH:mm') }
+}
+
+/**
+ * The start to store when a show is saved again. If the day, the clock and the venue's zone are all as they were, the stored start is kept to
+ * the instant: opening and saving a show never moves it, even one whose stored clock and start disagree (DR-519). Otherwise it is computed.
+ */
+export function savedStart(stored: { date_time: string; time_local: string; zone: string | null }, typed: { date: string; time: string; zone: string | null }): Date {
+  const untouched = zoneOfShow(stored.zone) === zoneOfShow(typed.zone)
+    && typed.date === showClockOf(stored.date_time, stored.zone).date
+    && typed.time.padStart(5, '0') === stored.time_local.slice(0, 5)
+  return untouched ? new Date(stored.date_time) : showLocalToUTC(typed.date, typed.time, typed.zone)
 }
 
 export function bostonToUTC(dateLocal: string, timeLocal: string): Date {

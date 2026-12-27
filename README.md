@@ -162,7 +162,7 @@ Notifications outside the app, calendar links and Discord posts need [some setup
 - **Accounts** with email and password, Google or Discord. Registration is **Invite only**, **Open** or **Closed**.
 - **Invitations by email** or as a link to copy. New members set up on one screen and get a short welcome.
 - **Administration** on a phone or a computer: shows with a recycling bin, artists and venues with merging of duplicates,
-  releases, groups, members, secret badges, a bulk importer, data checks, integrations, and a log of what was changed.
+  releases, groups, members, secret badges, import and export, data checks, integrations, and a log of what was changed.
 
 ## Install it on your phone
 

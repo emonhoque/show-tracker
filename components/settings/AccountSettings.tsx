@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation'
 import { ChevronRight, LogOut, RotateCcw } from 'lucide-react'
 import { SignOutDialog } from '@/components/SignOutDialog'
 import { EmailSettings } from '@/components/settings/EmailSettings'
+import { ExportMyData } from '@/components/settings/ExportMyData'
 import { signOutThisDevice } from '@/lib/sign-out-client'
 import { EditProfileDialog, type EditableProfile } from '@/components/EditProfileDialog'
 import { ProfileAvatarPreview } from '@/components/ProfileAvatar'
@@ -67,6 +68,7 @@ export function AccountSettings({ profile, onSaved, children, unsaved = false, o
       {children}
       <div className="settings-group">
         <EmailSettings />
+        <ExportMyData />
       </div>
       <div className="settings-group settings-session-group">
       <div className="settings-item settings-signout" role="group" aria-labelledby="settings-session-heading">

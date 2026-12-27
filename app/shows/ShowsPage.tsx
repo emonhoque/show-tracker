@@ -16,7 +16,7 @@ import { monthHeadings, monthLabel, monthSummary, showMonthKey } from '@/lib/sho
 import { SeriesCard } from '@/components/SeriesCard'
 import { ShowCardSkeleton } from '@/components/ShowCardSkeleton'
 import { ShowMonthIndex } from '@/components/ShowMonthIndex'
-import { AddShowModal } from '@/components/ShowForms'
+import { AddShowDialog } from '@/components/ShowForms'
 import { useShowManagement } from '@/components/ShowManagement'
 import { PWAFeatures } from '@/components/PWAFeatures'
 import type { Show } from '@/lib/types'
@@ -323,7 +323,7 @@ function ShowsLists() {
       </Tabs>
 
       {/* Add Show Modal */}
-      {addMounted && <AddShowModal
+      {addMounted && <AddShowDialog
         open={showAddModal}
         onOpenChange={setShowAddModal}
         onShowAdded={handleShowAdded}

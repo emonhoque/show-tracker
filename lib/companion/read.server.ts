@@ -24,7 +24,7 @@ const ITEM_COLUMNS = 'id, show_id, kind, label, entry_id, stage, starts_at, ends
 
 /** What decides when a show's companion is open, joined to the show: its timetable, and whether an administrator took it out of the tab. */
 const NAV_JOINS = `schedule:show_schedule_items(${ITEM_COLUMNS}), companion:show_companion(hidden)`
-type ShowRow = { id: string; slug: string | null; title: string; date_time: string; venue?: string; series_id: string | null; schedule: ScheduleItem[] | null; companion: { hidden: boolean } | null }
+type ShowRow = { id: string; slug: string | null; title: string; date_time: string; venue?: string; place?: { time_zone: string | null } | null; series_id: string | null; schedule: ScheduleItem[] | null; companion: { hidden: boolean } | null }
 type Planner = MemberIdentity & { userId: string }
 
 /** Who last changed a show's timetable, and when (MIG-082). `by` is null when that member has since been removed. */
@@ -145,7 +145,7 @@ export async function readCompanionNav(supabase: SupabaseClient, viewerId: strin
     // One read: the member's own Going shows near now, widened by FESTIVAL_REACH_DAYS so that a festival edition whose only
     // Going day is later (or earlier) in the edition still qualifies. Nothing Going means no tab.
     const reach = FESTIVAL_REACH_DAYS * 24 * 3_600_000
-    const { data: going, error } = await supabase.from('shows').select(`id, slug, title, date_time, venue, series_id, rsvps!inner(status), ${NAV_JOINS}, group:show_series(id, slug, name, type, days:shows(id, slug, title, date_time, series_id, ${NAV_JOINS}))`)
+    const { data: going, error } = await supabase.from('shows').select(`id, slug, title, date_time, venue, place:venues(time_zone), series_id, rsvps!inner(status), ${NAV_JOINS}, group:show_series(id, slug, name, type, days:shows(id, slug, title, date_time, series_id, ${NAV_JOINS}))`)
       .eq('rsvps.user_id', viewerId).eq('rsvps.status', 'going')
       .gte('date_time', new Date(Date.parse(range.from) - reach).toISOString())
       .lte('date_time', new Date(Date.parse(range.to) + reach).toISOString()).order('date_time')
@@ -173,7 +173,7 @@ export async function readCompanionNav(supabase: SupabaseClient, viewerId: strin
     for (const show of concerts) {
       if (!planning.has(show.id) || show.companion?.hidden) continue
       const window = windowOf(show)
-      if (relevant(window)) events.push({ kind: 'show', id: show.id, title: show.title, href: showCompanionPath(show), startsAt: show.date_time, venue: show.venue, ...window, launch: [launchWindow(show.date_time, entriesOf(show))] })
+      if (relevant(window)) events.push({ kind: 'show', id: show.id, title: show.title, href: showCompanionPath(show), startsAt: show.date_time, venue: show.venue, zone: show.place?.time_zone ?? null, ...window, launch: [launchWindow(show.date_time, entriesOf(show))] })
     }
     for (const group of festivals) {
       // One edition at a time: last year's days never stretch this year's window (lib/show-lifecycle.ts).

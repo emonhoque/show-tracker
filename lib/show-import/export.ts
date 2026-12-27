@@ -1,84 +1,105 @@
-// One show as a Show Tracker import package (FT-0325): the same shows.json the Bulk Importer reads (schema_version 1), so a show can
-// move between environments, Demo Mode included. Pure and client-safe. Only what the importer's contract carries is written:
-// the show's own fields, its venue, its lineup and its group. Nothing about members is read here at all (no RSVPs, tickets,
-// expenses, notes of members or names), so nothing private can leak by omission. The poster is a reference to a file in the
-// package's posters folder: the JSON carries no image bytes.
-import { formatInTimeZone } from 'date-fns-tz'
-import { BILLINGS, IMPORT_LIMITS, IMPORT_SCHEMA_VERSION, parseManifest, type ImportManifest } from '@/lib/show-import/contract'
+// Shows as a package the AI Importer reads (FT-0325; version 2 since V2.2.5), so they can move to another environment, Demo Mode included. Pure and
+// client-safe. Only what the contract carries is written: the shows, their venues, lineups, set times and groups. Nothing about members is read
+// for it at all. Presales are left out, because importing one announces it. A poster is a reference to a file, without the image.
+import { BILLINGS, IMPORT_LIMITS, parseManifest, type ImportManifest } from '@/lib/show-import/contract'
+import { localText } from '@/lib/show-import/times'
+import { fileWords } from '@/lib/show-import/package-words'
 import { SHOW_TIME_ZONE } from '@/lib/show-calendar'
+import { showClockOf } from '@/lib/time'
+import { suggestTimeZone } from '@/lib/venue-time-zone'
 
-export interface ExportShow {
-  id: string; title: string; date_time: string; city: string; venue: string
-  ticket_url: string | null; ticket_provider: string | null; notes: string | null; poster_url: string | null
+export interface PackageVenueRow { id: string; name: string; city: string; address: string | null; region: string | null; country: string | null; time_zone: string | null }
+export interface PackageShowRow {
+  title: string; date_time: string; city: string; venue: string
+  ticket_url: string | null; ticket_provider: string | null; notes: string | null; poster_url: string | null; google_photos_url: string | null
+  place: PackageVenueRow | null
+  group: { id: string; name: string; type: string | null; description: string | null } | null
+  lineup: ReadonlyArray<{ id: string; slot: number; billed_name: string; billing: string | null; set_tag: string | null; b2b_group: number | null
+    artist: { id: string; artist_name: string; spotify_id: string | null; apple_music_url: string | null; soundcloud_url: string | null; disambiguation: string | null } | null }>
+  items: ReadonlyArray<{ kind: string; label: string | null; entry_id: string | null; stage: string | null; starts_at: string; ends_at: string | null }>
 }
-export interface ExportVenue { name: string; city: string; address: string | null }
-export interface ExportLineupRow { billed_name: string; billing: string | null; artist: { artist_name: string; spotify_id: string | null; disambiguation: string | null } | null }
-export interface ExportGroup { name: string; type: 'tour' | 'festival' | 'other'; description: string | null }
 
 const BILLING_OF: Record<string, (typeof BILLINGS)[number]> = { Headliner: 'headliner', Support: 'support', Local: 'local' }
 const text = (value: string | null | undefined, max: number) => (value && value.trim() ? value.trim().slice(0, max) : null)
+/** Only the fields that have a value. */
+const filled = <T extends object>(fields: T) => Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== null && value !== undefined && value !== '')) as { [K in keyof T]?: NonNullable<T[K]> }
 
-/** The poster's reference inside a package: posters/<show-title>.<its own extension>. The image itself is not in the JSON. */
+/** The poster's place inside a package: posters/<show-title>.<its own extension>. */
 export function posterReference(title: string, posterUrl: string | null): string | null {
-  if (!posterUrl) return null
-  const extension = posterUrl.split(/[?#]/)[0].match(/\.(jpe?g|png|webp)$/i)?.[1]?.toLowerCase()
-  if (!extension) return null
-  const name = title.normalize('NFKD').replace(/\p{M}+/gu, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '').toLowerCase().slice(0, 60) || 'show'
-  return `posters/${name}.${extension}`
+  const extension = posterUrl?.split(/[?#]/)[0].match(/\.(jpe?g|png|webp)$/i)?.[1]?.toLowerCase()
+  return extension ? `posters/${fileWords(title, 'show')}.${extension}` : null
 }
 
-/** The package for one show, checked against the importer's own contract before it is returned. Null when the show cannot be expressed in it. */
-export function buildShowExport(input: { show: ExportShow; venue: ExportVenue | null; lineup: readonly ExportLineupRow[]; group: ExportGroup | null }): ImportManifest | null {
-  const { show, group } = input
-  const venue = input.venue ?? { name: show.venue, city: show.city, address: null }
+/** Null when the shows cannot be written in the importer's own contract, which checks the result. */
+export function buildPackage(rows: readonly PackageShowRow[]): ImportManifest | null {
+  const venues = new Map<string, ImportManifest['venues'][number]>()
   const artists = new Map<string, ImportManifest['artists'][number]>()
-  const entries: ImportManifest['shows'][number]['lineup'] = []
-  const flags: string[] = []
-  for (const row of input.lineup) {
-    const name = text(row.artist?.artist_name ?? row.billed_name, 300)
-    if (!name) continue
-    const key = `${name.toLowerCase()}|${row.artist?.disambiguation ?? ''}`
+  const groups = new Map<string, NonNullable<ImportManifest['groups']>[number]>()
+  const posters = new Map<string, string>()
+
+  const venueRef = ({ place, venue, city }: PackageShowRow) => {
+    const key = place?.id ?? `${venue}|${city}`
+    if (!venues.has(key)) venues.set(key, { ref: `venue-${venues.size + 1}`, name: (place?.name ?? venue).slice(0, 300), city: (place?.city ?? city).slice(0, 100), ...filled({ address: text(place?.address, 300), region: place?.region, country: place?.country, time_zone: place?.time_zone }) })
+    return venues.get(key)!.ref
+  }
+  const artistRef = ({ artist, billed_name }: PackageShowRow['lineup'][number]) => {
+    const key = artist?.id ?? `name:${billed_name.trim().toLowerCase()}`
     if (!artists.has(key)) {
-      artists.set(key, {
-        ref: `artist-${artists.size + 1}`, name,
-        ...(row.artist?.spotify_id && /^[A-Za-z0-9]{22}$/.test(row.artist.spotify_id) ? { spotify_id: row.artist.spotify_id } : {}),
-        ...(text(row.artist?.disambiguation, 80) ? { disambiguation: text(row.artist?.disambiguation, 80) } : {}),
-      })
+      artists.set(key, { ref: `artist-${artists.size + 1}`, name: (artist?.artist_name ?? billed_name).trim().slice(0, 300), ...filled({
+        spotify_id: /^[A-Za-z0-9]{22}$/.test(artist?.spotify_id ?? '') ? artist!.spotify_id : null, apple_music_url: text(artist?.apple_music_url, 500), soundcloud_url: text(artist?.soundcloud_url, 500), disambiguation: text(artist?.disambiguation, 80) }) })
     }
-    const ref = artists.get(key)!.ref
-    if (entries.some((entry) => entry.artist === ref)) continue
-    const billed = text(row.billed_name, 300)
-    entries.push({ artist: ref, billing: BILLING_OF[row.billing ?? ''] ?? 'support', ...(billed && billed !== name ? { billed_name: billed } : {}) })
+    return artists.get(key)!
   }
-  if (entries.length > IMPORT_LIMITS.lineup) {
-    flags.push(`The lineup has ${entries.length} acts; the importer takes ${IMPORT_LIMITS.lineup}, so the rest were left out.`)
-    entries.length = IMPORT_LIMITS.lineup
+  const groupRef = ({ group }: PackageShowRow) => {
+    if (!group) return null
+    if (!groups.has(group.id)) groups.set(group.id, { ref: `group-${groups.size + 1}`, name: group.name.slice(0, 200), type: group.type === 'tour' || group.type === 'festival' ? group.type : 'other', ...filled({ description: text(group.description, 2000) }) })
+    return groups.get(group.id)!.ref
   }
-  const manifest: ImportManifest = {
-    schema_version: IMPORT_SCHEMA_VERSION,
-    source: 'Exported from Show Tracker (one show). Poster images are not included.',
-    venues: [{ ref: 'venue-1', name: venue.name.slice(0, 300), city: venue.city.slice(0, 100), ...(text(venue.address, 300) ? { address: text(venue.address, 300) } : {}) }],
-    artists: [...artists.values()],
-    ...(group ? { groups: [{ ref: 'group-1', name: group.name.slice(0, 200), type: group.type, ...(text(group.description, 2000) ? { description: text(group.description, 2000) } : {}) }] } : {}),
-    shows: [{
-      import_id: 'show-1',
-      title: show.title.slice(0, 300),
-      date: formatInTimeZone(show.date_time, SHOW_TIME_ZONE, 'yyyy-MM-dd'),
-      time: formatInTimeZone(show.date_time, SHOW_TIME_ZONE, 'HH:mm'),
-      venue: 'venue-1',
-      lineup: entries,
-      ...(group ? { group: 'group-1' } : {}),
-      ...(text(show.ticket_url, 2048) ? { ticket_url: text(show.ticket_url, 2048) } : {}),
-      ...(show.ticket_provider ? { ticket_provider: show.ticket_provider } : {}),
-      ...(text(show.notes, 500) ? { notes: text(show.notes, 500) } : {}),
-      ...(posterReference(show.title, show.poster_url) ? { poster: posterReference(show.title, show.poster_url) } : {}),
+  /** Shows with one image share a file; another image under the same title gets a number. */
+  const posterRef = ({ title, poster_url }: PackageShowRow) => {
+    const wanted = posterReference(title, poster_url)
+    if (!wanted) return null
+    if (posters.has(poster_url!)) return posters.get(poster_url!)!
+    const taken = new Set(posters.values())
+    let path = wanted
+    for (let n = 2; taken.has(path); n++) path = wanted.replace(/(\.\w+)$/, `-${n}$1`)
+    posters.set(poster_url!, path)
+    return path
+  }
+
+  const shows = rows.map((row, index): ImportManifest['shows'][number] => {
+    const zone = row.place?.time_zone ?? null
+    const { date, time } = showClockOf(row.date_time, zone)
+    const when = (item: { starts_at: string; ends_at: string | null; stage: string | null }) => ({ starts: localText(item.starts_at, zone), ...filled({ ends: item.ends_at && localText(item.ends_at, zone), stage: text(item.stage, 80) }) })
+    const flags: string[] = []
+    const guess = zone ? null : suggestTimeZone(row.place?.city ?? row.city)
+    if (guess && guess !== SHOW_TIME_ZONE) flags.push('The venue has no time zone in Show Tracker, so the times here are Eastern Time.')
+    const lineup: ImportManifest['shows'][number]['lineup'] = []
+    for (const entry of [...row.lineup].sort((a, b) => a.slot - b.slot)) {
+      if (!entry.billed_name.trim()) continue
+      const artist = artistRef(entry)
+      const billed = text(entry.billed_name, 300)
+      const base = { artist: artist.ref, billing: BILLING_OF[entry.billing ?? ''] ?? 'support', ...filled({ billed_name: billed !== artist.name ? billed : null, set_label: text(entry.set_tag, 40), b2b: entry.b2b_group }) }
+      // The package has one set for each entry: an artist with several is listed that often.
+      const sets = row.items.filter((item) => item.kind === 'set' && item.entry_id === entry.id).sort((a, b) => a.starts_at.localeCompare(b.starts_at))
+      lineup.push({ ...base, ...(sets[0] ? when(sets[0]) : {}) }, ...sets.slice(1).map((set) => ({ ...base, b2b: undefined, ...when(set) })))
+    }
+    if (lineup.length > IMPORT_LIMITS.lineup) {
+      flags.push(`The lineup has ${lineup.length} entries; a package holds ${IMPORT_LIMITS.lineup}, so the rest is left out.`)
+      lineup.length = IMPORT_LIMITS.lineup
+    }
+    const schedule = row.items.filter((item) => item.kind !== 'set').map((item) => (item.kind === 'doors'
+      ? { kind: 'doors' as const, ...filled({ label: text(item.label, 200) }), ...when(item) } : { kind: 'other' as const, label: text(item.label, 200) ?? 'Timetable entry', ...when(item) }))
+    return {
+      import_id: `show-${index + 1}`, title: row.title.slice(0, 300), date, time, venue: venueRef(row), lineup, ...(schedule.length ? { schedule } : {}),
+      ...filled({ group: groupRef(row), ticket_url: text(row.ticket_url, 2048), ticket_provider: row.ticket_provider, photos_url: text(row.google_photos_url, 2048), notes: text(row.notes, 2000), poster: posterRef(row) }),
       ...(flags.length ? { review_flags: flags } : {}),
-    }],
+    }
+  })
+  const manifest: ImportManifest = {
+    schema_version: 2, source: 'Exported from Show Tracker. Poster images and presales are not included.',
+    venues: [...venues.values()], artists: [...artists.values()], ...(groups.size ? { groups: [...groups.values()] } : {}), shows,
   }
   const checked = parseManifest(JSON.stringify(manifest))
   return checked.ok ? checked.manifest : null
 }
-
-/** A safe download name: show-<title>.json. */
-export const showExportFileName = (title: string) =>
-  `show-${title.normalize('NFKD').replace(/\p{M}+/gu, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '').toLowerCase().slice(0, 60) || 'export'}.json`

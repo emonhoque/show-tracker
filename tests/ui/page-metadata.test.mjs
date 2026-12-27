@@ -156,7 +156,7 @@ const expected = {
   'app/profile/settings/admin/releases/page.tsx': 'Release Management',
   'app/profile/settings/admin/venues/page.tsx': 'Venue Management',
   'app/profile/settings/admin/groups/page.tsx': 'Group Management',
-  'app/profile/settings/admin/bulk-importer/page.tsx': 'Bulk Import',
+  'app/profile/settings/admin/bulk-importer/page.tsx': 'Import & Export',
   'app/profile/settings/admin/registration/page.tsx': 'Registration & Members',
   'app/profile/settings/admin/badges/page.tsx': 'Secret Badges',
   'app/profile/settings/admin/explore/page.tsx': 'Explore',

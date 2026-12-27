@@ -3,7 +3,7 @@
 import { z } from 'zod'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { isDemoMode } from '@/lib/supabase/project-guard'
-import { signedInWithin } from '@/lib/auth/session-kind'
+import { RECENT_SIGN_IN_MS, signedInWithin } from '@/lib/auth/session-kind'
 
 /**
  * Changing the sign-in email (FT-0353, DEC-718). It uses Auth's own Secure email change and nothing of ours: `updateUser({ email })`
@@ -16,8 +16,6 @@ import { signedInWithin } from '@/lib/auth/session-kind'
 
 const emailField = z.string().trim().toLowerCase().email().max(254)
 
-/** How recently the member must have signed in to change the address (DEC-755). */
-const RECENT_SIGN_IN_MS = 30 * 60 * 1000
 const signInAgainNotice = 'For your security, sign in again before changing your email address. You need to have signed in within the last 30 minutes.'
 
 export type EmailChangeView =

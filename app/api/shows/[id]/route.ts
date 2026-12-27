@@ -5,7 +5,8 @@ import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { memberGet } from '@/lib/supabase/member-get'
 import { getActiveMember } from '@/lib/active-member.server'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
-import { showLocalToUTC } from '@/lib/time'
+import { parseSaveDetails } from '@/lib/show-editor/details.server'
+import { savedStart, showLocalToUTC } from '@/lib/time'
 import { showProviderSchema } from '@/lib/ticket-schemas'
 import { readShow } from '@/lib/show-read'
 import { SELF_DELETE_MESSAGES, isSelfDeleteRefusal } from '@/lib/show-self-delete'
@@ -139,6 +140,8 @@ export async function PUT(
     if (!body || typeof body !== 'object' || Array.isArray(body)) return NextResponse.json({ error: 'Invalid show details' }, { status: 400 })
     const expected = expectedDetails.safeParse(body.expected_details ?? {})
     if (!expected.success) return NextResponse.json({ error: 'Invalid original show details' }, { status: 400 })
+    const extra = parseSaveDetails(body)
+    if (!extra.ok) return NextResponse.json({ error: extra.error }, { status: extra.status })
     const { title, date_local, time_local, ticket_url, ticket_provider, google_photos_url, poster_url, notes } = body
 
     // Lineup and venue identities (Phase 6, DEC-137). A linked venue supplies the venue and city text; a request
@@ -212,12 +215,19 @@ export async function PUT(
     }
 
     // Read the typed date and clock in the zone of the show's venue (the one named by this request, else the one it already has) (FT-0321)
-    let zoneVenueId: string | null = venueLink.present ? venueLink.venueId : null
-    if (!venueLink.present) {
-      const { data: current } = await supabase.from('shows').select('venue_id').eq('id', id).maybeSingle()
-      zoneVenueId = current?.venue_id ?? null
+    const { data: current, error: currentError } = await supabase.from('shows').select('date_time, time_local, venue_id, place:venues(time_zone)').eq('id', id)
+      .maybeSingle().overrideTypes<{ date_time: string; time_local: string; venue_id: string | null; place: { time_zone: string | null } | null }, { merge: false }>()
+    if (currentError) {
+      console.error('Database error:', currentError.code ?? 'unexpected')
+      return NextResponse.json({ error: 'Could not update show' }, { status: 500 })
     }
-    const utcDateTime = showLocalToUTC(dateValidation.sanitizedValue!, timeValidation.sanitizedValue!, await readVenueTimeZone(supabase, zoneVenueId))
+    if (!current) return NextResponse.json({ error: 'Show not found' }, { status: 404 })
+    const storedZone = current.place?.time_zone ?? null
+    const venueId = venueLink.present ? venueLink.venueId : current.venue_id
+    const zone = venueId === current.venue_id ? storedZone : await readVenueTimeZone(supabase, venueId)
+    const typed = { date: dateValidation.sanitizedValue!, time: timeValidation.sanitizedValue!, zone }
+    // `correct_start`: the member said that the clock is right where an older import stored another start (DR-519), so it is computed anew.
+    const utcDateTime = body.correct_start === true ? showLocalToUTC(typed.date, typed.time, zone) : savedStart({ ...current, zone: storedZone }, typed)
 
     // The details and (when the request includes it) the lineup are saved in one transaction (public.save_show, B-54):
     // a refused lineup leaves the show exactly as it was. venue_id and series_id change only when the request names them.
@@ -234,7 +244,7 @@ export async function PUT(
       notes: notesValidation.sanitizedValue || null,
       ...(venueLink.present ? { venue_id: venueLink.venueId } : {}),
       ...(Object.hasOwn(body, 'series_id') ? { series_id: seriesValidation.data || null } : {})
-    }, lineup.lineup, lineupRevision, expected.data)
+    }, lineup.lineup, lineupRevision, expected.data, extra.details(utcDateTime.toISOString(), zone))
 
     if (!saved.ok) {
       return NextResponse.json(

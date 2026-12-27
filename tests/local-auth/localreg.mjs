@@ -157,6 +157,8 @@ allow('rel', 'public.show_announcement_jobs', 'service_role', 'r')
 allow('rel', 'public.discord_release_posts', 'service_role', 'r')
 // MAINT-12 (MIG-040): the evaluator reads venue city and group type, nothing else of either table.
 for (const c of ['id', 'city']) allow('col', `public.venues.${c}`, 'service_role', 'r')
+// V2.2.5: notifications name the time on the venue's clock.
+allow('col', 'public.venues.time_zone', 'service_role', 'r')
 // V2.2 (MIG-097): badge evaluation also reads a venue's region and country (the Explore Expert award and the region and country figures).
 for (const c of ['region', 'country']) allow('col', `public.venues.${c}`, 'service_role', 'r')
 for (const c of ['id', 'type']) allow('col', `public.show_series.${c}`, 'service_role', 'r')
@@ -201,7 +203,7 @@ for (const [t, [ins, upd]] of Object.entries({
   profiles: [[], ['display_name', 'avatar_url', 'theme_id', 'appearance_mode', 'username', 'bio', 'pronouns']],
   shows: [[...SHOW, 'series_id', 'venue_id'], [...SHOW, 'series_id', 'venue_id']],
   artists: [['artist_name', 'disambiguation', 'spotify_id', 'spotify_url', 'image_url', 'is_active'], ['artist_name', 'disambiguation', 'spotify_id', 'spotify_url', 'image_url']],
-  venues: [['name', 'city', 'address', 'image_url'], ['name', 'city', 'address', 'image_url']],
+  venues: [['name', 'city', 'address', 'image_url', 'region', 'country', 'time_zone'], ['name', 'city', 'address', 'image_url']],
   member_usernames: [['username', 'user_id', 'claim_number'], []],
   // FT-0226, FT-0227: a member may insert only their own achievement unlock (the policy fixes category and kind) and mark read or dismissed.
   notifications: [['user_id', 'category', 'kind', 'title', 'body', 'url', 'reason', 'topic', 'dedup_key', 'in_app'], ['read_at', 'dismissed_at']],
@@ -266,6 +268,17 @@ const ROUTINES = {
     // but an administrator; save_show_checked is a member-level invoker wrapper around save_show; the lock helper only takes the
     // existing badge write fence and refuses non-members.
     'public.begin_mixed_show_import(uuid, jsonb, text[])', 'public.save_show_checked(uuid, jsonb, jsonb, integer, jsonb)',
+    // V2.2.5 (DEC-946): the same save with set times and a presale in one transaction, a member-level invoker function.
+    'public.save_show_details(uuid, jsonb, jsonb, integer, jsonb, jsonb, jsonb)',
+    // V2.2.5 (DEC-951): directory files and the history of imports and exports. Each refuses anyone but an administrator; the private ones are
+    // reachable only from the public ones, and check_import_expected only compares its arguments.
+    'public.run_data_import(uuid, text, text, text, integer, jsonb)', 'public.record_data_export(uuid, text, text, text, integer)',
+    'public.admin_data_transfers(timestamp with time zone, uuid)', 'private.check_import_expected(text, jsonb, jsonb, jsonb)',
+    'private.apply_directory_change(text, uuid, jsonb, jsonb)', 'private.keep_data_transfer(uuid, text, text, text, text, integer, text, jsonb)',
+    // V2.2.5 (FT-0250): a member's own export, only the signed-in member; it notes a time and answers how long to wait.
+    'public.begin_personal_export()',
+    // V2.2.5: one approved AI show package. Administrators only; an invoker function over the checked saves above.
+    'public.run_show_package(uuid, text, jsonb)', 'private.add_import_extras(uuid, jsonb, jsonb)',
     'private.append_show_import_lineup(uuid, jsonb, integer)', 'private.lock_checked_show_write()',
     // MAINT-19A (MIG-047): the member's own batch expense save, an invoker function under the existing show_costs policies.
     'public.save_show_costs(uuid, jsonb, jsonb)',
@@ -515,7 +528,7 @@ rec('LR-50b', 'ACL guard keeps the intentional exceptions: anon runs only the pr
   JSON.stringify(aclFactsBase.filter((f) => f.g === 'supabase_auth_admin').map((f) => f.text)) === JSON.stringify(['fn public.hook_before_user_created(jsonb) supabase_auth_admin X']) &&
   !aclFactsBase.some((f) => f.k === 'rel' && f.o.startsWith('private.')) &&
   JSON.stringify(aclBase.rels.map((r) => r.name).filter((name) => name.startsWith('private.')).sort()) ===
-    JSON.stringify(['private.account_consolidations', 'private.apple_music_release_matching', 'private.apple_music_release_runs', 'private.apple_music_release_runs_id_seq', 'private.apple_music_requests', 'private.apple_music_requests_id_seq', 'private.artist_picture_checks', 'private.audit_changes', 'private.audit_changes_id_seq', 'private.audit_events', 'private.audit_events_id_seq', 'private.badge_archive', 'private.badge_input_epoch', 'private.bucket_list_alerts', 'private.calendar_feed_credentials', 'private.consolidation_archive', 'private.consolidation_archive_id_seq', 'private.deployment_identity', 'private.discord_activity', 'private.discord_destinations', 'private.discord_server', 'private.feature_settings', 'private.history_releases', 'private.invitation_email_sends', 'private.invitation_email_sends_id_seq', 'private.invitation_proofs', 'private.legacy_reconciliations', 'private.member_removals', 'private.notification_events', 'private.notification_events_id_seq', 'private.popularity_refresh', 'private.provider_quota', 'private.registration_policy', 'private.registration_policy_audit', 'private.release_apple_music', 'private.show_creators', 'private.show_imports']))
+    JSON.stringify(['private.account_consolidations', 'private.apple_music_release_matching', 'private.apple_music_release_runs', 'private.apple_music_release_runs_id_seq', 'private.apple_music_requests', 'private.apple_music_requests_id_seq', 'private.artist_picture_checks', 'private.audit_changes', 'private.audit_changes_id_seq', 'private.audit_events', 'private.audit_events_id_seq', 'private.badge_archive', 'private.badge_input_epoch', 'private.bucket_list_alerts', 'private.calendar_feed_credentials', 'private.consolidation_archive', 'private.consolidation_archive_id_seq', 'private.data_transfers', 'private.deployment_identity', 'private.discord_activity', 'private.discord_destinations', 'private.discord_server', 'private.feature_settings', 'private.history_releases', 'private.invitation_email_sends', 'private.invitation_email_sends_id_seq', 'private.invitation_proofs', 'private.legacy_reconciliations', 'private.member_removals', 'private.notification_events', 'private.notification_events_id_seq', 'private.personal_exports', 'private.popularity_refresh', 'private.provider_quota', 'private.registration_policy', 'private.registration_policy_audit', 'private.release_apple_music', 'private.show_creators', 'private.show_imports']))
 
 // The negative tests are only worst-case probes while this stack keeps the broad local defaults; say so, and adapt if it ever stops.
 const broadDefaults = psql(`select exists (select 1 from pg_default_acl d, aclexplode(d.defaclacl) e where d.defaclrole = 'postgres'::regrole and d.defaclnamespace = 'public'::regnamespace and d.defaclobjtype = 'r' and e.grantee = 'anon'::regrole and e.privilege_type = 'SELECT')`) === 't'

@@ -1,5 +1,6 @@
 import { formatInTimeZone, fromZonedTime } from 'date-fns-tz'
-import { SHOW_TIME_ZONE, showDay } from '@/lib/show-calendar'
+import { venueDay, zoneOfShow } from '@/lib/show-calendar'
+import { showZoneLabel } from '@/lib/time'
 
 /*
  * A show's published timetable (FT-0171): doors, sets and other timed entries (public.show_schedule_items). Pure helpers
@@ -120,27 +121,38 @@ export function stageChanges<T extends Pick<ScheduleItem, 'id' | 'kind' | 'stage
 /** The day-of text as separate lines: the organizer's own lines, none added and none dropped but blanks. */
 export const detailLines = (details: string | null | undefined) => (details ?? '').split('\n').map((line) => line.trim()).filter(Boolean)
 
-/** "8:30 PM" in the show time zone. */
-export const clockOf = (value: string) => formatInTimeZone(value, SHOW_TIME_ZONE, 'h:mm a')
+/*
+ * Set times are the venue's clock, like the show's own start (DR-519). `zone` is the venue's zone and is always passed, null when it
+ * has none (then Eastern), so a caller cannot forget it.
+ */
+
+/** "8:30 PM" at the venue. */
+export const clockOf = (value: string, zone: string | null | undefined) => formatInTimeZone(value, zoneOfShow(zone), 'h:mm a')
+
+/** The same, naming the zone when it is not Eastern: "8:30 PM CDT". For the one time a page leads with; the rows under it stay short. */
+export function clockWithZone(value: string, zone: string | null | undefined): string {
+  const label = showZoneLabel(value, zone)
+  return `${clockOf(value, zone)}${label ? ` ${label}` : ''}`
+}
 
 // ---- Editor ------------------------------------------------------------------------------------------------------------
 
 /** The calendar days an entry may be on, as the editor offers them: the day before the show, its day and the next day. */
-export function editorDays(showStart: string): string[] {
-  const day = showDay(showStart)
+export function editorDays(showStart: string, zone: string | null | undefined): string[] {
+  const day = venueDay(showStart, zone)
   const [year, month, date] = day.split('-').map(Number)
   return [-1, 0, 1].map((offset) => new Date(Date.UTC(year, month - 1, date + offset)).toISOString().slice(0, 10))
 }
 
-/** An instant as the editor shows it: show-time-zone day and 24-hour time. */
-export function toEditorTime(value: string): { day: string; time: string } {
-  return { day: formatInTimeZone(value, SHOW_TIME_ZONE, 'yyyy-MM-dd'), time: formatInTimeZone(value, SHOW_TIME_ZONE, 'HH:mm') }
+/** An instant as the editor shows it: the venue's day and 24-hour time. */
+export function toEditorTime(value: string, zone: string | null | undefined): { day: string; time: string } {
+  return { day: formatInTimeZone(value, zoneOfShow(zone), 'yyyy-MM-dd'), time: formatInTimeZone(value, zoneOfShow(zone), 'HH:mm') }
 }
 
-/** The instant for a show-time-zone day and `HH:mm`, or null when either is malformed. */
-export function fromEditorTime(day: string, clock: string): string | null {
+/** The instant for a day and `HH:mm` at the venue, or null when either is malformed. */
+export function fromEditorTime(day: string, clock: string, zone: string | null | undefined): string | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(clock)) return null
-  const instant = fromZonedTime(`${day}T${clock}:00`, SHOW_TIME_ZONE)
+  const instant = fromZonedTime(`${day}T${clock}:00`, zoneOfShow(zone))
   return Number.isNaN(instant.getTime()) ? null : instant.toISOString()
 }
 
@@ -148,11 +160,11 @@ export function fromEditorTime(day: string, clock: string): string | null {
  * The end instant for an entry whose end clock is given on the editor's start day: an end at or before the start is on
  * the next day (a set from 11:30 PM to 1:00 AM).
  */
-export function endAfter(startIso: string, day: string, clock: string): string | null {
-  const end = fromEditorTime(day, clock)
+export function endAfter(startIso: string, day: string, clock: string, zone: string | null | undefined): string | null {
+  const end = fromEditorTime(day, clock, zone)
   if (!end) return null
   if (time(end) > time(startIso)) return end
   // The same clock on the next calendar day, not 24 hours later: a night when the clocks change is 23 or 25 hours long.
   const [year, month, date] = day.split('-').map(Number)
-  return fromEditorTime(new Date(Date.UTC(year, month - 1, date + 1)).toISOString().slice(0, 10), clock)
+  return fromEditorTime(new Date(Date.UTC(year, month - 1, date + 1)).toISOString().slice(0, 10), clock, zone)
 }

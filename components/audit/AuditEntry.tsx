@@ -16,7 +16,7 @@ import './audit.css'
 // logged links are never turned into anchors.
 
 const RECORD_NOUN = {
-  show: 'show', lineup: 'show', timetable: 'show', group: 'group', artist: 'artist', venue: 'venue', secret_badge: 'secret badge', badge_backfill: 'backfill', show_import: 'import',
+  show: 'show', lineup: 'show', timetable: 'show', group: 'group', artist: 'artist', venue: 'venue', secret_badge: 'secret badge', badge_backfill: 'backfill', show_import: 'import', data_import: 'import', data_export: 'export',
   release: 'release', release_matching: 'setting', invitation: 'invitation',
   member_history: 'historical identity', account_consolidation: 'consolidation', discord_configuration: 'Discord setting', feature_setting: 'feature setting',
 } as const
@@ -133,7 +133,7 @@ function Detail({ event, onShowRecord }: { event: AuditEvent; onShowRecord?: (re
                 {gone && <p className="audit-gone">This {noun} is no longer available. What changed stays in this log.</p>}
               </div>
             )}
-            {onShowRecord && first.entity_type !== 'badge_backfill' && first.entity_type !== 'show_import' && (
+            {onShowRecord && first.entity_type !== 'badge_backfill' && !['show_import', 'data_import', 'data_export'].includes(first.entity_type) && (
               <Button variant="link" className="audit-history justify-self-start px-0" onClick={() => onShowRecord({ id: first.entity_id, label: first.entity_label })}>
                 All changes to this {noun}
               </Button>

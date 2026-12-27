@@ -393,87 +393,88 @@ const savedLineup = [
 ]
 
 async function lineupEditor(t, routes, run, initial = savedLineup) {
-  const state = { list: initial }
+  const state = { list: [] }
   // Imported inside the loader: a menu library first loaded without a DOM never opens.
   const load = async () => {
-    const { ShowArtistsManager } = await import(new URL('components/ShowArtistsManager.tsx', root).href)
-    const { ToastProvider } = await import(new URL('components/ui/toast.tsx', root).href)
+    const { LineupEditor } = await import(new URL('components/show-editor/LineupEditor.tsx', root).href)
+    const { useAppLookups } = await import(new URL('components/show-editor/use-app-lookups.ts', root).href)
+    const { toEditorArtist } = await import(new URL('lib/show-editor/draft.ts', root).href)
     const { useState } = await import('react')
     const Editor = () => {
-      const [list, setList] = useState(initial)
+      const [list, setList] = useState(() => initial.map(toEditorArtist))
+      const { lookups, dialog } = useAppLookups()
       state.list = list
-      return createElement(ShowArtistsManager, { showArtists: list, onArtistsChange: setList, savedArtists: initial })
+      return createElement('div', null, createElement(LineupEditor, { lineup: list, onChange: setList, saved: initial, lookups, problem: () => undefined }), dialog)
     }
-    return { default: () => createElement(ToastProvider, null, createElement(Editor)) }
+    return { default: Editor }
   }
   await mount(t, load, routes, async (view) => {
-    const doc = view.window.document
     const send = async (element, event) => { await act(async () => { element.dispatchEvent(event) }); await view.settle() }
     const named = (label) => view.container.querySelector(`[aria-label="${label}"]`)
     const press = (element) => send(element, new view.window.MouseEvent('click', { bubbles: true, cancelable: true }))
-    const openMenu = (artist) => send(named(`More options for ${artist}`), new view.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
-    const items = () => [...doc.querySelectorAll('[role="menuitem"]')]
-    const choose = async (artist, label) => { await openMenu(artist); await press(items().find((item) => item.textContent.trim() === label)) }
     const rows = () => [...view.container.querySelectorAll('ol[aria-label="Lineup order"] > li')]
-    await run({ view, state, named, press, send, openMenu, items, choose, rows })
+    const rowOf = (artist) => rows().find((row) => row.querySelector('strong').textContent === artist)
+    const actions = (artist) => [...rowOf(artist).querySelectorAll('.show-editor-actions button')]
+    const open = async (artist) => { if (actions(artist).length === 0) await press(named(`Options for ${artist}`)) }
+    const choose = async (artist, label) => { await open(artist); await press(actions(artist).find((item) => item.textContent.trim() === label)) }
+    /** Focus moves a moment after the change that took the pressed control away. */
+    const later = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 10)) })
+    await run({ view, state, named, press, send, open, actions, choose, rows, rowOf, later })
   })
 }
 
-test('Lineup rows: the full name, billing and Remove are on the row; identity and order actions are in one menu', async (t) => {
-  await lineupEditor(t, {}, async ({ view, openMenu, items, send, rows }) => {
-    assert.ok(!/Linked$|Not linked/m.test(view.text()), 'no permanent link badge')
-    assert.deepEqual(rows().map((row) => row.querySelector('p').textContent), savedLineup.map((entry) => entry.artist), 'names are text, which wraps')
-    assert.equal(view.container.querySelectorAll('ol input:not([type="radio"])').length, 0)
+test('Lineup rows: the full name and billing are on the row; everything else is under its options', async (t) => {
+  await lineupEditor(t, {}, async ({ view, open, actions, rows }) => {
+    assert.ok(!/Linked$/m.test(view.text()), 'no permanent link badge')
+    assert.deepEqual(rows().map((row) => row.querySelector('strong').textContent), savedLineup.map((entry) => entry.artist), 'names are text, which wraps')
+    assert.equal(view.container.querySelectorAll('ol input').length, 0)
     assert.ok(rows()[0].querySelector('img'), 'artist image kept')
     for (const row of rows()) {
-      const labels = [...row.querySelectorAll('button')].map((button) => button.getAttribute('aria-label'))
-      assert.equal(labels.length, 2, 'only the menu and Remove')
-      assert.match(labels.join('|'), /More options for .*\|Remove /)
-      assert.equal(row.querySelectorAll('[role="radiogroup"] input').length, 3, 'segmented billing control')
+      assert.deepEqual([...row.querySelectorAll('button')].map((button) => button.getAttribute('aria-label')), [`Options for ${row.querySelector('strong').textContent}`])
+      assert.deepEqual([...row.querySelectorAll('select option')].map((option) => option.textContent), ['Headliner', 'Support', 'Local'])
     }
-    await openMenu('Linked Headliner')
-    assert.deepEqual(items().map((item) => item.textContent.trim()), ['Edit name', 'Change linked artist', 'Unlink artist', 'Set details', 'Move up', 'Move down'])
-    assert.ok(items()[4].hasAttribute('data-disabled'), 'the first entry cannot move up')
-    await send(view.window.document, new view.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
-    await openMenu('Unmatched Local')
-    assert.deepEqual(items().map((item) => item.textContent.trim()), ['Edit name', 'Link to an artist', 'Set details', 'Move up', 'Move down'])
-    assert.ok(items()[4].hasAttribute('data-disabled'), 'the last entry cannot move down')
+    await open('Linked Headliner')
+    assert.deepEqual(actions('Linked Headliner').map((item) => item.textContent.trim()), ['Up', 'Down', 'Second set', 'Change artist', 'Unlink', 'Remove'])
+    assert.ok(actions('Linked Headliner')[0].disabled, 'the first entry cannot move up')
+    await open('Unmatched Local')
+    assert.deepEqual(actions('Unmatched Local').map((item) => item.textContent.trim()), ['Up', 'Down', 'Second set', 'Link artist', 'Remove'])
+    assert.ok(actions('Unmatched Local')[1].disabled, 'the last entry cannot move down')
   })
 })
 
-test('Lineup menu: moving, disconnecting and renaming keep the entry ids; a changed name still asks about the same act', async (t) => {
-  await lineupEditor(t, {}, async ({ view, state, choose, named, press, send }) => {
-    await choose('Linked Headliner', 'Move down')
+test('Lineup options: moving, unlinking, renaming and removing keep the entry ids; a changed name still asks about the same act', async (t) => {
+  await lineupEditor(t, {}, async ({ view, state, choose, open, rowOf, later }) => {
+    await choose('Linked Headliner', 'Down')
+    await later()
     assert.deepEqual(state.list.map((entry) => entry.entry_id), [lineupId(5), lineupId(4), lineupId(6)])
-    assert.equal(view.window.document.activeElement.getAttribute('aria-label'), 'More options for Linked Headliner', 'focus follows the entry')
+    assert.equal(view.window.document.activeElement.getAttribute('aria-label'), 'Options for Linked Headliner', 'focus follows the entry')
 
-    await choose('Linked Headliner', 'Unlink artist')
+    await choose('Linked Headliner', 'Unlink')
     assert.deepEqual([state.list[1].artist_id, state.list[1].entry_id, state.list[1].artist], [null, lineupId(4), 'Linked Headliner'])
-    assert.ok(!/same act as/.test(view.text()), 'disconnecting alone does not ask')
+    assert.ok(!/same act as/.test(view.text()), 'unlinking alone does not ask')
 
-    await choose('Unmatched Local', 'Edit name')
-    const input = view.container.querySelector('ol input:not([type="radio"])')
-    assert.equal(view.window.document.activeElement, input)
+    await open('Unmatched Local')
+    const input = rowOf('Unmatched Local').querySelector('input')
     const setter = Object.getOwnPropertyDescriptor(view.window.HTMLInputElement.prototype, 'value').set
     await act(async () => { setter.call(input, 'Another Act'); input.dispatchEvent(new view.window.Event('input', { bubbles: true })) })
-    await send(input, new view.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
-    assert.equal(view.container.querySelectorAll('ol input:not([type="radio"])').length, 0, 'Enter finishes the name')
     assert.equal(state.list[2].entry_id, lineupId(6))
     assert.match(view.text(), /Is this still the same act as “Unmatched Local”\?/)
 
-    await press(named('Remove Unmatched Support'))
+    await choose('Unmatched Support', 'Remove')
     assert.deepEqual(state.list.map((entry) => entry.entry_id), [lineupId(4), lineupId(6)])
+    await later()
+    assert.equal(view.window.document.activeElement.getAttribute('aria-label'), 'Options for Linked Headliner', 'the keyboard goes on beside it')
   })
 })
 
-test('Lineup menu: choosing another artist profile keeps the entry and asks whether it is the same act', async (t) => {
+test('Lineup options: choosing another artist profile keeps the entry and its billing, and asks whether it is the same act', async (t) => {
   const identity = { id: lineupId(2), artist_name: 'Replacement Act', disambiguation: null, spotify_id: null, spotify_url: null, image_url: null, is_active: true }
-  await lineupEditor(t, { '/api/artists/identities': () => json({ artists: [identity] }) }, async ({ view, state, choose, named, press }) => {
-    await choose('Linked Headliner', 'Change linked artist')
+  await lineupEditor(t, { '/api/artists/identities': () => json({ artists: [identity] }) }, async ({ view, state, choose, press }) => {
+    await choose('Linked Headliner', 'Change artist')
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 350)) })
-    assert.match(view.text(), /Link “Linked Headliner” to an artist/)
-    await press(named('Use Replacement Act'))
-    assert.deepEqual([state.list[0].artist_id, state.list[0].entry_id, state.list[0].artist], [identity.id, lineupId(4), 'Linked Headliner'])
+    assert.equal(view.container.querySelector('[role="search"][aria-label="Search artists"] input').value, 'Linked Headliner')
+    await press([...view.container.querySelectorAll('.show-editor-results button')].find((button) => /Replacement Act/.test(button.textContent)))
+    assert.deepEqual([state.list[0].artist_id, state.list[0].entry_id, state.list[0].artist, state.list[0].artist_name], [identity.id, lineupId(4), 'Linked Headliner', 'Replacement Act'])
     assert.match(view.text(), /same act as “Linked Headliner”/)
   })
 })
@@ -481,7 +482,7 @@ test('Lineup menu: choosing another artist profile keeps the entry and asks whet
 test('Lineup drag handle: releasing over another row moves the entry there once, keeping its id; cancelling does nothing', async (t) => {
   await lineupEditor(t, {}, async ({ view, state, send, rows }) => {
     rows().forEach((row, index) => { row.getBoundingClientRect = () => ({ top: index * 100, bottom: index * 100 + 100 }) })
-    const handle = () => rows()[0].querySelector('[data-slot="drag-handle"]')
+    const handle = () => rows()[0].querySelector('.show-editor-grip')
     const pointer = (type, clientY) => send(handle(), new view.window.MouseEvent(type, { bubbles: true, cancelable: true, button: 0, clientY }))
     const order = () => state.list.map((entry) => entry.entry_id)
 
@@ -496,7 +497,7 @@ test('Lineup drag handle: releasing over another row moves the entry there once,
     await pointer('pointermove', 250)
     await pointer('pointerup', 250)
     assert.deepEqual(order(), [lineupId(5), lineupId(6), lineupId(4)])
-    assert.equal(handle().getAttribute('aria-hidden'), 'true', 'a pointer shortcut; the menu is the accessible way')
+    assert.equal(handle().getAttribute('aria-hidden'), 'true', 'a pointer shortcut; Up and Down are the accessible way')
   })
 })
 
@@ -541,9 +542,10 @@ async function showEditor(t, extraRoutes, run, listCopy = { ...persistedShow, ti
     const dialog = () => doc.querySelector('[role="dialog"]')
     const button = (text) => [...doc.querySelectorAll('button')].find((candidate) => candidate.textContent.trim() === text || candidate.getAttribute('aria-label') === text)
     const field = (label) => {
+      const named = [...dialog().querySelectorAll('input[aria-label]')].find((candidate) => candidate.getAttribute('aria-label') === label)
       const node = [...dialog().querySelectorAll('label')].find((candidate) => candidate.textContent.replace('*', '').trim() === label)
-      assert.ok(node, `no "${label}" field`)
-      return doc.getElementById(node.htmlFor)
+      assert.ok(named ?? node, `no "${label}" field`)
+      return named ?? doc.getElementById(node.htmlFor)
     }
     const type = async (label, value) => {
       const input = field(label)
@@ -554,10 +556,10 @@ async function showEditor(t, extraRoutes, run, listCopy = { ...persistedShow, ti
       })
     }
     const values = () => ({
-      ...Object.fromEntries(['Title', 'Date', 'Time', 'Venue', 'City', 'Ticket URL', 'Notes'].map((label) => [label, field(label).value])),
-      series: field('Part of').textContent,
+      ...Object.fromEntries(['Show title', 'Date', 'Time', 'Venue', 'Ticket link', 'Notes'].map((label) => [label, field(label).value])),
+      series: field('Tour or festival').textContent,
       poster: dialog().querySelector('img[src*="blob"]')?.getAttribute('src') ?? null,
-      lineup: [...dialog().querySelectorAll('ol[aria-label="Lineup order"] > li p')].map((node) => node.textContent),
+      lineup: [...dialog().querySelectorAll('ol[aria-label="Lineup order"] > li strong')].map((node) => node.textContent),
     })
     await run({ view, server, send, press, dialog, button, field, type, values, open: () => press(button('Open editor')) })
   })
@@ -570,8 +572,8 @@ test('Edit Show: unchanged closes at once; Cancel, Escape and Close prompt befor
     await open()
     const saved = values()
     assert.deepEqual(saved, {
-      Title: 'Saved Title', Date: '2099-06-09', Time: '20:00', Venue: 'Saved Venue', City: 'Saved City',
-      'Ticket URL': 'https://example.test/tickets', Notes: 'Saved notes', series: 'None',
+      'Show title': 'Saved Title', Date: '2099-06-09', Time: '20:00', Venue: 'Saved Venue',
+      'Ticket link': 'https://example.test/tickets', Notes: 'Saved notes', series: 'None',
       poster: 'https://blob.example.test/saved.png', lineup: savedLineup.map((entry) => entry.artist),
     })
 
@@ -581,14 +583,15 @@ test('Edit Show: unchanged closes at once; Cancel, Escape and Close prompt befor
     await open()
 
     const changeEverything = async () => {
-      for (const [label, value] of [['Title', 'Unsaved'], ['Date', '2099-07-01'], ['Time', '22:00'], ['Venue', 'Unsaved Venue'], ['City', 'Unsaved City'], ['Ticket URL', 'https://example.test/other'], ['Notes', 'Unsaved notes']]) await type(label, value)
-      await send(field('Part of'), new view.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+      for (const [label, value] of [['Show title', 'Unsaved'], ['Date', '2099-07-01'], ['Time', '22:00'], ['Venue', 'Unsaved Venue'], ['Ticket link', 'https://example.test/other'], ['Notes', 'Unsaved notes']]) await type(label, value)
+      await send(field('Tour or festival'), new view.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
       await press([...view.window.document.querySelectorAll('[role="menuitemradio"]')].find((item) => item.textContent.startsWith('Fixture Tour')))
-      await press(button('Remove Unmatched Support'))
+      await press(button('Options for Unmatched Support'))
+      await press(button('Remove'))
     }
     const exits = {
       'Cancel after removing the poster': {
-        prepare: async () => { await press(button('Remove')) },
+        prepare: async () => { await press(button('Remove poster')) },
         trigger: async () => { await press(button('Cancel')) },
       },
       'Escape after replacing the poster': {
@@ -610,13 +613,13 @@ test('Edit Show: unchanged closes at once; Cancel, Escape and Close prompt befor
     for (const [name, exit] of Object.entries(exits)) {
       await changeEverything()
       await exit.prepare()
-      assert.equal(values().Title, 'Unsaved', name)
+      assert.equal(values()['Show title'], 'Unsaved', name)
       assert.match(values().series, /Fixture Tour/, name)
       assert.equal(values().lineup.length, 2, name)
       await exit.trigger()
       assert.match(view.window.document.body.textContent, /Discard changes\?/, `${name} asks before discarding`)
       await press(button('Keep editing'))
-      assert.equal(values().Title, 'Unsaved', `${name}: Keep editing preserves changes`)
+      assert.equal(values()['Show title'], 'Unsaved', `${name}: Keep editing preserves changes`)
       await exit.trigger()
       await press(button('Discard'))
       assert.ok(!dialog(), `${name} closes after Discard`)
@@ -629,7 +632,7 @@ test('Edit Show: unchanged closes at once; Cancel, Escape and Close prompt befor
     await press(button('Cancel'))
     server.show = { ...persistedShow, title: 'Changed by another member', lineup_revision: 4, show_artists: savedLineup.slice(0, 1) }
     await open()
-    assert.deepEqual([values().Title, values().lineup], ['Changed by another member', ['Linked Headliner']])
+    assert.deepEqual([values()['Show title'], values().lineup], ['Changed by another member', ['Linked Headliner']])
   })
 })
 
@@ -662,14 +665,14 @@ test('Series dialog over Edit Show: narrower and lifted; Escape and Cancel close
       Object.defineProperty(window.HTMLElement.prototype, 'offsetWidth', { configurable: true, get() { return 512 } })
       await open()
       assert.ok(!contents(doc)[0].hasAttribute('data-nested'), 'a single dialog is ordinary')
-      await type('Title', 'Typed but not saved')
-      const select = field('Part of')
+      await type('Show title', 'Typed but not saved')
+      const select = field('Tour or festival')
       const openChild = async () => {
         await send(select, new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
         await press([...doc.querySelectorAll('[role="menuitemradio"]')].find((item) => item.textContent.startsWith('Create group')))
         assert.equal(contents(doc).length, 2)
       }
-      const parentTitle = () => contents(doc)[0].querySelector('input').value
+      const parentTitle = () => contents(doc)[0].querySelector('[data-field="title"] input').value
       const closed = (how) => {
         assert.equal(contents(doc).length, 1, `${how}: only the child closed`)
         assert.ok(!contents(doc)[0].hasAttribute('data-covered'), `${how}: the parent is active again`)
@@ -776,13 +779,15 @@ test('Edit Show: a platform 413 (plain text, not JSON) shows a plain message, ke
     const drop = new view.window.MouseEvent('drop', { bubbles: true, cancelable: true })
     Object.defineProperty(drop, 'dataTransfer', { value: { types: ['Files'], files: [poster] } })
     await send(dialog().querySelector('img[src*="blob"]'), drop)
-    await type('Title', 'Typed before the failure')
+    await type('Show title', 'Typed before the failure')
+    // The form refuses the fixture's far date, as the server does.
+    await type('Date', new Date(Date.now() + 30 * 24 * 3600 * 1000).toISOString().slice(0, 10))
     await press(button('Save changes'))
 
     const alert = dialog().querySelector('[role="alert"]')?.textContent ?? ''
     assert.match(alert, /too large to upload/i)
     assert.doesNotMatch(alert, /json|unexpected token|request entity|<html/i)
-    assert.equal(values().Title, 'Typed before the failure', 'the form keeps what was typed')
+    assert.equal(values()['Show title'], 'Typed before the failure', 'the form keeps what was typed')
     assert.equal(values().poster, 'blob:replacement', 'the chosen image is still selected')
     assert.ok(button('Save changes'), 'the dialog is not stuck on "Uploading…"')
     assert.equal(button('Save changes').disabled, false)
@@ -817,8 +822,8 @@ test('Edit Show: a past show takes a new or replacement poster, offers no ticket
         await open()
         const labels = [...dialog().querySelectorAll('label')].map((node) => node.textContent.replace('*', '').trim())
         assert.ok(labels.includes('Google Photos invite'))
-        assert.ok(!labels.includes('Ticket URL'), 'historical ticket fields stay closed')
-        const zone = dialog().querySelector('#poster-upload-edit, #poster-upload-edit-change')
+        assert.ok(!labels.includes('Ticket link'), 'historical ticket fields stay closed')
+        const zone = dialog().querySelector('.show-editor-poster input[type="file"]')
         assert.ok(zone, 'the poster control is offered')
         const drop = new view.window.MouseEvent('drop', { bubbles: true, cancelable: true })
         Object.defineProperty(drop, 'dataTransfer', { value: { types: ['Files'], files: [poster] } })

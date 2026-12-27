@@ -96,6 +96,7 @@ export interface BucketListCandidate {
   title: string
   venue: string
   city: string
+  venue_time_zone?: string | null
   starts_at: string
 }
 
@@ -109,6 +110,7 @@ export interface FestivalCandidate {
   starts_at: string
   prev_stage: string
   prev_label: string | null
+  venue_time_zone?: string | null
 }
 
 export interface NotificationStore {

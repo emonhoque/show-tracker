@@ -58,7 +58,7 @@ export function LeadShow({ plan, now, going, alone }: { plan: Plan; now: Date; g
 
       {timetable && (
         <ol className="home-times" aria-label="Times">
-          {timetable.map((entry, index) => <li key={index}><b>{clockOf(entry.startsAt)}</b> {entry.label}</li>)}
+          {timetable.map((entry, index) => <li key={index}><b>{clockOf(entry.startsAt, day.zone)}</b> {entry.label}</li>)}
         </ol>
       )}
 

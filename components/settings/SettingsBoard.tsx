@@ -157,7 +157,7 @@ function AppearanceTile({ onNavigate }: BoardProps) {
         </fieldset>
         <fieldset disabled={disabled}>
           <legend className="sr-only">Light or dark</legend>
-          <SegmentedControl label="Appearance mode" value={preferences.appearance_mode} options={MODES} hideLabelOnMobile
+          <SegmentedControl label="Appearance mode" value={preferences.appearance_mode} options={MODES}
             onValueChange={(mode) => void changePreferences({ appearance_mode: mode })} />
         </fieldset>
       </div>

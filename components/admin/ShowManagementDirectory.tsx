@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from '@/components/PressLink'
 import { CalendarDays, ExternalLink, FileUp, Layers, MapPin, MoreHorizontal, Pencil, Plus, Trash2, UserRound, X } from 'lucide-react'
-import { AddShowModal } from '@/components/ShowForms'
+import { AddShowDialog } from '@/components/ShowForms'
 import { useOnceOpen } from '@/lib/hooks/use-once-open'
 import { AdminPageActions, AdminPageViews, AdminRecordsLoading, AdminWorkspaceLayout } from '@/components/AdminWorkspace'
 import { AdminFilters } from '@/components/admin/AdminFilters'
@@ -217,7 +217,7 @@ function Directory() {
     <div className="admin-directory-page">
       <AdminPageActions>
         <Button variant="outline" asChild className="admin-action-secondary">
-          <Link href={settingsHref('bulk-import')} title="Bulk Import"><FileUp aria-hidden="true" /><span className="admin-action-label">Bulk Import</span></Link>
+          <Link href={settingsHref('bulk-import')} title="Import & Export"><FileUp aria-hidden="true" /><span className="admin-action-label">Import &amp; Export</span></Link>
         </Button>
         <Button type="button" onClick={openAddShow}>
           <Plus aria-hidden="true" />Add show
@@ -310,7 +310,7 @@ function Directory() {
         </div>
       )}
 
-      {addMounted && <AddShowModal
+      {addMounted && <AddShowDialog
         key={addSession}
         open={adding}
         onOpenChange={setAdding}

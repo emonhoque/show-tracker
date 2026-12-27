@@ -28,13 +28,15 @@ function slotHeight(minutes: number): number {
   return Math.min(132, base + Math.max(0, minutes - 60) * 0.4)
 }
 
-export function ScheduleRail({ items, now, live, showStart, lineup, labelledBy }: {
+export function ScheduleRail({ items, now, live, showStart, zone, lineup, labelledBy }: {
   items: readonly ScheduleItem[]
   now: Date
   /** Whether the companion is open: On now and Next only mean something on the day. */
   live: boolean
   /** The show's start: the clock line is drawn from then until the last set ends, never before (V2.1.3). */
   showStart: string
+  /** The venue's time zone, null when it has none. */
+  zone: string | null | undefined
   /** The lineup, for each set's artwork. */
   lineup?: readonly ShowArtist[]
   labelledBy?: string
@@ -120,8 +122,8 @@ export function ScheduleRail({ items, now, live, showStart, lineup, labelledBy }
           <li key={item.id} className="companion-slot" data-kind={item.kind} data-state={state} data-slot-start={start} data-slot-end={end ?? ''}
             style={{ marginTop, ['--slot-height' as string]: `${height}px` }}>
             <span className="companion-slot-time">
-              <span>{clockOf(item.starts_at)}</span>
-              {item.ends_at && !doors && <span className="companion-slot-until">to {clockOf(item.ends_at)}</span>}
+              <span>{clockOf(item.starts_at, zone)}</span>
+              {item.ends_at && !doors && <span className="companion-slot-until">to {clockOf(item.ends_at, zone)}</span>}
             </span>
             <span className="companion-slot-dot" aria-hidden="true" />
             <div className="companion-slot-body">
@@ -145,7 +147,7 @@ export function ScheduleRail({ items, now, live, showStart, lineup, labelledBy }
       })}
       </ol>
       {clockLine && (
-        <div className="companion-rail-now" ref={line} aria-hidden="true"><span>{clockOf(now.toISOString())}</span></div>
+        <div className="companion-rail-now" ref={line} aria-hidden="true"><span>{clockOf(now.toISOString(), zone)}</span></div>
       )}
     </div>
   )

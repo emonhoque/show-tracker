@@ -494,7 +494,7 @@ test('E3: secret-key use is confined to the documented files', () => {
 
 test('controls inside the Add and Edit Show form never submit it: every button of the lineup, venue and username fields is type="button"', () => {
   // A button without a type submits the surrounding show form (found in the browser: "Link to an artist" closed Edit Show).
-  for (const file of ['components/ShowArtistsManager.tsx', 'components/VenueField.tsx', 'components/UsernameField.tsx']) {
+  for (const file of ['components/show-editor/LineupEditor.tsx', 'components/show-editor/VenuePicker.tsx', 'components/show-editor/EditorSection.tsx', 'components/UsernameField.tsx']) {
     const source = readFileSync(new URL(file, root), 'utf8')
     const tags = [...source.matchAll(/<(IconButton|ActionButton|Button|button)\b[^>]*>/gs)].map((m) => m[0])
     assert.ok(tags.length > 0 || file.includes('UsernameField'), file)

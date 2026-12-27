@@ -152,7 +152,7 @@ test('The actions keep their names and their order; what only an administrator m
     assert.deepEqual(all(view, '.show-hero .show-actions .show-action-label').map(words), ['Tickets', 'Calendar', 'Download'])
     assert.deepEqual(await menu(view), member)
   })
-  await visit(t, show, async (view) => { assert.deepEqual(await menu(view), [...member, 'Export JSON', 'Move to recycling bin'])
+  await visit(t, show, async (view) => { assert.deepEqual(await menu(view), [...member, 'Move to recycling bin'])
     assert.deepEqual([...view.window.document.querySelectorAll('[role="menu"] [role="group"]')].map((group) => group.getAttribute('aria-label')), ['Your evening', 'Share', 'Change', 'Remove'])
     assert.equal(view.window.document.querySelectorAll('[role="menu"] [role="separator"]').length, 3, 'a line between the groups, none at the ends')
   }, { routes: { '/api/profile': json({ ...profile, is_admin: true }) } })

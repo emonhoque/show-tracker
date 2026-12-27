@@ -31,7 +31,7 @@ const { findSimilarShows } = await import('../../lib/show-similar.ts')
 
 const read = (url) => url.searchParams
 
-test('the similar-shows read validates the date, requires a session and reads exactly the Eastern day', async () => {
+test('the similar-shows read validates the date, requires a session and reads that day and one on each side', async () => {
   handleRequest = () => assert.fail('an invalid date must not reach the database')
   for (const date of ['', '2026-13-01', '2026-02-30', 'x', '2026-12', null]) {
     assert.equal((await route.GET(new Request('http://x/api/shows/similar' + (date === null ? '' : `?date=${date}`)))).status, 400, String(date))
@@ -43,10 +43,9 @@ test('the similar-shows read validates the date, requires a session and reads ex
   const urls = []
   handleRequest = (url) => { urls.push(url); return Response.json([]) }
   for (const [date, start, end] of [
-    ['2026-12-12', '2026-12-12T05:00:00.000Z', '2026-12-13T05:00:00.000Z'],
-    ['2026-07-04', '2026-07-04T04:00:00.000Z', '2026-07-05T04:00:00.000Z'],
-    ['2026-11-01', '2026-11-01T04:00:00.000Z', '2026-11-02T05:00:00.000Z'],
-    ['2026-12-31', '2026-12-31T05:00:00.000Z', '2027-01-01T05:00:00.000Z'],
+    ['2026-12-12', '2026-12-11T00:00:00Z', '2026-12-14T00:00:00Z'],
+    ['2026-03-01', '2026-02-28T00:00:00Z', '2026-03-03T00:00:00Z'],
+    ['2026-12-31', '2026-12-30T00:00:00Z', '2027-01-02T00:00:00Z'],
   ]) {
     const response = await route.GET(new Request(`http://x/api/shows/similar?date=${date}`))
     assert.equal(response.status, 200, date)
@@ -54,6 +53,18 @@ test('the similar-shows read validates the date, requires a session and reads ex
     const query = read(urls.at(-1))
     assert.deepEqual(query.getAll('date_time').sort(), [`gte.${start}`, `lt.${end}`], date)
   }
+})
+
+test('only the shows whose day at their own venue is the one asked for are returned (DR-519)', async () => {
+  const at = (id, date_time, time_zone) => ({ id, slug: id, title: id, date_time, time_local: '20:00', venue: 'Hall', city: 'X', venue_id: VENUE, show_artists: [],
+    venue_place: time_zone === undefined ? null : { region: null, country: null, time_zone } })
+  handleRequest = () => Response.json([
+    at('eastern', '2026-12-13T01:00:00Z', null), at('no-venue', '2026-12-13T01:00:00Z', undefined), at('next-day-eastern', '2026-12-13T06:00:00Z', null),
+    at('late-in-la', '2026-12-13T07:30:00Z', 'America/Los_Angeles'), at('tokyo-next-day', '2026-12-12T16:00:00Z', 'Asia/Tokyo'), at('tokyo', '2026-12-12T10:00:00Z', 'Asia/Tokyo'),
+  ])
+  const { shows } = await (await route.GET(new Request('http://x/api/shows/similar?date=2026-12-12'))).json()
+  assert.deepEqual(shows.map((show) => show.id), ['eastern', 'no-venue', 'late-in-la', 'tokyo'])
+  assert.deepEqual(shows.map((show) => show.venue_place), [{ region: null, country: null }, null, { region: null, country: null }, { region: null, country: null }])
 })
 
 test('the similar-shows read exposes only what the notice shows: no notes, tickets, posters, RSVPs or the lineup\'s links', async () => {
@@ -66,7 +77,7 @@ test('the similar-shows read exposes only what the notice shows: no notes, ticke
     }])
   }
   const response = await route.GET(new Request('http://x/api/shows/similar?date=2026-12-12'))
-  assert.equal(select, 'id,slug,title,date_time,time_local,venue,city,venue_id,show_artists,venue_place:venues(region,country)')
+  assert.equal(select, 'id,slug,title,date_time,time_local,venue,city,venue_id,show_artists,venue_place:venues(region,country,time_zone)')
   const { shows } = await response.json()
   assert.deepEqual(shows[0].show_artists, [{ artist: 'Headliner', artist_id: ARTIST }, { artist: 'Opener', artist_id: null }])
   for (const column of ['notes', 'ticket_url', 'poster_url', 'google_photos_url', 'created_by']) assert.ok(!(column in shows[0]), column)
@@ -147,6 +158,6 @@ test('the similar-shows read has no "now" bound, so a past day is read too, and 
   handleRequest = (url) => { urls.push(url); return Response.json([]) }
   const response = await route.GET(new Request('http://x/api/shows/similar?date=2019-05-04'))
   assert.equal(response.status, 200)
-  assert.deepEqual(read(urls[0]).getAll('date_time').sort(), ['gte.2019-05-04T04:00:00.000Z', 'lt.2019-05-05T04:00:00.000Z'])
-  assert.equal(read(urls[0]).get('limit'), '100')
+  assert.deepEqual(read(urls[0]).getAll('date_time').sort(), ['gte.2019-05-03T00:00:00Z', 'lt.2019-05-06T00:00:00Z'])
+  assert.equal(read(urls[0]).get('limit'), '300')
 })

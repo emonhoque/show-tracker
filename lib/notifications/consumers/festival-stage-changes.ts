@@ -39,7 +39,7 @@ export async function generateFestivalStageReminders(store: NotificationStore, n
       topic: `show:${candidate.show_id}`,
       dedupKey: dedupKey('festival-set', candidate.item_id, start, candidate.stage),
       visibleAt: new Date(Math.max(due, now.getTime())), urgent: true,
-      ...festivalStageChangeContent({ label: candidate.label, stage: candidate.stage, prev_stage: candidate.prev_stage, starts_at: candidate.starts_at }, lead),
+      ...festivalStageChangeContent({ label: candidate.label, stage: candidate.stage, prev_stage: candidate.prev_stage, starts_at: candidate.starts_at, venue_time_zone: candidate.venue_time_zone }, lead),
     })
   }
   summary.created = (await produce(store, requests, now)).created

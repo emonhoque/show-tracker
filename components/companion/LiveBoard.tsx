@@ -17,8 +17,8 @@ import { countdownText, keepEndTogether, remainingParts, type LivePerformance, t
  */
 
 
-function Current({ performance, compact }: { performance: LivePerformance; compact: boolean }) {
-  const remaining = remainingParts(performance).map(keepEndTogether)
+function Current({ performance, compact, zone }: { performance: LivePerformance; compact: boolean; zone: string | null | undefined }) {
+  const remaining = remainingParts(performance, zone).map(keepEndTogether)
   return (
     <div className="companion-live-card" data-compact={compact ? '' : undefined}>
       <ArtistArt artwork={performance.artwork} size={compact ? 48 : 72} />
@@ -38,7 +38,7 @@ function Current({ performance, compact }: { performance: LivePerformance; compa
   )
 }
 
-function Upcoming({ performance, minutes, lead }: { performance: LivePerformance; minutes?: number; lead: string }) {
+function Upcoming({ performance, minutes, lead, zone }: { performance: LivePerformance; minutes?: number; lead: string; zone: string | null | undefined }) {
   return (
     <div className="companion-live-next">
       <ArtistArt artwork={performance.artwork} size={40} />
@@ -46,15 +46,17 @@ function Upcoming({ performance, minutes, lead }: { performance: LivePerformance
         <p className="companion-live-lead">{lead}</p>
         <p className="companion-live-next-name">{performance.label}</p>
         <p className="companion-live-meta">
-          <MetaLine parts={[clockOf(performance.startsAt), performance.stage, minutes !== undefined && countdownText(minutes)]} />
+          <MetaLine parts={[clockOf(performance.startsAt, zone), performance.stage, minutes !== undefined && countdownText(minutes)]} />
         </p>
       </div>
     </div>
   )
 }
 
-export function LiveBoard({ state, empty, scope, notice }: {
+export function LiveBoard({ state, zone, empty, scope, notice }: {
   state: LiveState
+  /** The venue's time zone, null when it has none. */
+  zone: string | null | undefined
   /** What to show when no set time is published: the existing guidance and its action. */
   empty: React.ReactNode
   /** Festival: which sets the board follows (all, one stage, my plan). */
@@ -72,19 +74,19 @@ export function LiveBoard({ state, empty, scope, notice }: {
     body = <p className="companion-live-farewell">That’s all for tonight. Get home safe.</p>
   } else if (state.kind === 'before') {
     label = 'Starting soon'
-    body = <Upcoming performance={state.next} minutes={state.minutes} lead="First up" />
+    body = <Upcoming zone={zone} performance={state.next} minutes={state.minutes} lead="First up" />
   } else if (state.kind === 'between') {
     label = 'Between sets'
-    body = <Upcoming performance={state.next} minutes={state.minutes} lead="Up next" />
+    body = <Upcoming zone={zone} performance={state.next} minutes={state.minutes} lead="Up next" />
   } else {
     const several = state.current.length > 1
     label = <><Badge variant="success" className="companion-on-now">On now</Badge>{state.final ? ' · Final set' : several ? ` · ${state.current.length} sets` : ''}</>
     body = (
       <>
         <div className="companion-live-current" data-several={several ? '' : undefined}>
-          {state.current.map((performance) => <Current key={performance.id} performance={performance} compact={several} />)}
+          {state.current.map((performance) => <Current zone={zone} key={performance.id} performance={performance} compact={several} />)}
         </div>
-        {state.next && <Upcoming performance={state.next} lead="Next" />}
+        {state.next && <Upcoming zone={zone} performance={state.next} lead="Next" />}
       </>
     )
   }

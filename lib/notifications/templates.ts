@@ -1,5 +1,6 @@
 import { formatInTimeZone } from 'date-fns-tz'
-import { SHOW_TIME_ZONE, showDay } from '@/lib/show-calendar'
+import { venueDay, zoneOfShow } from '@/lib/show-calendar'
+import { showZoneLabel } from '@/lib/time'
 import { clip, LIMITS } from '@/lib/notifications/text'
 import type { NotificationCategory } from '@/lib/notifications/categories'
 
@@ -16,26 +17,32 @@ export interface ShowSnapshot {
   date_time: string
   venue: string
   city: string
+  /** The venue's time zone: every time below is the venue's clock and names its zone when that is not Eastern. */
+  venue_time_zone?: string | null
 }
 
-const when = (instant: string) => formatInTimeZone(instant, SHOW_TIME_ZONE, 'EEE, MMM d, h:mm a')
+type Zone = string | null | undefined
+const written = (instant: string, zone: Zone, pattern: string) => formatInTimeZone(instant, zoneOfShow(zone), pattern)
+const clock = (instant: string, zone: Zone, pattern = 'h:mm a') => [written(instant, zone, pattern), showZoneLabel(instant, zone)].filter(Boolean).join(' ')
+const when = (instant: string, zone: Zone) => clock(instant, zone, 'EEE, MMM d, h:mm a')
 const place = (show: Pick<ShowSnapshot, 'venue' | 'city'>) => [show.venue, show.city].filter(Boolean).join(', ')
 
 /** The words for a changed start, venue or city of a show. `before` holds only the fields that were different. */
 export function showChangeContent(before: Partial<ShowSnapshot>, after: ShowSnapshot, answer: 'going' | 'maybe') {
   const timeChanged = before.date_time !== undefined && new Date(before.date_time).getTime() !== new Date(after.date_time).getTime()
-  const dayChanged = timeChanged && showDay(before.date_time!) !== showDay(after.date_time)
+  const zone = after.venue_time_zone
+  const dayChanged = timeChanged && venueDay(before.date_time!, zone) !== venueDay(after.date_time, zone)
   const placeChanged = (before.venue !== undefined && before.venue !== after.venue) || (before.city !== undefined && before.city !== after.city)
   const name = clip(after.title, 80)
 
   let title: string
-  if (dayChanged && !placeChanged) title = `${name} moved to ${formatInTimeZone(after.date_time, SHOW_TIME_ZONE, 'EEE, MMM d')}`
+  if (dayChanged && !placeChanged) title = `${name} moved to ${written(after.date_time, zone, 'EEE, MMM d')}`
   else if (timeChanged && !placeChanged) title = `${name} has a new start time`
   else if (!timeChanged && placeChanged) title = `${name} has a new venue`
   else title = `${name} has changed`
 
   const lines: string[] = []
-  if (timeChanged) lines.push(`Starts ${when(after.date_time)} (was ${when(before.date_time!)}).`)
+  if (timeChanged) lines.push(`Starts ${when(after.date_time, zone)} (was ${when(before.date_time!, zone)}).`)
   if (placeChanged) {
     const previous = place({ venue: before.venue ?? after.venue, city: before.city ?? after.city })
     lines.push(`At ${place(after)} (was ${previous}).`)
@@ -47,20 +54,20 @@ export function showChangeContent(before: Partial<ShowSnapshot>, after: ShowSnap
   }
 }
 
-/** "today", "tomorrow" or the date, as seen from `at`, for the show's Eastern calendar day. */
-function dayWord(showStart: string, at: Date) {
-  const day = showDay(showStart)
-  const today = showDay(at)
+/** "today", "tomorrow" or the date, as seen from `at`, for the show's calendar day at the venue. */
+function dayWord(showStart: string, at: Date, zone: Zone) {
+  const day = venueDay(showStart, zone)
+  const today = venueDay(at, zone)
   if (day === today) return 'today'
   const next = new Date(`${today}T12:00:00Z`)
   next.setUTCDate(next.getUTCDate() + 1)
-  return day === next.toISOString().slice(0, 10) ? 'tomorrow' : `on ${formatInTimeZone(showStart, SHOW_TIME_ZONE, 'EEE, MMM d')}`
+  return day === next.toISOString().slice(0, 10) ? 'tomorrow' : `on ${written(showStart, zone, 'EEE, MMM d')}`
 }
 
 export function showReminderContent(show: ShowSnapshot, visibleAt: Date) {
-  const time = formatInTimeZone(show.date_time, SHOW_TIME_ZONE, 'h:mm a')
+  const time = clock(show.date_time, show.venue_time_zone)
   return {
-    title: clip(`${clip(show.title, 80)} is ${dayWord(show.date_time, visibleAt)} at ${time}`, LIMITS.title),
+    title: clip(`${clip(show.title, 80)} is ${dayWord(show.date_time, visibleAt, show.venue_time_zone)} at ${time}`, LIMITS.title),
     body: clip(place(show) || 'Open the show for details.', LIMITS.body),
     reason: 'You are going to this show and asked for a reminder.',
   }
@@ -88,19 +95,19 @@ export function achievementContent(item: { name: string; accomplishment: string 
 }
 
 /** The stage-change reminder (FT-0174): the next planned set is on another stage. Names the set, the stage and the start, nothing private. */
-export function festivalStageChangeContent(set: { label: string; stage: string; prev_stage: string; starts_at: string }, leadMinutes: number) {
+export function festivalStageChangeContent(set: { label: string; stage: string; prev_stage: string; starts_at: string; venue_time_zone?: string | null }, leadMinutes: number) {
   return {
     title: clip(`${set.label} is next, on ${set.stage}`, LIMITS.title),
-    body: clip(`Starts ${formatInTimeZone(set.starts_at, SHOW_TIME_ZONE, 'h:mm a')}. You are coming from ${set.prev_stage}; head over in the next ${leadMinutes} minutes.`, LIMITS.body),
+    body: clip(`Starts ${clock(set.starts_at, set.venue_time_zone)}. You are coming from ${set.prev_stage}; head over in the next ${leadMinutes} minutes.`, LIMITS.body),
     reason: 'You planned this set and it is on a different stage than your previous one.',
   }
 }
 
 /** The optional bucket list alert (FT-0140): a listed artist is on an upcoming show. Public show facts only; the list itself is never named beyond the member's own reason line. */
-export function bucketListContent(show: { artist_name: string; title: string; venue: string; city: string; starts_at: string }) {
+export function bucketListContent(show: { artist_name: string; title: string; venue: string; city: string; starts_at: string; venue_time_zone?: string | null }) {
   return {
     title: clip(`${show.artist_name} is playing ${show.title}`, LIMITS.title),
-    body: clip(`${formatInTimeZone(show.starts_at, SHOW_TIME_ZONE, 'EEE, MMM d')} at ${show.venue}, ${show.city}.`, LIMITS.body),
+    body: clip(`${written(show.starts_at, show.venue_time_zone, 'EEE, MMM d')} at ${show.venue}, ${show.city}.`, LIMITS.body),
     reason: 'This artist is on your bucket list and you turned on alerts for them.',
   }
 }

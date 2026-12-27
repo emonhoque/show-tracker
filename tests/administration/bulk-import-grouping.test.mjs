@@ -87,7 +87,7 @@ test('a tour with stops in more than one city is not grouped at all: never split
   const batch = review.buildBatch(f, new Map())
   assert.deepEqual(batch.groups, [])
   assert.ok(batch.shows.every((s) => s.group === null))
-  const prepared = await batchServer.prepareBatch(globalThis.m18Client(), { venues: batch.venues, artists: batch.artists, groups: batch.groups, shows: batch.shows })
+  const prepared = await batchServer.prepareBatch(globalThis.m18Client(), batch)
   assert.equal(prepared.ok, true, prepared.error)
   assert.deepEqual(prepared.batch.payload.groups, [])
 })
@@ -179,26 +179,15 @@ test('package twins of one group are judged together', () => {
   assert.deepEqual(review.buildBatch(f, new Map()).shows.map((s) => s.group), ['tour', 'tour'])
 })
 
-test('the formatter instructions, JSON Schema and reference state the grouping rule; version 1 and earlier packages are unchanged', () => {
+test('the formatter instructions and the JSON Schema state the grouping rule; version 1 and earlier packages are unchanged', () => {
   const text = instructionsLib.aiImportInstructions()
   const schema = JSON.stringify(contract.importJsonSchema())
-  const refs = JSON.stringify(instructionsLib.IMPORT_REFERENCE)
-  assert.match(text, /Preserve an advertised tour name in the show title/)
-  assert.match(text, /does not by itself justify a group/)
-  assert.match(text, /at least two shows of the same tour and every one of those shows is in the same city/)
-  assert.match(text, /Do not group a lone tour stop/)
-  assert.match(text, /in more than one city, do not group any of them, and do not split the tour into separate groups per city/)
-  assert.match(text, /A single festival day is not grouped/)
-  assert.match(text, /The administrator approves every proposed group/)
-  assert.doesNotMatch(text, /Group confirmed tour dates under one tour group when the source identifies the tour/, 'the old wording is gone')
-  assert.match(text, /Show Tracker offers Spotify suggestions to the administrator during review/)
-  assert.match(text, /Never guess or look one up/, 'the AI still must not guess Spotify IDs')
+  assert.match(text, /a festival of two or more days \(festival\), two or more nights of one tour in the same city \(tour\)/)
+  assert.match(text, /Tour stops in different cities are no group; the tour name stays in the title/)
+  assert.match(text, /only when the source itself shows them\. Do not look them up/, 'the AI still must not guess Spotify IDs')
   assert.match(schema, /two or more shows of one tour, all in the same city/)
   assert.match(schema, /Omit or null for a lone tour stop, a single festival day, or any stop of a tour whose stops are in more than one city/)
-  assert.match(schema, /Show Tracker offers Spotify suggestions to the administrator during review/)
-  assert.match(refs, /A lone stop is not grouped/)
-  assert.match(refs, /all in the same city/)
-  assert.equal(contract.IMPORT_SCHEMA_VERSION, 1)
+  assert.match(schema, /Never guess or look one up; Show Tracker suggests profiles during review/)
   assert.ok(contract.parseManifest(JSON.stringify(contract.EXAMPLE_MANIFEST)).ok)
   // A package that grouped a lone stop was valid before and still is: only the importer's proposal changes.
   const older = groupFixture([['s1', 'Boston', '2027-02-12', T]]).manifest
@@ -221,7 +210,7 @@ test('resolve: each candidate group comes back with what it holds now (count, ci
       { id: 's3', series_id: 'zzzz', city: 'Boston', date_time: '2027-04-05T23:30:00Z' },
     ],
   }
-  const body = { venues: [], artists: [], groups: [{ ref: 'a', name: 'Electric Helix Tour' }, { ref: 'b', name: 'Empty Group' }], dates: [] }
+  const body = { venues: [], artists: [], groups: [{ ref: 'a', name: 'Electric Helix Tour' }, { ref: 'b', name: 'Empty Group' }], dates: [], presale_dates: [] }
   let response = await resolveRoute.POST(post('/api/show-import/admin/resolve', body))
   assert.equal(response.status, 200)
   const result = await response.json()

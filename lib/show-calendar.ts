@@ -24,6 +24,9 @@ const dayOf = remembered((value) => {
 /** Calendar date of an instant in the show time zone, `yyyy-MM-dd`. */
 export const showDay = (value: Date | string) => dayOf(typeof value === 'string' ? value : value.toISOString())
 
+/** The zone a show's clock is read in: its venue's, or Eastern when the venue has none (one rule for the show, its timetable, imports and exports). */
+export const zoneOfShow = (venueZone?: string | null): string => (isCalendarTimeZone(venueZone) ? venueZone : SHOW_TIME_ZONE)
+
 /**
  * The day to print for a show: the venue's own day when the venue has a zone, `yyyy-MM-dd`. Only for reading. Everything that
  * counts (years, badges, goals, the order of stamps) uses `showDay`.

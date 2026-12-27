@@ -4,7 +4,7 @@ import { useCallback, useEffect, useId, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import { Label, Switch } from '@/components/ui/form'
+import { Field, Label, Switch } from '@/components/ui/form'
 import { NativeSelect } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ErrorState } from '@/components/ui/state-panel'
@@ -260,16 +260,14 @@ export function NotificationSettings() {
           {own.quietEnabled && (
             <>
               <div className="notification-quiet-times">
-                <div className="grid gap-1.5">
-                  <Label htmlFor={`${quietId}-start`}>From</Label>
+                <Field label="From">
                   <Input id={`${quietId}-start`} type="time" value={quiet.start} disabled={demo}
                     onChange={(event) => setQuiet((previous) => ({ ...previous, start: event.target.value }))} />
-                </div>
-                <div className="grid gap-1.5">
-                  <Label htmlFor={`${quietId}-end`}>Until</Label>
+                </Field>
+                <Field label="Until">
                   <Input id={`${quietId}-end`} type="time" value={quiet.end} disabled={demo}
                     onChange={(event) => setQuiet((previous) => ({ ...previous, end: event.target.value }))} />
-                </div>
+                </Field>
               </div>
               {quietError && <p role="alert" className="notification-error">{quietError}</p>}
               <div className="notification-save">

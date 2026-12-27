@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from '@/components/PressLink'
 import { CalendarDays, Plus, Undo2 } from 'lucide-react'
-import { AddShowModal, useShowFormsReady } from '@/components/ShowForms'
+import { AddShowDialog, useShowFormsReady } from '@/components/ShowForms'
 import { useOnceOpen } from '@/lib/hooks/use-once-open'
 import { DetailBackLink } from '@/components/DetailBackLink'
 import { ArtistsSeen } from '@/components/ArtistsSeen'
@@ -357,7 +357,7 @@ function Builder() {
         </div>
       )}
 
-      {addMounted && <AddShowModal open={adding} onOpenChange={setAdding} onShowAdded={showAdded} />}
+      {addMounted && <AddShowDialog open={adding} onOpenChange={setAdding} onShowAdded={showAdded} />}
     </main>
   )
 }

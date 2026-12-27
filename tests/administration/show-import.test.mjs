@@ -11,6 +11,7 @@ import sharp from 'sharp'
 import { NextRequest } from 'next/server.js'
 import '../helpers/app/load-app-typescript.mjs'
 import { throughBoundary } from '../helpers/app/app-boundary.mjs'
+import { PACKAGE_V1 } from '../helpers/app/package-v1.mjs'
 
 process.env.BLOB_READ_WRITE_TOKEN = 'vercel_blob_rw_DOROSDSTV5IFOEVU_fixturesecret123'
 const STORE = 'https://dorosdstv5ifoevu.public.blob.vercel-storage.com'
@@ -22,7 +23,7 @@ const ARTIST = '0c000000-0000-4000-8000-000000000201'
 // ---- Stubs: session, admin check, Supabase client, Blob, Spotify ----------------------------------------------------
 globalThis.importTest = {
   admin: 'admin', // 'admin' | 'member' | 'anonymous'
-  rpc: [], blob: [], answers: {}, filters: [], venueRows: [], showRows: [], venues: [{ id: VENUE, name: 'Harbor Hall', city: 'Boston' }],
+  rpc: [], blob: [], answers: {}, filters: [], venueRows: [], aliasRows: [], showRows: [], venues: [{ id: VENUE, name: 'Harbor Hall', city: 'Boston' }],
   spotify: { configured: false, artists: {} },
 }
 const stubs = {
@@ -43,7 +44,7 @@ const stubs = {
       const q = { select: () => q, order: () => q, or: (filter) => { t.filters.push([table, filter]); return q },
         in: async (_c, ids) => ({ data: table === 'venues' ? t.venues.filter((v) => ids.includes(v.id)) : [], error: null }),
         range: async (from, to) => {
-          const rows = (table === 'venues' ? t.venueRows : table === 'shows' ? t.showRows : []) ?? []
+          const rows = (table === 'venues' ? t.venueRows : table === 'venue_aliases' ? t.aliasRows : table === 'shows' ? t.showRows : []) ?? []
           if (t.readError) return { data: null, error: { code: 'XX000' }, count: null }
           return { data: rows.slice(from, to + 1), error: null, count: rows.length }
         } }
@@ -53,7 +54,7 @@ const stubs = {
       user: t.admin === 'anonymous' ? null : { id: '${ADMIN}' },
       supabase: {
         from: query,
-        rpc: async (name, args) => { t.rpc.push([name, args]); const a = t.answers[name]; return typeof a === 'function' ? a(args) : a ?? { data: null, error: null } },
+        rpc: async (name, args) => { t.rpc.push([name, args]); const a = t.answers[name] ?? (name === 'admin_recycled_shows' ? { data: { total: 0, shows: [] }, error: null } : undefined); return typeof a === 'function' ? a(args) : a ?? { data: null, error: null } },
       },
     }
   }`,
@@ -77,6 +78,7 @@ const zip = await import('../../lib/show-import/zip.ts')
 const images = await import('../../lib/show-import/images.ts')
 const { readImageInfo } = await import('../../lib/image-file.ts')
 const review = await import('../../lib/show-import/review.ts')
+const client = await import('../../lib/show-import/client.ts')
 const instructions = await import('../../lib/show-import/instructions.ts')
 const batchServer = await import('../../lib/show-import/batch.server.ts')
 const posters = await import('../../lib/show-import/posters.server.ts')
@@ -88,10 +90,11 @@ const postersRoute = await import('../../app/api/show-import/admin/operations/[i
 const runRoute = await import('../../app/api/show-import/admin/operations/[id]/run/route.ts')
 const venuesRoute = await import('../../app/api/show-import/admin/venues/route.ts')
 const enrichment = await import('../../lib/show-import/enrichment.ts')
+const { planShows } = await import('../../lib/show-import/review-state.ts')
 
 const clone = (value) => structuredClone(value)
 const encoder = new TextEncoder()
-const reset = (admin = 'admin') => Object.assign(globalThis.importTest, { admin, rpc: [], blob: [], answers: {}, stored: {}, filters: [], venueRows: [], showRows: [], readError: false })
+const reset = (admin = 'admin') => Object.assign(globalThis.importTest, { admin, rpc: [], blob: [], answers: {}, stored: {}, filters: [], venueRows: [], aliasRows: [], showRows: [], readError: false })
 
 // ---- A test ZIP writer with deflate and deliberate defects ----------------------------------------------------------
 function makeZip(files, { comment = '' } = {}) {
@@ -141,32 +144,43 @@ test('contract: the example manifest is valid; the JSON Schema and the instructi
   assert.equal(schema.$schema, 'https://json-schema.org/draft/2020-12/schema')
   assert.deepEqual(schema.required, ['schema_version', 'venues', 'artists', 'shows'])
   assert.equal(schema.additionalProperties, false)
-  assert.equal(schema.properties.schema_version.const, 1)
+  assert.equal(schema.properties.schema_version.const, 2)
   const text = instructions.aiImportInstructions()
-  for (const needle of ['schema_version', 'shows.json', 'posters/', String(contract.IMPORT_LIMITS.shows), 'headliner', 'import_id', '"schema_version": 1']) {
+  for (const needle of ['schema_version', 'shows.json', 'posters/', String(contract.IMPORT_LIMITS.shows), 'headliner', 'import_id', '"schema_version": 2']) {
     assert.ok(text.includes(needle), `instructions mention ${needle}`)
   }
-  assert.match(text, /show-import\.schema\.json.*as the authority/)
-  assert.match(text, /completion summary outside the JSON and outside the ZIP/)
-  assert.match(text, /JSON null only for fields the schema explicitly permits/)
-  assert.match(text, /exclude the show and explain why/)
-  assert.match(text, /full new announcements and partial follow-ups/)
-  assert.match(text, /determines existing-show matches during administrator review/)
-  assert.match(text, /Missing information never deletes stored information/)
-  assert.match(text, /does not add performers to a past show's lineup/)
-  assert.ok(!/creates new shows only/.test(text), 'the create-only wording is gone now that existing shows can be enriched')
-  assert.match(text, /Identical names are not proof of identity/)
-  assert.match(text, /America\/New_York/)
-  assert.deepEqual(JSON.parse(text.split('EXAMPLE (shows.json)\n')[1]), contract.EXAMPLE_MANIFEST)
+  assert.deepEqual(JSON.parse(text.split('```json\n')[1].split('\n```')[0]), contract.EXAMPLE_MANIFEST)
   assert.ok(!/api[_ -]?key|token|password|supabase|vercel/i.test(text), 'the instructions contain no secrets or infrastructure names')
-  const fields = new Set(instructions.IMPORT_REFERENCE.map((row) => row.field))
-  for (const key of Object.keys(contract.showSchema.shape)) assert.ok([...fields].some((f) => f.endsWith(key) || f.includes(`.${key}`) || f === key), `reference documents shows.${key}`)
+  for (const shape of [contract.showSchema, contract.lineupEntrySchema, contract.venueSchema, contract.artistSchema, contract.presaleSchema]) {
+    for (const key of Object.keys(shape.shape)) assert.ok(text.includes(`"${key}"`) || key === 'billed_name' || key === 'group', `the instructions name ${key}`)
+  }
+})
+
+test('preparation kit: one ZIP with the prompt, the schema, the venues as they are and an example package; it is never taken for a package itself', async () => {
+  const venues = [{ name: 'Harbor Hall', city: 'Boston', time_zone: 'America/New_York', other_names: ['The Hall'] }]
+  const png = new Uint8Array([137, 80, 78, 71])
+  const kit = client.kitZip(venues, { 'show-001.png': png, 'lakeside-fest.png': png })
+  assert.throws(() => zip.readZipDirectory(kit), /This is the preparation kit, not a package/)
+  const names = [...Buffer.from(kit).toString('latin1').matchAll(/PK\x01\x02[\s\S]{42}([\w./-]+?)(?=PK)/g)].map((found) => found[1])
+  assert.deepEqual(names, ['PROMPT.md', 'show-import.schema.json', 'venues.json', 'example-package/shows.json', 'example-package/posters/show-001.png', 'example-package/posters/lakeside-fest.png'])
+  const text = Buffer.from(kit).toString('utf8')
+  for (const part of [instructions.aiImportInstructions(), JSON.stringify(contract.importJsonSchema(), null, 2), JSON.stringify(venues, null, 2), JSON.stringify(contract.EXAMPLE_MANIFEST, null, 2)]) assert.ok(text.includes(part))
+  for (const name of names.filter((path) => !path.includes('/'))) assert.ok(instructions.aiImportInstructions().includes(name), `the prompt explains ${name}`)
+  for (const { poster } of contract.EXAMPLE_MANIFEST.shows) assert.ok(!poster || names.includes(`example-package/${poster}`), poster)
+  // Zipped again as a folder it is still the kit; the example alone is a package.
+  const again = (prefix, paths) => zip.createStoredZip(paths.map((path) => ({ path: prefix + path, bytes: png })))
+  assert.throws(() => zip.readZipDirectory(again('kit/', names)), /preparation kit/)
+  assert.equal(zip.readZipDirectory(again('', names.filter((path) => path.startsWith('example-package/')))).posters.length, 2)
+  // Without the venues there is no kit, rather than one that looks complete.
+  const real = globalThis.fetch
+  globalThis.fetch = async () => Response.json({ error: 'x' }, { status: 503 })
+  try { await assert.rejects(client.preparationKit(), /venues could not be read/) } finally { globalThis.fetch = real }
 })
 
 test('contract: versions, unknown fields, types, references and limits are refused with JSON paths', () => {
   const base = clone(contract.EXAMPLE_MANIFEST)
   const issues = (manifest) => { const r = contract.parseManifest(typeof manifest === 'string' ? manifest : JSON.stringify(manifest)); assert.equal(r.ok, false); return r.issues }
-  assert.match(issues({ ...base, schema_version: 2 })[0].message, /not supported/)
+  assert.match(issues({ ...base, schema_version: 3 })[0].message, /not supported/)
   assert.match(issues({ ...base, schema_version: undefined })[0].message, /no schema_version/)
   assert.match(issues('{ "schema_version": 1, ')[0].message, /not valid JSON/)
   assert.match(issues('[]')[0].message, /JSON object/)
@@ -180,13 +194,38 @@ test('contract: versions, unknown fields, types, references and limits are refus
   assert.equal(issues({ ...base, shows: [{ ...base.shows[0], lineup: [{ artist: 'a', billing: 'opener' }] }] })[0].path, 'shows[0].lineup[0].billing')
   assert.match(issues({ ...base, shows: [{ ...base.shows[0], venue: 'missing' }] }).map((i) => i.message).join(), /No venue has the ref "missing"/)
   assert.match(issues({ ...base, shows: [base.shows[0], { ...base.shows[1], import_id: base.shows[0].import_id }] }).map((i) => i.message).join(), /used twice/)
-  const twice = clone(base.shows[0]); twice.lineup = [twice.lineup[0], twice.lineup[0]]
-  assert.match(issues({ ...base, shows: [twice] }).map((i) => i.message).join(), /listed twice/)
+  const twice = clone(PACKAGE_V1.shows[0]); twice.lineup = [twice.lineup[0], twice.lineup[0]]
+  assert.match(issues({ ...PACKAGE_V1, shows: [twice] }).map((i) => i.message).join(), /listed twice/)
+  assert.ok(contract.parseManifest(JSON.stringify({ ...base, shows: [{ ...base.shows[0], lineup: twice.lineup }] })).ok, 'since version 2 an artist can play twice')
   assert.match(issues({ ...base, venues: [...base.venues, base.venues[0]] }).map((i) => i.message).join(), /used twice in venues/)
   const many = Array.from({ length: contract.IMPORT_LIMITS.shows + 1 }, (_, i) => ({ ...base.shows[0], import_id: `s${i}` }))
   assert.equal(issues({ ...base, shows: many })[0].path, 'shows')
   assert.ok(issues({ ...base, shows: [] }).length)
   assert.ok(contract.parseManifest('\ufeff' + manifestText()).ok, 'a UTF-8 byte order mark is accepted')
+
+  // What version 2 adds is checked in words, too.
+  const show = (patch) => issues({ ...base, shows: [{ ...base.shows[1], ...patch }] }).map((i) => `${i.path}: ${i.message}`).join()
+  const entry = { artist: 'local-opener', billing: 'local' }
+  assert.match(show({ lineup: [{ ...entry, b2b: 1 }] }), /lineup\[0\]\.b2b: Only one entry has the back-to-back number 1/)
+  assert.match(show({ lineup: [{ ...entry, ends: '2027-06-13T00:30' }] }), /lineup\[0\]\.ends: A set with an end needs its start/)
+  assert.match(show({ lineup: [{ ...entry, starts: '00:30' }] }), /lineup\[0\]\.starts/)
+  assert.match(show({ schedule: [{ kind: 'other', starts: '2027-06-12T18:00' }] }), /schedule\[0\]\.label: An entry of the kind "other" needs a label/)
+  assert.match(contract.parseManifest('{"show_tracker_export":1}').issues[0].message, /Open it under Import/)
+  assert.match(contract.parseManifest('{"show_tracker_personal_export":1}').issues[0].message, /cannot be imported/)
+})
+
+test('contract: a version 1 package keeps its meaning; the newer fields and the venue clock belong to version 2 only', () => {
+  const opened = contract.parseManifest(JSON.stringify(PACKAGE_V1))
+  assert.equal(opened.ok, true)
+  assert.equal(opened.manifest.schema_version, 1)
+  assert.deepEqual(opened.manifest, PACKAGE_V1, 'nothing is rewritten when it is opened')
+  const drafts = review.showDraftsFrom(opened.manifest)
+  assert.deepEqual(drafts.map((d) => [d.import_id, d.title, d.date, d.time, d.package_clock]), PACKAGE_V1.shows.map((s) => [s.import_id, s.title, s.date, s.time ?? '', s.time ? { date: s.date, time: s.time } : null]))
+  assert.deepEqual(drafts[0].lineup.map((e) => [e.artist, e.billing, e.starts, e.b2b]), [['example-headliner', 'headliner', '', null], ['sample-support', 'support', '', null]])
+  for (const patch of [{ schedule: [] }, { presales: [] }, { photos_url: null }, { lineup: [{ artist: 'local-opener', billing: 'local', starts: '2027-04-10T20:00' }] }]) {
+    assert.equal(contract.parseManifest(JSON.stringify({ ...PACKAGE_V1, shows: [{ ...PACKAGE_V1.shows[0], ...patch }] })).ok, false, Object.keys(patch)[0])
+  }
+  assert.equal(review.showDraftsFrom(contract.EXAMPLE_MANIFEST)[0].package_clock, null, 'a version 2 time is the venue clock from the start')
 })
 
 // ---- ZIP safety ---------------------------------------------------------------------------------------------------------
@@ -383,19 +422,8 @@ test('review: statuses, blocking duplicates, possible duplicates and the separat
   assert.equal(dupe.duplicates[0].kind, 'confirmed')
   assert.equal(dupe.unreviewedDuplicates, 0, 'confirmed duplicates belong to the blocked state')
 
-  // MAINT-17B: an existing-show match is informational; error styling is for entries that cannot proceed.
-  assert.equal(review.matchesExistingShow(dupe), true)
-  const label = (a, match = 'none', canMatch = true) => { const s = review.rowStatus(a, match, canMatch); return [s.label, s.tone] }
-  assert.deepEqual(label(dupe), ['Matches an existing show', 'info'], 'an existing show is not an error')
-  assert.deepEqual(label(dupe, 'suggested'), ['Suggested match', 'info'])
-  assert.deepEqual(label(dupe, 'update'), ['Ready to update', 'success'])
-  assert.deepEqual(label(dupe, 'unchanged'), ['Unchanged', 'neutral'])
-  assert.deepEqual(label(dupe, 'recheck'), ['Needs review', 'warning'])
-  assert.deepEqual(label(dupe, 'none', false), ['Already exists', 'danger'], 'an existing show that cannot be matched stays blocked')
-  assert.match(dupe.issues.find((i) => i.level === 'blocked').message, /Use Match existing/)
+  assert.match(dupe.issues.find((i) => i.level === 'blocked').message, /not added again.*saved as an update/)
   assert.equal(dupe.issues.find((i) => i.level === 'blocked').existing, true)
-  assert.deepEqual(label(assess('day-1')), ['New show', 'success'])
-  assert.deepEqual(label(assess('no-time')), ['Invalid', 'danger'])
 
   const one = assess('one')
   assert.equal(one.status, 'review')
@@ -418,8 +446,7 @@ test('review: statuses, blocking duplicates, possible duplicates and the separat
   ctx.shows.push({ ...clone(ctx.shows[0]), import_id: 'one-again', separate: [] })
   assert.equal(assess('one-again').status, 'blocked')
   assert.match(assess('one-again').issues.find((i) => i.level === 'blocked').message, /Duplicate of one in this package/)
-  assert.equal(review.matchesExistingShow(assess('one-again')), false)
-  assert.deepEqual([review.rowStatus(assess('one-again'), 'none', true).label, review.rowStatus(assess('one-again'), 'none', true).tone], ['Duplicate in package', 'danger'])
+  assert.equal(assess('one-again').issues.some((i) => i.existing), false)
   ctx.shows.pop()
 
   // Title, URL and notes errors.
@@ -429,6 +456,9 @@ test('review: statuses, blocking duplicates, possible duplicates and the separat
   for (const part of ['Title:', 'Ticket link:', 'Ticket provider:', 'Notes:']) assert.ok(messages.includes(part), part)
   ctx.shows.pop()
 })
+
+/** A lineup entry of an approved batch. */
+const billed = (artist, name, position, rest = {}) => ({ artist, name, position, set_label: null, b2b: null, starts: null, ends: null, stage: null, ...rest })
 
 test('review: the summary and the approved batch include only selected ready shows, entities they need and shared posters once', () => {
   const ctx = reviewContext()
@@ -447,37 +477,78 @@ test('review: the summary and the approved batch include only selected ready sho
 
   const hash = 'a'.repeat(64)
   const batch = review.buildBatch(ctx, new Map([['posters/fest.png', hash]]))
-  assert.deepEqual(batch.venues, [{ key: 'park', create: { name: 'Riverside Park', city: 'Cambridge', address: null } }])
-  assert.deepEqual(batch.artists, [{ key: 'fresh', create: { name: 'Brand New Band', disambiguation: null, spotify_id: '0000000000000000000009' } }])
+  assert.deepEqual(batch.venues, [{ key: 'park', create: { name: 'Riverside Park', city: 'Cambridge', address: null, region: null, country: null, time_zone: null, other_names: [] } }])
+  assert.deepEqual(batch.artists, [{ key: 'fresh', create: { name: 'Brand New Band', disambiguation: null, spotify_id: '0000000000000000000009', apple_music: null, soundcloud: null } }])
   assert.deepEqual(batch.groups, [{ key: 'fest', create: { name: 'Riverside Fest', type: 'festival', description: null } }])
   assert.deepEqual(batch.shows.map((s) => [s.import_id, s.poster, s.group, s.lineup]), [
-    ['day-1', hash, 'fest', [{ artist: null, name: 'Riverside Duo', position: 'Headliner' }]],
-    ['day-2', hash, 'fest', [{ artist: 'fresh', name: 'Brand New Band', position: 'Headliner' }]],
+    ['day-1', hash, 'fest', [billed(null, 'Riverside Duo', 'Headliner')]],
+    ['day-2', hash, 'fest', [billed('fresh', 'Brand New Band', 'Headliner')]],
   ], 'festival days are separate shows; the unlinked billed name keeps no artist record')
 
   // "Same as" links follow to one record; the B-91 artist chosen as the existing one never carries its own Spotify ID.
   const b91Key = review.entityKey('artist', 'b91')
   ctx.entities.set(b91Key, { ...ctx.entities.get(b91Key), resolution: { mode: 'same', ref: 'head' } })
   ctx.shows.find((s) => s.import_id === 'one').selected = true
-  ctx.shows.find((s) => s.import_id === 'one').lineup.push({ artist: 'b91', billing: 'support', billed_name: '' })
+  ctx.shows.find((s) => s.import_id === 'one').lineup.push(review.lineupDraft('b91', 'support'))
   const withLink = review.buildBatch(ctx, new Map())
   assert.deepEqual(withLink.artists.find((a) => a.key === 'head'), { key: 'head', id: ARTIST })
   assert.equal(withLink.artists.some((a) => a.key === 'b91'), false)
   assert.deepEqual(withLink.shows.find((s) => s.import_id === 'one').lineup.map((e) => e.artist), ['head', 'support', 'head'])
 })
 
+test('review: a version 1 time is Eastern and is read on the clock of its venue until it is typed (DR-519)', async () => {
+  const ctx = reviewContext()
+  const at = (zone, date, time) => {
+    const own = { ...ctx, resolved: { ...ctx.resolved, shows: [], venues: Object.fromEntries(Object.entries(ctx.resolved.venues).map(([ref, found]) => [ref, found.map((venue) => ({ ...venue, time_zone: zone }))])) } }
+    own.entities = new Map(ctx.entities).set(review.entityKey('venue', 'harbor'), { ...ctx.entities.get(review.entityKey('venue', 'harbor')), resolution: { mode: 'existing', id: VENUE, name: 'Harbor Hall' } })
+    const draft = { ...ctx.shows[0], lineup: [], date, time, package_clock: { date, time } }
+    return { own, draft, shown: review.atVenueClock(own, draft) }
+  }
+  const clock = ({ date, time }) => `${date} ${time}`
+  for (const [zone, date, time, expected] of [
+    [null, '2027-04-10', '20:00', '2027-04-10 20:00'], ['America/New_York', '2027-04-10', '20:00', '2027-04-10 20:00'],
+    ['America/Chicago', '2027-04-10', '21:00', '2027-04-10 20:00'], ['America/Los_Angeles', '2027-04-11', '00:30', '2027-04-10 21:30'],
+    ['Europe/London', '2027-04-10', '15:00', '2027-04-10 20:00'], ['Europe/London', '2027-03-20', '16:00', '2027-03-20 20:00'], // between the two clock changes
+    ['Asia/Tokyo', '2027-04-10', '20:00', '2027-04-11 09:00'],
+  ]) assert.equal(clock(at(zone, date, time).shown), expected, `${zone} ${date} ${time}`)
+
+  const { own, draft, shown } = at('America/Chicago', '2027-04-10', '21:00')
+  assert.equal(review.atVenueClock(own, shown).time, '20:00', 'reading it again never shifts it twice')
+  const moved = review.atVenueClock(own, { ...shown, venue: 'park' })
+  assert.equal(moved.time, '21:00', 'a new venue without a zone reads it as Eastern')
+  assert.equal(review.atVenueClock(own, { ...moved, venue: 'harbor' }).time, '20:00')
+  assert.equal(review.atVenueClock(own, { ...shown, time: '19:30', package_clock: null }).time, '19:30', 'a typed time is the venue clock')
+  assert.equal(review.showDraftsFrom(ctx.manifest).find((show) => show.import_id === 'no-time').package_clock, null)
+
+  // What is sent and what is stored: 8 PM in Chicago, whichever way it was entered.
+  for (const show of [review.atVenueClock(own, draft), { ...shown, time: '20:00', package_clock: null }]) {
+    const batch = review.buildBatch({ ...own, shows: [{ ...show, selected: true }] }, new Map())
+    assert.deepEqual([batch.shows[0].date, batch.shows[0].time, batch.shows[0].zone], ['2027-04-10', '20:00', 'America/Chicago'])
+    globalThis.importTest.venues = [{ id: VENUE, name: 'Harbor Hall', city: 'Boston', time_zone: 'America/Chicago' }]
+    const supabase = (await (await import('data:text/javascript,' + encodeURIComponent(stubs['@/lib/supabase/server']))).getAuthenticatedUser()).supabase
+    const prepared = await batchServer.prepareBatch(supabase, batch)
+    assert.equal(prepared.ok, true, JSON.stringify(batchServer.batchSchema.safeParse(batch).error?.issues ?? prepared.error))
+    assert.deepEqual([prepared.batch.payload.shows[0].date, prepared.batch.payload.shows[0].show.date_time, prepared.batch.payload.shows[0].show.time_local], ['2027-04-10', '2027-04-11T01:00:00.000Z', '20:00'])
+    globalThis.importTest.venues = [{ id: VENUE, name: 'Harbor Hall', city: 'Boston', time_zone: 'America/Denver' }]
+    const changed = await batchServer.prepareBatch(supabase, batch)
+    assert.deepEqual([changed.ok, changed.status], [false, 409], 'a zone that changed since the review is refused, never guessed')
+    globalThis.importTest.venues = [{ id: VENUE, name: 'Harbor Hall', city: 'Boston' }]
+  }
+})
+
 // ---- Server batch preparation ---------------------------------------------------------------------------------------
 
 function approvedBatch() {
   return {
-    venues: [{ key: 'harbor', id: VENUE }, { key: 'park', create: { name: '  Riverside Park ', city: 'Cambridge', address: null } }],
-    artists: [{ key: 'head', id: ARTIST }, { key: 'fresh', create: { name: 'Brand New Band', disambiguation: null, spotify_id: '0000000000000000000009' } }],
+    updates: [],
+    venues: [{ key: 'harbor', id: VENUE }, { key: 'park', create: { name: '  Riverside Park ', city: 'Cambridge', address: null, region: null, country: null, time_zone: null, other_names: [] } }],
+    artists: [{ key: 'head', id: ARTIST }, { key: 'fresh', create: { name: 'Brand New Band', disambiguation: null, spotify_id: '0000000000000000000009', apple_music: null, soundcloud: null } }],
     groups: [{ key: 'fest', create: { name: 'Riverside Fest', type: 'festival', description: null } }],
     shows: [
-      { import_id: 'one', title: ' Spring Tour ', date: '2027-04-10', time: '20:00', venue: 'harbor', group: null, ticket_url: 'https://tickets.example.com/x', ticket_provider: null, notes: null, poster: null,
-        lineup: [{ artist: 'head', name: 'The Example Headliners', position: 'Headliner' }, { artist: null, name: 'Local Openers', position: 'Local' }], separate: [] },
-      { import_id: 'day-1', title: 'Riverside Fest Day 1', date: '2027-06-12', time: '12:00', venue: 'park', group: 'fest', ticket_url: null, ticket_provider: null, notes: null, poster: 'b'.repeat(64),
-        lineup: [{ artist: 'fresh', name: 'Brand New Band', position: 'Headliner' }], separate: ['pkg:one', 'pkg:one'] },
+      { import_id: 'one', title: ' Spring Tour ', date: '2027-04-10', time: '20:00', zone: null, venue: 'harbor', group: null, ticket_url: 'https://tickets.example.com/x', ticket_provider: null, notes: null, poster: null, photos_url: null, schedule: [], presales: [],
+        lineup: [billed('head', 'The Example Headliners', 'Headliner'), billed(null, 'Local Openers', 'Local')], separate: [] },
+      { import_id: 'day-1', title: 'Riverside Fest Day 1', date: '2027-06-12', time: '12:00', zone: null, venue: 'park', group: 'fest', ticket_url: null, ticket_provider: null, notes: null, poster: 'b'.repeat(64), photos_url: null, schedule: [], presales: [],
+        lineup: [billed('fresh', 'Brand New Band', 'Headliner')], separate: ['pkg:one', 'pkg:one'] },
     ],
   }
 }
@@ -495,7 +566,8 @@ test('batch: the server validates, normalizes and digests the approved batch; Ea
   assert.equal(payload.shows[0].show.date_time, '2027-04-11T00:00:00.000Z', '8 PM Eastern (daylight time) is midnight UTC')
   assert.equal(payload.shows[1].show.venue, 'Riverside Park')
   assert.deepEqual(payload.shows[1].separate, ['pkg:one'])
-  assert.equal(payload.artists[1].create.spotify_url, 'https://open.spotify.com/artist/0000000000000000000009')
+  assert.deepEqual([payload.artists[1].set.artist_name, payload.artists[1].set.spotify_id], ['Brand New Band', '0000000000000000000009'])
+  assert.deepEqual([payload.venues[0], payload.artists[0]], [{ key: 'harbor', id: VENUE }, { key: 'head', id: ARTIST }], 'an existing record is only used')
   const again = await batchServer.prepareBatch(supabase, approvedBatch())
   assert.equal(again.batch.digest, digest, 'the same approved batch always has the same digest')
 
@@ -518,10 +590,10 @@ test('batch: the server validates, normalizes and digests the approved batch; Ea
 })
 
 test('batch: new Spotify IDs are verified before the import; an unknown ID refuses it, an outage does not guess', async () => {
-  const payload = () => ({ venues: [], groups: [], shows: [], artists: [{ key: 'fresh', create: { name: 'Brand New Band', disambiguation: null, spotify_id: '0000000000000000000009', spotify_url: null, image_url: null } }] })
+  const payload = () => ({ venues: [], groups: [], shows: [], updates: [], artists: [{ key: 'fresh', expected: {}, set: { artist_name: 'Brand New Band', spotify_id: '0000000000000000000009' } }, { key: 'known', id: ARTIST }] })
   const known = payload()
   assert.equal(await batchServer.verifySpotifyArtists(known, async () => ({ images: [{ url: 'https://i.scdn.co/image/abc' }] }), true), null)
-  assert.equal(known.artists[0].create.image_url, 'https://i.scdn.co/image/abc')
+  assert.equal(known.artists[0].set.image_url, 'https://i.scdn.co/image/abc')
   const notFound = Object.assign(new Error('nf'), { status: 404 })
   assert.match(await batchServer.verifySpotifyArtists(payload(), async () => { throw notFound }, true), /Spotify has no artist/)
   assert.match(await batchServer.verifySpotifyArtists(payload(), async () => { throw new Error('down') }, true), /could not be reached/)
@@ -578,7 +650,7 @@ const post = (path, body, headers = {}) => new NextRequest(`http://localhost${pa
   method: 'POST', body: body instanceof Uint8Array ? body : JSON.stringify(body), headers: { 'content-type': 'application/json', ...headers },
 })
 const params = (id) => ({ params: Promise.resolve({ id }) })
-const resolveBody = { venues: [{ ref: 'harbor', name: 'Harbor Hall', city: 'Boston' }], artists: [], groups: [], dates: ['2027-04-10'] }
+const resolveBody = { venues: [{ ref: 'harbor', name: 'Harbor Hall', city: 'Boston' }], artists: [], groups: [], dates: ['2027-04-10'], presale_dates: [] }
 
 test('routes: only a signed-in administrator reaches any import route; every answer is private', async () => {
   const calls = [
@@ -675,16 +747,16 @@ test('routes: running reports completed, failed (with cleanup of this operation\
   const result = { status: 'completed', operation: OP, shows: [], counts: { shows: 2, venues: 1, artists: 1, groups: 1, posters: 1 } }
 
   reset()
-  globalThis.importTest.answers.run_show_import = { data: result, error: null }
+  globalThis.importTest.answers.run_show_package = { data: result, error: null }
   const completed = await run()
   assert.equal(completed.status, 200)
   assert.deepEqual(await completed.json(), { outcome: 'completed', result, cleanup: null })
-  assert.deepEqual(globalThis.importTest.rpc.map((c) => c[0]), ['run_show_import'])
+  assert.deepEqual(globalThis.importTest.rpc.map((c) => c[0]), ['run_show_package'])
   assert.deepEqual(Object.keys(globalThis.importTest.rpc[0][1]), ['p_id', 'p_digest', 'p_batch'])
 
   const own = `${STORE}/posters/import-${OP}-bbbbbbbbbbbbbbbb.png`
   reset()
-  globalThis.importTest.answers.run_show_import = { data: null, error: { code: 'PT409', message: 'Riverside Fest Day 1 already exists in Show Tracker. Nothing was imported.' } }
+  globalThis.importTest.answers.run_show_package = { data: null, error: { code: 'PT409', message: 'Riverside Fest Day 1 already exists in Show Tracker. Nothing was imported.' } }
   globalThis.importTest.answers.release_show_import_posters = { data: [own], error: null }
   const failed = await run()
   assert.equal(failed.status, 409)
@@ -692,19 +764,19 @@ test('routes: running reports completed, failed (with cleanup of this operation\
   assert.deepEqual(globalThis.importTest.blob, [['del', own]])
 
   reset()
-  globalThis.importTest.answers.run_show_import = { data: null, error: { message: 'fetch failed' } }
+  globalThis.importTest.answers.run_show_package = { data: null, error: { message: 'fetch failed' } }
   const unknown = await run()
   assert.equal(unknown.status, 503)
   assert.equal((await unknown.json()).outcome, 'unknown')
-  assert.deepEqual(globalThis.importTest.rpc.map((c) => c[0]), ['run_show_import'], 'an unknown outcome releases nothing')
+  assert.deepEqual(globalThis.importTest.rpc.map((c) => c[0]), ['run_show_package'], 'an unknown outcome releases nothing')
   assert.deepEqual(globalThis.importTest.blob, [])
 
   reset()
-  globalThis.importTest.answers.run_show_import = { data: { ...result, operation: '0c000000-0000-4000-8000-0000000000cc', replayed: true }, error: null }
+  globalThis.importTest.answers.run_show_package = { data: { ...result, operation: '0c000000-0000-4000-8000-0000000000cc', replayed: true }, error: null }
   globalThis.importTest.answers.release_show_import_posters = { data: [], error: null }
   const replay = await run()
   assert.equal((await replay.json()).outcome, 'completed')
-  assert.deepEqual(globalThis.importTest.rpc.map((c) => c[0]), ['run_show_import', 'release_show_import_posters'], 'the same batch done elsewhere releases this operation\'s uploads')
+  assert.deepEqual(globalThis.importTest.rpc.map((c) => c[0]), ['run_show_package', 'release_show_import_posters'], 'the same batch done elsewhere releases this operation\'s uploads')
 
   reset()
   const invalid = await runRoute.POST(post(`/api/show-import/admin/operations/${OP}/run`, { batch: { ...approvedBatch(), venues: 'x' } }), params(OP))
@@ -729,7 +801,7 @@ test('source: no route logs request bodies or tokens, and the browser client nev
       assert.doesNotMatch(line, /body|batch|payload|token|args|data\b/i, `${file}: ${line.trim()}`)
     }
   }
-  for (const file of ['lib/show-import/client.ts', 'components/show-import/BulkImport.tsx', 'components/show-import/ShowEditor.tsx']) {
+  for (const file of ['lib/show-import/client.ts', 'components/show-import/BulkImport.tsx', 'components/show-import/PackageShowEditor.tsx', 'lib/show-import/editor-draft.ts', 'lib/show-import/recovery.ts']) {
     const source = readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8')
     assert.doesNotMatch(source, /BLOB_READ_WRITE_TOKEN|@vercel\/blob|server-only|\.server'/, file)
   }
@@ -761,11 +833,11 @@ function enrichmentFixture({ date_time = '2027-05-20T23:00:00+00:00', ticket_url
   const entities = new Map([entity('known', { mode: 'existing', id: KNOWN }), entity('second', { mode: 'existing', id: SECOND }), entity('fresh', { mode: 'new' }), entity('loose', { mode: 'unlinked' })])
   const posters = new Map([['posters/p.png', { key: 'posters/p.png', name: 'p.png', problem: null, width: 60, height: 84, bytes: 100 }]])
   const draft = (extra = {}) => ({ import_id: 'u1', title: 'Upcoming Bill', date: '2027-05-20', time: '', venue: 'v', group: null, lineup: [], ticket_url: '', ticket_provider: '',
-    notes: '', poster: null, review_flags: [], flags_checked: false, separate: [], selected: false, edited: false, ...extra })
+    notes: '', poster: null, review_flags: [], flags_checked: false, times_checked: false, separate: [], selected: true, edited: false, package_clock: null, schedule: [], presales: [], photos_url: '', ...extra })
   const ctx = { manifest, resolved: { venues: {}, artists: {}, groups: {}, shows: [target] }, entities, posters, shows: [], now: new Date('2027-01-01T12:00:00Z') }
   return { ctx, target, draft }
 }
-const entry = (artist, billing = 'support', billed_name = '') => ({ artist, billing, billed_name })
+const entry = (artist, billing = 'support', rest = {}) => review.lineupDraft(artist, billing, rest)
 
 test('enrichment: an empty ticket link or poster is a safe addition, a replacement or a mismatched pair needs a decision', () => {
   const { ctx, target, draft } = enrichmentFixture()
@@ -815,37 +887,38 @@ test('enrichment: lineup additions are append-only, upcoming only, and existing 
   const unresolved = enrichmentFixture()
   unresolved.ctx.entities.delete(review.entityKey('artist', 'second'))
   const blocked = enrichment.describeEnrichment(unresolved.ctx, unresolved.draft({ lineup: [entry('second')] }), unresolved.target)
-  assert.deepEqual([blocked.proposals.length, blocked.artistNotes[0]?.message], [0, 'Resolve this artist in Venues, artists and groups first.'])
+  assert.deepEqual([blocked.proposals.length, blocked.artistNotes[0]?.message], [0, 'Resolve this artist in Artists first.'])
 })
 
-test('enrichment: an approved choice needs the same-day target, checked flags and only the ticked changes; the update carries the reviewed values', () => {
+test('enrichment: an update needs the same-day show, read notes and only the ticked changes; it carries the reviewed values', () => {
   const { ctx, target, draft } = enrichmentFixture({ ticket_url: null })
   const show = draft({ ticket_url: 'https://www.ticketmaster.com/event/1', ticket_provider: 'ticketmaster', poster: 'posters/p.png', lineup: [entry('second'), entry('fresh', 'local')] })
   const all = enrichment.describeEnrichment(ctx, show, target).proposals
-  assert.equal(enrichment.approvedEnrichment(ctx, show, { targetId: '0c000000-0000-4000-8000-0000000000ff', approved: [], flagsChecked: false }), null, 'an unknown target')
-  assert.equal(enrichment.approvedEnrichment(ctx, { ...show, date: '2027-05-21' }, { targetId: SHOW_A, approved: [], flagsChecked: false }), null, 'a target on another date')
-  assert.equal(enrichment.approvedEnrichment(ctx, { ...show, review_flags: ['Doors time conflicts'] }, { targetId: SHOW_A, approved: all.map((p) => p.key), flagsChecked: false }), null, 'unchecked package flags')
-  assert.equal(enrichment.approvedEnrichment(ctx, { ...show, review_flags: ['Doors time conflicts'] }, { targetId: SHOW_A, approved: [], flagsChecked: true })?.proposals.length, 0)
-  const picked = enrichment.approvedEnrichment(ctx, show, { targetId: SHOW_A, approved: [all[0].key, all[3].key, 'ghost'], flagsChecked: false })
-  assert.deepEqual(picked.proposals.map((p) => p.key), [all[0].key, all[3].key], 'only approved, still-valid proposals survive; unknown keys are dropped')
+  const plan = (item, choice) => planShows({ ...ctx, shows: [item] }, new Map([[item.import_id, { targetId: SHOW_A, approved: [], flagsChecked: false, ...choice }]]))[0]
+  assert.deepEqual([plan(show, { targetId: '0c000000-0000-4000-8000-0000000000ff' }).target, plan(show, { targetId: '0c000000-0000-4000-8000-0000000000ff' }).ready], [null, false], 'an unknown target')
+  assert.equal(plan({ ...show, date: '2027-05-21' }, {}).ready, false, 'a target on another date')
+  assert.equal(plan({ ...show, review_flags: ['Doors time conflicts'] }, { approved: all.map((p) => p.key) }).ready, false, 'an unread note of the package')
+  assert.equal(plan({ ...show, review_flags: ['Doors time conflicts'] }, { flagsChecked: true }).ready, true)
+  assert.deepEqual(plan(show, { approved: [all[0].key, all[3].key, 'ghost'] }).approved, [all[0].key, all[3].key], 'only approved, still-valid proposals survive; unknown keys are dropped')
 
-  const full = enrichment.buildUpdate(show, target, all, new Map([['posters/p.png', HASH]]))
+  const full = enrichment.buildUpdate(ctx, show, target, all, new Map([['posters/p.png', HASH]]))
   assert.deepEqual(full, {
     import_id: 'u1', id: SHOW_A, date: '2027-05-20', revision: 3,
-    match: { title: 'Upcoming Bill', time_local: '19:00', venue: 'Pier Hall', city: 'Boston', venue_id: VENUE, date_time: '2027-05-20T23:00:00+00:00', series_id: null },
+    match: { title: 'Upcoming Bill', time_local: '19:00', venue: 'Pier Hall', city: 'Boston', venue_id: VENUE, date_time: '2027-05-20T23:00:00+00:00', series_id: null }, zone: null,
     expected: { poster_url: null, ticket_url: null, ticket_provider: null },
     patch: { ticket_url: 'https://www.ticketmaster.com/event/1', ticket_provider: 'ticketmaster' }, poster: HASH,
-    lineup: [{ artist: 'second', name: 'Second Act', position: 'Support', distinct: false }, { artist: 'fresh', name: 'Fresh Face', position: 'Local', distinct: false }],
+    lineup: [billed('second', 'Second Act', 'Support', { distinct: false }), billed('fresh', 'Fresh Face', 'Local', { distinct: false })], sets: [], schedule: [], presales: [],
   })
-  assert.equal(enrichment.buildUpdate(show, target, [], new Map()), null, 'nothing approved is no update')
+  assert.equal(enrichment.buildUpdate(ctx, show, target, [], new Map()), null, 'nothing approved is no update')
 
   const imported = `${STORE}/posters/import-${OP}-${HASH}.png`
   const again = enrichmentFixture({ poster_url: imported })
-  const same = enrichment.buildUpdate(show, again.target, enrichment.describeEnrichment(again.ctx, show, again.target).proposals.filter((p) => p.kind === 'poster'), new Map([['posters/p.png', HASH]]))
+  const same = enrichment.buildUpdate(again.ctx, show, again.target, enrichment.describeEnrichment(again.ctx, show, again.target).proposals.filter((p) => p.kind === 'poster'), new Map([['posters/p.png', HASH]]))
   assert.equal(same, null, 'the poster object this package already put there is recognised by its content hash: no upload, no change')
   assert.equal(enrichment.matchesImportedPoster(imported, HASH), true)
   assert.equal(enrichment.matchesImportedPoster(imported, 'b'.repeat(64)), false)
-  assert.equal(enrichment.matchesImportedPoster(`${STORE}/posters/import-${OP}-${HASH.slice(0, 16)}.png`, HASH), false, 'a short create-only name proves nothing')
+  assert.equal(enrichment.matchesImportedPoster(`${STORE}/posters/import-${OP}-${HASH.slice(0, 16)}.png`, HASH), true, 'the first half of the hash names the file as well')
+  assert.equal(enrichment.matchesImportedPoster(`${STORE}/posters/1700000000-a.png`, HASH), false, 'an upload of somebody else proves nothing')
   assert.equal(enrichment.matchesImportedPoster(`https://elsewhere.example.com/posters/import-${OP}-${HASH}.png`, HASH), false, 'only the trusted store counts')
   assert.equal(enrichment.matchesImportedPoster(null, HASH), false)
 })
@@ -855,7 +928,7 @@ test('review: plannedEntities includes artists that only an update adds, without
   const shows = [draft({ lineup: [entry('known')] })]
   const base = review.plannedEntities({ manifest: ctx.manifest, entities: ctx.entities }, [], [entry('second'), entry('fresh'), entry('loose'), entry('second')])
   assert.deepEqual(base.artists.map((a) => a.key), ['second', 'fresh'], 'linked and new identities are planned once; an unlinked billed name needs no record')
-  assert.deepEqual(base.artists.find((a) => a.key === 'fresh').create, { name: 'Fresh Face', disambiguation: null, spotify_id: null }, 'an untracked identity carries no Spotify ID')
+  assert.deepEqual(base.artists.find((a) => a.key === 'fresh').create, { name: 'Fresh Face', disambiguation: null, spotify_id: null, apple_music: null, soundcloud: null }, 'an untracked identity carries no Spotify ID')
   const combined = review.plannedEntities({ manifest: ctx.manifest, entities: ctx.entities }, shows.map((s) => ({ ...s, venue: 'v' })), [entry('known')])
   assert.equal(combined.artists.filter((a) => a.key === 'known').length, 1)
 })
@@ -865,75 +938,71 @@ test('batch: update entries are validated, normalized and part of the digest; an
   const supabase = (await (await import('data:text/javascript,' + encodeURIComponent(stubs['@/lib/supabase/server']))).getAuthenticatedUser()).supabase
   const update = (extra = {}) => ({
     import_id: 'u1', id: SHOW_A, date: '2027-05-20', revision: 3,
-    match: { title: 'Upcoming Bill', time_local: '19:00', venue: 'Pier Hall', city: 'Boston', venue_id: VENUE, date_time: '2027-05-20T23:00:00+00:00', series_id: null },
+    match: { title: 'Upcoming Bill', time_local: '19:00', venue: 'Pier Hall', city: 'Boston', venue_id: VENUE, date_time: '2027-05-20T23:00:00+00:00', series_id: null }, zone: null, sets: [], schedule: [], presales: [],
     expected: { ticket_url: null, ticket_provider: null, poster_url: null },
     patch: { ticket_url: ' https://www.ticketmaster.com/event/1 ', ticket_provider: 'ticketmaster' }, poster: HASH,
-    lineup: [{ artist: 'head', name: '  Headliner Again ', position: 'Support', distinct: false }], ...extra,
+    lineup: [billed('head', '  Headliner Again ', 'Support', { distinct: false })], ...extra,
   })
   const mixed = (extra = {}, shows = []) => ({ venues: [], groups: [], artists: [{ key: 'head', id: ARTIST }], shows, updates: [update(extra)] })
   const ok = await batchServer.prepareBatch(supabase, mixed())
   assert.equal(ok.ok, true, ok.error)
-  assert.equal(ok.batch.payload.updates[0].patch.ticket_url, 'https://www.ticketmaster.com/event/1', 'the link is sanitized')
+  assert.equal(ok.batch.payload.updates[0].set.ticket_url, 'https://www.ticketmaster.com/event/1', 'the link is sanitized')
   assert.equal(ok.batch.payload.updates[0].lineup[0].name, 'Headliner Again')
   assert.deepEqual(ok.batch.posters, [HASH], 'an update poster is part of the operation')
-  const createOnly = await batchServer.prepareBatch(supabase, { ...approvedBatch() })
-  assert.equal('updates' in createOnly.batch.payload, false, 'a create-only batch keeps its MAINT-17 payload shape and digest')
   const refuse = async (extra, pattern, shows) => {
     const result = await batchServer.prepareBatch(supabase, mixed(extra, shows))
     assert.equal(result.ok, false, JSON.stringify(extra)); assert.match(result.error, pattern)
   }
   await refuse({ patch: {}, poster: null, lineup: [] }, /no changes/)
-  await refuse({ expected: { poster_url: null } }, /original values/)
-  await refuse({ expected: { ticket_url: null, ticket_provider: null } }, /original values/)
+  await refuse({ expected: { poster_url: null } }, /values seen in the review are missing/)
+  await refuse({ expected: { ticket_url: null, ticket_provider: null } }, /values seen in the review are missing/)
   await refuse({ patch: { ticket_url: 'javascript:alert(1)' } }, /URL|link/i)
   await refuse({ patch: { ticket_provider: 'napster' } }, /provider/)
-  await refuse({ lineup: [{ artist: 'ghost', name: 'Ghost', position: 'Support' }] }, /invalid lineup entry/)
-  await refuse({ lineup: [{ artist: null, name: '   ', position: 'Support' }] }, /invalid lineup entry/)
-  await refuse({ lineup: [{ artist: null, name: 'Odd', position: 'Opener' }] }, /not valid/)
-  await refuse({ date: '2027-02-30' }, /invalid show date/)
-  await refuse({ match: { ...update().match, date_time: 'not a date' } }, /invalid show date/)
+  await refuse({ lineup: [billed('ghost', 'Ghost', 'Support')] }, /artist is not part of the import/)
+  await refuse({ lineup: [billed(null, '   ', 'Support')] }, /every artist needs a name/)
+  await refuse({ lineup: [billed(null, 'Odd', 'Opener')] }, /not valid/)
+  await refuse({ date: '2027-02-30' }, /date is not valid/)
+  await refuse({ match: { ...update().match, date_time: 'not a date' } }, /date is not valid/)
   await refuse({ id: 'not-a-uuid' }, /not valid/)
   await refuse({ extra: true }, /not valid/)
   const twice = mixed(); twice.updates.push(update({ import_id: 'u2' }))
   assert.match((await batchServer.prepareBatch(supabase, twice)).error, /twice/, 'two entries cannot update one show')
   const sharedId = mixed(); sharedId.updates[0].import_id = 'one'; sharedId.shows = approvedBatch().shows.slice(0, 1); sharedId.venues = approvedBatch().venues; sharedId.artists = approvedBatch().artists
   assert.match((await batchServer.prepareBatch(supabase, sharedId)).error, /twice/, 'an import id cannot be both a create and an update')
-  assert.match((await batchServer.prepareBatch(supabase, { venues: [], groups: [], artists: [], shows: [] })).error, /no shows or too many/)
+  assert.match((await batchServer.prepareBatch(supabase, { venues: [], groups: [], artists: [], shows: [], updates: [] })).error, /no shows or too many/)
   const other = await batchServer.prepareBatch(supabase, mixed({ revision: 4 }))
   assert.notEqual(other.batch.digest, ok.batch.digest, 'the digest covers the update fields')
 })
 
-test('routes: a mixed plan begins through begin_mixed_show_import after Spotify verification and runs from its stored plan', async () => {
+test('routes: new shows and updates go through one operation; a refused or unanswered run is reported as such', async () => {
   const update = { import_id: 'u1', id: SHOW_A, date: '2027-05-20', revision: 3,
-    match: { title: 'Upcoming Bill', time_local: '19:00', venue: 'Pier Hall', city: 'Boston', venue_id: VENUE, date_time: '2027-05-20T23:00:00+00:00', series_id: null },
+    match: { title: 'Upcoming Bill', time_local: '19:00', venue: 'Pier Hall', city: 'Boston', venue_id: VENUE, date_time: '2027-05-20T23:00:00+00:00', series_id: null }, zone: null, sets: [], schedule: [], presales: [],
     expected: { ticket_url: null, ticket_provider: null }, patch: { ticket_url: 'https://www.ticketmaster.com/event/1' }, poster: null, lineup: [] }
   const plan = { venues: [], groups: [], artists: [], shows: [], updates: [update] }
   reset()
-  globalThis.importTest.answers.begin_mixed_show_import = (args) => ({ data: { status: 'pending', id: args.p_id, posters: {} }, error: null })
+  globalThis.importTest.answers.begin_show_import = (args) => ({ data: { status: 'pending', id: args.p_id, posters: {} }, error: null })
   const begun = await operationsRoute.POST(post('/api/show-import/admin/operations', { operation_id: OP, batch: plan }))
   assert.equal(begun.status, 200, JSON.stringify(await begun.clone().json()))
-  assert.deepEqual(globalThis.importTest.rpc.map((c) => c[0]), ['begin_mixed_show_import'])
-  assert.deepEqual(Object.keys(globalThis.importTest.rpc[0][1]).sort(), ['p_batch', 'p_id', 'p_posters'])
-  assert.equal(globalThis.importTest.rpc[0][1].p_batch.updates.length, 1)
+  assert.deepEqual(globalThis.importTest.rpc.map((c) => [c[0], c[1].p_show_count]), [['begin_show_import', 1]])
+  const { p_digest } = globalThis.importTest.rpc[0][1]
 
   reset()
-  globalThis.importTest.answers.run_show_import = { data: { status: 'completed', operation: OP, shows: [], counts: { shows: 0, venues: 0, artists: 0, groups: 0, posters: 0, updated: 1 } }, error: null }
-  const ran = await runRoute.POST(post(`/api/show-import/admin/operations/${OP}/run`, { mixed: true }), params(OP))
+  globalThis.importTest.answers.run_show_package = { data: { status: 'completed', operation: OP, shows: [], counts: { shows: 0, venues: 0, artists: 0, groups: 0, posters: 0, updated: 1 } }, error: null }
+  const ran = await runRoute.POST(post(`/api/show-import/admin/operations/${OP}/run`, { batch: plan }), params(OP))
   assert.equal(ran.status, 200)
-  assert.deepEqual(globalThis.importTest.rpc, [['run_show_import', { p_id: OP, p_digest: null, p_batch: null }]], 'a mixed run sends no batch: the database applies the plan it stored at approval')
-  assert.deepEqual(globalThis.importTest.blob, [], 'a mixed run never deletes poster objects')
+  assert.deepEqual(globalThis.importTest.rpc.map(([name, args]) => [name, args.p_id, args.p_digest, args.p_batch.updates.length]), [['run_show_package', OP, p_digest, 1]], 'the run is the batch that was started')
 
   for (const [code, outcome, status] of [['PT409', 'failed', 409], [undefined, 'unknown', 503]]) {
     reset()
-    globalThis.importTest.answers.run_show_import = { data: null, error: { code, message: 'x' } }
-    const response = await runRoute.POST(post(`/api/show-import/admin/operations/${OP}/run`, { mixed: true }), params(OP))
+    globalThis.importTest.answers.run_show_package = { data: null, error: { code, message: 'x' } }
+    const response = await runRoute.POST(post(`/api/show-import/admin/operations/${OP}/run`, { batch: plan }), params(OP))
     assert.equal(response.status, status)
     assert.equal((await response.json()).outcome, outcome)
-    assert.deepEqual(globalThis.importTest.rpc.map((c) => c[0]), ['run_show_import'], 'no release call, so a refused or unknown mixed run leaves every uploaded object alone')
+    assert.deepEqual(globalThis.importTest.rpc.map((c) => c[0]), code ? ['run_show_package', 'release_show_import_posters'] : ['run_show_package'], 'without an answer nothing is cleaned up')
     assert.deepEqual(globalThis.importTest.blob, [])
   }
 
-  // Mixed posters carry the full content hash, so a later import can recognise its own object.
+  // An operation that was started before version 2.2.5 names its posters with the full hash.
   assert.equal(posters.importPosterPath(OP, HASH, 'image/png', true), `posters/import-${OP}-${HASH}.png`)
   assert.equal(posters.importPosterPath(OP, HASH, 'image/png'), `posters/import-${OP}-${HASH.slice(0, 16)}.png`, 'the create-only name is unchanged')
 })
@@ -950,15 +1019,17 @@ test('routes: the venue directory is administrator-only, complete, sorted by the
   }
   reset()
   globalThis.importTest.venueRows = [
-    { id: VENUE, name: 'Harbor Hall', city: 'Boston', address: '1 Main St', slug: 'harbor-hall', created_by: 'secret', member_count: 4 },
-    { id: '0c000000-0000-4000-8000-000000000102', name: 'The Grand', city: 'Boston', address: null },
+    { id: VENUE, name: 'Harbor Hall', city: 'Boston', address: '1 Main St', region: 'MA', country: 'US', time_zone: 'America/New_York' },
+    { id: '0c000000-0000-4000-8000-000000000102', name: 'The Grand', city: 'Boston', address: null, region: null, country: null, time_zone: null },
   ]
+  globalThis.importTest.aliasRows = [{ id: 'x1', venue_id: VENUE, alias: 'The Harbor' }]
   const response = await venueRoute()
   assert.equal(response.status, 200)
   assert.equal(response.headers.get('cache-control'), 'private, no-store')
   assert.match(response.headers.get('content-disposition'), /attachment; filename="show-tracker-venues\.json"/)
-  assert.deepEqual(await response.json(), [{ name: 'Harbor Hall', city: 'Boston', address: '1 Main St' }, { name: 'The Grand', city: 'Boston' }],
-    'only name, city and a public address leave: no id, slug, owner or count, and an absent address is omitted')
+  assert.deepEqual(await response.json(), [{ name: 'Harbor Hall', city: 'Boston', address: '1 Main St', region: 'MA', country: 'US', time_zone: 'America/New_York', other_names: ['The Harbor'] }, { name: 'The Grand', city: 'Boston' }],
+    'the words of a package leave, no id, and what is not known is omitted')
+  assert.ok(contract.venueSchema.safeParse({ ref: 'a', name: 'Harbor Hall', city: 'Boston', address: '1 Main St', region: 'MA', country: 'US', time_zone: 'America/New_York', other_names: ['The Harbor'] }).success, 'a line can be copied into a package as it is')
   reset()
   globalThis.importTest.readError = true
   const failed = await venueRoute()
@@ -974,57 +1045,38 @@ test('routes: resolution returns each existing show with the values an update is
   globalThis.importTest.showRows = [{ id: SHOW_A, slug: 'upcoming-bill', title: 'Upcoming Bill', date_time: '2027-05-20T23:00:00+00:00', time_local: '19:00', venue: 'Pier Hall', city: 'Boston',
     venue_id: VENUE, series_id: null, lineup_revision: 3, ticket_url: null, ticket_provider: null, poster_url: null, series: null,
     show_artists: [{ artist: 'Known Headliner', artist_id: KNOWN, position: 'Headliner' }, { position: 'Support' }] }]
-  const response = await resolveRoute.POST(post('/api/show-import/admin/resolve', { venues: [], artists: [], groups: [], dates: ['2027-05-20', '2027-05-21'] }))
+  const response = await resolveRoute.POST(post('/api/show-import/admin/resolve', { venues: [], artists: [], groups: [], dates: ['2027-05-20', '2027-05-21'], presale_dates: [] }))
   assert.equal(response.status, 200)
   const body = await response.json()
-  assert.deepEqual(body.shows[0].enrichment, { date_time: '2027-05-20T23:00:00+00:00', series_id: null, lineup_revision: 3, ticket_url: null, ticket_provider: null })
-  assert.deepEqual(body.shows[0].artists, [{ name: 'Known Headliner', artist_id: KNOWN, billing: 'Headliner' }], 'an entry without a name is skipped')
+  assert.deepEqual(body.shows[0].enrichment, { date_time: '2027-05-20T23:00:00+00:00', series_id: null, lineup_revision: 3, ticket_url: null, ticket_provider: null, zone: null, schedule: [], presales: [] })
+  assert.deepEqual(body.shows[0].artists, [{ name: 'Known Headliner', artist_id: KNOWN, billing: 'Headliner', entry_id: null }], 'an entry without a name is skipped')
   assert.equal(body.shows[0].date, '2027-05-20')
   assert.equal(globalThis.importTest.filters.length, 1)
   assert.match(globalThis.importTest.filters[0][1], /^and\(date_time\.gte\..+,date_time\.lt\..+\),and\(date_time\.gte\./, 'one bounded Eastern-day range per requested date')
   reset()
-  const none = await resolveRoute.POST(post('/api/show-import/admin/resolve', { venues: [], artists: [], groups: [], dates: [] }))
+  const none = await resolveRoute.POST(post('/api/show-import/admin/resolve', { venues: [], artists: [], groups: [], dates: [], presale_dates: [] }))
   assert.deepEqual((await none.json()).shows, [])
   assert.deepEqual(globalThis.importTest.filters, [])
 })
 
-test('formatter: the instructions, JSON Schema descriptions and example carry the owner-approved extraction policy', () => {
+test('formatter: the instructions carry the extraction policy in one readable page', () => {
   const text = instructions.aiImportInstructions()
-  const schema = JSON.stringify(contract.importJsonSchema())
   const must = (pattern, label) => assert.match(text, pattern, label)
-  must(/Include every performer confirmed at that specific show in both its lineup and the package artist inventory/, 'confirmed performers are included in lineup and inventory')
-  must(/If a confirmed performer's role is uncertain, use support/, 'uncertain billing defaults to support')
-  must(/Do not omit a confirmed artist because their role is uncertain/, 'no omission for uncertain billing')
-  must(/explicit co-headliners/, 'co-headliners')
-  must(/Use local only for explicitly identified local support/, 'local only when explicit')
-  must(/Do not assume national tour artwork confirms an artist for every date/, 'tour artwork is qualified per date')
-  must(/Identical names are not proof of identity/, 'artist identity distinctions')
-  must(/"Royale Boston" or "The Grand \(Boston\)".*put the place in city/, 'redundant geographic qualifiers')
-  must(/prefer its exact name when the city and venue identity agree/, 'canonical venue names are preferred')
-  must(/JSON array of objects with name, city and optional address/, 'the directory shape')
-  must(/If only doors or an advertised opening time is available, use it for structured time/, 'doors time when no separate show time')
-  must(/24-hour HH:MM/, 'structured time is 24-hour')
-  must(/12-hour times with AM or PM, such as "18\+ · Doors at 7:00 PM"/, 'public notes are 12-hour')
-  must(/A routine billing default, advertised doors time, missing poster or Spotify ID.*do not need flags/, 'routine matters are not flagged')
-  must(/When sources establish that they describe the same event, make one entry/, 'reconciles repeated announcements')
-  must(/Include the required title, dated venue and city to identify a follow-up, then supply only what is confirmed/, 'partial announcements')
-  must(/Do not guess which shows exist or emit application IDs or actions/, 'never emits IDs or modes')
-  must(/Missing information never deletes stored information/, 'omitted information preserves existing data')
-  must(/Return a separate human-readable completion summary outside the JSON and outside the ZIP/, 'the summary stays outside the package')
-  must(/as the authority for field names/, 'the downloadable schema is authoritative')
-  assert.doesNotMatch(contract.importJsonSchema().properties.venues.items.properties.name.description, /exactly as the source writes it/i, 'the venue name description no longer demands the source spelling')
+  must(/Never guess\. Leave out an optional field the sources do not answer/, 'the one rule')
+  must(/not to decide what Show Tracker already has/, 'matching is the review')
+  must(/Several announcements of the same event make one show/, 'repeated announcements')
+  must(/Never convert them/, 'times stay on the venue clock')
+  must(/When only doors are given, use that time/, 'doors time when there is no other')
+  must(/copy the matching venue from it as it is, including its time zone/, 'the venue list')
+  must(/never by a similar name alone/, 'venue identity')
+  must(/Do not look them up/, 'profiles only from the source')
+  must(/A tour poster does not confirm the openers of every city/, 'tour artwork')
+  must(/local only when the source says so/, 'local support')
+  must(/A set after midnight has the next date/, 'sets after midnight')
+  must(/Tour stops in different cities are no group/, 'groups')
+  must(/never a personal one/, 'presale codes')
+  assert.ok(text.length < 9_000, `short enough to be read: ${text.length} characters`)
   assert.match(contract.importJsonSchema().properties.venues.items.properties.name.description, /Established venue name/)
-  assert.match(schema, /primary act and explicitly advertised co-headliners/)
-  assert.match(schema, /any confirmed act whose billing is uncertain/)
-  assert.match(schema, /Every performer confirmed for this specific show/)
-  assert.match(schema, /12-hour form with AM or PM/)
-  assert.match(schema, /Only actionable uncertainty/)
-  assert.match(schema, /Use advertised doors when there is no distinct show time/)
-  assert.match(contract.EXAMPLE_MANIFEST.shows[0].notes, /Doors at \d{1,2}:\d{2} (AM|PM)/, 'the example shows a 12-hour public note')
-  assert.equal(contract.IMPORT_SCHEMA_VERSION, 1, 'the contract version, keys and limits are unchanged')
-  assert.deepEqual(Object.keys(contract.showSchema.shape), ['import_id', 'title', 'date', 'time', 'venue', 'lineup', 'group', 'ticket_url', 'ticket_provider', 'notes', 'poster', 'review_flags'])
-  assert.deepEqual(Object.keys(contract.lineupEntrySchema.shape), ['artist', 'billing', 'billed_name'])
-  assert.ok(contract.parseManifest(JSON.stringify(contract.EXAMPLE_MANIFEST)).ok)
-  assert.ok(!/api[_ -]?key|token|password|supabase|vercel/i.test(text), 'no secrets or infrastructure names')
-  assert.ok(!/Show Tracker creates new shows only|cannot update an existing show/i.test(text), 'the create-only claims are gone')
+  assert.deepEqual(Object.keys(contract.showSchema.shape), ['import_id', 'title', 'date', 'time', 'venue', 'lineup', 'schedule', 'group', 'ticket_url', 'ticket_provider', 'presales', 'photos_url', 'notes', 'poster', 'review_flags'])
+  assert.deepEqual(Object.keys(contract.lineupEntrySchema.shape), ['artist', 'billing', 'billed_name', 'set_label', 'b2b', 'starts', 'ends', 'stage'])
 })

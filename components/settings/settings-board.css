@@ -96,6 +96,19 @@
 .settings-swatch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; }
 .settings-swatch i { width: 28px; height: 28px; border-radius: 50%; box-shadow: 0 0 0 1px var(--muted-foreground); }
 .settings-swatch:has(input:checked) i { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--foreground); }
+/* Too narrow for one row: two rows, each from edge to edge. The outer circles stand on the edges of the selector below them. */
+.settings-tile:has(> .settings-look) { container-type: inline-size; }
+@container (width < 30rem) {
+  .settings-look { gap: 10px; }
+  .settings-look fieldset { flex: 1 0 100%; }
+  .settings-look fieldset:first-child { justify-content: space-between; margin-inline: -6px; }
+  .settings-swatch { width: 44px; }
+  .settings-swatch i { width: 32px; height: 32px; }
+  .settings-look [data-slot='segmented-control'] { width: 100%; }
+  .settings-look [data-slot='segmented-control'] > label { flex: 1 1 0; padding-inline: 4px; }
+}
+/* Large text on a small phone: the words matter more than their icons. */
+@container (width < 15rem) { .settings-look [data-slot='segmented-control'] svg { display: none; } }
 
 /* ---- Notifications, Privacy and Calendar ---- */
 

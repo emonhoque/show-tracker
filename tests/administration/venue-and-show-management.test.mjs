@@ -193,9 +193,6 @@ test('Bulk Import: another name of one venue in the same city is a suggestion to
   // Two venues answering to the name (data that predates the ambiguity rule) suggest nothing.
   const twice = review.initialEntityState(manifest, 'venue', 'v1', { venues: { v1: [{ ...all[0], reason: 'alias' }, { ...venue(V2, 'Other', 'Cambridge'), reason: 'alias' }] }, artists: {}, groups: {}, shows: [] })
   assert.equal(twice.suggestion, null)
-  assert.match(source('components/show-import/EntityResolution.tsx'), /alias: 'another name of this venue'/)
-  // The venue catalog export is unchanged: aliases are read only for matching.
-  assert.doesNotMatch(source('app/api/show-import/admin/venues/route.ts'), /venue_aliases/)
 })
 
 // ---- Audit wording ---------------------------------------------------------------------------------------------------------

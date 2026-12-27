@@ -152,7 +152,8 @@ export default function PrivacyPolicy() {
 
       <section>
         <h2>Your requests</h2>
-        <p>To ask for a copy of your information, a correction or deletion, or to ask a question about this policy,
+        <p>You can download a copy of your information in Settings, Account. We note when you did, to limit how often it
+          can be done, never what was in it. To ask for a correction or deletion, or to ask a question about this policy,
           contact an administrator. We will respond as soon as we reasonably can.</p>
       </section>
 

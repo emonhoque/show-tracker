@@ -24,7 +24,7 @@ import type { AttendancePerformance, AttendanceSheet } from '@/lib/attendance-se
 import { tagLabel } from '@/lib/lineup-display'
 import { answerKeeper, useFirstAnswer } from '@/lib/page-answers'
 import { matchesSearch } from '@/lib/search'
-import { SHOW_TIME_ZONE } from '@/lib/show-calendar'
+import { clockOf } from '@/lib/companion/schedule'
 import { cn } from '@/lib/utils'
 
 /** A search field appears above this many artists. */
@@ -645,8 +645,6 @@ export function SetChecklist({ rows, picked, query, disabled, onToggle }: {
 /** "9:30 PM · Main stage" for a set that is on the published timetable. */
 function setTime(row: AttendancePerformance): string | null {
   if (!row.startsAt && !row.stage) return null
-  const at = row.startsAt
-    ? new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', timeZone: SHOW_TIME_ZONE }).format(new Date(row.startsAt))
-    : null
+  const at = row.startsAt ? clockOf(row.startsAt, row.zone) : null
   return [at, row.stage].filter(Boolean).join(' · ')
 }

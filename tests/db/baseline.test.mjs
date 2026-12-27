@@ -35,6 +35,10 @@ import { invitationPreviewChecks } from './features/invitation-preview-database.
 import { venueTimeZoneChecks } from './features/venue-time-zones-database.mjs'
 import { venueRegionChecks } from './features/venue-regions-database.mjs'
 import { venueStampChecks, venueStampUpgradeChecks } from './features/venue-stamps-database.mjs'
+import { showDetailsChecks } from './features/show-details-database.mjs'
+import { dataTransferChecks } from './features/data-transfers-database.mjs'
+import { showPackageChecks } from './features/show-package-database.mjs'
+import { personalExportChecks } from './features/personal-export-database.mjs'
 import { exploreChecks } from './features/explore-database.mjs'
 import { pastShowSearchChecks } from './features/past-show-search-database.mjs'
 import { secretBadgeRevocationChecks, secretBadgeRevocationUpgradeChecks } from './features/secret-badge-revocation-database.mjs'
@@ -1165,13 +1169,14 @@ ok('shows.series_id is a nullable uuid whose foreign key detaches (ON DELETE SET
   JSON.stringify(await q(`select data_type, is_nullable from information_schema.columns where table_schema = 'public' and table_name = 'shows' and column_name = 'series_id'`)) === '[{"data_type":"uuid","is_nullable":"YES"}]' &&
   (await q(`select confdeltype d from pg_constraint where conname = 'shows_series_id_fkey'`))[0].d === 'n' &&
   (await q(`select indexdef from pg_indexes where indexname = 'idx_shows_series_id'`))[0].indexdef.includes('WHERE (series_id IS NOT NULL)'))
-ok('RLS is on, anon holds nothing and service_role only reads id and type (MIG-040) on show_series, and its only functions and triggers belong to the audit log, the badge epoch and the slug (MIG-043); the MAINT-22 data overview only counts and lists groups (MIG-052)',
+ok('RLS is on, anon holds nothing and service_role only reads id and type (MIG-040) on show_series, and its only functions and triggers belong to the audit log, the badge epoch and the slug (MIG-043); the MAINT-22 data overview only counts and lists groups (MIG-052), and a directory import changes a group only for an administrator (V2.2.5)',
   (await q(`select relrowsecurity r from pg_class where oid = 'public.show_series'::regclass`))[0].r === true &&
   (await q(`select count(*)::int c from information_schema.role_table_grants where table_schema = 'public' and table_name = 'show_series' and grantee in ('anon', 'service_role', 'PUBLIC')`))[0].c === 0 &&
   JSON.stringify(await q(`select grantee, privilege_type p, column_name c from information_schema.column_privileges where table_schema = 'public' and table_name = 'show_series' and grantee in ('anon', 'service_role', 'PUBLIC') order by 1, 2, 3`)) ===
     JSON.stringify([{ grantee: 'service_role', p: 'SELECT', c: 'id' }, { grantee: 'service_role', p: 'SELECT', c: 'type' }]) &&
   (await q(`select count(*)::int c from pg_trigger where tgrelid = 'public.show_series'::regclass and not tgisinternal and tgname not in ('audit_write', 'audit_delete', 'badge_input_changed', 'zz_entity_slug', 'show_series_guard_recycled')`))[0].c === 0 &&
-  (await q(`select count(*)::int c from pg_proc where prosecdef and pg_get_functiondef(oid) ilike '%show_series%' and not (pronamespace = 'private'::regnamespace and starts_with(proname, 'audit_')) and not (pronamespace = 'public'::regnamespace and proname = 'admin_data_overview')`))[0].c === 0)
+  (await q(`select count(*)::int c from pg_proc where prosecdef and pg_get_functiondef(oid) ilike '%show_series%' and not (pronamespace = 'private'::regnamespace and starts_with(proname, 'audit_')) and not (pronamespace = 'public'::regnamespace and proname = 'admin_data_overview')
+    and not (pronamespace = 'private'::regnamespace and proname = 'apply_directory_change')`))[0].c === 0)
 const seriesWritePrivileges = await q(`select privilege_type, array_agg(column_name order by column_name) columns
   from information_schema.column_privileges where table_schema = 'public' and table_name = 'show_series'
   and grantee = 'authenticated' and privilege_type in ('INSERT', 'UPDATE') group by privilege_type order by privilege_type`)
@@ -3025,6 +3030,34 @@ await venueStampsBefore.exec(STUBS)
 for (const file of files.filter((name) => name < '20270106000000')) await venueStampsBefore.exec(readFileSync(join(dir, file), 'utf8'))
 await venueStampUpgradeChecks(venueStampsBefore, ok)
 await venueStampsBefore.close()
+
+console.log('A show saved with its set times and presale, and a new venue with its place (V2.2.5)')
+const showDetails = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await showDetails.exec(STUBS)
+for (const file of files) await showDetails.exec(readFileSync(join(dir, file), 'utf8'))
+await showDetailsChecks(showDetails, ok)
+await showDetails.close()
+
+console.log('Directory files saved in one step, and the history of imports and exports (V2.2.5)')
+const dataTransfers = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await dataTransfers.exec(STUBS)
+for (const file of files) await dataTransfers.exec(readFileSync(join(dir, file), 'utf8'))
+await dataTransferChecks(dataTransfers, ok)
+await dataTransfers.close()
+
+console.log('AI show packages in one transaction (V2.2.5)')
+const showPackages = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await showPackages.exec(STUBS)
+for (const file of files) await showPackages.exec(readFileSync(join(dir, file), 'utf8'))
+await showPackageChecks(showPackages, ok)
+await showPackages.close()
+
+console.log('A member’s export of their own data (V2.2.5)')
+const personalExports = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await personalExports.exec(STUBS)
+for (const file of files) await personalExports.exec(readFileSync(join(dir, file), 'utf8'))
+await personalExportChecks(personalExports, ok)
+await personalExports.close()
 
 console.log(`\n${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)

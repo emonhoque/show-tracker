@@ -20,14 +20,14 @@ import {
 } from '@/lib/companion/schedule-editor'
 import { formatInTimeZone } from 'date-fns-tz'
 import { failureText } from '@/lib/failure-text'
-import { SHOW_TIME_ZONE } from '@/lib/show-calendar'
+import { zoneName } from '@/lib/time'
 
 /*
  * The timetable editor (FT-0171), open to every member since the members-edit-times change (MIG-082): the owner cannot be at
  * every show. V2.1.3 (FT-0330) makes it quick to fill in at home: it opens with one row for every lineup artist (opener first), each
  * row is a name and two times, the day follows the time (12:30 AM is the next morning) and the type, stage, day and artist live under
  * "More", the length is shown (never chosen) so a slip stands out, and a row left empty is simply not saved, so a partial timetable is
- * fine. Times are exact to the minute, entered in the show time zone. Saving sends the whole list with the ids it loaded, so the
+ * fine. Times are exact to the minute, entered as the venue's clock. Saving sends the whole list with the ids it loaded, so the
  * server keeps the ids (and members' plans) of edited entries and never deletes an entry someone else added meanwhile.
  *
  * Two arrangements of the same fields (FT-0366). A phone or tablet has one card per entry. From 900px the entries are the rows of one
@@ -50,6 +50,8 @@ export function ScheduleEditorDialog(props: {
   showId: string
   showTitle: string
   showStart: string
+  /** The venue's time zone, null when it has none (then Eastern). */
+  zone: string | null | undefined
   lineup: readonly LineupEntry[]
   items: readonly ScheduleItem[]
   /** A festival day: the stage is shown on every row, not tucked under More. */
@@ -60,15 +62,15 @@ export function ScheduleEditorDialog(props: {
   return props.open ? <ScheduleEditor {...props} /> : null
 }
 
-function ScheduleEditor({ open, onOpenChange, showId: openedShowId, showTitle, showStart, lineup, items, festival = false, onSaved }: Parameters<typeof ScheduleEditorDialog>[0]) {
+function ScheduleEditor({ open, onOpenChange, showId: openedShowId, showTitle, showStart, zone, lineup, items, festival = false, onSaved }: Parameters<typeof ScheduleEditorDialog>[0]) {
   const stageListId = useId()
   const artistListId = useId()
   // Fixed when the editor opens: a reload or a day change behind the dialog never makes it save to another show or delete
   // entries it did not load (another member's additions are kept by the server).
   const [showId] = useState(openedShowId)
   const [knownIds] = useState(() => items.map((item) => item.id))
-  const days = editorDays(showStart)
-  const [rows, setRows] = useState<EditorRow[]>(() => openingRows(items, showStart))
+  const days = editorDays(showStart, zone)
+  const [rows, setRows] = useState<EditorRow[]>(() => openingRows(items, showStart, zone))
   const [more, setMore] = useState<ReadonlySet<string>>(() => new Set())
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -81,8 +83,8 @@ function ScheduleEditor({ open, onOpenChange, showId: openedShowId, showTitle, s
   const list = useRef<HTMLOListElement>(null)
   // The row just added gets the keyboard, so adding an act is: Add set, type its name, set its times.
   const [freshKey, setFreshKey] = useState<string | null>(null)
-  const warnings = rowWarnings(rows)
-  const stages = stagesOf(rows.map((row) => ({ kind: row.kind, starts_at: rowInstants(row).start ?? showStart, stage: row.stage.trim() || null, label: row.label })))
+  const warnings = rowWarnings(rows, zone)
+  const stages = stagesOf(rows.map((row) => ({ kind: row.kind, starts_at: rowInstants(row, zone).start ?? showStart, stage: row.stage.trim() || null, label: row.label })))
   // A festival day can be filled in one stage at a time: pick a stage, add its sets (they take that stage), and the Stage field and the
   // suggested start both follow it. A stage named here exists only for this session until a set is saved on it.
   const [view, setView] = useState<'all' | 'stage'>(() => (festival && stages.length > 0 ? 'stage' : 'all'))
@@ -120,15 +122,15 @@ function ScheduleEditor({ open, onOpenChange, showId: openedShowId, showTitle, s
   }
   const update = (key: string, change: Partial<EditorRow>) => setRows((current) => current.map((row) => (row.key === key ? { ...row, ...change } : row)))
   /** A start typed or picked: the day follows it unless the member chose a day for this row. */
-  const setStart = (row: EditorRow, start: string) => update(row.key, { start, ...(row.dayAuto ? { day: dayForClock(showStart, start) ?? row.day } : {}) })
+  const setStart = (row: EditorRow, start: string) => update(row.key, { start, ...(row.dayAuto ? { day: dayForClock(showStart, start, zone) ?? row.day } : {}) })
   const toggleMore = (key: string) => setMore((current) => { const next = new Set(current); if (!next.delete(key)) next.add(key); return next })
   const add = (kind: ScheduleKind, stage?: string) => {
-    const doors = kind === 'doors' ? doorsStart(showStart) : null
+    const doors = kind === 'doors' ? doorsStart(showStart, zone) : null
     const key = newRowKey()
     setFreshKey(kind === 'doors' && !wide ? null : key)
     setRows((current) => {
       const row: EditorRow = {
-        ...blankSet(showStart), key, kind, label: kind === 'doors' ? 'Doors' : '', stage: kind === 'doors' ? '' : stage ?? (byStage ? activeStage : (current.at(-1)?.stage ?? '')),
+        ...blankSet(showStart, zone), key, kind, label: kind === 'doors' ? 'Doors' : '', stage: kind === 'doors' ? '' : stage ?? (byStage ? activeStage : (current.at(-1)?.stage ?? '')),
         day: doors?.day ?? days[1], start: doors?.clock ?? '', dayAuto: !doors,
       }
       // Doors open the table; on a phone every new entry joins at the end, beside the button that added it.
@@ -143,7 +145,7 @@ function ScheduleEditor({ open, onOpenChange, showId: openedShowId, showTitle, s
     if (next) list.current?.querySelector<HTMLInputElement>(`[data-row="${next.key}"] input`)?.focus()
     else if (canAddSet && (row.label.trim() || !isEmptyRow(row))) add('set')
   }
-  const startOf = (row: EditorRow) => rowInstants(row).start
+  const startOf = (row: EditorRow) => rowInstants(row, zone).start
   const visibleStarts = visible.map(startOf).filter((start) => start !== null)
   const outOfOrder = visibleStarts.some((start, index) => index > 0 && start < visibleStarts[index - 1])
   const sortByTime = () => setRows((current) => [...current].sort((a, b) => (startOf(a) ?? '~').localeCompare(startOf(b) ?? '~')))
@@ -161,7 +163,7 @@ function ScheduleEditor({ open, onOpenChange, showId: openedShowId, showTitle, s
       const label = row.label.trim()
       const who = label || 'An entry'
       if (!label) return setError(`${who}: give it a name.`)
-      const { start, end } = rowInstants(row)
+      const { start, end } = rowInstants(row, zone)
       if (!start) return setError(`${label}: enter its start time, or remove it.`)
       if (row.end && !end) return setError(`${label}: the end time is not valid.`)
       payload.push({
@@ -186,7 +188,7 @@ function ScheduleEditor({ open, onOpenChange, showId: openedShowId, showTitle, s
   }
 
   const dayLabel = (day: string) => {
-    const label = formatInTimeZone(`${day}T12:00:00Z`, SHOW_TIME_ZONE, 'EEE, MMM d')
+    const label = formatInTimeZone(`${day}T12:00:00Z`, 'UTC', 'EEE, MMM d')
     return day === days[1] ? `${label} (show day)` : label
   }
 
@@ -220,7 +222,7 @@ function ScheduleEditor({ open, onOpenChange, showId: openedShowId, showTitle, s
         <DialogHeader tools={wide ? viewControls : undefined}>
           <DialogTitle tabIndex={-1}>Edit schedule</DialogTitle>
           <DialogDescription>
-            Set times for {showTitle}, Eastern time, to the minute.{wide ? '' : ` Add the acts in running order, top to bottom${byStage ? ', one stage at a time' : ''}.`} Everyone in the group sees them.
+            Set times for {showTitle}, {zoneName(showStart, zone)}, to the minute.{wide ? '' : ` Add the acts in running order, top to bottom${byStage ? ', one stage at a time' : ''}.`} Everyone in the group sees them.
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={save} className="contents" noValidate>
@@ -240,11 +242,11 @@ function ScheduleEditor({ open, onOpenChange, showId: openedShowId, showTitle, s
             <ol ref={list} className="companion-editor-list" data-stage={stageColumn ? '' : undefined}>
               {visible.map((row, index) => {
                 const title = row.label
-                const minutes = rowMinutes(row)
-                const note = dayNote(showStart, row.day)
-                const endInstant = rowInstants(row).end
-                const endsNextDay = endInstant !== null && toEditorTime(endInstant).day !== row.day
-                const suggestion = !row.start ? suggestedStart(visible, index) : null
+                const minutes = rowMinutes(row, zone)
+                const note = dayNote(showStart, row.day, zone)
+                const endInstant = rowInstants(row, zone).end
+                const endsNextDay = endInstant !== null && toEditorTime(endInstant, zone).day !== row.day
+                const suggestion = !row.start ? suggestedStart(visible, index, zone) : null
                 const rowWarningList = warnings.get(row.key) ?? []
                 const opened = more.has(row.key)
                 const detailsId = `${row.key}-more`
@@ -302,7 +304,7 @@ function ScheduleEditor({ open, onOpenChange, showId: openedShowId, showTitle, s
                   moveTo('end')
                   update(row.key, { start: suggestion.clock, ...(row.dayAuto ? { day: suggestion.day } : {}) })
                 }
-                const suggestedClock = suggestion && clockOf(rowInstants({ day: suggestion.day, start: suggestion.clock, end: '' }).start ?? showStart)
+                const suggestedClock = suggestion && clockOf(rowInstants({ day: suggestion.day, start: suggestion.clock, end: '' }, zone).start ?? showStart, zone)
                 const dayText = note && row.start ? note : !note && endsNextDay ? 'Ends next day' : null
 
                 if (wide) {

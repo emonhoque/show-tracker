@@ -57,9 +57,9 @@ test('the everyday pages leave the picture drawing, the show forms and one-time 
     return null
   }
   for (const page of ['components/home/HomeDashboard.tsx', 'app/shows/ShowsPage.tsx', 'components/ShowDetail.tsx', 'components/SeriesDetail.tsx', 'components/EntityPage.tsx', 'app/profile/ProfilePage.tsx', 'app/profile/recap/RecapPage.tsx']) {
-    for (const target of ['lib/artwork/create.ts', 'components/AddShowModal.tsx', 'components/EditShowModal.tsx', 'components/introduction/WelcomeIntroduction.tsx']) {
+    for (const target of ['lib/artwork/create.ts', 'components/show-editor/AddShowDialog.tsx', 'components/show-editor/EditShowDialog.tsx', 'components/introduction/WelcomeIntroduction.tsx']) {
       assert.equal(chain(join(root, page), target)?.join(' > ') ?? null, null)
     }
   }
-  assert.ok(chain(join(root, 'components/AddShowModal.tsx'), 'components/ShowFormFields.tsx'), 'the walk does find a module that is imported')
+  assert.ok(chain(join(root, 'components/show-editor/AddShowDialog.tsx'), 'components/show-editor/ShowEditor.tsx'), 'the walk does find a module that is imported')
 })

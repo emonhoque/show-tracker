@@ -5,8 +5,8 @@ import { deleteReleasedPosters } from '@/lib/show-import/posters.server'
 import { OPERATION_ID, importAdminSession, importDatabaseError, reply } from '@/lib/show-import/route.server'
 
 /**
- * POST /api/show-import/admin/operations/[id]/run (MAINT-17): creates the approved batch in ONE database transaction
- * (public.run_show_import). Outcomes:
+ * POST /api/show-import/admin/operations/[id]/run (MAINT-17): saves the approved batch in ONE database transaction
+ * (public.run_show_package). Outcomes:
  *   200  completed (or replayed: this operation or the same batch already ran; nothing new was created);
  *   4xx  definitely refused: nothing was created, and this operation's posters that no show uses are deleted;
  *   503 with outcome "unknown": the database did not answer, so the import may or may not have committed. Nothing is
@@ -25,14 +25,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     if (!session.ok) return session.response
     const { id } = await params
     if (!OPERATION_ID.test(id)) return reply({ error: 'Import not found.' }, 404)
-    const body = await request.json().catch(() => null) as { batch?: unknown; mixed?: boolean } | null
-    if (body?.mixed === true) {
-      const { data, error } = await session.supabase.rpc('run_show_import', { p_id: id, p_digest: null, p_batch: null })
-      if (!error) return reply({ outcome: 'completed', result: data })
-      if (!error.code) return reply({ outcome: 'unknown', error: 'The import did not answer. Check its status before trying again.' }, 503)
-      const mapped = importDatabaseError(error)
-      return reply({ outcome: 'failed', error: mapped.error }, mapped.status)
-    }
+    const body = await request.json().catch(() => null) as { batch?: unknown } | null
     const prepared = await prepareBatch(session.supabase, body?.batch)
     if (!prepared.ok) return reply({ error: prepared.error }, prepared.status)
     const { payload, digest } = prepared.batch
@@ -40,7 +33,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const spotifyProblem = await verifySpotifyArtists(payload)
     if (spotifyProblem) return reply({ error: spotifyProblem }, 409)
 
-    const { data, error } = await session.supabase.rpc('run_show_import', { p_id: id, p_digest: digest, p_batch: payload })
+    const { data, error } = await session.supabase.rpc('run_show_package', { p_id: id, p_digest: digest, p_batch: payload })
     if (error) {
       if (!error.code) {
         // No answer from the database: the outcome is unknown, so nothing may be deleted.

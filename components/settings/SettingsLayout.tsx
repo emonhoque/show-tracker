@@ -4,8 +4,10 @@ import type { ReactNode } from 'react'
 import Link from '@/components/PressLink'
 import { Bell, CalendarDays, CircleUserRound, Layers, Lock, Palette, ShieldCheck, Smartphone, type LucideIcon } from 'lucide-react'
 import { Card } from '@/components/ui/card'
+import { Skeleton } from '@/components/ui/skeleton'
 import { administrationIcons } from '@/components/settings/admin-icons'
 import type { ParentPage } from '@/components/profile/BackToParent'
+import { useMediaQuery } from '@/lib/hooks/browser-state'
 import { administrationByGroup, administrationSections, defaultSettingsSection, isAdministrationSection, settingsHref, settingsSections, type SettingsSection } from '@/lib/settings-sections'
 import './settings.css'
 
@@ -32,17 +34,23 @@ export function SettingsLayout({ section, board, showAdministration, onNavigate,
   /** The section in the URL, or null for the Board. */
   section: SettingsSection | null
   board: ReactNode
-  showAdministration: boolean
+  /** null while nobody knows yet: the sidebar's place is then held, without naming anything of it. */
+  showAdministration: boolean | null
   onNavigate: (section: SettingsSection | null) => void
   children: ReactNode
 }) {
   const adminPage = isAdministrationSection(section)
+  // The server cannot know the width, so it sends the sidebar with every page of Administration and CSS shows it from 760px: a wide screen
+  // has it in its first picture. The directory's address has it too until a phone's browser says it is narrow; a wide one leaves it at once.
+  const wide = useMediaQuery(settingsSidebarQuery, true)
+  const sidebar = adminPage || (section === 'administration' && wide)
 
   return (
     <div className="settings" data-view={!section ? 'board' : section === 'administration' || adminPage ? 'administration' : 'section'}>
       {!section && board}
       {/* The directory lists the same destinations, so only the pages have the sidebar. Its category headings are labels (MAINT-22, 22E). */}
-      {adminPage && showAdministration && <Card className="settings-nav">
+      {sidebar && showAdministration === null && <Card className="settings-nav" aria-hidden="true"><Skeleton className="h-96 rounded-control" /></Card>}
+      {sidebar && showAdministration && <Card className="settings-nav">
         <nav aria-label="Administration">
           {administrationByGroup().map((group) => (
             <div key={group.id} role="group" aria-labelledby={`settings-admin-group-${group.id}`} className="settings-admin-group">
