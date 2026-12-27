@@ -4,7 +4,7 @@ All notable changes to Show Tracker will be documented in this file.
 
 ---
 
-## [2.2.5] - Unreleased
+## [2.2.5] - 2026-12-27
 
 One new form for adding and editing shows, a copy of your own data to keep, and Import & Export for administrators. No existing member data is removed.
 
