@@ -316,7 +316,7 @@ test('Settings: Administration is one entry that closes the Board for administra
         assert.equal(view.container.querySelector('a.profile-back').getAttribute('href'), '/profile/settings')
         assert.equal(view.container.querySelectorAll('.settings-nav').length, 0, 'the directory is the navigation here')
         await view.resize(760)
-        assert.equal(view.window.location.pathname, '/profile/settings/admin/registration', 'beside the sidebar it opens on its first page')
+        assert.equal(view.window.location.pathname, adminHrefs[0], 'beside the sidebar it opens on its first page')
         assert.deepEqual([...view.container.querySelectorAll('.settings-nav a')].map((link) => link.getAttribute('href')), adminHrefs, 'administration only')
         await follow(view, category('show-management'))
         assert.equal(view.window.location.pathname, '/profile/settings/admin/shows')
@@ -334,7 +334,7 @@ test('Administration on a computer opens on its first page: the phone\'s directo
       view.window.history[method] = (state, title, url) => { if (url) visited.push(new URL(url, view.window.location.href).pathname); return original(state, title, url) }
     }
     await follow(view, category('administration'))
-    assert.equal(view.window.location.pathname, '/profile/settings/admin/registration')
+    assert.equal(view.window.location.pathname, adminHrefs[0], 'Shows, the first of the sidebar')
     assert.ok(!visited.includes('/profile/settings/admin'), visited.join(', '))
   }, {}, 1440)
   const css = await readFile(new URL('components/settings/settings.css', root), 'utf8')

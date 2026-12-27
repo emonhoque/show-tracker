@@ -156,7 +156,7 @@ const PINNED_INCREMENTAL = {
   '20270109000200_venue_place_and_guide.sql': '321f19cc4ae7d4d17ddebe50421a6da5e0f96c541b3f4874c374f867526c0f75',
   // MIG-129 (V2.2.6, FT-0400, FT-0286): final and tested locally 2026-12-26; applied to hosted development 2026-12-27.
   '20270109000300_member_choices.sql': 'de20c1b8cec4fd09fbbca4466a6ede3f9f8a21c1e342869d6d9ac753b8641b0a',
-  // MIG-130 (V2.2.6, FT-0146): final and tested locally 2026-12-26; not yet applied to any hosted database.
+  // MIG-130 (V2.2.6, FT-0146): final; on hosted development since 2026-12-27 (DEC-973).
   '20270109000400_venue_guides_switch.sql': 'd1a1919bb2cb80909259319c1a731865443540464b21c57602e713e31c6af4b8',
 }
 
