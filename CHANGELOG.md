@@ -30,7 +30,7 @@ Your own maps and music apps, Recap posters to choose from, and dates that are t
 - `scripts/venue-dates-dry-run.mjs` lists what the new date rule would change. It only reads.
 - Database changes: five new migrations, `20270109000000_show_dates_at_the_venue.sql`, `20270109000100_venue_dates_corrected_together.sql`, `20270109000200_venue_place_and_guide.sql`, `20270109000300_member_choices.sql` and `20270109000400_venue_guides_switch.sql`, to be applied after those of 2.2.5 and before the application is deployed.
 
-## [2.2.5] - Unreleased
+## [2.2.5] - 2026-12-27
 
 One new form for adding and editing shows, a copy of your own data to keep, and Import & Export for administrators. No existing member data is removed.
 
