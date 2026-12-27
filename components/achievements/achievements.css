@@ -56,7 +56,7 @@
   font-weight: 650;
 }
 
-[data-slot='segmented-control'] .bg-accent .ach-count {
+[data-slot='segmented-control'] [data-state='active'] .ach-count {
   color: inherit;
 }
 

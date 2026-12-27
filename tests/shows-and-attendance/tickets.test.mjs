@@ -11,6 +11,7 @@ import { createClient } from '@supabase/supabase-js'
 import { createElement, useState } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { transpileTsx, stubResolution } from '../helpers/app/tsx-loader.mjs'
+import { dynamicStub } from '../helpers/ui/dynamic-stub.mjs'
 import { installDom } from '../helpers/ui/jsdom-env.mjs'
 import '../helpers/app/load-app-typescript.mjs'
 import { chainRel } from '../helpers/database/migration-source.mjs'
@@ -119,6 +120,7 @@ const stubs = {
   // Link renders a plain anchor: the real component needs the App Router context.
   '@/components/PressLink': `import { createElement } from ${JSON.stringify(import.meta.resolve('react'))}
     export default function Link({ href, children, prefetch, ...rest }) { return createElement('a', { href: String(href), ...rest }, children) }`,
+  'next/dynamic': dynamicStub(JSON.stringify(import.meta.resolve('react'))),
   'next/image': `import imageModule from ${JSON.stringify(new URL('node_modules/next/image.js', root).href)};
     export default imageModule.default`,
 }

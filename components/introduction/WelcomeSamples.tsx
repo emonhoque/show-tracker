@@ -9,6 +9,7 @@ import { AchievementMedal } from '@/components/achievements/AchievementMedal'
 import { MedalPlace, ProgressRing } from '@/components/achievements/MedalPlace'
 import { GeneratedShowArt } from '@/components/artwork/GeneratedShowArt'
 import { ActionButton, Button } from '@/components/ui/button'
+import { useFeature } from '@/components/features/FeatureVisibility'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { drawerTones } from '@/lib/achievements/cabinet'
 import { medalBack } from '@/lib/achievements/medal-svg'
@@ -347,23 +348,25 @@ export function HistorySample(props: SampleProps) {
 
 export function YoursSample({ tried, change }: SampleProps) {
   const Icon = tried.revealed ? EyeOff : Eye
+  // What the member leaves out below is left out here too; the panel keeps its height, so no switch moves under a finger.
+  const spending = useFeature('spending'), merch = useFeature('merch')
   return (
     <Sample>
       {/* As beside every total in the application (PrivacyToggle): the control has a place of its own and the amounts line up. */}
       <div className="sample-head">
-        <p className="sample-label">Example spending</p>
-        <ActionButton type="button" aria-label={`${tried.revealed ? 'Hide' : 'Reveal'} amounts`} onClick={() => change({ revealed: !tried.revealed })}>
+        <p className="sample-label">{spending ? 'Example spending' : 'Example'}</p>
+        {spending && <ActionButton type="button" aria-label={`${tried.revealed ? 'Hide' : 'Reveal'} amounts`} onClick={() => change({ revealed: !tried.revealed })}>
           <Icon aria-hidden="true" />{tried.revealed ? 'Hide' : 'Reveal'}
-        </ActionButton>
+        </ActionButton>}
       </div>
-      <ul className="sample-spending" aria-label="Spending">
-        {SAMPLE.spending.map(({ id, title, note, amount }) => (
+      <ul className="sample-spending" aria-label={spending ? 'Spending' : 'With each show'}>
+        {SAMPLE.spending.filter(({ id }) => id !== 'merch' || merch).map(({ id, title, note, amount }) => (
           <li key={id} className="sample-row">
             {id === 'ticket' ? <Art title={UPCOMING.roadrunner.title} className="sample-cover" /> : <span className="sample-cover sample-merch" aria-hidden="true"><Shirt /></span>}
             <span className="sample-text"><b>{title}</b><span>{id === 'ticket' && <TicketCheck aria-hidden="true" />}{note}</span></span>
-            <span className="sample-amount">
+            {spending && <span className="sample-amount">
               {tried.revealed ? amount : <><span aria-hidden="true">$••</span><span className="sr-only">Amount hidden</span></>}
-            </span>
+            </span>}
           </li>
         ))}
       </ul>

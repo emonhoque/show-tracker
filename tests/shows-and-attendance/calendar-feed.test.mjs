@@ -185,6 +185,16 @@ test('feed events: stable identifiers, UTC instants that survive daylight saving
   assert.equal(feedLib.feedShowToEvent({ ...base, date_time: 'not a date', time_local: '20:00' }, origin), null, 'an unreadable time is left out, not a crash')
 })
 
+test('a place abroad carries its country in the feed, as in the single entry; a database without the two fields gives the city as typed (FT-0368)', () => {
+  const at = { id: show(9), title: 'T', venue: 'Hall', city: 'Toronto', date_time: '2027-06-13T00:00:00Z', time_local: '20:00' }
+  const place = (row) => feedLib.feedShowToEvent(row, 'https://app.example.test').location
+  assert.equal(place({ ...at, region: 'ON', country: 'CA' }), 'Hall, Toronto, Canada')
+  assert.equal(place({ ...at, region: 'ON', country: 'CA' }), calendar.showToCalendarEvent({ ...at, venue_place: { region: 'ON', country: 'CA' } }).location)
+  assert.equal(place({ ...at, city: 'Boston', region: 'MA', country: 'US' }), 'Hall, Boston, MA')
+  assert.equal(place({ ...at, region: null, country: null }), 'Hall, Toronto')
+  assert.equal(place(at), 'Hall, Toronto')
+})
+
 // -- Where the subscription URL may point ------------------------------------------------------------------------------
 test('gateway address: only an https origin that is not the application itself is accepted', () => {
   const accept = (value, host = 'app.example.test') => feedLib.calendarFeedBaseUrl(host, value)

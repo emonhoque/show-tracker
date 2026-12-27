@@ -28,6 +28,14 @@ test('a reason that adds context is shown: a change to a show the member only an
   assert.equal(contextLine({ reason: '  ' }), null)
 })
 
+test('a place abroad carries its country, as on the pages; the earlier place of a moved show stays as it was typed (FT-0368)', () => {
+  const toronto = { ...show, city: 'Toronto', venue_place: { region: 'ON', country: 'CA' } }
+  assert.equal(showReminderContent(toronto, new Date('2027-07-09T12:00:00Z')).body, 'The Venue, Toronto, Canada')
+  assert.equal(showReminderContent({ ...show, venue_place: { region: 'TX', country: 'US' } }, new Date('2027-07-09T12:00:00Z')).body, 'The Venue, Austin, TX')
+  assert.equal(showReminderContent(show, new Date('2027-07-09T12:00:00Z')).body, 'The Venue, Austin')
+  assert.equal(showChangeContent({ venue: 'The Hall', city: 'Montreal' }, toronto, 'going').body, 'At The Venue, Toronto, Canada (was The Hall, Montreal).')
+})
+
 test('a notification names the time on the clock of the venue, and its zone only when it is not Eastern (DR-519)', () => {
   const chicago = { ...show, date_time: '2027-07-11T04:30:00Z', venue_time_zone: 'America/Chicago' } // 11:30 PM on the 10th there, half past midnight Eastern
   const at = new Date('2027-07-10T20:00:00Z')

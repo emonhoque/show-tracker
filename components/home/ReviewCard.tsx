@@ -2,12 +2,14 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { ClipboardCheck } from 'lucide-react'
-import { ShowReviewDialog, type AttendanceRequest } from '@/components/ArtistsSeen'
+import { ShowReviewDialog, type AttendanceRequest, type ReviewOutcome } from '@/components/ArtistsSeen'
+import { useFeature } from '@/components/features/FeatureVisibility'
 import { Button } from '@/components/ui/button'
 import { festivalDayNames } from '@/lib/attendance-review/day-names'
 import type { ReviewPrompt } from '@/lib/attendance-review/trigger'
 import { formatFullDate, formatWeekday } from '@/lib/dashboard/format'
 import { showDay } from '@/lib/show-calendar'
+import { TicketPriceDialog, ticketQuestion, type TicketQuestion } from '@/components/home/TicketPrice'
 import './review-card.css'
 
 const overNetwork: AttendanceRequest = (url, init) => fetch(url, init)
@@ -16,26 +18,31 @@ const overNetwork: AttendanceRequest = (url, init) => fetch(url, init)
  * The optional post-show review on Home (V2.1 Task 6, FT-0074): one calm line above the next show, for a show the member went to and that is over,
  * which opens "Which sets did you see?". It is never required and says nothing about badges or counts. "Not now" and a
  * finished review both stop the prompt for good (attendance_reviews); closing the dialog does not. A festival edition lists
- * its days, with its name once, in the heading. Only the oldest prompt shows at once.
+ * its days, with its name once, in the heading. Only the oldest prompt shows at once. A finished review leads, once, to the question what the
+ * ticket cost (TicketPrice.tsx), for a member who shows Spending and has no ticket recorded.
  */
 export function ReviewCard({ prompts, request = overNetwork }: { prompts: ReviewPrompt[]; request?: AttendanceRequest }) {
   const [done, setDone] = useState<ReadonlySet<string>>(new Set())
-  const [reviewing, setReviewing] = useState<string | null>(null)
+  // With the show, what the question about its ticket will be: found out while the review is open, so that it follows without a wait.
+  const [reviewing, setReviewing] = useState<{ id: string; ticket: Promise<TicketQuestion | null> | null } | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const refocus = useRef(false)
+  const spending = useFeature('spending')
+  const [ticket, setTicket] = useState<TicketQuestion | null>(null)
 
   // After a review finished in the dialog, focus goes back to the page once the dialog has closed: while it is open it traps focus,
   // and the button that opened it is gone with the show.
   useEffect(() => {
-    if (reviewing !== null || !refocus.current) return
+    if (reviewing !== null || ticket !== null || !refocus.current) return
     refocus.current = false
     const timer = setTimeout(() => document.getElementById('main-content')?.focus({ preventScroll: true }), 50)
     return () => clearTimeout(timer)
-  }, [reviewing])
+  }, [reviewing, ticket])
 
   const prompt = prompts.map((candidate) => ({ ...candidate, shows: candidate.shows.filter((show) => !done.has(show.id)) })).find((candidate) => candidate.shows.length > 0)
-  if (!prompt) return null
+  const question = ticket && <TicketPriceDialog question={ticket} request={request} onClose={() => setTicket(null)} />
+  if (!prompt) return question
 
   const settled = (ids: string[]) => {
     setDone((current) => {
@@ -72,10 +79,23 @@ export function ReviewCard({ prompts, request = overNetwork }: { prompts: Review
   const days = prompt.festival ? prompts.find((candidate) => candidate.dedupeKey === prompt.dedupeKey)!.shows : []
   const names = festivalDayNames(days.map((show) => show.title))
   const title = prompt.festival ? `How was ${names?.festival ?? 'the festival'}?` : `How was ${first.title || 'the show'}?`
+  const open = (id: string) => {
+    // A festival is one ticket: asked after its last day is reviewed, for the whole edition.
+    const question = spending && !several ? ticketQuestion(request, {
+      name: names?.festival ?? (first.title || 'Your show'), showIds: (prompt.festival ? days : [first]).map((show) => show.id), festivalId: prompt.festival ? first.festivalId : null,
+    }) : null
+    setReviewing({ id, ticket: question })
+  }
+  const finished = (outcome: ReviewOutcome) => {
+    if (!reviewing) return
+    settled([reviewing.id])
+    if (outcome === 'confirmed') void reviewing.ticket?.then(setTicket)
+  }
   const reviewButton = (show: ReviewPrompt['shows'][number]) => (
-    <Button type="button" variant="outline" size="sm" disabled={busy} aria-label={`Review ${show.title || 'your show'}, ${formatFullDate(showDay(show.date_time, show.venue_time_zone))}`} onClick={() => setReviewing(show.id)}>Review</Button>
+    <Button type="button" variant="outline" size="sm" disabled={busy} aria-label={`Review ${show.title || 'your show'}, ${formatFullDate(showDay(show.date_time, show.venue_time_zone))}`} onClick={() => open(show.id)}>Review</Button>
   )
   return (
+    <>
     <div className="review-card" data-days={several ? '' : undefined} role="region" aria-labelledby="review-card-title" data-testid="review-card">
       <ClipboardCheck aria-hidden="true" className="review-card-icon" />
       <div className="review-card-head">
@@ -106,12 +126,14 @@ export function ReviewCard({ prompts, request = overNetwork }: { prompts: Review
       {error && <p role="alert" className="review-card-error">{error}</p>}
       {reviewing && (
         <ShowReviewDialog
-          showId={reviewing}
+          showId={reviewing.id}
           request={request}
           onClose={() => setReviewing(null)}
-          onDone={() => settled([reviewing])}
+          onDone={finished}
         />
       )}
     </div>
+    {question}
+    </>
   )
 }

@@ -56,6 +56,13 @@ export const NOTIFICATION_CATEGORIES = [
     defaults: { inApp: true, push: false },
     status: 'active',
   },
+  {
+    id: 'new_shows',
+    label: 'New shows',
+    description: 'Somebody adds a show. Several added together arrive as one notification.',
+    defaults: { inApp: true, push: false },
+    status: 'active',
+  },
 ] as const
 
 export type NotificationCategory = (typeof NOTIFICATION_CATEGORIES)[number]['id']

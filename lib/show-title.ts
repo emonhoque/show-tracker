@@ -6,7 +6,7 @@
 // do so. Pure, client-safe and without a form, a request or a page behind it, so every editor and the importer can ask the same rules.
 //
 // It stays silent when in doubt, because a wrong suggestion costs more than a missing one:
-//   - a tour name is only what the title itself calls a tour ("... Tour", "... Tour 2027"). "Aurora Vale Harbor Hall" may be a venue,
+//   - a tour name is only what the title itself calls a tour ("... Tour", "... Tour 2027", "... Tour 2.0", "... Tour Part 2"). "Aurora Vale Harbor Hall" may be a venue,
 //     "Aurora Vale presents Prism" an event with a name of its own;
 //   - an artist's name is only corrected to the name of the artist the lineup links to, never to one that merely looks alike;
 //   - upper and lower case are the member's choice, and so is "b2b" or "x" between two names.
@@ -38,7 +38,12 @@ const SLIP_MIN = 6
 /** A bill of more headliners than this is an event, not a tour. */
 const TOUR_HEADLINERS = 3
 
-const TOUR = /(?:^|\s)tour(?:\s+(?:19|20)\d{2})?$/i
+/** What can follow "Tour" and still belong to its name: a year, "2.0", "II", "Part 2", "(Deluxe Edition)". A number of two digits says too little. */
+const COUNT = '(?:\\d{1,2}|one|two|three|four|five|six|seven|II|III|IV|V|VI|VII|VIII|IX|X)'
+const AGAIN = `(?:\\s+(?:19|20)\\d{2}|\\s+\\d\\.\\d|\\s+(?:[2-9]|II|III|IV|V|VI|VII|VIII|IX|X)|,?\\s+(?:part|pt\\.?|vol\\.?|volume|chapter|leg)\\s+${COUNT}|\\s+\\((?:[\\p{L}\\p{N}]+\\s+){1,3}(?:edition|version)\\)|\\s+(?:deluxe|extended|anniversary)\\s+edition)`
+const TOUR = new RegExp(`(?:^|\\s)tour${AGAIN}{0,2}$`, 'iu')
+/** "Tour", "Tour II": a tour without a name of its own. */
+const ONLY_TOUR = new RegExp(`^tour${AGAIN}{0,2}$`, 'iu')
 const YEAR = /\s(?:19|20)\d{2}$/
 const NUMBER_WORDS = ['one', 'two', 'three', 'four', 'five', 'six', 'seven']
 const NUMBER = `(\\d{1,2}|${NUMBER_WORDS.join('|')})`
@@ -126,16 +131,16 @@ function conventional(text: string, headliners: readonly string[], everyone: rea
     if (colon) return `${written}: ${colon[1]}`
     const tour = rest.match(/^(?:\s*[-–—|]\s+|\s+[-–—|]\s*|\s+presents?(?:\s*[-–—:]\s*|\s+)|\s+(?!(?:with|and|or|vs|versus|feat|ft|featuring|presents?|at|in|on|x|b2b)\b)(?=[\p{L}\p{N}]))(.+)$/iu)
     // Another mark or another act in the rest leaves open which part is the tour.
-    const clear = tour && TOUR.test(tour[1]) && !same(tour[1], 'tour') && !/:|\s[-–—|]|[-–—|]\s/.test(tour[1]) && !everyone.some((name) => names(name, tour[1]))
+    const clear = tour && TOUR.test(tour[1]) && !ONLY_TOUR.test(tour[1]) && !/:|\s[-–—|]|[-–—|]\s/.test(tour[1]) && !everyone.some((name) => names(name, tour[1]))
     return clear ? `${written}: ${tour[1]}` : text
   }
   if (headliners.length === 0) {
     // Nobody is entered yet: only a title that itself separates the two is clear enough.
     const parts = everyone.length === 0 && !text.includes(':') ? text.split(/\s+[-–—|]\s+/) : []
-    return parts.length === 2 && TOUR.test(parts[1]) && !same(parts[1], 'tour') ? `${parts[0]}: ${parts[1]}` : text
+    return parts.length === 2 && TOUR.test(parts[1]) && !ONLY_TOUR.test(parts[1]) ? `${parts[0]}: ${parts[1]}` : text
   }
   // A tour by its own name. Any word of a name in the title says that it names somebody in another way.
-  if (!TOUR.test(text) || !/\s/.test(text) || headliners.length > TOUR_HEADLINERS || /:|\s[-–—|]\s|\bpresents?\b/i.test(text)) return text
+  if (!TOUR.test(text) || ONLY_TOUR.test(text) || headliners.length > TOUR_HEADLINERS || /:|\s[-–—|]\s|\bpresents?\b/i.test(text)) return text
   const words = new Set(fold(text).split(/[^\p{L}\p{N}]+/u).filter((word) => word.length > 2))
   const named = everyone.some((name) => fold(name).split(/[^\p{L}\p{N}]+/u).some((word) => word.length > 2 && [...words].some((other) => other === word || oneSlip(other, word))))
   return named || everyone.some((name) => names(name, text)) ? text : `${joined(headliners)}: ${text}`

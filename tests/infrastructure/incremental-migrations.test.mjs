@@ -158,6 +158,14 @@ const PINNED_INCREMENTAL = {
   '20270109000300_member_choices.sql': 'de20c1b8cec4fd09fbbca4466a6ede3f9f8a21c1e342869d6d9ac753b8641b0a',
   // MIG-130 (V2.2.6, FT-0146): final; on hosted development since 2026-12-27 (DEC-973).
   '20270109000400_venue_guides_switch.sql': 'd1a1919bb2cb80909259319c1a731865443540464b21c57602e713e31c6af4b8',
+  // MIG-131 (V2.2.7, FT-0403): final and tested locally 2026-12-27.
+  '20270110000000_new_show_notifications.sql': '309be889dbc78f4e461f5a0844131b705a3f36034a2952bbbf976b765f8ad01a',
+  // MIG-132 (V2.2.7, FT-0228): final and tested locally 2026-12-27.
+  '20270110000100_release_link_updates.sql': '63d800c1b34bc53dd09a11eb2bef03d2080914ea32b9811d7ea1a4f4db435147',
+  // MIG-133 (V2.2.7, FT-0368): final and tested locally 2026-12-27.
+  '20270110000200_calendar_feed_place.sql': '780f3838472005ca2eb70e197e57a02ff15b1d32fe45930cfcff04f688ff569c',
+  // MIG-134 (V2.2.7, FT-0403): final and tested locally 2026-12-27.
+  '20270110000300_new_show_timing.sql': 'adf981b6a99f2b5bca59ff6bd693738e45114e3cc599aa98155589a18b680f72',
 }
 
 test('incremental migrations: every pinned file is as pinned, and nothing is inserted before an applied one', () => {

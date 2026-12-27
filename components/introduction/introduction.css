@@ -136,6 +136,14 @@
 .intro-preference-title { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 0.9375rem; font-weight: 700; }
 .intro-preference-title svg { width: 1.125rem; height: 1.125rem; }
 .intro-preference-note { margin: 0; color: color-mix(in srgb, var(--muted-foreground) 80%, var(--foreground)); font-size: 0.8125rem; line-height: 1.4; }
+/* The optional features: two columns of label and switch, one on a narrow phone. The label and its switch are one target. */
+.intro-features { min-width: 0; margin: 0; padding: 0; border: 0; }
+.intro-features legend { padding: 0; font-size: 0.875rem; font-weight: 700; }
+.intro-features ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 20px; margin: 2px 0 4px; padding: 0; list-style: none; }
+@media (max-width: 379px) { .intro-features ul { grid-template-columns: minmax(0, 1fr); } }
+.intro-features li { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; }
+.intro-features li > label { display: flex; flex: 1; align-items: center; gap: 8px; min-height: 44px; margin: 0; }
+.intro-features li svg { width: 1.125rem; height: 1.125rem; flex: none; color: var(--muted-foreground); }
 .intro-card { display: grid; gap: 8px; justify-items: start; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--sample-surface); }
 .intro-card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; width: 100%; }
 /* The step's own text already says what the picker's heading and status lines do; returning to the default stays in Settings. */
@@ -279,7 +287,9 @@ html[data-appearance='dark'] .sample .sample-stamps { --stamp-paper: #cfc5b0; --
    Only this step: the others keep their layout. */
 .intro-step[data-step="yours"] > .sample { gap: 6px; padding: 6px 12px 12px; border-radius: 12px; background: var(--sample-surface); }
 .intro-step[data-step="yours"] .sample-label { color: var(--foreground); font-size: 0.8125rem; letter-spacing: 0; text-transform: none; }
-.intro-step[data-step="yours"] .sample-spending { gap: 8px; }
+/* Two rows high whatever is left out, so that a switch below never moves. */
+.intro-step[data-step="yours"] .sample-spending { gap: 8px; min-height: 80px; align-content: center; }
+.intro-step[data-step="yours"] .sample-head { min-height: 44px; }
 .intro-step[data-step="yours"] .sample-row { grid-template-columns: 36px minmax(0, 1fr) auto; min-height: 36px; }
 .intro-step[data-step="yours"] .sample-cover { width: 36px; height: 36px; }
 .intro-step[data-step="yours"] .sample-text { color: color-mix(in srgb, var(--muted-foreground) 80%, var(--foreground)); }

@@ -53,6 +53,8 @@
 .companion-days-three > label { padding-inline: 4px; font-size: 0.78rem; }
 .companion-days-many > label { flex: 1 0 auto; min-width: 3.25rem; padding-inline: 2px; font-size: 0.72rem; letter-spacing: -0.01em; }
 .companion-days::-webkit-scrollbar { display: none; }
+/* The switcher scrolls, so it clips at its edge: the mark stays inside. */
+.companion-days [data-slot='segment-mark'] { inset: 0; }
 @media (min-width: 760px) {
   .companion-hero-top { gap: 28px; padding: 28px 32px; }
   .companion-hero-days { padding: 0 32px 22px; }
@@ -197,9 +199,9 @@
 .companion-page[data-branded] { --tint-quiet: color-mix(in srgb, var(--muted-foreground) 55%, var(--foreground)); }
 .companion-page :is(.companion-hero, .companion-live, .companion-slot[data-state='now']) { --muted-foreground: var(--tint-quiet); }
 .companion-page[data-branded] .companion-hero { background: color-mix(in srgb, var(--show-fill) 24%, var(--card)); border-color: color-mix(in srgb, var(--show-fill) 55%, var(--border)); }
-.companion-page[data-branded] .companion-days > label { border-color: color-mix(in srgb, var(--show-fill) 40%, var(--border)); }
-.companion-page[data-branded] .companion-days > label:has(:checked) { background: var(--show-fill); color: var(--show-ink); }
-@media (hover: hover) { .companion-page[data-branded] .companion-days > label:has(:checked):hover { background: var(--show-fill); color: var(--show-ink); } }
+.companion-page[data-branded] .companion-days > label:not([data-state='active'], [data-state='active'] + label) { border-color: color-mix(in srgb, var(--show-fill) 40%, var(--border)); }
+.companion-page[data-branded] .companion-days [data-slot='segment-mark'] { border-color: var(--show-fill); background: var(--show-fill); }
+.companion-page[data-branded] .companion-days > label[data-state='active'] { color: var(--show-ink); }
 .companion-page[data-branded] [data-slot='progress-fill'] { background: var(--show-fill); }
 .companion-page[data-branded] :is(.companion-layout, .companion-live-stack) > .show-detail-section { border-color: color-mix(in srgb, var(--show-fill) 30%, var(--border)); }
 .companion-page[data-branded] :is(.companion-layout, .companion-live-stack) > .show-detail-section h2:not(.companion-news-heading)::before { content: ''; display: inline-block; width: 10px; height: 10px; margin-inline-end: 10px; border-radius: 3px; background: var(--show-fill); }

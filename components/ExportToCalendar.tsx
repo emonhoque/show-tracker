@@ -1,10 +1,12 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { ActionButton } from '@/components/ui/button'
+import dynamic from 'next/dynamic'
+import { ActionButton, Button } from '@/components/ui/button'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { NativeSelect } from '@/components/ui/select'
 import { Field } from '@/components/ui/form'
+import { useCalendarSubscription } from '@/lib/hooks/use-calendar-subscription'
 import { useOnceOpen } from '@/lib/hooks/use-once-open'
 import { clockOf } from '@/lib/companion/schedule'
 import { failureText } from '@/lib/failure-text'
@@ -20,17 +22,35 @@ import {
   endAfterHours,
   CALENDAR_DEFAULT_HOURS,
 } from '@/lib/calendar'
-import { Calendar, Download, ExternalLink } from 'lucide-react'
+import './export-to-calendar.css'
+import { Calendar, CalendarCheck, CalendarPlus, Download, ExternalLink } from 'lucide-react'
 
-interface ExportToCalendarProps {
-  show: Show
-  /** The icon alone (the show card's action bar). The name stays "Calendar" for assistive technology. */
-  iconOnly?: boolean
+const CalendarSubscribeDialog = dynamic(() => import('@/components/CalendarSubscribe').then((module) => module.CalendarSubscribeDialog))
+
+/** The show page's button. On a card the same dialog opens from the overflow menu (ShowActionsMenu, FT-0398). */
+export function ExportToCalendar({ show }: { show: Show }) {
+  const [open, setOpen] = useState(false)
+  const mounted = useOnceOpen(open)
+  return (
+    <>
+      <ActionButton type="button" title="Add to calendar" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>
+        <Calendar aria-hidden="true" />
+        <span className="show-action-label">Calendar</span>
+      </ActionButton>
+      {mounted && <AddToCalendarDialog show={show} open={open} onOpenChange={setOpen} />}
+    </>
+  )
 }
 
-export function ExportToCalendar({ show, iconOnly = false }: ExportToCalendarProps) {
-  const [isOpen, setIsOpen] = useState(false)
-  const mounted = useOnceOpen(isOpen)
+/**
+ * One show as a calendar entry. Beneath it, for a member without one, the subscription that saves doing this for every show: an offer,
+ * never a step on the way, and only where subscriptions are switched on.
+ */
+export function AddToCalendarDialog({ show, open: isOpen, onOpenChange: setIsOpen }: { show: Show; open: boolean; onOpenChange: (open: boolean) => void }) {
+  const [subscribing, setSubscribing] = useState(false)
+  const subscribed = useOnceOpen(subscribing)
+  const subscription = useCalendarSubscription(isOpen)
+  const status = subscription.state.kind === 'ready' && subscription.state.status.available ? subscription.state.status : null
   // The end the timetable gives, once the server has said it; null without a timetable, offline or when the question fails.
   const [publishedEnd, setPublishedEnd] = useState<string | null>(null)
   // Hours the member chose; null is the rule: the end of the timetable, else four hours.
@@ -84,12 +104,7 @@ export function ExportToCalendar({ show, iconOnly = false }: ExportToCalendarPro
 
   return (
     <>
-      <ActionButton type="button" data-calendar-trigger iconOnly={iconOnly} aria-label={iconOnly ? 'Calendar' : undefined} title="Add to calendar"
-        aria-haspopup="dialog" aria-expanded={isOpen} onClick={() => setIsOpen(true)}>
-        <Calendar aria-hidden="true" />
-        {!iconOnly && <span className="show-action-label">Calendar</span>}
-      </ActionButton>
-      {mounted && <Dialog open={isOpen} onOpenChange={(next) => { if (!isExporting) setIsOpen(next) }}>
+      <Dialog open={isOpen} onOpenChange={(next) => { if (!isExporting) setIsOpen(next) }}>
       <DialogContent size="form" busy={isExporting}>
         <DialogHeader>
           <DialogTitle>Add to calendar</DialogTitle>
@@ -130,11 +145,29 @@ export function ExportToCalendar({ show, iconOnly = false }: ExportToCalendarPro
               Download .ics file
             </ActionButton>
           </div>
+
+          {status && (status.active
+            ? <p className="cal-export-synced"><CalendarCheck aria-hidden="true" />Calendar sync is on: shows you mark Going get there by themselves.</p>
+            : (
+              <section className="cal-export-offer" aria-labelledby="cal-export-offer-title">
+                <div>
+                  <h3 id="cal-export-offer-title">Or let your calendar follow along</h3>
+                  <p>Subscribe once, and every show you mark Going appears and stays up to date.</p>
+                </div>
+                <Button type="button" variant="outline" aria-haspopup="dialog" onClick={() => setSubscribing(true)}><CalendarPlus aria-hidden="true" />Subscribe</Button>
+              </section>
+            ))}
         </DialogBody>
 
         {validationError && <DialogFooter error={validationError} />}
       </DialogContent>
-      </Dialog>}
+      </Dialog>
+      {subscribed && <CalendarSubscribeDialog subscription={subscription} open={subscribing}
+        onOpenChange={(next) => {
+          setSubscribing(next)
+          // Subscribed now: this show needs no entry of its own any more.
+          if (!next && status?.active) setIsOpen(false)
+        }} />}
     </>
   )
 }

@@ -1,16 +1,17 @@
 'use client'
 
 import { useEffect, useRef, useState, type ComponentType } from 'react'
-import { ArrowLeft, ArrowRight, Bell, Compass, Music, Route, Settings, TicketCheck, User, type LucideIcon } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Bell, CalendarPlus, Compass, Music, Route, Settings, TicketCheck, User, type LucideIcon } from 'lucide-react'
 import { AppearancePicker } from '@/components/AppearancePicker'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { useExploreAvailable } from '@/components/explore/ExploreAvailability'
 import { InstallButton, InstallSteps, useInstallAction } from '@/components/install/InstallAction'
+import { DEMO_UI } from '@/lib/demo/presentation'
 import type { InstallEnvironment } from '@/lib/install/client'
 import { INSTALL_LABEL } from '@/lib/install/copy'
 import { localDay } from '@/lib/welcome/sample'
-import { NotificationsHere, ReminderTimingChoice } from '@/components/introduction/IntroductionPreferences'
+import { FeatureChoice, NotificationsHere, ReminderTimingChoice } from '@/components/introduction/IntroductionPreferences'
 import { HistorySample, MusicSample, NightSample, NOTHING_TRIED, PlansSample, YoursSample, type SampleProps, type Tried } from '@/components/introduction/WelcomeSamples'
 import '@/components/install/install.css'
 import './introduction.css'
@@ -69,7 +70,7 @@ export const INTRODUCTION_STEPS: readonly IntroductionStep[] = [
   {
     id: 'yours',
     title: 'Make it yours',
-    description: 'Tickets, spending and merch stay with each show, and amounts are hidden until you reveal them. Then pick a look.',
+    description: 'Tickets, spending and merch stay with each show, and amounts are hidden until you reveal them. Keep what you use, and pick a look.',
     also: [{ icon: Settings, text: 'Replay this welcome any time in Settings' }],
     sample: YoursSample,
   },
@@ -139,7 +140,13 @@ export function WelcomeIntroduction({ open, onClose, initialStep = 0, install = 
   }
   const Sample = step.sample
   // Explore Show Tracker is mentioned once, on the last step, and only while it has a guide for this member (WS-K).
-  const also = explore && index === last ? [...step.also, { icon: Compass, text: 'Explore Show Tracker, in your account menu, has short guides' }] : step.also
+  const also = [
+    ...step.also,
+    // The subscription's link is a credential, so the welcome only says that there is one (FT-0399): it is made in Settings or on the
+    // calendar, and nothing is asked of the server for this line. The demo has no subscriptions.
+    ...(!DEMO_UI && step.id === 'plans' ? [{ icon: CalendarPlus, text: 'Shows you mark Going can appear in your own calendar' }] : []),
+    ...(explore && index === last ? [{ icon: Compass, text: 'Explore Show Tracker, in your account menu, has short guides' }] : []),
+  ]
 
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next) onClose() }}>
@@ -200,6 +207,7 @@ export function WelcomeIntroduction({ open, onClose, initialStep = 0, install = 
             {step.id === 'yours' && (
               <div className="intro-settings">
                 <p className="sample-label">{YOUR_SETTINGS}</p>
+                <FeatureChoice />
                 <div className="intro-appearance">
                   <AppearancePicker variant="compact" headingId="intro-appearance-heading" />
                 </div>

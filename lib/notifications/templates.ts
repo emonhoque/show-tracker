@@ -1,4 +1,5 @@
 import { formatInTimeZone } from 'date-fns-tz'
+import { showPlace, type VenuePlace } from '@/lib/place-label'
 import { showDay, zoneOfShow } from '@/lib/show-calendar'
 import { showZoneLabel } from '@/lib/time'
 import { clip, LIMITS } from '@/lib/notifications/text'
@@ -19,13 +20,15 @@ export interface ShowSnapshot {
   city: string
   /** The venue's time zone: every time below is the venue's clock and names its zone when that is not Eastern. */
   venue_time_zone?: string | null
+  /** The venue's region and country: the place is written as the pages write it (FT-0368), or as typed without them. */
+  venue_place?: VenuePlace | null
 }
 
 type Zone = string | null | undefined
 const written = (instant: string, zone: Zone, pattern: string) => formatInTimeZone(instant, zoneOfShow(zone), pattern)
 const clock = (instant: string, zone: Zone, pattern = 'h:mm a') => [written(instant, zone, pattern), showZoneLabel(instant, zone)].filter(Boolean).join(' ')
 const when = (instant: string, zone: Zone) => clock(instant, zone, 'EEE, MMM d, h:mm a')
-const place = (show: Pick<ShowSnapshot, 'venue' | 'city'>) => [show.venue, show.city].filter(Boolean).join(', ')
+const place = (show: Pick<ShowSnapshot, 'venue' | 'city' | 'venue_place'>) => [show.venue, showPlace(show)].filter(Boolean).join(', ')
 
 /** The words for a changed start, venue or city of a show. `before` holds only the fields that were different. */
 export function showChangeContent(before: Partial<ShowSnapshot>, after: ShowSnapshot, answer: 'going' | 'maybe') {
@@ -44,6 +47,7 @@ export function showChangeContent(before: Partial<ShowSnapshot>, after: ShowSnap
   const lines: string[] = []
   if (timeChanged) lines.push(`Starts ${when(after.date_time, zone)} (was ${when(before.date_time!, zone)}).`)
   if (placeChanged) {
+    // The earlier place is written as it was typed: the venue it belonged to is not known here.
     const previous = place({ venue: before.venue ?? after.venue, city: before.city ?? after.city })
     lines.push(`At ${place(after)} (was ${previous}).`)
   }
@@ -104,12 +108,25 @@ export function festivalStageChangeContent(set: { label: string; stage: string; 
 }
 
 /** The optional bucket list alert (FT-0140): a listed artist is on an upcoming show. Public show facts only; the list itself is never named beyond the member's own reason line. */
-export function bucketListContent(show: { artist_name: string; title: string; venue: string; city: string; starts_at: string; venue_time_zone?: string | null }) {
+type Dated = Pick<ShowSnapshot, 'title' | 'venue' | 'city' | 'venue_time_zone' | 'venue_place'> & { starts_at: string }
+const dayAndPlace = (show: Dated) => `${written(show.starts_at, show.venue_time_zone, 'EEE, MMM d')} at ${place(show)}.`
+
+export function bucketListContent(show: Dated & { artist_name: string }) {
   return {
     title: clip(`${show.artist_name} is playing ${show.title}`, LIMITS.title),
-    body: clip(`${written(show.starts_at, show.venue_time_zone, 'EEE, MMM d')} at ${show.venue}, ${show.city}.`, LIMITS.body),
+    body: clip(dayAndPlace(show), LIMITS.body),
     reason: 'This artist is on your bucket list and you turned on alerts for them.',
   }
+}
+
+/** Shows somebody added (FT-0403): one is named with its day and place, several are counted and listed. Never who added them. */
+export function newShowsContent(shows: readonly Dated[]) {
+  const reason = 'New shows are announced to every member.'
+  if (shows.length === 1) return { title: clip(`New show: ${shows[0].title}`, LIMITS.title), body: clip(dayAndPlace(shows[0]), LIMITS.body), reason }
+  const named = shows.slice(0, 3).map((show) => clip(show.title, 80))
+  const more = shows.length - named.length
+  const list = more > 0 ? `${named.join(', ')} and ${more} more.` : `${named.slice(0, -1).join(', ')} and ${named[named.length - 1]}.`
+  return { title: `${shows.length} new shows`, body: clip(list, LIMITS.body), reason }
 }
 
 export const TEST_CONTENT = {
@@ -127,6 +144,7 @@ const GENERIC: Partial<Record<NotificationCategory, string>> = {
   attendance_review: 'Tell us which sets you saw.',
   festival_schedule: 'A set you planned is coming up.',
   bucket_list: 'An artist you want to see was announced.',
+  new_shows: 'A show was added.',
 }
 
 /**

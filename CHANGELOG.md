@@ -4,6 +4,28 @@ All notable changes to Show Tracker will be documented in this file.
 
 ---
 
+## [2.2.7] - 2026-12-27
+
+New shows announce themselves, a show is in your calendar from its card, and controls are easier to read in every theme. No member data is removed or changed.
+
+### Added
+- **New shows** — The Notification Center tells you within minutes when somebody adds a show. An import is one notification, and shows added one after another are gathered. You hear nothing about a show you added or already answered. Push is off for it until you turn it on, and the whole kind can be switched off in Settings, Notifications.
+- **Add to calendar from the card** — The menu of a show card adds that one show to your calendar, as the show page does. Beneath it stands the subscription, which keeps every show you answer up to date.
+- **What your ticket cost** — After you have said how a show was, one question asks for the price of your ticket. It is optional and private, can be put away, and does not come when a ticket is already in your expenses.
+- **Title suggestions for tours in parts** — The suggested title recognizes numbered tours, parts and editions. It stays a suggestion; no title changes by itself.
+
+### Changed
+- **Welcome** — The last of the five steps lets new members choose the optional features they want to see. Everything can be changed later in Settings, Features. Getting started offers the calendar subscription.
+- **Tabs and switches between views** — The selected one has a fine edge in the color of the theme, and slides to the next one when you choose it. With reduced motion it changes at once.
+- **Easier to see** — Outlined buttons have the same edge as fields, a switch that is off has a visible outline, and Crimson has slightly stronger lines.
+- **Calendar entries abroad** name the country of the venue.
+
+### For administrators and maintenance
+- **Lists in Administration** lie on their own surface, apart from the page.
+- The database can hand the music bot an Apple Music link that is found after a release was announced in Discord, so the bot can add it to its message. The announcement never waits for it. Nothing changes in Discord until the bot itself is updated.
+
+---
+
 ## [2.2.6] - 2026-12-27
 
 Your own maps and music apps, Recap posters to choose from, and dates that are the venue's own. Guides for venues are ready and stay hidden until an administrator turns them on. No member data is removed, and no show or badge changes by itself.

@@ -3,8 +3,11 @@
 import { useCallback, useEffect, useId, useState } from 'react'
 import { Bell } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Label } from '@/components/ui/form'
+import { FieldError, Label, Switch } from '@/components/ui/form'
+import { useFeatures } from '@/components/features/FeatureVisibility'
+import { featureIcon } from '@/components/ProfileTabs'
 import { NativeSelect } from '@/components/ui/select'
+import { FEATURES, featureVisible, type FeatureId } from '@/lib/features'
 import { recordAppOffer } from '@/lib/notifications/app-offer'
 import { deviceLabel, enablePush, readPushState } from '@/lib/notifications/push-client'
 import { PUSH_COPY, type PushState } from '@/lib/notifications/push-support'
@@ -18,6 +21,34 @@ import { PUSH_COPY, type PushState } from '@/lib/notifications/push-support'
 
 type Lead = { id: string; label: string; summary: string }
 type Loaded = { lead: string; leads: Lead[]; settings: Record<string, unknown>; demo: boolean }
+
+/** The optional features (FT-0399), the same choice as Settings → Features. All are on until the member says otherwise, so passing by changes nothing. */
+export function FeatureChoice() {
+  const { choices, setVisible } = useFeatures()
+  const [failed, setFailed] = useState<FeatureId | null>(null)
+  const change = async (id: FeatureId, visible: boolean) => {
+    setFailed(null)
+    if (!await setVisible(id, visible)) setFailed(id)
+  }
+  return (
+    <fieldset className="intro-features">
+      <legend>What you use (optional)</legend>
+      <ul>
+        {FEATURES.map(({ id, label }) => {
+          const Icon = featureIcon(id)
+          return (
+            <li key={id}>
+              <Label htmlFor={`intro-feature-${id}`}><Icon aria-hidden="true" />{label}</Label>
+              <Switch id={`intro-feature-${id}`} checked={featureVisible(choices, id)} onCheckedChange={(visible) => void change(id, visible)} />
+            </li>
+          )
+        })}
+      </ul>
+      {failed && <FieldError>Your choice could not be saved. You can set it in Settings.</FieldError>}
+      <p className="intro-preference-note">Off only hides it: nothing is deleted, and bucket list alerts pause. Change it any time in Settings → Features.</p>
+    </fieldset>
+  )
+}
 
 /** "When should we remind you?": the same setting as Settings → Notifications → Show reminders, with its current value. */
 export function ReminderTimingChoice() {

@@ -4,6 +4,7 @@ import { generateShowReminders } from '@/lib/notifications/consumers/show-remind
 import { generateAttendanceReviews } from '@/lib/notifications/consumers/attendance-review'
 import { generateFestivalStageReminders } from '@/lib/notifications/consumers/festival-stage-changes'
 import { generateBucketListAlerts } from '@/lib/notifications/consumers/bucket-list'
+import { announceNewShows } from '@/lib/notifications/consumers/new-shows'
 import type { NotificationStore } from '@/lib/notifications/store'
 
 /*
@@ -15,9 +16,11 @@ import type { NotificationStore } from '@/lib/notifications/store'
  *   2. show reminders    reminders due in the next 36 hours are created, scheduled;
  *   3. attendance review the post-show review prompt is created for members it is due for (FT-0074);
  *   4. festival          stage-change reminders for planned sets starting within 90 minutes are created (FT-0174);
- *   5. plan              visible notifications become push deliveries, held for quiet hours;
- *   6. send              due deliveries are pushed, within the time budget;
- *   7. maintenance       four times a day: retention.
+ *   5. bucket list       members whose listed artist is on an upcoming show are told, once (FT-0140);
+ *   6. new shows         shows added since the last run are announced together, once (FT-0403);
+ *   7. plan              visible notifications become push deliveries, held for quiet hours;
+ *   8. send              due deliveries are pushed, within the time budget;
+ *   9. maintenance       four times a day: retention.
  *
  * Every step is idempotent (dedup keys, a unique delivery per device, leases), so a run that dies halfway or two overlapping
  * calls cannot send anything twice. The run ledger (public.job_runs) keeps one live run per job; an overlapping call
@@ -54,6 +57,8 @@ export async function runNotificationJob(store: NotificationStore, sender: PushS
   await step('reviews', async () => { const r = await generateAttendanceReviews(store, now); return { candidates: r.candidates, prompts: r.prompts, created: r.created } })
   await step('festival', async () => { const r = await generateFestivalStageReminders(store, now); return { candidates: r.candidates, created: r.created } })
   await step('bucket', async () => { const r = await generateBucketListAlerts(store, now); return { candidates: r.candidates, created: r.created } })
+  // After the bucket list, so that a member who was just told about a show for that reason is not told again.
+  await step('new_shows', async () => { const r = await announceNewShows(store, now); return { shows: r.shows, created: r.created } })
   await step('plan', async () => { const r = await planDeliveries(store, now, 200, sender !== null); return { notifications: r.notifications, deliveries: r.deliveries, held: r.held } })
   if (sender) await step('send', async () => { const r = await sendDue(store, sender, { deadline }); return { claimed: r.claimed, sent: r.sent, retried: r.retried, gone: r.gone, failed: r.failed } })
   else counts.send_unconfigured = 1

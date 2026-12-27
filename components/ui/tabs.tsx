@@ -4,7 +4,11 @@ import * as React from "react"
 import * as TabsPrimitive from "@radix-ui/react-tabs"
 
 import { cn } from "@/lib/utils"
+import { SegmentMark } from "@/components/ui/segment-mark"
 import { segmentClasses, segmentedListClasses } from "@/components/ui/segmented-control"
+
+/** The selected value, for the mark in the selected trigger. */
+const Selected = React.createContext<string | undefined>(undefined)
 
 /**
  * In-page tabs (Radix: roving tabindex, arrow keys, aria-selected) share the
@@ -14,14 +18,23 @@ import { segmentClasses, segmentedListClasses } from "@/components/ui/segmented-
  */
 function Tabs({
   className,
+  value,
+  defaultValue,
+  onValueChange,
   ...props
 }: React.ComponentProps<typeof TabsPrimitive.Root>) {
+  const [own, setOwn] = React.useState(defaultValue)
+  const selected = value ?? own
   return (
-    <TabsPrimitive.Root
-      data-slot="tabs"
-      className={cn("flex flex-col gap-2", className)}
-      {...props}
-    />
+    <Selected.Provider value={selected}>
+      <TabsPrimitive.Root
+        data-slot="tabs"
+        className={cn("flex flex-col gap-2", className)}
+        value={selected}
+        onValueChange={(next) => { setOwn(next); onValueChange?.(next) }}
+        {...props}
+      />
+    </Selected.Provider>
   )
 }
 
@@ -41,19 +54,23 @@ function TabsList({
 function TabsTrigger({
   className,
   onPointerDown,
+  children,
   ...props
 }: React.ComponentProps<typeof TabsPrimitive.Trigger>) {
   return (
     <TabsPrimitive.Trigger
       data-slot="tabs-trigger"
-      className={cn(segmentClasses, "data-[state=active]:bg-accent data-[state=active]:text-selected-foreground data-[state=active]:hover:text-selected-foreground", className)}
+      className={cn(segmentClasses, className)}
       onPointerDown={(event) => {
         onPointerDown?.(event)
         // Radix focuses the tab on a press, which browsers show like a keyboard's focus. Focused here first, it shows no ring.
         if (event.pointerType === "mouse") event.currentTarget.focus({ focusVisible: false } as FocusOptions)
       }}
       {...props}
-    />
+    >
+      {React.useContext(Selected) === props.value && <SegmentMark />}
+      {children}
+    </TabsPrimitive.Trigger>
   )
 }
 

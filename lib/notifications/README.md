@@ -77,6 +77,7 @@ show from the lock screen (`lock_screen_details`): the push then says only "Show
 | Show change | `show-changed:<show>:<hash of the resulting start, venue and city>` |
 | Show reminder | `show-reminder:<show>:<start instant in ms>` (not the timing: a member who changes the timing is reminded once) |
 | Achievement | `achievement:<award id>` |
+| New shows | `new-shows:<member>:<when they were announced>` (one per announcement, however many shows) |
 | Member's own test | `system-test:<30-second bucket>` (also the rate limit) |
 
 ## Consumers in this repository
@@ -90,6 +91,10 @@ show from the lock screen (`lock_screen_details`): the push then says only "Show
 * **Show reminders** (`consumers/show-reminders.ts`). For members who are Going to a show within 72 hours, creates the reminder
   once the due time (morning of 9 AM / two hours before, the default; or evening before 6 PM; in the member's zone, or none) is within
   36 hours; it is invisible until due. A member who said Going after the due time is not reminded of what they just decided.
+* **New shows** (`consumers/new-shows.ts`, FT-0403). `public.notification_new_shows` decides what is due and for whom: an upcoming show, added
+  after the feature, is due when it is 2 minutes old. A show added up to 30 minutes after an announcement follows it: those are due together
+  when nobody added another one for 15 minutes, or after two hours. Everything due together is one notification, so an import is one. Left out: who added it, who answered it, and who was just told by their bucket list. The database returns an
+  announcement for 15 minutes, so a run that stopped is repaired; the key keeps it single.
 * **Achievements** (`consumers/achievements.ts`). Keeps a record in the Notification Center when the unlock toast fires
   (`claim_badge_notifications` still delivers the toast once; unchanged).
 
@@ -104,6 +109,7 @@ show from the lock screen (`lock_screen_details`): the push then says only "Show
 | `attendance_review` | **implemented** | attendance review consumer (`consumers/attendance-review.ts`) | on / **off** |
 | `festival_schedule` | **implemented** | festival stage-change consumer (`consumers/festival-stage-changes.ts`) | on / on |
 | `bucket_list` | **implemented** | bucket list consumer (`consumers/bucket-list.ts`) | on / **off**, and only for an entry whose alerts are on |
+| `new_shows` | **implemented** | new shows consumer (`consumers/new-shows.ts`) | on / **off** |
 | presale | not an engine category | the Discord presale bot keeps it | — |
 
 A reserved category is in the registry so a producer can be added without touching the engine, but members see no switch for it and

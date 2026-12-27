@@ -2,9 +2,10 @@ import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { effectiveChoices, effectiveSettings } from '@/lib/notifications/preferences'
 import type {
-  BucketListCandidate, ClaimedDelivery, DeliveryOutcome, DueEvent, FestivalCandidate, MemberChoices, NewDelivery, NewNotification, NotificationStore, ReminderCandidate, ReviewCandidate, ReviewShowRow, StoredNotification,
+  BucketListCandidate, ClaimedDelivery, DeliveryOutcome, DueEvent, FestivalCandidate, MemberChoices, NewDelivery, NewNotification, NewShow, NotificationStore, ReminderCandidate, ReviewCandidate, ReviewShowRow, StoredNotification,
 } from '@/lib/notifications/store'
 import type { ShowSnapshot } from '@/lib/notifications/templates'
+import type { VenuePlace } from '@/lib/place-label'
 
 /*
  * The notification store over the service-role client. Used only by the scheduled job and the member's own test send, after
@@ -30,22 +31,24 @@ function check<T>(operation: string, result: { data: T; error: { code?: string }
 
 export function createSupabaseNotificationStore(db: SupabaseClient): NotificationStore {
   /**
-   * The venue's time zone of each show that has one, so a notification names the time on the venue's clock (DR-519). An unreadable zone
-   * (a database that has not granted it to the job yet) leaves the times in Eastern, as before, and never holds a notification back.
+   * The time zone and place of each show's venue, so a notification names the time on the venue's clock (DR-519) and the place as the
+   * pages do (FT-0368). Unreadable, it leaves the times in Eastern and the city as typed, and never holds a notification back.
    */
-  const venueZones = async (showIds: readonly string[]): Promise<Map<string, string>> => {
-    const zones = new Map<string, string>()
+  type Venue = VenuePlace & { time_zone: string | null }
+  const venuesOf = async (showIds: readonly string[]): Promise<Map<string, Venue>> => {
+    const venues = new Map<string, Venue>()
     for (const part of chunks([...new Set(showIds)], IN_LIST)) {
-      const { data, error } = await db.from('shows').select('id, place:venues(time_zone)').in('id', part).overrideTypes<Array<{ id: string; place: { time_zone: string | null } | null }>, { merge: false }>()
-      if (error) { console.error('Venue time zones unavailable to notifications:', error.code ?? 'unknown'); return zones }
-      for (const row of data ?? []) if (row.place?.time_zone) zones.set(row.id, row.place.time_zone)
+      const { data, error } = await db.from('shows').select('id, place:venues(time_zone, region, country)').in('id', part).overrideTypes<Array<{ id: string; place: Venue | null }>, { merge: false }>()
+      if (error) { console.error('Venue places unavailable to notifications:', error.code ?? 'unknown'); return venues }
+      for (const row of data ?? []) if (row.place) venues.set(row.id, row.place)
     }
-    return zones
+    return venues
   }
-  const withZones = async <T extends { show_id: string }>(rows: T[]): Promise<Array<T & { venue_time_zone?: string }>> => {
-    if (rows.length === 0) return rows
-    const zones = await venueZones(rows.map((row) => row.show_id))
-    return rows.map((row) => ({ ...row, venue_time_zone: zones.get(row.show_id) }))
+  const ofVenue = (venue: Venue | undefined) => ({ venue_time_zone: venue?.time_zone ?? undefined, venue_place: venue ? { region: venue.region, country: venue.country } : undefined })
+  const withVenues = async <T extends { show_id: string }>(rows: T[]): Promise<Array<T & ReturnType<typeof ofVenue>>> => {
+    if (rows.length === 0) return []
+    const venues = await venuesOf(rows.map((row) => row.show_id))
+    return rows.map((row) => ({ ...row, ...ofVenue(venues.get(row.show_id)) }))
   }
   return {
     async members(userIds) {
@@ -146,7 +149,7 @@ export function createSupabaseNotificationStore(db: SupabaseClient): Notificatio
         const data = check('shows', await db.from('shows').select('id, title, date_time, venue, city').in('id', part).is('recycled_at', null)) ?? []
         for (const row of data) result.set(row.id, { title: row.title, date_time: row.date_time, venue: row.venue, city: row.city })
       }
-      for (const [id, zone] of await venueZones([...result.keys()])) result.get(id)!.venue_time_zone = zone
+      for (const [id, venue] of await venuesOf(Array.from(result.keys()))) Object.assign(result.get(id)!, ofVenue(venue))
       return result
     },
 
@@ -158,18 +161,21 @@ export function createSupabaseNotificationStore(db: SupabaseClient): Notificatio
       const rows = (check('reminder candidates', await db.rpc('notification_reminder_candidates', { p_from: from.toISOString(), p_to: to.toISOString() })) ?? []) as Array<{
         show_id: string; title: string; date_time: string; venue: string; city: string; user_id: string; rsvp_updated_at: string | null
       }>
-      const zones = await venueZones(rows.map((row) => row.show_id))
+      const venues = await venuesOf(rows.map((row) => row.show_id))
       return rows.map((row): ReminderCandidate => ({
-        show: { id: row.show_id, title: row.title, date_time: row.date_time, venue: row.venue, city: row.city, venue_time_zone: zones.get(row.show_id) },
+        show: { id: row.show_id, title: row.title, date_time: row.date_time, venue: row.venue, city: row.city, ...ofVenue(venues.get(row.show_id)) },
         user_id: row.user_id, rsvp_updated_at: row.rsvp_updated_at,
       }))
     },
 
     async festivalCandidates(from, to) {
-      return withZones((check('festival candidates', await db.rpc('notification_festival_candidates', { p_from: from.toISOString(), p_to: to.toISOString() })) ?? []) as FestivalCandidate[])
+      return withVenues((check('festival candidates', await db.rpc('notification_festival_candidates', { p_from: from.toISOString(), p_to: to.toISOString() })) ?? []) as FestivalCandidate[])
     },
     async bucketListCandidates(now) {
-      return withZones((check('bucket list candidates', await db.rpc('notification_bucket_list_candidates', { p_now: now.toISOString() })) ?? []) as BucketListCandidate[])
+      return withVenues((check('bucket list candidates', await db.rpc('notification_bucket_list_candidates', { p_now: now.toISOString() })) ?? []) as BucketListCandidate[])
+    },
+    async newShows(now) {
+      return withVenues((check('new shows', await db.rpc('notification_new_shows', { p_now: now.toISOString() })) ?? []) as NewShow[])
     },
 
     async reviewCandidates(from, to) {

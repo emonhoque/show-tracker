@@ -38,8 +38,8 @@ export function GettingStarted({ items }: { items: StartItem[] }) {
 export function StartList({ items, notifications }: { items: StartItem[]; notifications: boolean }) {
   const { closed, busy, error, close } = useCloseChecklist()
   if (closed || items.length === 0) return null
-  const all = notifications ? [...items, { id: 'notifications', label: 'Turn on notifications', href: NOTIFICATION_SETTINGS, done: false }] : items
-  if (all.every((item) => item.done)) return null
+  const all: { id: string; label: string; href: string; done: boolean; optional?: true }[] = notifications ? [...items, { id: 'notifications', label: 'Turn on notifications', href: NOTIFICATION_SETTINGS, done: false }] : items
+  if (all.every((item) => item.done || item.optional)) return null
   return (
     <section className="home-start" aria-labelledby="home-start-title">
       <div className="home-start-head">
