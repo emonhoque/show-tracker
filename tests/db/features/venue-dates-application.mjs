@@ -126,8 +126,16 @@ export async function venueDatesChecks(db, ok) {
     assert.ok(run.effects.badges.some((row) => row.member === 'Casey Dates' && row.badge === "New Year's Eve" && row.year === 2025))
     assert.ok(run.goalsCounted && run.effects.goals.reached >= 1)
     assert.ok(!run.unequal.some((row) => row.title.startsWith('Dates ')), 'every corrected show prints its start')
-    assert.match(dryRunReport(run).details, /2026-01-01 -> 2025-12-31 {2}Dates 3, Canyon Hall \(America\/Los_Angeles\); Going: 1/)
+    assert.match(dryRunReport(run).details, /2026-01-01 -> 2025-12-31 {2}Dates 3, As written \(America\/Los_Angeles\); Going: 1/)
     assert.deepEqual(await holdRows(), waiting, 'the dry run writes nothing')
+    // Production has no MIG-127 when it is first asked: the service role reads no name or picture of a venue there.
+    await q('revoke select (name, image_url, stamp_design) on table public.venues from service_role')
+    try { assert.deepEqual(await venueDateDryRun(NOW), run, 'the same list without the grants of MIG-127') } finally { await q('grant select (name, image_url, stamp_design) on table public.venues to service_role') }
+    // What lies in the recycling bin is in no figure of a member, so it changes none.
+    await q('update shows set recycled_at = now(), recycled_by = $2 where id = $1', [show(3), ADMIN])
+    const without = await venueDateDryRun(NOW)
+    await q('update shows set recycled_at = null, recycled_by = null where id = $1', [show(3)])
+    assert.ok(!without.moved.some((row) => row.title === 'Dates 3') && without.effects.years.length === 0, JSON.stringify(without.effects.years))
     await q(holdsSql(run))
     assert.deepEqual((await holdRows()).filter((row) => row.badge_key === 'new_years_eve'), waiting.filter((row) => row.badge_key === 'new_years_eve'), 'storing the list twice holds a badge once')
     ok('FT-0404: the dry run lists each moved show, badge, year and goal and writes nothing; its list of holds can be stored', true)

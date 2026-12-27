@@ -9,7 +9,7 @@ import { goalProgress, periodState, type AttendedFact, type BucketWindow, type G
 import { hasShowStarted } from '@/lib/attendance'
 import { appDay } from '@/lib/show-calendar'
 import { readShow, type DateReading } from '@/lib/venue-dates/reading'
-import { readAll, readChunks, readGoingShows, readOwnOverrides } from '@/lib/statistics-read'
+import { readAll, readChunks, readGoingShows, readGoingShowsOf, readOwnOverrides } from '@/lib/statistics-read'
 
 export const GOAL_COLUMNS = 'id, kind, target, artist_id, period_kind, period_start, period_end, created_at, celebrated_at'
 
@@ -26,8 +26,8 @@ async function readGoingFacts(db: SupabaseClient, userId: string, now: Date, wit
   return factsOf(await readGoingRecords(db, userId, now), userId, now, withAhead)
 }
 
-async function readGoingRecords(db: SupabaseClient, userId: string, now: Date) {
-  const reading = readGoingShows(db, userId)
+async function readGoingRecords(db: SupabaseClient, userId: string, now: Date, read = readGoingShows) {
+  const reading = read(db, userId)
   return Promise.all([reading, readOwnOverrides(db, userId, reading, now)])
 }
 
@@ -54,7 +54,7 @@ const AFTER_EVERYTHING = new Date('9999-01-01T00:00:00Z')
  * private, so only numbers leave this function. For the preview of a correction, on the service client, after an administrator check.
  */
 export async function figureEffect(db: SupabaseClient, userId: string, now: Date, before: DateReading | undefined, after: DateReading | undefined, withGoals = true) {
-  const [records, { data, error }] = await Promise.all([readGoingRecords(db, userId, now), withGoals ? db.rpc('goal_terms_of', { p_user: userId }) : { data: { goals: [], listed: [] }, error: null }])
+  const [records, { data, error }] = await Promise.all([readGoingRecords(db, userId, now, readGoingShowsOf), withGoals ? db.rpc('goal_terms_of', { p_user: userId }) : { data: { goals: [], listed: [] }, error: null }])
   if (error || !data) throw new Error('Could not read the goals', { cause: error })
   const { goals, listed } = data as { goals: GoalRow[]; listed: Array<{ artist_id: string } & BucketWindow> }
   const bucketList = new Map<string, BucketWindow[]>()

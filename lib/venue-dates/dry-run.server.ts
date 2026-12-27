@@ -26,14 +26,15 @@ export interface DryRun {
   goalsCounted: boolean
 }
 
-type Row = VenueShow & { series_id: string | null; venue: string | null; place: { name: string; time_zone: string | null; region: string | null; country: string | null } | null }
+type Row = VenueShow & { series_id: string | null; venue: string | null; place: { time_zone: string | null; region: string | null; country: string | null } | null }
 
 export async function venueDateDryRun(now: Date): Promise<DryRun> {
   const db = createSupabaseAdminClient()
-  const rows = await readAll<Row>((from, to) => db.from('shows').select('id, title, date_time, time_local, series_id, venue, place:venues(name, time_zone, region, country)', { count: 'exact' })
+  const rows = await readAll<Row>((from, to) => db.from('shows').select('id, title, date_time, time_local, series_id, venue, place:venues(time_zone, region, country)', { count: 'exact' })
     .is('recycled_at', null).order('id').range(from, to).overrideTypes<Row[], { merge: false }>(), (row) => row.id)
   const past = (row: Row) => hasShowStarted(row.date_time, now)
-  const name = (row: Row) => row.place?.name ?? row.venue ?? 'No venue'
+  // The name written on the show: before MIG-127 the service role may not read the venue's own.
+  const name = (row: Row) => row.venue ?? 'No venue'
   const inOrder = [...rows].sort((a, b) => Date.parse(a.date_time) - Date.parse(b.date_time) || a.id.localeCompare(b.id))
 
   const moved = inOrder.filter((row) => showDay(row.date_time, null) !== showDay(row.date_time, row.place?.time_zone))
