@@ -4,7 +4,7 @@ All notable changes to Show Tracker will be documented in this file.
 
 ---
 
-## [2.2.6] - Unreleased
+## [2.2.6] - 2026-12-27
 
 Your own maps and music apps, Recap posters to choose from, and dates that are the venue's own. Guides for venues are ready and stay hidden until an administrator turns them on. No member data is removed, and no show or badge changes by itself.
 
@@ -27,7 +27,7 @@ Your own maps and music apps, Recap posters to choose from, and dates that are t
 - **Time zone of a venue with shows** — It changes only together with the start times of its shows, after a preview that says which dates, badges and goals change. A badge that only a corrected date makes possible waits for an administrator's yes.
 - **Find nearby** — In the venue guide, the stations and parking around a venue can be looked up, with the minutes on foot. You choose what to add and save it; nothing is looked up when a member opens the page. The places come from openrouteservice by HeiGIT (free plan, OpenStreetMap data) and are named as such. It needs `OPENROUTESERVICE_API_KEY` on the server; without it, or when the service does not answer, places are written by hand.
 - A venue read as Eastern time can be given Eastern time with a short confirmation, once the server has checked that no date, badge or goal changes.
-- `scripts/venue-dates-dry-run.mjs` lists what the new date rule would change. It only reads.
+- `scripts/venue-dates-dry-run.mjs` lists what the new date rule would change. It only reads; with `--store-holds`, on the day of the release, it also stores the list of badges that wait and of badge dates that stay.
 - Database changes: five new migrations, `20270109000000_show_dates_at_the_venue.sql`, `20270109000100_venue_dates_corrected_together.sql`, `20270109000200_venue_place_and_guide.sql`, `20270109000300_member_choices.sql` and `20270109000400_venue_guides_switch.sql`, to be applied after those of 2.2.5 and before the application is deployed.
 
 ## [2.2.5] - 2026-12-27
