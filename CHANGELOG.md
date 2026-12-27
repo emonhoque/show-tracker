@@ -14,11 +14,13 @@ Your own maps and music apps, Recap posters to choose from, and dates that are t
 - **Undo on the Bucket list** — An artist removed by mistake comes back with the day you listed them.
 
 ### Changed
+- **Opening the app** — A slow start of the server no longer leaves you on Saved shows although you are online. The full app opens by itself as soon as it can be reached, unless you are already using the saved page. Without a connection, your saved shows open as before.
 - **The day at the venue** — My Shows, Recap, Replay, badges and goals count a show on its date at the venue. A venue without a time zone is read as Eastern time, as before. A badge you have stays, with its date. Reminders, calendars and what counts as past still go by the exact moment.
 - **Tally on your pictures** — The Tally mark is slightly larger on show pictures and Recap pictures, and on the pictures made for shows without a poster.
 - **Forms** — In several forms the field at fault is named and gets the focus, and screen readers hear a message once instead of twice.
 
 ### For administrators and maintenance
+- **Administration on a computer** opens on Shows, the first page of its menu.
 - **Venue guides, off until you turn them on** — In Administration, Venues, Guides, one switch shows the detailed guides to every member: on the venue page, in Concert Day and in Festival Mode. It starts off, and members then see the address and directions as before, with no trace of a guide. "Preview for me" shows them to you alone, and the page says how complete they are. Everything can be written, looked up, imported and exported while they are off, and nothing is lost by switching.
 - **What a guide shows** — How to get there by transit, by car or on foot, one way at a time, from the nearest station or car park with its minutes. Then the entrance, bags, accessibility and official pages, with the day they were last checked.
 - **Venue guide** — Coordinates with their source, stations, parking, entry and official pages can be written for each venue, or filled in with a file in Import & Export. Venues without a point, without a guide or with a doubtful point have lists of their own.

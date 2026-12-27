@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from '@/components/PressLink'
 import { usePathname } from 'next/navigation'
 import { CloudOff, HardDriveDownload, SearchX } from 'lucide-react'
@@ -14,7 +14,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { StatePanel } from '@/components/ui/state-panel'
 import { useConfirmedConnectivity, type Connectivity } from '@/lib/offline/connectivity'
 import { OfflineModeProvider, READ_ONLY_MESSAGE } from '@/lib/offline/mode'
-import { mayReopenByItself } from '@/lib/offline/reopen'
+import { mayReopenByItself, serverAnsweredMember, watchUse } from '@/lib/offline/reopen'
 import { pruneFinished, resolveOfflineRoute, savedAtText, type OfflineRecord, type OfflineSnapshot } from '@/lib/offline/snapshot'
 import { OFFLINE_CHANNEL, readOfflineCopy, writeSyncState, type ReadResult } from '@/lib/offline/store'
 import { OFFLINE_SHELL_ID, syncOfflineCopy } from '@/lib/offline/sync'
@@ -56,7 +56,16 @@ export function OfflineShell() {
   useReadOnlyGuards()
   useOfflineLinks(connectivity, copy?.status === 'ok' ? copy.record.snapshot : null)
 
-  // Back online: refresh the copy in place (one request), never reload the page under the member.
+  // Whether the member has begun to use this page; goes up when they come back to it after a while, which opens it anew.
+  const use = useRef<ReturnType<typeof watchUse> | null>(null)
+  const [openings, setOpenings] = useState(0)
+  useEffect(() => {
+    use.current = watchUse(document, () => setOpenings((count) => count + 1))
+    return () => use.current?.stop()
+  }, [])
+
+  // Back online: refresh the copy in place (one request). When the server answered this member, the full application opens by itself,
+  // unless they are using the saved page: it is never reloaded under them, and the button stays.
   // Offline here: noted, so the next time the full application opens with a connection it refreshes at once instead of
   // waiting out the usual interval.
   useEffect(() => {
@@ -69,14 +78,17 @@ export function OfflineShell() {
     queueMicrotask(() => {
       if (cancelled) return
       setRefreshing(true)
-      void syncOfflineCopy({ force: true }).finally(() => {
+      void syncOfflineCopy({ force: true }).then((outcome) => {
+        if (cancelled || !serverAnsweredMember(outcome) || use.current?.inUse()) return
+        if (mayReopenByItself(() => window.sessionStorage, window.location.pathname, Date.now())) void openFullApp()
+      }).finally(() => {
         if (cancelled) return
         setRefreshing(false)
         void load()
       })
     })
     return () => { cancelled = true }
-  }, [connectivity, load])
+  }, [connectivity, openings, load])
 
   const record = copy?.status === 'ok' ? copy.record : null
   useSavedAppearance(record)

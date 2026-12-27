@@ -227,7 +227,7 @@ test('a page that does not arrive in time gets the offline page; only a real fai
   const box = boot()
   await box.install()
   let release
-  box.world.fetch = () => new Promise((resolve) => { release = resolve })
+  box.world.fetch = (request) => new Promise((resolve) => { if (request.method === 'GET') release = resolve }) // the question to the site stays open
   const started = Date.now()
   const slow = await box.request(navigate('/shows'))
   const waited = Date.now() - started
@@ -240,7 +240,7 @@ test('a page that does not arrive in time gets the offline page; only a real fai
   const waitFor = async (url) => { const before = box.log.delays.length; const result = await box.request(navigate(url)); return { result, waits: box.log.delays.slice(before) } }
   // Only slow, then answered: the next page gets the full wait again (a slow server never traps an online member).
   box.world.fetch = () => new Promise(() => {})
-  assert.deepEqual((await waitFor('/shows/a')).waits, [4000], 'after a slow but successful answer the wait is not shortened')
+  assert.deepEqual((await waitFor('/shows/a')).waits, [2500, 4000], 'after a slow but successful answer the wait is not shortened')
   // A request that really failed: the next wait is shorter.
   box.world.fetch = async () => { throw new TypeError('reset') }
   await box.request(navigate('/shows/b'))
@@ -255,7 +255,30 @@ test('a page that does not arrive in time gets the offline page; only a real fai
   assert.equal(await real.result.response.text(), 'slow but real')
   assert.deepEqual(real.waits, [], 'no timeout at all for that page')
   box.world.fetch = () => new Promise(() => {})
-  assert.equal((await waitFor('/shows/e')).waits.length, 1, 'only the next page: the timeout applies again after it')
+  assert.ok((await waitFor('/shows/e')).waits.length > 0, 'only the next page: the timeout applies again after it')
+})
+
+test('a late page of a site that answers is a slow server: it is waited for, up to a limit; a site that is silent or behind a sign-in gate is not', async () => {
+  const box = boot()
+  await box.install()
+  const isAsking = (request) => request.method === 'HEAD' && new URL(request.url).pathname === '/sw.js'
+  const late = (ms, asked) => (request) => (isAsking(request) ? asked() : new Promise((resolve) => setTimeout(() => resolve(fakeResponse({ body: 'the real page' })), ms)))
+  const open = async () => { const before = box.log.delays.length; const { response } = await box.request(navigate('/')); return { text: await response.text(), waits: box.log.delays.slice(before) } }
+
+  box.world.fetch = late(60, async () => fakeResponse())
+  assert.deepEqual(await open(), { text: 'the real page', waits: [2500, 4000, 6000] }, 'six seconds for real: the application opens, not the saved copy')
+  box.world.fetch = late(400, async () => fakeResponse())
+  assert.equal((await open()).text, SHELL_HTML, 'not for ever')
+  for (const [name, asked] of [['silent', () => new Promise(() => {})], ['a failure', async () => { throw new TypeError('reset') }], ['an error page', async () => fakeResponse({ ok: false, status: 502 })]]) {
+    box.world.fetch = late(400, asked)
+    assert.deepEqual(await open(), { text: SHELL_HTML, waits: [2500, 4000] }, name + ': the saved copy after four seconds, as before')
+  }
+  // A page that arrives in time asks for nothing else.
+  const requests = []
+  box.world.fetch = async (request) => { requests.push(request.method + ' ' + new URL(request.url).pathname); return fakeResponse({ body: 'quick' }) }
+  await open()
+  await new Promise((resolve) => setTimeout(resolve, 40))
+  assert.deepEqual(requests, ['GET /'])
 })
 
 test('when the browser reports no network the offline page answers at once; without a stored page the fixed reply does', async () => {
