@@ -1,5 +1,6 @@
 import { calendarEnd, showEventUid, type CalendarEvent } from '@/lib/calendar'
 import { calendarFeedName } from '@/lib/calendar-subscription'
+import { placeLabel } from '@/lib/place-label'
 import type { TimedEntry } from '@/lib/show-lifecycle'
 import { showUrl } from '@/lib/show-share'
 
@@ -18,6 +19,9 @@ export interface FeedShow {
   time_zone?: string | null
   /** The times of the show's timetable, from which the end is read; absent from a database without MIG-116. */
   schedule?: TimedEntry[]
+  /** The venue's region and country, which write the place as the pages do (FT-0368); absent from a database without MIG-133. */
+  region?: string | null
+  country?: string | null
 }
 
 /** Applications decide their own refresh interval; this is the advisory hint in the feed (hours). */
@@ -34,7 +38,7 @@ export function feedShowToEvent(show: FeedShow, origin: string): (CalendarEvent 
     title: show.title,
     start,
     end: calendarEnd(show.date_time, show.schedule),
-    location: [show.venue, show.city].filter(Boolean).join(', '),
+    location: [show.venue, placeLabel(show)].filter(Boolean).join(', '),
     url: showUrl(origin, { id: show.id }),
     timeZone: show.time_zone ?? null,
   }

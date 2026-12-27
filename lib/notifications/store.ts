@@ -1,6 +1,7 @@
 import type { ChannelChoice, NotificationSettings } from '@/lib/notifications/preferences'
 import type { NotificationCategory } from '@/lib/notifications/categories'
 import type { ShowSnapshot } from '@/lib/notifications/templates'
+import type { VenuePlace } from '@/lib/place-label'
 
 /*
  * What the engine needs from storage, and nothing else. The engine, the consumers and the job are written against this
@@ -97,7 +98,22 @@ export interface BucketListCandidate {
   venue: string
   city: string
   venue_time_zone?: string | null
+  venue_place?: VenuePlace | null
   starts_at: string
+}
+
+/** A show announced to the members as new (FT-0403): one row per show, with everyone to tell. */
+export interface NewShow {
+  /** When it was announced: the same for all shows announced together. */
+  batch: string
+  show_id: string
+  title: string
+  venue: string
+  city: string
+  venue_time_zone?: string | null
+  venue_place?: VenuePlace | null
+  starts_at: string
+  user_ids: string[]
 }
 
 /** A planned set on another stage than the member's previous planned set (FT-0174): the reminder is about getting there. */
@@ -146,6 +162,8 @@ export interface NotificationStore {
   festivalCandidates(from: Date, to: Date): Promise<FestivalCandidate[]>
   /** Upcoming shows listing an artist a member put on their bucket list with alerts on (the member's own choice, off by default). */
   bucketListCandidates(now: Date): Promise<BucketListCandidate[]>
+  /** The shows to announce as new now, with the members to tell. Marks them announced; a repeat within 15 minutes answers the same. */
+  newShows(now: Date): Promise<NewShow[]>
   startRun(job: string, leaseSeconds: number): Promise<string | null>
   finishRun(id: string, status: 'succeeded' | 'failed' | 'skipped', summary: Record<string, number | string[]>, errorCode?: string): Promise<void>
   maintenance(): Promise<Record<string, number>>

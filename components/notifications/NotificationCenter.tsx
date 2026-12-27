@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import Link from '@/components/PressLink'
 import { useRouter } from 'next/navigation'
 import {
-  Award, Bell, ChevronsLeftRight, BellOff, BellRing, CalendarClock, CheckCheck, ClipboardCheck, FlaskConical, Inbox, ListChecks, MoreHorizontal, Music, RotateCcw, Settings, X,
+  Award, Bell, ChevronsLeftRight, BellOff, BellRing, CalendarClock, CalendarPlus, CheckCheck, ClipboardCheck, FlaskConical, Inbox, ListChecks, MoreHorizontal, Music, RotateCcw, Settings, X,
   type LucideIcon,
 } from 'lucide-react'
 import { useNotifications } from '@/components/notifications/NotificationsProvider'
@@ -55,7 +55,7 @@ const onHint = (listener: () => void) => { hintListeners.add(listener); return (
 
 const CATEGORY_ICON: Record<string, LucideIcon> = {
   show_changes: CalendarClock, show_reminders: BellRing, achievements: Award, attendance_review: ClipboardCheck,
-  festival_schedule: Music, bucket_list: ListChecks, system: FlaskConical,
+  festival_schedule: Music, bucket_list: ListChecks, new_shows: CalendarPlus, system: FlaskConical,
 }
 
 export function NotificationCenter() {

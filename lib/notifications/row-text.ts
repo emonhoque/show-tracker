@@ -17,6 +17,7 @@ const RESTATES = new Set([
   'You were going to these festival days.',
   'You earned this achievement.',
   'You sent yourself a test.',
+  'New shows are announced to every member.',
 ])
 
 /** The reason to show under a row, or null when it adds nothing. */

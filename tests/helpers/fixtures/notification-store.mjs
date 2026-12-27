@@ -29,6 +29,7 @@ export function memoryStore(seed = {}) {
     reviewShows: seed.reviewShows ?? [],
     festivalCandidates: seed.festivalCandidates ?? [],
     bucketListCandidates: seed.bucketListCandidates ?? [],
+    newShows: seed.newShows ?? [],
     events: (seed.events ?? []).map((event) => ({ created_at: '2027-07-09T14:59:00.000Z', ...event, done: false })),
     notifications: [],
     deliveries: [],
@@ -115,6 +116,7 @@ export function memoryStore(seed = {}) {
     async reviewCandidates() { state.calls.push(['reviewCandidates']); return state.reviewCandidates },
     async festivalCandidates() { state.calls.push(['festivalCandidates']); return state.festivalCandidates },
     async bucketListCandidates() { state.calls.push(['bucketListCandidates']); return state.bucketListCandidates },
+    async newShows() { state.calls.push(['newShows']); return state.newShows },
     async reviewShows() { state.calls.push(['reviewShows']); return state.reviewShows },
     async startRun(job) {
       if (state.runs.some((run) => run.job === job && run.status === 'running')) return null
