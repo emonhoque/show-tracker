@@ -4,7 +4,7 @@ All notable changes to Show Tracker will be documented in this file.
 
 ---
 
-## [2.2.7] - Unreleased
+## [2.2.7] - 2026-12-27
 
 New shows announce themselves, a show is in your calendar from its card, and controls are easier to read in every theme. No member data is removed or changed.
 
