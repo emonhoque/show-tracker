@@ -52,6 +52,7 @@ One new form for adding and editing shows, a copy of your own data to keep, and 
   - **Import** — An exported file can be filled in elsewhere and imported again. Records are found by their id. Empty fields are filled in; every replaced value and every cleared field needs your approval; what is missing from a file is never deleted. The time zone of a venue that exists stays as it is; a new venue gets its own. If something changed in the meantime, nothing is saved.
   - **History** — Who imported or exported what, and when. Files are not kept.
   - On a computer, all four views use the full width of the page, with lists in one frame as in the rest of Administration.
+- **Administration on a computer** — It opens on its first page at once, with its menu in place. The list made for phones no longer appears for a moment.
 - "Export JSON" has left the menu of a show; choose the show in Export instead.
 - Database changes: five new migrations, `20270108000000_save_show_with_details.sql`, `20270108000100_venue_place_on_creation.sql`, `20270108000200_data_transfers.sql`, `20270108000300_run_show_package.sql` and `20270108000400_personal_export_limit.sql`, to be applied before the application is deployed. The application does not work without them; the previous version works with all five.
 

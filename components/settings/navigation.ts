@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import { settingsSidebarQuery } from '@/components/settings/SettingsLayout'
 import { useMediaQuery } from '@/lib/hooks/browser-state'
-import { isAdministrationSection, settingsHref, settingsPath, settingsSectionFromPath, type SettingsSection } from '@/lib/settings-sections'
+import { firstAdministrationSection, isAdministrationSection, settingsHref, settingsPath, settingsSectionFromPath, type SettingsSection } from '@/lib/settings-sections'
 
 /** The path is authoritative. Next's nested layout keeps the workspace and editors mounted across these routes. */
 export function useSettingsSection(isAdmin: boolean | null) {
@@ -21,12 +21,13 @@ export function useSettingsSection(isAdmin: boolean | null) {
     if (isAdmin === false && (section === 'administration' || isAdministrationSection(section))) {
       router.replace(settingsPath)
     } else if (isAdmin && section === 'administration' && sidebar) {
-      router.replace(settingsHref('registration') + window.location.search)
+      router.replace(settingsHref(firstAdministrationSection) + window.location.search)
     }
   }, [pathname, section, isAdmin, sidebar, router])
 
   const navigate = useCallback((target: SettingsSection | null) => {
-    const href = settingsHref(target)
+    // Beside its sidebar Administration opens on its first page at once: the directory is the page for a phone.
+    const href = settingsHref(target === 'administration' && window.matchMedia(settingsSidebarQuery).matches ? firstAdministrationSection : target)
     if (href !== pathname) router.push(href)
   }, [pathname, router])
 

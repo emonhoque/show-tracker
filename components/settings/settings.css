@@ -459,6 +459,10 @@
 
   /* The page keeps its column while the sidebar is not there yet. */
   .settings[data-view='administration'] .settings-content { grid-column: 2; }
+  /* The directory is the phone's page. A wide screen that opens its address goes on to the first page and never shows it. */
+  .settings-content[data-section='administration'] { visibility: hidden; }
+  /* As tall as with its views and actions, which arrive once the page runs, so nothing under it moves. */
+  .settings-header:has(> .admin-page-actions-place) { min-height: calc(var(--control-height) + 4px); }
   .settings-nav nav { display: grid; gap: 4px; }
 
   /* Only genuinely short viewports scroll inside the sidebar, so every destination stays reachable. */
