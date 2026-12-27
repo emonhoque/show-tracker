@@ -1,9 +1,10 @@
 import { NextRequest } from 'next/server'
 import { z } from 'zod'
+import type { SupabaseClient } from '@supabase/supabase-js'
 import { adminReply, adminSession } from '@/lib/admin-session.server'
 import { uuidParam } from '@/lib/api-schemas'
 import { KINDS, isEmpty, type Value } from '@/lib/data-transfer/kinds'
-import { VENUE_FULL_COLUMNS } from '@/lib/entities'
+import { VENUE_FULL_COLUMNS, type VenueIdentity } from '@/lib/entities'
 import { GUIDE_FIELDS, type GuideField } from '@/lib/venue-guide'
 
 // Where a venue is and its practical guide (FT-0296, FT-0146, MIG-128). Administrators only. The values are read by the same rules as in an
@@ -14,6 +15,27 @@ const bodySchema = z.strictObject({
   /** As typed; an empty text clears the field. */
   set: z.partialRecord(field, z.string().max(2000)),
 })
+async function readFull(db: SupabaseClient, id: string): Promise<VenueIdentity | null> {
+  const { data, error } = await db.from('venues').select(VENUE_FULL_COLUMNS).eq('id', id).maybeSingle<VenueIdentity>()
+  if (error) throw error
+  return data
+}
+
+/** The venue with its guide, for the form: whether or not members are shown the guides. */
+export async function GET(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  try {
+    const session = await adminSession()
+    if (!session.ok) return session.response
+    const id = uuidParam.safeParse((await params).id)
+    if (!id.success) return adminReply({ error: 'Invalid venue ID' }, 400)
+    const venue = await readFull(session.supabase, id.data)
+    return venue ? adminReply({ venue }) : adminReply({ error: 'Venue not found' }, 404)
+  } catch (error) {
+    console.error('Error in GET /api/venues/[id]/guide:', (error as { code?: string })?.code ?? 'unexpected')
+    return adminReply({ error: 'Could not read the guide.' }, 500)
+  }
+}
+
 const RULES = new Map(KINDS.venues.fields.flatMap((entry) => (entry.column ? [[entry.column, entry] as const] : [])))
 
 export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -41,9 +63,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
       throw error
     }
     if (!data) return adminReply({ error: 'Venue not found' }, 404)
-    const { data: venue, error: readError } = await session.supabase.from('venues').select(VENUE_FULL_COLUMNS).eq('id', id.data).single()
-    if (readError) throw readError
-    return adminReply({ venue })
+    return adminReply({ venue: await readFull(session.supabase, id.data) })
   } catch (error) {
     console.error('Error in PUT /api/venues/[id]/guide:', (error as { code?: string })?.code ?? 'unexpected')
     return adminReply({ error: 'Could not save the guide.' }, 500)

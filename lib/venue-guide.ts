@@ -21,6 +21,8 @@ export interface VenueGuide {
   entry_note: string | null
   access_note: string | null
   guide_checked_on: string | null
+  /** The guides are off for members and an administrator is looking at them (lib/venue-guide-access.server.ts). Not a column. */
+  guide_preview?: boolean
 }
 export const VENUE_GUIDE_COLUMNS = 'latitude, longitude, coordinates_source, coordinates_checked_on, website_url, directions_url, stations, transit_note, parking_places, parking_note, places_source, entry_note, access_note, guide_checked_on'
 

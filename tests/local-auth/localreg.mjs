@@ -350,6 +350,8 @@ const ROUTINES = {
     'private.show_zone(text)',
     // FT-0404 (MIG-127): badges that wait for a decision. Both are SECURITY DEFINER and require an administrator inside.
     'public.admin_badge_holds()', 'public.decide_badge_hold(uuid, boolean)',
+    // The venue guides' switch (MIG-130): on, preview or off for the caller; a preview only for an administrator (checked inside the function).
+    'public.venue_guide_access(boolean)',
     // FT-0296 (MIG-128): where a venue is and its guide. An invoker function that requires an administrator, over the checked directory change.
     'public.save_venue_guide(uuid, jsonb, jsonb)'],
   service_role: [

@@ -2,6 +2,9 @@
 .venue-ways { display: grid; gap: 14px; min-width: 0; overflow-wrap: anywhere; container-type: inline-size; }
 .venue-ways p { margin: 0; max-width: 66ch; font-size: 0.9375rem; white-space: pre-line; }
 .venue-ways p:empty { display: none; }
+
+/* The guides are off for members: said to the administrator who looks at one. */
+.venue-ways > .venue-ways-preview { justify-self: start; padding: 8px 12px; border: 1px dashed var(--muted-foreground); border-radius: var(--radius-control, 8px); font-size: 0.8125rem; }
 .venue-ways-parts { display: grid; gap: 26px; min-width: 0; }
 .venue-ways-way { display: grid; gap: 16px; min-width: 0; }
 .venue-ways-modes { width: 100%; max-width: 420px; }

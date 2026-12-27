@@ -55,6 +55,7 @@ export function VenueWays({ venue, heading: Heading = 'h3' }: { venue: WaysVenue
 
   return (
     <div className="venue-ways">
+      {venue.guide_preview && <p className="venue-ways-preview">Preview: members do not see this guide yet, only the address and directions.</p>}
       <div className="venue-ways-parts">
         {byTransit || byCar ? (
           <div className="venue-ways-way">

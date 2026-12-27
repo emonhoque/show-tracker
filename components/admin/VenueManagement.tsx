@@ -69,6 +69,8 @@ const VenueGuideDialog = dynamic(() => import('@/components/admin/VenueGuideDial
 // The drawings and lettering of the stamps are fetched with their view.
 const VenueStamps = dynamic(() => import('@/components/admin/VenueStamps').then((module) => module.VenueStamps), { ssr: false, loading: () => <AdminRecordsLoading label="Loading stamps" /> })
 
+const VenueGuides = dynamic(() => import('@/components/admin/VenueGuides').then((module) => module.VenueGuides), { ssr: false, loading: () => <AdminRecordsLoading label="Loading guides" /> })
+
 const EMPTY_VENUE: VenueIdentity = { id: '', name: '', city: '', address: null, image_url: null }
 
 export default function VenueManagement() {
@@ -110,16 +112,17 @@ function VenueWorkspace() {
     <div className="admin-directory-page">
       <AdminPageViews>
         <SegmentedControl className="shrink-0" label="Venue view" value={view} onValueChange={setView}
-          options={[{ value: 'directory', label: 'All venues' }, { value: 'missing', ariaLabel: 'Missing details', label: <>Missing<span className="max-[22.5rem]:hidden"> details</span></> }, {
+          options={[{ value: 'directory', ariaLabel: 'All venues', label: <>All<span className="max-[22.4rem]:hidden"> venues</span></> }, { value: 'missing', ariaLabel: 'Missing details', label: <>Missing<span className="max-[26rem]:hidden"> details</span></> }, {
             value: 'duplicates', ariaLabel: 'Possible duplicates',
             label: <><span className="max-[26rem]:hidden">Possible duplicates</span><span className="min-[26rem]:hidden">Duplicates</span></>,
-          }, { value: 'stamps', label: 'Stamps' }]} />
+          }, { value: 'stamps', label: 'Stamps' }, { value: 'guides', label: 'Guides' }]} />
       </AdminPageViews>
       <AdminPageActions>
         <Button type="button" onClick={() => setAdding(true)}><Plus aria-hidden="true" />Add venue</Button>
       </AdminPageActions>
       <HeldBadges key={`h${saved}`} />
       {view === 'stamps' && <VenueStamps key={`s${version}`} />}
+      {view === 'guides' && <VenueGuides onMissing={() => { setMissing('coordinates'); setView('missing') }} />}
       {view === 'directory' || view === 'missing'
         ? <Directory key={`${view}${version}`} missing={view === 'missing' ? missing : null} onMissing={setMissing} onVenueSaved={() => setSaved((value) => value + 1)}
             onAdd={() => setAdding(true)} onMerge={(source) => setMerge({ source, target: null, pair: false })} />

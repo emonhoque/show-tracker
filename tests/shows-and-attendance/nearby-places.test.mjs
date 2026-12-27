@@ -99,9 +99,8 @@ async function openGuide(t, venue, nearby, run) {
     const { VenueGuideDialog } = await import(new URL('components/admin/VenueGuideDialog.tsx', root).href)
     return { default: () => createElement(VenueGuideDialog, { venue, onClose() {}, onSaved() {} }) }
   }, {
-    '/api/venues/v1': () => json({ venue }),
     '/api/admin/nearby-places': (init) => { sent.push(JSON.parse(init.body)); return nearby() },
-    '/api/venues/v1/guide': (init) => { sent.push(JSON.parse(init.body)); return json({ venue }) },
+    '/api/venues/v1/guide': (init) => { if (init?.body) sent.push(JSON.parse(init.body)); return json({ venue }) },
   }, async (view) => {
     await view.settle()
     const doc = view.window.document

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { uuidParam } from '@/lib/api-schemas'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { memberGet } from '@/lib/supabase/member-get'
-import { VENUE_FULL_COLUMNS, entityWriteError } from '@/lib/entities'
+import { VENUE_COLUMNS, VENUE_FULL_COLUMNS, entityWriteError, type VenueIdentity } from '@/lib/entities'
 import { venuePatchSchema } from '@/lib/entity-schemas'
 import { entityShowStats } from '@/lib/entity-stats'
 import { rowRsvps, SHOW_WITH_MEMBER_DATA, shapeShows } from '@/lib/show-read'
@@ -11,6 +11,7 @@ import { isAttended } from '@/lib/attendance'
 import { artistsSeenHere } from '@/lib/artists-seen-here'
 import { readVenueStamp } from '@/lib/passport.server'
 import { signInNotChecked } from '@/lib/auth/refusal'
+import { readGuideAccess, venueAsShown } from '@/lib/venue-guide-access.server'
 
 // One venue identity (DEC-137), always through the member's session. Editing is open to members. Deleting is decided by
 // the database: RLS lets only administrators delete, and the shows foreign key (RESTRICT) refuses a venue any show
@@ -24,7 +25,7 @@ async function readId(params: Promise<{ id: string }>) {
 /**
  * One venue. With ?view=page, the venue page payload (/venues/[uuid]): its shows with the member's own data, community and
  * personal statistics, and what is the viewer's alone: the artists they saw there and their Passport stamp (FT-0377). All of it
- * is read through the member's session.
+ * is read through the member's session. Its guide is in it only while the guides are shown (lib/venue-guide-access.server.ts).
  */
 export const GET = memberGet(async ({ supabase, user }, request: NextRequest, { params }: { params: Promise<{ id: string }> }) => {
   try {
@@ -43,12 +44,16 @@ export const GET = memberGet(async ({ supabase, user }, request: NextRequest, { 
       .order('id', { ascending: true })
       .range(from, to), (row) => row.id)
     showsRead?.catch(() => {}) // reported below, once the venue itself is known to exist
-    const { data, error } = await supabase.from('venues').select(VENUE_FULL_COLUMNS).eq('id', id).maybeSingle()
+    const [{ data: read, error }, guides] = await Promise.all([
+      supabase.from('venues').select(wantsPage ? VENUE_FULL_COLUMNS : VENUE_COLUMNS).eq('id', id).maybeSingle<VenueIdentity>(),
+      wantsPage ? readGuideAccess(supabase) : 'off' as const,
+    ])
     if (error) {
       console.error('Error reading venue:', error)
       return NextResponse.json({ error: 'Could not load the venue' }, { status: 500 })
     }
-    if (!data) return NextResponse.json({ error: 'Venue not found' }, { status: 404 })
+    if (!read) return NextResponse.json({ error: 'Venue not found' }, { status: 404 })
+    const data = venueAsShown(read, guides)
     if (!showsRead) return NextResponse.json({ venue: data })
 
     let rows: Array<Record<string, unknown> & { id: string }>
@@ -102,7 +107,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     if (!parsed.success) {
       return NextResponse.json({ error: parsed.error.issues[0]?.message ?? 'Invalid request' }, { status: 400 })
     }
-    const { data, error } = await supabase.from('venues').update(parsed.data).eq('id', id).select(VENUE_FULL_COLUMNS)
+    const { data, error } = await supabase.from('venues').update(parsed.data).eq('id', id).select(VENUE_COLUMNS)
     if (error) {
       const mapped = entityWriteError(error)
       if (mapped.status === 500) console.error('Error updating venue:', error)

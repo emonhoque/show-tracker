@@ -42,4 +42,16 @@ export async function venueGuideChecks(db, ok) {
   same('a merge carries what the destination lacks and keeps its own point', [merged.status, kept.lat, kept.w, kept.e, kept.s, kept.p, kept.o], ['merged', 42.35, 'https://annex.example.test', 'Small bags only.', 2, 'Annex Lot; 4', 'openrouteservice'])
   const cleared = await save(pier, { coordinates: '42.35, -71.1001', stations: ['Kenmore; Green Line; 4', 'Fenway; Green Line D; 9'] }, { coordinates: null, stations: null })
   same('clearing the point clears its day', [cleared.latitude, cleared.coordinates_checked_on, cleared.stations, cleared.guide_checked_on === null], [null, null, null, false])
+
+  // The switch (MIG-130): off without a row, for members and administrators alike; a preview is an administrator's own.
+  const access = async (who, preview = false) => (await member(who, () => one('select public.venue_guide_access($1) a', [preview]))).a
+  const seen = async () => [await access(BEN), await access(BEN, true), await access(ADA), await access(ADA, true)]
+  const turn = async (enabled, who = ADA) => (await member(who, () => one("select public.set_feature_enabled('venue_guides', $1) r", [enabled]))).r.status
+  same('the guides start off; only an administrator can preview them', await seen(), ['off', 'off', 'off', 'preview'])
+  same('a member cannot turn them on, and nobody signed out is shown them', [await code(() => turn(true, BEN)), (await one('select public.venue_guide_access(true) a')).a], ['42501', 'off'])
+  const explore = async () => (await member(BEN, () => one("select public.feature_enabled('explore') r"))).r
+  const before = await explore()
+  same('an administrator turns them on for everyone, once, and Explore stays as it was', [await turn(true), await turn(true), await seen(), await explore() === before], ['updated', 'unchanged', ['on', 'on', 'on', 'on'], true])
+  same('off again hides them and keeps what was written', [await turn(false), await seen(), (await one('select entry_note e from public.venues where id = $1', [pier])).e], ['updated', ['off', 'off', 'off', 'preview'], 'Small bags only.'])
+  same('both changes are in the audit log under their own name', (await q("select entity_label l, changes->'enabled'->>'to' t from private.audit_changes where entity_type = 'feature_setting' and entity_label = 'Venue guides' order by id")).map((row) => [row.l, row.t]), [['Venue guides', 'true'], ['Venue guides', 'false']])
 }

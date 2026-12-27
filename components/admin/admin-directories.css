@@ -118,3 +118,8 @@
 .venue-dates-answer strong { font-weight: 600; font-variant-numeric: tabular-nums; }
 .venue-dates-answer small { font-size: 0.75rem; color: var(--muted-foreground); }
 .venue-dates-effect { display: grid; gap: 6px; }
+
+/* Venue Management, Guides: how many venues have each part of a guide. */
+.venue-guides-counts { display: grid; max-width: 26rem; margin: 0; font-size: 0.9375rem; }
+.venue-guides-counts > div { display: flex; justify-content: space-between; gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.venue-guides-counts dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }

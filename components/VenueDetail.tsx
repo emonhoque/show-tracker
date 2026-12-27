@@ -171,15 +171,16 @@ export function VenueDetail({ venueId }: { venueId: string }) {
           onSaved={(saved) => {
             // The shows below write their place from the same record, so they follow a changed region or country at once.
             const venue_place = { region: saved.region ?? null, country: saved.country ?? null }
-            page.setData((data) => ({ ...data, venue: saved, shows: data.shows.map((show) => ({ ...show, venue_place })) }))
+            page.setData((data) => ({ ...data, venue: { ...data.venue, ...saved }, shows: data.shows.map((show) => ({ ...show, venue_place })) }))
             if (saved.stamp_design !== undefined) refresh()
             showToast({ title: 'Venue saved', description: `“${saved.name}” was updated.`, type: 'success', duration: 3000 })
           }} />
         {guiding && (
           <VenueGuideDialog venue={venue} onClose={() => setGuiding(false)}
-            onSaved={(saved) => {
+            onSaved={() => {
               setGuiding(false)
-              page.setData((data) => ({ ...data, venue: saved }))
+              // Read again: whether the guide is shown here is the server's answer.
+              refresh()
               showToast({ title: 'Guide saved', type: 'success', duration: 3000 })
             }} />
         )}

@@ -123,7 +123,8 @@ export default function PrivacyPolicy() {
           <li>authentication session cookies that keep you signed in;</li>
           <li>a short-lived cookie used while you reset your password;</li>
           <li>a cookie that remembers you have finished account setup;</li>
-          <li>a cookie that remembers your theme and appearance.</li>
+          <li>a cookie that remembers your theme and appearance;</li>
+          <li>for administrators, a cookie that remembers that they are previewing something not yet shown to members.</li>
         </ul>
         <p>Your browser&rsquo;s storage also keeps some display settings, cached application files, your upcoming shows for
           use without a connection, and copies of pages and pictures you opened recently, so pages load faster. We do not

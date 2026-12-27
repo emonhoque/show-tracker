@@ -11,6 +11,7 @@ import { sortSchedule, type LineupEntry, type ScheduleItem } from '@/lib/compani
 import { INFO_ITEMS_MAX, isFestivalInfoKind, type FestivalBranding, type FestivalInfoItem } from '@/lib/companion/festival-info'
 import { festivalCompanionPath, showCompanionPath, type CompanionNavEvent } from '@/lib/companion/navigation'
 import { VENUE_GUIDE_COLUMNS, type VenueGuide } from '@/lib/venue-guide'
+import { readGuideAccess, venueAsShown } from '@/lib/venue-guide-access.server'
 
 /*
  * Everything the event companion reads (FT-0171), always through the member's own session client: row-level security
@@ -94,6 +95,7 @@ const byTime = (a: { created_at: string }, b: { created_at: string }) => Date.pa
  * viewer's own checklist, the lineup's entries and the venue. It needs only the ids, so it runs beside the shows themselves.
  */
 async function readDays(supabase: SupabaseClient, viewerId: string, showIds: readonly string[]) {
+  const guides = readGuideAccess(supabase)
   const rows = (await readChunks([...new Set(showIds)], async (ids) => {
     const { data, error } = await supabase.from('shows')
       .select(`id, companion:show_companion(details, hidden), schedule:show_schedule_items(${ITEM_COLUMNS}, picks:companion_set_picks(user_id, item_id, created_at)), checklist:companion_checklist_items(id, builtin, label, done, created_at), lineup:show_lineup(id, slot, billed_name, billing), place:venues(name, address, city, region, country, ${VENUE_GUIDE_COLUMNS})`)
@@ -101,12 +103,13 @@ async function readDays(supabase: SupabaseClient, viewerId: string, showIds: rea
     if (error) throw new Error('Could not read the event companion', { cause: error })
     return data
   })).flat()
+  const access = await guides
   const schedule = rows.flatMap((row) => row.schedule ?? []).sort((a, b) => a.id < b.id ? -1 : 1)
   const days = new Map(rows.map((row): [string, DayInformation] => [row.id, {
     details: row.companion?.details ?? null, hidden: row.companion?.hidden ?? false,
     checklist: [...(row.checklist ?? [])].sort(byTime),
     lineup: [...(row.lineup ?? [])].sort((a, b) => a.slot - b.slot),
-    venue: row.place,
+    venue: row.place && venueAsShown(row.place, access),
   }]))
   return {
     days,

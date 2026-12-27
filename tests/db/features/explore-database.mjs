@@ -37,7 +37,7 @@ export async function exploreChecks(db, ok) {
   ok('explore: an administrator turns it on, and it is recorded; the same value again changes nothing',
     (await member(ADA, () => one("select public.set_feature_enabled('explore', true) r"))).r.status === 'updated'
     && (await member(ADA, () => one("select public.set_feature_enabled('explore', true) r"))).r.status === 'unchanged'
-    && (await q("select count(*)::int c from private.audit_changes where entity_type = 'feature_setting'"))[0].c === 1)
+    && (await q("select count(*)::int c from private.audit_changes where entity_type = 'feature_setting' and entity_label = 'Explore Show Tracker'"))[0].c === 1)
 
   ok('explore: a member records a guide as opened; the row is theirs', (await open(BEN, 'mark-going')).length === 1
     && (await as_(BEN, 'select user_id from public.explore_progress'))[0].user_id === BEN)

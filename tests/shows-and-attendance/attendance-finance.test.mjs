@@ -106,6 +106,7 @@ const handler = async (url, init) => {
   // MIG-035 functions, in the shape the database returns them. The database suite tests the real ones.
   if (table === 'rpc/claimed_duplicate_rsvps' || table === 'rpc/attendance_review_shows' || table === 'rpc/artist_releases') return respond([], 200, '', 0)
   if (table === 'rpc/read_badge_input_epoch') return Response.json('0')
+  if (table === 'rpc/venue_guide_access') return Response.json(store.guideAccess ?? 'off')
   if (table === 'rpc/badge_holds_of') return Response.json([])
   // MIG-086: Recap's year list, the distinct Eastern years of the shows started before p_before, newest first.
   if (table === 'rpc/started_show_years') {
@@ -1172,6 +1173,11 @@ test('a venue page has the artists I saw there and my own stamp, and nobody else
     rsvp(addShow(7, '2026-09-10T01:00:00Z', { venue_id: VENUE }), '20000000-0000-4000-8000-00000000000c', 'going')
     const planned = await read()
     assert.deepEqual([planned.seenHere, planned.stamp.planned, planned.stamp.day], [[], true, '2026-09-09'])
+
+    // The venue's guide leaves the server only while the guides are shown (MIG-130); a preview says that it is one.
+    Object.assign(store.venues[1], { entry_note: 'Small bags only.', latitude: 42.35, longitude: -71.06 })
+    const guide = async (access) => { store.guideAccess = access; const { venue } = await read(); return ['entry_note' in venue, 'latitude' in venue, venue.guide_preview === true, venue.id === VENUE] }
+    assert.deepEqual([await guide('off'), await guide('preview'), await guide('on')], [[false, false, false, true], [true, true, true, true], [true, true, false, true]])
 
     // The page works without the extras: a failed lineup read is told apart from "nobody".
     signInAs(A)

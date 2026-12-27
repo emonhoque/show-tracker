@@ -28,6 +28,8 @@ const MEMBER_GET = 'data:text/javascript,' + encodeURIComponent(`
 registerHooks({
   resolve(specifier, context, nextResolve) {
     if (specifier === '@/lib/supabase/member-get') return { url: MEMBER_GET, shortCircuit: true }
+    // Next's own file, whose extension only the bundler leaves out. Outside a request its cookies() throws.
+    if (specifier === 'next/headers') return nextResolve('next/headers.js', context)
     const fromApp = context.parentURL && sourceRoots.some(root => context.parentURL.startsWith(root))
     if (fromApp && specifier.startsWith('@/')) {
       const base = new URL(specifier.slice(2), repoRoot)

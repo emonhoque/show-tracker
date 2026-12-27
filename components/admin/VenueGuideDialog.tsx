@@ -35,7 +35,7 @@ export function VenueGuideDialog({ venue, onClose, onSaved }: {
   const [attempt, setAttempt] = useState(0)
   useEffect(() => {
     const request = new AbortController()
-    fetch(`/api/venues/${venue.id}`, { cache: 'no-store', signal: request.signal })
+    fetch(`/api/venues/${venue.id}/guide`, { cache: 'no-store', signal: request.signal })
       .then((response) => (response.ok ? response.json() : null))
       .then((data) => { if (!request.signal.aborted) setRead(data?.venue ?? 'failed') })
       .catch(() => { if (!request.signal.aborted) setRead('failed') })
