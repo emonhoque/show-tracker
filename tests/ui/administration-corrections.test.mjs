@@ -62,3 +62,31 @@ test('Reminder times, diagnostics and merges are worded for people', async () =>
   assert.equal(mergeDroppedLabel('some_new_field'), 'some new field')
   assert.doesNotMatch(source('lib/data-diagnostics.ts').replace(/^\s*\/\/.*$/gm, ''), /B-91|Phase 9|V1 identit/)
 })
+
+// FT-0239: ticket links are a filter of their own; a row says why it is listed, and its link opens in a new tab only when it can.
+test('Show Management: a ticket link filter from Data Management opens the list with the reasons on each row', async (t) => {
+  const listed = [
+    { ...row(1), ticket_link: { reasons: ['Leads to the front page of the site, not to this show'], site: 'hall.example', href: 'https://hall.example/' } },
+    { ...row(2), ticket_link: { reasons: ['Not a web address, so no Tickets button is shown'], site: 'tickets at the door', href: null } },
+  ]
+  const asked = []
+  const directory = (_init, url) => { asked.push(url.searchParams.get('flag')); return json({ shows: listed, total: 2, years: [], offset: 0, limit: 25 }) }
+  await mount(t, showsPage('?flag=ticket_check'), { ...base, '/api/shows/directory': directory }, async (view) => {
+    assert.deepEqual(asked, ['ticket_check'])
+    assert.match(view.text(), /hall\.example · Leads to the front page of the site/)
+    assert.match(view.text(), /tickets at the door · Not a web address/)
+    assert.ok(!view.has('a[href="https://hall.example/"]'), 'the link waits in the menu of the row')
+  })
+})
+
+test('Data Management: a ticket link finding names the show, the site and the reason, and leads to the filtered list', async (t) => {
+  const sample = { id: row(1).id, slug: null, title: 'Fixture show 1', date_time: row(1).date_time, venue: 'Lantern Room', city: 'Boston', link: { reasons: ['Names another date than the show has'], site: 'hall.example', href: 'https://hall.example/x' } }
+  const overview = { generated_at: '2026-12-09T12:00:00Z', counts: { shows: 1 }, checks: { ticket_old: { count: 1, samples: [sample] }, ticket_broken: { count: 0, samples: [] } } }
+  await mount(t, page('components/admin/DataManagement.tsx'), { ...base, '/api/admin/data': json(overview) }, async (view) => {
+    assert.match(view.text(), /Ticket links that may be out of date: 1/)
+    const heading = [...view.container.querySelectorAll('button')].find((button) => button.textContent.includes('Ticket links that may be out of date'))
+    if (heading) { await act(async () => { heading.click() }); await view.settle() }
+    assert.match(view.text(), /Lantern Room · hall\.example · Names another date than the show has/)
+    assert.ok(view.has('a[href="/profile/settings/admin/shows?flag=ticket_old"]'))
+  })
+})

@@ -26,8 +26,15 @@ export const SHOW_SORT_LABELS: Record<ShowSort, string> = {
  * complete; optional fields (group, ticket link, notes, photos) are never offered as gaps.
  * 'no_headliner' is a filter only: a show without a headliner is valid, so no row is marked for it (FT-0357).
  */
+/** FT-0239: what the ticket link itself shows (lib/ticket-link-review.ts). Shown as their own filter; the server works them out, not the directory function. */
+export const TICKET_LINK_FLAGS = ['ticket_broken', 'ticket_check', 'ticket_old', 'ticket_missing'] as const
+export type TicketLinkFlag = (typeof TICKET_LINK_FLAGS)[number]
+export const isTicketLinkFlag = (flag: string | null | undefined): flag is TicketLinkFlag => TICKET_LINK_FLAGS.includes(flag as TicketLinkFlag)
+/** What a row says about its link: the reasons, the site, and the link itself when it can be opened. */
+export interface TicketLinkNote { reasons: string[]; site: string | null; href: string | null }
+
 // FT-0239: 'mirror' and 'placeholder' are the two queues Data Management links to that are not gaps shown on a row.
-export const SHOW_FLAGS = ['no_poster', 'no_lineup', 'no_headliner', 'unlinked', 'no_venue', 'time', 'no_rsvp', 'no_rsvp_year', 'mirror', 'placeholder'] as const
+export const SHOW_FLAGS = ['no_poster', 'no_lineup', 'no_headliner', 'unlinked', 'no_venue', 'time', 'no_rsvp', 'no_rsvp_year', 'mirror', 'placeholder', ...TICKET_LINK_FLAGS] as const
 export type ShowFlag = (typeof SHOW_FLAGS)[number]
 export const SHOW_FLAG_LABELS: Record<ShowFlag, string> = {
   no_poster: 'No artwork',
@@ -40,6 +47,10 @@ export const SHOW_FLAG_LABELS: Record<ShowFlag, string> = {
   no_rsvp_year: 'No RSVPs, over a year ago',
   mirror: 'Lineup copy out of step',
   placeholder: 'Placeholder venue',
+  ticket_broken: 'Link cannot open',
+  ticket_check: 'Link to check',
+  ticket_old: 'Link may be out of date',
+  ticket_missing: 'No link yet',
 }
 
 /** FT-0362: shows nobody answered at all ("Not going" is an answer too). Shown as their own filter: it is no gap in the show's details. */
@@ -83,6 +94,8 @@ export interface DirectoryShow {
   headliner_count: number
   unlinked_count: number
   time_irregular: boolean
+  /** Only in a list filtered by ticket link: why the show is in it. */
+  ticket_link?: TicketLinkNote
 }
 export interface ShowDirectoryPage { total: number; offset: number; limit: number; shows: DirectoryShow[]; years: number[] }
 

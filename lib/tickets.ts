@@ -101,7 +101,8 @@ export function effectiveProvider(
   return official ? { provider: official, source: 'show' } : null
 }
 
-function purchaseUrl(url: string | null | undefined): string | null {
+/** The link the Tickets button opens, or null when no browser would. */
+export function purchaseUrl(url: string | null | undefined): string | null {
   if (!url) return null
   try {
     const { protocol } = new URL(url)

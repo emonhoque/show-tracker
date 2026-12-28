@@ -229,6 +229,8 @@ test('diagnostics: every database check is explained, classified and linked to a
   assert.deepEqual(latest.filter((id) => !ids.includes(id)), ['artists_without_streaming'])
   assert.deepEqual(ids.filter((id) => !latest.includes(id)), ['artists_without_spotify'])
   ids.splice(ids.indexOf('artists_without_spotify'), 1, 'artists_without_streaming')
+  // FT-0239: the ticket link checks are the application's own (tests/administration/ticket-links.test.mjs).
+  ids.push(...directories.TICKET_LINK_FLAGS)
   assert.equal(ids.length, diagnostics.DIAGNOSTIC_IDS.length)
   assert.deepEqual([...ids].sort(), [...diagnostics.DIAGNOSTIC_IDS].sort(), 'the database checks and the explanations are the same set')
   const pages = new Set(sections.administrationSections.map((s) => s.href))

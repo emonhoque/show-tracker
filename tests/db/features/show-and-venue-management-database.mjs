@@ -181,6 +181,13 @@ export async function showAndVenueManagementChecks(db, ok) {
   ok('the year list is offered for filtering', JSON.stringify(all.years.slice(-1)) === '[2023]')
   const badSort = await failure(() => shows({ sort: 'drop table' }))
   ok('an unknown sort is refused', badSort?.code === '22023', badSort?.message)
+  // MIG-151: the shows the application names, still searched, filtered and paged here.
+  const listed = await shows({ flag: 'listed', ids: [s1, s2, s3] })
+  ok('a list of named shows holds those shows and no other', listed.total === 3 && listed.shows.map((s) => s.id).sort().join() === [s1, s2, s3].sort().join())
+  ok('search and paging work inside the named shows', (await shows({ flag: 'listed', ids: [s1, s2], q: 'stellan' })).total === 1 && (await shows({ flag: 'listed', ids: [s1, s2, s3], limit: 1, offset: 1 })).shows.length === 1)
+  ok('an empty list is empty, not everything', (await shows({ flag: 'listed', ids: [] })).total === 0)
+  const [noIds, stray, badIds] = [await failure(() => shows({ flag: 'listed' })), await failure(() => shows({ ids: [s1] })), await failure(() => shows({ flag: 'listed', ids: ['x'] }))]
+  ok('the named list needs its ids, ids need the list, and a malformed id is refused', [noIds, stray, badIds].every((error) => error?.code === '22023'), JSON.stringify([noIds?.code, stray?.code, badIds?.code]))
   const badId = await failure(() => shows({ venue_id: 'not-a-uuid' }))
   ok('a malformed filter id is refused', badId?.code === '22023', badId?.message)
 
