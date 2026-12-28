@@ -1,9 +1,11 @@
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { demoJournalPhoto } from '@/lib/demo/journal-photos'
 import { matchesImageSignature, readImageInfo } from '@/lib/image-file'
 import { MAX_IMAGE_PIXELS, MAX_IMAGE_SIDE } from '@/lib/image-limits'
 import { withoutCameraData } from '@/lib/image-metadata'
 import { readChunks } from '@/lib/statistics-read'
+import { isDemoMode } from '@/lib/supabase/project-guard'
 
 /*
  * The Journal's pictures in the private store (MIG-136), always on the member's own session: the store's rules let a member add a file only where a
@@ -21,6 +23,8 @@ export const fileName = (file: string) => `${file}.jpg`
 
 /** Addresses for these files of the caller, by file. A file that is missing in the store has none, and the others are not affected. */
 export async function photoAddresses(db: SupabaseClient, files: readonly string[]): Promise<Map<string, string>> {
+  // The public demo has no store: its cards show its own artwork.
+  if (isDemoMode()) return new Map(files.flatMap((file) => { const path = demoJournalPhoto(file); return path ? [[file, path] as const] : [] }))
   const signed = await readChunks([...files], async (chunk) => {
     const { data, error } = await db.storage.from(JOURNAL_BUCKET).createSignedUrls(chunk.map(fileName), ADDRESS_SECONDS)
     if (error) throw error

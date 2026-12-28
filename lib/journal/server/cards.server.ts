@@ -2,8 +2,10 @@ import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { CardFacts, CardLayout } from '@/lib/journal/document'
 import { readCardShows, readFactsOfShow, type CardShow } from '@/lib/journal/server/facts.server'
+import { followFacts } from '@/lib/journal/draw/designs'
 import { photoAddresses } from '@/lib/journal/server/photos.server'
 import { readAll } from '@/lib/statistics-read'
+import { isDemoMode } from '@/lib/supabase/project-guard'
 
 /*
  * The member's Journal, read and written on their own session (MIG-135): the tables show a member their own rows only, administrators included,
@@ -80,7 +82,9 @@ export async function readCard(db: SupabaseClient, userId: string, id: string): 
   const [addresses, showFacts] = await Promise.all([photoAddresses(db, row.photos.map(({ file }) => file)), row.show_id ? readFactsOfShow(db, userId, row.show_id) : null])
   const preview = row.photos.find(({ kind }) => kind === 'preview')
   return {
-    id: row.id, showId: row.show_id, revision: row.revision, facts: row.facts, showFacts, layout: row.layout, notes: row.notes,
+    id: row.id, showId: row.show_id, revision: row.revision, facts: row.facts, showFacts, notes: row.notes,
+    // The dates of the public demo move forward every week, and the lines printed on its cards with them.
+    layout: isDemoMode() ? followFacts(row.layout, row.facts) : row.layout,
     photos: row.photos.filter(({ kind }) => kind === 'photo').map((photo) => ({ id: photo.id, url: addresses.get(photo.file) ?? null, bytes: photo.bytes })),
     previewUrl: preview ? addresses.get(preview.file) ?? null : null,
   }

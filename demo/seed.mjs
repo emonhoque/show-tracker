@@ -265,7 +265,7 @@ const FESTIVAL_COSTS = [
   ['jordan', 'lights', 'ticket', 14900, 'Three-night wristband'], ['jordan', 'desert', 'ticket', 28900, 'Three-day pass'], ['jordan', 'desert', 'travel', 41000, 'Flights'], ['jordan', 'solstice', 'ticket', 18900, 'Weekend pass'], ['jordan', 'frost', 'ticket', 13900, null],
 ]
 // The sets a member says they saw on a day with several; everything else on that day was missed. [member, show, artists]
-const SEEN = [
+export const SEEN = [
   ['avery', 'p09', ['aurora', 'mira', 'kestrel']], ['avery', 'x09', ['aurora', 'velvet']], ['avery', 'x10', ['kestrel', 'halogen', 'neon']], ['avery', 'c05', ['kestrel', 'halogen']],
   ['jordan', 'p09', ['aurora', 'glass', 'kestrel', 'lowtide']], ['jordan', 'x10', ['kestrel', 'static']], ['jordan', 'x11', ['mira', 'paper']], ['jordan', 'p01', ['aurora']],
 ]

@@ -64,7 +64,7 @@ export function Crate({ cards, years, onLost }: { cards: readonly CardSummary[];
         <div ref={deck} className="jg-deck">
           {cards.slice(first, at + BEHIND + 1).map((one, offset) => {
             const i = first + offset
-            return <JournalLink key={one.id} to={{ at: 'card', id: one.id }} className="jg-record" data-at={i} tabIndex={i === at ? 0 : -1} aria-hidden={i !== at}><CardPicture url={one.previewUrl} facts={one.facts} eager onLost={onLost} /></JournalLink>
+            return <JournalLink key={one.id} to={{ at: 'card', id: one.id }} className="jg-record" data-at={i} tabIndex={i === at ? 0 : -1} aria-hidden={i !== at}><CardPicture id={one.id} url={one.previewUrl} facts={one.facts} eager onLost={onLost} /></JournalLink>
           })}
           <div className="jg-box">{years.length > 2 ? <YearMenu className={typedLabel} year={year} years={years} onJump={(next) => goTo(cards.findIndex(({ facts }) => facts.day.startsWith(next)))} /> : <b className={typedLabel}>{year}</b>}</div>
         </div>
