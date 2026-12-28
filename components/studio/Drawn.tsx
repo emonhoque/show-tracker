@@ -9,7 +9,7 @@ import type { CardFacts } from '@/lib/journal/document'
 import { dayWords } from '@/lib/journal/facts'
 import { drawPoster } from '@/lib/studio/draw/poster'
 import { drawTicket, TICKET_ROOM, type StubView } from '@/lib/studio/draw/stub'
-import { billWords, type FestivalDocument } from '@/lib/studio/festival'
+import { actName, billWords, type FestivalDocument } from '@/lib/studio/festival'
 import { posterOf } from '@/lib/studio/requests'
 import type { StubFacts } from '@/lib/studio/stub'
 
@@ -82,7 +82,7 @@ const DOOR_ROOM = TICKET_ROOM.door.w - 60
 const WHOLE = DOOR_ROOM + TICKET_ROOM.stub.w
 
 export function PosterPicture({ festival, words = true, decorative, className = '' }: { festival: FestivalDocument; words?: boolean; decorative?: boolean; className?: string }) {
-  const [place, width] = useNear(), lettered = useLettering(`${festival.name}${festival.acts.map(({ name }) => name).join('')}Untitled`, null)
+  const [place, width] = useNear(), lettered = useLettering(`${festival.name}${festival.acts.map((act) => `${actName(act)}${act.label ?? ''}`).join('')}Untitled`, null)
   return (
     <span ref={place} className={`st-drawn st-sheet ${className}`} style={{ aspectRatio: '4 / 5' }} {...(decorative ? { 'aria-hidden': true } : { role: 'img', 'aria-label': `Poster for ${festival.name.trim() || 'an untitled festival'}, ${billWords(festival)}` })}>
       {width > 0 && lettered && <Painted width={width} height={Math.round(width * 1.25)} of={`${lettered}${words}${JSON.stringify(festival)}`} paint={(x: Pen) => { x.scale(width / 1080, width / 1080); drawPoster(x, festival, width, words) }} />}

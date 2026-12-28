@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { loadLettering } from '@/components/journal/fonts'
 import { Painted } from '@/components/journal/Painted'
 import { loadStamp } from '@/lib/journal/draw/stamp'
-import { addAct, moveAct, newFestival, POSTER_COLORS, POSTER_DESIGNS, splitDays, type DayCount, type FestivalDocument, type Tier } from '@/lib/studio/festival'
+import { addAct, joinActs, labelAct, moveAct, newFestival, POSTER_COLORS, POSTER_DESIGNS, splitDays, type DayCount, type FestivalDocument, type Tier } from '@/lib/studio/festival'
 import { drawPoster } from '@/lib/studio/draw/poster'
 import { drawTicket, TICKET_ROOM } from '@/lib/studio/draw/stub'
 import { STUB_COLORS, STUB_DESIGNS, STUB_FORMAT, type StubFacts } from '@/lib/studio/stub'
@@ -19,6 +19,16 @@ export function sampleFestival(name: string, count: number, days: DayCount, chan
   const heads = Math.max(days, Math.min(4, Math.ceil(count / 9))), middle = heads + Math.round(count * 0.3)
   festival.acts.forEach(({ id }, i) => { festival = moveAct(festival, id, (i < heads ? 0 : i < middle ? 1 : 2) as Tier, null) })
   return { ...splitDays(festival, days), ...change }
+}
+
+/** The same bill with sets played back to back and with set labels, among them long ones. */
+export function withSets(festival: FestivalDocument): FestivalDocument {
+  const on = (tier: Tier, day = 0) => festival.acts.filter((act) => act.tier === tier && (festival.days === 1 || act.day === day)).map(({ id }) => id)
+  const join = (ids: number[]) => { for (const other of ids.slice(1)) festival = joinActs(festival, ids[0], other) }
+  join(on(0).slice(0, 2)); join(on(1).slice(0, 2)); join(on(2).slice(1, 4))
+  const [head] = on(0, festival.days > 1 ? 1 : 0), [, middle] = on(1), [small] = on(2)
+  for (const [id, label] of [[head, 'Sunrise Set'], [middle, 'Vinyl Set'], [small, 'Throwback Set'], [on(2).at(-1), 'Live Set']] as const) if (id) festival = labelAct(festival, id, label)
+  return festival
 }
 
 const LONG: StubFacts = { showName: 'The Odd Weather with a Rather Long Tour Name and Friends', day: '2025-11-15', venue: 'The Sample Amphitheater at Example Park', city: 'North Testville, Massachusetts', code: 'TST', stamp: 5, artists: ['The Odd Weather'], no: 127, visit: 3, again: { artist: 'The Odd Weather', times: 4 } }
@@ -39,9 +49,12 @@ export function StudioSheet({ of }: { of: string }) {
           x.translate(TICKET_ROOM.door.w - 60, 0)
           drawTicket(x, view, 'stub')
         }} />
-      ))) : POSTER_DESIGNS.flatMap((design) => [
+      ))) : POSTER_DESIGNS.flatMap((design) => (of === 'sets' ? [
+        withSets(sampleFestival('Small Hours', 9, 1, { design, color: 0 })), withSets(sampleFestival('The Long Weekend', 32, 3, { design, color: 1 })), withSets(sampleFestival('Everybody I Ever Loved', 40, 2, { design, color: 2 % POSTER_COLORS, order: 'az' })),
+        withSets(sampleFestival('All Together Now', 60, 1, { design, color: 0, order: 'az' })), withSets(sampleFestival('Four Days of Everything', 110, 4, { design, color: 1 })), labelAct(withSets(sampleFestival('One Night', 4, 1, { design, color: 2 % POSTER_COLORS })), 1, 'The Very Long Extended Sunrise Vinyl Set'),
+      ] : [
         sampleFestival('The Long Weekend', 30, 3, { design, color: 0 }), sampleFestival('Small Hours', 5, 1, { design, color: 1 }), sampleFestival('Everybody I Ever Loved', 90, 1, { design, color: 2 % POSTER_COLORS, order: 'az' }), sampleFestival('Four Days of Everything', 90, 4, { design, color: 0 }), sampleFestival('Weekender', 40, 2, { design, color: 1, order: 'az' }), sampleFestival('', 1, 1, { design, color: 2 }),
-      ].map((festival, i) => <Painted key={`${design}${i}`} className="w-full" width={432} height={540} of={String(ready)} paint={(x) => { if (!ready) return; x.scale(0.4, 0.4); drawPoster(x, festival, 432) }} />))}
+      ]).map((festival, i) => <Painted key={`${design}${i}`} className="w-full" width={432} height={540} of={String(ready)} paint={(x) => { if (!ready) return; x.scale(0.4, 0.4); drawPoster(x, festival, 432) }} />))}
     </div>
   )
 }

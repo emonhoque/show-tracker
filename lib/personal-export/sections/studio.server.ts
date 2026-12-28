@@ -1,6 +1,6 @@
 import 'server-only'
 import { byDate, readOwn, type ReadSection } from '@/lib/personal-export/own.server'
-import { daysOf, TIERS, type FestivalDocument } from '@/lib/studio/festival'
+import { actName, daysOf, TIERS, type FestivalDocument } from '@/lib/studio/festival'
 import type { StubFacts, TornStub } from '@/lib/studio/stub'
 
 /**
@@ -28,7 +28,7 @@ export const readStudioSection: ReadSection = async (own) => {
         columns: [{ key: 'festival_id', label: 'Festival id', id: true }, { key: 'name', label: 'Name' }, { key: 'days', label: 'Days' }, { key: 'lineup', label: 'Lineup' }, { key: 'design', label: 'Poster' }, { key: 'made', label: 'Made', kind: 'moment' }, { key: 'changed', label: 'Changed', kind: 'moment' }],
         rows: festivals.sort((a, b) => a.created_at.localeCompare(b.created_at)).map(({ id, document, created_at, updated_at }) => {
           const { name, days, acts, design } = document as FestivalDocument, names = daysOf({ days })
-          return { festival_id: id, name, days, lineup: acts.map((act) => `${act.name} (${[TIERS[act.tier], ...(days > 1 ? [names[Math.min(act.day, days - 1)]] : [])].join(', ')})`), design, made: created_at, changed: updated_at }
+          return { festival_id: id, name, days, lineup: acts.map((act) => `${actName(act)} (${[...(act.label ? [act.label.trim()] : []), TIERS[act.tier], ...(days > 1 ? [names[Math.min(act.day, days - 1)]] : [])].join(', ')})`), design, made: created_at, changed: updated_at }
         }),
       },
     ],

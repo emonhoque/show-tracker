@@ -16,16 +16,19 @@ test('a stub holds a design, a colour set, one line and the colors it was printe
 test('a festival holds a name, a poster and its artists, the same one as often as the member likes', () => {
   const good = { ...addAct(addAct(newFestival(), { name: 'Fen', spotify: 'a'.repeat(22) }, 0), { name: '宇多田ヒカル' }, 0), name: 'Small Hours' }
   assert.deepEqual(readFestival({ ...good, attended: true }), good)
-  const [first] = good.acts, often = { ...good, acts: Array.from({ length: 100 }, (_, i) => ({ ...first, id: i + 1, tier: i % 3 })) }
+  const [first] = good.acts, [fen] = first.artists, put = (more) => ({ ...good, acts: [{ ...first, ...more }] }), pair = put({ artists: [fen, { name: 'Umber' }], label: 'Sunrise Set' }), often = { ...good, acts: Array.from({ length: 100 }, (_, i) => ({ ...first, id: i + 1, tier: i % 3 })) }
   assert.deepEqual(readFestival(JSON.parse(JSON.stringify(often))), often)
   assert.equal(readFestival({ ...good, acts: Array.from({ length: FESTIVAL_LIMITS.acts + 1 }, (_, i) => ({ ...first, id: i + 1 })) }), null)
-  for (const wrong of [undefined, { ...good, days: 0 }, { ...good, days: 5 }, { ...good, order: 'size' }, { ...good, design: '../x' }, { ...good, name: 'x'.repeat(41) }, { ...good, acts: {} }, { ...good, acts: [first, { ...first, name: 'Umber' }] }, { ...good, acts: [{ ...first, id: 0 }] }, { ...good, acts: [{ ...first, id: 121 }] }, { ...good, acts: [{ ...first, id: undefined }] },
-    { ...good, acts: [{ ...first, name: ' ' }] }, { ...good, acts: [{ ...first, tier: 3 }] }, { ...good, acts: [{ ...first, spotify: 'javascript:' }] }, { ...good, acts: [{ ...first, artist: '1' }] }, { ...good, acts: [null] }]) assert.equal(readFestival(wrong), null)
+  for (const wrong of [undefined, { ...good, days: 0 }, { ...good, days: 5 }, { ...good, order: 'size' }, { ...good, design: '../x' }, { ...good, name: 'x'.repeat(41) }, { ...good, acts: {} }, { ...good, acts: [first, { ...first, tier: 2 }] }, { ...good, acts: [{ ...first, id: 0 }] }, { ...good, acts: [{ ...first, id: 121 }] }, { ...good, acts: [{ ...first, id: undefined }] },
+    put({ artists: [{ ...fen, name: ' ' }] }), put({ tier: 3 }), put({ artists: [{ ...fen, spotify: 'javascript:' }] }), put({ artists: [{ ...fen, artist: '1' }] }), put({ artists: [] }), put({ artists: undefined }), put({ artists: 'Fen' }), put({ artists: Array(9).fill(fen) }), put({ artists: [fen, null] }),
+    put({ label: '' }), put({ label: ' ' }), put({ label: 'x'.repeat(41) }), put({ label: 'two\nlines' }), put({ label: 5 }), { ...good, acts: [null] }]) assert.equal(readFestival(wrong), null, JSON.stringify(wrong)?.slice(0, 300))
+  assert.deepEqual(readFestival(JSON.parse(JSON.stringify({ ...pair, acts: [{ ...pair.acts[0], venue: 'x' }] }))), pair)
 })
 
-test('the largest festival, 120 long names of three-byte letters, stays below 40 KB, and a usual one below 5 KB', () => {
-  const acts = Array.from({ length: FESTIVAL_LIMITS.acts }, (_, i) => ({ id: i + 1, name: `${i}`.padEnd(FESTIVAL_LIMITS.artist, '宇'), tier: 2, day: 3, artist: crypto.randomUUID(), spotify: 'a'.repeat(22) }))
+test('the largest festival, 120 sets with 240 long names of three-byte letters and as many labels as sets, stays below 95 KB, and a usual one below 5 KB', () => {
+  const acts = Array.from({ length: FESTIVAL_LIMITS.acts }, (_, i) => ({ id: i + 1, artists: [0, 1].map((n) => ({ name: `${i}.${n}`.padEnd(FESTIVAL_LIMITS.artist, '宇'), artist: crypto.randomUUID(), spotify: 'a'.repeat(22) })), label: '宇'.repeat(FESTIVAL_LIMITS.label), tier: 2, day: 3 }))
   const size = (acts) => Buffer.byteLength(JSON.stringify(readFestival({ ...newFestival(), acts })))
-  assert.ok(size(acts) < 40_000, String(size(acts)))
-  assert.ok(size(acts.slice(0, 30).map((act, i) => ({ ...act, name: `Example Artist ${i}` }))) < 5000)
+  assert.ok(size(acts) < 95_000, String(size(acts)))
+  assert.ok(size(acts.slice(0, 30).map(({ artists: [one], id }) => ({ id, artists: [{ ...one, name: `Example Artist ${id}` }], tier: 2, day: 0 }))) < 5000)
+  assert.equal(readFestival({ ...newFestival(), acts: acts.map((act) => ({ ...act, artists: [...act.artists, act.artists[0]] })) }), null)
 })

@@ -62,7 +62,7 @@ export async function personalExportChecks(db, ok) {
     await q(`insert into public.studio_creations (id, last_save, user_id, kind, show_id, facts, document) values (gen_random_uuid(), gen_random_uuid(), $1, 'stub', $2, $3, $4), (gen_random_uuid(), gen_random_uuid(), $1, 'festival', null, null, $5)`, [user, NIGHT,
       JSON.stringify({ showName: 'Late Night', day: '2026-03-01', venue: 'Sunset Hall', city: 'Los Angeles', code: 'LAX', artists: ['Nova Lane'], stamp: 3, no: n, visit: 1, again: null, posterUrl: null }),
       JSON.stringify({ format: 1, design: 'club', color: 0, note: `${mark} seat`, printed: ['#120b0e', '#fff1f1', '#ff5a6e', '#2c1b21'] }),
-      JSON.stringify({ format: 1, name: `${mark} Fields`, design: 'tide', color: 1, order: 'billing', days: 1, acts: [{ id: 1, name: 'Low Tide', tier: 0, day: 0 }, { id: 2, name: 'Low Tide', tier: 2, day: 0 }] })])
+      JSON.stringify({ format: 1, name: `${mark} Fields`, design: 'tide', color: 1, order: 'billing', days: 1, acts: [{ id: 1, artists: [{ name: 'Low Tide' }], tier: 0, day: 0 }, { id: 2, artists: [{ name: 'Fen' }, { name: 'Low Tide' }], label: 'Vinyl Set', tier: 2, day: 0 }] })])
     await q(`insert into public.user_badges (user_id, badge_key, scope_year) values ($1, 'artist_devotee', $2)`, [user, null])
     await q('update public.profiles set bio = $2, pronouns = $3 where id = $1', [user, `${mark} bio`, `${mark}/they`])
   }
@@ -98,7 +98,7 @@ export async function personalExportChecks(db, ok) {
       json.badges.length === 1, json.passport.map((row) => `${row.venue} ${row.first_visit} ${row.visits}`).sort().join() === 'Lake Park 2026-07-04 1,Sunset Hall 2026-03-01 1',
       json.goals.length === 1 && json.goals[0].target === 14 && json.goals[0].counted === 2, json.bucket_list.length === 2 && json.bucket_list.every((row) => row.artist === 'Low Tide'),
       json.settings.time_zone === 'America/Denver' && json.settings.spending_shown === true, json.features.find((row) => row.feature === 'Merch').shown === false && json.features.find((row) => row.feature === 'Goals').shown === true, json.notifications.find((row) => row.about === 'Show changes').push === false, json.guides[0].guide === 'benmark',
-      json.ticket_stubs.length === 1 && json.ticket_stubs[0].note === 'BENMARK seat' && json.ticket_stubs[0].number === 2, json.dream_festivals.length === 1 && json.dream_festivals[0].name === 'BENMARK Fields' && JSON.stringify(json.dream_festivals[0].lineup) === JSON.stringify(['Low Tide (Headliners)', 'Low Tide (Undercard)']),
+      json.ticket_stubs.length === 1 && json.ticket_stubs[0].note === 'BENMARK seat' && json.ticket_stubs[0].number === 2, json.dream_festivals.length === 1 && json.dream_festivals[0].name === 'BENMARK Fields' && JSON.stringify(json.dream_festivals[0].lineup) === JSON.stringify(['Low Tide (Headliners)', 'Fen b2b Low Tide (Vinyl Set, Undercard)']),
     ]
     return facts.every(Boolean) || { failed: facts.map((fact, index) => (fact ? null : index)).filter((index) => index !== null), json }
   })

@@ -34,7 +34,7 @@
 @media (hover: hover) and (pointer: fine) { .st-steps { display: flex; } }
 .st-section > div:first-child { display: flex; align-items: center; gap: 12px; min-height: 44px; margin-bottom: 8px; }
 .st-section h2 { flex: 1; min-width: 0; font-size: 1.0625rem; font-weight: 700; }
-.st-section > div > a { display: inline-flex; align-items: center; min-height: 44px; font-size: 0.875rem; font-weight: 500; color: var(--muted-foreground); }
+.st-section > div > a { display: inline-flex; align-items: center; justify-content: flex-end; min-width: 44px; min-height: 44px; font-size: 0.875rem; font-weight: 500; color: var(--muted-foreground); }
 .st-section ~ :is(.st-section, .jg-nights) { margin-top: 12px; }
 @media (min-width: 700px) { .st-section ~ :is(.st-section, .jg-nights) { margin-top: 20px; } }
 @media (hover: hover) { .st-section > div > a:hover { color: var(--foreground); } }
@@ -144,6 +144,11 @@
 .st-act svg { flex: none; width: 16px; height: 16px; color: var(--muted-foreground); }
 .st-bill [data-tier='0'] .st-act { min-height: 50px; font-size: 1.1875rem; font-weight: 700; }
 .st-bill [data-tier='2'] .st-act { font-weight: 500; font-size: 0.875rem; }
+.st-together { display: grid; margin-bottom: 8px; border: 1px solid var(--border); border-radius: 12px; background: var(--card); }
+.st-together li { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; padding-inline-start: 14px; font-size: 0.9375rem; font-weight: 600; }
+.st-together li + li { border-top: 1px solid var(--border); }
+.st-together span { min-width: 0; overflow-wrap: anywhere; }
+.st-act small { display: block; margin-top: 2px; font-size: 0.75rem; font-weight: 500; color: var(--muted-foreground); }
 .st-act[data-held] { opacity: 0.35; }
 .st-act[data-held='leaving'] { border-style: dashed; text-decoration: line-through; }
 .st-act[data-before]::before { content: ''; position: absolute; inset-block: 2px; left: -6px; width: 3px; border-radius: 2px; background: var(--primary); }

@@ -21,7 +21,7 @@ import { StudioStore } from '@/lib/studio/store'
 import { posterOf as loadPoster } from '@/lib/studio/requests'
 import { firstStub, visitsOf } from '@/lib/studio/stub'
 import { apiOf, build, MEMBER, placeOfHref as journalPlace, show, SHOWS, type Kit } from './JournalKit'
-import { NAMES, sampleFestival, StudioSheet } from './StudioSheet'
+import { NAMES, sampleFestival, StudioSheet, withSets } from './StudioSheet'
 
 /*
  * Studio with a server that lives in this page's memory, beside the Journal's (JournalKit). Every name and picture is made up and nothing leaves the
@@ -62,7 +62,7 @@ async function start(made: boolean, many: number): Promise<{ api: StudioApi; sta
   const state: StudioKitState = { fail: [], calls: [], kept: new Map() }, all = shows()
   if (made) {
     for (const i of TORN) { const { showId, facts, posterUrl } = all[i], poster = posterUrl ? await loadPoster(posterUrl) : null; state.kept.set(`stub-${i}`, { kind: 'stub', id: `stub-${i}`, revision: 1, createdAt: `${facts.day}T23:00:00Z`, showId, facts, posterUrl, document: tornFrom({ document: { ...firstStub(facts, Boolean(posterUrl)), note: i === 2 ? 'Left of the sound desk' : i === 7 ? 'Row C, seat 12' : '' }, facts, poster }) }) }
-    const festivals = [['2026-10-02', sampleFestival('The Long Weekend', 32, 3, { design: 'dusk' })], ['2025-06-14', sampleFestival('Small Hours', 9, 1, { design: 'tide', color: 2 })], ['2024-05-02', splitDays(sampleFestival('Everybody I Ever Loved', 60, 1, { design: 'print', color: 2, order: 'az' }), 2)]] as const
+    const festivals = [['2026-10-02', withSets(sampleFestival('The Long Weekend', 32, 3, { design: 'dusk' }))], ['2025-06-14', sampleFestival('Small Hours', 9, 1, { design: 'tide', color: 2 })], ['2024-05-02', splitDays(sampleFestival('Everybody I Ever Loved', 60, 1, { design: 'print', color: 2, order: 'az' }), 2)]] as const
     festivals.forEach(([day, document], i) => state.kept.set(`festival-${i}`, { kind: 'festival', id: `festival-${i}`, revision: 1, createdAt: `${day}T12:00:00Z`, document }))
   }
   for (let i = 0; i < many; i++) {

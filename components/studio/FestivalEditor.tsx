@@ -19,7 +19,7 @@ import { useToast } from '@/components/ui/toast'
 import { UNDO_MS } from '@/lib/journal/removing'
 import type { KeptFestival } from '@/lib/studio/client'
 import { billFits, POSTERS } from '@/lib/studio/draw/poster'
-import { actsOn, addAct, billFromSeen, billWords, daysOf, FESTIVAL_LIMITS, moveAct, newFestival, POSTER_COLORS, POSTER_DESIGNS, removeAct, returnAct, splitDays, TIERS, type Act, type DayCount, type FestivalDocument, type Found, type Tier } from '@/lib/studio/festival'
+import { actName, actsOn, addAct, billFromSeen, billWords, daysOf, FESTIVAL_LIMITS, isFull, moveAct, newFestival, POSTER_COLORS, POSTER_DESIGNS, removeAct, returnAct, splitDays, TIERS, type Act, type DayCount, type FestivalDocument, type Found, type Tier } from '@/lib/studio/festival'
 import { savePoster } from '@/lib/studio/image'
 import { openingProblem } from '@/lib/studio/problems'
 import { seenArtists } from '@/lib/studio/wall'
@@ -48,18 +48,18 @@ function Festival({ festival, begun }: { festival: KeptFestival; begun: boolean 
     store.put({ ...festival, document: next })
     if (!begun) named({ at: 'festival', id })
   }
-  const drag = useBillDrag(
-    (to) => { put(moveAct(document, to.id, to.tier, to.before)); setSaid(`${acts.find((one) => one.id === to.id)?.name}, ${TIERS[to.tier]}`) },
-    (gone) => { const one = acts.find((here) => here.id === gone); if (one) takeOff(one) },
-  )
-  const act = acts.find((one) => one.id === asked), full = acts.length >= FESTIVAL_LIMITS.acts, fits = useMemo(() => billFits(document), [document])
+  const act = acts.find((one) => one.id === asked), full = isFull(document), fits = useMemo(() => billFits(document), [document])
 
   const add = (found: Found) => { put(addAct(document, found, here)); setSaid(`${found.name} added, ${acts.length + 1} on the bill`) }
   const takeOff = (gone: Act) => {
     const at = acts.indexOf(gone)
     put(removeAct(document, gone.id))
-    showToast({ title: `${gone.name} is off the bill`, type: 'info', duration: UNDO_MS, action: { label: 'Undo', onPress: () => { const now = store.find(id); if (now?.kind === 'festival') store.put({ ...now, document: returnAct(now.document, gone, at) }) } } })
+    showToast({ title: `${actName(gone)} is off the bill`, type: 'info', duration: UNDO_MS, action: { label: 'Undo', onPress: () => { const now = store.find(id); if (now?.kind === 'festival') store.put({ ...now, document: returnAct(now.document, gone, at) }) } } })
   }
+  const drag = useBillDrag(
+    (to) => { put(moveAct(document, to.id, to.tier, to.before)); setSaid(`${actName(acts.find((one) => one.id === to.id)!)}, ${TIERS[to.tier]}`) },
+    (gone) => { const one = acts.find((here) => here.id === gone); if (one) takeOff(one) },
+  )
   async function image() {
     setMaking(true)
     try { if (await savePoster(document) === 'downloaded') showToast({ title: 'Image saved', type: 'success' }) } catch { showToast({ title: 'The image could not be made. Try again.', type: 'error' }) }
@@ -133,7 +133,7 @@ function Festival({ festival, begun }: { festival: KeptFestival; begun: boolean 
           </div>
         </div>
       </div>
-      {act && <ActDialog festival={document} act={act} onChange={put} onRemove={() => { setAsked(null); takeOff(act) }} onClose={() => setAsked(null)} />}
+      {act && <ActDialog festival={document} act={act} seen={seen} wanted={wanted} onChange={put} onRemove={() => { setAsked(null); takeOff(act) }} onClose={() => setAsked(null)} />}
     </StudioShell>
   )
 }
@@ -145,8 +145,8 @@ function Lane({ tier, title, acts, held, leaving, to, onAsk }: { tier: Tier; tit
     <section data-tier={tier} data-over={over || undefined}>
       <h2>{title}</h2>
       <ul>
-        {acts.map(({ id, name }) => (
-          <li key={id}><button type="button" className="st-act" data-act={id} data-held={held === id ? (leaving ? 'leaving' : '') : undefined} data-before={(over && to.before === id && held !== id) || undefined} onClick={() => onAsk(id)}><GripVertical aria-hidden="true" />{name}</button></li>
+        {acts.map(({ id, label, ...act }) => (
+          <li key={id}><button type="button" className="st-act" data-act={id} data-held={held === id ? (leaving ? 'leaving' : '') : undefined} data-before={(over && to.before === id && held !== id) || undefined} onClick={() => onAsk(id)}><GripVertical aria-hidden="true" /><span>{actName(act)}{label && <small>{label}</small>}</span></button></li>
         ))}
         {!acts.length && <li className="st-none">{held ? 'Drop here' : tier === 0 ? 'Nobody yet' : 'Drag an artist here, or tap one'}</li>}
       </ul>

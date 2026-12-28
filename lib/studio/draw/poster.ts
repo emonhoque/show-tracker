@@ -3,7 +3,7 @@ import { box, canvasOf, circle, hash, inside, penOf, rnd, shade, type Pen } from
 import { mix } from '@/lib/journal/draw/color'
 import { lay } from '@/lib/journal/draw/paper'
 import { drawRun, faceOf, widthOf } from '@/lib/journal/draw/type'
-import { actsOn, byName, daysOf, type FestivalDocument, type PosterDesign, type Tier } from '../festival'
+import { actsOn, byName, daysOf, type Act, type FestivalDocument, type PosterDesign, type Tier } from '../festival'
 import { maker, say } from './words'
 
 // The poster of a dream festival: a painted ground, the name, and a bill that finds the largest type that fits. Two ways to read a bill are used by real
@@ -25,6 +25,8 @@ interface Look {
   most?: number
   bill: readonly [number, number, number, number]
   between: string
+  /** The lettering of what is said beside a name: the set label. */
+  aside: { font: string; italic?: true; /** For a slim face, which looks smaller than it is. */ larger?: number }
   caps?: true
   left?: true
   /** The Tally mark at the foot, in the color of the days: its middle and its height. */
@@ -79,7 +81,7 @@ const NIGHTS = [['#0e0d11', '#d9a441', '#efe7d6'], ['#0b1522', '#9fc4e8', '#eef3
 
 export const POSTERS: Record<PosterDesign, Look> = {
   dusk: {
-    name: 'Dusk', head: 'anton', body: 'clean', between: '•', caps: true, title: [80, 48, 920, 150], most: 166, bill: [70, 444, 940, 822], mark: [540, 1304, 38],
+    name: 'Dusk', head: 'anton', body: 'clean', between: '•', aside: { font: 'clean' }, caps: true, title: [80, 48, 920, 150], most: 166, bill: [70, 444, 940, 822], mark: [540, 1304, 38],
     letters: [['#fff4df', '#fff4df', '#ffe6cc', '#ffd34f'], ['#ffffff', '#ffffff', '#efe3f7', '#ffd9b8'], ['#fff8e4', '#fff8e4', '#ffe2c2', '#ffd45c']],
     ground(x, color, r) {
       const { sky, sun, far, near } = DUSKS[color]
@@ -96,7 +98,7 @@ export const POSTERS: Record<PosterDesign, Look> = {
     },
   },
   lights: {
-    name: 'Night lights', head: 'syne', body: 'clean', between: '✦', caps: true, title: [70, 74, 940, 176], bill: [80, 300, 920, 716], mark: [540, 1322, 30],
+    name: 'Night lights', head: 'syne', body: 'clean', between: '✦', aside: { font: 'mono' }, caps: true, title: [70, 74, 940, 176], bill: [80, 300, 920, 716], mark: [540, 1322, 30],
     letters: [['#ffffff', '#ffe45e', '#f3eeff', '#5ae4ff'], ['#ffffff', '#8dffd2', '#e9fff6', '#ffd24a'], ['#fff6f0', '#ffd0e2', '#ffeee6', '#ffe08a']],
     ground(x, color, r) {
       const [dark, deep, one, two, three] = LIGHTS[color], cs = [one, two, three]
@@ -120,7 +122,7 @@ export const POSTERS: Record<PosterDesign, Look> = {
     },
   },
   meadow: {
-    name: 'Meadow', head: 'display', headItalic: true, body: 'clean', between: '·', title: [90, 122, 900, 160], bill: [100, 316, 880, 668], mark: [540, 1030, 40],
+    name: 'Meadow', head: 'display', headItalic: true, body: 'clean', between: '·', aside: { font: 'book', italic: true, larger: 1.1 }, title: [90, 122, 900, 160], bill: [100, 316, 880, 668], mark: [540, 1030, 40],
     letters: [['#1d4a35', '#c03a1e', '#1d3d30', '#a3470f'], ['#163c55', '#b52c3c', '#1a3547', '#8a4a00'], ['#f7e9c8', '#ffc987', '#efe9d6', '#f4a6b4']],
     ground(x, color, r) {
       const [paper, green, one, two, three] = MEADOWS[color], petals = [[one, two], [two, one], [three, one]] as [string, string][]
@@ -132,7 +134,7 @@ export const POSTERS: Record<PosterDesign, Look> = {
     },
   },
   tide: {
-    name: 'Tide', head: 'display', body: 'clean', between: '~', title: [80, 344, 920, 104], most: 136, bill: [80, 478, 920, 660], mark: [540, 1184, 38],
+    name: 'Tide', head: 'display', body: 'clean', between: '~', aside: { font: 'display', italic: true, larger: 1.18 }, title: [80, 344, 920, 104], most: 136, bill: [80, 478, 920, 660], mark: [540, 1184, 38],
     letters: [['#0d2c3f', '#0d2c3f', '#17394c', '#a33a18'], ['#1c2250', '#1c2250', '#2b2f5c', '#a42a4c'], ['#fff6e2', '#fff6e2', '#dfeae2', '#ffb44a']],
     ground(x, color) {
       const [paper, sun, one, two] = TIDES[color]
@@ -153,7 +155,7 @@ export const POSTERS: Record<PosterDesign, Look> = {
     },
   },
   print: {
-    name: 'Two inks', head: 'narrow', body: 'narrow', between: '/', caps: true, left: true, title: [64, 60, 952, 236], bill: [64, 366, 952, 860], mark: [992, 1306, 42],
+    name: 'Two inks', head: 'narrow', body: 'narrow', between: '/', aside: { font: 'typed' }, caps: true, left: true, title: [64, 60, 952, 236], bill: [64, 366, 952, 860], mark: [992, 1306, 42],
     letters: [['#17171a', '#d42a18', '#17171a', '#d42a18'], ['#15161c', '#1f4fd8', '#15161c', '#1f4fd8'], ['#191317', '#c3175a', '#191317', '#c3175a']],
     ground(x, color) {
       const [paper, ink, black] = PRINTS[color]
@@ -169,7 +171,7 @@ export const POSTERS: Record<PosterDesign, Look> = {
     },
   },
   midnight: {
-    name: 'Midnight', head: 'display', body: 'mono', between: '+', title: [90, 238, 900, 176], bill: [96, 450, 888, 760], mark: [540, 1256, 40],
+    name: 'Midnight', head: 'display', body: 'mono', between: '+', aside: { font: 'display', italic: true, larger: 1.18 }, title: [90, 238, 900, 176], bill: [96, 450, 888, 760], mark: [540, 1256, 40],
     letters: [['#f4ecdb', '#f4ecdb', '#d6cdbb', '#d9a441'], ['#eef3f8', '#eef3f8', '#c9d6e3', '#9fc4e8'], ['#f8e9e0', '#f8e9e0', '#e2cbc1', '#e58f7a']],
     ground(x, color, r) {
       const [dark, line, moon] = NIGHTS[color]
@@ -191,16 +193,42 @@ export const POSTERS: Record<PosterDesign, Look> = {
   },
 }
 
-interface Row { y: number; size: number; font: string; names: string[]; tone: 1 | 2 | 3; italic?: boolean }
-export interface BillPlan { rows: Row[]; columns: { x: number; w: number; day: string; names: string[] }[] | null; size: number; daySize: number; h: number; /** The smallest letters on the poster. */ smallest: number }
+/** What stands together on a line: a whole set, or a part of one that is too long for a line. `on`: goes on from the line above, so it begins with "b2b". */
+interface Piece { names: string[]; on?: boolean; label?: string }
+interface Row { y: number; size: number; font: string; line: Piece[]; tone: 1 | 2 | 3; italic?: boolean; /** Set labels stand under the names and not beside them. */ under?: boolean }
+export interface BillPlan { rows: Row[]; columns: { x: number; w: number; day: string; lines: Piece[] }[] | null; size: number; daySize: number; h: number }
 
-/** Lines of whole names, about equally long. A name is never broken. */
-function lines(names: readonly string[], font: string, size: number, w: number, between: string): string[][] {
-  const gap = widthOf(` ${between} `, font, true), room = w / size, wide = names.map((name) => widthOf(name, font, true))
+const B2B = 'b2b'
+/** "b2b" and a label are smaller than the names, so the artists are read first; neither gets too small to read while the names are not. */
+const b2bSize = (size: number) => size * 0.62
+const asideSize = (size: number, under?: boolean) => (under ? Math.min(size * 0.62, Math.max(size * 0.32, 32)) : Math.min(size * 0.86, Math.max(size * 0.76, 15)))
+
+/** Measures the pieces of a bill in one lettering, at one size. */
+function measure(look: Look, font: string, size: number, italic?: boolean, under?: boolean) {
+  const joint = widthOf(B2B, look.body, true) * b2bSize(size), space = size * 0.24, small = asideSize(size, under) * (look.aside.larger ?? 1), aside = look.aside
+  const name = (text: string) => widthOf(text, font, true, italic) * size
+  const names = ({ names: all, on }: Piece) => all.reduce((sum, one) => sum + name(one), 0) + (all.length - 1) * (joint + 2 * space) + (on ? joint + space : 0)
+  const label = (text: string) => widthOf(text, aside.font, false, aside.italic) * small
+  /** Everything in one piece, or, where that is wider than `room`, whole names on lines of their own and the label with the last of them. */
+  const broken = (act: Act, print: (name: string) => string, room: number): Piece[] => {
+    const all: Piece[] = [], words = act.label?.trim()
+    for (const { name: one } of act.artists) {
+      const last = all.at(-1), more = last && { ...last, names: [...last.names, print(one)] }
+      if (more && names(more) <= room) all[all.length - 1] = more; else all.push({ names: [print(one)], ...(last && { on: true }) })
+    }
+    if (words) { const last = all.at(-1)!; if (under || names(last) + space + label(words) <= room) last.label = words; else all.push({ names: [], label: words }) }
+    return all
+  }
+  const whole = (piece: Piece) => (!piece.label ? names(piece) : under ? Math.max(names(piece), label(piece.label)) : piece.names.length ? names(piece) + space + label(piece.label) : label(piece.label))
+  return { joint, space, small, names, label, broken, whole }
+}
+
+/** Lines of whole sets, about equally long. */
+function lines(pieces: readonly Piece[], wide: readonly number[], gap: number, room: number): Piece[][] {
   const fill = (limit: number) => {
-    const all: string[][] = []
+    const all: Piece[][] = []
     let used = Infinity
-    names.forEach((name, i) => { if (used + gap + wide[i] > limit) { all.push([name]); used = wide[i] } else { all.at(-1)!.push(name); used += gap + wide[i] } })
+    pieces.forEach((piece, i) => { if (used + gap + wide[i] > limit) { all.push([piece]); used = wide[i] } else { all.at(-1)!.push(piece); used += gap + wide[i] } })
     return all
   }
   const n = fill(room).length
@@ -210,38 +238,50 @@ function lines(names: readonly string[], font: string, size: number, w: number, 
   return fill(high)
 }
 
+/** The largest letters at which every single name fits, the ones with "b2b" before them included. */
+function widest(look: Look, acts: readonly Act[], print: (name: string) => string, font: string, italic?: boolean) {
+  const lead = widthOf(B2B, look.body, true) * 0.62 + 0.24
+  return Math.max(...acts.flatMap(({ artists }) => artists.map(({ name }, i) => widthOf(print(name), font, true, italic) + (i ? lead : 0))))
+}
+
 /** Where every name goes: the largest type at which the whole bill fits its place. */
 export function planBill(festival: FestivalDocument): BillPlan {
   const look = POSTERS[festival.design], [, , w, h] = look.bill, { head, body, between } = look, print = (name: string) => (look.caps ? name.toLocaleUpperCase('en-US') : name)
   const days = daysOf(festival).map((day, i) => ({ day, acts: actsOn(festival, i) })).filter(({ acts }) => acts.length), az = festival.order === 'az'
   if (az && festival.days > 1 && days.length > 1) { // a column for each day, while the names stay readable
-    const gap = 28, column = (w - gap * (days.length - 1)) / days.length, most = Math.max(...days.map(({ acts }) => acts.length)), widest = Math.max(...festival.acts.map(({ name }) => widthOf(print(name), body, true)))
-    const size = Math.floor(Math.min(46, (h - 70) / most / 1.24, column / widest))
-    if (size >= 19) {
+    const gap = 28, column = (w - gap * (days.length - 1)) / days.length, sorted = days.map(({ acts }) => [...acts].sort(byName))
+    for (let size = Math.floor(Math.min(46, (h - 70) / Math.max(...sorted.map((acts) => acts.length)) / 1.24, column / widest(look, festival.acts, print, body))); size >= 19; size--) {
+      const { broken } = measure(look, body, size), all = sorted.map((acts) => acts.flatMap((act) => broken(act, print, column))), most = Math.max(...all.map((one) => one.length))
+      if (most * size * 1.24 > h - 70 + 1) continue
       const daySize = Math.floor(Math.min(48, ...days.map(({ day }) => column / widthOf(print(day), head, true))))
-      return { rows: [], columns: days.map(({ day, acts }, i) => ({ x: i * (column + gap), w: column, day: print(day), names: [...acts].sort(byName).map(({ name }) => print(name)) })), size, daySize, h: 70 + most * size * 1.24, smallest: size }
+      return { rows: [], columns: days.map(({ day }, i) => ({ x: i * (column + gap), w: column, day: print(day), lines: all[i] })), size, daySize, h: 70 + most * size * 1.24 }
     }
   }
-  let best: BillPlan = { rows: [], columns: null, size: 0, daySize: 0, h: 0, smallest: 999 }
+  let best: BillPlan = { rows: [], columns: null, size: 0, daySize: 0, h: 0 }
   for (let k = 1.7; k > 0.1; k *= 0.965) {
     const rows: Row[] = []
     let y = 0
-    const add = (names: string[], font: string, wanted: number, lead: number, tone: Row['tone'], italic?: boolean) => {
-      if (!names.length) return
-      const size = Math.floor(Math.min(wanted, w / Math.max(...names.map((name) => widthOf(name, font, true, italic)))))
-      for (const line of lines(names, font, size, w, between)) { y += size * lead; rows.push({ y, size, font, names: line, tone, italic }) }
+    const add = (acts: readonly Act[], font: string, wanted: number, lead: number, tone: Row['tone'], under?: boolean, italic?: boolean) => {
+      if (!acts.length) return
+      const size = Math.floor(Math.min(wanted, w / widest(look, acts, print, font, italic))), { broken, whole, small } = measure(look, font, size, italic, under), gap = widthOf(` ${between} `, font, true) * size
+      const put = (line: Piece[]) => { y += size * lead; rows.push({ y, size, font, line, tone, italic, under }); if (under && line.some(({ label }) => label)) y += small * 1.3 }
+      // A set too long for one line has its lines for itself, between those of the others.
+      let short: Piece[] = []
+      const flush = () => { if (short.length) for (const line of lines(short, short.map(whole), gap, w)) put(line); short = [] }
+      for (const act of acts) { const pieces = broken(act, print, w); if (pieces.length < 2) short.push(...pieces); else { flush(); for (const piece of pieces) put([piece]) } }
+      flush()
       y += size * 0.32
     }
     days.forEach(({ day, acts }, i) => {
       if (i) y += 26 * k + 10
-      if (day) { const size = Math.round(Math.max(28, 44 * k)); y += size; rows.push({ y, size, font: body, names: [print(day)], tone: 3 }); y += size * 0.12 }
-      if (az) { add([...acts].sort(byName).map(({ name }) => print(name)), body, 60 * k, 1.28, 2); return }
-      const of = (tier: Tier) => acts.filter((act) => act.tier === tier).map(({ name }) => print(name))
-      add(of(0), head, Math.max(128 * k, 98 * k ** 0.85), faceOf(head).cap + 0.26, 1, look.headItalic)
+      if (day) { const size = Math.round(Math.max(28, 44 * k)); y += size; rows.push({ y, size, font: body, line: [{ names: [print(day)] }], tone: 3 }); y += size * 0.12 }
+      if (az) { add([...acts].sort(byName), body, 60 * k, 1.28, 2); return }
+      const of = (tier: Tier) => acts.filter((act) => act.tier === tier)
+      add(of(0), head, Math.max(128 * k, 98 * k ** 0.85), faceOf(head).cap + 0.26, 1, true, look.headItalic)
       add(of(1), body, 58 * k ** 0.85, 1.2, 2)
       add(of(2), body, 36 * k ** 0.6, 1.28, 2)
     })
-    best = { rows, columns: null, size: 0, daySize: 0, h: y, smallest: Math.min(999, ...rows.map(({ size }) => size)) }
+    best = { rows, columns: null, size: 0, daySize: 0, h: y }
     if (y <= h) break
   }
   return best
@@ -272,14 +312,35 @@ export function drawPoster(x: Pen, festival: FestivalDocument, width: number, wo
   say(x, festival.name.trim() || 'Untitled', look.head, letters[0], look.title, { max: look.most ?? 220, min: 26, align, va: 'm', lh: faceOf(look.head).cap + 0.24, ...(look.caps && { caps: true }), ...(look.headItalic && { italic: true }) })
   if (words) {
     const plan = planBill(festival), start = top + (look.left ? 0 : Math.max(0, (h - plan.h) / 2) * 0.7)
-    const line = (text: string, font: string, size: number, y: number, from: number, room: number, italic?: boolean) => drawRun(x, text, font, look.left ? from : from + (room - widthOf(text, font, true, italic) * size) / 2, y, size, true, italic)
-    for (const column of plan.columns ?? []) {
-      x.fillStyle = letters[3]
-      line(column.day, look.head, plan.daySize, start + 44, left + column.x, column.w)
-      x.fillStyle = letters[2]
-      column.names.forEach((name, i) => line(name, look.body, plan.size, start + 70 + (i + 0.84) * plan.size * 1.24, left + column.x, column.w))
+    const from = (left: number, room: number, wide: number) => (look.left ? left : left + (room - wide) / 2)
+    /** The sets of one line. Where nothing is joined or labeled it is set as one run, so the letters keep their distances. */
+    const line = (all: Piece[], font: string, size: number, y: number, left: number, room: number, tone: 1 | 2 | 3, under?: boolean, italic?: boolean) => {
+      const m = measure(look, font, size, italic, under), between = ` ${look.between} `, gap = widthOf(between, font, true) * size
+      const run = (text: string, at: number) => { x.fillStyle = letters[tone]; drawRun(x, text, font, at, y, size, true, italic) }
+      if (all.every(({ names, on, label }) => names.length === 1 && !on && !label)) { const text = all.map(({ names }) => names[0]).join(between); run(text, from(left, room, widthOf(text, font, true, italic) * size)); return }
+      const b2b = (at: number) => { x.fillStyle = letters[3]; drawRun(x, B2B, look.body, at, y, b2bSize(size), true) }
+      const aside = (text: string, at: number, base: number, most: number) => { const small = m.small * Math.min(1, most / m.label(text)); x.fillStyle = letters[3]; drawRun(x, text, look.aside.font, at, base, small, false, look.aside.italic) }
+      let at = from(left, room, all.reduce((sum, piece, i) => sum + Math.min(room, m.whole(piece)) + (i ? gap : 0), 0))
+      all.forEach((piece, i) => {
+        if (i) { run(between, at); at += gap }
+        const place = Math.min(room, m.whole(piece)), { names, on, label } = piece
+        let pen = under ? from(at, place, m.names(piece)) : at
+        if (on) { b2b(pen); pen += m.joint + m.space }
+        names.forEach((name, n) => {
+          if (n) { b2b(pen + m.space); pen += m.joint + 2 * m.space }
+          run(name, pen)
+          pen += widthOf(name, font, true, italic) * size
+        })
+        if (label && under) aside(label, from(at, place, Math.min(place, m.label(label))), y + size * 0.12 + m.small * 0.86, place)
+        else if (label) aside(label, names.length ? pen + m.space : at, y, room)
+        at += place
+      })
     }
-    for (const { y, size, font, names, tone, italic } of plan.rows) { x.fillStyle = letters[tone]; line(names.join(` ${look.between} `), font, size, start + y - size * 0.18, left, w, italic) }
+    for (const column of plan.columns ?? []) {
+      line([{ names: [column.day] }], look.head, plan.daySize, start + 44, left + column.x, column.w, 3)
+      column.lines.forEach((piece, i) => line([piece], look.body, plan.size, start + 70 + (i + 0.84) * plan.size * 1.24, left + column.x, column.w, 2))
+    }
+    for (const { y, size, font, line: all, tone, italic, under } of plan.rows) line(all, font, size, start + y - size * 0.18, left, w, tone, under, italic)
   }
   maker(x, letters[3], look.mark)
   x.restore()

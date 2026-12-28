@@ -74,6 +74,25 @@ begin
 end;
 $$;
 
+-- One to eight artists of one set; more than one play it back to back.
+create function private.studio_together_ok(p_artists jsonb)
+returns boolean
+language plpgsql
+immutable
+set search_path = ''
+as $$
+begin
+  if jsonb_typeof(p_artists) is distinct from 'array' then return false; end if;
+  if jsonb_array_length(p_artists) not between 1 and 8 then return false; end if;
+  return not exists (
+    select 1 from jsonb_array_elements(p_artists) f
+     where case when jsonb_typeof(f) = 'object' then not (
+             f - array['name', 'artist', 'spotify'] = '{}'::jsonb
+             and private.studio_line(f -> 'name', 60) and btrim(f ->> 'name') <> ''
+             and (not f ? 'artist' or private.studio_line(f -> 'artist', 36)) and (not f ? 'spotify' or private.studio_line(f -> 'spotify', 22))) else true end);
+end;
+$$;
+
 create function private.studio_festival_ok(p_document jsonb)
 returns boolean
 language plpgsql
@@ -81,7 +100,7 @@ immutable
 set search_path = ''
 as $$
 begin
-  if jsonb_typeof(p_document) is distinct from 'object' or octet_length(p_document::text) > 49152
+  if jsonb_typeof(p_document) is distinct from 'object' or octet_length(p_document::text) > 114688
      or p_document - array['format', 'name', 'design', 'color', 'order', 'days', 'acts'] <> '{}'::jsonb then return false; end if;
   if not (private.studio_number(p_document -> 'format', 1, 99) and private.studio_number(p_document -> 'color', 0, 9)
           and private.studio_number(p_document -> 'days', 1, 4) and private.studio_line(p_document -> 'name', 40)
@@ -92,14 +111,14 @@ begin
   return not exists (
     select 1 from jsonb_array_elements(p_document -> 'acts') a
      where case when jsonb_typeof(a) = 'object' then not (
-             a - array['id', 'name', 'tier', 'day', 'artist', 'spotify'] = '{}'::jsonb
-             and private.studio_number(a -> 'id', 1, 120) and private.studio_line(a -> 'name', 60) and btrim(a ->> 'name') <> ''
-             and private.studio_number(a -> 'tier', 0, 2) and private.studio_number(a -> 'day', 0, 3)
-             and (not a ? 'artist' or private.studio_line(a -> 'artist', 36)) and (not a ? 'spotify' or private.studio_line(a -> 'spotify', 22))) else true end);
+             a - array['id', 'artists', 'label', 'tier', 'day'] = '{}'::jsonb
+             and private.studio_number(a -> 'id', 1, 120) and private.studio_number(a -> 'tier', 0, 2) and private.studio_number(a -> 'day', 0, 3)
+             and (not a ? 'label' or (private.studio_line(a -> 'label', 40) and btrim(a ->> 'label') <> ''))
+             and private.studio_together_ok(a -> 'artists')) else true end);
 end;
 $$;
 revoke all on function private.studio_line(jsonb, integer), private.studio_number(jsonb, integer, integer), private.studio_stub_ok(jsonb),
-  private.studio_facts_ok(jsonb), private.studio_festival_ok(jsonb) from public, anon, authenticated, service_role;
+  private.studio_facts_ok(jsonb), private.studio_together_ok(jsonb), private.studio_festival_ok(jsonb) from public, anon, authenticated, service_role;
 
 create table public.studio_creations (
   id         uuid primary key,
