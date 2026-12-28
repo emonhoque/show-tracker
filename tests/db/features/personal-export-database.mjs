@@ -83,7 +83,7 @@ export async function personalExportChecks(db, ok) {
     const { json } = ben
     const [night, day, ahead] = json.shows
     const facts = [
-      json.show_tracker_personal_export.version === 1, json.profile.name === 'Ben <b>Member</b>', json.profile.bio === 'BENMARK bio',
+      json.show_tracker_personal_export.version === 2, json.profile.name === 'Ben <b>Member</b>', json.profile.bio === 'BENMARK bio',
       json.shows.length === 3, night.date === '2026-03-01' && night.time === '22:00' && night.guests === 2 && night.ticket === 'Secured' && night.ticket_access === 'Physical ticket' && night.attended === true,
       night.artists_seen.join() === 'Nova Lane,Low Tide', day.artists_seen.join() === 'Nova Lane' && day.arrived_at.startsWith('2026-07-04T18:02') && Boolean(day.reviewed_at),
       ahead.answer === 'Maybe' && ahead.attended === false,

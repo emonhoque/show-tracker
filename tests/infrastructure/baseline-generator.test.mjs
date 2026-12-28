@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { GeneratorError, authoredChecksOf, authoredNotesOf, extensionsOf, initializationOf, renderBaseline, revisionVersions } from '../../scripts/lib/baseline-generator.mjs'
+import { GeneratorError, authoredChecksOf, authoredNotesOf, extensionsOf, initializationAfter, initializationOf, renderBaseline, revisionVersions } from '../../scripts/lib/baseline-generator.mjs'
 import { baselinesOf, loadLineages, newestBaseline, verifyArchive } from '../../scripts/lib/migration-lineage.mjs'
 import { ACTIVE_DIR } from '../helpers/database/migration-source.mjs'
 import { buildV2Target, emptyPlatform } from '../helpers/database/v2-target.mjs'
@@ -20,8 +20,8 @@ const CATALOG_SQL = readFileSync(join(ROOT, 'supabase/diagnostics/baseline-catal
 const lineages = loadLineages()
 const [previousLineage, previous] = newestBaseline(lineages)
 const schemaText = readFileSync(join(ACTIVE_DIR, previous.files[0]), 'utf8')
-const initialization = initializationOf(schemaText)
 const active = readdirSync(ACTIVE_DIR).filter((f) => f.endsWith('.sql')).sort().map((name) => ({ name, text: readFileSync(join(ACTIVE_DIR, name), 'utf8') }))
+const initialization = [...initializationOf(schemaText), ...initializationAfter(active.map((f) => f.text))]
 const authoredNotes = authoredNotesOf(active)
 const previousNumber = Number(previousLineage.replace('baseline-r', ''))
 const OPTIONS = { revision: 'r9', version: '20270301100000', previousRevision: `r${previousNumber}`, previousLineage, initialization, extensions: extensionsOf(schemaText), authoredChecks: authoredChecksOf(active.map((f) => f.text)), authoredNotes }
@@ -115,7 +115,7 @@ test('three files, named by revision and version, each one transaction with LF e
   }
   assert.match(generated.files[0].text, /This database already holds the Show Tracker schema/, 'file 1 refuses a database that is not empty')
   assert.match(generated.files[1].text, /The baseline functions are already installed/, 'file 2 refuses a repeat')
-  assert.deepEqual(generated.files[0].text.split('\n').filter((l) => /^insert into /i.test(l)), initialization, 'exactly the previous revision\'s initialization rows')
+  assert.deepEqual(generated.files[0].text.split('\n').filter((l) => /^insert into /i.test(l)), initialization, 'exactly the initialization rows of the previous revision and the migrations after it')
   assert.deepEqual(revisionVersions('20271231235900'), ['20271231235900', '20280101000000', '20280101000100'], 'one and two minutes later, across a year end')
 })
 
@@ -221,7 +221,8 @@ test('what the generator cannot write is refused with every reason, never left o
 
 test('the repository declares exactly the revision this test generates its successor from', () => {
   assert.equal(baselinesOf(lineages).at(-1)[0], previousLineage)
-  assert.equal(initialization.length, 3)
+  assert.equal(initializationOf(schemaText).length, 3)
+  assert.deepEqual(initialization.slice(3), ['insert into private.journal_settings default values;'])
 })
 
 // The command, run on a catalog file and on the repository's own migrations; it writes only into the new directory it is given.

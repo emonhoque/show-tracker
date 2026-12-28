@@ -29,6 +29,8 @@ export function initializationOf(schemaText) {
   for (const l of inserts) if (!l.endsWith(';')) throw new GeneratorError([`an initialization statement spans several lines: ${l.slice(0, 60)}`])
   return inserts
 }
+/** The initialization rows that migrations after the revision add: only a settings row with nothing but its table's defaults. Other inserts of a migration work on existing data. */
+export const initializationAfter = (texts) => texts.flatMap((t) => t.split('\n')).map((l) => l.trimEnd()).filter((l) => /^insert into private\.\w+ default values;$/.test(l))
 
 /** The `create extension` statements of a revision's schema file, verbatim: the application's own extensions, not whatever else a platform installs. */
 export const extensionsOf = (schemaText) => schemaText.split('\n').filter((l) => /^create extension /i.test(l))
@@ -166,10 +168,10 @@ function check(catalog, previous) {
   const priv = catalog.schemas.find((s) => s.name === 'private')
   if (!priv) bad.push('the private schema does not exist')
   else { if (priv.owner !== owner) bad.push('the private schema is owned by another role'); aclProblems('schema private', priv.acl) }
-  // The initialization rows come from the previous revision; the database must hold exactly those.
+  // The initialization rows come from the previous revision and the migrations after it; the database must hold exactly those.
   const wanted = {}
   for (const l of previous.initialization) { const t = /^insert into ([\w.]+)/i.exec(l)?.[1]; wanted[t] = (wanted[t] ?? 0) + 1 }
-  for (const t of tables) if ((t.rows ?? 0) !== (wanted[qualified(t)] ?? 0)) bad.push(`${qualified(t)} holds ${t.rows} rows, the previous revision's initialization statements write ${wanted[qualified(t)] ?? 0}`)
+  for (const t of tables) if ((t.rows ?? 0) !== (wanted[qualified(t)] ?? 0)) bad.push(`${qualified(t)} holds ${t.rows} rows, the initialization statements write ${wanted[qualified(t)] ?? 0}`)
   for (const name of Object.keys(wanted)) if (!tables.some((t) => qualified(t) === name)) bad.push(`an initialization statement writes ${name}, which is not a table`)
   if (bad.length) throw new GeneratorError(bad)
 }
@@ -263,7 +265,7 @@ const policyDdl = (p) => {
  * @param {string} options.version         the version of the first file (the others follow at one and two minutes)
  * @param {string} options.previousRevision 'r1'
  * @param {string} options.previousLineage 'baseline-r1': the lineage whose archive keeps the superseded files
- * @param {string[]} options.initialization the `insert into` statements of the previous revision's schema file (initializationOf)
+ * @param {string[]} options.initialization the `insert into` statements of the previous revision's schema file (initializationOf) and of the migrations after it (initializationAfter)
  * @param {string[]} options.extensions the `create extension` statements of the previous revision's schema file (extensionsOf)
  * @param {Map<string, string>} [options.authoredChecks] authoredChecksOf the previous revision and the incrementals
  * @param {Map<string, string[]>} [options.authoredNotes] authoredNotesOf the previous revision and the incrementals
