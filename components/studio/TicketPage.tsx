@@ -34,7 +34,8 @@ export function TicketPage({ showId }: { showId: string }) {
 function Whole({ show, onTorn }: { show: StubShow; onTorn: () => void }) {
   const { store, go } = useStudioHost(), { facts, posterUrl, showId } = show, [apart, setApart] = useState(false), tearing = useRef(false)
   const [document, setDocument] = useState(() => firstStub(facts, Boolean(posterUrl))), table = useRef<HTMLDivElement>(null)
-  const poster = usePoster(posterUrl, true), samples = useMemo(() => STUB_DESIGNS.filter((design) => design !== 'poster' || posterUrl), [posterUrl])
+  // The ticket this venue prints comes first, then the others.
+  const poster = usePoster(posterUrl, true), samples = useMemo(() => { const { design: own } = firstStub(facts, Boolean(posterUrl)); return [own, ...STUB_DESIGNS.filter((design) => design !== own && (design !== 'poster' || posterUrl))] }, [facts, posterUrl])
 
   async function tear() {
     if (tearing.current) return
