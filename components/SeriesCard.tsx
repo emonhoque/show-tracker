@@ -50,9 +50,10 @@ export function SeriesCard({ series, shows, expanded, onExpandedChange, renderSh
           <SeriesArtwork src={seriesArtwork(series, shows)} />
         </div>
         <div className="min-w-0">
-          <h2 className="series-card-title">
+          {/* Under the Shows list's month heading (h2); its dates are h4 (ListedShowCard). */}
+          <h3 className="series-card-title">
             <Link href={seriesPath(series)} className="series-card-link" prefetch={false}>{series.name}</Link>
-          </h2>
+          </h3>
           <p className="series-card-meta">{before}{summary.span && <span className="series-card-span"> · {summary.span}</span>}{after && ` · ${after}`}</p>
         </div>
         <ActionButton type="button" iconOnly aria-expanded={expanded} aria-controls={bodyId}

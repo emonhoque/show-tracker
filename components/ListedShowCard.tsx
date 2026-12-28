@@ -40,6 +40,8 @@ export const ListedShowCard = memo(function ListedShowCard({ show, rsvps, isPast
       onAddMerch={isPast ? actions.addMerch : undefined}
       compact={compact}
       detailHref={showPath(show)}
+      // Under the list's month heading (h2); a date inside a tour or festival card stands under that card's title (h3).
+      headingLevel={inSeries ? 'h4' : 'h3'}
       hideSeries={inSeries}
       dateColumn={inSeries ? 'month' : 'day'}
       menuPlace={wide ? 'row' : 'top'}
