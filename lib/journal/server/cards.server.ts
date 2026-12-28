@@ -1,7 +1,7 @@
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { CardFacts, CardLayout } from '@/lib/journal/document'
-import { readCardShows, readFactsOfShow, type CardShow } from '@/lib/journal/server/facts.server'
+import { readCardShow, readCardShows, type CardShow } from '@/lib/journal/server/facts.server'
 import { followFacts } from '@/lib/journal/draw/designs'
 import { photoAddresses } from '@/lib/journal/server/photos.server'
 import { readAll } from '@/lib/statistics-read'
@@ -70,6 +70,7 @@ export interface JournalCard {
   id: string; showId: string | null; revision: number; facts: CardFacts
   /** The show as it is now, null when it is gone or in the recycling bin. */
   showFacts: CardFacts | null
+  posterUrl: string | null
   layout: CardLayout; notes: string; photos: Array<{ id: string; url: string | null; bytes: number }>; previewUrl: string | null
 }
 
@@ -79,10 +80,10 @@ export async function readCard(db: SupabaseClient, userId: string, id: string): 
   if (error) throw error
   if (!data) return null
   const row = data as unknown as CardRow & { layout: CardLayout; notes: string; photos: Array<{ id: string; kind: string; file: string; bytes: number }> }
-  const [addresses, showFacts] = await Promise.all([photoAddresses(db, row.photos.map(({ file }) => file)), row.show_id ? readFactsOfShow(db, userId, row.show_id) : null])
+  const [addresses, show] = await Promise.all([photoAddresses(db, row.photos.map(({ file }) => file)), row.show_id ? readCardShow(db, userId, row.show_id) : null])
   const preview = row.photos.find(({ kind }) => kind === 'preview')
   return {
-    id: row.id, showId: row.show_id, revision: row.revision, facts: row.facts, showFacts, notes: row.notes,
+    id: row.id, showId: row.show_id, revision: row.revision, facts: row.facts, showFacts: show?.facts ?? null, posterUrl: show?.posterUrl ?? null, notes: row.notes,
     // The dates of the public demo move forward every week, and the lines printed on its cards with them.
     layout: isDemoMode() ? followFacts(row.layout, row.facts) : row.layout,
     photos: row.photos.filter(({ kind }) => kind === 'photo').map((photo) => ({ id: photo.id, url: addresses.get(photo.file) ?? null, bytes: photo.bytes })),
@@ -102,7 +103,7 @@ export async function saveCard(db: SupabaseClient, userId: string, input: SaveIn
   if (unread) throw unread
   const existing = stored as Pick<CardRow, 'show_id' | 'facts'> | null
   const showId = existing ? existing.show_id : input.showId
-  const facts = (showId ? await readFactsOfShow(db, userId, showId) : null) ?? existing?.facts
+  const facts = (showId ? await readCardShow(db, userId, showId) : null)?.facts ?? existing?.facts
   // A new card for a show nobody can see (any more).
   if (!facts) return { refused: { status: input.baseRevision === 0 ? 'not_attended' : 'not_found' } }
   const { data, error } = await db.rpc('save_journal_card', {

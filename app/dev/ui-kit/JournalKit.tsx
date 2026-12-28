@@ -108,6 +108,7 @@ function apiOf(kit: Kit): JournalApi {
       if (!card) throw new JournalError('not_found')
       return { ...structuredClone({ id: card.id, showId: card.showId, revision: card.revision, facts: card.facts, layout: card.layout, notes: card.notes }), showFacts: card.showId ? structuredClone(card.facts) : null, photos: card.photos.map((photo) => ({ id: photo, url: kit.files.get(photo) ?? null, bytes: 1 })), previewUrl: card.preview }
     }),
+    cardOfShow: async (showId) => all().map(({ id, revision, facts, preview, updatedAt, ...card }) => ({ id, showId: card.showId, revision, facts, previewUrl: preview, updatedAt })).find((card) => card.showId === showId) ?? null,
     async picture(url) { const bytes = kit.bytes.get(url); if (!bytes) throw new JournalError('not_found'); return bytes.slice(0) },
     sendPhoto: ({ photoId, bytes }) => ask('sendPhoto', () => {
       if (kit.full) throw new JournalError(kit.full === 'member' ? 'member_full' : 'store_full')

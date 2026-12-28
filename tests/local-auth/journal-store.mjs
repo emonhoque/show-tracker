@@ -26,7 +26,7 @@ export async function journalStore({ rec, psql, rows, auth, rpc, API, PUB, SEC, 
   const read = (file, who) => store(`/object/authenticated/journal/${file}.jpg`, who).then((r) => r.status)
 
   const mia = await invited('journal-mia@example.test'), noa = await invited('journal-noa@example.test')
-  const show = psql(`insert into public.shows (title, date_time, venue, city, time_local) values ('Journal Fixture', now() - interval '4 days', 'Hall', 'Boston', '20:00') returning id`).split('\n')[0]
+  const show = psql(`insert into public.shows (title, date_time, venue, city, time_local, poster_url) values ('Journal Fixture', now() - interval '4 days', 'Hall', 'Boston', '20:00', 'https://poster.invalid/one.jpg') returning id`).split('\n')[0]
   for (const m of [mia, noa]) psql(`insert into public.rsvps (show_id, user_id, name, status) values ('${show}', '${m.id}', '${m.id}', 'going')`)
   const reserve = async (m, card, kind, bytes) => { const photo = uuid(), r = (await rpc('reserve_journal_photo', { p_photo: photo, p_card: card, p_kind: kind, p_bytes: bytes }, m.token)).json; return { photo, ...r } }
   const confirm = (m, photo) => rpc('confirm_journal_photo', { p_photo: photo }, m.token).then((r) => r.json)
@@ -115,7 +115,7 @@ export async function journalStore({ rec, psql, rows, auth, rpc, API, PUB, SEC, 
   // The limits, through the real API (where an update without a condition is refused), and what the application makes of a full Journal.
   const byMemberToo = await rpc('set_journal_limits', { p_member_mb: 5, p_store_mb: 1000 }, noa.token), limited = await rpc('set_journal_limits', { p_member_mb: 1, p_store_mb: 1000 }, admin)
   const { checkedPhoto, photoAddresses, sendPhoto } = await import('../../lib/journal/server/photos.server.ts')
-  const { readCard, readJournal, readSave, saveCard } = await import('../../lib/journal/server/cards.server.ts')
+  const { readCard, readCardOfShow, readJournal, readSave, saveCard } = await import('../../lib/journal/server/cards.server.ts')
   const own = createClient(API, PUB, { accessToken: async () => noa.token, auth: { persistSession: false } })
   const now = new Date(), noaCard = uuid(), sendTo = (kind, bytes, id = uuid()) => sendPhoto(own, { id, cardId: noaCard, kind, bytes: new Uint8Array(jpeg(bytes)) }).then((r) => ({ id, ...r }))
   const one = uuid(), first = await sendTo('photo', 700000, one), again = await sendTo('photo', 700000, one), second = await sendTo('photo', 700000), cover = await sendTo('preview', 40000)
@@ -124,11 +124,12 @@ export async function journalStore({ rec, psql, rows, auth, rpc, API, PUB, SEC, 
   const tooMuch = await saveCard(own, noa.id, { ...input, saveId: uuid(), layout: layout([one, second.id]), photoIds: [one, second.id] })
   const before = await readJournal(own, noa.id, now), done = await saveCard(own, noa.id, input), repeated = await saveCard(own, noa.id, input), asked = await readSave(own, noa.id, input.saveId), never = await readSave(own, noa.id, uuid())
   const journal = await readJournal(own, noa.id, now), whole = await readCard(own, noa.id, noaCard), picture = await fetch(whole.photos[0].url), kept = Buffer.from(await picture.arrayBuffer())
+  const [ofShow, ofNoShow] = [await readCardOfShow(own, noa.id, show), await readCardOfShow(own, noa.id, uuid())]
   const strangers = [await readCard(createClient(API, PUB, { accessToken: async () => admin, auth: { persistSession: false } }), noa.id, noaCard), (await photoAddresses(createClient(API, PUB, { accessToken: async () => admin, auth: { persistSession: false } }), [keptOf.file])).size]
   rec('LR-167', 'the application sends, saves and reads a card with the member\'s session: a photo sent twice is one photo, a save repeated is one save, and a full Journal refuses the save that would add a photo; an administrator sets the limit and still sees nothing',
     byMemberToo.status >= 400 && limited.json?.member_mb === 1 && first.bytes === 700000 && again.bytes === 700000 && second.bytes === 700000 && cover.bytes === 40000 && tooMuch.refused?.status === 'member_full' &&
     before.shows.length === 1 && before.cards.length === 0 && done.saved?.revision === 1 && JSON.stringify(repeated) === JSON.stringify(done) && JSON.stringify(asked) === JSON.stringify(done.saved) && never === null &&
     journal.cards.length === 1 && journal.shows.length === 0 && !!journal.cards[0].previewUrl && journal.storage.usedBytes === 700000 && whole.notes === 'Words' && whole.facts.showName === 'Journal Fixture' && whole.facts.code === 'BOS' &&
-    whole.showFacts?.showName === 'Journal Fixture' && kept.length === 700000 && strangers[0] === null && strangers[1] === 0 && checkedPhoto(new Uint8Array([1, 2, 3]), 'image/jpeg').code === 'not_a_jpeg',
+    whole.showFacts?.showName === 'Journal Fixture' && whole.posterUrl === 'https://poster.invalid/one.jpg' && ofShow?.id === noaCard && !!ofShow.previewUrl && ofNoShow === null && kept.length === 700000 && strangers[0] === null && strangers[1] === 0 && checkedPhoto(new Uint8Array([1, 2, 3]), 'image/jpeg').code === 'not_a_jpeg',
     JSON.stringify({ limited: limited.status, first, again, second: second.bytes, cover: cover.bytes, tooMuch, before: [before.shows.length, before.cards.length], done, asked, storage: journal.storage, facts: whole?.facts, headers: Object.fromEntries(picture.headers), kept: kept.length, strangers }))
 }

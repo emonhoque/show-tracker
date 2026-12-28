@@ -39,6 +39,8 @@ export const codeOf = (error: unknown): ErrorCode => (error instanceof JournalEr
 export interface JournalApi {
   journal: () => Promise<Journal>
   card: (id: string) => Promise<JournalCard>
+  /** The member's card for one show, null when there is none. */
+  cardOfShow: (showId: string) => Promise<CardSummary | null>
   /** The bytes of a picture, from an address the server gave. */
   picture: (url: string) => Promise<ArrayBuffer>
   sendPhoto: (photo: { photoId: string; cardId: string; kind: 'photo' | 'preview'; bytes: ArrayBuffer }) => Promise<void>
@@ -79,6 +81,7 @@ const json = (method: string, body: unknown): RequestInit => ({ method, headers:
 export const serverJournal: JournalApi = {
   journal: () => answer(''),
   card: (id) => answer(`/${id}`),
+  cardOfShow: async (showId) => (await answer<{ card: CardSummary | null }>(`/shows/${showId}`)).card,
   async picture(url) {
     // Not `no-store`: the picture is the same one the page already shows, and the address changes with every answer.
     const response = await ask(url, { cache: 'default', credentials: 'omit' })

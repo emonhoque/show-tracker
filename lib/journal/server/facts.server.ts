@@ -29,7 +29,7 @@ export async function readCardShows(db: SupabaseClient, userId: string, now: Dat
 }
 
 /** One show as it is now, whatever the member answers today; null when nobody sees it any more. */
-export async function readFactsOfShow(db: SupabaseClient, userId: string, showId: string): Promise<CardFacts | null> {
+export async function readCardShow(db: SupabaseClient, userId: string, showId: string): Promise<CardShow | null> {
   const fact = await readShowFacts(db, userId, showId)
-  return fact && cardFacts(fact)
+  return fact && { showId, facts: cardFacts(fact), posterUrl: fact.show?.poster_url ?? null }
 }
