@@ -24,7 +24,7 @@ import { NAMES, sampleFestival, StudioSheet } from './StudioSheet'
 /*
  * Studio with a server that lives in this page's memory, beside the Journal's (JournalKit). Every name and picture is made up and nothing leaves the
  * browser. `?made=0` begins with nothing, `?front=shelves` shows the other front page, `?at=` opens a page (stubs, festivals, journal, ticket, stub,
- * festival, new), `?sheet=stubs|posters` shows every design. `window.studioKit.fail` makes the next requests of a kind fail.
+ * festival, new), `?sheet=stubs|posters` shows every design, `?many=600` adds that many torn stubs. `window.studioKit.fail` makes the next requests of a kind fail.
  */
 
 /** Older nights, so that venues and artists come back. The Journal of the kit does not know them. */
@@ -56,12 +56,16 @@ function posterOf(n: number): string {
   return canvas.toDataURL('image/jpeg', 0.85)
 }
 
-function start(made: boolean): { api: StudioApi; state: StudioKitState } {
+function start(made: boolean, many: number): { api: StudioApi; state: StudioKitState } {
   const state: StudioKitState = { fail: [], calls: [], kept: new Map() }, all = shows()
   if (made) {
     for (const i of TORN) { const { showId, facts, posterUrl } = all[i]; state.kept.set(`stub-${i}`, { kind: 'stub', id: `stub-${i}`, revision: 1, createdAt: `${facts.day}T23:00:00Z`, showId, facts, posterUrl, document: { ...firstStub(facts, Boolean(posterUrl)), note: i === 2 ? 'Left of the sound desk' : i === 7 ? 'Row C, seat 12' : '' } }) }
     const festivals = [['2026-10-02', sampleFestival('The Long Weekend', 32, 3, { design: 'dusk' })], ['2025-06-14', sampleFestival('Small Hours', 9, 1, { design: 'tide', color: 2 })], ['2024-05-02', splitDays(sampleFestival('Everybody I Ever Loved', 60, 1, { design: 'print', color: 2, order: 'az' }), 2)]] as const
     festivals.forEach(([day, document], i) => state.kept.set(`festival-${i}`, { kind: 'festival', id: `festival-${i}`, revision: 1, createdAt: `${day}T12:00:00Z`, document }))
+  }
+  for (let i = 0; i < many; i++) {
+    const { facts } = all[i % all.length], day = new Date(Date.UTC(2021, 9, 1) - i * 3 * 86_400_000).toISOString().slice(0, 10), then = { ...facts, day }
+    state.kept.set(`many-${i}`, { kind: 'stub', id: `many-${i}`, revision: 1, createdAt: `${day}T23:00:00Z`, showId: null, facts: then, posterUrl: null, document: { ...firstStub(then, false), color: i % 4 } })
   }
   const ask = async <T,>(kind: Kind, work: () => T, ms = 90): Promise<T> => {
     state.calls.push(kind)
@@ -145,7 +149,7 @@ export function StudioKit() {
     void (sheet ? Promise.resolve(null) : Promise.all([build(made), loadLettering(NAMES.join(''))])).then((built) => {
       if (left) return
       if (!built) { setReady(sheet); return }
-      const [journal] = built, { api, state } = start(made)
+      const [journal] = built, { api, state } = start(made, Number(query.get('many') ?? 0))
       window.journalKit = journal
       window.studioKit = state
       const place: Place = at === 'ticket' ? { at, showId: query.get('show') ?? 'show-0' } : at === 'stub' ? { at, id: query.get('id') ?? 'stub-2' } : at === 'festival' ? { at, id: query.get('id') ?? 'festival-0' } : at === 'new' ? { at: 'festival' } : { at: 'studio', shown: (at as Shown) ?? 'all' }
