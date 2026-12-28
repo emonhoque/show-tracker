@@ -146,8 +146,8 @@ export function createSupabaseNotificationStore(db: SupabaseClient): Notificatio
     async shows(ids) {
       const result = new Map<string, ShowSnapshot>()
       for (const part of chunks([...new Set(ids)], IN_LIST)) {
-        const data = check('shows', await db.from('shows').select('id, title, date_time, venue, city').in('id', part).is('recycled_at', null)) ?? []
-        for (const row of data) result.set(row.id, { title: row.title, date_time: row.date_time, venue: row.venue, city: row.city })
+        const data = check('shows', await db.from('shows').select('id, title, date_time, venue, city, lifecycle_status, lifecycle_changed_at').in('id', part).is('recycled_at', null)) ?? []
+        for (const row of data) result.set(row.id, { title: row.title, date_time: row.date_time, venue: row.venue, city: row.city, lifecycle_status: row.lifecycle_status, lifecycle_changed_at: row.lifecycle_changed_at })
       }
       for (const [id, venue] of await venuesOf(Array.from(result.keys()))) Object.assign(result.get(id)!, ofVenue(venue))
       return result

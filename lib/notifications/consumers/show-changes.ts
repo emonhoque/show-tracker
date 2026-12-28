@@ -6,14 +6,13 @@ import { hasShowStarted } from '@/lib/attendance'
 import { showChangeContent, type ShowSnapshot } from '@/lib/notifications/templates'
 
 /*
- * Consumer: a show that has not started changed its start, venue or city. The database trigger (private.record_show_change)
+ * Consumer: a show that has not started changed its start, venue or city, or was postponed, cancelled or put back. The database trigger (private.record_show_change)
  * wrote an outbox event in the transaction of the edit; this turns the events into notifications for the members who said
  * they are going or might go.
  *
- * What counts as a show change (FT-0227 left it open, there being no status field): the start instant, the venue or the
- * city of an upcoming show. Not a title, poster, lineup, ticket or note edit, and not any edit to a show that has started.
- * Cancellation is not detected here: it needs the lifecycle (FT-0293) and is a documented contract (README, "Show
- * cancelled").
+ * What counts as a show change: the lifecycle status (FT-0293), the start instant, the venue or the city of an upcoming show. Not
+ * a title, poster, lineup, ticket or note edit, and not any edit to a show that has started: an administrator who records years
+ * later that a show was cancelled corrects history, which is no news. A cancelled show is news once; what is edited on it after that is not.
  *
  * Several edits close together are one notice: events wait 10 minutes in the outbox, and the earliest previous values of a
  * show are compared with the show as it is now. If the show is back where it started there is nothing to say. The dedup key
@@ -53,20 +52,26 @@ export async function processShowChanges(store: NotificationStore, now: Date = n
   for (const [showId, group] of bySubject) {
     summary.shows += 1
     const current = shows.get(showId)
-    if (!current || hasShowStarted(current.date_time, now)) { summary.quiet += 1; continue }
     const first = group[0].payload as Partial<ShowSnapshot>
+    // A show that was waiting for a date is still to come, whatever its old date says.
+    const waited = first.lifecycle_status === 'postponed' && current?.lifecycle_status === 'cancelled'
+    if (!current || (hasShowStarted(current.date_time, now) && !waited)) { summary.quiet += 1; continue }
     const before: Partial<ShowSnapshot> = {}
     if (typeof first.date_time === 'string' && !same(first.date_time, current.date_time)) before.date_time = first.date_time
+    // An event of before the status existed does not mention it.
+    if (first.lifecycle_status !== undefined && first.lifecycle_status !== (current.lifecycle_status ?? null)) before.lifecycle_status = first.lifecycle_status
     if (typeof first.venue === 'string' && first.venue !== current.venue) before.venue = first.venue
     if (typeof first.city === 'string' && first.city !== current.city) before.city = first.city
-    if (!Object.keys(before).length) { summary.quiet += 1; continue }
+    if (!Object.keys(before).length || (current.lifecycle_status === 'cancelled' && before.lifecycle_status === undefined)) { summary.quiet += 1; continue }
 
     const editors = new Set(group.map((event) => event.actor_id).filter((id): id is string => !!id))
     const audience = (await store.showAudience(showId)).filter((member) => !editors.has(member.user_id))
     // The reminders created for the old time are obsolete; the reminder step creates the new ones from the new time.
     await store.withdrawScheduled(`show:${showId}`, ['show.reminder'], now)
-    const state = createHash('sha256').update(JSON.stringify([new Date(current.date_time).getTime(), current.venue, current.city])).digest('hex').slice(0, 16)
-    const urgent = new Date(current.date_time).getTime() - now.getTime() < URGENT_WITHIN_MS
+    const state = createHash('sha256').update(JSON.stringify([new Date(current.date_time).getTime(), current.venue, current.city,
+      // Cancelled, restored and cancelled again is told each time; a show whose status never changed keeps the key it always had.
+      ...(current.lifecycle_changed_at ? [current.lifecycle_status ?? null, new Date(current.lifecycle_changed_at).getTime()] : [])])).digest('hex').slice(0, 16)
+    const urgent = (before.lifecycle_status !== undefined && current.lifecycle_status === 'cancelled') || new Date(current.date_time).getTime() - now.getTime() < URGENT_WITHIN_MS
     const requests: NotificationRequest[] = audience.map((member) => {
       const content = showChangeContent(before, current, member.status)
       return {
