@@ -1,5 +1,5 @@
 import { actKey, FESTIVAL_FORMAT, FESTIVAL_LIMITS, POSTER_COLORS, POSTER_DESIGNS, type Act, type FestivalDocument } from './festival'
-import { STUB_COLORS, STUB_DESIGNS, STUB_FORMAT, STUB_NOTE, type StubDocument } from './stub'
+import { STUB_COLORS, STUB_DESIGNS, STUB_FORMAT, STUB_NOTE, type TornStub } from './stub'
 
 // Reads a document that came from outside: a request to the server, or a stored one. The answer holds the known fields and nothing else; null is no such
 // document. A name is any text on one line, because a member may type an artist nobody knows.
@@ -13,10 +13,13 @@ const isLine = (value: unknown, most: number): value is string => typeof value =
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 const SPOTIFY = /^[0-9A-Za-z]{22}$/
 
-export function readStub(input: unknown): StubDocument | null {
+const COLOR = /^#[0-9a-f]{6}$/
+const isPalette = (value: unknown): value is TornStub['printed'] => Array.isArray(value) && value.length === 4 && value.every((one) => typeof one === 'string' && COLOR.test(one))
+
+export function readStub(input: unknown): TornStub | null {
   if (!isObject(input) || input.format !== STUB_FORMAT) return null
-  const { design, color, note } = input
-  return oneOf(design, STUB_DESIGNS) && among(color, STUB_COLORS) && isLine(note, STUB_NOTE) ? { format: STUB_FORMAT, design, color, note } : null
+  const { design, color, note, printed } = input
+  return oneOf(design, STUB_DESIGNS) && among(color, STUB_COLORS) && isLine(note, STUB_NOTE) && isPalette(printed) ? { format: STUB_FORMAT, design, color, note, printed } : null
 }
 
 function readAct(input: unknown): Act | null {

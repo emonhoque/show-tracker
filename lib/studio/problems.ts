@@ -14,6 +14,7 @@ const REFUSED: Partial<Record<StudioProblem, string>> = {
   off: 'Not saved: Studio is turned off at the moment. You can still save the image.',
   demo: 'Nothing is kept in the demo. You can save the image.',
   full: 'Not saved: you have as many of these as can be kept. Delete one, then try again.',
+  not_attended: 'Not saved: a stub is for a show you went to.',
   exists: 'Not saved: this show already has a stub.',
   not_found: 'Not saved: this was deleted on another device.',
 }

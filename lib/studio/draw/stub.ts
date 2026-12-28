@@ -4,7 +4,7 @@ import { contrast, isDark, mix, paletteOf } from '@/lib/journal/draw/color'
 import { lay, type Grain } from '@/lib/journal/draw/paper'
 import { stampPicture } from '@/lib/journal/draw/stamp'
 import { dayWords } from '@/lib/journal/facts'
-import { againWords, type StubDesign, type StubDocument, type StubFacts } from '../stub'
+import { againWords, type StubDesign, type StubDocument, type StubFacts, type TornStub } from '../stub'
 import { say, sayTurned } from './words'
 
 // A ticket in two parts: the stub the member keeps, and the part that stays at the door until it is torn off. Both are painted from the show's facts
@@ -16,7 +16,7 @@ export const DOOR = { w: 340, h: 520 } as const
 export const EDGE = 30
 const { h: H } = STUB
 
-export interface StubView { document: StubDocument; facts: StubFacts; /** The show's poster, where it has one and it is here. */ poster: Picture | null }
+export interface StubView { document: StubDocument & Partial<Pick<TornStub, 'printed'>>; facts: StubFacts; /** The show's poster, where it has one and it is here. */ poster: Picture | null }
 interface Ink { paper: string; ink: string; accent: string; soft: string }
 interface Look {
   name: string
@@ -194,12 +194,17 @@ function outline(x: Pen, facts: StubFacts, part: 'stub' | 'door', { corner: r, b
   x.closePath()
 }
 
-/** The colours of a stub. The first set of the poster design is taken from the poster itself. */
-export function colorsOf({ document: { design, color }, poster }: StubView): Ink {
+/** The colours of a stub: those it was printed in, or before it is torn those it would have. The first set of the poster design is taken from the poster itself. */
+function paletteFor({ document: { design, color, printed }, poster }: StubView): Palette {
   const set = LOOKS[design].colors
-  const [paper, ink, accent, soft] = design === 'poster' && color === 0 && poster ? paletteOf(poster) : set[color] ?? set[0]
+  return printed ?? (design === 'poster' && color === 0 && poster ? paletteOf(poster) : [...(set[color] ?? set[0])])
+}
+export function colorsOf(view: StubView): Ink {
+  const [paper, ink, accent, soft] = paletteFor(view)
   return { paper, ink, accent, soft }
 }
+/** The ticket is torn: from now on it has the colours it has now. */
+export const tornFrom = (view: StubView): TornStub => ({ ...view.document, printed: paletteFor(view) })
 
 const HOLES = 5
 /** One part, painted from the upper left corner of its room (EDGE units around it). Not `torn`: with the perforation it will be torn along. */

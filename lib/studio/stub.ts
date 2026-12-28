@@ -1,9 +1,13 @@
-import type { CardFacts } from '@/lib/journal/document'
+import type { CardFacts, Palette } from '@/lib/journal/document'
 import { hash } from '@/lib/journal/draw/canvas'
 
 // A ticket stub (FT-0390): a keepsake drawn from what Show Tracker already knows about a show the member went to. Only the member's choices are kept,
 // never a picture. It is no ticket: it has no code, no price and no seller, and it says "Ticket stub" where a ticket would admit somebody.
 
+/**
+ * The edition of the drawings (lib/studio/draw/stub.ts). A stub is drawn for good as it was when it was torn, so a design that was released never changes
+ * within an edition: a new look is a new design or a new edition, and the drawing of the old one stays. tests/studio/drawings.test.mjs holds to it.
+ */
 export const STUB_FORMAT = 1
 export const STUB_NOTE = 60
 
@@ -30,6 +34,8 @@ export interface StubDocument {
   /** A seat, a section or a few words, in the member's hand. */
   note: string
 }
+/** A stub from the moment it is torn: everything but the note is settled, with the colours it was printed in, some of them from the show's poster. */
+export interface TornStub extends StubDocument { printed: Palette }
 
 /** What a stub is counted from, one entry for each show the member went to. */
 export interface Visit { showId: string; day: string; startsAt: string; venue: string | null; artists: ReadonlyArray<{ key: string; name: string }> }

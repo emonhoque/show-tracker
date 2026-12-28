@@ -1,6 +1,7 @@
 // A dream festival (FT-0395): a lineup the member invents, and the poster drawn from it. It is a document of its own. Nothing here is a show, an artist
 // in Show Tracker or an attendance, so no statistic, badge, goal or recommendation can ever count it.
 
+/** The edition of the drawings, as for the stubs (STUB_FORMAT): a festival that is not touched keeps the poster it was given. */
 export const FESTIVAL_FORMAT = 1
 export const FESTIVAL_LIMITS = { name: 40, artist: 60, acts: 120 } as const
 

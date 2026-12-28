@@ -7,10 +7,11 @@ const { readFestival, readStub } = await import('../../lib/studio/check.ts')
 const { addAct, FESTIVAL_LIMITS, newFestival } = await import('../../lib/studio/festival.ts')
 const { cellsOf } = await import('../../lib/studio/wall.ts')
 
-const stub = { format: 1, design: 'club', color: 3, note: 'Row C' }
-test('a stub holds a design, a colour and one line, and nothing else', () => {
+const stub = { format: 1, design: 'club', color: 3, note: 'Row C', printed: ['#111111', '#eeeeee', '#ff0000', '#222222'] }
+test('a stub holds a design, a colour set, one line and the colors it was printed in, and nothing else', () => {
   assert.deepEqual(readStub({ ...stub, price: 20, barcode: '123' }), stub)
-  for (const wrong of [null, [], 'x', {}, { ...stub, format: 2 }, { ...stub, design: 'admit' }, { ...stub, color: 4 }, { ...stub, color: 1.5 }, { ...stub, note: 'x'.repeat(61) }, { ...stub, note: 'two\nlines' }, { ...stub, note: 'a\u202eb' }, { ...stub, note: 5 }]) assert.equal(readStub(wrong), null)
+  for (const wrong of [null, [], 'x', {}, { ...stub, format: 2 }, { ...stub, design: 'admit' }, { ...stub, color: 4 }, { ...stub, color: 1.5 }, { ...stub, note: 'x'.repeat(61) }, { ...stub, note: 'two\nlines' }, { ...stub, note: 'a\u202eb' }, { ...stub, note: 5 },
+    { ...stub, printed: undefined }, { ...stub, printed: stub.printed.slice(1) }, { ...stub, printed: ['red', ...stub.printed.slice(1)] }, { ...stub, printed: ['#FFFFFF', ...stub.printed.slice(1)] }]) assert.equal(readStub(wrong), null)
 })
 
 test('a festival holds a name, a poster and its artists, each once', () => {

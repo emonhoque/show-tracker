@@ -8,25 +8,34 @@ const { StudioStore } = await import('../../lib/studio/store.ts')
 const { newFestival } = await import('../../lib/studio/festival.ts')
 
 const festival = (id, name, revision = 0) => ({ id, kind: 'festival', revision, createdAt: '2026-01-01T00:00:00Z', document: { ...newFestival(), name } })
+const stub = (id, showId, note = '', revision = 0) => ({ id, kind: 'stub', showId, revision, createdAt: '2026-01-01T00:00:00Z', facts: { showName: 'As this page knew it', day: '2026-01-01', no: 1 }, posterUrl: null,
+  document: { format: 1, design: 'club', color: 0, note, printed: ['#111111', '#eeeeee', '#ff0000', '#222222'] } })
+/** What the server prints on a stub, which is not always what an open page knew. */
+const printed = { facts: { showName: 'As the server knows it', day: '2026-01-01', no: 2 }, posterUrl: '/p.webp' }
 const settle = async () => { for (let i = 0; i < 12; i++) await Promise.resolve() }
 
 /** A server that keeps what it is told and can be made to fail. */
 function server(first = []) {
-  const kept = new Map(first.map((one) => [one.id, { ...one, lastSave: 'before' }])), log = [], fail = []
+  const kept = new Map(first.map((one) => [one.id, { ...one, lastSave: 'before' }])), log = [], fail = [], asked = { times: 0 }
   return {
-    kept, log, fail,
+    kept, log, fail, asked,
     api: {
-      studio: async () => ({ shows: [], stubs: [], wanted: [], festivals: [...kept.values()].map((one) => { const copy = structuredClone(one); delete copy.lastSave; return copy }) }),
-      async keep({ saveId, id, baseRevision, document }) {
-        log.push(document.name)
+      studio: async () => {
+        asked.times += 1
+        const all = [...kept.values()].map((one) => { const copy = structuredClone(one); delete copy.lastSave; return copy })
+        return { shows: [], stubs: all.filter(({ kind }) => kind === 'stub'), wanted: [], festivals: all.filter(({ kind }) => kind === 'festival') }
+      },
+      async keep({ saveId, id, baseRevision, document, kind, showId }) {
+        log.push(document.name ?? `${id} ${document.note}`)
         const next = fail.shift(), here = kept.get(id)
         if (next && !next.after) throw new StudioError(next.code)
         if (here?.lastSave !== saveId) {
           if ((here?.revision ?? 0) !== baseRevision) throw new StudioError('revision', { revision: here?.revision, lastSave: here?.lastSave })
-          kept.set(id, { ...festival(id, document.name, baseRevision + 1), lastSave: saveId })
+          if (kind === 'stub' && !here && [...kept.values()].some((one) => one.showId === showId)) throw new StudioError('exists')
+          kept.set(id, { ...(kind === 'stub' ? { ...stub(id, showId, document.note, baseRevision + 1), ...printed } : festival(id, document.name, baseRevision + 1)), lastSave: saveId })
         }
         if (next) throw new StudioError(next.code)
-        return { revision: kept.get(id).revision }
+        return { revision: kept.get(id).revision, ...(kind === 'stub' && !baseRevision && { stub: printed }) }
       },
       async remove(id) { log.push(`remove ${id}`); if (!kept.delete(id)) throw new StudioError('not_found') },
       artists: async () => [],
@@ -118,4 +127,62 @@ test('a creation that could not be deleted is there again', async () => {
   store.remove('f', 5000, (why) => said.push(why))
   await wait(5000)
   assert.deepEqual([said, store.find('f').document.name], [['offline'], 'First'])
+})
+
+test('a torn stub has what the server printed on it, and a note on it later changes nothing else', async () => {
+  const { store, wait } = await open()
+  store.put(stub('t', 's1'), true)
+  await wait(0)
+  assert.deepEqual([store.find('t').facts, store.find('t').posterUrl, store.find('t').revision], [printed.facts, printed.posterUrl, 1])
+  store.put({ ...store.find('t'), document: { ...store.find('t').document, note: 'Row C' } })
+  await wait(900)
+  assert.deepEqual([store.find('t').facts, store.find('t').document.note, store.find('t').revision], [printed.facts, 'Row C', 2])
+})
+
+test('a ticket torn again right after its stub was deleted waits until the old stub is gone', async () => {
+  const { store, log, kept, wait } = await open([stub('old', 's1', '', 1)])
+  store.remove('old', 5000, assert.fail)
+  store.put(stub('new', 's1', 'again'), true)
+  await wait(0)
+  assert.deepEqual([log, [...kept.keys()], store.savingOf('new').state], [['remove old', 'new again'], ['new'], 'saved'])
+})
+
+test('what is here is asked for again after a while, after something elsewhere changed, and not on every page', async () => {
+  mock.timers.reset()
+  mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_800_000_000_000 })
+  const { store, asked, kept } = await open([festival('f', 'First', 1)])
+  await store.load()
+  assert.equal(asked.times, 1)
+  kept.set('g', { ...festival('g', 'From the phone', 1), lastSave: 'phone' })
+  mock.timers.tick(5 * 60_000)
+  await store.load()
+  assert.deepEqual([asked.times, store.find('g').document.name], [2, 'From the phone'])
+  store.outdate()
+  await store.load()
+  assert.equal(asked.times, 3)
+})
+
+test('an answer asked for before a change does not undo the change, nor bring back what was deleted meanwhile', async () => {
+  const { store, api, wait } = await open([festival('f', 'First', 1), festival('g', 'Second', 1)])
+  const early = await api.studio()
+  let answer
+  api.studio = () => new Promise((resolve) => { answer = resolve })
+  const loading = store.load(true)
+  store.put({ ...store.find('f'), document: { ...newFestival(), name: 'Changed' } })
+  store.remove('g', 0, assert.fail)
+  await wait(0)
+  await wait(900)
+  answer(early)
+  await loading
+  assert.deepEqual([store.find('f').document.name, store.find('g'), store.savingOf('f').state], ['Changed', undefined, 'saved'])
+})
+
+test('when the member signs out nothing of theirs stays, and nothing more is sent or taken in', async () => {
+  const { store, log, wait } = await open([festival('f', 'First', 1)])
+  store.put({ ...store.find('f'), document: { ...newFestival(), name: 'Changed' } })
+  const loading = store.load(true)
+  store.leave()
+  await loading
+  await wait(60_000)
+  assert.deepEqual([store.read(), log.length], [null, 0])
 })
