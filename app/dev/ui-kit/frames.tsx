@@ -200,6 +200,7 @@ function ProfileNavFrame() {
         recap: { year: 2026, current: true, shows: 10, image: null },
         merch: { items: 0, image: null },
         spending: { shows: 8, festivals: 1 },
+        journal: null,
       }} />
       <div className="mt-6"><ProfileSections preview summaries={null} loading /></div>
       <Filler count={4} />

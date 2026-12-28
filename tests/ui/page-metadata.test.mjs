@@ -161,6 +161,7 @@ const expected = {
   'app/profile/settings/admin/registration/page.tsx': 'Registration & Members',
   'app/profile/settings/admin/badges/page.tsx': 'Secret Badges',
   'app/profile/settings/admin/explore/page.tsx': 'Explore',
+  'app/profile/settings/admin/journal/page.tsx': 'Journal',
   'app/profile/settings/admin/integrations/page.tsx': 'Integrations & Jobs',
   'app/profile/settings/admin/data/page.tsx': 'Data Management',
   'app/profile/settings/admin/audit/page.tsx': 'Audit Log',

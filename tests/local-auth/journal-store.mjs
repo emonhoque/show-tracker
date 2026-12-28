@@ -12,7 +12,7 @@ const uuid = () => crypto.randomUUID()
 
 let hooked = false
 
-export async function journalStore({ rec, psql, rows, auth, rest, rpc, API, PUB, SEC, invited, admin }) {
+export async function journalStore({ rec, psql, rows, auth, rpc, API, PUB, SEC, invited, admin }) {
   if (!hooked) {
     hooked = true
     registerHooks({ resolve: (specifier, context, next) => (specifier === 'server-only' ? { shortCircuit: true, url: 'data:text/javascript,' } : next(specifier, context)) })

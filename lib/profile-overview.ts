@@ -151,6 +151,10 @@ export function sectionFact<K extends SectionKey>(key: K, summaries: ProfileSumm
       const own = summaries.recap
       return own && (own.shows === 0 ? 'No shows yet' : `${own.year}${own.current ? ' so far' : ''}: ${count(own.shows, 'show')}`)
     }
+    case 'journal': {
+      const own = summaries.journal
+      return own && (own.cards === 0 ? 'No cards yet' : count(own.cards, 'card'))
+    }
     case 'merch': {
       const own = summaries.merch
       return own && (own.items === 0 ? 'Nothing added yet' : count(own.items, 'item'))
