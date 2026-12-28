@@ -112,6 +112,8 @@
   font-size: 0.8125rem;
   appearance: none;
   cursor: pointer;
+  /* Its edge never touches the options button beside it, so a tap on one cannot land on the other. */
+  margin-inline-end: 4px;
 }
 .show-editor-billing option { background: var(--popover); color: var(--popover-foreground); }
 .show-editor-act-ask, .show-editor-act-more { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 12px; border-top: 1px solid var(--border); }
