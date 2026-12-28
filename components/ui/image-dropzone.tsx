@@ -14,7 +14,8 @@ import { Button } from '@/components/ui/button'
  * whole area is its label, so click, Enter/Space and drag-and-drop all work);
  * with an image it shows a contained preview plus Change and Remove actions,
  * and dropping another file on it replaces the image, announced by an overlay
- * while the file is held over it. The caller owns the file state and validation.
+ * while the file is held over it. The label names the whole group, so "Change image" and
+ * "Remove" say of what. The caller owns the file state and validation.
  */
 function ImageDropzone({
   id,
@@ -45,6 +46,7 @@ function ImageDropzone({
   replaceLabel?: string
 }) {
   const [dragging, setDragging] = React.useState(false)
+  const labelId = React.useId()
   const replaceHandlers: typeof dragHandlers = {
     onDragOver: dragHandlers.onDragOver,
     onDragEnter: (event) => {
@@ -62,8 +64,8 @@ function ImageDropzone({
     },
   }
   return (
-    <div className={cn('grid gap-1.5', className)}>
-      <span className="text-sm font-medium text-foreground">{label}</span>
+    <div role="group" aria-labelledby={labelId} className={cn('grid gap-1.5', className)}>
+      <span id={labelId} className="text-sm font-medium text-foreground">{label}</span>
       {!hasImage ? (
         <label
           htmlFor={id}

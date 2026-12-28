@@ -738,7 +738,7 @@ test('player: Previous, Next, keyboard and Done navigate; Previous is disabled o
     await key('ArrowLeft')
     await press('Previous')
     assert.equal(counter(), '1/11')
-    assert.match(doc.querySelector('[aria-live="polite"]').textContent, /Slide 1 of 11/)
+    assert.match(doc.querySelector('[role="dialog"] [aria-live="polite"]').textContent, /Slide 1 of 11/)
     for (let i = 0; i < 10; i++) await press('Next')
     assert.equal(counter(), '11/11')
     assert.ok(button('Copy summary'), 'the outro keeps Copy summary')

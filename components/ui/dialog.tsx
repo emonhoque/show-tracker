@@ -200,6 +200,12 @@ function DialogContent({
             event.preventDefault()
             return
           }
+          // Escape empties a typed search first (components/ui/search-field.tsx) and closes the dialog the next time.
+          const field = event.target instanceof HTMLElement ? event.target.closest<HTMLInputElement>('[data-slot="search-field"] input') : null
+          if (field?.value) {
+            event.preventDefault()
+            return
+          }
           onEscapeKeyDown?.(event)
         }}
         onInteractOutside={(event) => {
