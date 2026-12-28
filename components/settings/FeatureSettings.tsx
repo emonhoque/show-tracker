@@ -5,7 +5,7 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { FieldError, Switch } from '@/components/ui/form'
 import { useFeatures } from '@/components/features/FeatureVisibility'
 import { featureIcon, shownSections } from '@/components/ProfileTabs'
-import { FEATURES, featureVisible, type FeatureId } from '@/lib/features'
+import { featureVisible, type FeatureId } from '@/lib/features'
 import { keptWhileHidden } from '@/lib/feature-words'
 import { goalTitle, type GoalView } from '@/lib/goals'
 import { answerKeeper, useFirstAnswer } from '@/lib/page-answers'
@@ -19,7 +19,7 @@ const OVERVIEW = profileOverviewUrl(true)
  * so that is asked first, together with a goal that counts the list.
  */
 export function FeatureSettings() {
-  const { choices, setVisible } = useFeatures()
+  const { features, choices, setVisible } = useFeatures()
   const summaries = useSummaries()
   const [failed, setFailed] = useState<FeatureId | null>(null)
   const [asking, setAsking] = useState(false)
@@ -40,7 +40,7 @@ export function FeatureSettings() {
       </div>
 
       <ul className="settings-group">
-        {FEATURES.map(({ id, label, about }) => {
+        {features.map(({ id, label, about }) => {
           const Icon = featureIcon(id), shown = featureVisible(choices, id), note = `feature-${id}`
           return (
             <li key={id} className="settings-item feature-row" data-hidden={shown ? undefined : ''}>
@@ -56,7 +56,7 @@ export function FeatureSettings() {
           )
         })}
       </ul>
-      <p className="settings-note">Shows, tickets, Calendar, Music, Passport, Badges and Recap are always there, and badges you earned stay yours. Only you see any of these four, so nobody notices a change.</p>
+      <p className="settings-note">Shows, tickets, Calendar, Music, Passport, Badges and Recap are always there, and badges you earned stay yours. Only you see any of these, so nobody notices a change.</p>
 
       <ConfirmDialog open={asking} onOpenChange={setAsking} tone="default" title="Hide your bucket list?" confirmLabel="Hide bucket list"
         description={<>

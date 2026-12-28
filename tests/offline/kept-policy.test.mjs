@@ -53,10 +53,10 @@ test('no route of one name under shows, artists, venues or groups is taken for a
   }
 })
 
-test('a private album link, waiting reveals, the merchandise line and the spending line are left out of what is stored', () => {
+test('a private album link, waiting reveals and the merchandise, spending and Journal lines are left out of what is stored', () => {
   const answer = { shows: [{ title: 'A "google_photos_url":"x" night', google_photos_url: 'https://photos.example/a"b\\c', venue: 'The Hall' }, { google_photos_url: null }], newIds: ['a', 'b'],
-    sections: { merch: { items: 2, image: 'https://x.example/shirt.png' }, spending: { shows: 4, festivals: 1 }, badges: { total: 3 } } }
-  assert.deepEqual(JSON.parse(keptText(JSON.stringify(answer))), { shows: [{ ...answer.shows[0], google_photos_url: null }, answer.shows[1]], newIds: [], sections: { merch: null, spending: null, badges: { total: 3 } } })
+    sections: { merch: { items: 2, image: 'https://x.example/shirt.png' }, spending: { shows: 4, festivals: 1 }, journal: { cards: 12 }, badges: { total: 3 } } }
+  assert.deepEqual(JSON.parse(keptText(JSON.stringify(answer))), { shows: [{ ...answer.shows[0], google_photos_url: null }, answer.shows[1]], newIds: [], sections: { merch: null, spending: null, journal: null, badges: { total: 3 } } })
   const plain = JSON.stringify([{ id: 's1', title: 'Bass Night' }])
   assert.equal(keptText(plain), plain)
 })

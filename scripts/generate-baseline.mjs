@@ -21,7 +21,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { GeneratorError, authoredChecksOf, authoredNotesOf, extensionsOf, initializationOf, renderBaseline } from './lib/baseline-generator.mjs'
+import { GeneratorError, authoredChecksOf, authoredNotesOf, extensionsOf, initializationAfter, initializationOf, renderBaseline } from './lib/baseline-generator.mjs'
 import { archiveRecords, loadLineages, pinOf } from './lib/migration-lineage.mjs'
 
 const CATALOG_SQL = fileURLToPath(new URL('../supabase/diagnostics/baseline-catalog.sql', import.meta.url))
@@ -64,7 +64,7 @@ try {
     const catalog = readCatalog()
     const result = renderBaseline(catalog, {
       revision: flags.revision ?? `r${n + 1}`, version: flags.version, previousRevision: `r${n}`, previousLineage: `baseline-r${n}`,
-      initialization: initializationOf(schemaText), extensions: extensionsOf(schemaText),
+      initialization: [...initializationOf(schemaText), ...initializationAfter(texts.map((f) => f.text))], extensions: extensionsOf(schemaText),
       authoredChecks: authoredChecksOf(texts.map((f) => f.text)), authoredNotes: authoredNotesOf(texts),
     })
     const out = newOutput()

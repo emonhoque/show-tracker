@@ -10,7 +10,8 @@ import { createStoredZip } from '@/lib/show-import/zip'
 
 export const PERSONAL_FORMATS = ['page', 'spreadsheets', 'json'] as const
 export type PersonalFormat = (typeof PERSONAL_FORMATS)[number]
-export const PERSONAL_EXPORT_VERSION = 1
+/** 2: the Journal's cards (V2.3.0). */
+export const PERSONAL_EXPORT_VERSION = 2
 
 export type Value = string | number | boolean | readonly string[] | null
 export type Row = Readonly<Record<string, Value>>

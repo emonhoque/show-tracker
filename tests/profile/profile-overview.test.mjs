@@ -127,7 +127,7 @@ test('the phone list reads the attended shows once for four sections, only the m
     assert.equal(asked.find((entry) => entry.table === table).params.get('user_id'), `eq.${ME}`, `${table}: the member's own rows`)
   }
   assert.doesNotMatch(asked.find((entry) => entry.table === 'merch_items').params.get('select'), /price|\*/)
-  assert.deepEqual(asked.filter((entry) => !['GET', 'HEAD'].includes(entry.method)).map((entry) => entry.table).sort(), ['rpc/feature_enabled'], 'the only POST is a read function')
+  assert.deepEqual(asked.filter((entry) => !['GET', 'HEAD'].includes(entry.method)).map((entry) => entry.table).sort(), ['rpc/feature_enabled', 'rpc/journal_access'], 'the only POSTs are read functions')
 })
 
 test('a section that cannot be read is null and leaves the others; without the attended shows there are no figures', async () => {

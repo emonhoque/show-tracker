@@ -33,6 +33,9 @@ const SHOW_TABLES = {
   // The timetable's "last edited by" stamp (MIG-082): hidden by policy with its show, written only by the row trigger of show_schedule_items
   // (which refuses a recycled show), so it has the hide policy and no before-write trigger or dependency count of its own.
   show_schedule_edits: 'stamp',
+  // A Journal card (MIG-135) belongs to its member and stays when the show goes: no hide policy. It is not in show_dependency_counts, because
+  // the number would tell an administrator that private cards exist. A new card for a show in the bin is refused by save_journal_card.
+  journal_cards: 'own',
 }
 
 // Definer functions (and the one view) that read shows or their records and mention no recycled_at: each was reviewed for FT-0304.

@@ -97,6 +97,13 @@ function forgetChanged(pathname: string) {
   if (account && untouched !== 'all') void dropKept(account, untouched.length > 0 ? (url) => !stays(url) : 'all')
 }
 
+const changeListeners = new Set<(pathname: string) => void>()
+/** Told the address of every change once it has been answered: for what is kept elsewhere in this tab's memory (lib/journal/shelf.ts). */
+export function onChange(listener: (pathname: string) => void): () => void {
+  changeListeners.add(listener)
+  return () => { changeListeners.delete(listener) }
+}
+
 /** How often something was changed: a page drawn under an earlier number may show what is no longer so. */
 export const changesSoFar = () => changes
 
@@ -280,6 +287,11 @@ export function useOpensDrawn(): boolean {
   return Boolean(useContext(GivenContext)?.phone) || client
 }
 
+/** The member a page was made for; null where it brought no answers. */
+export function usePageMember(): string | null {
+  return useContext(GivenContext)?.member ?? null
+}
+
 /** When the server drew the page around this component; null where it brought no answers. The same on the server and in the browser. */
 export function useDrawnAt(): number | null {
   return useContext(GivenContext)?.at ?? null
@@ -354,7 +366,7 @@ function watchRequests() {
       if (method === 'GET' && !(init?.signal ?? request?.signal)?.aborted) confirmed(askedFor(url), false)
       throw error
     } finally {
-      if (changing) forgetChanged(pathname)
+      if (changing) { forgetChanged(pathname); changeListeners.forEach((tell) => tell(pathname)) }
     }
   }
 }

@@ -3,7 +3,7 @@
 import { useEffect, useRef } from 'react'
 import Link from '@/components/PressLink'
 import { usePathname } from 'next/navigation'
-import { Ticket, BarChart3, DollarSign, ListChecks, Trophy, ShoppingBag, Stamp, Target } from 'lucide-react'
+import { Ticket, BarChart3, BookHeart, DollarSign, ListChecks, Trophy, ShoppingBag, Stamp, Target } from 'lucide-react'
 import { useFeatures } from '@/components/features/FeatureVisibility'
 import { featureVisible, type FeatureChoices, type FeatureId } from '@/lib/features'
 import { revealTabbed } from '@/lib/reveal-tabbed'
@@ -17,6 +17,7 @@ import { revealTabbed } from '@/lib/reveal-tabbed'
 export const PROFILE_SECTIONS = [
   { href: '/profile', label: 'My Shows', icon: Ticket },
   { href: '/profile/passport', label: 'Passport', icon: Stamp, key: 'passport' },
+  { href: '/profile/journal', label: 'Journal', key: 'journal', feature: 'journal', icon: BookHeart },
   { href: '/profile/badges', label: 'Badges', icon: Trophy, key: 'badges' },
   { href: '/profile/goals', label: 'Goals', icon: Target, key: 'goals', feature: 'goals' },
   { href: '/profile/goals/bucket-list', label: 'Bucket list', icon: ListChecks, key: 'bucketList', feature: 'bucket_list' },

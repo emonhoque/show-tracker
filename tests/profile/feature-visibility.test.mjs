@@ -7,7 +7,7 @@ import test from 'node:test'
 import { act, createElement } from 'react'
 import { root, json, failure, mount, page } from '../helpers/ui/route-harness.mjs'
 
-const { FEATURES, FEATURE_IDS, featureChoices, featureVisible, hiddenFeatures, shownCategories } = await import('../../lib/features.ts')
+const { FEATURES, FEATURE_IDS, choicesAsOffered, featureChoices, featureVisible, hiddenFeatures, offeredFeatures, shownCategories } = await import('../../lib/features.ts')
 const { themeRegistry, resolvePalette } = await import('../../lib/theme-registry.ts')
 const { keptWhileHidden } = await import('../../lib/feature-words.ts')
 const { FeatureVisibilityProvider } = await import(new URL('components/features/FeatureVisibility.tsx', root).href)
@@ -25,11 +25,16 @@ const night = (extra = {}) => ({ id: id(1), slug: 'sample-night', title: 'Sample
   show_artists: [], status: 'going', ticket: null, going: [], festival: null, note: { text: 'First time seeing Sample Act', first: true }, ...extra })
 
 test('the list: everything starts shown, only explicit and known choices count, and the server\'s answer is read safely', () => {
-  assert.deepEqual(FEATURE_IDS, ['spending', 'merch', 'goals', 'bucket_list'])
+  assert.deepEqual(FEATURE_IDS, ['spending', 'merch', 'goals', 'bucket_list', 'journal'])
   assert.ok(FEATURE_IDS.every((feature) => featureVisible({}, feature)))
-  assert.deepEqual(featureChoices({ spending: false, merch: true, goals: 'false', journal: false }), { spending: false, merch: true })
+  assert.deepEqual(featureChoices({ spending: false, merch: true, goals: 'false', studio: false }), { spending: false, merch: true })
   for (const odd of [null, undefined, 'x', 3, []]) assert.deepEqual(featureChoices(odd), {})
-  assert.deepEqual(hiddenFeatures({ goals: false, merch: true }).map((feature) => feature.id), ['goals'])
+  assert.deepEqual(hiddenFeatures({ goals: false, merch: true }, offeredFeatures(false)).map((feature) => feature.id), ['goals'])
+  // Turned off by an administrator, the Journal is in no list, counts as nothing hidden, and is shown nowhere whatever the member chose.
+  assert.deepEqual(offeredFeatures(false).map((feature) => feature.id), ['spending', 'merch', 'goals', 'bucket_list'])
+  assert.equal(featureVisible(choicesAsOffered({ journal: true }, false), 'journal'), false)
+  assert.equal(featureVisible(choicesAsOffered({}, true), 'journal'), true)
+  assert.deepEqual(hiddenFeatures(choicesAsOffered({}, false), offeredFeatures(false)), [])
   const categories = [{ id: 'reminders' }, { id: 'bucket_list' }]
   assert.deepEqual(shownCategories(categories, { goals: false }), categories, 'Goals has no notification of its own')
   assert.deepEqual(shownCategories(categories, { bucket_list: false }), [{ id: 'reminders' }])
@@ -37,7 +42,7 @@ test('the list: everything starts shown, only explicit and known choices count, 
 
 test('Profile: a hidden feature is in neither the tabs nor the list, and the others keep their order', async (t) => {
   assert.deepEqual(shownSections(NONE).map((section) => section.label), ['My Shows', 'Passport', 'Badges', 'Recap'])
-  assert.deepEqual(shownSections({ goals: false }).map((section) => section.label), ['My Shows', 'Passport', 'Badges', 'Bucket list', 'Recap', 'Merch', 'Spending'], 'the bucket list stands without Goals')
+  assert.deepEqual(shownSections({ goals: false }).map((section) => section.label), ['My Shows', 'Passport', 'Journal', 'Badges', 'Bucket list', 'Recap', 'Merch', 'Spending'], 'the bucket list stands without Goals')
   await mount(t, async () => ({ default: () => createElement(FeatureVisibilityProvider, { initial: NONE }, createElement(ProfileTabs, { preview: { activePath: '/profile', onSelect() {} } })) }), {}, async (view) => {
     assert.deepEqual([...view.container.querySelectorAll('nav[aria-label="Profile"] a')].map((tab) => tab.textContent), ['My Shows', 'Passport', 'Badges', 'Recap'])
   })
@@ -66,7 +71,7 @@ test('My Shows: the same page with and without Spending and Merch; an opened nig
 test('an old link to a hidden feature says so and offers it back; opening it turns nothing on', async (t) => {
   for (const { id: feature, label } of FEATURES) {
     const saves = []
-    const Host = () => createElement(FeatureVisibilityProvider, { initial: NONE }, createElement(FeaturePage, { feature }, createElement('p', null, 'the page itself')))
+    const Host = () => createElement(FeatureVisibilityProvider, { initial: NONE, journal: true }, createElement(FeaturePage, { feature }, createElement('p', null, 'the page itself')))
     await mount(t, async () => ({ default: Host }), {
       '/api/profile/features': (init) => { saves.push([init.method, JSON.parse(init.body)]); return json({ features: { ...NONE, [feature]: true } }) },
     }, async (view) => {

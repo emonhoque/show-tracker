@@ -5,6 +5,8 @@ import { dashboardAwards, fetchEarnedBadges, fetchSecretBadgeRows } from '@/lib/
 import { readExploreEnabled } from '@/lib/explore/enabled.server'
 import { exploreAvailable } from '@/lib/explore/load'
 import { readAttendedFacts, readGoalRows, readGoals } from '@/lib/goals.server'
+import { readJournalAccess } from '@/lib/journal/server/access.server'
+import { countCards } from '@/lib/journal/server/cards.server'
 import { buildPassport } from '@/lib/passport'
 import { appYear } from '@/lib/show-calendar'
 import { bucketSummary, goalsSummary, lifetimeFigures, recapYear, type ProfileOverview, type ProfileSummaries } from '@/lib/profile-overview'
@@ -20,7 +22,7 @@ export async function readProfileOverview(db: SupabaseClient, userId: string, no
   const facts = readAttendedFacts(db, userId, now)
   const figures = settled('figures', facts.then(lifetimeFigures))
   if (!withSections) return { figures: await figures, sections: null }
-  const [passport, badges, goals, bucketList, recap, merch, spending] = await Promise.all([
+  const [passport, badges, goals, bucketList, recap, merch, spending, journal] = await Promise.all([
     settled('passport', facts.then((own) => { const { venues, cities } = buildPassport(own).totals; return { venues, cities } })),
     settled('badges', readBadges(db, userId)),
     settled('goals', readGoalRows(db, userId).then((rows) => readGoals(db, userId, now, rows, facts)).then(goalsSummary)),
@@ -28,8 +30,9 @@ export async function readProfileOverview(db: SupabaseClient, userId: string, no
     settled('recap', facts.then((own) => readRecap(db, recapYear(own, now), now))),
     settled('merch', readMerch(db, userId)),
     settled('spending', readSpending(db, userId)),
+    settled('journal', readJournalAccess(db).then(async (access) => (access === 'off' ? null : { cards: await countCards(db, userId) }))),
   ])
-  return { figures: await figures, sections: { passport, badges, goals, bucketList, recap, merch, spending } }
+  return { figures: await figures, sections: { passport, badges, goals, bucketList, recap, merch, spending, journal } }
 }
 
 async function settled<T>(section: string, work: Promise<T>): Promise<T | null> {

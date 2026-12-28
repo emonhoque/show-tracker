@@ -1,23 +1,25 @@
 'use client'
 
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react'
-import { featureChoices, featureVisible, type FeatureChoices, type FeatureId } from '@/lib/features'
+import { choicesAsOffered, featureChoices, featureVisible, offeredFeatures, type FeatureChoices, type FeatureId } from '@/lib/features'
 
 interface FeatureVisibility {
+  /** The optional features there are for this member now. A list of features draws these. */
+  features: ReturnType<typeof offeredFeatures>
   choices: FeatureChoices
   /** Shown or hidden at once, then saved to the account. False when it could not be saved: the earlier choice is back. */
   setVisible: (id: FeatureId, visible: boolean) => Promise<boolean>
 }
 
-/** Outside the provider (the offline page, the UI Kit) nothing is hidden. */
-const FeatureContext = createContext<FeatureVisibility>({ choices: {}, setVisible: async () => false })
+/** Outside the provider (the offline page, the UI Kit) nothing is hidden, and there is no Journal. */
+const FeatureContext = createContext<FeatureVisibility>({ features: offeredFeatures(false), choices: choicesAsOffered({}, false), setVisible: async () => false })
 
 /**
  * Which optional features this member shows (lib/features.ts), as the layout read them with the account, so a page never draws a hidden
  * feature and then takes it away. The layout persists across client navigations: a choice made here applies at once everywhere, and one
  * made on another device with the next load.
  */
-export function FeatureVisibilityProvider({ initial, children }: { initial: FeatureChoices; children: ReactNode }) {
+export function FeatureVisibilityProvider({ initial, journal, children }: { initial: FeatureChoices; /** Whether the Journal is on for this member. */ journal: boolean; children: ReactNode }) {
   const [choices, setChoices] = useState(initial)
   // The layout is rendered again by sign-in, sign-out and a refresh; another answer from it replaces what is here.
   const text = JSON.stringify(initial)
@@ -45,7 +47,7 @@ export function FeatureVisibilityProvider({ initial, children }: { initial: Feat
     }
   }, [])
 
-  const value = useMemo(() => ({ choices, setVisible }), [choices, setVisible])
+  const value = useMemo(() => ({ features: offeredFeatures(journal), choices: choicesAsOffered(choices, journal), setVisible }), [choices, journal, setVisible])
   return <FeatureContext.Provider value={value}>{children}</FeatureContext.Provider>
 }
 

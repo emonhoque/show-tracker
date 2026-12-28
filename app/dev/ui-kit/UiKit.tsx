@@ -881,6 +881,12 @@ export function UiKit() {
           height={760}
         />
         <ResponsiveFrame
+          name="journal"
+          title="Journal"
+          description="The gallery, the start of a card, the editor and the finished card, with a server in the page's memory. Invented shows and painted pictures; drafts are kept on this device."
+          height={860}
+        />
+        <ResponsiveFrame
           name="dialog-form"
           title="Form dialog"
           description="Header, two-column field grid collapsing to one column on phones, validation message, action footer."

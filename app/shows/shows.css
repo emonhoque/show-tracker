@@ -670,6 +670,8 @@
 .lineup-set[data-seen="false"] :is(img, svg) { opacity: 0.55; }
 .show-hero-private { display: flex; align-items: center; gap: 6px; margin-block-start: 6px; font-size: 0.8125rem; color: var(--muted-foreground); }
 .show-hero-private > svg { flex: none; width: 13px; height: 13px; }
+/* The card of this night in the Journal (components/journal/NightCard.tsx) */
+.show-journal-wait { min-height: 76px; margin-block-start: 10px; }
 .show-hero-notes { margin-block-start: 6px; font-size: 0.875rem; color: var(--muted-foreground); white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* ---- The names: along the foot of the header, or in a section of their own on a phone ---- */

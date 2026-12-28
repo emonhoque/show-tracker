@@ -7,6 +7,7 @@
 // components (DEC-130). Lists keep ShowCard.
 
 import { useEffect, useId, useMemo, useRef } from 'react'
+import dynamic from 'next/dynamic'
 import Link from '@/components/PressLink'
 import { Lock, Route, Tent } from 'lucide-react'
 import type { MyTicket } from '@/lib/tickets'
@@ -20,6 +21,7 @@ import { ShowLineup } from '@/components/ShowLineup'
 import { ShowPoster } from '@/components/ShowPoster'
 import { ShowRsvp } from '@/components/ShowRsvp'
 import { ShowWeatherLine } from '@/components/ShowWeatherLine'
+import { useFeature } from '@/components/features/FeatureVisibility'
 import { ArtistsSeen, ArtistsSeenPrompt, useSeenArtists } from '@/components/ArtistsSeen'
 import { DuplicateShowDialog } from '@/components/DuplicateShowDialog'
 import { TicketEditorDialog } from '@/components/TicketEditorDialog'
@@ -32,6 +34,7 @@ import { companionDoor, editionOfShow, festivalCompanionPath, showCompanionPath 
 import { venuePath } from '@/lib/entities'
 import { useMediaQuery } from '@/lib/hooks/browser-state'
 import { useShowInteractions } from '@/lib/hooks/use-show-interactions'
+import { usePageMember } from '@/lib/page-answers'
 import { showPlace } from '@/lib/place-label'
 import { seriesPath, showPath } from '@/lib/show-share'
 import { formatDaysUntilShow, formatFestivalDay, formatOpening, formatShowClock, formatUserTime } from '@/lib/time'
@@ -42,6 +45,9 @@ const NAMES_FIRST = 12
 
 /** What the page needs of a festival's other days. */
 export type FestivalDay = Pick<Show, 'id' | 'slug' | 'title' | 'date_time' | 'time_local' | 'venue_time_zone'>
+
+/** Its code comes only for members with a Journal; its room is kept meanwhile. */
+const NightCard = dynamic(() => import('@/components/journal/NightCard').then((module) => module.NightCard), { ssr: false, loading: () => <div className="show-journal-wait" /> })
 
 interface ShowOverviewProps {
   show: Show
@@ -83,6 +89,7 @@ export function ShowOverview({
   const countdown = isPast ? null : formatDaysUntilShow(show.date_time, now, show.venue_time_zone)
   const time = formatShowClock(show.date_time, show.time_local, show.venue_time_zone)
   const canRecordArtists = isPast && userStatus === 'going' && hasLineup
+  const journal = useFeature('journal'), member = usePageMember()
   const { seen, reload: reloadSeen } = useSeenArtists(show.id, canRecordArtists, show.lineup_revision)
 
   const festival = show.series?.type === 'festival' ? show.series : null
@@ -154,6 +161,7 @@ export function ShowOverview({
               {guests && userStatus === 'going' && !showGuestQuestion && <ShowGuests title={show.title} {...guests} />}
               {isPast && <ArtistsSeenPrompt showId={show.id} status={userStatus} isPast={isPast} lineupSize={artists.length} onSaved={reloadSeen} />}
             </ShowRsvp>
+            {journal && member && isPast && userStatus === 'going' && <NightCard key={show.id} member={member} showId={show.id} />}
           </section>
 
           <ShowActions {...menu} hasLineup={hasLineup} />

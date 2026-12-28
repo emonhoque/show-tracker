@@ -95,6 +95,8 @@ export async function notificationJob({ rec, psql, rows, API, SEC, rest, member,
   // Settle anything the fixtures above left due, then count the requests of a run that has nothing to do.
   await runNotificationJob(store, sender, new Date())
   await runNotificationJob(store, sender, new Date())
+  // On a busy computer the shows of the checks above are older than the 2 minutes after which they are announced, and that is repeated for 15 (MIG-134).
+  psql("insert into private.new_show_notices (show_id, announced_at) select id, now() - interval '1 hour' from public.shows on conflict (show_id) do update set announced_at = excluded.announced_at")
   let requests = 0
   const paths = {}
   const counting = createClient(API, SEC, { auth: { persistSession: false, autoRefreshToken: false }, global: { fetch: (...args) => { requests += 1; const key = String(args[0]).replace(/^.*\/(rest|auth)\/v1\//, '').replace(/\?.*$/, ''); paths[key] = (paths[key] ?? 0) + 1; return fetch(...args) } } })

@@ -68,6 +68,7 @@ function SectionArt({ section, summaries }: { section: Extract<Section, { key: S
     case 'bucketList': return <Photo src={summaries?.bucketList?.image} round>{icon}</Photo>
     case 'recap': return <Photo src={summaries?.recap?.image}>{icon}</Photo>
     case 'merch': return <Photo src={summaries?.merch?.image}>{icon}</Photo>
+    case 'journal': // its cards are private pictures: the list, which may stay on the device, shows none of them
     case 'spending': return icon
   }
 }

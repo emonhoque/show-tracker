@@ -14,7 +14,7 @@ export default function PrivacyPolicy() {
     <article className="legal-document">
       <header>
         <h1>Privacy Policy</h1>
-        <p>Last updated December 26, 2026</p>
+        <p>Last updated December 28, 2026</p>
       </header>
 
       <section>
@@ -48,18 +48,20 @@ export default function PrivacyPolicy() {
           <li>artists you follow, and preferences such as your theme, light or dark appearance and expense privacy;</li>
           <li>guests you are bringing, the sets you plan to see and whether you marked &ldquo;I&rsquo;m Here&rdquo;;</li>
           <li>your goals, artist bucket list, show checklists and festival expenses;</li>
+          <li>your Journal, if you use it: the cards you make for shows, with their photos, words and notes;</li>
           <li>if you turn on notifications, the address your browser or phone gives us for sending them to that device;</li>
           <li>if you turn on the calendar link, a private web address for your calendar app.</li>
         </ul>
         <p>Photos taken with a phone or camera can carry data inside the file, such as where and when they were taken
-          and on what device. Show Tracker removes it from posters and photos you upload, before saving them. Posters and
+          and on what device. Show Tracker removes it from posters and photos you upload, before saving them. For your Journal, your device first makes
+          a smaller copy of each photo; only the photos on a card you save are kept, and the original stays with you. Posters and
           merchandise photos uploaded before this was introduced may still carry it.</p>
         <p>Badges and recaps are calculated from this activity. Show and RSVP history from the earlier version of Show
           Tracker may be linked to your account when an administrator confirms it is yours.</p>
         <p><strong>Technical information.</strong> Our hosting and database providers keep standard technical logs, such
           as IP addresses, browser type and request times, to operate and secure the service. We also measure page
           performance (load timings, device type and the page address without its query string), excluding the sign-in
-          pages.</p>
+          pages and the Journal.</p>
       </section>
 
       <section>
@@ -79,10 +81,15 @@ export default function PrivacyPolicy() {
         <p>Show Tracker is shared among signed-in members. Other members can see your display name, username, profile
           photo, bio and pronouns, your RSVPs and attended shows, your ticket status for a show, how many guests you are
           bringing, the sets you plan to see, when you have marked &ldquo;I&rsquo;m Here&rdquo;, the artists you follow and the
-          badges you have earned. Your email address, expenses, merchandise collection, ticket notes, goals, bucket list
-          and checklists are not shown to other members.
+          badges you have earned. Your email address, expenses, merchandise collection, ticket notes, goals, bucket list,
+          checklists and Journal are not shown to other members.
           Administrators can see member email addresses and manage invitations, accounts and shared records.</p>
-        <p>Uploaded photos are stored as files at unlisted web addresses: anyone who has the exact address of an image
+        <p><strong>Your Journal is yours alone.</strong> No page shows your cards, photos or notes to anyone else, administrators
+          included, and nothing tells other members whether you have any. Administrators see only how much space all Journals take
+          together. The people who run the servers hold the keys to the database and the photo store and could technically open what
+          is in them; we do not do that, except when you ask for help with your own Journal or when the law requires it. A photo opens
+          through a temporary address that works for at most an hour. Images you save or export from your Journal are yours to look after.</p>
+        <p>Posters, profile photos and merchandise photos are stored as files at unlisted web addresses: anyone who has the exact address of an image
           can open it. A calendar link works the same way: anyone who has it can read the shows it lists, so keep it to
           yourself. You can turn it off or replace it in the app.</p>
       </section>
@@ -92,10 +99,10 @@ export default function PrivacyPolicy() {
         <p>We rely on these providers to run Show Tracker. Each processes information only as needed for its service and
           under its own privacy policy:</p>
         <ul>
-          <li><strong>Supabase</strong>: database and authentication.</li>
+          <li><strong>Supabase</strong>: database, authentication and the private store for Journal photos.</li>
           <li><strong>Resend</strong>: delivery of invitations and account emails, such as confirmations, password resets
             and security notices. Open and click tracking is not used.</li>
-          <li><strong>Vercel</strong>: hosting, storage for uploaded photos and page performance measurement.</li>
+          <li><strong>Vercel</strong>: hosting, storage for posters, profile and merchandise photos, and page performance measurement.</li>
           <li><strong>Google</strong> and <strong>Discord</strong>: sign-in, if you choose them.</li>
           <li><strong>Apple</strong>, <strong>Google</strong> and <strong>Mozilla</strong>: delivery of notifications to
             your device, by the service your browser or phone uses.</li>
@@ -127,9 +134,10 @@ export default function PrivacyPolicy() {
           <li>for administrators, a cookie that remembers that they are previewing something not yet shown to members.</li>
         </ul>
         <p>Your browser&rsquo;s storage also keeps some display settings, cached application files, your upcoming shows for
-          use without a connection, and copies of pages and pictures you opened recently, so pages load faster. We do not
-          use advertising or cross-site tracking cookies. Signing out ends your session and removes your shows, pages and
-          pictures from the device; clearing your browser data removes the rest.</p>
+          use without a connection, and copies of pages and pictures you opened recently, so pages load faster. A Journal card you have not finished is kept, with its
+          photos, only in the browser you made it in. We do not
+          use advertising or cross-site tracking cookies. Signing out ends your session and removes your shows, pages,
+          pictures and unfinished Journal cards from the device, after a warning if there are any; clearing your browser data removes the rest.</p>
       </section>
 
       <section>
@@ -144,8 +152,9 @@ export default function PrivacyPolicy() {
         <h2>Retention and account deletion</h2>
         <p>We keep your information while your account exists. You can view and change your profile, preferences and
           records in the app at any time. To have your account removed, ask an administrator. Removal deletes your sign-in
-          account, profile, preferences, expenses, merchandise, private ticket records, followed artists, badges and
-          RSVPs, and your uploaded profile photo is deleted with it. Merchandise photo files can remain in storage at
+          account, profile, preferences, expenses, merchandise, private ticket records, followed artists, badges,
+          RSVPs and your Journal, and your uploaded profile photo is deleted with it. Photos you take off a Journal card, or delete
+          with it, leave the store about a day later. A Journal card stays yours when the show itself is deleted. Merchandise photo files can remain in storage at
           their unlisted addresses until they are cleaned up. Some shared records remain without being linked to
           you: shows, venues and artists you added stay in the group&rsquo;s catalog, history from the earlier version of
           Show Tracker returns to its original name, your username stays reserved so nobody else can take it, and

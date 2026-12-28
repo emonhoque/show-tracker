@@ -1,0 +1,144 @@
+/* The Journal in the Profile (FT-0077): the cards on a wall or in a crate, the start of a card, and the finished card. A card has colours of its
+   own; what is around it uses the tokens. */
+
+.jg-main { display: flex; flex-direction: column; gap: 16px; }
+.jg-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.jg-top > div:last-child { display: flex; align-items: center; gap: 4px; }
+.jg-picture { display: block; width: 100%; height: auto; aspect-ratio: 4 / 5; border-radius: 3px; background: var(--muted); box-shadow: 0 1px 2px rgb(0 0 0 / 0.27), 0 10px 24px rgb(0 0 0 / 0.2); }
+.jg-picture[data-empty] { display: grid; place-content: center; gap: 4px; padding: 12px; text-align: center; overflow-wrap: anywhere; }
+.jg-picture small, .jg-turner small, .jg-nights small, .jg-files small, .jn-list small, .jn-designs small { display: block; font-size: 0.8125rem; color: var(--muted-foreground); }
+.jg-nights em, .jn-list em { font-style: normal; font-weight: 700; color: var(--primary); }
+
+/* The wall */
+.jg-yearly { scroll-margin-top: calc(var(--app-nav-top, 0px) + 8px); }
+.jg-yearly > h2 { margin: 4px 0 14px; font-size: 0.9375rem; font-weight: 700; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.jg-year { display: inline-flex; align-items: center; gap: 4px; min-width: 44px; min-height: 44px; margin-block: -12px; font-weight: 700; cursor: pointer; }
+.jg-year svg { width: 18px; height: 18px; }
+.jg-wall { display: grid; grid-template-columns: repeat(6, 1fr); gap: 22px 14px; align-items: center; }
+.jg-pin { position: relative; display: block; grid-column: span 3; rotate: var(--jg-turn, 0deg); transition: rotate var(--motion-slow) var(--ease-emphasized), scale var(--motion-slow) var(--ease-emphasized); }
+.jg-pin[data-n='0'] { grid-column: 1 / -1; margin-inline: 7%; }
+.jg-pin[data-n='3'] { grid-column: 1 / -1; margin-inline: 4% 20%; }
+.jg-pin:is([data-n='1'], [data-n='5']) { translate: 0 -8px; }
+.jg-pin:is([data-n='2'], [data-n='4']) { translate: 0 10px; }
+.jg-pin:active { rotate: 0deg; scale: 0.98; }
+.jg-unsaved { position: absolute; left: 8px; bottom: 8px; padding: 4px 10px; border-radius: 999px; background: var(--card); color: var(--foreground); font-size: 0.75rem; font-weight: 700; box-shadow: 0 2px 8px rgb(0 0 0 / 0.27); }
+@media (hover: hover) { .jg-pin:hover { rotate: 0deg; scale: 1.03; z-index: 2; } }
+@media (min-width: 700px) {
+  .jg-wall { grid-template-columns: repeat(12, 1fr); gap: 34px 26px; }
+  .jg-pin, .jg-pin:is([data-n='0'], [data-n='3']) { grid-column: span 4; margin-inline: 0; }
+  .jg-pin:is([data-n='2'], [data-n='4'], [data-n='6']) { margin-inline: 9%; }
+}
+
+/* The crate */
+.jg-crate { --jg-w: min(74vw, 340px, calc((100dvh - 440px) * 0.8)); overflow: clip; margin-inline: -16px; }
+.jg-flip { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; outline-offset: -4px; }
+.jg-flip::-webkit-scrollbar { display: none; }
+.jg-flip > i { flex: 0 0 100%; scroll-snap-align: start; scroll-snap-stop: always; }
+.jg-deck { position: sticky; left: 0; z-index: 1; flex: 0 0 100%; margin-right: -100%; height: calc(var(--jg-w) * 1.25 + 160px); perspective: 1100px; overflow: hidden; }
+.jg-record { position: absolute; left: calc(50% - var(--jg-w) / 2); top: 112px; width: var(--jg-w); transform-origin: 50% 100%; }
+.jg-record .jg-picture { box-shadow: 0 0 0 1px rgb(0 0 0 / 0.13), 0 -3px 14px rgb(0 0 0 / 0.2); }
+.jg-box { position: absolute; left: calc(50% - var(--jg-w) / 2 - 18px); bottom: 0; z-index: 300; width: calc(var(--jg-w) + 36px); height: 86px; display: grid; place-items: center; pointer-events: none; border-radius: 4px 4px 10px 10px;
+  background: repeating-linear-gradient(91deg, transparent 0 23px, rgb(0 0 0 / 0.04) 23px 25px, rgb(255 255 255 / 0.05) 25px 31px), linear-gradient(#c89a63, #a97b46);
+  box-shadow: inset 0 2px 0 rgb(255 255 255 / 0.33), inset 0 -8px 18px rgb(0 0 0 / 0.2), 0 12px 26px rgb(0 0 0 / 0.27); }
+.jg-box > :is(b, .jg-year) { min-height: 0; margin: 0; padding: 9px 18px; border-radius: 2px; background: #f6efdf; color: #2a2118; font-size: 1.375rem; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: 0.04em; box-shadow: 0 1px 2px rgb(0 0 0 / 0.33); }
+.jg-box > .jg-year { pointer-events: auto; position: relative; }
+.jg-box > .jg-year::after { content: ''; position: absolute; inset: -4px 0; }
+.jg-turner { display: flex; align-items: center; justify-content: space-between; max-width: 420px; margin: 12px auto 0; padding-inline: 16px; }
+.jg-turner p { min-width: 0; text-align: center; overflow-wrap: anywhere; }
+.jg-turner b { display: block; }
+
+/* Nights without a card */
+.jg-nights { margin-top: 18px; }
+.jg-nights h2 { margin-bottom: 10px; font-size: 1.0625rem; font-weight: 700; }
+.jg-nights ul { display: flex; gap: 14px; overflow-x: auto; margin-inline: -16px; padding: 4px 16px 14px; scroll-snap-type: x proximity; scroll-padding-inline: 16px; scrollbar-width: none; }
+.jg-nights li { flex: 0 0 118px; scroll-snap-align: start; font-size: 0.875rem; line-height: 1.3; overflow-wrap: anywhere; }
+.jg-nights b { display: block; }
+.jg-waiting { position: relative; display: block; margin-bottom: 8px; }
+.jg-waiting i { position: absolute; right: 8px; bottom: 8px; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 50%; background: var(--card); box-shadow: 0 2px 8px rgb(0 0 0 / 0.27); }
+.jg-waiting i svg { width: 18px; height: 18px; }
+.jn-picture { position: relative; display: block; width: 100%; aspect-ratio: 4 / 5; overflow: hidden; border-radius: 3px; background: var(--muted); }
+.jn-picture > * { width: 100%; height: 100%; object-fit: cover; }
+.jg-waiting .jn-picture { opacity: 0.86; }
+
+/* The first card */
+.jg-first { display: grid; justify-items: center; gap: 12px; padding-block: 8px; text-align: center; }
+.jg-first h2 { max-width: 26ch; font-size: 1.125rem; font-weight: 700; line-height: 1.35; }
+.jg-first p { color: var(--muted-foreground); font-size: 0.875rem; margin-top: -6px; }
+.jg-fan { position: relative; display: block; width: min(100%, 360px); aspect-ratio: 1.06; }
+.jg-fan canvas { position: absolute; left: 50%; top: 7%; width: 58%; height: auto; border-radius: 3px; box-shadow: 0 1px 2px rgb(0 0 0 / 0.27), 0 12px 28px rgb(0 0 0 / 0.27); transform-origin: 50% 110%; transform: translateX(-50%) rotate(-13deg); }
+.jg-fan canvas:nth-child(2) { transform: translateX(-50%) rotate(12deg); }
+.jg-fan canvas:nth-child(3) { transform: translateX(-50%) rotate(-1.5deg); }
+.jg-files li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-block: 8px; border-bottom: 1px solid var(--border); }
+.jg-files b { display: block; }
+
+/* Which night? */
+.jn-list { display: grid; gap: 8px; }
+.jn-list li a { display: flex; align-items: center; gap: 14px; margin-inline: -8px; padding: 8px; border-radius: 12px; }
+.jn-list li a > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+.jn-list li b { display: block; }
+.jn-list .jn-picture { flex: none; width: 60px; }
+.jn-none { padding-block: 16px; color: var(--muted-foreground); }
+@media (hover: hover) { .jn-list li a:hover { background: var(--muted); } }
+
+/* A new card */
+.jn-when { margin-top: -6px; color: var(--muted-foreground); font-size: 0.875rem; }
+.jn-tray { display: flex; gap: 8px; margin-right: -16px; }
+.jn-tray .jn-add { flex: 0 0 104px; height: 104px; flex-direction: column; gap: 8px; border-radius: 14px; }
+.jn-tray .jn-add svg { width: 28px; height: 28px; }
+.jn-tray > div { display: flex; gap: 8px; overflow-x: auto; padding-right: 16px; scrollbar-width: none; }
+.jn-tray > div button { position: relative; flex: 0 0 104px; height: 104px; border-radius: 14px; overflow: hidden; }
+.jn-tray canvas { display: block; width: 100%; height: 100%; background: var(--muted); }
+.jn-tray i { position: absolute; right: 6px; top: 6px; min-width: 26px; height: 26px; display: grid; place-items: center; border-radius: 13px; background: var(--primary-fill); color: var(--primary-foreground); font-size: 0.875rem; font-style: normal; font-weight: 700; line-height: 1; }
+.jn-tray [aria-pressed='true']::after { content: ''; position: absolute; inset: 0; border-radius: 14px; box-shadow: inset 0 0 0 3px var(--primary); }
+.jn-moods { --chip-height: 44px; }
+.jn-designs { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 20px 14px; }
+.jn-designs button { align-self: start; text-align: start; }
+.jn-designs b { display: block; margin-top: 8px; line-height: 1.25; }
+.jn-designs :is(canvas, .jn-blank) { display: block; width: 100%; aspect-ratio: 4 / 5; border-radius: 3px; background: var(--muted); box-shadow: 0 1px 2px rgb(0 0 0 / 0.2), 0 8px 22px rgb(0 0 0 / 0.13); }
+.jn-designs .jn-blank { display: grid; place-items: center; border: 2px dashed var(--input); background: none; box-shadow: none; color: var(--muted-foreground); }
+.jn-designs button:active :is(canvas, .jn-blank) { scale: 0.98; }
+@media (min-width: 700px) { .jn-designs { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 28px 22px; } }
+
+/* The finished card, on a page that takes a little of its paper's colour */
+body:has(.jv) { background: color-mix(in srgb, var(--jv-tint, var(--background)) 26%, var(--background)); }
+.jv { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.jv-turn { width: min(100%, 560px, calc((100dvh - var(--app-nav-top, 0px) - var(--app-nav-bottom, 0px) - 190px) * 0.8)); min-width: 220px; aspect-ratio: 4 / 5; perspective: 1600px; cursor: pointer; }
+.jv-leaf { position: relative; width: 100%; height: 100%; transform-style: preserve-3d; transition: transform 620ms var(--ease-emphasized); animation: jv-arrive 500ms var(--ease-emphasized); }
+.jv-leaf[data-turned] { transform: rotateY(180deg); }
+@keyframes jv-arrive { from { transform: translateY(26px) rotate(-1.6deg) scale(0.96); } }
+.jv-front, .jv-back { position: absolute; inset: 0; overflow: hidden; border-radius: 4px; -webkit-backface-visibility: hidden; backface-visibility: hidden; box-shadow: 0 2px 4px rgb(0 0 0 / 0.2), 0 18px 44px rgb(0 0 0 / 0.27); transition: visibility 0s 240ms; }
+.jv-front canvas { display: block; width: 100%; height: 100%; }
+.jv-leaf:not([data-turned]) .jv-back, .jv-leaf[data-turned] .jv-front { visibility: hidden; }
+.jv-back { container-type: size; border: 1px solid color-mix(in srgb, var(--jv-ink) 14%, transparent); transform: rotateY(180deg); background: var(--jv-paper); color: var(--jv-ink); display: flex; flex-direction: column; gap: 4%; padding: 7.5% 7.5% 6.5%; cursor: default; }
+.jv-back header { display: flex; align-items: flex-start; justify-content: space-between; gap: 4%; }
+.jv-back header > div { min-width: 0; }
+.jv-back h2 { margin-bottom: 10px; font-size: clamp(24px, 8.6cqw, 50px) !important; line-height: 1.02 !important; color: var(--jv-accent); overflow-wrap: anywhere; }
+.jv-back p { margin: 2px 0; font-size: clamp(13px, 3.2cqw, 17px); line-height: 1.35; }
+.jv-back header canvas { flex: none; width: 31cqw; margin: -1.5cqw -1.5cqw 0 0; }
+.jv-words { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; white-space: pre-wrap; overflow-wrap: anywhere; font-size: clamp(16px, 4.6cqw, 22px) !important; line-height: 1.5 !important; }
+.jv-lines { position: relative; flex: 1; min-height: 0; display: block; text-align: start; color: inherit; cursor: pointer; background: repeating-linear-gradient(transparent 0 calc(8cqh - 1px), color-mix(in srgb, var(--jv-ink) 26%, transparent) calc(8cqh - 1px) 8cqh); }
+.jv-lines span { position: absolute; left: 0; top: 0; height: 8cqh; display: flex; align-items: center; gap: 8px; font-size: 1rem; opacity: 0.85; }
+.jv-lines svg { width: 18px; height: 18px; }
+.jv-back footer { font-size: clamp(12px, 3cqw, 15px); line-height: 1.4; }
+/* The ring on the card's own paper */
+.jv-back { --ring: var(--jv-ink); }
+.jv-note { max-width: 46ch; text-align: center; font-size: 0.875rem; }
+.jv-acts { display: flex; gap: 8px; width: min(100%, 560px); }
+.jv-acts > * { flex: 1 1 auto; padding-inline: 10px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .jv-leaf { transition: none; animation: none; }
+  .jv-front, .jv-back { transition: none; }
+}
+
+/* On the page of a past show */
+.jg-night { display: flex; align-items: center; gap: 12px; min-height: 76px; margin-block-start: 10px; padding: 8px 12px 8px 8px; border: 1px solid var(--border); border-radius: var(--radius-control); background: color-mix(in srgb, var(--card) 72%, transparent); transition: border-color var(--motion-fast) var(--ease-standard); }
+.jg-night > span:not(.jg-picture, .jg-night-blank) { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.jg-night b { font-size: 0.9375rem; font-weight: 700; overflow-wrap: anywhere; }
+.jg-night small { display: flex; align-items: center; gap: 5px; font-size: 0.8125rem; color: color-mix(in srgb, var(--muted-foreground) 80%, var(--foreground)); }
+.jg-night small > svg { flex: none; width: 13px; height: 13px; }
+.jg-night > svg { flex: none; width: 18px; height: 18px; color: var(--muted-foreground); }
+.jg-night :is(.jg-picture, .jg-night-blank) { flex: none; width: 48px; height: 60px; padding: 0; font-size: 0; box-shadow: 0 1px 4px rgb(0 0 0 / 0.33); }
+.jg-night-blank { display: grid; place-items: center; border: 1.5px dashed var(--muted-foreground); border-radius: 3px; color: var(--muted-foreground); box-shadow: none; }
+.jg-night-blank svg { width: 20px; height: 20px; }
+@media (hover: hover) { a.jg-night:hover { border-color: color-mix(in srgb, var(--border), var(--foreground) 18%); } }

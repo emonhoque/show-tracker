@@ -9,7 +9,7 @@ import { goalProgress, periodState, type AttendedFact, type BucketWindow, type G
 import { hasShowStarted } from '@/lib/attendance'
 import { appDay } from '@/lib/show-calendar'
 import { readShow, type DateReading } from '@/lib/venue-dates/reading'
-import { readAll, readChunks, readGoingShows, readGoingShowsOf, readOwnOverrides } from '@/lib/statistics-read'
+import { readAll, readChunks, readGoingShows, readGoingShowsOf, readOwnOverrides, readShowOfMember } from '@/lib/statistics-read'
 
 export const GOAL_COLUMNS = 'id, kind, target, artist_id, period_kind, period_start, period_end, created_at, celebrated_at'
 
@@ -46,6 +46,17 @@ function factsOf([stored, own]: Awaited<ReturnType<typeof readGoingRecords>>, us
   const ahead = attendedFacts({ userId, now: AFTER_EVERYTHING, shows: shows.filter((show) => !started.has(show.id)), lineup, overrides, venues })
   return { past, ahead }
 }
+/**
+ * One show as a fact of this member, whatever they answer today and whether or not it has started: a Journal card outlives the answer it was made
+ * with. Null for a show the member cannot see (deleted, or in the recycling bin).
+ */
+export async function readShowFacts(db: SupabaseClient, userId: string, showId: string): Promise<AttendedFact | null> {
+  const show = await readShowOfMember(db, userId, showId)
+  if (!show) return null
+  const own = await readOwnOverrides(db, userId, Promise.resolve([show]), AFTER_EVERYTHING)
+  return factsOf([[show], own], userId, AFTER_EVERYTHING, false).past[0] ?? null
+}
+
 /** An instant after any show, so a planned one is built as if it had happened. */
 const AFTER_EVERYTHING = new Date('9999-01-01T00:00:00Z')
 

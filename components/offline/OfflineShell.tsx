@@ -12,6 +12,7 @@ import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { StatePanel } from '@/components/ui/state-panel'
+import { draftsAtRisk } from '@/lib/journal/drafts'
 import { useConfirmedConnectivity, type Connectivity } from '@/lib/offline/connectivity'
 import { OfflineModeProvider, READ_ONLY_MESSAGE } from '@/lib/offline/mode'
 import { mayReopenByItself, serverAnsweredMember, watchUse } from '@/lib/offline/reopen'
@@ -100,6 +101,8 @@ export function OfflineShell() {
     if (connectivity === 'online' && nothingToShow && mayReopenByItself(() => window.sessionStorage, pathname, Date.now())) void openFullApp()
   }, [connectivity, nothingToShow, pathname])
 
+  const unfinished = useUnfinishedCards(pathname)
+
   let content: React.ReactNode
   if (!copy) {
     content = (
@@ -108,7 +111,7 @@ export function OfflineShell() {
       </main>
     )
   } else if (!record || !route) {
-    content = <NoCopy status={copy.status} connectivity={connectivity} />
+    content = <NoCopy status={copy.status} connectivity={connectivity} unfinished={unfinished} />
   } else {
     if (route.kind === 'home') content = <OfflineHome snapshot={pruneFinished(record.snapshot, now)} now={now} />
     else if (route.kind === 'show') content = <ConcertDay key={`${route.entry.show.id}:${record.syncedAt}`} showId={route.entry.show.id} saved={route.entry} />
@@ -118,7 +121,7 @@ export function OfflineShell() {
       content = (
         <Message icon={route.kind === 'online-only' ? CloudOff : SearchX}
           title={route.kind === 'unsaved-show' ? 'This show isn’t available offline' : route.kind === 'unsaved-festival' ? 'This festival isn’t available offline' : 'This page needs a connection'}
-          description={route.kind === 'online-only'
+          description={route.kind === 'online-only' && unfinished ? unfinished : route.kind === 'online-only'
             ? 'Your saved shows, Concert Day and Festival Mode work offline. Everything else opens when you’re back online.'
             : 'Connect to load it. Shows and festivals you answered Going, Maybe or Not going for in the coming weeks are saved automatically.'} />
       )
@@ -133,6 +136,20 @@ export function OfflineShell() {
       </OfflineModeProvider>
     </div>
   )
+}
+
+/** On an address of the Journal, which opens with a connection only: that the cards begun on this device are still here. */
+function useUnfinishedCards(pathname: string): string | null {
+  const [cards, setCards] = useState(0)
+  const journal = /^\/profile\/journal(\/|$)/.test(pathname)
+  useEffect(() => {
+    if (!journal) return
+    let left = false
+    void draftsAtRisk().then((found) => { if (!left) setCards(found.cards) })
+    return () => { left = true }
+  }, [journal])
+  if (!journal || cards === 0) return null
+  return `Your Journal opens when you’re back online. Your ${cards === 1 ? 'unfinished card is' : `${cards} unfinished cards are`} kept on this device, with all photos.`
 }
 
 function StatusLine({ record, connectivity, refreshing, now }: { record: OfflineRecord; connectivity: Connectivity; refreshing: boolean; now: Date }) {
@@ -169,13 +186,13 @@ function Message({ icon, title, description, children }: { icon: typeof CloudOff
   )
 }
 
-function NoCopy({ status, connectivity }: { status: ReadResult['status']; connectivity: Connectivity }) {
+function NoCopy({ status, connectivity, unfinished }: { status: ReadResult['status']; connectivity: Connectivity; unfinished: string | null }) {
   const online = connectivity === 'online'
-  const description = status === 'unavailable'
+  const description = unfinished ?? (status === 'unavailable'
     ? 'This browser isn’t letting Show Tracker save information on this device (private browsing or blocked storage), so nothing can be shown offline.'
     : status === 'expired'
       ? 'The shows saved on this device were more than a month old and have been removed. Open Show Tracker while you’re online to save your upcoming shows again.'
-      : 'Nothing is saved on this device yet. Open Show Tracker while you’re online and your upcoming shows are saved automatically.'
+      : 'Nothing is saved on this device yet. Open Show Tracker while you’re online and your upcoming shows are saved automatically.')
   return (
     <Message icon={HardDriveDownload} title={online ? 'You’re back online' : 'You’re offline'} description={description}>
       {online && <Button type="button" onClick={() => void openFullApp()}>Open Show Tracker</Button>}

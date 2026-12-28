@@ -33,6 +33,7 @@ export const administrationSections = [
   { id: 'bulk-import', group: 'content', label: 'Import & Export', summary: 'Import shows, and edit lists outside the app.', href: '/profile/settings/admin/bulk-importer' },
   { id: 'registration', group: 'community', label: 'Registration & Members', summary: 'Who can join, invitations and members.', href: '/profile/settings/admin/registration' },
   { id: 'explore', group: 'community', label: 'Explore Show Tracker', summary: 'Guide revisions and how many members explored them.', href: '/profile/settings/admin/explore' },
+  { id: 'journal', group: 'community', label: 'Journal', summary: 'Turn it on, photo limits and storage.', href: '/profile/settings/admin/journal' },
   { id: 'secret-badges', group: 'community', label: 'Secret Badges', summary: 'Secret artist badges.', href: '/profile/settings/admin/badges' },
   { id: 'integrations', group: 'system', label: 'Integrations & Jobs', summary: 'Spotify, Apple Music, Discord and background jobs.', href: '/profile/settings/admin/integrations' },
   { id: 'data-management', group: 'system', label: 'Data Management', summary: 'Check the health of your catalog.', href: '/profile/settings/admin/data' },
