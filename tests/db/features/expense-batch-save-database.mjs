@@ -89,6 +89,25 @@ export async function expenseBatchSaveChecks(db, ok) {
   ok('MIG-047: anon cannot execute the function', anon?.code === '42501', anon?.message)
   const fnAcl = await one("select proacl::text acl, prosecdef from pg_proc where proname = 'save_show_costs'")
   ok('MIG-047: SECURITY INVOKER, executable by authenticated only', fnAcl.prosecdef === false && /authenticated=X/.test(fnAcl.acl) && !/(anon|service_role)=X/.test(fnAcl.acl) && !/(^|,|{)=X/.test(fnAcl.acl), fnAcl.acl)
+
+  // -- MIG-144: a free ticket ----------------------------------------------------------------------------------------------
+  const DOOR = 'b1900000-0000-4000-8000-000000000003'
+  await db.query(`insert into shows(id, title, date_time, time_local, venue, city) values ($1, 'Free Fixture', '2026-05-01T01:00:00Z', '20:00', 'Hall', 'City')`, [DOOR])
+  const free = await save(CAL, [], { inserts: [{ category: 'ticket', amount_minor: 0, note: null }] }, DOOR)
+  ok('MIG-144: a ticket may cost nothing', free.length === 1 && free[0].amount_minor === 0 && free[0].user_id === CAL, JSON.stringify(free))
+  const again = await failure(() => save(CAL, [], { inserts: [{ category: 'ticket', amount_minor: 4500 }] }, DOOR))
+  ok('MIG-144: the same question answered twice records one ticket (the second save is stale)', again?.code === 'PT409' && (await listed(CAL, DOOR)).length === 1)
+  const freeMerch = await failure(() => save(CAL, expect(free), { inserts: [{ category: 'merch', amount_minor: 0 }] }, DOOR))
+  const turned = await failure(() => save(CAL, expect(free), { updates: [{ id: free[0].id, category: 'travel', amount_minor: 0, note: null }] }, DOOR))
+  const negative = await failure(() => save(CAL, expect(free), { inserts: [{ category: 'ticket', amount_minor: -1 }] }, DOOR))
+  ok('MIG-144: no other expense may be zero, nor a free ticket become one, and no amount is negative', [freeMerch, turned, negative].every((e) => e?.code === '22023'), [freeMerch, turned, negative].map((e) => e?.code).join())
+  const directly = await failure(() => member(CAL, () => q(`insert into show_costs (show_id, user_id, category, amount_minor) values ($1, $2, 'merch', 0)`, [DOOR, CAL])))
+  const directTicket = await failure(() => member(CAL, () => q(`update show_costs set category = 'other' where id = $1`, [free[0].id])))
+  ok('MIG-144: the table holds the same rule for a direct write', directly?.code === '23514' && directTicket?.code === '23514', `${directly?.code}/${directTicket?.code}`)
+  const seen = await member(BEN, () => q('select id from show_costs where show_id = $1', [DOOR]))
+  const seenByAdmin = await member(ADA, () => q('select id from show_costs where show_id = $1', [DOOR]))
+  ok('MIG-144: a free ticket is as private as any expense: another member and an administrator read nothing', seen.length === 0 && seenByAdmin.length === 0)
+
   const imported = await one("insert into show_costs(show_id, legacy_user_name, category, amount_minor, created_at) values ($1, 'Fixture Legacy', 'other', 100, '2020-01-01T00:00:00Z') returning created_at", [SHOW])
   ok('MIG-047: an explicit created_at (the import) is kept', imported.created_at.toISOString() === '2020-01-01T00:00:00.000Z')
 }

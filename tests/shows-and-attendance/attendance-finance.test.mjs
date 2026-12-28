@@ -246,7 +246,7 @@ registerHooks({
 
 const calendar = await import('../../lib/show-calendar.ts')
 const { hasShowStarted, isAttended } = await import('../../lib/attendance.ts')
-const { spendingTotals } = await import('../../lib/costs.ts')
+const { hasRecordedSpending, spendingTotals } = await import('../../lib/costs.ts')
 const { isShowPast } = await import('../../lib/time.ts')
 const { evaluateAndUnlockBadges } = await import('../../lib/badges.ts')
 const { fetchAttendance } = await import('../../lib/dashboard/queries.ts')
@@ -825,6 +825,51 @@ test('B-43: expenses can be recorded, edited and deleted for a show with any RSV
     assert.equal(store.show_costs.length, 0)
     assert.ok(!calls.some((c) => c.table === 'rsvps'), 'no cost operation consults RSVPs')
   }
+})
+
+test('FT-0062: the ticket price is asked only of a member without a recorded ticket, and never tells an amount', async () => {
+  const { GET } = await import('../../app/api/shows/[id]/ticket/price/route.ts')
+  const read = async (id) => { const response = await GET(req(`/api/shows/${id}/ticket/price`), { params: Promise.resolve({ id }) }); return { response, body: await json(response) } }
+  resetStore()
+  const showId = addShow(1, '2026-05-10T00:00:00Z')
+  store.show_costs.push({ id: cid(9), show_id: showId, user_id: B, category: 'ticket', amount_minor: 999, created_at: 'x', updated_at: 'x' })
+  cost(1, showId, 6000, A, 'parking')
+  const asked = await read(showId)
+  assert.equal(asked.response.headers.get('cache-control'), 'private, no-store')
+  assert.equal(asked.body.question.endpoint, `/api/shows/${showId}/costs`)
+  assert.deepEqual(asked.body.question.costs.map((row) => row.id), [cid(1)], 'only the member\'s own: another member\'s ticket neither counts nor shows')
+  for (const call of calls.filter((x) => x.table === 'show_costs')) assert.ok(!call.params.get('select').includes('amount') && call.params.get('user_id') === `eq.${A}`)
+  store.show_costs.push({ id: cid(2), show_id: showId, user_id: A, category: 'ticket', amount_minor: 0, created_at: 'x', updated_at: 'x' })
+  assert.equal((await read(showId)).body.question, null, 'a free ticket is recorded too')
+  assert.equal((await read(sid(77))).response.status, 404)
+  assert.equal((await read('nope')).response.status, 400)
+
+  // A festival: one pass for the edition, wherever it was recorded; last year's does not count.
+  const group = sid(500)
+  store.show_series.push({ id: group, name: 'Fixture Fest', type: 'festival' })
+  const [last, one, two] = [[11, '2025-07-10T00:00:00Z'], [12, '2026-07-10T00:00:00Z'], [13, '2026-07-11T00:00:00Z']].map(([n, at]) => addShow(n, at))
+  for (const show of store.shows) if ([last, one, two].includes(show.id)) show.series_id = group
+  store.festival_costs.push({ id: cid(3), series_id: group, user_id: A, category: 'ticket', amount_minor: 30000, created_at: '2025-05-01T00:00:00Z', updated_at: 'x' })
+  const pass = (await read(two)).body.question
+  assert.equal(pass.endpoint, `/api/series/${group}/costs`)
+  assert.equal(pass.festival, true)
+  assert.deepEqual(pass.costs.map((row) => row.id), [cid(3)], 'last year\'s expense is in the list the save is compared with')
+  store.show_costs.push({ id: cid(4), show_id: one, user_id: A, category: 'ticket', amount_minor: 100, created_at: 'x', updated_at: 'x' })
+  assert.equal((await read(two)).body.question, null, 'recorded with another day of this edition')
+})
+
+test('a ticket may be recorded and corrected as free, one at a time too; nothing else may be zero', async () => {
+  resetStore()
+  const showId = addShow(1, '2026-05-10T00:00:00Z')
+  const post = (body) => postShowCost(req(`/api/shows/${showId}/costs`, 'POST', body), { params: Promise.resolve({ id: showId }) })
+  const created = await post({ category: 'ticket', amount_minor: 0 })
+  assert.equal(created.status, 201)
+  assert.equal((await post({ category: 'merch', amount_minor: 0 })).status, 400)
+  const { id } = await json(created)
+  const patch = (body) => patchCost(req(`/api/costs/${id}`, 'PATCH', body), { params: Promise.resolve({ costId: id }) })
+  assert.equal((await patch({ category: 'travel' })).status, 400, 'a free ticket cannot become another free expense')
+  assert.equal((await patch({ category: 'travel', amount_minor: 100 })).status, 200)
+  assert.equal((await patch({ amount_minor: 0 })).status, 400)
 })
 
 test('B-43: ownership holds: identity comes from the session, other members\' expenses are untouchable', async () => {
@@ -1760,6 +1805,21 @@ test('another member\'s festival-wide expenses never reach a member\'s figures o
     signInAs(B)
     assert.equal((await summary(2026)).festival_spend, 999)
     assert.ok(!JSON.stringify(await myShows(2026)).includes('11100'), 'no other member\'s amount in any response')
+  })
+})
+
+test('a free pass alone is recorded spending of $0, not a year without expenses', async () => {
+  resetStore()
+  signInAs(A)
+  const fest = addFestival(1, 'Synthetic Fest')
+  rsvp(addShow(1, '2026-05-01T20:00:00Z', { series_id: fest }), A, 'going')
+  await withNow(NOW, async () => {
+    assert.equal(hasRecordedSpending(await summary(2026)), false)
+    festivalCost(1, fest, 0, A, 'ticket')
+    const result = await summary(2026)
+    assert.deepEqual([result.total_spend, result.festival_spend, result.average_per_show, result.cost_per_artist], [0, 0, 0, null])
+    assert.deepEqual(result.spend_by_category.map((c) => [c.category, c.total]), [['ticket', 0]])
+    assert.equal(hasRecordedSpending(result), true)
   })
 })
 

@@ -16,7 +16,7 @@ import { ExpenseList } from '@/components/ExpenseEditor'
 import { FinancialPrivacyProvider, PrivacyToggle, PrivateValue } from '@/components/FinancialPrivacy'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { answerKeeper, useFirstAnswer } from '@/lib/page-answers'
+import { answerKeeper, onChange, useFirstAnswer } from '@/lib/page-answers'
 import { formatMinorUnits, getCategoryLabel, type FestivalCost } from '@/lib/costs'
 import { seriesPath } from '@/lib/show-share'
 
@@ -58,6 +58,8 @@ function useFestivalCosts(seriesId: string) {
     queueMicrotask(() => { if (!request.signal.aborted) void load(request.signal) })
     return () => request.abort()
   }, [load, attempt, given])
+  // The ticket price question on the same page saves here too: read again after any change.
+  useEffect(() => onChange((pathname) => { if (pathname === url) setAttempt((count) => count + 1) }), [url])
 
   return { costs, setCosts, failed, retry: () => setAttempt((count) => count + 1) }
 }

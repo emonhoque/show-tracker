@@ -5,6 +5,7 @@ import { ExternalLink, Plus, Ticket, TicketCheck } from 'lucide-react'
 import { GuestQuestion } from '@/components/GuestQuestion'
 import { ShowGuests } from '@/components/ShowGuests'
 import { TicketEditorDialog } from '@/components/TicketEditorDialog'
+import { TicketPriceQuestion } from '@/components/TicketPriceQuestion'
 import { TicketQuestion } from '@/components/TicketQuestion'
 import { ActionButton, Button } from '@/components/ui/button'
 import { useIsMobileDevice } from '@/lib/hooks/browser-state'
@@ -36,7 +37,7 @@ export function TicketStrip({ show, isPast, ended, readOnly = false, onRsvp, onT
   const mobile = useIsMobileDevice()
   const editButton = useRef<HTMLButtonElement>(null)
   const {
-    loading, userStatus, ticket, showQuestion, guests, showGuestQuestion, answerGuestQuestion, saveGuestQuestion, communityRef,
+    loading, userStatus, ticket, showQuestion, priceQuestion, closePriceQuestion, ticketEdited, guests, showGuestQuestion, answerGuestQuestion, saveGuestQuestion, communityRef,
     handleRSVP, answerTicketQuestion, ticketEditorOpen, setTicketEditorOpen, openTicketEditor,
   } = useShowInteractions({ show, isPast, onRSVPUpdate: onRsvp, onTicketUpdate: onTicket, onGuestsUpdate: onGuests })
   const going = userStatus === 'going'
@@ -115,16 +116,17 @@ export function TicketStrip({ show, isPast, ended, readOnly = false, onRsvp, onT
         )}
         {controls && <div className="companion-tickets-actions">{controls}</div>}
       </div>
-      {!readOnly && going && !isPast && (showQuestion || showGuestQuestion || (guests && !showGuestQuestion)) && (
+      {!readOnly && going && !isPast && (showQuestion || priceQuestion || showGuestQuestion || (guests && !showGuestQuestion)) && (
         <div className="companion-tickets-extra" aria-live="polite">
           {showQuestion && <TicketQuestion onAnswer={answerTicketQuestion} />}
+          {priceQuestion && <TicketPriceQuestion key={priceQuestion.endpoint} question={priceQuestion} onClose={closePriceQuestion} />}
           {showGuestQuestion && <GuestQuestion onAnswer={answerGuestQuestion} onSave={saveGuestQuestion} />}
           {guests && !showGuestQuestion && !showQuestion && <ShowGuests title={show.title} {...guests} />}
         </div>
       )}
       {!readOnly && !isPast && (
         <TicketEditorDialog open={ticketEditorOpen} onOpenChange={setTicketEditorOpen} show={show} ticket={ticket}
-          restoreFocus={() => editButton.current} onSaved={async (saved) => { await onTicket(saved) }} />
+          restoreFocus={() => editButton.current} onSaved={ticketEdited} />
       )}
     </div>
   )

@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { z } from 'zod'
 import { uuidParam } from '@/lib/api-schemas'
-import { COST_CATEGORIES, MAX_AMOUNT_MINOR } from '@/lib/costs'
+import { BATCH_REFUSED, expenseBatchSchema } from '@/lib/expense-schema'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { memberGet } from '@/lib/supabase/member-get'
 import { signInNotChecked } from '@/lib/auth/refusal'
@@ -36,16 +35,6 @@ export const GET = memberGet(async ({ supabase, user }, _request: NextRequest, {
   }
 })
 
-const category = z.enum(COST_CATEGORIES.map((c) => c.value) as [string, ...string[]])
-const amount = z.number().int().min(1).max(MAX_AMOUNT_MINOR)
-const note = z.string().max(500).nullable().optional().transform((value) => (value ? value.trim().slice(0, 200) || null : null))
-const batchSchema = z.object({
-  expected: z.array(z.object({ id: uuidParam, updated_at: z.string().min(1).max(64) })).max(500),
-  inserts: z.array(z.object({ category, amount_minor: amount, note })).max(200).default([]),
-  updates: z.array(z.object({ id: uuidParam, category, amount_minor: amount, note })).max(200).default([]),
-  deletes: z.array(uuidParam).max(200).default([]),
-}).refine((body) => body.inserts.length + body.updates.length + body.deletes.length <= 200, 'Too many changes at once')
-
 export async function PUT(request: NextRequest, { params }: Ctx) {
   try {
     const { supabase, user } = await getAuthenticatedUser()
@@ -53,9 +42,9 @@ export async function PUT(request: NextRequest, { params }: Ctx) {
 
     const id = uuidParam.safeParse((await params).id)
     if (!id.success) return NextResponse.json({ error: 'Invalid group ID' }, { status: 400 })
-    const parsed = batchSchema.safeParse(await request.json().catch(() => null))
+    const parsed = expenseBatchSchema.safeParse(await request.json().catch(() => null))
     if (!parsed.success) {
-      return NextResponse.json({ error: 'Each expense needs a category and an amount greater than zero.' }, { status: 400 })
+      return NextResponse.json({ error: BATCH_REFUSED }, { status: 400 })
     }
     const { expected, inserts, updates, deletes } = parsed.data
 

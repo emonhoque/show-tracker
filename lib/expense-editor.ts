@@ -2,7 +2,7 @@
 // removal as a draft and saves them together (PUT /api/shows/[id]/costs, MIG-047). Pure functions only, so the session
 // rules are tested without a browser (tests/shows-and-attendance/expense-editing.test.mjs).
 
-import { formatMinorToDecimal, parseAmountToMinorUnits, type CostCategory, type CostRecord } from '@/lib/costs'
+import { formatMinorToDecimal, leastAmount, parseAmountToMinorUnits, type CostCategory, type CostRecord } from '@/lib/costs'
 
 export interface ExpenseDraft {
   /** Stable key for React and focus: the expense id, or a local key for a new item. */
@@ -35,6 +35,9 @@ export const draftsFrom = (costs: readonly CostRecord[]): ExpenseDraft[] => cost
   removed: false,
 }))
 
+/** The draft's amount in cents, by the rule of its category (a ticket may be free), or null. */
+const cents = (draft: ExpenseDraft) => parseAmountToMinorUnits(draft.amount, leastAmount(draft.category))
+
 let counter = 0
 export function newDraft(category: CostCategory = 'ticket'): ExpenseDraft {
   counter += 1
@@ -50,7 +53,7 @@ export function draftState(draft: ExpenseDraft): DraftState {
   if (!draft.original) return 'new'
   if (draft.removed) return 'removed'
   const original = draft.original
-  const amount = parseAmountToMinorUnits(draft.amount)
+  const amount = cents(draft)
   return draft.category !== original.category || amount !== original.amount_minor || cleanNote(draft.note) !== (original.note ?? null)
     ? 'edited' : 'unchanged'
 }
@@ -59,12 +62,13 @@ export function draftState(draft: ExpenseDraft): DraftState {
 export function draftError(draft: ExpenseDraft): string | null {
   if (draft.removed || isBlank(draft)) return null
   if (!draft.amount.trim()) return 'Enter an amount'
-  return parseAmountToMinorUnits(draft.amount) === null ? 'Enter a valid amount greater than zero' : null
+  if (cents(draft) !== null) return null
+  return leastAmount(draft.category) === 0 ? 'Enter a valid amount, or 0 for a free ticket' : 'Enter a valid amount greater than zero'
 }
 
 /** Total of what the list would hold after saving: kept and new items with a valid amount. */
 export function draftTotal(drafts: readonly ExpenseDraft[]): number {
-  return drafts.reduce((sum, draft) => (draft.removed ? sum : sum + (parseAmountToMinorUnits(draft.amount) ?? 0)), 0)
+  return drafts.reduce((sum, draft) => (draft.removed ? sum : sum + (cents(draft) ?? 0)), 0)
 }
 
 export function changeCounts(drafts: readonly ExpenseDraft[]) {
@@ -103,9 +107,9 @@ export function buildChanges(loaded: readonly CostRecord[], drafts: readonly Exp
     const state = draftState(draft)
     if (state === 'removed') changes.deletes.push(draft.original!.id)
     else if (state === 'new' && !isBlank(draft)) {
-      changes.inserts.push({ category: draft.category, amount_minor: parseAmountToMinorUnits(draft.amount)!, note: cleanNote(draft.note) })
+      changes.inserts.push({ category: draft.category, amount_minor: cents(draft)!, note: cleanNote(draft.note) })
     } else if (state === 'edited') {
-      changes.updates.push({ id: draft.original!.id, category: draft.category, amount_minor: parseAmountToMinorUnits(draft.amount)!, note: cleanNote(draft.note) })
+      changes.updates.push({ id: draft.original!.id, category: draft.category, amount_minor: cents(draft)!, note: cleanNote(draft.note) })
     }
   }
   return { ok: true, changes }

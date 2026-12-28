@@ -30,7 +30,11 @@ export function getCategoryEmoji(category: string): string {
 /** The largest single expense, in cents ($10,000,000.00): the editor, the batch route and MIG-047 share it. */
 export const MAX_AMOUNT_MINOR = 1_000_000_000
 
-export function parseAmountToMinorUnits(amountString: string): number | null {
+/** The smallest expense of a category, in cents: a ticket may be free (MIG-144), nothing else is worth recording at zero. */
+export const leastAmount = (category: string): number => (category === 'ticket' ? 0 : 1)
+
+/** What was typed, in cents, or null when it is no amount. Zero is refused unless `least` allows it (see leastAmount). */
+export function parseAmountToMinorUnits(amountString: string, least = 1): number | null {
   if (!amountString || typeof amountString !== 'string') return null
 
   const cleaned = amountString.replace(/,/g, '').replace(/\s/g, '').trim()
@@ -38,10 +42,12 @@ export function parseAmountToMinorUnits(amountString: string): number | null {
   if (!/^\d+(\.\d*)?$/.test(cleaned)) return null
 
   const num = parseFloat(cleaned)
-  if (isNaN(num) || num <= 0 || !isFinite(num)) return null
+  if (isNaN(num) || num < 0 || !isFinite(num)) return null
 
   const cents = Math.round(num * 100)
-  if (cents > MAX_AMOUNT_MINOR) return null
+  if (cents > MAX_AMOUNT_MINOR || cents < least) return null
+  // "0.001" is not a free ticket: only a typed zero is zero.
+  if (cents === 0 && num > 0) return null
 
   return cents
 }
@@ -241,9 +247,9 @@ export interface CostsSummary {
   cost_per_artist: number | null // attended dollars / spending credits (distinct artists/show; estimate one for missing lineup); null without divisor/positive spend
 }
 
-/** True when the summary holds any recorded expense: on a show, or festival-wide (FT-0097). */
-export function hasRecordedSpending(summary: Pick<CostsSummary, 'total_shows_with_costs' | 'festival_spend'>): boolean {
-  return summary.total_shows_with_costs > 0 || summary.festival_spend > 0
+/** True when the summary holds any recorded expense: on a show, or festival-wide (FT-0097), a free ticket included. */
+export function hasRecordedSpending(summary: Pick<CostsSummary, 'total_shows_with_costs' | 'festival_spend' | 'spend_by_category'>): boolean {
+  return summary.total_shows_with_costs > 0 || summary.festival_spend > 0 || summary.spend_by_category.length > 0
 }
 
 /** One festival on My Shows with the member's festival-wide expenses (FT-0097); the days keep their own expenses. */
