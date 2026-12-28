@@ -289,3 +289,29 @@ test('Venues: a rough point is asked about, never refused, and what it marks goe
   const result = plan(venue({}), file({ latitude: 142, longitude: -71.1 }), {}, 'venues')
   assert.deepEqual([result.changes.length, result.left[0].name, result.left[0].line, result.left[0].label], [0, 'Hall', 1, 'Coordinates'])
 })
+
+test('A show package is compared with the shows that exist: found by title and date, asked when only one of them fits, never created', async () => {
+  const { readPackageAsCorrections } = await import('../../lib/data-transfer/package.ts')
+  const listed = (n, title, date, venue, lineup = []) => ({ id: id(n), slug: `s-${n}`, name: title, detail: null, past: true, start: `${date}T23:00:00Z`, written_time: '19:00', venue_id: id(72), lineup: { revision: 1, entries: lineup },
+    values: { title, date, time: '19:00', time_zone: 'America/New_York', venue, city: 'Boston', group: null, ticket_link: null, ticket_provider: null, photo_link: null, notes: null, poster: null } })
+  const known = [listed(41, 'Nova Lane', '2019-05-04', 'Pier Room'), listed(42, 'Echo Park', '2019-06-01', 'Twin Room', [{ entry_id: id(90), artist: 'E. Park', artist_id: id(4), billing: 'headliner', set_label: null, b2b: null, sets: [] }]), listed(43, 'Mira Sol', '2020-01-02', 'Pier Room')]
+  const show = (n, title, date, venue, lineup, more = {}) => ({ import_id: `show-${n}`, title, date, time: '19:00', venue, lineup: lineup.map((artist) => ({ artist, billing: 'headliner' })), ...more })
+  const pack = { schema_version: 2, venues: [{ ref: 'pier', name: 'Pier Room', city: 'Boston' }, { ref: 'twin', name: 'Twin Room', city: 'Boston' }],
+    artists: [{ ref: 'nova', name: 'Nova Lane' }, { ref: 'tide', name: 'Low Tide' }, { ref: 'park', name: 'Echo Park' }, { ref: 'new', name: 'Unheard Of' }],
+    shows: [show(1, 'nova lane', '2019-05-04', 'pier', ['nova', 'tide', 'new'], { poster: 'posters/a.jpg' }), show(2, 'Echo Park', '2019-06-01', 'twin', ['park']), show(3, 'Mira', '2020-01-02', 'pier', []), show(4, 'Elsewhere', '2021-01-01', 'pier', ['nova'])] }
+  const opened = readPackageAsCorrections(JSON.stringify(pack))
+  assert.equal(opened.ok, true, opened.error)
+  assert.deepEqual(opened.file.ignored, ['poster'])
+  const venues = [{ id: id(72), name: 'Pier Room', city: 'Boston', other_names: [], time_zone: 'America/New_York' }, { id: id(73), name: 'Twin Room', city: 'Boston', other_names: [], time_zone: 'America/New_York' }]
+  const result = planTransfer(indexRecords('shows', known.map((record, at) => ({ ...record, venue_id: at === 1 ? id(73) : id(72) }))), opened.file, { venues, artists: ARTISTS.map((entry) => ({ id: entry.id, name: entry.name })), now: new Date('2027-01-01T00:00:00Z') })
+  const added = result.changes.filter((change) => change.step?.do === 'add')
+  assert.deepEqual(added.map(({ name, step, note, past }) => [name, step.artist, step.artist_id, note, past]), [
+    ['Nova Lane', 'Nova Lane', id(1), 'Linked to the artist of this name', true],
+    ['Nova Lane', 'Low Tide', null, '2 artists have this name, so it is added without a profile', true],
+    ['Nova Lane', 'Unheard Of', null, 'Without an artist profile', true],
+  ], 'an artist billed under another name already is not added twice')
+  assert.deepEqual([result.asks.map(({ line, match }) => [line, match.candidates.length, match.canCreate]), result.creates, result.left.map(({ line, reason }) => [line, reason])],
+    [[[3, 1, false]], [], [[4, 'No show has this title on 2021-01-01. New shows come through the AI Importer.']]])
+  assert.match(readPackageAsCorrections('{"schema_version":2,"shows":[]}').error, /venues/)
+  assert.match(readPackageAsCorrections(JSON.stringify({ schema_version: 1, venues: [{ ref: 'a', name: 'A', city: 'B' }], artists: [], shows: [{ import_id: 'x', title: 'T T', date: '2020-01-01', time: '19:00', venue: 'a', lineup: [] }] })).error, /first version/)
+})

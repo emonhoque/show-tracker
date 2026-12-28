@@ -85,7 +85,7 @@ async function groups(db: SupabaseClient): Promise<TransferRecord[]> {
 }
 
 async function shows(db: SupabaseClient, now: Date): Promise<TransferRecords> {
-  const [rows, lineup, items, series, venues, aliases] = await Promise.all([
+  const [rows, lineup, items, series, venues, aliases, artists] = await Promise.all([
     all<{ id: string; slug: string | null; title: string; date_time: string; time_local: string; venue_id: string | null; venue: string; city: string; series_id: string | null; ticket_url: string | null; ticket_provider: string | null
       google_photos_url: string | null; notes: string | null; poster_url: string | null; lineup_revision: number; place: { time_zone: string | null } | null }>(db, 'shows',
       'id, slug, title, date_time, time_local, venue_id, venue, city, series_id, ticket_url, ticket_provider, google_photos_url, notes, poster_url, lineup_revision, place:venues(time_zone)', ['date_time', 'id']),
@@ -96,6 +96,7 @@ async function shows(db: SupabaseClient, now: Date): Promise<TransferRecords> {
     all<{ id: string; name: string }>(db, 'show_series', 'id, name'),
     all<{ id: string; name: string; city: string; time_zone: string | null }>(db, 'venues', 'id, name, city, time_zone'),
     all<{ id: string; venue_id: string; alias: string }>(db, 'venue_aliases', 'id, venue_id, alias'),
+    all<{ id: string; artist_name: string }>(db, 'artists', 'id, artist_name'),
   ])
   const zones = new Map(rows.map((row) => [row.id, row.place?.time_zone ?? null]))
   const sets = new Map<string, LineupRecordEntry['sets']>()
@@ -122,7 +123,7 @@ async function shows(db: SupabaseClient, now: Date): Promise<TransferRecords> {
       lineup: { revision: row.lineup_revision, entries: entries.get(row.id) ?? [] },
     }
   })
-  return { kind: 'shows', records, groups: series.map(({ id, name }) => ({ id, name })),
+  return { kind: 'shows', records, groups: series.map(({ id, name }) => ({ id, name })), artists: artists.map(({ id, artist_name }) => ({ id, name: artist_name })),
     venues: venues.map((venue) => ({ ...venue, other_names: aliases.flatMap(({ venue_id, alias }) => (venue_id === venue.id ? [alias] : [])) })) }
 }
 

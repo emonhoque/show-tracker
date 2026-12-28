@@ -152,7 +152,7 @@ function readJson(text: string, hint: TransferKind | null): ReadResult {
   let raw: unknown
   try { raw = JSON.parse(text) } catch { return no('The file is not valid JSON.') }
   const root = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
-  if ('schema_version' in root) return no('This is a show package. Open it in the AI Importer.', 'package')
+  if ('schema_version' in root) return no('New shows come through the AI Importer.', 'package')
   if ('show_tracker_personal_export' in root) return no('This is the export of a member’s own data. It is for reading and cannot be imported.', 'personal')
   const head = root.show_tracker_export as { kind?: unknown; version?: unknown } | undefined
   if (head && typeof head.version === 'number' && head.version > TRANSFER_VERSION) return no('This file was written by a newer version of Show Tracker.')

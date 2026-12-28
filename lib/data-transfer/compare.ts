@@ -215,7 +215,7 @@ const CLOCK = /^(\d{4}-\d{2}-\d{2})T([01]\d|2[0-3]):[0-5]\d$/
 const setText = (set: { starts: string; ends: string | null; stage: string | null }) => [set.ends ? `${set.starts.replace('T', ' ')} to ${set.ends.replace('T', ' ')}` : set.starts.replace('T', ' '), set.stage].filter(Boolean).join(', ')
 
 /** Added artists, another billing or label, and set times. An artist the file leaves out stays on the lineup; removing one is done in Edit Show. */
-function compareLineup(record: TransferRecord, written: readonly FileEntry[], print: string | undefined, add: (change: Omit<Change, 'recordId' | 'name' | 'line' | 'alone'>) => void, leave: Leave) {
+function compareLineup(record: TransferRecord, written: readonly FileEntry[], print: string | undefined, artists: ReadonlyMap<string, readonly string[]>, add: (change: Omit<Change, 'recordId' | 'name' | 'line' | 'alone'>) => void, leave: Leave) {
   const now = record.lineup?.entries ?? []
   const changedSince = print !== undefined && print !== lineupPrint(now)
   const note = changedSince ? 'The lineup changed in Show Tracker after the export' : undefined
@@ -234,6 +234,11 @@ function compareLineup(record: TransferRecord, written: readonly FileEntry[], pr
       own = [...free].find((other) => (entry.artist_id ? other.artist_id === entry.artist_id : nameKey(other.artist) === nameKey(entry.artist)))
       if (own) free.delete(own)
     }
+    // A name without a profile gets the one artist of exactly this name; two of them are never chosen between.
+    const known = !entry.artist_id && entry.artist ? artists.get(nameKey(entry.artist)) ?? [] : []
+    const profile = entry.artist_id ?? (known.length === 1 ? known[0] : null)
+    // Billed under another name here already.
+    if (!own && !entry.artist_id && profile && now.some((other) => other.artist_id === profile)) return
     const billing = BILLING.find((option) => option === entry.billing?.toLowerCase()) ?? null
     if (entry.billing && !billing) return leave(label, `Use one of: ${BILLING.join(', ')}.`)
     if (entry.set_label && entry.set_label.length > 40) return leave(label, 'A set label has at most 40 characters.')
@@ -243,8 +248,8 @@ function compareLineup(record: TransferRecord, written: readonly FileEntry[], pr
       if (!entry.artist || entry.artist.length > 200) return leave(label, 'An artist needs a name of 1 to 200 characters.')
       const set = sets[0] ? { starts: sets[0].starts, ends: sets[0].ends, stage: sets[0].stage } : null
       return add({ key: `${record.id}:lineup:add:${place}`, field: 'lineup', label: 'Lineup', kind: note ? 'conflict' : 'add', from: null,
-        to: [entry.artist, billing ?? 'support', entry.set_label, set && setText(set)].filter(Boolean).join(', '), note: note ?? (entry.artist_id ? undefined : 'Without an artist profile'),
-        step: { do: 'add', artist: entry.artist, artist_id: entry.artist_id, billing: billing ?? 'support', set_label: entry.set_label, set } })
+        to: [entry.artist, billing ?? 'support', entry.set_label, set && setText(set)].filter(Boolean).join(', '), note: sentence([note, entry.artist_id ? null : profile ? 'Linked to the artist of this name' : known.length ? `${known.length} artists have this name, so it is added without a profile` : 'Without an artist profile']),
+        step: { do: 'add', artist: entry.artist, artist_id: profile, billing: billing ?? 'support', set_label: entry.set_label, set } })
     }
     const at: LineupRecordEntry = own
     // Reviews, photos and what members saw hang on an entry, so another artist never slips into it unseen.
@@ -295,12 +300,13 @@ function newRecord(index: RecordIndex, row: FileRow, left: (label: string | null
   return { key: `new:${row.line}`, line: row.line, name: asText(values.name), values, notes }
 }
 
-export function planTransfer(index: RecordIndex, file: TransferFile, { choices = new Map(), create = false, groups = [], venues = [], links = new Map(), now = new Date() }: {
+export function planTransfer(index: RecordIndex, file: TransferFile, { choices = new Map(), create = false, groups = [], venues = [], artists = [], links = new Map(), now = new Date() }: {
   choices?: ReadonlyMap<number, RowChoice>
   /** New records only when the administrator asked for them. */
   create?: boolean
   groups?: ReadonlyArray<{ id: string; name: string }>
   venues?: readonly VenueChoice[]
+  artists?: ReadonlyArray<{ id: string; name: string }>
   now?: Date
   /** By Spotify link, as far as they are known. */
   links?: ReadonlyMap<string, LinkCheck>
@@ -308,8 +314,10 @@ export function planTransfer(index: RecordIndex, file: TransferFile, { choices =
   const plan: TransferPlan = { changes: [], creates: [], asks: [], undecided: 0, left: [], unchanged: 0, unknown: 0, newer: 0 }
   const groupNames = new Map<string, string[]>()
   for (const group of groups) groupNames.set(nameKey(group.name), [...(groupNames.get(nameKey(group.name)) ?? []), group.id])
+  const artistNames = new Map<string, string[]>()
+  for (const artist of artists) artistNames.set(nameKey(artist.name), [...(artistNames.get(nameKey(artist.name)) ?? []), artist.id])
   const fields = KINDS[index.kind].fields.filter((field) => field.column)
-  const nameOf = (row: FileRow) => row.values.name && row.values.name !== CLEAR ? row.values.name : row.slug ?? `Row ${row.line}`
+  const nameOf = (row: FileRow) => [row.values.name, row.values.title].find((name) => name && name !== CLEAR) ?? row.slug ?? `Row ${row.line}`
 
   const rows = file.rows.map((row) => {
     const match = matchRow(index, row)
@@ -359,7 +367,7 @@ export function planTransfer(index: RecordIndex, file: TransferFile, { choices =
         refuse('Venue', `The show has two start times, ${record.written_time.slice(0, 5)} on its page and ${asText(record.values.time)} stored, and the new venue has another clock. Correct the start time first.`)
       }
     }
-    if (row.lineup && record.lineup) compareLineup(record, row.lineup, row.check?.get('lineup'), (change) => add({ ...change, alone: change.kind === 'conflict', past: record.past }), refuse)
+    if (row.lineup && record.lineup) compareLineup(record, row.lineup, row.check?.get('lineup'), artistNames, (change) => add({ ...change, alone: change.kind === 'conflict', past: record.past }), refuse)
     if (index.kind === 'venues') {
       const region = plan.changes.find((change) => change.key === `${record.id}:region`), country = plan.changes.find((change) => change.key === `${record.id}:country`)
       if (region?.to && !record.values.country) {

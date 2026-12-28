@@ -18,6 +18,7 @@ import type { ImportEffect } from '@/lib/data-transfer/effects.server'
 import { TRANSFER_LIMITS, isRecordId, readTransferFile, type TransferFile } from '@/lib/data-transfer/file'
 import { KINDS, TRANSFER_KINDS, asText, type TransferKind, type TransferRecord, type TransferRecords, type Value } from '@/lib/data-transfer/kinds'
 import { indexRecords, type RowChoice } from '@/lib/data-transfer/match'
+import { readPackageAsCorrections } from '@/lib/data-transfer/package'
 import { venueNameFile } from '@/lib/data-transfer/venue-names'
 import { failureText } from '@/lib/failure-text'
 import type { ImportExportView } from '@/lib/settings-sections'
@@ -66,7 +67,7 @@ export function ImportView({ onOpenChange, onView }: { onOpenChange: (open: fals
   useEffect(() => { if (phase.name === 'review' || phase.name === 'done') heading.current?.focus({ preventScroll: true }) }, [phase.name, shown])
 
   const index = useMemo(() => current && indexRecords(current.data.kind, current.data.records, current.slugs), [current])
-  const plan = useMemo(() => index && file && planTransfer(index, file, { choices, create, groups: current?.data.groups, venues: current?.data.venues, links }), [index, file, choices, create, current, links])
+  const plan = useMemo(() => index && file && planTransfer(index, file, { choices, create, groups: current?.data.groups, venues: current?.data.venues, artists: current?.data.artists, links }), [index, file, choices, create, current, links])
   const approved = useMemo(() => {
     const keys = plan ? startApprovals(plan) : new Set<string>()
     for (const [key, yes] of answers) if (yes) keys.add(key); else keys.delete(key)
@@ -108,12 +109,20 @@ export function ImportView({ onOpenChange, onView }: { onOpenChange: (open: fals
       setPhase({ name: 'failed', error: failureText(error, 'The shows could not be read. Try again.') })
     }
   }
+  const start = (next: TransferFile) => {
+    setFile(next); setChoices(new Map()); setAnswers(new Map()); setCreate(false); setLinks(new Map()); setEffect(null)
+    void compare(next)
+  }
   const open = (label: string, text: string, hint: TransferKind | null = null) => {
     const read = readTransferFile(text, hint)
     setName(label)
     if (!read.ok) { setPhase({ name: 'start', error: read.error, problem: read.problem, file: label, text }); return }
-    setFile(read.file); setChoices(new Map()); setAnswers(new Map()); setCreate(false); setLinks(new Map()); setEffect(null)
-    void compare(read.file)
+    start(read.file)
+  }
+  const openPackage = (label: string, text: string) => {
+    const read = readPackageAsCorrections(text)
+    if (read.ok) start(read.file)
+    else setPhase({ name: 'start', error: read.error, problem: 'package', file: label })
   }
   const choose = async (chosen: File | undefined) => {
     if (!chosen) return
@@ -138,9 +147,15 @@ export function ImportView({ onOpenChange, onView }: { onOpenChange: (open: fals
         {phase.fine && <Alert tone="success"><p>{phase.fine}</p></Alert>}
         {phase.error && (
           <Alert tone="danger">
-            <p className="transfer-strong">{phase.file} cannot be imported.</p>
+            <p className="transfer-strong">{phase.problem === 'package' && phase.text ? `${phase.file} is a show package.` : `${phase.file} cannot be imported.`}</p>
             <p>{phase.error}</p>
-            {phase.problem === 'package' && <Button variant="outline" size="sm" className="mt-2" onClick={() => onView('ai')}>Open the AI Importer</Button>}
+            {phase.problem === 'package' && phase.text && <p>To correct shows that are in Show Tracker already, past ones included, compare it with them here.</p>}
+            {phase.problem === 'package' && (
+              <div className="transfer-actions mt-2">
+                <Button variant="outline" size="sm" onClick={() => onView('ai')}>Open the AI Importer</Button>
+                {phase.text && <Button variant="outline" size="sm" onClick={() => openPackage(phase.file!, phase.text!)}>Compare with existing shows</Button>}
+              </div>
+            )}
           </Alert>
         )}
         {phase.problem === 'kind' && (

@@ -90,7 +90,7 @@ export function UpdateShowDialog({ show, ctx, plan, start, poster, onSave, onEdi
                   )
                 })}
               </ul>
-              {isPastShow(target, ctx.now) && show.lineup.length > 0 && <p className="transfer-muted">The lineup of a past show stays as it is here. Add an artist in Edit Show, or with a file under Import.</p>}
+              {isPastShow(target, ctx.now) && show.lineup.length > 0 && <p className="transfer-muted">The lineup of a past show stays as it is here. Add an artist in Edit Show, or compare the package under Import.</p>}
               {found.artistNotes.filter(({ message }) => !message.startsWith('Already')).map(({ name, message }) => <p key={name} className="transfer-muted">{name}: {message}</p>)}
             </DialogSection>
           )}

@@ -219,7 +219,7 @@ export interface LineupRecordEntry {
 export interface LineupRecord { revision: number; entries: LineupRecordEntry[] }
 
 /** What the page works on: every record of one kind, and the groups and venues a show may be put in. */
-export interface TransferRecords { kind: TransferKind; records: TransferRecord[]; groups?: Array<{ id: string; name: string }>; venues?: VenueChoice[] }
+export interface TransferRecords { kind: TransferKind; records: TransferRecord[]; groups?: Array<{ id: string; name: string }>; venues?: VenueChoice[]; /** Shows only: every artist, to find the profile of an added name. */ artists?: Array<{ id: string; name: string }> }
 
 export const asText = (value: Value | undefined): string => (value == null ? '' : typeof value === 'string' ? value : value.join(' | '))
 export const isEmpty = (value: Value | undefined): boolean => value == null || value.length === 0

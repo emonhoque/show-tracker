@@ -11,6 +11,7 @@ Corrections by file: what Edit Show can change for one show, an administrator ca
 ### For administrators and maintenance
 - **Correct shows with a file** — A CSV or JSON file under Import can change titles, dates and start times, venues and the lineups of past shows. Each kind of change has its own section with the old and the new value, warnings and its own approval. Empty cells and missing rows change nothing.
 - **What changes for members** — Before such changes are saved, the page says which figures, goals and badges they affect, and for how many members. Attendance, expenses, reviews and Journal cards stay as they are. Earned badges stay, with their dates. A badge that only the correction makes possible waits for your answer in Venues.
+- **A show package corrects too** — Under Import, a package can be compared with the shows that exist already, past ones included. Each show is found by its title and date, and artists on record are linked by name. The AI Importer remains the way for new shows.
 - **Drag and drop** — Drop a file on Import, or a package on the AI Importer. A file dropped beside the area no longer opens in the browser.
 - **Venue names on shows** — One button lists every show whose venue name differs from the name of its venue today. A show may keep the name of that night: only what you approve is changed.
 - **Time zone from the place** — The suggestion for a venue uses its city, region, country and coordinates, in every country. It asks when a place could be two, and never chooses for you.

@@ -1,5 +1,6 @@
 // Finding the record a row of a file means (V2.2.5). In this order: the id of an export, the address (also an old one, which follows a merged
-// record), a linked profile, then the name. A name never decides by itself: it is offered, and an administrator confirms it. Pure.
+// record), a linked profile, then the name. A name never decides by itself: it is offered, and an administrator confirms it. Only a show is found
+// by its exact title together with its date. Pure.
 import { isRecordId, type FileRow } from '@/lib/data-transfer/file'
 import { KINDS, asText, fieldOf, type TransferKind, type TransferRecord } from '@/lib/data-transfer/kinds'
 import { nameKey, sameCity, similarNames } from '@/lib/entity-names'
@@ -48,6 +49,21 @@ export function indexRecords(kind: TransferKind, records: readonly TransferRecor
 /** The record that already holds a link, if any. Releases are not looked at: an Apple Music album may stand on several. */
 export const holderOf = (index: RecordIndex, field: string, value: string): TransferRecord | undefined => index.byProfile.get(`${field}:${profileKey(field, value)}`)
 
+/** A show without its id is the one of this title on this date. With another title, a show of that date at that venue is only asked about. */
+function matchShow(index: RecordIndex, row: FileRow): RowMatch {
+  const { title = '', date = '', venue = '' } = row.values
+  if (!title || !date) return { state: 'left', reason: 'The row has no show_id. Without it a show is found by its title and date, and both are needed.' }
+  const there = index.all.filter((record) => asText(record.values.date) === date)
+  const atVenue = (record: TransferRecord) => Boolean(venue) && nameKey(asText(record.values.venue)) === nameKey(venue)
+  const same = there.filter((record) => nameKey(record.name) === nameKey(title))
+  const only = same.length > 1 ? same.filter(atVenue) : same
+  if (only.length === 1) return { state: 'found', id: only[0].id }
+  if (same.length) return { state: 'ask', candidates: same.slice(0, 8), canCreate: false, reason: `${same.length} shows have this title on this date. Which one is it?` }
+  const near = there.filter((record) => atVenue(record) || similarNames(record.name, title))
+  if (near.length) return { state: 'ask', candidates: near.slice(0, 8), canCreate: false, reason: 'No show has this title on this date, but there is a similar one. Is it this one?' }
+  return { state: 'left', reason: `No show has this title on ${date}. New shows come through the AI Importer.` }
+}
+
 export function matchRow(index: RecordIndex, row: FileRow): RowMatch {
   const { kind } = index
   const definition = KINDS[kind]
@@ -68,6 +84,7 @@ export function matchRow(index: RecordIndex, row: FileRow): RowMatch {
   if (holders.size > 1) return { state: 'left', reason: `Its links belong to different artists: ${[...holders].map((record) => record.name).join(', ')}.` }
   if (holders.size === 1) return { state: 'found', id: [...holders][0].id }
 
+  if (kind === 'shows') return matchShow(index, row)
   const name = row.values.name ?? ''
   if (!name) return { state: 'left', reason: 'The row has neither an id nor a name.' }
   const inCity = (record: TransferRecord) => kind !== 'venues' || !row.values.city || sameCity(asText(record.values.city), row.values.city)

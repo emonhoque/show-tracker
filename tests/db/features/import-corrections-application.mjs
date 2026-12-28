@@ -101,7 +101,7 @@ export async function importCorrectionsChecks(db, ok) {
 
     // -- Another venue with another clock: the show keeps its date and time as written -----------------------------------------------------
     const moved = await review('shows', [{ show_id: show(2), venue: 'Canyon Hall', city: 'Los Angeles' }])
-    assert.deepEqual([moved.plan.changes[0].alone, /are then read on America\/Los_Angeles/.test(moved.plan.changes[0].note)], [true, true])
+    assert.deepEqual([moved.plan.changes[0].alone, /are then read on Los Angeles time/.test(moved.plan.changes[0].note)], [true, true])
     const [, movedEffect] = await send(moved.request)
     assert.deepEqual([movedEffect.effect.figures.venues, movedEffect.effect.figures.cities, movedEffect.effect.years], [1, 1, []])
     assert.equal((await send({ ...moved.request, print: movedEffect.effect.print }))[0], 200)
