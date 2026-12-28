@@ -351,7 +351,7 @@ export async function attendanceDatabaseChecks(db, ok) {
   ok('confirming an older lineup, or without a selection, changes nothing', !(await confirm(ALEX, at - 1)) && !(await confirm(BEA, at)) && (await newTo()).length === 1 && !(await stored(BEA, show(5))).custom)
   ok('confirming the lineup keeps the selection and the artist is no longer new', await confirm(ALEX, at) && (await newTo()).length === 0 && await mine() === sorted([s, added.id]))
   await member(OUTSIDER, () => refused('an account without a profile cannot confirm', 'select public.confirm_attendance_selection($1, $2)', [show(5), at], '42501'))
-  await as('service_role', null, () => refused('the crediting function is reachable from the lineup save only', "select private.credit_added_entries($1, '{}', '{}')", [show(5)], '42501'))
+  await as('service_role', null, () => refused('the crediting function is reachable from the lineup save only', "select private.carry_attendance_choices($1, '{}', '{}')", [show(5)], '42501'))
   now = await edit(show(5), (list) => [...list, { name: 'Artist 1', position: 'Local', artist_id: artist(1) }, { name: 'the  LARKS', position: 'Local', artist_id: artist(4) }])
   ok('another entry of an artist the member had left out is not given to them, linked or not', now.length === 7 && await mine() === sorted([s, added.id]))
   now = await edit(show(5), (list) => list.slice(0, 5))
@@ -365,6 +365,23 @@ export async function attendanceDatabaseChecks(db, ok) {
   now = await edit(show(5), (list) => [...list, { name: 'After Nobody', position: 'Local' }])
   ok('a member who saw nobody gets only what is added', await mine() === now.at(-1).id)
 
+  // Taken off and added again, in different saves: what the member had answered stays (left_out).
+  await writeLineup(ALEX, show(5), [{ name: 'Artist 1', position: 'Headliner', artist_id: artist(1) }, { name: 'Artist 2', position: 'Support', artist_id: artist(2) }, { name: 'The Larks', position: 'Local' }], await revision(show(5)))
+  const billed = async () => (await q('select l.billed_name from public.show_attendance_entries e join public.show_lineup l on l.id = e.entry_id where e.show_id = $1 and e.user_id = $2 order by l.slot', [show(5), ALEX])).map((e) => e.billed_name)
+  const leftOut = async () => (await one('select left_out from public.show_attendance_selections where user_id = $1 and show_id = $2', [ALEX, show(5)])).left_out
+  await edit(show(5), (list) => list.slice(1, 2))
+  const remembers = await leftOut()
+  ok('the artists a member had left out are remembered when they go, also when their entry was made anew before', ['artist:' + artist(1), 'billed:artist 1', 'name:the larks'].every((key) => remembers.includes(key)) && (await billed()).join() === 'Artist 2', JSON.stringify(await leftOut()))
+  await edit(show(5), (list) => [...list, { name: 'ARTIST 1', position: 'Local' }, { name: 'The Larks', position: 'Local', artist_id: artist(4) }, { name: 'Somebody New', position: 'Local' }])
+  ok('added again they stay left out, linked by now or not; a new one counts', JSON.stringify(await billed()) === JSON.stringify(['Artist 2', 'Somebody New']) && (await newTo()).length === 1, JSON.stringify(await billed()))
+  await edit(show(5), (list) => list.slice(0, 1))
+  await edit(show(5), (list) => [...list, { name: 'Artist 1', position: 'Local', artist_id: artist(1) }])
+  ok('also the second time, without the member having looked', JSON.stringify(await billed()) === JSON.stringify(['Artist 2']))
+  await save(ALEX, show(5), true, (await entries(show(5))).map((e) => e.id))
+  await edit(show(5), () => [{ name: 'Somebody New', position: 'Local' }])
+  await edit(show(5), (list) => [...list, { name: 'Artist 1', position: 'Local', artist_id: artist(1) }, { name: 'Artist 2', position: 'Local', artist_id: artist(2) }])
+  ok('one the member had selected since is given back', (await billed()).join() === 'Somebody New,Artist 1,Artist 2' && !(await leftOut()).some((key) => key.includes(artist(1))), JSON.stringify([await billed(), await leftOut()]))
+
   // The preview of a correction counts what the database will store: both answer the same for many edits.
   const { selectionAfter } = await import('../../../lib/artist-attendance.ts')
   const lineupNow = () => q('select id, slot, billed_name, billing, artist_id, set_tag, b2b_group from public.show_lineup where show_id = $1 order by slot', [show(5)])
@@ -372,10 +389,12 @@ export async function attendanceDatabaseChecks(db, ok) {
   const roll = (n) => { seed = (seed * 48271) % 2147483647; return seed % n }
   const acts = [['Artist 1', artist(1)], ['Artist 2', artist(2)], ['Artist 3', artist(3)], ['Artist 3', null], ['Larks', null], ['Larks', artist(4)], ['Solo', null]]
   const differ = []
-  let credited = 0, left = 0
+  let credited = 0, left = 0, recalled = 0
   for (let round = 0; round < 80; round++) {
-    const old = await lineupNow(), picked = old.filter(() => roll(2)).map((e) => e.id)
-    await save(ALEX, show(5), true, picked)
+    // Every third time the member has not looked in between.
+    const old = await lineupNow(), looked = round % 3 !== 2, picked = looked ? old.filter(() => roll(2)).map((e) => e.id) : (await stored(ALEX, show(5))).entries
+    if (looked) await save(ALEX, show(5), true, picked)
+    const remembered = await leftOut()
     const reviewed = (await one('select reviewed_revision r from public.show_attendance_selections where user_id = $1 and show_id = $2', [ALEX, show(5)])).r
     const group = () => (roll(3) ? null : 1 + roll(2))
     const kept = old.filter(() => roll(4)).slice(0, 6).map((e) => ({ entry_id: e.id, name: e.billed_name, position: 'Support', artist_id: e.artist_id, b2b_group: group() }))
@@ -384,14 +403,15 @@ export async function attendanceDatabaseChecks(db, ok) {
     await writeLineup(ALEX, show(5), next, await revision(show(5)))
     const written = await lineupNow()
     const planned = next.map((e, slot) => ({ id: e.entry_id ?? written[slot].id, billed_name: e.name, artist_id: e.artist_id, b2b_group: e.b2b_group }))
-    const expected = sorted(selectionAfter(old, planned, new Set(picked)))
+    const expected = sorted(selectionAfter(old, planned, new Set(picked), remembered))
     if (await mine() !== expected) differ.push([round, picked, planned, await mine(), expected])
     const given = written.filter((e) => !old.some(({ id }) => id === e.id))
     const has = new Set((await stored(ALEX, show(5))).entries)
+    recalled += given.filter((e) => !has.has(e.id) && remembered.length && !old.some((o) => o.billed_name.toLowerCase() === e.billed_name.toLowerCase())).length
     credited += given.filter(({ id }) => has.has(id)).length; left += given.filter(({ id }) => !has.has(id)).length
     if ((await one('select reviewed_revision r from public.show_attendance_selections where user_id = $1 and show_id = $2', [ALEX, show(5)])).r !== reviewed) differ.push([round, 'reviewed'])
   }
-  ok('80 edits with groups, removals and second entries: the preview and the database agree, both ways', !differ.length && credited > 30 && left > 15, JSON.stringify([credited, left, differ[0]]))
+  ok('80 edits with groups, removals and second entries: the preview and the database agree, both ways', !differ.length && credited > 30 && left > 15 && recalled > 5, JSON.stringify([credited, left, recalled, differ[0]]))
   await writeLineup(ALEX, show(5), [{ name: 'Artist 1', position: 'Headliner', artist_id: artist(1) }, { name: 'Artist 2', position: 'Support', artist_id: artist(2) }, { name: 'Larks', position: 'Local' }], await revision(show(5)))
   await save(ALEX, show(5), true, [])
   const two = await entries(show(5))

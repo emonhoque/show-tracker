@@ -3,24 +3,31 @@
 -- Until now such a choice was closed: whoever had one did not get an artist added afterwards, and had to come back and tick it. The owner decided
 -- that everybody who was there gets the artist, and takes it off in Artists Seen if they did not see it. What a member chose stays as it is:
 --   the entries they had are kept, and so is what they left out. An artist who is on the lineup already, with no entry the member has, is one they
---     left out: another entry of that artist is not given to them.
+--     left out: another entry of that artist is not given to them. If such an artist is taken off the lineup and added again later, for example
+--     while a lineup is corrected, that is remembered (left_out) and they stay left out. One the member had seen is given back.
 --   a back-to-back set is seen as one. An artist who joins such a set counts for those who saw it. A new set with an artist the member left out
 --     is not given to them.
 --   reviewed_revision is not touched, so the artist stays marked as new until the member saves their choice again or confirms it.
 -- It happens in public.set_show_lineup, the one function that writes the lineup of an existing past show, so Edit Show, the importers and members'
 -- edits follow it alike. Members without a choice of their own see everybody, as before. No earlier addition is changed by this migration.
 --
---   private.credit_added_entries               gives the added entries to those members.
+--   show_attendance_selections.left_out        the artists a member had left out when they were taken off the lineup.
+--   private.carry_attendance_choices           gives the added entries to those members, and remembers who was left out.
 --   public.set_show_lineup                     the text of the baseline, with one call before the removed entries go.
 --   public.attendance_review_shows             a new artist is reported although it now counts already.
 --   public.confirm_attendance_selection        the member keeps their choice as it is and has seen what was added.
 --
 -- Compatibility: signatures, rights and answers of the existing functions are unchanged; the previous application works with it.
--- Rollback: create set_show_lineup and attendance_review_shows from 20270103000100 again; drop the two new functions. Entries already given stay: they
+-- Limits: joining two accounts, or merging the artist into another one meanwhile, forgets what was remembered; what is on the lineup is not affected.
+-- Rollback: create set_show_lineup and attendance_review_shows from 20270103000100 again; drop the two new functions and the column. Entries already given stay: they
 -- are ordinary entries of the member's choice.
 begin;
 
-create function private.credit_added_entries(p_show_id uuid, p_kept uuid[], p_added uuid[])
+alter table public.show_attendance_selections add column left_out text[] not null default '{}';
+comment on column public.show_attendance_selections.left_out is
+  'Artists the member had not selected when they were taken off the lineup, so adding them again does not select them: the key of private.lineup_artist_key, and billed:<name> beside the key of a linked artist. Written by private.carry_attendance_choices only.';
+
+create function private.carry_attendance_choices(p_show_id uuid, p_kept uuid[], p_added uuid[])
 returns void
 language sql
 security definer
@@ -40,9 +47,11 @@ as $$
   ), offered as (
     select s.user_id, n.id, n.b2b_group,
            -- The same artist, also when only one of the two entries is linked: left out when it was there and none of it is chosen.
+           -- An artist who is not there now: left out when they were when they were last taken off.
            coalesce((select not bool_or(o.chosen) from before o
                       where o.user_id = s.user_id
-                        and (o.artist = n.artist or (o.name = n.name and (o.artist_id is null or n.artist_id is null)))), false) as left_out
+                        and (o.artist = n.artist or (o.name = n.name and (o.artist_id is null or n.artist_id is null)))),
+                    s.left_out && array[n.artist, case when n.artist_id is null then 'billed:' else 'name:' end || n.name]) as left_out
       from public.show_attendance_selections s
      cross join billed n
      where s.show_id = p_show_id and n.added
@@ -54,9 +63,36 @@ as $$
      and (f.b2b_group is null
           or coalesce((select bool_or(o.chosen) from before o where o.user_id = f.user_id and o.stays and o.b2b_group = f.b2b_group),
                       not exists (select 1 from offered x where x.user_id = f.user_id and x.b2b_group = f.b2b_group and x.left_out)))
-  on conflict do nothing
+  on conflict do nothing;
+
+  -- The artists of the entries that go. One the member has is forgotten here, one they had left out is remembered, also when another entry replaces it. One that was new to them and not
+  -- selected says nothing about them: what was remembered stays.
+  with billed as (
+    select l.id, l.artist_id, l.added_revision, l.id = any (p_kept) as stays,
+           private.lineup_artist_key(l.artist_id, l.billed_name) collate "C" as artist, private.artist_name_key(l.billed_name) collate "C" as name
+      from public.show_lineup l where l.show_id = p_show_id
+  ), said as (
+    select s.user_id, k.key,
+           exists (select 1 from billed o join public.show_attendance_entries a on a.entry_id = o.id and a.user_id = s.user_id and a.show_id = s.show_id
+                    where o.artist = g.artist or (o.name = g.name and (o.artist_id is null or g.artist_id is null))) as chosen,
+           g.added_revision <= s.reviewed_revision as looked_at
+      from public.show_attendance_selections s
+     cross join billed g
+     cross join lateral unnest(case when g.artist_id is null then array[g.artist] else array[g.artist, 'billed:' || g.name] end) k(key)
+     where s.show_id = p_show_id and not g.stays
+  ), answer as (
+    select x.user_id, coalesce(array_agg(x.key) filter (where x.chosen), '{}') as had, coalesce(array_agg(x.key) filter (where not x.chosen and x.looked_at), '{}') as missed
+      from said x group by x.user_id
+  ), remembered as (
+    select s.user_id, array(select distinct k from unnest(s.left_out || w.missed) k where not k = any (w.had) order by k) as left_out
+      from public.show_attendance_selections s join answer w on w.user_id = s.user_id
+     where s.show_id = p_show_id
+  )
+  update public.show_attendance_selections s set left_out = r.left_out
+    from remembered r
+   where s.show_id = p_show_id and s.user_id = r.user_id and s.left_out is distinct from r.left_out
 $$;
-revoke all on function private.credit_added_entries(uuid, uuid[], uuid[]) from public, anon, authenticated, service_role;
+revoke all on function private.carry_attendance_choices(uuid, uuid[], uuid[]) from public, anon, authenticated, service_role;
 
 create or replace function public.set_show_lineup(p_show_id uuid, p_lineup jsonb, p_expected_revision integer DEFAULT NULL::integer)
  RETURNS jsonb
@@ -237,8 +273,8 @@ begin
   end loop;
 
   -- While the removed entries are still there: they too say what a member left out.
-  if cardinality(v_added) > 0 then
-    perform private.credit_added_entries(p_show_id, v_kept, v_added);
+  if v_changed then
+    perform private.carry_attendance_choices(p_show_id, v_kept, v_added);
   end if;
   delete from public.show_lineup l where l.show_id = p_show_id and not (l.id = any (v_kept));
   -- A group of one is not a back-to-back set (the other entry was removed or replaced).

@@ -21,6 +21,8 @@ export interface DateReading {
   places?: ReadonlyMap<string, { city?: string | null; region?: string | null; country?: string | null }>
   /** Another lineup, by show id, each entry with the Spotify id of its artist. */
   lineups?: ReadonlyMap<string, readonly unknown[]>
+  /** With another lineup: the artists a member had left out when they were taken off it (left_out, MIG-140), by show and member id. */
+  leftOut?: ReadonlyMap<string, ReadonlyMap<string, readonly string[]>>
   /** Another group, by show id. Every group named here is in `groups`. */
   series?: ReadonlyMap<string, string | null>
   /** Groups with other shows or another type, by group id. */
@@ -30,8 +32,8 @@ export interface DateReading {
 type StoredShow = { id: string; date_time: string; venue_id: string | null; time_local?: string | null; place: { time_zone?: string | null } | null
   venue?: string | null; city?: string | null; lineup?: unknown; series_id?: string | null; series?: unknown; group?: unknown; picks?: JoinedPicks }
 
-/** One stored show under a reading. Without one it is the row itself. */
-export function readShow<T extends StoredShow>(row: T, reading?: DateReading): T {
+/** One stored show of a member under a reading. Without one it is the row itself. */
+export function readShow<T extends StoredShow>(row: T, reading?: DateReading, member = ''): T {
   if (!reading) return row
   const moved = reading.starts?.get(row.id)
   const site = reading.sites?.get(row.id)
@@ -43,7 +45,7 @@ export function readShow<T extends StoredShow>(row: T, reading?: DateReading): T
   // The member's own choice follows the lineup as it does when it is saved.
   const chosen = lineup && joinedSelection(row.picks)
   type Entries = Parameters<typeof selectionAfter>[0]
-  const picks = chosen && [{ entries: [...selectionAfter(row.lineup as Entries, lineup as Entries, chosen)].map((entry_id) => ({ entry_id })) }]
+  const picks = chosen && [{ entries: [...selectionAfter(row.lineup as Entries, lineup as Entries, chosen, reading.leftOut?.get(row.id)?.get(member) ?? [])].map((entry_id) => ({ entry_id })) }]
   const regrouped = row.series_id !== undefined && Boolean(reading.series?.has(row.id))
   const seriesId = regrouped ? reading.series!.get(row.id)! : row.series_id
   const group = seriesId ? reading.groups?.get(seriesId) : undefined

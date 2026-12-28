@@ -56,17 +56,18 @@ export function entriesSeen<T extends ArtistEntry>(entries: readonly T[], select
 type ChoiceEntry = ArtistEntry & { id: string }
 
 /**
- * A member's own selection after the lineup changed, as the database keeps it (V2.3.1, MIG-140: private.credit_added_entries and
+ * A member's own selection after the lineup changed, as the database keeps it (V2.3.1, MIG-140: private.carry_attendance_choices and
  * private.carry_attendance_to_duplicate). An added entry is selected too, unless the member left that artist out: the artist was there and none of
- * their entries was selected. One that joins a back-to-back set is selected with that set. For the preview only; the database writes it.
+ * their entries was selected, or they had left the artist out when it was last taken off the lineup (`left_out`). One that joins a back-to-back set is selected with that set. For the preview only; the database writes it.
  */
-export function selectionAfter(before: readonly ChoiceEntry[], after: readonly ChoiceEntry[], selected: ReadonlySet<string>): ReadonlySet<string> {
+export function selectionAfter(before: readonly ChoiceEntry[], after: readonly ChoiceEntry[], selected: ReadonlySet<string>, remembered: readonly string[] = []): ReadonlySet<string> {
   const stored = new Set(before.map(({ id }) => id)), stays = new Map(after.map((entry) => [entry.id, entry]))
   const was = before.map((entry) => stays.get(entry.id) ?? entry), kept = after.filter(({ id }) => stored.has(id)), added = after.filter(({ id }) => !stored.has(id))
   const name = (entry: ChoiceEntry) => normalizedArtistName(entry.billed_name)
   const leftOut = (entry: ChoiceEntry) => {
     const same = was.filter((old) => artistKey(old) === artistKey(entry) || (name(old) === name(entry) && (!old.artist_id || !entry.artist_id)))
-    return same.length > 0 && !same.some(({ id }) => selected.has(id))
+    if (same.length) return !same.some(({ id }) => selected.has(id))
+    return remembered.includes(artistKey(entry)!) || remembered.includes(`${entry.artist_id ? 'name' : 'billed'}:${name(entry)}`)
   }
   const given = added.filter((entry) => {
     if (leftOut(entry)) return false

@@ -72,7 +72,7 @@ export async function figureEffect(db: SupabaseClient, userId: string, now: Date
   for (const { artist_id, from, until } of listed) bucketList.set(artist_id, [...(bucketList.get(artist_id) ?? []), { from, until }])
   const [old, next] = await Promise.all([before, after].map(async (reading) => {
     // What a member chose to have seen is compared with the lineup of this reading, not with the stored one.
-    const going = records.map((show) => readShow(show, reading))
+    const going = records.map((show) => readShow(show, reading, userId))
     const facts = factsOf([going, await readOwnOverrides(db, userId, Promise.resolve(going), now)], userId, now, false).past
     const different = (list: ReadonlyArray<string | null>) => new Set(list.filter(Boolean)).size
     const years = new Map<number, number>()

@@ -156,7 +156,7 @@ const fetchAttendance = async (userId: string, now: Date) => attendanceOf(await 
 
 /** The records as the rules see them. `reading` counts them with other zones or start times (lib/venue-dates/reading.ts). */
 function attendanceOf([stored, links]: AttendanceRecords, userId: string, now: Date, reading?: DateReading): Attendance {
-  const rows = stored.map((row) => readShow(row, reading)).filter((show) => hasShowStarted(show.date_time, now))
+  const rows = stored.map((row) => readShow(row, reading, userId)).filter((show) => hasShowStarted(show.date_time, now))
   const shownIds = new Set(rows.map((show) => show.id))
   const groups = groupsOf(rows, now, reading)
   const lineups = new Map(rows.map((show) => [show.id, [...(show.lineup ?? [])].sort(bySlot)]))

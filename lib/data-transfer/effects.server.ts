@@ -86,9 +86,15 @@ export async function workOutImport(kind: TransferKind, changes: readonly Databa
       }
     }
   }
+  const leftOut = new Map<string, Map<string, string[]>>()
+  for (const ids of idChunks([...lineups.keys()])) {
+    const left = await readAll<{ user_id: string; show_id: string; left_out: string[] }>((from, to) => db.from('show_attendance_selections').select('user_id, show_id, left_out', { count: 'exact' })
+      .in('show_id', ids).neq('left_out', '{}').order('show_id').order('user_id').range(from, to), (row) => `${row.show_id}:${row.user_id}`)
+    for (const { user_id, show_id, left_out } of left) leftOut.set(show_id, (leftOut.get(show_id) ?? new Map<string, string[]>()).set(user_id, left_out))
+  }
   const { groups, others } = await regrouped(db, kind, rows, byId, starts, series)
   const after: DateReading = {
-    starts, sites, lineups, series, groups,
+    starts, sites, lineups, leftOut, series, groups,
     places: new Map(kind === 'venues' ? weighty.map(({ id, set }) => [id!, Object.fromEntries(PLACE.filter((key) => key in set).map((key) => [key, asText(set[key]) || null]))]) : []),
   }
 

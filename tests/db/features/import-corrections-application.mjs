@@ -153,6 +153,14 @@ export async function importCorrectionsChecks(db, ok) {
     assert.deepEqual(await pats(), ['Nova Lane', 'File Act'], 'Low Tide stays left out')
     assert.deepEqual(new Set((await chosen()).map((row) => row.reviewed_revision)), new Set(choice.map((row) => row.reviewed_revision)), 'the added one stays marked as new')
 
+    // An artist Pat left out goes in a correction and comes back in a later one: nobody's figures change for Pat, before and after saving.
+    await q("update show_attendance_selections set left_out = array['name:gone act'] where show_id = $1 and user_id = $2", [show(1), PICKY])
+    const back = await review('shows', [{ show_id: show(1), lineup: [{ artist: 'Gone  ACT' }] }])
+    const [, backEffect] = await send(back.request)
+    assert.deepEqual([backEffect.effect.members, backEffect.effect.figures.artists], [3, 2])
+    assert.equal((await send({ ...back.request, print: backEffect.effect.print }))[0], 200)
+    assert.deepEqual(await pats(), ['Nova Lane', 'File Act'])
+
     const { PUT } = await import('../../../app/api/shows/[id]/route.ts')
     const edit = async (added, extra = {}) => {
       const now = await one('select title, venue, city, venue_id, series_id, lineup_revision from shows where id = $1', [show(1)])
@@ -171,7 +179,7 @@ export async function importCorrectionsChecks(db, ok) {
     const holds = () => q("select user_id, badge_key, kind, shows from private.badge_holds where reason = 'Corrected in Edit Show' order by user_id, badge_key")
     const [asked, shownEffect] = await edit(['Editor Act', 'Second Act'])
     assert.deepEqual([asked, shownEffect.reason, shownEffect.effect.members, shownEffect.effect.figures.artists, shownEffect.effect.keptDates, shownEffect.effect.badges.map(({ member }) => member)], [409, 'effect', 3, 3, 1, ['Dana Files']])
-    assert.deepEqual(await names(), ['Nova Lane', 'Low Tide', 'File Act'], 'nothing is saved before the administrator has seen it')
+    assert.deepEqual(await names(), ['Nova Lane', 'Low Tide', 'File Act', 'Gone  ACT'], 'nothing is saved before the administrator has seen it')
     assert.equal((await edit(['Editor Act', 'Second Act'], { effect_print: '0'.repeat(64) }))[0], 409)
     assert.equal((await holds()).length, 0)
     assert.equal((await edit(['Editor Act', 'Second Act'], { effect_print: shownEffect.effect.print }))[0], 200)
@@ -182,7 +190,7 @@ export async function importCorrectionsChecks(db, ok) {
     const [plain, answer] = await edit(['Member Act'])
     assert.deepEqual([plain, Object.hasOwn(answer, 'effect')], [200, false])
     signIn(ADMIN)
-    assert.deepEqual(await names(), ['Nova Lane', 'Low Tide', 'File Act', 'Editor Act', 'Second Act', 'Member Act'])
+    assert.deepEqual(await names(), ['Nova Lane', 'Low Tide', 'File Act', 'Gone  ACT', 'Editor Act', 'Second Act', 'Member Act'])
     assert.deepEqual(await pats(), ['Nova Lane', 'File Act', 'Editor Act', 'Second Act', 'Member Act'], 'an artist somebody deselected stays deselected')
     await evaluate(); await evaluate(PICKY); await evaluate(ADMIN)
     assert.deepEqual([(await badges()).filter((badge) => held.includes(badge)), await badges(ADMIN)], [held, dana], 'earned badges keep their dates, and a new one waits for an answer')
