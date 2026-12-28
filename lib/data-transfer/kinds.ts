@@ -5,6 +5,7 @@ import { normalizeAppleReleaseLink, parseAppleMusicReleaseUrl } from '@/lib/appl
 import { isCalendarTimeZone } from '@/lib/calendar-time-zone'
 import { isSpotifyArtistId, spotifyArtistUrl } from '@/lib/entities'
 import { parseSoundCloudProfileUrl } from '@/lib/soundcloud'
+import type { LifecycleStatus } from '@/lib/show-lifecycle'
 import { TICKET_PROVIDERS } from '@/lib/ticket-providers'
 import { validateCity, validateDate, validateNotes, validateTime, validateTitle, validateUrl, validateVenue, type ValidationResult } from '@/lib/validation'
 import { GUIDE_NOTE_MAX, POINT_KINDS, readCoordinates, readGuidePlaces } from '@/lib/venue-guide'
@@ -158,6 +159,8 @@ export const KINDS: Record<TransferKind, KindDefinition> = {
       { key: 'venue', label: 'Venue', part: 'place', required: true, check: form(validateVenue) },
       { key: 'city', label: 'City', part: 'place', required: true, check: form(validateCity) },
       read('time_zone', 'Time zone'),
+      // For reading only (FT-0293): a file never postpones, cancels or restores a show, whatever it says or leaves out.
+      read('status', 'Status'),
       { key: 'group', label: 'Group', column: 'series_id', check: oneLine(120) },
       { key: 'ticket_link', label: 'Ticket link', column: 'ticket_url', check: link },
       { key: 'ticket_provider', label: 'Ticket provider', column: 'ticket_provider', check: (value) => {
@@ -201,6 +204,8 @@ export interface TransferRecord {
   start?: string
   written_time?: string
   venue_id?: string | null
+  /** Shows only: postponed or cancelled. */
+  status?: LifecycleStatus | null
 }
 
 /** A venue a show may be moved to, with every name it is found by. */

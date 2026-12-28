@@ -3,6 +3,7 @@ import { isAttended } from '@/lib/attendance'
 import { CHECKLIST_BUILTIN_LABELS, type ChecklistBuiltin } from '@/lib/companion/checklist-lines'
 import { byDate, clockOf, readOwn, SHOW, showWords, type JoinedShow, type ReadSection } from '@/lib/personal-export/own.server'
 import type { Row } from '@/lib/personal-export/file'
+import { statusLabel } from '@/lib/show-lifecycle-text'
 import { getTicketProvider } from '@/lib/ticket-providers'
 import { showClockOf } from '@/lib/time'
 import { ACCESS_METHODS } from '@/lib/tickets'
@@ -29,7 +30,7 @@ export const readShowsSection: ReadSection = async (own) => {
   const add = <T extends OfShow>(rows: readonly T[], read: (row: T) => Record<string, Row[string]>) => {
     for (const row of rows) if (row.show) shows.set(row.show_id, { show: row.show, more: { ...shows.get(row.show_id)?.more, ...read(row) } })
   }
-  add(answers, (row) => ({ answer: ANSWERS[row.status ?? ''] ?? null, answered_at: row.updated_at, attended: isAttended(row.show!.date_time, row.status, own.now) }))
+  add(answers, (row) => ({ answer: ANSWERS[row.status ?? ''] ?? null, answered_at: row.updated_at, attended: isAttended(row.show!, row.status, own.now) }))
   // Guests belong to an answer, not to a show, so they come without one.
   const going = new Map(answers.map((row) => [row.show_id, row.show]))
   add(guests.map((row) => ({ ...row, show: going.get(row.show_id) ?? null })), (row) => ({ guests: row.guests }))
@@ -47,11 +48,11 @@ export const readShowsSection: ReadSection = async (own) => {
     tables: [
       {
         key: 'shows', title: 'Your shows',
-        columns: [{ key: 'show_id', label: 'Show id', id: true }, { key: 'date', label: 'Date' }, { key: 'time', label: 'Time' }, { key: 'show', label: 'Show' }, { key: 'venue', label: 'Venue' }, { key: 'city', label: 'City' },
+        columns: [{ key: 'show_id', label: 'Show id', id: true }, { key: 'date', label: 'Date' }, { key: 'time', label: 'Time' }, { key: 'show', label: 'Show' }, { key: 'status', label: 'Show status' }, { key: 'venue', label: 'Venue' }, { key: 'city', label: 'City' },
           { key: 'answer', label: 'Your answer' }, { key: 'answered_at', label: 'Answered', kind: 'moment' }, { key: 'guests', label: 'Guests' }, { key: 'attended', label: 'Attended' }, { key: 'artists_seen', label: 'Artists you saw' },
           { key: 'reviewed_at', label: 'Confirmed after the show', kind: 'moment' }, { key: 'arrived_at', label: 'Arrived', kind: 'moment' },
           { key: 'ticket', label: 'Ticket' }, { key: 'ticket_provider', label: 'Ticket from' }, { key: 'ticket_access', label: 'Ticket held as' }],
-        rows: byDate([...shows].map(([id, { show, more }]) => ({ ...showWords(show), time: clockOf(show).time, venue: show.venue, city: show.city, attended: false, artists_seen: seen.get(id) ?? [], ...more }))),
+        rows: byDate([...shows].map(([id, { show, more }]) => ({ ...showWords(show), time: clockOf(show).time, status: statusLabel(show, false), venue: show.venue, city: show.city, attended: false, artists_seen: seen.get(id) ?? [], ...more }))),
       },
       {
         key: 'planned_sets', title: 'Sets you planned', columns: [{ key: 'show_id', label: 'Show id', id: true }, { key: 'date', label: 'Date' }, { key: 'time', label: 'Time' }, { key: 'show', label: 'Show' }, { key: 'set', label: 'Set' }, { key: 'stage', label: 'Stage' }],

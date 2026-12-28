@@ -1,5 +1,5 @@
 // The state of one package review (V2.2.5) and everything that changes it. Pure: the screens call these, the tests too, and nothing here saves.
-import { hasShowStarted } from '@/lib/attendance'
+import { tookPlace } from '@/lib/attendance'
 import type { ImportManifest } from '@/lib/show-import/contract'
 import { describeEnrichment, openPresales, type EnrichmentChoice, type EnrichmentProposal } from '@/lib/show-import/enrichment'
 import {
@@ -156,4 +156,4 @@ export function createContext(ctx: ReviewContext, plans: readonly Plan[]): Revie
   return { ...ctx, shows: ctx.shows.map((show) => ({ ...show, selected: ids.has(show.import_id) })) }
 }
 
-export const isPastShow = (target: ExistingShow, now?: Date) => Boolean(target.enrichment && hasShowStarted(target.enrichment.date_time, now))
+export const isPastShow = (target: ExistingShow, now?: Date) => Boolean(target.enrichment && tookPlace(target.enrichment, now))

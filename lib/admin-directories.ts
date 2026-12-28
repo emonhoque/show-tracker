@@ -2,6 +2,7 @@
 // labels and the row types the server returns. The database functions admin_show_directory and admin_venue_directory
 // (MIG-052) do the searching, filtering, sorting and paging; nothing here reads or writes data.
 import { z } from 'zod'
+import type { LifecycleStatus } from '@/lib/show-lifecycle'
 
 export const DIRECTORY_PAGE_SIZE = 25
 
@@ -45,6 +46,11 @@ export const SHOW_FLAG_LABELS: Record<ShowFlag, string> = {
 /** FT-0362: shows nobody answered at all ("Not going" is an answer too). Shown as their own filter: it is no gap in the show's details. */
 export const RSVP_FLAGS: readonly ShowFlag[] = ['no_rsvp', 'no_rsvp_year']
 
+/** The lifecycle an administrator recorded (V2.3.4, FT-0293): a filter of its own, because it is no gap either. */
+export const SHOW_STATUSES = ['postponed', 'cancelled', 'rescheduled'] as const
+export type ShowStatusFilter = (typeof SHOW_STATUSES)[number]
+export const SHOW_STATUS_LABELS: Record<ShowStatusFilter, string> = { postponed: 'Postponed', cancelled: 'Cancelled', rescheduled: 'New date' }
+
 const uuid = z.string().uuid()
 const intParam = (min: number, max: number) => z.coerce.number().int().min(min).max(max)
 
@@ -56,6 +62,7 @@ export const showDirectoryQuery = z.strictObject({
   artist_id: uuid.optional(),
   group_id: uuid.optional(),
   flag: z.enum(SHOW_FLAGS).optional(),
+  status: z.enum(SHOW_STATUSES).optional(),
   sort: z.enum(SHOW_SORTS).optional(),
   offset: intParam(0, 100000).optional(),
   limit: intParam(1, 100).optional(),
@@ -75,6 +82,9 @@ export interface DirectoryShow {
   poster_url: string | null
   created_at: string | null
   upcoming: boolean
+  /** Absent from a database without MIG-150. */
+  lifecycle_status?: LifecycleStatus | null
+  rescheduled_from?: string | null
   venue_identity: { id: string; slug: string | null; name: string; city: string } | null
   group: { id: string; slug: string | null; name: string; type: string | null } | null
   /** The first 12 entries in billing order; `lineup_count` is the full number. */

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from '@/components/PressLink'
-import { CalendarDays, ExternalLink, FileUp, Layers, MapPin, MoreHorizontal, Pencil, Plus, Trash2, UserRound, X } from 'lucide-react'
+import { CalendarClock, CalendarDays, ExternalLink, FileUp, Layers, MapPin, MoreHorizontal, Pencil, Plus, Trash2, UserRound, X } from 'lucide-react'
 import { AddShowDialog } from '@/components/ShowForms'
 import { useOnceOpen } from '@/lib/hooks/use-once-open'
 import { AdminPageActions, AdminPageViews, AdminRecordsLoading, AdminWorkspaceLayout } from '@/components/AdminWorkspace'
@@ -11,6 +11,7 @@ import { DirectoryPager, EntitySearchFilter, type EntityOption } from '@/compone
 import { RecycleShowsDialog } from '@/components/admin/RecycleShowsDialog'
 import { RecyclingBin } from '@/components/admin/RecyclingBin'
 import { useShowManagement } from '@/components/ShowManagement'
+import { ShowStatusBadge } from '@/components/ShowStatus'
 import { Badge } from '@/components/ui/badge'
 import { Button, IconButton } from '@/components/ui/button'
 import { ChipGroup, FilterChip } from '@/components/ui/chip'
@@ -24,8 +25,8 @@ import { NativeSelect } from '@/components/ui/select'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
 import { useToast } from '@/components/ui/toast'
 import {
-  DIRECTORY_PAGE_SIZE, RSVP_FLAGS, SHOW_FLAGS, SHOW_FLAG_LABELS, SHOW_SORTS, SHOW_SORT_LABELS, SHOW_WHEN, SHOW_WHEN_LABELS,
-  countLabel, showGaps, type DirectoryShow, type ShowDirectoryPage, type ShowFlag, type ShowSort, type ShowWhen,
+  DIRECTORY_PAGE_SIZE, RSVP_FLAGS, SHOW_FLAGS, SHOW_FLAG_LABELS, SHOW_SORTS, SHOW_SORT_LABELS, SHOW_STATUSES, SHOW_STATUS_LABELS, SHOW_WHEN, SHOW_WHEN_LABELS,
+  countLabel, showGaps, type DirectoryShow, type ShowDirectoryPage, type ShowFlag, type ShowSort, type ShowStatusFilter, type ShowWhen,
 } from '@/lib/admin-directories'
 import { artistPath, isTrustedArtworkUrl, venuePath } from '@/lib/entities'
 import { failureText } from '@/lib/failure-text'
@@ -50,12 +51,13 @@ interface Filters {
   year: string
   sort: ShowSort
   flag: ShowFlag | null
+  status: ShowStatusFilter | null
   venue: EntityOption | null
   artist: EntityOption | null
   group: EntityOption | null
 }
 
-const EMPTY: Filters = { q: '', when: 'all', year: '', sort: 'date_desc', flag: null, venue: null, artist: null, group: null }
+const EMPTY: Filters = { q: '', when: 'all', year: '', sort: 'date_desc', flag: null, status: null, venue: null, artist: null, group: null }
 
 type Load = { phase: 'loading' } | { phase: 'error' } | { phase: 'ready'; page: ShowDirectoryPage }
 
@@ -64,6 +66,7 @@ function initialFilters(params: URLSearchParams): Filters {
   const entity = (id: string | null, label: string | null): EntityOption | null => (id && /^[0-9a-f-]{36}$/i.test(id) ? { id, label: label || 'Selected' } : null)
   const flag = params.get('flag')
   const when = params.get('when')
+  const status = params.get('status')
   return {
     ...EMPTY,
     q: params.get('q') ?? '',
@@ -71,6 +74,7 @@ function initialFilters(params: URLSearchParams): Filters {
     year: /^\d{4}$/.test(params.get('year') ?? '') ? params.get('year')! : '',
     sort: SHOW_SORTS.includes(params.get('sort') as ShowSort) ? (params.get('sort') as ShowSort) : EMPTY.sort,
     flag: SHOW_FLAGS.includes(flag as ShowFlag) ? (flag as ShowFlag) : null,
+    status: SHOW_STATUSES.includes(status as ShowStatusFilter) ? (status as ShowStatusFilter) : null,
     venue: entity(params.get('venue'), params.get('venue_name')),
     artist: entity(params.get('artist'), params.get('artist_name')),
     group: entity(params.get('group'), params.get('group_name')),
@@ -84,6 +88,7 @@ function addressFor(filters: Filters) {
   if (filters.year) params.set('year', filters.year)
   if (filters.sort !== EMPTY.sort) params.set('sort', filters.sort)
   if (filters.flag) params.set('flag', filters.flag)
+  if (filters.status) params.set('status', filters.status)
   for (const key of ['venue', 'artist', 'group'] as const) {
     const value = filters[key]
     if (value) { params.set(key, value.id); params.set(`${key}_name`, value.label) }
@@ -160,6 +165,7 @@ function Directory() {
     if (filters.q.trim()) params.set('q', filters.q.trim())
     if (filters.year) params.set('year', filters.year)
     if (filters.flag) params.set('flag', filters.flag)
+    if (filters.status) params.set('status', filters.status)
     if (filters.venue) params.set('venue_id', filters.venue.id)
     if (filters.artist) params.set('artist_id', filters.artist.id)
     if (filters.group) params.set('group_id', filters.group.id)
@@ -189,7 +195,7 @@ function Directory() {
   const change = (patch: Partial<Filters>) => { setFilters((current) => ({ ...current, ...patch })); setOffset(0) }
   const clearAll = () => { setQuery(''); setFilters(EMPTY); setOffset(0) }
   const page = load.phase === 'ready' ? load.page : null
-  const filtered = Boolean(filters.q.trim() || filters.when !== 'all' || filters.year || filters.flag || filters.venue || filters.artist || filters.group)
+  const filtered = Boolean(filters.q.trim() || filters.when !== 'all' || filters.year || filters.flag || filters.status || filters.venue || filters.artist || filters.group)
 
   const searchVenues = useCallback(async (text: string, signal: AbortSignal) => {
     const response = await fetch(`/api/venues?q=${encodeURIComponent(text)}`, { signal })
@@ -229,7 +235,7 @@ function Directory() {
         <NativeSelect aria-label="Sort shows" value={filters.sort} onChange={(event) => change({ sort: event.target.value as ShowSort })}>
           {SHOW_SORTS.map((value) => <option key={value} value={value}>{SHOW_SORT_LABELS[value]}</option>)}
         </NativeSelect>
-      <AdminFilters active={(filters.when !== 'all' ? 1 : 0) + (filters.year ? 1 : 0) + (filters.flag ? 1 : 0) + (filters.venue ? 1 : 0) + (filters.artist ? 1 : 0) + (filters.group ? 1 : 0)}>
+      <AdminFilters active={(filters.when !== 'all' ? 1 : 0) + (filters.year ? 1 : 0) + (filters.flag ? 1 : 0) + (filters.status ? 1 : 0) + (filters.venue ? 1 : 0) + (filters.artist ? 1 : 0) + (filters.group ? 1 : 0)}>
       <div className="admin-show-filters">
         <SegmentedControl className="shrink-0" label="When" value={filters.when} onValueChange={(when) => change({ when })}
           options={SHOW_WHEN.map((value) => ({ value, label: SHOW_WHEN_LABELS[value] }))} />
@@ -264,6 +270,11 @@ function Directory() {
           ))}
         </ChipGroup>
       ))}
+      <ChipGroup label="Status">
+        {SHOW_STATUSES.map((status) => (
+          <FilterChip key={status} selected={filters.status === status} onClick={() => change({ status: filters.status === status ? null : status })}>{SHOW_STATUS_LABELS[status]}</FilterChip>
+        ))}
+      </ChipGroup>
       {(filters.venue || filters.artist || filters.group) && (
         <ChipGroup label="Active filters">
           {(['venue', 'artist', 'group'] as const).map((key) => filters[key] && (
@@ -292,6 +303,7 @@ function Directory() {
             {page.shows.map((show) => (
               <ShowRow key={show.id} show={show} selected={selected.has(show.id)} onToggle={() => toggle(show.id)}
                 onEdit={() => management.editShow({ id: show.id } as Show)}
+                onChangeStatus={() => management.changeStatus({ ...show, venue_time_zone: null })}
                 onDelete={() => management.requestDelete({ id: show.id, title: show.title })}
                 onFilter={(patch) => { change(patch); setMoreFilters(true); listTop.current?.scrollIntoView({ block: 'nearest' }) }} />
             ))}
@@ -339,11 +351,12 @@ function Directory() {
   )
 }
 
-function ShowRow({ show, selected, onToggle, onEdit, onDelete, onFilter }: {
+function ShowRow({ show, selected, onToggle, onEdit, onChangeStatus, onDelete, onFilter }: {
   show: DirectoryShow
   selected: boolean
   onToggle: () => void
   onEdit: () => void
+  onChangeStatus: () => void
   onDelete: () => void
   onFilter: (patch: Partial<Filters>) => void
 }) {
@@ -378,6 +391,7 @@ function ShowRow({ show, selected, onToggle, onEdit, onDelete, onFilter }: {
             </span>
           )}
           <span className="admin-row-flags">
+            <ShowStatusBadge show={{ ...show, venue_time_zone: null }} />
             {gaps.map((gap) => <Badge key={gap} variant="warning">{SHOW_FLAG_LABELS[gap]}</Badge>)}
           </span>
         </>
@@ -392,6 +406,7 @@ function ShowRow({ show, selected, onToggle, onEdit, onDelete, onFilter }: {
             <DropdownMenuContent align="end" className="max-w-72">
               <DropdownMenuItem asChild><Link href={href}><ExternalLink aria-hidden="true" />Open show page</Link></DropdownMenuItem>
               <DropdownMenuItem onSelect={onEdit}><Pencil aria-hidden="true" />Edit show</DropdownMenuItem>
+              <DropdownMenuItem onSelect={onChangeStatus}><CalendarClock aria-hidden="true" />{show.lifecycle_status ? 'Change status' : 'Postpone or cancel'}</DropdownMenuItem>
               {show.venue_identity && (
                 <>
                   <DropdownMenuItem onSelect={() => onFilter({ venue: { id: show.venue_identity!.id, label: show.venue_identity!.name } })}><MapPin aria-hidden="true" />Shows at this venue</DropdownMenuItem>

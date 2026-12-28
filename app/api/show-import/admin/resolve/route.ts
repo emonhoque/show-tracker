@@ -9,6 +9,7 @@ import {
 } from '@/lib/show-import/review'
 import { importAdminSession, reply } from '@/lib/show-import/route.server'
 import { shiftDay, showDay } from '@/lib/show-calendar'
+import type { LifecycleStatus } from '@/lib/show-lifecycle'
 import { checkSpotifyArtists } from '@/lib/spotify-check.server'
 import { hasShowStarted } from '@/lib/attendance'
 import { bostonToUTC, showClockOf } from '@/lib/time'
@@ -86,7 +87,7 @@ async function recycledShows(supabase: SupabaseClient, dates: readonly string[])
 async function existingShows(supabase: SupabaseClient, dates: string[], presaleDates: string[]): Promise<ExistingShow[]> {
   if (!dates.length) return []
   const sorted = [...new Set(dates)].sort()
-  type Row = { id: string; slug: string | null; title: string; date_time: string; time_local: string; venue: string; city: string; venue_id: string | null
+  type Row = { id: string; slug: string | null; title: string; date_time: string; lifecycle_status: LifecycleStatus | null; time_local: string; venue: string; city: string; venue_id: string | null
     series_id: string | null; lineup_revision: number; ticket_url: string | null; ticket_provider: string | null; google_photos_url: string | null
     schedule: NonNullable<NonNullable<ExistingShow['enrichment']>['schedule']> | null
     poster_url: string | null; show_artists: Array<{ artist?: string; artist_id?: string | null; position?: string; entry_id?: string | null }> | null; series: { name: string } | null; place: { time_zone: string | null } | null }
@@ -100,7 +101,7 @@ async function existingShows(supabase: SupabaseClient, dates: string[], presaleD
       return `and(date_time.gte.${start},date_time.lt.${end})`
     })
     const found = await readAll<Row>((from, to) => supabase.from('shows')
-      .select('id, slug, title, date_time, time_local, venue, city, venue_id, poster_url, show_artists, series_id, lineup_revision, ticket_url, ticket_provider, google_photos_url, series:show_series(name), place:venues(time_zone), schedule:show_schedule_items(id, kind, label, entry_id, stage, starts_at, ends_at)')
+      .select('id, slug, title, date_time, lifecycle_status, time_local, venue, city, venue_id, poster_url, show_artists, series_id, lineup_revision, ticket_url, ticket_provider, google_photos_url, series:show_series(name), place:venues(time_zone), schedule:show_schedule_items(id, kind, label, entry_id, stage, starts_at, ends_at)')
       .or(ranges.join(',')).order('date_time').order('id').range(from, to) as unknown as PromiseLike<{ data: Row[] | null; error: unknown }>)
     for (const row of found) rows.set(row.id, row)
   }
@@ -108,7 +109,7 @@ async function existingShows(supabase: SupabaseClient, dates: string[], presaleD
   return [...rows.values()].map((row) => ({
     id: row.id, slug: row.slug, title: row.title, date: showDay(row.date_time, row.place?.time_zone), time_local: row.time_local, venue: row.venue, city: row.city,
     venue_id: row.venue_id, poster_url: row.poster_url, group_name: row.series?.name ?? null,
-    enrichment: { date_time: row.date_time, series_id: row.series_id, lineup_revision: row.lineup_revision, ticket_url: row.ticket_url, ticket_provider: row.ticket_provider,
+    enrichment: { date_time: row.date_time, lifecycle_status: row.lifecycle_status, series_id: row.series_id, lineup_revision: row.lineup_revision, ticket_url: row.ticket_url, ticket_provider: row.ticket_provider,
       google_photos_url: row.google_photos_url, zone: row.place?.time_zone ?? null, schedule: row.schedule ?? [], presales: presales.get(row.id) ?? [] },
     artists: (Array.isArray(row.show_artists) ? row.show_artists : []).filter((a) => typeof a?.artist === 'string')
       .map((a) => ({ name: a.artist as string, artist_id: a.artist_id ?? null, billing: a.position ?? null, entry_id: a.entry_id ?? null })),
