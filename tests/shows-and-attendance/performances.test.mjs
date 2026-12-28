@@ -131,6 +131,13 @@ test('lineup display: a label in a joint set is written beside the artist it was
   assert.equal(guest[0].tag, 'Special guest', 'the set still counts as labelled')
 })
 
+test('lineup display: a light lineup read (My Shows) groups the same way, two or more artists to a set', () => {
+  const light = [{ artist: 'A', position: 'Headliner', b2b_group: 3 }, { artist: 'B', position: 'Support', b2b_group: 3 }, { artist: 'C', position: 'Support', b2b_group: 3 }, { artist: 'D', position: 'Local' }]
+  const sets = displayPerformances(light)
+  assert.deepEqual(sets.map(performanceText), ['A b2b B b2b C', 'D'])
+  assert.equal(sets[0].position, 'Headliner', 'a joint set is billed at its highest entry')
+})
+
 test('editing: pairing, unpairing, labelling and tidying', () => {
   let list = [shown('A'), shown('B'), shown('C')]
   list = withBackToBack(list, 1, 0)

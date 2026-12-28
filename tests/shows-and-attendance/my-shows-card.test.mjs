@@ -163,6 +163,38 @@ test('every billed artist with an identity opens its page, headliner first; an u
   })
 })
 
+test('a back-to-back set is one item, "A b2b B", each artist keeping their own link; a second set by one artist stays its own', async () => {
+  const ART3 = '30000000-0000-4000-8000-0000000000b3'
+  const show = night({ show_artists: [
+    { artist: 'Opener', position: 'Support', artist_id: null, entry_id: 'e1' },
+    { artist: 'Pair One', position: 'Headliner', artist_id: ART1, artist_slug: 'pair-one', entry_id: 'e2', b2b_group: 1 },
+    { artist: 'Pair Two', position: 'Headliner', artist_id: ART2, artist_slug: null, entry_id: 'e3', b2b_group: 1 },
+    { artist: 'Trio A', position: 'Support', artist_id: ART3, artist_slug: 'trio-a', entry_id: 'e4', b2b_group: 2 },
+    { artist: 'Trio B', position: 'Support', artist_id: null, entry_id: 'e5', b2b_group: 2 },
+    { artist: 'Trio C', position: 'Support', artist_id: null, entry_id: 'e6', b2b_group: 2 },
+    { artist: 'Ex Cision', position: 'Support', artist_id: ART3, artist_slug: 'ex-cision', entry_id: 'e7' },
+    { artist: 'Ex Cision', position: 'Support', artist_id: ART3, artist_slug: 'ex-cision', entry_id: 'e8', set_tag: 'Detox' },
+  ] })
+  await mount(row(show), async ({ act, document }) => {
+    await act(() => toggleOf(document).click())
+    await settle(act)
+    const items = [...panelOf(document).querySelector('.night-chips').children]
+    const text = (el) => el.textContent.replace(/\s+/g, ' ').trim()
+    // A joint set reads by its label; its chips sit side by side with the word "b2b" between them.
+    assert.deepEqual(items.map((item) => item.getAttribute('aria-label') ?? text(item)), ['Pair One b2b Pair Two', 'Opener', 'Trio A b2b Trio B b2b Trio C', 'Ex Cision', 'Ex CisionDetox'], 'headliners first, one item per performance')
+    assert.deepEqual(items.map(text).slice(0, 3), ['Pair Oneb2bPair Two', 'Opener', 'Trio Ab2bTrio Bb2bTrio C'])
+    const [pair, , trio] = items
+    assert.equal(pair.getAttribute('role'), 'group')
+    assert.equal(pair.getAttribute('aria-label'), 'Pair One b2b Pair Two')
+    assert.deepEqual([...pair.querySelectorAll('a')].map((a) => [a.textContent.trim(), a.getAttribute('href')]), [['Pair One', '/artists/pair-one'], ['Pair Two', `/artists/${ART2}`]])
+    assert.equal(trio.getAttribute('aria-label'), 'Trio A b2b Trio B b2b Trio C')
+    assert.deepEqual([...trio.querySelectorAll('a')].map((a) => a.getAttribute('href')), ['/artists/trio-a'], 'an unlinked artist in a set stays plain')
+    assert.equal(trio.querySelectorAll('[aria-hidden="true"]').length >= 2, true, 'the joining word is decorative')
+    assert.equal(items.filter((item) => item.getAttribute('href') === '/artists/ex-cision').length, 2, 'two sets by one artist are two items, both linked')
+    nothingNested(document)
+  })
+})
+
 test('Going members open their community profile, the viewer included; an unclaimed name does not link; the heading follows past or upcoming', async () => {
   for (const [isPast, heading] of [[true, 'Who went'], [false, 'Who’s going']]) {
     await mount(row(night(), { isPast }), async ({ act, document }) => {

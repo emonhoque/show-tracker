@@ -98,6 +98,10 @@ export interface ShowCardArtist {
   spotify_id?: string | null
   artist_id?: string | null
   artist_slug?: string | null
+  /** The stored lineup entry, its set label and its back-to-back group (FT-0066), as the show's lineup carries them. */
+  entry_id?: string
+  set_tag?: string | null
+  b2b_group?: number | null
 }
 
 export interface ShowWithCosts {

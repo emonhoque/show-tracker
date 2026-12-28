@@ -11,11 +11,14 @@ import type { ShowArtist } from '@/lib/types'
 /** The label shown for a set tag, or empty. A tag is written like "Detox"; "set" is added only when it reads naturally. */
 export const tagLabel = (tag: string | null | undefined): string => (tag ?? '').trim()
 
-export interface DisplayPerformance {
+/** What grouping a lineup needs of an entry, so a lighter read of the lineup (My Shows) shares the rules with the full one. */
+export type LineupEntry = Pick<ShowArtist, 'artist' | 'artist_id' | 'entry_id' | 'set_tag' | 'b2b_group'> & { position: string }
+
+export interface DisplayPerformance<T extends LineupEntry = ShowArtist> {
   /** `b2b:<group>` for a joint set, else the entry id or `entry:<index>`. */
   key: string
-  entries: ShowArtist[]
-  position: ShowArtist['position']
+  entries: T[]
+  position: T['position']
   tag: string | null
   b2b: boolean
 }
@@ -23,8 +26,8 @@ export interface DisplayPerformance {
 const RANK: Record<string, number> = { Headliner: 3, Support: 2, Local: 1 }
 
 /** The performances of a lineup in its stored order; entries sharing a b2b_group are one performance, placed at its first entry. */
-export function displayPerformances(artists: readonly ShowArtist[]): DisplayPerformance[] {
-  const buckets = new Map<string, ShowArtist[]>()
+export function displayPerformances<T extends LineupEntry>(artists: readonly T[]): DisplayPerformance<T>[] {
+  const buckets = new Map<string, T[]>()
   artists.forEach((entry, index) => {
     const key = typeof entry.b2b_group === 'number' ? `b2b:${entry.b2b_group}` : (entry.entry_id ?? `entry:${index}`)
     buckets.set(key, [...(buckets.get(key) ?? []), entry])
@@ -42,7 +45,7 @@ export function displayPerformances(artists: readonly ShowArtist[]): DisplayPerf
  * "Alpha b2b Beta (Detox)" for text surfaces. A set label is written beside the artist it was set on, so "Alpha (Special guest)
  * b2b Beta" reads as Alpha being the guest; a label no entry carries (only possible when the caller supplies one) goes at the end.
  */
-export function performanceText(performance: Pick<DisplayPerformance, 'entries' | 'tag'>): string {
+export function performanceText(performance: { entries: readonly LineupEntry[]; tag: string | null }): string {
   const own = performance.entries.some((entry) => tagLabel(entry.set_tag))
   const names = performance.entries.map((entry) => `${entry.artist}${tagLabel(entry.set_tag) ? ` (${tagLabel(entry.set_tag)})` : ''}`)
   return `${names.join(' b2b ')}${!own && performance.tag ? ` (${performance.tag})` : ''}`
