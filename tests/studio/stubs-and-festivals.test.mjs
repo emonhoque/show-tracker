@@ -5,7 +5,7 @@ import '../helpers/app/load-app-typescript.mjs'
 
 const { againWords, firstStub, ordinal, STUB_COLORS, visitsOf } = await import('../../lib/studio/stub.ts')
 const { addAct, actsOn, billFromSeen, FESTIVAL_LIMITS, moveAct, newFestival, putOnDay, removeAct, shiftAct, splitDays } = await import('../../lib/studio/festival.ts')
-const { seenArtists, wallOf, wholeTickets } = await import('../../lib/studio/wall.ts')
+const { newestFirst, seenArtists, wholeTickets } = await import('../../lib/studio/wall.ts')
 
 const visit = (showId, day, venue, ...names) => ({ showId, day, startsAt: `${day}T20:00:00Z`, venue, artists: names.map((name) => ({ key: name.toLowerCase(), name })) })
 
@@ -75,11 +75,11 @@ test('a lineup from the member’s own shows puts the artists seen most at the t
   assert.equal(removeAct(festival, 'fen').acts.length, 2)
 })
 
-test('a card and the stub of the same show hang together; a card without its show and a festival hang alone', () => {
+test('each kind is shown for itself, the newest first; a show without a stub still has its whole ticket', () => {
   const card = (id, showId, day) => ({ id, showId, revision: 1, facts: { showName: id, day }, previewUrl: null, updatedAt: '' })
   const stub = (id, showId, day) => ({ id, showId, kind: 'stub', revision: 1, createdAt: '', facts: { day, no: 1 }, posterUrl: null, document: {} })
-  const festival = { id: 'f', kind: 'festival', revision: 1, createdAt: '2025-06-01T00:00:00Z', document: newFestival() }
-  const wall = wallOf([card('c1', 's1', '2026-01-02'), card('c2', null, '2025-07-01')], { stubs: [stub('t1', 's1', '2026-01-02'), stub('t2', 's2', '2024-03-01'), stub('t3', null, '2025-07-01')], festivals: [festival] })
-  assert.deepEqual(wall.map(([year, list]) => [year, list.map((one) => (one.kind === 'festival' ? 'f' : `${one.card?.id ?? '-'}+${one.stub?.id ?? '-'}`))]), [['2026', ['c1+t1']], ['2025', ['c2+-', '-+t3', 'f']], ['2024', ['-+t2']]])
+  const festival = (id, createdAt) => ({ id, kind: 'festival', revision: 1, createdAt, document: newFestival() }), ids = (all) => all.map(({ id }) => id).join()
+  const all = newestFirst([card('c2', null, '2025-07-01'), card('c1', 's1', '2026-01-02')], { stubs: [stub('t2', 's2', '2024-03-01'), stub('t1', 's1', '2026-01-02'), { ...stub('t3', null, '2026-01-02'), facts: { day: '2026-01-02', no: 2 } }], festivals: [festival('f1', '2025-06-01T00:00:00Z'), festival('f2', '2025-06-02T00:00:00Z')] })
+  assert.deepEqual([ids(all.cards), ids(all.stubs), ids(all.festivals)], ['c1,c2', 't3,t1,t2', 'f2,f1'])
   assert.deepEqual(wholeTickets({ shows: [{ showId: 's1' }, { showId: 's9' }], stubs: [stub('t1', 's1', '2026-01-02')] }), [{ showId: 's9' }])
 })

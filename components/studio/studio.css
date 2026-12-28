@@ -8,29 +8,22 @@
 @media (max-width: 759.98px) { .st-new { display: none; } }
 @media (min-width: 760px) { .st-new-bar { display: none; } }
 .st-kinds { --chip-height: 44px; min-width: 0; flex: 1; }
-.st-front h2 > small, .st-main h2 > small, .st-row h2 a small { margin-inline-start: 8px; font-size: 0.8125rem; font-weight: 500; color: var(--muted-foreground); }
+.st-front h2 > small, .st-main h2 > small { margin-inline-start: 8px; font-size: 0.8125rem; font-weight: 500; color: var(--muted-foreground); }
 .st-drawn { position: relative; display: block; width: 100%; }
 .st-drawn canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .st-sheet { overflow: hidden; border-radius: 3px; background: var(--muted); box-shadow: 0 1px 2px rgb(0 0 0 / 0.27), 0 10px 24px rgb(0 0 0 / 0.2); }
 
-/* On the wall */
-.st-night > a, .st-few > a { display: block; }
-.st-tucked { position: relative; z-index: 1; margin: -15% -5% -3% 4%; rotate: var(--jg-turn, 0deg); }
-.st-few { display: grid; gap: 4px; }
-.st-few > a { rotate: var(--jg-turn, 0deg); }
-.st-few > a:nth-child(2) { margin-inline: 5% -3%; }
-.st-few > a:nth-child(3) { margin-inline: -3% 4%; }
+/* Everything: a section for each kind, kept apart by room alone. */
+.st-section > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; margin-bottom: 8px; }
+.st-section h2 { font-size: 1.0625rem; font-weight: 700; }
+.st-section > div a { display: inline-flex; align-items: center; min-height: 44px; font-size: 0.875rem; font-weight: 500; color: var(--muted-foreground); }
+.st-section ~ :is(.st-section, .jg-nights) { margin-top: 40px; }
+@media (min-width: 700px) { .st-section ~ :is(.st-section, .jg-nights) { margin-top: 56px; } }
+@media (hover: hover) { .st-section > div a:hover { color: var(--foreground); } }
 
 /* On the page of a show */
 .st-row-stub > .st-drawn { flex: none; width: 92px; }
 .st-row-stub > .st-drawn + span { flex: 1; min-width: 0; display: grid; gap: 2px; }
-
-/* The rows of the other proposal */
-.st-row h2 { font-size: 1.0625rem; font-weight: 700; }
-.st-row h2 a { display: inline-flex; align-items: center; min-height: 44px; }
-.st-row ul { display: flex; align-items: center; gap: 14px; overflow-x: auto; margin-inline: -16px; padding: 4px 16px 26px; scroll-snap-type: x proximity; scroll-padding-inline: 16px; scrollbar-width: none; }
-.st-row li { flex: 0 0 min(42vw, 190px); scroll-snap-align: start; }
-.st-row ul[data-kind='stubs'] li { flex-basis: min(66vw, 300px); }
 
 /* Nothing yet */
 .st-beginning { display: grid; justify-items: center; gap: 12px; padding-block: 8px; text-align: center; }

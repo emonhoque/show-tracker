@@ -8,7 +8,7 @@ import { JournalHostProvider, type JournalHost, type Place as JournalPlace } fro
 import { NewCard } from '@/components/journal/NewCard'
 import { FestivalPage } from '@/components/studio/FestivalEditor'
 import { StubPage } from '@/components/studio/StubPage'
-import { StudioFront, type Front } from '@/components/studio/StudioFront'
+import { StudioFront } from '@/components/studio/StudioFront'
 import { StudioHostProvider, type Place, type Shown, type StudioHost } from '@/components/studio/StudioHost'
 import { TicketPage } from '@/components/studio/TicketPage'
 import { ToastProvider } from '@/components/ui/toast'
@@ -25,7 +25,7 @@ import { NAMES, sampleFestival, StudioSheet } from './StudioSheet'
 
 /*
  * Studio with a server that lives in this page's memory, beside the Journal's (JournalKit). Every name and picture is made up and nothing leaves the
- * browser. `?made=0` begins with nothing, `?journal=0` is a member without the Journal, `?front=shelves` shows the other front page, `?at=` opens a page (stubs, festivals, journal, ticket, stub,
+ * browser. `?made=0` begins with nothing, `?journal=0` is a member without the Journal, `?at=` opens a page (stubs, festivals, journal, ticket, stub,
  * festival, new), `?sheet=stubs|posters` shows every design, `?many=600` adds that many torn stubs. `window.studioKit.fail` makes the next requests of a kind fail.
  */
 
@@ -113,7 +113,7 @@ const studioPlace = (href: string): Place | null => {
   return { at: 'studio', shown: (url.searchParams.get('show') as Shown) ?? 'all' }
 }
 
-function Pages({ journal, cards: withCards, api, first, front }: { journal: Kit; cards: boolean; api: StudioApi; first: Anywhere; front: Front }) {
+function Pages({ journal, cards: withCards, api, first }: { journal: Kit; cards: boolean; api: StudioApi; first: Anywhere }) {
   // Each visit to the page of a new festival is a new festival.
   const [here, setHere] = useState({ ...first, visit: 0 }), [journalApi] = useState(() => apiOf(journal)), [store] = useState(() => new StudioStore(api))
   const { studio, cards } = useMemo(() => {
@@ -129,7 +129,7 @@ function Pages({ journal, cards: withCards, api, first, front }: { journal: Kit;
     page = place.at === 'new' ? <NewCard key={place.showId} showId={place.showId} /> : place.at === 'card' ? <CardPage key={place.id} cardId={place.id} /> : place.at === 'edit' ? <CardEditor key={place.id} cardId={place.id} /> : <p>The page of a show</p>
   } else {
     const { place } = here
-    page = place.at === 'studio' ? <StudioFront shown={place.shown} front={front} onShow={(shown) => studio.go({ at: 'studio', shown })} /> : place.at === 'ticket' ? <TicketPage showId={place.showId} /> : place.at === 'stub' ? <StubPage id={place.id} /> : place.at === 'festival' ? <FestivalPage key={place.id ?? here.visit} id={place.id} /> : <p>The page of {place.showId}</p>
+    page = place.at === 'studio' ? <StudioFront shown={place.shown} onShow={(shown) => studio.go({ at: 'studio', shown })} /> : place.at === 'ticket' ? <TicketPage showId={place.showId} /> : place.at === 'stub' ? <StubPage id={place.id} /> : place.at === 'festival' ? <FestivalPage key={place.id ?? here.visit} id={place.id} /> : <p>The page of {place.showId}</p>
   }
   return (
     <JournalHostProvider value={cards}><StudioHostProvider value={studio}>
@@ -144,7 +144,7 @@ function Pages({ journal, cards: withCards, api, first, front }: { journal: Kit;
 }
 
 export function StudioKit() {
-  const [ready, setReady] = useState<{ journal: Kit; cards: boolean; api: StudioApi; first: Anywhere; front: Front } | string | null>(null)
+  const [ready, setReady] = useState<{ journal: Kit; cards: boolean; api: StudioApi; first: Anywhere } | string | null>(null)
   useEffect(() => {
     let left = false
     const query = new URLSearchParams(window.location.search), sheet = query.get('sheet'), at = query.get('at'), made = query.get('made') !== '0'
@@ -155,7 +155,7 @@ export function StudioKit() {
       window.journalKit = journal
       window.studioKit = state
       const place: Place = at === 'ticket' ? { at, showId: query.get('show') ?? 'show-0' } : at === 'stub' ? { at, id: query.get('id') ?? 'stub-2' } : at === 'festival' ? { at, id: query.get('id') ?? 'festival-0' } : at === 'new' ? { at: 'festival' } : { at: 'studio', shown: (at as Shown) ?? 'all' }
-      setReady({ journal, cards: query.get('journal') !== '0', api, first: { in: 'studio', place }, front: query.get('front') === 'shelves' ? 'shelves' : 'wall' })
+      setReady({ journal, cards: query.get('journal') !== '0', api, first: { in: 'studio', place } })
     })
     return () => { left = true }
   }, [])
