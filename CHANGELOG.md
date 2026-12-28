@@ -4,7 +4,7 @@ All notable changes to Show Tracker will be documented in this file.
 
 ---
 
-## [2.3.1] - Unreleased
+## [2.3.1] - 2026-12-28
 
 Corrections by file: what Edit Show can change for one show, an administrator can now change for many, after seeing what it means for members. No member data is removed or changed by the update.
 
