@@ -327,3 +327,58 @@ test('on a touch screen a row does not start the system text selection or copy m
   assert.match(rule, /user-select: none/)
   assert.doesNotMatch(css.replace(rule, ''), /user-select: none/, 'only touch screens, only the swipe rows')
 })
+
+test('a held touch never starts a text selection in the row, also where the CSS does not apply, and a mouse still selects', async (t) => {
+  await mount(t, centerPage, routes([item(A)], []), async (view) => {
+    reduced(view)
+    const surface = surfaceOf(view, A)
+    const selectStart = () => {
+      const event = new view.window.Event('selectstart', { bubbles: true, cancelable: true })
+      rowOf(view, A).querySelector('.notification-body').dispatchEvent(event)
+      return event.defaultPrevented
+    }
+    await touch(view, surface, [[300, 40]], { hold: 620 })
+    assert.equal(selectStart(), false, 'after the finger lifts, nothing is held off')
+    // Held: the selection the system would start is refused while the finger is down.
+    surface.getBoundingClientRect = () => ({ width: 400, height: 80, left: 0, top: 0, right: 400, bottom: 80, x: 0, y: 0 })
+    const down = new view.window.Event('pointerdown', { bubbles: true, cancelable: true })
+    for (const [key, value] of Object.entries({ clientX: 300, clientY: 40, pointerType: 'touch', pointerId: 2, isPrimary: true, button: 0, buttons: 1 })) Object.defineProperty(down, key, { value })
+    await act(async () => { surface.dispatchEvent(down) })
+    assert.equal(selectStart(), true, 'a touch held on the row does not select its text')
+    const up = new view.window.Event('pointerup', { bubbles: true, cancelable: true })
+    for (const [key, value] of Object.entries({ clientX: 300, clientY: 40, pointerType: 'touch', pointerId: 2, isPrimary: true })) Object.defineProperty(up, key, { value })
+    await act(async () => { surface.dispatchEvent(up) })
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 5)) })
+    assert.equal(selectStart(), false)
+    // A mouse press keeps ordinary selection.
+    const mouse = new view.window.Event('pointerdown', { bubbles: true, cancelable: true })
+    for (const [key, value] of Object.entries({ clientX: 300, clientY: 40, pointerType: 'mouse', pointerId: 3, isPrimary: true, button: 0, buttons: 1 })) Object.defineProperty(mouse, key, { value })
+    await act(async () => { surface.dispatchEvent(mouse) })
+    assert.equal(selectStart(), false, 'a mouse still selects text')
+  })
+})
+
+test('a held touch lets go of a selection the system began, and held links do not lift for drag and drop', async (t) => {
+  await mount(t, centerPage, routes([item(A)], []), async (view) => {
+    reduced(view)
+    const text = rowOf(view, A).querySelector('.notification-body').firstChild
+    // Start a hold, select some of the row's text as the system would, and let the hold complete.
+    const surface = surfaceOf(view, A)
+    const down = new view.window.Event('pointerdown', { bubbles: true, cancelable: true })
+    for (const [key, value] of Object.entries({ clientX: 300, clientY: 40, pointerType: 'touch', pointerId: 4, isPrimary: true, button: 0, buttons: 1 })) Object.defineProperty(down, key, { value })
+    await act(async () => { surface.dispatchEvent(down) })
+    const range = view.window.document.createRange()
+    range.setStart(text, 0)
+    range.setEnd(text, 3)
+    view.window.getSelection().addRange(range)
+    assert.equal(view.window.getSelection().isCollapsed, false)
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 620)) })
+    assert.ok(view.has('[role="menu"]'), 'pressing and holding opens the row\'s menu')
+    assert.equal(String(view.window.getSelection()), '', 'and no selected text is left behind')
+    assert.equal(view.window.getSelection().isCollapsed, true)
+  })
+  const { readFileSync } = await import('node:fs')
+  const css = readFileSync(new URL('../../components/notifications/notifications.css', import.meta.url), 'utf8')
+  assert.match(css, /@media \(any-pointer: coarse\) \{ \.swipe-surface a \{ -webkit-user-drag: none; \} \}/)
+  assert.equal(css.match(/-webkit-user-drag/g).length, 1, 'with a mouse alone a link can still be dragged')
+})

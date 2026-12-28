@@ -48,11 +48,23 @@ export function SwipeRow({ left, right, onLongPress, disabled = false, surfaceCl
   const committing = useRef(false)
   const lastType = useRef('mouse')
   const holdTimer = useRef<number | null>(null)
+  /** A finger or pen is down on the row. Text selection is held off only then, so a mouse and the keyboard keep selecting. */
+  const pressing = useRef(false)
   const timers = useRef<number[]>([])
   useEffect(() => { const pending = timers.current; return () => pending.forEach((timer) => window.clearTimeout(timer)) }, [])
   const clearHold = () => { if (holdTimer.current !== null) { window.clearTimeout(holdTimer.current); holdTimer.current = null } }
   useEffect(() => clearHold, [])
   const later = (run: () => void, ms: number) => { timers.current.push(window.setTimeout(run, ms)) }
+  // The CSS (notifications.css) already keeps a touch screen from selecting text in the row. Where a device does not report a coarse
+  // pointer (an iPad with a trackpad attached) or the system starts a selection anyway, a held touch still never selects.
+  useEffect(() => {
+    const element = surface.current
+    if (!element) return
+    const hold = (event: Event) => { if (pressing.current) event.preventDefault() }
+    element.addEventListener('selectstart', hold)
+    return () => element.removeEventListener('selectstart', hold)
+  }, [])
+  const release = () => { window.setTimeout(() => { if (!touch.current) pressing.current = false }, 0) }
 
   const available = (direction: SwipeDirection) => (direction === 'left' ? left : right)
 
@@ -104,6 +116,7 @@ export function SwipeRow({ left, right, onLongPress, disabled = false, surfaceCl
   const down = (event: PointerEvent<HTMLDivElement>) => {
     // Touch and pen only; a mouse uses the buttons. A button is never the start of a swipe. The screen's left edge is the system's back gesture.
     lastType.current = event.pointerType
+    pressing.current = event.pointerType !== 'mouse'
     if (disabled || committing.current || event.pointerType === 'mouse' || !event.isPrimary) return
     if ((event.target as Element).closest('button')) return
     if (event.clientX < EDGE_GUARD) return
@@ -117,6 +130,9 @@ export function SwipeRow({ left, right, onLongPress, disabled = false, surfaceCl
         touch.current.axis = 'vertical'
         suppressClick.current = true
         window.setTimeout(() => { suppressClick.current = false }, 600)
+        // A selection the system began during the hold is let go, so only the row's own menu opens.
+        const selection = window.getSelection?.()
+        if (selection && !selection.isCollapsed && row.current?.contains(selection.anchorNode)) selection.removeAllRanges()
         onLongPress()
       }, LONG_PRESS_MS)
     }
@@ -140,6 +156,7 @@ export function SwipeRow({ left, right, onLongPress, disabled = false, surfaceCl
   }
 
   const end = (event: PointerEvent<HTMLDivElement>, cancelled: boolean) => {
+    if (event.pointerType !== 'mouse') release()
     const current = touch.current
     if (!current || current.id !== event.pointerId) return
     clearHold()
