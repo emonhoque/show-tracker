@@ -34,7 +34,7 @@ export function MemberEffect({ badges, keptDates, years, goals, before = [], not
 /** The effect of corrected shows, of a file or of Edit Show. */
 export function CorrectionEffect({ effect: { shows, members, badges, keptDates, years, goals, figures, told } }: { effect: ImportEffect }) {
   const lines = [
-    ...(shows > 0 ? [`${countLabel(shows, 'past show')} with ${countLabel(members, 'member')} Going ${shows === 1 ? 'is' : 'are'} corrected. Attendance, expenses, reviews and Journal cards stay as they are.`] : []),
+    ...(shows > 0 ? [`${countLabel(shows, 'past show')} with ${countLabel(members, 'member')} Going ${shows === 1 ? 'is' : 'are'} corrected. Attendance, expenses, reviews, Journal cards and ticket stubs stay as they are.`] : []),
     ...(told.shows > 0 ? [`${countLabel(told.members, 'member')} ${told.members === 1 ? 'is' : 'are'} told about ${countLabel(told.shows, 'upcoming show')} with another start or venue.`] : []),
     ...([['artists', 'artists'], ['venues', 'venues'], ['cities', 'cities']] as const).flatMap(([key, word]) => (figures[key] > 0 ? [`The number of ${word} changes for ${countLabel(figures[key], 'member')}.`] : [])),
   ]

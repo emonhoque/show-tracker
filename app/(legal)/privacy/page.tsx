@@ -49,6 +49,7 @@ export default function PrivacyPolicy() {
           <li>guests you are bringing, the sets you plan to see and whether you marked &ldquo;I&rsquo;m Here&rdquo;;</li>
           <li>your goals, artist bucket list, show checklists and festival expenses;</li>
           <li>your Journal, if you use it: the cards you make for shows, with their photos, words and notes;</li>
+          <li>what you make in Studio, if you use it: ticket stubs of shows you went to, with your note on them, and festivals you make up;</li>
           <li>if you turn on notifications, the address your browser or phone gives us for sending them to that device;</li>
           <li>if you turn on the calendar link, a private web address for your calendar app.</li>
         </ul>
@@ -61,7 +62,7 @@ export default function PrivacyPolicy() {
         <p><strong>Technical information.</strong> Our hosting and database providers keep standard technical logs, such
           as IP addresses, browser type and request times, to operate and secure the service. We also measure page
           performance (load timings, device type and the page address without its query string), excluding the sign-in
-          pages and the Journal.</p>
+          pages, the Journal and Studio.</p>
       </section>
 
       <section>
@@ -82,13 +83,15 @@ export default function PrivacyPolicy() {
           photo, bio and pronouns, your RSVPs and attended shows, your ticket status for a show, how many guests you are
           bringing, the sets you plan to see, when you have marked &ldquo;I&rsquo;m Here&rdquo;, the artists you follow and the
           badges you have earned. Your email address, expenses, merchandise collection, ticket notes, goals, bucket list,
-          checklists and Journal are not shown to other members.
+          checklists, Journal and Studio are not shown to other members.
           Administrators can see member email addresses and manage invitations, accounts and shared records.</p>
         <p><strong>Your Journal is yours alone.</strong> No page shows your cards, photos or notes to anyone else, administrators
           included, and nothing tells other members whether you have any. Administrators see only how much space all Journals take
           together. The people who run the servers hold the keys to the database and the photo store and could technically open what
           is in them; we do not do that, except when you ask for help with your own Journal or when the law requires it. A photo opens
           through a temporary address that works for at most an hour. Images you save or export from your Journal are yours to look after.</p>
+        <p>The same goes for the ticket stubs and festivals in Studio: only you see them. They are kept as your choices and words, and no
+          picture of them is stored.</p>
         <p>Posters, profile photos and merchandise photos are stored as files at unlisted web addresses: anyone who has the exact address of an image
           can open it. A calendar link works the same way: anyone who has it can read the shows it lists, so keep it to
           yourself. You can turn it off or replace it in the app.</p>
@@ -153,8 +156,8 @@ export default function PrivacyPolicy() {
         <p>We keep your information while your account exists. You can view and change your profile, preferences and
           records in the app at any time. To have your account removed, ask an administrator. Removal deletes your sign-in
           account, profile, preferences, expenses, merchandise, private ticket records, followed artists, badges,
-          RSVPs and your Journal, and your uploaded profile photo is deleted with it. Photos you take off a Journal card, or delete
-          with it, leave the store about a day later. A Journal card stays yours when the show itself is deleted. Merchandise photo files can remain in storage at
+          RSVPs, your Journal and what you made in Studio, and your uploaded profile photo is deleted with it. Photos you take off a Journal card, or delete
+          with it, leave the store about a day later. A Journal card or a ticket stub stays yours when the show itself is deleted. Merchandise photo files can remain in storage at
           their unlisted addresses until they are cleaned up. Some shared records remain without being linked to
           you: shows, venues and artists you added stay in the group&rsquo;s catalog, history from the earlier version of
           Show Tracker returns to its original name, your username stays reserved so nobody else can take it, and
