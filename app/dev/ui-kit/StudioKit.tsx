@@ -15,15 +15,17 @@ import { ToastProvider } from '@/components/ui/toast'
 import type { CardFacts } from '@/lib/journal/document'
 import { canvasOf, penOf } from '@/lib/journal/draw/canvas'
 import { StudioError, type Creation, type StudioApi, type StudioProblem, type StubShow } from '@/lib/studio/client'
+import { tornFrom } from '@/lib/studio/draw/stub'
 import { splitDays } from '@/lib/studio/festival'
 import { StudioStore } from '@/lib/studio/store'
+import { posterOf as loadPoster } from '@/lib/studio/requests'
 import { firstStub, visitsOf } from '@/lib/studio/stub'
 import { apiOf, build, MEMBER, placeOfHref as journalPlace, show, SHOWS, type Kit } from './JournalKit'
 import { NAMES, sampleFestival, StudioSheet } from './StudioSheet'
 
 /*
  * Studio with a server that lives in this page's memory, beside the Journal's (JournalKit). Every name and picture is made up and nothing leaves the
- * browser. `?made=0` begins with nothing, `?front=shelves` shows the other front page, `?at=` opens a page (stubs, festivals, journal, ticket, stub,
+ * browser. `?made=0` begins with nothing, `?journal=0` is a member without the Journal, `?front=shelves` shows the other front page, `?at=` opens a page (stubs, festivals, journal, ticket, stub,
  * festival, new), `?sheet=stubs|posters` shows every design, `?many=600` adds that many torn stubs. `window.studioKit.fail` makes the next requests of a kind fail.
  */
 
@@ -56,16 +58,16 @@ function posterOf(n: number): string {
   return canvas.toDataURL('image/jpeg', 0.85)
 }
 
-function start(made: boolean, many: number): { api: StudioApi; state: StudioKitState } {
+async function start(made: boolean, many: number): Promise<{ api: StudioApi; state: StudioKitState }> {
   const state: StudioKitState = { fail: [], calls: [], kept: new Map() }, all = shows()
   if (made) {
-    for (const i of TORN) { const { showId, facts, posterUrl } = all[i]; state.kept.set(`stub-${i}`, { kind: 'stub', id: `stub-${i}`, revision: 1, createdAt: `${facts.day}T23:00:00Z`, showId, facts, posterUrl, document: { ...firstStub(facts, Boolean(posterUrl)), note: i === 2 ? 'Left of the sound desk' : i === 7 ? 'Row C, seat 12' : '' } }) }
+    for (const i of TORN) { const { showId, facts, posterUrl } = all[i], poster = posterUrl ? await loadPoster(posterUrl) : null; state.kept.set(`stub-${i}`, { kind: 'stub', id: `stub-${i}`, revision: 1, createdAt: `${facts.day}T23:00:00Z`, showId, facts, posterUrl, document: tornFrom({ document: { ...firstStub(facts, Boolean(posterUrl)), note: i === 2 ? 'Left of the sound desk' : i === 7 ? 'Row C, seat 12' : '' }, facts, poster }) }) }
     const festivals = [['2026-10-02', sampleFestival('The Long Weekend', 32, 3, { design: 'dusk' })], ['2025-06-14', sampleFestival('Small Hours', 9, 1, { design: 'tide', color: 2 })], ['2024-05-02', splitDays(sampleFestival('Everybody I Ever Loved', 60, 1, { design: 'print', color: 2, order: 'az' }), 2)]] as const
     festivals.forEach(([day, document], i) => state.kept.set(`festival-${i}`, { kind: 'festival', id: `festival-${i}`, revision: 1, createdAt: `${day}T12:00:00Z`, document }))
   }
   for (let i = 0; i < many; i++) {
     const { facts } = all[i % all.length], day = new Date(Date.UTC(2021, 9, 1) - i * 3 * 86_400_000).toISOString().slice(0, 10), then = { ...facts, day }
-    state.kept.set(`many-${i}`, { kind: 'stub', id: `many-${i}`, revision: 1, createdAt: `${day}T23:00:00Z`, showId: null, facts: then, posterUrl: null, document: { ...firstStub(then, false), color: i % 4 } })
+    state.kept.set(`many-${i}`, { kind: 'stub', id: `many-${i}`, revision: 1, createdAt: `${day}T23:00:00Z`, showId: null, facts: then, posterUrl: null, document: tornFrom({ document: { ...firstStub(then, false), color: i % 4 }, facts: then, poster: null }) })
   }
   const ask = async <T,>(kind: Kind, work: () => T, ms = 90): Promise<T> => {
     state.calls.push(kind)
@@ -89,15 +91,15 @@ function start(made: boolean, many: number): { api: StudioApi; state: StudioKitS
         const revision = baseRevision + 1, createdAt = here?.createdAt ?? new Date().toISOString()
         if (request.kind === 'festival') state.kept.set(id, { kind: 'festival', id, revision, createdAt, document: structuredClone(request.document), lastSave: saveId })
         else {
-          const from = all.find(({ showId }) => showId === request.showId)!
+          const from = here?.kind === 'stub' ? here : all.find(({ showId }) => showId === request.showId)!
           if ([...state.kept.values()].some((one) => one.kind === 'stub' && one.showId === request.showId && one.id !== id)) throw new StudioError('exists')
-          state.kept.set(id, { kind: 'stub', id, revision, createdAt, showId: request.showId, facts: from.facts, posterUrl: from.posterUrl, document: structuredClone(request.document), lastSave: saveId })
+          state.kept.set(id, { kind: 'stub', id, revision, createdAt, showId: request.showId, facts: from.facts, posterUrl: from.posterUrl, document: here?.kind === 'stub' ? { ...here.document, note: request.document.note } : structuredClone(request.document), lastSave: saveId })
+          return { revision, stub: { facts: from.facts, posterUrl: from.posterUrl } }
         }
         return { revision }
       }, 220),
       remove: (id) => ask('remove', () => { if (!state.kept.delete(id)) throw new StudioError('not_found') }),
       artists: (query) => ask('artists', () => NAMES.filter((name) => name.toLowerCase().includes(query.toLowerCase())).slice(0, 8).map((name, i) => ({ name, spotify: `kit${i}` })), 180),
-      poster: async (url) => { const picture = new Image(); picture.src = url; await picture.decode(); return picture },
     },
   }
 }
@@ -108,26 +110,26 @@ const studioPlace = (href: string): Place | null => {
   if (profile !== 'profile' || studio !== 'studio') return null
   if (kind === 'stubs' && id) return id === 'new' ? { at: 'ticket', showId: url.searchParams.get('show')! } : { at: 'stub', id }
   if (kind === 'festivals' && id) return { at: 'festival', id: id === 'new' ? undefined : id }
-  return { at: 'studio', shown: (kind as Shown) ?? 'all' }
+  return { at: 'studio', shown: (url.searchParams.get('show') as Shown) ?? 'all' }
 }
 
-function Pages({ journal, api, first, front }: { journal: Kit; api: StudioApi; first: Anywhere; front: Front }) {
+function Pages({ journal, cards: withCards, api, first, front }: { journal: Kit; cards: boolean; api: StudioApi; first: Anywhere; front: Front }) {
   // Each visit to the page of a new festival is a new festival.
   const [here, setHere] = useState({ ...first, visit: 0 }), [journalApi] = useState(() => apiOf(journal)), [store] = useState(() => new StudioStore(api))
   const { studio, cards } = useMemo(() => {
     const to = (next: Anywhere) => { window.scrollTo(0, 0); setHere(({ visit }) => ({ ...next, visit: visit + 1 })) }
     return {
-      studio: { api, store, go: (place) => to({ in: 'studio', place }), named: () => {} } satisfies StudioHost,
+      studio: { store, journal: withCards, go: (place) => to({ in: 'studio', place }), named: () => {} } satisfies StudioHost,
       cards: { member: MEMBER, api: journalApi, go: (place) => to(place.at === 'journal' ? { in: 'studio', place: { at: 'studio', shown: 'journal' } } : { in: 'journal', place }) } satisfies JournalHost,
     }
-  }, [api, journalApi, store])
+  }, [journalApi, store, withCards])
   let page: ReactNode
   if (here.in === 'journal') {
     const { place } = here
     page = place.at === 'new' ? <NewCard key={place.showId} showId={place.showId} /> : place.at === 'card' ? <CardPage key={place.id} cardId={place.id} /> : place.at === 'edit' ? <CardEditor key={place.id} cardId={place.id} /> : <p>The page of a show</p>
   } else {
     const { place } = here
-    page = place.at === 'studio' ? <StudioFront shown={place.shown} front={front} /> : place.at === 'ticket' ? <TicketPage showId={place.showId} /> : place.at === 'stub' ? <StubPage id={place.id} /> : place.at === 'festival' ? <FestivalPage key={place.id ?? here.visit} id={place.id} /> : <p>The page of {place.showId}</p>
+    page = place.at === 'studio' ? <StudioFront shown={place.shown} front={front} onShow={(shown) => studio.go({ at: 'studio', shown })} /> : place.at === 'ticket' ? <TicketPage showId={place.showId} /> : place.at === 'stub' ? <StubPage id={place.id} /> : place.at === 'festival' ? <FestivalPage key={place.id ?? here.visit} id={place.id} /> : <p>The page of {place.showId}</p>
   }
   return (
     <JournalHostProvider value={cards}><StudioHostProvider value={studio}>
@@ -142,18 +144,18 @@ function Pages({ journal, api, first, front }: { journal: Kit; api: StudioApi; f
 }
 
 export function StudioKit() {
-  const [ready, setReady] = useState<{ journal: Kit; api: StudioApi; first: Anywhere; front: Front } | string | null>(null)
+  const [ready, setReady] = useState<{ journal: Kit; cards: boolean; api: StudioApi; first: Anywhere; front: Front } | string | null>(null)
   useEffect(() => {
     let left = false
     const query = new URLSearchParams(window.location.search), sheet = query.get('sheet'), at = query.get('at'), made = query.get('made') !== '0'
-    void (sheet ? Promise.resolve(null) : Promise.all([build(made), loadLettering(NAMES.join(''))])).then((built) => {
+    void (sheet ? Promise.resolve(null) : Promise.all([build(made), start(made, Number(query.get('many') ?? 0)), loadLettering(NAMES.join(''))])).then((built) => {
       if (left) return
       if (!built) { setReady(sheet); return }
-      const [journal] = built, { api, state } = start(made, Number(query.get('many') ?? 0))
+      const [journal, { api, state }] = built
       window.journalKit = journal
       window.studioKit = state
       const place: Place = at === 'ticket' ? { at, showId: query.get('show') ?? 'show-0' } : at === 'stub' ? { at, id: query.get('id') ?? 'stub-2' } : at === 'festival' ? { at, id: query.get('id') ?? 'festival-0' } : at === 'new' ? { at: 'festival' } : { at: 'studio', shown: (at as Shown) ?? 'all' }
-      setReady({ journal, api, first: { in: 'studio', place }, front: query.get('front') === 'shelves' ? 'shelves' : 'wall' })
+      setReady({ journal, cards: query.get('journal') !== '0', api, first: { in: 'studio', place }, front: query.get('front') === 'shelves' ? 'shelves' : 'wall' })
     })
     return () => { left = true }
   }, [])

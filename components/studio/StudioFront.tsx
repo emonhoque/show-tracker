@@ -32,14 +32,15 @@ import './studio.css'
 export type Front = 'wall' | 'shelves'
 const KINDS = [['all', 'Everything'], ['journal', 'Journal'], ['stubs', 'Ticket stubs'], ['festivals', 'Festivals']] as const
 
-export function StudioFront({ shown = 'all', front = 'wall' }: { shown?: Shown; front?: Front }) {
-  const { go } = useStudioHost(), [making, setMaking] = useState(false)
+/** Studio, with a filter of four and nothing else to find one's way through. `onShow`: another kind was chosen, on the same page. */
+export function StudioFront({ shown: asked = 'all', front = 'wall', onShow }: { shown?: Shown; front?: Front; onShow: (shown: Shown) => void }) {
+  const { journal } = useStudioHost(), [making, setMaking] = useState(false), shown = asked === 'journal' && !journal ? 'all' : asked
   const make = shown === 'all' && <Button onClick={() => setMaking(true)}><Plus aria-hidden="true" />New</Button>
   return (
     <ProfileShell title="Studio" actions={make}><div className="st-front">
       <div className="st-top">
         <ChipGroup label="What to show" scroll className="st-kinds">
-          {KINDS.map(([kind, name]) => <FilterChip key={kind} selected={shown === kind} onClick={() => go({ at: 'studio', shown: kind }, true)}>{name}</FilterChip>)}
+          {KINDS.filter(([kind]) => journal || kind !== 'journal').map(([kind, name]) => <FilterChip key={kind} selected={shown === kind} onClick={() => onShow(kind)}>{name}</FilterChip>)}
         </ChipGroup>
         {/* Below 760px it is in the title bar. */}
         {make && <span className="st-new">{make}</span>}
@@ -51,24 +52,25 @@ export function StudioFront({ shown = 'all', front = 'wall' }: { shown?: Shown; 
 }
 
 /** The cards of the Journal, through its own shelf. `lost`: they could not be read, and the rest of Studio stands without them. */
-function useJournal() {
+function useJournal(wanted: boolean) {
   const { member, api } = useJournalHost(), { hidden, done } = useSyncExternalStore(onRemoving, readRemoving, readRemoving)
   const [journal, setJournal] = useState<Journal | null>(null), [lost, setLost] = useState(false), [asked, setAsked] = useState(0)
   useEffect(() => {
+    if (!wanted) return
     let left = false
     void readShelf(member, api).then((answer) => { if (!left) { setJournal(answer); setLost(false) } }).catch(() => { if (!left) setLost(true) })
     return () => { left = true }
-  }, [member, api, done, asked])
+  }, [wanted, member, api, done, asked])
   const again = useCallback(() => { forgetShelf(); setAsked((n) => n + 1) }, [])
-  const here = journal ?? shelved(member)
+  const here = wanted ? journal ?? shelved(member) : null
   return { journal: useMemo(() => here && { ...here, cards: here.cards.filter(({ id }) => !hidden.has(id)) }, [here, hidden]), lost, again }
 }
 
 function Everything({ front, onMake }: { front: Front; onMake: () => void }) {
-  const { shelf, problem, again } = useShelf(), { journal, lost, again: askJournal } = useJournal(), [renewed, setRenewed] = useState(false)
+  const { journal: wanted } = useStudioHost(), { shelf, problem, again } = useShelf(), { journal, lost, again: askJournal } = useJournal(wanted), [renewed, setRenewed] = useState(false)
   const onLost = useCallback(() => { if (!renewed) { setRenewed(true); askJournal() } }, [askJournal, renewed])
   if (problem) return <ErrorState title="Studio could not be opened" description={openingProblem(problem)} onRetry={again} />
-  if (!shelf || (!journal && !lost)) return <Waiting />
+  if (!shelf || (wanted && !journal && !lost)) return <Waiting />
   const { studio } = shelf, cards = journal?.cards ?? [], some = cards.length + studio.stubs.length + studio.festivals.length > 0
   return (
     <>
@@ -131,11 +133,12 @@ function Rows({ cards, studio: { stubs, festivals }, onLost }: Parts) {
 }
 
 function Beginning({ onMake }: { onMake: () => void }) {
+  const { journal } = useStudioHost()
   return (
     <section className="st-beginning">
       <NewFestivalSheet decorative />
       <h2>Make something from the nights you went to.</h2>
-      <p>A card, a ticket stub, or a festival that exists only here. Only you can see them.</p>
+      <p>{journal ? 'A card, a ticket stub, or a festival' : 'A ticket stub, or a festival'} that exists only here. Only you can see them.</p>
       <Button onClick={onMake}><Plus aria-hidden="true" />Make the first one</Button>
     </section>
   )
@@ -143,7 +146,7 @@ function Beginning({ onMake }: { onMake: () => void }) {
 
 /** The shows that still have something to be made from them. */
 function FromShows({ cards, journal, studio }: { cards: Journal['cards']; journal: Journal | null; studio: Parts['studio'] }) {
-  const { go } = useStudioHost(), [night, setNight] = useState<Night | null>(null)
+  const { go } = useStudioHost(), { go: goTo } = useJournalHost(), [night, setNight] = useState<Night | null>(null)
   const whole = useMemo(() => wholeTickets(studio), [studio])
   const nights = useMemo(() => {
     const carded = new Set(cards.map(({ showId }) => showId)), untorn = new Set(whole.map(({ showId }) => showId))
@@ -156,7 +159,7 @@ function FromShows({ cards, journal, studio }: { cards: Journal['cards']; journa
       <h2>From your shows</h2>
       <ul>
         {nights.map(({ card, ticket, ...one }) => (
-          <li key={one.key}><button type="button" onClick={() => (card ? setNight(one) : go({ at: 'ticket', showId: one.showId }))}>
+          <li key={one.key}><button type="button" onClick={() => (card && ticket ? setNight(one) : card ? goTo({ at: 'new', showId: one.showId }) : go({ at: 'ticket', showId: one.showId }))}>
             <span className="jg-waiting"><NightPicture night={one} /><i aria-hidden="true">{ticket && !card ? <Ticket /> : card && !ticket ? <NotebookPen /> : <Plus />}</i></span>
             <b>{one.facts.showName}</b><small>{dayWords(one.facts.day).long}</small>
           </button></li>

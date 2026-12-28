@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { loadLettering } from '@/components/journal/fonts'
 import { Painted } from '@/components/journal/Painted'
-import { useStudioHost } from '@/components/studio/StudioHost'
 import type { Pen, Picture } from '@/lib/journal/draw/canvas'
 import { loadStamp } from '@/lib/journal/draw/stamp'
 import type { CardFacts } from '@/lib/journal/document'
@@ -11,7 +10,8 @@ import { dayWords } from '@/lib/journal/facts'
 import { drawPoster } from '@/lib/studio/draw/poster'
 import { drawTicket, TICKET_ROOM, type StubView } from '@/lib/studio/draw/stub'
 import { billWords, type FestivalDocument } from '@/lib/studio/festival'
-import type { StubDocument, StubFacts } from '@/lib/studio/stub'
+import { posterOf } from '@/lib/studio/requests'
+import type { StubFacts } from '@/lib/studio/stub'
 
 // Pictures of stubs and posters on the pages. They are drawn from the saved choices, never downloaded, and only while they are near the window: a long
 // wall holds no more of them than a phone has memory for.
@@ -46,20 +46,19 @@ function useLettering(text: string, stamp: CardFacts | null) {
   return here
 }
 
-const posters = new Map<string, Picture | null>()
 /** The show's poster, where the design is printed from it. */
 export function usePoster(url: string | null, wanted: boolean): Picture | null {
-  const { api } = useStudioHost(), [, setTurn] = useState(0)
+  const [here, setHere] = useState<{ url: string; poster: Picture | null } | null>(null)
   useEffect(() => {
-    if (!url || !wanted || posters.has(url)) return
+    if (!url || !wanted) return
     let left = false
-    void api.poster(url).catch(() => null).then((poster) => { posters.set(url, poster); if (!left) setTurn((n) => n + 1) })
+    void posterOf(url).then((poster) => { if (!left) setHere({ url, poster }) })
     return () => { left = true }
-  }, [api, url, wanted])
-  return (url && wanted && posters.get(url)) || null
+  }, [url, wanted])
+  return wanted && here && here.url === url ? here.poster : null
 }
 
-interface Ticket { document: StubDocument; facts: StubFacts; posterUrl: string | null }
+interface Ticket { document: StubView['document']; facts: StubFacts; posterUrl: string | null }
 const wordsOf = ({ showName, day, venue, again }: StubFacts) => [showName, venue, dayWords(day).long, ...(again ? [`${again.artist} seen ${again.times} times`] : [])].filter(Boolean).join(', ')
 
 /** `parts`: the stub, the part that stays at the door, or both before they are torn. */

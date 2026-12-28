@@ -11,15 +11,16 @@ interface FeatureVisibility {
   setVisible: (id: FeatureId, visible: boolean) => Promise<boolean>
 }
 
-/** Outside the provider (the offline page, the UI Kit) nothing is hidden, and there is no Journal. */
-const FeatureContext = createContext<FeatureVisibility>({ features: offeredFeatures(false), choices: choicesAsOffered({}, false), setVisible: async () => false })
+/** Outside the provider (the offline page, the UI Kit) nothing is hidden, and there is no Journal and no Studio. */
+const NEITHER = { journal: false, studio: false }
+const FeatureContext = createContext<FeatureVisibility>({ features: offeredFeatures(NEITHER), choices: choicesAsOffered({}, NEITHER), setVisible: async () => false })
 
 /**
  * Which optional features this member shows (lib/features.ts), as the layout read them with the account, so a page never draws a hidden
  * feature and then takes it away. The layout persists across client navigations: a choice made here applies at once everywhere, and one
  * made on another device with the next load.
  */
-export function FeatureVisibilityProvider({ initial, journal, children }: { initial: FeatureChoices; /** Whether the Journal is on for this member. */ journal: boolean; children: ReactNode }) {
+export function FeatureVisibilityProvider({ initial, journal, studio, children }: { initial: FeatureChoices; /** Whether the Journal is on for this member, and Studio. */ journal: boolean; studio: boolean; children: ReactNode }) {
   const [choices, setChoices] = useState(initial)
   // The layout is rendered again by sign-in, sign-out and a refresh; another answer from it replaces what is here.
   const text = JSON.stringify(initial)
@@ -47,7 +48,7 @@ export function FeatureVisibilityProvider({ initial, journal, children }: { init
     }
   }, [])
 
-  const value = useMemo(() => ({ features: offeredFeatures(journal), choices: choicesAsOffered(choices, journal), setVisible }), [choices, journal, setVisible])
+  const value = useMemo(() => ({ features: offeredFeatures({ journal, studio }), choices: choicesAsOffered(choices, { journal, studio }), setVisible }), [choices, journal, studio, setVisible])
   return <FeatureContext.Provider value={value}>{children}</FeatureContext.Provider>
 }
 

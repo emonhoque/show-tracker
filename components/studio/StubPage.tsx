@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react'
 import { Ellipsis, ImageDown, Share, Ticket, Trash2 } from 'lucide-react'
 import { SavingProblem, SavingWord } from '@/components/studio/SavingState'
-import { TicketPicture, usePoster } from '@/components/studio/Drawn'
+import { TicketPicture } from '@/components/studio/Drawn'
 import { StudioLink, useShelf, useStudioHost } from '@/components/studio/StudioHost'
 import { StudioShell } from '@/components/studio/StudioShell'
 import { Button, IconButton } from '@/components/ui/button'
@@ -15,14 +15,12 @@ import { useToast } from '@/components/ui/toast'
 import { dayWords, placeOf } from '@/lib/journal/facts'
 import { UNDO_MS } from '@/lib/journal/removing'
 import type { KeptStub } from '@/lib/studio/client'
-import { colorsOf, LOOKS } from '@/lib/studio/draw/stub'
 import { saveStub } from '@/lib/studio/image'
 import { openingProblem } from '@/lib/studio/problems'
-import { ordinal, STUB_COLORS, STUB_DESIGNS, STUB_NOTE, type StubDocument } from '@/lib/studio/stub'
+import { posterOf } from '@/lib/studio/requests'
+import { ordinal, STUB_NOTE } from '@/lib/studio/stub'
 
-const COLOR_NAMES = ['First', 'Second', 'Third', 'Fourth']
-
-/** One stub: the thing itself, and under it the few things that can be changed. A change is kept at once. */
+/** One stub: the thing itself, as it was when it was torn, and the note on it, which is kept as it is written. */
 export function StubPage({ id }: { id: string }) {
   const { shelf, problem, again } = useShelf(), stub = shelf?.studio.stubs.find((one) => one.id === id)
   if (problem) return <StudioShell title="Ticket stub" from="stubs"><ErrorState title="Studio could not be opened" description={openingProblem(problem)} onRetry={again} /></StudioShell>
@@ -33,13 +31,12 @@ export function StubPage({ id }: { id: string }) {
 
 function Stub({ stub, all }: { stub: KeptStub; all: readonly KeptStub[] }) {
   const { store, go } = useStudioHost(), { savingOf } = useShelf(), { showToast } = useToast(), { id, document, facts, posterUrl, showId } = stub, saving = savingOf(id), [making, setMaking] = useState(false)
-  const poster = usePoster(posterUrl, true), view = { document, facts, poster }
   const same = useMemo(() => (facts.venue ? all.filter((one) => one.facts.venue === facts.venue && one.facts.city === facts.city).reverse() : []), [all, facts])
-  const change = (next: Partial<StubDocument>) => store.put({ ...stub, document: { ...document, ...next } })
+  const write = (note: string) => store.put({ ...stub, document: { ...document, note } })
 
   async function image(cutOut: boolean) {
     setMaking(true)
-    try { if (await saveStub(view, cutOut) === 'downloaded') showToast({ title: 'Image saved', type: 'success' }) } catch { showToast({ title: 'The image could not be made. Try again.', type: 'error' }) }
+    try { if (await saveStub({ document, facts, poster: posterUrl && document.design === 'poster' ? await posterOf(posterUrl) : null }, cutOut) === 'downloaded') showToast({ title: 'Image saved', type: 'success' }) } catch { showToast({ title: 'The image could not be made. Try again.', type: 'error' }) }
     setMaking(false)
   }
   function remove() {
@@ -65,27 +62,8 @@ function Stub({ stub, all }: { stub: KeptStub; all: readonly KeptStub[] }) {
 
       <div className="st-choices">
         <section>
-          <h2 id="st-design">Design</h2>
-          <div className="st-designs" role="group" aria-labelledby="st-design">
-            {STUB_DESIGNS.filter((design) => design !== 'poster' || posterUrl || document.design === 'poster').map((design) => (
-              <button key={design} type="button" aria-pressed={document.design === design} onClick={() => change({ design })}>
-                <TicketPicture document={{ ...document, design, note: '' }} facts={facts} posterUrl={posterUrl} decorative /><span>{LOOKS[design].name}</span>
-              </button>
-            ))}
-          </div>
-        </section>
-        <section>
-          <h2 id="st-color">Color</h2>
-          <div className="st-colors" role="group" aria-labelledby="st-color">
-            {Array.from({ length: STUB_COLORS }, (_, color) => {
-              const { paper, ink, accent } = colorsOf({ ...view, document: { ...document, color } })
-              return <button key={color} type="button" aria-label={`${COLOR_NAMES[color]} set of colors`} aria-pressed={document.color === color} onClick={() => change({ color })}><i style={{ background: `linear-gradient(135deg, ${paper} 0 58%, ${accent} 58% 80%, ${ink} 80%)` }} /></button>
-            })}
-          </div>
-        </section>
-        <section>
           <h2><label htmlFor="st-note">Written on it</label></h2>
-          <Input id="st-note" value={document.note} maxLength={STUB_NOTE} placeholder="Seat, section or a few words" autoComplete="off" onChange={(event) => change({ note: event.target.value })} onBlur={() => store.flush()} />
+          <Input id="st-note" value={document.note} maxLength={STUB_NOTE} placeholder="Seat, section or a few words" autoComplete="off" onChange={(event) => write(event.target.value)} onBlur={() => store.flush()} />
         </section>
       </div>
       <div className="st-acts"><SavingWord saving={saving} /><Button onClick={() => void image(false)} loading={making}>{!making && <Share aria-hidden="true" />}Save image</Button></div>

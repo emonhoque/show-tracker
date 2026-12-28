@@ -20,6 +20,10 @@
 .st-few > a:nth-child(2) { margin-inline: 5% -3%; }
 .st-few > a:nth-child(3) { margin-inline: -3% 4%; }
 
+/* On the page of a show */
+.st-row-stub > .st-drawn { flex: none; width: 92px; }
+.st-row-stub > .st-drawn + span { flex: 1; min-width: 0; display: grid; gap: 2px; }
+
 /* The rows of the other proposal */
 .st-row h2 { font-size: 1.0625rem; font-weight: 700; }
 .st-row h2 a { display: inline-flex; align-items: center; min-height: 44px; }
@@ -81,6 +85,8 @@
 .st-main > :is(.st-choices, .st-acts, [data-slot='alert']) { width: 100%; max-width: 804px; align-self: center; }
 .st-choices h2, .st-field h3 { margin-bottom: 8px; font-size: 0.875rem; font-weight: 700; }
 .st-designs { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 8px; }
+.st-designs[data-kind='row'] { display: flex; overflow-x: auto; margin-inline: -16px; padding: 2px 16px 6px; scroll-snap-type: x proximity; scroll-padding-inline: 16px; scrollbar-width: none; }
+.st-designs[data-kind='row'] button { flex: 1 0 132px; scroll-snap-align: start; }
 .st-designs[data-kind='posters'] { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
 .st-designs button { display: grid; gap: 6px; align-content: start; padding: 8px; border: 1px solid var(--border); border-radius: 12px; background: var(--card); font-size: 0.8125rem; font-weight: 600; color: var(--muted-foreground); cursor: pointer; }
 .st-designs .st-sheet { box-shadow: none; }

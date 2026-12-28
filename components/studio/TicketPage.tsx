@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { TicketPicture } from '@/components/studio/Drawn'
+import { TicketPicture, usePoster } from '@/components/studio/Drawn'
 import { useShelf, useStudioHost } from '@/components/studio/StudioHost'
 import { StudioShell } from '@/components/studio/StudioShell'
 import { Button } from '@/components/ui/button'
@@ -9,12 +9,15 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { ErrorState } from '@/components/ui/state-panel'
 import { dayWords, placeOf } from '@/lib/journal/facts'
 import type { StubShow } from '@/lib/studio/client'
+import { colorsOf, LOOKS, tornFrom } from '@/lib/studio/draw/stub'
 import { openingProblem } from '@/lib/studio/problems'
-import { firstStub } from '@/lib/studio/stub'
+import { posterOf } from '@/lib/studio/requests'
+import { firstStub, STUB_COLORS, STUB_DESIGNS } from '@/lib/studio/stub'
 
 /** How far the stub is pulled before the paper gives, and how long the two parts take to come apart. */
 const GIVES_AT = 110
 const APART_MS = 620
+const COLOR_NAMES = ['First', 'Second', 'Third', 'Fourth']
 
 /** The ticket of a show the member went to, still whole. Tearing it is what makes the stub. */
 export function TicketPage({ showId }: { showId: string }) {
@@ -29,26 +32,30 @@ export function TicketPage({ showId }: { showId: string }) {
 }
 
 function Whole({ show, onTorn }: { show: StubShow; onTorn: () => void }) {
-  const { store, go } = useStudioHost(), { facts, posterUrl, showId } = show, [apart, setApart] = useState(false)
-  const document = useMemo(() => firstStub(facts, Boolean(posterUrl)), [facts, posterUrl]), table = useRef<HTMLDivElement>(null)
+  const { store, go } = useStudioHost(), { facts, posterUrl, showId } = show, [apart, setApart] = useState(false), tearing = useRef(false)
+  const [document, setDocument] = useState(() => firstStub(facts, Boolean(posterUrl))), table = useRef<HTMLDivElement>(null)
+  const poster = usePoster(posterUrl, true), samples = useMemo(() => STUB_DESIGNS.filter((design) => design !== 'poster' || posterUrl), [posterUrl])
 
-  function tear() {
-    if (apart) return
+  async function tear() {
+    if (tearing.current) return
+    tearing.current = true
+    // The stub is printed for good with what is on it now, so a poster that is still loading is waited for.
+    const printed = tornFrom({ document, facts, poster: posterUrl && document.design === 'poster' ? await posterOf(posterUrl) : null })
     setApart(true)
     onTorn()
     navigator.vibrate?.(14)
     const id = crypto.randomUUID()
-    store.put({ kind: 'stub', id, revision: 0, createdAt: new Date().toISOString(), showId, facts, posterUrl, document }, true)
+    store.put({ kind: 'stub', id, revision: 0, createdAt: new Date().toISOString(), showId, facts, posterUrl, document: printed }, true)
     setTimeout(() => go({ at: 'stub', id }, true), matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : APART_MS)
   }
   function pull(event: React.PointerEvent) {
-    if (apart || event.button !== 0) return
+    if (tearing.current || event.button !== 0) return
     const here = table.current!, { clientX, clientY, pointerId } = event, hand = event.currentTarget
     hand.setPointerCapture(pointerId)
     const move = (next: PointerEvent) => {
       const far = Math.hypot(next.clientX - clientX, next.clientY - clientY)
       here.style.setProperty('--pull', String(Math.min(1, far / GIVES_AT)))
-      if (far >= GIVES_AT) { end(); tear() }
+      if (far >= GIVES_AT) { end(); void tear() }
     }
     const end = () => {
       hand.removeEventListener('pointermove', move as EventListener)
@@ -67,9 +74,31 @@ function Whole({ show, onTorn }: { show: StubShow; onTorn: () => void }) {
           <div className="st-pulled" onPointerDown={pull}><TicketPicture document={document} facts={facts} posterUrl={posterUrl} torn={apart} /></div>
         </div>
       </div>
+      <fieldset className="st-choices st-before" disabled={apart}>
+        <legend className="sr-only">How the ticket looks</legend>
+        <section>
+          <h2 id="st-design">Design</h2>
+          <div className="st-designs" data-kind="row" role="group" aria-labelledby="st-design">
+            {samples.map((design) => (
+              <button key={design} type="button" aria-pressed={document.design === design} onClick={() => setDocument({ ...document, design })}>
+                <TicketPicture document={{ ...document, design }} facts={facts} posterUrl={posterUrl} decorative /><span>{LOOKS[design].name}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+        <section>
+          <h2 id="st-color">Color</h2>
+          <div className="st-colors" role="group" aria-labelledby="st-color">
+            {Array.from({ length: STUB_COLORS }, (_, color) => {
+              const { paper, ink, accent } = colorsOf({ document: { ...document, color }, facts, poster })
+              return <button key={color} type="button" aria-label={`${COLOR_NAMES[color]} set of colors`} aria-pressed={document.color === color} onClick={() => setDocument({ ...document, color })}><i style={{ background: `linear-gradient(135deg, ${paper} 0 58%, ${accent} 58% 80%, ${ink} 80%)` }} /></button>
+            })}
+          </div>
+        </section>
+      </fieldset>
       <div className="st-tear">
-        <Button onClick={tear} disabled={apart}>Tear the ticket</Button>
-        <p>Pull the stub, or press the button. The stub is yours to keep.</p>
+        <Button onClick={() => void tear()} disabled={apart}>Tear the ticket</Button>
+        <p>Or pull the stub off. Once torn, it stays as it is. Only your note on it can change.</p>
       </div>
     </StudioShell>
   )

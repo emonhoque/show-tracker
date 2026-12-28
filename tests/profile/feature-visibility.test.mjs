@@ -12,7 +12,8 @@ const { themeRegistry, resolvePalette } = await import('../../lib/theme-registry
 const { keptWhileHidden } = await import('../../lib/feature-words.ts')
 const { FeatureVisibilityProvider } = await import(new URL('components/features/FeatureVisibility.tsx', root).href)
 const { FeaturePage } = await import(new URL('components/features/FeaturePage.tsx', root).href)
-const { ProfileTabs, shownSections } = await import(new URL('components/ProfileTabs.tsx', root).href)
+const { PROFILE_SECTIONS, ProfileTabs, shownSections } = await import(new URL('components/ProfileTabs.tsx', root).href)
+const NEITHER = { journal: false, studio: false }
 const NONE = Object.fromEntries(FEATURE_IDS.map((id) => [id, false]))
 const id = (n) => `10000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 
@@ -25,16 +26,21 @@ const night = (extra = {}) => ({ id: id(1), slug: 'sample-night', title: 'Sample
   show_artists: [], status: 'going', ticket: null, going: [], festival: null, note: { text: 'First time seeing Sample Act', first: true }, ...extra })
 
 test('the list: everything starts shown, only explicit and known choices count, and the server\'s answer is read safely', () => {
-  assert.deepEqual(FEATURE_IDS, ['spending', 'merch', 'goals', 'bucket_list', 'journal'])
+  assert.deepEqual(FEATURE_IDS, ['spending', 'merch', 'goals', 'bucket_list', 'journal', 'studio'])
   assert.ok(FEATURE_IDS.every((feature) => featureVisible({}, feature)))
-  assert.deepEqual(featureChoices({ spending: false, merch: true, goals: 'false', studio: false }), { spending: false, merch: true })
+  assert.deepEqual(featureChoices({ spending: false, merch: true, goals: 'false', later: false }), { spending: false, merch: true })
   for (const odd of [null, undefined, 'x', 3, []]) assert.deepEqual(featureChoices(odd), {})
-  assert.deepEqual(hiddenFeatures({ goals: false, merch: true }, offeredFeatures(false)).map((feature) => feature.id), ['goals'])
-  // Turned off by an administrator, the Journal is in no list, counts as nothing hidden, and is shown nowhere whatever the member chose.
-  assert.deepEqual(offeredFeatures(false).map((feature) => feature.id), ['spending', 'merch', 'goals', 'bucket_list'])
-  assert.equal(featureVisible(choicesAsOffered({ journal: true }, false), 'journal'), false)
-  assert.equal(featureVisible(choicesAsOffered({}, true), 'journal'), true)
-  assert.deepEqual(hiddenFeatures(choicesAsOffered({}, false), offeredFeatures(false)), [])
+  assert.deepEqual(hiddenFeatures({ goals: false, merch: true }, offeredFeatures(NEITHER)).map((feature) => feature.id), ['goals'])
+  // Turned off by an administrator, the Journal and Studio are in no list, count as nothing hidden, and are shown nowhere whatever the member chose. Each
+  // has its own switch.
+  assert.deepEqual(offeredFeatures(NEITHER).map((feature) => feature.id), ['spending', 'merch', 'goals', 'bucket_list'])
+  for (const [on, off] of [['journal', 'studio'], ['studio', 'journal']]) {
+    const offered = { ...NEITHER, [on]: true }
+    assert.deepEqual(offeredFeatures(offered).map((feature) => feature.id), ['spending', 'merch', 'goals', 'bucket_list', on])
+    assert.deepEqual([on, off].map((id) => featureVisible(choicesAsOffered({ journal: true, studio: true }, offered), id)), [true, false])
+    assert.deepEqual([on, off].map((id) => featureVisible(choicesAsOffered({}, offered), id)), [true, false])
+  }
+  assert.deepEqual(hiddenFeatures(choicesAsOffered({}, NEITHER), offeredFeatures(NEITHER)), [])
   const categories = [{ id: 'reminders' }, { id: 'bucket_list' }]
   assert.deepEqual(shownCategories(categories, { goals: false }), categories, 'Goals has no notification of its own')
   assert.deepEqual(shownCategories(categories, { bucket_list: false }), [{ id: 'reminders' }])
@@ -42,7 +48,10 @@ test('the list: everything starts shown, only explicit and known choices count, 
 
 test('Profile: a hidden feature is in neither the tabs nor the list, and the others keep their order', async (t) => {
   assert.deepEqual(shownSections(NONE).map((section) => section.label), ['My Shows', 'Passport', 'Badges', 'Recap'])
-  assert.deepEqual(shownSections({ goals: false }).map((section) => section.label), ['My Shows', 'Passport', 'Journal', 'Badges', 'Bucket list', 'Recap', 'Merch', 'Spending'], 'the bucket list stands without Goals')
+  assert.deepEqual(shownSections({ goals: false }).map((section) => section.label), ['My Shows', 'Passport', 'Studio', 'Badges', 'Bucket list', 'Recap', 'Merch', 'Spending'], 'the bucket list stands without Goals')
+  // Studio holds the Journal's cards, so there is one entry for both; without Studio the Journal has its own, as before.
+  const middle = (choices) => shownSections(choices).map((section) => section.label).filter((label) => ['Journal', 'Studio'].includes(label))
+  assert.deepEqual([middle({}), middle({ journal: false }), middle({ studio: false }), middle({ journal: false, studio: false })], [['Studio'], ['Studio'], ['Journal'], []])
   await mount(t, async () => ({ default: () => createElement(FeatureVisibilityProvider, { initial: NONE }, createElement(ProfileTabs, { preview: { activePath: '/profile', onSelect() {} } })) }), {}, async (view) => {
     assert.deepEqual([...view.container.querySelectorAll('nav[aria-label="Profile"] a')].map((tab) => tab.textContent), ['My Shows', 'Passport', 'Badges', 'Recap'])
   })
@@ -71,7 +80,7 @@ test('My Shows: the same page with and without Spending and Merch; an opened nig
 test('an old link to a hidden feature says so and offers it back; opening it turns nothing on', async (t) => {
   for (const { id: feature, label } of FEATURES) {
     const saves = []
-    const Host = () => createElement(FeatureVisibilityProvider, { initial: NONE, journal: true }, createElement(FeaturePage, { feature }, createElement('p', null, 'the page itself')))
+    const Host = () => createElement(FeatureVisibilityProvider, { initial: NONE, journal: true, studio: true }, createElement(FeaturePage, { feature }, createElement('p', null, 'the page itself')))
     await mount(t, async () => ({ default: Host }), {
       '/api/profile/features': (init) => { saves.push([init.method, JSON.parse(init.body)]); return json({ features: { ...NONE, [feature]: true } }) },
     }, async (view) => {
@@ -89,7 +98,8 @@ test('an old link to a hidden feature says so and offers it back; opening it tur
 })
 
 test('every page of an optional feature is wrapped, and the wrapper names the feature the menu does', () => {
-  for (const { href, feature } of shownSections({})) {
+  const studio = ['stubs/new', 'stubs/[id]', 'festivals/new', 'festivals/[id]'].map((path) => ({ href: `/profile/studio/${path}`, feature: 'studio' }))
+  for (const { href, feature } of [...PROFILE_SECTIONS, ...studio]) {
     const source = readFileSync(new URL(`app${href}/page.tsx`, root), 'utf8')
     assert.equal(/<FeaturePage feature="(\w+)"/.exec(source)?.[1], feature, href)
   }

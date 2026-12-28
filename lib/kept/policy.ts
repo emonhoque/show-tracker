@@ -69,7 +69,7 @@ export function keptPolicy(url: string): KeptPolicy | null {
  * Left out of what is stored, so the page shows nothing in their place until the network has answered:
  * - a show's private album link, which the offline copy leaves out as well;
  * - which badges are waiting to be revealed: shown from the device, a reveal the member has already seen would play again;
- * - the merchandise, spending and Journal lines of the Profile list.
+ * - the merchandise, spending, Journal and Studio lines of the Profile list.
  * Exact for compact JSON: a quote inside a text is escaped there, so the name and its value can only be a real field.
  */
 const LEFT_OUT: ReadonlyArray<[RegExp, string]> = [
@@ -78,6 +78,7 @@ const LEFT_OUT: ReadonlyArray<[RegExp, string]> = [
   [/"merch":\{[^{}]*\}/g, '"merch":null'],
   [/"spending":\{[^{}]*\}/g, '"spending":null'],
   [/"journal":\{[^{}]*\}/g, '"journal":null'],
+  [/"studio":\{[^{}]*\}/g, '"studio":null'],
 ]
 /** A second line behind the address: an answer that carries any of these is not stored at all, whatever its address. */
 const NEVER = /"(?:amount(?:_minor)?|total_cents|total_spent|costs|currency|price|email|token|secret_key|password|barcode|order_number|confirmation_code)":/i

@@ -203,6 +203,7 @@ function ProfileNavFrame() {
         merch: { items: 0, image: null },
         spending: { shows: 8, festivals: 1 },
         journal: null,
+        studio: null,
       }} />
       <div className="mt-6"><ProfileSections preview summaries={null} loading /></div>
       <Filler count={4} />

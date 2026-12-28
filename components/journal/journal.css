@@ -133,7 +133,7 @@ body:has(.jv) { background: color-mix(in srgb, var(--jv-tint, var(--background))
 
 /* On the page of a past show */
 .jg-night { display: flex; align-items: center; gap: 12px; min-height: 76px; margin-block-start: 10px; padding: 8px 12px 8px 8px; border: 1px solid var(--border); border-radius: var(--radius-control); background: color-mix(in srgb, var(--card) 72%, transparent); transition: border-color var(--motion-fast) var(--ease-standard); }
-.jg-night > span:not(.jg-picture, .jg-night-blank) { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.jg-night > span:not(.jg-picture, .jg-night-blank, .st-drawn) { flex: 1; min-width: 0; display: grid; gap: 2px; }
 .jg-night b { font-size: 0.9375rem; font-weight: 700; overflow-wrap: anywhere; }
 .jg-night small { display: flex; align-items: center; gap: 5px; font-size: 0.8125rem; color: color-mix(in srgb, var(--muted-foreground) 80%, var(--foreground)); }
 .jg-night small > svg { flex: none; width: 13px; height: 13px; }

@@ -10,6 +10,8 @@ import { countCards } from '@/lib/journal/server/cards.server'
 import { buildPassport } from '@/lib/passport'
 import { appYear } from '@/lib/show-calendar'
 import { bucketSummary, goalsSummary, lifetimeFigures, recapYear, type ProfileOverview, type ProfileSummaries } from '@/lib/profile-overview'
+import { readStudioAccess } from '@/lib/studio/server/access.server'
+import { countCreations } from '@/lib/studio/server/creations.server'
 import { logStatisticsError, readAll } from '@/lib/statistics-read'
 
 /**
@@ -22,7 +24,7 @@ export async function readProfileOverview(db: SupabaseClient, userId: string, no
   const facts = readAttendedFacts(db, userId, now)
   const figures = settled('figures', facts.then(lifetimeFigures))
   if (!withSections) return { figures: await figures, sections: null }
-  const [passport, badges, goals, bucketList, recap, merch, spending, journal] = await Promise.all([
+  const [passport, badges, goals, bucketList, recap, merch, spending, journal, studio] = await Promise.all([
     settled('passport', facts.then((own) => { const { venues, cities } = buildPassport(own).totals; return { venues, cities } })),
     settled('badges', readBadges(db, userId)),
     settled('goals', readGoalRows(db, userId).then((rows) => readGoals(db, userId, now, rows, facts)).then(goalsSummary)),
@@ -31,8 +33,9 @@ export async function readProfileOverview(db: SupabaseClient, userId: string, no
     settled('merch', readMerch(db, userId)),
     settled('spending', readSpending(db, userId)),
     settled('journal', readJournalAccess(db).then(async (access) => (access === 'off' ? null : { cards: await countCards(db, userId) }))),
+    settled('studio', readStudioAccess(db).then((access) => (access === 'off' ? null : countCreations(db, userId)))),
   ])
-  return { figures: await figures, sections: { passport, badges, goals, bucketList, recap, merch, spending, journal } }
+  return { figures: await figures, sections: { passport, badges, goals, bucketList, recap, merch, spending, journal, studio } }
 }
 
 async function settled<T>(section: string, work: Promise<T>): Promise<T | null> {

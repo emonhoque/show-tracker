@@ -7,7 +7,7 @@ import { JournalLink } from '@/components/journal/JournalHost'
 import { NightList, NightPicture, type Night } from '@/components/journal/Nights'
 import { TicketPicture } from '@/components/studio/Drawn'
 import { NewFestivalSheet } from '@/components/studio/FestivalList'
-import { placeHref, StudioLink, useShelf } from '@/components/studio/StudioHost'
+import { placeHref, StudioLink, useShelf, useStudioHost } from '@/components/studio/StudioHost'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { dayWords, placeOf } from '@/lib/journal/facts'
@@ -18,16 +18,16 @@ import { wholeTickets } from '@/lib/studio/wall'
 export const ticketNight = ({ showId, facts, posterUrl }: StubShow): Night => ({ key: showId, showId, facts, posterUrl })
 export const ticketHref = ({ showId }: Night) => placeHref({ at: 'ticket', showId: showId! })
 
-/** "New": the three things that can be made, each with a small picture of itself from the member's own shows. */
+/** "New": what can be made, each with a small picture of itself from the member's own shows. */
 export function MakeDialog({ onClose }: { onClose: () => void }) {
-  const { shelf } = useShelf(), [choosing, setChoosing] = useState(false)
+  const { journal } = useStudioHost(), { shelf } = useShelf(), [choosing, setChoosing] = useState(false)
   const whole = useMemo(() => (shelf ? wholeTickets(shelf.studio) : []), [shelf]), [first] = whole, newest = shelf?.studio.shows[0]
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose() }}>
       <DialogContent size={choosing ? 'picker' : 'form'}>
         <DialogHeader>
           <DialogTitle>{choosing ? 'Which show?' : 'What would you like to make?'}</DialogTitle>
-          <DialogDescription className="sr-only">{choosing ? 'The shows you went to that have no stub yet.' : 'A Journal card, a ticket stub or a dream festival.'}</DialogDescription>
+          <DialogDescription className="sr-only">{choosing ? 'The shows you went to that have no stub yet.' : journal ? 'A Journal card, a ticket stub or a dream festival.' : 'A ticket stub or a dream festival.'}</DialogDescription>
         </DialogHeader>
         <DialogBody>
           {choosing ? (
@@ -37,10 +37,10 @@ export function MakeDialog({ onClose }: { onClose: () => void }) {
             </>
           ) : (
             <ul className="st-make">
-              <li><JournalLink to={{ at: 'new' }} onClick={onClose}>
+              {journal && <li><JournalLink to={{ at: 'new' }} onClick={onClose}>
                 <span className="st-sample" data-kind="card">{newest ? <NightPicture night={ticketNight(newest)} /> : <NotebookPen aria-hidden="true" />}</span>
                 <span><b>Journal card</b><small>Photos and words from a night, on one page</small></span>
-              </JournalLink></li>
+              </JournalLink></li>}
               <li><button type="button" disabled={!first} onClick={() => setChoosing(true)}>
                 <span className="st-sample" data-kind="stub">{(first ?? newest) && <TicketPicture {...(first ?? newest)!} document={firstStub((first ?? newest)!.facts, Boolean((first ?? newest)!.posterUrl))} decorative />}</span>
                 <span><b>Ticket stub</b><small>{first ? 'A keepsake from a show you went to' : newest ? 'Every show you went to has its stub' : 'After your next show, its stub can go here'}</small></span>
