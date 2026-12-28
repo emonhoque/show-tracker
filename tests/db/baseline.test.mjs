@@ -39,6 +39,7 @@ import { showDetailsChecks } from './features/show-details-database.mjs'
 import { dataTransferChecks } from './features/data-transfers-database.mjs'
 import { venueGuideChecks } from './features/venue-guide-database.mjs'
 import { memberChoicesChecks } from './features/member-choices-database.mjs'
+import { JOURNAL_STORAGE_STUBS, journalChecks } from './features/journal-database.mjs'
 import { showPackageChecks } from './features/show-package-database.mjs'
 import { personalExportChecks } from './features/personal-export-database.mjs'
 import { exploreChecks } from './features/explore-database.mjs'
@@ -3052,6 +3053,14 @@ await dataTransferChecks(dataTransfers, ok)
 await venueGuideChecks(dataTransfers, ok)
 await memberChoicesChecks(dataTransfers, ok)
 await dataTransfers.close()
+
+console.log('The Journal: private cards and photos (V2.3.0)')
+const journal = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await journal.exec(STUBS)
+await journal.exec(JOURNAL_STORAGE_STUBS)
+for (const file of files) await journal.exec(readFileSync(join(dir, file), 'utf8'))
+await journalChecks(journal, ok)
+await journal.close()
 
 console.log('AI show packages in one transaction (V2.2.5)')
 const showPackages = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
