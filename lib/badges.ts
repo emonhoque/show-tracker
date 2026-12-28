@@ -29,7 +29,8 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 import { artistKey, artistsAtShow, entriesSeen, type Selections } from '@/lib/artist-attendance'
 import { bySlot, idChunks, joinedSelections, LINEUP_COLUMNS, OWN_PICKS, readAll, logStatisticsError, type JoinedPicks, type StatisticsLineupRow } from '@/lib/statistics-read'
-import { hasShowStarted } from '@/lib/attendance'
+import { isAhead, tookPlace } from '@/lib/attendance'
+import { goesAhead, type LifecycleStatus } from '@/lib/show-lifecycle'
 import { appYear, showDay } from '@/lib/show-calendar'
 import { venueAttendanceKey } from '@/lib/entities'
 import { cityIdentity, countedCountry } from '@/lib/place-identity'
@@ -72,6 +73,7 @@ export interface UnlockedBadge {
 interface ShowRow {
   id: string
   date_time: string
+  lifecycle_status: LifecycleStatus | null
   time_local: string | null
   venue: string | null
   city: string | null
@@ -83,18 +85,19 @@ interface ShowRow {
   lineup: Array<StatisticsLineupRow & { identity: { spotify_id: string | null } | null }> | null
   place: VenuePlace | null
   going: Array<Omit<GoingRow, 'show_id'>> | null
-  group: { id: string; type: string | null; days: Array<{ id: string; date_time: string; venue_id: string | null; place: { time_zone: string | null } | null }> | null } | null
+  group: { id: string; type: string | null; days: Array<{ id: string; date_time: string; lifecycle_status: LifecycleStatus | null; venue_id: string | null; place: { time_zone: string | null } | null }> | null } | null
   /** The member's own artist selection there. */
   picks: JoinedPicks
 }
 
 /**
  * Shows with a stored start before `until` (now, or later for a preview in which a planned show becomes past) with the member's Going RSVP. A show in the recycling bin (FT-0304) is removed: this
- * client bypasses row-level security, so the filter is explicit. Earned awards are never revoked by it (DR-203).
+ * client bypasses row-level security, so the filter is explicit. Earned awards are never revoked by it (DR-203). Postponed and cancelled shows
+ * are read with their status and left out by `attendanceOf`, because a preview may ask what it means that one takes place after all.
  */
 async function fetchAttendedShowRows(userId: string, until: Date): Promise<ShowRow[]> {
   const read = (place: string, day: string) => readAll<ShowRow>((from, to) => db().from('shows')
-    .select(`id, date_time, time_local, venue, city, venue_id, series_id, own:rsvps!inner(status, name), going:rsvps(id, user_id, name), place:venues(${place}), group:show_series(id, type, days:shows(id, date_time, venue_id${day})), lineup:show_lineup(${LINEUP_COLUMNS}, identity:artists(spotify_id)), ${OWN_PICKS}`, { count: 'exact' })
+    .select(`id, date_time, lifecycle_status, time_local, venue, city, venue_id, series_id, own:rsvps!inner(status, name), going:rsvps(id, user_id, name), place:venues(${place}), group:show_series(id, type, days:shows(id, date_time, lifecycle_status, venue_id${day})), lineup:show_lineup(${LINEUP_COLUMNS}, identity:artists(spotify_id)), ${OWN_PICKS}`, { count: 'exact' })
     .eq('own.user_id', userId).eq('picks.user_id', userId).eq('own.status', 'going').eq('going.status', 'going').is('group.days.recycled_at', null)
     .lt('date_time', until.toISOString()).is('recycled_at', null)
     .order('date_time').order('id').range(from, to).overrideTypes<ShowRow[], { merge: false }>(), (row) => row.id)
@@ -111,15 +114,18 @@ async function fetchAttendedShowRows(userId: string, until: Date): Promise<ShowR
 
 type VenuePlace = { id: string; city: string | null; region?: string | null; country?: string | null; time_zone?: string | null }
 
-/** Every live show of the attended shows' groups (all members), for festival completeness: dates and whether any is still to come. */
+/**
+ * Every live show of the attended shows' groups (all members), for festival completeness: dates and whether any is still to come. A cancelled
+ * day is no day of the festival. A postponed one is still to come, so nothing is complete before it has taken place or is called off.
+ */
 function groupsOf(rows: readonly ShowRow[], now: Date, reading?: DateReading): Map<string, RuleGroup & { type: string | null }> {
   return new Map(rows.flatMap(({ group }) => {
     if (!group) return []
     const days = (group.type === 'festival' ? group.days ?? [] : []).map((day) => readShow(day, reading))
     return [[group.id, {
       type: group.type,
-      dates: [...new Set([...days].sort((a, b) => (a.id < b.id ? -1 : 1)).map((show) => showDay(show.date_time, show.place?.time_zone)))],
-      hasFuture: days.some((show) => !hasShowStarted(show.date_time, now)),
+      dates: [...new Set(days.filter(goesAhead).sort((a, b) => (a.id < b.id ? -1 : 1)).map((show) => showDay(show.date_time, show.place?.time_zone)))],
+      hasFuture: days.some((show) => show.lifecycle_status === 'postponed' || isAhead(show, now)),
     }] as const]
   }))
 }
@@ -156,7 +162,7 @@ const fetchAttendance = async (userId: string, now: Date) => attendanceOf(await 
 
 /** The records as the rules see them. `reading` counts them with other zones or start times (lib/venue-dates/reading.ts). */
 function attendanceOf([stored, links]: AttendanceRecords, userId: string, now: Date, reading?: DateReading): Attendance {
-  const rows = stored.map((row) => readShow(row, reading, userId)).filter((show) => hasShowStarted(show.date_time, now))
+  const rows = stored.map((row) => readShow(row, reading, userId)).filter((show) => tookPlace(show, now))
   const shownIds = new Set(rows.map((show) => show.id))
   const groups = groupsOf(rows, now, reading)
   const lineups = new Map(rows.map((show) => [show.id, [...(show.lineup ?? [])].sort(bySlot)]))

@@ -29,7 +29,7 @@ export async function readRecapComparison(db: SupabaseClient, userId: string, ye
 
   type Row = JoinedRecapShow & { mine: unknown; picks: JoinedPicks }
   const reading = readAll<Row>((from, to) => db.from('shows')
-    .select(`${RECAP_SHOW_COLUMNS}, mine:rsvps!inner(status), ${OWN_PICKS}`, { count: 'exact' }).eq('mine.user_id', userId).eq('mine.status', 'going').eq('picks.user_id', userId)
+    .select(`${RECAP_SHOW_COLUMNS}, mine:rsvps!inner(status), ${OWN_PICKS}`, { count: 'exact' }).eq('mine.user_id', userId).eq('mine.status', 'going').eq('picks.user_id', userId).is('lifecycle_status', null)
     .gte('date_time', bounds.start.toISOString()).lt('date_time', end.toISOString()).order('date_time').order('id').range(from, to)
     .overrideTypes<Row[], { merge: false }>(), (row) => row.id).then((rows) => rows.filter((show) => showYear(show.date_time, show.place?.time_zone) === previous))
   // No show of the earlier year in the catalog, or none the member attended, is zero recorded attendance (a member may also have

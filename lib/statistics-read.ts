@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { hasShowStarted } from '@/lib/attendance'
+import { tookPlace } from '@/lib/attendance'
+import type { LifecycleStatus } from '@/lib/show-lifecycle'
 import { artistKey, type ArtistEntry, type Overrides, type Selections } from '@/lib/artist-attendance'
 import type { AwardRow } from '@/lib/achievements/present'
 
@@ -163,10 +164,10 @@ export const joinedSelections = (shows: ReadonlyArray<{ id: string; picks?: Join
 
 export const bySlot = (a: { slot: number }, b: { slot: number }) => a.slot - b.slot
 
-const GOING_SHOW_COLUMNS = `id, slug, title, date_time, venue, city, venue_id, poster_url, series_id, series:show_series(type), lineup:show_lineup(${LINEUP_COLUMNS}), place:venues(id, name, city, image_url, region, country, time_zone, stamp_design), ${OWN_PICKS}`
+const GOING_SHOW_COLUMNS = `id, slug, title, date_time, lifecycle_status, venue, city, venue_id, poster_url, series_id, series:show_series(type), lineup:show_lineup(${LINEUP_COLUMNS}), place:venues(id, name, city, image_url, region, country, time_zone, stamp_design), ${OWN_PICKS}`
 
 export interface GoingShow {
-  id: string; slug: string | null; title: string; date_time: string; venue: string | null; city: string | null
+  id: string; slug: string | null; title: string; date_time: string; lifecycle_status: LifecycleStatus | null; venue: string | null; city: string | null
   venue_id: string | null; poster_url: string | null; series_id: string | null
   series: { type: string | null } | null
   lineup: StatisticsLineupRow[]
@@ -177,7 +178,7 @@ export interface GoingShow {
 }
 
 /**
- * Every show the member answered Going to, past and ahead, in time order, each with its lineup, venue, group and the
+ * Every show the member answered Going to that took or takes place, past and ahead, in time order, each with its lineup, venue, group and the
  * member's artist selection: the one read that
  * Home's figures, the goals, the Passport and the Profile count from. The database finds the shows and joins them, so a long history
  * asks no more than a short one, and it is read once per request however many of those want it. On the member's own session.
@@ -186,13 +187,13 @@ export function readGoingShows(db: SupabaseClient, userId: string): Promise<Goin
   return shared(db, `going:${userId}`, async () => {
     const shows = await readAll<GoingShow>((from, to) => db.from('shows')
       .select(`${GOING_SHOW_COLUMNS}, mine:rsvps!inner(status)`, { count: 'exact' })
-      .eq('mine.user_id', userId).eq('mine.status', 'going').eq('picks.user_id', userId)
+      .eq('mine.user_id', userId).eq('mine.status', 'going').eq('picks.user_id', userId).is('lifecycle_status', null)
       .order('date_time').order('id').range(from, to).overrideTypes<GoingShow[], { merge: false }>(), (row) => row.id)
     return shows.map((show) => ({ ...show, lineup: [...(show.lineup ?? [])].sort(bySlot) }))
   })
 }
 
-/** One show in the same shape, whatever the member answers today; null when they cannot see it. */
+/** One show in the same shape, whatever the member answers today and whatever became of it; null when they cannot see it. */
 export async function readShowOfMember(db: SupabaseClient, userId: string, showId: string): Promise<GoingShow | null> {
   const { data, error } = await db.from('shows').select(GOING_SHOW_COLUMNS).eq('id', showId).eq('picks.user_id', userId).maybeSingle()
   if (error) throw error
@@ -203,11 +204,12 @@ export async function readShowOfMember(db: SupabaseClient, userId: string, showI
 /**
  * The same for server code that works for a member without their session (the preview of a venue's correction and the dry run, FT-0404). The
  * service client sees shows in the recycling bin too, so they are left out here, and of a venue it asks for the place only: before MIG-127 it
- * may not read a venue's name and pictures, and the dry run has to work there.
+ * may not read a venue's name and pictures, and the dry run has to work there. Postponed and cancelled shows are here too, with their status,
+ * because a preview may ask what it means that one takes place after all: the caller leaves them out after its reading.
  */
 export async function readGoingShowsOf(service: SupabaseClient, userId: string): Promise<GoingShow[]> {
   const shows = await readAll<GoingShow>((from, to) => service.from('shows')
-    .select(`id, slug, title, date_time, venue, city, venue_id, poster_url, series_id, series:show_series(type), mine:rsvps!inner(status), lineup:show_lineup(${LINEUP_COLUMNS}), place:venues(id, city, region, country, time_zone), ${OWN_PICKS}`, { count: 'exact' })
+    .select(`id, slug, title, date_time, lifecycle_status, venue, city, venue_id, poster_url, series_id, series:show_series(type), mine:rsvps!inner(status), lineup:show_lineup(${LINEUP_COLUMNS}), place:venues(id, city, region, country, time_zone), ${OWN_PICKS}`, { count: 'exact' })
     .eq('mine.user_id', userId).eq('mine.status', 'going').eq('picks.user_id', userId).is('recycled_at', null)
     .order('date_time').order('id').range(from, to).overrideTypes<GoingShow[], { merge: false }>(), (row) => row.id)
   return shows.map((show) => ({ ...show, lineup: [...(show.lineup ?? [])].sort(bySlot), place: show.place && { ...show.place, name: show.venue ?? '', image_url: null, stamp_design: 0 } }))
@@ -221,13 +223,13 @@ export const ownSelections = (db: SupabaseClient, userId: string) => shared(db, 
  * entries still on the lineup count, and a selection that covers every one of them is the default and is left out. Shows read with
  * OWN_PICKS bring their selections; for any others they are read.
  */
-export async function readOwnOverrides(db: SupabaseClient, userId: string, shows: Promise<ReadonlyArray<{ id: string; date_time: string; lineup: readonly StatisticsLineupRow[]; picks?: JoinedPicks }>>, now: Date): Promise<Map<string, ReadonlySet<string>>> {
+export async function readOwnOverrides(db: SupabaseClient, userId: string, shows: Promise<ReadonlyArray<{ id: string; date_time: string; lifecycle_status?: LifecycleStatus | null; lineup: readonly StatisticsLineupRow[]; picks?: JoinedPicks }>>, now: Date): Promise<Map<string, ReadonlySet<string>>> {
   const own = await shows
   const selections = own.every((show) => show.picks !== undefined) ? joinedSelections(own) : await ownSelections(db, userId)
   const result = new Map<string, ReadonlySet<string>>()
   for (const show of own) {
     const selected = selections.get(show.id)
-    if (!selected || !hasShowStarted(show.date_time, now)) continue
+    if (!selected || !tookPlace(show, now)) continue
     const billed = show.lineup.filter((entry) => artistKey(entry) !== null)
     const picked = billed.filter((entry) => selected.has(entry.id))
     if (picked.length < billed.length) result.set(show.id, new Set(picked.map((entry) => entry.id)))

@@ -2,7 +2,7 @@ import type { RecapArtistRow, RecapLineupRow, RecapShowRow, RecapVenueRow } from
 import { bySlot, LINEUP_COLUMNS, type StatisticsLineupRow } from '@/lib/statistics-read'
 
 // The Recap's shows with everything a Recap is counted from, joined by the database in the one read that finds them: the group, the
-// lineup with its artists' identities, and the venue. The year and the earlier year it is compared with read the same shape.
+// lineup with its artists' identities, and the venue. Both reads leave postponed and cancelled shows out (lifecycle_status is null). The year and the earlier year it is compared with read the same shape.
 
 export const RECAP_SHOW_COLUMNS = `id, title, date_time, venue, city, venue_id, show_artists, poster_url, series:show_series(type), place:venues(id, name, city, image_url, region, country, time_zone), lineup:show_lineup(${LINEUP_COLUMNS}, identity:artists(id, artist_name, disambiguation, image_url))`
 

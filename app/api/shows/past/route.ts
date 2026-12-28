@@ -3,7 +3,7 @@ import { memberGet } from '@/lib/supabase/member-get'
 import { shapeShows, SHOW_WITH_PEOPLE, type ShowRow } from '@/lib/show-read'
 import { parsePagination } from '@/lib/api-schemas'
 import { z } from 'zod'
-import { pastShowMonths, pastShowPage } from '@/lib/past-shows.server'
+import { NOT_POSTPONED, pastShowMonths, pastShowPage } from '@/lib/past-shows.server'
 import { logStatisticsError, memberDirectory } from '@/lib/statistics-read'
 import { PAST_RSVP_FILTERS } from '@/lib/show-list-filters'
 
@@ -59,6 +59,7 @@ export const GET = memberGet(async ({ supabase, user }, request: NextRequest) =>
         ? supabase.from('shows').select(SHOW_WITH_PEOPLE, { count: 'exact' }).in('id', pageIds)
         : supabase.from('shows').select(SHOW_WITH_PEOPLE, { count: 'exact' })
           .lt('date_time', now)
+          .or(NOT_POSTPONED)
           .order('date_time', { ascending: sort.data === 'soonest' })
           .order('id', { ascending: true })
           .range(offset, offset + limit - 1))
@@ -92,6 +93,7 @@ export const GET = memberGet(async ({ supabase, user }, request: NextRequest) =>
           .select(SHOW_WITH_PEOPLE)
           .in('series_id', seriesIds)
           .lt('date_time', new Date().toISOString())
+          .or(NOT_POSTPONED)
           .not('id', 'in', `(${rows.map((show) => show.id).join(',')})`)
           .order('date_time', { ascending: sort.data === 'soonest' })
           .order('id', { ascending: true })

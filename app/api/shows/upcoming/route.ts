@@ -6,7 +6,8 @@ import { memberDirectory, readAll } from '@/lib/statistics-read'
 export const GET = memberGet(async ({ supabase, user }) => {
   try {
     void memberDirectory(supabase)
-    // Get shows where date_time >= now (using current timestamp)
+    // Every show that starts from now on, the cancelled ones marked by their status, and every postponed show: it has no date yet, only an
+    // old one, so it stays here until it gets one (FT-0293).
     const now = new Date()
     // Read in verified pages of 500 (exact counts): a server row limit, a changed total or an overlapping page fails the read
     // instead of silently dropping shows. Order is by start, then id, so the pages are stable.
@@ -18,7 +19,7 @@ export const GET = memberGet(async ({ supabase, user }) => {
           .select(SHOW_WITH_MEMBER_DATA, { count: 'exact' })
           // The private relation is owner-only by RLS; the filter states the same intent.
           .eq('show_ticket_private.user_id', user.id)
-          .gte('date_time', now.toISOString())
+          .or(`date_time.gte.${now.toISOString()},lifecycle_status.eq.postponed`)
           .order('date_time', { ascending: true })
           .order('id', { ascending: true })
           .range(from, to) as unknown as PromiseLike<{ data: (Record<string, unknown> & { id: string })[] | null; error: { message: string } | null; count: number | null }>,

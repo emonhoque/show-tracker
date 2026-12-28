@@ -1,5 +1,6 @@
 import type { ShowCardArtist, ShowMemberRef } from '@/lib/costs'
 import type { VenuePlace } from '@/lib/place-label'
+import type { LifecycleStatus } from '@/lib/show-lifecycle'
 import type { TicketStatus } from '@/lib/tickets'
 
 // FT-0385: My Shows is the member's own concert history. What each night was to them comes from attendance alone; nothing here knows an
@@ -13,6 +14,8 @@ export interface MyShow {
   slug: string | null
   title: string
   date_time: string
+  lifecycle_status?: LifecycleStatus | null
+  rescheduled_from?: string | null
   /** The start time as entered for the venue ("20:00"). */
   time_local: string
   venue: string
@@ -33,6 +36,11 @@ export interface MyShow {
   note: NightNote | null
 }
 
-export interface MyShows { upcoming: MyShow[]; past: MyShow[] }
+export interface MyShows {
+  upcoming: MyShow[]
+  past: MyShow[]
+  /** Postponed, or cancelled before their day: no plan and no night, but still what the member answered (FT-0293). Absent in an answer kept on the device before 2.3.4. */
+  pending?: MyShow[]
+}
 
 export const myShowsUrl = (year: number | 'all') => `/api/my-shows?year=${year}`

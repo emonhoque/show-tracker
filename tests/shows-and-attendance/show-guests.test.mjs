@@ -187,6 +187,8 @@ test('only the attendee lists and the member\'s own control touch the guest tabl
     'lib/personal-export/sections/shows.server.ts', 'tests/db/features/personal-export-database.mjs',
     // MIG-137 (V2.3.0) replaces private.consolidate_accounts once more, adding only the Journal's cards and photos.
     migrationRel('20270111000200_journal_switch_and_accounts.sql'),
+    // MIG-150 (V2.3.4, FT-0293) replaces set_my_guests with the same rules for a postponed or cancelled show.
+    migrationRel('20270120000000_show_lifecycle.sql'), 'tests/db/features/show-lifecycle-database.mjs',
     // The files of the later baseline revisions hold the final state of all of the above.
     ...baselinesOf(loadLineages()).slice(1).flatMap(([, l]) => l.files).map(migrationRel),
   ])

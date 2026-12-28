@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { appYear, showYear, showYearSpan } from '@/lib/show-calendar'
 import { VENUE_PLACE_EMBED, type VenuePlace } from '@/lib/place-label'
 import { LINEUP_COLUMNS, OWN_PICKS, readAll, logStatisticsError, type JoinedPicks, type StatisticsLineupRow } from '@/lib/statistics-read'
+import { LIFECYCLE_COLUMNS, type LifecycleStatus } from '@/lib/show-lifecycle'
 import { LINEUP_LINKS, type withCurrentLineupArtists } from '@/lib/show-read'
 import type { FestivalCost, ShowCost } from '@/lib/costs'
 import { festivalsInPeriod, groupFestivalCosts, type FestivalGroup } from '@/lib/festival-costs'
@@ -28,6 +29,8 @@ export interface MemberShowRow {
   id: string
   title: string
   date_time: string
+  lifecycle_status: LifecycleStatus | null
+  rescheduled_from: string | null
   time_local: string
   venue: string
   city: string
@@ -89,15 +92,16 @@ export function periodFilter(year: number | 'all', upcomingFrom?: Date): string 
 export async function fetchMemberYear(db: SupabaseClient, userId: string, year: number | 'all', { upcomingFrom, people = false, lineups = false }: { upcomingFrom?: Date; people?: boolean; lineups?: boolean } = {}): Promise<MemberYear> {
   try {
     const when = periodFilter(year, upcomingFrom)
-    const columns = `id, title, date_time, time_local, venue, city, poster_url, show_artists, ${VENUE_PLACE_EMBED}, zone:venues(time_zone), mine:rsvps(status), going:rsvps(status), costs:show_costs(*)${people ? `, people:rsvps(id, name, status, user_id, updated_at), ${LINEUP_LINKS}` : ''}${lineups ? `, lineup:show_lineup(${LINEUP_COLUMNS}), ${OWN_PICKS}` : ''}`
+    const columns = `id, title, date_time, ${LIFECYCLE_COLUMNS}, time_local, venue, city, poster_url, show_artists, ${VENUE_PLACE_EMBED}, zone:venues(time_zone), mine:rsvps(status), going:rsvps(status), costs:show_costs(*)${people ? `, people:rsvps(id, name, status, user_id, updated_at), ${LINEUP_LINKS}` : ''}${lineups ? `, lineup:show_lineup(${LINEUP_COLUMNS}), ${OWN_PICKS}` : ''}`
     const [festivalCosts, found] = await Promise.all([
-      readAll<FestivalCostRow>((from, to) => db.from('festival_costs').select('*, series:show_series(id, slug, name, days:shows(id, date_time, zone:venues(time_zone), mine:rsvps(status)))', { count: 'exact' }).eq('user_id', userId).eq('series.days.mine.user_id', userId).is('series.days.recycled_at', null).order('id').range(from, to), (row) => row.id),
+      readAll<FestivalCostRow>((from, to) => db.from('festival_costs').select('*, series:show_series(id, slug, name, days:shows(id, date_time, lifecycle_status, zone:venues(time_zone), mine:rsvps(status)))', { count: 'exact' }).eq('user_id', userId).eq('series.days.mine.user_id', userId).is('series.days.recycled_at', null).order('id').range(from, to), (row) => row.id),
       readAll<FoundRow>((from, to) => {
         let query = db.from('shows').select(columns, { count: 'exact' })
           .eq('mine.user_id', userId).eq('going.user_id', userId).eq('going.status', 'going').eq('costs.user_id', userId)
           .or('going.not.is.null,costs.not.is.null')
         if (lineups) query = query.eq('picks.user_id', userId)
-        if (when) query = query.or(when)
+        // A postponed show is still to come, whatever its old date.
+        if (when) query = query.or(upcomingFrom ? `${when},lifecycle_status.eq.postponed` : when)
         return query.order('date_time').order('id').range(from, to) as unknown as PromiseLike<{ data: FoundRow[] | null; error: { message: string } | null; count: number | null }>
       }, (row) => row.id),
     ])
@@ -116,7 +120,7 @@ export async function fetchMemberYear(db: SupabaseClient, userId: string, year: 
     }
     const shows = rows.filter(isInYear)
     // Of the days read further than the year, only what is still ahead belongs to the answer.
-    const beyond = upcomingFrom ? rows.filter((show) => !isInYear(show) && Date.parse(show.date_time) >= upcomingFrom.getTime()) : []
+    const beyond = upcomingFrom ? rows.filter((show) => !isInYear(show) && (Date.parse(show.date_time) >= upcomingFrom.getTime() || show.lifecycle_status === 'postponed')) : []
     return { ok: true, shows, statusByShow, costs: costsOf(shows), festivals, beyond: { shows: beyond, costs: costsOf(beyond) } }
   } catch (error) {
     logStatisticsError('spending history', error)
@@ -124,11 +128,11 @@ export async function fetchMemberYear(db: SupabaseClient, userId: string, year: 
   }
 }
 
-type FestivalCostRow = FestivalCost & { series: { id: string; slug: string | null; name: string; days: Array<{ id: string; date_time: string; zone: Zone; mine: OwnAnswer }> | null } | null }
+type FestivalCostRow = FestivalCost & { series: { id: string; slug: string | null; name: string; days: Array<{ id: string; date_time: string; lifecycle_status: LifecycleStatus | null; zone: Zone; mine: OwnAnswer }> | null } | null }
 
 /** The member's festival-wide expenses with their festivals and every live day of each (the festival's year is its first day's). */
 function groupFestivals(rows: readonly FestivalCostRow[]): FestivalGroup[] {
   const series = new Map(rows.flatMap((row) => (row.series ? [[row.series_id, { id: row.series.id, slug: row.series.slug, name: row.series.name }] as const] : [])))
-  const days = new Map(rows.flatMap((row) => (row.series?.days?.length ? [[row.series_id, row.series.days.map(({ id, date_time, zone }) => ({ id, date_time, venue_time_zone: zone?.time_zone ?? null }))] as const] : [])))
+  const days = new Map(rows.flatMap((row) => (row.series?.days?.length ? [[row.series_id, row.series.days.map(({ id, date_time, lifecycle_status, zone }) => ({ id, date_time, lifecycle_status, venue_time_zone: zone?.time_zone ?? null }))] as const] : [])))
   return groupFestivalCosts(rows.map(({ series: _series, ...cost }) => { void _series; return cost as FestivalCost }), series, days)
 }

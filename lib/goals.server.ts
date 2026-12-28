@@ -6,7 +6,8 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { attendedFacts, type GoalShowRow, type GoalVenueRow } from '@/lib/goal-facts'
 import { buildGoalPage, type GoalChance, type GoalPage } from '@/lib/goal-page'
 import { goalProgress, periodState, type AttendedFact, type BucketWindow, type GoalContext, type GoalPeriod, type GoalRow, type GoalView } from '@/lib/goals'
-import { hasShowStarted } from '@/lib/attendance'
+import { tookPlace } from '@/lib/attendance'
+import { goesAhead } from '@/lib/show-lifecycle'
 import { appDay } from '@/lib/show-calendar'
 import { readShow, type DateReading } from '@/lib/venue-dates/reading'
 import { readAll, readChunks, readGoingShows, readGoingShowsOf, readOwnOverrides, readShowOfMember } from '@/lib/statistics-read'
@@ -32,7 +33,7 @@ async function readGoingRecords(db: SupabaseClient, userId: string, now: Date) {
 }
 
 function factsOf([going, own]: Awaited<ReturnType<typeof readGoingRecords>>, userId: string, now: Date, withAhead: boolean): { past: AttendedFact[]; ahead: AttendedFact[] } {
-  const shows: GoalShowRow[] = going.filter((show) => withAhead || hasShowStarted(show.date_time, now)).map(({ lineup: _lineup, place: _place, ...show }) => {
+  const shows: GoalShowRow[] = going.filter((show) => withAhead || tookPlace(show, now)).map(({ lineup: _lineup, place: _place, ...show }) => {
     void _lineup; void _place
     return { ...show, festival: show.series?.type === 'festival', rsvps: [{ user_id: userId, name: null, status: 'going' }] }
   })
@@ -72,7 +73,7 @@ export async function figureEffect(db: SupabaseClient, userId: string, now: Date
   for (const { artist_id, from, until } of listed) bucketList.set(artist_id, [...(bucketList.get(artist_id) ?? []), { from, until }])
   const [old, next] = await Promise.all([before, after].map(async (reading) => {
     // What a member chose to have seen is compared with the lineup of this reading, not with the stored one.
-    const going = records.map((show) => readShow(show, reading, userId))
+    const going = records.map((show) => readShow(show, reading, userId)).filter(goesAhead)
     const facts = factsOf([going, await readOwnOverrides(db, userId, Promise.resolve(going), now)], userId, now, false).past
     const different = (list: ReadonlyArray<string | null>) => new Set(list.filter(Boolean)).size
     const years = new Map<number, number>()
@@ -164,7 +165,7 @@ async function readChances(db: SupabaseClient, userId: string, artistIds: readon
   type Row = { id: string; artist_id: string; shows: { id: string; slug: string | null; date_time: string; venue: string; venue_zone: { time_zone: string | null } | null; mine: Array<{ status: string }> | null } }
   const rows = (await readChunks([...artistIds], (ids) => readAll<Row>((from, to) => db.from('show_lineup')
     .select('id, artist_id, shows!inner(id, slug, date_time, venue, venue_zone:venues(time_zone), mine:rsvps(status))', { count: 'exact' })
-    .in('artist_id', ids).eq('shows.mine.user_id', userId).gte('shows.date_time', now.toISOString()).order('id').range(from, to).overrideTypes<Row[], { merge: false }>(), (row) => row.id))).flat()
+    .in('artist_id', ids).eq('shows.mine.user_id', userId).is('shows.lifecycle_status', null).gte('shows.date_time', now.toISOString()).order('id').range(from, to).overrideTypes<Row[], { merge: false }>(), (row) => row.id))).flat()
   const chances = new Map<string, GoalChance[]>()
   for (const { artist_id, shows: show } of rows.sort((a, b) => Date.parse(a.shows.date_time) - Date.parse(b.shows.date_time))) {
     const answer = show.mine?.[0]?.status

@@ -12,6 +12,7 @@ import { overlayLineup, type LineupArtistFields } from '@/lib/lineup-overlay'
 import { myTicketFrom, ticketStatusByMember, TICKET_EMBEDS, type TicketPrivateRow, type TicketStatusRow } from '@/lib/tickets'
 import type { VenuePlace } from '@/lib/place-label'
 import { forecastPlace } from '@/lib/weather/sources.server'
+import type { LifecycleStatus } from '@/lib/show-lifecycle'
 import type { RSVPSummary, Show } from '@/lib/types'
 
 // The one place a show is read together with the signed-in member's own data: RSVPs, the community ticket
@@ -36,6 +37,7 @@ type LineupLink = { artists: ({ id: string } & LineupArtistFields) | null }
 type Row = Record<string, unknown> & {
   id: string
   date_time: string
+  lifecycle_status?: LifecycleStatus | null
   created_at?: string
   rsvps?: EmbeddedRsvp[] | null
   venue_link?: ({ slug: string; time_zone: string | null; city: string } & VenuePlace) | null
@@ -71,7 +73,7 @@ const guestsOf = (rsvp: EmbeddedRsvp) => (Array.isArray(rsvp.rsvp_guests) ? rsvp
  */
 export async function shapeShows(supabase: SupabaseClient, rows: Row[], viewerId: string, projectedRsvps?: StatisticsRsvp[]): Promise<ShowWithMemberData[]> {
   const now = new Date()
-  const eligible = rows.filter((show) => isAttended(show.date_time,
+  const eligible = rows.filter((show) => isAttended(show,
     show.rsvps?.find((rsvp) => rsvp.user_id === viewerId)?.status ?? null, now))
   const recent = rows.filter((show) => !show.created_at || now.getTime() - Date.parse(show.created_at) < SELF_DELETE_ASKED_MS)
   void memberDirectory(supabase)

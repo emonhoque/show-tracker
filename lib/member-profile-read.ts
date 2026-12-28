@@ -1,6 +1,7 @@
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { hasShowStarted, isAttended } from '@/lib/attendance'
+import { isAhead, isAttended } from '@/lib/attendance'
+import type { LifecycleStatus } from '@/lib/show-lifecycle'
 import { profileBadges } from '@/lib/achievements/featured'
 import { profileEntries, toAwards, type ProfileEntry } from '@/lib/achievements/present'
 import { enrichEarnedSecretArtwork } from '@/lib/badges'
@@ -114,7 +115,7 @@ export type MemberProfileResult =
 
 type CardRow = Omit<ProfileShow, 'slug' | 'venue_time_zone'> & { slug?: string | null; venue_place?: VenuePlace | null; zone: { time_zone: string | null } | null }
 type Answered = Array<{ status: Answer }> | null
-type AnsweredRow = CardRow & { theirs: Answered; ours?: Answered; lineup: StatisticsLineupRow[] | null }
+type AnsweredRow = CardRow & { lifecycle_status: LifecycleStatus | null; theirs: Answered; ours?: Answered; lineup: StatisticsLineupRow[] | null }
 type Page<T> = PromiseLike<{ data: T[] | null; error: { message: string; code?: string } | null; count: number | null }>
 
 const toCard = (row: CardRow): ProfileShow => ({
@@ -129,7 +130,7 @@ const newestFirst = (a: { id: string; date_time: string }, b: { id: string; date
 const readAnswered = (supabase: SupabaseClient, memberId: string, viewerId: string | null) => readAll<AnsweredRow>((from, to) => {
   // Both joins need their own name, as in readWallPage.
   let query = supabase.from('shows')
-    .select(`${CARD_COLUMNS}, theirs:rsvps(status)${viewerId ? ', ours:rsvps(status)' : ''}, lineup:show_lineup(${LINEUP_COLUMNS})`, { count: 'exact' })
+    .select(`${CARD_COLUMNS}, lifecycle_status, theirs:rsvps(status)${viewerId ? ', ours:rsvps(status)' : ''}, lineup:show_lineup(${LINEUP_COLUMNS})`, { count: 'exact' })
     .eq('theirs.user_id', memberId).in('theirs.status', ['going', 'maybe'])
   if (viewerId) query = query.eq('ours.user_id', viewerId)
   return query.or(viewerId ? 'theirs.not.is.null,ours.not.is.null' : 'theirs.not.is.null').order('id').range(from, to) as unknown as Page<AnsweredRow>
@@ -142,7 +143,7 @@ async function neighboursOf(supabase: SupabaseClient, memberId: string, year: nu
   const { start, end } = showYearSpan(year)
   const edge = (from: Date, days: number) => { const to = new Date(from.getTime() + days * 86_400_000); const [a, b] = from < to ? [from, to] : [to, from]; return `and(date_time.gte.${a.toISOString()},date_time.lt.${b.toISOString()})` }
   const { data, error } = await supabase.from('shows').select('id, date_time, zone:venues(time_zone), rsvps!inner(status)')
-    .eq('rsvps.user_id', memberId).eq('rsvps.status', 'going').or(`${edge(start, 2)},${edge(end, -2)}`)
+    .eq('rsvps.user_id', memberId).eq('rsvps.status', 'going').is('lifecycle_status', null).or(`${edge(start, 2)},${edge(end, -2)}`)
     .overrideTypes<Array<Pick<CardRow, 'id' | 'date_time' | 'zone'>>, { merge: false }>()
   if (error || !data) throw new Error('Could not load attended shows', { cause: error })
   return data.filter((row) => yearOf(row) !== year).map((row) => row.id)
@@ -150,7 +151,7 @@ async function neighboursOf(supabase: SupabaseClient, memberId: string, year: nu
 
 /**
  * One page of the poster wall, newest first (then by id, so two shows at the same instant keep their order between pages).
- * Attended means past and Going, on both sides for a shared show (lib/attendance.ts). Throws when a read fails.
+ * Attended means Going to a past show that took place, on both sides for a shared show (lib/attendance.ts). Throws when a read fails.
  */
 export async function readWallPage(
   supabase: SupabaseClient, memberId: string, viewerId: string | null, view: WallView, offset: number, now: Date = new Date(),
@@ -162,7 +163,7 @@ export async function readWallPage(
   const theirs = both ? 'theirs' : 'rsvps'
   let query = supabase.from('shows')
     .select(both ? `${CARD_COLUMNS}, theirs:rsvps!inner(status), ours:rsvps!inner(status)` : `${CARD_COLUMNS}, rsvps!inner(status)`, { count: 'exact' })
-    .eq(`${theirs}.user_id`, memberId).eq(`${theirs}.status`, 'going')
+    .eq(`${theirs}.user_id`, memberId).eq(`${theirs}.status`, 'going').is('lifecycle_status', null)
   if (both) query = query.eq('ours.user_id', viewerId!).eq('ours.status', 'going').lt('date_time', now.toISOString())
   else {
     const { start, end } = showYearSpan(view.year)
@@ -195,9 +196,9 @@ async function readShows(supabase: SupabaseClient, memberId: string, viewerId: s
   const theirAnswer = (row: AnsweredRow) => row.theirs?.[0]?.status ?? null
   const myAnswer = (row: AnsweredRow) => row.ours?.[0]?.status ?? null
   const answered = rows.filter((row) => theirAnswer(row))
-  const attendedOf = (answerOf: (row: AnsweredRow) => Answer | null) => rows.filter((row) => isAttended(row.date_time, answerOf(row), now)).sort(newestFirst)
+  const attendedOf = (answerOf: (row: AnsweredRow) => Answer | null) => rows.filter((row) => isAttended(row, answerOf(row), now)).sort(newestFirst)
   const attended = attendedOf(theirAnswer)
-  const upcoming = answered.filter((row) => !hasShowStarted(row.date_time, now)).sort((a, b) => newestFirst(b, a))
+  const upcoming = answered.filter((row) => isAhead(row, now)).sort((a, b) => newestFirst(b, a))
   const myAttended = attendedOf(myAnswer)
   const mineIds = new Set(myAttended.map((row) => row.id))
   const together = attended.filter((row) => mineIds.has(row.id))

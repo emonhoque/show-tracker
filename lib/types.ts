@@ -1,6 +1,7 @@
 import type { MyTicket, TicketStatus } from '@/lib/tickets'
 import type { ShowSelfDelete } from '@/lib/show-self-delete'
 import type { VenuePlace } from '@/lib/place-label'
+import type { LifecycleStatus } from '@/lib/show-lifecycle'
 
 export interface ShowArtist {
   artist: string
@@ -45,6 +46,10 @@ export interface Show {
   title: string
   date_time: string
   time_local: string
+  /** Postponed or cancelled by an administrator; null or absent means the show takes place (lib/show-lifecycle.ts, FT-0293). */
+  lifecycle_status?: LifecycleStatus | null
+  /** The start first announced, on a show that was moved to another day. */
+  rescheduled_from?: string | null
   city: string
   venue: string
   ticket_url?: string | null

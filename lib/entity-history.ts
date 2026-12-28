@@ -4,10 +4,11 @@
 //
 //   * an artist page counts the shows where the viewer's own Artists Seen includes the artist (`seenByMe`, decided by the server);
 //   * a venue page counts the shows attended there (Going and already started, lib/attendance.ts);
+//   * a postponed or cancelled show is neither seen nor next (FT-0293);
 //   * a planned show is only ever "next": it is never counted as seen or visited.
 
 import { formatInTimeZone } from 'date-fns-tz'
-import { hasShowStarted, isAttended } from '@/lib/attendance'
+import { isAhead, isAttended } from '@/lib/attendance'
 import { isCalendarTimeZone } from '@/lib/calendar-time-zone'
 import { periodLabel, type GoalPeriod } from '@/lib/goals'
 import { SHOW_TIME_ZONE, appDay } from '@/lib/show-calendar'
@@ -17,7 +18,7 @@ import type { Show } from '@/lib/types'
 export type EntityKind = 'artist' | 'venue'
 
 /** `seenByMe`: artist pages only. True or false for a show the viewer attended, absent for any other. */
-export type HistoryShow = Pick<Show, 'id' | 'slug' | 'title' | 'date_time' | 'venue' | 'venue_id' | 'venue_slug' | 'venue_time_zone' | 'city' | 'poster_url' | 'myStatus'> & { seenByMe?: boolean }
+export type HistoryShow = Pick<Show, 'id' | 'slug' | 'title' | 'date_time' | 'lifecycle_status' | 'venue' | 'venue_id' | 'venue_slug' | 'venue_time_zone' | 'city' | 'poster_url' | 'myStatus'> & { seenByMe?: boolean }
 
 export interface PersonalHistory<T> {
   /** The shows that count, oldest first: the nth is the viewer's nth time. */
@@ -34,17 +35,17 @@ const byDate = (a: HistoryShow, b: HistoryShow) => Date.parse(a.date_time) - Dat
 
 /** Whether a show counts as seen (an artist page) or visited (a venue page). */
 export function countsAsSeen(kind: EntityKind, show: HistoryShow, now: Date = new Date()): boolean {
-  return isAttended(show.date_time, show.myStatus, now) && (kind === 'venue' || show.seenByMe === true)
+  return isAttended(show, show.myStatus, now) && (kind === 'venue' || show.seenByMe === true)
 }
 
 export function personalHistory<T extends HistoryShow>(kind: EntityKind, shows: readonly T[], now: Date = new Date()): PersonalHistory<T> {
   const ordered = [...new Map(shows.map((show) => [show.id, show])).values()].sort(byDate)
-  const upcoming = ordered.filter((show) => !hasShowStarted(show.date_time, now))
+  const upcoming = ordered.filter((show) => isAhead(show, now))
   return {
     seen: ordered.filter((show) => countsAsSeen(kind, show, now)),
     next: upcoming.find((show) => show.myStatus === 'going') ?? null,
     soonest: upcoming[0] ?? null,
-    missed: kind === 'artist' ? ordered.filter((show) => show.seenByMe === false && isAttended(show.date_time, show.myStatus, now)).at(-1) ?? null : null,
+    missed: kind === 'artist' ? ordered.filter((show) => show.seenByMe === false && isAttended(show, show.myStatus, now)).at(-1) ?? null : null,
   }
 }
 
