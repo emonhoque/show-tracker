@@ -82,15 +82,19 @@ export function readChanges(kind: TransferKind, values: Readonly<Record<string, 
   return result
 }
 
+export const readPresent = async (db: SupabaseClient, ids: { shows: string[]; venues: string[]; artists: string[] }): Promise<PresentRecords> => ({
+  shows: await readShows(db, ids.shows), venues: await readVenues(db, ids.venues), artists: await readArtists(db, ids.artists),
+})
+
 export async function prepareImport(db: SupabaseClient, request: ImportRequest): Promise<Prepared> {
   const { kind } = request
   const known = request.changes.flatMap(({ id }) => (id ? [id] : []))
   if (new Set(known).size !== known.length) return no('The import lists a record twice.')
-  const present: PresentRecords = {
-    shows: await readShows(db, kind === 'shows' ? request.changes.flatMap((change) => (change.id && needsShow(change) ? [change.id] : [])) : []),
-    venues: await readVenues(db, request.changes.flatMap(({ place }) => place?.to.venue_id ?? [])),
-    artists: await readArtists(db, request.changes.flatMap(({ lineup }) => lineup?.steps.flatMap((step) => (step.do === 'add' && step.artist_id ? [step.artist_id] : [])) ?? [])),
-  }
+  const present = await readPresent(db, {
+    shows: kind === 'shows' ? request.changes.flatMap((change) => (change.id && needsShow(change) ? [change.id] : [])) : [],
+    venues: request.changes.flatMap(({ place }) => place?.to.venue_id ?? []),
+    artists: request.changes.flatMap(({ lineup }) => lineup?.steps.flatMap((step) => (step.do === 'add' && step.artist_id ? [step.artist_id] : [])) ?? []),
+  })
 
   const changes: DatabaseChange[] = []
   for (const change of request.changes) {

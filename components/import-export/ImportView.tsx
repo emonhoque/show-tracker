@@ -3,7 +3,7 @@
 import dynamic from 'next/dynamic'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { FileUp } from 'lucide-react'
-import { MemberEffect } from '@/components/admin/MemberEffect'
+import { CorrectionEffect } from '@/components/admin/MemberEffect'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Disclosure } from '@/components/ui/disclosure'
@@ -286,17 +286,12 @@ export function ImportView({ onOpenChange, onView }: { onOpenChange: (open: fals
 }
 
 /** The second look at an import that changes what members' statistics count. The approvals stand behind it, one step back. */
-function Effect({ effect: { shows, members, badges, keptDates, years, goals, figures, told }, again }: { effect: ImportEffect; again?: string }) {
-  const lines = [
-    ...(shows > 0 ? [`${plural(shows, 'past show')} with ${plural(members, 'member')} Going ${shows === 1 ? 'is' : 'are'} corrected. Attendance, expenses, reviews and Journal cards stay as they are.`] : []),
-    ...(told.shows > 0 ? [`${plural(told.members, 'member')} ${told.members === 1 ? 'is' : 'are'} told about ${plural(told.shows, 'upcoming show')} with another start or venue.`] : []),
-    ...([['artists', 'artists'], ['venues', 'venues'], ['cities', 'cities']] as const).flatMap(([key, word]) => (figures[key] > 0 ? [`The number of ${word} changes for ${plural(figures[key], 'member')}.`] : [])),
-  ]
+function Effect({ effect, again }: { effect: ImportEffect; again?: string }) {
   return (
     <section className="transfer-group" aria-labelledby="transfer-effect">
       {again && <Alert tone="warning"><p>{again}</p></Alert>}
       <h3 id="transfer-effect" className="transfer-strong">What changes for members</h3>
-      <MemberEffect badges={badges} keptDates={keptDates} years={years} goals={goals} before={lines} nothing="Only what the shows say. No figure, goal or badge changes, and nobody is told." />
+      <CorrectionEffect effect={effect} />
     </section>
   )
 }

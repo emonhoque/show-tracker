@@ -139,6 +139,44 @@ export async function importCorrectionsChecks(db, ok) {
     assert.equal((await send((await review('venues', [{ venue_id: WEST, address: '1 Canyon Road' }])).request))[1].result?.changed, 1)
     assert.equal((await send((await review('shows', [{ show_id: show(3), title: 'Still ahead' }])).request))[1].result?.changed, 1)
 
+    // -- One rule everywhere: an added artist counts for everyone who was Going, and nobody's own choice of artists changes --------------------
+    const entry = async (name) => (await one('select id from show_lineup where show_id = $1 and billed_name = $2', [show(1), name])).id
+    await q('insert into show_attendance_selections(show_id, user_id, reviewed_revision) select id, $2, lineup_revision from shows where id = $1', [show(1), PICKY])
+    await q('insert into show_attendance_entries(show_id, user_id, entry_id) values ($1, $2, $3)', [show(1), PICKY, await entry('Nova Lane')])
+    const chosen = () => q('select s.reviewed_revision, e.entry_id from show_attendance_selections s join show_attendance_entries e using (show_id, user_id) where s.show_id = $1 order by e.entry_id', [show(1)])
+    const choice = await chosen(), held = await badges()
+    const byFile = await review('shows', [{ show_id: show(1), lineup: [{ artist: 'File Act' }] }])
+    const [, fileEffect] = await send(byFile.request)
+    assert.deepEqual([fileEffect.effect.members, fileEffect.effect.figures.artists], [3, 2], 'all three were Going; Pat chose the artists of this show')
+    assert.equal((await send({ ...byFile.request, print: fileEffect.effect.print }))[0], 200)
+    assert.deepEqual(await chosen(), choice)
+
+    const { PUT } = await import('../../../app/api/shows/[id]/route.ts')
+    const edit = async (added, extra = {}) => {
+      const now = await one('select title, venue, city, venue_id, series_id, lineup_revision from shows where id = $1', [show(1)])
+      const lineup = (await q('select id, billed_name, billing, artist_id from show_lineup where show_id = $1 order by slot', [show(1)])).map((row) => ({ artist: row.billed_name, position: row.billing, artist_id: row.artist_id, entry_id: row.id }))
+      const { lineup_revision, ...rest } = now
+      const response = await PUT(new NextRequest('http://localhost/api/x', { method: 'PUT', body: JSON.stringify({ ...rest, date_local: '2025-08-02', time_local: '19:30', lineup_revision, show_artists: [...lineup, ...added.map((artist) => ({ artist, position: 'Support' }))], ...extra }) }), { params: Promise.resolve({ id: show(1) }) })
+      await api.idle()
+      return [response.status, await response.json()]
+    }
+    const names = async () => (await q('select billed_name from show_lineup where show_id = $1 order by slot', [show(1)])).map((row) => row.billed_name)
+    const [asked, shownEffect] = await edit(['Editor Act'])
+    assert.deepEqual([asked, shownEffect.reason, shownEffect.effect.members, shownEffect.effect.figures.artists], [409, 'effect', 3, 2])
+    assert.deepEqual(await names(), ['Nova Lane', 'Low Tide', 'File Act'], 'nothing is saved before the administrator has seen it')
+    assert.equal((await edit(['Editor Act'], { effect_print: '0'.repeat(64) }))[0], 409)
+    assert.equal((await edit(['Editor Act'], { effect_print: shownEffect.effect.print }))[0], 200)
+    // Nothing is added: saved at once. Another member adds one as before and is not told what it means for others.
+    assert.equal((await edit([], { notes: 'Rain' }))[0], 200)
+    signIn(CASEY)
+    const [plain, answer] = await edit(['Member Act'])
+    assert.deepEqual([plain, Object.hasOwn(answer, 'effect')], [200, false])
+    signIn(ADMIN)
+    assert.deepEqual(await names(), ['Nova Lane', 'Low Tide', 'File Act', 'Editor Act', 'Member Act'])
+    assert.deepEqual(await chosen(), choice, 'an artist somebody deselected stays deselected, and nothing is chosen for them')
+    await evaluate(); await evaluate(PICKY)
+    assert.deepEqual((await badges()).filter((badge) => held.includes(badge)), held)
+
     // -- A refusal names the row and the record -------------------------------------------------------------------------------------------
     const bad = await review('shows', [{ show_id: show(1), lineup: [{ artist: 'Ghost', artist_id: id(3, 99) }] }])
     const [refused, { error }] = await send(bad.request)
