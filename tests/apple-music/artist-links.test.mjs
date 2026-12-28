@@ -256,7 +256,7 @@ test('directory: Apple Music linked and unlinked are their own filters, independ
   assert.equal(directory.DIRECTORY_FILTER_LABELS.unlinked, 'Not linked to Spotify')
   for (const filter of directory.DIRECTORY_FILTERS) assert.ok(directory.DIRECTORY_FILTER_LABELS[filter], filter)
   // The platform tabs choose the platform filters, so they are not offered twice; an address naming one opens its tab.
-  assert.deepEqual(directory.GENERAL_FILTERS, ['no-streaming', 'tracking', 'not-tracking', 'no-artwork', 'conflicts', 'in-lineup', 'unused'])
+  assert.deepEqual(directory.GENERAL_FILTERS, ['no-streaming', 'nowhere', 'tracking', 'not-tracking', 'no-artwork', 'conflicts', 'in-lineup', 'unused'])
   const start = (query) => { const { view, links, filters } = directory.directoryStart(new URLSearchParams(query)); return [view, links, [...filters]] }
   assert.deepEqual(start(''), ['all', 'missing', []])
   assert.deepEqual(start('view=apple'), ['apple', 'missing', []])
@@ -304,7 +304,7 @@ test('Artist Management: linked platforms are logos, one button manages all thre
   assert.doesNotMatch(view, /Find on|Linked to Spotify|No Spotify|No Apple Music/)
   assert.match(view, /<PlatformLinks artist=\{artist\} status/)
   assert.match(view, /<StreamingProfilesDialog/)
-  assert.match(view, /!hasStreamingLink\(artist\) && <Badge variant="outline">No streaming link/)
+  assert.match(view, /!hasStreamingLink\(artist\) && !isNowhere\(artist\) && <Badge variant="outline">No streaming link/)
   assert.match(view, /Match Apple Music/)
   assert.match(view, /disabled=\{!linked\} onSelect=\{onStart\}/, 'starting release tracking still needs Spotify, and Apple Music never enables it')
   const links = source('components/artists/PlatformLinks.tsx')

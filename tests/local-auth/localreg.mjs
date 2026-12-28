@@ -304,6 +304,9 @@ const ROUTINES = {
     'public.add_venue_alias(uuid, text)', 'public.remove_venue_alias(uuid, text)', 'public.merge_venues(uuid, uuid, integer)',
     'public.admin_data_overview()', 'private.venue_key(text)', 'private.venue_loose_key(text)', 'private.venue_duplicate_pairs()',
     'private.admin_like(text)',
+    // MIG-142: the show directory asks these as the administrator who calls it; each reads only what every member may read.
+    'private.is_placeholder_venue(text)', 'private.show_clock_differs(timestamp with time zone, text, text)', 'private.same_city_text(text, text)',
+    'private.linkable_shows()', 'private.venue_text_differs(uuid, text, text)',
     // WP-02 (MIG-053): administrator-only identity link, review list and review; each is SECURITY DEFINER and checks private.is_admin() inside.
     'public.link_artist_spotify(uuid, text, text, text, text, jsonb)', 'public.list_artist_identity_decisions(text, integer)',
     'public.review_artist_identity_decision(uuid, text, text)',

@@ -23,7 +23,7 @@ test('directory: a Spotify-marked artist leaves the Spotify missing list only; a
   assert.deepEqual(run('linked'), ['linked'])
   assert.deepEqual(run('apple-unlinked'), ['linked', 'marked', 'open'], 'still eligible for Apple Music')
   assert.deepEqual(run('soundcloud-unlinked'), ['linked', 'marked', 'open'], 'still eligible for SoundCloud')
-  assert.deepEqual(run('no-streaming'), ['all-marked', 'marked', 'open'], '"No streaming link" still says what is true of the links')
+  assert.deepEqual(run('no-streaming'), ['marked', 'open'], 'the mark for one service leaves the others to look for; all three together are a decision')
   assert.deepEqual(run('tracking'), ['linked'], 'tracking is untouched')
   assert.deepEqual(run('in-lineup'), ['all-marked', 'linked', 'marked', 'open'], 'lineups and history are untouched')
   // The Spotify tab opens on the same filter.

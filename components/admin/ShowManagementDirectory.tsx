@@ -24,7 +24,7 @@ import { NativeSelect } from '@/components/ui/select'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
 import { useToast } from '@/components/ui/toast'
 import {
-  DIRECTORY_PAGE_SIZE, RSVP_FLAGS, SHOW_FLAGS, SHOW_FLAG_LABELS, SHOW_SORTS, SHOW_SORT_LABELS, SHOW_WHEN, SHOW_WHEN_LABELS,
+  DIRECTORY_PAGE_SIZE, RSVP_FLAGS, SHOW_FLAGS, SHOW_FLAG_LABELS, SHOW_GAP_TONES, SHOW_SORTS, SHOW_SORT_LABELS, SHOW_WHEN, SHOW_WHEN_LABELS,
   countLabel, showGaps, type DirectoryShow, type ShowDirectoryPage, type ShowFlag, type ShowSort, type ShowWhen,
 } from '@/lib/admin-directories'
 import { artistPath, isTrustedArtworkUrl, venuePath } from '@/lib/entities'
@@ -378,7 +378,7 @@ function ShowRow({ show, selected, onToggle, onEdit, onDelete, onFilter }: {
             </span>
           )}
           <span className="admin-row-flags">
-            {gaps.map((gap) => <Badge key={gap} variant="warning">{SHOW_FLAG_LABELS[gap]}</Badge>)}
+            {gaps.map((gap) => <Badge key={gap} variant={SHOW_GAP_TONES[gap]}>{SHOW_FLAG_LABELS[gap]}</Badge>)}
           </span>
         </>
       )}

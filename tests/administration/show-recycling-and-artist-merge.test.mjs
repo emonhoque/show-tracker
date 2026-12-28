@@ -296,7 +296,7 @@ test('queues: the artist and venue pages start from the address; the unused and 
     assert.equal(run(artist, 'soundcloud-linked'), bits & 4 ? 1 : 0)
     assert.equal(run(artist, 'soundcloud-unlinked'), bits & 4 ? 0 : 1)
   }
-  assert.deepEqual([...directories.SHOW_FLAGS].slice(-2), ['mirror', 'placeholder'])
+  for (const flag of ['mirror', 'placeholder', 'venue_known', 'venue_differs']) assert.ok(directories.SHOW_FLAGS.includes(flag), flag)
   assert.deepEqual(Object.keys(directories.SHOW_FLAG_LABELS), [...directories.SHOW_FLAGS])
   assert.ok(!directories.showDirectoryQuery.safeParse({ flag: 'mirror' }).error)
   // FT-0362: shows nobody answered are a filter of their own, not a gap in a show's details.

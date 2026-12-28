@@ -2,6 +2,7 @@
 // labels and the row types the server returns. The database functions admin_show_directory and admin_venue_directory
 // (MIG-052) do the searching, filtering, sorting and paging; nothing here reads or writes data.
 import { z } from 'zod'
+import { isPlaceholderVenueText } from '@/lib/entities'
 
 export const DIRECTORY_PAGE_SIZE = 25
 
@@ -26,8 +27,8 @@ export const SHOW_SORT_LABELS: Record<ShowSort, string> = {
  * complete; optional fields (group, ticket link, notes, photos) are never offered as gaps.
  * 'no_headliner' is a filter only: a show without a headliner is valid, so no row is marked for it (FT-0357).
  */
-// FT-0239: 'mirror' and 'placeholder' are the two queues Data Management links to that are not gaps shown on a row.
-export const SHOW_FLAGS = ['no_poster', 'no_lineup', 'no_headliner', 'unlinked', 'no_venue', 'time', 'no_rsvp', 'no_rsvp_year', 'mirror', 'placeholder'] as const
+// FT-0239: 'mirror', 'placeholder', 'venue_known' and 'venue_differs' are queues Data Management links to that are not gaps shown on a row.
+export const SHOW_FLAGS = ['no_poster', 'no_lineup', 'no_headliner', 'unlinked', 'no_venue', 'time', 'no_rsvp', 'no_rsvp_year', 'mirror', 'placeholder', 'clock', 'venue_known', 'venue_differs'] as const
 export type ShowFlag = (typeof SHOW_FLAGS)[number]
 export const SHOW_FLAG_LABELS: Record<ShowFlag, string> = {
   no_poster: 'No artwork',
@@ -40,6 +41,9 @@ export const SHOW_FLAG_LABELS: Record<ShowFlag, string> = {
   no_rsvp_year: 'No RSVPs, over a year ago',
   mirror: 'Lineup copy out of step',
   placeholder: 'Placeholder venue',
+  clock: 'Two start times',
+  venue_known: 'Venue has a record, not linked',
+  venue_differs: 'Venue text differs',
 }
 
 /** FT-0362: shows nobody answered at all ("Not going" is an answer too). Shown as their own filter: it is no gap in the show's details. */
@@ -83,6 +87,8 @@ export interface DirectoryShow {
   headliner_count: number
   unlinked_count: number
   time_irregular: boolean
+  /** The written time is not the stored start on the venue's clock (MIG-142); absent before that migration. */
+  clock_differs?: boolean
 }
 export interface ShowDirectoryPage { total: number; offset: number; limit: number; shows: DirectoryShow[]; years: number[] }
 
@@ -92,9 +98,16 @@ export function showGaps(show: DirectoryShow): ShowFlag[] {
   if (!show.poster_url) gaps.push('no_poster')
   if (show.lineup_count === 0) gaps.push('no_lineup')
   if (show.unlinked_count > 0) gaps.push('unlinked')
-  if (!show.venue_id) gaps.push('no_venue')
+  // "TBA" is not a venue that is missing its record: it is never linked, on purpose.
+  if (!show.venue_id) gaps.push(isPlaceholderVenueText(show.venue) ? 'placeholder' : 'no_venue')
   if (show.time_irregular) gaps.push('time')
+  if (show.clock_differs) gaps.push('clock')
   return gaps
+}
+
+/** How a gap is marked: only a time that is wrong is a fault, and what is optional looks optional, as in Data Management (lib/data-diagnostics.ts). */
+export const SHOW_GAP_TONES: Partial<Record<ShowFlag, 'danger' | 'warning' | 'outline'>> = {
+  time: 'danger', clock: 'danger', no_lineup: 'warning', no_venue: 'warning', no_poster: 'outline', unlinked: 'outline', placeholder: 'outline',
 }
 
 // ---- Venues --------------------------------------------------------------------------------------------------------

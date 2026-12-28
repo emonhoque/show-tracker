@@ -32,7 +32,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useToast } from '@/components/ui/toast'
 import {
   DIRECTORY_FILTER_LABELS, DIRECTORY_SORTS, DIRECTORY_SORT_LABELS, GENERAL_FILTERS, PLATFORM_FILTERS,
-  countText, directoryStart, duplicateHints, filterArtists, hasStreamingLink, sortArtists,
+  countText, directoryStart, duplicateHints, filterArtists, hasStreamingLink, isNowhere, sortArtists,
   type DirectoryArtist, type DirectoryFilter, type DirectorySort, type DirectoryView, type PlatformState,
 } from '@/lib/artist-directory'
 import { failureText } from '@/lib/failure-text'
@@ -209,6 +209,8 @@ function Directory() {
 
   const platform = view === 'all' ? null : STREAMING_PLATFORMS.find(({ id }) => id === view)!
   const linkedCount = platform ? artists.filter(platform.linked).length : 0
+  // The artists the choice lists: one marked as not being there is decided, not missing (FT-0383).
+  const missingCount = platform ? filterArtists(artists, { search: '', filters: new Set([PLATFORM_FILTERS[platform.id].missing]) }, hints).length : 0
 
   return (
     <div className="admin-directory-page">
@@ -237,7 +239,7 @@ function Directory() {
       {platform && artists.length > 0 && (
         <SegmentedControl className="artist-links-choice" label={`Artists by ${platform.label} link`} value={links} onValueChange={(next) => { setLinks(next); setVisible(PAGE_SIZE) }}
           options={[
-            { value: 'missing', label: `Not linked (${artists.length - linkedCount})` },
+            { value: 'missing', label: `Not linked (${missingCount})` },
             { value: 'linked', label: `Linked (${linkedCount})` },
             { value: 'everyone', label: 'Everyone' },
           ]} />
@@ -250,7 +252,7 @@ function Directory() {
         </NativeSelect>
       <AdminFilters active={filters.size}>
         <ChipGroup label="Filter artists">
-          {GENERAL_FILTERS.filter((filter) => view === 'all' || filter !== 'no-streaming').map((filter) => (
+          {GENERAL_FILTERS.filter((filter) => view === 'all' || (filter !== 'no-streaming' && filter !== 'nowhere')).map((filter) => (
             <FilterChip key={filter} selected={filters.has(filter)} onClick={() => toggleFilter(filter)}>{DIRECTORY_FILTER_LABELS[filter]}</FilterChip>
           ))}
         </ChipGroup>
@@ -339,7 +341,7 @@ function ArtistRow({ artist, platform, others, busy, onLink, onProfiles, onEdit,
           <span className="artist-row-figures">{countText(artist.show_count, 'show')} · {countText(artist.release_count, 'release')}</span>
           <span className="artist-row-flags">
             {!platform && <PlatformLinks artist={artist} status className="admin-menu-only artist-row-platforms" />}
-            {!platform && !hasStreamingLink(artist) && <Badge variant="outline">No streaming link</Badge>}
+            {!platform && !hasStreamingLink(artist) && !isNowhere(artist) && <Badge variant="outline">No streaming link</Badge>}
             {(!platform || platform.id === 'spotify') && linked && !tracking && <Badge variant="outline">Tracking off</Badge>}
             {!platform && !artist.image_url && <Badge variant="outline">No artwork</Badge>}
             {(!platform || platform.id === 'spotify') && artist.spotify_absent && !linked && <Badge variant="outline">Not on Spotify</Badge>}

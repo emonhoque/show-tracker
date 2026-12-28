@@ -155,7 +155,8 @@ export async function showAndVenueManagementChecks(db, ok) {
   ok('completeness: no lineup', (await shows({ flag: 'no_lineup' })).total === 5)
   ok('completeness: no headliner (a lineup without one)', (await shows({ flag: 'no_headliner' })).shows.map((s) => s.id).join() === s3)
   ok('completeness: unlinked lineup names', (await shows({ flag: 'unlinked' })).shows.map((s) => s.id).join() === s1)
-  ok('completeness: no venue identity', (await shows({ flag: 'no_venue' })).total === 2)
+  ok('completeness: no venue identity, placeholders left out as in the count that opens it', (await shows({ flag: 'no_venue' })).shows.map((s) => s.id).join() === s5)
+  ok('placeholder venues have a filter of their own that an administrator may use', (await shows({ flag: 'placeholder' })).shows.map((s) => s.id).join() === s4)
   ok('completeness: no poster', (await shows({ flag: 'no_poster' })).total === 6)
   ok('completeness: irregular time', (await shows({ flag: 'time' })).shows.map((s) => s.id).join() === s3)
   // Shows nobody answered: every answer counts, also "Not going" and a name from before accounts; "over a year ago" leaves out newer and upcoming ones.
@@ -229,6 +230,76 @@ export async function showAndVenueManagementChecks(db, ok) {
     ok(`streaming link combination ${bits} of 8`, await streaming() === (bits === 0 ? none : none - 1))
   }
   await db.query('update public.artists set spotify_id = null, apple_music_artist_id = null, apple_music_url = null, soundcloud_url = null where id = $1', [bare.id])
+
+  // -- Data quality (MIG-142) ----------------------------------------------------------------------------------------------------
+  const review = async () => (await admin(async () => (await one('select public.admin_data_overview() r')).r)).checks
+  // Each check on its own savepoint: nothing here is left behind for the checks below.
+  const during = async (change, check) => { await q('begin'); try { await change(); await check() } finally { await q('rollback') } }
+  const listed = async (flag) => (await shows({ flag })).shows.map((s) => s.id).sort().join()
+  const plain = await review()
+  ok('venues without a time zone, a location or an address are counted apart', plain.venues_without_time_zone.count === 8 && plain.venues_without_location.count === 8 && plain.venues_without_address.count === 6,
+    JSON.stringify([plain.venues_without_time_zone.count, plain.venues_without_location.count, plain.venues_without_address.count]))
+  ok('the venues most shows depend on come first', plain.venues_without_time_zone.samples.length === 8 && plain.venues_without_time_zone.samples.at(-1).id !== lantern)
+  await during(async () => {
+    await q("update venues set country = 'FR' where id = $1", [empty])
+    await q("update venues set country = 'US' where id = $1", [meridian])
+    await q("update venues set country = 'US', region = 'MA', address = '1 Way' where id = $1", [lantern])
+    await q("insert into venues(name, city) values ('TBA', 'Boston')")
+  }, async () => {
+    const now = await review()
+    ok('a location needs a state in the United States and only a country elsewhere; a placeholder lacks nothing', now.venues_without_location.count === 6 && now.venues_without_address.count === 5 && now.venues_without_time_zone.count === 8,
+      JSON.stringify([now.venues_without_location.count, now.venues_without_address.count, now.venues_without_time_zone.count]))
+  })
+  // The start times of the fixtures: s1 was written 20:00 and starts 01:00Z, which is 8 PM in New York in winter.
+  const clocks = plain.show_clock_mismatch.count
+  ok('a written time that is the stored start on New York\'s clock is no mismatch, and text that is no time is another check', !(await listed('clock')).includes(s1) && !(await listed('clock')).includes(s3) && plain.show_time_irregular.count === 1)
+  ok('the count and the filter it opens agree', (await shows({ flag: 'clock' })).total === clocks)
+  await during(async () => {
+    // Its zone is set around the correction (the owner of the table may), so the stored start is 7 PM there.
+    await q('alter table venues disable trigger user')
+    await q("update venues set time_zone = 'America/Chicago' where id = $1", [lantern])
+  }, async () => {
+    const now = await review()
+    const sample = now.show_clock_mismatch.samples.find((one) => one.id === s1)
+    ok('the venue\'s own clock decides: 8 PM written, 7 PM stored', now.show_clock_mismatch.count === clocks + 1 && sample?.time_local === '20:00' && sample.time_zone === 'America/Chicago', JSON.stringify(sample))
+    ok('Show Management marks the row', (await shows({ flag: 'clock' })).shows.find((one) => one.id === s1)?.clock_differs === true && (await shows({ q: 'Lost Venue' })).shows[0].clock_differs !== undefined)
+    ok('a venue with a zone is no longer missing one', now.venues_without_time_zone.count === 7)
+  })
+  await during(async () => { await q('alter table venues disable trigger user'); await q("update venues set time_zone = 'EST' where id = $1", [meridian]) }, async () => {
+    const now = await review()
+    ok('a zone the application cannot read is an issue of its own, and its shows are read as Eastern', now.venues_unknown_time_zone.count === 1 && now.venues_unknown_time_zone.samples[0].time_zone === 'EST' && now.show_clock_mismatch.count === clocks)
+  })
+  ok('every fixture show names the venue it is linked to', plain.shows_venue_differs.count === 0 && (await listed('venue_differs')) === '')
+  await during(async () => {
+    await q("update shows set venue = 'Old Lantern' where id = $1", [s1])
+    await q("update shows set city = 'Boston, MA' where id = $1", [s6])
+    await q("update shows set city = 'Chicago' where id = $1", [s7])
+  }, async () => {
+    const now = await review()
+    ok('another name or another city is reported with the venue it is linked to; "Boston, MA" is Boston', now.shows_venue_differs.count === 2 && (await listed('venue_differs')) === [s1, s7].sort().join()
+      && now.shows_venue_differs.samples.find((one) => one.id === s1).linked.name === 'The Lanternworks', JSON.stringify(now.shows_venue_differs))
+    await q("insert into venue_aliases(venue_id, alias, alias_key) values ($1, 'The Old Lantern', 'old lantern')", [lantern])
+    ok('once the old name is another name of the venue, it fits', (await listed('venue_differs')) === s7)
+  })
+  // The check of Import & Export must list whatever this one reports (lib/data-transfer/venue-names.ts).
+  const cities = ['Boston', 'Boston, MA', 'Boston MA', 'Boston, Massachusetts', 'boston', 'Cambridge', 'Cambridge, MA', 'Las Vegas, NV', 'Las Vegas, Nevada', 'Las Vegas', 'Portland, ME', 'Portland, OR', 'Paris', 'Paris, France', 'Montréal, QC', 'Montreal', '']
+  const { sameCity } = await import('../../../lib/entity-names.ts')
+  const pairs = cities.flatMap((a) => cities.map((b) => [a, b]))
+  const judged = (await q('select a, b, private.same_city_text(a, b) same from unnest($1::text[], $2::text[]) x(a, b)', [pairs.map(([a]) => a), pairs.map(([, b]) => b)]))
+  ok('two city texts this check calls different are different for "Check venue names" too', judged.length === pairs.length && judged.every(({ a, b, same }) => same || !sameCity(a, b)), JSON.stringify(judged.filter(({ a, b, same }) => !same && sameCity(a, b))))
+  ok('another state or another town is still another city', ['Portland, ME|Portland, OR', 'Boston|Cambridge', 'Las Vegas, NV|Boston, MA'].every((pair) => judged.some(({ a, b, same }) => `${a}|${b}` === pair && !same)))
+  ok('an unlinked show whose venue has no record is not called linkable', plain.shows_without_venue.related === 0 && (await listed('venue_known')) === '')
+  await during(async () => { await q("update shows set venue = 'the lant', city = 'Cambridge' where id = $1", [s5]) }, async () => {
+    ok('one that writes a venue\'s other name is', (await review()).shows_without_venue.related === 1 && (await listed('venue_known')) === s5)
+  })
+  ok('unlinked names are counted with the shows they stand on', plain.lineup_unlinked.count === 1 && plain.lineup_unlinked.related === 1)
+  const mark = async (spotify, apple, soundcloud) => { await q('update artists set spotify_absent = $2, apple_music_absent = $3, soundcloud_absent = $4 where id = $1', [bare.id, spotify, apple, soundcloud]); const now = await review(); return [now.artists_without_streaming.count, now.artists_marked_unavailable.count] }
+  ok('an artist marked on two platforms is still open; marked on all three it is information, not a gap', JSON.stringify([await mark(false, true, true), await mark(true, true, false), await mark(true, true, true)]) === JSON.stringify([[none, 0], [none, 0], [none - 1, 1]]))
+  await mark(false, false, false)
+  for (const fn of ['show_clock_differs(timestamptz, text, text)', 'linkable_shows()', 'venue_text_differs(uuid, text, text)', 'same_city_text(text, text)']) {
+    const may = await one("select has_function_privilege('anon', 'private.' || $1, 'execute') a, has_function_privilege('service_role', 'private.' || $1, 'execute') s, (select prosecdef from pg_proc where oid = ('private.' || $1)::regprocedure) d", [fn])
+    ok(`private.${fn} runs as its caller and is not for visitors or the service role`, !may.a && !may.s && !may.d)
+  }
 
   // -- Consolidation -------------------------------------------------------------------------------------------------------------
   const merge = (source, target, expected) => admin(async () => (await one('select public.merge_venues($1, $2, $3) r', [source, target, expected])).r)
