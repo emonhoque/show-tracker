@@ -30,7 +30,7 @@ function callChunks<T, R>(ids: readonly T[], read: (chunk: T[]) => Promise<R>): 
 }
 
 /** Runs independent reads, at most CHUNK_CONCURRENCY at once, and returns their results in order. The first failure fails them all. */
-async function together<T, R>(items: readonly T[], read: (item: T) => Promise<R>): Promise<R[]> {
+export async function together<T, R>(items: readonly T[], read: (item: T) => Promise<R>): Promise<R[]> {
   const results: R[] = new Array(items.length)
   let next = 0
   const worker = async () => {

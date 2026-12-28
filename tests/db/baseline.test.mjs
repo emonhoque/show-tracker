@@ -37,6 +37,7 @@ import { venueRegionChecks } from './features/venue-regions-database.mjs'
 import { venueStampChecks, venueStampUpgradeChecks } from './features/venue-stamps-database.mjs'
 import { showDetailsChecks } from './features/show-details-database.mjs'
 import { dataTransferChecks } from './features/data-transfers-database.mjs'
+import { importCorrectionsChecks } from './features/import-corrections-application.mjs'
 import { venueGuideChecks } from './features/venue-guide-database.mjs'
 import { memberChoicesChecks } from './features/member-choices-database.mjs'
 import { JOURNAL_STORAGE_STUBS, journalChecks } from './features/journal-database.mjs'
@@ -3051,6 +3052,7 @@ await dataTransfers.exec(STUBS)
 for (const file of files) await dataTransfers.exec(readFileSync(join(dir, file), 'utf8'))
 await dataTransferChecks(dataTransfers, ok)
 await venueGuideChecks(dataTransfers, ok)
+await importCorrectionsChecks(dataTransfers, ok)
 await memberChoicesChecks(dataTransfers, ok)
 await dataTransfers.close()
 

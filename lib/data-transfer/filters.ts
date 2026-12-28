@@ -1,5 +1,5 @@
 // Which records an export holds (V2.2.5). Pure.
-import { KINDS, asText, isEmpty, type TransferKind, type TransferRecord } from '@/lib/data-transfer/kinds'
+import { KINDS, asText, canChange, isEmpty, type TransferKind, type TransferRecord } from '@/lib/data-transfer/kinds'
 
 export interface TransferFilter { key: string; label: string; keep: (record: TransferRecord) => boolean }
 const missing = (field: string) => (record: TransferRecord) => isEmpty(record.values[field]) && !record.absent?.includes(field)
@@ -21,7 +21,7 @@ export const FILTERS: Record<TransferKind, readonly TransferFilter[]> = {
 
 /** The columns chosen at the start: the name, and everything an import can change. */
 export const startFields = (kind: TransferKind): Set<string> => new Set([
-  ...KINDS[kind].fields.filter((field) => field.column).map((field) => field.key), ...(kind === 'shows' ? ['title', 'date', 'venue', 'lineup'] : kind === 'releases' ? ['title', 'artist'] : []),
+  ...KINDS[kind].fields.filter(canChange).map((field) => field.key), ...(kind === 'shows' ? ['lineup'] : kind === 'releases' ? ['title', 'artist'] : []),
 ])
 
 /** The distinct values of a column, sorted: the choices of a second filter. */

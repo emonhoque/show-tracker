@@ -89,14 +89,14 @@ interface ShowRow {
 }
 
 /**
- * Past shows (stored start before `now`) with the member's Going RSVP. A show in the recycling bin (FT-0304) is removed: this
+ * Shows with a stored start before `until` (now, or later for a preview in which a planned show becomes past) with the member's Going RSVP. A show in the recycling bin (FT-0304) is removed: this
  * client bypasses row-level security, so the filter is explicit. Earned awards are never revoked by it (DR-203).
  */
-async function fetchAttendedShowRows(userId: string, now: Date): Promise<ShowRow[]> {
+async function fetchAttendedShowRows(userId: string, until: Date): Promise<ShowRow[]> {
   const read = (place: string, day: string) => readAll<ShowRow>((from, to) => db().from('shows')
     .select(`id, date_time, time_local, venue, city, venue_id, series_id, own:rsvps!inner(status, name), going:rsvps(id, user_id, name), place:venues(${place}), group:show_series(id, type, days:shows(id, date_time, venue_id${day})), lineup:show_lineup(${LINEUP_COLUMNS}, identity:artists(spotify_id)), ${OWN_PICKS}`, { count: 'exact' })
     .eq('own.user_id', userId).eq('picks.user_id', userId).eq('own.status', 'going').eq('going.status', 'going').is('group.days.recycled_at', null)
-    .lt('date_time', now.toISOString()).is('recycled_at', null)
+    .lt('date_time', until.toISOString()).is('recycled_at', null)
     .order('date_time').order('id').range(from, to).overrideTypes<ShowRow[], { merge: false }>(), (row) => row.id)
   try {
     return await read('id, city, region, country, time_zone', ', place:venues(time_zone)')
@@ -151,12 +151,12 @@ interface Attendance {
 }
 
 type AttendanceRecords = [rows: ShowRow[], links: Awaited<ReturnType<typeof fetchIdentityLinks>>]
-const fetchAttendanceRecords = (userId: string, now: Date): Promise<AttendanceRecords> => Promise.all([fetchAttendedShowRows(userId, now), fetchIdentityLinks()])
+const fetchAttendanceRecords = (userId: string, until: Date): Promise<AttendanceRecords> => Promise.all([fetchAttendedShowRows(userId, until), fetchIdentityLinks()])
 const fetchAttendance = async (userId: string, now: Date) => attendanceOf(await fetchAttendanceRecords(userId, now), userId, now)
 
 /** The records as the rules see them. `reading` counts them with other zones or start times (lib/venue-dates/reading.ts). */
 function attendanceOf([stored, links]: AttendanceRecords, userId: string, now: Date, reading?: DateReading): Attendance {
-  const rows = stored.map((row) => readShow(row, reading))
+  const rows = stored.map((row) => readShow(row, reading)).filter((show) => hasShowStarted(show.date_time, now))
   const shownIds = new Set(rows.map((show) => show.id))
   const groups = groupsOf(rows, now, reading)
   const lineups = new Map(rows.map((show) => [show.id, [...(show.lineup ?? [])].sort(bySlot)]))
@@ -532,9 +532,9 @@ export interface BadgeEffect {
   dates: Array<{ key: string; scopeYear: number | null; from: string | null; to: string | null }>
 }
 
-/** The badge rules over the same records in two readings of their dates (lib/venue-dates/reading.ts). */
-export async function badgeEffect(userId: string, now: Date, before: DateReading | undefined, after: DateReading | undefined): Promise<BadgeEffect> {
-  const [records, held, secrets, merch] = await Promise.all([fetchAttendanceRecords(userId, now), fetchUnlockedBadges(userId), fetchSecretArtistBadges(), fetchMerch(userId)])
+/** The badge rules over the same records in two readings of them (lib/venue-dates/reading.ts). `until`: also read shows still ahead that a reading makes past. */
+export async function badgeEffect(userId: string, now: Date, before: DateReading | undefined, after: DateReading | undefined, until = now): Promise<BadgeEffect> {
+  const [records, held, secrets, merch] = await Promise.all([fetchAttendanceRecords(userId, until), fetchUnlockedBadges(userId), fetchSecretArtistBadges(), fetchMerch(userId)])
   const active = secrets.filter((secret) => !secret.archived_at)
   const under = (reading: DateReading | undefined) => {
     const attendance = attendanceOf(records, userId, now, reading)

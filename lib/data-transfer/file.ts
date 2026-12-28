@@ -1,7 +1,7 @@
 // Reading and writing directory files (V2.2.5, DEC-951). A file Show Tracker wrote carries for every record its id, its address (slug) and "check",
 // a short fingerprint of each exported value. With it an import can tell a value somebody edited in the file from one that is only old. Pure.
 import { readCsv, writeCsv } from '@/lib/data-transfer/csv'
-import { KINDS, TRANSFER_KINDS, asText, isTransferKind, type LineupRecordEntry, type TransferField, type TransferKind, type TransferRecord } from '@/lib/data-transfer/kinds'
+import { KINDS, TRANSFER_KINDS, asText, canChange, isTransferKind, type LineupRecordEntry, type TransferField, type TransferKind, type TransferRecord } from '@/lib/data-transfer/kinds'
 
 export const TRANSFER_VERSION = 1
 export const TRANSFER_LIMITS = { bytes: 4 * 1024 * 1024, rows: 5000, changes: 1000 } as const
@@ -19,7 +19,7 @@ export const lineupPrint = (entries: readonly LineupRecordEntry[]) => fingerprin
   [entry_id, artist, artist_id, billing, set_label, b2b, sets.map((set) => [set.item_id, set.starts, set.ends, set.stage])])) : '')
 
 const checkText = (record: TransferRecord, fields: readonly TransferField[], lineup: boolean) => [
-  ...fields.filter((field) => field.column || field.fixed).map((field) => `${field.key}:${fingerprint(asText(record.values[field.key]))}`),
+  ...fields.filter(canChange).map((field) => `${field.key}:${fingerprint(asText(record.values[field.key]))}`),
   ...(lineup && record.lineup ? [`lineup:${lineupPrint(record.lineup.entries)}`] : []),
 ].join(' ')
 
@@ -60,8 +60,6 @@ export interface FileRow {
   check: ReadonlyMap<string, string> | null
   /** Only what the file says: an empty cell is left out. */
   values: Record<string, string | typeof CLEAR>
-  /** What the file says in fields that no file changes (TransferField.fixed). */
-  fixed: Record<string, string>
   lineup?: FileEntry[]
 }
 export interface TransferFile { kind: TransferKind; format: 'csv' | 'json'; rows: FileRow[]; ignored: string[] }
@@ -120,11 +118,10 @@ function writtenPoint(source: Record<string, unknown>): unknown {
 function toRow(kind: TransferKind, line: number, source: Record<string, unknown>): FileRow {
   const id = plain(source[KINDS[kind].id])
   if (kind === 'venues') source = { ...source, coordinates: writtenPoint(source) }
-  const values: FileRow['values'] = {}, fixed: FileRow['fixed'] = {}
+  const values: FileRow['values'] = {}
   for (const field of KINDS[kind].fields) {
     const value = plain(source[field.key])
-    if (field.column && value) values[field.key] = value.toLowerCase() === CLEAR ? CLEAR : value
-    if (field.fixed && value) fixed[field.key] = field.key === 'date' || field.key === 'time' ? clockWords(value) : value
+    if (canChange(field) && value) values[field.key] = value.toLowerCase() === CLEAR ? CLEAR : field.part === 'start' ? clockWords(value) : value
   }
   const lineup = kind === 'shows' && Array.isArray(source.lineup) ? source.lineup.flatMap((raw): FileEntry[] => {
     if (!raw || typeof raw !== 'object') return []
@@ -136,7 +133,7 @@ function toRow(kind: TransferKind, line: number, source: Record<string, unknown>
     }]
   }) : undefined
   // A damaged id is kept as text, so that the row is reported instead of being taken for a new record.
-  return { line, id: id || null, slug: nullable(source.slug), check: readCheck(plain(source.check)), values, fixed, ...(lineup ? { lineup } : {}) }
+  return { line, id: id || null, slug: nullable(source.slug), check: readCheck(plain(source.check)), values, ...(lineup ? { lineup } : {}) }
 }
 
 function finish(kind: TransferKind, format: 'csv' | 'json', rows: FileRow[], columns: readonly string[]): ReadResult {
@@ -145,8 +142,8 @@ function finish(kind: TransferKind, format: 'csv' | 'json', rows: FileRow[], col
   const known = new Set([KINDS[kind].id, 'slug', 'check', ...(kind === 'shows' ? ['lineup'] : []), ...KINDS[kind].fields.map((field) => field.key)])
   if (kind === 'venues') for (const name of POINT_KEYS.flat()) known.add(name)
   const ignored = columns.filter((column) => column && !known.has(column))
-  if (!(kind === 'venues' && POINT_KEYS.every((names) => names.some((name) => columns.includes(name)))) && !columns.some((column) => KINDS[kind].fields.some((field) => field.column && field.key === column)) && !columns.includes('lineup')) {
-    return no(`No column of this file can be imported. ${KINDS[kind].label} have: ${KINDS[kind].fields.filter((field) => field.column).map((field) => field.key).join(', ')}.`)
+  if (!(kind === 'venues' && POINT_KEYS.every((names) => names.some((name) => columns.includes(name)))) && !columns.some((column) => KINDS[kind].fields.some((field) => canChange(field) && field.key === column)) && !columns.includes('lineup')) {
+    return no(`No column of this file can be imported. ${KINDS[kind].label} have: ${KINDS[kind].fields.filter(canChange).map((field) => field.key).join(', ')}.`)
   }
   return { ok: true, file: { kind, format, rows, ignored } }
 }

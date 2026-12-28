@@ -1,24 +1,31 @@
 'use client'
 
+import dynamic from 'next/dynamic'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { FileUp } from 'lucide-react'
+import { MemberEffect } from '@/components/admin/MemberEffect'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Disclosure } from '@/components/ui/disclosure'
+import { FileDrop } from '@/components/ui/file-drop'
 import { CheckboxField, Field } from '@/components/ui/form'
 import { NativeSelect } from '@/components/ui/select'
 import { Spinner } from '@/components/ui/spinner'
 import { ErrorState } from '@/components/ui/state-panel'
 import { checkLinks, findImport, loadRecords, resolveSlugs, saveImport, type ImportOutcome } from '@/lib/data-transfer/client'
-import { isApproved, linksToCheck, planTransfer, requestChanges, startApprovals, type Ask, type Change, type LinkCheck, type NewRecord } from '@/lib/data-transfer/compare'
+import { isApproved, linksToCheck, planTransfer, requestChanges, startApprovals, type Ask, type Change, type Left, type LinkCheck, type NewRecord } from '@/lib/data-transfer/compare'
+import type { ImportEffect } from '@/lib/data-transfer/effects.server'
 import { TRANSFER_LIMITS, isRecordId, readTransferFile, type TransferFile } from '@/lib/data-transfer/file'
 import { KINDS, TRANSFER_KINDS, asText, type TransferKind, type TransferRecord, type TransferRecords, type Value } from '@/lib/data-transfer/kinds'
 import { indexRecords, type RowChoice } from '@/lib/data-transfer/match'
+import { venueNameFile } from '@/lib/data-transfer/venue-names'
 import { failureText } from '@/lib/failure-text'
 import type { ImportExportView } from '@/lib/settings-sections'
 
+const VenueDatesDialog = dynamic(() => import('@/components/admin/VenueDatesDialog').then((module) => module.VenueDatesDialog), { ssr: false })
+
 type Phase =
-  | { name: 'start'; error?: string; file?: string; text?: string; problem?: string }
+  | { name: 'start'; error?: string; file?: string; text?: string; problem?: string; fine?: string }
   | { name: 'reading' }
   | { name: 'failed'; error: string }
   | { name: 'review'; error?: string }
@@ -29,6 +36,7 @@ type Phase =
 const LINKS_AT_ONCE = 20
 const SHOWN = 50
 const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`
+const NAMES = 'Venue names on shows'
 /** Links without what every one of them starts with; an empty value says so. */
 const written = (value: Value) => asText(value).replace(/^https:\/\/(www\.)?/, '') || 'empty'
 
@@ -42,6 +50,11 @@ export function ImportView({ onOpenChange, onView }: { onOpenChange: (open: fals
   const [create, setCreate] = useState(false)
   /** What was ticked or unticked by hand; everything else follows the rules. */
   const [answers, setAnswers] = useState<ReadonlyMap<string, boolean>>(new Map())
+  /** The present names of the venues instead of a file. */
+  const [names, setNames] = useState(false)
+  /** What the approved changes mean for members: shown before they are saved. */
+  const [effect, setEffect] = useState<{ value: ImportEffect; again?: string } | null>(null)
+  const [clock, setClock] = useState<NonNullable<Left['clock']> | null>(null)
   const picker = useRef<HTMLInputElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const operation = useRef({ id: '', of: '' })
@@ -49,10 +62,11 @@ export function ImportView({ onOpenChange, onView }: { onOpenChange: (open: fals
   const saving = phase.name === 'saving' || phase.name === 'unknown'
   const reviewing = phase.name === 'review'
   useEffect(() => { onOpenChange(saving ? 'import' : reviewing ? 'review' : false) }, [onOpenChange, saving, reviewing])
-  useEffect(() => { if (phase.name === 'review' || phase.name === 'done') heading.current?.focus({ preventScroll: true }) }, [phase.name])
+  const shown = effect?.value.print
+  useEffect(() => { if (phase.name === 'review' || phase.name === 'done') heading.current?.focus({ preventScroll: true }) }, [phase.name, shown])
 
   const index = useMemo(() => current && indexRecords(current.data.kind, current.data.records, current.slugs), [current])
-  const plan = useMemo(() => index && file && planTransfer(index, file, { choices, create, groups: current?.data.groups, links }), [index, file, choices, create, current, links])
+  const plan = useMemo(() => index && file && planTransfer(index, file, { choices, create, groups: current?.data.groups, venues: current?.data.venues, links }), [index, file, choices, create, current, links])
   const approved = useMemo(() => {
     const keys = plan ? startApprovals(plan) : new Set<string>()
     for (const [key, yes] of answers) if (yes) keys.add(key); else keys.delete(key)
@@ -69,10 +83,11 @@ export function ImportView({ onOpenChange, onView }: { onOpenChange: (open: fals
     return () => { dropped = true }
   }, [asking])
 
-  const reset = () => { setPhase({ name: 'start' }); setFile(null); setCurrent(null); setChoices(new Map()); setAnswers(new Map()); setCreate(false); setLinks(new Map()) }
+  const reset = () => { setPhase({ name: 'start' }); setFile(null); setCurrent(null); setChoices(new Map()); setAnswers(new Map()); setCreate(false); setLinks(new Map()); setEffect(null); setNames(false) }
 
   const compare = async (next: TransferFile) => {
-    setPhase({ name: 'reading' })
+    if (names) return checkNames()
+    setPhase({ name: 'reading' }); setEffect(null)
     try {
       const data = await loadRecords(next.kind)
       const known = new Set(data.records.flatMap((record) => [record.id, record.slug]))
@@ -83,11 +98,21 @@ export function ImportView({ onOpenChange, onView }: { onOpenChange: (open: fals
       setPhase({ name: 'failed', error: failureText(error, 'The file could not be compared with Show Tracker. Try again.') })
     }
   }
+  const checkNames = async () => {
+    setName(NAMES); setNames(true); setEffect(null); setPhase({ name: 'reading' })
+    try {
+      const data = await loadRecords('shows'), found = venueNameFile(data)
+      if (!found.rows.length) { reset(); setPhase({ name: 'start', fine: 'Every show carries the present name of its venue.' }); return }
+      setFile(found); setCurrent({ data, slugs: new Map() }); setPhase({ name: 'review' })
+    } catch (error) {
+      setPhase({ name: 'failed', error: failureText(error, 'The shows could not be read. Try again.') })
+    }
+  }
   const open = (label: string, text: string, hint: TransferKind | null = null) => {
     const read = readTransferFile(text, hint)
     setName(label)
     if (!read.ok) { setPhase({ name: 'start', error: read.error, problem: read.problem, file: label, text }); return }
-    setFile(read.file); setChoices(new Map()); setAnswers(new Map()); setCreate(false); setLinks(new Map())
+    setFile(read.file); setChoices(new Map()); setAnswers(new Map()); setCreate(false); setLinks(new Map()); setEffect(null)
     void compare(read.file)
   }
   const choose = async (chosen: File | undefined) => {
@@ -95,18 +120,22 @@ export function ImportView({ onOpenChange, onView }: { onOpenChange: (open: fals
     if (/\.zip$/i.test(chosen.name)) return setPhase({ name: 'start', file: chosen.name, error: 'A ZIP file is a show package. Open it in the AI Importer.', problem: 'package' })
     if (/\.(xlsx?|numbers|ods)$/i.test(chosen.name)) return setPhase({ name: 'start', file: chosen.name, error: 'This is a spreadsheet file. Save it as CSV and choose that file.' })
     if (chosen.size > TRANSFER_LIMITS.bytes) return setPhase({ name: 'start', file: chosen.name, error: 'The file is larger than 4 MB. Split it into smaller files.' })
-    open(chosen.name, await chosen.text())
+    let text: string
+    try { text = await chosen.text() } catch { return setPhase({ name: 'start', file: chosen.name, error: 'It cannot be read. Choose a CSV or JSON file, not a folder.' }) }
+    open(chosen.name, text)
   }
+  const dropped = (files: File[]) => (files.length > 1 ? setPhase({ name: 'start', file: `${files.length} files`, error: 'Drop one file at a time: each one is reviewed and saved by itself.' }) : void choose(files[0]))
 
   if (phase.name === 'start') {
     return (
       <div className="transfer-form">
         <input ref={picker} type="file" accept=".csv,.json,.txt,text/csv,application/json" hidden onChange={(event) => { void choose(event.target.files?.[0]); event.target.value = '' }} />
-        <section className="transfer-start">
+        <FileDrop onFiles={dropped}>
           <h2 className="transfer-title">Import a CSV or JSON file</h2>
-          <p className="transfer-muted">Artists, venues, groups, shows or releases exported from Show Tracker</p>
+          <p className="transfer-muted">Drop it here: artists, venues, groups, shows or releases exported from Show Tracker</p>
           <Button onClick={() => picker.current?.click()}><FileUp aria-hidden="true" />Choose file</Button>
-        </section>
+        </FileDrop>
+        {phase.fine && <Alert tone="success"><p>{phase.fine}</p></Alert>}
         {phase.error && (
           <Alert tone="danger">
             <p className="transfer-strong">{phase.file} cannot be imported.</p>
@@ -123,11 +152,16 @@ export function ImportView({ onOpenChange, onView }: { onOpenChange: (open: fals
           </Field>
         )}
         <p className="transfer-muted transfer-measure">Empty cells and missing rows change nothing. Write [clear] in a cell to empty a field. New shows come through the AI Importer.</p>
+        <section className="transfer-group">
+          <h3 className="transfer-strong">Venue names on shows</h3>
+          <p className="transfer-muted transfer-measure">A show keeps the venue name it was saved with, also after the venue was renamed. Look at every show with another name than its venue has today.</p>
+          <div className="transfer-actions"><Button variant="outline" onClick={() => void checkNames()}>Check venue names</Button></div>
+        </section>
       </div>
     )
   }
   if (phase.name === 'reading') return <p className="transfer-wait" role="status"><Spinner />Comparing {name} with Show Tracker…</p>
-  if (phase.name === 'failed') return <ErrorState title="The file could not be compared" description={phase.error} onRetry={() => file && void compare(file)} />
+  if (phase.name === 'failed') return <ErrorState title="The file could not be compared" description={phase.error} onRetry={() => { if (names) void checkNames(); else if (file) void compare(file) }} />
   if (phase.name === 'done') {
     const { changed, created } = phase.result
     const { one } = KINDS[file!.kind]
@@ -157,25 +191,30 @@ export function ImportView({ onOpenChange, onView }: { onOpenChange: (open: fals
     // The same request keeps its number, so that sending it twice saves once.
     if (operation.current.of !== of) operation.current = { id: crypto.randomUUID(), of }
     setPhase({ name: 'saving' })
-    settle(await saveImport({ operation: operation.current.id, kind, format: file.format, file_name: name.slice(0, 200), rows: file.rows.length, changes }))
+    settle(await saveImport({ operation: operation.current.id, kind, format: file.format, file_name: name.slice(0, 200), rows: file.rows.length, changes, ...(effect ? { print: effect.value.print } : {}) }))
   }
   const settle = (outcome: Awaited<ReturnType<typeof saveImport>>) => {
     if (outcome.state === 'saved') setPhase({ name: 'done', result: outcome.result, approved: total, left: plan.changes.length + plan.creates.length - total })
-    else if (outcome.state === 'refused') setPhase({ name: 'review', error: outcome.error })
+    else if (outcome.state === 'effect') { setEffect({ value: outcome.effect, again: outcome.again }); setPhase({ name: 'review' }) }
+    else if (outcome.state === 'refused') { setEffect(null); setPhase({ name: 'review', error: outcome.error }) }
     else setPhase({ name: 'unknown' })
   }
 
   const by = (...kinds: Change['kind'][]) => plan.changes.filter((change) => kinds.includes(change.kind))
   const conflicts = by('conflict'), replaced = by('replace'), added = by('add'), cleared = by('clear'), filled = by('fill')
+  const some = (...fields: string[]) => replaced.filter((change) => kind === 'shows' && fields.includes(change.field))
+  const titles = some('title'), starts = some('start'), places = some('place'), others = replaced.filter((change) => ![...titles, ...starts, ...places].includes(change))
+  const later = added.filter((change) => change.past), planned = added.filter((change) => !change.past)
   const doubtful = filled.filter((change) => change.alone), plainFills = filled.filter((change) => !change.alone)
-  const tick = (change: Change) => <Tick key={change.key} change={change} checked={isApproved(change, approved)} disabled={Boolean(change.needs && !approved.has(change.needs))} onChange={(yes) => answer([change.key], yes)} />
+  const grouped = (list: readonly Change[]) => ({ keys: list.filter((change) => !change.alone).map(({ key }) => key), approved, onApprove: answer })
+  const tick = (change: Change) => <Tick key={change.key} change={change} row={!names} checked={isApproved(change, approved)} disabled={Boolean(change.needs && !approved.has(change.needs))} onChange={(yes) => answer([change.key], yes)} />
 
   return (
     <div className="transfer-review" aria-busy={saving}>
       <header className="transfer-head">
         <div>
           <h2 ref={heading} tabIndex={-1} className="transfer-title">{name}</h2>
-          <p className="transfer-muted">{KINDS[kind].label}, {plural(file.rows.length, 'row')}{file.ignored.length > 0 && `. Columns ignored: ${file.ignored.join(', ')}`}</p>
+          <p className="transfer-muted">{names ? plural(file.rows.length, 'show') : `${KINDS[kind].label}, ${plural(file.rows.length, 'row')}`}{file.ignored.length > 0 && `. Columns ignored: ${file.ignored.join(', ')}`}</p>
         </div>
         <Button variant="ghost" size="sm" disabled={saving} onClick={reset}>Start over</Button>
       </header>
@@ -185,15 +224,20 @@ export function ImportView({ onOpenChange, onView }: { onOpenChange: (open: fals
           <Button variant="outline" size="sm" className="mt-2" onClick={() => void findImport(operation.current.id).then(settle)}>Check</Button></Alert>
       )}
 
-      <fieldset className="transfer-sections" disabled={saving}>
+      {effect && <Effect effect={effect.value} again={effect.again} />}
+      <fieldset className="transfer-sections" disabled={saving} hidden={effect !== null}>
         <Section title="Needs you" count={plan.asks.length + conflicts.length}>
           <Rows items={plan.asks} row={(ask) => <WhichRecord key={ask.line} ask={ask} one={one} choice={choices.get(ask.line)} onChoose={(choice) => setChoices((known) => new Map(known).set(ask.line, choice))} />} />
           <Rows items={conflicts} row={(change) => <Conflict key={change.key} change={change} use={approved.has(change.key)} onUse={(use) => answer([change.key], use)} />} />
         </Section>
-        <Section title="Replaces a value" count={replaced.length + doubtful.length} approve={{ keys: replaced.filter((change) => !change.alone).map(({ key }) => key), approved, onApprove: answer }}>
-          <Rows items={[...replaced, ...doubtful]} row={tick} />
+        <Section title="Titles" count={titles.length} approve={grouped(titles)}><Rows items={titles} row={tick} /></Section>
+        <Section title="Dates and start times" count={starts.length} approve={grouped(starts)} hint="Read on the clock of the venue."><Rows items={starts} row={tick} /></Section>
+        <Section title="Venues" count={places.length} approve={grouped(places)} hint={names ? 'A show may keep the name its venue had that night. Approve only what was never right.' : undefined}><Rows items={places} row={tick} /></Section>
+        <Section title="Replaces a value" count={others.length + doubtful.length} approve={grouped(others)}>
+          <Rows items={[...others, ...doubtful]} row={tick} />
         </Section>
-        <Section title="Adds to a lineup" count={added.length} approve={{ keys: added.map(({ key }) => key), approved, onApprove: answer }}><Rows items={added} row={tick} /></Section>
+        <Section title="Adds to a lineup" count={planned.length} approve={grouped(planned)}><Rows items={planned} row={tick} /></Section>
+        <Section title="Adds to a past lineup" count={later.length} approve={grouped(later)} hint="Members who were Going count as having seen an added artist, unless they chose which artists they saw."><Rows items={later} row={tick} /></Section>
         <Section title="Empties a field" count={cleared.length}><Rows items={cleared} row={tick} /></Section>
         {plan.unknown > 0 && KINDS[kind].creates && (
           <Section title={`New ${kind}`} count={plan.creates.length || plan.unknown}>
@@ -205,25 +249,44 @@ export function ImportView({ onOpenChange, onView }: { onOpenChange: (open: fals
         {plainFills.length > 0 && <Disclosure title={`Fills an empty field (${plainFills.length})`}><Rows items={plainFills} row={tick} /></Disclosure>}
         {plan.left.length > 0 && (
           <Disclosure title={`Left out (${plan.left.length})`}>
-            <Rows items={plan.left} row={(entry, at) => <li key={at} className="transfer-row"><p className="transfer-name">{entry.name}{entry.label && <span>{entry.label}</span>}</p><p className="transfer-muted">{entry.reason}</p></li>} />
+            <Rows items={plan.left} row={(entry, at) => <li key={at} className="transfer-row"><p className="transfer-name">{entry.name}{entry.label && <span>{entry.label}</span>}{!names && entry.line > 0 && <span>Row {entry.line}</span>}</p><p className="transfer-muted">{entry.reason}</p>
+              {entry.clock && <Button variant="outline" size="sm" className="mt-2" onClick={() => setClock(entry.clock!)}>Check start times</Button>}</li>} />
           </Disclosure>
         )}
       </fieldset>
-      <p className="transfer-muted">
+      <p className="transfer-muted" hidden={effect !== null}>
         {plan.unchanged > 0 && `${plural(plan.unchanged, 'row')} ${plan.unchanged === 1 ? 'is' : 'are'} already the same. `}
         {plan.newer > 0 && `${plural(plan.newer, 'value')} changed in Show Tracker after the export and ${plan.newer === 1 ? 'stays' : 'stay'} as ${plan.newer === 1 ? 'it is' : 'they are'}.`}
       </p>
       <div className="transfer-bar" data-sticky="">
         <p className="transfer-muted" role="status">{waiting.length > 0 ? `Checking ${plural(waiting.length, 'Spotify profile')}…` : records > TRANSFER_LIMITS.changes ? `At most ${TRANSFER_LIMITS.changes} ${kind} at once. Approve fewer.` : 'Saved together, or not at all'}</p>
+        {effect && <Button variant="outline" disabled={saving} onClick={() => setEffect(null)}>Back to the changes</Button>}
         <Button onClick={() => void save()} loading={phase.name === 'saving'} disabled={phase.name === 'unknown' || plan.undecided > 0 || total === 0 || waiting.length > 0 || records > TRANSFER_LIMITS.changes}>
           {plan.undecided > 0 ? `${plural(plan.undecided, 'row')} to decide` : total === 0 ? 'Nothing to save' : `Save ${plural(total, 'change')}`}
         </Button>
       </div>
+      {clock && <VenueDatesDialog venue={clock.venue} timeZone={clock.zone} onClose={() => setClock(null)} onSaved={() => { setClock(null); void compare(file) }} />}
     </div>
   )
 }
 
-function Section({ title, count, approve, children }: { title: string; count: number; approve?: { keys: string[]; approved: ReadonlySet<string>; onApprove: (keys: string[], yes: boolean) => void }; children: ReactNode }) {
+/** The second look at an import that changes what members' statistics count. The approvals stand behind it, one step back. */
+function Effect({ effect: { shows, members, badges, keptDates, years, goals, figures, told }, again }: { effect: ImportEffect; again?: string }) {
+  const lines = [
+    ...(shows > 0 ? [`${plural(shows, 'past show')} with ${plural(members, 'member')} Going ${shows === 1 ? 'is' : 'are'} corrected. Attendance, expenses, reviews and Journal cards stay as they are.`] : []),
+    ...(told.shows > 0 ? [`${plural(told.members, 'member')} ${told.members === 1 ? 'is' : 'are'} told about ${plural(told.shows, 'upcoming show')} with another start or venue.`] : []),
+    ...([['artists', 'artists'], ['venues', 'venues'], ['cities', 'cities']] as const).flatMap(([key, word]) => (figures[key] > 0 ? [`The number of ${word} changes for ${plural(figures[key], 'member')}.`] : [])),
+  ]
+  return (
+    <section className="transfer-group" aria-labelledby="transfer-effect">
+      {again && <Alert tone="warning"><p>{again}</p></Alert>}
+      <h3 id="transfer-effect" className="transfer-strong">What changes for members</h3>
+      <MemberEffect badges={badges} keptDates={keptDates} years={years} goals={goals} before={lines} nothing="Only what the shows say. No figure, goal or badge changes, and nobody is told." />
+    </section>
+  )
+}
+
+function Section({ title, count, hint, approve, children }: { title: string; count: number; hint?: string; approve?: { keys: string[]; approved: ReadonlySet<string>; onApprove: (keys: string[], yes: boolean) => void }; children: ReactNode }) {
   if (count === 0) return null
   const every = approve?.keys.every((key) => approve.approved.has(key))
   return (
@@ -231,9 +294,10 @@ function Section({ title, count, approve, children }: { title: string; count: nu
       <div className="transfer-section-head">
         <h3>{title} ({count})</h3>
         {approve && approve.keys.length > 1 && (
-          <Button variant="ghost" size="sm" onClick={() => approve.onApprove(approve.keys, !every)}>{every ? 'Approve none' : approve.keys.length === count ? 'Approve all' : `Approve ${approve.keys.length}, not the links`}</Button>
+          <Button variant="ghost" size="sm" onClick={() => approve.onApprove(approve.keys, !every)}>{every ? 'Approve none' : approve.keys.length === count ? 'Approve all' : `Approve ${approve.keys.length} of ${count}`}</Button>
         )}
       </div>
+      {hint && <p className="transfer-muted transfer-hint">{hint}</p>}
       {children}
     </section>
   )
@@ -251,11 +315,11 @@ function Rows<T>({ items, row }: { items: readonly T[]; row: (item: T, at: numbe
   )
 }
 
-function Tick({ change, checked, disabled, onChange }: { change: Change; checked: boolean; disabled: boolean; onChange: (yes: boolean) => void }) {
+function Tick({ change, row, checked, disabled, onChange }: { change: Change; row: boolean; checked: boolean; disabled: boolean; onChange: (yes: boolean) => void }) {
   return (
     <li className="transfer-row">
       <CheckboxField checked={checked} disabled={disabled} onChange={(event) => onChange(event.target.checked)}
-        label={<>{change.name} <span className="transfer-field">{change.label}</span></>}
+        label={<>{change.name} <span className="transfer-field">{change.label}</span>{row && <span className="transfer-field">Row {change.line}</span>}</>}
         description={<>
           {change.from !== null && <><s className="wrap-anywhere">{written(change.from)}</s>{' '}</>}
           <span className="transfer-new wrap-anywhere">{written(change.to)}</span>
@@ -292,7 +356,7 @@ function WhichRecord({ ask, one, choice, onChoose }: { ask: Ask; one: string; ch
 function Conflict({ change, use, onUse }: { change: Change; use: boolean; onUse: (use: boolean) => void }) {
   return (
     <li className="transfer-row">
-      <p className="transfer-name">{change.name} <span>{change.label}</span></p>
+      <p className="transfer-name">{change.name} <span>{change.label}</span> <span>Row {change.line}</span></p>
       <p className="transfer-muted">{change.note}</p>
       <div className="transfer-options" data-pair="" role="radiogroup" aria-label={`${change.name}: ${change.label}`}>
         <Option name={change.key} checked={!use} onChoose={() => onUse(false)}>Keep {written(change.from)}</Option>

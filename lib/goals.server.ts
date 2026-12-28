@@ -26,13 +26,12 @@ async function readGoingFacts(db: SupabaseClient, userId: string, now: Date, wit
   return factsOf(await readGoingRecords(db, userId, now), userId, now, withAhead)
 }
 
-async function readGoingRecords(db: SupabaseClient, userId: string, now: Date, read = readGoingShows) {
-  const reading = read(db, userId)
+async function readGoingRecords(db: SupabaseClient, userId: string, now: Date) {
+  const reading = readGoingShows(db, userId)
   return Promise.all([reading, readOwnOverrides(db, userId, reading, now)])
 }
 
-function factsOf([stored, own]: Awaited<ReturnType<typeof readGoingRecords>>, userId: string, now: Date, withAhead: boolean, reading?: DateReading): { past: AttendedFact[]; ahead: AttendedFact[] } {
-  const going = stored.map((show) => readShow(show, reading))
+function factsOf([going, own]: Awaited<ReturnType<typeof readGoingRecords>>, userId: string, now: Date, withAhead: boolean): { past: AttendedFact[]; ahead: AttendedFact[] } {
   const shows: GoalShowRow[] = going.filter((show) => withAhead || hasShowStarted(show.date_time, now)).map(({ lineup: _lineup, place: _place, ...show }) => {
     void _lineup; void _place
     return { ...show, festival: show.series?.type === 'festival', rsvps: [{ user_id: userId, name: null, status: 'going' }] }
@@ -61,27 +60,33 @@ export async function readShowFacts(db: SupabaseClient, userId: string, showId: 
 const AFTER_EVERYTHING = new Date('9999-01-01T00:00:00Z')
 
 /**
- * How another reading of the dates changes a member's own figures (FT-0404): shows by year, and how many goals count differently. Goals are
- * private, so only numbers leave this function. For the preview of a correction, on the service client, after an administrator check.
+ * How another reading of the shows changes a member's own figures (FT-0404): shows by year, how many goals count differently, and whether the
+ * number of different artists, venues and cities is another one. Goals are private, so only numbers leave this function. For the preview of a
+ * correction, on the service client, after an administrator check.
  */
 export async function figureEffect(db: SupabaseClient, userId: string, now: Date, before: DateReading | undefined, after: DateReading | undefined, withGoals = true) {
-  const [records, { data, error }] = await Promise.all([readGoingRecords(db, userId, now, readGoingShowsOf), withGoals ? db.rpc('goal_terms_of', { p_user: userId }) : { data: { goals: [], listed: [] }, error: null }])
+  const [records, { data, error }] = await Promise.all([readGoingShowsOf(db, userId), withGoals ? db.rpc('goal_terms_of', { p_user: userId }) : { data: { goals: [], listed: [] }, error: null }])
   if (error || !data) throw new Error('Could not read the goals', { cause: error })
   const { goals, listed } = data as { goals: GoalRow[]; listed: Array<{ artist_id: string } & BucketWindow> }
   const bucketList = new Map<string, BucketWindow[]>()
   for (const { artist_id, from, until } of listed) bucketList.set(artist_id, [...(bucketList.get(artist_id) ?? []), { from, until }])
-  const [old, next] = [before, after].map((reading) => {
-    const facts = factsOf(records, userId, now, false, reading).past
+  const [old, next] = await Promise.all([before, after].map(async (reading) => {
+    // What a member chose to have seen is compared with the lineup of this reading, not with the stored one.
+    const going = records.map((show) => readShow(show, reading))
+    const facts = factsOf([going, await readOwnOverrides(db, userId, Promise.resolve(going), now)], userId, now, false).past
+    const different = (list: ReadonlyArray<string | null>) => new Set(list.filter(Boolean)).size
     const years = new Map<number, number>()
     for (const fact of facts) years.set(Number(fact.day.slice(0, 4)), (years.get(Number(fact.day.slice(0, 4))) ?? 0) + 1)
-    return { years, goals: goals.map((goal) => goalProgress(goal, { facts, bucketList })) }
-  })
+    return { years, goals: goals.map((goal) => goalProgress(goal, { facts, bucketList })),
+      artists: different(facts.flatMap((fact) => fact.artists)), venues: different(facts.map((fact) => fact.venue)), cities: different(facts.map((fact) => fact.city)) }
+  }))
   return {
     years: [...new Set([...old.years.keys(), ...next.years.keys()])].filter((year) => old.years.get(year) !== next.years.get(year)).sort()
       .map((year) => ({ year, from: old.years.get(year) ?? 0, to: next.years.get(year) ?? 0 })),
     goals: next.goals.filter((goal, i) => goal.current !== old.goals[i].current).length,
     reached: next.goals.filter((goal, i) => goal.reached && !old.goals[i].reached).length,
     noLongerReached: next.goals.filter((goal, i) => !goal.reached && old.goals[i].reached).length,
+    artists: old.artists !== next.artists, venues: old.venues !== next.venues, cities: old.cities !== next.cities,
   }
 }
 

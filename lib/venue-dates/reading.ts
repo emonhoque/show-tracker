@@ -1,5 +1,9 @@
-// Reading the stored shows as they would be with other zones or start times (FT-0404, DEC-957). The dry run of the venue-date rule and the
-// preview of a venue's correction both count twice with the same rules, once per reading, and compare. Nothing is written here.
+// Reading the stored shows as they would be with other zones or start times (FT-0404, DEC-957), and since V2.3.1 with another venue, lineup or
+// group. The dry run of the venue-date rule, the preview of a venue's correction and the preview of an import all count twice with the same
+// rules, once per reading, and compare. Nothing is written here.
+
+export interface ReadPlace { id: string; name?: string; city: string | null; region?: string | null; country?: string | null; time_zone?: string | null }
+export interface ReadGroup { id: string; type: string | null; days: Array<{ id: string; date_time: string; venue_id: string | null; place: { time_zone: string | null } | null }> }
 
 export interface DateReading {
   /** Every date in New York, whatever the venue: the rule before 2.2.6. */
@@ -8,19 +12,41 @@ export interface DateReading {
   zones?: ReadonlyMap<string, string | null>
   /** Another start, and the written time that goes with it, by show id. */
   starts?: ReadonlyMap<string, { start: string; time: string }>
+  /** Another venue, or other text for it, by show id. */
+  sites?: ReadonlyMap<string, { venue_id: string | null; venue: string; city: string; place: ReadPlace | null }>
+  /** Another city, region or country of a venue, by venue id. */
+  places?: ReadonlyMap<string, { city?: string | null; region?: string | null; country?: string | null }>
+  /** Another lineup, by show id, each entry with the Spotify id of its artist. */
+  lineups?: ReadonlyMap<string, readonly unknown[]>
+  /** Another group, by show id. Every group named here is in `groups`. */
+  series?: ReadonlyMap<string, string | null>
+  /** Groups with other shows or another type, by group id. */
+  groups?: ReadonlyMap<string, ReadGroup>
 }
 
-type StoredShow = { id: string; date_time: string; venue_id: string | null; time_local?: string | null; place: { time_zone?: string | null } | null }
+type StoredShow = { id: string; date_time: string; venue_id: string | null; time_local?: string | null; place: { time_zone?: string | null } | null
+  venue?: string | null; city?: string | null; lineup?: unknown; series_id?: string | null; series?: unknown; group?: unknown }
 
 /** One stored show under a reading. Without one it is the row itself. */
 export function readShow<T extends StoredShow>(row: T, reading?: DateReading): T {
   if (!reading) return row
   const moved = reading.starts?.get(row.id)
+  const site = reading.sites?.get(row.id)
+  const venueId = site ? site.venue_id : row.venue_id
+  const place = site ? site.place : row.place
   const zone = reading.eastern ? null
-    : row.venue_id && reading.zones?.has(row.venue_id) ? reading.zones.get(row.venue_id)! : row.place?.time_zone
+    : venueId && reading.zones?.has(venueId) ? reading.zones.get(venueId)! : place?.time_zone
+  const lineup = row.lineup === undefined ? undefined : reading.lineups?.get(row.id)
+  const regrouped = row.series_id !== undefined && Boolean(reading.series?.has(row.id))
+  const seriesId = regrouped ? reading.series!.get(row.id)! : row.series_id
+  const group = seriesId ? reading.groups?.get(seriesId) : undefined
   return {
     ...row,
+    ...(site ? { venue_id: site.venue_id, ...(row.venue !== undefined ? { venue: site.venue, city: site.city } : {}) } : {}),
+    ...(lineup ? { lineup } : {}),
+    ...(regrouped ? { series_id: seriesId } : {}),
+    ...(regrouped || group ? { ...(row.group !== undefined ? { group: group ?? null } : {}), ...(row.series !== undefined ? { series: group ? { type: group.type } : null } : {}) } : {}),
     ...(moved ? { date_time: moved.start, ...(row.time_local !== undefined ? { time_local: moved.time } : {}) } : {}),
-    place: row.place && { ...row.place, time_zone: zone ?? null },
+    place: place && { ...place, ...(venueId ? reading.places?.get(venueId) : undefined), time_zone: zone ?? null },
   }
 }

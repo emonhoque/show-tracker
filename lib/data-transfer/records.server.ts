@@ -85,15 +85,17 @@ async function groups(db: SupabaseClient): Promise<TransferRecord[]> {
 }
 
 async function shows(db: SupabaseClient, now: Date): Promise<TransferRecords> {
-  const [rows, lineup, items, series] = await Promise.all([
-    all<{ id: string; slug: string | null; title: string; date_time: string; venue: string; city: string; series_id: string | null; ticket_url: string | null; ticket_provider: string | null
+  const [rows, lineup, items, series, venues, aliases] = await Promise.all([
+    all<{ id: string; slug: string | null; title: string; date_time: string; time_local: string; venue_id: string | null; venue: string; city: string; series_id: string | null; ticket_url: string | null; ticket_provider: string | null
       google_photos_url: string | null; notes: string | null; poster_url: string | null; lineup_revision: number; place: { time_zone: string | null } | null }>(db, 'shows',
-      'id, slug, title, date_time, venue, city, series_id, ticket_url, ticket_provider, google_photos_url, notes, poster_url, lineup_revision, place:venues(time_zone)', ['date_time', 'id']),
+      'id, slug, title, date_time, time_local, venue_id, venue, city, series_id, ticket_url, ticket_provider, google_photos_url, notes, poster_url, lineup_revision, place:venues(time_zone)', ['date_time', 'id']),
     all<{ show_id: string; slot: number; id: string; billed_name: string; billing: string | null; artist_id: string | null; set_tag: string | null; b2b_group: number | null }>(db, 'show_lineup',
       'id, show_id, slot, billed_name, billing, artist_id, set_tag, b2b_group', ['show_id', 'slot']),
     all<{ id: string; show_id: string; kind: string; entry_id: string | null; stage: string | null; starts_at: string; ends_at: string | null }>(db, 'show_schedule_items',
       'id, show_id, kind, entry_id, stage, starts_at, ends_at'),
     all<{ id: string; name: string }>(db, 'show_series', 'id, name'),
+    all<{ id: string; name: string; city: string; time_zone: string | null }>(db, 'venues', 'id, name, city, time_zone'),
+    all<{ id: string; venue_id: string; alias: string }>(db, 'venue_aliases', 'id, venue_id, alias'),
   ])
   const zones = new Map(rows.map((row) => [row.id, row.place?.time_zone ?? null]))
   const sets = new Map<string, LineupRecordEntry['sets']>()
@@ -116,11 +118,12 @@ async function shows(db: SupabaseClient, now: Date): Promise<TransferRecords> {
         title: row.title, date, time, time_zone: zoneOfShow(zones.get(row.id)), venue: row.venue, city: row.city, group: (row.series_id && names.get(row.series_id)) || null,
         ticket_link: row.ticket_url, ticket_provider: row.ticket_provider, photo_link: row.google_photos_url, notes: row.notes, poster: row.poster_url,
       },
-      past: hasShowStarted(row.date_time, now), group_id: row.series_id,
+      past: hasShowStarted(row.date_time, now), group_id: row.series_id, start: row.date_time, written_time: row.time_local, venue_id: row.venue_id,
       lineup: { revision: row.lineup_revision, entries: entries.get(row.id) ?? [] },
     }
   })
-  return { kind: 'shows', records, groups: series.map(({ id, name }) => ({ id, name })) }
+  return { kind: 'shows', records, groups: series.map(({ id, name }) => ({ id, name })),
+    venues: venues.map((venue) => ({ ...venue, other_names: aliases.flatMap(({ venue_id, alias }) => (venue_id === venue.id ? [alias] : [])) })) }
 }
 
 async function releases(db: SupabaseClient): Promise<TransferRecord[]> {

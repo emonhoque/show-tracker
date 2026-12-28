@@ -5,6 +5,7 @@
 // The server works out the whole effect, and saves only what stands here.
 import { useCallback, useEffect, useState } from 'react'
 import { AdminRecordsLoading } from '@/components/AdminWorkspace'
+import { MemberEffect } from '@/components/admin/MemberEffect'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -191,25 +192,11 @@ function ShowQuestion({ show, from, to, value, disabled, onAnswer }: {
   )
 }
 
-function Effect({ preview, stale }: { preview: VenueDatesPreview; stale: boolean }) {
-  const { badges, keptDates, years, goals } = preview
-  const lines = [
-    ...years.map(({ year, members }) => `Shows in ${year} change for ${countLabel(members, 'member')}.`),
-    ...(goals.changed > 0 ? [`The figure of ${countLabel(goals.changed, 'goal')} changes${goals.reached ? `; ${goals.reached} would be reached` : ''}${goals.noLongerReached ? `; ${goals.noLongerReached} would no longer be reached` : ''}.`] : []),
-    ...(keptDates > 0 ? [`${countLabel(keptDates, 'badge')} ${keptDates === 1 ? 'keeps its' : 'keep their'} award date.`] : []),
-  ]
+function Effect({ preview: { badges, keptDates, years, goals }, stale }: { preview: VenueDatesPreview; stale: boolean }) {
   return (
     <section aria-labelledby="venue-dates-effect" aria-busy={stale} className="venue-dates-effect">
       <h3 id="venue-dates-effect" className="admin-section-title">What changes for members</h3>
-      {lines.length === 0 && badges.length === 0 && <p className="admin-card-lede">Only the printed dates and times. No figure, goal or badge changes.</p>}
-      {lines.length > 0 && <ul className="admin-samples">{lines.map((line) => <li key={line}>{line}</li>)}</ul>}
-      {badges.length > 0 && (
-        <>
-          <p className="admin-card-lede">{countLabel(badges.length, 'badge')} would become possible. {badges.length === 1 ? 'It is' : 'They are'} held until you answer in Venues.</p>
-          <ul className="admin-samples">{badges.map(({ member, badge, year }) => <li key={`${member}${badge}${year}`}>{member}: {badge}{year ? ` ${year}` : ''}</li>)}</ul>
-        </>
-      )}
-      {(lines.length > 0 || badges.length > 0) && <p className="admin-card-lede">Badges that were earned stay, with their dates.</p>}
+      <MemberEffect badges={badges} keptDates={keptDates} years={years} goals={goals} nothing="Only the printed dates and times. No figure, goal or badge changes." />
     </section>
   )
 }
