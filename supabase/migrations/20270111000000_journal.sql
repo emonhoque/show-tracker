@@ -435,7 +435,8 @@ begin
     delete from private.journal_file_removals r where r.file = any (coalesce(p_deleted, '{}'));
   end if;
   get diagnostics v_gone = row_count;
-  update private.journal_settings set tidied_at = now(), tidied_files = v_gone, tidy_failures = greatest(coalesce(p_failures, 0), 0);
+  update private.journal_settings set tidied_at = now(), tidied_files = v_gone, tidy_failures = greatest(coalesce(p_failures, 0), 0)
+   where singleton;
 end;
 $$;
 revoke all on function public.finish_journal_tidying(uuid[], integer) from public, anon, authenticated, service_role;
@@ -501,7 +502,7 @@ begin
   end if;
   select * into v_old from private.journal_settings for update;
   if v_old.member_mb = p_member_mb and v_old.store_mb = p_store_mb then return public.admin_journal_store(); end if;
-  update private.journal_settings set member_mb = p_member_mb, store_mb = p_store_mb;
+  update private.journal_settings set member_mb = p_member_mb, store_mb = p_store_mb where singleton;
   insert into private.audit_changes (event_id, entity_type, entity_id, entity_label, operation, changes)
     values (private.audit_event(), 'feature_setting', '00000000-0000-4000-8000-000000000104', 'Journal limits', 'updated',
             jsonb_strip_nulls(jsonb_build_object(
