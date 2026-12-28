@@ -65,7 +65,7 @@ function glowAt(x: Pen, cx: number, cy: number, r: number, color: string, streng
 
 export const PAPERS = [
   { id: 'plain', name: 'Plain' }, { id: 'fade', name: 'Soft light' }, { id: 'light', name: 'Stage light' }, { id: 'grid', name: 'Fine grid' }, { id: 'photo', name: 'Your photo' },
-  { id: 'cotton', name: 'Cotton' }, { id: 'worn', name: 'Folded' }, { id: 'kraft', name: 'Kraft' }, { id: 'linen', name: 'Linen' }, { id: 'floor', name: 'Stage floor' },
+  { id: 'cotton', name: 'Cotton', textured: true }, { id: 'worn', name: 'Folded', textured: true }, { id: 'kraft', name: 'Kraft', textured: true }, { id: 'linen', name: 'Linen', textured: true }, { id: 'floor', name: 'Stage floor', textured: true },
 ] as const
 
 /** The page's ground. `photo` is the picture for the paper "Your photo". */

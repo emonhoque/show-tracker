@@ -13,6 +13,8 @@ export interface JournalCard {
   /** As saved with the card, and as the show is now: null when it is gone. */
   facts: CardFacts; showFacts: CardFacts | null
   layout: CardLayout; notes: string; photos: { id: string; url: string | null; bytes: number }[]; previewUrl: string | null
+  /** The poster of the show as it is now. */
+  posterUrl?: string | null
 }
 export interface SaveRequest { saveId: string; cardId: string; showId: string | null; baseRevision: number; layout: CardLayout; notes: string; previewId: string; photoIds: string[] }
 export interface SaveResult { saveId: string; cardId: string; revision: number; photoIds: string[] }

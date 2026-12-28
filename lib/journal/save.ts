@@ -124,6 +124,6 @@ export async function saveDraft(start: Draft, tools: SaveTools): Promise<SaveOut
 /** The draft with another number for a photo. */
 export function renamePhoto(draft: Draft, from: string, to: string): Draft {
   const swap = (id: string) => (id === from ? to : id)
-  const layout: CardLayout = { ...draft.layout, pieces: draft.layout.pieces.map((piece) => (piece.kind === 'photo' && piece.photo === from ? { ...piece, photo: to } : piece)) }
-  return { ...draft, layout, photos: draft.photos.map(swap), sent: draft.sent.filter((id) => id !== from), replaced: [...(draft.replaced ?? []), from], ...(draft.poster && { poster: swap(draft.poster) }) }
+  const layout: CardLayout = { ...draft.layout, pieces: draft.layout.pieces.map((piece) => (piece.kind === 'photo' && piece.photo === from ? { ...piece, photo: to } : piece)), ...(draft.layout.poster === from && { poster: to }) }
+  return { ...draft, layout, photos: draft.photos.map(swap), sent: draft.sent.filter((id) => id !== from), replaced: [...(draft.replaced ?? []), from], ...(draft.spare && { spare: draft.spare.map(swap) }), ...(draft.poster && { poster: swap(draft.poster) }) }
 }

@@ -314,7 +314,7 @@ function wordsBySlot(layout: CardLayout): Record<string, Run[]> {
 export function redesign(layout: CardLayout, id: string | null, facts: CardFacts, spare: readonly string[] = []): { layout: CardLayout; spare: string[] } {
   const own = layout.pieces.filter((piece) => !piece.of), words = wordsBySlot(layout)
   const chosen: Chosen[] = layout.pieces.flatMap((piece) => (piece.of && piece.kind === 'photo' && piece.photo ? [{ photo: piece.photo, zoom: piece.zoom, px: piece.px, py: piece.py }] : []))
-  const keep = { format: FORMAT as typeof FORMAT, ...(layout.ownColors && { ownColors: true as const }) }
+  const keep = { format: FORMAT as typeof FORMAT, ...(layout.ownColors && { ownColors: true as const }), ...(layout.poster && { poster: layout.poster }) }
   const design = designOf(id)
   if (!design) return { layout: { ...keep, design: null, colors: layout.colors, paper: layout.paper ?? 'plain', pieces: own, ...some(words) }, spare: [...chosen.map(({ photo }) => photo), ...spare] }
   const waiting: Chosen[] = [...chosen, ...spare.map((photo) => ({ photo, ...WHOLE }))]

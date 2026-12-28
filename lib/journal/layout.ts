@@ -25,6 +25,7 @@ const placed = {
   rot: between(-720, 720),
   blend: z.enum(['normal', 'multiply', 'screen']).optional(),
   of: name.optional(),
+  locked: yes,
 }
 
 const piece = z.discriminatedUnion('kind', [
@@ -55,6 +56,8 @@ export const cardLayoutSchema: z.ZodType<CardLayout> = z.object({
   ownColors: yes,
   paper: name.optional(),
   bare: yes,
+  loose: yes,
+  poster: z.uuid().optional(),
   pieces: z.array(piece).max(LIMITS.pieces),
   words: z.record(name, runs).optional(),
 }).superRefine((layout, context) => {

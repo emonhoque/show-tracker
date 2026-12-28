@@ -48,8 +48,11 @@ export interface Draft {
   sent: string[]
   /** Numbers a photo had before the server asked for a new one. */
   replaced?: string[]
-  /** Which photo is the show's poster. */
+  /** Chosen photos that wait for a place on the card, in order. */
+  spare?: string[]
+  /** Which photo is the show's poster, and where the poster is. */
   poster?: string
+  posterUrl?: string
   /** Raised by every change. */
   change: number
   updatedAt: string
@@ -125,16 +128,23 @@ export async function keepDraft(member: string, draft: Draft, photos: ReadonlyMa
   return kept
 }
 
-/** Deletes one draft with all its photos in one step. */
+/** Deletes one draft in one step, with all its photos that no other draft has. */
 export async function dropDraft(cardId: string): Promise<void> {
   const left = await database.run(['drafts', 'photos'], 'readwrite', async (store) => {
-    const draft = await request<Draft | undefined>(store('drafts').get(cardId))
-    for (const id of draft?.photos ?? []) await request(store('photos').delete(id))
+    const all = await request<Draft[]>(store('drafts').getAll()), others = all.filter((draft) => draft.cardId !== cardId), shared = new Set(others.flatMap(({ photos }) => photos))
+    for (const id of all.find((draft) => draft.cardId === cardId)?.photos ?? []) if (!shared.has(id)) await request(store('photos').delete(id))
     await request(store('drafts').delete(cardId))
-    return (await request(store('drafts').getAllKeys())).length
+    return others.length
   })
   if (!left) flag(false)
   announce()
+}
+
+/** The member deletes a draft. The answer puts it back as it was, for as long as somebody holds on to it. */
+export async function discardDraft(member: string, cardId: string): Promise<() => Promise<boolean>> {
+  const kept = await openDraft(member, cardId)
+  await dropDraft(cardId)
+  return async () => (kept ? keepDraft(member, kept.draft, kept.photos) : false)
 }
 
 async function dropAll(): Promise<void> {
@@ -152,7 +162,7 @@ export async function draftsAtRisk(): Promise<{ cards: number; photos: number }>
   if (typeof indexedDB === 'undefined' || !mayHaveDrafts()) return { cards: 0, photos: 0 }
   try {
     const drafts = await database.run(['drafts'], 'readonly', (store) => request<Draft[]>(store('drafts').getAll()))
-    return { cards: drafts.length, photos: drafts.reduce((sum, { photos }) => sum + photos.length, 0) }
+    return { cards: drafts.length, photos: drafts.reduce((sum, { photos, poster }) => sum + photos.filter((id) => id !== poster).length, 0) }
   } catch { return { cards: 0, photos: 0 } }
 }
 

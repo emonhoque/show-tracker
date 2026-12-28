@@ -64,6 +64,8 @@ interface Placed {
   blend?: Blend
   /** The design that placed this piece; without it the member did. */
   of?: string
+  /** The member locked it in its place. */
+  locked?: true
 }
 
 export interface PhotoPiece extends Placed {
@@ -154,7 +156,11 @@ export interface CardLayout {
   paper?: string
   /** Without the printed ground of the design. */
   bare?: true
+  /** Every piece can be moved, also those that fill a place of the design. Another design puts them into its places again. */
+  loose?: true
   pieces: Piece[]
+  /** Which photo is the show's poster. */
+  poster?: string
   /** The member's words for places the present design does not have. They come back with a design that has them. */
   words?: Record<string, Run[]>
 }
