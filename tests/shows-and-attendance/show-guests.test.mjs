@@ -185,6 +185,8 @@ test('only the attendee lists and the member\'s own control touch the guest tabl
     migrationRel('20270101000000_bucket_list_history.sql'),
     // FT-0250: a member's export of their own data reads their own count, always with their own id.
     'lib/personal-export/sections/shows.server.ts', 'tests/db/features/personal-export-database.mjs',
+    // MIG-137 (V2.3.0) replaces private.consolidate_accounts once more, adding only the Journal's cards and photos.
+    migrationRel('20270111000200_journal_switch_and_accounts.sql'),
     // The files of the later baseline revisions hold the final state of all of the above.
     ...baselinesOf(loadLineages()).slice(1).flatMap(([, l]) => l.files).map(migrationRel),
   ])

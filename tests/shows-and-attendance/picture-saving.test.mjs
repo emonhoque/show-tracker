@@ -78,7 +78,9 @@ test('no other file writes a canvas to a file, reads its colours or builds a dow
   }
   assert.deepEqual({ toBlob: found.toBlob.sort(), getImageData: found.getImageData.sort(), download: found.download.sort() }, {
     toBlob: ['components/passport/pictures.ts', 'lib/artwork/canvas.ts'], // the booklet draws its stamps in slices between frames
-    getImageData: ['components/passport/stamp-art.ts', 'lib/artwork/canvas.ts', 'lib/image-upload-client.ts'], // ink, and transparency in strips
+    // The Journal's editor asks whether a tap meets the ink of a piece; its drawing takes colours from a photo and gives photos their looks.
+    // The Passport reads the ink of a stamp; the last two read transparency in strips.
+    getImageData: ['components/journal/editor/stage.ts', 'components/passport/stamp-art.ts', 'lib/artwork/canvas.ts', 'lib/image-upload-client.ts', 'lib/journal/draw/color.ts', 'lib/journal/draw/photo.ts'],
     download: ['lib/download.ts'],
   })
 })
