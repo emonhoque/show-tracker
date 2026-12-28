@@ -21,22 +21,29 @@ export const CARDS = [
   ['avery', 'x18', 'flyer', 1, 1, {}, ''],
 ]
 
-const q = (value) => (value === null ? 'null' : `'${String(value).replaceAll("'", "''")}'`)
+export const q = (value) => (value === null ? 'null' : `'${String(value).replaceAll("'", "''")}'`)
 const number = (kind, n) => `d330${kind}000-0000-4000-8000-${String(n).padStart(12, '0')}`
+
+export const stampsOf = async (db) => new Map((await db.query('select name, stamp_design from public.venues')).rows.map((venue) => [venue.name, venue.stamp_design]))
+/** A show of the seed as a card or a stub of this member prints it, and the SQL that finds its id. */
+export function nightOf(member, key, stamps) {
+  const [, title, offset, time, venueKey, lineup] = SHOWS.find(([show]) => show === key), [venue, city, , , country, zone] = VENUES[venueKey]
+  const seen = SEEN.find(([who, show]) => who === member && show === key)?.[2]
+  const facts = {
+    showName: title, day: referenceDate(offset), venue, city, code: cityCode(city, country),
+    artists: lineup.map(([artist]) => artist).filter((artist) => !seen || seen.includes(artist)).map((artist) => ARTISTS[artist][0]),
+    stamp: stampSpec(venue, stamps.get(venue)).design,
+  }
+  return { facts, offset, startsAt: zonedInstant(referenceDate(offset), time, zone), showId: `(select id from public.shows where title = ${q(title)} and date_time = ${q(zonedInstant(referenceDate(offset), time, zone))})` }
+}
 
 /** Writes the cards into the seeded demo database and turns the Journal on in it. */
 export async function seedJournalCards(db) {
-  const stamps = new Map((await db.query('select name, stamp_design from public.venues')).rows.map((venue) => [venue.name, venue.stamp_design]))
+  const stamps = await stampsOf(db)
   const sql = ["insert into private.feature_settings (feature, enabled) values ('journal', true) on conflict (feature) do update set enabled = true;"]
   let used = 0
   CARDS.forEach(([member, key, design, colors, count, words, notes], index) => {
-    const [, title, offset, time, venueKey, lineup] = SHOWS.find(([show]) => show === key), [venue, city, , , country, zone] = VENUES[venueKey]
-    const seen = SEEN.find(([who, show]) => who === member && show === key)?.[2]
-    const facts = {
-      showName: title, day: referenceDate(offset), venue, city, code: cityCode(city, country),
-      artists: lineup.map(([artist]) => artist).filter((artist) => !seen || seen.includes(artist)).map((artist) => ARTISTS[artist][0]),
-      stamp: stampSpec(venue, stamps.get(venue)).design,
-    }
+    const { facts, showId, offset } = nightOf(member, key, stamps)
     const card = number(1, index + 1), photos = Array.from({ length: count }, () => ({ id: number(2, used + 1), file: demoJournalFile(used++) }))
     const { layout } = startCard(facts, design, photos.map(({ id }) => id))
     for (const slot of Object.keys(words)) if (!layout.pieces.some((piece) => piece.slot === slot)) throw new Error(`Demo journal: ${design} has no place for ${slot}`)
@@ -46,7 +53,7 @@ export async function seedJournalCards(db) {
     }
     const at = `${q(zonedInstant(referenceDate(offset + 1), '12:00'))}::timestamptz`
     sql.push(`insert into public.journal_cards (id, user_id, show_id, facts, layout, notes, last_save, created_at, updated_at)
-      values (${q(card)}, ${q(USERS[member])}, (select id from public.shows where title = ${q(title)} and date_time = ${q(zonedInstant(referenceDate(offset), time, zone))}),
+      values (${q(card)}, ${q(USERS[member])}, ${showId},
         ${q(JSON.stringify(facts))}::jsonb, ${q(JSON.stringify(made))}::jsonb, ${q(notes)}, ${q(number(3, index + 1))}, ${at}, ${at});`)
     for (const { id, file } of photos) sql.push(`insert into public.journal_photos (id, user_id, meant_for, card_id, kind, file, bytes, arrived, created_at)
       values (${q(id)}, ${q(USERS[member])}, ${q(card)}, ${q(card)}, 'photo', ${q(file)}, 380000, true, ${at});`)

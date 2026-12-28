@@ -135,6 +135,8 @@ export const SHIFT_SQL = `
     update public.user_badges set scope_year = -scope_year where scope_year < 0;
     -- A journal card keeps the day of its show. The lines printed on it are set from that day when it is read (lib/journal/server/cards.server.ts).
     update public.journal_cards set facts = jsonb_set(facts, '{day}', to_jsonb(to_char((facts ->> 'day')::date + p_days, 'YYYY-MM-DD')));
+    -- So does a ticket stub.
+    update public.studio_creations set facts = jsonb_set(facts, '{day}', to_jsonb(to_char((facts ->> 'day')::date + p_days, 'YYYY-MM-DD'))) where kind = 'stub';
     -- A show's readable address carries its local date (private.entity_slug_candidates): move it with the show. Two
     -- passes, so two same-title shows a whole number of weeks apart never collide on the unique slug mid-update.
     update public.entity_slugs set slug = slug || '-zshiftz' where entity_type = 'show' and slug ~ '\\d{4}-\\d{2}-\\d{2}';
@@ -278,6 +280,7 @@ export async function buildDemoDatabase({ today } = {}) {
   // The journal cards are made by the application's own designs, so its TypeScript must be readable first.
   await import(url.pathToFileURL(path.join(root, 'tests/helpers/app/load-app-typescript.mjs')).href)
   await (await import('./journal-cards.mjs')).seedJournalCards(db)
+  await (await import('./studio-creations.mjs')).seedStudio(db)
   await db.exec(CAPTURE_SQL)
   await db.exec(SHIFT_SQL)
   // What the clock stamped while the seed was written counts as the reference day, so the shift below carries it to the anchor day
