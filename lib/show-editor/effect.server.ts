@@ -1,6 +1,6 @@
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { workOutImport, type ImportEffect } from '@/lib/data-transfer/effects.server'
+import { workOutImport } from '@/lib/data-transfer/effects.server'
 import { isPastEither, readPresent, type DatabaseChange } from '@/lib/data-transfer/save.server'
 import { needsSameActAnswer, type LineupEntry } from '@/lib/entities'
 import type { ShowFields } from '@/lib/show-entities'
@@ -11,7 +11,7 @@ import type { ShowFields } from '@/lib/show-entities'
  */
 
 /** Null when no artist is added, the show is ahead, nobody was Going, or the lineup is not the one that was opened (saving then refuses it). */
-export async function editEffect(db: SupabaseClient, id: string, fields: ShowFields, lineup: readonly LineupEntry[], revision: number | null, now: Date): Promise<ImportEffect | null> {
+export async function editEffect(db: SupabaseClient, id: string, fields: ShowFields, lineup: readonly LineupEntry[], revision: number | null, now: Date): ReturnType<typeof workOutImport> {
   const present = await readPresent(db, {
     shows: [id], venues: fields.venue_id ? [fields.venue_id] : [], artists: [...new Set(lineup.flatMap(({ artist_id }) => artist_id ?? []))],
   })
@@ -36,5 +36,5 @@ export async function editEffect(db: SupabaseClient, id: string, fields: ShowFie
   if (fields.series_id !== undefined && fields.series_id !== show.series_id) set.series_id = fields.series_id
   if (!isPastEither(show, set, now)) return null
   const worked = await workOutImport('shows', [{ id, expected: {}, set, lineup: entries }], present, now)
-  return worked && worked.effect.members > 0 ? worked.effect : null
+  return worked && worked.effect.members > 0 ? worked : null
 }

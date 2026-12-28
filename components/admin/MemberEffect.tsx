@@ -4,13 +4,11 @@ import type { ImportEffect } from '@/lib/data-transfer/effects.server'
 import type { MemberEffects } from '@/lib/venue-dates/effects.server'
 import './admin-directories.css'
 
-export function MemberEffect({ badges, keptDates, years, goals, before = [], nothing, held = true }: Pick<MemberEffects, 'badges' | 'years' | 'goals'> & {
+export function MemberEffect({ badges, keptDates, years, goals, before = [], nothing }: Pick<MemberEffects, 'badges' | 'years' | 'goals'> & {
   keptDates: number
   /** Lines that belong above the figures. */
   before?: readonly string[]
   nothing: string
-  /** False where a new badge is given without an answer in Venues, as in Edit Show. */
-  held?: boolean
 }) {
   const lines = [
     ...before,
@@ -24,7 +22,7 @@ export function MemberEffect({ badges, keptDates, years, goals, before = [], not
       {lines.length > 0 && <ul className="admin-samples">{lines.map((line) => <li key={line}>{line}</li>)}</ul>}
       {badges.length > 0 && (
         <>
-          <p className="admin-card-lede">{countLabel(badges.length, 'badge')} would become possible. {held ? `${badges.length === 1 ? 'It is' : 'They are'} held until you answer in Venues.` : `Members get ${badges.length === 1 ? 'it' : 'them'} the next time their badges are counted.`}</p>
+          <p className="admin-card-lede">{countLabel(badges.length, 'badge')} would become possible. {badges.length === 1 ? 'It is' : 'They are'} held until you answer in Venues.</p>
           <ul className="admin-samples">{badges.map(({ member, badge, year }, at) => <li key={at}>{member}: {badge}{year ? ` ${year}` : ''}</li>)}</ul>
         </>
       )}
@@ -34,11 +32,11 @@ export function MemberEffect({ badges, keptDates, years, goals, before = [], not
 }
 
 /** The effect of corrected shows, of a file or of Edit Show. */
-export function CorrectionEffect({ effect: { shows, members, badges, keptDates, years, goals, figures, told }, held }: { effect: ImportEffect; held?: boolean }) {
+export function CorrectionEffect({ effect: { shows, members, badges, keptDates, years, goals, figures, told } }: { effect: ImportEffect }) {
   const lines = [
     ...(shows > 0 ? [`${countLabel(shows, 'past show')} with ${countLabel(members, 'member')} Going ${shows === 1 ? 'is' : 'are'} corrected. Attendance, expenses, reviews and Journal cards stay as they are.`] : []),
     ...(told.shows > 0 ? [`${countLabel(told.members, 'member')} ${told.members === 1 ? 'is' : 'are'} told about ${countLabel(told.shows, 'upcoming show')} with another start or venue.`] : []),
     ...([['artists', 'artists'], ['venues', 'venues'], ['cities', 'cities']] as const).flatMap(([key, word]) => (figures[key] > 0 ? [`The number of ${word} changes for ${countLabel(figures[key], 'member')}.`] : [])),
   ]
-  return <MemberEffect badges={badges} keptDates={keptDates} years={years} goals={goals} before={lines} held={held} nothing="Only what the shows say. No figure, goal or badge changes, and nobody is told." />
+  return <MemberEffect badges={badges} keptDates={keptDates} years={years} goals={goals} before={lines} nothing="Only what the shows say. No figure, goal or badge changes, and nobody is told." />
 }

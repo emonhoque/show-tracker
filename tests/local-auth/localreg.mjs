@@ -277,10 +277,10 @@ const ROUTINES = {
     'public.save_show_details(uuid, jsonb, jsonb, integer, jsonb, jsonb, jsonb)',
     // V2.2.5 (DEC-951): directory files and the history of imports and exports. Each refuses anyone but an administrator; the private ones are
     // reachable only from the public ones, and check_import_expected only compares its arguments.
-    'public.run_data_import(uuid, text, text, text, integer, jsonb, jsonb, text)', 'public.record_data_export(uuid, text, text, text, integer)',
+    'public.run_data_import(uuid, text, text, text, integer, jsonb, jsonb, text)', 'public.save_show_correction(uuid, jsonb, jsonb, integer, jsonb, jsonb, jsonb, text)', 'public.record_data_export(uuid, text, text, text, integer)',
     'public.admin_data_transfers(timestamp with time zone, uuid)', 'private.check_import_expected(text, jsonb, jsonb, jsonb)',
     // MIG-139 (V2.3.1): the parts of an import that need more rights; each asks for an administrator itself.
-    'private.check_import_epoch(text)', 'private.keep_import_holds(text, uuid[], jsonb)', 'private.quiet_show_text(uuid)',
+    'private.check_import_epoch(text)', 'private.keep_import_holds(text, uuid[], jsonb, text)', 'private.quiet_show_text(uuid)',
     'private.apply_directory_change(text, uuid, jsonb, jsonb)', 'private.keep_data_transfer(uuid, text, text, text, text, integer, text, jsonb)',
     // V2.2.5 (FT-0250): a member's own export, only the signed-in member; it notes a time and answers how long to wait.
     'public.begin_personal_export()',

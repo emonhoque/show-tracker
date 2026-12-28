@@ -46,7 +46,7 @@ const stubs = {
     export const endRecoverySession = async () => ({ revoked: true })
   `,
   '@/lib/show-editor/effect.server': 'export const editEffect = async () => null',
-  '@/lib/badges': 'export const evaluateAndUnlockBadges = async () => {}',
+  '@/lib/badges': 'export const evaluateAndUnlockBadges = async () => {}; export const readBadgeInputEpoch = async () => "1"',
   '@/lib/supabase/admin': `
     export const createSupabaseAdminClient = () => {
       if (globalThis.routeTestAdminClient) return globalThis.routeTestAdminClient

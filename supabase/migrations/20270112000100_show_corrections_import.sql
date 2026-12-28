@@ -10,11 +10,14 @@
 --   a show at the same venue whose venue or city text is corrected tells nobody that its venue changed.
 -- New shows still come only through the AI Importer, and nothing is deleted.
 --
+-- Edit Show follows the same rule when an administrator adds an artist to a past show: public.save_show_correction saves the show as
+-- public.save_show_details does, under the epoch of the effect that was shown, and keeps the same holds in the same transaction.
+--
 --   private.check_import_epoch, private.keep_import_holds, private.quiet_show_text   the parts that need more rights than an administrator's session.
 --
 -- Compatibility: the new parameters have defaults, so the previous application's call with six named values still works and is still refused
 -- for the fields above.
--- Rollback: drop the function and the three helpers; create run_data_import from 20270108000200 again with its comment and grants.
+-- Rollback: drop the two functions and the three helpers; create run_data_import from 20270108000200 again with its comment and grants.
 begin;
 
 create function private.check_import_epoch(p_epoch text)
@@ -36,7 +39,7 @@ begin
 end;
 $$;
 
-create function private.keep_import_holds(p_kind text, p_ids uuid[], p_holds jsonb)
+create function private.keep_import_holds(p_kind text, p_ids uuid[], p_holds jsonb, p_reason text)
 returns void
 language plpgsql
 security definer
@@ -51,7 +54,7 @@ begin
      where not exists (select 1 from public.shows w where w.id = s.id and w.recycled_at is null and case p_kind when 'shows' then w.id when 'venues' then w.venue_id else w.series_id end = any (p_ids))) then
     raise exception using errcode = '22023', message = 'The held badges do not belong to this import.';
   end if;
-  perform private.keep_badge_holds(p_holds, 'Corrected with an import file');
+  perform private.keep_badge_holds(p_holds, p_reason);
 end;
 $$;
 
@@ -69,8 +72,8 @@ begin
    where e.kind = 'show.changed' and e.subject_id = p_show and e.xmin = pg_catalog.pg_current_xact_id()::xid;
 end;
 $$;
-revoke all on function private.check_import_epoch(text), private.keep_import_holds(text, uuid[], jsonb), private.quiet_show_text(uuid) from public, anon, authenticated, service_role;
-grant execute on function private.check_import_epoch(text), private.keep_import_holds(text, uuid[], jsonb), private.quiet_show_text(uuid) to authenticated;
+revoke all on function private.check_import_epoch(text), private.keep_import_holds(text, uuid[], jsonb, text), private.quiet_show_text(uuid) from public, anon, authenticated, service_role;
+grant execute on function private.check_import_epoch(text), private.keep_import_holds(text, uuid[], jsonb, text), private.quiet_show_text(uuid) to authenticated;
 
 drop function public.run_data_import(uuid, text, text, text, integer, jsonb);
 -- p_changes as before. A show also takes "title", "date_time" with "time_local", "venue_id", "venue" and "city" in "set".
@@ -195,7 +198,7 @@ begin
   end loop;
 
   if p_holds is not null and p_holds <> '[]'::jsonb then
-    perform private.keep_import_holds(p_kind, v_ids, p_holds);
+    perform private.keep_import_holds(p_kind, v_ids, p_holds, 'Corrected with an import file');
   end if;
 
   return private.keep_data_transfer(p_id, 'import', p_kind, p_format, p_file_name, p_rows, v_digest,
@@ -206,6 +209,27 @@ comment on function public.run_data_import(uuid, text, text, text, integer, json
   'Administrators: saves the approved changes of one directory or show file in one transaction, each compared with the value seen in the review. The start, venue and past lineup of a show need the badge epoch their effect was worked out under. Never deletes a record or creates a show (V2.2.5, V2.3.1).';
 revoke all on function public.run_data_import(uuid, text, text, text, integer, jsonb, jsonb, text) from public, anon, service_role;
 grant execute on function public.run_data_import(uuid, text, text, text, integer, jsonb, jsonb, text) to authenticated;
+
+create function public.save_show_correction(p_show_id uuid, p_show jsonb, p_lineup jsonb, p_lineup_revision integer, p_expected jsonb, p_set_times jsonb, p_holds jsonb, p_badge_epoch text)
+returns public.shows
+language plpgsql
+set search_path = ''
+as $$
+declare
+  v_show public.shows;
+begin
+  perform private.check_import_epoch(p_badge_epoch);
+  v_show := public.save_show_details(p_show_id, p_show, p_lineup, p_lineup_revision, p_expected, p_set_times, null);
+  if p_holds is distinct from '[]'::jsonb then
+    perform private.keep_import_holds('shows', array[p_show_id], p_holds, 'Corrected in Edit Show');
+  end if;
+  return v_show;
+end;
+$$;
+comment on function public.save_show_correction(uuid, jsonb, jsonb, integer, jsonb, jsonb, jsonb, text) is
+  'Administrators: saves a past show whose lineup gets an artist, after the effect on members was shown: only under that badge epoch, with the badges it makes possible held and earned badge dates kept (V2.3.1).';
+revoke all on function public.save_show_correction(uuid, jsonb, jsonb, integer, jsonb, jsonb, jsonb, text) from public, anon, service_role;
+grant execute on function public.save_show_correction(uuid, jsonb, jsonb, integer, jsonb, jsonb, jsonb, text) to authenticated;
 
 -- Carriage-return guard (DR-144). Every incremental migration ends with this block, unchanged, just before its `commit;`.
 -- It refuses the whole migration if a function this transaction created or replaced holds a carriage return: from a file

@@ -239,7 +239,7 @@ export function EditShowDialog({ open, onOpenChange, show, onShowUpdated, isPast
           <DialogBody>
             <div className="show-editor-stack">
               {effect?.again && <Alert tone="warning">{effect.again}</Alert>}
-              {effect && <CorrectionEffect effect={effect.value} held={false} />}
+              {effect && <CorrectionEffect effect={effect.value} />}
             </div>
           </DialogBody>
           <DialogFooter>

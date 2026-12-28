@@ -197,9 +197,9 @@ export async function dataTransferChecks(db, ok) {
       () => member(BEN, () => q('select public.admin_data_transfers()')),
       () => member(BEN, () => q(`select private.apply_directory_change('artists', $1, '{}', '{"disambiguation":"x"}')`, [lane])),
       () => member(ADA, () => q('select * from private.data_transfers')),
-      () => member(BEN, () => q(`select private.check_import_epoch('1')`)), () => member(BEN, () => q(`select private.keep_import_holds('shows', '{}', '[]')`)),
+      () => member(BEN, () => q(`select private.check_import_epoch('1')`)), () => member(BEN, () => q(`select private.keep_import_holds('shows', '{}', '[]', 'x')`)), () => member(BEN, () => q(`select public.save_show_correction(gen_random_uuid(), '{}', null, null, null, null, '[]', '1')`)),
       () => member(BEN, () => q('select private.quiet_show_text($1)', [lane]))])
-    return (code === '42501,42501,42501,42501,42501,42501,42501,42501' && (await one('select count(*)::int c from private.data_transfers')).c === before) || code
+    return (code === '42501,42501,42501,42501,42501,42501,42501,42501,42501' && (await one('select count(*)::int c from private.data_transfers')).c === before) || code
   })
   await step('the history lists exports, file imports and finished AI imports, newest first, without contents', async () => {
     await member(EVE, () => q(`select public.record_data_export($1, 'artists', 'csv', 'artists.csv', 184)`, [id(next++)]))
