@@ -1,6 +1,7 @@
 // Badges that wait for a decision (FT-0404, DEC-957; MIG-127). When a corrected show date makes a badge possible that was not possible
 // before, it is held: the evaluator does not award it until an administrator says yes. A held badge the member earns without those shows is
-// awarded like any other. A stored badge date that rests on such a show is held as well: it stays, and no correction touches it. Pure.
+// awarded like any other. A badge date that rests on such a show is held as well: no date is written
+// while it waits. A stored date stays in any case (lib/achievements/corrections.ts). Pure.
 import type { HeldAward } from '@/lib/achievements/corrections'
 import type { Qualification } from '@/lib/achievements/rules'
 
@@ -16,7 +17,7 @@ const edition = (key: string, year: number | null) => `${key}|${year ?? ''}`
 const holdsOf = (holds: readonly BadgeHold[], kind: BadgeHold['kind']) =>
   new Map(holds.filter((hold) => hold.kind === kind).map((hold) => [edition(hold.badge_key, hold.scope_year), hold]))
 
-/** The held awards whose stored date may be compared with the records. */
+/** The held awards that may be given a date. */
 export function datesToCheck<T extends HeldAward>(held: readonly T[], holds: readonly BadgeHold[]): T[] {
   const fixed = holdsOf(holds, 'date')
   return held.filter((row) => !fixed.has(edition(row.badge_key, row.scope_year)))

@@ -10,6 +10,9 @@ import { parseSaveDetails } from '@/lib/show-editor/details.server'
 import { editEffect } from '@/lib/show-editor/effect.server'
 import { savedStart, showLocalToUTC } from '@/lib/time'
 import { showProviderSchema } from '@/lib/ticket-schemas'
+import { isAdministrator } from '@/lib/admin'
+import { groupRefusal, moveQuestion, type GroupedShow } from '@/lib/group-membership.server'
+import type { GroupName } from '@/lib/group-membership'
 import { readShow } from '@/lib/show-read'
 import { SELF_DELETE_MESSAGES, isSelfDeleteRefusal } from '@/lib/show-self-delete'
 import { showSeriesIdSchema } from '@/lib/series-schemas'
@@ -217,13 +220,29 @@ export async function PUT(
     }
 
     // Read the typed date and clock in the zone of the show's venue (the one named by this request, else the one it already has) (FT-0321)
-    const { data: current, error: currentError } = await supabase.from('shows').select('date_time, time_local, venue_id, place:venues(time_zone)').eq('id', id)
-      .maybeSingle().overrideTypes<{ date_time: string; time_local: string; venue_id: string | null; place: { time_zone: string | null } | null }, { merge: false }>()
+    const { data: current, error: currentError } = await supabase.from('shows').select('date_time, time_local, venue_id, id, title, series_id, group:show_series(id, name, type), place:venues(time_zone)').eq('id', id)
+      .maybeSingle().overrideTypes<GroupedShow & { time_local: string; venue_id: string | null; place: { time_zone: string | null } | null }, { merge: false }>()
     if (currentError) {
       console.error('Database error:', currentError.code ?? 'unexpected')
       return NextResponse.json({ error: 'Could not update show' }, { status: 500 })
     }
     if (!current) return NextResponse.json({ error: 'Show not found' }, { status: 404 })
+
+    // Only administrators put an existing show into a group, move it or take it out (also in the database, MIG-143). Before it leaves a group they
+    // are asked, as in Group Management: the answer names the group and what stays with it, and the second request says which group was seen.
+    const groupId = seriesValidation.data || null
+    if (Object.hasOwn(body, 'series_id') && groupId !== current.series_id) {
+      if (!await isAdministrator(user.id)) return groupRefusal()
+      if (current.series_id && body.series_from !== current.series_id) {
+        const { data: to, error: groupError } = groupId
+          ? await supabase.from('show_series').select('id, name, type').eq('id', groupId).maybeSingle().overrideTypes<GroupName, { merge: false }>() : { data: null, error: null }
+        if (groupError) throw groupError
+        if (groupId && !to) return NextResponse.json({ error: 'That group no longer exists' }, { status: 400 })
+        return NextResponse.json({ error: 'This show is in another group. Nothing was saved.', reason: 'group', ...await moveQuestion(supabase, [current], to) },
+          { status: 409, headers: { 'Cache-Control': 'private, no-store' } })
+      }
+    }
+
     const storedZone = current.place?.time_zone ?? null
     const venueId = venueLink.present ? venueLink.venueId : current.venue_id
     const zone = venueId === current.venue_id ? storedZone : await readVenueTimeZone(supabase, venueId)
@@ -251,10 +270,8 @@ export async function PUT(
     const now = new Date()
     let seen: SeenEffect | null = null
     if (lineup.lineup && [new Date(current.date_time), utcDateTime].some((start) => hasShowStarted(start.toISOString(), now))) {
-      const { data: adminRow, error: adminError } = await createSupabaseAdminClient().from('app_admins').select('user_id').eq('user_id', user.id).maybeSingle()
-      if (adminError) throw adminError
       // The epoch first, so that a change made while this reads is noticed when saving.
-      const epoch = adminRow ? await readBadgeInputEpoch() : null
+      const epoch = await isAdministrator(user.id) ? await readBadgeInputEpoch() : null
       const worked = epoch === null ? null : await editEffect(supabase, id, fields, lineup.lineup, lineupRevision, now)
       const effect = worked?.effect
       if (effect && effect.print !== body.effect_print) {

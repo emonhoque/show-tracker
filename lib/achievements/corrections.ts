@@ -1,27 +1,24 @@
 // ---------------------------------------------------------------------------
-// Achieved-date corrections (MAINT-15 part C, decision D4; MIG-042). Pure functions: no database access, no clock.
+// The achieved dates of held awards (MAINT-15 part C, decision D4; MIG-042). Pure functions: no database access, no clock.
 //
 // The rules (rules.ts) reconstruct the earliest Eastern date on which the member met each achievement's current
-// criteria. When current records support a different known date for an edition the member already holds (an older
-// show entered later, a corrected show date, a late legacy claim), the evaluator sends that date to
-// public.correct_badge_dates, which changes only the achieved date, the evidence and the rule version.
+// criteria. An award keeps the achieved date it was first given (owner direction, 2026-12-28): when historical data is
+// corrected later (an older show entered, a show's date, venue, lineup or group changed, a show or an answer removed),
+// the date is neither moved nor cleared. This supersedes the re-dating of D4 and the withdrawal of DEC-266 and DEC-268.
 //
-// A stored date that current records give no date for is one of two cases (owner direction, MAINT-15 final corrections):
-//   - Temporary lack of evidence: the records the date rests on still give exactly that date, and the only uncertainty
-//     is a record added since without a date (a merchandise item awaiting its purchase date). The date is kept; once the
-//     item is dated the rules either confirm it or move it to a known earlier date.
-//   - Demonstrated unsupported: the records with known dates no longer give that date (the edition no longer qualifies,
-//     or its dated evidence was removed, re-dated or had its date cleared). The date is withdrawn: the award shows
-//     "Recorded [date]" until records support a date again, which the next evaluation then writes.
-// Both are judged only after a complete evaluation (a failed read writes nothing), and only for definitions this
-// evaluation covered: archived secrets, retired and superseded keys are never touched.
+// The evaluator still writes a first date (dateCorrections): an award without one, such as a legacy award or one that
+// rested on a merchandise item awaiting its purchase date, gains the date its records give, and keeps it from then on.
+// public.correct_badge_dates writes it, changing only the achieved date, the evidence and the rule version.
+//
+// Where the records say something else than a stored date, that is only told (dateDifferences, datingReport): another
+// known date, or none (the records with known dates no longer give it). A merchandise item without a purchase date is
+// no such difference while the dated records still give exactly the stored date.
+//
+// Judged only after a complete evaluation (a failed read writes nothing), and only for definitions this evaluation
+// covered: archived secrets, retired and superseded keys are never touched.
 //
 // Never: a recorded date (unlocked_at), key, scope or owner changed; a row created or removed; a notification sent.
-// Awards are permanent whatever happens to their date. Rows are matched by their exact key and scope year, never through
-// a superseded key.
-//
-// This supersedes MAINT-12 design R-12 ("written once at award time and never rewritten") for achieved dates only;
-// the recorded date stays written once (DEC-242).
+// Rows are matched by their exact key and scope year, never through a superseded key.
 // ---------------------------------------------------------------------------
 
 import { DEFINITIONS, keyStatus } from '@/lib/achievements/catalogue'
@@ -38,15 +35,15 @@ export interface HeldAward {
 export interface DateCorrection {
   badge_key: string
   scope_year: number | null
-  /** The corrected date; null only with `withdraw`. */
+  /** The date the records give; null only with `withdraw`. */
   achievedOn: string | null
   evidence: Evidence
   rule: string
-  /** The stored date is withdrawn because current records demonstrably no longer support it. */
+  /** Current records demonstrably no longer support the stored date. Only told, never written. */
   withdraw?: true
 }
 
-/** What, beyond the current qualifications, decides whether a stored date without a reconstructed one is kept. */
+/** What, beyond the current qualifications, decides whether the records differ from a stored date. */
 export interface CorrectionContext {
   /** Qualifications from records with known dates only (see `datedRecordsOnly`). */
   datedOnly: readonly Qualification[]
@@ -111,12 +108,19 @@ function planner(all: readonly Qualification[], context: CorrectionContext) {
 }
 
 /**
- * The corrections for the awards the member holds: every held active or evaluated secret edition whose current
- * qualification has a known date different from the stored one (or which has no version 1 metadata yet), and every stored
- * date that current records demonstrably no longer support (withdrawn). In key order, so the same records always give the
- * same list.
+ * The dates to write: every held active or evaluated secret edition without an achieved date whose current qualification
+ * has a known one. A stored date is never compared, so it never changes.
  */
-export function dateCorrections(all: readonly Qualification[], held: readonly HeldAward[], context: CorrectionContext): DateCorrection[] {
+export function dateCorrections(all: readonly Qualification[], held: readonly HeldAward[], { secrets }: Pick<CorrectionContext, 'secrets'>): DateCorrection[] {
+  return dateDifferences(all, held.filter((row) => row.metadata?.v !== 1 || !storedAchievedOn(row)), { secrets, datedOnly: [] })
+}
+
+/**
+ * Every held active or evaluated secret edition whose current qualification has a known date different from the stored one
+ * (or that has none stored), and every stored date that current records demonstrably no longer support. In key order, so
+ * the same records always give the same list. For a preview or a review: only dateCorrections may be written.
+ */
+export function dateDifferences(all: readonly Qualification[], held: readonly HeldAward[], context: CorrectionContext): DateCorrection[] {
   const plan = planner(all, context)
   const result: DateCorrection[] = []
   for (const row of held) {
@@ -133,17 +137,17 @@ export interface DatingLine {
   key: string
   /** Held editions with a known achieved date after reconciliation. */
   dated: number
-  /** Held editions whose records support no date (the award keeps "Recorded [date]"). */
+  /** Held editions without one (the award says "Recorded [date]"). */
   undated: number
-  /** Of those, editions whose stored date current records demonstrably no longer support (withdrawn, for review). */
-  withdrawn: number
-  /** Held editions whose reconstructed date is later than the recorded date, for review: [scope year, achieved, recorded]. */
+  /** Dated editions whose stored date current records demonstrably no longer support, for review. The date stays. */
+  unsupported: number
+  /** Held editions whose achieved date is later than the recorded date, for review: [scope year, achieved, recorded]. */
   laterThanRecorded: Array<[number | null, string, string]>
 }
 
 /**
  * The dry-run report for one member: per definition, how many held editions end up dated and undated, and every
- * reconstructed date later than the date the award was recorded. Counts and dates only, never evidence or identities.
+ * achieved date later than the date the award was recorded. Counts and dates only, never evidence or identities.
  */
 export function datingReport(all: readonly Qualification[], held: readonly HeldAward[], context: CorrectionContext): DatingLine[] {
   const plan = planner(all, context)
@@ -151,10 +155,10 @@ export function datingReport(all: readonly Qualification[], held: readonly HeldA
   for (const row of held) {
     const decided = plan(row)
     if (decided.kind === 'unevaluated') continue
-    const line = lines.get(row.badge_key) ?? { key: row.badge_key, dated: 0, undated: 0, withdrawn: 0, laterThanRecorded: [] }
+    const line = lines.get(row.badge_key) ?? { key: row.badge_key, dated: 0, undated: 0, unsupported: 0, laterThanRecorded: [] }
     lines.set(row.badge_key, line)
-    const achieved = decided.kind === 'set' ? decided.q.achievedOn : decided.kind === 'keep' ? decided.date : null
-    if (decided.kind === 'withdraw') line.withdrawn++
+    const achieved = (row.metadata?.v === 1 ? storedAchievedOn(row) : null) ?? (decided.kind === 'set' ? decided.q.achievedOn : null)
+    if (decided.kind === 'withdraw') line.unsupported++
     if (!achieved) { line.undated++; continue }
     line.dated++
     const recorded = appDay(row.unlocked_at)

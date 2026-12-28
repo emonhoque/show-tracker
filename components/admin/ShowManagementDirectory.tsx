@@ -29,6 +29,8 @@ import {
 } from '@/lib/admin-directories'
 import { artistPath, isTrustedArtworkUrl, venuePath } from '@/lib/entities'
 import { failureText } from '@/lib/failure-text'
+import { addedText, addShowsToGroup, type MoveQuestion, type MovingShow } from '@/lib/group-membership'
+import { MoveShowsDialog } from '@/components/groups/MoveShowsDialog'
 import { useStartAddress } from '@/lib/hooks/use-start-address'
 import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
 import { useRememberedIn } from '@/lib/page-memory'
@@ -331,7 +333,7 @@ function Directory() {
       )}
       <AddToGroup open={grouping} onOpenChange={setGrouping} groups={groups} showIds={[...selected]}
         onDone={(name, added) => {
-          showToast({ title: 'Added to group', description: `${countLabel(added, 'show')} now belong to “${name}”.`, type: 'success', duration: 4000 })
+          showToast({ title: addedText(added), description: added === 0 ? `Every selected show belongs to “${name}”.` : `To “${name}”.`, type: 'success', duration: 4000 })
           setSelected(new Set())
           reload()
         }} />
@@ -434,23 +436,22 @@ function AddToGroup({ open, onOpenChange, groups, showIds, onDone }: {
   onDone: (groupName: string, added: number) => void
 }) {
   const [groupId, setGroupId] = useState('')
+  const [moving, setMoving] = useState<MoveQuestion | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const group = useMemo(() => groups?.find((option) => option.id === groupId) ?? null, [groups, groupId])
 
-  const submit = async () => {
+  const submit = async (confirmed?: MovingShow[]) => {
     if (!group) { setError('Choose a group.'); return }
     setBusy(true)
     setError('')
     try {
-      const response = await fetch(`/api/series/${group.id}/shows`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ show_ids: showIds }),
-      })
-      const data = await response.json().catch(() => ({}))
-      if (!response.ok) throw new Error(data.error || 'Could not add the shows to the group.')
+      const result = await addShowsToGroup(group.id, showIds, (confirmed ?? []).map((show) => ({ show_id: show.id, from: show.group.id })))
+      if (result.status === 'confirm') { setMoving(result.question); return }
+      setMoving(null)
       onOpenChange(false)
       setGroupId('')
-      onDone(group.label, data.added ?? showIds.length)
+      onDone(group.label, result.added)
     } catch (caught) {
       setError(failureText(caught, 'Could not add the shows to the group.'))
     } finally {
@@ -464,7 +465,7 @@ function AddToGroup({ open, onOpenChange, groups, showIds, onDone }: {
         <DialogHeader>
           <DialogTitle>Add {countLabel(showIds.length, 'show')} to a group</DialogTitle>
           <DialogDescription>
-            Only the group changes. A selected show that already belongs to another group moves to the one you choose.
+            Only the group changes. If a selected show is in another group, you are asked before it moves.
           </DialogDescription>
         </DialogHeader>
         <DialogBody>
@@ -475,10 +476,15 @@ function AddToGroup({ open, onOpenChange, groups, showIds, onDone }: {
             </NativeSelect>
           </Field>
         </DialogBody>
-        <DialogFooter error={error}>
+        <DialogFooter error={moving ? undefined : error}>
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>Cancel</Button>
           <Button type="button" onClick={() => void submit()} loading={busy}>{busy ? 'Adding…' : 'Add to group'}</Button>
         </DialogFooter>
+        {/* Inside, so that asking is not a press outside this dialog. */}
+        {moving && (
+          <MoveShowsDialog question={moving} others={showIds.length - moving.moving.length} busy={busy} error={error}
+            onCancel={() => { setMoving(null); setError('') }} onConfirm={() => void submit(moving.moving)} />
+        )}
       </DialogContent>
     </Dialog>
   )

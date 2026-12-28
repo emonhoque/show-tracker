@@ -906,21 +906,24 @@ const badArtwork = await rest('/show_series', { method: 'POST', body: { name: 'B
 const otherStoreArtwork = await rest('/show_series', { method: 'POST', body: { name: 'Other store', artwork_url: 'https://otherstore123.public.blob.vercel-storage.com/a.png' }, token: siA.token, headers: prefer })
 const emptyName = await rest('/show_series', { method: 'POST', body: { name: '   ' }, token: siA.token, headers: prefer })
 const anonSeries = await rest('/show_series?select=*')
-const assign = await rest(`/shows?id=in.(${SS1},${SS2})`, { method: 'PATCH', body: { series_id: serId }, token: siA.token, headers: prefer })
+// Which group an existing show is in is an administrator's decision (MIG-143).
+const mAssign = await rest(`/shows?id=in.(${SS1},${SS2})`, { method: 'PATCH', body: { series_id: serId }, token: siA.token, headers: prefer })
+const assign = await rest(`/shows?id=in.(${SS1},${SS2})`, { method: 'PATCH', body: { series_id: serId }, token: T, headers: prefer })
 const serEmbed = await rest(`/shows?select=id,series_id,series:show_series(id,name,description,artwork_url,type)&series_id=eq.${serId}&order=date_time`, { token: uM.token })
 const mEdit = await rest(`/show_series?id=eq.${serId}`, { method: 'PATCH', body: { name: 'Fixture Tour (edited by member two)', type: 'festival' }, token: uM.token, headers: prefer })
 const mDelete = await rest(`/show_series?id=eq.${serId}`, { method: 'DELETE', token: uM.token, headers: prefer })
 const mDetach = await rest(`/shows?id=eq.${SS2}`, { method: 'PATCH', body: { series_id: null }, token: uM.token, headers: prefer })
-const mReattach = await rest(`/shows?id=eq.${SS2}`, { method: 'PATCH', body: { series_id: serId }, token: uM.token, headers: prefer })
-const ghostSeries = await rest(`/shows?id=eq.${SS1}`, { method: 'PATCH', body: { series_id: '30000000-0000-4000-8000-0000000000ff' }, token: siA.token, headers: prefer })
+const aDetach = await rest(`/shows?id=eq.${SS2}`, { method: 'PATCH', body: { series_id: null }, token: T, headers: prefer })
+const aReattach = await rest(`/shows?id=eq.${SS2}`, { method: 'PATCH', body: { series_id: serId }, token: T, headers: prefer })
+const ghostSeries = await rest(`/shows?id=eq.${SS1}`, { method: 'PATCH', body: { series_id: '30000000-0000-4000-8000-0000000000ff' }, token: T, headers: prefer })
 const serAssigned = serviceRecords() === seriesBefore
 const aDelete = await rest(`/show_series?id=eq.${serId}`, { method: 'DELETE', token: T, headers: prefer })
-rec('LR-11j', 'series through the Data API: a member creates one (id, bad artwork host, another Blob store and an empty name are refused; anonymous cannot read), assigns shows, a second member sees it embedded, edits it and detaches and re-attaches a show; a member cannot delete it; an administrator can, which detaches the shows and changes no RSVP, expense or badge',
+rec('LR-11j', 'series through the Data API: a member creates one (id, bad artwork host, another Blob store and an empty name are refused; anonymous cannot read), a second member sees it embedded and edits it; a member cannot assign or detach existing shows or delete it; an administrator can, which detaches the shows and changes no RSVP, expense or badge',
   mkSeries.status === 201 && mkSeries.json?.[0]?.type === 'tour' && Boolean(serId) && forgedId.status >= 400 && badArtwork.status >= 400 && otherStoreArtwork.status >= 400 && emptyName.status >= 400 && anonSeries.status >= 400 &&
-  assign.status < 300 && assign.json?.length === 2 &&
+  mAssign.status === 403 && assign.status < 300 && assign.json?.length === 2 &&
   serEmbed.status === 200 && serEmbed.json?.length === 2 && serEmbed.json.every((show) => show.series?.id === serId && show.series.name === 'Fixture Tour' && show.series.type === 'tour') &&
   mEdit.status < 300 && mEdit.json?.[0]?.type === 'festival' && mDelete.status < 300 && mDelete.json?.length === 0 &&
-  mDetach.json?.length === 1 && mReattach.json?.length === 1 && ghostSeries.status >= 400 && serAssigned &&
+  mDetach.status === 403 && aDetach.json?.length === 1 && aReattach.json?.length === 1 && ghostSeries.status >= 400 && serAssigned &&
   aDelete.status < 300 && aDelete.json?.length === 1 &&
   Number(psql(`select count(*) from public.shows where id in ('${SS1}', '${SS2}') and series_id is null`)) === 2 && serviceRecords() === seriesBefore,
   `create ${mkSeries.status}, forged id ${forgedId.status}, bad art ${badArtwork.status}/${otherStoreArtwork.status}, empty ${emptyName.status}, anon ${anonSeries.status}, assign ${assign.json?.length}, embed ${serEmbed.json?.length}, member edit ${mEdit.json?.length}, member delete ${mDelete.json?.length}, admin delete ${aDelete.json?.length}`)

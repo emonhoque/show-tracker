@@ -134,6 +134,7 @@ export function useShowManagement({ onChanged, onDeleted, isAdmin = false }: {
           setEditOpen(open)
         }}
         show={editing}
+        isAdmin={isAdmin}
         onShowUpdated={() => {
           showToast({ title: 'Show updated', type: 'success', duration: 4000 })
           setEditOpen(false)

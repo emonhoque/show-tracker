@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { Field } from '@/components/ui/form'
+import { Input } from '@/components/ui/input'
 import { MenuSelect, type MenuSelectGroup } from '@/components/ui/select'
 import { SeriesDialog } from '@/components/SeriesDialog'
 import { formatDateSpan, isSeriesArchived } from '@/lib/series'
@@ -36,7 +37,19 @@ interface SeriesOption extends SeriesRef {
  * end of the list; the show's own series and the current selection stay listed while it is closed, so editing a
  * historical show never loses or hides its series.
  */
-export function SeriesField({ value, onChange, onCreated, disabled, current }: {
+export function SeriesField({ locked, ...props }: Choice & {
+  /** Edit Show for a member: only administrators change the group of a show that exists, so it is said and not chosen. */
+  locked?: boolean
+}) {
+  if (!locked) return <SeriesChoice {...props} />
+  return (
+    <Field label="Tour or festival" description="Only administrators can change this once the show exists.">
+      <Input readOnly value={props.current?.name ?? 'None'} />
+    </Field>
+  )
+}
+
+interface Choice {
   value: string
   /** The group itself comes with its id where the list holds it. */
   onChange: (seriesId: string, series?: SeriesRef) => void
@@ -45,7 +58,9 @@ export function SeriesField({ value, onChange, onCreated, disabled, current }: {
   disabled?: boolean
   /** The show's present series, kept selectable even if the list could not be loaded. */
   current?: SeriesRef | null
-}) {
+}
+
+function SeriesChoice({ value, onChange, onCreated, disabled, current }: Choice) {
   const [options, setOptions] = useState<SeriesOption[]>([])
   const [loadFailed, setLoadFailed] = useState(false)
   const [creating, setCreating] = useState(false)

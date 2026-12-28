@@ -2,9 +2,10 @@
 
 import { useMemo, useRef, useState } from 'react'
 import Link from '@/components/PressLink'
-import { Layers, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Layers, ListPlus, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react'
 import { AdminPageActions, AdminRecordsLoading, AdminWorkspaceLayout } from '@/components/AdminWorkspace'
 import { AdminFilters } from '@/components/admin/AdminFilters'
+import { SeriesAddShowsDialog } from '@/components/SeriesAddShowsDialog'
 import { SeriesDialog } from '@/components/SeriesDialog'
 import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -23,6 +24,7 @@ import {
   filterGroups, removalSummary, removeGroups, showCountText, sortGroups,
   type DirectoryGroup, type GroupSizeFilter, type GroupSort, type GroupTypeFilter, type RemovalOutcome,
 } from '@/lib/group-directory'
+import { addedText } from '@/lib/group-membership'
 import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
 import { useRememberedIn } from '@/lib/page-memory'
 import { seriesPath } from '@/lib/show-share'
@@ -72,6 +74,8 @@ function Directory() {
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
   const [creating, setCreating] = useState(false)
   const [editing, setEditing] = useState<DirectoryGroup | null>(null)
+  /** The group existing shows are being added to: chosen in its row, or the one just created. */
+  const [adding, setAdding] = useState<{ id: string; name: string } | null>(null)
   const [removing, setRemoving] = useState<DirectoryGroup[] | null>(null)
   const searchField = useRef<HTMLInputElement>(null)
 
@@ -131,7 +135,7 @@ function Directory() {
           <IdentityList className="admin-directory">
             {page.map((group) => (
               <GroupRow key={group.id} group={group} checked={selected.has(group.id)} onToggle={() => toggleSelected(group.id)}
-                onEdit={() => setEditing(group)} onRemove={() => setRemoving([group])} />
+                onEdit={() => setEditing(group)} onAddShows={() => setAdding(group)} onRemove={() => setRemoving([group])} />
             ))}
           </IdentityList>
           {shown.length > page.length && (
@@ -155,7 +159,13 @@ function Directory() {
           onSaved={(saved: SeriesRef) => {
             reload()
             showToast({ title: 'Group created', description: `“${saved.name}” was created.`, type: 'success', duration: 3000 })
+            // A new group is empty, and its shows usually exist already.
+            setAdding({ id: saved.id, name: saved.name })
           }} />
+      )}
+      {adding && (
+        <SeriesAddShowsDialog open onOpenChange={(open) => { if (!open) setAdding(null) }} seriesId={adding.id} seriesName={adding.name}
+          onAdded={(count) => { reload(); showToast({ title: addedText(count), description: `To “${adding.name}”.`, type: 'success', duration: 3000 }) }} />
       )}
       {editing && (
         <SeriesDialog open onOpenChange={(open) => { if (!open) setEditing(null) }} series={editing}
@@ -176,11 +186,12 @@ function Directory() {
   )
 }
 
-function GroupRow({ group, checked, onToggle, onEdit, onRemove }: {
+function GroupRow({ group, checked, onToggle, onEdit, onAddShows, onRemove }: {
   group: DirectoryGroup
   checked: boolean
   onToggle: () => void
   onEdit: () => void
+  onAddShows: () => void
   onRemove: () => void
 }) {
   const art = group.artwork_url && isTrustedBlobUrl(group.artwork_url) ? group.artwork_url : null
@@ -205,6 +216,7 @@ function GroupRow({ group, checked, onToggle, onEdit, onRemove }: {
       )}
       actions={(
         <>
+          <Button variant="outline" className="admin-quick" onClick={onAddShows} aria-label={`Add shows to ${group.name}`}><ListPlus aria-hidden="true" />Add shows</Button>
           <Button variant="outline" className="admin-quick" onClick={onEdit} aria-label={`Edit ${group.name}`}><Pencil aria-hidden="true" />Edit</Button>
           <Button variant="outline" className="admin-quick" onClick={onRemove} aria-label={`Remove ${group.name}`}><Trash2 aria-hidden="true" />Remove</Button>
           <DropdownMenu>
@@ -212,6 +224,7 @@ function GroupRow({ group, checked, onToggle, onEdit, onRemove }: {
               <IconButton type="button" label={`More actions for ${group.name}`} variant="outline" className="admin-menu-only"><MoreHorizontal aria-hidden="true" /></IconButton>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
+              <DropdownMenuItem onSelect={onAddShows}><ListPlus aria-hidden="true" />Add shows</DropdownMenuItem>
               <DropdownMenuItem onSelect={onEdit}><Pencil aria-hidden="true" />Edit group</DropdownMenuItem>
               <DropdownMenuItem variant="destructive" onSelect={onRemove}><Trash2 aria-hidden="true" />Remove group…</DropdownMenuItem>
             </DropdownMenuContent>

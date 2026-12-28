@@ -259,11 +259,10 @@ async function runBadgePermissionChecks(db, migration, ok) {
     assert.ok(!('qualifying' in recapBadges) && recapBadges.awards.every((award) => award.evidence === null))
     // MAINT-15 D4 supersedes "historical metadata is never rewritten" for achieved dates only. The historical award
     // gains the date its records support, as a backfill award, keeping its key, recorded date and other metadata. The
-    // merch twin's stored date is supported by no current record, so it is withdrawn (MAINT-15 final corrections): the
-    // award, its recorded date and its origin stay, and it shows "Recorded" until a record supports a date again.
+    // merch twin has a date, which stays although no current record supports it.
     const afterArt = await q('select badge_key, unlocked_at, metadata from user_badges where badge_key in ($1,$2) order by badge_key', [key, twin])
     assert.deepEqual(afterArt.map((row) => [row.badge_key, String(row.unlocked_at)]), beforeArt.map((row) => [row.badge_key, String(row.unlocked_at)]))
-    assert.deepEqual(afterArt[0].metadata, { ...beforeArt[0].metadata, achievedOn: null, evidence: {}, rule: `${twin}@1` })
+    assert.deepEqual(afterArt[0].metadata, beforeArt[0].metadata)
     assert.deepEqual(afterArt[1].metadata, {
       ...beforeArt[1].metadata, v: 1, origin: 'backfill', achievedOn: afterArt[1].metadata.achievedOn,
       evidence: afterArt[1].metadata.evidence, rule: `${key}@1`,

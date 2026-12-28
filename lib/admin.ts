@@ -31,3 +31,10 @@ export async function requireAdmin(): Promise<AdminCheckResult> {
   }
   return { ok: true, userId: user.id, supabase }
 }
+
+/** Whether an active member already known to the caller is an administrator: for a route where only a part of the request needs one. */
+export async function isAdministrator(userId: string): Promise<boolean> {
+  const { data, error } = await createSupabaseAdminClient().from('app_admins').select('user_id').eq('user_id', userId).maybeSingle()
+  if (error) throw error
+  return data !== null
+}

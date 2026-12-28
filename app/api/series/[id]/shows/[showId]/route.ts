@@ -1,13 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { uuidParam } from '@/lib/api-schemas'
-import { getAuthenticatedUser } from '@/lib/supabase/server'
-import { signInNotChecked } from '@/lib/auth/refusal'
+import { groupAdministrator, groupRefusal } from '@/lib/group-membership.server'
 
-/** Removes one show from the series. The show itself, its RSVPs, tickets and expenses are untouched. */
+/** Removes one show from the series, for administrators (also in the database, MIG-143). The show itself, its RSVPs, tickets and expenses are untouched. */
 export async function DELETE(_request: NextRequest, { params }: { params: Promise<{ id: string; showId: string }> }) {
   try {
-    const { supabase, user } = await getAuthenticatedUser()
-    if (!user) return signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    const session = await groupAdministrator()
+    if (!session.ok) return session.response
+    const { supabase } = session
     const { id: rawId, showId: rawShowId } = await params
     const id = uuidParam.safeParse(rawId)
     const showId = uuidParam.safeParse(rawShowId)
@@ -19,6 +19,7 @@ export async function DELETE(_request: NextRequest, { params }: { params: Promis
       .eq('id', showId.data)
       .eq('series_id', id.data)
       .select('id')
+    if (error?.code === '42501') return groupRefusal()
     if (error) {
       console.error('Database error:', error)
       return NextResponse.json({ error: 'Could not remove the show from the group' }, { status: 500 })

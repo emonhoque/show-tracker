@@ -29,7 +29,11 @@ export const seriesPatchSchema = z.object({
   type: seriesTypeSchema.optional(),
 }).strict().refine((value) => Object.keys(value).length > 0, 'Nothing to change')
 
-export const seriesShowIdsSchema = z.object({ show_ids: z.array(z.string().uuid()).min(1).max(100) }).strict()
+/** Shows to put into a group. `moves` names the ones the member agreed to take out of another group, and which (lib/group-membership.ts). */
+export const seriesShowIdsSchema = z.object({
+  show_ids: z.array(z.string().uuid()).min(1).max(100),
+  moves: z.array(z.object({ show_id: z.string().uuid(), from: z.string().uuid() }).strict()).max(100).optional(),
+}).strict()
 
 /** `series_id` accepted by Add Show and Edit Show: a UUID, or empty/null for none. */
 export const showSeriesIdSchema = z.union([z.string().uuid(), z.literal(''), z.null()])

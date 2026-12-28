@@ -210,7 +210,7 @@ export async function auditLogChecks(db, ok) {
   events = await recorded(async () => { group = (await member(ALEX, () => one("insert into show_series(name, type, description) values ('Harbor Lights', 'festival', 'Two nights') returning id"))).id })
   ok('creating a group records its presentation fields, including the description',
     events[0].changes[0].entity_type === 'group' && events[0].changes[0].changes.description.to === 'Two nights' && events[0].changes[0].changes.type.to === 'festival')
-  events = await recorded(() => member(ALEX, () => db.query('update shows set series_id = $1 where id = any($2)', [group, [S, other]])))
+  events = await recorded(() => member(ADMIN, () => db.query('update shows set series_id = $1 where id = any($2)', [group, [S, other]])))
   ok('adding several shows to a group is one event naming the group on each show',
     events.length === 1 && events[0].changes.length === 2 && events[0].changes.every((c) => c.changes.series_id.to.name === 'Harbor Lights'), JSON.stringify(events))
   events = await recorded(() => member(ADMIN, () => db.query('delete from show_series where id = $1', [group])))

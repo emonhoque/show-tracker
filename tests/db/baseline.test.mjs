@@ -30,6 +30,7 @@ import { artistSpotifyLinkChecks } from './features/artist-spotify-link-database
 import { expenseBatchSaveChecks } from './features/expense-batch-save-database.mjs'
 import { festivalExpensesChecks } from './features/festival-expenses-database.mjs'
 import { bucketListChecks } from './features/bucket-list-database.mjs'
+import { groupMembershipChecks } from './features/group-membership-database.mjs'
 import { goalsChecks } from './features/goals-database.mjs'
 import { invitationPreviewChecks } from './features/invitation-preview-database.mjs'
 import { venueTimeZoneChecks } from './features/venue-time-zones-database.mjs'
@@ -1213,14 +1214,21 @@ await as('authenticated', ALEX, async () => {
   await db.query(`update public.show_series set artwork_url = $2 where id = $1`, [SER1, blob('series/art.png')])
   ok('artwork from this application\'s own store is accepted', (await db.query('select artwork_url from public.show_series where id = $1', [SER1])).rows[0].artwork_url === blob('series/art.png'))
   await expectError('a member cannot rewrite created_at', `update public.show_series set created_at = now() where id = '${SER1}'`, /permission denied/)
-  ok('assigning shows to a series is an ordinary show update', (await db.query(`update public.shows set series_id = $1 where id in ($2, $3, $4)`, [SER1, SA, SB, SC])).affectedRows === 3)
+  // Since MIG-143 the group of an existing show is an administrator's decision (tests/db/features/group-membership-database.mjs).
+  await expectError('a member cannot put existing shows into a series', `update public.shows set series_id = '${SER1}' where id in ('${SA}', '${SB}', '${SC}')`, /Only administrators can change the group/)
+})
+await as('authenticated', ADMIN, async () => {
+  ok('an administrator assigning shows to a series is an ordinary show update', (await db.query(`update public.shows set series_id = $1 where id in ($2, $3, $4)`, [SER1, SA, SB, SC])).affectedRows === 3)
 })
 await as('authenticated', BOB, async () => {
   ok('a second member can edit and reclassify the first member\'s group',
     (await db.query(`update public.show_series set description = 'Edited by Bob', type = 'festival' where id = $1 returning type`, [SER1])).rows[0].type === 'festival')
-  ok('a second member detaches a show', (await db.query(`update public.shows set series_id = null where id = $1`, [SB])).affectedRows === 1)
-  ok('a second member re-attaches it', (await db.query(`update public.shows set series_id = $1 where id = $2`, [SER1, SB])).affectedRows === 1)
+  await expectError('a second member cannot detach a show', `update public.shows set series_id = null where id = '${SB}'`, /Only administrators can change the group/)
   ok('a member cannot delete a series (administrators only)', (await db.query('delete from public.show_series where id = $1', [SER1])).affectedRows === 0)
+})
+await as('authenticated', ADMIN, async () => {
+  ok('an administrator detaches a show', (await db.query(`update public.shows set series_id = null where id = $1`, [SB])).affectedRows === 1)
+  ok('an administrator re-attaches it', (await db.query(`update public.shows set series_id = $1 where id = $2`, [SER1, SB])).affectedRows === 1)
   await expectError('a show cannot point at a series that does not exist', `update public.shows set series_id = '30000000-0000-0000-0000-0000000000ff' where id = '${SA}'`, /shows_series_id_fkey/)
 })
 await as('authenticated', MAL, async () => {
@@ -1866,11 +1874,17 @@ await as('authenticated', ALEX, async () => {
     edited.title === 'Atomic Show (edited)' && edited.notes === null && edited.series_id === saveSeries && edited.venue_id === venue &&
     edited.time_local === '20:00' && edited.show_artists.length === 2 &&
     (await q(`select count(*)::int c from public.show_lineup where show_id = '${atomic.id}'`))[0].c === 2)
+  await expectSaveError('a member’s edit that would change the group is refused (MIG-143)', atomic.id, { title: 'Must Not Stick', series_id: null }, null, /Only administrators can change the group/)
+})
+await as('authenticated', ADMIN, async () => {
   const unlinked = (await runSave(atomic.id, { series_id: null, venue_id: null }, []))[0]
   ok('an edit that names series_id and venue_id as null clears them, and an empty lineup clears the lineup',
     unlinked.series_id === null && unlinked.venue_id === null && unlinked.venue === 'The Room' && JSON.stringify(unlinked.show_artists) === '[]' &&
     (await q(`select count(*)::int c from public.show_lineup where show_id = '${atomic.id}'`))[0].c === 0)
   await runSave(atomic.id, { series_id: saveSeries, venue_id: venue }, [{ name: 'Billed Headliner', position: 'Headliner', artist_id: spotifyIdentity.id }])
+  await expectSaveError('an edit linking a deleted series is refused', atomic.id, { title: 'Must Not Stick', series_id: GHOST }, [], /series_id_fkey/)
+})
+await as('authenticated', ALEX, async () => {
   const before = JSON.stringify(await q(`select * from public.shows where id = '${atomic.id}'`)) + JSON.stringify(await q(`select * from public.show_lineup where show_id = '${atomic.id}' order by slot`))
   const unchanged = async () => JSON.stringify(await q(`select * from public.shows where id = '${atomic.id}'`)) + JSON.stringify(await q(`select * from public.show_lineup where show_id = '${atomic.id}' order by slot`)) === before
   await expectSaveError('an edit with an invalid lineup position is refused', atomic.id, { title: 'Must Not Stick' }, [{ name: 'X', position: 'Opener' }], /billing position/)
@@ -1879,7 +1893,6 @@ await as('authenticated', ALEX, async () => {
   ok('... and nothing of the edit is kept', await unchanged())
   await expectSaveError('an edit with a lineup of more than 200 is refused', atomic.id, { title: 'Must Not Stick' }, Array.from({ length: 201 }, (_, i) => ({ name: 'A' + i, position: 'Support' })), /at most 200/)
   await expectSaveError('an edit linking a deleted venue is refused', atomic.id, { title: 'Must Not Stick', venue_id: GHOST }, [], /shows_venue_id_fkey/)
-  await expectSaveError('an edit linking a deleted series is refused', atomic.id, { title: 'Must Not Stick', series_id: GHOST }, [], /series_id_fkey/)
   await expectSaveError('an edit with an invalid date is refused', atomic.id, { title: 'Must Not Stick', date_time: 'not a date' }, [], /invalid input syntax/)
   ok('... and every refused edit left the show and its lineup exactly as they were', await unchanged())
   const countAtomic = async () => (await q(`select count(*)::int c from public.shows where title = 'Never Created'`))[0].c
@@ -3078,6 +3091,13 @@ await showPackages.exec(STUBS)
 for (const file of files) await showPackages.exec(readFileSync(join(dir, file), 'utf8'))
 await showPackageChecks(showPackages, ok)
 await showPackages.close()
+
+console.log('Only administrators change which group an existing show is in (MIG-143)')
+const groupMembership = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await groupMembership.exec(STUBS)
+for (const file of files) await groupMembership.exec(readFileSync(join(dir, file), 'utf8'))
+await groupMembershipChecks(groupMembership, ok)
+await groupMembership.close()
 
 console.log('A member’s export of their own data (V2.2.5)')
 const personalExports = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
