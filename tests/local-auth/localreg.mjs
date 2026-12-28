@@ -2580,9 +2580,13 @@ rec('LR-150', 'deleting a show you added through the Data API: the creator comes
   `creator ${sdCreator === siA.id}, exposed ${JSON.stringify(sdExposed.json).includes(sdCreator ?? 'none')}, table ${sdTableRead.status}, anon ${sdAnon.status}, other ${sdOther.json?.reason}, windows ${sdWindows.map((r) => r.json?.length ?? r.status)}, blocked ${sdBlocked.json?.reason}, old ${sdOld.json?.reason}, done ${sdDone.json?.status}, again ${sdAgain.json?.reason}, row ${JSON.stringify(sdRow)}, member sees ${sdSeen.json?.length}, late rsvp ${sdLate.status}, purge ${sdPurge.status}, restore ${sdRestore.json?.status}, admin ${sdAdminOld.json?.status}/${sdAdminBlocked.json?.status}, audit ${sdAudit.c}`)
 
 // The Journal's private photo store with the real Storage service (V2.3.0, MIG-135 to MIG-137).
+const invited = async (email) => { const token = rand(16); addInvitation(email, token); const { signIn: s } = await provision(email, { token }); return { token: s.token, id: s.id } }
 const { journalStore } = await import('./journal-store.mjs')
 await journalStore({ rec, psql, rows, auth, rest, rpc, API, PUB, SEC, admin: T,
-  invited: async (email) => { const token = rand(16); addInvitation(email, token); const { signIn: s } = await provision(email, { token }); return { token: s.token, id: s.id } } })
+  invited })
+// Studio's ticket stubs and dream festivals (V2.3.5).
+const { studioStore } = await import('./studio-store.mjs')
+await studioStore({ rec, psql, rows, rest, rpc, API, PUB, admin: T, invited })
 
 // (d) bookkeeping
 rec('LR-43', 'the policy row and its audit never diverge after all of the above', mode().revision === rows('select max(revision)::int m from private.registration_policy_audit')[0].m, `revision ${mode().revision}`)
