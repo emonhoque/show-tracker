@@ -78,7 +78,7 @@ export async function workOutImport(kind: TransferKind, changes: readonly Databa
       if ('series_id' in set) series.set(row.id, asText(set.series_id) || null)
       if (lineup) {
         const own = new Map(row.lineup.map((entry) => [entry.id, entry]))
-        // An added artist has no number yet, so nobody's own choice of artists can name it: exactly as after saving.
+        // An added artist has no number yet. Who chose their artists of the show gets it as after saving (readShow, selectionAfter).
         lineups.set(row.id, lineup.map((entry, slot) => ({
           ...(entry.entry_id ? own.get(entry.entry_id) : { id: `new:${slot}`, show_id: row.id, added_revision: 0, identity: entry.artist_id ? { spotify_id: present.artists.get(entry.artist_id)?.spotify_id ?? null } : null }),
           slot, billed_name: entry.name, billing: entry.position, artist_id: entry.artist_id, set_tag: entry.set_tag, b2b_group: entry.b2b_group,

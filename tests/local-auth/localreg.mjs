@@ -253,7 +253,7 @@ const ROUTINES = {
     'private.list_registration_members(integer)', 'public.get_registration_settings()', 'public.set_registration_mode(text, integer)', 'public.list_registration_members(integer)', 'public.save_my_ticket(uuid, text, text, text)', 'public.set_my_rsvp(uuid, text)',
     'public.set_show_lineup(uuid, jsonb, integer)', 'public.save_show(uuid, jsonb, jsonb, integer)', 'public.delete_unused_artist(uuid)', 'public.set_my_username(text)', 'public.member_badges(uuid)', 'private.is_reserved_username(text)',
     'public.set_my_expense_visibility(boolean)', 'public.set_my_attendance_name_sharing(boolean)', 'public.set_my_export_brand_name(boolean)', 'public.set_my_feature_visibility(text, boolean)', 'public.set_my_link_service(text, text)', 'public.set_my_recap_posters(text, jsonb)', 'public.add_my_passport_stamps(text[])', 'public.dismiss_my_account_checklist()', 'public.show_attendee_summary(uuid)', 'public.attendance_overrides(uuid[])', 'public.claimed_duplicate_rsvps(uuid[])',
-    'public.attendance_review_shows(uuid[])', 'public.global_search(text)', 'private.search_key(text)', 'private.search_rank(text, text, text)',
+    'public.attendance_review_shows(uuid[])', 'public.confirm_attendance_selection(uuid, integer)', 'public.global_search(text)', 'private.search_key(text)', 'private.search_rank(text, text, text)',
     'public.admin_audit_log(jsonb)', 'public.admin_audit_actors()', 'public.claim_badge_notifications()',
     // V2.2 (MIG-106): the member takes awards they have seen revealed off their own list.
     'public.complete_badge_reveals(text[])',
@@ -1533,6 +1533,12 @@ try {
   const body = await response.json()
   const showCard = body.shows?.[0]
   const other = await rpc('attendance_review_shows', { p_show_ids: [AS] }, uM.token)
+  const confirmed = await rpc('confirm_attendance_selection', { p_show_id: AS, p_lineup_revision: asRevision() }, siA.token)
+  const reviewed = await rpc('attendance_review_shows', { p_show_ids: [AS] }, siA.token)
+  const notTheirs = await rpc('confirm_attendance_selection', { p_show_id: AS, p_lineup_revision: asRevision() - 1 }, siA.token)
+  rec('LR-76B', 'a member confirms the lineup they looked at, and an added artist is no longer new (MIG-140)',
+    confirmed.json === true && reviewed.status === 200 && reviewed.json.length === 0 && notTheirs.json === false,
+    `confirm ${confirmed.status} ${confirmed.json}, review rows ${reviewed.json?.length}, older lineup ${notTheirs.json}`)
   rec('LR-76', 'artist detail uses real PostgREST relations and a real Auth session, shares claimed RSVP counts, and keeps ticket and review data owner-only',
     linkArtist.status === 200 && response.status === 200 && response.headers.get('cache-control') === 'private, no-store' &&
     body.stats?.personal.attended === 1 && body.stats?.community.attendances === 2 && showCard?.rsvps.going.length === 2 &&

@@ -139,7 +139,7 @@ export async function importCorrectionsChecks(db, ok) {
     assert.equal((await send((await review('venues', [{ venue_id: WEST, address: '1 Canyon Road' }])).request))[1].result?.changed, 1)
     assert.equal((await send((await review('shows', [{ show_id: show(3), title: 'Still ahead' }])).request))[1].result?.changed, 1)
 
-    // -- One rule everywhere: an added artist counts for everyone who was Going, and nobody's own choice of artists changes --------------------
+    // -- One rule everywhere: an added artist counts for everyone who was Going, also for who had chosen their artists ------------------------
     const entry = async (name) => (await one('select id from show_lineup where show_id = $1 and billed_name = $2', [show(1), name])).id
     await q('insert into show_attendance_selections(show_id, user_id, reviewed_revision) select id, $2, lineup_revision from shows where id = $1', [show(1), PICKY])
     await q('insert into show_attendance_entries(show_id, user_id, entry_id) values ($1, $2, $3)', [show(1), PICKY, await entry('Nova Lane')])
@@ -147,9 +147,11 @@ export async function importCorrectionsChecks(db, ok) {
     const choice = await chosen()
     const byFile = await review('shows', [{ show_id: show(1), lineup: [{ artist: 'File Act' }] }])
     const [, fileEffect] = await send(byFile.request)
-    assert.deepEqual([fileEffect.effect.members, fileEffect.effect.figures.artists], [3, 2], 'all three were Going; Pat chose the artists of this show')
+    assert.deepEqual([fileEffect.effect.members, fileEffect.effect.figures.artists], [3, 3], 'all three were Going; Pat had chosen the artists of this show, and gets the new one too')
     assert.equal((await send({ ...byFile.request, print: fileEffect.effect.print }))[0], 200)
-    assert.deepEqual(await chosen(), choice)
+    const pats = async () => (await q('select l.billed_name from show_attendance_entries e join show_lineup l on l.id = e.entry_id where e.show_id = $1 and e.user_id = $2 order by l.slot', [show(1), PICKY])).map((row) => row.billed_name)
+    assert.deepEqual(await pats(), ['Nova Lane', 'File Act'], 'Low Tide stays left out')
+    assert.deepEqual(new Set((await chosen()).map((row) => row.reviewed_revision)), new Set(choice.map((row) => row.reviewed_revision)), 'the added one stays marked as new')
 
     const { PUT } = await import('../../../app/api/shows/[id]/route.ts')
     const edit = async (added, extra = {}) => {
@@ -168,7 +170,7 @@ export async function importCorrectionsChecks(db, ok) {
     assert.ok(held.some((badge) => /^diverse_taste_5 2025-09-1/.test(badge)) && !dana.some((badge) => badge.startsWith('diverse_taste')), JSON.stringify([held, dana]))
     const holds = () => q("select user_id, badge_key, kind, shows from private.badge_holds where reason = 'Corrected in Edit Show' order by user_id, badge_key")
     const [asked, shownEffect] = await edit(['Editor Act', 'Second Act'])
-    assert.deepEqual([asked, shownEffect.reason, shownEffect.effect.members, shownEffect.effect.figures.artists, shownEffect.effect.keptDates, shownEffect.effect.badges.map(({ member }) => member)], [409, 'effect', 3, 2, 1, ['Dana Files']])
+    assert.deepEqual([asked, shownEffect.reason, shownEffect.effect.members, shownEffect.effect.figures.artists, shownEffect.effect.keptDates, shownEffect.effect.badges.map(({ member }) => member)], [409, 'effect', 3, 3, 1, ['Dana Files']])
     assert.deepEqual(await names(), ['Nova Lane', 'Low Tide', 'File Act'], 'nothing is saved before the administrator has seen it')
     assert.equal((await edit(['Editor Act', 'Second Act'], { effect_print: '0'.repeat(64) }))[0], 409)
     assert.equal((await holds()).length, 0)
@@ -181,7 +183,7 @@ export async function importCorrectionsChecks(db, ok) {
     assert.deepEqual([plain, Object.hasOwn(answer, 'effect')], [200, false])
     signIn(ADMIN)
     assert.deepEqual(await names(), ['Nova Lane', 'Low Tide', 'File Act', 'Editor Act', 'Second Act', 'Member Act'])
-    assert.deepEqual(await chosen(), choice, 'an artist somebody deselected stays deselected, and nothing is chosen for them')
+    assert.deepEqual(await pats(), ['Nova Lane', 'File Act', 'Editor Act', 'Second Act', 'Member Act'], 'an artist somebody deselected stays deselected')
     await evaluate(); await evaluate(PICKY); await evaluate(ADMIN)
     assert.deepEqual([(await badges()).filter((badge) => held.includes(badge)), await badges(ADMIN)], [held, dana], 'earned badges keep their dates, and a new one waits for an answer')
 

@@ -252,7 +252,7 @@ export function ImportView({ onOpenChange, onView }: { onOpenChange: (open: fals
           <Rows items={[...others, ...doubtful]} row={tick} />
         </Section>
         <Section title="Adds to a lineup" count={planned.length} approve={grouped(planned)}><Rows items={planned} row={tick} /></Section>
-        <Section title="Adds to a past lineup" count={later.length} approve={grouped(later)} hint="Members who were Going count as having seen an added artist, unless they chose which artists they saw."><Rows items={later} row={tick} /></Section>
+        <Section title="Adds to a past lineup" count={later.length} approve={grouped(later)} hint="Members who were Going count as having seen an added artist. Whoever did not can deselect it in Artists Seen."><Rows items={later} row={tick} /></Section>
         <Section title="Empties a field" count={cleared.length}><Rows items={cleared} row={tick} /></Section>
         {plan.unknown > 0 && KINDS[kind].creates && (
           <Section title={`New ${kind}`} count={plan.creates.length || plan.unknown}>

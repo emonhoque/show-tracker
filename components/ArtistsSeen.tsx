@@ -101,15 +101,16 @@ export function hasPendingChange(sheet: AttendanceSheet, draft: Draft): boolean 
 }
 
 /**
- * The draft carried onto a changed lineup: a set stays ticked when one of its entries was ticked. A set that is new to a
- * customized selection starts unticked.
+ * The draft carried onto a changed lineup: a set stays ticked when one of its entries was ticked. A set that was not there before
+ * starts as it is stored: ticked, unless the member had left its artist out.
  */
 export function draftOnNewLineup(previous: AttendanceSheet, draft: Draft, next: AttendanceSheet): Draft {
   if (!draft.custom) return { custom: false, picked: new Set(setsOf(next).map((row) => row.key)) }
   const kept = setsOf(previous).filter((row) => draft.picked.has(row.key))
   const entries = new Set(kept.flatMap((row) => row.entryIds))
   const keys = new Set(kept.map((row) => row.key))
-  return { custom: true, picked: new Set(setsOf(next).filter((row) => keys.has(row.key) || row.entryIds.some((id) => entries.has(id))).map((row) => row.key)) }
+  const known = new Set(setsOf(previous).flatMap((row) => row.entryIds))
+  return { custom: true, picked: new Set(setsOf(next).filter((row) => keys.has(row.key) || row.entryIds.some((id) => entries.has(id)) || (row.selected && !row.entryIds.some((id) => known.has(id)))).map((row) => row.key)) }
 }
 
 const requestBody = (sheet: AttendanceSheet, draft: Draft) => ({
@@ -259,7 +260,9 @@ function AttendanceSheetDialog({ showId, request, onClose, onReview, onSaved, re
   const editable = Boolean(sheet?.eligible) && !saving
   const rows = sheet ? setsOf(sheet) : []
   const searchable = rows.length > SEARCH_FROM
-  const added = rows.filter((row) => row.isNew).length
+  const added = rows.filter((row) => row.isNew)
+  // An added set counts already, so keeping it is an answer too: saving the same choice confirms it.
+  const savable = dirty || Boolean(sheet?.custom && draft?.custom && added.length > 0)
   // "Sets" once a row is not simply one artist: a joint set, a labelled set or an artist's second set.
   const asSets = Boolean(review) || rows.some((row) => row.b2b || row.tag || rows.some((other) => other !== row && other.artists.some((name) => row.artists.includes(name))))
   const planned = rows.filter((row) => row.planned)
@@ -434,7 +437,7 @@ function AttendanceSheetDialog({ showId, request, onClose, onReview, onSaved, re
                 <div className="flex flex-wrap items-center justify-between gap-x-3 rounded-control bg-muted px-3 py-1.5 [@media(max-height:32rem)]:py-0.5">
                   <p className="min-w-0 flex-1 text-sm">
                     <strong className="font-label">{draft.custom ? 'Custom. ' : 'Default. '}</strong>
-                    {draft.custom ? `Only the ${asSets ? 'sets' : 'artists'} you select count.` : `Every ${asSets ? 'set' : 'artist'} counts, including any added later.`}
+                    {draft.custom ? `Only the ${asSets ? 'sets' : 'artists'} you select count. One added later is selected and marked New.` : `Every ${asSets ? 'set' : 'artist'} counts, including any added later.`}
                   </p>
                   {draft.custom && (
                     <Button type="button" variant="link" size="sm" className="px-0" disabled={!editable}
@@ -473,13 +476,7 @@ function AttendanceSheetDialog({ showId, request, onClose, onReview, onSaved, re
                   : `Choose the ${asSets ? 'sets' : 'artists'} you saw. Your selections update artist statistics, badges and cost-per-artist calculations without changing your show attendance.`}
               </DialogDescription>
               {sheet && !sheet.eligible && <Alert tone="info">Only a past show you marked Went can be customized.</Alert>}
-              {added > 0 && (
-                <Alert tone="warning">
-                  {added === 1
-                    ? `1 ${asSets ? 'set' : 'artist'} was added to this lineup after you made your selection. It is not selected.`
-                    : `${added} ${asSets ? 'sets were' : 'artists were'} added to this lineup after you made your selection. They are not selected.`}
-                </Alert>
-              )}
+              {added.length > 0 && <Alert tone="warning">{addedText(added, asSets)}</Alert>}
             </div>
 
             {loadFailed && !data && (
@@ -513,7 +510,7 @@ function AttendanceSheetDialog({ showId, request, onClose, onReview, onSaved, re
             {problem?.kind === 'failed' && (
               <Alert tone="danger">
                 <p>{problem.message}</p>
-                <Button type="button" variant="outline" size="sm" className="mt-2" disabled={saving || (!review && !dirty)} onClick={() => retry.current()}>Try again</Button>
+                <Button type="button" variant="outline" size="sm" className="mt-2" disabled={saving || (!review && !savable)} onClick={() => retry.current()}>Try again</Button>
               </Alert>
             )}
             {review ? (
@@ -531,7 +528,7 @@ function AttendanceSheetDialog({ showId, request, onClose, onReview, onSaved, re
             ) : (
               <div className="flex justify-end gap-2">
                 <Button type="button" variant="outline" onClick={requestClose} disabled={saving}>Cancel</Button>
-                <Button ref={saveButton} type="button" onClick={() => void save(null)} loading={saving} disabled={!editable || !dirty || problem?.kind === 'lineup' || problem?.kind === 'attendance'}>
+                <Button ref={saveButton} type="button" onClick={() => void save(null)} loading={saving} disabled={!editable || !savable || problem?.kind === 'lineup' || problem?.kind === 'attendance'}>
                   {saving ? 'Saving…' : 'Save'}
                 </Button>
               </div>
@@ -594,6 +591,16 @@ function AttendanceSheetDialog({ showId, request, onClose, onReview, onSaved, re
       />
     </>
   )
+}
+
+/** What was added since the member last saved, and what to do about it. */
+function addedText(added: readonly AttendancePerformance[], asSets: boolean): string {
+  const counted = added.filter((row) => row.selected).length, one = added.length === 1
+  const what = one ? `1 ${asSets ? 'set' : 'artist'} was` : `${added.length} ${asSets ? 'sets' : 'artists'} were`
+  const now = counted === 0 ? `${one ? 'It is' : 'They are'} not selected.`
+    : counted < added.length ? `${counted} of them ${counted === 1 ? 'is' : 'are'} selected and already ${counted === 1 ? 'counts' : 'count'}. Deselect what you did not see, then save.`
+      : `${one ? 'It is selected and already counts. Deselect it if you did not see it' : 'They are selected and already count. Deselect what you did not see'}, then save.`
+  return `${what} added to this lineup after you made your selection. ${now}`
 }
 
 /** The sets by billing. The whole row toggles; filtering hides rows and never changes what is ticked. */

@@ -234,7 +234,7 @@ export function EditShowDialog({ open, onOpenChange, show, onShowUpdated, isPast
         <DialogContent size="confirm" busy={form.work !== null}>
           <DialogHeader>
             <DialogTitle>What changes for members</DialogTitle>
-            <DialogDescription>An added artist counts as seen for everyone who was Going, unless they chose their artists of this show themselves.</DialogDescription>
+            <DialogDescription>An added artist counts as seen for everyone who was Going. Whoever did not see it can deselect it in Artists Seen.</DialogDescription>
           </DialogHeader>
           <DialogBody>
             <div className="show-editor-stack">

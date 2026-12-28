@@ -296,7 +296,7 @@ export function rsvpsByShow(rows: readonly StatisticsRsvp[]): Map<string, Statis
   return byShow
 }
 
-/** Only the session owner's past Going shows that have unreviewed artist additions. */
+/** Only the session owner's past Going shows with an artist added since they last saved or confirmed their selection. */
 export async function readAttendanceReviewShows(db: SupabaseClient, showIds: readonly string[]): Promise<ReadonlySet<string>> {
   const result = new Set<string>()
   const chunks = await readChunks([...new Set(showIds)], (ids) => readAll<{ show_id: string }>((from, to) => db

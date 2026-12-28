@@ -123,7 +123,7 @@ const kitSheet = {
   stateVersion: 1,
   artists: kitNames.map((name, i) => ({
     key: `name:${name}`, name, note: null, billing: i === 0 ? 'Headliner' : i < 6 ? 'Support' : 'Local',
-    entryIds: [`kit-${i}`], selected: i < 9, isNew: i === 11,
+    entryIds: [`kit-${i}`], selected: i < 9 || i === 11, isNew: i === 11,
   })),
 }
 /** Answers the sheet's three requests locally. Clearing every artist shows the badge confirmation. */

@@ -7,7 +7,7 @@ import type { ShowFields } from '@/lib/show-entities'
 
 /*
  * What an artist added to a past show in Edit Show means for members (V2.3.1), counted exactly as for a file: everybody who was Going saw the
- * artist, unless they chose their artists of that show themselves. For administrators: the route checks that first. Nothing is written here.
+ * artist, also who chose their artists of that show before. For administrators: the route checks that first. Nothing is written here.
  */
 
 /** Null when no artist is added, the show is ahead, nobody was Going, or the lineup is not the one that was opened (saving then refuses it). */

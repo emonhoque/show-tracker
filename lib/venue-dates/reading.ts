@@ -2,6 +2,9 @@
 // group. The dry run of the venue-date rule, the preview of a venue's correction and the preview of an import all count twice with the same
 // rules, once per reading, and compare. Nothing is written here.
 
+import { selectionAfter } from '@/lib/artist-attendance'
+import { joinedSelection, type JoinedPicks } from '@/lib/statistics-read'
+
 export interface ReadPlace { id: string; name?: string; city: string | null; region?: string | null; country?: string | null; time_zone?: string | null }
 export interface ReadGroup { id: string; type: string | null; days: Array<{ id: string; date_time: string; venue_id: string | null; place: { time_zone: string | null } | null }> }
 
@@ -25,7 +28,7 @@ export interface DateReading {
 }
 
 type StoredShow = { id: string; date_time: string; venue_id: string | null; time_local?: string | null; place: { time_zone?: string | null } | null
-  venue?: string | null; city?: string | null; lineup?: unknown; series_id?: string | null; series?: unknown; group?: unknown }
+  venue?: string | null; city?: string | null; lineup?: unknown; series_id?: string | null; series?: unknown; group?: unknown; picks?: JoinedPicks }
 
 /** One stored show under a reading. Without one it is the row itself. */
 export function readShow<T extends StoredShow>(row: T, reading?: DateReading): T {
@@ -37,6 +40,10 @@ export function readShow<T extends StoredShow>(row: T, reading?: DateReading): T
   const zone = reading.eastern ? null
     : venueId && reading.zones?.has(venueId) ? reading.zones.get(venueId)! : place?.time_zone
   const lineup = row.lineup === undefined ? undefined : reading.lineups?.get(row.id)
+  // The member's own choice follows the lineup as it does when it is saved.
+  const chosen = lineup && joinedSelection(row.picks)
+  type Entries = Parameters<typeof selectionAfter>[0]
+  const picks = chosen && [{ entries: [...selectionAfter(row.lineup as Entries, lineup as Entries, chosen)].map((entry_id) => ({ entry_id })) }]
   const regrouped = row.series_id !== undefined && Boolean(reading.series?.has(row.id))
   const seriesId = regrouped ? reading.series!.get(row.id)! : row.series_id
   const group = seriesId ? reading.groups?.get(seriesId) : undefined
@@ -44,6 +51,7 @@ export function readShow<T extends StoredShow>(row: T, reading?: DateReading): T
     ...row,
     ...(site ? { venue_id: site.venue_id, ...(row.venue !== undefined ? { venue: site.venue, city: site.city } : {}) } : {}),
     ...(lineup ? { lineup } : {}),
+    ...(picks ? { picks } : {}),
     ...(regrouped ? { series_id: seriesId } : {}),
     ...(regrouped || group ? { ...(row.group !== undefined ? { group: group ?? null } : {}), ...(row.series !== undefined ? { series: group ? { type: group.type } : null } : {}) } : {}),
     ...(moved ? { date_time: moved.start, ...(row.time_local !== undefined ? { time_local: moved.time } : {}) } : {}),

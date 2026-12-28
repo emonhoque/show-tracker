@@ -44,7 +44,7 @@ export interface AttendanceArtist {
   billing: string | null
   entryIds: string[]
   selected: boolean
-  /** Added to the lineup after the member last saved their selection, and not selected. */
+  /** Added to the lineup after the member last saved or confirmed their selection. It counts already, unless they had left the artist out (MIG-140). */
   isNew: boolean
 }
 
@@ -147,6 +147,9 @@ async function readState(supabase: SupabaseClient, userId: string, showId: strin
     if (key) entries.set(key, [...(entries.get(key) ?? []), row])
   }
   const artists = artistsAtShow(lineup)
+  const isAdded = (row: LineupRow) => custom && row.added_revision > selection.data!.reviewed_revision
+  /** Nothing of this artist was billed when the member last looked. */
+  const newArtist = (row: LineupRow) => (entries.get(artistKey(row) ?? '') ?? []).every(isAdded)
   const names = new Map<string, number>()
   for (const artist of artists) names.set(normalizedArtistName(artist.name), (names.get(normalizedArtistName(artist.name)) ?? 0) + 1)
   const shared = artists.filter((artist) => names.get(normalizedArtistName(artist.name))! > 1)
@@ -183,7 +186,7 @@ async function readState(supabase: SupabaseClient, userId: string, showId: strin
         billing: performance.billing,
         note: rows.map((row) => noteOf.get(artistKey(row) ?? ''))?.find(Boolean) ?? null,
         selected: isSelected,
-        isNew: custom && !isSelected && rows.every((row) => row.added_revision > selection.data!.reviewed_revision),
+        isNew: rows.every(isAdded) || rows.some((row) => isAdded(row) && newArtist(row)),
         planned: rows.some((row) => planned.has(row.id)),
         startsAt: slot?.starts_at ?? null,
         zone,
@@ -201,7 +204,7 @@ async function readState(supabase: SupabaseClient, userId: string, showId: strin
         billing: artist.billing,
         entryIds: billed.map((row) => row.id),
         selected: isSelected,
-        isNew: custom && !isSelected && billed.every((row) => row.added_revision > selection.data!.reviewed_revision),
+        isNew: billed.every(isAdded),
       }
     }),
   }
@@ -321,7 +324,18 @@ async function saveSelectionOnly(
     const epoch = await readBadgeInputEpoch()
     const checked = await check(supabase, userId, showId, input)
     if (!checked.ok) return checked
-    if (checked.unchanged) return { ok: true, stateVersion: checked.sheet.stateVersion }
+    if (checked.unchanged) {
+      // The choice stays as it is, and what was added since is no longer new. Only for the lineup the member had in front of them.
+      if (checked.sheet.performances?.some((row) => row.isNew) && input.lineupRevision === checked.sheet.lineupRevision) {
+        const { data, error } = await supabase.rpc('confirm_attendance_selection', { p_show_id: showId, p_lineup_revision: input.lineupRevision })
+        if (!error && !data) return conflict('lineup')
+        if (error) {
+          logStatisticsError('attendance confirm', error)
+          return { ok: false, status: 500, error: 'Could not save your selection' }
+        }
+      }
+      return { ok: true, stateVersion: checked.sheet.stateVersion }
+    }
     const now = new Date()
     const impact = await selectionImpact(userId, showId, input, checked.next, now)
     if (epoch !== await readBadgeInputEpoch()) continue
