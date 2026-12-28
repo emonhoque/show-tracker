@@ -48,7 +48,10 @@ function Festival({ festival, begun }: { festival: KeptFestival; begun: boolean 
     store.put({ ...festival, document: next })
     if (!begun) named({ at: 'festival', id })
   }
-  const drag = useBillDrag((to) => { put(moveAct(document, to.id, to.tier, to.before)); setSaid(`${acts.find((one) => one.id === to.id)?.name}, ${TIERS[to.tier]}`) })
+  const drag = useBillDrag(
+    (to) => { put(moveAct(document, to.id, to.tier, to.before)); setSaid(`${acts.find((one) => one.id === to.id)?.name}, ${TIERS[to.tier]}`) },
+    (gone) => { const one = acts.find((here) => here.id === gone); if (one) takeOff(one) },
+  )
   const act = acts.find((one) => one.id === asked), full = acts.length >= FESTIVAL_LIMITS.acts, fits = useMemo(() => billFits(document), [document])
 
   const add = (found: Found) => { put(addAct(document, found, here)); setSaid(`${found.name} added, ${acts.length + 1} on the bill`) }
@@ -101,7 +104,7 @@ function Festival({ festival, begun }: { festival: KeptFestival; begun: boolean 
               </div>
               {days > 1 && <SegmentedControl options={names.map((name, i) => ({ value: String(i), label: <><span className="max-sm:hidden">{name}</span><span className="sm:hidden">{name.slice(0, 3)}</span></>, ariaLabel: name }))} value={String(here)} onValueChange={(next) => setDay(Number(next))} label="Day" className="w-full" />}
               <div className="st-bill" data-dragging={drag.over ? '' : undefined} onPointerDown={drag.onPointerDown}>
-                {TIERS.map((title, i) => <Lane key={title} tier={i as Tier} title={title} acts={onDay.filter((one) => one.tier === i)} held={drag.over?.id} to={drag.over?.to ?? null} onAsk={(one) => { if (!drag.wasDragged()) setAsked(one) }} />)}
+                {TIERS.map((title, i) => <Lane key={title} tier={i as Tier} title={title} acts={onDay.filter((one) => one.tier === i)} held={drag.over?.id} leaving={drag.over?.out} to={drag.over?.to ?? null} onAsk={(one) => { if (!drag.wasDragged()) setAsked(one) }} />)}
               </div>
               <p className="st-count">{billWords(document)}{full ? '. The bill is full.' : ''}</p>
             </>
@@ -136,14 +139,14 @@ function Festival({ festival, begun }: { festival: KeptFestival; begun: boolean 
 }
 
 /** One size of type on the bill: the artists in it, and a place to drop another. */
-function Lane({ tier, title, acts, held, to, onAsk }: { tier: Tier; title: string; acts: Act[]; held?: number; to: Over | null; onAsk: (id: number) => void }) {
+function Lane({ tier, title, acts, held, leaving, to, onAsk }: { tier: Tier; title: string; acts: Act[]; held?: number; leaving?: boolean; to: Over | null; onAsk: (id: number) => void }) {
   const over = to?.tier === tier
   return (
     <section data-tier={tier} data-over={over || undefined}>
       <h2>{title}</h2>
       <ul>
         {acts.map(({ id, name }) => (
-          <li key={id}><button type="button" className="st-act" data-act={id} data-held={held === id || undefined} data-before={(over && to.before === id && held !== id) || undefined} onClick={() => onAsk(id)}><GripVertical aria-hidden="true" />{name}</button></li>
+          <li key={id}><button type="button" className="st-act" data-act={id} data-held={held === id ? (leaving ? 'leaving' : '') : undefined} data-before={(over && to.before === id && held !== id) || undefined} onClick={() => onAsk(id)}><GripVertical aria-hidden="true" />{name}</button></li>
         ))}
         {!acts.length && <li className="st-none">{held ? 'Drop here' : tier === 0 ? 'Nobody yet' : 'Drag an artist here, or tap one'}</li>}
       </ul>
