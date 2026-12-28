@@ -130,7 +130,7 @@ function Pages({ journal, api, first, front }: { journal: Kit; api: StudioApi; f
       <div className="app-shell" data-place={here.place.at} onClickCapture={(event) => {
         const link = (event.target as HTMLElement).closest('a')
         if (!link) return
-        const next = studioPlace(link.href), card = next ? null : journalPlace(link.href)
+        const next = studioPlace(link.getAttribute('href')!), card = next ? null : journalPlace(link.getAttribute('href')!)
         if (next || card) { event.preventDefault(); if (next) studio.go(next); else cards.go(card!) }
       }}><ToastProvider>{page}</ToastProvider></div>
     </StudioHostProvider></JournalHostProvider>
