@@ -103,8 +103,23 @@ function clockWords(value: string): string {
   return `${String(hour).padStart(2, '0')}:${clock[2]}`
 }
 
+const POINT_KEYS = [['latitude', 'lat'], ['longitude', 'lng', 'lon', 'long']] as const
+/** A point in one cell, as an object with named numbers, or in two columns. A bare list of two numbers does not say which is which, so it is not read. */
+function writtenPoint(source: Record<string, unknown>): unknown {
+  const inside = (value: unknown) => {
+    const own = value as Record<string, unknown>
+    const [latitude, longitude] = POINT_KEYS.map((names) => names.map((name) => plain(own[name])).find(Boolean))
+    return latitude || longitude ? `${latitude ?? ''}, ${longitude ?? ''}` : ''
+  }
+  const { coordinates } = source
+  if (Array.isArray(coordinates)) return coordinates.map(plain).join(' | ')
+  if (coordinates && typeof coordinates === 'object') return inside(coordinates)
+  return plain(coordinates) || inside(source)
+}
+
 function toRow(kind: TransferKind, line: number, source: Record<string, unknown>): FileRow {
   const id = plain(source[KINDS[kind].id])
+  if (kind === 'venues') source = { ...source, coordinates: writtenPoint(source) }
   const values: FileRow['values'] = {}, fixed: FileRow['fixed'] = {}
   for (const field of KINDS[kind].fields) {
     const value = plain(source[field.key])
@@ -128,8 +143,9 @@ function finish(kind: TransferKind, format: 'csv' | 'json', rows: FileRow[], col
   if (!rows.length) return no('The file has no rows.')
   if (rows.length > TRANSFER_LIMITS.rows) return no(`The file has ${rows.length} rows; ${TRANSFER_LIMITS.rows} at most.`)
   const known = new Set([KINDS[kind].id, 'slug', 'check', ...(kind === 'shows' ? ['lineup'] : []), ...KINDS[kind].fields.map((field) => field.key)])
+  if (kind === 'venues') for (const name of POINT_KEYS.flat()) known.add(name)
   const ignored = columns.filter((column) => column && !known.has(column))
-  if (!columns.some((column) => KINDS[kind].fields.some((field) => field.column && field.key === column)) && !columns.includes('lineup')) {
+  if (!(kind === 'venues' && POINT_KEYS.every((names) => names.some((name) => columns.includes(name)))) && !columns.some((column) => KINDS[kind].fields.some((field) => field.column && field.key === column)) && !columns.includes('lineup')) {
     return no(`No column of this file can be imported. ${KINDS[kind].label} have: ${KINDS[kind].fields.filter((field) => field.column).map((field) => field.key).join(', ')}.`)
   }
   return { ok: true, file: { kind, format, rows, ignored } }

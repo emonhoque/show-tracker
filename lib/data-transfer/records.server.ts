@@ -63,7 +63,7 @@ async function venues(db: SupabaseClient): Promise<TransferRecord[]> {
     values: {
       name: row.name, city: row.city, address: row.address, region: row.region, country: row.country, time_zone: row.time_zone,
       other_names: [...(names.get(row.id) ?? [])].sort((a, b) => a.localeCompare(b)),
-      coordinates: pointText(pointOf(row)), coordinates_source: row.coordinates_source, website: row.website_url, directions_page: row.directions_url,
+      coordinates: pointText(pointOf(row)), coordinates_source: row.coordinates_source, coordinates_point: row.coordinates_point, website: row.website_url, directions_page: row.directions_url,
       stations: row.stations ?? [], transit_note: row.transit_note, parking: row.parking_places ?? [], parking_note: row.parking_note, places_source: row.places_source, entry_note: row.entry_note, access_note: row.access_note,
       coordinates_checked: row.coordinates_checked_on, guide_checked: row.guide_checked_on, shows: String(count.get(row.id) ?? 0), picture: row.image_url,
     },

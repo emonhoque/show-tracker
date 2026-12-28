@@ -7,7 +7,7 @@ import { isSpotifyArtistId, spotifyArtistUrl } from '@/lib/entities'
 import { parseSoundCloudProfileUrl } from '@/lib/soundcloud'
 import { TICKET_PROVIDERS } from '@/lib/ticket-providers'
 import { validateNotes, validateUrl } from '@/lib/validation'
-import { GUIDE_NOTE_MAX, readCoordinates, readGuidePlaces } from '@/lib/venue-guide'
+import { GUIDE_NOTE_MAX, POINT_KINDS, readCoordinates, readGuidePlaces } from '@/lib/venue-guide'
 import { normalizeCountryInput } from '@/lib/venue-region'
 
 export const TRANSFER_KINDS = ['artists', 'venues', 'groups', 'shows', 'releases'] as const
@@ -111,6 +111,7 @@ export const KINDS: Record<TransferKind, KindDefinition> = {
       { key: 'other_names', label: 'Other names', column: 'aliases', list: true, check: readNames },
       // Where it is and how to get there (MIG-128). The days they were checked are set by saving, so a file only carries them for reading.
       { key: 'coordinates', label: 'Coordinates', column: 'coordinates', check: readCoordinates },
+      { key: 'coordinates_point', label: 'What the point marks', column: 'coordinates_point', check: oneOf(POINT_KINDS) },
       { key: 'coordinates_source', label: 'Source of the coordinates', column: 'coordinates_source', check: oneLine(120) },
       { key: 'website', label: 'Website', column: 'website_url', check: link },
       { key: 'directions_page', label: 'Official directions page', column: 'directions_url', check: link },

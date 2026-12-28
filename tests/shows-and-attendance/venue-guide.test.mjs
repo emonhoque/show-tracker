@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import '../helpers/app/load-app-typescript.mjs'
 
-const { coordinateDoubt, isFromOpenStreetMap, pointOf, pointText, readCoordinates, readGuidePlace, readGuidePlaces } = await import('../../lib/venue-guide.ts')
+const { coordinateDoubt, coordinateWarning, isFromOpenStreetMap, pointOf, pointText, readCoordinates, readGuidePlace, readGuidePlaces } = await import('../../lib/venue-guide.ts')
 const { missingDetails, missingPage, namedIn } = await import('../../lib/venue-details.ts')
 const value = (text) => { const read = readCoordinates(text); return read.ok ? read.value : read.error }
 
@@ -17,8 +17,20 @@ test('a point is read from numbers, degrees, geo: and OpenStreetMap links, and a
   assert.equal(pointOf({ latitude: null, longitude: null }), null)
 })
 
-test('a rough, impossible or unreadable point is refused with a reason', () => {
-  assert.match(value('42.35, -71.09'), /at least four decimals/)
+test('a point with few decimals is kept as written, with a warning; reading a stored point again never refuses it', () => {
+  for (const text of ['42.3500, -71.0410', '42.35, -71.041', '42.35, -71.04', '42, -71']) {
+    const read = readCoordinates(text)
+    assert.equal(read.ok, true, text)
+    assert.equal(value(read.value), read.value, 'the short form is the same point')
+  }
+  assert.equal(value('42.3500, -71.0410'), '42.35, -71.041', 'no digit is added')
+  assert.equal(coordinateWarning('42.3500, -71.0410'), null)
+  assert.match(coordinateWarning('42.35, -71.041'), /3 decimals, .* 100 meters unless zeros/)
+  assert.match(coordinateWarning('42.35, -71.04'), /a kilometer/)
+  assert.equal(coordinateWarning('Kenmore Square'), null, 'not a point: that is an error, not a warning')
+})
+
+test('an impossible or unreadable point is refused with a reason', () => {
   assert.match(value('142.3467, -71.0972'), /Latitude comes first/)
   assert.match(value('Kenmore Square'), /for example/)
   assert.match(value('https://www.openstreetmap.org/way/123'), /no point/)

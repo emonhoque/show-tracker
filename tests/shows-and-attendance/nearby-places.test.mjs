@@ -134,7 +134,7 @@ test('the guide form without an answer, or without coordinates: it says so and t
   })
   await openGuide(t, { ...VENUE, latitude: null, longitude: null }, () => json({}), async (view) => {
     assert.equal(view.button('Find nearby').disabled, true)
-    assert.match(view.doc.body.textContent, /Needs the coordinates of the entrance/)
+    assert.match(view.doc.body.textContent, /Needs the coordinates of the venue/)
   })
   await openGuide(t, { ...VENUE, latitude: 42.35, longitude: -71.06 }, () => json({}), async (view) => {
     assert.equal(view.button('Find nearby').disabled, true)
