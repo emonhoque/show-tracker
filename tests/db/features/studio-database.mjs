@@ -7,7 +7,7 @@ const id = (n) => `78000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const ADMIN = id(0xad), MIA = id(1), NOA = id(2), KAY = id(11), DEE = id(12)
 const FACTS = { showName: 'One', day: '2026-01-02', venue: 'Hall', city: 'Example City', code: 'EXC', artists: ['Fen'], stamp: 3, no: 4, visit: 2, again: { artist: 'Fen', times: 2 }, posterUrl: null }
 const STUB = { format: 1, design: 'club', color: 2, note: '', printed: ['#120b0e', '#fff1f1', '#ff5a6e', '#2c1b21'] }
-const FESTIVAL = { format: 1, name: 'Small Hours', design: 'tide', color: 1, order: 'billing', days: 2, acts: [{ name: 'Fen', tier: 0, day: 0 }, { name: '宇多田ヒカル', tier: 2, day: 1, spotify: 'a'.repeat(22) }] }
+const FESTIVAL = { format: 1, name: 'Small Hours', design: 'tide', color: 1, order: 'billing', days: 2, acts: [{ id: 1, name: 'Fen', tier: 0, day: 0 }, { id: 2, name: '宇多田ヒカル', tier: 2, day: 1, spotify: 'a'.repeat(22) }] }
 
 export async function studioChecks(db, ok) {
   const { q, one, as, member, failure } = dbSession(db)
@@ -68,10 +68,10 @@ export async function studioChecks(db, ok) {
       && JSON.stringify([document.design, document.color, document.note, facts.visit, revision]) === JSON.stringify(['club', 2, 'Row C, seat 12', 2, 2])) || JSON.stringify({ saved, stale, foreign, noFestival, tries, document, facts })
   })
   await step('a stub or a festival of another shape is refused, and the refusal repeats none of the words in it', async () => {
-    const act = (more) => ({ ...FESTIVAL, acts: [{ name: 'SECRET', tier: 0, day: 0, ...more }] })
+    const act = (more) => ({ ...FESTIVAL, acts: [{ id: 1, name: 'SECRET', tier: 0, day: 0, ...more }] })
     const documents = [{ ...STUB, barcode: 'SECRET' }, { ...STUB, note: 'SECRET'.repeat(11) }, { ...STUB, note: 'SECRET\nline' }, { ...STUB, color: 10 }, { ...STUB, color: 1.5 }, { ...STUB, design: 'SECRET' }, { ...STUB, format: 0 }, { ...STUB, printed: undefined }, { ...STUB, printed: null }, { ...STUB, printed: ['#000000'] }, { ...STUB, printed: ['SECRET', '#000000', '#000000', '#000000'] }, [], 'SECRET', null]
     const facts = [{ ...FACTS, price: 'SECRET' }, { ...FACTS, day: 'SECRET' }, { ...FACTS, visit: -1 }, { ...FACTS, no: 0 }, { ...FACTS, again: 'SECRET' }, { ...FACTS, again: { artist: 'SECRET', times: 1 } }, { ...FACTS, posterUrl: 5 }, { ...FACTS, artists: 'SECRET' }, { ...FACTS, showName: 'SECRET'.repeat(3000) }, (({ venue, ...rest }) => { void venue; return rest })(FACTS)]
-    const festivals = [{ ...FESTIVAL, name: 'SECRET'.repeat(7) }, { ...FESTIVAL, days: 5 }, { ...FESTIVAL, order: 'SECRET' }, { ...FESTIVAL, venue: 'SECRET' }, act({ tier: 3 }), act({ day: 4 }), act({ name: ' ' }), act({ name: 'x'.repeat(61) }), act({ show: 'SECRET' }), act({ artist: 7 }), { ...FESTIVAL, acts: ['SECRET'] }, { ...FESTIVAL, acts: Array.from({ length: 121 }, (_, i) => ({ name: `SECRET ${i}`, tier: 2, day: 0 })) }, { ...FESTIVAL, acts: {} }]
+    const festivals = [{ ...FESTIVAL, name: 'SECRET'.repeat(7) }, { ...FESTIVAL, days: 5 }, { ...FESTIVAL, order: 'SECRET' }, { ...FESTIVAL, venue: 'SECRET' }, act({ id: 0 }), act({ id: 121 }), act({ id: 'SECRET' }), act({ tier: 3 }), act({ day: 4 }), act({ name: ' ' }), act({ name: 'x'.repeat(61) }), act({ show: 'SECRET' }), act({ artist: 7 }), { ...FESTIVAL, acts: ['SECRET'] }, { ...FESTIVAL, acts: Array.from({ length: 121 }, (_, i) => ({ name: `SECRET ${i}`, tier: 2, day: 0 })) }, { ...FESTIVAL, acts: {} }]
     const runs = [...documents.map((document) => () => tear(MIA, next(), S2, { document })), ...facts.map((one) => () => tear(MIA, next(), S2, { facts: one })), ...festivals.map((document) => () => plan(MIA, next(), 0, document)), () => write(MIA, TORN, 2, 'SECRET'.repeat(11))]
     const wrong = []
     for (const [i, run] of runs.entries()) { const e = await failure(run); if (e?.code !== '22023' || !/cannot be saved as it is/.test(e.message) || /SECRET/.test(`${e.message}${e.detail}${e.hint}`)) wrong.push([i, e?.message ?? 'accepted']) }
@@ -90,8 +90,14 @@ export async function studioChecks(db, ok) {
     return (first.revision === 1 && again.revision === 1 && second.revision === 2 && stale === 'revision' && gone === 'not_found' && foreign === 'not_found' && noStub === 'not_found' && show_id === null && facts === null && document.name === '')
       || JSON.stringify({ first, again, second, stale, gone, foreign, noStub })
   })
+  await step('one artist may fill the whole bill: 120 entries of one name are kept as they were sent, and 121 are refused', async () => {
+    const acts = Array.from({ length: 121 }, (_, i) => ({ id: i + 1, name: 'Fen', tier: i % 3, day: i % 2 })), f = next(), sent = { ...FESTIVAL, acts: acts.slice(0, 120).reverse() }
+    const saved = (await plan(MIA, f, 0, sent)).status, kept = (await row(f)).document.acts, more = (await failure(() => plan(MIA, next(), 0, { ...FESTIVAL, acts })))?.code
+    await call(MIA, 'delete_studio_creation', [f, 1])
+    return (saved === 'saved' && kept.length === 120 && kept.every((act, i) => act.id === sent.acts[i].id && act.name === 'Fen' && act.tier === sent.acts[i].tier) && Boolean(more)) || JSON.stringify({ saved, kept: kept.length, more })
+  })
   await step('50 festivals are the limit; the largest ones fit, and those there are can still be changed', async () => {
-    const acts = Array.from({ length: 120 }, (_, i) => ({ name: `${i}`.padEnd(60, '宇'), tier: 2, day: 3, artist: id(i), spotify: 'a'.repeat(22) })), kept = []
+    const acts = Array.from({ length: 120 }, (_, i) => ({ id: i + 1, name: `${i}`.padEnd(60, '宇'), tier: 2, day: 3, artist: id(i), spotify: 'a'.repeat(22) })), kept = []
     for (let i = 0; i < 50; i++) { const f = next(), r = await plan(NOA, f, 0, i ? FESTIVAL : { ...FESTIVAL, acts }); if (r.status !== 'saved') return JSON.stringify([i, r]); kept.push(f) }
     const over = (await plan(NOA, next(), 0)).status, changed = (await plan(NOA, kept[3], 1)).status, stub = (await tear(NOA, next(), S1)).status
     await call(NOA, 'delete_studio_creation', [kept[0], 1])

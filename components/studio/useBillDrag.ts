@@ -12,10 +12,13 @@ const SLACK = 9
 /** Near the upper or lower edge the page moves along. */
 const EDGE = 96
 
-export interface Over { name: string; tier: Tier; before: string | null }
+/** Entries of the bill by their number; the same artist may be there several times. */
+export interface Over { id: number; tier: Tier; before: number | null }
+
+const idOf = (chip: HTMLElement) => Number(chip.dataset.act)
 
 export function useBillDrag(onDrop: (to: Over) => void) {
-  const latest = useRef(onDrop), stop = useRef<(() => void) | null>(null), dragged = useRef(false), [over, setOver] = useState<{ name: string; to: Over | null } | null>(null)
+  const latest = useRef(onDrop), stop = useRef<(() => void) | null>(null), dragged = useRef(false), [over, setOver] = useState<{ id: number; to: Over | null } | null>(null)
   useEffect(() => { latest.current = onDrop })
   useEffect(() => () => stop.current?.(), [])
 
@@ -23,7 +26,7 @@ export function useBillDrag(onDrop: (to: Over) => void) {
     const chip = (event.target as Element).closest<HTMLElement>('[data-act]')
     dragged.current = false
     if (!chip || event.button !== 0 || !event.isPrimary || stop.current) return
-    const { pointerId, clientX, clientY } = event, finger = event.pointerType !== 'mouse', name = chip.dataset.act!, box = chip.getBoundingClientRect(), gone = new AbortController(), { signal } = gone
+    const { pointerId, clientX, clientY } = event, finger = event.pointerType !== 'mouse', id = idOf(chip), box = chip.getBoundingClientRect(), gone = new AbortController(), { signal } = gone
     let at = { x: clientX, y: clientY }, ghost: HTMLElement | null = null, to: Over | null = null, frame = 0
     let hold: ReturnType<typeof setTimeout> | undefined
 
@@ -32,11 +35,11 @@ export function useBillDrag(onDrop: (to: Over) => void) {
       const under = document.elementFromPoint(at.x, at.y), lane = under?.closest<HTMLElement>('[data-tier]'), other = under?.closest<HTMLElement>('[data-act]')
       let next: Over | null = null
       if (lane) {
-        const names = [...lane.querySelectorAll<HTMLElement>('[data-act]')].map((one) => one.dataset.act!).filter((one) => one !== name)
-        const near = other && other.dataset.act !== name ? other : null, i = near ? names.indexOf(near.dataset.act!) : -1, side = near?.getBoundingClientRect()
-        next = { name, tier: Number(lane.dataset.tier) as Tier, before: side ? (at.x < side.left + side.width / 2 ? names[i] : names[i + 1]) ?? null : other ? name : null }
+        const ids = [...lane.querySelectorAll<HTMLElement>('[data-act]')].map(idOf).filter((one) => one !== id)
+        const near = other && idOf(other) !== id ? other : null, i = near ? ids.indexOf(idOf(near)) : -1, side = near?.getBoundingClientRect()
+        next = { id, tier: Number(lane.dataset.tier) as Tier, before: side ? (at.x < side.left + side.width / 2 ? ids[i] : ids[i + 1]) ?? null : other ? id : null }
       }
-      if (next?.tier !== to?.tier || next?.before !== to?.before) { to = next; setOver({ name, to }) }
+      if (next?.tier !== to?.tier || next?.before !== to?.before) { to = next; setOver({ id, to }) }
     }
     const along = () => {
       const by = at.y < EDGE ? -9 : at.y > innerHeight - EDGE ? 9 : 0
@@ -52,7 +55,7 @@ export function useBillDrag(onDrop: (to: Over) => void) {
       document.body.append(ghost)
       dragged.current = true
       if (finger) navigator.vibrate?.(8)
-      setOver({ name, to: null })
+      setOver({ id, to: null })
       look()
       frame = requestAnimationFrame(along)
     }
@@ -75,7 +78,7 @@ export function useBillDrag(onDrop: (to: Over) => void) {
       if (ghost) look()
       else if (Math.hypot(at.x - clientX, at.y - clientY) > (finger ? SLACK : 5)) { if (finger) end(); else take() }
     }, { signal })
-    window.addEventListener('pointerup', (up) => { if (up.pointerId !== pointerId) return; const drop = ghost && to; end(); if (drop && drop.before !== name) latest.current(drop) }, { signal })
+    window.addEventListener('pointerup', (up) => { if (up.pointerId !== pointerId) return; const drop = ghost && to; end(); if (drop && drop.before !== id) latest.current(drop) }, { signal })
     window.addEventListener('pointercancel', end, { signal })
     window.addEventListener('keydown', (key) => { if (key.key === 'Escape' && ghost) { key.preventDefault(); end() } }, { signal })
     // Once an artist is held, the finger moves the artist and not the page.

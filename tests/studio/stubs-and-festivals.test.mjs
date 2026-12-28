@@ -4,7 +4,7 @@ import test from 'node:test'
 import '../helpers/app/load-app-typescript.mjs'
 
 const { againWords, firstStub, ordinal, STUB_COLORS, visitsOf } = await import('../../lib/studio/stub.ts')
-const { addAct, actsOn, billFromSeen, FESTIVAL_LIMITS, moveAct, newFestival, putOnDay, removeAct, shiftAct, splitDays } = await import('../../lib/studio/festival.ts')
+const { addAct, actsOn, billFromSeen, FESTIVAL_LIMITS, moveAct, newFestival, putOnDay, removeAct, returnAct, shiftAct, splitDays } = await import('../../lib/studio/festival.ts')
 const { newestFirst, seenArtists, wholeTickets } = await import('../../lib/studio/wall.ts')
 
 const visit = (showId, day, venue, ...names) => ({ showId, day, startsAt: `${day}T20:00:00Z`, venue, artists: names.map((name) => ({ key: name.toLowerCase(), name })) })
@@ -34,31 +34,51 @@ test('ordinals', () => assert.deepEqual([1, 2, 3, 4, 11, 12, 13, 21, 22, 101, 11
 
 const bill = (...names) => names.reduce((festival, name) => addAct(festival, { name }, 0), newFestival())
 const names = (festival, tier, day = 0) => actsOn(festival, day).filter((act) => act.tier === tier).map(({ name }) => name)
+const idOf = (festival, name) => festival.acts.find((act) => act.name === name).id
 
-test('the first artist is the headliner, the next ones join the undercard, and nobody is on the bill twice', () => {
+test('the first artist is the headliner, the next ones join the undercard, and nobody is refused for being there already', () => {
   const festival = bill('Fen', 'Umber', ' umber ', 'Low  Tide', '')
-  assert.deepEqual([names(festival, 0), names(festival, 2)], [['Fen'], ['Umber', 'Low Tide']])
-  const full = Array.from({ length: FESTIVAL_LIMITS.acts + 5 }, (_, i) => `Artist ${i}`)
-  assert.equal(bill(...full).acts.length, FESTIVAL_LIMITS.acts)
+  assert.deepEqual([names(festival, 0), names(festival, 2)], [['Fen'], ['Umber', 'umber', 'Low Tide']])
+  for (const name of [(i) => `Artist ${i}`, () => 'Fen']) {
+    const { acts } = bill(...Array.from({ length: FESTIVAL_LIMITS.acts + 5 }, (_, i) => name(i)))
+    assert.deepEqual([acts.length, new Set(acts.map(({ id }) => id)).size, Math.max(...acts.map(({ id }) => id))], [FESTIVAL_LIMITS.acts, FESTIVAL_LIMITS.acts, FESTIVAL_LIMITS.acts])
+  }
   assert.equal(addAct(newFestival(), { name: 'x'.repeat(200) }, 0).acts[0].name.length, FESTIVAL_LIMITS.artist)
 })
 
 test('an artist is moved before another one, to the end of a tier, and one step at a time', () => {
   let festival = bill('A', 'B', 'C', 'D')
-  festival = moveAct(festival, 'D', 2, 'B')
+  const [A, B, C, D] = festival.acts.map(({ id }) => id)
+  assert.equal(A, 1)
+  festival = moveAct(festival, D, 2, B)
   assert.deepEqual(names(festival, 2), ['D', 'B', 'C'])
-  festival = shiftAct(festival, 'D', 1)
+  festival = shiftAct(festival, D, 1)
   assert.deepEqual(names(festival, 2), ['B', 'D', 'C'])
-  assert.deepEqual(names(shiftAct(shiftAct(festival, 'C', -1), 'C', -1), 2), ['C', 'B', 'D'])
-  assert.equal(shiftAct(festival, 'B', -1), festival)
-  assert.deepEqual(names(moveAct(festival, 'C', 0, null), 0), ['A', 'C'])
-  assert.equal(moveAct(festival, 'B', 2, 'B'), festival)
+  assert.deepEqual(names(shiftAct(shiftAct(festival, C, -1), C, -1), 2), ['C', 'B', 'D'])
+  assert.equal(shiftAct(festival, B, -1), festival)
+  assert.deepEqual(names(moveAct(festival, C, 0, null), 0), ['A', 'C'])
+  assert.equal(moveAct(festival, B, 2, B), festival)
+})
+
+test('one artist several times: each appearance is moved, put on a day, removed and returned by itself', () => {
+  const four = bill('Fen', 'Fen', 'Umber', 'Fen'), [first, second, umber, last] = four.acts.map(({ id }) => id), numbers = (festival, tier) => festival.acts.filter((act) => act.tier === tier).map(({ id }) => id)
+  assert.deepEqual([numbers(four, 0), numbers(four, 2)], [[first], [second, umber, last]])
+  const moved = shiftAct(moveAct(four, second, 1, null), last, -1)
+  assert.deepEqual([numbers(moved, 0), numbers(moved, 1), numbers(moved, 2)], [[first], [second], [last, umber]])
+  const split = putOnDay(splitDays(four, 2), last, 0)
+  assert.deepEqual([names(split, 0, 0), names(split, 2, 0), names(split, 2, 1)], [['Fen'], ['Fen', 'Fen'], ['Umber']])
+  const gone = removeAct(four, second), at = four.acts.findIndex(({ id }) => id === second)
+  assert.deepEqual(gone.acts.map(({ id }) => id), [first, umber, last])
+  assert.deepEqual(returnAct(gone, four.acts[at], at), four)
+  // Added to in between: the new entry stays, and the one that returns takes another number.
+  const back = returnAct(addAct(gone, { name: 'Fen' }, 0), four.acts[at], at)
+  assert.deepEqual([back.acts.map(({ name }) => name), new Set(back.acts.map(({ id }) => id)).size], [['Fen', 'Fen', 'Umber', 'Fen', 'Fen'], 5])
 })
 
 test('splitting gives every day a headliner, joins without losing anyone, and brings the same days back', () => {
   let festival = bill('A', 'B', 'C', 'D', 'E', 'F')
-  for (const name of ['B', 'C']) festival = moveAct(festival, name, 0, null)
-  const three = putOnDay(splitDays(festival, 3), 'D', 2)
+  for (const name of ['B', 'C']) festival = moveAct(festival, idOf(festival, name), 0, null)
+  const three = putOnDay(splitDays(festival, 3), idOf(festival, 'D'), 2)
   for (const day of [0, 1, 2]) assert.equal(names(three, 0, day).length, 1)
   const one = splitDays(three, 1)
   assert.equal(actsOn(one, 0).length, 6)
@@ -72,7 +92,7 @@ test('a lineup from the member’s own shows puts the artists seen most at the t
   assert.deepEqual(seen[0], { name: 'Fen', times: 3 })
   const festival = billFromSeen({ ...newFestival(), days: 2 }, seen)
   assert.deepEqual([names(festival, 0, 0), names(festival, 0, 1)], [['Fen'], ['Umber']])
-  assert.equal(removeAct(festival, 'fen').acts.length, 2)
+  assert.equal(removeAct(festival, idOf(festival, 'Fen')).acts.length, 2)
 })
 
 test('each kind is shown for itself, the newest first; a show without a stub still has its whole ticket', () => {

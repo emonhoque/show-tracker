@@ -19,7 +19,7 @@ import { useToast } from '@/components/ui/toast'
 import { UNDO_MS } from '@/lib/journal/removing'
 import type { KeptFestival } from '@/lib/studio/client'
 import { billFits, POSTERS } from '@/lib/studio/draw/poster'
-import { actKey, actsOn, addAct, billFromSeen, billWords, daysOf, FESTIVAL_LIMITS, moveAct, newFestival, POSTER_COLORS, POSTER_DESIGNS, removeAct, splitDays, TIERS, type DayCount, type FestivalDocument, type Found, type Tier } from '@/lib/studio/festival'
+import { actsOn, addAct, billFromSeen, billWords, daysOf, FESTIVAL_LIMITS, moveAct, newFestival, POSTER_COLORS, POSTER_DESIGNS, removeAct, returnAct, splitDays, TIERS, type Act, type DayCount, type FestivalDocument, type Found, type Tier } from '@/lib/studio/festival'
 import { savePoster } from '@/lib/studio/image'
 import { openingProblem } from '@/lib/studio/problems'
 import { seenArtists } from '@/lib/studio/wall'
@@ -41,20 +41,21 @@ export function FestivalPage({ id }: { id?: string }) {
 
 function Festival({ festival, begun }: { festival: KeptFestival; begun: boolean }) {
   const { shelf, savingOf } = useShelf(), { store, go, named } = useStudioHost(), { showToast } = useToast(), { id, document } = festival, { acts, days, design, color, order } = document
-  const saving = savingOf(id), [page, setPage] = useState<'lineup' | 'poster'>('lineup'), [day, setDay] = useState(0), [asked, setAsked] = useState<string | null>(null), [making, setMaking] = useState(false), [said, setSaid] = useState('')
+  const saving = savingOf(id), [page, setPage] = useState<'lineup' | 'poster'>('lineup'), [day, setDay] = useState(0), [asked, setAsked] = useState<number | null>(null), [making, setMaking] = useState(false), [said, setSaid] = useState('')
   const here = Math.min(day, days - 1), names = daysOf(document), onDay = actsOn(document, here), { shows, wanted } = shelf!.studio, seen = seenArtists(shows)
   const put = (next: FestivalDocument) => {
     if (next === document) return
     store.put({ ...festival, document: next })
     if (!begun) named({ at: 'festival', id })
   }
-  const drag = useBillDrag(({ name, tier, before }) => { put(moveAct(document, name, tier, before)); setSaid(`${name}, ${TIERS[tier]}`) })
-  const act = acts.find(({ name }) => name === asked), full = acts.length >= FESTIVAL_LIMITS.acts, fits = useMemo(() => billFits(document), [document])
+  const drag = useBillDrag((to) => { put(moveAct(document, to.id, to.tier, to.before)); setSaid(`${acts.find((one) => one.id === to.id)?.name}, ${TIERS[to.tier]}`) })
+  const act = acts.find((one) => one.id === asked), full = acts.length >= FESTIVAL_LIMITS.acts, fits = useMemo(() => billFits(document), [document])
 
-  const add = (found: Found) => { put(addAct(document, found, here)); setSaid(`${found.name} added`) }
-  const takeOff = (name: string) => {
-    put(removeAct(document, name))
-    showToast({ title: `${name} is off the bill`, type: 'info', duration: UNDO_MS, action: { label: 'Undo', onPress: () => { const now = store.find(id); if (now?.kind === 'festival') store.put({ ...now, document: { ...now.document, acts } }) } } })
+  const add = (found: Found) => { put(addAct(document, found, here)); setSaid(`${found.name} added, ${acts.length + 1} on the bill`) }
+  const takeOff = (gone: Act) => {
+    const at = acts.indexOf(gone)
+    put(removeAct(document, gone.id))
+    showToast({ title: `${gone.name} is off the bill`, type: 'info', duration: UNDO_MS, action: { label: 'Undo', onPress: () => { const now = store.find(id); if (now?.kind === 'festival') store.put({ ...now, document: returnAct(now.document, gone, at) }) } } })
   }
   async function image() {
     setMaking(true)
@@ -100,7 +101,7 @@ function Festival({ festival, begun }: { festival: KeptFestival; begun: boolean 
               </div>
               {days > 1 && <SegmentedControl options={names.map((name, i) => ({ value: String(i), label: <><span className="max-sm:hidden">{name}</span><span className="sm:hidden">{name.slice(0, 3)}</span></>, ariaLabel: name }))} value={String(here)} onValueChange={(next) => setDay(Number(next))} label="Day" className="w-full" />}
               <div className="st-bill" data-dragging={drag.over ? '' : undefined} onPointerDown={drag.onPointerDown}>
-                {TIERS.map((title, i) => <Lane key={title} tier={i as Tier} title={title} names={onDay.filter((one) => one.tier === i).map(({ name }) => name)} held={drag.over?.name} to={drag.over?.to ?? null} onAsk={(name) => { if (!drag.wasDragged()) setAsked(name) }} />)}
+                {TIERS.map((title, i) => <Lane key={title} tier={i as Tier} title={title} acts={onDay.filter((one) => one.tier === i)} held={drag.over?.id} to={drag.over?.to ?? null} onAsk={(one) => { if (!drag.wasDragged()) setAsked(one) }} />)}
               </div>
               <p className="st-count">{billWords(document)}{full ? '. The bill is full.' : ''}</p>
             </>
@@ -129,22 +130,22 @@ function Festival({ festival, begun }: { festival: KeptFestival; begun: boolean 
           </div>
         </div>
       </div>
-      {act && <ActDialog festival={document} act={act} onChange={put} onRemove={() => { setAsked(null); takeOff(act.name) }} onClose={() => setAsked(null)} />}
+      {act && <ActDialog festival={document} act={act} onChange={put} onRemove={() => { setAsked(null); takeOff(act) }} onClose={() => setAsked(null)} />}
     </StudioShell>
   )
 }
 
 /** One size of type on the bill: the artists in it, and a place to drop another. */
-function Lane({ tier, title, names, held, to, onAsk }: { tier: Tier; title: string; names: string[]; held?: string; to: Over | null; onAsk: (name: string) => void }) {
+function Lane({ tier, title, acts, held, to, onAsk }: { tier: Tier; title: string; acts: Act[]; held?: number; to: Over | null; onAsk: (id: number) => void }) {
   const over = to?.tier === tier
   return (
     <section data-tier={tier} data-over={over || undefined}>
       <h2>{title}</h2>
       <ul>
-        {names.map((name) => (
-          <li key={actKey(name)}><button type="button" className="st-act" data-act={name} data-held={held === name || undefined} data-before={(over && to.before === name && held !== name) || undefined} onClick={() => onAsk(name)}><GripVertical aria-hidden="true" />{name}</button></li>
+        {acts.map(({ id, name }) => (
+          <li key={id}><button type="button" className="st-act" data-act={id} data-held={held === id || undefined} data-before={(over && to.before === id && held !== id) || undefined} onClick={() => onAsk(id)}><GripVertical aria-hidden="true" />{name}</button></li>
         ))}
-        {!names.length && <li className="st-none">{held ? 'Drop here' : tier === 0 ? 'Nobody yet' : 'Drag an artist here, or tap one'}</li>}
+        {!acts.length && <li className="st-none">{held ? 'Drop here' : tier === 0 ? 'Nobody yet' : 'Drag an artist here, or tap one'}</li>}
       </ul>
     </section>
   )

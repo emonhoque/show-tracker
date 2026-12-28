@@ -13,17 +13,19 @@ test('a stub holds a design, a colour set, one line and the colors it was printe
     { ...stub, printed: undefined }, { ...stub, printed: stub.printed.slice(1) }, { ...stub, printed: ['red', ...stub.printed.slice(1)] }, { ...stub, printed: ['#FFFFFF', ...stub.printed.slice(1)] }]) assert.equal(readStub(wrong), null)
 })
 
-test('a festival holds a name, a poster and its artists, each once', () => {
+test('a festival holds a name, a poster and its artists, the same one as often as the member likes', () => {
   const good = { ...addAct(addAct(newFestival(), { name: 'Fen', spotify: 'a'.repeat(22) }, 0), { name: '宇多田ヒカル' }, 0), name: 'Small Hours' }
   assert.deepEqual(readFestival({ ...good, attended: true }), good)
-  const [first] = good.acts
-  for (const wrong of [undefined, { ...good, days: 0 }, { ...good, days: 5 }, { ...good, order: 'size' }, { ...good, design: '../x' }, { ...good, name: 'x'.repeat(41) }, { ...good, acts: {} }, { ...good, acts: [first, { ...first, name: ' FEN ' }] },
+  const [first] = good.acts, often = { ...good, acts: Array.from({ length: 100 }, (_, i) => ({ ...first, id: i + 1, tier: i % 3 })) }
+  assert.deepEqual(readFestival(JSON.parse(JSON.stringify(often))), often)
+  assert.equal(readFestival({ ...good, acts: Array.from({ length: FESTIVAL_LIMITS.acts + 1 }, (_, i) => ({ ...first, id: i + 1 })) }), null)
+  for (const wrong of [undefined, { ...good, days: 0 }, { ...good, days: 5 }, { ...good, order: 'size' }, { ...good, design: '../x' }, { ...good, name: 'x'.repeat(41) }, { ...good, acts: {} }, { ...good, acts: [first, { ...first, name: 'Umber' }] }, { ...good, acts: [{ ...first, id: 0 }] }, { ...good, acts: [{ ...first, id: 121 }] }, { ...good, acts: [{ ...first, id: undefined }] },
     { ...good, acts: [{ ...first, name: ' ' }] }, { ...good, acts: [{ ...first, tier: 3 }] }, { ...good, acts: [{ ...first, spotify: 'javascript:' }] }, { ...good, acts: [{ ...first, artist: '1' }] }, { ...good, acts: [null] }]) assert.equal(readFestival(wrong), null)
 })
 
-test('the largest festival, 120 long names of three-byte letters, stays below 38 KB, and a usual one below 5 KB', () => {
-  const acts = Array.from({ length: FESTIVAL_LIMITS.acts }, (_, i) => ({ name: `${i}`.padEnd(FESTIVAL_LIMITS.artist, '宇'), tier: 2, day: 3, artist: crypto.randomUUID(), spotify: 'a'.repeat(22) }))
+test('the largest festival, 120 long names of three-byte letters, stays below 40 KB, and a usual one below 5 KB', () => {
+  const acts = Array.from({ length: FESTIVAL_LIMITS.acts }, (_, i) => ({ id: i + 1, name: `${i}`.padEnd(FESTIVAL_LIMITS.artist, '宇'), tier: 2, day: 3, artist: crypto.randomUUID(), spotify: 'a'.repeat(22) }))
   const size = (acts) => Buffer.byteLength(JSON.stringify(readFestival({ ...newFestival(), acts })))
-  assert.ok(size(acts) < 38_000, String(size(acts)))
+  assert.ok(size(acts) < 40_000, String(size(acts)))
   assert.ok(size(acts.slice(0, 30).map((act, i) => ({ ...act, name: `Example Artist ${i}` }))) < 5000)
 })

@@ -109,7 +109,6 @@
 .st-found { display: grid; border: 1px solid var(--border); border-radius: 12px; background: var(--card); overflow: hidden; }
 .st-found li + li { border-top: 1px solid var(--border); }
 .st-found button { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 48px; padding: 6px 14px; text-align: start; cursor: pointer; --focus-ring-offset: -3px; }
-.st-found button:disabled { cursor: default; color: var(--muted-foreground); }
 .st-found span { min-width: 0; overflow-wrap: anywhere; }
 .st-found b { display: block; font-size: 0.9375rem; font-weight: 600; }
 .st-found small { display: block; font-size: 0.8125rem; color: var(--muted-foreground); }

@@ -37,7 +37,7 @@ export async function seedStudio(db) {
   FESTIVALS.forEach(([member, name, design, color, days, heads, artists], i) => {
     let festival = { ...newFestival(), name, design, color }
     for (const key of artists) festival = addAct(festival, { name: ARTISTS[key][0] }, 0)
-    artists.forEach((key, at) => { festival = moveAct(festival, ARTISTS[key][0], at < heads ? 0 : at < heads + 5 ? 1 : 2, null) })
+    festival.acts.forEach(({ id }, at) => { festival = moveAct(festival, id, at < heads ? 0 : at < heads + 5 ? 1 : 2, null) })
     const at = `${q(zonedInstant(referenceDate(-20 - i), '21:00'))}::timestamptz`
     sql.push(`insert into public.studio_creations (id, user_id, kind, document, last_save, created_at, updated_at)
       values (${q(number(2, i + 1))}, ${q(USERS[member])}, 'festival', ${q(JSON.stringify(splitDays(festival, days)))}::jsonb, ${q(number(4, i + 1))}, ${at}, ${at});`)

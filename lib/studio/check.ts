@@ -1,4 +1,4 @@
-import { actKey, FESTIVAL_FORMAT, FESTIVAL_LIMITS, POSTER_COLORS, POSTER_DESIGNS, type Act, type FestivalDocument } from './festival'
+import { FESTIVAL_FORMAT, FESTIVAL_LIMITS, POSTER_COLORS, POSTER_DESIGNS, type Act, type FestivalDocument } from './festival'
 import { STUB_COLORS, STUB_DESIGNS, STUB_FORMAT, STUB_NOTE, type TornStub } from './stub'
 
 // Reads a document that came from outside: a request to the server, or a stored one. The answer holds the known fields and nothing else; null is no such
@@ -24,10 +24,10 @@ export function readStub(input: unknown): TornStub | null {
 
 function readAct(input: unknown): Act | null {
   if (!isObject(input)) return null
-  const { name, tier, day, artist, spotify } = input
-  if (!isLine(name, FESTIVAL_LIMITS.artist) || !name.trim() || !among(tier, 3) || !among(day, 4)) return null
+  const { id, name, tier, day, artist, spotify } = input
+  if (!among(id, FESTIVAL_LIMITS.acts + 1) || !id || !isLine(name, FESTIVAL_LIMITS.artist) || !name.trim() || !among(tier, 3) || !among(day, 4)) return null
   if ((artist !== undefined && !(typeof artist === 'string' && UUID.test(artist))) || (spotify !== undefined && !(typeof spotify === 'string' && SPOTIFY.test(spotify)))) return null
-  return { name, tier: tier as Act['tier'], day, ...(artist !== undefined && { artist }), ...(spotify !== undefined && { spotify }) }
+  return { id, name, tier: tier as Act['tier'], day, ...(artist !== undefined && { artist }), ...(spotify !== undefined && { spotify }) }
 }
 
 export function readFestival(input: unknown): FestivalDocument | null {
@@ -35,6 +35,6 @@ export function readFestival(input: unknown): FestivalDocument | null {
   const { name, design, color, order, days, acts } = input
   if (!isLine(name, FESTIVAL_LIMITS.name) || !oneOf(design, POSTER_DESIGNS) || !among(color, POSTER_COLORS) || !oneOf(order, ['billing', 'az'] as const) || !among(days, 5) || !days || !Array.isArray(acts) || acts.length > FESTIVAL_LIMITS.acts) return null
   const read = acts.map(readAct)
-  if (read.includes(null) || new Set(read.map((act) => actKey(act!.name))).size !== read.length) return null
+  if (read.includes(null) || new Set(read.map((act) => act!.id)).size !== read.length) return null
   return { format: FESTIVAL_FORMAT, name, design, color, order, days: days as FestivalDocument['days'], acts: read as Act[] }
 }

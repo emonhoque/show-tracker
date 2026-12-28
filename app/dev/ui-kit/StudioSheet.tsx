@@ -17,7 +17,7 @@ export function sampleFestival(name: string, count: number, days: DayCount, chan
   let festival: FestivalDocument = { ...newFestival(), name }
   for (const one of NAMES.slice(0, count)) festival = addAct(festival, { name: one }, 0)
   const heads = Math.max(days, Math.min(4, Math.ceil(count / 9))), middle = heads + Math.round(count * 0.3)
-  NAMES.slice(0, count).forEach((one, i) => { festival = moveAct(festival, one, (i < heads ? 0 : i < middle ? 1 : 2) as Tier, null) })
+  festival.acts.forEach(({ id }, i) => { festival = moveAct(festival, id, (i < heads ? 0 : i < middle ? 1 : 2) as Tier, null) })
   return { ...splitDays(festival, days), ...change }
 }
 

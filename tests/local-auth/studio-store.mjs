@@ -58,7 +58,9 @@ export async function studioStore({ rec, psql, rows, rest, rpc, API, PUB, invite
   // Festivals: many at once stop at the limit, and two devices on one festival.
   const limit = 50, many = (await Promise.all(Array.from({ length: limit + 3 }, (_, i) => keep(festival(`Night ${i}`))))).map(said), full = many.filter((one) => one === 'full').length
   const mine = (await readStudio(db, eva.id, now)).festivals, one = mine[0], both = (await Promise.all([1, 2].map((n) => keep(festival(`Both ${n}`, { id: one.id, baseRevision: 1 }))))).map(said).sort().join(), counts = await countCreations(db, eva.id)
-  rec('LR-173', 'festivals sent at the same moment never pass the limit, and of two saves on one festival one is told about the other', full === 3 && mine.length === limit && both === 'revision,saved 2' && counts.festivals === limit && counts.stubs === 2, JSON.stringify({ full, mine: mine.length, both, counts }))
+  const same = { ...newFestival(), name: 'Only Fen', acts: Array.from({ length: 100 }, (_, i) => ({ id: i + 1, name: 'Fen', tier: i % 3, day: 0 })) }, wrote = said(await keep(festival('', { id: one.id, baseRevision: 2, document: same }))), whole = (await readStudio(db, eva.id, now)).festivals.find(({ id }) => id === one.id).document.acts
+  const often = wrote === 'saved 3' && whole.length === 100 && whole.every((act, i) => act.id === i + 1 && act.name === 'Fen')
+  rec('LR-173', 'festivals sent at the same moment never pass the limit, of two saves on one festival one is told about the other, and one artist may be on a bill a hundred times', often && full === 3 && mine.length === limit && both === 'revision,saved 2' && counts.festivals === limit && counts.stubs === 2, JSON.stringify({ full, mine: mine.length, both, counts, wrote, whole: whole.length }))
 
   // The table itself: own rows to read, nobody else's, and no writing around the functions.
   const at = `/studio_creations?id=eq.${torn.id}`, read = await rest('/studio_creations?select=id', { token: eva.token }), others = [await rest('/studio_creations?select=id', { token: ben.token }), await rest('/studio_creations?select=id', { token: admin })].map((r) => r.json?.length)

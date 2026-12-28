@@ -92,8 +92,8 @@ begin
   return not exists (
     select 1 from jsonb_array_elements(p_document -> 'acts') a
      where case when jsonb_typeof(a) = 'object' then not (
-             a - array['name', 'tier', 'day', 'artist', 'spotify'] = '{}'::jsonb
-             and private.studio_line(a -> 'name', 60) and btrim(a ->> 'name') <> ''
+             a - array['id', 'name', 'tier', 'day', 'artist', 'spotify'] = '{}'::jsonb
+             and private.studio_number(a -> 'id', 1, 120) and private.studio_line(a -> 'name', 60) and btrim(a ->> 'name') <> ''
              and private.studio_number(a -> 'tier', 0, 2) and private.studio_number(a -> 'day', 0, 3)
              and (not a ? 'artist' or private.studio_line(a -> 'artist', 36)) and (not a ? 'spotify' or private.studio_line(a -> 'spotify', 22))) else true end);
 end;

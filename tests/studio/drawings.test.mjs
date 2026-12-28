@@ -20,7 +20,7 @@ const poster = { width: 600, height: 900 }
 const stub = (design, more = {}) => ({ document: tornFrom({ document: { format: 1, design, color: 1, note: 'Row C, seat 12' }, facts, poster: null }), facts, poster: design === 'poster' ? poster : null, ...more })
 let festival = { ...newFestival(), name: 'Small Hours' }
 for (const name of ['Night Bureau', 'Paper Comet', 'Low Tide', 'Fen', 'Umber', 'Ondine', 'Glass Harbor']) festival = addAct(festival, { name }, 0)
-festival = splitDays(moveAct(moveAct(festival, 'Paper Comet', 0, null), 'Low Tide', 1, null), 2)
+festival = splitDays(moveAct(moveAct(festival, 2, 0, null), 3, 1, null), 2)
 
 const STUBS = { office: 'a616c42d927d6b18', poster: '9090eff84ebb1f6f', roll: '165fba448815748c', club: 'b24dd35b418c4124', press: 'e5231b2aa2875705' }
 const POSTER_MARKS = { dusk: '4d21fd610db83b50', lights: 'a133d04729e52650', meadow: 'fb1b487f5d04d851', tide: '6623bb3fea6654f2', print: '1096c338f570306c', midnight: '0c9bb8d55b3bfb77' }

@@ -6,16 +6,18 @@ import { useStudioHost } from '@/components/studio/StudioHost'
 import { ChipGroup } from '@/components/ui/chip'
 import { SearchField } from '@/components/ui/search-field'
 import { problemOf } from '@/lib/studio/client'
-import { actKey, FESTIVAL_LIMITS, isOnBill, type FestivalDocument, type Found } from '@/lib/studio/festival'
+import { actKey, FESTIVAL_LIMITS, type FestivalDocument, type Found } from '@/lib/studio/festival'
 
 const PAUSE_MS = 260
 const OWN = 4
 const IDEAS = 14
+const onBill = (n = 0) => (n > 1 ? `On the bill ${n} times` : n ? 'On the bill' : '')
 const times = (n: number) => (n === 1 ? 'Seen once' : n === 2 ? 'Seen twice' : `Seen ${n} times`)
 
 /**
  * Adds artists to the bill. The member's own artists and bucket list answer at once, the music service a moment later, and what was typed can always be
- * added as it is, so an artist nobody knows, or one that does not exist, is no problem.
+ * added as it is, so an artist nobody knows, or one that does not exist, is no problem. Whoever is on the bill is still offered: a festival may have the
+ * same artist as often as the member likes.
  */
 export function ArtistSearch({ festival, seen, wanted, full, onAdd }: { festival: FestivalDocument; seen: ReadonlyArray<Found & { times: number }>; wanted: readonly Found[]; full: boolean; onAdd: (found: Found) => void }) {
   const { store } = useStudioHost(), [query, setQuery] = useState(''), [answer, setAnswer] = useState<{ query: string; found: Found[]; lost?: string }>({ query: '', found: [] }), field = useRef<HTMLInputElement>(null)
@@ -36,17 +38,18 @@ export function ArtistSearch({ festival, seen, wanted, full, onAdd }: { festival
     const list = [...all.values()]
     return all.has(key) ? list : [...list, { name: typed, why: 'Add it as you typed it' }]
   }, [answer, key, seen, typed, wanted])
-  const ideas = useMemo(() => [...seen, ...wanted].filter((one, i, all) => !isOnBill(festival, one.name) && all.findIndex(({ name }) => actKey(name) === actKey(one.name)) === i).slice(0, IDEAS), [festival, seen, wanted])
+  const ideas = useMemo(() => [...seen, ...wanted].filter((one, i, all) => all.findIndex(({ name }) => actKey(name) === actKey(one.name)) === i).slice(0, IDEAS), [seen, wanted])
+  const sets = useMemo(() => { const all = new Map<string, number>(); for (const { name } of festival.acts) all.set(actKey(name), (all.get(actKey(name)) ?? 0) + 1); return all }, [festival.acts])
   const add = (found: Found) => { onAdd(found); setQuery(''); field.current?.focus() }
 
   if (full) return null
   return (
     <div className="st-search">
       <SearchField ref={field} label="Add an artist" placeholder="Add any artist" value={query} onValueChange={setQuery} maxLength={FESTIVAL_LIMITS.artist} enterKeyHint="done" autoCapitalize="words"
-        onKeyDown={(event) => { if (event.key === 'Enter' && key) { event.preventDefault(); const same = options.find(({ name }) => actKey(name) === key); if (same && !isOnBill(festival, same.name)) add(same) } }} />
+        onKeyDown={(event) => { if (event.key === 'Enter' && key) { event.preventDefault(); const same = options.find(({ name }) => actKey(name) === key); if (same) add(same) } }} />
       {key ? (
         <ul className="st-found">
-          {options.map((one) => { const there = isOnBill(festival, one.name); return <li key={actKey(one.name)}><button type="button" disabled={there} onClick={() => add(one)}><span><b>{one.name}</b>{(there || one.why) && <small>{there ? 'On the bill' : one.why}</small>}</span>{!there && <Plus aria-hidden="true" />}</button></li> })}
+          {options.map((one) => { const why = onBill(sets.get(actKey(one.name))) || one.why; return <li key={actKey(one.name)}><button type="button" onClick={() => add(one)}><span><b>{one.name}</b>{why && <small>{why}</small>}</span><Plus aria-hidden="true" /></button></li> })}
           {answer.query === key && answer.lost && <li className="st-none">{answer.lost}</li>}
         </ul>
       ) : ideas.length > 0 && (
