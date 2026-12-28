@@ -35,6 +35,14 @@
 .show-editor-stack, .show-editor-lineup, .show-editor-find { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; min-width: 0; }
 .show-editor-find { gap: 10px; }
 .show-editor-hint { margin: 0; font-size: 0.8125rem; line-height: 1.45; color: var(--muted-foreground); overflow-wrap: anywhere; }
+/* What happens to a show (FT-0293): one answer to a line, each with what it does. */
+.show-status-choices { display: grid; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.show-status-choices label { display: flex; align-items: flex-start; gap: 10px; min-height: var(--control-height); padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-control); cursor: pointer; }
+.show-status-choices label[data-state='active'] { border-color: var(--primary); background: var(--selected); }
+.show-status-choices input { flex: none; width: 18px; height: 18px; margin: 1px 0 0; accent-color: var(--primary); }
+.show-status-choices span { display: grid; gap: 2px; min-width: 0; font-size: 0.875rem; }
+.show-status-choices strong { font-weight: 600; }
+.show-status-choices small { font-size: 0.75rem; color: var(--muted-foreground); }
 .show-editor-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .show-editor-inset { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-control); }
 

@@ -10,12 +10,13 @@ import { AddMerchModal } from '@/components/AddMerchModal'
 import { FinancialPrivacyProvider } from '@/components/FinancialPrivacy'
 import { DeleteConfirmDialog } from '@/components/DeleteConfirmDialog'
 import { ShowSelfDeleteDialog } from '@/components/ShowSelfDeleteDialog'
-import { EditShowDialog, useShowFormsReady } from '@/components/ShowForms'
+import { EditShowDialog, ShowStatusDialog, useShowFormsReady } from '@/components/ShowForms'
 import { useToast } from '@/components/ui/toast'
 import { hasShowStarted } from '@/lib/attendance'
 import { useFocusAfterShowRemoval } from '@/lib/hooks/use-focus-after-show-removal'
 import { useOnceOpen } from '@/lib/hooks/use-once-open'
 import { SELF_DELETE_MESSAGES, isSelfDeleteRefusal, type SelfDeleteRefusal } from '@/lib/show-self-delete'
+import type { StatusShow } from '@/lib/show-editor/status-actions'
 import type { Show } from '@/lib/types'
 
 export interface ShowManagement {
@@ -23,6 +24,8 @@ export interface ShowManagement {
   /** Pass the whole show where there is one: the member who added it is offered the creator's deletion from its `selfDelete`. */
   requestDelete: (show: Pick<Show, 'id' | 'title'> & Partial<Pick<Show, 'selfDelete'>>) => void
   addMerch: (show: Show) => void
+  /** Administrators: postpone, cancel, reschedule or restore a show (FT-0293). */
+  changeStatus: (show: StatusShow) => void
   /** Render once, anywhere in the page. */
   dialogs: ReactNode
 }
@@ -49,6 +52,8 @@ export function useShowManagement({ onChanged, onDeleted, isAdmin = false }: {
   /** Which dialog the last Delete opened; kept after it closes so the dialog does not change its content while it fades out. */
   const [deleteMode, setDeleteMode] = useState<'admin' | 'creator' | 'blocked'>('admin')
   const [merch, setMerch] = useState<Show | null>(null)
+  /** Each opening is a new dialog, on the show as it was then. */
+  const [status, setStatus] = useState<{ show: StatusShow; open: boolean; session: number } | null>(null)
   const focusAfter = useFocusAfterShowRemoval()
   const editMounted = useOnceOpen(editOpen)
   useShowFormsReady()
@@ -161,6 +166,11 @@ export function useShowManagement({ onChanged, onDeleted, isAdmin = false }: {
           onCloseAutoFocus={focusAfter.onCloseAutoFocus}
         />
       )}
+      {status && (
+        <ShowStatusDialog key={status.session} show={status.show} open={status.open}
+          onOpenChange={(open) => setStatus((current) => current && { ...current, open })}
+          onSaved={(done) => { showToast({ title: done, description: `“${status.show.title}”`, type: 'success', duration: 5000 }); onChanged() }} />
+      )}
       <FinancialPrivacyProvider>
         <AddMerchModal
           open={merch !== null}
@@ -179,6 +189,7 @@ export function useShowManagement({ onChanged, onDeleted, isAdmin = false }: {
     editShow: (show) => void editShow(show),
     requestDelete,
     addMerch: setMerch,
+    changeStatus: (show) => setStatus((current) => ({ show, open: true, session: (current?.session ?? 0) + 1 })),
     dialogs,
   }
 }
