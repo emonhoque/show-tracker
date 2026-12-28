@@ -37,12 +37,12 @@ export function StudioFront({ shown: asked = 'all', front = 'wall', onShow }: { 
   const { journal } = useStudioHost(), [making, setMaking] = useState(false), shown = asked === 'journal' && !journal ? 'all' : asked
   const make = shown === 'all' && <Button onClick={() => setMaking(true)}><Plus aria-hidden="true" />New</Button>
   return (
-    <ProfileShell title="Studio" actions={make}><div className="st-front">
+    <ProfileShell title="Studio" actions={make && <span className="st-new-bar">{make}</span>}><div className="st-front">
       <div className="st-top">
         <ChipGroup label="What to show" scroll className="st-kinds">
           {KINDS.filter(([kind]) => journal || kind !== 'journal').map(([kind, name]) => <FilterChip key={kind} selected={shown === kind} onClick={() => onShow(kind)}>{name}</FilterChip>)}
         </ChipGroup>
-        {/* Below 760px it is in the title bar. */}
+        {/* Below 760px it is in the title bar, which is only there for assistive technology on a wide screen. */}
         {make && <span className="st-new">{make}</span>}
       </div>
       {shown === 'journal' ? <Gallery /> : shown === 'stubs' ? <StubList /> : shown === 'festivals' ? <FestivalList /> : <Everything front={front} onMake={() => setMaking(true)} />}

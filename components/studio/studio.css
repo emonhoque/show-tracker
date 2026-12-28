@@ -5,7 +5,8 @@
 .st-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .st-front { overflow-x: clip; margin-inline: -16px; padding-inline: 16px; }
 .st-front .jg-nights li > button { display: block; width: 100%; text-align: start; cursor: pointer; }
-@media (max-width: 759px) { .st-new { display: none; } }
+@media (max-width: 759.98px) { .st-new { display: none; } }
+@media (min-width: 760px) { .st-new-bar { display: none; } }
 .st-kinds { --chip-height: 44px; min-width: 0; flex: 1; }
 .st-front h2 > small, .st-main h2 > small, .st-row h2 a small { margin-inline-start: 8px; font-size: 0.8125rem; font-weight: 500; color: var(--muted-foreground); }
 .st-drawn { position: relative; display: block; width: 100%; }

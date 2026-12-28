@@ -163,7 +163,7 @@ export function ShowOverview({
               {isPast && <ArtistsSeenPrompt showId={show.id} status={userStatus} isPast={isPast} lineupSize={artists.length} onSaved={reloadSeen} />}
             </ShowRsvp>
             {journal && member && isPast && userStatus === 'going' && <NightCard key={show.id} member={member} showId={show.id} />}
-            {studio && member && isPast && userStatus === 'going' && <StubRow key={show.id} member={member} showId={show.id} />}
+            {studio && member && isPast && userStatus === 'going' && <StubRow key={`stub-${show.id}`} member={member} showId={show.id} />}
           </section>
 
           <ShowActions {...menu} hasLineup={hasLineup} />
