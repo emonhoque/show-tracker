@@ -26,8 +26,8 @@ const localTime = (instant: string, zone: string | null) => { const { date, time
 async function artists(db: SupabaseClient): Promise<TransferRecord[]> {
   const [rows, lineup] = await Promise.all([
     all<{ id: string; slug: string | null; artist_name: string; disambiguation: string | null; spotify_id: string | null; apple_music_url: string | null; soundcloud_url: string | null
-      genres: string[] | null; followers_count: number | null; is_active: boolean | null; image_url: string | null; apple_music_absent: boolean; soundcloud_absent: boolean }>(db, 'artists',
-      'id, slug, artist_name, disambiguation, spotify_id, apple_music_url, soundcloud_url, genres, followers_count, is_active, image_url, apple_music_absent, soundcloud_absent'),
+      genres: string[] | null; followers_count: number | null; is_active: boolean | null; image_url: string | null; spotify_absent: boolean; apple_music_absent: boolean; soundcloud_absent: boolean }>(db, 'artists',
+      'id, slug, artist_name, disambiguation, spotify_id, apple_music_url, soundcloud_url, genres, followers_count, is_active, image_url, spotify_absent, apple_music_absent, soundcloud_absent'),
     all<{ id: string; show_id: string; artist_id: string | null }>(db, 'show_lineup', 'id, show_id, artist_id'),
   ])
   const shows = new Map<string, Set<string>>()
@@ -38,7 +38,7 @@ async function artists(db: SupabaseClient): Promise<TransferRecord[]> {
       name: row.artist_name, note: row.disambiguation, spotify: row.spotify_id && spotifyArtistUrl(row.spotify_id), apple_music: row.apple_music_url, soundcloud: row.soundcloud_url,
       genres: row.genres ?? [], followers: text(row.followers_count), tracked: row.is_active ? 'yes' : 'no', shows: String(shows.get(row.id)?.size ?? 0), picture: row.image_url,
     },
-    absent: [...(row.apple_music_absent ? ['apple_music'] : []), ...(row.soundcloud_absent ? ['soundcloud'] : [])],
+    absent: [...(row.spotify_absent ? ['spotify'] : []), ...(row.apple_music_absent ? ['apple_music'] : []), ...(row.soundcloud_absent ? ['soundcloud'] : [])],
   }))
 }
 

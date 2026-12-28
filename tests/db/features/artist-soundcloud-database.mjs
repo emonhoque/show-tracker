@@ -132,7 +132,7 @@ export async function artistSoundcloudChecks(db, ok) {
   const markedByMember = await failure(() => absentMark('apple', true, member))
   ok('a member cannot mark an artist (42501), by the function or by writing the column', markedByMember?.code === '42501' && (await failure(() => member(() => q('update artists set apple_music_absent = true where id = $1', [a2]))))?.code === '42501' && (await marks()).a === false, markedByMember?.message)
   ok('a signed-out caller has no execute right on the mark', (await failure(() => as('anon', null, () => q("select public.set_artist_platform_absent($1, 'apple', true)", [a2]))))?.code === '42501')
-  ok('an unknown service is refused', (await failure(() => absentMark('spotify', true)))?.code === '22023')
+  ok('an unknown service is refused', (await failure(() => absentMark('tidal', true)))?.code === '22023')
   const absentRules = await q("select column_name c from private.audit_rules() where table_name = 'artists' and column_name like '%_absent' order by 1")
-  ok('the audit records both marks', JSON.stringify(absentRules) === '[{"c":"apple_music_absent"},{"c":"soundcloud_absent"}]', JSON.stringify(absentRules))
+  ok('the audit records every mark (Spotify since MIG-141)', JSON.stringify(absentRules) === '[{"c":"apple_music_absent"},{"c":"soundcloud_absent"},{"c":"spotify_absent"}]', JSON.stringify(absentRules))
 }

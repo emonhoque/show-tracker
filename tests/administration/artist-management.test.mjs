@@ -88,7 +88,7 @@ test('model: an artist marked as not on a service is not listed as missing that 
   const run = (filter) => directory.filterArtists(list, { search: '', filters: new Set([filter]) }, new Map()).map((a) => a.id).sort()
   assert.deepEqual(run('apple-unlinked'), ['open'])
   assert.deepEqual(run('soundcloud-unlinked'), ['open'])
-  // Spotify has no mark, and "no streaming link" still says what is true of the links.
+  // These two marks leave Spotify's list alone (Spotify has its own mark, MIG-141), and "no streaming link" still says what is true of the links.
   assert.deepEqual(run('unlinked'), ['marked', 'open'])
   assert.deepEqual(run('no-streaming'), ['marked', 'open'])
 })

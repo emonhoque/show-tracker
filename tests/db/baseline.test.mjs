@@ -72,6 +72,7 @@ import { notificationChecks } from './features/notifications-database.mjs'
 import { earlierShowChecks, newShowChecks } from './features/new-shows-database.mjs'
 import { releaseLinkChecks } from './features/release-links-database.mjs'
 import { artistSoundcloudChecks } from './features/artist-soundcloud-database.mjs'
+import { artistSpotifyAbsentChecks } from './features/artist-spotify-absent-database.mjs'
 import { memberDirectoryChecks } from './features/member-directory-database.mjs'
 import { accountChecklistChecks } from './features/account-checklist-database.mjs'
 import { showGuestChecks } from './features/show-guests-database.mjs'
@@ -2941,6 +2942,13 @@ await artistSoundcloud.exec(STUBS)
 for (const file of files) await artistSoundcloud.exec(readFileSync(join(dir, file), 'utf8'))
 await artistSoundcloudChecks(artistSoundcloud, ok)
 await artistSoundcloud.close()
+
+// "Not on Spotify" (FT-0383, MIG-141), on its own instance.
+const artistSpotifyAbsent = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await artistSpotifyAbsent.exec(STUBS)
+for (const file of files) await artistSpotifyAbsent.exec(readFileSync(join(dir, file), 'utf8'))
+await artistSpotifyAbsentChecks(artistSpotifyAbsent, ok)
+await artistSpotifyAbsent.close()
 
 console.log('Member directory: profile photos in the administrator list (FT-0031)')
 const memberDirectory = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })

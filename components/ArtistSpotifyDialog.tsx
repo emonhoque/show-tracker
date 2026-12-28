@@ -10,9 +10,12 @@ import { Input } from '@/components/ui/input'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Dialog, DialogBody, DialogContent, DialogFooter } from '@/components/ui/dialog'
 import { ServiceHeader, type ServicePanelProps } from '@/components/artists/ServiceWindow'
+import { NotOnPlatform } from '@/components/artists/NotOnPlatform'
 import { SpotifyArtistPicker, SpotifyCandidateList, useSuggestionQueue } from '@/components/SpotifyArtistPicker'
 import { SpotifyIcon } from '@/components/SpotifyIcon'
 import './spotify-picker.css'
+// The "not on a service" mark is styled with the other services' picker (NotOnPlatform).
+import './apple-music-picker.css'
 import { artistPath, isSpotifyArtistUrl, isSpotifyImageUrl, type ArtistIdentity } from '@/lib/entities'
 import { parseSpotifyArtistInput } from '@/lib/artist-link-input'
 import { useAdminStatus } from '@/lib/hooks/use-admin-status'
@@ -183,7 +186,7 @@ export function ArtistSpotifyPanel({ artist, onDone, onClose, stepped, onBusy }:
               <SegmentedControl label="How to choose the profile" value={mode} onValueChange={(next) => { setMode(next); setSelected(null); setError(''); setHolder(null) }}
                 options={[{ value: 'search', label: 'Search' }, { value: 'paste', label: 'Paste link' }]} className="w-full" />
               {mode === 'search' ? (
-                <SpotifyArtistPicker name={artist.artist_name} queue={queue} value={selected?.id ?? null} onChange={(candidate) => { setSelected(candidate); setError(''); setHolder(null) }} autoSearch />
+                <SpotifyArtistPicker name={artist.artist_name} queue={queue} value={selected?.id ?? null} onChange={(candidate) => { setSelected(candidate); setError(''); setHolder(null) }} autoSearch={!artist.spotify_absent} />
               ) : (
                 <div className="spotify-picker">
                   <div className="spotify-picker-form">
@@ -222,6 +225,8 @@ export function ArtistSpotifyPanel({ artist, onDone, onClose, stepped, onBusy }:
               )}
             </>
           )}
+          {/* FT-0383, MIG-141: administrators may say the artist is not on Spotify; linking a profile takes the mark away. */}
+          {!linked && isAdmin && <NotOnPlatform artist={artist} platform="spotify" disabled={busy} onDone={(updated, message) => { onDone(updated, message); onClose() }} />}
         </DialogBody>
         <DialogFooter error={holder
           ? <Alert tone="danger">Another artist already uses that Spotify profile: <Link className="spotify-link" href={artistPath(holder)}>{holder.artist_name}</Link>. Nothing was changed.</Alert>
