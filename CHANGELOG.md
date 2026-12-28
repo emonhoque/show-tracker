@@ -4,6 +4,26 @@ All notable changes to Show Tracker will be documented in this file.
 
 ---
 
+## [2.3.0] - Unreleased
+
+Your own concert journal: a card for each show you went to, with your photos and words. It is private, optional, and stays hidden until an administrator turns it on. No member data is removed or changed.
+
+### Added
+- **Journal** — Make a card for a night: choose the show, add photos or none, and pick one of 14 designs. Move and crop your photos, write in several fonts, and add papers, stickers and the venue's Passport stamp. Every saved card opens again and can be changed.
+- **The back of a card** — Room for longer words, on no picture you save.
+- **Wall and Crate** — All your cards side by side on a wall, or one behind the other in a crate. Your choice is kept with your account.
+- **Your night** — The page of a show you went to leads to your card for it, or to a new one.
+- **Yours to keep** — Save a card as a picture, or all pictures of a year in one file. Cards are part of the export of your data, and a card stays with you when its show is deleted.
+- **Nothing lost on the way** — An unfinished card stays on your device with all its photos, also without a connection, until you save it. Signing out warns you first.
+- **Yours alone** — Nobody else sees your cards, photos or notes, administrators included. Each member has room for 250 MB of photos. When it is full, words and layout can still be changed.
+
+### For administrators and maintenance
+- **Journal, off until you turn it on** — In Administration, Journal, one switch shows it to every member, and "Preview for me" shows it to you alone. Turning it off hides it and deletes nothing.
+- **Storage** — The same page shows how much space all Journals take together and whether the daily clean-up ran, and sets the limit for each member. It shows no member, card or photo. It warns from 70 percent of the store on; from 90 percent new photos are refused and cards stay editable.
+- **Backups** hold the photos of the Journal and check them, and a restore brings them back.
+
+---
+
 ## [2.2.7] - 2026-12-27
 
 New shows announce themselves, a show is in your calendar from its card, and controls are easier to read in every theme. No member data is removed or changed.
