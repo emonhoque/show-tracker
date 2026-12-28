@@ -3,7 +3,7 @@
 import { useMemo, useRef, useState } from 'react'
 import Link from '@/components/PressLink'
 import { MoreHorizontal, Music, SearchX, UserMinus } from 'lucide-react'
-import { PlatformLinks } from '@/components/artists/PlatformLinks'
+import { PlatformLinks, STREAMING_PLATFORMS } from '@/components/artists/PlatformLinks'
 import { IconButton } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
@@ -146,6 +146,7 @@ export function TrackedArtistsView({
               .filter(Boolean)
               .join(' · ')
             const genres = artist.genres?.length ? artist.genres.slice(0, 3).join(', ') : null
+            const linked = STREAMING_PLATFORMS.some((platform) => platform.href(artist))
 
             return (
               <IdentityRow
@@ -156,17 +157,17 @@ export function TrackedArtistsView({
                     {artist.artist_name}
                   </Link>
                 }
-                meta={
-                  stats || genres ? (
-                    <>
-                      {stats}
-                      {genres && <span className="block">{genres}</span>}
-                    </>
-                  ) : undefined
-                }
+                meta={(stats || genres || linked) && (
+                  <>
+                    {stats}
+                    {genres && <span className="block">{genres}</span>}
+                    {/* On a narrow screen the logos stand under the name, so the row keeps one trailing control (DEC-726, FT-0120). */}
+                    <PlatformLinks artist={artist} className="music-artist-links-under" />
+                  </>
+                )}
                 actions={
                   <>
-                    <PlatformLinks artist={artist} />
+                    <PlatformLinks artist={artist} className="music-artist-links-beside" />
                     {/* Stop tracking sits in the row's overflow menu, behind a confirmation, instead of a red X on
                         every row (FC-048, QA-016); the platform links stay one tap away. */}
                     <DropdownMenu>

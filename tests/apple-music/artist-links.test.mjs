@@ -278,7 +278,7 @@ test('surfaces: the artist page and the Music page show Apple Music only for a v
   // V2.2 WS-G (FT-0349): the dialog moved into Edit Artist's one Streaming profiles section, still administrators only.
   assert.match(source('components/artists/StreamingProfiles.tsx'), /platform === 'apple' && isAdmin && <ArtistAppleMusicPanel/, 'the step is offered to administrators only')
   // FT-0363: the Music page and Artist Management draw the linked platforms with one component, which validates each link.
-  assert.match(source('components/TrackedArtistsView.tsx'), /<PlatformLinks artist=\{artist\} \/>/)
+  assert.match(source('components/TrackedArtistsView.tsx'), /<PlatformLinks artist=\{artist\} className="music-artist-links-beside" \/>/)
   const links = source('components/artists/PlatformLinks.tsx')
   assert.match(links, /isAppleMusicArtistUrl\(artist\.apple_music_url\) \? artist\.apple_music_url : null/)
   assert.match(links, /label=\{`Open \$\{artist\.artist_name\} on \$\{label\}`\}/)
