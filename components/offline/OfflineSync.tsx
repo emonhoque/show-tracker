@@ -3,6 +3,7 @@
 import { useEffect } from 'react'
 import { COMPANION_REFRESH } from '@/lib/companion/navigation'
 import { useNotificationOpens } from '@/components/offline/useNotificationOpens'
+import { guardDrafts } from '@/lib/journal/drafts'
 import { dropKept } from '@/lib/kept/store'
 import { readOfflineCopy } from '@/lib/offline/store'
 import { OFFLINE_SHELL_ID, syncOfflineCopy } from '@/lib/offline/sync'
@@ -22,6 +23,7 @@ const AFTER_OPENING_MS = 3_000
 
 export function OfflineSync({ signedIn }: { signedIn: boolean }) {
   useNotificationOpens(signedIn)
+  useEffect(() => { void guardDrafts(signedIn, ownNumber) }, [signedIn])
   useEffect(() => {
     if (typeof window === 'undefined' || document.getElementById(OFFLINE_SHELL_ID)) return
     if (!signedIn) {
@@ -51,6 +53,13 @@ export function OfflineSync({ signedIn }: { signedIn: boolean }) {
     }
   }, [signedIn])
   return null
+}
+
+/** The member of this session, for the unfinished journal cards on this device. Asked only where there are any. */
+async function ownNumber(): Promise<string | null> {
+  const response = await fetch('/api/profile', { cache: 'no-store' })
+  const profile = response.ok ? await response.json() as { id?: string } : null
+  return profile?.id ?? null
 }
 
 /**
