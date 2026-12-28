@@ -50,7 +50,7 @@ export interface Run {
   hl?: ColorName
 }
 
-export type Blend = 'normal' | 'multiply' | 'screen' | 'overprint'
+export type Blend = 'normal' | 'multiply' | 'screen'
 
 interface Placed {
   id: string

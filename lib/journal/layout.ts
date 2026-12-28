@@ -23,7 +23,7 @@ const placed = {
   w: between(1, 6000),
   h: between(1, 6000),
   rot: between(-720, 720),
-  blend: z.enum(['normal', 'multiply', 'screen', 'overprint']).optional(),
+  blend: z.enum(['normal', 'multiply', 'screen']).optional(),
   of: name.optional(),
 }
 
