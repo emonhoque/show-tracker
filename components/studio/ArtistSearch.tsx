@@ -18,12 +18,12 @@ const times = (n: number) => (n === 1 ? 'Seen once' : n === 2 ? 'Seen twice' : `
  * added as it is, so an artist nobody knows, or one that does not exist, is no problem.
  */
 export function ArtistSearch({ festival, seen, wanted, full, onAdd }: { festival: FestivalDocument; seen: ReadonlyArray<Found & { times: number }>; wanted: readonly Found[]; full: boolean; onAdd: (found: Found) => void }) {
-  const { api } = useStudioHost(), [query, setQuery] = useState(''), [answer, setAnswer] = useState<{ query: string; found: Found[]; lost?: boolean }>({ query: '', found: [] }), field = useRef<HTMLInputElement>(null)
+  const { api } = useStudioHost(), [query, setQuery] = useState(''), [answer, setAnswer] = useState<{ query: string; found: Found[]; lost?: string }>({ query: '', found: [] }), field = useRef<HTMLInputElement>(null)
   const typed = query.trim().replace(/\s+/g, ' ').slice(0, FESTIVAL_LIMITS.artist), key = actKey(typed)
   useEffect(() => {
     if (key.length < 2) return
     const gone = new AbortController(), timer = setTimeout(() => {
-      void api.artists(typed, gone.signal).then((found) => { if (!gone.signal.aborted) setAnswer({ query: key, found }) }).catch((error) => { if (!gone.signal.aborted) setAnswer({ query: key, found: [], lost: problemOf(error) === 'offline' }) })
+      void api.artists(typed, gone.signal).then((found) => { if (!gone.signal.aborted) setAnswer({ query: key, found }) }).catch((error) => { if (!gone.signal.aborted) setAnswer({ query: key, found: [], lost: problemOf(error) === 'offline' ? 'No connection, so only your own artists are shown.' : 'Other artists cannot be looked up right now. Add the name as you typed it.' }) })
     }, PAUSE_MS)
     return () => { clearTimeout(timer); gone.abort() }
   }, [api, key, typed])
@@ -47,7 +47,7 @@ export function ArtistSearch({ festival, seen, wanted, full, onAdd }: { festival
       {key ? (
         <ul className="st-found">
           {options.map((one) => { const there = isOnBill(festival, one.name); return <li key={actKey(one.name)}><button type="button" disabled={there} onClick={() => add(one)}><span><b>{one.name}</b>{(there || one.why) && <small>{there ? 'On the bill' : one.why}</small>}</span>{!there && <Plus aria-hidden="true" />}</button></li> })}
-          {answer.query === key && answer.lost && <li className="st-none">No connection, so only your own artists are shown.</li>}
+          {answer.query === key && answer.lost && <li className="st-none">{answer.lost}</li>}
         </ul>
       ) : ideas.length > 0 && (
         <ChipGroup label="Artists from your shows and bucket list" scroll>{ideas.map((one) => <button key={one.name} type="button" className="st-idea" onClick={() => onAdd(one)}><Plus aria-hidden="true" />{one.name}</button>)}</ChipGroup>
