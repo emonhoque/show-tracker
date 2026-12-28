@@ -36,7 +36,7 @@ export function NightCard({ member, showId }: { member: string; showId: string }
   const { card, draft } = found
   return (
     <JournalLink className="jg-night" to={draft ? { at: 'edit', id: draft.cardId } : card ? { at: 'card', id: card.id } : { at: 'new', showId }}>
-      {card ? <CardPicture url={card.previewUrl} facts={card.facts} eager /> : <span className="jg-night-blank" aria-hidden="true"><NotebookPen /></span>}
+      {card ? <CardPicture id={card.id} url={card.previewUrl} facts={card.facts} eager /> : <span className="jg-night-blank" aria-hidden="true"><NotebookPen /></span>}
       <span>
         <b>{draft ? (card ? 'Finish the changes to your card' : 'Finish your card') : card ? 'Your card' : 'Make a card'}</b>
         <small><Lock aria-hidden="true" />Only you can see it.</small>

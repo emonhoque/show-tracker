@@ -134,7 +134,7 @@ function Shelves({ journal, drafts, onLost, onView }: { journal: Journal; drafts
 
 const Pin = ({ card, n, unsaved, onLost }: { card: CardSummary; n: number; unsaved: boolean; onLost: () => void }) => (
   <JournalLink to={{ at: 'card', id: card.id }} className="jg-pin" data-n={n} style={{ '--jg-turn': `${((hash(card.id) % 37) - 18) / 9}deg` } as React.CSSProperties}>
-    <CardPicture url={card.previewUrl} facts={card.facts} onLost={onLost} />
+    <CardPicture id={card.id} url={card.previewUrl} facts={card.facts} onLost={onLost} />
     {unsaved && <span className="jg-unsaved">Changes not saved</span>}
   </JournalLink>
 )

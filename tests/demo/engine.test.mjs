@@ -3,7 +3,7 @@
 // nothing a visitor does may live in an instance, so the second instance must see exactly what the journal says and the
 // shared baseline must never change. Builds a fresh snapshot into a temporary directory (a few seconds).
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { registerHooks } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -365,4 +365,29 @@ test('artist, release, poster and merchandise images point at the demo\'s own ar
   // The widened artwork rule accepts only the demo's own artist image paths, not other local paths.
   const bad = await rest(instanceA, { method: 'PATCH', path: `artists?artist_name=eq.Kestrel`, body: { image_url: '/api/profile' }, as: AVERY })
   assert.notEqual(bad.response.status, 200)
+})
+
+test('the sample journal cards say what the application would say about their shows, on this week\'s dates, with the demo\'s own artwork', async () => {
+  const { readFactsOfShow } = await import('../../lib/journal/server/facts.server.ts')
+  const { cardLayoutSchema, photoIdsOf } = await import('../../lib/journal/layout.ts')
+  const { followFacts } = await import('../../lib/journal/draw/designs.ts')
+  const { demoJournalPhoto } = await import('../../lib/demo/journal-photos.ts')
+  let cards = 0
+  for (const [member, other] of [[JORDAN, AVERY], [AVERY, JORDAN]]) {
+    const db = createClient('https://demo.show-tracker.invalid', 'synthetic', { auth: { persistSession: false }, global: { fetch: async (input, init = {}) => (
+      (await instanceA.executeRest({ method: init.method ?? 'GET', url: new URL(input), headers: new Headers(init.headers), body: init.body ? JSON.parse(init.body) : null, role: 'authenticated', claims: claimsFor(member), journal: emptyJournal() })).response
+    ) } })
+    const { data, error } = await db.from('journal_cards').select('id, user_id, show_id, facts, layout, photos:journal_photos(id, file, kind)')
+    assert.equal(error, null)
+    assert.ok(data.length >= 3 && data.every((card) => card.user_id === member), `only the member's own, never those of ${other}`)
+    for (const { show_id, facts, layout, photos } of data) {
+      assert.deepEqual(facts, await readFactsOfShow(db, member, show_id), facts.showName)
+      const read = followFacts(layout, facts)
+      assert.equal(cardLayoutSchema.safeParse(read).success, true, facts.showName)
+      assert.deepEqual(photoIdsOf(read).sort(), photos.map(({ id }) => id).sort(), facts.showName)
+      for (const { file } of photos) assert.ok(existsSync(join(previousDir, 'demo/art', demoJournalPhoto(file).replace('/demo-art/', ''))), file)
+      cards += 1
+    }
+  }
+  assert.equal(cards, 10)
 })
