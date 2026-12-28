@@ -2,6 +2,8 @@
 // (lib/venue-time-zone.ts), a suggestion only prefills the fields; an administrator confirms it by saving, and nothing is ever
 // assigned from the city text on its own.
 
+import { normalizeRegion } from '@/lib/place-identity'
+
 export const COUNTRIES: ReadonlyArray<{ code: string; name: string }> = [
   ['US', 'United States'], ['CA', 'Canada'], ['MX', 'Mexico'], ['GB', 'United Kingdom'], ['IE', 'Ireland'], ['FR', 'France'], ['DE', 'Germany'],
   ['NL', 'Netherlands'], ['BE', 'Belgium'], ['ES', 'Spain'], ['PT', 'Portugal'], ['IT', 'Italy'], ['CH', 'Switzerland'], ['AT', 'Austria'],
@@ -94,5 +96,22 @@ export function suggestRegion(city: string): { region: string; country: string }
   const code = match[1]
   if (US_STATES.has(code)) return { region: code, country: 'US' }
   if (CA_PROVINCES.has(code)) return { region: code, country: 'CA' }
+  return null
+}
+
+/**
+ * What the venue forms offer: as `suggestRegion`, and also a state or province written out after a comma ("Bridgeview, Illinois", "Montréal,
+ * Québec"). The comma keeps the city Washington from being read as a state. A name that is also a country's, Georgia, says neither.
+ * Files and packages keep `suggestRegion`: what they contain is never read more freely than it is written.
+ */
+export function suggestVenueRegion(city: string): { region: string; country: string } | null {
+  const coded = suggestRegion(city)
+  if (coded) return coded
+  const written = city.includes(',') ? fold(city.slice(city.lastIndexOf(',') + 1)) : ''
+  if (written.length <= 2 || normalizeCountryInput(written)) return null
+  for (const [country, codes] of [['US', US_STATES], ['CA', CA_PROVINCES]] as const) {
+    const code = normalizeRegion(written, country)
+    if (codes.has(code)) return { region: code, country }
+  }
   return null
 }

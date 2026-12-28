@@ -5,7 +5,7 @@ import dynamic from 'next/dynamic'
 import { failureText } from '@/lib/failure-text'
 import { ZoneSuggestionNote, askTimeZone, type ZoneSuggestion } from '@/components/venue/ZoneSuggestion'
 import { knownTimeZones, normalizeTimeZoneInput } from '@/lib/venue-time-zone'
-import { COUNTRIES, countryInputProblem, countryName, normalizeCountryInput, suggestRegion } from '@/lib/venue-region'
+import { COUNTRIES, countryInputProblem, countryName, normalizeCountryInput, suggestVenueRegion } from '@/lib/venue-region'
 import { Button } from '@/components/ui/button'
 import { DiscardConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Input } from '@/components/ui/input'
@@ -479,7 +479,7 @@ function VenueEditForm({ open, onOpenChange, value, onSaved, canSetTimeZone = fa
                   <Field label="Region" description="Optional. State, province or similar, for example MA or Ontario. Empty means not set; it is never filled in for you.">
                     <SuggestInput data-field="region" value={region} maxLength={60} placeholder="For example MA" busy={saving}
                       onChange={(event) => { placeTouched.current = true; setRegion(event.target.value) }}
-                      onSuggest={() => { const suggestion = suggestRegion(city); placeTouched.current = true; if (suggestion) { setRegion(suggestion.region); setCountry(countryName(suggestion.country) ?? suggestion.country) } else setError('The city text does not end in a state or province, so there is no suggestion. Enter it yourself.') }} />
+                      onSuggest={() => { const suggestion = suggestVenueRegion(city); placeTouched.current = true; if (suggestion) { setRegion(suggestion.region); setCountry(countryName(suggestion.country) ?? suggestion.country) } else setError('The city text does not end in one certain state or province, so there is no suggestion. Enter it yourself.') }} />
                   </Field>
                   <Field label="Country" description="Optional. Needed when a region is set.">
                     <Input data-field="country" list="venue-countries" value={country} maxLength={64} placeholder="For example United States"
