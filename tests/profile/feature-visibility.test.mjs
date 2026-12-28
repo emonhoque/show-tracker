@@ -42,7 +42,7 @@ test('the list: everything starts shown, only explicit and known choices count, 
 
 test('Profile: a hidden feature is in neither the tabs nor the list, and the others keep their order', async (t) => {
   assert.deepEqual(shownSections(NONE).map((section) => section.label), ['My Shows', 'Passport', 'Badges', 'Recap'])
-  assert.deepEqual(shownSections({ goals: false }).map((section) => section.label), ['My Shows', 'Passport', 'Badges', 'Bucket list', 'Recap', 'Merch', 'Spending'], 'the bucket list stands without Goals')
+  assert.deepEqual(shownSections({ goals: false }).map((section) => section.label), ['My Shows', 'Passport', 'Journal', 'Badges', 'Bucket list', 'Recap', 'Merch', 'Spending'], 'the bucket list stands without Goals')
   await mount(t, async () => ({ default: () => createElement(FeatureVisibilityProvider, { initial: NONE }, createElement(ProfileTabs, { preview: { activePath: '/profile', onSelect() {} } })) }), {}, async (view) => {
     assert.deepEqual([...view.container.querySelectorAll('nav[aria-label="Profile"] a')].map((tab) => tab.textContent), ['My Shows', 'Passport', 'Badges', 'Recap'])
   })

@@ -12,7 +12,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Skeleton } from '@/components/ui/skeleton'
 import { ErrorState } from '@/components/ui/state-panel'
 import { useToast } from '@/components/ui/toast'
-import { codeOf } from '@/lib/journal/client'
+import { codeOf, type JournalCard } from '@/lib/journal/client'
 import { photoIdsOf, textOf } from '@/lib/journal/document'
 import { readDrafts, type Draft } from '@/lib/journal/drafts'
 import { penOf } from '@/lib/journal/draw/canvas'
@@ -27,13 +27,15 @@ import { Pictures } from '@/lib/journal/photos'
 import { openingProblem, savingProblem } from '@/lib/journal/problems'
 import { removeLater, UNDO_MS } from '@/lib/journal/removing'
 import { saveCard } from '@/lib/journal/saving'
+import { useFirstAnswer } from '@/lib/page-answers'
 
 /** A finished card: its front, and the back with the longer words. */
 export function CardPage({ cardId }: { cardId: string }) {
   const { member, api } = useJournalHost(), [found, setFound] = useState<{ card: Draft; pictures: Pictures; unsaved: boolean } | null>(null), [problem, setProblem] = useState<{ title: string; why: string } | null>(null), [asked, setAsked] = useState(0)
+  const first = useFirstAnswer<JournalCard>(`/api/journal/${cardId}`), given = first?.current && !asked ? first.data : null
   useEffect(() => {
     let left = false, made: Pictures | null = null
-    void readCard(member, cardId, api).then(async ({ draft, photos }) => {
+    void readCard(member, cardId, given ? { ...api, card: async () => given } : api).then(async ({ draft, photos }) => {
       const pictures = made = new Pictures()
       for (const [id, photo] of photos) pictures.add(id, photo)
       const [drafts] = await Promise.all([readDrafts(member).catch(() => []), loadLettering([JSON.stringify(draft.facts), ...textOf(draft.layout)].join(' ')), loadStamp(draft.facts).catch(() => {}), pictures.show(photoIdsOf(draft.layout))])
@@ -41,7 +43,7 @@ export function CardPage({ cardId }: { cardId: string }) {
       setFound({ card: draft, pictures, unsaved: drafts.some((one) => one.cardId === cardId) })
     }).catch((error) => { const code = codeOf(error); if (!left) setProblem({ title: code === 'not_found' ? 'There is no such card' : 'This card could not be opened', why: openingProblem(code) }) })
     return () => { left = true; made?.end(); setFound(null) }
-  }, [api, asked, cardId, member])
+  }, [api, asked, cardId, given, member])
   if (problem) return <JournalShell title="Journal"><ErrorState title={problem.title} description={problem.why} onRetry={() => { setProblem(null); setAsked(asked + 1) }} /></JournalShell>
   if (!found) return <JournalShell title="Card"><div className="jv" role="status" aria-label="Opening the card"><div className="jv-turn"><Skeleton className="size-full rounded-sm" /></div></div></JournalShell>
   return <Card key={cardId} {...found} onChanged={(card, unsaved) => setFound({ ...found, card, unsaved })} />

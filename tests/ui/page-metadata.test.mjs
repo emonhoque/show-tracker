@@ -134,6 +134,11 @@ const expected = {
   'app/music/page.tsx': 'Music',
   'app/notifications/page.tsx': 'Notification Center',
   'app/profile/page.tsx': { layout: 'app/profile/layout.tsx', title: 'My Profile' },
+  'app/profile/journal/page.tsx': { layout: 'app/profile/journal/layout.tsx', title: 'Journal' },
+  // A private card's page names no show in the tab, and so none in the browser's history.
+  'app/profile/journal/new/page.tsx': 'New card',
+  'app/profile/journal/[id]/page.tsx': 'Card',
+  'app/profile/journal/[id]/edit/page.tsx': 'Edit card',
   'app/profile/merch/page.tsx': { layout: 'app/profile/merch/layout.tsx', title: 'My Merch' },
   'app/profile/spending/page.tsx': { layout: 'app/profile/spending/layout.tsx', title: 'Spending' },
   'app/profile/badges/page.tsx': { layout: 'app/profile/badges/layout.tsx', title: 'My Badges' },

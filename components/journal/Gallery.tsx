@@ -19,6 +19,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
 import { codeOf, type CardSummary, type Journal, type JournalView } from '@/lib/journal/client'
 import type { CardFacts } from '@/lib/journal/document'
+import { useIsClient } from '@/lib/hooks/browser-state'
 import { mayHaveDrafts, onDraftsChanged, type Draft } from '@/lib/journal/drafts'
 import { hash } from '@/lib/journal/draw/canvas'
 import { drawCard } from '@/lib/journal/draw/card'
@@ -28,7 +29,8 @@ import { dayWords } from '@/lib/journal/facts'
 import { readUnfinished } from '@/lib/journal/open'
 import { openingProblem } from '@/lib/journal/problems'
 import { onRemoving, readRemoving } from '@/lib/journal/removing'
-import { forgetShelf, readShelf, shelved, shelveView } from '@/lib/journal/shelf'
+import { forgetShelf, readShelf, shelved, shelveView, stockShelf } from '@/lib/journal/shelf'
+import { useFirstAnswer } from '@/lib/page-answers'
 import './journal.css'
 
 const VIEWS = [{ value: 'wall', label: 'Wall' }, { value: 'crate', label: 'Crate' }] as const
@@ -37,21 +39,23 @@ const VIEWS = [{ value: 'wall', label: 'Wall' }, { value: 'crate', label: 'Crate
 export function Gallery() {
   const { member, api } = useJournalHost(), { hidden, done } = useSyncExternalStore(onRemoving, readRemoving, readRemoving)
   const [journal, setJournal] = useState<Journal | null>(() => shelved(member)), [drafts, setDrafts] = useState<readonly Draft[] | null>(() => (mayHaveDrafts() ? null : [])), [problem, setProblem] = useState<string | null>(null), [asked, setAsked] = useState(0)
+  const first = useFirstAnswer<Journal>('/api/journal'), given = first?.current ? first.data : null, client = useIsClient()
   useEffect(() => {
     let left = false
+    if (given) stockShelf(member, given)
     void readUnfinished(member, api).then(async (unfinished) => {
       const answer = await readShelf(member, api)
       if (!left) { setDrafts(unfinished); setJournal(answer); setProblem(null) }
     }).catch((error) => { if (!left) setProblem(openingProblem(codeOf(error))) })
     return () => { left = true }
-  }, [member, api, done, asked])
+  }, [member, api, done, asked, given])
   useEffect(() => onDraftsChanged(() => setAsked((n) => n + 1)), [])
   // An address that ran out while the page was open: everything is asked once more.
   const [renewed, setRenewed] = useState(false)
   const lost = useCallback(() => { if (!renewed) { setRenewed(true); forgetShelf(); setAsked((n) => n + 1) } }, [renewed])
 
   if (problem) return <ErrorState title="Your Journal could not be opened" description={problem} onRetry={() => { setProblem(null); setAsked(asked + 1) }} />
-  if (!journal || !drafts) return <Waiting />
+  if (!client || !journal || !drafts) return <Waiting />
   return <Shelves journal={{ ...journal, cards: journal.cards.filter(({ id }) => !hidden.has(id)) }} drafts={drafts.filter(({ cardId }) => !hidden.has(cardId))} onLost={lost} onView={setJournal} />
 }
 

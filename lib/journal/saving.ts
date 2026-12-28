@@ -19,9 +19,10 @@ export async function saveCard({ member, api, draft, pictures, onProgress }: { m
   if (outcome.state !== 'saved') { forgetCard(); return outcome }
   const { draft: done, result } = outcome, ids = [...result.photoIds]
   const saved: Draft = { ...done, baseRevision: result.revision, photos: ids, sent: ids, spare: undefined, saving: undefined, earlier: undefined, replaced: undefined, picture: undefined, ...(done.poster && !ids.includes(done.poster) && { poster: undefined }) }
-  rememberCard(member, { draft: saved, photos: new Map([...pictures.photos].filter(([id]) => ids.includes(id))), changed: false })
   // Without a picture of this very save, everything is asked again.
   const small = picture ?? await draw(done).catch(() => null)
   shelveCard(member, { id: result.cardId, showId: done.showId, revision: result.revision, facts: done.facts, previewUrl: small && URL.createObjectURL(small), updatedAt: new Date().toISOString() })
+  // After the shelf: emptying that empties this too.
+  rememberCard(member, { draft: saved, photos: new Map([...pictures.photos].filter(([id]) => ids.includes(id))), changed: false })
   return outcome
 }

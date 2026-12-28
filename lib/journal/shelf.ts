@@ -18,7 +18,21 @@ export async function readShelf(member: string, api: JournalApi): Promise<Journa
   asking = { member, answer }
   try { return await answer } finally { if (asking?.answer === answer) asking = null }
 }
-export function forgetShelf() { shelf = null; asking = null }
+/** The answer that came with the page is the first one. It counts once: after a change the server is asked again. */
+const stocked = new WeakSet<Journal>()
+export function stockShelf(member: string, journal: Journal) {
+  if (stocked.has(journal) || shelved(member)) return
+  stocked.add(journal)
+  shelf = { member, at: Date.now(), journal }
+}
+const listeners = new Set<() => void>()
+let turn = 0
+/** Goes up when the shelf is emptied: what was read under an earlier number may be out of date. */
+export const shelfTurn = () => turn
+export function onShelfForgotten(listener: () => void): () => void { listeners.add(listener); return () => { listeners.delete(listener) } }
+export function forgetShelf() { shelf = null; asking = null; turn += 1; listeners.forEach((tell) => tell()) }
+/** Changes elsewhere in the application that touch the Journal: an answer to a show, and a show itself. */
+export const touchesJournal = (pathname: string) => /^\/api\/(?:rsvp|shows|show-import|series|artists|venues|admin|data-transfer)(?:\/|$)/.test(pathname)
 
 const change = (member: string, next: (journal: Journal) => Journal) => { if (shelf?.member === member) shelf = { ...shelf, journal: next(shelf.journal) }; else forgetShelf() }
 

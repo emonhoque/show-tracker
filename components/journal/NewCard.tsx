@@ -26,14 +26,17 @@ import { dayWords, placeOf } from '@/lib/journal/facts'
 import { handOver, readUnfinished } from '@/lib/journal/open'
 import { Pictures, readPicked, readPoster } from '@/lib/journal/photos'
 import { openingProblem } from '@/lib/journal/problems'
-import { readShelf } from '@/lib/journal/shelf'
+import { readShelf, stockShelf } from '@/lib/journal/shelf'
+import { useFirstAnswer } from '@/lib/page-answers'
 
 /** The beginning of a card: photos first, or a design first. Without a show, the question which night it is for. */
 export function NewCard({ showId }: { showId?: string }) {
   const { member, api, go } = useJournalHost()
   const [found, setFound] = useState<{ journal: Journal; drafts: readonly Draft[] } | null>(null), [problem, setProblem] = useState<string | null>(null), [asked, setAsked] = useState(0)
+  const first = useFirstAnswer<Journal>('/api/journal'), given = first?.current ? first.data : null
   useEffect(() => {
     let left = false
+    if (given) stockShelf(member, given)
     void readUnfinished(member, api).then(async (drafts) => {
       const journal = await readShelf(member, api)
       if (left) return
@@ -44,7 +47,7 @@ export function NewCard({ showId }: { showId?: string }) {
       else setFound({ journal, drafts })
     }).catch((error) => { if (!left) setProblem(openingProblem(codeOf(error))) })
     return () => { left = true }
-  }, [api, asked, go, member, showId])
+  }, [api, asked, given, go, member, showId])
 
   const show = found?.journal.shows.find((one) => one.showId === showId)
   if (problem) return <JournalShell title="New card"><ErrorState title="A card cannot be started now" description={problem} onRetry={() => { setProblem(null); setAsked(asked + 1) }} /></JournalShell>

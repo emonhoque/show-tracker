@@ -3,7 +3,7 @@ import { LIMITS, photoIdsOf, type CardFacts, type CardLayout } from './document'
 import { claimDrafts, dropDraft, openDraft, readDrafts, type Draft, type StoredPhoto } from './drafts'
 import { followFacts } from './draw/designs'
 import { settleSaving } from './save'
-import { forgetShelf } from './shelf'
+import { forgetShelf, shelfTurn } from './shelf'
 import { readImageInfo } from '@/lib/image-file'
 
 // Opening a card to change it: the unfinished one on this device, else the saved one with all its photos.
@@ -21,14 +21,14 @@ let inHand: { member: string; opened: OpenedCard } | null = null
 export function handOver(member: string, opened: OpenedCard) { inHand = { member, opened } }
 
 /** The saved card that was opened last, while its addresses are good: going from the card to the editor and back loads nothing again. */
-let last: { member: string; at: number; opened: OpenedCard } | null = null
+let last: { member: string; at: number; turn: number; opened: OpenedCard } | null = null
 const FRESH_MS = 50 * 60_000
-export function rememberCard(member: string, opened: OpenedCard) { last = { member, at: Date.now(), opened } }
+export function rememberCard(member: string, opened: OpenedCard) { last = { member, at: Date.now(), turn: shelfTurn(), opened } }
 export function forgetCard() { last = null }
 
 /** A saved card as the server has it, whatever unfinished changes are on the device. */
 export async function readCard(member: string, cardId: string, api: JournalApi): Promise<OpenedCard> {
-  if (last?.member === member && last.opened.draft.cardId === cardId && Date.now() - last.at < FRESH_MS) return last.opened
+  if (last?.member === member && last.opened.draft.cardId === cardId && last.turn === shelfTurn() && Date.now() - last.at < FRESH_MS) return last.opened
   const card = await api.card(cardId), photos = await readPhotos(card, api), opened = { ...draftOf(card, photos), photos }
   rememberCard(member, opened)
   return opened

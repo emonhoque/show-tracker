@@ -1,10 +1,12 @@
 'use client'
 
-import { createContext, useContext, useMemo, type ComponentProps, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useMemo, type ComponentProps, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from '@/components/PressLink'
 import { serverJournal, type JournalApi } from '@/lib/journal/client'
+import { forgetShelf, touchesJournal } from '@/lib/journal/shelf'
 import { useReturnOrigin } from '@/lib/navigation-history'
+import { onChange } from '@/lib/page-answers'
 
 /** The places of the Journal, and the show a card belongs to. */
 export type Place = { at: 'journal' } | { at: 'new'; showId?: string } | { at: 'card'; id: string } | { at: 'edit'; id: string } | { at: 'show'; showId: string }
@@ -33,9 +35,20 @@ export function useJournalHost(): JournalHost {
 }
 export const JournalHostProvider = HostContext.Provider
 
+/** What is kept of the Journal in memory goes when the member answers a show or changes one, from the first use of it on. */
+let following = false
+export function useFollowsChanges() {
+  useEffect(() => {
+    if (following) return
+    following = true
+    onChange((pathname) => { if (touchesJournal(pathname)) forgetShelf() })
+  }, [])
+}
+
 /** The Journal of the signed-in member, on its own pages. */
 export function OwnJournal({ member, children }: { member: string; children: ReactNode }) {
   const router = useRouter(), origin = useReturnOrigin()
+  useFollowsChanges()
   const host = useMemo<JournalHost>(() => ({
     member, api: serverJournal,
     go(place, instead) {

@@ -120,7 +120,8 @@ body:has(.jv) { background: color-mix(in srgb, var(--jv-tint, var(--background))
 .jv-lines span { position: absolute; left: 0; top: 0; height: 8cqh; display: flex; align-items: center; gap: 8px; font-size: 1rem; opacity: 0.85; }
 .jv-lines svg { width: 18px; height: 18px; }
 .jv-back footer { font-size: clamp(12px, 3cqw, 15px); line-height: 1.4; }
-.jv-back :focus-visible { outline-color: var(--jv-ink); }
+/* The ring on the card's own paper */
+.jv-back { --ring: var(--jv-ink); }
 .jv-note { max-width: 46ch; text-align: center; font-size: 0.875rem; }
 .jv-acts { display: flex; gap: 8px; width: min(100%, 560px); }
 .jv-acts > * { flex: 1 1 auto; padding-inline: 10px; }
@@ -129,3 +130,15 @@ body:has(.jv) { background: color-mix(in srgb, var(--jv-tint, var(--background))
   .jv-leaf { transition: none; animation: none; }
   .jv-front, .jv-back { transition: none; }
 }
+
+/* On the page of a past show */
+.jg-night { display: flex; align-items: center; gap: 12px; min-height: 76px; margin-block-start: 10px; padding: 8px 12px 8px 8px; border: 1px solid var(--border); border-radius: var(--radius-control); background: color-mix(in srgb, var(--card) 72%, transparent); transition: border-color var(--motion-fast) var(--ease-standard); }
+.jg-night > span:not(.jg-picture, .jg-night-blank) { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.jg-night b { font-size: 0.9375rem; font-weight: 700; overflow-wrap: anywhere; }
+.jg-night small { display: flex; align-items: center; gap: 5px; font-size: 0.8125rem; color: color-mix(in srgb, var(--muted-foreground) 80%, var(--foreground)); }
+.jg-night small > svg { flex: none; width: 13px; height: 13px; }
+.jg-night > svg { flex: none; width: 18px; height: 18px; color: var(--muted-foreground); }
+.jg-night :is(.jg-picture, .jg-night-blank) { flex: none; width: 48px; height: 60px; padding: 0; font-size: 0; box-shadow: 0 1px 4px rgb(0 0 0 / 0.33); }
+.jg-night-blank { display: grid; place-items: center; border: 1.5px dashed var(--muted-foreground); border-radius: 3px; color: var(--muted-foreground); box-shadow: none; }
+.jg-night-blank svg { width: 20px; height: 20px; }
+@media (hover: hover) { a.jg-night:hover { border-color: color-mix(in srgb, var(--border), var(--foreground) 18%); } }
