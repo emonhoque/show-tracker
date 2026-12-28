@@ -30,6 +30,8 @@ export interface ProfileSummaries {
   merch: { items: number; image: string | null } | null
   /** How much is recorded, never an amount: the shows with an expense of their own and the festivals with one for the whole festival. */
   spending: { shows: number; festivals: number } | null
+  /** How many cards. Read only while the Journal is on for this member. */
+  journal: { cards: number } | null
 }
 
 export interface ProfileOverview {
@@ -148,6 +150,10 @@ export function sectionFact<K extends SectionKey>(key: K, summaries: ProfileSumm
     case 'recap': {
       const own = summaries.recap
       return own && (own.shows === 0 ? 'No shows yet' : `${own.year}${own.current ? ' so far' : ''}: ${count(own.shows, 'show')}`)
+    }
+    case 'journal': {
+      const own = summaries.journal
+      return own && (own.cards === 0 ? 'No cards yet' : count(own.cards, 'card'))
     }
     case 'merch': {
       const own = summaries.merch

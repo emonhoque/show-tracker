@@ -27,8 +27,12 @@ export function keptWhileHidden(id: FeatureId, summaries: ProfileSummaries | nul
       const artists = own ? own.open + own.seen : 0
       return `${artists === 1 ? 'Your artist is kept.' : `Your ${artists ? count(artists, 'artist') : 'artists'} are kept.`} Alerts are paused: nothing tells you when they are added to a show.`
     }
+    case 'journal': {
+      const cards = summaries?.journal?.cards
+      return cards ? `Your ${count(cards, 'card')} and ${cards === 1 ? 'its' : 'their'} photos are kept.` : 'Your cards and their photos are kept.'
+    }
   }
 }
 
 /** The feature in a sentence of its own: "Show Goals again", "You’ve hidden your bucket list". */
-export const featureInSentence = (id: FeatureId) => ({ spending: 'Spending', merch: 'Merch', goals: 'Goals', bucket_list: 'your bucket list' })[id]
+export const featureInSentence = (id: FeatureId) => ({ spending: 'Spending', merch: 'Merch', goals: 'Goals', bucket_list: 'your bucket list', journal: 'your Journal' })[id]

@@ -163,6 +163,8 @@ export const joinedSelections = (shows: ReadonlyArray<{ id: string; picks?: Join
 
 export const bySlot = (a: { slot: number }, b: { slot: number }) => a.slot - b.slot
 
+const GOING_SHOW_COLUMNS = `id, slug, title, date_time, venue, city, venue_id, poster_url, series_id, series:show_series(type), lineup:show_lineup(${LINEUP_COLUMNS}), place:venues(id, name, city, image_url, region, country, time_zone, stamp_design), ${OWN_PICKS}`
+
 export interface GoingShow {
   id: string; slug: string | null; title: string; date_time: string; venue: string | null; city: string | null
   venue_id: string | null; poster_url: string | null; series_id: string | null
@@ -183,11 +185,19 @@ export interface GoingShow {
 export function readGoingShows(db: SupabaseClient, userId: string): Promise<GoingShow[]> {
   return shared(db, `going:${userId}`, async () => {
     const shows = await readAll<GoingShow>((from, to) => db.from('shows')
-      .select(`id, slug, title, date_time, venue, city, venue_id, poster_url, series_id, series:show_series(type), mine:rsvps!inner(status), lineup:show_lineup(${LINEUP_COLUMNS}), place:venues(id, name, city, image_url, region, country, time_zone, stamp_design), ${OWN_PICKS}`, { count: 'exact' })
+      .select(`${GOING_SHOW_COLUMNS}, mine:rsvps!inner(status)`, { count: 'exact' })
       .eq('mine.user_id', userId).eq('mine.status', 'going').eq('picks.user_id', userId)
       .order('date_time').order('id').range(from, to).overrideTypes<GoingShow[], { merge: false }>(), (row) => row.id)
     return shows.map((show) => ({ ...show, lineup: [...(show.lineup ?? [])].sort(bySlot) }))
   })
+}
+
+/** One show in the same shape, whatever the member answers today; null when they cannot see it. */
+export async function readShowOfMember(db: SupabaseClient, userId: string, showId: string): Promise<GoingShow | null> {
+  const { data, error } = await db.from('shows').select(GOING_SHOW_COLUMNS).eq('id', showId).eq('picks.user_id', userId).maybeSingle()
+  if (error) throw error
+  const show = data as unknown as GoingShow | null
+  return show && { ...show, lineup: [...(show.lineup ?? [])].sort(bySlot) }
 }
 
 /**
