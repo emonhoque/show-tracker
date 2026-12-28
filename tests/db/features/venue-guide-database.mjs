@@ -43,6 +43,19 @@ export async function venueGuideChecks(db, ok) {
   const cleared = await save(pier, { coordinates: '42.35, -71.1001', stations: ['Kenmore; Green Line; 4', 'Fenway; Green Line D; 9'] }, { coordinates: null, stations: null })
   same('clearing the point clears its day', [cleared.latitude, cleared.coordinates_checked_on, cleared.stations, cleared.guide_checked_on === null], [null, null, null, false])
 
+  // What the point marks (MIG-138).
+  const made0 = await venue('Pier Rooms Empty')
+  const marks = async (key) => (await one('select coordinates_point p from public.venues where id = $1', [key])).p
+  await save(pier, { coordinates: null, coordinates_point: null }, { coordinates: '42.5, -71.0512', coordinates_point: 'entrance' })
+  const said = await marks(pier)
+  await save(pier, { coordinates: '42.5, -71.0512' }, { coordinates: '42.5001, -71.0512' })
+  same('what a point marks belongs to that point; another word and a kind without a point are refused', [said, await marks(pier),
+    await code(() => save(pier, { coordinates_point: null }, { coordinates_point: 'roof' })), await code(() => save(made0, { coordinates_point: null }, { coordinates_point: 'venue' }))], ['entrance', null, '22023', '22023'])
+  const spare = await venue('Pier Rooms Spare')
+  await save(spare, { coordinates: null, coordinates_point: null }, { coordinates: '42.51, -71.06', coordinates_point: 'venue' })
+  await member(ADA, () => one('select public.merge_venues($1, $2, 0) r', [spare, made0]))
+  same('a merge carries it with the point', await marks(made0), 'venue')
+
   // The switch (MIG-130): off without a row, for members and administrators alike; a preview is an administrator's own.
   const access = async (who, preview = false) => (await member(who, () => one('select public.venue_guide_access($1) a', [preview]))).a
   const seen = async () => [await access(BEN), await access(BEN, true), await access(ADA), await access(ADA, true)]

@@ -118,7 +118,7 @@ export async function dataTransferChecks(db, ok) {
       () => run('releases', [{ id: release, expected: { apple_music_url: null }, set: { apple_music_url: null } }])])
     return ((await row('show_series', tour)).description === 'Two nights' && saved.apple_music_id === '998877' && saved.apple_music_kind === 'album' && code === '22023,22023,PT409') || [saved, code]
   })
-  await step('a show file changes only its open fields; date, venue, past lineups and new shows are refused', async () => {
+  await step('without a checked effect a show file changes no start, venue or past lineup, and never adds a show', async () => {
     const show = (offset, extra = '') => one(`insert into public.shows (title, date_time, time_local, venue, city) values ('Transfer Night${extra}', now() + interval '${offset} days', '20:00', 'Hall', 'Boston') returning *`)
     const soon = await show(30), old = await show(-30, ' old')
     const before = await row('shows', soon.id)
@@ -144,6 +144,51 @@ export async function dataTransferChecks(db, ok) {
       && times.length === 1 && times[0].entry_id === lineup[1].id && code === '22023,22023,22023,22023,PT409,PT409,PT409') || [after, lineup, times, code]
   })
 
+  // V2.3.1 (MIG-139): the start, venue and past lineup of a show, with the state their effect was worked out under.
+  const epoch = async () => (await one('select epoch::text e from private.badge_input_epoch')).e
+  const correct = (changes, { user = ADA, operation = id(next++), holds = [], at, kind = 'shows' } = {}) => member(user, async () =>
+    (await one('select public.run_data_import($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, $8) r', [operation, kind, 'json', `${kind}.json`, changes.length, JSON.stringify(changes), JSON.stringify(holds), at])).r)
+  await step('a checked file corrects title, start, venue and lineup of a past show and keeps what hangs on it', async () => {
+    const barn = (await one(`insert into public.venues (name, city) values ('New Barn', 'Boston') returning id`)).id
+    const show = await one(`insert into public.shows (title, date_time, time_local, venue, city) values ('Barn Nite', now() - interval '400 days', '00:00', 'Old Barn', 'Boston') returning *`)
+    await q(`insert into public.rsvps (show_id, user_id, status) values ($1, $2, 'going')`, [show.id, BEN])
+    await q(`insert into public.user_badges (user_id, badge_key, unlocked_at) values ($1, 'first_show', now() - interval '399 days')`, [BEN])
+    const kept = async () => JSON.stringify([await q('select * from public.rsvps where show_id = $1', [show.id]), await q('select * from public.user_badges where user_id = $1', [BEN])])
+    const before = await kept()
+    const start = new Date(new Date(show.date_time).getTime() + 20 * 3600000).toISOString()
+    const change = { id: show.id, expected: { title: 'Barn Nite', date_time: show.date_time, time_local: '00:00', venue_id: null, venue: 'Old Barn', city: 'Boston' },
+      set: { title: 'Barn Night', date_time: start, time_local: '20:00', venue_id: barn, venue: 'New Barn', city: 'Boston' }, lineup_revision: show.lineup_revision, lineup: [{ name: 'Nova Lane', position: 'Headliner', artist_id: lane }] }
+    const at = await epoch()
+    const refused = await codes([
+      () => run('shows', [change]), () => correct([change], { at: String(Number(at) - 1) }), () => correct([change], { at, user: BEN }),
+      () => correct([{ ...change, set: { ...change.set, venue_id: id(0x997) } }], { at }), () => correct([{ ...change, set: { ...change.set, title: ' ' } }], { at }),
+      () => correct([{ ...change, expected: { ...change.expected, date_time: start } }], { at }), () => correct([{ ...change, expected: { ...change.expected, venue: 'Another Barn' } }], { at }),
+      () => correct([change], { at, holds: [{ user_id: BEN, badge_key: 'shows_10', scope_year: null, kind: 'award', shows: [id(0x996)] }] })])
+    const untouched = JSON.stringify(await row('shows', show.id)) === JSON.stringify(show)
+    const operation = id(next++)
+    const holds = [{ user_id: BEN, badge_key: 'shows_10', scope_year: null, kind: 'award', shows: [show.id] }]
+    await correct([change], { at, holds, operation })
+    const again = await correct([change], { at, holds, operation })
+    const after = await row('shows', show.id)
+    const names = (await q('select billed_name, artist_id from public.show_lineup where show_id = $1', [show.id]))
+    const held = await one('select kind, shows, reason from private.badge_holds where user_id = $1', [BEN])
+    const logged = (await q(`select changes from private.audit_changes where entity_type = 'show' and entity_id = $1`, [show.id])).map((r) => JSON.stringify(r.changes)).join()
+    return (refused === '22023,PT409,42501,PT409,22023,PT409,PT409,22023' && untouched && again.replayed === true && after.title === 'Barn Night' && new Date(after.date_time).toISOString() === start
+      && after.time_local === '20:00' && after.venue_id === barn && names.length === 1 && names[0].artist_id === lane && await kept() === before
+      && held.kind === 'award' && held.shows.join() === show.id && held.reason === 'Corrected with an import file' && logged.includes('Old Barn') && logged.includes('Barn Nite')) || [refused, untouched, again, after, names, held, logged]
+  })
+  await step('the present name of the same venue tells nobody; a new start or another venue does', async () => {
+    const venue = async (name) => (await one(`insert into public.venues (name, city) values ($1, 'Boston') returning id`, [name])).id
+    const quay = await venue('Quay Hall'), dock = await venue('Dock Hall')
+    const make = () => one(`insert into public.shows (title, date_time, time_local, venue, city, venue_id) values ('Quay Night', now() + interval '60 days', '20:00', 'Old Quay', 'Boston', $1) returning *`, [quay])
+    const told = async (show) => (await one(`select count(*)::int c from private.notification_events where kind = 'show.changed' and subject_id = $1`, [show.id])).c
+    const save = async (show, set) => { await correct([{ id: show.id, expected: Object.fromEntries(Object.keys(set).map((key) => [key, show[key]])), set }], { at: await epoch() }); return told(show) }
+    const [named, moved, later] = [await make(), await make(), await make()]
+    const start = new Date(new Date(later.date_time).getTime() + 3600000).toISOString()
+    const counts = [await save(named, { venue: 'Quay Hall' }), await save(moved, { venue: 'Dock Hall', venue_id: dock }), await save(later, { date_time: start, time_local: '21:00' })]
+    return counts.join() === '0,1,1' || counts
+  })
+
   await step('members reach none of it, and nobody reads the table directly', async () => {
     const before = (await one('select count(*)::int c from private.data_transfers')).c
     const code = await codes([
@@ -151,8 +196,10 @@ export async function dataTransferChecks(db, ok) {
       () => member(BEN, () => q(`select public.record_data_export($1, 'artists', 'csv', 'a.csv', 3)`, [id(next++)])),
       () => member(BEN, () => q('select public.admin_data_transfers()')),
       () => member(BEN, () => q(`select private.apply_directory_change('artists', $1, '{}', '{"disambiguation":"x"}')`, [lane])),
-      () => member(ADA, () => q('select * from private.data_transfers'))])
-    return (code === '42501,42501,42501,42501,42501' && (await one('select count(*)::int c from private.data_transfers')).c === before) || code
+      () => member(ADA, () => q('select * from private.data_transfers')),
+      () => member(BEN, () => q(`select private.check_import_epoch('1')`)), () => member(BEN, () => q(`select private.keep_import_holds('shows', '{}', '[]')`)),
+      () => member(BEN, () => q('select private.quiet_show_text($1)', [lane]))])
+    return (code === '42501,42501,42501,42501,42501,42501,42501,42501' && (await one('select count(*)::int c from private.data_transfers')).c === before) || code
   })
   await step('the history lists exports, file imports and finished AI imports, newest first, without contents', async () => {
     await member(EVE, () => q(`select public.record_data_export($1, 'artists', 'csv', 'artists.csv', 184)`, [id(next++)]))
