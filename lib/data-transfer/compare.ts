@@ -11,7 +11,7 @@ import { holderOf, matchRow, type RecordIndex, type RowChoice, type RowMatch } f
 import { hasShowStarted } from '@/lib/attendance'
 import { nameKey, sameCity } from '@/lib/entity-names'
 import { looseKey } from '@/lib/loose-key'
-import { zoneOfShow } from '@/lib/show-calendar'
+import { clockName, zoneOfShow } from '@/lib/show-calendar'
 import { showLocalToUTC } from '@/lib/time'
 import { MOVES_CLOCK, movesClock } from '@/lib/venue-dates/plan'
 import { coordinateWarning, readCoordinates } from '@/lib/venue-guide'
@@ -179,7 +179,7 @@ function comparePlace(index: RecordIndex, record: TransferRecord, row: FileRow, 
   const zoned = zoneOfShow(next.time_zone) !== asText(record.values.time_zone)
   change({ venue_id: next.id, venue: text, city: next.city }, Boolean(record.venue_id) || zoned, [
     record.venue_id ? 'The show moves to another venue' : 'The show gets its venue page', older(next),
-    zoned && `Its date and time stay as written and are then read on ${zoneOfShow(next.time_zone)}, not ${asText(record.values.time_zone)}`, !record.past && Boolean(record.venue_id) && TOLD])
+    zoned && `Its date and time stay as written and are then read on ${clockName(next.time_zone)}, not ${clockName(asText(record.values.time_zone))}`, !record.past && Boolean(record.venue_id) && TOLD])
   return next.time_zone
 }
 

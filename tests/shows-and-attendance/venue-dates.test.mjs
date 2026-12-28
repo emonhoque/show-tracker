@@ -39,7 +39,7 @@ test('a show for which both answers save the same is not asked about, unless its
   assert.notEqual(answerMeaning(timed, 'written'), answerMeaning(timed, 'start'), 'the two choices say how they differ')
   const [late] = planCorrection([show('b', '2026-06-13T03:00:00Z', '20:00')], null, CHICAGO)
   assert.equal(answerMeaning(late, 'written'), 'The stored start moves 2 hours earlier, the written time stays.')
-  assert.equal(answerMeaning(late, 'start'), 'The stored start stays, the written time changes from 20:00 to 22:00.')
+  assert.equal(answerMeaning(late, 'start'), 'The stored start stays, the written time changes from 8:00 PM to 10:00 PM.')
 })
 
 test('another name for the same clock is seen by what it does, not by its name', () => {

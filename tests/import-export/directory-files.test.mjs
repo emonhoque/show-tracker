@@ -237,7 +237,7 @@ test('Shows: a venue is found by name and city or not at all, and its other name
   assert.deepEqual([text.from, text.to, text.alone, text.place.venue_id], ['Harborlights, Boston', 'Harbor Pavilion, Boston', false, id(71)])
   const [moved] = showPlan(show, { venue: 'Canyon Hall', city: 'Los Angeles' }).changes
   assert.deepEqual([moved.place, moved.alone], [{ venue_id: id(72), venue: 'Canyon Hall', city: 'Los Angeles, CA' }, true])
-  assert.match(moved.note, /moves to another venue.*then read on America\/Los_Angeles/)
+  assert.match(moved.note, /moves to another venue.*then read on Los Angeles time/)
   for (const [values, reason] of [[{ venue: 'Canyon Hall' }, /is in Los Angeles, CA, not in Boston/], [{ venue: 'Nowhere' }, /There is no venue “Nowhere” in Boston/], [{ venue: 'Twin Room' }, /2 venues are called/], [{ city: 'Chicago' }, /Harbor Pavilion is in Boston/]]) {
     const result = showPlan(show, values)
     assert.deepEqual([result.changes.length, reason.test(result.left[0]?.reason)], [0, true], JSON.stringify([values, result.left]))
@@ -249,6 +249,13 @@ test('Shows: a venue is found by name and city or not at all, and its other name
   // A show without a venue page gets one; without a record it stays text.
   const loose = placed({ venue: 'Old Barn' }, { venue_id: null })
   assert.deepEqual([showPlan(loose, { venue: 'Pier Room' }).changes[0].place.venue_id, showPlan(loose, { venue: 'New Barn' }).changes[0].place.venue_id, showPlan(loose, { venue: 'New Barn' }).changes[0].alone], [id(75), null, true])
+})
+
+test('A city with its state in short or in full is the same city', async () => {
+  const { sameCity } = await import('../../lib/entity-names.ts')
+  for (const [a, b, same] of [['Boston', 'Boston, MA', true], ['Las Vegas', 'Las Vegas, Nevada', true], ['Portsmouth NH', 'Portsmouth, New Hampshire', true], ['Portland, Oregon', 'Portland ME', false], ['Paris, France', 'Paris', false], ['Toronto, Ontario', 'Toronto ON', true], ['', '', true]]) {
+    assert.equal(sameCity(a, b), same, `${a} / ${b}`)
+  }
 })
 
 test('Shows: the check of venue names lists only shows with another name than their venue, and approves none', () => {

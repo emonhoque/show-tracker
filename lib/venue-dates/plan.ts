@@ -2,7 +2,7 @@
 // no zone was read on New York's clock, so the zone alone would print another time, or another day. For each show an administrator therefore
 // says what is right: the time that was written, or the stored start. Pure.
 import { zoneOfShow } from '@/lib/show-calendar'
-import { showClockOf, showLocalToUTC } from '@/lib/time'
+import { clock12, showClockOf, showLocalToUTC } from '@/lib/time'
 
 export interface VenueShow {
   id: string; title: string; date_time: string; time_local: string
@@ -35,7 +35,7 @@ export interface ShowCorrection {
  * times are checked with it (MIG-127 refuses it everywhere else). A venue without shows, and naming the clock it is read on already, moves nothing.
  */
 export const movesClock = (from: string | null | undefined, to: string | null | undefined, hasShows: boolean) => hasShows && zoneOfShow(from) !== zoneOfShow(to)
-export const MOVES_CLOCK = 'This venue has shows. Change its time zone in Administration, Venues, where their start times are checked with it.'
+export const MOVES_CLOCK = 'This venue has shows, so its time zone is saved together with a check of their start times, not with this file.'
 
 const CLOCK = /^([01]?\d|2[0-3]):[0-5]\d/
 const iso = (value: string) => new Date(value).toISOString()
@@ -70,6 +70,8 @@ export const needsAnswer = (show: ShowCorrection) => show.storedClock !== null &
 /** The new zone reads this show's start as the same day and hour: another name for the clock it has already (New York and Toronto). */
 export const sameClock = (show: ShowCorrection) => show.start.date === show.now.date && show.start.time === (show.storedClock ?? show.now.time)
 
+const dayInWords = (day: string) => new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric' }).format(new Date(`${day}T00:00:00Z`))
+
 /** What an answer means, in words: two answers can print the same time and still not be the same. */
 export function answerMeaning(show: ShowCorrection, answer: Answer): string {
   const next = show[answer]
@@ -77,8 +79,8 @@ export function answerMeaning(show: ShowCorrection, answer: Answer): string {
   const hours = Math.abs(minutes) / 60
   const by = Math.abs(minutes) % 60 === 0 ? `${hours} ${hours === 1 ? 'hour' : 'hours'}` : `${Math.abs(minutes)} minutes`
   const moved = minutes === 0 ? 'The stored start stays' : `The stored start moves ${by} ${minutes > 0 ? 'later' : 'earlier'}`
-  const clock = next.time === show.now.time ? 'the written time stays' : `the written time changes from ${show.now.time} to ${next.time}`
-  const day = next.date === show.now.date ? '' : `, and the day changes from ${show.now.date} to ${next.date}`
+  const clock = next.time === show.now.time ? 'the written time stays' : `the written time changes from ${clock12(show.now.time)} to ${clock12(next.time)}`
+  const day = next.date === show.now.date ? '' : `, and the day changes from ${dayInWords(show.now.date)} to ${dayInWords(next.date)}`
   const sets = show.sets === 0 ? '' : answer === 'written' ? ' Its set times keep their clock and move with it.' : ' Its set times keep their moment and are read on the new clock.'
   return `${moved}, ${clock}${day}.${sets}`
 }

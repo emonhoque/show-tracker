@@ -27,6 +27,7 @@
 .transfer-rows > .transfer-row:last-child { border-bottom: 0; }
 .transfer-name { font-size: 0.875rem; font-weight: 600; overflow-wrap: anywhere; }
 .transfer-name span, .transfer-field { margin-inline-start: 4px; font-weight: 400; color: var(--muted-foreground); }
+.transfer-name span + span::before, .transfer-field + .transfer-field::before { content: '·'; margin-inline-end: 4px; }
 .transfer-row s { opacity: 0.8; }
 .transfer-new { color: var(--foreground); }
 .transfer-note { display: block; color: var(--color-warning); }

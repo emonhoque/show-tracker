@@ -12,7 +12,7 @@ import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, Dia
 import { Disclosure } from '@/components/ui/disclosure'
 import { countLabel } from '@/lib/admin-directories'
 import { failureText } from '@/lib/failure-text'
-import { zoneOfShow } from '@/lib/show-calendar'
+import { clockName } from '@/lib/show-calendar'
 import { formatShowClock, formatUserTime } from '@/lib/time'
 import type { VenueDatesPreview } from '@/lib/venue-dates/correction.server'
 import { answerMeaning, needsAnswer, type Answer, type ShowMoment } from '@/lib/venue-dates/plan'
@@ -89,8 +89,8 @@ export function VenueDatesDialog({ venue, timeZone, onClose, onSaved }: {
       <Dialog open onOpenChange={(next) => { if (!next && !saving) onClose() }}>
         <DialogContent size="form" busy={saving}>
           <DialogHeader>
-            <DialogTitle>{timeZone ? `Set ${timeOf(timeZone)} for ${venue.name}?` : `Remove the time zone of ${venue.name}?`}</DialogTitle>
-            <DialogDescription>{timeOf(timeZone)} is the clock its {countLabel(preview.shows.length, 'show')} {preview.shows.length === 1 ? 'has' : 'have'} already. The server has checked: no start time, date, figure, goal or badge changes.</DialogDescription>
+            <DialogTitle>{timeZone ? `Set ${clockName(timeZone)} for ${venue.name}?` : `Remove the time zone of ${venue.name}?`}</DialogTitle>
+            <DialogDescription>{clockName(timeZone)} is the clock its {countLabel(preview.shows.length, 'show')} {preview.shows.length === 1 ? 'has' : 'have'} already. The server has checked: no start time, date, figure, goal or badge changes.</DialogDescription>
           </DialogHeader>
           {asked.length > 0 && (
             <DialogBody>
@@ -111,8 +111,8 @@ export function VenueDatesDialog({ venue, timeZone, onClose, onSaved }: {
         <DialogHeader>
           <DialogTitle>Check the start times at {venue.name}</DialogTitle>
           <DialogDescription>
-            {preview && `Its shows were read on ${timeOf(preview.venue.time_zone)}${preview.venue.time_zone ? '' : ', because it has no time zone'}. `}
-            They will be read on {timeOf(timeZone)}. Nothing is saved until you confirm.
+            {preview && `Its shows were read on ${clockName(preview.venue.time_zone)}${preview.venue.time_zone ? '' : ', because it has no time zone'}. `}
+            They will be read on {clockName(timeZone)}. Nothing is saved until you confirm.
           </DialogDescription>
         </DialogHeader>
         <DialogBody>
@@ -150,7 +150,6 @@ export function VenueDatesDialog({ venue, timeZone, onClose, onSaved }: {
   )
 }
 
-const timeOf = (zone: string | null) => `${zoneOfShow(zone).split('/').at(-1)!.replaceAll('_', ' ')} time`
 const clock = (moment: ShowMoment, zone: string | null) => formatUserTime(moment.start, moment.time, zone)
 
 function ShowQuestion({ show, from, to, value, disabled, onAnswer }: {

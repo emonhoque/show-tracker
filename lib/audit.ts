@@ -1,6 +1,7 @@
 // Administrative audit log (MAINT-11, MIG-039; secret badges and badge backfills since MAINT-12, MIG-040). The database records and reduces the values; this turns a stored event
 // into the sentences and comparisons the admin page shows. Pure and client-safe, shared with the read route.
 
+import { clock12 } from '@/lib/time'
 import { z } from 'zod'
 import { fromZonedTime } from 'date-fns-tz'
 import { ADMIN_TIME_ZONE, formatAdminTimestamp } from '@/lib/admin-time'
@@ -434,7 +435,6 @@ export function isAuditImage(url: string): boolean {
 }
 
 /** "20:00" as "8:00 PM". */
-const clock12 = (time: string) => { const hour = Number(time.slice(0, 2)); return `${hour % 12 || 12}:${time.slice(3, 5)} ${hour < 12 ? 'AM' : 'PM'}` }
 
 /** The listed time is the start's own clock at the venue: in the start's row already, unless the venue is in another time zone. */
 function repeatsStart(change: AuditChange): boolean {

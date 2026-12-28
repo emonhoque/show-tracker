@@ -62,7 +62,7 @@ function FileDrop({ onFiles, label = 'Drop the file here', className, children }
     >
       {children}
       {above && (
-        <div data-slot="drop-overlay" className="pointer-events-none absolute inset-0 flex items-center justify-center gap-2 rounded-card border-2 border-dashed border-primary bg-background/95 text-sm font-medium text-foreground">
+        <div data-slot="drop-overlay" className="pointer-events-none absolute inset-0 flex items-center justify-center gap-2 rounded-card border-2 border-dashed border-primary bg-background text-sm font-medium text-foreground">
           <FileDown aria-hidden="true" className="size-5" />
           {label}
         </div>
