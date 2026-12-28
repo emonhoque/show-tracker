@@ -1,4 +1,4 @@
-// Handing a finished PNG to the member: the show artwork and the Recap artwork use the same two ways.
+// Handing a finished picture to the member: the show artwork, the Recap artwork and the journal cards use the same two ways.
 
 import { downloadFile } from '@/lib/download'
 
@@ -27,7 +27,7 @@ export function canShareImageFile(): boolean {
 
 /** Phones get the share sheet when it accepts files; everyone else, and a failed share, gets a download. */
 export async function shareOrDownload(blob: Blob, name: string): Promise<'shared' | 'cancelled' | 'downloaded'> {
-  const file = new File([blob], name, { type: 'image/png' })
+  const file = new File([blob], name, { type: blob.type || 'image/png' })
   if (isPhone() && navigator.share && navigator.canShare?.({ files: [file] })) {
     try {
       await navigator.share({ files: [file] })
