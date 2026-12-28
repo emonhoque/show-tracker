@@ -77,7 +77,7 @@ const NIGHTS = [['#0e0d11', '#d9a441', '#efe7d6'], ['#0b1522', '#9fc4e8', '#eef3
 
 export const POSTERS: Record<PosterDesign, Look> = {
   dusk: {
-    name: 'Dusk', head: 'anton', body: 'clean', between: '•', caps: true, title: [80, 52, 920, 150], bill: [70, 444, 940, 822], foot: 1312,
+    name: 'Dusk', head: 'anton', body: 'clean', between: '•', caps: true, title: [80, 48, 920, 128], bill: [70, 444, 940, 822], foot: 1312,
     letters: [['#fff4df', '#fff4df', '#ffe6cc', '#ffd34f'], ['#ffffff', '#ffffff', '#efe3f7', '#ffd9b8'], ['#fff8e4', '#fff8e4', '#ffe2c2', '#ffd45c']],
     ground(x, color, r) {
       const { sky, sun, far, near } = DUSKS[color]
@@ -130,7 +130,7 @@ export const POSTERS: Record<PosterDesign, Look> = {
     },
   },
   tide: {
-    name: 'Tide', head: 'display', body: 'clean', between: '~', title: [80, 330, 920, 112], bill: [80, 478, 920, 660], foot: 1196,
+    name: 'Tide', head: 'display', body: 'clean', between: '~', title: [80, 356, 920, 92], bill: [80, 478, 920, 660], foot: 1196,
     letters: [['#0d2c3f', '#0d2c3f', '#17394c', '#a33a18'], ['#1c2250', '#1c2250', '#2b2f5c', '#a42a4c'], ['#fff6e2', '#fff6e2', '#dfeae2', '#ffb44a']],
     ground(x, color) {
       const [paper, sun, one, two] = TIDES[color]

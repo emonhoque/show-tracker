@@ -1,6 +1,6 @@
 import type { Palette } from '@/lib/journal/document'
 import { box, canvasOf, cover, hash, inside, penOf, rnd, shade, type Pen, type Picture } from '@/lib/journal/draw/canvas'
-import { contrast, mix, paletteOf } from '@/lib/journal/draw/color'
+import { contrast, isDark, mix, paletteOf } from '@/lib/journal/draw/color'
 import { lay, type Grain } from '@/lib/journal/draw/paper'
 import { stampPicture } from '@/lib/journal/draw/stamp'
 import { dayWords } from '@/lib/journal/facts'
@@ -195,16 +195,16 @@ function outline(x: Pen, facts: StubFacts, part: 'stub' | 'door', { corner: r, b
 }
 
 /** The colours of a stub. The first set of the poster design is taken from the poster itself. */
-function inkOf({ document: { design, color }, poster }: StubView): Ink {
+export function colorsOf({ document: { design, color }, poster }: StubView): Ink {
   const set = LOOKS[design].colors
   const [paper, ink, accent, soft] = design === 'poster' && color === 0 && poster ? paletteOf(poster) : set[color] ?? set[0]
   return { paper, ink, accent, soft }
 }
 
 const HOLES = 5
-/** One part, painted from the upper left corner of its room (EDGE units around it). */
-export function drawTicket(x: Pen, view: StubView, part: 'stub' | 'door') {
-  const { document: { design, note }, facts } = view, look = LOOKS[design], ink = inkOf(view), w = part === 'door' ? DOOR.w : STUB.w, form = () => outline(x, facts, part, look)
+/** One part, painted from the upper left corner of its room (EDGE units around it). Not `torn`: with the perforation it will be torn along. */
+export function drawTicket(x: Pen, view: StubView, part: 'stub' | 'door', torn = true) {
+  const { document: { design, note }, facts } = view, look = LOOKS[design], ink = colorsOf(view), w = part === 'door' ? DOOR.w : STUB.w, form = () => outline(x, facts, part, look)
   const k = Math.hypot(x.getTransform().a, x.getTransform().b)
   x.save()
   x.translate(EDGE, EDGE - 6)
@@ -222,10 +222,11 @@ export function drawTicket(x: Pen, view: StubView, part: 'stub' | 'door') {
     }
   })
   // The paper's thickness shows where it was torn.
-  x.strokeStyle = '#ffffff8c'; x.lineWidth = 3
+  if (torn) { x.strokeStyle = '#ffffff8c'; x.lineWidth = 3 } else { x.strokeStyle = isDark(ink.paper) ? '#ffffff7a' : '#00000052'; x.lineWidth = 4; x.lineCap = 'round'; x.setLineDash([1, 11]) }
   x.beginPath()
   tornEdge(facts).forEach(([dx, y]) => x.lineTo((part === 'door' ? DOOR.w : 0) + dx, y))
-  x.stroke()
+  if (torn || part === 'stub') x.stroke()
+  x.setLineDash([])
   // One hole for each time at this venue, up to five: a second visit never looks like the first.
   if (part === 'stub' && facts.visit > 1) {
     const n = Math.min(facts.visit, HOLES), step = 44

@@ -9,7 +9,7 @@ export interface Shelf { studio: Studio; saving: ReadonlyMap<string, Saving> }
 
 const PAUSE_MS = 900
 const AGAIN_MS = 15_000
-const SAVED: Saving = { state: 'saved' }
+export const SAVED: Saving = { state: 'saved' }
 /** Problems that pass. Anything else is the member's to solve. */
 const PASSES = new Set<StudioProblem>(['offline', 'failed'])
 

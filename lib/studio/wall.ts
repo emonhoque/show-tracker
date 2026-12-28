@@ -35,3 +35,17 @@ export function seenArtists(shows: readonly StubShow[]): { name: string; times: 
   for (const { facts } of shows) for (const name of new Set(facts.artists)) seen.set(name, (seen.get(name) ?? 0) + 1)
   return [...seen].map(([name, times]) => ({ name, times })).sort((a, b) => b.times - a.times || a.name.localeCompare(b.name))
 }
+
+/** What takes one place on the wall. Stubs without a card are small, so up to three of them share a place, as long as they follow each other. */
+export type Cell = Exclude<Hung, { kind: 'night' }> | (Extract<Hung, { kind: 'night' }> & { card: CardSummary }) | { kind: 'stubs'; key: string; stubs: KeptStub[] }
+export function cellsOf(hung: readonly Hung[]): Cell[] {
+  const cells: Cell[] = []
+  for (const one of hung) {
+    const last = cells.at(-1)
+    if (one.kind === 'festival') cells.push(one)
+    else if (one.card) cells.push({ ...one, card: one.card })
+    else if (one.stub && last?.kind === 'stubs' && last.stubs.length < 3) last.stubs.push(one.stub)
+    else if (one.stub) cells.push({ kind: 'stubs', key: one.key, stubs: [one.stub] })
+  }
+  return cells
+}

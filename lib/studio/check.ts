@@ -1,0 +1,37 @@
+import { actKey, FESTIVAL_FORMAT, FESTIVAL_LIMITS, POSTER_COLORS, POSTER_DESIGNS, type Act, type FestivalDocument } from './festival'
+import { STUB_COLORS, STUB_DESIGNS, STUB_FORMAT, STUB_NOTE, type StubDocument } from './stub'
+
+// Reads a document that came from outside: a request to the server, or a stored one. The answer holds the known fields and nothing else; null is no such
+// document. A name is any text on one line, because a member may type an artist nobody knows.
+
+type Loose = Record<string, unknown>
+const isObject = (value: unknown): value is Loose => typeof value === 'object' && value !== null && !Array.isArray(value)
+const among = (value: unknown, count: number): value is number => Number.isInteger(value) && (value as number) >= 0 && (value as number) < count
+const oneOf = <T extends string>(value: unknown, all: readonly T[]): value is T => all.includes(value as T)
+/** Text on one line, without the characters that turn or hide other text. */
+const isLine = (value: unknown, most: number): value is string => typeof value === 'string' && value.length <= most && !/[\u0000-\u001f\u007f-\u009f\u200e\u200f\u2028-\u202e\u2066-\u2069\ufeff]/.test(value)
+const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
+const SPOTIFY = /^[0-9A-Za-z]{22}$/
+
+export function readStub(input: unknown): StubDocument | null {
+  if (!isObject(input) || input.format !== STUB_FORMAT) return null
+  const { design, color, note } = input
+  return oneOf(design, STUB_DESIGNS) && among(color, STUB_COLORS) && isLine(note, STUB_NOTE) ? { format: STUB_FORMAT, design, color, note } : null
+}
+
+function readAct(input: unknown): Act | null {
+  if (!isObject(input)) return null
+  const { name, tier, day, artist, spotify } = input
+  if (!isLine(name, FESTIVAL_LIMITS.artist) || !name.trim() || !among(tier, 3) || !among(day, 4)) return null
+  if ((artist !== undefined && !(typeof artist === 'string' && UUID.test(artist))) || (spotify !== undefined && !(typeof spotify === 'string' && SPOTIFY.test(spotify)))) return null
+  return { name, tier: tier as Act['tier'], day, ...(artist !== undefined && { artist }), ...(spotify !== undefined && { spotify }) }
+}
+
+export function readFestival(input: unknown): FestivalDocument | null {
+  if (!isObject(input) || input.format !== FESTIVAL_FORMAT) return null
+  const { name, design, color, order, days, acts } = input
+  if (!isLine(name, FESTIVAL_LIMITS.name) || !oneOf(design, POSTER_DESIGNS) || !among(color, POSTER_COLORS) || !oneOf(order, ['billing', 'az'] as const) || !among(days, 5) || !days || !Array.isArray(acts) || acts.length > FESTIVAL_LIMITS.acts) return null
+  const read = acts.map(readAct)
+  if (read.includes(null) || new Set(read.map((act) => actKey(act!.name))).size !== read.length) return null
+  return { format: FESTIVAL_FORMAT, name, design, color, order, days: days as FestivalDocument['days'], acts: read as Act[] }
+}

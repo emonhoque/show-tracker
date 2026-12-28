@@ -1,3 +1,4 @@
+import type { Picture } from '@/lib/journal/draw/canvas'
 import type { FestivalDocument, Found } from './festival'
 import type { StubDocument, StubFacts } from './stub'
 
@@ -46,4 +47,6 @@ export interface StudioApi {
   remove: (id: string, revision: number) => Promise<void>
   /** Artists by name: those Show Tracker knows first, then those of the music service. Looking adds nobody to Show Tracker. */
   artists: (query: string, signal: AbortSignal) => Promise<Found[]>
+  /** The poster of a show, small, for a stub that is printed in its colours. Null where it cannot be had. */
+  poster: (url: string) => Promise<Picture | null>
 }

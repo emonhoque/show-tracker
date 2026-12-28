@@ -16,7 +16,7 @@ function server(first = []) {
   return {
     kept, log, fail,
     api: {
-      studio: async () => ({ shows: [], stubs: [], wanted: [], festivals: [...kept.values()].map(({ lastSave: _, ...one }) => structuredClone(one)) }),
+      studio: async () => ({ shows: [], stubs: [], wanted: [], festivals: [...kept.values()].map((one) => { const copy = structuredClone(one); delete copy.lastSave; return copy }) }),
       async keep({ saveId, id, baseRevision, document }) {
         log.push(document.name)
         const next = fail.shift(), here = kept.get(id)
