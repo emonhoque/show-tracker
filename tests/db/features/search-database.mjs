@@ -94,7 +94,7 @@ export async function searchDatabaseChecks(db, ok) {
     ['artists', 'disambiguation,id,image_url,name,on_spotify,rank,show_count,slug'],
     ['members', 'id,image_url,name,rank,username'],
     ['series', 'id,image_url,name,rank,show_count,slug'],
-    ['shows', 'city,date_time,id,poster_url,rank,slug,title,venue'],
+    ['shows', 'city,date_time,id,lifecycle_status,poster_url,rank,slug,title,venue'],
     ['venues', 'city,id,image_url,name,rank,show_count,slug'],
   ]), JSON.stringify(fields))
 

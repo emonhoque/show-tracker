@@ -349,6 +349,8 @@ const ROUTINES = {
     'public.set_venue_region(uuid, text, text)', 'public.admin_explore_counts()', 'public.search_past_show_ids(text, text, text, timestamp with time zone, integer, integer)', 'private.past_search_fold(text)',
     'public.feature_enabled(text)', 'public.set_feature_enabled(text, boolean)', 'public.claim_popularity_request()', 'public.begin_popularity_batch()', 'public.end_popularity_batch()', 'public.next_popularity_artists(integer, integer, boolean)',
     'public.start_popularity_refresh(integer)', 'public.record_artist_popularity(uuid, integer, text, jsonb)', 'public.popularity_status(integer)',
+    // V2.3.4 (FT-0293, MIG-150): an administrator postpones, cancels, reschedules or restores a show (checked inside the function).
+    'public.set_show_lifecycle(uuid, text, jsonb, timestamp with time zone, text, jsonb, text)',
     // FT-0382 (MIG-117): an administrator chooses a venue's Passport stamp (checked inside the function).
     'public.set_venue_stamp(uuid, integer, uuid)',
     // FT-0404 (MIG-126): the zone a show's date is read in, used by the invoker function behind Recap's year list.
