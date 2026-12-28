@@ -1,0 +1,144 @@
+/* Studio in the Profile: the front page, the ticket stubs and the dream festivals. The things a member makes have colours of their own; what is around
+   them uses the tokens. The wall and the row of nights are the Journal's (journal.css). */
+
+.st-main, .st-front { display: flex; flex-direction: column; gap: 16px; }
+.st-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.st-front { overflow-x: clip; margin-inline: -16px; padding-inline: 16px; }
+.st-front .jg-nights li > button { display: block; width: 100%; text-align: start; cursor: pointer; }
+@media (max-width: 759px) { .st-new { display: none; } }
+.st-kinds { --chip-height: 44px; min-width: 0; flex: 1; }
+.st-front h2 > small, .st-main h2 > small, .st-row h2 a small { margin-inline-start: 8px; font-size: 0.8125rem; font-weight: 500; color: var(--muted-foreground); }
+.st-drawn { position: relative; display: block; width: 100%; }
+.st-drawn canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.st-sheet { overflow: hidden; border-radius: 3px; background: var(--muted); box-shadow: 0 1px 2px rgb(0 0 0 / 0.27), 0 10px 24px rgb(0 0 0 / 0.2); }
+
+/* On the wall */
+.st-night > a, .st-few > a { display: block; }
+.st-tucked { position: relative; z-index: 1; margin: -15% -5% -3% 4%; rotate: var(--jg-turn, 0deg); }
+.st-few { display: grid; gap: 4px; }
+.st-few > a { rotate: var(--jg-turn, 0deg); }
+.st-few > a:nth-child(2) { margin-inline: 5% -3%; }
+.st-few > a:nth-child(3) { margin-inline: -3% 4%; }
+
+/* The rows of the other proposal */
+.st-row h2 { font-size: 1.0625rem; font-weight: 700; }
+.st-row h2 a { display: inline-flex; align-items: center; min-height: 44px; }
+.st-row ul { display: flex; align-items: center; gap: 14px; overflow-x: auto; margin-inline: -16px; padding: 4px 16px 26px; scroll-snap-type: x proximity; scroll-padding-inline: 16px; scrollbar-width: none; }
+.st-row li { flex: 0 0 min(42vw, 190px); scroll-snap-align: start; }
+.st-row ul[data-kind='stubs'] li { flex-basis: min(66vw, 300px); }
+
+/* Nothing yet */
+.st-beginning { display: grid; justify-items: center; gap: 12px; padding-block: 8px; text-align: center; }
+.st-beginning .st-drawn { width: min(58%, 240px); margin-block: 8px 12px; rotate: -2deg; }
+.st-beginning h2 { max-width: 26ch; font-size: 1.125rem; font-weight: 700; line-height: 1.35; }
+.st-beginning p { max-width: 40ch; margin-top: -6px; font-size: 0.875rem; color: var(--muted-foreground); }
+
+/* What would you like to make? */
+.st-make { display: grid; gap: 6px; }
+.st-make li > * { display: flex; align-items: center; gap: 16px; width: calc(100% + 16px); margin-inline: -8px; padding: 10px 8px; border-radius: 12px; text-align: start; }
+.st-make li > button { cursor: pointer; }
+.st-make li > button:disabled { cursor: default; opacity: 0.6; }
+.st-make b { display: block; font-size: 1rem; }
+.st-make small { display: block; font-size: 0.875rem; line-height: 1.35; color: var(--muted-foreground); }
+.st-sample { flex: none; width: 116px; height: 86px; display: grid; place-items: center; }
+.st-sample > * { width: 68px; }
+.st-sample[data-kind='stub'] > * { width: 116px; }
+.st-sample .jn-picture { rotate: -3deg; box-shadow: 0 1px 4px rgb(0 0 0 / 0.33); }
+.st-sample .st-sheet { rotate: 2.5deg; }
+.st-elsewhere { font-size: 0.875rem; color: var(--muted-foreground); }
+.st-elsewhere a { font-weight: 600; text-decoration: underline; text-underline-offset: 3px; color: var(--foreground); }
+@media (hover: hover) { .st-make li > :is(a, button:enabled):hover { background: var(--muted); } }
+
+/* The stubs */
+.st-pile h2, .st-whole h2 { margin-bottom: 8px; font-size: 1.0625rem; font-weight: 700; }
+.st-stubs { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 10px 20px; margin-inline: -8px; }
+.st-stubs small, .st-line small, .st-festivals small { display: block; font-size: 0.8125rem; color: var(--muted-foreground); }
+.st-stubs small { padding-inline: 10px; }
+.st-stubs a, .st-line a { display: block; transition: scale var(--motion-slow) var(--ease-emphasized); }
+.st-stubs a:active { scale: 0.985; }
+.st-whole ul, .st-line { display: flex; gap: 10px; overflow-x: auto; margin-inline: -16px; padding: 0 12px 6px; scroll-snap-type: x proximity; scroll-padding-inline: 12px; scrollbar-width: none; }
+.st-whole li { flex: 0 0 min(82vw, 400px); scroll-snap-align: start; }
+.st-line li { flex: 0 0 min(54vw, 240px); }
+.st-line small { padding-inline: 8px; }
+.st-line [aria-current] small { font-weight: 700; color: var(--foreground); }
+@media (hover: hover) { .st-stubs a:hover { scale: 1.02; } }
+
+/* The ticket, whole. On a phone the part for the door reaches over the edge, so the stub is large enough to read and to hold. */
+.st-when { margin-top: -6px; font-size: 0.875rem; color: var(--muted-foreground); overflow-wrap: anywhere; }
+.st-table { container-type: inline-size; margin-inline: -16px; overflow: clip; padding-block: 44px 60px; }
+.st-ticket { --u: calc(100cqw / 1420); position: relative; width: calc(1600 * var(--u)); margin-inline-start: calc(-190 * var(--u)); height: calc(580 * var(--u)); }
+.st-ticket .st-door { position: absolute; left: 0; top: 0; width: calc(400 * var(--u)); transition: translate 640ms var(--ease-emphasized), rotate 640ms var(--ease-emphasized), opacity 400ms 120ms; }
+.st-pulled { position: absolute; left: calc(340 * var(--u)); top: 0; width: calc(1260 * var(--u)); transform-origin: 3% 6%; rotate: calc(var(--pull, 0) * -5deg); translate: calc(var(--pull, 0) * 14px) calc(var(--pull, 0) * 3px); cursor: grab; touch-action: none; user-select: none; -webkit-touch-callout: none; transition: rotate 90ms linear, translate 90ms linear; }
+.st-table[data-apart] .st-door { translate: -46% 30px; rotate: -9deg; opacity: 0; }
+.st-table[data-apart] .st-pulled { rotate: -1.5deg; translate: calc(-70 * var(--u)) 8px; transition: rotate 560ms var(--ease-emphasized), translate 560ms var(--ease-emphasized); }
+.st-tear { display: grid; justify-items: center; gap: 10px; text-align: center; }
+.st-tear p { max-width: 40ch; font-size: 0.875rem; color: var(--muted-foreground); }
+@media (min-width: 700px) { .st-table { margin-inline: 0; } .st-ticket { --u: calc(100cqw / 1600); margin-inline-start: 0; } }
+
+/* A stub, and what can be changed about it */
+.st-big { width: min(100% + 16px, 820px); margin-inline: -8px; align-self: center; }
+.st-choices { display: grid; gap: 18px; }
+.st-main > :is(.st-choices, .st-acts, [data-slot='alert']) { width: 100%; max-width: 804px; align-self: center; }
+.st-choices h2, .st-field h3 { margin-bottom: 8px; font-size: 0.875rem; font-weight: 700; }
+.st-designs { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 8px; }
+.st-designs[data-kind='posters'] { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
+.st-designs button { display: grid; gap: 6px; align-content: start; padding: 8px; border: 1px solid var(--border); border-radius: 12px; background: var(--card); font-size: 0.8125rem; font-weight: 600; color: var(--muted-foreground); cursor: pointer; }
+.st-designs .st-sheet { box-shadow: none; }
+.st-colors { display: flex; gap: 8px; }
+.st-colors button { width: 48px; height: 48px; padding: 6px; border: 1px solid var(--border); border-radius: 50%; background: var(--card); cursor: pointer; }
+.st-colors :is(i, .st-drawn) { display: block; width: 100%; height: 100%; aspect-ratio: auto !important; border-radius: 50%; box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.13); }
+.st-colors .st-drawn canvas { object-fit: cover; }
+:is(.st-designs, .st-colors) button[aria-pressed='true'] { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary); color: var(--foreground); }
+.st-acts { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.st-acts > button { flex: 0 1 240px; }
+.st-saving { display: flex; align-items: center; gap: 6px; min-height: 20px; font-size: 0.8125rem; color: var(--muted-foreground); }
+.st-saving svg { width: 16px; height: 16px; }
+
+/* The festivals */
+.st-festivals { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 24px 16px; }
+.st-festivals b { display: block; margin-top: 10px; line-height: 1.3; overflow-wrap: anywhere; }
+@media (min-width: 700px) { .st-festivals { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 32px 24px; } }
+
+.st-editor { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+.st-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.st-lineup, .st-poster { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.st-poster > .st-sheet { width: min(100%, 460px); align-self: center; }
+.st-poster > button { width: min(100%, 460px); align-self: center; }
+.st-name { font-size: 1.125rem; font-weight: 700; }
+.st-search { position: relative; display: grid; gap: 10px; }
+.st-found { display: grid; border: 1px solid var(--border); border-radius: 12px; background: var(--card); overflow: hidden; }
+.st-found li + li { border-top: 1px solid var(--border); }
+.st-found button { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 48px; padding: 6px 14px; text-align: start; cursor: pointer; --focus-ring-offset: -3px; }
+.st-found button:disabled { cursor: default; color: var(--muted-foreground); }
+.st-found span { min-width: 0; overflow-wrap: anywhere; }
+.st-found b { display: block; font-size: 0.9375rem; font-weight: 600; }
+.st-found small { display: block; font-size: 0.8125rem; color: var(--muted-foreground); }
+.st-found svg { flex: none; width: 18px; height: 18px; color: var(--primary); }
+.st-idea { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 44px; padding-inline: 12px 14px; border: 1px dashed var(--input); border-radius: 999px; font-size: 0.875rem; font-weight: 500; white-space: nowrap; cursor: pointer; }
+.st-idea svg { width: 15px; height: 15px; color: var(--primary); }
+.st-days { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 0.875rem; font-weight: 700; }
+.st-bill { display: grid; gap: 10px; }
+.st-bill section { padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-control); background: color-mix(in srgb, var(--card) 72%, transparent); transition: border-color var(--motion-fast) var(--ease-standard), background var(--motion-fast) var(--ease-standard); }
+.st-bill section[data-over] { border-color: var(--primary); background: var(--accent); }
+.st-bill h2 { margin-bottom: 8px; font-size: 0.8125rem; font-weight: 700; color: var(--muted-foreground); }
+.st-bill ul { display: flex; flex-wrap: wrap; gap: 8px; min-height: 44px; }
+.st-bill li { max-width: 100%; }
+.st-act { position: relative; display: inline-flex; align-items: center; gap: 4px; max-width: 100%; min-height: 44px; padding: 6px 14px 6px 6px; border: 1px solid var(--border); border-radius: 10px; background: var(--card); color: var(--foreground); font-size: 0.9375rem; font-weight: 600; line-height: 1.2; text-align: start; overflow-wrap: anywhere; cursor: grab; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.st-act svg { flex: none; width: 16px; height: 16px; color: var(--muted-foreground); }
+.st-bill [data-tier='0'] .st-act { min-height: 50px; font-size: 1.1875rem; font-weight: 700; }
+.st-bill [data-tier='2'] .st-act { font-weight: 500; font-size: 0.875rem; }
+.st-act[data-held] { opacity: 0.35; }
+.st-act[data-before]::before { content: ''; position: absolute; inset-block: 2px; left: -6px; width: 3px; border-radius: 2px; background: var(--primary); }
+.st-held { position: fixed; z-index: 90; margin: 0; pointer-events: none; rotate: -2deg; scale: 1.05; box-shadow: 0 10px 28px rgb(0 0 0 / 0.33); font-size: 1rem; }
+.st-none { display: flex; align-items: center; min-height: 44px; padding-inline: 6px; font-size: 0.875rem; color: var(--muted-foreground); }
+.st-found .st-none { padding-inline: 14px; }
+.st-count { font-size: 0.875rem; color: var(--muted-foreground); }
+@media (max-width: 899px) { .st-editor[data-page='lineup'] .st-poster, .st-editor[data-page='poster'] .st-lineup { display: none; } }
+@media (min-width: 900px) {
+  .st-editor { grid-template-columns: minmax(0, 1fr) minmax(340px, 400px); gap: 16px 36px; align-items: start; }
+  .st-editor > :not(.st-lineup, .st-poster) { grid-column: 1 / -1; }
+  .st-pages { display: none; }
+  .st-poster { position: sticky; top: calc(var(--app-nav-top, 0px) + 16px); }
+  .st-poster > .st-sheet { width: min(100%, calc((100dvh - 200px) * 0.62)); }
+}
+@media (prefers-reduced-motion: reduce) { .st-ticket .st-door, .st-pulled, .st-table[data-apart] .st-pulled { transition: none; } }

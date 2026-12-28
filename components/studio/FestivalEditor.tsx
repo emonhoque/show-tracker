@@ -1,0 +1,151 @@
+'use client'
+
+import { useMemo, useState } from 'react'
+import { Copy, Ellipsis, GripVertical, Share, Trash2 } from 'lucide-react'
+import { ActDialog } from '@/components/studio/ActDialog'
+import { ArtistSearch } from '@/components/studio/ArtistSearch'
+import { PosterPicture } from '@/components/studio/Drawn'
+import { SavingProblem, SavingWord } from '@/components/studio/SavingState'
+import { useShelf, useStudioHost } from '@/components/studio/StudioHost'
+import { StudioShell } from '@/components/studio/StudioShell'
+import { useBillDrag, type Over } from '@/components/studio/useBillDrag'
+import { Button, IconButton } from '@/components/ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { Input } from '@/components/ui/input'
+import { SegmentedControl } from '@/components/ui/segmented-control'
+import { Skeleton } from '@/components/ui/skeleton'
+import { ErrorState } from '@/components/ui/state-panel'
+import { useToast } from '@/components/ui/toast'
+import { UNDO_MS } from '@/lib/journal/removing'
+import type { KeptFestival } from '@/lib/studio/client'
+import { billFits, POSTERS } from '@/lib/studio/draw/poster'
+import { actKey, actsOn, addAct, billFromSeen, billWords, daysOf, FESTIVAL_LIMITS, moveAct, newFestival, POSTER_COLORS, POSTER_DESIGNS, removeAct, splitDays, TIERS, type DayCount, type FestivalDocument, type Found, type Tier } from '@/lib/studio/festival'
+import { savePoster } from '@/lib/studio/image'
+import { openingProblem } from '@/lib/studio/problems'
+import { seenArtists } from '@/lib/studio/wall'
+
+const PAGES = [{ value: 'lineup', label: 'Lineup' }, { value: 'poster', label: 'Poster' }] as const
+const DAY_COUNTS = [{ value: '1', label: '1' }, { value: '2', label: '2' }, { value: '3', label: '3' }, { value: '4', label: '4' }] as const
+const ORDERS = [{ value: 'billing', label: 'By billing' }, { value: 'az', label: 'A to Z' }] as const
+const COLOR_NAMES = ['First', 'Second', 'Third']
+
+/** One dream festival: its name, its lineup and its poster. Without an id a new one, which is kept from its first change on. */
+export function FestivalPage({ id }: { id?: string }) {
+  const { shelf, problem, again } = useShelf(), [blank] = useState<KeptFestival>(() => ({ kind: 'festival', id: crypto.randomUUID(), revision: 0, createdAt: new Date().toISOString(), document: newFestival() }))
+  const kept = shelf?.studio.festivals.find((one) => one.id === (id ?? blank.id))
+  if (problem) return <StudioShell title="Festival" from="festivals"><ErrorState title="Studio could not be opened" description={openingProblem(problem)} onRetry={again} /></StudioShell>
+  if (!shelf) return <StudioShell title="Festival" from="festivals"><div role="status" aria-label="Opening the festival"><Skeleton className="h-11 w-full" /><Skeleton className="mt-4 h-60 w-full" /></div></StudioShell>
+  if (id && !kept) return <StudioShell title="Festival" from="festivals"><ErrorState title="There is no such festival" description="It may have been deleted on another device." /></StudioShell>
+  return <Festival key={id ?? blank.id} festival={kept ?? blank} begun={Boolean(kept)} />
+}
+
+function Festival({ festival, begun }: { festival: KeptFestival; begun: boolean }) {
+  const { shelf, savingOf } = useShelf(), { store, go, named } = useStudioHost(), { showToast } = useToast(), { id, document } = festival, { acts, days, design, color, order } = document
+  const saving = savingOf(id), [page, setPage] = useState<'lineup' | 'poster'>('lineup'), [day, setDay] = useState(0), [asked, setAsked] = useState<string | null>(null), [making, setMaking] = useState(false), [said, setSaid] = useState('')
+  const here = Math.min(day, days - 1), names = daysOf(document), onDay = actsOn(document, here), { shows, wanted } = shelf!.studio, seen = seenArtists(shows)
+  const put = (next: FestivalDocument) => {
+    if (next === document) return
+    store.put({ ...festival, document: next })
+    if (!begun) named({ at: 'festival', id })
+  }
+  const drag = useBillDrag(({ name, tier, before }) => { put(moveAct(document, name, tier, before)); setSaid(`${name}, ${TIERS[tier]}`) })
+  const act = acts.find(({ name }) => name === asked), full = acts.length >= FESTIVAL_LIMITS.acts, fits = useMemo(() => billFits(document), [document])
+
+  const add = (found: Found) => { put(addAct(document, found, here)); setSaid(`${found.name} added`) }
+  const takeOff = (name: string) => {
+    put(removeAct(document, name))
+    showToast({ title: `${name} is off the bill`, type: 'info', duration: UNDO_MS, action: { label: 'Undo', onPress: () => { const now = store.find(id); if (now?.kind === 'festival') store.put({ ...now, document: { ...now.document, acts } }) } } })
+  }
+  async function image() {
+    setMaking(true)
+    try { if (await savePoster(document) === 'downloaded') showToast({ title: 'Image saved', type: 'success' }) } catch { showToast({ title: 'The image could not be made. Try again.', type: 'error' }) }
+    setMaking(false)
+  }
+  function copy() {
+    const next = crypto.randomUUID()
+    store.put({ ...festival, id: next, revision: 0, createdAt: new Date().toISOString(), document: { ...document, name: `${document.name.trim() || 'Untitled'} copy`.slice(0, FESTIVAL_LIMITS.name) } }, true)
+    go({ at: 'festival', id: next })
+    showToast({ title: 'This is the copy', type: 'success' })
+  }
+  function remove() {
+    const undo = store.remove(id, UNDO_MS, () => showToast({ title: 'The festival could not be deleted. It is still there.', type: 'error' }))
+    showToast({ title: 'Festival deleted', type: 'info', duration: UNDO_MS - 300, action: { label: 'Undo', onPress: undo } })
+    go({ at: 'studio', shown: 'festivals' }, true)
+  }
+  return (
+    <StudioShell title={document.name.trim() || (begun ? 'Untitled' : 'New festival')} from="festivals" actions={begun && (
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild><IconButton label="More"><Ellipsis /></IconButton></DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem onSelect={copy}><Copy />Make a copy</DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem variant="destructive" onSelect={remove}><Trash2 />Delete the festival</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    )}>
+      <div className="st-editor" data-page={page}>
+        <div className="st-bar"><SegmentedControl options={PAGES} value={page} onValueChange={(next) => { setPage(next); store.flush() }} label="What to work on" className="st-pages" /><SavingWord saving={saving} begun={begun} /></div>
+        <SavingProblem creation={festival} saving={saving} />
+
+        <div className="st-lineup">
+          <Input aria-label="Name of the festival" className="st-name" value={document.name} maxLength={FESTIVAL_LIMITS.name} placeholder="Name your festival" autoComplete="off" onChange={(event) => put({ ...document, name: event.target.value })} />
+          <ArtistSearch festival={document} seen={seen} wanted={wanted} full={full} onAdd={add} />
+          {!acts.length && seen.length > 2 && <Button variant="outline" className="self-start" onClick={() => put(billFromSeen(document, seen))}>Start with the artists I have seen</Button>}
+
+          {acts.length > 0 && (
+            <>
+              <div className="st-days">
+                <span id="st-days">Days</span>
+                <SegmentedControl options={DAY_COUNTS} value={String(days) as '1'} onValueChange={(next) => { put(splitDays(document, Number(next) as DayCount)); setDay(0) }} label="Number of days" />
+              </div>
+              {days > 1 && <SegmentedControl options={names.map((name, i) => ({ value: String(i), label: <><span className="max-sm:hidden">{name}</span><span className="sm:hidden">{name.slice(0, 3)}</span></>, ariaLabel: name }))} value={String(here)} onValueChange={(next) => setDay(Number(next))} label="Day" className="w-full" />}
+              <div className="st-bill" data-dragging={drag.over ? '' : undefined} onPointerDown={drag.onPointerDown}>
+                {TIERS.map((title, i) => <Lane key={title} tier={i as Tier} title={title} names={onDay.filter((one) => one.tier === i).map(({ name }) => name)} held={drag.over?.name} to={drag.over?.to ?? null} onAsk={(name) => { if (!drag.wasDragged()) setAsked(name) }} />)}
+              </div>
+              <p className="st-count">{billWords(document)}{full ? '. The bill is full.' : ''}</p>
+            </>
+          )}
+          <p className="sr-only" aria-live="polite">{said}</p>
+        </div>
+
+        <div className="st-poster">
+          <PosterPicture festival={document} />
+          <Button onClick={() => void image()} loading={making} disabled={!acts.length}>{!making && <Share aria-hidden="true" />}Save image</Button>
+          {!fits && <p className="st-count">The names are getting very small. More days, or A to Z, gives them room.</p>}
+          <div className="st-choices">
+            <section>
+              <h2 id="st-design">Poster</h2>
+              <div className="st-designs" data-kind="posters" role="group" aria-labelledby="st-design">
+                {POSTER_DESIGNS.map((one) => <button key={one} type="button" aria-pressed={design === one} onClick={() => put({ ...document, design: one })}><PosterPicture festival={{ ...document, design: one }} decorative /><span>{POSTERS[one].name}</span></button>)}
+              </div>
+            </section>
+            <section>
+              <h2 id="st-color">Color</h2>
+              <div className="st-colors" role="group" aria-labelledby="st-color">
+                {Array.from({ length: POSTER_COLORS }, (_, one) => <button key={one} type="button" aria-label={`${COLOR_NAMES[one]} set of colors`} aria-pressed={color === one} onClick={() => put({ ...document, color: one })}><PosterPicture festival={{ ...document, color: one, name: ' ', acts: [] }} words={false} decorative /></button>)}
+              </div>
+            </section>
+            <section><h2>Names</h2><SegmentedControl options={ORDERS} value={order} onValueChange={(next) => put({ ...document, order: next })} label="Order of the names" /></section>
+          </div>
+        </div>
+      </div>
+      {act && <ActDialog festival={document} act={act} onChange={put} onRemove={() => { setAsked(null); takeOff(act.name) }} onClose={() => setAsked(null)} />}
+    </StudioShell>
+  )
+}
+
+/** One size of type on the bill: the artists in it, and a place to drop another. */
+function Lane({ tier, title, names, held, to, onAsk }: { tier: Tier; title: string; names: string[]; held?: string; to: Over | null; onAsk: (name: string) => void }) {
+  const over = to?.tier === tier
+  return (
+    <section data-tier={tier} data-over={over || undefined}>
+      <h2>{title}</h2>
+      <ul>
+        {names.map((name) => (
+          <li key={actKey(name)}><button type="button" className="st-act" data-act={name} data-held={held === name || undefined} data-before={(over && to.before === name && held !== name) || undefined} onClick={() => onAsk(name)}><GripVertical aria-hidden="true" />{name}</button></li>
+        ))}
+        {!names.length && <li className="st-none">{held ? 'Drop here' : tier === 0 ? 'Nobody yet' : 'Drag an artist here, or tap one'}</li>}
+      </ul>
+    </section>
+  )
+}
