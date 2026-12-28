@@ -58,6 +58,7 @@ import { AuditEntry } from '@/components/audit/AuditEntry'
 import { auditDays } from '@/lib/audit'
 import { JournalKit } from './JournalKit'
 import { MerchKit } from './MerchKit'
+import { StudioKit } from './StudioKit'
 import { syntheticAttendanceScenarios, syntheticAttendees, syntheticAuditEvents, syntheticRsvps, syntheticShow } from './kit-data'
 import type { FrameName } from './frame-names'
 import '@/app/shows/shows.css'
@@ -663,6 +664,7 @@ const frames: Record<FrameName, () => ReactNode> = {
   'theme-workshop': ThemeWorkshopFrame,
   introduction: IntroductionFrame,
   journal: JournalKit,
+  studio: StudioKit,
 }
 
 /** The one-time introduction (MAINT-16): open any step; `?step=N` opens it on load. */

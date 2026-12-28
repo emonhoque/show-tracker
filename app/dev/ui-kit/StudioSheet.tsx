@@ -1,0 +1,47 @@
+'use client'
+
+import { useEffect, useState } from 'react'
+import { loadLettering } from '@/components/journal/fonts'
+import { Painted } from '@/components/journal/Painted'
+import { loadStamp } from '@/lib/journal/draw/stamp'
+import { addAct, moveAct, newFestival, POSTER_COLORS, POSTER_DESIGNS, splitDays, type DayCount, type FestivalDocument, type Tier } from '@/lib/studio/festival'
+import { drawPoster } from '@/lib/studio/draw/poster'
+import { drawTicket, TICKET_ROOM } from '@/lib/studio/draw/stub'
+import { STUB_COLORS, STUB_DESIGNS, STUB_FORMAT, type StubFacts } from '@/lib/studio/stub'
+
+// Every design of the ticket stubs and the festival posters beside each other, for judging and for the checks in a browser. All names are made up.
+
+export const NAMES = 'Aurora Vale,Night Bureau,Mira Solenne,Glass Pilots,Kestrel,Static Bloom,Orchid Machine,Velvet Harbor,Midnight Ferry,Hollow Coast,Lumen Drift,Marisol Vega,Mothwing,Pale Motorway,Neon Orchard,The Quiet Fires,Ivory Taxi,Sable & Finch,Halogen Twin,Papaya Riot,Tin Lantern,Coral Arcade,Rookery,Ondine,Lowtide Kids,Slowcoach,Paper Satellites,Fever Almanac,Umber,Juniper & Ash,Velour Static,Saint Copper,Juno Marrow,Hexagon Sun Club,Tidewater Priest,Low Ceremony,Glasswing Choir,Dial Tone Diary,Northbound Ghosts,The Lantern Thieves,Sugar Voltage,Cassiopeia Dunes,Violet Freight,Hana Solace,Mister Umbra,Carbon Lullaby,Pilot Whale,Ember & Oak,Deep Cut Dana,Magnolia Drum Unit,Kilo Tango,Silver Pharmacy,Theremin Tears,Ola Brightwater,Concrete Peaches,Wolf Parade Route,Nightjar Social,Bravo Mirage,Tomorrow Kids,Lazuli,Plastic Meridian,Honey Reactor,Ghost Orchard,Sundial Riders,Polar Disco,Cinder Vale,Amber Protocol,Jackal & June,Holloway Nine,Mineral Lake,Rose Quartz Radio,Tangerine Alibi,The Backroads,Subterranean Sam,Echo Valerie,Blue Motel,Fox Theory,Marble Hands,Vesper Lane,Wild Geometry,Example Artist One,Example Artist Two,Example Artist Three,Example Artist Four,Example Artist Five,Example Artist Six,Example Artist Seven,Example Artist Eight,Example Artist Nine,Example Artist Ten'.split(',')
+
+export function sampleFestival(name: string, count: number, days: DayCount, change: Partial<FestivalDocument> = {}): FestivalDocument {
+  let festival: FestivalDocument = { ...newFestival(), name }
+  for (const one of NAMES.slice(0, count)) festival = addAct(festival, { name: one }, 0)
+  const heads = Math.max(days, Math.min(4, Math.ceil(count / 9))), middle = heads + Math.round(count * 0.3)
+  NAMES.slice(0, count).forEach((one, i) => { festival = moveAct(festival, one, (i < heads ? 0 : i < middle ? 1 : 2) as Tier, null) })
+  return { ...splitDays(festival, days), ...change }
+}
+
+const LONG: StubFacts = { showName: 'The Odd Weather with a Rather Long Tour Name and Friends', day: '2025-11-15', venue: 'The Sample Amphitheater at Example Park', city: 'North Testville, Massachusetts', code: 'TST', stamp: 5, artists: ['The Odd Weather'], no: 127, visit: 3, again: { artist: 'The Odd Weather', times: 4 } }
+const SHORT: StubFacts = { showName: 'Fen', day: '2025-04-02', venue: 'Lorem Room', city: 'Testville', code: 'TST', stamp: 2, artists: ['Fen'], no: 8, visit: 1, again: null }
+
+export function StudioSheet({ of }: { of: string }) {
+  const [ready, setReady] = useState(false)
+  useEffect(() => { void Promise.all([loadLettering(`${NAMES.join('')}${JSON.stringify([LONG, SHORT])}`), loadStamp(LONG).catch(() => {}), loadStamp(SHORT).catch(() => {})]).then(() => setReady(true)) }, [])
+  const { w, h } = TICKET_ROOM.stub, whole = w + TICKET_ROOM.door.w - 60
+  return (
+    <div data-ready={ready || undefined} style={{ display: 'grid', gridTemplateColumns: `repeat(${of === 'stubs' ? 4 : 6}, 1fr)`, gap: 12, padding: 12 }}>
+      {of === 'stubs' ? STUB_DESIGNS.flatMap((design) => Array.from({ length: STUB_COLORS }, (_, color) => (
+        <Painted key={`${design}${color}`} className="w-full" width={Math.round(whole * 0.5)} height={Math.round(h * 0.5)} of={String(ready)} paint={(x) => {
+          if (!ready) return
+          const facts = color % 2 ? SHORT : LONG, view = { document: { format: STUB_FORMAT, design, color, note: color % 2 ? 'Balcony, row C' : 'Left of the sound desk' }, facts, poster: null } as const
+          x.scale(0.5, 0.5)
+          drawTicket(x, view, 'door')
+          x.translate(TICKET_ROOM.door.w - 60, 0)
+          drawTicket(x, view, 'stub')
+        }} />
+      ))) : POSTER_DESIGNS.flatMap((design) => [
+        sampleFestival('The Long Weekend', 30, 3, { design, color: 0 }), sampleFestival('Small Hours', 5, 1, { design, color: 1 }), sampleFestival('Everybody I Ever Loved', 90, 1, { design, color: 2 % POSTER_COLORS, order: 'az' }), sampleFestival('Four Days of Everything', 90, 4, { design, color: 0 }), sampleFestival('Weekender', 40, 2, { design, color: 1, order: 'az' }), sampleFestival('', 1, 1, { design, color: 2 }),
+      ].map((festival, i) => <Painted key={`${design}${i}`} className="w-full" width={432} height={540} of={String(ready)} paint={(x) => { if (!ready) return; x.scale(0.4, 0.4); drawPoster(x, festival, 432) }} />))}
+    </div>
+  )
+}
