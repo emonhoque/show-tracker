@@ -1,6 +1,6 @@
 /*
  * The optional features a member may hide (FT-0384), in one list. Every page, menu, notification setting and Settings asks here and
- * nowhere else, so a later feature (the Journal, say) joins with one entry and may start hidden.
+ * nowhere else, so a later feature joins with one entry and may start hidden.
  *
  * Hiding is display only. It deletes nothing, stops nothing that counts (goals go on) and decides no access: the server answers a
  * member's own requests for a hidden feature as before, and `lib/features.ts` is never part of an authorization check. The database
@@ -12,11 +12,19 @@ export const FEATURES = [
   { id: 'merch', label: 'Merch', about: 'What you bought, by artist.', startsVisible: true },
   { id: 'goals', label: 'Goals', about: 'Targets you set, like 25 shows this year.', startsVisible: true },
   { id: 'bucket_list', label: 'Bucket list', about: 'Artists you still want to see, with alerts when they are added to a show.', startsVisible: true, notifications: 'bucket_list' },
+  { id: 'journal', label: 'Journal', about: 'Private cards for the shows you went to, with your photos and words.', startsVisible: true },
 ] as const satisfies ReadonlyArray<{ id: string; label: string; about: string; startsVisible: boolean; /** Its category in Notifications. */ notifications?: string }>
 
 export type FeatureId = (typeof FEATURES)[number]['id']
 /** The member's own explicit choices: shown (true) or hidden (false). */
 export type FeatureChoices = Partial<Record<FeatureId, boolean>>
+
+/**
+ * The Journal exists for members only while an administrator has it turned on (MIG-137). Until then it is in no list, and every page takes it as
+ * hidden, whatever the member once chose.
+ */
+export const offeredFeatures = (journal: boolean) => FEATURES.filter(({ id }) => id !== 'journal' || journal)
+export const choicesAsOffered = (choices: FeatureChoices, journal: boolean): FeatureChoices => (journal ? choices : { ...choices, journal: false })
 
 export const FEATURE_IDS = FEATURES.map(({ id }) => id) as [FeatureId, ...FeatureId[]]
 
@@ -37,4 +45,4 @@ export function featureVisible(choices: FeatureChoices, id: FeatureId): boolean 
 export const shownCategories = <T extends { id: string }>(categories: readonly T[], choices: FeatureChoices): T[] =>
   categories.filter(({ id }) => !FEATURES.some((feature) => 'notifications' in feature && feature.notifications === id && !featureVisible(choices, feature.id)))
 
-export const hiddenFeatures = (choices: FeatureChoices) => FEATURES.filter(({ id }) => !featureVisible(choices, id))
+export const hiddenFeatures = (choices: FeatureChoices, features: ReturnType<typeof offeredFeatures>) => features.filter(({ id }) => !featureVisible(choices, id))

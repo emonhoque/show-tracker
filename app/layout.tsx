@@ -132,7 +132,7 @@ export default async function RootLayout({
 }>) {
   // The proxy keeps this cookie consistent with the session (lib/supabase/proxy.ts), so the document is
   // rendered with the signed-in member's appearance: no script, no hidden body, no theme change after paint.
-  const [cookieStore, { member, introduction, companion, readAt, isAdmin, exploreEnabled, features, links }, unread] = await Promise.all([cookies(), getAccountShell(), readUnreadCount()])
+  const [cookieStore, { member, introduction, companion, readAt, isAdmin, exploreEnabled, features, journal, links }, unread] = await Promise.all([cookies(), getAccountShell(), readUnreadCount()])
   // Explore is offered only when an administrator turned it on and a guide exists for this member; off, the guide catalog is not even consulted.
   const exploreOffered = Boolean(member) && exploreEnabled && exploreAvailable(isAdmin === true)
   const account = parseAppearanceCookie(cookieStore.get(appearanceCookieName)?.value)
@@ -157,7 +157,7 @@ export default async function RootLayout({
           <ExploreAvailabilityProvider available={exploreOffered}>
           <AdminStatusProvider isAdmin={isAdmin}>
           {/* FT-0384: the optional features this member hides, known before anything of theirs is drawn. */}
-          <FeatureVisibilityProvider initial={features}>
+          <FeatureVisibilityProvider initial={features} journal={journal}>
           {/* FT-0286: the music service and the maps app the member wants first. */}
           <LinkServicesProvider initial={links}>
           {/* FT-0227: the unread count for the account menu. Off for a signed-out visitor and in Demo Mode (no notifications there). */}

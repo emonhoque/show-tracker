@@ -7,7 +7,7 @@ import { FieldError, Label, Switch } from '@/components/ui/form'
 import { useFeatures } from '@/components/features/FeatureVisibility'
 import { featureIcon } from '@/components/ProfileTabs'
 import { NativeSelect } from '@/components/ui/select'
-import { FEATURES, featureVisible, type FeatureId } from '@/lib/features'
+import { featureVisible, type FeatureId } from '@/lib/features'
 import { recordAppOffer } from '@/lib/notifications/app-offer'
 import { deviceLabel, enablePush, readPushState } from '@/lib/notifications/push-client'
 import { PUSH_COPY, type PushState } from '@/lib/notifications/push-support'
@@ -24,7 +24,7 @@ type Loaded = { lead: string; leads: Lead[]; settings: Record<string, unknown>; 
 
 /** The optional features (FT-0399), the same choice as Settings → Features. All are on until the member says otherwise, so passing by changes nothing. */
 export function FeatureChoice() {
-  const { choices, setVisible } = useFeatures()
+  const { features, choices, setVisible } = useFeatures()
   const [failed, setFailed] = useState<FeatureId | null>(null)
   const change = async (id: FeatureId, visible: boolean) => {
     setFailed(null)
@@ -34,7 +34,7 @@ export function FeatureChoice() {
     <fieldset className="intro-features">
       <legend>What you use (optional)</legend>
       <ul>
-        {FEATURES.map(({ id, label }) => {
+        {features.map(({ id, label }) => {
           const Icon = featureIcon(id)
           return (
             <li key={id}>

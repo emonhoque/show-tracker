@@ -243,8 +243,7 @@ function AppTile({ onNavigate }: BoardProps) {
 
 /** The optional features (FT-0384): each with its picture, the hidden ones struck out. */
 function FeaturesTile({ onNavigate }: BoardProps) {
-  const { choices } = useFeatures()
-  return <Tile id="features" wide now={null} detail={featuresNow(choices)} onNavigate={onNavigate}><FeatureIcons /></Tile>
+  return <Tile id="features" wide now={null} detail={featuresNow(useFeatures())} onNavigate={onNavigate}><FeatureIcons /></Tile>
 }
 
 const TILES: Record<MemberSection, (props: BoardProps) => ReactNode> = {

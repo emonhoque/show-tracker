@@ -30,6 +30,8 @@ export interface ProfileSummaries {
   merch: { items: number; image: string | null } | null
   /** How much is recorded, never an amount: the shows with an expense of their own and the festivals with one for the whole festival. */
   spending: { shows: number; festivals: number } | null
+  /** How many cards. Read only while the Journal is on for this member. */
+  journal: { cards: number } | null
 }
 
 export interface ProfileOverview {
