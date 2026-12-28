@@ -17,6 +17,7 @@ import { zoneName } from '@/lib/time'
 import { validateCity, validateVenue } from '@/lib/validation'
 import { COUNTRIES, suggestRegion } from '@/lib/venue-region'
 import { knownTimeZones, suggestTimeZone } from '@/lib/venue-time-zone'
+import { ZoneSuggestionNote, askTimeZone, type ZoneSuggestion } from '@/components/venue/ZoneSuggestion'
 
 const USUAL_ZONES = [SHOW_TIME_ZONE, 'America/Chicago', 'America/Denver', 'America/Los_Angeles', 'Europe/London', 'Europe/Paris']
 const zoneLabel = (zone: string) => `${zoneName(new Date(), zone)} (${zone.split('/').at(-1)!.replaceAll('_', ' ')})`
@@ -160,10 +161,24 @@ export function NewVenueFields({ id, venue, onChange, onAdd, onCancel, named }: 
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<{ city?: string; country?: string; other?: string }>({})
   const set = (patch: Partial<NewVenue>) => onChange({ ...venue, ...patch })
-  /** What the city itself says is filled in where nothing was chosen. It stays a suggestion the person sees and can change. */
-  const suggest = () => {
-    const region = suggestRegion(venue.city)
-    set({ time_zone: venue.time_zone || suggestTimeZone(venue.city) || '', ...(region && !venue.region && !venue.country ? region : {}) })
+  /** What the place itself says is filled in where nothing was chosen. It stays a suggestion the person sees and can change. */
+  const [found, setFound] = useState<ZoneSuggestion | null>(null)
+  const suggested = useRef(''), asked = useRef(0), latest = useRef({ venue, onChange })
+  useEffect(() => { latest.current = { venue, onChange } })
+  const suggest = async (patch: Partial<NewVenue> = {}) => {
+    const place = { ...venue, ...patch }
+    const region = suggestRegion(place.city)
+    if (region && !place.region && !place.country) Object.assign(place, region)
+    if (JSON.stringify(place) !== JSON.stringify(venue)) onChange(place)
+    if (!place.city.trim() || (place.time_zone && place.time_zone !== suggested.current)) return
+    const turn = ++asked.current
+    const answer = await askTimeZone(place).catch((): ZoneSuggestion => ({ zone: suggestTimeZone(place.city, { region: place.region, country: place.country || null }), options: [], note: '' }))
+    const { venue: now, onChange: change } = latest.current
+    // A later question, or a zone chosen by hand meanwhile, wins.
+    if (turn !== asked.current || (now.time_zone && now.time_zone !== suggested.current)) return
+    suggested.current = answer.zone ?? ''
+    setFound(answer.note ? answer : null)
+    if (now.time_zone !== suggested.current) change({ ...now, time_zone: suggested.current })
   }
   const add = async () => {
     const city = validateCity(venue.city)
@@ -185,26 +200,27 @@ export function NewVenueFields({ id, venue, onChange, onAdd, onCancel, named }: 
         </Field>
       )}
       <Field label="City" required error={error.city}>
-        <Input id={`${id}-city`} value={venue.city} maxLength={100} placeholder="Chicago, IL" onChange={(event) => set({ city: event.target.value })} onBlur={suggest} disabled={busy} />
+        <Input id={`${id}-city`} value={venue.city} maxLength={100} placeholder="Chicago, IL" onChange={(event) => set({ city: event.target.value })} onBlur={() => void suggest()} disabled={busy} />
       </Field>
       <div className="show-editor-pair">
         <Field label="State or region">
-          <Input value={venue.region} maxLength={60} onChange={(event) => set({ region: event.target.value })} disabled={busy} />
+          <Input value={venue.region} maxLength={60} onChange={(event) => set({ region: event.target.value })} onBlur={() => void suggest()} disabled={busy} />
         </Field>
         <Field label="Country" error={error.country}>
-          <NativeSelect value={venue.country} onChange={(event) => set({ country: event.target.value })} disabled={busy}>
+          <NativeSelect value={venue.country} onChange={(event) => void suggest({ country: event.target.value })} disabled={busy}>
             <option value="">Not set</option>
             {COUNTRIES.map(({ code, name }) => <option key={code} value={code}>{name}</option>)}
           </NativeSelect>
         </Field>
       </div>
       <Field label="Time zone" description="The show time is read in it.">
-        <NativeSelect value={venue.time_zone} onChange={(event) => set({ time_zone: event.target.value })} disabled={busy}>
+        <NativeSelect value={venue.time_zone} onChange={(event) => { setFound(null); set({ time_zone: event.target.value }) }} disabled={busy}>
           <option value="">Not set (Eastern Time)</option>
           <optgroup label="Common">{USUAL_ZONES.map((zone) => <option key={zone} value={zone}>{zoneLabel(zone)}</option>)}</optgroup>
           <optgroup label="All">{others.map((zone) => <option key={zone} value={zone}>{zone.replaceAll('_', ' ')}</option>)}</optgroup>
         </NativeSelect>
       </Field>
+      <ZoneSuggestionNote suggestion={found} disabled={busy} onChoose={(zone) => { setFound(null); set({ time_zone: zone }) }} />
       <Field label="Street address">
         <Input value={venue.address} maxLength={200} onChange={(event) => set({ address: event.target.value })} disabled={busy} />
       </Field>

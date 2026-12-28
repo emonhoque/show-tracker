@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState, type ComponentProps } from 'react'
 import dynamic from 'next/dynamic'
 import { failureText } from '@/lib/failure-text'
-import { knownTimeZones, normalizeTimeZoneInput, suggestTimeZone } from '@/lib/venue-time-zone'
+import { ZoneSuggestionNote, askTimeZone, type ZoneSuggestion } from '@/components/venue/ZoneSuggestion'
+import { knownTimeZones, normalizeTimeZoneInput } from '@/lib/venue-time-zone'
 import { COUNTRIES, countryInputProblem, countryName, normalizeCountryInput, suggestRegion } from '@/lib/venue-region'
 import { Button } from '@/components/ui/button'
 import { DiscardConfirmDialog } from '@/components/ui/confirm-dialog'
@@ -220,11 +221,11 @@ interface VenueEditProps extends DialogProps<VenueIdentity> {
 }
 
 /** An input with "Suggest from city" beside it. The field's label and description belong to the input, so it takes what Field gives. */
-function SuggestInput({ onSuggest, busy, ...input }: ComponentProps<typeof Input> & { onSuggest: () => void; busy: boolean; 'data-field': VenueField }) {
+function SuggestInput({ onSuggest, busy, action = 'Suggest from city', ...input }: ComponentProps<typeof Input> & { onSuggest: () => void; busy: boolean; action?: string; 'data-field': VenueField }) {
   return (
     <div className="flex gap-2">
       <Input {...input} />
-      <Button type="button" variant="outline" disabled={busy} onClick={onSuggest}>Suggest from city</Button>
+      <Button type="button" variant="outline" disabled={busy} onClick={onSuggest}>{action}</Button>
     </div>
   )
 }
@@ -268,6 +269,19 @@ function VenueEditForm({ open, onOpenChange, value, onSaved, canSetTimeZone = fa
   const [region, setRegion] = useState(value.region ?? '')
   const [country, setCountry] = useState(countryName(value.country) ?? value.country ?? '')
   const placeTouched = useRef(false)
+  // From the city, region and country as they stand in the form, and the venue's stored point. Several answers are offered, never chosen.
+  const [zoneFound, setZoneFound] = useState<ZoneSuggestion | null>(null)
+  const suggestZone = async () => {
+    setError('')
+    try {
+      const found = await askTimeZone({ id: value.id, city, region, country })
+      setZoneFound(found)
+      if (found.zone) { zoneTouched.current = true; setZone(found.zone) }
+    } catch (caught) {
+      setZoneFound(null)
+      setError(failureText(caught, 'No time zone could be suggested. Choose one from the list.'))
+    }
+  }
   useEffect(() => {
     if (!canSetTimeZone || creating || value.region !== undefined) return
     let live = true
@@ -436,7 +450,7 @@ function VenueEditForm({ open, onOpenChange, value, onSaved, canSetTimeZone = fa
             <DialogDescription>
               {creating
                 ? 'Shows link to the venue when they are added or edited. Check that it is not already listed under another name.'
-                : 'The venue and city saved on each show stay as they were until that show is edited.'}
+                : 'Each show keeps the venue name and city it was saved with. Import & Export can correct them for many shows at once.'}
             </DialogDescription>
           </DialogHeader>}
           <form onSubmit={submit} hidden={stampStep === 'open'}>
@@ -454,9 +468,10 @@ function VenueEditForm({ open, onOpenChange, value, onSaved, canSetTimeZone = fa
                 <Field label="Time zone" description="Optional. Calendar files then show the show in this zone, and a show’s time is read in it. Empty means unknown. For a venue with shows you check their start times next.">
                   <SuggestInput data-field="time_zone" list="venue-time-zones" value={zone} maxLength={64} placeholder="For example America/Chicago" busy={saving}
                     onChange={(event) => { zoneTouched.current = true; setZone(event.target.value) }}
-                    onSuggest={() => { const suggestion = suggestTimeZone(city); zoneTouched.current = true; if (suggestion) setZone(suggestion); else setError('No time zone suggestion for that city. Choose one from the list.') }} />
+                    onSuggest={() => void suggestZone()} action="Suggest" />
                 </Field>
               )}
+              {canSetTimeZone && <ZoneSuggestionNote suggestion={zoneFound} disabled={saving} onChoose={(chosen) => { zoneTouched.current = true; setZone(chosen); setZoneFound(null) }} />}
               {canSetTimeZone && (
                 <>
                   <Field label="Region" description="Optional. State, province or similar, for example MA or Ontario. Empty means not set; it is never filled in for you.">

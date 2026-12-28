@@ -72,7 +72,7 @@ export function buildPackage(rows: readonly PackageShowRow[]): ImportManifest | 
     const { date, time } = showClockOf(row.date_time, zone)
     const when = (item: { starts_at: string; ends_at: string | null; stage: string | null }) => ({ starts: localText(item.starts_at, zone), ...filled({ ends: item.ends_at && localText(item.ends_at, zone), stage: text(item.stage, 80) }) })
     const flags: string[] = []
-    const guess = zone ? null : suggestTimeZone(row.place?.city ?? row.city)
+    const guess = zone ? null : suggestTimeZone(row.place?.city ?? row.city, row.place ?? {})
     if (guess && guess !== SHOW_TIME_ZONE) flags.push('The venue has no time zone in Show Tracker, so the times here are Eastern Time.')
     const lineup: ImportManifest['shows'][number]['lineup'] = []
     for (const entry of [...row.lineup].sort((a, b) => a.slot - b.slot)) {

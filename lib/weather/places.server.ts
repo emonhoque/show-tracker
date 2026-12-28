@@ -68,3 +68,51 @@ export function placeOf(venue: VenueWhere | null | undefined): Coordinates | nul
   }
   return null
 }
+
+// ---- Every place of a name (V2.3.1) ----------------------------------------------------------------------------------------
+// placeOf answers with one city or none, for a forecast. A question about several is answered with all of them here.
+
+export interface NamedPlace { name: string; region: string | null; country: string; latitude: number; longitude: number }
+
+const entriesOf = (list: string) => list.split('|').filter(Boolean).map((entry) => entry.split(','))
+const inStates = (key: string, states: readonly string[]): NamedPlace[] => states.flatMap((state) => {
+  if (!Object.hasOwn(US_PLACES, state)) return []
+  const list = US_PLACES[state], at = list.indexOf(`|${key},`)
+  if (at < 0) return []
+  const [, latitude, longitude] = list.slice(at + 1, list.indexOf('|', at + 1)).split(',')
+  return [{ name: '', region: state, country: 'US', latitude: Number(latitude), longitude: Number(longitude) }]
+})
+const inCountries = (key: string, countries: readonly string[]): NamedPlace[] => countries.flatMap((country) => (Object.hasOwn(WORLD_PLACES, country) ? entriesOf(WORLD_PLACES[country]) : [])
+  .filter(([name]) => name === key).map(([, region, latitude, longitude]) => ({ name: '', region: region || null, country, latitude: Number(latitude), longitude: Number(longitude) })))
+
+/** The known places a venue's city can mean, with what its region and country leave open. Those of the country come first when none is named. */
+export function placesNamed({ city, region = null, country = null }: { city: string | null; region?: string | null; country?: string | null }): NamedPlace[] {
+  if (!city?.trim()) return []
+  const us = cityAndState(city)
+  const abroad = country && country !== 'US' ? cityAbroad(city, country) : null
+  const tail = textRegionOf(city.replace(/\./g, '').trim())
+  const written = abroad?.city || (tail ? tail.base : us.city.split(',')[0])
+  const given = region?.trim() || abroad?.region || null
+  const state = (region?.trim() ? normalizeRegion(region, 'US') : us.state) ?? null
+  const isState = state !== null && Object.hasOwn(US_PLACES, state)
+  const province = placeKey(regionName(given ?? tail?.region ?? '', 'CA'))
+  const isProvince = !country && !isState && tail?.country === 'CA'
+  const label = written.trim()
+  const key = placeKey(written)
+  for (const name of [...new Set([key, key.replace(/ city$/, ''), key.replace(/^the /, '')])].filter(Boolean)) {
+    let found: NamedPlace[]
+    if (country === 'US' || (!country && isState)) found = inStates(name, isState ? [state] : region?.trim() ? [] : Object.keys(US_PLACES))
+    else if (country || isProvince) {
+      const all = inCountries(name, [country ?? 'CA'])
+      const inside = given || isProvince ? all.filter((place) => place.region === (country === 'CA' || isProvince ? province : placeKey(given!))) : []
+      // A region is written in many ways abroad, so it only narrows down places of one name. A Canadian province has to be right.
+      found = inside.length > 0 ? inside : country === 'CA' && given ? [] : all
+    } else found = region?.trim() ? inCountries(name, Object.keys(WORLD_PLACES)).filter((place) => place.region === placeKey(region)) : [...inStates(name, Object.keys(US_PLACES)), ...inCountries(name, Object.keys(WORLD_PLACES))]
+    if (found.length > 0) return found.map((place) => ({ ...place, name: label }))
+  }
+  return []
+}
+
+/** Where the known places of a country are. */
+export const pointsOfCountry = (country: string): Array<{ latitude: number; longitude: number }> =>
+  (Object.hasOwn(WORLD_PLACES, country) ? entriesOf(WORLD_PLACES[country]) : []).map(([, , latitude, longitude]) => ({ latitude: Number(latitude), longitude: Number(longitude) }))
