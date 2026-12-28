@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import '../helpers/app/load-app-typescript.mjs'
 
-const { planCorrection, isAnswered, isChanged, movesClock, outcomeOf } = await import('../../lib/venue-dates/plan.ts')
+const { answerMeaning, planCorrection, isAnswered, isChanged, movesClock, needsAnswer, outcomeOf, sameClock } = await import('../../lib/venue-dates/plan.ts')
 const { awardsToWrite, datesToCheck } = await import('../../lib/achievements/holds.ts')
 
 const LA = 'America/Los_Angeles'
@@ -19,14 +19,33 @@ test('a show read on New York time keeps its written day and time on the venueâ€
 })
 
 test('a written time that is not the stored start has to be answered, and until then the show stays as it is', () => {
-  const rows = [show('late', '2026-06-13T03:00:00Z', '20:00'), show('early', '2026-01-01T01:00:00Z', '20:00')]
+  const rows = [show('late', '2026-06-13T03:00:00Z', '19:00'), show('early', '2026-01-01T01:00:00Z', '20:00')]
   const plan = planCorrection(rows, null, LA)
   assert.deepEqual(plan.map(({ id, storedClock, answer }) => [id, storedClock, answer]), [['early', null, 'written'], ['late', '23:00', null]])
   assert.equal(isAnswered(plan), false)
   assert.equal(isChanged(plan[1]), false)
   const right = planCorrection(rows, null, LA, { late: 'start' })
   assert.equal(isAnswered(right), true)
-  assert.deepEqual([outcomeOf(right[1]).time, isChanged(right[1])], ['20:00', false], 'the start was right all along')
+  assert.deepEqual([outcomeOf(right[1]).time, outcomeOf(right[1]).start], ['20:00', '2026-06-13T03:00:00.000Z'], 'the start was right, so the written time follows it')
+})
+
+test('a show for which both answers save the same is not asked about, unless its set times depend on the answer', () => {
+  // Entered as 7 PM, the hour on the poster, with the right moment stored: on Chicago's clock the two agree.
+  const CHICAGO = 'America/Chicago', row = show('a', '2026-06-13T00:00:00Z', '19:00')
+  const [plan] = planCorrection([row], null, CHICAGO)
+  assert.deepEqual([plan.storedClock, plan.alike, plan.answer, needsAnswer(plan), isChanged(plan)], ['20:00', true, 'written', false, false])
+  const [timed] = planCorrection([{ ...row, sets: 3 }], null, CHICAGO)
+  assert.deepEqual([timed.alike, timed.answer, needsAnswer(timed)], [true, null, true])
+  assert.notEqual(answerMeaning(timed, 'written'), answerMeaning(timed, 'start'), 'the two choices say how they differ')
+  const [late] = planCorrection([show('b', '2026-06-13T03:00:00Z', '20:00')], null, CHICAGO)
+  assert.equal(answerMeaning(late, 'written'), 'The stored start moves 2 hours earlier, the written time stays.')
+  assert.equal(answerMeaning(late, 'start'), 'The stored start stays, the written time changes from 20:00 to 22:00.')
+})
+
+test('another name for the same clock is seen by what it does, not by its name', () => {
+  const rows = [show('summer', '2026-06-13T00:00:00Z', '20:00'), show('winter', '2026-01-10T01:00:00Z', '20:00')]
+  assert.ok(planCorrection(rows, null, 'America/Toronto').every(sameClock))
+  assert.ok(!planCorrection(rows, null, 'America/Chicago').some(sameClock))
 })
 
 test('only another clock at a venue with shows needs the check', () => {

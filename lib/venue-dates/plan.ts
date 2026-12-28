@@ -4,7 +4,11 @@
 import { zoneOfShow } from '@/lib/show-calendar'
 import { showClockOf, showLocalToUTC } from '@/lib/time'
 
-export interface VenueShow { id: string; title: string; date_time: string; time_local: string }
+export interface VenueShow {
+  id: string; title: string; date_time: string; time_local: string
+  /** How many times its timetable holds: they move with the written time, and stay with the stored start. */
+  sets?: number
+}
 export type Answer = 'written' | 'start'
 /** One show as stored, or as it would be: its start, and the day and time printed at the venue. */
 export interface ShowMoment { start: string; date: string; time: string }
@@ -19,6 +23,9 @@ export interface ShowCorrection {
   storedClock: string | null
   written: ShowMoment
   start: ShowMoment
+  /** Both answers save the same date and time for the show. With a timetable they still differ: only one of them moves its set times. */
+  alike: boolean
+  sets: number
   /** Null: this show has to be answered. */
   answer: Answer | null
 }
@@ -40,16 +47,40 @@ export function planCorrection(shows: readonly VenueShow[], from: string | null,
     const written = CLOCK.exec(show.time_local)?.[0].padStart(5, '0') ?? stored.time
     const start = iso(show.date_time)
     const agrees = written === stored.time
+    const asWritten = { start: showLocalToUTC(stored.date, written, to).toISOString(), date: stored.date, time: written }
+    const asStored = { start, ...showClockOf(start, to) }
+    const alike = asWritten.start === asStored.start && asWritten.time === asStored.time
+    const sets = show.sets ?? 0
     return {
       id: show.id, title: show.title,
       now: { start, date: stored.date, time: written },
       stored: { date_time: show.date_time, time_local: show.time_local },
       storedClock: agrees ? null : stored.time,
-      written: { start: showLocalToUTC(stored.date, written, to).toISOString(), date: stored.date, time: written },
-      start: { start, ...showClockOf(start, to) },
-      answer: answers[show.id] ?? (agrees ? 'written' : null),
+      written: asWritten,
+      start: asStored,
+      alike, sets,
+      // Where both answers come to the same there is nothing to ask, unless set times hang on it.
+      answer: answers[show.id] ?? (agrees || (alike && sets === 0) ? 'written' : null),
     }
   })
+}
+
+/** Whether an administrator has to look this show up: its two times disagree, and the answer makes a difference. */
+export const needsAnswer = (show: ShowCorrection) => show.storedClock !== null && !(show.alike && show.sets === 0)
+/** The new zone reads this show's start as the same day and hour: another name for the clock it has already (New York and Toronto). */
+export const sameClock = (show: ShowCorrection) => show.start.date === show.now.date && show.start.time === (show.storedClock ?? show.now.time)
+
+/** What an answer means, in words: two answers can print the same time and still not be the same. */
+export function answerMeaning(show: ShowCorrection, answer: Answer): string {
+  const next = show[answer]
+  const minutes = Math.round((Date.parse(next.start) - Date.parse(show.now.start)) / 60_000)
+  const hours = Math.abs(minutes) / 60
+  const by = Math.abs(minutes) % 60 === 0 ? `${hours} ${hours === 1 ? 'hour' : 'hours'}` : `${Math.abs(minutes)} minutes`
+  const moved = minutes === 0 ? 'The stored start stays' : `The stored start moves ${by} ${minutes > 0 ? 'later' : 'earlier'}`
+  const clock = next.time === show.now.time ? 'the written time stays' : `the written time changes from ${show.now.time} to ${next.time}`
+  const day = next.date === show.now.date ? '' : `, and the day changes from ${show.now.date} to ${next.date}`
+  const sets = show.sets === 0 ? '' : answer === 'written' ? ' Its set times keep their clock and move with it.' : ' Its set times keep their moment and are read on the new clock.'
+  return `${moved}, ${clock}${day}.${sets}`
 }
 
 export const isAnswered = (plan: readonly ShowCorrection[]) => plan.every((show) => show.answer !== null)

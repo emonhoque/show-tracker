@@ -14,7 +14,7 @@ import { failureText } from '@/lib/failure-text'
 import { zoneOfShow } from '@/lib/show-calendar'
 import { formatShowClock, formatUserTime } from '@/lib/time'
 import type { VenueDatesPreview } from '@/lib/venue-dates/correction.server'
-import type { Answer, ShowMoment } from '@/lib/venue-dates/plan'
+import { answerMeaning, needsAnswer, type Answer, type ShowMoment } from '@/lib/venue-dates/plan'
 import './admin-directories.css'
 
 type Load = { phase: 'loading' } | { phase: 'failed' } | { phase: 'ready'; preview: VenueDatesPreview }
@@ -55,8 +55,8 @@ export function VenueDatesDialog({ venue, timeZone, onClose, onSaved }: {
   const preview = load.phase === 'ready' ? load.preview : null
   const given = (show: Show) => answers[show.id] ?? show.answer
   // A show whose two times disagree is asked about; the others keep what is written and can be looked at.
-  const asked = preview?.shows.filter((show) => show.storedClock !== null) ?? []
-  const agreeing = preview?.shows.filter((show) => show.storedClock === null) ?? []
+  const asked = preview?.shows.filter(needsAnswer) ?? []
+  const agreeing = preview?.shows.filter((show) => !needsAnswer(show)) ?? []
   const open = asked.filter((show) => !given(show)).length
 
   // The clock its shows are read on already, and the server found nothing that would change: no question about a show, unless it is asked for.
@@ -89,7 +89,7 @@ export function VenueDatesDialog({ venue, timeZone, onClose, onSaved }: {
         <DialogContent size="form" busy={saving}>
           <DialogHeader>
             <DialogTitle>{timeZone ? `Set ${timeOf(timeZone)} for ${venue.name}?` : `Remove the time zone of ${venue.name}?`}</DialogTitle>
-            <DialogDescription>Its {countLabel(preview.shows.length, 'show')} {preview.shows.length === 1 ? 'is' : 'are'} read on {timeOf(timeZone)} already. The server has checked: no start time, date, figure, goal or badge changes.</DialogDescription>
+            <DialogDescription>{timeOf(timeZone)} is the clock its {countLabel(preview.shows.length, 'show')} {preview.shows.length === 1 ? 'has' : 'have'} already. The server has checked: no start time, date, figure, goal or badge changes.</DialogDescription>
           </DialogHeader>
           {asked.length > 0 && (
             <DialogBody>
@@ -160,6 +160,18 @@ function ShowQuestion({ show, from, to, value, disabled, onAnswer }: {
     ['written', show.written, 'The written time is right'],
     ['start', show.start, 'The stored start is right'],
   ]
+  // Both answers save the same: there is nothing to choose, and two equal choices would only make somebody look for a difference.
+  if (show.alike && show.sets === 0) {
+    return (
+      <div className="venue-dates-show">
+        <strong>{show.title}</strong>
+        <p className="admin-card-lede">
+          {clock(show.written, to)}. {show.storedClock ? `Stored as ${formatShowClock(show.now.start, show.storedClock, from)}, which is the same moment: the written time and the stored start agree on the new clock.` : 'The written time and the stored start agree.'}
+          {show.going > 0 && ` · ${show.going} going`}{show.recycled && ' · in the recycling bin'}
+        </p>
+      </div>
+    )
+  }
   return (
     <fieldset className="venue-dates-show" disabled={disabled}>
       <legend>{show.title}</legend>
@@ -168,10 +180,11 @@ function ShowQuestion({ show, from, to, value, disabled, onAnswer }: {
         {show.storedClock && `, stored as ${formatShowClock(show.now.start, show.storedClock, from)}`}
         {show.going > 0 && ` · ${show.going} going`}{show.recycled && ' · in the recycling bin'}
       </p>
+      {show.alike && <p className="admin-card-lede">Both come to the same start. They differ only for the {countLabel(show.sets, 'time')} in its timetable.</p>}
       {options.map(([answer, moment, label]) => (
         <label key={answer} className="venue-dates-answer" data-focus-proxy="">
           <input type="radio" name={name} value={answer} checked={value === answer} onChange={() => onAnswer(answer)} />
-          <span><strong>{clock(moment, to)}</strong><small>{label}</small></span>
+          <span><strong>{clock(moment, to)}</strong><small>{label}. {answerMeaning(show, answer)}</small></span>
         </label>
       ))}
     </fieldset>

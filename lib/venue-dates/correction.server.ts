@@ -1,11 +1,10 @@
 import 'server-only'
 import { createHash } from 'node:crypto'
 import { readBadgeInputEpoch } from '@/lib/badges'
-import { zoneOfShow } from '@/lib/show-calendar'
 import { readAll } from '@/lib/statistics-read'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 import { memberEffects, type MemberEffects } from '@/lib/venue-dates/effects.server'
-import { isAnswered, isChanged, outcomeOf, planCorrection, type Answer, type ShowCorrection, type VenueShow } from '@/lib/venue-dates/plan'
+import { isAnswered, isChanged, outcomeOf, planCorrection, sameClock, type Answer, type ShowCorrection, type VenueShow } from '@/lib/venue-dates/plan'
 import type { DateReading } from '@/lib/venue-dates/reading'
 
 /*
@@ -26,7 +25,7 @@ export interface VenueDatesPreview {
   years: MemberEffects['years']
   /** Goals are private: only how many. */
   goals: MemberEffects['goals']
-  /** The venue is read on this clock already, and nothing at all would change: one confirmation is enough (DEC-969). */
+  /** Its shows are read on this clock already, whatever its name, and nothing at all would change: one confirmation is enough (DEC-969). */
   unchanged: boolean
   /** What was shown; saving needs the same. */
   print: string
@@ -38,16 +37,16 @@ export async function workOutCorrection(venueId: string, timeZone: string | null
   const db = createSupabaseAdminClient()
   // First, so a change made while this reads is noticed when saving.
   const epoch = await readBadgeInputEpoch()
-  type Row = VenueShow & { recycled_at: string | null; going: Array<{ user_id: string | null }> }
+  type Row = Omit<VenueShow, 'sets'> & { recycled_at: string | null; going: Array<{ user_id: string | null }>; timetable: Array<{ id: string }> }
   const [{ data: venue, error }, rows] = await Promise.all([
     db.from('venues').select('id, name, city, time_zone').eq('id', venueId).maybeSingle<VenueDatesPreview['venue']>(),
-    readAll<Row>((from, to) => db.from('shows').select('id, title, date_time, time_local, recycled_at, going:rsvps(user_id)', { count: 'exact' })
+    readAll<Row>((from, to) => db.from('shows').select('id, title, date_time, time_local, recycled_at, going:rsvps(user_id), timetable:show_schedule_items(id)', { count: 'exact' })
       .eq('venue_id', venueId).eq('going.status', 'going').order('id').range(from, to).overrideTypes<Row[], { merge: false }>(), (row) => row.id),
   ])
   if (error) throw new Error('Could not read the venue', { cause: error })
   if (!venue) return null
 
-  const plan = planCorrection(rows, venue.time_zone, timeZone, answers)
+  const plan = planCorrection(rows.map((row) => ({ ...row, sets: row.timetable.length })), venue.time_zone, timeZone, answers)
   const stored = new Map(rows.map((row) => [row.id, row]))
   const after: DateReading = {
     zones: new Map([[venueId, timeZone]]),
@@ -62,7 +61,7 @@ export async function workOutCorrection(venueId: string, timeZone: string | null
     shows: plan.map((show) => ({ ...show, recycled: stored.get(show.id)!.recycled_at !== null, going: stored.get(show.id)!.going.length })),
     badges, keptDates: holds.filter((hold) => hold.kind === 'date').length,
     years, goals,
-    unchanged: zoneOfShow(venue.time_zone) === zoneOfShow(timeZone) && !plan.some(isChanged) && holds.length === 0 && years.length === 0 && goals.changed === 0,
+    unchanged: plan.every(sameClock) && !plan.some(isChanged) && holds.length === 0 && years.length === 0 && goals.changed === 0,
   }
   return { preview: { ...shown, print: createHash('sha256').update(JSON.stringify([shown, holds])).digest('hex') }, epoch, holds }
 }

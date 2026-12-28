@@ -71,8 +71,8 @@ export async function venueDatesChecks(db, ok) {
     assert.deepEqual(await call('dates', EASTERN, { time_zone: 'America/New_York', print: plain.preview.print }), [200, { time_zone: 'America/New_York', shows: 0 }])
     assert.deepEqual([await eastern(), await badges(), (await one('select time_zone from venues where id = $1', [EASTERN])).time_zone], [asItWas, before, 'America/New_York'])
     assert.equal((await call('dates', HALL, { time_zone: LA }))[1].preview.unchanged, false)
-    // Toronto keeps the same hours, but it is another clock by name: the full check.
-    assert.equal((await call('dates', EASTERN, { time_zone: 'America/Toronto' }))[1].preview.unchanged, false)
+    // Toronto keeps the same hours: another name for the same clock, so no show is asked about.
+    assert.equal((await call('dates', EASTERN, { time_zone: 'America/Toronto' }))[1].preview.unchanged, true)
     const imported = await member(ADMIN, () => q("select public.run_data_import(gen_random_uuid(), 'venues', 'csv', 'x.csv', 1, $1)", [JSON.stringify([{ id: HALL, expected: { time_zone: null }, set: { time_zone: LA } }])])).then(() => 'saved', (error) => error.message)
     assert.match(imported, /Canyon Hall has shows/)
     const [mergeStatus, merged] = await call('merge', HALL, { source_id: HALL, target_id: TWIN, expected_shows: 4 })
