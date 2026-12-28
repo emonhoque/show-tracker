@@ -1,23 +1,19 @@
--- MIG-138 (V2.3.1): what a venue's point marks, and the timetable count the start times check needs.
+-- MIG-138 (V2.3.1): what a venue's point marks.
 --
 -- public.venues.coordinates_point says whether the stored point is the entrance or only the venue in general. Empty means nobody said; the
 -- application never fills it in. It belongs to its point: another point without it has none, and a merge carries it with the point.
 --   private.apply_directory_change   accepts it in a venue file and in the guide form (otherwise as in MIG-128).
 --   public.merge_venues              carries it with the place it belongs to (otherwise as in MIG-128).
 --   private.audit_rules              the audit log records it.
--- The service role may see which show a timetable entry belongs to, nothing else of it: the check of a venue's start times says how many set
--- times hang on an answer.
 --
 -- Compatibility: the previous application neither reads nor writes the column.
--- Rollback: restore the three functions from 20270109000200; drop the column; revoke select (id, show_id) on public.show_schedule_items from service_role.
+-- Rollback: restore the three functions from 20270109000200; drop the column.
 begin;
 
 alter table public.venues
   add column coordinates_point text,
   add constraint venues_coordinates_point check (coordinates_point is null or (latitude is not null and coordinates_point in ('entrance', 'venue')));
 comment on column public.venues.coordinates_point is 'What the stored point marks: entrance, or venue for the building or grounds in general. Null: not said (MIG-138).';
-
-grant select (id, show_id) on table public.show_schedule_items to service_role;
 
 create or replace function private.apply_directory_change(p_kind text, p_id uuid, p_expected jsonb, p_set jsonb)
 returns uuid

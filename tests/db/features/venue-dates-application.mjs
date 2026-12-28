@@ -85,6 +85,7 @@ export async function venueDatesChecks(db, ok) {
     const by = (preview) => new Map(preview.shows.map((row) => [row.id, row]))
     assert.deepEqual([...by(first.preview).values()].map((row) => row.answer), ['written', 'written', 'written', null, 'written'], 'only the show whose two times disagree has no suggestion')
     assert.deepEqual([by(first.preview).get(show(2)).storedClock, by(first.preview).get(show(4)).recycled], ['22:00', true])
+    assert.deepEqual([1, 2, 4].map((n) => by(first.preview).get(show(n)).sets), [2, 0, null], 'set times are counted with the session of the administrator, who cannot read those of a recycled show')
     assert.deepEqual([first.preview.badges, first.preview.years, first.preview.goals.changed, first.preview.keptDates], [[], [], 0, 0], 'the written times kept: no date moves, so nothing else does')
     assert.equal((await call('dates', HALL, { time_zone: LA, print: first.preview.print }))[0], 400, 'an unanswered show')
     const answers = { [show(2)]: 'written', [show(3)]: 'start' }

@@ -173,7 +173,7 @@ const PINNED_INCREMENTAL = {
   // MIG-137 (V2.3.0, FT-0077): final and tested locally 2026-12-28.
   '20270111000200_journal_switch_and_accounts.sql': '2b4f886d77b851b4397b977d650d802f4f4320ead788b0948967fc88ecd0b904',
   // MIG-138 and MIG-139 (V2.3.1, FT-0406): final and tested locally 2026-12-28.
-  '20270112000000_venue_point_kind.sql': '4606bbc7c00d25ce218ab3c0fec5b5fd29f14f9f999741eced419c29e25fbd37',
+  '20270112000000_venue_point_kind.sql': '0783757520bc4afbe95b6eea5197b3074ebd0106cf96a1378224f7b1a9a4c7b3',
   '20270112000100_show_corrections_import.sql': 'a9ef9848330c46a8176d1369cf8893918cb60e76f77156245f4e68c1b9c96fbd',
 }
 

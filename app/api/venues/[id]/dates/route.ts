@@ -21,7 +21,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     if (!id.success) return adminReply({ error: 'Invalid venue ID' }, 400)
     const body = bodySchema.safeParse(await request.json().catch(() => null))
     if (!body.success) return adminReply({ error: body.error.issues[0]?.message ?? 'Invalid request' }, 400)
-    const correction = await workOutCorrection(id.data, body.data.time_zone, body.data.answers, new Date())
+    const correction = await workOutCorrection(session.supabase, id.data, body.data.time_zone, body.data.answers, new Date())
     if (!correction) return adminReply({ error: 'Venue not found' }, 404)
     if (!body.data.print) return adminReply({ preview: correction.preview })
     const changed = () => adminReply({ error: 'Something changed since this preview. Nothing was saved: check it again.', preview: correction.preview }, 409)

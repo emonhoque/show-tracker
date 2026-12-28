@@ -1,7 +1,8 @@
 import 'server-only'
 import { createHash } from 'node:crypto'
 import { readBadgeInputEpoch } from '@/lib/badges'
-import { readAll } from '@/lib/statistics-read'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { readAll, readChunks } from '@/lib/statistics-read'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 import { memberEffects, type MemberEffects } from '@/lib/venue-dates/effects.server'
 import { isAnswered, isChanged, outcomeOf, planCorrection, sameClock, type Answer, type ShowCorrection, type VenueShow } from '@/lib/venue-dates/plan'
@@ -33,20 +34,25 @@ export interface VenueDatesPreview {
 
 type Correction = { preview: VenueDatesPreview; epoch: string; holds: MemberEffects['holds'] }
 
-export async function workOutCorrection(venueId: string, timeZone: string | null, answers: Record<string, Answer>, now: Date): Promise<Correction | null> {
+/** `session` is the administrator's own: the server key has no right to timetables, and only how many times each one holds is asked for. */
+export async function workOutCorrection(session: SupabaseClient, venueId: string, timeZone: string | null, answers: Record<string, Answer>, now: Date): Promise<Correction | null> {
   const db = createSupabaseAdminClient()
   // First, so a change made while this reads is noticed when saving.
   const epoch = await readBadgeInputEpoch()
-  type Row = Omit<VenueShow, 'sets'> & { recycled_at: string | null; going: Array<{ user_id: string | null }>; timetable: Array<{ id: string }> }
+  type Row = Omit<VenueShow, 'sets'> & { recycled_at: string | null; going: Array<{ user_id: string | null }> }
   const [{ data: venue, error }, rows] = await Promise.all([
     db.from('venues').select('id, name, city, time_zone').eq('id', venueId).maybeSingle<VenueDatesPreview['venue']>(),
-    readAll<Row>((from, to) => db.from('shows').select('id, title, date_time, time_local, recycled_at, going:rsvps(user_id), timetable:show_schedule_items(id)', { count: 'exact' })
+    readAll<Row>((from, to) => db.from('shows').select('id, title, date_time, time_local, recycled_at, going:rsvps(user_id)', { count: 'exact' })
       .eq('venue_id', venueId).eq('going.status', 'going').order('id').range(from, to).overrideTypes<Row[], { merge: false }>(), (row) => row.id),
   ])
   if (error) throw new Error('Could not read the venue', { cause: error })
   if (!venue) return null
 
-  const plan = planCorrection(rows.map((row) => ({ ...row, sets: row.timetable.length })), venue.time_zone, timeZone, answers)
+  type Entry = { id: string; show_id: string }
+  const entries = (await readChunks(rows.map((row) => row.id), (ids) => readAll<Entry>((from, to) => session.from('show_schedule_items').select('id, show_id', { count: 'exact' })
+    .in('show_id', ids).order('id').range(from, to).overrideTypes<Entry[], { merge: false }>(), (row) => row.id))).flat()
+  const sets = (row: Row) => (row.recycled_at ? null : entries.filter((entry) => entry.show_id === row.id).length)
+  const plan = planCorrection(rows.map((row) => ({ ...row, sets: sets(row) })), venue.time_zone, timeZone, answers)
   const stored = new Map(rows.map((row) => [row.id, row]))
   const after: DateReading = {
     zones: new Map([[venueId, timeZone]]),

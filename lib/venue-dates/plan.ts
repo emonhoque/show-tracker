@@ -7,7 +7,7 @@ import { clock12, showClockOf, showLocalToUTC } from '@/lib/time'
 export interface VenueShow {
   id: string; title: string; date_time: string; time_local: string
   /** How many times its timetable holds: they move with the written time, and stay with the stored start. */
-  sets?: number
+  sets?: number | null
 }
 export type Answer = 'written' | 'start'
 /** One show as stored, or as it would be: its start, and the day and time printed at the venue. */
@@ -25,7 +25,8 @@ export interface ShowCorrection {
   start: ShowMoment
   /** Both answers save the same date and time for the show. With a timetable they still differ: only one of them moves its set times. */
   alike: boolean
-  sets: number
+  /** Null: the show is in the recycling bin, where its timetable cannot be read. */
+  sets: number | null
   /** Null: this show has to be answered. */
   answer: Answer | null
 }
@@ -50,7 +51,7 @@ export function planCorrection(shows: readonly VenueShow[], from: string | null,
     const asWritten = { start: showLocalToUTC(stored.date, written, to).toISOString(), date: stored.date, time: written }
     const asStored = { start, ...showClockOf(start, to) }
     const alike = asWritten.start === asStored.start && asWritten.time === asStored.time
-    const sets = show.sets ?? 0
+    const sets = show.sets === undefined ? 0 : show.sets
     return {
       id: show.id, title: show.title,
       now: { start, date: stored.date, time: written },
@@ -81,7 +82,8 @@ export function answerMeaning(show: ShowCorrection, answer: Answer): string {
   const moved = minutes === 0 ? 'The stored start stays' : `The stored start moves ${by} ${minutes > 0 ? 'later' : 'earlier'}`
   const clock = next.time === show.now.time ? 'the written time stays' : `the written time changes from ${clock12(show.now.time)} to ${clock12(next.time)}`
   const day = next.date === show.now.date ? '' : `, and the day changes from ${dayInWords(show.now.date)} to ${dayInWords(next.date)}`
-  const sets = show.sets === 0 ? '' : answer === 'written' ? ' Its set times keep their clock and move with it.' : ' Its set times keep their moment and are read on the new clock.'
+  const its = show.sets === null ? ' Set times, if it has any,' : ' Its set times'
+  const sets = show.sets === 0 ? '' : answer === 'written' ? `${its} keep their clock and move with it.` : `${its} keep their moment and are read on the new clock.`
   return `${moved}, ${clock}${day}.${sets}`
 }
 

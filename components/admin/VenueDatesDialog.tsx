@@ -180,7 +180,7 @@ function ShowQuestion({ show, from, to, value, disabled, onAnswer }: {
         {show.storedClock && `, stored as ${formatShowClock(show.now.start, show.storedClock, from)}`}
         {show.going > 0 && ` · ${show.going} going`}{show.recycled && ' · in the recycling bin'}
       </p>
-      {show.alike && <p className="admin-card-lede">Both come to the same start. They differ only for the {countLabel(show.sets, 'time')} in its timetable.</p>}
+      {show.alike && <p className="admin-card-lede">Both come to the same start. They differ only for {show.sets === null ? 'set times, if it has any' : `the ${countLabel(show.sets, 'time')} in its timetable`}.</p>}
       {options.map(([answer, moment, label]) => (
         <label key={answer} className="venue-dates-answer" data-focus-proxy="">
           <input type="radio" name={name} value={answer} checked={value === answer} onChange={() => onAnswer(answer)} />
