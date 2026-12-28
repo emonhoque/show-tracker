@@ -24,8 +24,6 @@ export interface JournalHost {
   api: JournalApi
   /** `instead`: the present page leaves the history; where the browser came from there, it goes back. */
   go: (place: Place, instead?: boolean) => void
-  /** The UI Kit shows the places without leaving its page. */
-  intercept?: boolean
 }
 const HostContext = createContext<JournalHost | null>(null)
 export function useJournalHost(): JournalHost {
@@ -50,7 +48,4 @@ export function OwnJournal({ member, children }: { member: string; children: Rea
   return <HostContext value={host}>{children}</HostContext>
 }
 
-export function JournalLink({ to, onClick, ...props }: Omit<ComponentProps<typeof Link>, 'href'> & { to: Place }) {
-  const { go, intercept } = useJournalHost()
-  return <Link {...props} href={intercept ? '#' : placeHref(to)} onClick={(event) => { onClick?.(event); if (intercept && !event.defaultPrevented) { event.preventDefault(); go(to) } }} />
-}
+export const JournalLink = ({ to, ...props }: Omit<ComponentProps<typeof Link>, 'href'> & { to: Place }) => <Link {...props} href={placeHref(to)} />

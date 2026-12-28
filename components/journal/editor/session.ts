@@ -67,10 +67,12 @@ export class Editor {
     this.draft = draft
     this.facts = draft.facts
     this.pictures = pictures
+    // A card that was just begun is not on the device yet.
+    this.waiting = changed
     const content: Content = { layout: draft.layout, spare: draft.spare ?? [], notes: draft.notes }
     this.history = [content]
     this.state = {
-      ...content, selected: null, panel: null, writing: false, replacing: false, canUndo: false, canRedo: false, kept: 'kept', adding: false,
+      ...content, selected: null, panel: null, writing: false, replacing: false, canUndo: false, canRedo: false, kept: changed ? 'keeping' : 'kept', adding: false,
       photos: draft.photos.filter((id) => id !== draft.poster), poster: draft.poster ?? null, pictures: 0,
     }
   }

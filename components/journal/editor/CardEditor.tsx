@@ -22,12 +22,12 @@ import { loadStamp } from '@/lib/journal/draw/stamp'
 import { forgetMeasures } from '@/lib/journal/draw/type'
 import { isChoosable, isPlaced, nameOf } from '@/lib/journal/edit'
 import { dayWords } from '@/lib/journal/facts'
-import { previewOf, saveImage } from '@/lib/journal/image'
-import { handOver, moveDraft, openCard, type Opening } from '@/lib/journal/open'
+import { saveImage } from '@/lib/journal/image'
+import { forgetCard, moveDraft, openCard, type Opening } from '@/lib/journal/open'
 import { Pictures } from '@/lib/journal/photos'
 import { openingProblem, savingProblem } from '@/lib/journal/problems'
-import { saveDraft } from '@/lib/journal/save'
-import { readShelf, shelveCard } from '@/lib/journal/shelf'
+import { saveCard } from '@/lib/journal/saving'
+import { readShelf } from '@/lib/journal/shelf'
 import { Dock, LeftSide, RightSide, Sheet, Strip } from './Chrome'
 import { ToolsProvider, type Tools } from './context'
 import { NotesDialog } from './NotesDialog'
@@ -56,6 +56,7 @@ export function CardEditor({ cardId }: { cardId: string }) {
       if (left) { pictures.end(); return }
       made = new Editor(member, draft, pictures, changed)
       setEditor(made)
+      void made.keep(true)
       void made.findPoster()
     }).catch((error) => { if (!left) setProblem(openingProblem(codeOf(error))) })
     return () => {
@@ -88,6 +89,11 @@ function firstTime(hint: string): boolean {
   } catch { return false }
 }
 
+/** Everything on the page but the editor and the messages, which are read and pressed over it. */
+function pageAround(editor: HTMLElement, within: Element = document.body): Element[] {
+  return [...within.children].flatMap((one) => (one.contains(editor) || one.hasAttribute('inert') || one.matches('script, style, [data-slot="toasts"]') ? [] : one.querySelector('[data-slot="toasts"]') ? pageAround(editor, one) : [one]))
+}
+
 function Open({ editor }: { editor: Editor }) {
   const { member, api, go } = useJournalHost(), { showToast } = useToast(), wide = useMediaQuery('(min-width: 1100px)')
   const state = useSyncExternalStore(editor.subscribe, editor.read, editor.read), { facts } = editor
@@ -99,10 +105,10 @@ function Open({ editor }: { editor: Editor }) {
 
   // ---- The place on the screen
   useEffect(() => {
-    const shell = document.querySelector('.app-shell'), html = document.documentElement, { overflow } = html.style
-    shell?.setAttribute('inert', '')
+    const html = document.documentElement, { overflow } = html.style, aside = pageAround(root.current!)
+    for (const one of aside) one.setAttribute('inert', '')
     html.style.overflow = 'hidden'
-    return () => { shell?.removeAttribute('inert'); html.style.overflow = overflow }
+    return () => { for (const one of aside) one.removeAttribute('inert'); html.style.overflow = overflow }
   }, [])
   useEffect(() => {
     // The keyboard of a phone: the editor takes the height that is left above it.
@@ -158,21 +164,10 @@ function Open({ editor }: { editor: Editor }) {
     if (!start && !editor.changed && !isNew) { go({ at: 'card', id: editor.current().cardId }, true); return }
     setSaving({ done: 0, all: photoIdsOf(editor.state.layout).length + 1 })
     editor.pause(true)
-    let picture: Blob | null = null
-    const outcome = await saveDraft(start ?? editor.current(), {
-      api, photos: editor.pictures.photos, keep: (draft) => keepDraft(member, draft, editor.pictures.photos), drop: dropDraft, onProgress: (done, all) => setSaving({ done, all }),
-      async preview({ layout }) {
-        await editor.pictures.show(photoIdsOf(layout))
-        picture = await previewOf({ layout, facts, photo: editor.pictures.get })
-        return picture.arrayBuffer()
-      },
-    })
+    const outcome = await saveCard({ member, api, draft: start ?? editor.current(), pictures: editor.pictures, onProgress: (done, all) => setSaving({ done, all }) })
     setSaving(null)
     if (outcome.state === 'saved') {
       const { draft, result } = outcome, unused = draft.photos.filter((id) => id !== draft.poster && !result.photoIds.includes(id)).length
-      const preview: Blob = picture ?? await previewOf({ layout: draft.layout, facts, photo: editor.pictures.get })
-      shelveCard(member, { id: result.cardId, showId: draft.showId, revision: result.revision, facts, previewUrl: URL.createObjectURL(preview), updatedAt: new Date().toISOString() })
-      handOver(member, { draft: { ...draft, baseRevision: result.revision, photos: [...result.photoIds], sent: [...result.photoIds], spare: [], saving: undefined, earlier: undefined }, photos: new Map(editor.pictures.photos), changed: false })
       showToast({ title: 'Card saved', type: 'success', ...(unused > 0 && { description: unused === 1 ? 'The photo you did not use was not kept.' : `The ${unused} photos you did not use were not kept.`, duration: 5000 }) })
       go({ at: 'card', id: result.cardId }, true)
       return
@@ -267,7 +262,7 @@ function Open({ editor }: { editor: Editor }) {
             <DialogFooter>
               {question.at === 'changed' ? (
                 <>
-                  <Button variant="outline" onClick={() => { setQuestion(null); void discard() }}>Use the other one</Button>
+                  <Button variant="outline" onClick={() => { setQuestion(null); forgetCard(); void discard() }}>Use the other one</Button>
                   <Button onClick={() => { const draft = editor.current(), next = { ...draft, baseRevision: question.revision, change: draft.change + 1 }; setQuestion(null); editor.adopt(next); void finish(next) }}>Keep this one</Button>
                 </>
               ) : (

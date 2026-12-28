@@ -36,6 +36,8 @@
 .jc-chosen i::before, .jc-chosen i::after { content: ''; grid-area: 1 / 1; }
 .jc-chosen i::before { width: 32px; height: 32px; border-radius: 50%; background: var(--jc-frame); box-shadow: 0 0 0 2px #fff, 0 2px 8px rgb(0 0 0 / 0.4); }
 .jc-chosen i[data-handle='side']::before { width: 10px; height: 28px; border-radius: 6px; }
+/* The two handles of one line of words stay apart. */
+.jc-chosen[data-low='true'][data-kind='text'] i[data-handle='corner'] { bottom: -52px; }
 /* lucide: rotate-cw */
 .jc-chosen i[data-handle='corner']::after { z-index: 1; width: 20px; height: 20px; background: #fff; -webkit-mask: var(--jc-turn) center / contain no-repeat; mask: var(--jc-turn) center / contain no-repeat; --jc-turn: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8'/%3E%3Cpath d='M21 3v5h-5'/%3E%3C/svg%3E"); }
 .jc-guide { position: absolute; background: #ff3d8b; pointer-events: none; z-index: 3; }

@@ -176,6 +176,7 @@ export class Stage {
     this.frame.dataset.locked = String(Boolean(piece.locked))
     this.frame.dataset.free = String(free)
     this.frame.dataset.kind = piece.kind
+    this.frame.dataset.low = String(h < 56)
   }
 
   // ---- A step of a movement

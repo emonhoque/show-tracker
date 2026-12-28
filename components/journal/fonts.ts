@@ -15,6 +15,9 @@ const mono = DM_Mono({ weight: '400', subsets: ['latin'], display: 'swap', prelo
 const pen = Reenie_Beanie({ weight: '400', subsets: ['latin'], display: 'swap', preload: false, adjustFontFallback: false })
 const marker = Covered_By_Your_Grace({ weight: '400', subsets: ['latin'], display: 'swap', preload: false, adjustFontFallback: false })
 
+/** The typed label on the crate, which is no picture. */
+export const typedLabel = courier.className
+
 const FAMILIES = {
   wide: archivo, narrow: archivo, anton, syne, display: instrument, book: newsreader, typed: courier, mono, pen, marker,
 }

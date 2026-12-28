@@ -98,6 +98,6 @@ export const serverJournal: JournalApi = {
     const { done, result } = await answer<{ done: boolean; result?: SaveResult }>(`/saves/${saveId}`)
     return done && result ? result : null
   },
-  async remove(id, revision) { await answer(`/${id}`, json('DELETE', { revision })) },
+  async remove(id, revision) { await answer(`/${id}`, { ...json('DELETE', { revision }), keepalive: true }) },
   async setView(view) { await answer('/view', json('PUT', { view })) },
 }

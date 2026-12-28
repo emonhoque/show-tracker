@@ -1,8 +1,9 @@
 import { JournalError, type JournalApi, type JournalCard, type SaveResult } from './client'
 import { LIMITS, photoIdsOf, type CardFacts, type CardLayout } from './document'
-import { dropDraft, openDraft, type Draft, type StoredPhoto } from './drafts'
+import { claimDrafts, dropDraft, openDraft, readDrafts, type Draft, type StoredPhoto } from './drafts'
 import { followFacts } from './draw/designs'
 import { settleSaving } from './save'
+import { forgetShelf } from './shelf'
 import { readImageInfo } from '@/lib/image-file'
 
 // Opening a card to change it: the unfinished one on this device, else the saved one with all its photos.
@@ -18,6 +19,20 @@ export type Opening = OpenedCard | { saved: SaveResult; draft: Draft }
 /** A card that was just begun, or just seen, for the page that opens next. It also carries a draft where the device keeps nothing. */
 let inHand: { member: string; opened: OpenedCard } | null = null
 export function handOver(member: string, opened: OpenedCard) { inHand = { member, opened } }
+
+/** The saved card that was opened last, while its addresses are good: going from the card to the editor and back loads nothing again. */
+let last: { member: string; at: number; opened: OpenedCard } | null = null
+const FRESH_MS = 50 * 60_000
+export function rememberCard(member: string, opened: OpenedCard) { last = { member, at: Date.now(), opened } }
+export function forgetCard() { last = null }
+
+/** A saved card as the server has it, whatever unfinished changes are on the device. */
+export async function readCard(member: string, cardId: string, api: JournalApi): Promise<OpenedCard> {
+  if (last?.member === member && last.opened.draft.cardId === cardId && Date.now() - last.at < FRESH_MS) return last.opened
+  const card = await api.card(cardId), photos = await readPhotos(card, api), opened = { ...draftOf(card, photos), photos }
+  rememberCard(member, opened)
+  return opened
+}
 
 const factsEqual = (a: CardFacts, b: CardFacts) => JSON.stringify([a.showName, a.day, a.venue, a.city, a.code, a.artists, a.stamp]) === JSON.stringify([b.showName, b.day, b.venue, b.city, b.code, b.artists, b.stamp])
 
@@ -51,8 +66,13 @@ export function draftOf(card: JournalCard, photos: ReadonlyMap<string, StoredPho
 
 /** Opens a card. `saved` when it turns out that the draft had been saved after all; its draft is off the device then. */
 export async function openCard(member: string, cardId: string, api: JournalApi): Promise<Opening> {
-  if (inHand?.member === member && inHand.opened.draft.cardId === cardId) { const { opened } = inHand; inHand = null; return opened }
+  if (inHand?.member === member && inHand.opened.draft.cardId === cardId) {
+    await claimDrafts(member).catch(() => {})
+    const { opened } = inHand; inHand = null
+    return opened
+  }
   inHand = null
+  await claimDrafts(member).catch(() => {})
   const kept = await openDraft(member, cardId).catch(() => null)
   if (kept) {
     // Without an answer the draft is opened as it is; the question is asked again before it is saved.
@@ -66,8 +86,24 @@ export async function openCard(member: string, cardId: string, api: JournalApi):
     const layout: CardLayout = { ...draft.layout, pieces: draft.layout.pieces.map((piece) => (piece.kind === 'photo' && piece.photo && !kept.photos.has(piece.photo) ? { ...piece, photo: null } : piece)) }
     return { draft: { ...draft, layout, photos: draft.photos.filter((id) => kept.photos.has(id)) }, photos: kept.photos, changed: true }
   }
-  const card = await api.card(cardId), photos = await readPhotos(card, api)
-  return { ...draftOf(card, photos), photos }
+  const opened = await readCard(member, cardId, api)
+  return { ...opened, photos: new Map(opened.photos) }
+}
+
+/** The drafts of this member on this device. One whose save arrived after all, without its answer, is off the device now. */
+export async function readUnfinished(member: string, api: JournalApi): Promise<Draft[]> {
+  try {
+    await claimDrafts(member)
+    const drafts = await readDrafts(member), open: Draft[] = []
+    for (const draft of drafts) {
+      const settled = draft.saving ? await settleSaving(draft, api).catch(() => null) : null
+      if (!settled?.saved) { open.push(draft); continue }
+      await dropDraft(draft.cardId)
+      forgetShelf()
+      forgetCard()
+    }
+    return open
+  } catch { return [] }
 }
 
 /** The same draft for another card of the same show, whose content it replaces when it is saved. */
