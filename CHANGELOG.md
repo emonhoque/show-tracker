@@ -4,7 +4,7 @@ All notable changes to Show Tracker will be documented in this file.
 
 ---
 
-## [2.3.0] - Unreleased
+## [2.3.0] - 2026-12-28
 
 Your own concert journal: a card for each show you went to, with your photos and words. It is private, optional, and stays hidden until an administrator turns it on. No member data is removed or changed.
 
