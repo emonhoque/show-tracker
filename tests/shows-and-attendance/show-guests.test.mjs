@@ -187,6 +187,8 @@ test('only the attendee lists and the member\'s own control touch the guest tabl
     'lib/personal-export/sections/shows.server.ts', 'tests/db/features/personal-export-database.mjs',
     // MIG-137 (V2.3.0) replaces private.consolidate_accounts once more, adding only the Journal's cards and photos.
     migrationRel('20270111000200_journal_switch_and_accounts.sql'),
+    // The Studio migration (V2.3.5) does the same, adding only the ticket stubs and dream festivals.
+    migrationRel('20271231000100_studio_switch_and_accounts.sql'),
     // The files of the later baseline revisions hold the final state of all of the above.
     ...baselinesOf(loadLineages()).slice(1).flatMap(([, l]) => l.files).map(migrationRel),
   ])
