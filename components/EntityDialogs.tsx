@@ -9,7 +9,7 @@ import { COUNTRIES, countryInputProblem, countryName, normalizeCountryInput, sug
 import { Button } from '@/components/ui/button'
 import { DiscardConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Input } from '@/components/ui/input'
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, focusDialogTitle } from '@/components/ui/dialog'
 import { Field } from '@/components/ui/form'
 import { ImageDropzone } from '@/components/ui/image-dropzone'
 import { StreamingProfiles, StreamingServicePanel } from '@/components/artists/StreamingProfiles'
@@ -167,6 +167,8 @@ function ArtistEditForm({ open, onOpenChange, value, onSaved, isAdmin = false }:
         <DialogContent
           size={step ? 'complex' : 'form'}
           busy={saving || linking}
+          // Opens on the title, not the Name field: on a phone a focused field raises the keyboard before anyone chose to type.
+          onOpenAutoFocus={focusDialogTitle}
           onEscapeKeyDown={(event) => { if (isDirty) { event.preventDefault(); setDiscardOpen(true) } }}
           onInteractOutside={(event) => { if (isDirty) { event.preventDefault(); setDiscardOpen(true) } }}
         >
@@ -175,7 +177,7 @@ function ArtistEditForm({ open, onOpenChange, value, onSaved, isAdmin = false }:
               onDone={(updated, message) => { setCurrent(updated); setSpotifyNote(message); onSaved(updated) }} />
           ) : (
             <DialogHeader>
-              <DialogTitle>Edit artist</DialogTitle>
+              <DialogTitle tabIndex={-1}>Edit artist</DialogTitle>
               <DialogDescription>
                 Changes apply everywhere this artist is linked. Names already billed on shows stay as they were.
               </DialogDescription>
