@@ -6,6 +6,7 @@ import { CardPicture } from '@/components/journal/CardPicture'
 import { Gallery } from '@/components/journal/Gallery'
 import { JournalLink, useJournalHost } from '@/components/journal/JournalHost'
 import { NightPicture, type Night } from '@/components/journal/Nights'
+import { CollectionRow } from '@/components/studio/CollectionRow'
 import { FestivalList, NewFestivalSheet } from '@/components/studio/FestivalList'
 import { MakeDialog, NightDialog } from '@/components/studio/MakeDialog'
 import { PosterPicture, TicketPicture } from '@/components/studio/Drawn'
@@ -79,34 +80,22 @@ function Everything({ onMake }: { onMake: () => void }) {
 }
 
 const Waiting = () => (
-  <div className="jg-wall" role="status" aria-label="Opening Studio">{[0, 1, 2].map((i) => <div key={i} className="jg-pin" data-n={i}><Skeleton className="aspect-[4/5] w-full rounded-sm" /></div>)}</div>
+  <div className="st-section" data-kind="journal" role="status" aria-label="Opening Studio"><div /><div className="st-row">{[0, 1, 2, 3, 4, 5, 6].map((i) => <Skeleton key={i} className="aspect-[4/5] rounded-sm" />)}</div></div>
 )
 
 type Parts = { cards: Journal['cards']; studio: NonNullable<ReturnType<typeof useShelf>['shelf']>['studio']; onLost: () => void }
 const turnOf = (key: string) => ({ '--jg-turn': `${((hash(key) % 37) - 18) / 9}deg` }) as React.CSSProperties
-/** The front page shows the newest of each kind; behind "All" is the page of that kind with every one. */
-const NEWEST = 12
 
-/** One section for each kind, the newest first in each. A kind of which there is nothing has no section. */
+/** A look over everything: one row for each kind, the newest first. Whole galleries are behind the filter. */
 function Sections({ cards: every, studio, onLost }: Parts) {
   const { cards, stubs, festivals } = useMemo(() => newestFirst(every, studio), [every, studio])
-  const section = <T,>(shown: Shown, title: string, all: readonly T[], list: (newest: readonly T[]) => React.ReactNode) => all.length > 0 && (
-    <section className="st-section" data-kind={shown}>
-      <div><h2>{title}</h2>{all.length > NEWEST && <StudioLink to={{ at: 'studio', shown }} aria-label={`All ${all.length}, ${title}`}>All {all.length}</StudioLink>}</div>
-      {list(all.slice(0, NEWEST))}
-    </section>
-  )
   return (
     <>
-      {section('journal', 'Journal Cards', cards, (newest) => (
-        <ul className="jg-wall">{newest.map((card, i) => <li key={card.id} className="jg-pin" data-n={i % 7} style={turnOf(card.id)}><JournalLink to={{ at: 'card', id: card.id }}><CardPicture id={card.id} url={card.previewUrl} facts={card.facts} onLost={onLost} /></JournalLink></li>)}</ul>
-      ))}
-      {section('stubs', 'Ticket Stubs', stubs, (newest) => (
-        <ul className="st-stubs">{newest.map((stub) => <li key={stub.id}><StudioLink to={{ at: 'stub', id: stub.id }}><TicketPicture {...stub} /></StudioLink></li>)}</ul>
-      ))}
-      {section('festivals', 'Dream Festivals', festivals, (newest) => (
-        <ul className="st-festivals">{newest.map(({ id, document }) => <li key={id}><StudioLink to={{ at: 'festival', id }}><PosterPicture festival={document} /></StudioLink></li>)}</ul>
-      ))}
+      <CollectionRow shown="journal" title="Journal Cards" all={cards}>
+        {({ id, previewUrl, facts }) => <JournalLink to={{ at: 'card', id }} className="st-tilted" style={turnOf(id)}><CardPicture id={id} url={previewUrl} facts={facts} eager onLost={onLost} /></JournalLink>}
+      </CollectionRow>
+      <CollectionRow shown="stubs" title="Ticket Stubs" all={stubs}>{(stub) => <StudioLink to={{ at: 'stub', id: stub.id }}><TicketPicture {...stub} /></StudioLink>}</CollectionRow>
+      <CollectionRow shown="festivals" title="Dream Festivals" all={festivals}>{({ id, document }) => <StudioLink to={{ at: 'festival', id }}><PosterPicture festival={document} /></StudioLink>}</CollectionRow>
     </>
   )
 }

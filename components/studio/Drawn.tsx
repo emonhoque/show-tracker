@@ -19,7 +19,7 @@ import type { StubFacts } from '@/lib/studio/stub'
 const NEAR = '700px'
 const DENSITY = 2
 
-/** Where the browser says nothing about nearness, everything is near. */
+/** Where the browser says nothing about nearness, everything is near. In a short row on the front page the row counts, so nothing is empty when it comes in from the side. */
 function useNear() {
   const place = useRef<HTMLSpanElement>(null), [width, setWidth] = useState(0)
   useEffect(() => {
@@ -28,7 +28,7 @@ function useNear() {
     const seen = new IntersectionObserver((entries) => { if (entries.at(-1)!.isIntersecting) measure(); else setWidth(0) }, { rootMargin: NEAR })
     // Another size of the window: drawn again, but not for every pixel.
     const sized = new ResizeObserver(() => setWidth((now) => { const next = Math.round(here.clientWidth * Math.min(DENSITY, window.devicePixelRatio || 1)); return now && Math.abs(next - now) > now * 0.12 ? next : now }))
-    seen.observe(here)
+    seen.observe(here.closest('.st-row') ?? here)
     sized.observe(here)
     return () => { seen.disconnect(); sized.disconnect() }
   }, [])

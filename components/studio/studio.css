@@ -13,13 +13,31 @@
 .st-drawn canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .st-sheet { overflow: hidden; border-radius: 3px; background: var(--muted); box-shadow: 0 1px 2px rgb(0 0 0 / 0.27), 0 10px 24px rgb(0 0 0 / 0.2); }
 
-/* Everything: a section for each kind, kept apart by room alone. */
-.st-section > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; margin-bottom: 8px; }
-.st-section h2 { font-size: 1.0625rem; font-weight: 700; }
-.st-section > div a { display: inline-flex; align-items: center; min-height: 44px; font-size: 0.875rem; font-weight: 500; color: var(--muted-foreground); }
-.st-section ~ :is(.st-section, .jg-nights) { margin-top: 40px; }
-@media (min-width: 700px) { .st-section ~ :is(.st-section, .jg-nights) { margin-top: 56px; } }
-@media (hover: hover) { .st-section > div a:hover { color: var(--foreground); } }
+/* Everything: one row for each kind, kept apart by room alone. `--fit` is how many pieces a row shows; its fraction is the next one, looking in. */
+.st-section { --gap: 14px; --fit: 2.3; container-type: inline-size; min-width: 0; }
+.st-section[data-kind='stubs'] { --gap: 6px; --fit: 1.2; }
+.st-row { display: flex; align-items: center; gap: var(--gap); margin: -8px -16px -20px; padding: 14px 16px 30px; overflow: auto hidden; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scroll-padding-inline: 16px; scrollbar-width: none; }
+.st-row::-webkit-scrollbar { display: none; }
+.st-row > * { flex: none; width: calc((100cqi - round(down, var(--fit), 1) * var(--gap)) / var(--fit)); scroll-snap-align: start; }
+.st-row a { display: block; transition: rotate var(--motion-slow) var(--ease-emphasized), scale var(--motion-slow) var(--ease-emphasized); }
+.st-row .st-tilted { rotate: var(--jg-turn, 0deg); }
+.st-row a:active { rotate: 0deg; scale: 0.98; }
+/* A stub brings the room for its shadow with it. */
+.st-section[data-kind='stubs'] .st-row { padding: 4px 8px 20px; scroll-padding-inline: 8px; }
+.st-row > .st-rest { width: 96px; }
+.st-rest a { display: grid; place-items: center; min-height: 96px; font-size: 0.9375rem; font-weight: 600; }
+.st-steps { display: none; margin-inline-end: -8px; }
+@container (min-width: 560px) { .st-row { --fit: 4.3; --gap: 18px; } [data-kind='stubs'] > .st-row { --fit: 2.3; --gap: 8px; } }
+@container (min-width: 860px) { .st-row { --fit: 5.35; --gap: 20px; } [data-kind='stubs'] > .st-row { --fit: 3.3; } }
+@container (min-width: 1120px) { .st-row { --fit: 6.35; } }
+@media (hover: hover) { .st-row a:not(.st-rest a):hover { rotate: 0deg; scale: 1.03; } }
+@media (hover: hover) and (pointer: fine) { .st-steps { display: flex; } }
+.st-section > div:first-child { display: flex; align-items: center; gap: 12px; min-height: 44px; margin-bottom: 8px; }
+.st-section h2 { flex: 1; min-width: 0; font-size: 1.0625rem; font-weight: 700; }
+.st-section > div > a { display: inline-flex; align-items: center; min-height: 44px; font-size: 0.875rem; font-weight: 500; color: var(--muted-foreground); }
+.st-section ~ :is(.st-section, .jg-nights) { margin-top: 12px; }
+@media (min-width: 700px) { .st-section ~ :is(.st-section, .jg-nights) { margin-top: 20px; } }
+@media (hover: hover) { .st-section > div > a:hover { color: var(--foreground); } }
 
 /* On the page of a show */
 .st-row-stub > .st-drawn { flex: none; width: 92px; }
@@ -127,8 +145,13 @@
 .st-bill [data-tier='0'] .st-act { min-height: 50px; font-size: 1.1875rem; font-weight: 700; }
 .st-bill [data-tier='2'] .st-act { font-weight: 500; font-size: 0.875rem; }
 .st-act[data-held] { opacity: 0.35; }
+.st-act[data-held='leaving'] { border-style: dashed; text-decoration: line-through; }
 .st-act[data-before]::before { content: ''; position: absolute; inset-block: 2px; left: -6px; width: 3px; border-radius: 2px; background: var(--primary); }
-.st-held { position: fixed; z-index: 90; margin: 0; pointer-events: none; rotate: -2deg; scale: 1.05; box-shadow: 0 10px 28px rgb(0 0 0 / 0.33); font-size: 1rem; }
+.st-held { position: fixed; z-index: 90; margin: 0; pointer-events: none; rotate: -2deg; scale: 1.05; box-shadow: 0 10px 28px rgb(0 0 0 / 0.33); }
+/* Let go here, it comes off the bill. */
+.st-held[data-out] { border-color: var(--palette-danger); color: var(--palette-danger); }
+.st-held[data-out] svg { color: inherit; }
+.st-held[data-out]::after { content: 'Remove'; position: absolute; left: 50%; bottom: calc(100% + 6px); translate: -50%; padding: 3px 10px; border-radius: 999px; background: var(--palette-danger-fill); color: var(--palette-on-danger); font-size: 0.8125rem; font-weight: 600; line-height: 1.4; white-space: nowrap; text-decoration: none; }
 .st-none { display: flex; align-items: center; min-height: 44px; padding-inline: 6px; font-size: 0.875rem; color: var(--muted-foreground); }
 .st-found .st-none { padding-inline: 14px; }
 .st-count { font-size: 0.875rem; color: var(--muted-foreground); }
