@@ -146,7 +146,7 @@ export function ImportView({ onOpenChange, onView }: { onOpenChange: (open: fals
         </FileDrop>
         {phase.fine && <Alert tone="success"><p>{phase.fine}</p></Alert>}
         {phase.error && (
-          <Alert tone="danger">
+          <Alert tone={phase.problem === 'package' && phase.text ? 'info' : 'danger'}>
             <p className="transfer-strong">{phase.problem === 'package' && phase.text ? `${phase.file} is a show package.` : `${phase.file} cannot be imported.`}</p>
             <p>{phase.error}</p>
             {phase.problem === 'package' && phase.text && <p>To correct shows that are in Show Tracker already, past ones included, compare it with them here.</p>}
