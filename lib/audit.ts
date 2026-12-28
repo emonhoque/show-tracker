@@ -1,7 +1,6 @@
 // Administrative audit log (MAINT-11, MIG-039; secret badges and badge backfills since MAINT-12, MIG-040). The database records and reduces the values; this turns a stored event
 // into the sentences and comparisons the admin page shows. Pure and client-safe, shared with the read route.
 
-import { clock12 } from '@/lib/time'
 import { z } from 'zod'
 import { fromZonedTime } from 'date-fns-tz'
 import { ADMIN_TIME_ZONE, formatAdminTimestamp } from '@/lib/admin-time'
@@ -9,6 +8,7 @@ import { isTrustedBlobUrl } from '@/lib/blob-store'
 import { stampDesign } from '@/lib/passport-stamps'
 import { SERIES_TYPE_LABELS } from '@/lib/series'
 import { getTicketProvider } from '@/lib/ticket-providers'
+import { clock12 } from '@/lib/time'
 
 export const AUDIT_RECORDS = [
   ['show', 'Shows'], ['group', 'Groups'], ['artist', 'Artists'], ['venue', 'Venues'], ['secret_badge', 'Secret badges'],
@@ -433,8 +433,6 @@ export interface AuditFieldRow { field: string; label: string; before: AuditValu
 export function isAuditImage(url: string): boolean {
   return isTrustedBlobUrl(url) || /^https:\/\/i\.scdn\.co\/[^\s]+$/.test(url)
 }
-
-/** "20:00" as "8:00 PM". */
 
 /** The listed time is the start's own clock at the venue: in the start's row already, unless the venue is in another time zone. */
 function repeatsStart(change: AuditChange): boolean {

@@ -4,6 +4,22 @@ All notable changes to Show Tracker will be documented in this file.
 
 ---
 
+## [2.3.1] - Unreleased
+
+Corrections by file: what Edit Show can change for one show, an administrator can now change for many, after seeing what it means for members. No member data is removed or changed by the update.
+
+### For administrators and maintenance
+- **Correct shows with a file** — A CSV or JSON file under Import can change titles, dates and start times, venues and the lineups of past shows. Each kind of change has its own section with the old and the new value, warnings and its own approval. Empty cells and missing rows change nothing.
+- **What changes for members** — Before such changes are saved, the page says which figures, goals and badges they affect, and for how many members. Attendance, expenses, reviews and Journal cards stay as they are. Earned badges stay, with their dates. A badge that only the correction makes possible waits for your answer in Venues.
+- **Drag and drop** — Drop a file on Import, or a package on the AI Importer. A file dropped beside the area no longer opens in the browser.
+- **Venue names on shows** — One button lists every show whose venue name differs from the name of its venue today. A show may keep the name of that night: only what you approve is changed.
+- **Time zone from the place** — The suggestion for a venue uses its city, region, country and coordinates, in every country. It asks when a place could be two, and never chooses for you.
+- **Coordinates** — Any valid coordinates are accepted, also with few decimals; a rough point gets a warning. Say whether they mark the entrance or the venue as a whole.
+- **Clearer questions about start times** — Two answers that would save the same are no longer asked about, and the others say what each of them changes.
+- **Messages that help** — What a file cannot change is listed with its row, its show or venue, the field, and what to do about it.
+
+---
+
 ## [2.3.0] - 2026-12-28
 
 Your own concert journal: a card for each show you went to, with your photos and words. It is private, optional, and stays hidden until an administrator turns it on. No member data is removed or changed.
