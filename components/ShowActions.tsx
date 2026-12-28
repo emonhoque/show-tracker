@@ -2,7 +2,7 @@
 
 import { Fragment, useState } from 'react'
 import Link from '@/components/PressLink'
-import { ArrowRight, CalendarPlus, Copy, CopyPlus, Edit, Ellipsis, ExternalLink, Images, Link2, ListMusic, ShoppingBag, Ticket, Trash2, Unlink } from 'lucide-react'
+import { ArrowRight, CalendarClock, CalendarPlus, Copy, CopyPlus, Edit, Ellipsis, ExternalLink, Images, Link2, ListMusic, ShoppingBag, Ticket, Trash2, Unlink } from 'lucide-react'
 import { ActionButton } from '@/components/ui/button'
 import * as DropdownMenu from '@/components/ui/dropdown-menu'
 import { AppleMusicIcon } from '@/components/AppleMusicIcon'
@@ -10,6 +10,7 @@ import { ArtistsSeen } from '@/components/ArtistsSeen'
 import { useFeature } from '@/components/features/FeatureVisibility'
 import { AddToCalendarDialog, ExportToCalendar } from '@/components/ExportToCalendar'
 import { ShareShowImage } from '@/components/ShareShowImage'
+import { goesAhead } from '@/lib/show-lifecycle'
 import { ticketAction } from '@/lib/tickets'
 import { offersSelfDelete } from '@/lib/show-self-delete'
 import { useIsMobileDevice } from '@/lib/hooks/browser-state'
@@ -39,6 +40,8 @@ interface ShowActionsProps {
   onCopyLineup?: () => void
   onCopyLink: () => void
   onEdit?: (show: Show) => void
+  /** Administrators: postpone, cancel, reschedule or restore the show (FT-0293). */
+  onChangeStatus?: (show: Show) => void
   onDuplicate?: () => void
   onAddMerch?: (show: Show) => void
   onDelete?: (showId: string) => void
@@ -65,7 +68,7 @@ type ShowMenuProps = Omit<ShowActionsProps, 'hasLineup' | 'canRecordArtists' | '
  */
 export function ShowActionsMenu({
   show, isPast, isAdmin = false, loading = false, placement = 'row',
-  onCopyInfo, onCopyLineup, onCopyLink, onEdit, onDuplicate, onAddMerch, onDelete, onEditTicket, detailHref, onRemoveFromSeries,
+  onCopyInfo, onCopyLineup, onCopyLink, onEdit, onChangeStatus, onDuplicate, onAddMerch, onDelete, onEditTicket, detailHref, onRemoveFromSeries,
 }: ShowMenuProps) {
   const { DropdownMenuItem: Item } = DropdownMenu
   const [open, setOpen] = useState(false)
@@ -82,13 +85,14 @@ export function ShowActionsMenu({
     ] },
     { name: 'Share', items: [
       // On a card only: the show page has its own Calendar button (FT-0398).
-      detailHref && !isPast && <Item key="calendar" onSelect={() => setCalendar(true)}><CalendarPlus />Add to calendar</Item>,
+      detailHref && !isPast && goesAhead(show) && <Item key="calendar" onSelect={() => setCalendar(true)}><CalendarPlus />Add to calendar</Item>,
       <Item key="info" onSelect={onCopyInfo}><Copy />Copy info</Item>,
       <Item key="link" onSelect={onCopyLink}><Link2 />Copy link</Item>,
       onCopyLineup && <Item key="lineup" onSelect={onCopyLineup}><ListMusic />Copy lineup</Item>,
     ] },
     { name: 'Change', items: [
       onEdit && <Item key="edit" onSelect={() => onEdit(show)}><Edit />Edit show</Item>,
+      onChangeStatus && isAdmin && <Item key="status" onSelect={() => onChangeStatus(show)}><CalendarClock />{goesAhead(show) ? 'Postpone or cancel' : 'Change status'}</Item>,
       onDuplicate && !isPast && <Item key="duplicate" onSelect={onDuplicate} disabled={loading}><CopyPlus />Duplicate</Item>,
       onRemoveFromSeries && <Item key="group" onSelect={() => onRemoveFromSeries(show)}><Unlink />Remove from group</Item>,
     ] },
@@ -134,12 +138,14 @@ export function ShowActions({ hasLineup, canRecordArtists = false, onArtistsSeen
   const { show, isPast } = menu
   // The one existing Tickets action, made context-sensitive by the member's own ticket status (Phase 4A).
   const mobile = useIsMobileDevice()
-  const tickets = isPast ? null : ticketAction(show, show.myTicket, { mobile })
+  // Nothing is sold for a show that does not take place as planned; a member who has a ticket still gets to it.
+  const goes = goesAhead(show)
+  const tickets = isPast || (!goes && show.myTicket?.status !== 'secured') ? null : ticketAction(show, show.myTicket, { mobile })
   const named = (name: string) => (bar ? { 'aria-label': name, title: name } : { title: name })
   const photos = isPast ? show.google_photos_url : null
   const music = hasLineup ? null : show.apple_music_url
   // How many buttons share the row: the show page's header decides from it when the labels give way to icons.
-  const count = [tickets, !isPast, true, isPast && canRecordArtists, photos, music, !withoutMenu].filter(Boolean).length
+  const count = [tickets, !isPast && goes, true, isPast && canRecordArtists, photos, music, !withoutMenu].filter(Boolean).length
   return (
     <div className="show-actions" data-bar={bar ? '' : undefined} data-count={bar ? undefined : count}>
       {tickets && (
@@ -149,7 +155,7 @@ export function ShowActions({ hasLineup, canRecordArtists = false, onArtistsSeen
           </a>
         </ActionButton>
       )}
-      {!isPast && !bar && <ExportToCalendar show={show} />}
+      {!isPast && goes && !bar && <ExportToCalendar show={show} />}
       <ShareShowImage show={show} iconOnly={bar} />
       {isPast && canRecordArtists && <ArtistsSeen showId={show.id} lineupRevision={show.lineup_revision} needsReview={show.artistsSeenReview} onSaved={onArtistsSeenSaved} />}
       {photos && (

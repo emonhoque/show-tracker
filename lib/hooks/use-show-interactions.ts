@@ -31,7 +31,7 @@ export interface ShowInteractionOptions {
   onDuplicate?: (show: Show) => void
 }
 
-export function useShowInteractions({ show, isPast, onRSVPUpdate, onTicketUpdate, onGuestsUpdate, onDuplicate }: ShowInteractionOptions) {
+export function useShowInteractions({ show, isPast: started, onRSVPUpdate, onTicketUpdate, onGuestsUpdate, onDuplicate }: ShowInteractionOptions) {
   const [loading, setLoading] = useState(false)
   // Opened only by selecting Going in this session (never because a Going RSVP already exists) and only while
   // the member's question is still unresolved. Resolution is stored by the server, not here.
@@ -54,6 +54,10 @@ export function useShowInteractions({ show, isPast, onRSVPUpdate, onTicketUpdate
   const { showToast } = useToast()
   const copy = useCopy()
 
+  // A postponed show is still to come, whatever its old date. A cancelled one asks nothing any more.
+  const isPast = started && show.lifecycle_status !== 'postponed'
+  const cancelled = show.lifecycle_status === 'cancelled'
+  const guestsOpen = !cancelled && (show.lifecycle_status === 'postponed' || canEditGuests(show.date_time))
   const userStatus = show.myStatus ?? null
   // A question belongs to the Going it followed: once that answer is gone, by whatever way, neither comes back with a later one.
   const [lastStatus, setLastStatus] = useState(userStatus)
@@ -62,9 +66,9 @@ export function useShowInteractions({ show, isPast, onRSVPUpdate, onTicketUpdate
     if (lastStatus === 'going') { setQuestionOpen(false); setGuestAsk(false) }
   }
   const ticket = show.myTicket ?? noTicket
-  const showQuestion = questionOpen && !ticket.questionResolved && userStatus === 'going' && !isPast
+  const showQuestion = questionOpen && !ticket.questionResolved && userStatus === 'going' && !isPast && !cancelled
   // The member's own guest count and its control: while Going, until 24 hours after the start (the database rule).
-  const guests: GuestControl | undefined = onGuestsUpdate && canEditGuests(show.date_time) ? {
+  const guests: GuestControl | undefined = onGuestsUpdate && guestsOpen ? {
     count: show.myGuests ?? 0,
     onChange: async (count) => { await onGuestsUpdate(await saveMyGuests(show.id, count)) },
   } : undefined
@@ -143,7 +147,7 @@ export function useShowInteractions({ show, isPast, onRSVPUpdate, onTicketUpdate
       announceCompanionChange()
       // The ticket question is a separate, optional step that never blocks or undoes it.
       setQuestionOpen(status === 'going' && !isPast && !ticket.questionResolved)
-      setGuestAsk(status === 'going' && !isPast && !!onGuestsUpdate && canEditGuests(show.date_time) && !guestQuestionSettled(browserStorage(), show.id))
+      setGuestAsk(status === 'going' && !isPast && !!onGuestsUpdate && guestsOpen && !guestQuestionSettled(browserStorage(), show.id))
 
       // Update RSVPs after successful API call
       await onRSVPUpdate?.(status)

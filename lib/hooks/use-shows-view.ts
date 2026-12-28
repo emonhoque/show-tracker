@@ -4,6 +4,7 @@
 // series cards and counted. Pure derivation from `useShowsFilters` and `useShowLists`; it holds no state of its own.
 
 import { useMemo } from 'react'
+import { goesAhead } from '@/lib/show-lifecycle'
 import { matchesAttendance, memberIdentityKey } from '@/lib/rsvp-attendance'
 import { filterBySearch, matchesMyRsvp, matchesTicketFilter } from '@/lib/show-list-filters'
 import { countMonths, monthsAfterAnswers, type MonthCount } from '@/lib/show-months'
@@ -44,7 +45,10 @@ export function useShowsView(filters: ShowsFilters, lists: ShowLists, grouped: b
     ? [...pastShows, ...pastSeriesExtras.filter(show => !pageIds.has(show.id))]
     : pastShows
   const shows = viewingPast ? pastSource : filteredUpcomingShows
-  const displayShows = filterBySearch(shows, searchQuery).filter(show => matchesMyRsvp(show, myRsvpFilter))
+  const found = filterBySearch(shows, searchQuery).filter(show => matchesMyRsvp(show, myRsvpFilter))
+  // Upcoming lists the shows that take place; postponed and cancelled ones come after them, apart and uncounted (FT-0293).
+  const displayShows = viewingPast ? found : found.filter(goesAhead)
+  const pending = viewingPast ? [] : found.filter(show => !goesAhead(show)).sort((a, b) => Date.parse(a.date_time) - Date.parse(b.date_time) || a.id.localeCompare(b.id))
   // Date order, then id (the server's own tie-break), so a series date fetched early sits where it belongs.
   const direction = sort === 'soonest' ? 1 : -1
   if (!viewingPast || groupingActive) {
@@ -75,7 +79,7 @@ export function useShowsView(filters: ShowsFilters, lists: ShowLists, grouped: b
   const filtersActive = myRsvpFilter !== 'all' || (!viewingPast && (hasGroupFilters || ticketFilter !== 'all'))
 
   return {
-    viewingPast, searchQuery, sort, items, countText, otherTabSeries, hasGroupFilters, filtersActive,
+    viewingPast, searchQuery, sort, items, pending, countText, otherTabSeries, hasGroupFilters, filtersActive,
     availableAttendees, groupingActive, emptyRsvps, months,
   }
 }

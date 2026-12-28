@@ -123,7 +123,7 @@ function ShowsLists() {
   }
 
   const cardActions: ListedShowActions = useStableActions({
-    edit: management.editShow, remove: management.requestDelete, addMerch: management.addMerch, duplicated: handleDuplicateShow,
+    edit: management.editShow, remove: management.requestDelete, changeStatus: management.changeStatus, addMerch: management.addMerch, duplicated: handleDuplicateShow,
     updateRsvp: lists.updates.updateRsvp, updateTicket: lists.updates.updateTicket, updateGuests: lists.updates.updateGuests,
   })
 
@@ -166,7 +166,7 @@ function ShowsLists() {
   const showLoading = calendarView ? !mounted : !drawn
   // Drawn without knowing this device's layout and grouping: out of sight where they differ from what the server assumes (lib/device-choices.ts).
   const undecided = mounted ? undefined : 'cards'
-  const { searchQuery, sort, items, countText, otherTabSeries, hasGroupFilters, filtersActive, availableAttendees, emptyRsvps } = view
+  const { searchQuery, sort, items, pending, countText, otherTabSeries, hasGroupFilters, filtersActive, availableAttendees, emptyRsvps } = view
   const { activeTab, cardMemory, expandedSeries } = filters
   const { loadError, loadMorePastShows, fetchShows, sentinelRef, pastShowsPagination, loadingMore, pastSeriesTruncated } = lists
   // A failed past-only read never hides a loaded Upcoming list.
@@ -264,7 +264,7 @@ function ShowsLists() {
             </div>
           ) : listFailed ? (
             <ErrorState className="mt-4" title="Could not load shows" description="Check your connection and try again." onRetry={() => void fetchShows()} />
-          ) : items.length === 0 && !(viewingPast && pastShowsPagination.hasNext) ? (
+          ) : items.length === 0 && pending.length === 0 && !(viewingPast && pastShowsPagination.hasNext) ? (
             filtersActive || searchQuery.trim()
               ? <EmptyState plain icon={CalendarDays} title="No shows match" description="Try a different search or filter."
                   actionLabel="Clear search and filters" onAction={clearList} />
@@ -305,6 +305,14 @@ function ShowsLists() {
                     Show all {items.length} upcoming ({hiddenCount} more)
                   </Button>
                 </div>
+              )}
+              {pending.length > 0 && hiddenCount === 0 && (
+                <PageMemoryContext value={cardMemory}>
+                  <section aria-labelledby="shows-pending" className="show-list" data-undecided={undecided}>
+                    <h2 id="shows-pending" className="show-month">Postponed and cancelled</h2>
+                    {pending.map(show => renderCard(show, true))}
+                  </section>
+                </PageMemoryContext>
               )}
               {viewingPast && (
                 <div ref={sentinelRef} className="my-4 grid justify-items-center gap-3">

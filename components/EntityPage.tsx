@@ -17,7 +17,8 @@ import { PWAFeatures } from '@/components/PWAFeatures'
 import { ShowCard } from '@/components/ShowCard'
 import { ShowCardSkeleton } from '@/components/ShowCardSkeleton'
 import { useShowManagement } from '@/components/ShowManagement'
-import { hasShowStarted } from '@/lib/attendance'
+import { hasShowStarted, isAhead } from '@/lib/attendance'
+import { goesAhead, isPending } from '@/lib/show-lifecycle'
 import { useIsClient } from '@/lib/hooks/browser-state'
 import { usePageLoad } from '@/lib/hooks/use-page-load'
 import { useShowDensity } from '@/lib/hooks/use-show-density'
@@ -41,7 +42,7 @@ export const SEEN_BY_ME = {
 }
 export const I_WENT = {
   label: 'I went',
-  matches: (show: LoadedShow) => show.myStatus === 'going',
+  matches: (show: LoadedShow) => show.myStatus === 'going' && goesAhead(show),
   emptyText: 'You have not marked Went on any past show here.',
 }
 /** A past card names who went, up to this many; a larger crowd is a count until the card is opened, so one festival never fills a phone. */
@@ -143,6 +144,7 @@ export function EntityError({ noun, onRetry }: { noun: string; onRetry: () => vo
 type EntityCardActions = {
   edit: (show: Show) => void
   remove: (show: Show) => void
+  changeStatus: (show: Show) => void
   addMerch: (show: Show) => void
   updateRsvp: (show: LoadedShow, status: NonNullable<Show['myStatus']> | null) => Promise<void>
   artistsSeenSaved: () => void
@@ -177,6 +179,7 @@ const EntityShowCard = memo(function EntityShowCard({ show, isPast, compact, hea
       detailHref={showPath(show)}
       onEdit={actions.edit}
       onDelete={() => actions.remove(show)}
+      onChangeStatus={actions.changeStatus}
       onAddMerch={isPast ? actions.addMerch : undefined}
       onRSVPUpdate={(status) => actions.updateRsvp(show, status)}
       onArtistsSeenSaved={actions.artistsSeenSaved}
@@ -232,12 +235,15 @@ export function EntityShowSections({
     storeAttendance: (showId, rsvps) => patchShow(showId, (show) => ({ ...show, rsvps })),
   })
   const upcomingId = useId()
-  const upcoming = shows.filter((show) => !hasShowStarted(show.date_time))
+  const pendingId = useId()
+  const upcoming = shows.filter((show) => isAhead(show))
+  const pending = shows.filter((show) => isPending(show))
   // Kept while the shows are: the history sorts and groups the whole list by it.
-  const past = useMemo(() => shows.filter((show) => hasShowStarted(show.date_time)), [shows])
+  const past = useMemo(() => shows.filter((show) => !isAhead(show) && !isPending(show)), [shows])
   const actions: EntityCardActions = useStableActions({
     edit: management.editShow,
     remove: management.requestDelete,
+    changeStatus: management.changeStatus,
     addMerch: management.addMerch,
     updateRsvp: async (show: LoadedShow, status: NonNullable<Show['myStatus']> | null) => {
       // Seen by me needs a Going RSVP: any other answer clears it at once. Going sets it only when Artists Seen includes
@@ -270,6 +276,14 @@ export function EntityShowSections({
           </div>
           {/* Drawn Detailed by the server, out of sight where this device chose Compact (lib/device-choices.ts). */}
           <div className="show-list" data-undecided={mounted ? undefined : 'cards'}>{upcoming.map((show) => card(show, mounted && isCompact, 'h3'))}</div>
+        </section>
+      )}
+      {pending.length > 0 && (
+        <section aria-labelledby={pendingId} className="detail-section">
+          <div className="detail-section-head">
+            <h2 id={pendingId}>Postponed and cancelled</h2>
+          </div>
+          <div className="show-list" data-undecided={mounted ? undefined : 'cards'}>{pending.map((show) => card(show, mounted && isCompact, 'h3'))}</div>
         </section>
       )}
       {between}

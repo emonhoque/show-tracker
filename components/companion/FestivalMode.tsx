@@ -33,8 +33,10 @@ import { FestivalAnnouncements, FestivalGuide, FestivalInfoDialog, FestivalSaved
 import { TicketStrip } from '@/components/companion/TicketStrip'
 import { useCompanionAccent } from '@/components/companion/useCompanionAccent'
 import { useNow } from '@/components/companion/useCompanionNav'
-import { hasShowStarted } from '@/lib/attendance'
-import { companionPhase, isWindowOpen } from '@/lib/show-lifecycle'
+import { ShowStatusNotice } from '@/components/ShowStatus'
+import { tookPlace } from '@/lib/attendance'
+import { companionPhase, goesAhead, isWindowOpen } from '@/lib/show-lifecycle'
+import { offDates, STATUS_LABELS } from '@/lib/show-lifecycle-text'
 import { liveStateOf, performancesOf } from '@/lib/companion/live'
 import { editedText } from '@/lib/companion/edited'
 import { festivalStaleness } from '@/lib/companion/festival-info-items'
@@ -57,11 +59,11 @@ import { showUpdates } from '@/lib/show-client'
 import { formatInTimeZone } from 'date-fns-tz'
 
 
-/** The day to open on: the one whose companion is open, else the next one, else the last. */
+/** The day to open on: the one whose companion is open, else the next one that takes place, else the last. */
 export function defaultDay(days: readonly Pick<FestivalDay, 'show' | 'window'>[], now: Date): number {
-  const open = days.findIndex((day) => isWindowOpen(day.window, now))
+  const open = days.findIndex((day) => goesAhead(day.show) && isWindowOpen(day.window, now))
   if (open >= 0) return open
-  const next = days.findIndex(({ show }) => showDay(show.date_time, show.venue_time_zone) >= showDay(now, show.venue_time_zone))
+  const next = days.findIndex(({ show }) => goesAhead(show) && showDay(show.date_time, show.venue_time_zone) >= showDay(now, show.venue_time_zone))
   return next >= 0 ? next : Math.max(days.length - 1, 0)
 }
 
@@ -230,14 +232,19 @@ function FestivalPage({ seriesId, saved, initialDay = null }: {
     const { show } = day
     const mine = new Set(data.myPicks)
     const plannedToday = day.schedule.filter((item) => item.kind === 'set' && mine.has(item.id))
-    const isPast = hasShowStarted(show.date_time, now)
-    const windowOpen = isWindowOpen(day.window, now)
-    const ended = companionPhase(show.date_time, day.window, now) === 'ended'
+    // A postponed or cancelled day has no gates and no "now"; the other days are as they were (FT-0293).
+    const off = !goesAhead(show)
+    const isPast = tookPlace(show, now)
+    const windowOpen = !off && isWindowOpen(day.window, now)
+    const ended = off || companionPhase(show.date_time, day.window, now) === 'ended'
     // The whole festival is over: nothing is left to get ready for, as on Concert Day.
-    const over = companionPhase(data.days[data.days.length - 1].show.date_time, data.days[data.days.length - 1].window, now) === 'ended'
+    const held = data.days.filter((festivalDay) => goesAhead(festivalDay.show))
+    const lastHeld = held[held.length - 1]
+    const over = !lastHeld || companionPhase(lastHeld.show.date_time, lastHeld.window, now) === 'ended'
     const zone = show.venue_time_zone
-    const first = data.days[0].show
-    const last = data.days[data.days.length - 1].show
+    const spanned = held.length > 0 ? held : data.days
+    const first = spanned[0].show
+    const last = spanned[spanned.length - 1].show
     const span = dayIn(first, 'yyyy-MM-dd') === dayIn(last, 'yyyy-MM-dd')
       ? dayIn(first, 'EEE, MMM d')
       : `${dayIn(first, 'EEE, MMM d')} – ${dayIn(last, 'EEE, MMM d')}`
@@ -346,7 +353,7 @@ function FestivalPage({ seriesId, saved, initialDay = null }: {
         <CompanionHero
           poster={show.poster_url ?? data.festival.artwork_url} posterKind={show.poster_url ? 'show' : 'group'}
           title={data.festival.name} venue={`${show.venue}${show.city ? ` · ${showPlace(show)}` : ''}`}
-          when={[span, `${data.days.length} ${data.days.length === 1 ? 'day' : 'days'}`]}
+          when={[span, `${spanned.length} ${spanned.length === 1 ? 'day' : 'days'}`, ...(held.length < data.days.length ? [offDates(data.days.map((festivalDay) => festivalDay.show))] : [])]}
           compact={live}
           arrive={going && windowOpen && !live ? <ArrivalCall onCheckIn={arrival.checkIn} busy={arrival.busy} /> : undefined}
           arrived={live ? <ArrivalToggle onUndo={arrival.undo} busy={arrival.busy} /> : undefined}
@@ -361,9 +368,11 @@ function FestivalPage({ seriesId, saved, initialDay = null }: {
           days={data.days.length > 1 ? (
             <SegmentedControl label="Festival day" className={`companion-days${data.days.length >= 5 ? ' companion-days-many' : data.days.length >= 3 ? ' companion-days-three' : ''}`} value={show.id}
               onValueChange={(id) => setChosenDay(id)}
-              options={data.days.map((festivalDay) => ({ value: festivalDay.show.id, label: dayLabel(festivalDay.show) }))} />
+              options={data.days.map(({ show: { id, lifecycle_status: status }, show: festivalShow }) => ({ value: id, label: status
+                ? <span data-off={status}>{dayLabel(festivalShow)}<span className="sr-only">, {STATUS_LABELS[status].toLowerCase()}</span></span>
+                : dayLabel(festivalShow) }))} />
           ) : null}
-          board={<CompanionBoard start={show.date_time} zone={zone} window={day.window} schedule={day.schedule} now={now} dayText={today} went={going} what="day" />}
+          board={off ? <div className="companion-board"><ShowStatusNotice show={show} /></div> : <CompanionBoard start={show.date_time} zone={zone} window={day.window} schedule={day.schedule} now={now} dayText={today} went={going} what="day" />}
           tickets={(
             <TicketStrip key={show.id} show={show} isPast={isPast} ended={ended} readOnly={readOnly}
               onRsvp={(status) => updates.updateRsvp(show.id, status)} onTicket={(ticket) => updates.updateTicket(show.id, ticket)}

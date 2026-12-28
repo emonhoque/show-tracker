@@ -22,7 +22,10 @@ import { ErrorState } from '@/components/ui/state-panel'
 import { CalendarSubscribeButton, CalendarSubscribeDialog, CalendarSyncCard } from '@/components/CalendarSubscribe'
 import { useCalendarSubscription } from '@/lib/hooks/use-calendar-subscription'
 import { dayText } from '@/lib/day-text'
-import { hasShowStarted } from '@/lib/attendance'
+import { ShowStatusBadge } from '@/components/ShowStatus'
+import { isAhead, tookPlace } from '@/lib/attendance'
+import { goesAhead } from '@/lib/show-lifecycle'
+import { offDates } from '@/lib/show-lifecycle-text'
 import { ShowCalendarWeek, weekLabel } from '@/components/ShowCalendarWeek'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { groupShowsByDay, isCalendarDay, monthGrid, monthListUrl, monthsOfDays, shiftDay, shiftMonth, showDay, weekAnchor, weekDays, appDay, appMonthOf } from '@/lib/show-calendar'
@@ -47,6 +50,12 @@ const fullDateLabel = dayText({ weekday: 'long', month: 'long', day: 'numeric', 
 const shortDayLabel = dayText({ weekday: 'short', month: 'short', day: 'numeric' })
 const shortWeekdayLabel = dayText({ weekday: 'short' })
 const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? '' : 's'}`
+/** "4 shows, 1 cancelled": a postponed or cancelled show keeps its place on the calendar, marked, and is no show of that month (FT-0293). */
+export const countedShows = (shows: readonly Show[]) => {
+  const taking = shows.filter(goesAhead).length
+  return [(taking > 0 || shows.length === 0) && plural(taking, 'show'), offDates(shows)].filter(Boolean).join(', ')
+}
+const dotStatus = (show: Show) => (!goesAhead(show) ? 'off' : tookPlace(show) ? 'past' : 'upcoming')
 
 interface MonthAnswer { shows?: Show[] }
 const monthUrls = (key: string) => key.split(',').filter(Boolean).map(monthListUrl)
@@ -130,8 +139,8 @@ export function ShowCalendar({ month, day, onMonthChange, onDayChange, span = 'm
   const weekText = weekLabel(days)
   // What the header says about the days on screen: how many shows, and how many the member is going to.
   const inView = shows ? (weekView ? shows.filter(show => days.includes(showDay(show.date_time, show.venue_time_zone))) : shows) : null
-  const goingInView = inView ? inView.filter(show => show.myStatus === 'going').length : 0
-  const nextUpId = day ? null : orderedShows.find(show => !hasShowStarted(show.date_time))?.id ?? null
+  const goingInView = inView ? inView.filter(show => show.myStatus === 'going' && goesAhead(show)).length : 0
+  const nextUpId = day ? null : orderedShows.find(show => isAhead(show))?.id ?? null
   // A week is offered only while all seven of its days are days the calendar can show.
   const canStep = (delta: number) => { const week = weekDays(shiftDay(anchor, delta * 7)); return isCalendarDay(week[0]) && isCalendarDay(week[6]) }
   const stepWeek = (delta: number) => { if (canStep(delta)) onWeekChange?.(shiftDay(anchor, delta * 7)) }
@@ -164,7 +173,7 @@ export function ShowCalendar({ month, day, onMonthChange, onDayChange, span = 'm
             <p className="cal-subtitle">
               {inView === null ? '\u00a0' : inView.length === 0 ? (weekView ? 'Nothing this week' : 'Nothing this month') : (
                 <>
-                  <span>{plural(inView.length, 'show')}</span>
+                  <span>{countedShows(inView)}</span>
                   {goingInView > 0 && <Badge variant="success"><Check aria-hidden="true" />{goingInView} going</Badge>}
                 </>
               )}
@@ -224,7 +233,7 @@ export function ShowCalendar({ month, day, onMonthChange, onDayChange, span = 'm
         ) : (
           <>
             <p role="status" className="cal-summary sr-only">
-              {shows === null ? 'Loading shows…' : shows.length === 0 ? `No shows in ${monthText}.` : `${plural(shows.length, 'show')} in ${monthText}.`}
+              {shows === null ? 'Loading shows…' : shows.length === 0 ? `No shows in ${monthText}.` : `${countedShows(shows)} in ${monthText}.`}
             </p>
             <table ref={gridRef} className="cal-grid" aria-busy={shows === null}>
               <caption className="sr-only">{monthText}: days with shows are buttons that list that day&rsquo;s shows in the agenda.</caption>
@@ -246,15 +255,16 @@ export function ShowCalendar({ month, day, onMonthChange, onDayChange, span = 'm
                           </td>
                         )
                       }
-                      const upcoming = list.filter(show => !hasShowStarted(show.date_time)).length
-                      const past = list.length - upcoming
-                      const status = [upcoming && `${upcoming} upcoming`, past && `${past} past`].filter(Boolean).join(', ')
+                      const upcoming = list.filter(show => isAhead(show)).length
+                      const past = list.filter(show => tookPlace(show)).length
+                      const status = [upcoming && `${upcoming} upcoming`, past && `${past} past`, offDates(list)].filter(Boolean).join(', ')
                       // The member's own RSVP (FT-0307): Going outranks Maybe for the one mark a cell can hold; Not going shows nothing.
-                      const going = list.filter(show => show.myStatus === 'going')
-                      const maybe = list.filter(show => show.myStatus === 'maybe')
+                      const answered = list.filter(goesAhead)
+                      const going = answered.filter(show => show.myStatus === 'going')
+                      const maybe = answered.filter(show => show.myStatus === 'maybe')
                       const mark = going.length ? 'going' : maybe.length ? 'maybe' : null
                       const rsvp = [
-                        going.length && `${going.length} ${going.every(show => hasShowStarted(show.date_time)) ? 'went' : 'going'}`,
+                        going.length && `${going.length} ${going.every(show => tookPlace(show)) ? 'went' : 'going'}`,
                         maybe.length && `${maybe.length} maybe`,
                       ].filter(Boolean).join(', ')
                       const descId = `${baseId}-day-${cell}`
@@ -279,7 +289,7 @@ export function ShowCalendar({ month, day, onMonthChange, onDayChange, span = 'm
                             )}
                             <span className="cal-dots" aria-hidden="true">
                               {list.slice(0, 3).map(show => (
-                                <span key={show.id} className="cal-dot" data-status={hasShowStarted(show.date_time) ? 'past' : 'upcoming'} />
+                                <span key={show.id} className="cal-dot" data-status={dotStatus(show)} />
                               ))}
                               {list.length > 3 && <span className="cal-more">+</span>}
                             </span>
@@ -289,7 +299,7 @@ export function ShowCalendar({ month, day, onMonthChange, onDayChange, span = 'm
                                   key={show.id}
                                   className="cal-chip"
                                   title={show.title}
-                                  data-status={hasShowStarted(show.date_time) ? 'past' : 'upcoming'}
+                                  data-status={dotStatus(show)}
                                 >
                                   {show.title}
                                 </span>
@@ -298,7 +308,7 @@ export function ShowCalendar({ month, day, onMonthChange, onDayChange, span = 'm
                             </span>
                           </button>
                           <span id={descId} className="sr-only">
-                            {list.map(show => show.title).join(', ')}
+                            {list.map(show => (show.lifecycle_status ? `${show.title}, ${show.lifecycle_status}` : show.title)).join(', ')}
                           </span>
                         </td>
                       )
@@ -334,7 +344,7 @@ export function ShowCalendar({ month, day, onMonthChange, onDayChange, span = 'm
                   Whole month
                 </Button>
               ) : shows && shows.length > 0 ? (
-                <span className="text-sm text-muted-foreground">{plural(shows.length, 'show')}</span>
+                <span className="text-sm text-muted-foreground">{countedShows(shows)}</span>
               ) : null}
             </div>
 
@@ -352,12 +362,14 @@ export function ShowCalendar({ month, day, onMonthChange, onDayChange, span = 'm
               <ul role="list" className="cal-agenda">
                 {listed.map(show => {
                   const d = showDay(show.date_time, show.venue_time_zone)
-                  const isPast = hasShowStarted(show.date_time)
+                  const isPast = tookPlace(show), off = !goesAhead(show)
                   const clock = formatShowClock(show.date_time, show.time_local)
                   const going = show.myStatus === 'going'
                   const maybe = show.myStatus === 'maybe'
+                  // Beside a cancelled show no answer reads right: "You’re going" is not so, and "You went" even less.
+                  const answer = show.lifecycle_status !== 'cancelled' && (going || maybe)
                   return (
-                    <li key={show.id} data-past={isPast ? '' : undefined} data-next={show.id === nextUpId ? '' : undefined}>
+                    <li key={show.id} data-past={isPast || off ? '' : undefined} data-next={show.id === nextUpId ? '' : undefined}>
                       <p className="cal-agenda-date">
                         <span aria-hidden="true">{shortWeekdayLabel(d)}</span>
                         <strong aria-hidden="true">{Number(d.slice(8))}</strong>
@@ -365,8 +377,9 @@ export function ShowCalendar({ month, day, onMonthChange, onDayChange, span = 'm
                       </p>
                       <div className="grid min-w-0 gap-1">
                         <p className="cal-row-time">
-                          <span>{clock || 'Time not set'}</span>
-                          {!isPast && (
+                          {!off && <span>{clock || 'Time not set'}</span>}
+                          <ShowStatusBadge show={show} />
+                          {!isPast && !off && (
                             <Badge variant={show.id === nextUpId ? 'info' : 'outline'}>
                               {show.id === nextUpId ? `Next up · ${formatDaysUntilShow(show.date_time)}` : formatDaysUntilShow(show.date_time)}
                             </Badge>
@@ -377,7 +390,7 @@ export function ShowCalendar({ month, day, onMonthChange, onDayChange, span = 'm
                           {isPast && <span className="show-past-label">Past</span>}
                         </p>
                         <p className="cal-row-venue">{show.venue} · {showPlace(show)}</p>
-                        {(going || maybe) && (
+                        {answer && (
                           <p className="cal-agenda-rsvp" data-status={going ? 'going' : 'maybe'}>
                             {going ? <Check aria-hidden="true" /> : <span aria-hidden="true">?</span>}
                             {going ? (isPast ? 'You went' : 'You’re going') : 'Maybe'}

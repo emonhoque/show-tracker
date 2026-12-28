@@ -26,11 +26,13 @@ import { ScheduleRail } from '@/components/companion/ScheduleRail'
 import { TicketStrip } from '@/components/companion/TicketStrip'
 import { useCompanionAccent } from '@/components/companion/useCompanionAccent'
 import { useNow } from '@/components/companion/useCompanionNav'
-import { hasShowStarted } from '@/lib/attendance'
+import { ShowStatusNotice } from '@/components/ShowStatus'
+import { tookPlace } from '@/lib/attendance'
 import { editedText } from '@/lib/companion/edited'
 import { festivalCompanionPath } from '@/lib/companion/navigation'
 import type { ShowCompanion } from '@/lib/companion/read.server'
-import { companionPhase, isWindowOpen } from '@/lib/show-lifecycle'
+import { companionPhase, goesAhead, isWindowOpen } from '@/lib/show-lifecycle'
+import { dateInstead } from '@/lib/show-lifecycle-text'
 import { liveStateOf } from '@/lib/companion/live'
 import { dayWord } from '@/lib/companion/status'
 import { clockOf, clockWithZone, detailLines } from '@/lib/companion/schedule'
@@ -126,10 +128,12 @@ export function ConcertDay({ showId, saved }: {
     const { data } = state
     const { show } = data
     const doors = data.schedule.find((item) => item.kind === 'doors')
-    const isPast = hasShowStarted(show.date_time, now)
+    // A postponed or cancelled show has no day: nothing opens, counts down or is on (FT-0293). What was saved for it stays readable.
+    const off = !goesAhead(show)
+    const isPast = tookPlace(show, now)
     const zone = show.venue_time_zone
-    const windowOpen = isWindowOpen(data.window, now)
-    const ended = companionPhase(show.date_time, data.window, now) === 'ended'
+    const windowOpen = !off && isWindowOpen(data.window, now)
+    const ended = off || companionPhase(show.date_time, data.window, now) === 'ended'
     const lines = detailLines(data.details)
     const going = show.myStatus === 'going'
     // Live Mode is the member's own choice ("I'm Here"), never the clock's, and only for a show that is on now.
@@ -195,7 +199,7 @@ export function ConcertDay({ showId, saved }: {
         <AlsoOn />
         <CompanionHero
           poster={show.poster_url} art={{ id: show.id, title: show.title, venue: show.venue, city: showPlace(show) }} title={show.title} venue={`${show.venue}${show.city ? ` · ${showPlace(show)}` : ''}`}
-          when={[today, ...(doors ? [`Doors ${clockOf(doors.starts_at, zone)}`] : []), `Show ${clockWithZone(show.date_time, zone)}`]}
+          when={off ? [dateInstead(show)!] : [today, ...(doors ? [`Doors ${clockOf(doors.starts_at, zone)}`] : []), `Show ${clockWithZone(show.date_time, zone)}`]}
           compact={live}
           arrive={going && windowOpen && !live ? <ArrivalCall onCheckIn={arrival.checkIn} busy={arrival.busy} /> : undefined}
           arrived={live ? <ArrivalToggle onUndo={arrival.undo} busy={arrival.busy} /> : undefined}
@@ -215,7 +219,7 @@ export function ConcertDay({ showId, saved }: {
               )}
             </>
           )}
-          board={<CompanionBoard start={show.date_time} zone={zone} window={data.window} schedule={data.schedule} now={now} dayText={today} went={going} />}
+          board={off ? <div className="companion-board"><ShowStatusNotice show={show} /></div> : <CompanionBoard start={show.date_time} zone={zone} window={data.window} schedule={data.schedule} now={now} dayText={today} went={going} />}
           tickets={(
             <TicketStrip show={show} isPast={isPast} ended={ended} readOnly={readOnly}
               onRsvp={(status) => updates.updateRsvp(show.id, status)} onTicket={(ticket) => updates.updateTicket(show.id, ticket)}

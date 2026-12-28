@@ -8,6 +8,8 @@ import { artistPath, isSpotifyImageUrl, isTrustedArtworkUrl, memberPath, venuePa
 import { SEARCH_MAX, SEARCH_MIN } from '@/lib/global-search-limits'
 import { placeLabel, type VenuePlace } from '@/lib/place-label'
 import { zoneOfShow } from '@/lib/show-calendar'
+import type { LifecycleStatus } from '@/lib/show-lifecycle'
+import { STATUS_LABELS } from '@/lib/show-lifecycle-text'
 import { seriesPath, showPath } from '@/lib/show-share'
 
 export { SEARCH_MAX, SEARCH_MIN }
@@ -39,7 +41,7 @@ export interface SearchGroup {
 /** `slug`: the readable address (MAINT-15, MIG-043); members have none and use their username. */
 type Row = { id: string; rank: number; image_url?: string | null; slug?: string | null }
 export interface SearchRows {
-  shows: Array<Row & { title: string; venue: string; city: string; date_time: string; poster_url: string | null }>
+  shows: Array<Row & { title: string; venue: string; city: string; date_time: string; lifecycle_status?: LifecycleStatus | null; poster_url: string | null }>
   artists: Array<Row & { name: string; disambiguation: string | null; on_spotify: boolean; show_count: number }>
   venues: Array<Row & { name: string; city: string; show_count: number }>
   series: Array<Row & { name: string; show_count: number }>
@@ -61,7 +63,7 @@ export function searchGroups(rows: SearchRows, places: ReadonlyMap<string, Venue
     shows: () => rows.shows.map((show) => ({
       id: show.id,
       name: show.title,
-      context: line(when(show.date_time, places.get(show.id)?.time_zone), [show.venue, place(show)].filter(Boolean).join(', ')),
+      context: line(show.lifecycle_status ? STATUS_LABELS[show.lifecycle_status] : when(show.date_time, places.get(show.id)?.time_zone), [show.venue, place(show)].filter(Boolean).join(', ')),
       imageUrl: isTrustedArtworkUrl(show.poster_url) && !isSpotifyImageUrl(show.poster_url) ? show.poster_url : null,
       href: showPath(show),
     })),

@@ -3,7 +3,7 @@ import { DocumentTitle } from '@/components/DocumentTitle'
 import { ShowDetail } from '@/components/ShowDetail'
 import { resolveNamedEntityPage } from '@/lib/entity-route'
 import { PageAnswers } from '@/lib/page-answers.server'
-import { hasShowStarted } from '@/lib/attendance'
+import { tookPlace } from '@/lib/attendance'
 import type { Show } from '@/lib/types'
 import { GET as readExpenseVisibility } from '@/app/api/profile/expense-visibility/route'
 import { GET as readFestival } from '@/app/api/series/[id]/route'
@@ -25,7 +25,7 @@ export const unstable_dynamicStaleTime = 300
 /** What the page shows beside the show itself: a festival's days and its expenses, and which artists the member saw. */
 function beside(show: Show) {
   const festival = show.series?.type === 'festival' ? { id: show.series.id } : null
-  const recorded = show.myStatus === 'going' && (show.show_artists?.length ?? 0) > 0 && hasShowStarted(show.date_time)
+  const recorded = show.myStatus === 'going' && (show.show_artists?.length ?? 0) > 0 && tookPlace(show)
   return [
     ...(festival ? [
       { url: `/api/series/${festival.id}`, handler: readFestival, params: festival },

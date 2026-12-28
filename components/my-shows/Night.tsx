@@ -8,6 +8,7 @@ import Link from '@/components/PressLink'
 import { PosterViewer } from '@/components/PosterViewer'
 import { ExpensesSection } from '@/components/ShowExpenses'
 import { useFeature } from '@/components/features/FeatureVisibility'
+import { ShowStatusBadge } from '@/components/ShowStatus'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { useOnceOpen } from '@/lib/hooks/use-once-open'
@@ -16,6 +17,8 @@ import { useRemembered } from '@/lib/page-memory'
 import { showPlace } from '@/lib/place-label'
 import { remembered } from '@/lib/remembered'
 import { zoneOfShow } from '@/lib/show-calendar'
+import { goesAhead } from '@/lib/show-lifecycle'
+import { dateInstead } from '@/lib/show-lifecycle-text'
 import { showPath } from '@/lib/show-share'
 import { formatDaysUntilShow, formatShowClock } from '@/lib/time'
 
@@ -37,6 +40,14 @@ function company(show: MyShow, memberId: string): string | null {
 
 /** What is still open about a show ahead: when, whether the member is sure, and their ticket. */
 function PlanTags({ show }: { show: MyShow }) {
+  if (!goesAhead(show)) {
+    return (
+      <span className="night-tags">
+        <ShowStatusBadge show={show} />
+        {show.ticket === 'secured' && <Badge variant="neutral"><TicketCheck aria-hidden="true" />Ticket secured</Badge>}
+      </span>
+    )
+  }
   return (
     <span className="night-tags">
       {show.status === 'maybe' && <Badge variant="outline">Maybe</Badge>}
@@ -106,7 +117,7 @@ export function ChosenNight({ show, isPast, onAddMerch }: { show: MyShow; isPast
         <span className="night-poster" data-large=""><ProfilePoster show={{ ...show, city: showPlace(show) }} sizes="120px" /></span>
         <div className="night-text">
           <h2>{show.title}</h2>
-          <p>{fullDay(show)}{clock && ` · ${clock}`}</p>
+          <p>{dateInstead(show) ?? <>{fullDay(show)}{clock && ` · ${clock}`}</>}</p>
           <p>{show.venue}, {showPlace(show)}</p>
           <NoteLine show={show} />
           {!isPast && <PlanTags show={show} />}
@@ -129,9 +140,9 @@ function NightDetails({ show, isPast, beside = false, onAddMerch }: { show: MySh
   const lineup = [...show.show_artists.filter((artist) => artist.position === 'Headliner'), ...show.show_artists.filter((artist) => artist.position !== 'Headliner')]
   return (
     <>
-      {!beside && <p className="night-when">{fullDay(show)}{clock && ` · ${clock}`}</p>}
+      {!beside && <p className="night-when">{dateInstead(show) ?? <>{fullDay(show)}{clock && ` · ${clock}`}</>}</p>}
       {lineup.length > 0 && <Part title="Lineup"><div className="night-chips">{lineup.map((artist) => <ArtistChip key={artist.artist} artist={artist} headliner={artist.position === 'Headliner'} />)}</div></Part>}
-      {show.going.length > 0 && <Part title={isPast ? 'Who went' : 'Who’s going'}><div className="night-chips">{show.going.map((member, index) => <AttendeeChip key={(member.userId ?? member.displayName) + index} member={member} />)}</div></Part>}
+      {show.going.length > 0 && <Part title={isPast ? 'Who went' : show.lifecycle_status === 'cancelled' ? 'Who wanted to go' : 'Who’s going'}><div className="night-chips">{show.going.map((member, index) => <AttendeeChip key={(member.userId ?? member.displayName) + index} member={member} />)}</div></Part>}
       {spending && <ExpensesSection showId={show.id} festival={show.festival} headingLevel="h4" />}
       <div className="night-actions">
         <Button asChild variant="outline"><Link href={showPath(show)} prefetch={false}>Show page<ArrowRight aria-hidden="true" /></Link></Button>

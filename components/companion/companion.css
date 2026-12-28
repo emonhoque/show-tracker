@@ -52,6 +52,8 @@
 .companion-days > label { flex: 1 1 0; padding-inline: 8px; }
 .companion-days-three > label { padding-inline: 4px; font-size: 0.78rem; }
 .companion-days-many > label { flex: 1 0 auto; min-width: 3.25rem; padding-inline: 2px; font-size: 0.72rem; letter-spacing: -0.01em; }
+/* A day that was postponed or cancelled stays where it was (FT-0293). */
+.companion-days [data-off] { text-decoration: line-through; opacity: 0.75; }
 .companion-days::-webkit-scrollbar { display: none; }
 /* The switcher scrolls, so it clips at its edge: the mark stays inside. */
 .companion-days [data-slot='segment-mark'] { inset: 0; }

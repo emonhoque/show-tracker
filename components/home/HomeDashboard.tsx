@@ -21,6 +21,7 @@ import { HomeYear } from './HomeYear'
 import { NewMemberStart } from './NewMemberStart'
 import { NewMusic } from './NewMusic'
 import { OnThisDay } from './OnThisDay'
+import { PendingShows } from './PendingShows'
 import { ReviewCard } from './ReviewCard'
 import { SectionError } from './SectionError'
 import { SectionHeader } from './SectionHeader'
@@ -111,11 +112,14 @@ async function Plans({ plans, now, going, memories, ...rest }: HomeDashboardProp
   const [result, past] = await Promise.all([plans, Promise.race([memories, lateAfter(plans)])])
   if (!result.ok) return <SectionError title="Could not load your next show" description="Your plans could not be loaded. Check your connection and try again." />
   return (
+    <>
     <HomePlans plans={result.value.plans} later={result.value.later} now={now} going={going}
       memories={past?.ok && past.value.length > 0 ? <OnThisDay memories={past.value} day={appDay(now)} /> : null}
       empty={result.value.plans.length > 0
         ? <NoPlans title="Nothing planned" />
         : <Suspense fallback={<CommunitySkeleton />}><NothingPlanned {...rest} now={now} going={going} /></Suspense>} />
+    <PendingShows shows={result.value.pending} />
+    </>
   )
 }
 

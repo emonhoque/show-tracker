@@ -1,0 +1,111 @@
+// A postponed, cancelled or moved show on the pages (FT-0293): the Shows list, the calendar, the show page, Concert Day, and the administrator's
+// dialog. Rendered with the shared jsdom harness (tests/helpers/ui/route-harness.mjs): real pages, stubbed fetch, no network.
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { act, createElement } from 'react'
+import { root, profile, json, mount, none, page, listShow, cards } from '../helpers/ui/route-harness.mjs'
+
+const id = (n) => `10000000-0000-4000-8000-0000000093${String(n).padStart(2, '0')}`
+const postponed = listShow(id(1), 'Waiting Night', '10', { myStatus: 'going', lifecycle_status: 'postponed', date_time: '2020-01-10T01:00:00Z' })
+const cancelled = listShow(id(2), 'Gone Night', '12', { myStatus: 'going', lifecycle_status: 'cancelled' })
+const plain = listShow(id(3), 'Plain Night', '14', { myStatus: 'going' })
+const moved = listShow(id(4), 'Moved Night', '16', { rescheduled_from: '2099-01-02T01:00:00Z' })
+const words = (node) => node.textContent.replace(/\s+/g, ' ').trim()
+
+test('Shows: postponed and cancelled shows stand apart from the upcoming ones, marked, and are not counted', async (t) => {
+  await mount(t, page('app/shows/ShowsPage.tsx'), { '/api/shows/upcoming': json([postponed, cancelled, plain, moved]), '/api/shows/past': json(none) }, async (view) => {
+    assert.deepEqual(cards(view).map((title) => title.replace(/(Postponed|Cancelled|New date)$/, '').trim()), ['Plain Night', 'Moved Night', 'Waiting Night', 'Gone Night'])
+    const section = view.container.querySelector('section[aria-labelledby="shows-pending"]')
+    assert.equal(section.querySelectorAll('article').length, 2)
+    assert.match(words(section), /Postponed/); assert.match(words(section), /Cancelled/)
+    assert.match(words(section), /New date to be announced/, 'the old date is never shown as the date')
+    assert.match(view.text(), /2 shows/, 'only what takes place is counted')
+    const closed = [...section.querySelectorAll('article')].find((card) => /Gone Night/.test(card.textContent))
+    assert.equal(closed.querySelectorAll('.show-rsvp-options button').length, 0, 'a cancelled show takes no answer')
+    assert.match(words(closed), /Your answer was Going/)
+    const waiting = [...section.querySelectorAll('article')].find((card) => /Waiting Night/.test(card.textContent))
+    assert.equal(waiting.querySelectorAll('.show-rsvp-options button').length, 3, 'a postponed one still does, whatever its old date')
+  })
+})
+
+test('Calendar: a show that is off keeps its place, marked, and is not the next one', async (t) => {
+  const off = { ...cancelled, date_time: '2099-01-08T01:00:00Z' }
+  await mount(t, async () => { const { ShowCalendar } = await page('components/ShowCalendar.tsx')(); return { default: () => createElement(ShowCalendar, { month: '2099-01', day: null, onMonthChange() {}, onDayChange() {} }) } },
+    { '/api/shows/month': json({ month: '2099-01', shows: [off, plain] }), '/api/calendar/subscription': json({ available: false }) }, async (view) => {
+      assert.match(words(view.container.querySelector('.cal-subtitle')), /^1 show, 1 cancelled/)
+      const rows = [...view.container.querySelectorAll('.cal-agenda > li')]
+      assert.match(words(rows[0]), /Cancelled/); assert.doesNotMatch(words(rows[0]), /going|went|Next up|PM/)
+      assert.match(words(rows[1]), /Next up/)
+      assert.match(view.container.querySelector('button.cal-day[data-day="2099-01-07"]').getAttribute('aria-label'), /1 cancelled/)
+    })
+})
+
+const showPage = (showId) => () => import(new URL('components/ShowDetail.tsx', root).href).then((module) => ({ default: () => createElement(module.ShowDetail, { showId }) }))
+const menuOf = async (view, title) => {
+  const trigger = view.container.querySelector(`button[aria-label="More options for ${title}"]`)
+  await act(async () => { trigger.dispatchEvent(new view.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })) })
+  await view.settle()
+  return [...view.window.document.querySelectorAll('[role="menuitem"]')]
+}
+const press = async (view, node) => { await act(async () => { node.click() }); await view.settle() }
+
+test('Show page: it says what happened and keeps the member’s records in reach', async (t) => {
+  await mount(t, showPage(cancelled.id), { [`/api/shows/${cancelled.id}`]: json({ ...cancelled, myTicket: { status: 'secured', providerOverride: null, accessMethod: null, questionResolved: true } }), [`/api/shows/${cancelled.id}/costs`]: json({ costs: [] }) }, async (view) => {
+    assert.match(words(view.container.querySelector('.show-hero')), /Cancelled\. This show was planned for .* and does not take place\. Your answer, ticket and expenses are kept\./)
+    assert.match(view.text(), /Your answer was Going/)
+    assert.match(view.text(), /Your ticket: secured/)
+    assert.ok(view.requests.includes(`/api/shows/${cancelled.id}/costs`), 'expenses stay')
+    assert.doesNotMatch(view.text(), /Who went|In \d+ days/)
+  })
+})
+
+const EFFECT = { shows: 1, members: 2, badges: [], keptDates: 1, years: [{ year: 2020, members: 2 }], goals: { changed: 0, reached: 0, noLongerReached: 0 }, figures: { artists: 0, venues: 0, cities: 0 }, told: { shows: 0, members: 0 }, print: 'seen' }
+
+test('Administrator: cancelling a show of the past shows first what it means for members, and is saved only after that', async (t) => {
+  const was = listShow(id(5), 'Old Night', '10', { date_time: '2020-01-10T01:00:00Z' })
+  const sent = []
+  await mount(t, showPage(was.id), {
+    '/api/profile': json({ ...profile, is_admin: true }), [`/api/shows/${was.id}`]: json(was),
+    [`/api/shows/${was.id}/lifecycle`]: (init) => {
+      sent.push(JSON.parse(init.body))
+      return sent.length === 1 ? json({ error: 'Check first', reason: 'effect', effect: EFFECT }, 409) : json({ show: { ...was, lifecycle_status: 'cancelled' } })
+    },
+  }, async (view) => {
+    const item = (await menuOf(view, 'Old Night')).find((node) => words(node) === 'Postpone or cancel')
+    await press(view, item)
+    await view.until(() => view.window.document.querySelector('[role="dialog"]'))
+    const dialog = () => view.window.document.querySelector('[role="dialog"]')
+    const button = (name) => [...dialog().querySelectorAll('button')].find((node) => words(node) === name)
+    assert.deepEqual([...dialog().querySelectorAll('input[type="radio"]')].map((input) => input.value), ['reschedule', 'postpone', 'cancel'])
+    assert.ok(button('Choose what happens').disabled)
+    await press(view, dialog().querySelector('input[value="cancel"]'))
+    await press(view, button('Cancel show'))
+    assert.deepEqual(sent, [{ action: 'cancel', expected: { lifecycle_status: null, date_time: was.date_time } }])
+    assert.match(words(dialog()), /What changes for members/)
+    await press(view, button('Cancel show'))
+    assert.equal(sent[1].effect_print, 'seen')
+    assert.ok(globalThis.routeStatesToasts.some((toast) => toast.title === 'Show cancelled'))
+  })
+  // The same menu for a member has no such item.
+  await mount(t, showPage(was.id), { [`/api/shows/${was.id}`]: json(was) }, async (view) => {
+    assert.ok(!(await menuOf(view, 'Old Night')).some((node) => /Postpone|status/.test(words(node))))
+  })
+})
+
+test('Concert Day: a show that is off counts nothing down and asks nobody to check in', async (t) => {
+  const minutes = (n) => new Date(Date.now() + n * 60_000).toISOString()
+  const showId = id(6)
+  const day = (lifecycle_status) => ({
+    viewerId: 'fixture-member', show: { ...listShow(showId, 'Tonight', '10'), date_time: minutes(-30), myStatus: 'going', myTicket: { status: 'secured', providerOverride: null, accessMethod: null, questionResolved: true }, poster_url: null, notes: null, venue_id: null, series: null, show_artists: [], lifecycle_status },
+    lineup: [], planners: {}, myPicks: [], details: null, autoTab: true, venue: null, checklist: [], festival: null, scheduleEdit: null, window: { opensAt: minutes(-360), closesAt: minutes(360) }, schedule: [], arrivals: [],
+  })
+  const concert = () => import(new URL('components/companion/ConcertDay.tsx', root).href).then((module) => ({ default: () => createElement(module.ConcertDay, { showId }) }))
+  await mount(t, concert, { [`/api/shows/${showId}/companion`]: json(day(null)) }, async (view) => { assert.ok(view.has('.companion-arrive-button')) })
+  for (const status of ['postponed', 'cancelled']) {
+    await mount(t, concert, { [`/api/shows/${showId}/companion`]: json(day(status)) }, async (view) => {
+      assert.ok(!view.has('.companion-arrive-button'), status)
+      assert.match(words(view.container.querySelector('.companion-hero-board')), new RegExp(`^${status}\\. `, 'i'))
+      assert.doesNotMatch(view.text(), /The show is on|Who went|Thanks for going/)
+    })
+  }
+})

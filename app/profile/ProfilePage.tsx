@@ -68,7 +68,7 @@ const NONE: never[] = []
 /** Rows drawn with the page itself, more than a screen holds, and how many follow at a time (use-progressive-reveal.ts). */
 const FIRST_ROWS = 10
 const MORE_ROWS = 12
-const showsOf = (year: number | 'all', data: Partial<MyShows>): YearOfShows => ({ year, upcoming: data.upcoming || NONE, past: data.past || NONE })
+const showsOf = (year: number | 'all', data: Partial<MyShows>): YearOfShows => ({ year, upcoming: data.upcoming || NONE, past: data.past || NONE, pending: data.pending || NONE })
 /** From here a show opens beside the list; below it, in place (my-shows.css). */
 const BESIDE_QUERY = '(min-width: 1024px)'
 
@@ -143,6 +143,7 @@ function MyShowsContent() {
   // What is ahead does not depend on the year: it stays where it is while another year loads.
   const upcoming = (current ?? history)?.upcoming ?? NONE
   const past = current?.past ?? NONE
+  const pending = (current ?? history)?.pending ?? NONE
   const listReady = mounted && Boolean(profile) && Boolean(current) && !loading
   // The section list is there before the shows are, so a return to it does not wait for them.
   const sectionsReady = mounted && Boolean(profile)
@@ -178,8 +179,8 @@ function MyShowsContent() {
   const thisYear = appYear(new Date())
   const years = yearsToOffer(selectedYear, figures, figuresLoading)
   // Beside the list: the show that was chosen, or the next one, or the latest night.
-  const chosen = useMemo(() => [...upcoming, ...past].find(({ id }) => id === chosenId) ?? upcoming[0] ?? past[0] ?? null, [upcoming, past, chosenId])
-  const nothing = Boolean(current) && upcoming.length === 0 && past.length === 0 && (allTime || (selectedYear === thisYear && (figures?.shows ?? 0) === 0))
+  const chosen = useMemo(() => [...upcoming, ...pending, ...past].find(({ id }) => id === chosenId) ?? upcoming[0] ?? past[0] ?? pending[0] ?? null, [upcoming, pending, past, chosenId])
+  const nothing = Boolean(current) && upcoming.length === 0 && past.length === 0 && pending.length === 0 && (allTime || (selectedYear === thisYear && (figures?.shows ?? 0) === 0))
   const lead = merchFor?.show_artists.find((artist) => artist.position === 'Headliner') ?? merchFor?.show_artists[0]
 
   if (profileFailed) return <ProfileLoadError page="Profile" onRetry={retryProfile} />
@@ -258,6 +259,12 @@ function MyShowsContent() {
                       {!folded && <ul id="my-shows-upcoming-list" className="nights">{upcoming.slice(0, rows).map((show) => night(show, false))}</ul>}
                     </section>
                   )}
+                  {pending.length > 0 && (
+                    <section className="my-shows-section" aria-labelledby="my-shows-pending">
+                      <h3 id="my-shows-pending">Postponed and cancelled<span className="detail-count">{pending.length}</span></h3>
+                      <ul className="nights">{pending.map((show) => night(show, false))}</ul>
+                    </section>
+                  )}
 
                   <section className="my-shows-section" aria-labelledby="my-shows-past" aria-busy={loading || undefined}>
                     <div className="my-shows-head">
@@ -279,7 +286,7 @@ function MyShowsContent() {
             </div>
             {/* Its room is there from the start, so the list does not change its width when it fills. */}
             {!nothing && <aside className="my-shows-beside" aria-label={chosen ? `Chosen show: ${chosen.title}` : undefined}>
-              {beside && chosen && <div className="my-shows-chosen"><ChosenNight show={chosen} isPast={!upcoming.includes(chosen)} onAddMerch={setMerchFor} /></div>}
+              {beside && chosen && <div className="my-shows-chosen"><ChosenNight show={chosen} isPast={past.includes(chosen)} onAddMerch={setMerchFor} /></div>}
             </aside>}
           </div>
         </PageMemoryContext>
