@@ -56,6 +56,7 @@ import { afterRsvp, noTicket, type MyTicket } from '@/lib/tickets'
 import type { RSVPSummary, SeriesRef, Show } from '@/lib/types'
 import { AuditEntry } from '@/components/audit/AuditEntry'
 import { auditDays } from '@/lib/audit'
+import { JournalKit } from './JournalKit'
 import { MerchKit } from './MerchKit'
 import { syntheticAttendanceScenarios, syntheticAttendees, syntheticAuditEvents, syntheticRsvps, syntheticShow } from './kit-data'
 import type { FrameName } from './frame-names'
@@ -661,6 +662,7 @@ const frames: Record<FrameName, () => ReactNode> = {
   'dialog-confirm': DialogConfirmFrame,
   'theme-workshop': ThemeWorkshopFrame,
   introduction: IntroductionFrame,
+  journal: JournalKit,
 }
 
 /** The one-time introduction (MAINT-16): open any step; `?step=N` opens it on load. */
