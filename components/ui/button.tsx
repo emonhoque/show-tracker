@@ -9,7 +9,8 @@ import { cn } from "@/lib/utils"
  * Canonical button recipe (docs/v2/DESIGN.md §12).
  *
  * - Height: 44px (`--action-control-size`) is the standard; `sm` (36px) is for
- *   dense inline rows only. Icon-only buttons are square at the same heights.
+ *   dense inline rows only; under a finger its target reaches 4px over its edge,
+ *   44px in all. Icon-only buttons are square at the same heights.
  * - Corner radius: `--radius-control` (8px). Icons: 16px. Label: 13px / 500.
  * - Focus: the shared ring from globals.css; no control restates it.
  * - Disabled: 50% opacity, no pointer events. Loading: spinner, aria-busy and
@@ -40,9 +41,9 @@ const buttonVariants = cva(
       },
       size: {
         default: "h-[var(--action-control-size)] min-w-[var(--action-control-size)] px-[var(--action-control-padding)]",
-        sm: "h-[var(--control-height-compact)] min-w-[var(--control-height-compact)] px-2.5",
+        sm: "relative pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:-inset-y-1 pointer-coarse:after:content-[''] h-[var(--control-height-compact)] min-w-[var(--control-height-compact)] px-2.5",
         icon: "size-[var(--action-control-size)]",
-        "icon-sm": "size-[var(--control-height-compact)]",
+        "icon-sm": "relative pointer-coarse:after:absolute pointer-coarse:after:-inset-1 pointer-coarse:after:content-[''] size-[var(--control-height-compact)]",
       },
     },
     defaultVariants: {
