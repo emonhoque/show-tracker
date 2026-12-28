@@ -1,7 +1,7 @@
 // Reading and writing directory files (V2.2.5, DEC-951). A file Show Tracker wrote carries for every record its id, its address (slug) and "check",
 // a short fingerprint of each exported value. With it an import can tell a value somebody edited in the file from one that is only old. Pure.
 import { readCsv, writeCsv } from '@/lib/data-transfer/csv'
-import { KINDS, TRANSFER_KINDS, asText, isTransferKind, type LineupRecordEntry, type TransferField, type TransferKind, type TransferRecord } from '@/lib/data-transfer/kinds'
+import { KINDS, TRANSFER_KINDS, asText, canChange, isTransferKind, type LineupRecordEntry, type TransferField, type TransferKind, type TransferRecord } from '@/lib/data-transfer/kinds'
 
 export const TRANSFER_VERSION = 1
 export const TRANSFER_LIMITS = { bytes: 4 * 1024 * 1024, rows: 5000, changes: 1000 } as const
@@ -19,7 +19,7 @@ export const lineupPrint = (entries: readonly LineupRecordEntry[]) => fingerprin
   [entry_id, artist, artist_id, billing, set_label, b2b, sets.map((set) => [set.item_id, set.starts, set.ends, set.stage])])) : '')
 
 const checkText = (record: TransferRecord, fields: readonly TransferField[], lineup: boolean) => [
-  ...fields.filter((field) => field.column || field.fixed).map((field) => `${field.key}:${fingerprint(asText(record.values[field.key]))}`),
+  ...fields.filter(canChange).map((field) => `${field.key}:${fingerprint(asText(record.values[field.key]))}`),
   ...(lineup && record.lineup ? [`lineup:${lineupPrint(record.lineup.entries)}`] : []),
 ].join(' ')
 
@@ -60,8 +60,6 @@ export interface FileRow {
   check: ReadonlyMap<string, string> | null
   /** Only what the file says: an empty cell is left out. */
   values: Record<string, string | typeof CLEAR>
-  /** What the file says in fields that no file changes (TransferField.fixed). */
-  fixed: Record<string, string>
   lineup?: FileEntry[]
 }
 export interface TransferFile { kind: TransferKind; format: 'csv' | 'json'; rows: FileRow[]; ignored: string[] }
@@ -103,13 +101,27 @@ function clockWords(value: string): string {
   return `${String(hour).padStart(2, '0')}:${clock[2]}`
 }
 
+const POINT_KEYS = [['latitude', 'lat'], ['longitude', 'lng', 'lon', 'long']] as const
+/** A point in one cell, as an object with named numbers, or in two columns. A bare list of two numbers does not say which is which, so it is not read. */
+function writtenPoint(source: Record<string, unknown>): unknown {
+  const inside = (value: unknown) => {
+    const own = value as Record<string, unknown>
+    const [latitude, longitude] = POINT_KEYS.map((names) => names.map((name) => plain(own[name])).find(Boolean))
+    return latitude || longitude ? `${latitude ?? ''}, ${longitude ?? ''}` : ''
+  }
+  const { coordinates } = source
+  if (Array.isArray(coordinates)) return coordinates.map(plain).join(' | ')
+  if (coordinates && typeof coordinates === 'object') return inside(coordinates)
+  return plain(coordinates) || inside(source)
+}
+
 function toRow(kind: TransferKind, line: number, source: Record<string, unknown>): FileRow {
   const id = plain(source[KINDS[kind].id])
-  const values: FileRow['values'] = {}, fixed: FileRow['fixed'] = {}
+  if (kind === 'venues') source = { ...source, coordinates: writtenPoint(source) }
+  const values: FileRow['values'] = {}
   for (const field of KINDS[kind].fields) {
     const value = plain(source[field.key])
-    if (field.column && value) values[field.key] = value.toLowerCase() === CLEAR ? CLEAR : value
-    if (field.fixed && value) fixed[field.key] = field.key === 'date' || field.key === 'time' ? clockWords(value) : value
+    if (canChange(field) && value) values[field.key] = value.toLowerCase() === CLEAR ? CLEAR : field.part === 'start' ? clockWords(value) : value
   }
   const lineup = kind === 'shows' && Array.isArray(source.lineup) ? source.lineup.flatMap((raw): FileEntry[] => {
     if (!raw || typeof raw !== 'object') return []
@@ -121,16 +133,17 @@ function toRow(kind: TransferKind, line: number, source: Record<string, unknown>
     }]
   }) : undefined
   // A damaged id is kept as text, so that the row is reported instead of being taken for a new record.
-  return { line, id: id || null, slug: nullable(source.slug), check: readCheck(plain(source.check)), values, fixed, ...(lineup ? { lineup } : {}) }
+  return { line, id: id || null, slug: nullable(source.slug), check: readCheck(plain(source.check)), values, ...(lineup ? { lineup } : {}) }
 }
 
 function finish(kind: TransferKind, format: 'csv' | 'json', rows: FileRow[], columns: readonly string[]): ReadResult {
   if (!rows.length) return no('The file has no rows.')
   if (rows.length > TRANSFER_LIMITS.rows) return no(`The file has ${rows.length} rows; ${TRANSFER_LIMITS.rows} at most.`)
   const known = new Set([KINDS[kind].id, 'slug', 'check', ...(kind === 'shows' ? ['lineup'] : []), ...KINDS[kind].fields.map((field) => field.key)])
+  if (kind === 'venues') for (const name of POINT_KEYS.flat()) known.add(name)
   const ignored = columns.filter((column) => column && !known.has(column))
-  if (!columns.some((column) => KINDS[kind].fields.some((field) => field.column && field.key === column)) && !columns.includes('lineup')) {
-    return no(`No column of this file can be imported. ${KINDS[kind].label} have: ${KINDS[kind].fields.filter((field) => field.column).map((field) => field.key).join(', ')}.`)
+  if (!(kind === 'venues' && POINT_KEYS.every((names) => names.some((name) => columns.includes(name)))) && !columns.some((column) => KINDS[kind].fields.some((field) => canChange(field) && field.key === column)) && !columns.includes('lineup')) {
+    return no(`No column of this file can be imported. ${KINDS[kind].label} have: ${KINDS[kind].fields.filter(canChange).map((field) => field.key).join(', ')}.`)
   }
   return { ok: true, file: { kind, format, rows, ignored } }
 }
@@ -139,7 +152,7 @@ function readJson(text: string, hint: TransferKind | null): ReadResult {
   let raw: unknown
   try { raw = JSON.parse(text) } catch { return no('The file is not valid JSON.') }
   const root = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
-  if ('schema_version' in root) return no('This is a show package. Open it in the AI Importer.', 'package')
+  if ('schema_version' in root) return no('New shows come through the AI Importer.', 'package')
   if ('show_tracker_personal_export' in root) return no('This is the export of a member’s own data. It is for reading and cannot be imported.', 'personal')
   const head = root.show_tracker_export as { kind?: unknown; version?: unknown } | undefined
   if (head && typeof head.version === 'number' && head.version > TRANSFER_VERSION) return no('This file was written by a newer version of Show Tracker.')

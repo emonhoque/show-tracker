@@ -94,6 +94,9 @@ export function formatUserTime(utcDate: string | Date, userTimeInput: string, ve
   }
 }
 
+/** A stored clock ("20:00") as it is printed ("8:00 PM"). */
+export const clock12 = (time: string) => { const hour = Number(time.slice(0, 2)); return `${hour % 12 || 12}:${time.slice(3, 5)} ${hour < 12 ? 'AM' : 'PM'}` }
+
 /** The clock part of a show's displayed time ("8:00 PM"), or '' when the show has no usable local time. */
 export function formatShowClock(utcDate: string | Date, userTimeInput: string, venueZone?: string | null): string {
   const clock = formatUserTime(utcDate, userTimeInput, venueZone).slice(formatUserTime(utcDate, '', venueZone).length + 2)

@@ -1,5 +1,6 @@
 // What the Import, Export and History views ask the server (V2.2.5).
 import type { LinkCheck, RequestChange } from '@/lib/data-transfer/compare'
+import type { ImportEffect } from '@/lib/data-transfer/effects.server'
 import type { TransferKind, TransferRecords } from '@/lib/data-transfer/kinds'
 import { spotifyArtistUrl } from '@/lib/entities'
 import { readResponse } from '@/lib/read-response'
@@ -55,12 +56,17 @@ export async function loadHistory(after?: Transfer, signal?: AbortSignal): Promi
 }
 
 export type SaveOutcome = { state: 'saved'; result: ImportOutcome } | { state: 'refused'; error: string } | { state: 'unknown' }
+  /** Nothing is saved yet: this is what it changes for members. `again` says why it is shown a second time. */
+  | { state: 'effect'; effect: ImportEffect; again?: string }
 
-/** Saves an import. When the connection breaks, the history tells whether it was saved; if that fails too, the answer is unknown. */
-export async function saveImport(request: { operation: string; kind: TransferKind; format: 'csv' | 'json'; file_name: string; rows: number; changes: RequestChange[] }): Promise<SaveOutcome> {
+/** Saves an import. One that changes what members' statistics count is answered with its effect first; `print` says that this effect was seen. When the connection breaks, the history tells whether it was saved; if that fails too, the answer is unknown. */
+export async function saveImport(request: { operation: string; kind: TransferKind; format: 'csv' | 'json'; file_name: string; rows: number; changes: RequestChange[]; print?: string }): Promise<SaveOutcome> {
   try {
-    const { result } = await post<{ result: ImportOutcome }>('run', request, 'The import could not be completed.')
-    return { state: 'saved', result }
+    const response = await fetch(`${BASE}/run`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, cache: 'no-store', body: JSON.stringify(request) })
+    const answer = await response.json().catch(() => null) as { result?: ImportOutcome; effect?: ImportEffect; error?: string } | null
+    if (answer?.effect) return { state: 'effect', effect: answer.effect, ...(answer.error ? { again: answer.error } : {}) }
+    if (response.ok && answer?.result) return { state: 'saved', result: answer.result }
+    return { state: 'refused', error: answer?.error || 'The import could not be completed.' }
   } catch (error) {
     if (!(error instanceof TypeError)) return { state: 'refused', error: (error as Error).message }
     return findImport(request.operation)

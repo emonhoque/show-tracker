@@ -2,19 +2,26 @@
 // or a similar one is only offered. Pure and client-safe.
 import { normalizedArtistName } from '@/lib/artist-attendance'
 import { looseKey } from '@/lib/loose-key'
-import { suggestRegion } from '@/lib/venue-region'
+import { CA_PROVINCE_CODES, US_STATE_CODES, normalizeRegion, textRegionOf } from '@/lib/place-identity'
 
 /** The exact key: the same rule as private.artist_name_key (NFC, whitespace collapsed and trimmed, ASCII case folded). */
 export const nameKey = (value: string | null | undefined) => normalizedArtistName(value ?? '')
+
+/** A city text without the state or province at its end, and that state: "Boston, MA", "Boston MA", and after a comma also its name, "Las Vegas, Nevada". */
+function townOf(text: string): { name: string; state: string } {
+  const coded = textRegionOf(text)
+  if (coded) return { name: nameKey(coded.base), state: coded.region }
+  const [, base, tail] = /^(.*\S)\s*,\s*([^,]+)$/.exec(text.trim()) ?? []
+  const [us, ca] = tail ? [normalizeRegion(tail, 'US'), normalizeRegion(tail, 'CA')] : []
+  const state = us && US_STATE_CODES.includes(us) ? us : ca && CA_PROVINCE_CODES.includes(ca) ? ca : ''
+  return state ? { name: nameKey(base), state } : { name: nameKey(text), state: '' }
+}
 
 /**
  * Whether two city texts mean the same city: "Boston" and "Boston, MA" do. Two texts that both name a state, and different ones, do not.
  */
 export function sameCity(a: string | null | undefined, b: string | null | undefined): boolean {
-  const [x, y] = [a, b].map((text) => {
-    const [, name, state] = /^(.*?)(?:,\s*|\s+)([A-Z]{2})\.?$/.exec((text ?? '').trim()) ?? []
-    return state && suggestRegion(text!) ? { name: nameKey(name), state } : { name: nameKey(text), state: '' }
-  })
+  const [x, y] = [a, b].map((text) => townOf(text ?? ''))
   return x.name === y.name && (!x.state || !y.state || x.state === y.state)
 }
 

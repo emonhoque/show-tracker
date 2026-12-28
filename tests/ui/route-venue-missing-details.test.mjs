@@ -161,7 +161,7 @@ test('naming the clock its shows are read on already is one confirmation, after 
     await view.type(EASTERN)
     await view.save()
     const dialog = () => view.doc.querySelector('[role="dialog"]')
-    assert.match(dialog().textContent, /Set New York time for Lake Hall\?Its 2 shows are read on New York time already.*no start time, date, figure, goal or badge changes.*For 1 show/)
+    assert.match(dialog().textContent, /Set New York time for Lake Hall\?New York time is the clock its 2 shows have already.*no start time, date, figure, goal or badge changes.*For 1 show/)
     assert.equal(dialog().querySelectorAll('input').length, 0)
     await act(async () => [...dialog().querySelectorAll('button')].find((node) => node.textContent === 'Set time zone').click())
     await view.settle()
@@ -184,7 +184,7 @@ test('naming the clock its shows are read on already is one confirmation, after 
 test('the time zone of a venue with shows opens the check of their start times, and saves only what was shown', async (t) => {
   const { planCorrection } = await import('../../lib/venue-dates/plan.ts')
   const LA = 'America/Los_Angeles', print = 'a'.repeat(64)
-  const shows = [{ id: 's1', title: 'Quiet Night', date_time: '2026-06-13T00:00:00Z', time_local: '20:00' }, { id: 's2', title: 'Late Night', date_time: '2026-06-14T03:00:00Z', time_local: '20:00' }]
+  const shows = [{ id: 's1', title: 'Quiet Night', date_time: '2026-06-13T00:00:00Z', time_local: '20:00' }, { id: 's2', title: 'Late Night', date_time: '2026-06-14T02:00:00Z', time_local: '20:00' }]
   const row = venue('v1', 'Canyon Hall', { time_zone: null }), sent = []
   await open(t, '?view=missing&missing=time_zone', [row], async (view) => {
     const button = (label) => [...view.doc.querySelectorAll('[role="dialog"] button')].find((node) => node.textContent.trim().startsWith(label))

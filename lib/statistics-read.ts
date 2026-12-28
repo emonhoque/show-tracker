@@ -30,7 +30,7 @@ function callChunks<T, R>(ids: readonly T[], read: (chunk: T[]) => Promise<R>): 
 }
 
 /** Runs independent reads, at most CHUNK_CONCURRENCY at once, and returns their results in order. The first failure fails them all. */
-async function together<T, R>(items: readonly T[], read: (item: T) => Promise<R>): Promise<R[]> {
+export async function together<T, R>(items: readonly T[], read: (item: T) => Promise<R>): Promise<R[]> {
   const results: R[] = new Array(items.length)
   let next = 0
   const worker = async () => {
@@ -296,7 +296,7 @@ export function rsvpsByShow(rows: readonly StatisticsRsvp[]): Map<string, Statis
   return byShow
 }
 
-/** Only the session owner's past Going shows that have unreviewed artist additions. */
+/** Only the session owner's past Going shows with an artist added since they last saved or confirmed their selection. */
 export async function readAttendanceReviewShows(db: SupabaseClient, showIds: readonly string[]): Promise<ReadonlySet<string>> {
   const result = new Set<string>()
   const chunks = await readChunks([...new Set(showIds)], (ids) => readAll<{ show_id: string }>((from, to) => db

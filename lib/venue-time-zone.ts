@@ -1,5 +1,6 @@
 // Venue time zones (FT-0321): the shared pieces for setting one. A suggestion only prefills the field; an administrator confirms it.
 import { isCalendarTimeZone } from '@/lib/calendar-time-zone'
+import { CA_PROVINCE_CODES, US_STATE_CODES, normalizeRegion, textRegionOf } from '@/lib/place-identity'
 
 /** United States states that sit in one zone. Split states (for example Texas, Florida, Indiana) are left out so nothing is guessed. */
 const STATE_ZONES: Record<string, string> = {
@@ -12,28 +13,68 @@ const STATE_ZONES: Record<string, string> = {
   CA: 'America/Los_Angeles', WA: 'America/Los_Angeles', HI: 'Pacific/Honolulu', AK: 'America/Anchorage',
 }
 
-const CITY_ZONES: Record<string, string> = {
-  'boston': 'America/New_York', 'new york': 'America/New_York', 'brooklyn': 'America/New_York', 'philadelphia': 'America/New_York',
-  'washington': 'America/New_York', 'atlanta': 'America/New_York', 'miami': 'America/New_York', 'orlando': 'America/New_York',
-  'tampa': 'America/New_York', 'detroit': 'America/New_York', 'toronto': 'America/Toronto', 'montreal': 'America/Toronto',
-  'chicago': 'America/Chicago', 'austin': 'America/Chicago', 'dallas': 'America/Chicago', 'houston': 'America/Chicago',
-  'san antonio': 'America/Chicago', 'nashville': 'America/Chicago', 'new orleans': 'America/Chicago', 'minneapolis': 'America/Chicago',
-  'st. louis': 'America/Chicago', 'kansas city': 'America/Chicago', 'milwaukee': 'America/Chicago', 'memphis': 'America/Chicago',
-  'denver': 'America/Denver', 'salt lake city': 'America/Denver', 'phoenix': 'America/Phoenix',
-  'los angeles': 'America/Los_Angeles', 'san francisco': 'America/Los_Angeles', 'oakland': 'America/Los_Angeles', 'san diego': 'America/Los_Angeles',
-  'seattle': 'America/Los_Angeles', 'portland': 'America/Los_Angeles', 'las vegas': 'America/Los_Angeles', 'vancouver': 'America/Vancouver',
-  'london': 'Europe/London', 'dublin': 'Europe/Dublin', 'paris': 'Europe/Paris', 'berlin': 'Europe/Berlin', 'amsterdam': 'Europe/Amsterdam',
-  'tokyo': 'Asia/Tokyo', 'sydney': 'Australia/Sydney', 'melbourne': 'Australia/Melbourne', 'mexico city': 'America/Mexico_City',
+/** Canadian provinces that sit in one zone, as far as a venue is concerned. */
+const PROVINCE_ZONES: Record<string, string> = { AB: 'America/Edmonton', MB: 'America/Winnipeg', NB: 'America/Moncton', NS: 'America/Halifax', PE: 'America/Halifax', QC: 'America/Toronto', YT: 'America/Whitehorse' }
+
+/** Countries with one clock, for the ones most venues abroad are in. The server knows the others (lib/venue-time-zone.server.ts). */
+const COUNTRY_ZONES: Record<string, string> = {
+  GB: 'Europe/London', IE: 'Europe/Dublin', FR: 'Europe/Paris', DE: 'Europe/Berlin', NL: 'Europe/Amsterdam', BE: 'Europe/Brussels', IT: 'Europe/Rome', CH: 'Europe/Zurich',
+  AT: 'Europe/Vienna', DK: 'Europe/Copenhagen', NO: 'Europe/Oslo', SE: 'Europe/Stockholm', FI: 'Europe/Helsinki', IS: 'Atlantic/Reykjavik', PL: 'Europe/Warsaw', CZ: 'Europe/Prague',
+  HU: 'Europe/Budapest', GR: 'Europe/Athens', TR: 'Europe/Istanbul', JP: 'Asia/Tokyo', KR: 'Asia/Seoul', HK: 'Asia/Hong_Kong', TW: 'Asia/Taipei', SG: 'Asia/Singapore',
+  TH: 'Asia/Bangkok', IN: 'Asia/Kolkata', AE: 'Asia/Dubai', IL: 'Asia/Jerusalem', CO: 'America/Bogota', ZA: 'Africa/Johannesburg', PR: 'America/Puerto_Rico',
 }
 
-/** A zone to offer for a venue's city, or null when none is certain. Understands "Austin", "Austin, TX" and "Austin TX". */
-export function suggestTimeZone(city: string): string | null {
-  const text = city.trim().toLowerCase().replace(/\s+/g, ' ')
+/** Cities known by name alone, with the state, province or country that has to agree when the venue names one. */
+const CITY_ZONES: Record<string, readonly [zone: string, where: string]> = {
+  'boston': ['America/New_York', 'MA'], 'new york': ['America/New_York', 'NY'], 'brooklyn': ['America/New_York', 'NY'], 'philadelphia': ['America/New_York', 'PA'],
+  'washington': ['America/New_York', 'DC'], 'atlanta': ['America/New_York', 'GA'], 'miami': ['America/New_York', 'FL'], 'orlando': ['America/New_York', 'FL'],
+  'tampa': ['America/New_York', 'FL'], 'detroit': ['America/New_York', 'MI'], 'toronto': ['America/Toronto', 'ON'], 'montreal': ['America/Toronto', 'QC'],
+  'chicago': ['America/Chicago', 'IL'], 'austin': ['America/Chicago', 'TX'], 'dallas': ['America/Chicago', 'TX'], 'houston': ['America/Chicago', 'TX'],
+  'san antonio': ['America/Chicago', 'TX'], 'nashville': ['America/Chicago', 'TN'], 'new orleans': ['America/Chicago', 'LA'], 'minneapolis': ['America/Chicago', 'MN'],
+  'st. louis': ['America/Chicago', 'MO'], 'kansas city': ['America/Chicago', 'MO KS'], 'milwaukee': ['America/Chicago', 'WI'], 'memphis': ['America/Chicago', 'TN'],
+  'denver': ['America/Denver', 'CO'], 'salt lake city': ['America/Denver', 'UT'], 'phoenix': ['America/Phoenix', 'AZ'],
+  'los angeles': ['America/Los_Angeles', 'CA'], 'san francisco': ['America/Los_Angeles', 'CA'], 'oakland': ['America/Los_Angeles', 'CA'], 'san diego': ['America/Los_Angeles', 'CA'],
+  'seattle': ['America/Los_Angeles', 'WA'], 'las vegas': ['America/Los_Angeles', 'NV'], 'vancouver': ['America/Vancouver', 'BC'],
+  'london': ['Europe/London', 'GB'], 'dublin': ['Europe/Dublin', 'IE'], 'paris': ['Europe/Paris', 'FR'], 'berlin': ['Europe/Berlin', 'DE'], 'amsterdam': ['Europe/Amsterdam', 'NL'],
+  'tokyo': ['Asia/Tokyo', 'JP'], 'sydney': ['Australia/Sydney', 'AU'], 'melbourne': ['Australia/Melbourne', 'AU'], 'mexico city': ['America/Mexico_City', 'MX'],
+}
+
+export interface VenuePlace { city: string; region?: string | null; country?: string | null }
+
+/** The state or province a venue is in, from its own field or from the end of its city text; the two have to agree. */
+export function stateOf({ city, region, country }: VenuePlace): { code: string; country: 'US' | 'CA' } | 'unclear' | null {
+  const known = (['US', 'CA'] as const).flatMap((one) => {
+    if (!region?.trim() || (country && country !== one)) return []
+    const code = normalizeRegion(region.replace(/\./g, ''), one)
+    return Object.hasOwn(one === 'US' ? STATES : PROVINCES, code) ? [{ code, country: one }] : []
+  })
+  const tail = textRegionOf(city.trim())
+  const written = tail && (!country || country === tail.country) ? { code: tail.region, country: tail.country } : null
+  if (known[0] && written && (known[0].code !== written.code || known[0].country !== written.country)) return 'unclear'
+  return known[0] ?? written
+}
+const STATES = Object.fromEntries(US_STATE_CODES.map((code) => [code, true])), PROVINCES = Object.fromEntries(CA_PROVINCE_CODES.map((code) => [code, true]))
+
+/** The zone of a state or province that has only one. */
+export const zoneOfState = ({ code, country }: { code: string; country: 'US' | 'CA' }): string | null => (country === 'US' ? STATE_ZONES : PROVINCE_ZONES)[code] ?? null
+
+/**
+ * A zone to offer for a venue, or null when what is known leaves a doubt. The state or province may stand in its own field or at the end of
+ * the city ("Austin", "Austin, TX", "Austin TX"). For lists and packages; the venue forms ask the server, which knows more places.
+ */
+export function suggestTimeZone(city: string, where: { region?: string | null; country?: string | null } = {}): string | null {
+  const text = city.trim().replace(/\s+/g, ' ')
   if (!text) return null
-  const [name, ...rest] = text.split(/\s*,\s*/)
-  if (CITY_ZONES[name]) return CITY_ZONES[name]
-  const tail = (rest.join(' ') || name.split(' ').pop() || '').toUpperCase().replace(/[^A-Z]/g, '')
-  return STATE_ZONES[tail] ?? null
+  const state = stateOf({ city: text, ...where })
+  if (state === 'unclear') return null
+  const country = state?.country ?? where.country ?? null
+  const single = state ? zoneOfState(state) : country ? COUNTRY_ZONES[country] : null
+  if (single) return single
+  const known = CITY_ZONES[(state ? textRegionOf(text)?.base ?? text : text).split(',')[0].trim().toLowerCase()]
+  if (!known) return null
+  const agrees = known[1].split(' ').includes(state?.code ?? country ?? '')
+  // A name alone is enough only when nothing beside it says otherwise: "Vancouver, Washington" is not the one in Canada.
+  return agrees || (!state && !country && !where.region?.trim() && !text.includes(',')) ? known[0] : null
 }
 
 export function normalizeTimeZoneInput(value: string): string | null | undefined {

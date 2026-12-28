@@ -230,13 +230,24 @@ export async function attendanceApplicationChecks(db, ok) {
     } finally { await db.exec('reset role') }
     const grown = (await getSheet(2)).body
     assert.deepEqual(grown.artists.filter((a) => a.isNew).map((a) => a.name), ['Late Addition'])
-    assert.ok(!grown.artists.find((a) => a.name === 'Late Addition').selected)
+    assert.ok(grown.artists.find((a) => a.name === 'Late Addition').selected, 'it counts already, and is marked as new')
+    assert.deepEqual(grown.artists.filter((a) => a.selected).map((a) => a.name).length, 2, 'what was left out stays left out')
     const pastCard = async (n) => (await read(await pastRoute(request('/api/shows/past')))).body.shows.find((row) => row.id === show(n))
     assert.equal((await pastCard(2)).artistsSeenReview, true)
     assert.equal((await pastCard(4)).artistsSeenReview, undefined, 'default attendance needs no review')
     signIn(BEA)
     assert.equal((await pastCard(2)).artistsSeenReview, undefined, 'the indicator is owner only')
     signIn(ALEX)
+    // Saving the same choice confirms it: nothing else changes, and the artist is no longer new.
+    const same = await choose(2, grown.performances.filter((row) => row.selected).flatMap((row) => row.entryIds))
+    const chosenNow = () => q('select entry_id from show_attendance_entries where user_id = $1 and show_id = $2 order by 1', [ALEX, show(2)])
+    const kept = [await chosenNow(), await held()]
+    assert.equal((await put(2, { ...same, lineupRevision: same.lineupRevision - 1, acknowledged: [] })).status, 200)
+    assert.equal((await pastCard(2)).artistsSeenReview, true, 'a page with an older lineup confirms nothing')
+    assert.equal((await put(2, { ...same, acknowledged: [] })).status, 200)
+    assert.equal((await pastCard(2)).artistsSeenReview, undefined)
+    const confirmed = (await getSheet(2)).body
+    assert.deepEqual([confirmed.artists.filter((a) => a.isNew), confirmed.artists.filter((a) => a.selected).length, [await chosenNow(), await held()]], [[], 2, kept])
     assert.equal((await put(2, { ...(await choose(2, [], false)), acknowledged: [] })).status, 200)
     assert.equal((await pastCard(2)).artistsSeenReview, undefined)
     ok('a later artist addition marks the owner action and sheet; default, other users and Reset have no marker', true)

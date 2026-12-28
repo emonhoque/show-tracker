@@ -1,17 +1,19 @@
 import { uuidParam } from '@/lib/api-schemas'
 import { NextRequest, NextResponse } from 'next/server'
+import { hasShowStarted } from '@/lib/attendance'
 import { z } from 'zod'
-import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { memberGet } from '@/lib/supabase/member-get'
 import { getActiveMember } from '@/lib/active-member.server'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
+import { readBadgeInputEpoch } from '@/lib/badges'
 import { parseSaveDetails } from '@/lib/show-editor/details.server'
+import { editEffect } from '@/lib/show-editor/effect.server'
 import { savedStart, showLocalToUTC } from '@/lib/time'
 import { showProviderSchema } from '@/lib/ticket-schemas'
 import { readShow } from '@/lib/show-read'
 import { SELF_DELETE_MESSAGES, isSelfDeleteRefusal } from '@/lib/show-self-delete'
 import { showSeriesIdSchema } from '@/lib/series-schemas'
-import { parseLineupRevision, parseShowLineup, readVenueTimeZone, resolveShowVenue, saveShow } from '@/lib/show-entities'
+import { parseLineupRevision, parseShowLineup, readVenueTimeZone, resolveShowVenue, saveShow, type SeenEffect, type ShowFields } from '@/lib/show-entities'
 import {
   validateTitle,
   validateVenue,
@@ -128,7 +130,7 @@ export async function PUT(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { supabase, user } = await getAuthenticatedUser()
+    const { supabase, user } = await getActiveMember()
     if (!user) {
       return signInNotChecked(supabase) ?? NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
@@ -229,9 +231,7 @@ export async function PUT(
     // `correct_start`: the member said that the clock is right where an older import stored another start (DR-519), so it is computed anew.
     const utcDateTime = body.correct_start === true ? showLocalToUTC(typed.date, typed.time, zone) : savedStart({ ...current, zone: storedZone }, typed)
 
-    // The details and (when the request includes it) the lineup are saved in one transaction (public.save_show, B-54):
-    // a refused lineup leaves the show exactly as it was. venue_id and series_id change only when the request names them.
-    const saved = await saveShow(supabase, id, {
+    const fields: ShowFields = {
       title: titleValidation.sanitizedValue ?? null,
       date_time: utcDateTime.toISOString(),
       time_local: timeValidation.sanitizedValue ?? null,
@@ -244,7 +244,30 @@ export async function PUT(
       notes: notesValidation.sanitizedValue || null,
       ...(venueLink.present ? { venue_id: venueLink.venueId } : {}),
       ...(Object.hasOwn(body, 'series_id') ? { series_id: seriesValidation.data || null } : {})
-    }, lineup.lineup, lineupRevision, expected.data, extra.details(utcDateTime.toISOString(), zone))
+    }
+
+    // An administrator who adds an artist to a past show first sees what that changes for members (V2.3.1), as in an import; the second request
+    // names what was seen. The answer names members and their badges, so nobody else gets it.
+    const now = new Date()
+    let seen: SeenEffect | null = null
+    if (lineup.lineup && [new Date(current.date_time), utcDateTime].some((start) => hasShowStarted(start.toISOString(), now))) {
+      const { data: adminRow, error: adminError } = await createSupabaseAdminClient().from('app_admins').select('user_id').eq('user_id', user.id).maybeSingle()
+      if (adminError) throw adminError
+      // The epoch first, so that a change made while this reads is noticed when saving.
+      const epoch = adminRow ? await readBadgeInputEpoch() : null
+      const worked = epoch === null ? null : await editEffect(supabase, id, fields, lineup.lineup, lineupRevision, now)
+      const effect = worked?.effect
+      if (effect && effect.print !== body.effect_print) {
+        return NextResponse.json({
+          error: body.effect_print ? 'Something changed since you checked the effect. Nothing was saved: look at it again.' : 'Check first what this changes for members. Nothing was saved.', reason: 'effect', effect,
+        }, { status: 409, headers: { 'Cache-Control': 'private, no-store' } })
+      }
+      if (worked && epoch !== null) seen = { holds: worked.holds, epoch }
+    }
+
+    // The details and (when the request includes it) the lineup are saved in one transaction (public.save_show, B-54):
+    // a refused lineup leaves the show exactly as it was. venue_id and series_id change only when the request names them.
+    const saved = await saveShow(supabase, id, fields, lineup.lineup, lineupRevision, expected.data, extra.details(utcDateTime.toISOString(), zone), seen)
 
     if (!saved.ok) {
       return NextResponse.json(

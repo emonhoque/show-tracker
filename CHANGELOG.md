@@ -4,6 +4,24 @@ All notable changes to Show Tracker will be documented in this file.
 
 ---
 
+## [2.3.1] - 2026-12-28
+
+Corrections by file: what Edit Show can change for one show, an administrator can now change for many, after seeing what it means for members. No member data is removed or changed by the update.
+
+### For administrators and maintenance
+- **Correct shows with a file** — A CSV or JSON file under Import can change titles, dates and start times, venues and the lineups of past shows. Each kind of change has its own section with the old and the new value, warnings and its own approval. Empty cells and missing rows change nothing.
+- **What changes for members** — Before such changes are saved, the page says which figures, goals and badges they affect, and for how many members. Attendance, expenses, reviews and Journal cards stay as they are. Earned badges stay, with their dates. A badge that only the correction makes possible waits for your answer in Venues.
+- **Artists added to past shows** — An added artist counts as seen for everyone who was Going, in Edit Show and in a file alike. That includes members who had already chosen their artists of that show: the added one is selected and marked New in Artists Seen, where they can deselect it, or save to confirm it. Their other choices stay, and an artist they had deselected stays deselected, also when a correction takes the artist off the lineup and adds them again. Edit Show now also shows an administrator what the addition changes for members before it is saved.
+- **A show package corrects too** — Under Import, a package can be compared with the shows that exist already, past ones included. Each show is found by its title and date, and artists on record are linked by name. The AI Importer remains the way for new shows.
+- **Drag and drop** — Drop a file on Import, or a package on the AI Importer. A file dropped beside the area no longer opens in the browser.
+- **Venue names on shows** — One button lists every show whose venue name differs from the name of its venue today. A show may keep the name of that night: only what you approve is changed.
+- **Time zone from the place** — The suggestion for a venue uses its city, region, country and coordinates, in every country. It asks when a place could be two, and never chooses for you.
+- **Coordinates** — Any valid coordinates are accepted, also with few decimals; a rough point gets a warning. Say whether they mark the entrance or the venue as a whole.
+- **Clearer questions about start times** — Two answers that would save the same are no longer asked about, and the others say what each of them changes.
+- **Messages that help** — What a file cannot change is listed with its row, its show or venue, the field, and what to do about it.
+
+---
+
 ## [2.3.0] - 2026-12-28
 
 Your own concert journal: a card for each show you went to, with your photos and words. It is private, optional, and stays hidden until an administrator turns it on. No member data is removed or changed.

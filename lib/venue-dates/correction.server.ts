@@ -1,11 +1,11 @@
 import 'server-only'
 import { createHash } from 'node:crypto'
 import { readBadgeInputEpoch } from '@/lib/badges'
-import { zoneOfShow } from '@/lib/show-calendar'
-import { readAll } from '@/lib/statistics-read'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { readAll, readChunks } from '@/lib/statistics-read'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 import { memberEffects, type MemberEffects } from '@/lib/venue-dates/effects.server'
-import { isAnswered, isChanged, outcomeOf, planCorrection, type Answer, type ShowCorrection, type VenueShow } from '@/lib/venue-dates/plan'
+import { isAnswered, isChanged, outcomeOf, planCorrection, sameClock, type Answer, type ShowCorrection, type VenueShow } from '@/lib/venue-dates/plan'
 import type { DateReading } from '@/lib/venue-dates/reading'
 
 /*
@@ -26,7 +26,7 @@ export interface VenueDatesPreview {
   years: MemberEffects['years']
   /** Goals are private: only how many. */
   goals: MemberEffects['goals']
-  /** The venue is read on this clock already, and nothing at all would change: one confirmation is enough (DEC-969). */
+  /** Its shows are read on this clock already, whatever its name, and nothing at all would change: one confirmation is enough (DEC-969). */
   unchanged: boolean
   /** What was shown; saving needs the same. */
   print: string
@@ -34,11 +34,12 @@ export interface VenueDatesPreview {
 
 type Correction = { preview: VenueDatesPreview; epoch: string; holds: MemberEffects['holds'] }
 
-export async function workOutCorrection(venueId: string, timeZone: string | null, answers: Record<string, Answer>, now: Date): Promise<Correction | null> {
+/** `session` is the administrator's own: the server key has no right to timetables, and only how many times each one holds is asked for. */
+export async function workOutCorrection(session: SupabaseClient, venueId: string, timeZone: string | null, answers: Record<string, Answer>, now: Date): Promise<Correction | null> {
   const db = createSupabaseAdminClient()
   // First, so a change made while this reads is noticed when saving.
   const epoch = await readBadgeInputEpoch()
-  type Row = VenueShow & { recycled_at: string | null; going: Array<{ user_id: string | null }> }
+  type Row = Omit<VenueShow, 'sets'> & { recycled_at: string | null; going: Array<{ user_id: string | null }> }
   const [{ data: venue, error }, rows] = await Promise.all([
     db.from('venues').select('id, name, city, time_zone').eq('id', venueId).maybeSingle<VenueDatesPreview['venue']>(),
     readAll<Row>((from, to) => db.from('shows').select('id, title, date_time, time_local, recycled_at, going:rsvps(user_id)', { count: 'exact' })
@@ -47,7 +48,11 @@ export async function workOutCorrection(venueId: string, timeZone: string | null
   if (error) throw new Error('Could not read the venue', { cause: error })
   if (!venue) return null
 
-  const plan = planCorrection(rows, venue.time_zone, timeZone, answers)
+  type Entry = { id: string; show_id: string }
+  const entries = (await readChunks(rows.map((row) => row.id), (ids) => readAll<Entry>((from, to) => session.from('show_schedule_items').select('id, show_id', { count: 'exact' })
+    .in('show_id', ids).order('id').range(from, to).overrideTypes<Entry[], { merge: false }>(), (row) => row.id))).flat()
+  const sets = (row: Row) => (row.recycled_at ? null : entries.filter((entry) => entry.show_id === row.id).length)
+  const plan = planCorrection(rows.map((row) => ({ ...row, sets: sets(row) })), venue.time_zone, timeZone, answers)
   const stored = new Map(rows.map((row) => [row.id, row]))
   const after: DateReading = {
     zones: new Map([[venueId, timeZone]]),
@@ -62,7 +67,7 @@ export async function workOutCorrection(venueId: string, timeZone: string | null
     shows: plan.map((show) => ({ ...show, recycled: stored.get(show.id)!.recycled_at !== null, going: stored.get(show.id)!.going.length })),
     badges, keptDates: holds.filter((hold) => hold.kind === 'date').length,
     years, goals,
-    unchanged: zoneOfShow(venue.time_zone) === zoneOfShow(timeZone) && !plan.some(isChanged) && holds.length === 0 && years.length === 0 && goals.changed === 0,
+    unchanged: plan.every(sameClock) && !plan.some(isChanged) && holds.length === 0 && years.length === 0 && goals.changed === 0,
   }
   return { preview: { ...shown, print: createHash('sha256').update(JSON.stringify([shown, holds])).digest('hex') }, epoch, holds }
 }

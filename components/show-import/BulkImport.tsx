@@ -8,6 +8,7 @@ import Link from '@/components/PressLink'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
+import { FileDrop } from '@/components/ui/file-drop'
 import { Field } from '@/components/ui/form'
 import { Textarea } from '@/components/ui/input'
 import { ProgressBar } from '@/components/ui/progress'
@@ -257,14 +258,14 @@ export function BulkImport({ onOpenChange }: { onOpenChange: (open: false | 'rev
         )}
         <div className="transfer-pair">
           <div className="transfer-form">
-            <section className="transfer-start">
+            <FileDrop label="Drop the package here" onFiles={(files) => { if (files.length > 1) { clear(); setPhase({ name: 'start', file: `${files.length} files`, issues: [{ path: '', message: 'Drop one package at a time.' }] }) } else void choose(files[0]) }}>
               <h2 ref={heading} tabIndex={-1} className="transfer-title">Import a show package</h2>
-              <p className="transfer-muted">ZIP or JSON, up to {IMPORT_LIMITS.shows} shows</p>
+              <p className="transfer-muted">Drop a ZIP or JSON file here, up to {IMPORT_LIMITS.shows} shows</p>
               <div className="transfer-actions">
                 <Button onClick={() => fileInput.current?.click()}><FileUp aria-hidden="true" />Choose file</Button>
                 <Button variant="outline" onClick={() => void paste()}><ClipboardPaste aria-hidden="true" />Paste JSON</Button>
               </div>
-            </section>
+            </FileDrop>
             {phase.paste !== undefined ? (
               <form className="import-paste" onSubmit={(event) => { event.preventDefault(); readPasted(phase.paste!) }}>
                 <Field label="Package as JSON" description={phase.notice}>

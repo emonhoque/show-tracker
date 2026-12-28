@@ -18,6 +18,7 @@ const CA = Object.entries({
   AB: 'Alberta', BC: 'British Columbia', MB: 'Manitoba', NB: 'New Brunswick', NL: 'Newfoundland and Labrador', NS: 'Nova Scotia', NT: 'Northwest Territories',
   NU: 'Nunavut', ON: 'Ontario', PE: 'Prince Edward Island', QC: 'Quebec', SK: 'Saskatchewan', YT: 'Yukon',
 })
+export const US_STATE_CODES = US.map(([code]) => code), CA_PROVINCE_CODES = CA.map(([code]) => code)
 const CODES: Record<string, ReadonlySet<string>> = { US: new Set(US.map(([code]) => code)), CA: new Set(CA.map(([code]) => code)) }
 const NAMES: Record<string, ReadonlyMap<string, string>> = {
   US: new Map(US.map(([code, name]) => [name.toLowerCase(), code])),

@@ -9,6 +9,8 @@ const { readTransferFile, writeTransferCsv, writeTransferJson, transferFileName 
 const { indexRecords, matchRow } = await import('../../lib/data-transfer/match.ts')
 const { isApproved, linksToCheck, planTransfer, requestChanges, startApprovals } = await import('../../lib/data-transfer/compare.ts')
 
+const { venueNameFile } = await import('../../lib/data-transfer/venue-names.ts')
+
 const id = (n) => `a0000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const SPOTIFY = (n) => `https://open.spotify.com/artist/${String(n).padStart(22, 'S')}`
 const artist = (n, name, values = {}, extra = {}) => ({ id: id(n), slug: name.toLowerCase().replace(/\W+/g, '-') + (values.note ? `-${values.note.toLowerCase()}` : ''), name, detail: values.note ?? null,
@@ -75,7 +77,7 @@ ${id(3)},[clear],,,https://soundcloud.com/lowtide,not a link`)
   assert.deepEqual(result.changes.filter((change) => change.alone).map((change) => change.key), [`${id(2)}:soundcloud`, `${id(4)}:soundcloud`, `${id(5)}:apple_music`])
   assert.deepEqual(result.left.map((entry) => entry.label), ['Name', 'Spotify', 'SoundCloud'])
   const request = requestChanges(result, startApprovals(result), indexRecords('artists', ARTISTS))
-  assert.deepEqual(request, [{ id: id(1), values: { note: { from: null, to: 'Chicago' }, soundcloud: { from: null, to: 'https://soundcloud.com/novalane' } } }])
+  assert.deepEqual(request, [{ id: id(1), row: 2, name: 'Nova Lane', values: { note: { from: null, to: 'Chicago' }, soundcloud: { from: null, to: 'https://soundcloud.com/novalane' } } }])
 })
 
 test('A value changed in Show Tracker after the export stays; when the file changed it as well, both are shown', () => {
@@ -179,27 +181,137 @@ const SHOWS = [{ id: id(31), slug: 'night-signal', name: 'Night Signal', detail:
     { entry_id: id(41), artist: 'Nova Lane', artist_id: id(1), billing: 'headliner', set_label: null, b2b: null, sets: [{ item_id: id(51), starts: '2027-06-12T22:00', ends: null, stage: 'Main' }] },
     { entry_id: id(42), artist: 'Mira Sol', artist_id: null, billing: 'support', set_label: null, b2b: null, sets: [] }] } }]
 const showFile = (edit) => { const raw = JSON.parse(writeTransferJson('shows', SHOWS, new Set(['title', 'date', 'notes', 'group', 'photo_link', 'lineup']), new Date())); edit(raw.shows[0]); return JSON.stringify(raw) }
-test('Shows: a changed title, date or venue is named and never taken; an artist the file leaves out stays; lineup and set changes need approval', () => {
+const VENUES = [
+  { id: id(71), name: 'Harbor Pavilion', city: 'Boston', other_names: ['Harborlights'], time_zone: null }, { id: id(72), name: 'Canyon Hall', city: 'Los Angeles, CA', other_names: [], time_zone: 'America/Los_Angeles' },
+  { id: id(73), name: 'Twin Room', city: 'Boston', other_names: [], time_zone: null }, { id: id(74), name: 'The Twin Room', city: 'Boston', other_names: ['Twin Room'], time_zone: null }, { id: id(75), name: 'Pier Room', city: 'Boston, MA', other_names: [], time_zone: 'America/New_York' },
+]
+const NOW = new Date('2027-07-01T12:00:00Z')
+/** A show of June 2027: past or ahead by `past`, at the Harbor Pavilion under an older name. */
+const placed = (values = {}, extra = {}) => ({ ...SHOWS[0], ...extra, values: { ...SHOWS[0].values, venue: 'Harborlights', city: 'Boston', time: '00:00', time_zone: 'America/New_York', ...values }, past: true, start: '2027-06-12T04:00:00Z', written_time: '00:00', venue_id: id(71), ...extra })
+const row = (values, extra) => JSON.stringify({ shows: [{ show_id: id(31), ...values, ...extra }] })
+const showPlan = (show, values, options = {}) => plan([show], row(values), { venues: VENUES, now: NOW, ...options }, 'shows')
+
+test('Shows: title, date, lineup and set changes need approval; an artist the file leaves out stays', () => {
   assert.equal(plan(SHOWS, showFile(() => {}), {}, 'shows').unchanged, 1)
   const result = plan(SHOWS, showFile((show) => {
     show.title = 'Changed'; show.date = '2027-06-13'; show.photo_link = 'https://photos.example/a'; show.group = 'night signal tour'
     show.lineup = [{ ...show.lineup[0], billing: 'support', sets: [{ ...show.lineup[0].sets[0], starts: '2027-06-13T00:30' }] }, { artist: 'Halogen Coast', sets: [{ starts: '2027-06-12T20:00' }] }]
-  }), { groups: [{ id: id(61), name: 'Night Signal Tour' }] }, 'shows')
-  assert.deepEqual(result.changes.map((change) => [change.label, change.kind]), [['Group', 'fill'], ['Billing of Nova Lane', 'replace'], ['Set time of Nova Lane', 'replace'], ['Lineup', 'add']])
+  }), { groups: [{ id: id(61), name: 'Night Signal Tour' }], now: new Date('2027-01-01T00:00:00Z') }, 'shows')
+  assert.deepEqual(result.changes.map((change) => [change.label, change.kind]), [['Title', 'replace'], ['Group', 'fill'], ['Date and start time', 'replace'], ['Billing of Nova Lane', 'replace'], ['Set time of Nova Lane', 'replace'], ['Lineup', 'add']])
   assert.deepEqual([...startApprovals(result)], [`${id(31)}:group`])
-  assert.deepEqual(result.left.map((entry) => [entry.label, entry.reason]), [['Photo link', 'Only past shows have a photo link.'], ['Title, Date', 'A file does not change this. Use Edit Show.']])
+  assert.deepEqual(result.left.map((entry) => [entry.label, entry.reason]), [['Photo link', 'Only past shows have a photo link.']])
+  assert.match(result.changes[2].note, /Members who are Going or Maybe are told.*set times stay/)
   // A value that is only old, and a day a spreadsheet wrote in its own way, are not an attempt to change it.
   const csv = writeTransferCsv('shows', SHOWS, new Set(['title', 'date', 'notes']))
   const moved = [{ ...SHOWS[0], values: { ...SHOWS[0].values, title: 'Night Signal Live', date: '2027-06-14' } }]
-  assert.deepEqual([plan(moved, csv, {}, 'shows').left, plan(SHOWS, csv.replace('2027-06-12', '6/12/2027'), {}, 'shows').left], [[], []])
+  assert.deepEqual([plan(moved, csv, {}, 'shows'), plan(SHOWS, csv.replace('2027-06-12', '6/12/2027'), {}, 'shows')].map(({ changes, left }) => [changes, left]), [[[], []], [[], []]])
   const [request] = requestChanges(result, new Set(result.changes.map((change) => change.key)), indexRecords('shows', SHOWS))
-  assert.deepEqual([request.values.group, request.lineup.revision, request.lineup.steps.map((step) => step.do)], [{ from: null, to: id(61) }, 3, ['billing', 'set', 'add']])
+  assert.deepEqual([request.values.group, request.lineup.revision, request.lineup.steps.map((step) => step.do), request.start.to], [{ from: null, to: id(61) }, 3, ['billing', 'set', 'add'], { date: '2027-06-13', time: '' }])
 })
 
-test('Shows: a lineup changed after the export makes every lineup change a conflict, and a past lineup is never changed', () => {
+test('Shows: date and time are one change, compared with both times on record', () => {
+  const midnight = placed({ time: '00:00' })
+  const [change] = showPlan(midnight, { time: '7:30 PM' }).changes
+  assert.deepEqual([change.from, change.to, change.alone, change.note], ['2027-06-12 00:00', '2027-06-12 19:30', false, undefined])
+  // An older export still works: its fingerprints are the same as before.
+  const exported = JSON.parse(writeTransferJson('shows', [midnight], new Set(['title', 'date', 'time']), new Date()))
+  exported.shows[0].time = '19:30'
+  assert.equal(plan([midnight], JSON.stringify(exported), { now: NOW }, 'shows').changes[0].kind, 'replace')
+  assert.equal(plan([placed({ time: '18:00' })], JSON.stringify(exported), { now: NOW }, 'shows').changes[0].kind, 'conflict')
+  // The page says another time than the stored start: the review says so, and a date alone waits for an answer of its own.
+  const twice = placed({ time: '00:00' }, { written_time: '20:00' })
+  assert.match(showPlan(twice, { time: '20:00' }).changes[0].note, /says this time already/)
+  assert.deepEqual([showPlan(twice, { date: '2027-06-11' }).changes[0].alone, /says 20:00, but the stored start is 00:00/.test(showPlan(twice, { date: '2027-06-11' }).changes[0].note)], [true, true])
+  // Past or ahead is a change of its own.
+  assert.match(showPlan(midnight, { date: '2027-08-12' }).changes[0].note, /becomes an upcoming show again/)
+  assert.equal(showPlan(midnight, { date: '2027-08-12' }).changes[0].alone, true)
+  for (const [values, reason] of [[{ date: '2027-02-30' }, /exists/], [{ date: 'June 12' }, /exists/], [{ time: '25:00' }, /hours and minutes/], [{ time: '[clear]' }, /cannot be empty/]]) {
+    const result = showPlan(midnight, { date: '2027-06-11', ...values })
+    assert.deepEqual([result.changes.length, reason.test(result.left[0].reason)], [0, true], JSON.stringify(values))
+  }
+})
+
+test('Shows: a venue is found by name and city or not at all, and its other name only corrects the text', () => {
+  const show = placed()
+  const [text] = showPlan(show, { venue: 'Harbor Pavilion' }).changes
+  assert.deepEqual([text.from, text.to, text.alone, text.place.venue_id], ['Harborlights, Boston', 'Harbor Pavilion, Boston', false, id(71)])
+  const [moved] = showPlan(show, { venue: 'Canyon Hall', city: 'Los Angeles' }).changes
+  assert.deepEqual([moved.place, moved.alone], [{ venue_id: id(72), venue: 'Canyon Hall', city: 'Los Angeles, CA' }, true])
+  assert.match(moved.note, /moves to another venue.*then read on Los Angeles time/)
+  for (const [values, reason] of [[{ venue: 'Canyon Hall' }, /is in Los Angeles, CA, not in Boston/], [{ venue: 'Nowhere' }, /There is no venue “Nowhere” in Boston/], [{ venue: 'Twin Room' }, /2 venues are called/], [{ city: 'Chicago' }, /Harbor Pavilion is in Boston/]]) {
+    const result = showPlan(show, values)
+    assert.deepEqual([result.changes.length, reason.test(result.left[0]?.reason)], [0, true], JSON.stringify([values, result.left]))
+  }
+  // Two times on record and a venue with another clock: the start has to be settled first.
+  const twice = placed({}, { written_time: '20:00' })
+  assert.match(showPlan(twice, { venue: 'Canyon Hall', city: 'Los Angeles' }).left[0].reason, /two start times/)
+  assert.equal(showPlan(twice, { venue: 'Canyon Hall', city: 'Los Angeles', time: '20:00' }).changes.length, 2)
+  // A show without a venue page gets one; without a record it stays text.
+  const loose = placed({ venue: 'Old Barn' }, { venue_id: null })
+  assert.deepEqual([showPlan(loose, { venue: 'Pier Room' }).changes[0].place.venue_id, showPlan(loose, { venue: 'New Barn' }).changes[0].place.venue_id, showPlan(loose, { venue: 'New Barn' }).changes[0].alone], [id(75), null, true])
+})
+
+test('A city with its state in short or in full is the same city', async () => {
+  const { sameCity } = await import('../../lib/entity-names.ts')
+  for (const [a, b, same] of [['Boston', 'Boston, MA', true], ['Las Vegas', 'Las Vegas, Nevada', true], ['Portsmouth NH', 'Portsmouth, New Hampshire', true], ['Portland, Oregon', 'Portland ME', false], ['Paris, France', 'Paris', false], ['Toronto, Ontario', 'Toronto ON', true], ['', '', true]]) {
+    assert.equal(sameCity(a, b), same, `${a} / ${b}`)
+  }
+})
+
+test('Shows: the check of venue names lists only shows with another name than their venue, and approves none', () => {
+  const present = placed({ venue: 'Harbor Pavilion' }, { id: id(32), slug: 'other' }), gone = placed({}, { id: id(33), slug: 'third', venue_id: null })
+  const records = [placed(), present, gone], file = venueNameFile({ kind: 'shows', records, venues: VENUES })
+  assert.deepEqual(file.rows.map((entry) => [entry.id, entry.values]), [[id(31), { venue: 'Harbor Pavilion', city: 'Boston' }]])
+  const result = planTransfer(indexRecords('shows', records), file, { venues: VENUES, now: NOW })
+  assert.deepEqual([result.changes.map((change) => change.to), startApprovals(result).size], [['Harbor Pavilion, Boston'], 0])
+})
+
+test('Shows: a lineup changed after the export makes every lineup change a conflict; a past lineup is corrected with approval, and no entry gets another artist', () => {
   const file = showFile((show) => { show.lineup[1].billing = 'local' })
   const later = [{ ...SHOWS[0], lineup: { revision: 4, entries: [...SHOWS[0].lineup.entries, { entry_id: id(43), artist: 'New', artist_id: null, billing: 'support', set_label: null, b2b: null, sets: [] }] } }]
   assert.deepEqual(plan(later, file, {}, 'shows').changes.map((change) => change.kind), ['conflict'])
   const past = plan([{ ...SHOWS[0], past: true }], file, {}, 'shows')
-  assert.deepEqual([past.changes.length, past.left[0].reason], [0, 'The lineup of a past show is not changed by a file.'])
+  assert.deepEqual([past.changes.map((change) => [change.kind, change.past]), startApprovals(past).size], [[['replace', true]], 0])
+  const swapped = plan(SHOWS, showFile((show) => { show.lineup[1].artist = 'Somebody Else' }), {}, 'shows')
+  assert.deepEqual([swapped.changes.length, /in the place of Mira Sol/.test(swapped.left[0].reason)], [0, true])
+})
+
+test('Venues: a rough point is asked about, never refused, and what it marks goes with it', () => {
+  const venue = (values) => [{ id: id(71), slug: 'hall', name: 'Hall', detail: 'Boston', values: { name: 'Hall', city: 'Boston', shows: '0', ...values } }]
+  const file = (values) => JSON.stringify({ venues: [{ venue_id: id(71), ...values }] })
+  const [fine] = plan(venue({}), file({ coordinates: '42.35127, -71.04553', coordinates_point: 'entrance' }), {}, 'venues').changes
+  assert.deepEqual([fine.kind, fine.alone, fine.also, fine.note], ['fill', false, { coordinates_point: { from: null, to: 'entrance' } }, 'Marks the entrance'])
+  const [short] = plan(venue({}), file({ latitude: 42.351, longitude: -71.05 }), {}, 'venues').changes
+  assert.deepEqual([short.to, short.alone, /three|3 decimals/.test(short.note)], ['42.351, -71.05', false, true])
+  assert.equal(plan(venue({}), file({ latitude: 42.4, longitude: -71.1 }), {}, 'venues').changes[0].alone, true)
+  const [lost] = plan(venue({ coordinates: '42.35127, -71.04553', coordinates_point: 'entrance' }), file({ coordinates: '42.36127, -71.04553' }), {}, 'venues').changes
+  assert.deepEqual([lost.also, /marks the entrance is removed/.test(lost.note)], [{ coordinates_point: { from: 'entrance', to: null } }, true])
+  const result = plan(venue({}), file({ latitude: 142, longitude: -71.1 }), {}, 'venues')
+  assert.deepEqual([result.changes.length, result.left[0].name, result.left[0].line, result.left[0].label], [0, 'Hall', 1, 'Coordinates'])
+})
+
+test('A show package is compared with the shows that exist: found by title and date, asked when only one of them fits, never created', async () => {
+  const { readPackageAsCorrections } = await import('../../lib/data-transfer/package.ts')
+  const listed = (n, title, date, venue, lineup = []) => ({ id: id(n), slug: `s-${n}`, name: title, detail: null, past: true, start: `${date}T23:00:00Z`, written_time: '19:00', venue_id: id(72), lineup: { revision: 1, entries: lineup },
+    values: { title, date, time: '19:00', time_zone: 'America/New_York', venue, city: 'Boston', group: null, ticket_link: null, ticket_provider: null, photo_link: null, notes: null, poster: null } })
+  const known = [listed(41, 'Nova Lane', '2019-05-04', 'Pier Room'), listed(42, 'Echo Park', '2019-06-01', 'Twin Room', [{ entry_id: id(90), artist: 'E. Park', artist_id: id(4), billing: 'headliner', set_label: null, b2b: null, sets: [] }]), listed(43, 'Mira Sol', '2020-01-02', 'Pier Room')]
+  const show = (n, title, date, venue, lineup, more = {}) => ({ import_id: `show-${n}`, title, date, time: '19:00', venue, lineup: lineup.map((artist) => ({ artist, billing: 'headliner' })), ...more })
+  const pack = { schema_version: 2, venues: [{ ref: 'pier', name: 'Pier Room', city: 'Boston' }, { ref: 'twin', name: 'Twin Room', city: 'Boston' }],
+    artists: [{ ref: 'nova', name: 'Nova Lane' }, { ref: 'tide', name: 'Low Tide' }, { ref: 'park', name: 'Echo Park' }, { ref: 'new', name: 'Unheard Of' }],
+    shows: [show(1, 'nova lane', '2019-05-04', 'pier', ['nova', 'tide', 'new'], { poster: 'posters/a.jpg' }), show(2, 'Echo Park', '2019-06-01', 'twin', ['park']), show(3, 'Mira', '2020-01-02', 'pier', []), show(4, 'Elsewhere', '2021-01-01', 'pier', ['nova'])] }
+  const opened = readPackageAsCorrections(JSON.stringify(pack))
+  assert.equal(opened.ok, true, opened.error)
+  assert.deepEqual(opened.file.ignored, ['poster'])
+  const venues = [{ id: id(72), name: 'Pier Room', city: 'Boston', other_names: [], time_zone: 'America/New_York' }, { id: id(73), name: 'Twin Room', city: 'Boston', other_names: [], time_zone: 'America/New_York' }]
+  const result = planTransfer(indexRecords('shows', known.map((record, at) => ({ ...record, venue_id: at === 1 ? id(73) : id(72) }))), opened.file, { venues, artists: ARTISTS.map((entry) => ({ id: entry.id, name: entry.name })), now: new Date('2027-01-01T00:00:00Z') })
+  const added = result.changes.filter((change) => change.step?.do === 'add')
+  assert.deepEqual(added.map(({ name, step, note, past }) => [name, step.artist, step.artist_id, note, past]), [
+    ['Nova Lane', 'Nova Lane', id(1), 'Linked to the artist of this name', true],
+    ['Nova Lane', 'Low Tide', null, '2 artists have this name, so it is added without a profile', true],
+    ['Nova Lane', 'Unheard Of', null, 'Without an artist profile', true],
+  ], 'an artist billed under another name already is not added twice')
+  assert.deepEqual([result.asks.map(({ line, match }) => [line, match.candidates.length, match.canCreate]), result.creates, result.left.map(({ line, reason }) => [line, reason])],
+    [[[3, 1, false]], [], [[4, 'No show has this title on 2021-01-01. New shows come through the AI Importer.']]])
+  assert.match(readPackageAsCorrections('{"schema_version":2,"shows":[]}').error, /venues/)
+  assert.match(readPackageAsCorrections(JSON.stringify({ schema_version: 1, venues: [{ ref: 'a', name: 'A', city: 'B' }], artists: [], shows: [{ import_id: 'x', title: 'T T', date: '2020-01-01', time: '19:00', venue: 'a', lineup: [] }] })).error, /first version/)
 })

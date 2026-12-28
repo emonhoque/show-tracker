@@ -51,6 +51,7 @@ const REVIEWED_WITHOUT_FILTER = {
   'private.audit_timetable_close': 'audit writer',
   'private.audit_timetable_snapshot': 'audit writer',
   'private.carry_attendance_to_duplicate': 'import path: moves attendance from a deleted duplicate',
+  'private.carry_attendance_choices': 'granted to nobody; runs only inside public.set_show_lineup, which has locked the live show and treats a recycled one as not found',
   'private.show_dependency_counts': 'administrator counts only',
   'private.show_has_other_member_records': 'creator deletion rule (FT-0058): counts other members records of a live show; its callers lock the live show and treat a recycled show as not found',
   'public.admin_discord_deliveries': 'administrator reads of Discord deliveries',

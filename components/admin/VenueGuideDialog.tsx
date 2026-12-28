@@ -11,15 +11,16 @@ import { DiscardConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Field } from '@/components/ui/form'
 import { Input, Textarea } from '@/components/ui/input'
+import { NativeSelect } from '@/components/ui/select'
 import type { VenueIdentity } from '@/lib/entities'
 import { failureText } from '@/lib/failure-text'
-import { GUIDE_FIELDS, GUIDE_NOTE_MAX, ORS_SOURCE, addPlaces, formatCheckedOn, isFromOpenRouteService, isFromOpenStreetMap, pointOf, pointText, readCoordinates, type GuideField } from '@/lib/venue-guide'
+import { GUIDE_FIELDS, GUIDE_NOTE_MAX, ORS_SOURCE, addPlaces, coordinateWarning, formatCheckedOn, isFromOpenRouteService, isFromOpenStreetMap, pointOf, pointText, readCoordinates, type GuideField } from '@/lib/venue-guide'
 import './admin-directories.css'
 
 type Draft = Record<GuideField, string>
 type Stored = Record<GuideField, string | string[] | null>
 const stored = (venue: VenueIdentity): Stored => ({
-  coordinates: pointText(pointOf(venue)), coordinates_source: venue.coordinates_source ?? null, website_url: venue.website_url ?? null, directions_url: venue.directions_url ?? null,
+  coordinates: pointText(pointOf(venue)), coordinates_source: venue.coordinates_source ?? null, coordinates_point: venue.coordinates_point ?? null, website_url: venue.website_url ?? null, directions_url: venue.directions_url ?? null,
   stations: venue.stations ?? null, transit_note: venue.transit_note ?? null, parking_places: venue.parking_places ?? null, parking_note: venue.parking_note ?? null, places_source: venue.places_source ?? null,
   entry_note: venue.entry_note ?? null, access_note: venue.access_note ?? null,
 })
@@ -109,17 +110,25 @@ function GuideForm({ venue, onClose, onSaved }: { venue: VenueIdentity; onClose:
             <DialogBody>
               <fieldset className="venue-guide-part">
                 <legend>On the map</legend>
-                <Field label="Coordinates of the entrance" error={problem('coordinates')}
+                <Field label="Coordinates" error={problem('coordinates')}
                   description={<>Latitude, longitude, or a link from OpenStreetMap. {venue.coordinates_checked_on && `Checked ${formatCheckedOn(venue.coordinates_checked_on)}. `}{point.ok && (
                     <a className="underline" target="_blank" rel="noopener noreferrer" href={osmUrl(point.value)}>Look at this point<span className="sr-only"> on OpenStreetMap (opens in a new tab)</span></a>
                   )}</>}>
                   <Input {...field('coordinates')} maxLength={300} placeholder="42.34670, -71.09720" autoCapitalize="off" autoCorrect="off" spellCheck={false} />
                 </Field>
+                {coordinateWarning(draft.coordinates) && <p role="status" className="admin-card-lede">{coordinateWarning(draft.coordinates)}.</p>}
+                <Field label="What the point marks" error={problem('coordinates_point')} description="The entrance, or only the building or grounds in general.">
+                  <NativeSelect {...field('coordinates_point')} disabled={!draft.coordinates.trim()}>
+                    <option value="">Not known</option>
+                    <option value="entrance">The entrance</option>
+                    <option value="venue">The venue in general</option>
+                  </NativeSelect>
+                </Field>
                 <Field label="Where they are from" error={problem('coordinates_source')} description={isFromOpenStreetMap(draft.coordinates_source) ? 'The page names OpenStreetMap, as its licence asks.' : 'For example OpenStreetMap or the venue’s own website.'}>
                   <Input {...field('coordinates_source')} maxLength={120} />
                 </Field>
               </fieldset>
-              <NearbyPlacesFinder coordinates={point.ok ? point.value : ''} notReady={point.ok ? null : draft.coordinates.trim() ? point.error : 'Needs the coordinates of the entrance.'} listed={{ stations: draft.stations, parking: draft.parking_places }} disabled={saving}
+              <NearbyPlacesFinder coordinates={point.ok ? point.value : ''} notReady={point.ok ? null : draft.coordinates.trim() ? point.error : 'Needs the coordinates of the venue.'} listed={{ stations: draft.stations, parking: draft.parking_places }} disabled={saving}
                 onAdd={({ stations, parking }) => {
                   setError(null)
                   setDraft((now) => ({

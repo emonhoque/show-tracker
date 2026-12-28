@@ -32,6 +32,8 @@ export const appDay = (value: Date | string) => dayOf(typeof value === 'string' 
 
 /** The zone a show's clock is read in: its venue's, or Eastern when the venue has none (one rule for the show, its timetable, imports and exports). */
 export const zoneOfShow = (venueZone?: string | null): string => (isCalendarTimeZone(venueZone) ? venueZone : SHOW_TIME_ZONE)
+/** That clock in words: "New York time". For administrators, where two zones with one short name have to be told apart. */
+export const clockName = (venueZone?: string | null): string => `${zoneOfShow(venueZone).split('/').at(-1)!.replaceAll('_', ' ')} time`
 
 type Zone = string | null | undefined
 

@@ -134,10 +134,11 @@ test('the guide form without an answer, or without coordinates: it says so and t
   })
   await openGuide(t, { ...VENUE, latitude: null, longitude: null }, () => json({}), async (view) => {
     assert.equal(view.button('Find nearby').disabled, true)
-    assert.match(view.doc.body.textContent, /Needs the coordinates of the entrance/)
+    assert.match(view.doc.body.textContent, /Needs the coordinates of the venue/)
   })
   await openGuide(t, { ...VENUE, latitude: 42.35, longitude: -71.06 }, () => json({}), async (view) => {
-    assert.equal(view.button('Find nearby').disabled, true)
-    assert.match(view.doc.body.textContent, /Too rough to find the entrance/)
+    // Few decimals are no error (V2.3.1): a trailing zero is lost in every JSON file. The form only says what it may mean.
+    assert.equal(view.button('Find nearby').disabled, false)
+    assert.match(view.doc.body.textContent, /a kilometer/)
   })
 })

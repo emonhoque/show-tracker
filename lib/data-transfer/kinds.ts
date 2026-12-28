@@ -6,8 +6,8 @@ import { isCalendarTimeZone } from '@/lib/calendar-time-zone'
 import { isSpotifyArtistId, spotifyArtistUrl } from '@/lib/entities'
 import { parseSoundCloudProfileUrl } from '@/lib/soundcloud'
 import { TICKET_PROVIDERS } from '@/lib/ticket-providers'
-import { validateNotes, validateUrl } from '@/lib/validation'
-import { GUIDE_NOTE_MAX, readCoordinates, readGuidePlaces } from '@/lib/venue-guide'
+import { validateCity, validateDate, validateNotes, validateTime, validateTitle, validateUrl, validateVenue, type ValidationResult } from '@/lib/validation'
+import { GUIDE_NOTE_MAX, POINT_KINDS, readCoordinates, readGuidePlaces } from '@/lib/venue-guide'
 import { normalizeCountryInput } from '@/lib/venue-region'
 
 export const TRANSFER_KINDS = ['artists', 'venues', 'groups', 'shows', 'releases'] as const
@@ -23,8 +23,8 @@ export interface TransferField {
   label: string
   /** The column in the database; absent for a field that is only exported for reading. */
   column?: string
-  /** Exported for reading, and a file never changes it, but somebody may try: then the review says where it is changed. Figures are only ignored. */
-  fixed?: true
+  /** One half of something that is changed as a whole (V2.3.1): the start of a show is its date and time, its place the venue and city. */
+  part?: 'start' | 'place'
   /** A record cannot be without it. */
   required?: true
   /** A linked profile counts as verified: replacing it is always a decision of its own. */
@@ -82,6 +82,21 @@ const link = (input: string): Checked => {
   return result.isValid && result.sanitizedValue ? good(result.sanitizedValue) : bad(`${result.error ?? 'Enter a valid URL'}.`)
 }
 
+/** The rules of Add and Edit Show. */
+const form = (validate: (value: string) => ValidationResult) => (input: string): Checked => {
+  const result = validate(input)
+  return result.isValid ? good(result.sanitizedValue ?? input) : bad(`${result.error ?? 'This is not valid'}.`)
+}
+/** A day that exists, as 2027-06-12. */
+function readDay(input: string): Checked {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input) || Number.isNaN(Date.parse(input)) || new Date(input).toISOString().slice(0, 10) !== input) return bad('Write a date that exists, for example 2027-06-12.')
+  return form(validateDate)(input)
+}
+function readClock(input: string): Checked {
+  const result = validateTime(input)
+  return result.isValid ? good(input.padStart(5, '0')) : bad('Write the time as hours and minutes, for example 19:30.')
+}
+
 const read = (key: string, label: string): TransferField => ({ key, label })
 
 export const KINDS: Record<TransferKind, KindDefinition> = {
@@ -111,6 +126,7 @@ export const KINDS: Record<TransferKind, KindDefinition> = {
       { key: 'other_names', label: 'Other names', column: 'aliases', list: true, check: readNames },
       // Where it is and how to get there (MIG-128). The days they were checked are set by saving, so a file only carries them for reading.
       { key: 'coordinates', label: 'Coordinates', column: 'coordinates', check: readCoordinates },
+      { key: 'coordinates_point', label: 'What the point marks', column: 'coordinates_point', check: oneOf(POINT_KINDS) },
       { key: 'coordinates_source', label: 'Source of the coordinates', column: 'coordinates_source', check: oneLine(120) },
       { key: 'website', label: 'Website', column: 'website_url', check: link },
       { key: 'directions_page', label: 'Official directions page', column: 'directions_url', check: link },
@@ -136,7 +152,12 @@ export const KINDS: Record<TransferKind, KindDefinition> = {
   shows: {
     label: 'Shows', one: 'show', id: 'show_id', creates: false,
     fields: [
-      ...[read('title', 'Title'), read('date', 'Date'), read('time', 'Time'), read('venue', 'Venue'), read('city', 'City')].map((field) => ({ ...field, fixed: true as const })), read('time_zone', 'Time zone'),
+      { key: 'title', label: 'Title', column: 'title', required: true, check: form(validateTitle) },
+      { key: 'date', label: 'Date', part: 'start', required: true, check: readDay },
+      { key: 'time', label: 'Time', part: 'start', required: true, check: readClock },
+      { key: 'venue', label: 'Venue', part: 'place', required: true, check: form(validateVenue) },
+      { key: 'city', label: 'City', part: 'place', required: true, check: form(validateCity) },
+      read('time_zone', 'Time zone'),
       { key: 'group', label: 'Group', column: 'series_id', check: oneLine(120) },
       { key: 'ticket_link', label: 'Ticket link', column: 'ticket_url', check: link },
       { key: 'ticket_provider', label: 'Ticket provider', column: 'ticket_provider', check: (value) => {
@@ -158,6 +179,8 @@ export const KINDS: Record<TransferKind, KindDefinition> = {
 }
 
 export const fieldOf = (kind: TransferKind, key: string): TransferField | undefined => KINDS[kind].fields.find((field) => field.key === key)
+/** Whether a file can change it. The rest is exported for reading. */
+export const canChange = (field: TransferField): boolean => Boolean(field.column || field.part)
 export const isTransferKind = (value: unknown): value is TransferKind => TRANSFER_KINDS.includes(value as TransferKind)
 
 /** A record as the app has it now. */
@@ -174,7 +197,14 @@ export interface TransferRecord {
   past?: boolean
   group_id?: string | null
   lineup?: LineupRecord
+  /** Shows only: the stored start, the written time beside it (they can differ, DR-519), and the venue record. */
+  start?: string
+  written_time?: string
+  venue_id?: string | null
 }
+
+/** A venue a show may be moved to, with every name it is found by. */
+export interface VenueChoice { id: string; name: string; city: string; other_names: string[]; time_zone: string | null }
 
 /** One artist of a show with its sets, as files carry them. Clocks are the venue's. */
 export interface LineupRecordEntry {
@@ -188,8 +218,8 @@ export interface LineupRecordEntry {
 }
 export interface LineupRecord { revision: number; entries: LineupRecordEntry[] }
 
-/** What the page works on: every record of one kind, and the groups a show may be put in. */
-export interface TransferRecords { kind: TransferKind; records: TransferRecord[]; groups?: Array<{ id: string; name: string }> }
+/** What the page works on: every record of one kind, and the groups and venues a show may be put in. */
+export interface TransferRecords { kind: TransferKind; records: TransferRecord[]; groups?: Array<{ id: string; name: string }>; venues?: VenueChoice[]; /** Shows only: every artist, to find the profile of an added name. */ artists?: Array<{ id: string; name: string }> }
 
 export const asText = (value: Value | undefined): string => (value == null ? '' : typeof value === 'string' ? value : value.join(' | '))
 export const isEmpty = (value: Value | undefined): boolean => value == null || value.length === 0

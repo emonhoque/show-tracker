@@ -8,6 +8,7 @@ import { isTrustedBlobUrl } from '@/lib/blob-store'
 import { stampDesign } from '@/lib/passport-stamps'
 import { SERIES_TYPE_LABELS } from '@/lib/series'
 import { getTicketProvider } from '@/lib/ticket-providers'
+import { clock12 } from '@/lib/time'
 
 export const AUDIT_RECORDS = [
   ['show', 'Shows'], ['group', 'Groups'], ['artist', 'Artists'], ['venue', 'Venues'], ['secret_badge', 'Secret badges'],
@@ -130,7 +131,7 @@ const FIELD_LABELS: Record<Exclude<AuditEntityType, 'lineup' | 'timetable'>, Rec
   venue: { name: 'Name', city: 'City', address: 'Address', image_url: 'Image', stamp_design: 'Passport stamp',
     time_zone: 'Time zone', region: 'Region', country: 'Country',
     // MIG-128: its place on the map and its guide. Notes are recorded as changed, without their text.
-    latitude: 'Latitude', longitude: 'Longitude', coordinates_source: 'Source of the coordinates', website_url: 'Website', directions_url: 'Directions page',
+    latitude: 'Latitude', longitude: 'Longitude', coordinates_source: 'Source of the coordinates', coordinates_point: 'What the point marks', website_url: 'Website', directions_url: 'Directions page',
     stations: 'Stations nearby', transit_note: 'Transit tips', parking_places: 'Parking', parking_note: 'Parking tips', places_source: 'Source of stations and parking', entry_note: 'Bags and entry', access_note: 'Accessibility',
     aliases: 'Other names', merged_venue: 'Merged venue', shows_moved: 'Shows moved' },
   secret_badge: {
@@ -432,9 +433,6 @@ export interface AuditFieldRow { field: string; label: string; before: AuditValu
 export function isAuditImage(url: string): boolean {
   return isTrustedBlobUrl(url) || /^https:\/\/i\.scdn\.co\/[^\s]+$/.test(url)
 }
-
-/** "20:00" as "8:00 PM". */
-const clock12 = (time: string) => { const hour = Number(time.slice(0, 2)); return `${hour % 12 || 12}:${time.slice(3, 5)} ${hour < 12 ? 'AM' : 'PM'}` }
 
 /** The listed time is the start's own clock at the venue: in the start's row already, unless the venue is in another time zone. */
 function repeatsStart(change: AuditChange): boolean {

@@ -45,7 +45,7 @@ export function newVenueRecord(venue: ImportVenue): NewVenueRecord {
   return {
     name: venue.name.trim(), city: venue.city.trim(), address: (values.address as string | undefined) ?? null, region,
     country: (values.country as string | undefined) ?? place?.country ?? null,
-    time_zone: (values.time_zone as string | undefined) ?? suggestTimeZone(region ? `${venue.city.replace(/,.*$/, '')}, ${region}` : venue.city),
+    time_zone: (values.time_zone as string | undefined) ?? suggestTimeZone(venue.city, { region, country: (values.country as string | undefined) ?? place?.country }),
     other_names: (values.other_names as string[] | undefined) ?? [],
   }
 }

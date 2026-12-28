@@ -200,6 +200,31 @@ test('Edit Show: a past show has photos and no tickets or presale; leaving with 
   }, { isPast: true })
 })
 
+test('Edit Show: an artist added to a past show is saved only after its effect on members was seen', async (t) => {
+  const effect = { shows: 1, members: 3, badges: [{ member: 'Casey', badge: 'Crowd Regular', year: null }], keptDates: 0, years: [], goals: { changed: 1, reached: 0, noLongerReached: 0 }, figures: { artists: 2, venues: 0, cities: 0 }, told: { shows: 0, members: 0 }, print: 'a'.repeat(64) }
+  const ask = (print, error = 'Check first what this changes for members. Nothing was saved.') => json({ error, reason: 'effect', effect: { ...effect, print } }, 409)
+  const { sent, handler } = taking([ask('a'.repeat(64)), ask('a'.repeat(64)), ask('b'.repeat(64), 'Something changed since you checked the effect.')])
+  await edit(t, stored({ date_time: '2025-03-13T02:00:00.000Z' }), { [`/api/shows/${SHOW}`]: handler }, async ({ press, type, wait, dialog, submit, doc, closed, rows }) => {
+    const top = () => [...doc.querySelectorAll('[role="dialog"]')].at(-1).textContent
+    await press('Add artist')
+    await type('Search artists', 'nova')
+    await wait(320)
+    await press([...dialog().querySelectorAll('.show-editor-results button')][0])
+    await press('Done')
+    await submit()
+    assert.match(top(), /What changes for members.*everyone who was Going.*1 past show with 3 members Going.*number of artists changes for 2 members.*1 goal.*held until you answer in Venues.*Casey: Crowd Regular.*Badges that were earned stay/s)
+    await press('Back to the show')
+    assert.deepEqual([rows().length, closed.length], [3, 0], 'the form keeps what was typed')
+    await submit()
+    const save = () => press([...doc.querySelectorAll('[role="dialog"]')].at(-1).querySelector('button:last-of-type'))
+    await save()
+    assert.match(top(), /Something changed since/)
+    await save()
+    assert.deepEqual(sent.map((body) => body.effect_print), [undefined, undefined, 'a'.repeat(64), 'b'.repeat(64)])
+    assert.deepEqual(closed, [false])
+  }, { isPast: true })
+})
+
 test('a festival lineup can be filtered, and reordering waits until the filter is cleared', async (t) => {
   const show_artists = Array.from({ length: 24 }, (_, index) => ({ artist: `Act ${index + 1}`, position: 'Support', artist_id: ARTIST.id, spotify_id: '', spotify_url: '', entry_id: `20000000-0000-4000-8000-0000000001${String(index).padStart(2, '0')}` }))
   await edit(t, stored({ show_artists }), {}, async ({ type, rows, press, button, dialog }) => {

@@ -2,6 +2,7 @@
 
 // Edit Show on the one show form (V2.2.5). Everything changed here is one request; what another member changed meanwhile is never overwritten.
 import { useCallback, useEffect, useState } from 'react'
+import { CorrectionEffect } from '@/components/admin/MemberEffect'
 import { SeriesField } from '@/components/SeriesField'
 import { ShowEditor } from '@/components/show-editor/ShowEditor'
 import { useAppLookups } from '@/components/show-editor/use-app-lookups'
@@ -9,7 +10,9 @@ import { useShowForm } from '@/components/show-editor/use-show-form'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { DiscardConfirmDialog } from '@/components/ui/confirm-dialog'
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { SegmentedControl } from '@/components/ui/segmented-control'
+import type { ImportEffect } from '@/lib/data-transfer/effects.server'
 import { DEMO_UI } from '@/lib/demo/presentation'
 import { failureText } from '@/lib/failure-text'
 import { emptyPresaleDraft, presaleDraftEntered, presaleRequest } from '@/lib/presale-draft'
@@ -66,6 +69,8 @@ export function EditShowDialog({ open, onOpenChange, show, onShowUpdated, isPast
   const [discardOpen, setDiscardOpen] = useState(false)
   /** The answer where the stored start and the stored clock of an older import disagree (DR-519). */
   const [rightStart, setRightStart] = useState<'' | 'start' | 'clock'>('')
+  /** What an artist added to a past show changes for members: an administrator sees it before it is saved. */
+  const [effect, setEffect] = useState<{ value: ImportEffect; again?: string } | null>(null)
   const { change, setInitial } = form
 
   // Another show, or the same one read again: the form starts over. Done while rendering, as React describes for a changed prop.
@@ -78,6 +83,7 @@ export function EditShowDialog({ open, onOpenChange, show, onShowUpdated, isPast
     setConflict(null)
     setDiscardOpen(false)
     setRightStart('')
+    setEffect(null)
   }
 
   /** Puts the stored set times beside the artists, in the form and in what it is compared with. */
@@ -100,7 +106,7 @@ export function EditShowDialog({ open, onOpenChange, show, onShowUpdated, isPast
   const moved = Boolean(draft && initial && (draft.date !== initial.date || draft.time !== initial.time || (draft.venue.time_zone ?? null) !== (initial.venue.time_zone ?? null)))
   const others = timetable.items.some((item) => item.kind !== 'set' || item.entry_id === null) || Boolean(draft?.lineup.some((entry) => entry.timetable))
 
-  const save = async () => {
+  const save = async (seen?: string) => {
     if (!show || !draft || !initial) return
     form.setError('')
     form.setWork('saving')
@@ -128,17 +134,22 @@ export function EditShowDialog({ open, onOpenChange, show, onShowUpdated, isPast
           },
           ...(lineupChanged ? { show_artists: lineup, lineup_revision: revision } : {}),
           ...(sets.length > 0 ? { set_times: sets } : {}),
+          ...(seen ? { effect_print: seen } : {}),
           ...(check.presale && presaleDraftEntered(draft.presale) ? { presale: presaleRequest(draft.presale) } : {}),
         }),
       })
       if (!response.ok) {
-        const answer = await response.json().catch(() => ({})) as { error?: string; reason?: string }
+        const answer = await response.json().catch(() => ({})) as { error?: string; reason?: string; effect?: ImportEffect }
+        if (response.status === 409 && answer.effect) return setEffect({ value: answer.effect, again: seen && answer.error })
+        setEffect(null)
         if (response.status === 409 && answer.reason && answer.reason in CONFLICTS) setConflict(answer.reason as Conflict)
         throw new Error(answer.error || 'Could not update show')
       }
+      setEffect(null)
       onOpenChange(false)
       onShowUpdated()
     } catch (error) {
+      setEffect(null)
       console.error('Error updating show:', error)
       form.failure(failureText(error, 'Could not update show'))
     } finally {
@@ -174,6 +185,13 @@ export function EditShowDialog({ open, onOpenChange, show, onShowUpdated, isPast
     }
   }
 
+  const leave = () => {
+    // The effect dialog above the form takes the focus from it: that is no wish to leave.
+    if (effect) return
+    if (form.changed) setDiscardOpen(true)
+    else onOpenChange(false)
+  }
+
   const stored = show && showClockOf(show.date_time, show.venue_time_zone).time
   const clock = show && withoutSeconds(show.time_local).padStart(5, '0')
   const disagrees = Boolean(stored && clock && stored !== clock)
@@ -194,7 +212,7 @@ export function EditShowDialog({ open, onOpenChange, show, onShowUpdated, isPast
   return (
     <>
       <ShowEditor open={open} title="Edit show" draft={show && draft} onChange={change} lookups={lookups} check={check} poster={form.poster} onSubmit={() => void save()}
-        submitLabel="Save changes" busyLabel={form.busyLabel} onClose={() => { if (form.changed) setDiscardOpen(true); else onOpenChange(false) }} hasPresales
+        submitLabel="Save changes" busyLabel={form.busyLabel} onClose={leave} hasPresales
         group={<SeriesField value={draft?.series_id ?? ''} onChange={form.setSeries} onCreated={form.setCreatedSeries} disabled={form.work !== null} current={show?.series ?? null} />}
         groupType={form.groupType(show?.series)} savedTitle={initial?.title}
         whenNotice={notice}
@@ -212,6 +230,24 @@ export function EditShowDialog({ open, onOpenChange, show, onShowUpdated, isPast
         ) : undefined} />
       <DiscardConfirmDialog open={discardOpen} onOpenChange={setDiscardOpen} subject="show" onDiscard={() => onOpenChange(false)}
         extra={form.createdSeries ? `The group “${form.createdSeries.name}” was created and will stay.` : undefined} />
+      <Dialog open={effect !== null} onOpenChange={(next) => { if (!next && form.work === null) setEffect(null) }}>
+        <DialogContent size="confirm" busy={form.work !== null}>
+          <DialogHeader>
+            <DialogTitle>What changes for members</DialogTitle>
+            <DialogDescription>An added artist counts as seen for everyone who was Going. Whoever did not see it can deselect it in Artists Seen.</DialogDescription>
+          </DialogHeader>
+          <DialogBody>
+            <div className="show-editor-stack">
+              {effect?.again && <Alert tone="warning">{effect.again}</Alert>}
+              {effect && <CorrectionEffect effect={effect.value} />}
+            </div>
+          </DialogBody>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setEffect(null)} disabled={form.work !== null}>Back to the show</Button>
+            <Button type="button" onClick={() => void save(effect?.value.print)} loading={form.work !== null}>{form.busyLabel ?? 'Save changes'}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       {dialog}
     </>
   )

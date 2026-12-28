@@ -55,6 +55,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { CheckboxField, Field, Switch } from '@/components/ui/form'
+import { FileDrop } from '@/components/ui/file-drop'
 import { ImageDropzone } from '@/components/ui/image-dropzone'
 import { Input, Textarea } from '@/components/ui/input'
 import { OAuthProviderButton } from '@/components/ui/oauth-provider-button'
@@ -735,6 +736,14 @@ export function UiKit() {
 
         <Specimen label="Merchandise: toolbar, artist selector, shelves, filters and one item (FT-0386)" className="grid gap-4">
           <MerchKit />
+        </Specimen>
+
+        <Specimen label="File drop (nothing is opened here): drag a file over the page to see it outlined" className="max-w-md">
+          <FileDrop onFiles={(files) => showToast({ title: files.length > 1 ? 'One file at a time' : files[0].name, type: 'info' })}>
+            <p className="text-base font-bold">Import a CSV or JSON file</p>
+            <p className="text-sm text-muted-foreground">Drop it here, or choose it</p>
+            <Button>Choose file</Button>
+          </FileDrop>
         </Specimen>
 
         <Specimen label="Image dropzone (no upload happens here)" className="max-w-md">

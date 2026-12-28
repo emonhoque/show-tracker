@@ -4,6 +4,7 @@ import { useState, type ReactNode } from 'react'
 import { AdminPageViews, AdminWorkspaceLayout } from '@/components/AdminWorkspace'
 import { BulkImport } from '@/components/show-import/BulkImport'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
+import { useFileDrag } from '@/components/ui/file-drop'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { useUnsavedGuard } from '@/lib/hooks/use-unsaved-guard'
 import { importExportHref, importExportViews, type ImportExportView } from '@/lib/settings-sections'
@@ -25,6 +26,8 @@ export default function ImportExport({ start }: { start: ImportExportView }) {
   const [ai, setAi] = useState<Open>(false)
   const [file, setFile] = useState<Open>(false)
   const { pending, leave, stay } = useUnsavedGuard(ai !== false || file !== false)
+  // A file dropped beside the drop area must not open in the browser and take a review with it.
+  useFileDrag()
   const running = ai === 'import' || file === 'import'
   const show = (next: ImportExportView) => {
     setView(next)

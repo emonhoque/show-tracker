@@ -2,11 +2,16 @@
 // import file; members only read it. A map service is asked only while an administrator edits (lib/nearby). Pure and client-safe.
 import { zoneOffsetMinutes } from '@/lib/calendar-time-zone'
 
+export const POINT_KINDS = ['entrance', 'venue'] as const
+export type PointKind = (typeof POINT_KINDS)[number]
+
 export interface VenueGuide {
   latitude: number | null
   longitude: number | null
   /** Where the point is from, for example "OpenStreetMap". */
   coordinates_source: string | null
+  /** What the point marks: the entrance, or the venue in general. Null: nobody said (MIG-138). */
+  coordinates_point: PointKind | null
   coordinates_checked_on: string | null
   website_url: string | null
   directions_url: string | null
@@ -24,10 +29,10 @@ export interface VenueGuide {
   /** The guides are off for members and an administrator is looking at them (lib/venue-guide-access.server.ts). Not a column. */
   guide_preview?: boolean
 }
-export const VENUE_GUIDE_COLUMNS = 'latitude, longitude, coordinates_source, coordinates_checked_on, website_url, directions_url, stations, transit_note, parking_places, parking_note, places_source, entry_note, access_note, guide_checked_on'
+export const VENUE_GUIDE_COLUMNS = 'latitude, longitude, coordinates_source, coordinates_point, coordinates_checked_on, website_url, directions_url, stations, transit_note, parking_places, parking_note, places_source, entry_note, access_note, guide_checked_on'
 
 /** The fields an administrator writes, by the name they have in the form, in a file and in the database. */
-export const GUIDE_FIELDS = ['coordinates', 'coordinates_source', 'website_url', 'directions_url', 'stations', 'transit_note', 'parking_places', 'parking_note', 'places_source', 'entry_note', 'access_note'] as const
+export const GUIDE_FIELDS = ['coordinates', 'coordinates_source', 'coordinates_point', 'website_url', 'directions_url', 'stations', 'transit_note', 'parking_places', 'parking_note', 'places_source', 'entry_note', 'access_note'] as const
 export type GuideField = (typeof GUIDE_FIELDS)[number]
 export const GUIDE_LINES_MAX = 8
 export const GUIDE_NOTE_MAX = 600
@@ -45,7 +50,7 @@ const DEGREES = /^(\d{1,3}(?:\.\d+)?)°?\s*([NS])\s*[,;\s]\s*(\d{1,3}(?:\.\d+)?)
 const OSM = /^https?:\/\/(?:www\.)?(?:openstreetmap\.org|osm\.org)\//i
 
 /** Reads a point somebody typed or pasted: two numbers, a geo: address, degrees with N/S and E/W, or a link to OpenStreetMap. */
-export function readCoordinates(input: string): { ok: true; value: string } | { ok: false; error: string } {
+export function readCoordinates(input: string): { ok: true; value: string; decimals: number } | { ok: false; error: string } {
   const text = input.trim()
   const bad = (error: string) => ({ ok: false as const, error })
   let pair: [string, string] | null = null
@@ -62,9 +67,18 @@ export function readCoordinates(input: string): { ok: true; value: string } | { 
   if (!pair) return bad('Write latitude and longitude, for example 42.34670, -71.09720.')
   const [latitude, longitude] = pair.map((part) => Math.round(Number(part) * 1e6) / 1e6)
   if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return bad('Latitude is between -90 and 90 and longitude between -180 and 180. Latitude comes first.')
-  // Four decimals are about ten meters; with fewer the pin can stand in another street.
-  if (Math.max(...pair.map((part) => part.split('.')[1]?.length ?? 0)) < 4) return bad('Too rough to find the entrance. Use at least four decimals.')
-  return { ok: true, value: pointText({ latitude: latitude || 0, longitude: longitude || 0 })! }
+  return { ok: true, value: pointText({ latitude: latitude || 0, longitude: longitude || 0 })!, decimals: Math.max(...pair.map((part) => part.split('.')[1]?.length ?? 0)) }
+}
+
+const ROUGH = ['100 kilometers', '10 kilometers', 'a kilometer', '100 meters']
+/**
+ * What the digits of a written point say about it, or null when they are fine. Never a reason to refuse it: a number that ends in zeros loses them
+ * in JSON and in the database (42.3500 is 42.35), so few decimals are a doubt, not an error, and none are ever added.
+ */
+export function coordinateWarning(input: string): string | null {
+  const read = readCoordinates(input)
+  return read.ok && read.decimals < ROUGH.length
+    ? `Written with ${read.decimals === 0 ? 'no decimals' : read.decimals === 1 ? 'one decimal' : `${read.decimals} decimals`}, which is exact to about ${ROUGH[read.decimals]} unless zeros at the end were dropped. Check the point on a map` : null
 }
 
 export interface GuidePlace { name: string; detail: string | null; minutes: number | null }

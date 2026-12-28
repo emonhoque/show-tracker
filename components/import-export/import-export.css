@@ -4,6 +4,7 @@
 @media (min-width: 1024px) { .transfer-views { width: auto; } .transfer-views label { padding-inline: 16px; } }
 
 .transfer-form, .transfer-review, .transfer-sections, .transfer-history { display: grid; gap: 20px; min-width: 0; }
+.transfer-sections[hidden], .transfer-muted[hidden] { display: none; }
 .transfer-pair { display: grid; gap: 20px; min-width: 0; grid-template-columns: minmax(0, 1fr); }
 .transfer-narrow { display: grid; gap: 12px; }
 .transfer-group { display: grid; gap: 8px; min-width: 0; }
@@ -13,7 +14,6 @@
 .transfer-muted { font-size: 0.8125rem; color: var(--muted-foreground); }
 .transfer-muted:empty { display: none; }
 .transfer-measure { max-width: 62ch; }
-.transfer-start { display: grid; justify-items: center; gap: 10px; padding: 28px 16px; border: 1px dashed var(--border); border-radius: var(--radius-card); text-align: center; }
 .transfer-wait { display: flex; align-items: center; gap: 10px; font-size: 0.875rem; color: var(--muted-foreground); }
 .transfer-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 
@@ -21,11 +21,13 @@
 .transfer-section-head { align-items: center; min-height: var(--control-height-compact); border-bottom: 1px solid var(--border); }
 .transfer-section-head h3 { font-size: 0.9375rem; font-weight: 700; }
 .transfer-section { display: grid; min-width: 0; }
+.transfer-hint { padding-block: 6px; max-width: 62ch; }
 .transfer-rows { display: grid; min-width: 0; }
 .transfer-row { min-width: 0; padding-block: 8px; border-bottom: 1px solid var(--border); }
 .transfer-rows > .transfer-row:last-child { border-bottom: 0; }
 .transfer-name { font-size: 0.875rem; font-weight: 600; overflow-wrap: anywhere; }
 .transfer-name span, .transfer-field { margin-inline-start: 4px; font-weight: 400; color: var(--muted-foreground); }
+.transfer-name span + span::before, .transfer-field + .transfer-field::before { content: '·'; margin-inline-end: 4px; }
 .transfer-row s { opacity: 0.8; }
 .transfer-new { color: var(--foreground); }
 .transfer-note { display: block; color: var(--color-warning); }
@@ -61,7 +63,7 @@
 }
 @container settings-admin (min-width: 50rem) {
   .transfer-pair { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .transfer-pair .transfer-start { align-content: center; }
+  .transfer-pair [data-slot='file-drop'] { align-content: center; }
   .transfer-export { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .transfer-export > :nth-child(n + 3) { grid-column: 1 / -1; }
   .transfer-narrow { grid-template-columns: repeat(3, minmax(0, 1fr)); }
