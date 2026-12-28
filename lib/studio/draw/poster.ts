@@ -4,10 +4,10 @@ import { mix } from '@/lib/journal/draw/color'
 import { lay } from '@/lib/journal/draw/paper'
 import { drawRun, faceOf, widthOf } from '@/lib/journal/draw/type'
 import { actsOn, byName, daysOf, type FestivalDocument, type PosterDesign, type Tier } from '../festival'
-import { say } from './words'
+import { maker, say } from './words'
 
 // The poster of a dream festival: a painted ground, the name, and a bill that finds the largest type that fits. Two ways to read a bill are used by real
-// festivals: size by billing, and everybody equal from A to Z. No real festival's name, mark or artwork is copied, and every poster says what it is.
+// festivals: size by billing, and everybody equal from A to Z. No real festival's name, mark or artwork is copied, and a poster carries no words but the member's own.
 
 const { w: W, h: H } = PAGE
 type R = () => number
@@ -27,8 +27,8 @@ interface Look {
   between: string
   caps?: true
   left?: true
-  /** The line at the foot, and its height. */
-  foot: number
+  /** The Tally mark at the foot, in the color of the days: its middle and its height. */
+  mark: readonly [number, number, number]
   ground: (x: Pen, color: number, r: R) => void
 }
 
@@ -79,7 +79,7 @@ const NIGHTS = [['#0e0d11', '#d9a441', '#efe7d6'], ['#0b1522', '#9fc4e8', '#eef3
 
 export const POSTERS: Record<PosterDesign, Look> = {
   dusk: {
-    name: 'Dusk', head: 'anton', body: 'clean', between: '•', caps: true, title: [80, 48, 920, 150], most: 166, bill: [70, 444, 940, 822], foot: 1312,
+    name: 'Dusk', head: 'anton', body: 'clean', between: '•', caps: true, title: [80, 48, 920, 150], most: 166, bill: [70, 444, 940, 822], mark: [540, 1304, 38],
     letters: [['#fff4df', '#fff4df', '#ffe6cc', '#ffd34f'], ['#ffffff', '#ffffff', '#efe3f7', '#ffd9b8'], ['#fff8e4', '#fff8e4', '#ffe2c2', '#ffd45c']],
     ground(x, color, r) {
       const { sky, sun, far, near } = DUSKS[color]
@@ -96,7 +96,7 @@ export const POSTERS: Record<PosterDesign, Look> = {
     },
   },
   lights: {
-    name: 'Night lights', head: 'syne', body: 'clean', between: '✦', caps: true, title: [70, 74, 940, 176], bill: [80, 300, 920, 716], foot: 1312,
+    name: 'Night lights', head: 'syne', body: 'clean', between: '✦', caps: true, title: [70, 74, 940, 176], bill: [80, 300, 920, 716], mark: [540, 1322, 30],
     letters: [['#ffffff', '#ffe45e', '#f3eeff', '#5ae4ff'], ['#ffffff', '#8dffd2', '#e9fff6', '#ffd24a'], ['#fff6f0', '#ffd0e2', '#ffeee6', '#ffe08a']],
     ground(x, color, r) {
       const [dark, deep, one, two, three] = LIGHTS[color], cs = [one, two, three]
@@ -120,7 +120,7 @@ export const POSTERS: Record<PosterDesign, Look> = {
     },
   },
   meadow: {
-    name: 'Meadow', head: 'display', headItalic: true, body: 'clean', between: '·', title: [90, 122, 900, 160], bill: [100, 316, 880, 668], foot: 1036,
+    name: 'Meadow', head: 'display', headItalic: true, body: 'clean', between: '·', title: [90, 122, 900, 160], bill: [100, 316, 880, 668], mark: [540, 1030, 40],
     letters: [['#1d4a35', '#c03a1e', '#1d3d30', '#a3470f'], ['#163c55', '#b52c3c', '#1a3547', '#8a4a00'], ['#f7e9c8', '#ffc987', '#efe9d6', '#f4a6b4']],
     ground(x, color, r) {
       const [paper, green, one, two, three] = MEADOWS[color], petals = [[one, two], [two, one], [three, one]] as [string, string][]
@@ -132,7 +132,7 @@ export const POSTERS: Record<PosterDesign, Look> = {
     },
   },
   tide: {
-    name: 'Tide', head: 'display', body: 'clean', between: '~', title: [80, 344, 920, 104], most: 136, bill: [80, 478, 920, 660], foot: 1196,
+    name: 'Tide', head: 'display', body: 'clean', between: '~', title: [80, 344, 920, 104], most: 136, bill: [80, 478, 920, 660], mark: [540, 1184, 38],
     letters: [['#0d2c3f', '#0d2c3f', '#17394c', '#a33a18'], ['#1c2250', '#1c2250', '#2b2f5c', '#a42a4c'], ['#fff6e2', '#fff6e2', '#dfeae2', '#ffb44a']],
     ground(x, color) {
       const [paper, sun, one, two] = TIDES[color]
@@ -153,7 +153,7 @@ export const POSTERS: Record<PosterDesign, Look> = {
     },
   },
   print: {
-    name: 'Two inks', head: 'narrow', body: 'narrow', between: '/', caps: true, left: true, title: [64, 60, 952, 236], bill: [64, 366, 952, 860], foot: 1312,
+    name: 'Two inks', head: 'narrow', body: 'narrow', between: '/', caps: true, left: true, title: [64, 60, 952, 236], bill: [64, 366, 952, 860], mark: [992, 1306, 42],
     letters: [['#17171a', '#d42a18', '#17171a', '#d42a18'], ['#15161c', '#1f4fd8', '#15161c', '#1f4fd8'], ['#191317', '#c3175a', '#191317', '#c3175a']],
     ground(x, color) {
       const [paper, ink, black] = PRINTS[color]
@@ -169,7 +169,7 @@ export const POSTERS: Record<PosterDesign, Look> = {
     },
   },
   midnight: {
-    name: 'Midnight', head: 'display', body: 'mono', between: '+', title: [90, 238, 900, 176], bill: [96, 450, 888, 760], foot: 1278,
+    name: 'Midnight', head: 'display', body: 'mono', between: '+', title: [90, 238, 900, 176], bill: [96, 450, 888, 760], mark: [540, 1256, 40],
     letters: [['#f4ecdb', '#f4ecdb', '#d6cdbb', '#d9a441'], ['#eef3f8', '#eef3f8', '#c9d6e3', '#9fc4e8'], ['#f8e9e0', '#f8e9e0', '#e2cbc1', '#e58f7a']],
     ground(x, color, r) {
       const [dark, line, moon] = NIGHTS[color]
@@ -262,8 +262,6 @@ function groundOf(design: PosterDesign, color: number, width: number): HTMLCanva
   return canvas
 }
 
-export const POSTER_LINE = 'A dream festival'
-
 export function drawPoster(x: Pen, festival: FestivalDocument, width: number, words = true) {
   const look = POSTERS[festival.design], letters = look.letters[festival.color] ?? look.letters[0]
   x.save()
@@ -283,8 +281,7 @@ export function drawPoster(x: Pen, festival: FestivalDocument, width: number, wo
     }
     for (const { y, size, font, names, tone, italic } of plan.rows) { x.fillStyle = letters[tone]; line(names.join(` ${look.between} `), font, size, start + y - size * 0.18, left, w, italic) }
   }
-  // So that nobody takes it for the poster of a festival one can go to.
-  say(x, POSTER_LINE, look.body, letters[2], [left, look.foot - 24, w, 34], { max: 24, align, bold: true, ...(look.caps && { caps: true }) })
+  maker(x, letters[3], look.mark)
   x.restore()
 }
 

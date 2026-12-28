@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Ellipsis, NotebookPen, Pencil, RotateCw, Share, Ticket, Trash2 } from 'lucide-react'
+import { BrandMark } from '@/components/BrandMark'
 import { NotesDialog } from '@/components/journal/editor/NotesDialog'
 import { loadLettering } from '@/components/journal/fonts'
 import { useJournalHost } from '@/components/journal/JournalHost'
@@ -122,7 +123,7 @@ function Card({ card, pictures, unsaved, onChanged }: { card: Draft; pictures: P
                 <canvas ref={stamp} width={384} height={384} role="img" aria-label={`Passport stamp, ${facts.venue}`} />
               </header>
               {notes.trim() ? <div className="jv-words" style={{ font: fontOf('book', 20) }} tabIndex={0} role="group" aria-label="Your words">{notes}</div> : <button type="button" className="jv-lines" onClick={write}><span><Pencil aria-hidden="true" />Write something</span></button>}
-              {facts.artists.length > 0 && <footer>{billOf(facts.artists, 9).join(', ')}</footer>}
+              <footer><span>{billOf(facts.artists, 9).join(', ')}</span><BrandMark /></footer>
             </div>
           </div>
         </div>

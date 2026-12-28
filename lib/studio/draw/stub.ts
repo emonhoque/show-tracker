@@ -5,10 +5,11 @@ import { lay, type Grain } from '@/lib/journal/draw/paper'
 import { stampPicture } from '@/lib/journal/draw/stamp'
 import { dayWords } from '@/lib/journal/facts'
 import { againWords, type StubDesign, type StubDocument, type StubFacts, type TornStub } from '../stub'
-import { say, sayTurned } from './words'
+import { maker, say, sayTurned } from './words'
 
 // A ticket in two parts: the stub the member keeps, and the part that stays at the door until it is torn off. Both are painted from the show's facts
 // with the papers, letters and Passport stamps of the Journal. There is no code on it that a door could read.
+// The stub, not the door's part, carries the Tally mark, where a printer of that kind of ticket would put it.
 
 export const STUB = { w: 1200, h: 520 } as const
 export const DOOR = { w: 340, h: 520 } as const
@@ -60,6 +61,7 @@ export const LOOKS: Record<StubDesign, Look> = {
       for (const [top, h] of [[0, 72], [H - 24, 24]]) box(x, soft, -EDGE, top, STUB.w + 2 * EDGE, h)
       waves(x, STUB.w, 0, 72, accent)
       say(x, number(facts), 'typed', ink, [60, 92, 300, 40], { max: 34 })
+      maker(x, ink, [600, 111, 34])
       say(x, 'TICKET STUB', 'typed', ink, [740, 92, 400, 40], { max: 34, align: 'right' })
       say(x, showName, 'typed', ink, [60, 144, 1080, 168], { max: 96, caps: true, bold: true, va: 'm', lh: 1.06 })
       say(x, venue, 'typed', ink, [60, 326, 540, 62], { max: 38, caps: true, lh: 1.12 })
@@ -89,7 +91,8 @@ export const LOOKS: Record<StubDesign, Look> = {
       box(x, accent, 440, 0, 9, H)
       box(x, paper, 449, 0, STUB.w, H)
       say(x, showName, 'anton', ink, [left, 46, w, 220], { max: 128, caps: true, lh: 1.02, va: 'm' })
-      say(x, dayWords(day).full, 'clean', accent, [left, 284, w, 44], { max: 38, bold: true })
+      say(x, dayWords(day).full, 'clean', accent, [left, 284, w - 84, 44], { max: 38, bold: true })
+      maker(x, accent, [STUB.w - 98, 304, 38])
       say(x, [venue, city].filter(Boolean).join(', '), 'clean', ink, [left, 330, w, 62], { max: 32, lh: 1.14 })
       say(x, [number(facts), ...againWords(facts)].join('  ·  '), 'clean', mix(ink, paper, 0.25), [left, 392, w, 32], { max: 25 })
     },
@@ -101,10 +104,13 @@ export const LOOKS: Record<StubDesign, Look> = {
   roll: {
     name: 'Off the roll', grain: 'news', strength: 0.6, corner: 36, bitten: true, note: [600, 440, 560, 50, -1.5],
     colors: [['#d8452b', '#fff4df', '#ffd9a0', '#b83420'], ['#e3a51d', '#2b1b06', '#7a3b0b', '#c98a0d'], ['#256f5b', '#f6f3e2', '#f2c14e', '#1b5646'], ['#2a5f9e', '#f7f3e6', '#ffc9b5', '#1f4b80']],
-    stub(x, { facts }, { ink, accent }) {
+    stub(x, { facts }, { paper, ink, accent }) {
       const { showName, venue, city, day } = facts, left = 214, w = STUB.w - 2 * left
       x.strokeStyle = ink; x.lineWidth = 5; x.strokeRect(54, 40, STUB.w - 108, H - 80)
       x.lineWidth = 1.8; x.strokeRect(66, 52, STUB.w - 132, H - 104)
+      // Set into the frame, which stops on both sides of it.
+      box(x, paper, STUB.w / 2 - 38, 30, 76, 32)
+      maker(x, ink, [STUB.w / 2, 46, 36])
       for (const [cx, turn] of [[122, -90], [STUB.w - 122, 90]]) {
         sayTurned(x, 'TICKET STUB', 'anton', accent, [cx, H / 2, H - 130, 84], turn, { max: 70 })
         box(x, ink, cx < 400 ? 180 : STUB.w - 182, 52, 1.8, H - 104)
@@ -123,10 +129,11 @@ export const LOOKS: Record<StubDesign, Look> = {
   club: {
     name: 'Club', grain: 'smooth', strength: 0.3, corner: 14, note: [310, 452, 480, 56, -2],
     colors: [['#0e0e12', '#f4f4f1', '#c8f04a', '#24242c'], ['#0c0d16', '#f1f0ff', '#8f7bff', '#20223a'], ['#120b0e', '#fff1f1', '#ff5a6e', '#2c1b21'], ['#ecebe6', '#111114', '#ff4b1f', '#d2d0c8']],
-    stub(x, { facts }, { ink, accent, soft }) {
+    stub(x, { facts }, { paper, ink, accent, soft }) {
       const { showName, venue, city, day } = facts, { month, date, year } = dayWords(day), two = (n: number) => String(n).padStart(2, '0'), r = rnd(hash(showName + day))
       say(x, `${two(month)}.${two(date)}`, 'wide', accent, [54, 48, 540, 190], { max: 190, va: 'm' })
       say(x, String(year), 'wide', ink, [58, 236, 240, 74], { max: 66 })
+      maker(x, mix(ink, paper, 0.3), [566, 266, 46])
       box(x, soft, 632, 48, 2, H - 96)
       x.lineCap = 'round'; x.strokeStyle = accent; x.lineWidth = 4
       // The shape of a night: it builds, breaks and comes back.
@@ -153,6 +160,7 @@ export const LOOKS: Record<StubDesign, Look> = {
       say(x, dayWords(day).full, 'display', accent, [60, 254, w, 50], { max: 44, italic: true })
       say(x, [venue, city].filter(Boolean).join(', '), 'book', ink, [60, 306, w, 60], { max: 33, lh: 1.12 })
       say(x, [number(facts), ...againWords(facts)].join('  ·  '), 'book', ink, [60, 368, w, 34], { max: 25 })
+      maker(x, accent, [STUB.w - 82, H - 84, 34])
       // The venue's own Passport stamp, pressed a little askew. Its ink is dark, and every paper of this design is light.
       const stamp = stampPicture(facts, 5), size = 300, r = rnd(hash(venue + day))
       if (!stamp) return

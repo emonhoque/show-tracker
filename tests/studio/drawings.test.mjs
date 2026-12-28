@@ -12,6 +12,8 @@ const { drawTicket, tornFrom } = await import('../../lib/studio/draw/stub.ts')
 const { POSTER_COLORS, POSTER_DESIGNS, addAct, moveAct, newFestival, splitDays } = await import('../../lib/studio/festival.ts')
 const { drawPoster } = await import('../../lib/studio/draw/poster.ts')
 const { loadStamp } = await import('../../lib/journal/draw/stamp.ts')
+const { contrast } = await import('../../lib/journal/draw/color.ts')
+const { colorsOf } = await import('../../lib/studio/draw/stub.ts')
 
 const facts = { showName: 'Night Bureau', day: '2026-12-04', venue: 'The Foundry Hall', city: 'Boston', code: 'BOS', artists: ['Night Bureau', 'Paper Comet'], stamp: 81, no: 12, visit: 3, again: { artist: 'Paper Comet', times: 2 } }
 const poster = { width: 600, height: 900 }
@@ -20,9 +22,11 @@ let festival = { ...newFestival(), name: 'Small Hours' }
 for (const name of ['Night Bureau', 'Paper Comet', 'Low Tide', 'Fen', 'Umber', 'Ondine', 'Glass Harbor']) festival = addAct(festival, { name }, 0)
 festival = splitDays(moveAct(moveAct(festival, 'Paper Comet', 0, null), 'Low Tide', 1, null), 2)
 
-const STUBS = { office: '331f8a829824c7a0', poster: 'ea7b6cfd9494e4bc', roll: 'cc5916c80db7dd73', club: '8f9ad2d81fb15777', press: '9e902dc8ed0d349b' }
-const POSTER_MARKS = { dusk: '15f4b82e88a610d9', lights: '8c3ebf9d5f6e347e', meadow: 'fe8776874f671c36', tide: 'a727c58d2ce35799', print: '5086e5a6f8c3f925', midnight: '14cb4e8f0d233786' }
+const STUBS = { office: 'a616c42d927d6b18', poster: '9090eff84ebb1f6f', roll: '165fba448815748c', club: 'b24dd35b418c4124', press: 'e5231b2aa2875705' }
+const POSTER_MARKS = { dusk: '4d21fd610db83b50', lights: 'a133d04729e52650', meadow: 'fb1b487f5d04d851', tide: '6623bb3fea6654f2', print: '1096c338f570306c', midnight: '0c9bb8d55b3bfb77' }
 
+/** The Tally marks in a drawing, by their color: five round strokes one after the other, in one color. */
+const marksIn = ({ log }) => [...log.join('\n').matchAll(/strokeStyle=(.+)\nlineWidth=.+\nlineCap=round\n(?:beginPath \nmoveTo .+\nlineTo .+\nstroke \n?){5}(?!beginPath \nmoveTo)/g)].map(([, color]) => color)
 const same = (kept, now) => assert.deepEqual(now, kept, 'a released drawing has changed: read the note at the top of this file')
 
 test('each stub design is drawn stroke for stroke as it was released', async () => {
@@ -32,4 +36,18 @@ test('each stub design is drawn stroke for stroke as it was released', async () 
 })
 test('each festival poster is drawn, in each of its colors, stroke for stroke as it was released', () => {
   same(POSTER_MARKS, Object.fromEntries(POSTER_DESIGNS.map((design) => [design, drawn((x) => { for (let color = 0; color < POSTER_COLORS; color++) drawPoster(x, { ...festival, design, color }, 600) }).mark])))
+})
+test('every stub and every poster carries the Tally mark once, in a color that shows; the door part has none, and a poster says only what the member wrote', async () => {
+  await loadStamp(facts)
+  for (const design of STUB_DESIGNS) for (let color = 0; color < 4; color++) {
+    const view = stub(design), one = { ...view, document: tornFrom({ document: { format: 1, design, color, note: '' }, facts, poster: null }) }, marks = marksIn(drawn((x) => { drawTicket(x, one, 'stub') }))
+    assert.equal(marks.length, 1, `${design} ${color}`)
+    assert.ok(contrast(marks[0], colorsOf(one).paper) >= 3, `${design} ${color}: ${contrast(marks[0], colorsOf(one).paper)}`)
+    assert.equal(marksIn(drawn((x) => { drawTicket(x, one, 'door') })).length, 0)
+  }
+  for (const design of POSTER_DESIGNS) for (let color = 0; color < POSTER_COLORS; color++) {
+    const one = drawn((x) => { drawPoster(x, { ...festival, design, color }, 600) })
+    assert.equal(marksIn(one).length, 1, `${design} ${color}`)
+    assert.doesNotMatch(one.log.join('\n'), /dream festival|show tracker/i)
+  }
 })
