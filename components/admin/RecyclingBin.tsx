@@ -233,7 +233,7 @@ function PurgeDialog({ shows, onClose, onDone, onStale }: { shows: RecycledShow[
             {shows.length > 6 && <li>and {countLabel(shows.length - 6, 'more show')}</li>}
           </ul>
           <Alert tone="danger">
-            {lost.length > 0 ? `This deletes everything the ${one ? 'show holds' : 'shows hold'}: ${lost.join(', ')}.` : one ? 'This show holds no other records.' : 'These shows hold no other records.'} The audit log keeps a record of each deletion.
+            {lost.length > 0 ? `This deletes everything the ${one ? 'show holds' : 'shows hold'}: ${lost.join(', ')}.` : one ? 'This show holds no other records.' : 'These shows hold no other records.'} The audit log keeps a record of each deletion. Private Journal cards that members made stay with them.
           </Alert>
           <Field label={`Type ${PURGE_CONFIRMATION} to confirm`}>
             <Input value={typed} autoComplete="off" disabled={busy} onChange={(event) => setTyped(event.target.value)} />

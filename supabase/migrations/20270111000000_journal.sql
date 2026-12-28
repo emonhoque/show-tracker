@@ -194,6 +194,9 @@ declare
   v_used bigint;
   s private.journal_settings;
 begin
+  if not (select private.is_member()) then
+    raise exception 'Only members have a Journal' using errcode = '42501';
+  end if;
   if not (select private.journal_open()) then return jsonb_build_object('status', 'off'); end if;
   if p_photo is null or p_card is null or p_kind is null or p_kind not in ('photo', 'preview') or p_bytes is null or p_bytes < 1 then
     raise exception 'Name the photo, its card and its size' using errcode = '22023';
@@ -241,6 +244,9 @@ declare
   v_photo public.journal_photos;
   v_bytes bigint;
 begin
+  if not (select private.is_member()) then
+    raise exception 'Only members have a Journal' using errcode = '42501';
+  end if;
   if not (select private.journal_open()) then return jsonb_build_object('status', 'off'); end if;
   perform private.journal_lock(v_user);
   select * into v_photo from public.journal_photos p where p.id = p_photo and p.user_id = v_user;
